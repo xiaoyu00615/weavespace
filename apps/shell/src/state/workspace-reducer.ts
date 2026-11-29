@@ -499,7 +499,11 @@ function releaseDocs(
  * - **退役**它的 Host View（`retiredViewIds`）：关闭过的 id 不允许再被绑定；
  * - **摘掉**所有组里的引用（`removeInstance` 自带按组内顺序改选活动实例）。
  */
-function closeInstanceIn(state: WorkspaceState, viewInstanceId: string): WorkspaceState {
+function closeInstanceIn(
+  state: WorkspaceState,
+  viewInstanceId: string,
+  keepRecord = false,
+): WorkspaceState {
   const instance = instanceOf(state.viewInstances, viewInstanceId);
   if (instance === null) return state;
   const viewInstances = removeViewInstance(state.viewInstances, viewInstanceId);
@@ -509,9 +513,15 @@ function closeInstanceIn(state: WorkspaceState, viewInstanceId: string): Workspa
       ? [...state.retiredViewIds, instance.hostViewId].slice(-MAX_RETIRED_VIEW_IDS)
       : state.retiredViewIds;
   const stillReferenced = instancesOfDoc(viewInstances, instance.docId).length > 0;
-  const tabs = stillReferenced
-    ? state.tabs
-    : state.tabs.filter((tab) => tab.docId !== instance.docId);
+  /*
+   * 关最后一格时默认连文档记录一起收掉（没有视图的记录只会变成幽灵标签）。
+   * 但**关闭事务里**不能这么做：记录里可能还有用户的草稿，删除由事务自己在
+   * 确认"没有中止、真的关完"之后单独派发 `REMOVE_DOC_RECORD`。
+   */
+  const tabs =
+    stillReferenced || keepRecord
+      ? state.tabs
+      : state.tabs.filter((tab) => tab.docId !== instance.docId);
   return withDerivedUi({ ...state, viewGroups, viewInstances, retiredViewIds, tabs });
 }
 
@@ -827,7 +837,7 @@ function reduceWorkspace(state: WorkspaceState, action: WorkspaceAction): Worksp
       ) {
         return state;
       }
-      return closeInstanceIn(state, action.viewInstanceId);
+      return closeInstanceIn(state, action.viewInstanceId, action.keepRecord === true);
     }
 
     /**

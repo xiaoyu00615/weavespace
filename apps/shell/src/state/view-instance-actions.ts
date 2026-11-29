@@ -43,6 +43,7 @@ import {
   viewInstanceIdOf,
 } from './workspace-view-instances.ts';
 import { workspaceReducer } from './workspace-reducer.ts';
+import type { CloseTransaction, DocArbiter } from './doc-arbiter.ts';
 
 export interface ViewInstanceActionsDeps {
   getState(): WorkspaceState;
@@ -51,6 +52,14 @@ export interface ViewInstanceActionsDeps {
   clientFor(mode: ClientMode): WeaveSpaceClient;
   /** 本地编辑代次（可选）：用于拒绝"第二个视图的旧响应覆盖草稿"。 */
   editEpochs?: { of(docId: string): number };
+  /**
+   * 同步仲裁器（R2）：关闭事务、保存锁、模式代次都在这里。
+   *
+   * 必须是**同步可见**的：Provider 的状态要等 React 提交，而"关闭已经开始"
+   * 这件事必须在任何 await 之前就对所有入口生效，否则窗口期内发起的绑定
+   * 会在关闭事务的最后一步之后落地，变成没人认领的 View。
+   */
+  arbiter: DocArbiter;
 }
 
 /**
@@ -95,6 +104,16 @@ export interface OpenInGroupOptions {
    * 那正好留下了 pending 实例。
    */
   activate?: boolean;
+  /**
+   * 响应回来时**重新**判断"这一格还应不应该被激活"（R2 / A 项）。
+   *
+   * `activate` 是发起时算好的一个布尔值；从发起到响应之间用户可能已经把焦点
+   * 挪走、切了组、甚至关掉了那一格。拿发起时的结论当整个请求期间的有效授权，
+   * 结果就是"迟到的响应把用户新选的东西顶掉"。
+   *
+   * 给了它就以它为准（在**派发之前**求值），否则退回 `activate`。
+   */
+  activateWhen?: () => boolean;
 }
 
 export interface ViewInstanceActions {
@@ -106,7 +125,18 @@ export interface ViewInstanceActions {
    * 逐个关闭、逐个摘除，并在结束后**再数一遍**：关闭期间新绑上来的实例会被
    * 下一轮继续关掉。只有确认文档名下已经没有任何实例，才删除文档记录。
    */
-  closeDoc(docId: string): Promise<CloseDocOutcome>;
+  closeDoc(
+    docId: string,
+    options?: {
+      /**
+       * 调用方（`closeTab`）已经**同步**立起的事务。
+       *
+       * 为什么由调用方立：关闭的第一步是刷新编辑队列（await），而事务必须从
+       * 第一个 await 之前就开始，否则刷新期间还能发起新绑定/新编辑。
+       */
+      transaction?: CloseTransaction;
+    },
+  ): Promise<CloseDocOutcome>;
   /**
    * 把一份**已经打开**的文档放进某个组，必要时为它开第二个 Host View。
    *
@@ -133,8 +163,17 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
   const tabOf = (docId: string): DocTab | undefined =>
     deps.getState().tabs.find((tab) => tab.docId === docId);
 
-  /** 正在整份关闭的文档：期间的绑定请求一律明确拒绝。 */
-  const closingDocs = new Set<string>();
+  /** 激活资格：优先在**此刻**重新求值，而不是沿用发起时的结论。 */
+  const activationOf = (options?: OpenInGroupOptions): boolean => {
+    if (options?.activateWhen) return options.activateWhen();
+    return options?.activate !== false;
+  };
+
+  /*
+   * 关闭状态不再放在本地 `Set` 里，而是走 `deps.arbiter`：
+   * 它必须与 `editDoc` / `saveTab` / `switchMode` 共享同一份同步标记，
+   * 否则"关闭已经开始"这件事只在动作层可见，编辑照样进来（B 项）。
+   */
   /** `docId::groupId → 在途绑定`：同组同文档单飞（两个并发请求只该建一个 View）。 */
   const binding = new Map<string, Promise<OpenInGroupOutcome>>();
   /** `viewInstanceId → 在途关闭`：重复点关闭不会发两次 close。 */
@@ -164,7 +203,10 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
   /* 关闭                                                                */
   /* ------------------------------------------------------------------ */
 
-  async function closeOne(viewInstanceId: string): Promise<CloseInstanceOutcome> {
+  async function closeOne(
+    viewInstanceId: string,
+    options?: { keepRecord?: boolean; transaction?: CloseTransaction | null },
+  ): Promise<CloseInstanceOutcome> {
     const state = deps.getState();
     const instance = instanceOf(state.viewInstances, viewInstanceId);
     if (instance === null) return { status: 'missing', errorCode: null };
@@ -182,7 +224,9 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
      * 只有 live 且真的有 Host View 才需要问 Host。demo 没有真实视图生命周期，
      * pending 实例（还没绑定）也没有可关的东西——强行发请求只会造出"永远失败"。
      */
-    if (tab && tab.mode === 'live' && tab.sessionId && captured.hostViewId) {
+    /* 已经确认释放过的 View 不再问 Host：提交延迟期间重复关闭会拿到 403。 */
+    const alreadyReleased = captured.hostViewId !== null && deps.arbiter.isReleased(captured.hostViewId);
+    if (tab && tab.mode === 'live' && tab.sessionId && captured.hostViewId && !alreadyReleased) {
       let outcome;
       try {
         outcome = await deps.clientFor('live').closeDocument(tab.sessionId, captured.hostViewId);
@@ -194,6 +238,8 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
         // Host 拒绝（最后一个脏视图）：**不动状态**，让草稿继续被守护
         return { status: 'blocked', errorCode: outcome.errorCode ?? null };
       }
+      deps.arbiter.markReleased(captured.hostViewId);
+      if (options?.transaction) options.transaction.released += 1;
     }
 
     /* 身份复核：期间被替换 / 被别的路径关掉 / 文档被重开，都不许动现在这一格。 */
@@ -212,6 +258,11 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
       type: 'CLOSE_VIEW_INSTANCE',
       viewInstanceId,
       expectedHostViewId: captured.hostViewId,
+      /*
+       * 事务内的摘除**不**顺手删文档记录：记录里还有草稿，删不删由事务最后
+       * 统一判断（`REMOVE_DOC_RECORD`）。否则"编辑打断了关闭"时会把草稿一起丢。
+       */
+      keepRecord: options?.keepRecord === true,
     });
     return { status: 'closed', errorCode: null };
   }
@@ -219,22 +270,60 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
   function closeOneFlight(viewInstanceId: string): Promise<CloseInstanceOutcome> {
     const running = closingInstances.get(viewInstanceId);
     if (running !== undefined) return running;
-    const task = closeOne(viewInstanceId).finally(() => {
+    const task = closeInstanceWithinTransaction(viewInstanceId).finally(() => {
       if (closingInstances.get(viewInstanceId) === task) closingInstances.delete(viewInstanceId);
     });
     closingInstances.set(viewInstanceId, task);
     return task;
   }
 
-  async function closeDocInternal(docId: string): Promise<CloseDocOutcome> {
+  /**
+   * 单格关闭：**同步**立一个 `instance` 事务再动手。
+   *
+   * 单格关闭不因编辑而中止——文档还开着、另一格也不受影响，用户继续写是正常的；
+   * 事务只用来挡住"同一格被关两次"以及给入口一个同步可见的"这一格正在关"。
+   */
+  async function closeInstanceWithinTransaction(viewInstanceId: string): Promise<CloseInstanceOutcome> {
+    const state = deps.getState();
+    const instance = instanceOf(state.viewInstances, viewInstanceId);
+    if (instance === null) return { status: 'missing', errorCode: null };
+    const begun = deps.arbiter.beginClose(instance.docId, 'instance', {
+      viewInstanceId,
+      editEpoch: deps.editEpochs?.of(instance.docId) ?? 0,
+    });
+    if (!begun.ok) return { status: 'blocked', errorCode: begun.errorCode };
+    try {
+      return await closeOne(viewInstanceId, { keepRecord: false, transaction: begun.tx });
+    } finally {
+      deps.arbiter.end(begun.tx);
+    }
+  }
+
+  async function closeDocInternal(
+    docId: string,
+    options?: { transaction?: CloseTransaction },
+  ): Promise<CloseDocOutcome> {
     if (!deps.getState().tabs.some((tab) => tab.docId === docId)) {
       return { status: 'missing', closed: 0, errorCode: null };
     }
-    if (closingDocs.has(docId)) {
+
+    /*
+     * 事务必须**同步**立起来：调用方已经立了就直接用，否则在这里立。
+     * 之后所有 await 期间，入口层的 `isDocClosing` 都已经是 true。
+     */
+    const ownsTransaction = options?.transaction === undefined;
+    let tx = options?.transaction ?? null;
+    if (tx === null) {
+      const begun = deps.arbiter.beginClose(docId, 'doc', {
+        editEpoch: deps.editEpochs?.of(docId) ?? 0,
+      });
+      if (!begun.ok) return { status: 'blocked', closed: 0, errorCode: begun.errorCode };
+      tx = begun.tx;
+    } else if (tx.docId !== docId) {
       return { status: 'blocked', closed: 0, errorCode: 'ERR_CLOSE_IN_PROGRESS' };
     }
+    const transaction = tx;
 
-    closingDocs.add(docId);
     let closed = 0;
     /*
      * 已经处理过的实例身份。
@@ -245,28 +334,73 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
      * 与提交时机无关。
      */
     const handled = new Set<string>();
+    /*
+     * 事务开始时的文档生命周期。关闭期间这份文档可能被别的入口关掉又重开
+     * （`docLifecycle` 会换号）——那是**另一个**文档实例，不属于这次关闭，
+     * 再关下去就会把用户刚重开的东西一起关掉。
+     */
+    const lifecycleAtStart = docLifecycleOf(deps.getState(), docId);
+    /** 我们自己派发的动作产生的状态：用于最终判定，不依赖提交时机。 */
+    let projected = deps.getState();
+    const apply = (action: WorkspaceAction): void => {
+      projected = workspaceReducer(projected, action);
+      deps.dispatch(action);
+    };
+
     try {
       /*
-       * 最多三轮"取快照 → 逐个关"。为什么要循环：关闭期间可能有在途的绑定响应
-       * 落地（它发起得更早，我们拦不住），那一格不在第一轮的快照里。
-       * 每轮重新取，才能保证"文档名下没有实例"是真的——而不是"我数的时候没有"。
+       * 关于"关闭开始前就已经发出的绑定请求"：
+       *
+       * 这里**不等待**它们（等会把关闭卡在一次网络请求上，而且调用方可能正
+       * 等着这次关闭再去放行那个请求——直接死锁）。它们的处理点是响应后的自检：
+       * `bindOnce` 回来时会看到 `isDocClosing`（或文档记录已经不存在），按响应
+       * **自己的** sessionId/viewId 释放；释放不掉就留一条待清理记录。
+       * 因此无论它们在关闭前还是关闭后落地，都不会变成没人认领的孤儿。
+       */
+
+      /*
+       * 最多三轮"取快照 → 逐个关"。为什么要循环：关闭期间仍可能有在途绑定落地
+       * （发起得更早，我们拦不住），那一格不在第一轮的快照里。
        */
       for (let round = 0; round < 3; round += 1) {
-        const pending = instancesOfDoc(deps.getState().viewInstances, docId).filter(
-          (instance) => !handled.has(instance.viewInstanceId),
-        );
+        if (transaction.interruptedByEdit) break;
+        if (docLifecycleOf(deps.getState(), docId) !== lifecycleAtStart) {
+          /*
+           * 文档已经被关掉又重开：这次关闭处理的是**上一份**记录。
+           * 新记录与它的实例必须原样保留，结论只能是 blocked。
+           */
+          return { status: 'blocked', closed, errorCode: 'ERR_DOC_REOPENED' };
+        }
+        const pending = instancesOfDoc(deps.getState().viewInstances, docId)
+          .filter((instance) => !handled.has(instance.viewInstanceId))
+          /*
+           * 先关**真的绑了 Host View** 的格子，pending（没有 View）的最后处理。
+           *
+           * 反过来的话：pending 那格会立刻从状态里摘掉，界面先变空；紧接着某一格
+           * 被 Host 拒绝、事务中止，用户就看到"文档没了、草稿还在标签里"的中间态。
+           * 先问 Host 再动状态，失败时界面原样保留。
+           */
+          .sort((a, b) => Number(b.hostViewId !== null) - Number(a.hostViewId !== null));
         if (pending.length === 0) break;
         let progressed = false;
         for (const instance of pending) {
-          const outcome = await closeOne(instance.viewInstanceId);
+          /*
+           * 草稿优先：事务期间只要有一次**已被接受**的编辑，就立刻停止关闭。
+           * 已经关掉的格子不再回滚（Host 那边确实没了），但绝不再关下一格。
+           */
+          if (transaction.interruptedByEdit) break;
+          const outcome = await closeOne(instance.viewInstanceId, {
+            keepRecord: true,
+            transaction,
+          });
           if (outcome.status === 'closed') {
             handled.add(instance.viewInstanceId);
+            apply({ type: 'CLOSE_VIEW_INSTANCE', viewInstanceId: instance.viewInstanceId, keepRecord: true });
             closed += 1;
             progressed = true;
             continue;
           }
           if (outcome.status === 'missing' || outcome.status === 'stale') {
-            // 已经不在 / 已经被替换：记下来，不做任何摘除
             handled.add(instance.viewInstanceId);
             progressed = true;
             continue;
@@ -280,9 +414,28 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
         if (!progressed) break;
       }
 
-      const left = instancesOfDoc(deps.getState().viewInstances, docId).filter(
-        (instance) => !handled.has(instance.viewInstanceId),
-      );
+      if (transaction.interruptedByEdit) {
+        /*
+         * 被编辑打断：文档记录与草稿必须留下。已经关掉的格子不再有 Host View，
+         * 但它们已经从实例表里摘掉了，剩下的格子（如果有）继续正常工作。
+         */
+        return { status: 'blocked', closed, errorCode: 'ERR_EDITED_DURING_CLOSE' };
+      }
+
+      /*
+       * 结论必须同时看**两处**：
+       * - `projected`：我们自己派发的动作产生的结果（与提交时机无关）；
+       * - `getState()`：真实状态里有没有别的入口在这期间新绑上来的实例。
+       * 只看投影会漏掉"关闭期间被替换成新实例"（E07），只看真实状态会重复关
+       * 同一个 View（R1 的 403）。两处都空才算关完。
+       */
+      const leftProjected = instancesOfDoc(projected.viewInstances, docId);
+      const left = [
+        ...leftProjected,
+        ...instancesOfDoc(deps.getState().viewInstances, docId).filter(
+          (instance) => !handled.has(instance.viewInstanceId),
+        ),
+      ];
       if (left.length > 0) {
         /*
          * 还没关完（被替换得太快，或 Host 一直在拒绝）。文档记录必须保留：
@@ -290,13 +443,23 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
          */
         return { status: 'blocked', closed, errorCode: 'ERR_VIEW_STILL_BOUND' };
       }
-      if (deps.getState().tabs.some((tab) => tab.docId === docId)) {
-        // 只有确认"没有任何实例"之后才允许删记录；reducer 里还有一道同样的门禁
-        deps.dispatch({ type: 'REMOVE_DOC_RECORD', docId });
+
+      if (projected.tabs.some((tab) => tab.docId === docId)) {
+        /*
+         * 只有确认"没有任何实例"之后才允许删记录；reducer 里还有一道同样的门禁，
+         * 因此**必须核对删完之后真的没了**——被拒绝时不能宣告关闭成功（C 项）。
+         */
+        const removeAction = { type: 'REMOVE_DOC_RECORD', docId } as const;
+        projected = workspaceReducer(projected, removeAction);
+        deps.dispatch(removeAction);
+        if (projected.tabs.some((tab) => tab.docId === docId)) {
+          return { status: 'blocked', closed, errorCode: 'ERR_DOC_RECORD_KEPT' };
+        }
       }
+
       return { status: 'closed', closed, errorCode: null };
     } finally {
-      closingDocs.delete(docId);
+      if (ownsTransaction) deps.arbiter.end(transaction);
     }
   }
 
@@ -315,7 +478,7 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
      * 整份关闭期间的绑定必须**明确拒绝**：放它进来就会在关闭事务的最后一轮之后
      * 落地，文档记录已经删了，那个 View 谁都认领不了（只能变成待清理项）。
      */
-    if (closingDocs.has(docId)) {
+    if (deps.arbiter.isDocClosing(docId)) {
       return { status: 'rejected', hostViewId: null, errorCode: 'ERR_CLOSE_IN_PROGRESS' };
     }
     if (deps.getMode() !== tab.mode) {
@@ -331,7 +494,7 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
      * 只切过去，不发请求。同一组同一文档的重复打开因此永远是零副作用。
      */
     if (existing !== null && (existing.hostViewId !== null || !live)) {
-      if (options?.activate !== false) {
+      if (activationOf(options)) {
         deps.dispatch({ type: 'ACTIVATE_VIEW_INSTANCE', viewInstanceId: existing.viewInstanceId });
       }
       return { status: 'activated', hostViewId: existing.hostViewId, errorCode: null };
@@ -350,7 +513,7 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
         groupId,
         viewInstanceId: adoptable.viewInstanceId,
         hostViewId: adoptable.hostViewId,
-        activate: options?.activate !== false,
+        activate: activationOf(options),
       });
       return { status: 'created', hostViewId: adoptable.hostViewId, errorCode: null };
     }
@@ -363,7 +526,7 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
         groupId,
         viewInstanceId: existing?.viewInstanceId ?? viewInstanceIdOf(groupId, docId),
         hostViewId: null,
-        activate: true,
+        activate: activationOf(options),
       });
       return { status: 'created', hostViewId: null, errorCode: null };
     }
@@ -374,6 +537,12 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
     }
     /** 本地编辑代次：请求期间用户敲过字，回填就必须放弃。 */
     const editEpochAtStart = deps.editEpochs?.of(docId) ?? 0;
+    /**
+     * 模式代次（R2 / D 项）：`SET_MODE` 也要等 React 提交，`getMode()` 一轮内可能
+     * 还是旧值。切模式是**同步**动作，代次在 `switchMode` 里立刻推进，这里的
+     * 响应回来一比就知道自己是不是上一个工作区的。
+     */
+    const modeEpochAtStart = deps.arbiter.modeEpoch();
 
     let outcome;
     try {
@@ -393,18 +562,46 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
      */
     const verdict = verifyOwnership(ownership, deps.getState(), response.sessionId);
     const stillCurrent = options?.isCurrent === undefined ? true : options.isCurrent();
-    if (!verdict.owned || !stillCurrent) {
+    /*
+     * 判定顺序：**工作区身份**先于归属。
+     *
+     * 切模式会清空标签，若先看归属，得到的错误码会是"文档已不在"——虽然结论一样
+     * （拒绝），但调用方无法区分"用户切走了"和"文档被关了"。模式代次是同步可见的，
+     * 拿它做第一判据最准。
+     */
+    const modeStale = deps.arbiter.modeEpoch() !== modeEpochAtStart;
+    /*
+     * 两个"我发出请求之后世界变了"的判定，都必须在写状态**之前**：
+     *
+     * - 关闭事务已经立起来（包括"请求发出后才开始"的那种）：这个 View 落地就是
+     *   没人认领的孤儿，只能按它自己的身份释放；
+     * - 模式代次变了（`SET_MODE` 可能还没提交）：它属于上一个工作区。
+     */
+    const closedMeanwhile = deps.arbiter.isDocClosing(docId);
+    if (!verdict.owned || !stillCurrent || closedMeanwhile || modeStale) {
       await releaseOwned({
         sessionId: response.sessionId,
         viewId: response.viewId,
         docId,
         mode: 'live',
-        reason: verdict.owned ? 'restore-cancelled' : 'ownership-lost',
+        reason: modeStale
+          ? 'mode-changed'
+          : closedMeanwhile
+            ? 'closed-during-bind'
+            : !verdict.owned
+              ? 'ownership-lost'
+              : 'restore-cancelled',
       });
       return {
         status: 'rejected',
         hostViewId: null,
-        errorCode: verdict.owned ? 'ERR_RESTORE_CANCELLED' : ownershipErrorCode(verdict.reason ?? 'doc-missing'),
+        errorCode: modeStale
+          ? 'ERR_MODE_CHANGED'
+          : closedMeanwhile
+            ? 'ERR_CLOSE_IN_PROGRESS'
+            : !verdict.owned
+              ? ownershipErrorCode(verdict.reason ?? 'doc-missing')
+              : 'ERR_RESTORE_CANCELLED',
       };
     }
 
@@ -426,7 +623,7 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
       viewInstanceId: existing?.viewInstanceId ?? viewInstanceIdOf(groupId, docId),
       hostViewId: response.viewId,
       // 绑定是"这个 View 有主人"，激活是"这一格显示出来"——迟到时可以只做前者
-      activate: options?.activate !== false,
+      activate: activationOf(options),
     } as const;
     const projected = workspaceReducer(deps.getState(), bindAction);
     deps.dispatch(bindAction);
@@ -509,8 +706,8 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
       return await closeOneFlight(viewInstanceId);
     },
 
-    async closeDoc(docId) {
-      return await closeDocInternal(docId);
+    async closeDoc(docId, options) {
+      return await closeDocInternal(docId, options);
     },
 
     async openInGroup(docId, groupId, options) {
@@ -535,7 +732,7 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
     },
 
     isClosing(docId) {
-      return closingDocs.has(docId);
+      return deps.arbiter.isDocClosing(docId);
     },
 
     orphanViews() {

@@ -21,6 +21,8 @@ import {
   createViewInstanceActions,
   type ViewInstanceActions,
 } from '../../apps/shell/src/state/view-instance-actions.ts';
+import { createDocArbiter } from '../../apps/shell/src/state/doc-arbiter.ts';
+import { createWorkspaceWiring } from '../../apps/shell/src/state/workspace-wiring.ts';
 import { INITIAL_STATE, workspaceReducer } from '../../apps/shell/src/state/workspace-reducer.ts';
 import { createLoadEpoch, loadWorkspace, type LoadEpoch } from '../../apps/shell/src/state/workspace-load.ts';
 import {
@@ -174,6 +176,10 @@ export interface Harness {
   readonly opener: ReturnType<typeof createDocumentOpener>;
   /** 视图实例动作（B3）：关闭一格 / 关闭整份文档 / 在另一组开第二个 Host View。 */
   readonly viewActions: ViewInstanceActions;
+  /** 同步仲裁器（R2）：关闭事务 / 保存锁 / 模式代次。 */
+  readonly arbiter: import('../../apps/shell/src/state/doc-arbiter.ts').DocArbiter;
+  /** 生产同款装配（openInGroup / openViewInGroup 的转发）。 */
+  readonly wiring: import('../../apps/shell/src/state/workspace-wiring.ts').WorkspaceWiring;
   readonly restorer: ReturnType<typeof createWorkspaceRestorer>;
   readonly store: WorkspaceStore;
   readonly gate: WorkspaceWriteGate;
@@ -377,13 +383,19 @@ export function makeHarness(url: string, storage: MemoryStorage): Harness {
    */
   const editEpochs = createEditEpochs();
 
+  const arbiter = createDocArbiter();
+
   const viewActions = createViewInstanceActions({
     getState: () => state,
     getMode: () => mode,
     dispatch,
     clientFor,
     editEpochs,
+    arbiter,
   });
+
+  /* 与生产 Provider 用同一个装配（R2 / A 项）：夹具不再自带一份转发逻辑。 */
+  const wiring = createWorkspaceWiring({ instanceActions: viewActions });
 
   const opener = createDocumentOpener({
     getState: () => state,
@@ -395,7 +407,7 @@ export function makeHarness(url: string, storage: MemoryStorage): Harness {
      * 第二格的 Host View 由实例动作建立（含单飞与归属核验）。缺了这条接线，
      * "已打开的文档向另一组打开"就只能建一个 pending 实例——B3 的假成功。
      */
-    openInGroup: (docId, groupId) => viewActions.openInGroup(docId, groupId),
+    openInGroup: (docId, groupId, options) => wiring.openInGroup(docId, groupId, options),
   });
 
   /** 与 Provider 一致：未确认内容提示 + 恢复中断时未处理的标签。 */
@@ -462,10 +474,7 @@ export function makeHarness(url: string, storage: MemoryStorage): Harness {
      * 两个窗格指向同一份文档时，第二格必须自己的 Host View（B3）：
      * 复用第一格那个 viewId 会让"关一格死两格"。
      */
-    openViewInGroup: async (docId, groupId, options) => {
-      const outcome = await viewActions.openInGroup(docId, groupId, options);
-      return outcome.status === 'activated' || outcome.status === 'created';
-    },
+    openViewInGroup: (docId, groupId, options) => wiring.openViewInGroup(docId, groupId, options),
     onSettled: () => autosave.schedule(),
   });
 
@@ -512,6 +521,8 @@ export function makeHarness(url: string, storage: MemoryStorage): Harness {
     },
     opener,
     viewActions,
+    arbiter,
+    wiring,
     restorer,
     store,
     gate,

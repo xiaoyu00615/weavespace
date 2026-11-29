@@ -22,6 +22,7 @@ import { test } from 'node:test';
 import type { WeaveSpaceClient } from '../../apps/shell/src/client/client-api.ts';
 import { validateLayoutTree } from '../../apps/shell/src/state/layout-tree.ts';
 import { INITIAL_STATE, workspaceReducer } from '../../apps/shell/src/state/workspace-reducer.ts';
+import { createDocArbiter } from '../../apps/shell/src/state/doc-arbiter.ts';
 import { createViewInstanceActions } from '../../apps/shell/src/state/view-instance-actions.ts';
 import { createEditEpochs } from '../../apps/shell/src/state/open-document.ts';
 import {
@@ -178,6 +179,7 @@ function actionsOver(initial: WorkspaceState, client: WeaveSpaceClient, mode: 'l
       state = workspaceReducer(state, action);
     },
     clientFor: () => client,
+    arbiter: createDocArbiter(),
   });
   return {
     actions,
@@ -965,6 +967,7 @@ test('F21 dispatch 要等提交才可见（useReducer 语义）时，新 View �
       dispatch: deferredDispatch,
       clientFor: () => h.inner,
       editEpochs: createEditEpochs(),
+      arbiter: createDocArbiter(),
     });
 
     const outcome = await actions.openInGroup('doc:project-a/a.md', SECONDARY);
@@ -1029,6 +1032,7 @@ test('F22 dispatch 要等提交才可见（useReducer 语义）时，关闭整�
       },
       clientFor: () => countingClient as unknown as WeaveSpaceClient,
       editEpochs: createEditEpochs(),
+      arbiter: createDocArbiter(),
     });
 
     const outcome = await actions.closeDoc(DOC);

@@ -54,6 +54,13 @@ export interface OpenDocumentDeps {
   clientFor(mode: ClientMode): WeaveSpaceClient;
   editEpochs: EditEpochs;
   /**
+   * 这份文档是否正在关闭（R2 / B 项）。
+   *
+   * 必须来自**同步**仲裁器：读 `state.tabs` 是提交后的视图，关闭开始的那一拍
+   * 还看不到任何变化，于是打开请求照样发出去、照样建 View。
+   */
+  isDocClosing?(docId: string): boolean;
+  /**
    * 本页面此刻是否处于**启动恢复**中（UX-02C-02-R1.2）。
    *
    * 只有这个窗口内的打开才允许回收"本页面上轮遗留的 View"：
@@ -76,7 +83,7 @@ export interface OpenDocumentDeps {
   openInGroup?(
     docId: string,
     groupId: string,
-    options?: { activate?: boolean },
+    options?: { activate?: boolean; activateWhen?: () => boolean; isCurrent?: () => boolean },
   ): Promise<{
     status: 'activated' | 'created' | 'rejected' | 'failed';
     hostViewId: string | null;
@@ -736,6 +743,14 @@ export function createDocumentOpener(deps: OpenDocumentDeps): DocumentOpener {
       const path = node.path ?? node.id;
       const docId = makeDocId(targetProject, path);
       /*
+       * 关闭事务期间不再发起打开：此时 Host 正在释放这份文档的 View，新开出来的
+       * 那个没人能认领（事务数完最后一轮就走了）。这里在**任何 await 之前**拒绝。
+       */
+      if (!background && deps.isDocClosing?.(docId) === true) {
+        deps.dispatch({ type: 'NOTICE', message: '该文档正在关闭，请稍候再打开' });
+        return { ok: false, docId, errorCode: 'ERR_CLOSE_IN_PROGRESS' };
+      }
+      /*
        * 目标组在**这里**（同步段）定下来，之后整个异步流程都只认它。
        *
        * 只接受可见组：往休眠组里打开，用户看不见却以为打开了。缺省 = 当前焦点组。
@@ -782,7 +797,11 @@ export function createDocumentOpener(deps: OpenDocumentDeps): DocumentOpener {
           /** 绑定请求在途时用户可能切走：先记下"现在看到的是哪一格"。 */
           const focusNow = captureFocus(deps.getState(), groupId);
           const bound = await deps.openInGroup(docId, groupId, {
-            activate: canActivate(focusNow, deps.getState()),
+            /*
+             * 资格要在**响应回来那一刻**重新算：请求在途期间用户可能已经把焦点
+             * 挪到别处（R2 / A 项）。传一个谓词，而不是发起时的布尔值。
+             */
+            activateWhen: () => canActivate(focusNow, deps.getState()),
           });
           if (bound.status === 'rejected' || bound.status === 'failed') {
             deps.dispatch({
@@ -840,7 +859,7 @@ export function createDocumentOpener(deps: OpenDocumentDeps): DocumentOpener {
              * 只有用户仍停在这一组时才顺手激活——否则只绑定，不抢显示。
              */
             await deps.openInGroup(docId, groupId, {
-              activate: canActivate(waitingFocus, deps.getState()),
+              activateWhen: () => canActivate(waitingFocus, deps.getState()),
             });
             return { ok: true, docId, reopened: true, dirty: merged.dirty };
           }

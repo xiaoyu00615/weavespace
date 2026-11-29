@@ -552,7 +552,16 @@ export type WorkspaceAction =
    * 可能已经被替换（关闭 → 重开 → 同组同文档的新实例，`viewInstanceId` 还是同一个），
    * 带上它之后，"旧关闭响应删掉新实例"在 reducer 层就被拦住。
    */
-  | { type: 'CLOSE_VIEW_INSTANCE'; viewInstanceId: string; expectedHostViewId?: string | null }
+  /**
+   * 只摘掉一格。`keepRecord` 用于**关闭事务进行中的单格摘除**：
+   * 那时不能顺手删文档记录——记录里还有用户的草稿，删掉就等于关掉了文档。
+   */
+  | {
+      type: 'CLOSE_VIEW_INSTANCE';
+      viewInstanceId: string;
+      expectedHostViewId?: string | null;
+      keepRecord?: boolean;
+    }
   /**
    * 只删除文档记录（不碰 Host）。
    *

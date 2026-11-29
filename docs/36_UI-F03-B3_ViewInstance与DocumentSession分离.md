@@ -156,3 +156,62 @@ LayoutTree（哪些组在什么位置）
   （`docs/evidence/ui-f03-b3-r1/browser-verification.json`），
   观察到两次 `open` 共享 `session-1` 且 `viewId` 不同、关整份文档时两个 View
   各被释放一次、切单视图不发任何 `close`。
+
+## 9. R2：生产接线、事务仲裁与同步提交
+
+### 9.1 生产装配（A）
+
+`openInGroup` / `openViewInGroup` 的转发搬到 `workspace-wiring.ts`（纯 TS，可测）。
+R1 的缺陷是这两个入口在 Provider 里内联只转发两个参数，`isCurrent` / `activate`
+被静默丢掉——夹具传了、生产没传，单测全绿而真实页面从不生效。
+
+两条配套规则：
+
+- **激活资格在响应回来时重新求值**（`activateWhen`）。发起时的布尔值只是"那一刻
+  用户在哪一格"，请求期间焦点可能已经切走；拿它当整个请求期间的授权，就是迟到
+  响应抢显示。
+- **模式代次同步推进**（`arbiter.beginModeSwitch`）。`SET_MODE` 要等 React 提交，
+  在途绑定只看 `getMode()` 会在这一拍读回旧值。
+
+### 9.2 文档操作仲裁（B）
+
+`doc-arbiter.ts` 持有三类**同步可见**的状态：关闭事务、保存锁、模式代次。
+关闭的编排抽到 `doc-operations.ts`（`closeDocumentInTransaction`）：
+
+1. 事务在**第一个 await 之前**立起（`beginClose`），窗口期内新绑定/新编辑都会被挡；
+2. 保存未结束（`isSaving`）不关；编辑队列未刷完（`flush` 失败）不关；
+3. Host 拒绝 / 网络失败 / 队列失败都解除事务锁，真实状态与草稿原样保留；
+4. 只有 `closed` / `missing` 才清理本地编辑队列（否则草稿会跟着队列一起没）。
+
+`closeTab` 不再有裸删除分支；demo 与 live 走同一条事务路径。
+
+### 9.3 同步提交契约（C）
+
+Provider 的 `dispatch` 现在在**同一拍**把 action 套到 `stateRef` 镜像上，再交给
+`useReducer`。同一个纯 reducer、同一个前置状态、同一个 action，因此结果一致；
+渲染提交后 `stateRef` 再对齐一次，任何偏差自我修正。
+
+这不是第二套权威：没有独立历史、没有旁路写入，只是把**已经发生的**提交提前到
+同一拍可见。它修掉的是浏览器里真实存在的缺陷——恢复时 `applyPanes` 读不到刚
+派发的标签记录，第二格绑定直接 `ERR_DOCUMENT_NOT_FOUND`，双窗格快照恢复因此
+只剩一个 Host View（套件在同步 store 上永远看不到）。
+
+关闭结论同时核对**投影**（我们自己派发的动作）与**真实状态**（别处新绑上来的
+实例），并检查 `REMOVE_DOC_RECORD` 是否真的生效（被拒绝时返回
+`ERR_DOC_RECORD_KEPT`，不宣告成功）。
+
+### 9.4 关闭顺序
+
+先关**真的绑了 Host View** 的格子，pending 的最后处理。反过来的话：pending 那格
+会立刻从状态里摘掉，界面先变空；紧接着某一格被 Host 拒绝、事务中止，用户就看到
+"文档没了、草稿还在标签里"的中间态。
+
+### 9.5 证据
+
+- 套件 118（E01–E13，13 例）；116/117 全部保留（26 + 22）。
+- 变异 8/8 被咬住（`docs/evidence/ui-f03-b3-r2/mutation-report.txt`），逐字节还原。
+- 真实 Chrome + Host：S1 双窗格快照恢复（两个 View、同一 session）、S2 恢复期间
+  用户接管、S4 切模式期间的打开请求、S5 关闭全部后同一 viewId 再关得 403。
+  S3（关闭响应延迟期间编辑）与 S6（关闭失败后仍可用）在浏览器里**未取到稳定证据**，
+  由 E04 / E12 用真实 Host 覆盖，如实记为 skipped。
+- 门禁：`test:p0` 1771 例 / 1769 pass / 0 fail / 2 skipped。

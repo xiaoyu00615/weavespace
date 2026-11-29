@@ -43,6 +43,11 @@ import { DEMO_CONTENTS, DEMO_NODES } from '../data/demo-project';
 import { installBeforeUnloadGuard, needsLeaveGuard } from './beforeunload-guard';
 import { draftBackupKey, hasUnsavedDrafts, isResponseOwnerCurrent } from './doc-identity';
 import { createDocumentOpener, createEditEpochs, type DocumentOpener } from './open-document';
+import { createDocArbiter } from './doc-arbiter.ts';
+import { closeDocumentInTransaction } from './doc-operations.ts';
+import { createWorkspaceWiring } from './workspace-wiring.ts';
+import { workspaceReducer } from './workspace-reducer';
+import type { WorkspaceAction } from './types';
 import { createViewInstanceActions, type ViewInstanceActions } from './view-instance-actions';
 import {
   createWorkspaceAutosave,
@@ -452,8 +457,26 @@ function safeLocalStorage(): Storage | null {
   }
 }
 
+/** 关闭被拒时给用户看的短文案（错误码仍是权威，这里只做解释）。 */
+function closeErrorText(errorCode: string | null): string {
+  switch (errorCode) {
+    case 'ERR_EDIT_QUEUE_PENDING':
+      return '编辑尚未同步到 Core';
+    case 'ERR_SAVE_IN_PROGRESS':
+      return '正在保存中';
+    case 'ERR_EDITED_DURING_CLOSE':
+      return '关闭期间又有新的输入';
+    case 'ERR_DOC_RECORD_KEPT':
+      return '文档记录仍被引用';
+    case 'ERR_VIEW_STILL_BOUND':
+      return '仍有视图未释放';
+    default:
+      return errorCode ?? '存在未保存修改';
+  }
+}
+
 export function DocumentActionsProvider({ children }: { children: ReactNode }) {
-  const { state, dispatch } = useWorkspace();
+  const { state, dispatch: reduceDispatch } = useWorkspace();
 
   const demoClient = useMemo(() => createDemoClient(DEMO_NODES, DEMO_CONTENTS), []);
   const liveClient = useMemo(() => createLiveClient(), []);
@@ -466,6 +489,29 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
 
   // 回调里读取"最新"状态，避免闭包拿到过期快照
   const stateRef = useRef(state);
+
+  /**
+   * **同步可见的状态提交**（R2 / C 项）。
+   *
+   * `useReducer` 的 `dispatch` 只登记更新，React 提交之前 `stateRef` 还是旧值。
+   * 于是"派发 → 紧接着读 `getState()`"的代码（恢复第二视图、关闭判定、绑定复核）
+   * 在浏览器里读到的是**上一拍**：恢复会以为文档记录还不存在（实测
+   * `ERR_DOCUMENT_NOT_FOUND`，双窗格恢复因此只剩一个 Host View）。
+   *
+   * 这里在派发的同一拍把同一个 action 套到镜像上：镜像与 React 用同一个纯 reducer、
+   * 同一个前置状态、同一个 action，因此结果一致；渲染提交后 `stateRef` 再对齐一次
+   * （`stateRef.current = state`），任何偏差都会被自我修正。
+   *
+   * 注意这不是"第二套权威"：没有独立的历史、没有旁路写入，只是把**已经发生的**
+   * 提交提前到同一拍可见。
+   */
+  const dispatch = useCallback(
+    (action: WorkspaceAction) => {
+      stateRef.current = workspaceReducer(stateRef.current, action);
+      reduceDispatch(action);
+    },
+    [reduceDispatch],
+  );
   stateRef.current = state;
 
   /**
@@ -752,6 +798,14 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
    * "关闭一格 / 关闭整份文档 / 为第二格真开一个 Host View"都在纯 TS 模块里，
    * 因此可以被 `node:test` 直接驱动（`.tsx` 不能）。这里只做装配。
    */
+  /**
+   * 文档操作仲裁（R2）：关闭事务、保存锁、模式代次。
+   *
+   * 必须在 `instanceActions` **之前**创建并共享：关闭的"已经开始"要同时对
+   * 编辑、保存、绑定、切模式可见，否则窗口期里总有一条路径能挤进来。
+   */
+  const arbiter = useMemo(() => createDocArbiter(), []);
+
   const instanceActions = useMemo<ViewInstanceActions>(
     () =>
       createViewInstanceActions({
@@ -760,9 +814,20 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         dispatch,
         clientFor,
         editEpochs: edits.current,
+        arbiter,
       }),
-    [dispatch, demoClient, liveClient],
+    [arbiter, dispatch, demoClient, liveClient],
   );
+
+  /**
+   * 生产装配（R2 / A 项）：`openInGroup` 与 `openViewInGroup` 的转发逻辑放在
+   * `workspace-wiring.ts`（纯 TS，可测），Provider 只引用它。
+   *
+   * R1 的缺陷是这里内联只转发了两个参数，把 `isCurrent` / `activateWhen` 静默丢掉了：
+   * 夹具传了、生产没传，单测于是完全看不到。
+   */
+  const wiring = useMemo(() => createWorkspaceWiring({ instanceActions }), [instanceActions]);
+
 
   const restorerRef = useRef<WorkspaceRestorer | null>(null);
   const opener = useMemo<DocumentOpener>(    () =>
@@ -778,13 +843,14 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
          * 恰好是"用户已经接管、恢复尚未收手"，此时那个文件的旧 View 已经没人关了。
          */
         isRestoring: () => restorerRef.current?.isRestoring() === true,
+        isDocClosing: (docId) => arbiter.isDocClosing(docId),
         /*
          * "文档已经开着、但要放到另一格"必须真的为那一格建 Host View（B3-R1）。
          * 动作层负责单飞、归属核验与释放留痕，编排层只转发。
          */
-        openInGroup: (docId, groupId) => instanceActions.openInGroup(docId, groupId),
+        openInGroup: (docId, groupId, options) => wiring.openInGroup(docId, groupId, options),
       }),
-    [dispatch, demoClient, liveClient, instanceActions],
+    [arbiter, dispatch, demoClient, liveClient, instanceActions, wiring],
   );
 
   /**
@@ -944,10 +1010,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
          * 两个窗格指向同一份文档时（V1 记录里很常见），第二格必须**自己**的 Host View：
          * 复用第一格那个 viewId 会让"关一格死两格"。这里真的再向 Host 开一次。
          */
-        openViewInGroup: async (docId, groupId) => {
-          const outcome = await instanceActions.openInGroup(docId, groupId);
-          return outcome.status === 'activated' || outcome.status === 'created';
-        },
+        openViewInGroup: (docId, groupId, options) => wiring.openViewInGroup(docId, groupId, options),
         /**
          * 恢复被接管后，回收那些再也不会被重开的文件的本页面旧 View（R1.2-01）。
          * 只清理、不打开：不读盘、不建会话、不动草稿（脏视图的关闭由 Host 拒绝）。
@@ -1014,14 +1077,16 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
   const queues = useRef(new Map<string, EditQueue>());
 
   /**
-   * 保存期间锁定的文档（F02）。用 ref 而不是 React 状态做判定：
-   * `saving` 的渲染更新是异步的，不能作为「是否允许继续改 / 继续保存」的唯一依据。
+   * 保存锁（F02）现在由 `arbiter` 持有：它必须与"关闭已开始"共用同一份同步状态，
+   * 否则"保存中"和"关闭中"会各自成立，两边都以为自己有权限。
+   *
+   * 仍然不能用 `tab.saving` 判定——那是渲染出来的值，晚一拍。
    */
-  const locked = useRef(new Set<string>());
+  const isSaving = (docId: string): boolean => arbiter.isSaving(docId);
 
   /** 幂等地解除保存锁，并确保 `saving` 一定回到 false。 */
   const unlocked = (docId: string): void => {
-    locked.current.delete(docId);
+    arbiter.endSave(docId);
     dispatch({ type: 'TAB_PATCH', docId, patch: { saving: false } });
   };
 
@@ -1528,7 +1593,13 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         const tab = tabOf(docId);
         if (!tab) return;
         // 保存期间的输入一律丢弃：Core 正在比较版本，不能让缓冲在保存途中继续变化
-        if (locked.current.has(docId)) return;
+        if (isSaving(docId)) return;
+        /*
+         * 关闭事务期间**仍然接受**输入（R2 / B 项）：已经敲进去的字符不能因为
+         * 一次关闭就消失。这里只告诉事务"被打断了"，由它自己停止并保留草稿；
+         * 绝不反过来丢掉用户这次输入。
+         */
+        arbiter.noteEdit(docId);
         // 本地编辑代次（G2-R1）：任何在途的磁盘读取都在此作废，避免旧内容覆盖草稿
         opener.noteLocalEdit(docId);
         restorer.noteInteraction();
@@ -1543,14 +1614,19 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         const tab = tabOf(docId);
         if (!tab) return;
         // 用 ref 判定（而不是 tab.saving）：后者要等一次渲染才更新
-        if (locked.current.has(docId)) {
+        if (isSaving(docId)) {
           dispatch({ type: 'NOTICE', message: '正在保存中，请稍候' });
+          return;
+        }
+        if (arbiter.isDocClosing(docId)) {
+          // 关闭事务已经开始：此时保存会与"关闭在途"抢同一个 Host View，明确拒绝
+          dispatch({ type: 'NOTICE', message: '正在关闭该文档，暂时不能保存（草稿已保留）' });
           return;
         }
 
         const mode = tab.mode;
         const client = clientFor(mode);
-        locked.current.add(docId);
+        arbiter.beginSave(docId);
         dispatch({ type: 'TAB_PATCH', docId, patch: { saving: true } });
 
         try {
@@ -1646,7 +1722,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
       async closeTab(docId: string) {
         const tab = tabOf(docId);
         if (!tab) return;
-        if (tab.saving) {
+        if (isSaving(docId)) {
           dispatch({ type: 'NOTICE', message: '正在保存中，暂时不能关闭' });
           return;
         }
@@ -1663,47 +1739,51 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         }
 
         /*
-         * live：关闭整份文档 = 关闭它在**所有**窗格里的实例（全局标签栏的语义）。
-         *
-         * B3 之前这里只关 `tab.viewId` 那一个 View：同一份文档开在左右两格时，
-         * 关掉标签只会关掉左边那一个，右边继续在 Host 里活动——Shell 以为关了，
-         * Host 认为还开着，改名/移动门禁于是永久拦住该项目。
-         *
-         * 现在逐个关闭、逐个摘除：中途被 Host 拒绝（最后一个脏视图）时，已经关掉的
-         * 那几格本来就不在 Host 里了，被拒绝的那一格原样保留，两边依然一致。
+         * 关闭的**事务编排**在 `doc-operations.ts`（纯 TS，可确定性测试）：
+         * 同步立事务 → 刷编辑队列 → 逐格关闭 → 只有真的关完才清理本地状态。
+         * 这里只负责"脏文档允许不允许关"这条 UI 策略与结论文案。
          */
-        if (tab.mode === 'live' && tab.sessionId) {
-          await queues.current.get(docId)?.flush();
-          const outcome = await instanceActions.closeDoc(docId);
-          if (outcome.status === 'blocked') {
-            dispatch({
-              type: 'NOTICE',
-              message: `关闭被拒绝：${outcome.errorCode ?? '存在未保存修改'}（草稿已保留）`,
-            });
-            return;
-          }
-          if (outcome.status === 'failed') {
-            dispatch({
-              type: 'NOTICE',
-              message: `关闭失败：${outcome.errorCode ?? '未知原因'}（标签已保留）`,
-            });
-            return;
-          }
-          if (outcome.status === 'closed') {
-            queues.current.delete(docId);
-            opener.forget(docId);
-            restorer.noteInteraction();
-            gate.adopt();
-            // closeDoc 已经派发过实例移除与标签清理，这里不再重复派发
-            return;
-          }
-        }
+        const outcome = await closeDocumentInTransaction(
+          {
+            arbiter,
+            hasTab: (id) => stateRef.current.tabs.some((item) => item.docId === id),
+            editEpochOf: (id) => edits.current.of(id),
+            queueOf: (id) => {
+              const queue = queues.current.get(id);
+              return queue ? { flush: () => queue.flush().then(() => undefined) } : null;
+            },
+            closeDoc: (id, options) => instanceActions.closeDoc(id, options),
+            onClosed: (id) => {
+              queues.current.delete(id);
+              opener.forget(id);
+              restorer.noteInteraction();
+              gate.adopt();
+            },
+          },
+          docId,
+        );
 
-        queues.current.delete(docId);
-        opener.forget(docId);
-        restorer.noteInteraction();
-        gate.adopt();
-        dispatch({ type: 'CLOSE_TAB', docId });
+        if (outcome.status === 'blocked') {
+          dispatch({
+            type: 'NOTICE',
+            message: `关闭被拒绝：${closeErrorText(outcome.errorCode)}（草稿已保留）`,
+          });
+          return;
+        }
+        if (outcome.status === 'failed') {
+          dispatch({
+            type: 'NOTICE',
+            message: `关闭失败：${outcome.errorCode ?? '未知原因'}（标签已保留）`,
+          });
+          return;
+        }
+        if (outcome.status === 'missing') {
+          // 记录已经不在（另一个入口关掉了）：只做本地清理，不再额外派发删除动作
+          queues.current.delete(docId);
+          opener.forget(docId);
+          restorer.noteInteraction();
+          gate.adopt();
+        }
       },
 
       async switchMode(mode: ClientMode) {
@@ -1713,10 +1793,21 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
           dispatch({ type: 'NOTICE', message: '有未保存修改，已阻止切换模式（请先保存）' });
           return;
         }
+        // 关闭事务进行中不切模式：两边都在释放 View，交叉执行会互相摘对方的实例
+        if (stateRef.current.tabs.some((tab) => arbiter.isDocClosing(tab.docId))) {
+          dispatch({ type: 'NOTICE', message: '正在关闭文档，请稍候再切换模式' });
+          return;
+        }
         // 用户一旦要求切换，所有在途加载立即失效：连"收回服务端视图"的等待期间
         // 回来的结果也不属于新工作区（S11-C-R2）
         loadEpoch.current.cancel();
         treeLoader.current.invalidateAll();
+        /*
+         * 模式代次**同步**推进（R2 / D 项）：`SET_MODE` 要等 React 提交，
+         * 在途的绑定响应只看 `getMode()` 会在这一拍里读回旧值。代次立刻变，
+         * `bindOnce` 的响应后自检就能判定"我属于上一个工作区"。
+         */
+        arbiter.beginModeSwitch();
         /*
          * 尽量收回服务端视图，避免 live 会话在后台悬挂。
          *
@@ -1762,7 +1853,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
           }
         }
         queues.current.clear();
-        locked.current.clear();
+        arbiter.reset();
         // 先同步模式，再派发：在途的打开/读取响应据此判定"已不属于当前工作区"
         modeRef.current = mode;
         opener.reset();
@@ -1877,7 +1968,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
           dispatch({ type: 'NOTICE', message: '缺少会话信息，无法重新加载' });
           return false;
         }
-        if (locked.current.has(docId)) {
+        if (isSaving(docId)) {
           dispatch({ type: 'NOTICE', message: '当前文档正在保存/重载中，请稍候' });
           return false;
         }
@@ -1891,7 +1982,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
           return false;
         }
 
-        locked.current.add(docId);
+        arbiter.beginSave(docId);
         dispatch({ type: 'TAB_PATCH', docId, patch: { saving: true } });
         try {
           // 先让在途编辑落定，避免重载后又被旧缓冲覆盖

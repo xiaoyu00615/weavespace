@@ -26,6 +26,7 @@ import { test } from 'node:test';
 import type { WeaveSpaceClient } from '../../apps/shell/src/client/client-api.ts';
 import { validateLayoutTree } from '../../apps/shell/src/state/layout-tree.ts';
 import { INITIAL_STATE, workspaceReducer } from '../../apps/shell/src/state/workspace-reducer.ts';
+import { createDocArbiter } from '../../apps/shell/src/state/doc-arbiter.ts';
 import { createViewInstanceActions } from '../../apps/shell/src/state/view-instance-actions.ts';
 import {
   activeDocIdInGroup,
@@ -167,6 +168,7 @@ function actionsOver(initial: WorkspaceState, client: WeaveSpaceClient) {
       state = workspaceReducer(state, action);
     },
     clientFor: () => client,
+    arbiter: createDocArbiter(),
   });
   return { actions, current: () => state };
 }

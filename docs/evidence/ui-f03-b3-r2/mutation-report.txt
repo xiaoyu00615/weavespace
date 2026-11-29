@@ -1,0 +1,19 @@
+M-R2A   BITTEN  fail=1 pass=12 restored=true
+        - E01 生产装配完整转发 isCurrent / activateWhen / activate
+M-R2B   BITTEN  fail=1 pass=12 restored=true
+        - E01 生产装配完整转发 isCurrent / activateWhen / activate
+M-R2C   BITTEN  fail=1 pass=12 restored=true
+        - E03 第二视图请求在途时用户切走：绑定但不抢显示
+M-R2D   BITTEN  fail=1 pass=12 restored=true
+        - E05 保存与关闭并发：先保存则关闭被拒；先关闭则保存被拒
+M-R2E   BITTEN  fail=1 pass=12 restored=true
+        - E13 编辑队列未刷完 / 生产入口漏接线：关闭必须被挡住
+M-R2F   BITTEN  fail=1 pass=12 restored=true
+        - E10 模式切换与新视图绑定并发：绑定不得留下无人认领的 View
+M-R2G   BITTEN  fail=1 pass=12 restored=true
+        - E06 绑定请求先发出、随后关闭整份文档：事务内落地必须被当场拒绝
+M-R2H   BITTEN  fail=1 pass=12 restored=true
+        - E07 关闭期间文档被关掉又重开：不得误报新文档已关闭
+
+=== 汇总 ===
+8/8 个变异被咬住；全部还原 = true
