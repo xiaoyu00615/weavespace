@@ -408,6 +408,8 @@ export function makeHarness(url: string, storage: MemoryStorage): Harness {
      * "已打开的文档向另一组打开"就只能建一个 pending 实例——B3 的假成功。
      */
     openInGroup: (docId, groupId, options) => wiring.openInGroup(docId, groupId, options),
+    isModeSwitching: () => arbiter.isModeSwitching(),
+    workspaceEpoch: () => epoch.current(),
   });
 
   /** 与 Provider 一致：未确认内容提示 + 恢复中断时未处理的标签。 */

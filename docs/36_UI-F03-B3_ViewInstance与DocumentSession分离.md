@@ -215,3 +215,85 @@ Provider 的 `dispatch` 现在在**同一拍**把 action 套到 `stateRef` 镜�
   S3（关闭响应延迟期间编辑）与 S6（关闭失败后仍可用）在浏览器里**未取到稳定证据**，
   由 E04 / E12 用真实 Host 覆盖，如实记为 skipped。
 - 门禁：`test:p0` 1771 例 / 1769 pass / 0 fail / 2 skipped。
+
+## 10. R3：真实事务契约（编辑队列结论 / 打开代次 / 切换租约 / 单一提交入口）
+
+R2 把生命周期接进了生产，但几处"结论"仍然是假的。R3 只关四个洞。
+
+### 10.1 编辑队列的结论必须被读取（A）
+
+`EditQueue.flush()` 返回 `EditFlushResult`（`ok:false` = 最新草稿没有落到 Core）。
+R2 在 Provider 里写成 `queue.flush().then(() => undefined)`——结论被吞掉，队列失败
+时关闭照样进 Host，用户看到"关掉了"而 Core 里还是旧内容。
+
+现在 `doc-operations.ts` 用 `settleEditsBeforeClose(queue, draftOf)`：
+
+1. `flushLatest(queue, draft)` 刷队列并核对 `lastSynced` 是否等于目标草稿（必要时
+   再提交一次最新缓冲）；
+2. 抛错 → `ERR_EDIT_QUEUE_PENDING`；
+3. `ok:false` → `ERR_EDIT_QUEUE_PENDING`；
+4. 刷新期间又输入（`draftOf()` 变了）→ `ERR_EDIT_UNSYNCED`。
+
+三种都**在进 Host 之前**返回，文档、草稿、队列原样保留。`reloadFromDisk` 用同一把尺子。
+
+### 10.2 打开的"世界代次"（B）
+
+`createDocumentOpener` 新增 `workspaceEpoch()`（Provider 注入 `loadEpoch.current()`），
+与 `mode` / `workspaceMode` / `workspaceKey` 一起构成 `OpenWorld`：
+
+| 维度 | 能识别什么 |
+|---|---|
+| `mode` | Live/Demo 之分 |
+| `workspaceMode` + `workspaceKey` | 换根、换项目集合 |
+| `epoch` | 三者都回到原值的往返：`Live→Demo→Live`、`A→B→A` |
+
+**首次打开**（记录还不存在，`ViewOwnership` 用不上）与**单飞等待方**各自捕获一份
+`OpenWorld`；响应回来先比世界，再走原有的文档归属核验。不匹配就按响应自己的
+`sessionId/viewId` 释放。
+
+单飞等待方还补了一条：补绑（`openInGroup`）的 `rejected/failed` **不得**被报告成
+打开成功——R2 只 `await` 不看结论，那一格会永远停在 pending。
+
+### 10.3 模式切换租约（C）
+
+`doc-arbiter.ts` 增加 `ModeLease`，`mode-switch.ts` 是它的编排：
+
+```
+前置检查（同步）→ 立租约 + 推进模式代次 → 逐格归还 Host View → 全部成功才提交 SET_MODE
+```
+
+- 前置检查：有脏草稿 / 保存中 / 关闭中 / 已有租约 → `blocked`，一个请求都不发；
+- 租约期间：新打开 `ERR_MODE_SWITCHING`、`beginSave` 返回 false、`beginClose` 拒绝；
+- 等待 Host 期间被编辑：**中止**（`ERR_EDITED_DURING_SWITCH`），已归还的 View 用
+  `UNBIND_VIEW_INSTANCE` 从实例上摘下（只摘绑定，不删实例、不删记录），脏草稿重新
+  排进队列，因此下一次编辑/保存会通过 `ensureHostView` 重新绑定；
+- Host 拒绝关闭：同样中止（R2 是记一条待清理项然后继续清空草稿——那正是丢草稿）；
+- 任何出口都 `endModeSwitch`。
+
+`editDoc` 在租约期间只更新缓冲、不排队列：排队列会去 `ensureHostView`，在拆除窗口里
+再建一个马上就要被拆掉的 View。
+
+### 10.4 唯一的同步提交入口（D）
+
+R2 的镜像活在 `DocumentActionsProvider` 里，而组件直接 `useWorkspace().dispatch`
+绕过它——那之后读 `stateRef` 就是上一次渲染的快照。R3 把权威上移到
+`WorkspaceProvider`：
+
+- `sync-store.ts`：`getState()` / `dispatch()` / `applied()`，纯 TS、同步可见；
+- `WorkspaceProvider`：`dispatch` 先落 store 再交给 `useReducer`；上下文暴露
+  `getState`，`state` 只是渲染投影；
+- `DocumentActionsProvider` 不再自己维护镜像，`stateRef.current` 是一个**getter**，
+  永远指向权威；
+- 渲染时**不**把 `state` 反写回 store：那会让一次更早的渲染覆盖尚未提交的事务状态。
+
+`onClosed` 清理编辑队列前先核验 `docLifecycle`：关闭期间文档被关掉又重开时，那条队列
+属于**新**文档，删掉它会让新文档的第一批编辑永远不同步。
+
+### 10.5 证据
+
+- 套件 119（E01–E12）；116/117/118 全部保留。
+- 变异 9/9 被咬住，逐字节 SHA-256 还原（`docs/evidence/ui-f03-b3-r3/mutation-report.txt`）。
+- 真实 Chrome + Host：F1 恢复接管（精确到被挂住那次请求的 viewId，判"释放/归属/待清理"
+  恰好命中一个）、F2 关闭途中编辑（草稿保留 + 真实保存 COMMITTED）、F3 关闭失败后
+  继续编辑保存并重试成功、F4 有活动 View 时改名被 `ACTIVE_VIEWS` 挡下、全部关闭后通过。
+- 门禁：`test:p0` 1783 例 / 1781 pass / 0 fail / 2 skipped。

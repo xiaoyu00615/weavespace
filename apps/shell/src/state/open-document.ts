@@ -61,6 +61,21 @@ export interface OpenDocumentDeps {
    */
   isDocClosing?(docId: string): boolean;
   /**
+   * 是否正在切换工作区模式（R3 / C 项）。
+   *
+   * 切换期间会逐格归还 Host View，这时新开出来的 View 会在几百毫秒后变成孤儿。
+   * 必须在同步段就明确拒绝，而不是靠"响应回来时模式已经变了"事后释放。
+   */
+  isModeSwitching?(): boolean;
+  /**
+   * 工作区代次（R3 / B 项）：切模式、重连、重新加载工作区都会推进。
+   *
+   * 为什么不能只比 `mode` 字符串：`Live → Demo → Live` 之后 `mode` 又变回 `live`，
+   * 字符串相等但**已经是另一个工作区**；`workspaceKey` 也有 A→B→A 的往返。
+   * 只有单调递增的代次能证明"这一轮不是刚才那一轮"。
+   */
+  workspaceEpoch?(): number;
+  /**
    * 本页面此刻是否处于**启动恢复**中（UX-02C-02-R1.2）。
    *
    * 只有这个窗口内的打开才允许回收"本页面上轮遗留的 View"：
@@ -247,6 +262,47 @@ function canActivate(focus: FocusSnapshot, state: WorkspaceState): boolean {
   return activeInstanceIdInGroup(state.viewGroups, state.focusedGroupId) === focus.viewInstanceId;
 }
 
+/* ------------------------------------------------------------------ */
+/* 打开操作的"世界"（R3 / B 项）                                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 一次打开**发起时**所在的世界。
+ *
+ * 与 `ViewOwnership` 的区别：那个回答"这份文档还是我发起时那条记录吗"，需要文档记录
+ * 已经存在；这里的场景是**首次打开**——记录还不存在，只有工作区身份可比。两把尺子
+ * 一起用：先比对世界（决定这次响应还配不配写进当前界面），再看文档归属。
+ */
+export interface OpenWorld {
+  readonly mode: ClientMode;
+  readonly workspaceMode: WorkspaceState['workspaceMode'];
+  readonly workspaceKey: string | null;
+  /** 工作区代次；未注入时为 `null`（此时只剩前三个维度可用）。 */
+  readonly epoch: number | null;
+}
+
+export type OpenWorldProblem = 'mode-changed' | 'workspace-changed' | 'epoch-changed';
+
+/**
+ * 四个维度缺一不可。
+ *
+ * - `mode`：Live/Demo 之分（`modeRef` 是同步推进的，这里能立刻看到）；
+ * - `workspaceMode` + `workspaceKey`：换根、换项目集合；
+ * - `epoch`：把上面三者都"变回原值"的往返（Live→Demo→Live、A→B→A）也能识别。
+ */
+export function openWorldProblem(start: OpenWorld, now: OpenWorld): OpenWorldProblem | null {
+  if (start.mode !== now.mode) return 'mode-changed';
+  if (start.workspaceMode !== now.workspaceMode) return 'workspace-changed';
+  if (start.workspaceKey !== now.workspaceKey) return 'workspace-changed';
+  if (start.epoch !== null && now.epoch !== null && start.epoch !== now.epoch) return 'epoch-changed';
+  return null;
+}
+
+/** 世界变了 → 错误码（供界面提示与测试断言；两种情况都不能往里写状态）。 */
+export function openWorldErrorCode(problem: OpenWorldProblem): string {
+  return problem === 'mode-changed' ? 'ERR_MODE_CHANGED' : 'ERR_WORKSPACE_CHANGED';
+}
+
 /** 单个标签刷新的结果；`skipped` 表示"这次不该动它"（有草稿 / 已在刷新 / 已关闭）。 */
 export type TabRefreshOutcome = 'updated' | 'unchanged' | 'skipped' | 'failed';
 
@@ -364,6 +420,8 @@ export function createDocumentOpener(deps: OpenDocumentDeps): DocumentOpener {
       const captured = {
         owner: { projectId: tab.projectId, docId, sessionId: tab.sessionId },
         mode: tab.mode,
+        /** 世界代次（R3 / B 项）：临时刷新也是一个跨 await 的操作，同样要能识别往返。 */
+        epoch: deps.workspaceEpoch?.() ?? null,
         editEpoch: deps.editEpochs.of(docId),
         revision: tab.revision,
         baseVersion: tab.baseVersion,
@@ -405,6 +463,7 @@ export function createDocumentOpener(deps: OpenDocumentDeps): DocumentOpener {
 
         const allowed =
           deps.getMode() === captured.mode &&
+          (captured.epoch === null || (deps.workspaceEpoch?.() ?? null) === captured.epoch) &&
           canApplyDiskRefresh({
             captured,
             current,
@@ -554,6 +613,16 @@ export function createDocumentOpener(deps: OpenDocumentDeps): DocumentOpener {
   ): Promise<OpenNodeResult> {
     const client = deps.clientFor(mode);
     const before = deps.getState();
+    /*
+     * 世界快照必须在**同步段**捕获（R3 / B 项）：这是"这次打开属于哪一轮工作区"的
+     * 唯一凭据。响应回来时再读就晚了——那时读到的正是我们要判定的新世界。
+     */
+    const world: OpenWorld = {
+      mode,
+      workspaceMode: before.workspaceMode,
+      workspaceKey: before.workspaceKey,
+      epoch: deps.workspaceEpoch?.() ?? null,
+    };
     const focus = captureFocus(before, targetGroupId ?? before.focusedGroupId);
     const reclaim = shouldReclaim(reclaimPage, deps.isRestoring?.() === true);
     deps.dispatch({ type: 'NOTICE', message: `正在打开 ${node.name} …` });
@@ -571,16 +640,22 @@ export function createDocumentOpener(deps: OpenDocumentDeps): DocumentOpener {
       return { ok: false, docId, errorCode: 'ERR_STORAGE_IO' };
     }
 
-    // 模式已切换（G2-R1）：这次结果属于上一个工作区，绝不能插进当前工作区。
+    // 世界已经换了（G2-R1 / R3-B）：这次结果属于上一个工作区，绝不能插进当前工作区。
     // 新建的 View 必须释放，否则会在服务端留下无人管理的会话视图。
-    if (deps.getMode() !== mode || deps.getState().workspaceKey !== before.workspaceKey) {
+    const worldGone = openWorldProblem(world, {
+      mode: deps.getMode(),
+      workspaceMode: deps.getState().workspaceMode,
+      workspaceKey: deps.getState().workspaceKey,
+      epoch: deps.workspaceEpoch?.() ?? null,
+    });
+    if (worldGone !== null) {
       await releaseView(
         client,
         outcome.document?.sessionId ?? null,
         outcome.document?.viewId ?? null,
-        { docId, mode, reason: 'workspace-changed' },
+        { docId, mode, reason: worldGone === 'mode-changed' ? 'mode-changed' : 'workspace-changed' },
       );
-      return { ok: false, docId, errorCode: 'ERR_MODE_CHANGED' };
+      return { ok: false, docId, errorCode: openWorldErrorCode(worldGone) };
     }
 
     if (outcome.status !== 'APPLIED' || !outcome.document) {
@@ -751,6 +826,15 @@ export function createDocumentOpener(deps: OpenDocumentDeps): DocumentOpener {
         return { ok: false, docId, errorCode: 'ERR_CLOSE_IN_PROGRESS' };
       }
       /*
+       * 模式切换期间不发起打开（R3 / C 项）：切换正在逐格归还 Host View，这时新建的
+       * View 会在提交那一刻失去归属（`SET_MODE` 清空实例表），只能变成待清理项。
+       * 明确拒绝比"事后释放"更诚实，也不会让调用方以为打开了。
+       */
+      if (!background && deps.isModeSwitching?.() === true) {
+        deps.dispatch({ type: 'NOTICE', message: '正在切换工作区模式，请稍候再打开' });
+        return { ok: false, docId, errorCode: 'ERR_MODE_SWITCHING' };
+      }
+      /*
        * 目标组在**这里**（同步段）定下来，之后整个异步流程都只认它。
        *
        * 只接受可见组：往休眠组里打开，用户看不见却以为打开了。缺省 = 当前焦点组。
@@ -847,7 +931,27 @@ export function createDocumentOpener(deps: OpenDocumentDeps): DocumentOpener {
         // 合并在途请求：等它结束后不再发第二个 open（否则必然多一个 Session）。
         // 等待期间用户可能已经切走，因此激活仍要按焦点快照判断（G2-R2）。
         const waitingFocus = captureFocus(deps.getState(), targetGroupId ?? deps.getState().focusedGroupId);
+        /*
+         * 等待方也有一条自己的世界快照（R3 / B 项）：它等的是**别人**的请求，
+         * 那个请求可能属于上一轮工作区。等完必须重新核对，不能因为"文件已经打开"
+         * 就往下写状态。
+         */
+        const waiterWorld: OpenWorld = {
+          mode,
+          workspaceMode: deps.getState().workspaceMode,
+          workspaceKey: deps.getState().workspaceKey,
+          epoch: deps.workspaceEpoch?.() ?? null,
+        };
         await running.catch(() => undefined);
+        const waiterGone = openWorldProblem(waiterWorld, {
+          mode: deps.getMode(),
+          workspaceMode: deps.getState().workspaceMode,
+          workspaceKey: deps.getState().workspaceKey,
+          epoch: deps.workspaceEpoch?.() ?? null,
+        });
+        if (waiterGone !== null) {
+          return { ok: false, docId, errorCode: openWorldErrorCode(waiterGone) };
+        }
         const merged = tabOf(docId);
         if (merged && !background) {
           const groupId = targetGroupId ?? deps.getState().focusedGroupId;
@@ -858,9 +962,20 @@ export function createDocumentOpener(deps: OpenDocumentDeps): DocumentOpener {
              * 这一格还没有**自己的** Host View：补绑一个（会话是共享的）。
              * 只有用户仍停在这一组时才顺手激活——否则只绑定，不抢显示。
              */
-            await deps.openInGroup(docId, groupId, {
+            const bound = await deps.openInGroup(docId, groupId, {
               activateWhen: () => canActivate(waitingFocus, deps.getState()),
             });
+            /*
+             * 等待方**不得**忽略补绑的结论（R3 / B 项）：R2 在这里拿到结果就丢掉了，
+             * 于是"绑定被拒绝"被报告成"打开成功"，那一格永远停在 pending。
+             */
+            if (bound.status === 'rejected' || bound.status === 'failed') {
+              deps.dispatch({
+                type: 'NOTICE',
+                message: `无法在另一格打开 ${merged.title}：${bound.errorCode ?? '未知原因'}`,
+              });
+              return { ok: false, docId, errorCode: bound.errorCode };
+            }
             return { ok: true, docId, reopened: true, dirty: merged.dirty };
           }
           if (canActivate(waitingFocus, deps.getState())) {

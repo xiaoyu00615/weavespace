@@ -841,6 +841,30 @@ function reduceWorkspace(state: WorkspaceState, action: WorkspaceAction): Worksp
     }
 
     /**
+     * 把这个实例的 Host View 摘掉（实例回到 pending），**不**删除实例与文档记录。
+     *
+     * 唯一用途：模式切换被中止时的回滚。切换自己回收了视图（Host 侧确认关掉了），
+     * 但用户的新输入让切换没能提交——此时实例不能继续指向那个已关闭的 View，
+     * 否则下一次编辑/保存必定 `ERR_VIEW_NOT_BOUND`。摘成 pending 之后，
+     * `ensureHostView` 会在下一次需要时重新绑定。
+     *
+     * 退役表照旧记账：那个 viewId 确实已经关了，不许再被任何实例重新挂上。
+     */
+    case 'UNBIND_VIEW_INSTANCE': {
+      const instance = instanceOf(state.viewInstances, action.viewInstanceId);
+      if (instance === null) return state;
+      if ((instance.hostViewId ?? null) !== action.expectedHostViewId) return state;
+      const retiredViewIds = state.retiredViewIds.includes(action.expectedHostViewId)
+        ? state.retiredViewIds
+        : [...state.retiredViewIds, action.expectedHostViewId].slice(-MAX_RETIRED_VIEW_IDS);
+      return withDerivedUi({
+        ...state,
+        viewInstances: bindHostView(state.viewInstances, action.viewInstanceId, null),
+        retiredViewIds,
+      });
+    }
+
+    /**
      * 只删文档记录。**兜底门禁**：它的名下还有实例时一律拒绝。
      *
      * 关闭整份文档的最后一步用它，这样"还活着的 Host View"不会因为一次状态层

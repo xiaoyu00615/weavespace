@@ -41,13 +41,13 @@ import { backupDraftBeforeReload } from '../client/draft-backup';
 import { runSaveFlow } from '../client/save-flow';
 import { DEMO_CONTENTS, DEMO_NODES } from '../data/demo-project';
 import { installBeforeUnloadGuard, needsLeaveGuard } from './beforeunload-guard';
-import { draftBackupKey, hasUnsavedDrafts, isResponseOwnerCurrent } from './doc-identity';
+import { draftBackupKey, isResponseOwnerCurrent } from './doc-identity';
 import { createDocumentOpener, createEditEpochs, type DocumentOpener } from './open-document';
 import { createDocArbiter } from './doc-arbiter.ts';
-import { closeDocumentInTransaction } from './doc-operations.ts';
+import { closeDocumentInTransaction, settleEditsBeforeClose } from './doc-operations.ts';
+import { switchModeInTransaction } from './mode-switch.ts';
+import { viewLifecycleReport } from './view-lifecycle.ts';
 import { createWorkspaceWiring } from './workspace-wiring.ts';
-import { workspaceReducer } from './workspace-reducer';
-import type { WorkspaceAction } from './types';
 import { createViewInstanceActions, type ViewInstanceActions } from './view-instance-actions';
 import {
   createWorkspaceAutosave,
@@ -99,7 +99,7 @@ import {
   type StructureRefreshHost,
 } from './structure-refresh.ts';
 import { useWorkspace } from './WorkspaceContext';
-import type { ClientMode, DocTab, ResourceNodeState } from './types';
+import type { ClientMode, DocTab, ResourceNodeState, WorkspaceState } from './types';
 
 export interface DocumentActions {
   /**
@@ -462,6 +462,10 @@ function closeErrorText(errorCode: string | null): string {
   switch (errorCode) {
     case 'ERR_EDIT_QUEUE_PENDING':
       return '编辑尚未同步到 Core';
+    case 'ERR_EDIT_UNSYNCED':
+      return '编辑队列同步的不是当前草稿';
+    case 'ERR_MODE_SWITCHING':
+      return '正在切换工作区模式';
     case 'ERR_SAVE_IN_PROGRESS':
       return '正在保存中';
     case 'ERR_EDITED_DURING_CLOSE':
@@ -476,7 +480,7 @@ function closeErrorText(errorCode: string | null): string {
 }
 
 export function DocumentActionsProvider({ children }: { children: ReactNode }) {
-  const { state, dispatch: reduceDispatch } = useWorkspace();
+  const { state, dispatch, getState } = useWorkspace();
 
   const demoClient = useMemo(() => createDemoClient(DEMO_NODES, DEMO_CONTENTS), []);
   const liveClient = useMemo(() => createLiveClient(), []);
@@ -487,32 +491,24 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
   const clientFor = (mode: ClientMode): WeaveSpaceClient =>
     mode === 'live' ? liveClient : demoClient;
 
-  // 回调里读取"最新"状态，避免闭包拿到过期快照
-  const stateRef = useRef(state);
-
   /**
-   * **同步可见的状态提交**（R2 / C 项）。
+   * **同步可见的状态读取**（R3 / D 项）。
    *
-   * `useReducer` 的 `dispatch` 只登记更新，React 提交之前 `stateRef` 还是旧值。
-   * 于是"派发 → 紧接着读 `getState()`"的代码（恢复第二视图、关闭判定、绑定复核）
-   * 在浏览器里读到的是**上一拍**：恢复会以为文档记录还不存在（实测
-   * `ERR_DOCUMENT_NOT_FOUND`，双窗格恢复因此只剩一个 Host View）。
+   * R2 在这里自己维护一份镜像，问题是"另一个入口"（组件直接 `useWorkspace().dispatch`）
+   * 绕过了镜像：那之后读 `stateRef.current` 就是上一次渲染的快照。现在权威在
+   * `WorkspaceProvider` 的同步提交入口里，这里只是它的**只读视图**——`dispatch` 返回
+   * 的那一刻起，`stateRef.current` 已经是新状态。
    *
-   * 这里在派发的同一拍把同一个 action 套到镜像上：镜像与 React 用同一个纯 reducer、
-   * 同一个前置状态、同一个 action，因此结果一致；渲染提交后 `stateRef` 再对齐一次
-   * （`stateRef.current = state`），任何偏差都会被自我修正。
-   *
-   * 注意这不是"第二套权威"：没有独立的历史、没有旁路写入，只是把**已经发生的**
-   * 提交提前到同一拍可见。
+   * 用 getter 而不是快照，是为了让"已经拿到的 stateRef 引用"永远不会变成过期副本。
    */
-  const dispatch = useCallback(
-    (action: WorkspaceAction) => {
-      stateRef.current = workspaceReducer(stateRef.current, action);
-      reduceDispatch(action);
-    },
-    [reduceDispatch],
+  const stateRef = useMemo(
+    () => ({
+      get current(): WorkspaceState {
+        return getState();
+      },
+    }),
+    [getState],
   );
-  stateRef.current = state;
 
   /**
    * "显示隐藏项"的同步镜像（UX-02C-03-P1）。
@@ -844,6 +840,12 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
          */
         isRestoring: () => restorerRef.current?.isRestoring() === true,
         isDocClosing: (docId) => arbiter.isDocClosing(docId),
+        isModeSwitching: () => arbiter.isModeSwitching(),
+        /*
+         * 工作区代次（R3 / B 项）：`loadEpoch` 在切模式、重连、重新加载时推进，
+         * 是"这一轮工作区"唯一可靠的序号——`mode` 与 `workspaceKey` 都可能回到原值。
+         */
+        workspaceEpoch: () => loadEpoch.current.current(),
         /*
          * "文档已经开着、但要放到另一格"必须真的为那一格建 Host View（B3-R1）。
          * 动作层负责单飞、归属核验与释放留痕，编排层只转发。
@@ -1055,6 +1057,44 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
     if (!store.readLast()) return;
     void restorer.restore();
   }, [restorer, store]);
+
+  /**
+   * **只读诊断快照**（仅开发/测试构建，R3 / F 项）。
+   *
+   * 真实浏览器复验需要回答"那个迟到的 View 到底有没有归属"——这个问题只有生命周期
+   * 内部状态能回答（窗格标题证明不了任何事）。这里暴露一个**只读**函数，返回当前
+   * 权威状态的投影，不提供任何写入通道；`import.meta.env.DEV` 在生产构建里是常量
+   * false，因此这段代码不会进入产物。
+   *
+   * 它不改变任何行为：不派发、不缓存、不参与判定。
+   */
+  useEffect(() => {
+    if (!import.meta.env.DEV) return undefined;
+    const target = window as unknown as { __wsLifecycle?: () => unknown };
+    target.__wsLifecycle = () => {
+      const current = getState();
+      return {
+        mode: current.mode,
+        workspaceKey: current.workspaceKey,
+        focusedGroupId: current.focusedGroupId,
+        layout: current.layoutTree.root.type,
+        tabs: current.tabs.map((item) => ({
+          docId: item.docId,
+          dirty: item.dirty,
+          buffer: item.buffer,
+          sessionId: item.sessionId,
+          documentState: item.documentState,
+        })),
+        viewInstances: current.viewInstances,
+        orphanViews: current.orphanViews,
+        retiredViewIds: current.retiredViewIds,
+        report: viewLifecycleReport(current, { requireHostView: false }),
+      };
+    };
+    return () => {
+      delete target.__wsLifecycle;
+    };
+  }, [getState]);
 
   // 界面变化 → 合并写入（拖动分屏等高频变化不会每次都写）
   useEffect(() => {
@@ -1607,6 +1647,12 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         gate.adopt();
         dispatch({ type: 'EDIT_DOC', docId, text });
         if (tab.mode !== 'live' || !tab.sessionId) return;
+        /*
+         * 模式切换期间**只更新缓冲、不排队列**（R3 / C 项）：排队列会去打
+         * `ensureHostView`，在这个窗口里再建一个 Host View，而它马上就要被拆掉。
+         * 切换一旦因这次输入中止，`mode-switch.ts` 会把脏草稿重新排进队列。
+         */
+        if (arbiter.isModeSwitching()) return;
         queueFor(docId, tab.sessionId, tab.projectId).schedule(text);
       },
 
@@ -1623,10 +1669,22 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
           dispatch({ type: 'NOTICE', message: '正在关闭该文档，暂时不能保存（草稿已保留）' });
           return;
         }
+        if (arbiter.isModeSwitching()) {
+          // 切换期间回收 Host View 与写盘会抢同一个视图（R3 / C 项）
+          dispatch({ type: 'NOTICE', message: '正在切换工作区模式，暂时不能保存（草稿已保留）' });
+          return;
+        }
 
         const mode = tab.mode;
         const client = clientFor(mode);
-        arbiter.beginSave(docId);
+        /*
+         * `beginSave` 的返回值必须处理（R3 / C 项）：它可能因为"已经在保存 /
+         * 有关闭事务 / 有模式切换租约"而拒绝。忽略它 = 保存与拆除同时进行。
+         */
+        if (!arbiter.beginSave(docId)) {
+          dispatch({ type: 'NOTICE', message: '该文档正在执行其它操作，暂时不能保存（草稿已保留）' });
+          return;
+        }
         dispatch({ type: 'TAB_PATCH', docId, patch: { saving: true } });
 
         try {
@@ -1740,21 +1798,31 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
 
         /*
          * 关闭的**事务编排**在 `doc-operations.ts`（纯 TS，可确定性测试）：
-         * 同步立事务 → 刷编辑队列 → 逐格关闭 → 只有真的关完才清理本地状态。
+         * 同步立事务 → **确认编辑队列同步成功** → 逐格关闭 → 只有真的关完才清理本地状态。
          * 这里只负责"脏文档允许不允许关"这条 UI 策略与结论文案。
          */
+        const lifecycleBefore = stateRef.current.docLifecycle[docId] ?? 0;
         const outcome = await closeDocumentInTransaction(
           {
             arbiter,
             hasTab: (id) => stateRef.current.tabs.some((item) => item.docId === id),
             editEpochOf: (id) => edits.current.of(id),
-            queueOf: (id) => {
-              const queue = queues.current.get(id);
-              return queue ? { flush: () => queue.flush().then(() => undefined) } : null;
-            },
+            /*
+             * 传**真实**队列（R3 / A 项）：R2 在这里写成 `.then(() => undefined)`，
+             * 把 `EditFlushResult` 吞掉了——队列失败时关闭照样进行。
+             */
+            queueOf: (id) => queues.current.get(id) ?? null,
+            draftOf: (id) => stateRef.current.tabs.find((item) => item.docId === id)?.buffer ?? '',
             closeDoc: (id, options) => instanceActions.closeDoc(id, options),
             onClosed: (id) => {
-              queues.current.delete(id);
+              /*
+               * 清理本地队列前先核验**文档生命周期**（R3 / D 项）：关闭期间这份文档
+               * 可能已经被关掉又重开，那时 `queues` 里那条属于**新**文档，删掉它
+               * 会让新文档的第一批编辑永远不同步。
+               */
+              const stillSameDoc = (stateRef.current.docLifecycle[id] ?? 0) === lifecycleBefore;
+              const queue = queues.current.get(id);
+              if (stillSameDoc && queue !== undefined) queues.current.delete(id);
               opener.forget(id);
               restorer.noteInteraction();
               gate.adopt();
@@ -1788,96 +1856,69 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
 
       async switchMode(mode: ClientMode) {
         if (mode === stateRef.current.mode) return;
-        // 未保存草稿阻止切换：语义与之前完全一致，只是判定抽成可测的纯函数
-        if (hasUnsavedDrafts(stateRef.current.tabs)) {
-          dispatch({ type: 'NOTICE', message: '有未保存修改，已阻止切换模式（请先保存）' });
-          return;
-        }
-        // 关闭事务进行中不切模式：两边都在释放 View，交叉执行会互相摘对方的实例
-        if (stateRef.current.tabs.some((tab) => arbiter.isDocClosing(tab.docId))) {
-          dispatch({ type: 'NOTICE', message: '正在关闭文档，请稍候再切换模式' });
-          return;
-        }
-        // 用户一旦要求切换，所有在途加载立即失效：连"收回服务端视图"的等待期间
-        // 回来的结果也不属于新工作区（S11-C-R2）
-        loadEpoch.current.cancel();
-        treeLoader.current.invalidateAll();
         /*
-         * 模式代次**同步**推进（R2 / D 项）：`SET_MODE` 要等 React 提交，
-         * 在途的绑定响应只看 `getMode()` 会在这一拍里读回旧值。代次立刻变，
-         * `bindOnce` 的响应后自检就能判定"我属于上一个工作区"。
+         * 切换的**事务编排**在 `mode-switch.ts`（纯 TS，可确定性测试）：
+         * 前置检查 → 同步立租约 → 逐格归还 Host View（期间编辑/保存被仲裁）→
+         * 只有全部归还成功才提交 `SET_MODE`。中止时草稿、队列、实例全部保留。
          */
-        arbiter.beginModeSwitch();
-        /*
-         * 尽量收回服务端视图，避免 live 会话在后台悬挂。
-         *
-         * B3：按**实例**回收，而不是每条文档一个 viewId——同一份文档开在左右两格时
-         * 有两个 Host View，只关一个会把另一个留在 Host 里，切模式后永久拦住该项目。
-         */
-        for (const instance of Object.values(stateRef.current.viewInstances)) {
-          const hostViewId = instance.hostViewId;
-          if (!hostViewId) continue;
-          const owner = stateRef.current.tabs.find((item) => item.docId === instance.docId);
-          if (!owner || owner.mode !== 'live' || !owner.sessionId) continue;
-          /*
-           * 释放失败必须留痕（R1）：切模式后 `SET_MODE` 会清空实例表，这个 View 就再
-           * 也没有任何记录指向它了。记一条待清理项，下次改名/移动被拦住时至少有据可查。
-           */
-          try {
-            const outcome = await clientFor('live').closeDocument(owner.sessionId, hostViewId);
-            if (outcome.status !== 'APPLIED') {
-              dispatch({
-                type: 'RECORD_ORPHAN_VIEW',
-                orphan: {
-                  hostViewId,
-                  sessionId: owner.sessionId,
-                  docId: instance.docId,
-                  mode: 'live',
-                  reason: 'mode-switch',
-                  errorCode: outcome.errorCode ?? null,
-                },
-              });
-            }
-          } catch {
-            dispatch({
-              type: 'RECORD_ORPHAN_VIEW',
-              orphan: {
-                hostViewId,
-                sessionId: owner.sessionId,
-                docId: instance.docId,
-                mode: 'live',
-                reason: 'mode-switch',
-                errorCode: 'ERR_STORAGE_IO',
-              },
-            });
-          }
-        }
-        queues.current.clear();
-        arbiter.reset();
-        // 先同步模式，再派发：在途的打开/读取响应据此判定"已不属于当前工作区"
-        modeRef.current = mode;
-        opener.reset();
-        restorer.noteInteraction();
-        gate.adopt();
-        /**
-         * 切走就是换一份工作区身份（R2-01）：上一次移除留下的"身份待同步"到此为止。
-         * 这里只放开写入资格，**不**动摘要——新摘要由接下来的连接/加载写入，
-         * 旧身份不会被一次切换"恢复"回来。
-         */
-        gate.releaseIdentity();
-        dispatch({ type: 'SET_MODE', mode });
-        // 旧工作区的"加载中"标记不属于新工作区，在切换点收掉（加载链因取消不会
-        // 再在 finally 里派发它）
-        if (mode !== 'live') dispatch({ type: 'SET_LOADING_RESOURCES', loading: false });
-        if (mode === 'live') {
-          const cancelled = loadEpoch.current.start();
-          await loadWorkspace({
+        const outcome = await switchModeInTransaction(
+          {
+            arbiter,
             getState: () => stateRef.current,
             dispatch,
-            clientFor: (target) => (target === 'live' ? liveClient : demoClient),
-            isCancelled: cancelled,
-            treeOwnership: treeLoader.current.ownership,
-          });
+            closeView: (sessionId, viewId) => clientFor('live').closeDocument(sessionId, viewId),
+            rescheduleDrafts: (docIds) => {
+              /*
+               * 中止后把脏草稿重新排进队列：中止期间 `editDoc` 只更新缓冲不排队列
+               * （避免在拆除窗口里新建 Host View），这里补上，输入才不会停在本地。
+               */
+              for (const id of docIds) {
+                const tab = tabOf(id);
+                if (!tab || tab.mode !== 'live' || !tab.sessionId || !tab.dirty) continue;
+                queueFor(id, tab.sessionId, tab.projectId).schedule(tab.buffer);
+              }
+            },
+            onLease: () => {
+              // 用户一旦要求切换，所有在途加载立即失效：连"收回服务端视图"的等待期间
+              // 回来的结果也不属于新工作区（S11-C-R2）
+              loadEpoch.current.cancel();
+              treeLoader.current.invalidateAll();
+            },
+            commit: async () => {
+              queues.current.clear();
+              arbiter.reset();
+              // 先同步模式，再派发：在途的打开/读取响应据此判定"已不属于当前工作区"
+              modeRef.current = mode;
+              opener.reset();
+              restorer.noteInteraction();
+              gate.adopt();
+              /**
+               * 切走就是换一份工作区身份（R2-01）：上一次移除留下的"身份待同步"到此为止。
+               * 这里只放开写入资格，**不**动摘要——新摘要由接下来的连接/加载写入，
+               * 旧身份不会被一次切换"恢复"回来。
+               */
+              gate.releaseIdentity();
+              dispatch({ type: 'SET_MODE', mode });
+              // 旧工作区的"加载中"标记不属于新工作区，在切换点收掉（加载链因取消不会
+              // 再在 finally 里派发它）
+              if (mode !== 'live') dispatch({ type: 'SET_LOADING_RESOURCES', loading: false });
+              if (mode === 'live') {
+                const cancelled = loadEpoch.current.start();
+                await loadWorkspace({
+                  getState: () => stateRef.current,
+                  dispatch,
+                  clientFor: (target) => (target === 'live' ? liveClient : demoClient),
+                  isCancelled: cancelled,
+                  treeOwnership: treeLoader.current.ownership,
+                });
+              }
+            },
+          },
+          mode,
+        );
+
+        if (outcome.notice !== null) {
+          dispatch({ type: 'NOTICE', message: outcome.notice });
         }
       },
 
@@ -1972,6 +2013,11 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
           dispatch({ type: 'NOTICE', message: '当前文档正在保存/重载中，请稍候' });
           return false;
         }
+        if (arbiter.isDocClosing(docId) || arbiter.isModeSwitching()) {
+          // 与保存/关闭使用同一套仲裁（R3 / C8）：拆除期间不读盘、不覆盖草稿
+          dispatch({ type: 'NOTICE', message: '该文档正在关闭或切换模式，暂时不能重新加载（草稿已保留）' });
+          return false;
+        }
 
         // 明确确认：默认取消，只有用户点「确定」才丢弃草稿
         const confirmed = window.confirm(
@@ -1982,11 +2028,28 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
           return false;
         }
 
-        arbiter.beginSave(docId);
+        if (!arbiter.beginSave(docId)) {
+          dispatch({ type: 'NOTICE', message: '该文档正在执行其它操作，暂时不能重新加载（草稿已保留）' });
+          return false;
+        }
         dispatch({ type: 'TAB_PATCH', docId, patch: { saving: true } });
         try {
-          // 先让在途编辑落定，避免重载后又被旧缓冲覆盖
-          await queues.current.get(docId)?.flush();
+          /*
+           * 先让在途编辑落定，避免重载后又被旧缓冲覆盖。
+           * R3 / A 项：这条 `flush` 的结论也不能吞——同步失败时重载会把**未同步**
+           * 的草稿换成磁盘内容，用户的输入就真的没了。
+           */
+          const settled = await settleEditsBeforeClose(
+            queues.current.get(docId) ?? null,
+            () => tabOf(docId)?.buffer ?? tab.buffer,
+          );
+          if (!settled.ok) {
+            dispatch({
+              type: 'NOTICE',
+              message: '编辑尚未同步到 Core，已取消重新加载（草稿已保留）',
+            });
+            return false;
+          }
           const draft = tabOf(docId)?.buffer ?? tab.buffer;
           const sessionId = tab.sessionId;
           // 重载是**文档级**操作：用属于这个会话的、**当前仍绑定**的 Host View

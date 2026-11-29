@@ -35,7 +35,32 @@ export interface CloseTransaction {
 
 export type BeginCloseResult =
   | { ok: true; tx: CloseTransaction }
-  | { ok: false; errorCode: 'ERR_CLOSE_IN_PROGRESS' };
+  | { ok: false; errorCode: 'ERR_CLOSE_IN_PROGRESS' | 'ERR_MODE_SWITCHING' };
+
+/**
+ * 模式切换的**租约**（R3 / C 项）。
+ *
+ * 切模式不是一次 dispatch：它要先回收每个格子的 Host View（多次 await），那段窗口
+ * 里如果还能自由发起打开/保存/关闭，就会与"正在被拆除的旧工作区"抢同一份状态。
+ * 租约必须在**第一个 await 之前**立起，并且是同步可见的。
+ *
+ * 两条退出方式：
+ * - 提交：`SET_MODE` 之前调用方完成回收，`endModeSwitch` 释放租约；
+ * - 中止：期间有编辑被接受（草稿优先）或 Host 拒绝关闭，调用方**不**派发 `SET_MODE`，
+ *   已关闭的格子回滚为 pending（见 `UNBIND_VIEW_INSTANCE`），草稿与队列全部保留。
+ */
+export interface ModeLease {
+  /** 立租约时推进到的模式代次。 */
+  readonly epoch: number;
+  /** 期间有编辑被接受：切换必须中止。 */
+  interruptedByEdit: boolean;
+  /** 中止原因（已经中止时为非 null，给提示与日志用）。 */
+  abortReason: string | null;
+}
+
+export type BeginModeSwitchResult =
+  | { ok: true; lease: ModeLease }
+  | { ok: false; errorCode: 'ERR_MODE_SWITCH_IN_PROGRESS' };
 
 export interface DocArbiter {
   /**
@@ -61,10 +86,15 @@ export interface DocArbiter {
    * 记一次**已经被接受**的编辑。返回 true 表示它打断了一个整份关闭。
    *
    * 调用方不需要因此回滚输入：草稿永远优先，关闭会自己中止。
+   *
+   * R3：它同时也会打断进行中的**模式切换**——切模式会清空标签，此时接受的输入
+   * 如果被静默丢弃，就是"已经接受的输入被清空"。切换自己会看到这个标记并中止。
    */
   noteEdit(docId: string): boolean;
   /**
-   * 同步的保存锁。已经在保存 / 正在关闭 → 返回 false（调用方必须明确拒绝）。
+   * 同步的保存锁。已经在保存 / 正在关闭 / 正在切模式 → 返回 false（调用方必须明确拒绝）。
+   *
+   * R3：调用方**必须**处理返回值——忽略它就等于"保存与切换/关闭同时进行"。
    */
   beginSave(docId: string): boolean;
   endSave(docId: string): void;
@@ -79,10 +109,19 @@ export interface DocArbiter {
   markReleased(hostViewId: string): void;
   isReleased(hostViewId: string): boolean;
   /**
-   * 推进"模式代次"。切模式是同步动作，在途的绑定请求据此判定自己已经过期，
-   * 不必等 `SET_MODE` 提交。
+   * 立起模式切换租约并推进模式代次（R3 / C 项）。**同步**，必须在第一个 await 之前。
+   *
+   * 返回值必须被处理：已有租约时明确拒绝（`ERR_MODE_SWITCH_IN_PROGRESS`）。
    */
-  beginModeSwitch(): number;
+  beginModeSwitch(): BeginModeSwitchResult;
+  /** 当前租约；没有切换在进行时为 null。 */
+  modeLease(): ModeLease | null;
+  /** 切换是否正在进行（同步可见，入口层用它拒绝新操作）。 */
+  isModeSwitching(): boolean;
+  /** 中止切换（保留租约到 `endModeSwitch`，便于收尾时仍能看到"正在切换"）。 */
+  abortModeSwitch(lease: ModeLease, reason: string): void;
+  /** 结束租约（成功、中止、异常都要走这里）。 */
+  endModeSwitch(lease: ModeLease): void;
   modeEpoch(): number;
   /** 全部清空（切模式/卸载时用）。 */
   reset(): void;
@@ -96,9 +135,16 @@ export function createDocArbiter(): DocArbiter {
   const released = new Set<string>();
   const MAX_RELEASED = 256;
   let modeEpoch = 0;
+  /** 当前模式切换租约（同时只允许一个）。 */
+  let lease: ModeLease | null = null;
 
   return {
     beginClose(docId, scope, options) {
+      /*
+       * 切模式期间不立新的关闭事务：切换自己正在逐格回收 View，交叉执行会让
+       * 双方各自摘掉对方刚确认的实例。
+       */
+      if (lease !== null) return { ok: false, errorCode: 'ERR_MODE_SWITCHING' };
       if (closeTransactions.has(docId)) return { ok: false, errorCode: 'ERR_CLOSE_IN_PROGRESS' };
       if (scope === 'instance') {
         const viewInstanceId = options?.viewInstanceId ?? null;
@@ -142,6 +188,13 @@ export function createDocArbiter(): DocArbiter {
     },
 
     noteEdit(docId) {
+      /*
+       * 切换租约先记：草稿优先的判定与"这份文档有没有关闭事务"无关——
+       * 切模式会把所有标签一起清掉，任何一次已接受的输入都必须能拦住它。
+       */
+      if (lease !== null && lease.abortReason === null) {
+        lease.interruptedByEdit = true;
+      }
       const tx = closeTransactions.get(docId);
       if (tx === undefined || tx.scope !== 'doc') return false;
       tx.interruptedByEdit = true;
@@ -151,6 +204,8 @@ export function createDocArbiter(): DocArbiter {
     beginSave(docId) {
       if (saving.has(docId)) return false;
       if (closeTransactions.has(docId)) return false;
+      // 切换期间不开始保存：写盘与"回收 Host View"会抢同一个 View
+      if (lease !== null) return false;
       saving.add(docId);
       return true;
     },
@@ -176,8 +231,32 @@ export function createDocArbiter(): DocArbiter {
     },
 
     beginModeSwitch() {
+      if (lease !== null) return { ok: false, errorCode: 'ERR_MODE_SWITCH_IN_PROGRESS' };
       modeEpoch += 1;
-      return modeEpoch;
+      const begun: ModeLease = {
+        epoch: modeEpoch,
+        interruptedByEdit: false,
+        abortReason: null,
+      };
+      lease = begun;
+      return { ok: true, lease: begun };
+    },
+
+    modeLease() {
+      return lease;
+    },
+
+    isModeSwitching() {
+      return lease !== null;
+    },
+
+    abortModeSwitch(target, reason) {
+      if (lease !== target) return;
+      target.abortReason = reason;
+    },
+
+    endModeSwitch(target) {
+      if (lease === target) lease = null;
     },
 
     modeEpoch() {
@@ -188,6 +267,7 @@ export function createDocArbiter(): DocArbiter {
       closeTransactions.clear();
       saving.clear();
       released.clear();
+      lease = null;
     },
   };
 }

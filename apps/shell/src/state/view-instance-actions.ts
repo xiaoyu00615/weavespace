@@ -481,6 +481,13 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
     if (deps.arbiter.isDocClosing(docId)) {
       return { status: 'rejected', hostViewId: null, errorCode: 'ERR_CLOSE_IN_PROGRESS' };
     }
+    /*
+     * 模式切换租约期间不再新建 Host View（R3 / C 项）：切换正在归还视图，
+     * 这里再开一个只会在 `SET_MODE` 之后失去归属。与关闭事务同样的处理：明确拒绝。
+     */
+    if (deps.arbiter.isModeSwitching()) {
+      return { status: 'rejected', hostViewId: null, errorCode: 'ERR_MODE_SWITCHING' };
+    }
     if (deps.getMode() !== tab.mode) {
       return { status: 'rejected', hostViewId: null, errorCode: 'ERR_MODE_CHANGED' };
     }

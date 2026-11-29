@@ -19,6 +19,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import type { WeaveSpaceClient } from '../../apps/shell/src/client/client-api.ts';
+import type { EditQueue } from '../../apps/shell/src/client/edit-queue.ts';
 import { createDocArbiter } from '../../apps/shell/src/state/doc-arbiter.ts';
 import { closeDocumentInTransaction } from '../../apps/shell/src/state/doc-operations.ts';
 import { createEditEpochs } from '../../apps/shell/src/state/open-document.ts';
@@ -145,12 +146,17 @@ function actionsOver(initial: WorkspaceState, client: WeaveSpaceClient, mode: 'l
   };
 }
 
-/** 事务编排的最小依赖：与 Provider 的装配同构（不多不少）。 */
+/**
+ * 事务编排的最小依赖：与 Provider 的装配同构（不多不少）。
+ *
+ * R3：`queueOf` 交的是**真实** `EditQueue`（有 `schedule/pending/lastSynced/flush`），
+ * `draftOf` 交的是当前缓冲——两者一起才满足"队列同步的确实是用户最后看到的那份"。
+ */
 function closeOver(input: {
   state: () => WorkspaceState;
   arbiter: ReturnType<typeof createDocArbiter>;
   actions: ReturnType<typeof createViewInstanceActions>;
-  queue?: { flush(): Promise<void> } | null;
+  queue?: EditQueue | null;
   editEpochOf?: (docId: string) => number;
   closed?: string[];
 }) {
@@ -161,11 +167,23 @@ function closeOver(input: {
         hasTab: (id) => input.state().tabs.some((item) => item.docId === id),
         editEpochOf: input.editEpochOf ?? (() => 0),
         queueOf: () => input.queue ?? null,
+        draftOf: (id) => input.state().tabs.find((item) => item.docId === id)?.buffer ?? '',
         closeDoc: (id, options) => input.actions.closeDoc(id, options),
         onClosed: (id) => input.closed?.push(id),
       },
       docId,
     );
+}
+
+/** 一个"永远认为已经同步"的队列桩：只用于不考察队列结论的用例。 */
+function syncedQueue(draft: () => string): EditQueue {
+  return {
+    schedule: () => undefined,
+    pending: () => false,
+    flush: async () => ({ ok: true, lastSynced: draft() }),
+    lastError: () => null,
+    lastSynced: () => draft(),
+  };
 }
 
 /* ================================================================== */
@@ -353,7 +371,7 @@ test('E04 关闭请求在途时继续编辑：草稿不丢，关闭结论为 blo
       state: () => h.state,
       arbiter: h.arbiter,
       actions: h.viewActions,
-      queue: { flush: async () => undefined },
+      queue: syncedQueue(() => h.state.tabs.find((item) => item.docId === DOC)?.buffer ?? ''),
     })(docId);
     await tick();
     assert.equal(closeCalls, 1, '前提：关闭请求已经发出');
@@ -769,6 +787,7 @@ test('E13 编辑队列未刷完 / 生产入口漏接线：关闭必须被挡住'
     arbiter,
     actions,
     queue: {
+      ...syncedQueue(() => current().tabs[0]?.buffer ?? ''),
       flush: async () => {
         throw Object.assign(new Error('applyEdit rejected'), { errorCode: 'ERR_EDIT_REJECTED' });
       },

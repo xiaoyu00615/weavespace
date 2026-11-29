@@ -563,6 +563,21 @@ export type WorkspaceAction =
       keepRecord?: boolean;
     }
   /**
+   * 把这个实例的 Host View 标记为**已经释放**（实例回到 pending）。
+   *
+   * 只用于"Host 确认关掉了、但这一格还要继续用"的回滚：模式切换被中止时，已经
+   * 回收掉的视图必须从实例上摘下来（否则实例指向一个死 View，下一次编辑必失败），
+   * 但**不能**删实例或删文档记录——草稿还在用户眼前。下一次编辑/保存会通过
+   * `ensureHostView` 重新绑定。
+   *
+   * `expectedHostViewId` 是身份复核：期间那一格被换成新 View 时原样返回。
+   */
+  | {
+      type: 'UNBIND_VIEW_INSTANCE';
+      viewInstanceId: string;
+      expectedHostViewId: string;
+    }
+  /**
    * 只删除文档记录（不碰 Host）。
    *
    * 关闭整份文档的最后一步用它：只有**确认文档名下已经没有任何实例**时才允许执行，
