@@ -1,29 +1,48 @@
 /**
- * 视图实例的生命周期动作（UI-F03-B3）：**纯 TS**，不依赖 React / DOM。
+ * 视图实例的生命周期动作（UI-F03-B3 / R1）：**纯 TS**，不依赖 React / DOM。
  *
  * 为什么单独成模块：`DocumentActionsContext` 是 `.tsx`，`node:test` 无法直接 import
  * （没有 JSX 变换）。而"关闭一格不能误伤另一格""最后一个脏视图必须服从 Host 拒绝"
- * 这些恰恰是**最容易写错、也最必须被确定性测试钉住**的时序逻辑。于是把它们放在这里，
- * Context 只负责转发。
+ * "迟到的响应不能绑到已经重开的文档上"这些恰恰是**最容易写错、也最必须被确定性
+ * 测试钉住**的时序逻辑。于是把它们放在这里，Context 只负责转发。
  *
- * 三条不变量：
+ * R1 补齐的四件事：
  *
- * 1. **一次只关一个 Host View**。关闭整份文档 = 逐个关它的实例，每关成功一个就把
- *    那一格从状态里摘掉；Shell 与 Host 因此始终对得上，不需要"回滚"这种动作。
- * 2. **Host 的拒绝就是结论**。`ERR_DOCUMENT_DIRTY`（最后一个脏视图）不许被忽略，
- *    也不许"先删状态再说"——那会让用户的草稿失去唯一的守护者。
- * 3. **第二个视图要自己的 Host View**。同一份文档要开第二格时，必须真的向 Host
- *    再开一次；绝不复用第一格的 `viewId`（那正是"关一格死两格"的来源）。
+ * 1. **绑定必须真的发生**。B3 允许"第二格有了实例但没有 Host View"（pending）却
+ *    没有任何路径把它补上——Live 下那就是假成功：界面显示着两份，Host 只有一份。
+ *    现在 `openInGroup` 负责补绑定，并且同一 (文档, 组) 的并发只发一次请求。
+ * 2. **归属必须核对**。响应的 `sessionId` 与发起时不一致、文档已被关闭重开、
+ *    工作区或模式已经换掉——任何一种都不许写进状态；响应建出来的 View 按**它自己**
+ *    的身份释放，释放不掉就留痕。
+ * 3. **关闭必须仲裁**。关闭整份文档期间不许再绑新实例（明确拒绝，而不是悄悄漏掉）；
+ *    单格关闭先捕获身份，响应回来再核一次——旧响应绝不摘除被替换的新实例。
+ * 4. **不得假装释放**。任何"状态里摘掉了、Host 里还在"的 View 都会进 `orphanViews`
+ *    （`legacy-close-tab` 也走这条），下次改名/移动被拦住时至少有据可查。
+ *
+ * 三条不变量（与 reducer 共同维持）：
+ *
+ * - 一次只关一个 Host View；关成功一个才摘一个的状态；
+ * - Host 的拒绝就是结论（`ERR_DOCUMENT_DIRTY` 不许被忽略）；
+ * - 每个新建 Host View 最终都有归属、有释放结论、或有一条可追踪的待清理记录。
  */
 import type { DocumentSnapshot, WeaveSpaceClient } from '../client/client-api.ts';
-import type { ClientMode, DocTab, WorkspaceAction, WorkspaceState } from './types.ts';
+import type { ClientMode, DocTab, OrphanViewState, WorkspaceAction, WorkspaceState } from './types.ts';
+import {
+  captureOwnership,
+  docLifecycleOf,
+  ownershipErrorCode,
+  releaseViewOrRecord,
+  verifyOwnership,
+} from './view-lifecycle.ts';
 import {
   hostViewIdForDoc,
   instanceFor,
   instanceOf,
   instancesOfDoc,
+  ungroupedInstanceOfDoc,
   viewInstanceIdOf,
 } from './workspace-view-instances.ts';
+import { workspaceReducer } from './workspace-reducer.ts';
 
 export interface ViewInstanceActionsDeps {
   getState(): WorkspaceState;
@@ -34,24 +53,48 @@ export interface ViewInstanceActionsDeps {
   editEpochs?: { of(docId: string): number };
 }
 
-/** 关闭一个实例的结论。`blocked` = Host 明确拒绝（通常因为它是最后一个脏视图）。 */
+/**
+ * 关闭结论。
+ *
+ * `stale` 是 R1 新增的一档：请求发出时那一格还在，回来时**身份已经换了**
+ * （关闭 → 重开 → 同组同文档的新实例）。此时"没有关闭它"才是正确答案，
+ * 所以它既不算成功也不算失败——是一个必须被如实报告的状态。
+ */
+export type CloseStatus = 'closed' | 'missing' | 'stale' | 'blocked' | 'failed';
+
 export interface CloseInstanceOutcome {
-  status: 'closed' | 'missing' | 'blocked' | 'failed';
+  status: CloseStatus;
   errorCode: string | null;
 }
 
-/** 关闭整份文档的结论：`closed` 是真正关掉的数量。 */
 export interface CloseDocOutcome {
-  status: 'closed' | 'missing' | 'blocked' | 'failed';
+  status: CloseStatus;
   closed: number;
   errorCode: string | null;
 }
 
-/** 在某个组里打开（或切到）一份文档的结论。 */
 export interface OpenInGroupOutcome {
   status: 'activated' | 'created' | 'rejected' | 'failed';
   hostViewId: string | null;
   errorCode: string | null;
+}
+
+export interface OpenInGroupOptions {
+  /**
+   * 恢复流程传进来的"这次恢复还是当前那一次吗"。
+   *
+   * 检查点在**响应回来之后、写状态之前**：token 已经失效时，这次响应建出来的
+   * Host View 没人会再认领，只能释放（释放失败则留痕）。
+   */
+  isCurrent?: () => boolean;
+  /**
+   * 绑定完成后要不要把这一格设为该组的活动实例（缺省 `true`）。
+   *
+   * 迟到 / 合并的打开传 `false`：View 必须有主人，但**显示**不能被抢走。
+   * 这两件事在 B3 被混成一个"activate"，于是"不抢焦点"只能靠不绑定来实现——
+   * 那正好留下了 pending 实例。
+   */
+  activate?: boolean;
 }
 
 export interface ViewInstanceActions {
@@ -60,23 +103,66 @@ export interface ViewInstanceActions {
   /**
    * 关闭整份文档 = 关闭它的**全部**实例（全局标签栏的语义）。
    *
-   * 逐个关闭、逐个摘除：中途被 Host 拒绝时，之前关掉的那些已经从状态里移除，
-   * 被拒绝的那一格原样保留——Shell 与 Host 不会分叉。
+   * 逐个关闭、逐个摘除，并在结束后**再数一遍**：关闭期间新绑上来的实例会被
+   * 下一轮继续关掉。只有确认文档名下已经没有任何实例，才删除文档记录。
    */
   closeDoc(docId: string): Promise<CloseDocOutcome>;
   /**
    * 把一份**已经打开**的文档放进某个组，必要时为它开第二个 Host View。
    *
-   * 用于恢复（两个 Pane 指向同一 docId）与未来的多窗格 UI。
+   * 同一 (文档, 组) 的并发调用合并成一次请求：不会各自在服务端造一个 View，
+   * 也就不会留下"没有实例认领"的孤儿。
    */
-  openInGroup(docId: string, groupId: string): Promise<OpenInGroupOutcome>;
-  /** 文档级操作要用哪个 Host View（属于这个会话的任意一个实例）。 */
+  openInGroup(docId: string, groupId: string, options?: OpenInGroupOptions): Promise<OpenInGroupOutcome>;
+  /** 文档级操作要用哪个 Host View（属于这个会话的、**已经绑定**的任意一个实例）。 */
   hostViewIdOf(docId: string): string | null;
+  /**
+   * 保证这份文档有一个可用的 Host View：已绑定就直接返回，pending 就补绑。
+   *
+   * 供编辑 / 保存 / 读盘在"实例还没绑上"时自救用。没有会话（demo）或无实例时返回
+   * `null`，调用方必须按"无法发送需要 viewId 的请求"处理，**不得**回退到兼容字段。
+   */
+  ensureHostView(docId: string): Promise<string | null>;
+  /** 这份文档是否正在整份关闭（打开方据此明确拒绝，而不是抢在关闭中间插一脚）。 */
+  isClosing(docId: string): boolean;
+  /** 当前未释放成功的 Host View（只读快照）。 */
+  orphanViews(): readonly OrphanViewState[];
 }
 
 export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewInstanceActions {
   const tabOf = (docId: string): DocTab | undefined =>
     deps.getState().tabs.find((tab) => tab.docId === docId);
+
+  /** 正在整份关闭的文档：期间的绑定请求一律明确拒绝。 */
+  const closingDocs = new Set<string>();
+  /** `docId::groupId → 在途绑定`：同组同文档单飞（两个并发请求只该建一个 View）。 */
+  const binding = new Map<string, Promise<OpenInGroupOutcome>>();
+  /** `viewInstanceId → 在途关闭`：重复点关闭不会发两次 close。 */
+  const closingInstances = new Map<string, Promise<CloseInstanceOutcome>>();
+
+  const recordOrphan = (orphan: OrphanViewState): void => {
+    deps.dispatch({ type: 'RECORD_ORPHAN_VIEW', orphan });
+  };
+
+  /** 释放一个不属于任何实例的 View；失败则留痕。返回"是否确定已释放"。 */
+  async function releaseOwned(target: {
+    sessionId: string | null;
+    viewId: string | null;
+    docId: string;
+    mode: ClientMode;
+    reason: string;
+  }): Promise<boolean> {
+    const result = await releaseViewOrRecord(
+      deps.clientFor(target.mode),
+      target,
+      recordOrphan,
+    );
+    return result.released;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 关闭                                                                */
+  /* ------------------------------------------------------------------ */
 
   async function closeOne(viewInstanceId: string): Promise<CloseInstanceOutcome> {
     const state = deps.getState();
@@ -84,16 +170,24 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
     if (instance === null) return { status: 'missing', errorCode: null };
 
     const tab = tabOf(instance.docId);
-    const hostViewId = instance.hostViewId;
+    /** 发起时的身份：响应回来要按它复核（实例可能已经被替换）。 */
+    const captured = {
+      viewInstanceId,
+      docId: instance.docId,
+      hostViewId: instance.hostViewId,
+      lifecycle: docLifecycleOf(state, instance.docId),
+    };
+
     /*
      * 只有 live 且真的有 Host View 才需要问 Host。demo 没有真实视图生命周期，
-     * 强行发请求只会造出一个"永远失败"的假错误。
+     * pending 实例（还没绑定）也没有可关的东西——强行发请求只会造出"永远失败"。
      */
-    if (tab && tab.mode === 'live' && tab.sessionId && hostViewId) {
+    if (tab && tab.mode === 'live' && tab.sessionId && captured.hostViewId) {
       let outcome;
       try {
-        outcome = await deps.clientFor('live').closeDocument(tab.sessionId, hostViewId);
+        outcome = await deps.clientFor('live').closeDocument(tab.sessionId, captured.hostViewId);
       } catch {
+        // 传输失败：状态一律不动，实例仍然拥有那个 View（下次还能再关）
         return { status: 'failed', errorCode: 'ERR_STORAGE_IO' };
       }
       if (outcome.status !== 'APPLIED') {
@@ -101,151 +195,290 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
         return { status: 'blocked', errorCode: outcome.errorCode ?? null };
       }
     }
-    deps.dispatch({ type: 'CLOSE_VIEW_INSTANCE', viewInstanceId });
+
+    /* 身份复核：期间被替换 / 被别的路径关掉 / 文档被重开，都不许动现在这一格。 */
+    const now = deps.getState();
+    const current = instanceOf(now.viewInstances, viewInstanceId);
+    if (current === null) return { status: 'closed', errorCode: null };
+    if (
+      current.docId !== captured.docId ||
+      (current.hostViewId ?? null) !== (captured.hostViewId ?? null) ||
+      docLifecycleOf(now, captured.docId) !== captured.lifecycle
+    ) {
+      return { status: 'stale', errorCode: null };
+    }
+
+    deps.dispatch({
+      type: 'CLOSE_VIEW_INSTANCE',
+      viewInstanceId,
+      expectedHostViewId: captured.hostViewId,
+    });
     return { status: 'closed', errorCode: null };
   }
 
-  return {
-    async closeInstance(viewInstanceId) {
-      return await closeOne(viewInstanceId);
-    },
+  function closeOneFlight(viewInstanceId: string): Promise<CloseInstanceOutcome> {
+    const running = closingInstances.get(viewInstanceId);
+    if (running !== undefined) return running;
+    const task = closeOne(viewInstanceId).finally(() => {
+      if (closingInstances.get(viewInstanceId) === task) closingInstances.delete(viewInstanceId);
+    });
+    closingInstances.set(viewInstanceId, task);
+    return task;
+  }
 
-    async closeDoc(docId) {
-      const state = deps.getState();
-      const instances = instancesOfDoc(state.viewInstances, docId);
-      if (!state.tabs.some((tab) => tab.docId === docId)) {
-        return { status: 'missing', closed: 0, errorCode: null };
+  async function closeDocInternal(docId: string): Promise<CloseDocOutcome> {
+    if (!deps.getState().tabs.some((tab) => tab.docId === docId)) {
+      return { status: 'missing', closed: 0, errorCode: null };
+    }
+    if (closingDocs.has(docId)) {
+      return { status: 'blocked', closed: 0, errorCode: 'ERR_CLOSE_IN_PROGRESS' };
+    }
+
+    closingDocs.add(docId);
+    let closed = 0;
+    /*
+     * 已经处理过的实例身份。
+     *
+     * 不能只靠"再读一次状态"来判断关完了没有：Provider 的 dispatch 要等 React
+     * 提交才可见，同一个文档的多格关闭会因此**重复关同一个 View**（真实浏览器
+     * 复现：view-2 被关两次，第二次 403 ERR_PERMISSION_DENIED）。按身份记账，
+     * 与提交时机无关。
+     */
+    const handled = new Set<string>();
+    try {
+      /*
+       * 最多三轮"取快照 → 逐个关"。为什么要循环：关闭期间可能有在途的绑定响应
+       * 落地（它发起得更早，我们拦不住），那一格不在第一轮的快照里。
+       * 每轮重新取，才能保证"文档名下没有实例"是真的——而不是"我数的时候没有"。
+       */
+      for (let round = 0; round < 3; round += 1) {
+        const pending = instancesOfDoc(deps.getState().viewInstances, docId).filter(
+          (instance) => !handled.has(instance.viewInstanceId),
+        );
+        if (pending.length === 0) break;
+        let progressed = false;
+        for (const instance of pending) {
+          const outcome = await closeOne(instance.viewInstanceId);
+          if (outcome.status === 'closed') {
+            handled.add(instance.viewInstanceId);
+            closed += 1;
+            progressed = true;
+            continue;
+          }
+          if (outcome.status === 'missing' || outcome.status === 'stale') {
+            // 已经不在 / 已经被替换：记下来，不做任何摘除
+            handled.add(instance.viewInstanceId);
+            progressed = true;
+            continue;
+          }
+          return {
+            status: outcome.status,
+            closed,
+            errorCode: outcome.errorCode,
+          };
+        }
+        if (!progressed) break;
       }
-      let closed = 0;
-      for (const instance of instances) {
-        const outcome = await closeOne(instance.viewInstanceId);
-        if (outcome.status === 'closed') {
-          closed += 1;
-          continue;
-        }
-        if (outcome.status === 'failed') {
-          return { status: 'failed', closed, errorCode: outcome.errorCode };
-        }
+
+      const left = instancesOfDoc(deps.getState().viewInstances, docId).filter(
+        (instance) => !handled.has(instance.viewInstanceId),
+      );
+      if (left.length > 0) {
         /*
-         * 被拒绝：它是最后一个脏视图。已经关掉的几格不必回滚——它们本来就已经
-         * 不在 Host 里了，状态与 Host 一致；这里保留剩下这一格，用户还能继续保存。
+         * 还没关完（被替换得太快，或 Host 一直在拒绝）。文档记录必须保留：
+         * 它名下还有活着的 Host View，删掉记录就等于把它们变成孤儿。
          */
-        return { status: 'blocked', closed, errorCode: outcome.errorCode };
+        return { status: 'blocked', closed, errorCode: 'ERR_VIEW_STILL_BOUND' };
       }
-      // 全部关掉（或本来就没有实例）：把文档记录也收掉，避免留下幽灵标签
       if (deps.getState().tabs.some((tab) => tab.docId === docId)) {
-        deps.dispatch({ type: 'CLOSE_TAB', docId });
+        // 只有确认"没有任何实例"之后才允许删记录；reducer 里还有一道同样的门禁
+        deps.dispatch({ type: 'REMOVE_DOC_RECORD', docId });
       }
       return { status: 'closed', closed, errorCode: null };
-    },
+    } finally {
+      closingDocs.delete(docId);
+    }
+  }
 
-    async openInGroup(docId, groupId) {
-      const state = deps.getState();
-      const tab = tabOf(docId);
-      if (!tab) return { status: 'rejected', hostViewId: null, errorCode: 'ERR_DOCUMENT_NOT_FOUND' };
+  /* ------------------------------------------------------------------ */
+  /* 打开（第二格 / 待绑定补齐）                                          */
+  /* ------------------------------------------------------------------ */
 
-      /*
-       * 已经有这一格：只有在它**还没有自己的 Host View** 时才需要继续往下走。
-       *
-       * "分屏时右侧接管同一份文档"就是这种状态：实例建了、显示也对，但 `hostViewId`
-       * 是 null（因为第一格已经占了那个 View）。等用户真的把它当第二格用（恢复、
-       * 或列表里的"在另一组打开"），才补一个真正属于它的 Host View。
-       */
-      const existing = instanceFor(state.viewInstances, groupId, docId);
-      const needsHostView =
-        existing !== null && existing.hostViewId === null && tab.mode === 'live' && Boolean(tab.sessionId);
-      if (existing !== null && !needsHostView) {
+  async function bindOnce(
+    docId: string,
+    groupId: string,
+    options?: OpenInGroupOptions,
+  ): Promise<OpenInGroupOutcome> {
+    const tab = tabOf(docId);
+    if (!tab) return { status: 'rejected', hostViewId: null, errorCode: 'ERR_DOCUMENT_NOT_FOUND' };
+    /*
+     * 整份关闭期间的绑定必须**明确拒绝**：放它进来就会在关闭事务的最后一轮之后
+     * 落地，文档记录已经删了，那个 View 谁都认领不了（只能变成待清理项）。
+     */
+    if (closingDocs.has(docId)) {
+      return { status: 'rejected', hostViewId: null, errorCode: 'ERR_CLOSE_IN_PROGRESS' };
+    }
+    if (deps.getMode() !== tab.mode) {
+      return { status: 'rejected', hostViewId: null, errorCode: 'ERR_MODE_CHANGED' };
+    }
+
+    const state = deps.getState();
+    const existing = instanceFor(state.viewInstances, groupId, docId);
+    const live = tab.mode === 'live' && Boolean(tab.sessionId);
+
+    /*
+     * 已经有这一格且**真的可用**（绑定了 Host View，或本来就不需要 Host View）：
+     * 只切过去，不发请求。同一组同一文档的重复打开因此永远是零副作用。
+     */
+    if (existing !== null && (existing.hostViewId !== null || !live)) {
+      if (options?.activate !== false) {
         deps.dispatch({ type: 'ACTIVATE_VIEW_INSTANCE', viewInstanceId: existing.viewInstanceId });
-        return { status: 'activated', hostViewId: existing.hostViewId, errorCode: null };
       }
+      return { status: 'activated', hostViewId: existing.hostViewId, errorCode: null };
+    }
 
-      /*
-       * demo / 没有会话：不需要（也没有）Host View。建一个 `hostViewId: null` 的实例
-       * 就够——文档级操作会退化成"不带 viewId"的请求。
-       */
-      if (tab.mode !== 'live' || !tab.sessionId) {
-        deps.dispatch({
-          type: 'REGISTER_VIEW_INSTANCE',
-          docId,
-          groupId,
-          viewInstanceId: viewInstanceIdOf(groupId, docId),
-          hostViewId: null,
-          activate: true,
-        });
-        return { status: 'created', hostViewId: null, errorCode: null };
-      }
-
-      const captured = {
-        mode: deps.getMode(),
-        sessionId: tab.sessionId,
-        revision: tab.revision,
-        baseVersion: tab.baseVersion,
-        editEpoch: deps.editEpochs?.of(docId) ?? 0,
-      };
-
-      let outcome;
-      try {
-        outcome = await deps.clientFor('live').openDocument(tab.path, tab.projectId ?? undefined);
-      } catch {
-        return { status: 'failed', hostViewId: null, errorCode: 'ERR_STORAGE_IO' };
-      }
-      if (outcome.status !== 'APPLIED' || !outcome.document) {
-        return { status: 'rejected', hostViewId: null, errorCode: outcome.errorCode ?? null };
-      }
-
-      const document = outcome.document;
-      /*
-       * 归属核验（与打开流程同一条纪律）：模式变了、文档被关了、会话换了，
-       * 这次响应就不属于当前界面。**但它建出来的 Host View 必须有人认领**，
-       * 于是登记成未分组实例——既不留孤儿，也不会显示成某个组的活动视图。
-       */
-      const latest = tabOf(docId);
-      const owned =
-        deps.getMode() === captured.mode &&
-        latest !== undefined &&
-        latest.sessionId === captured.sessionId;
-      if (!owned) {
-        deps.dispatch({
-          type: 'REGISTER_VIEW_INSTANCE',
-          docId,
-          groupId: null,
-          viewInstanceId: viewInstanceIdOf(null, docId),
-          hostViewId: document.viewId,
-          activate: false,
-        });
-        return { status: 'rejected', hostViewId: document.viewId, errorCode: 'ERR_OWNER_CHANGED' };
-      }
-
+    /*
+     * 这份文档已经有一个**未分组**实例（迟到的打开 / 恢复留下的）：它对应的 Host View
+     * 是真实存在的，直接收养即可——再 open 一次会多出一个没人用的 View。
+     * 收养只搬"组归属"，`viewInstanceId` 与 `hostViewId` 都不变。
+     */
+    const adoptable = ungroupedInstanceOfDoc(state.viewInstances, docId);
+    if (adoptable !== null && (adoptable.hostViewId !== null || !live)) {
       deps.dispatch({
         type: 'REGISTER_VIEW_INSTANCE',
         docId,
         groupId,
-        viewInstanceId: viewInstanceIdOf(groupId, docId),
-        hostViewId: document.viewId,
+        viewInstanceId: adoptable.viewInstanceId,
+        hostViewId: adoptable.hostViewId,
+        activate: options?.activate !== false,
+      });
+      return { status: 'created', hostViewId: adoptable.hostViewId, errorCode: null };
+    }
+
+    /* demo / 没有会话：不需要（也没有）Host View。建一个 pending 实例即可。 */
+    if (!live) {
+      deps.dispatch({
+        type: 'REGISTER_VIEW_INSTANCE',
+        docId,
+        groupId,
+        viewInstanceId: existing?.viewInstanceId ?? viewInstanceIdOf(groupId, docId),
+        hostViewId: null,
         activate: true,
       });
+      return { status: 'created', hostViewId: null, errorCode: null };
+    }
 
-      /*
-       * 共享 Session 回填：第二次打开可能带回**更新**的缓冲/版本（Host 在会话
-       * 无人编辑且磁盘变过时会刷新）。只在"期间没有本地编辑、标签仍干净、
-       * revision 没有回退"时套用，否则一律丢弃——绝不让第二格的旧响应覆盖草稿。
-       */
-      if (
-        deps.getMode() === captured.mode &&
-        !latest.dirty &&
-        captured.editEpoch === (deps.editEpochs?.of(docId) ?? 0) &&
-        captured.revision === latest.revision &&
-        document.revision >= latest.revision
-      ) {
-        applySnapshot(docId, document);
-      }
-      return { status: 'created', hostViewId: document.viewId, errorCode: null };
-    },
+    const ownership = captureOwnership(state, docId, groupId);
+    if (ownership === null) {
+      return { status: 'rejected', hostViewId: null, errorCode: 'ERR_DOCUMENT_NOT_FOUND' };
+    }
+    /** 本地编辑代次：请求期间用户敲过字，回填就必须放弃。 */
+    const editEpochAtStart = deps.editEpochs?.of(docId) ?? 0;
 
-    hostViewIdOf(docId) {
-      return hostViewIdForDoc(deps.getState().viewInstances, docId);
-    },
-  };
+    let outcome;
+    try {
+      outcome = await deps.clientFor('live').openDocument(tab.path, tab.projectId ?? undefined);
+    } catch {
+      return { status: 'failed', hostViewId: null, errorCode: 'ERR_STORAGE_IO' };
+    }
+    if (outcome.status !== 'APPLIED' || !outcome.document) {
+      return { status: 'rejected', hostViewId: null, errorCode: outcome.errorCode ?? null };
+    }
+
+    const response = outcome.document;
+    /*
+     * 归属核验（含**响应自己的会话**）：响应不属于当前文档时，它建出来的 View
+     * 必须按它自己的 sessionId/viewId 释放，而不是"当成同一份文档的第二个视图"
+     * 挂上去——那会把一个外来的 View 变成这条会话的能力凭据。
+     */
+    const verdict = verifyOwnership(ownership, deps.getState(), response.sessionId);
+    const stillCurrent = options?.isCurrent === undefined ? true : options.isCurrent();
+    if (!verdict.owned || !stillCurrent) {
+      await releaseOwned({
+        sessionId: response.sessionId,
+        viewId: response.viewId,
+        docId,
+        mode: 'live',
+        reason: verdict.owned ? 'restore-cancelled' : 'ownership-lost',
+      });
+      return {
+        status: 'rejected',
+        hostViewId: null,
+        errorCode: verdict.owned ? 'ERR_RESTORE_CANCELLED' : ownershipErrorCode(verdict.reason ?? 'doc-missing'),
+      };
+    }
+
+    /*
+     * 绑定动作要先算出**它会产生什么状态**，再派发。
+     *
+     * 为什么不能"派发完再 `getState()` 读回来"：Provider 的状态是 `useReducer`，
+     * `dispatch` 只登记更新，`stateRef.current` 要等 React 提交后才变。于是同一次
+     * 微任务里读回来仍是派发前的旧状态——实例看起来还是 pending，这里就误判成
+     * "绑定被拒"，把刚才那个**真实存在的 View** 释放掉。界面显示正常、Host 里
+     * 已经没有它了，之后那次关闭必然 403（真实浏览器复验证实）。
+     *
+     * 纯 reducer 投影没有这个时序问题：同一个动作、同一个前置状态，结果唯一。
+     */
+    const bindAction = {
+      type: 'REGISTER_VIEW_INSTANCE',
+      docId,
+      groupId,
+      viewInstanceId: existing?.viewInstanceId ?? viewInstanceIdOf(groupId, docId),
+      hostViewId: response.viewId,
+      // 绑定是"这个 View 有主人"，激活是"这一格显示出来"——迟到时可以只做前者
+      activate: options?.activate !== false,
+    } as const;
+    const projected = workspaceReducer(deps.getState(), bindAction);
+    deps.dispatch(bindAction);
+
+    /*
+     * 绑定可能被 reducer 拒绝（viewId 已退役 / 已被别的实例占用）。此时实例仍然是
+     * pending，而 Host 里那个 View 没有任何主人——必须释放，不能假装绑定成功。
+     */
+    const bound = instanceFor(projected.viewInstances, groupId, docId);
+    if (bound === null || bound.hostViewId !== response.viewId) {
+      await releaseOwned({
+        sessionId: response.sessionId,
+        viewId: response.viewId,
+        docId,
+        mode: 'live',
+        reason: 'duplicate-bind',
+      });
+      return { status: 'failed', hostViewId: null, errorCode: 'ERR_VIEW_BIND_REJECTED' };
+    }
+
+    /*
+     * 共享 Session 回填：第二次打开可能带回**更新**的缓冲/版本（Host 在会话无人编辑
+     * 且磁盘变过时会刷新）。只在"期间没有本地编辑、标签仍干净、revision 没有回退"
+     * 时套用，否则一律丢弃——绝不让第二格的旧响应覆盖草稿。
+     */
+    const latest = tabOf(docId);
+    if (
+      latest !== undefined &&
+      !latest.dirty &&
+      ownership.lifecycle === docLifecycleOf(deps.getState(), docId) &&
+      (deps.editEpochs?.of(docId) ?? 0) === editEpochAtStart &&
+      response.revision >= latest.revision
+    ) {
+      applySnapshot(docId, response);
+    }
+    return { status: 'created', hostViewId: response.viewId, errorCode: null };
+  }
+
+  function openInGroupOf(
+    docId: string,
+    groupId: string,
+    options?: OpenInGroupOptions,
+  ): Promise<OpenInGroupOutcome> {
+    const running = binding.get(`${docId}::${groupId}`);
+    if (running !== undefined) return running;
+    const task = bindOnce(docId, groupId, options).finally(() => {
+      const key = `${docId}::${groupId}`;
+      if (binding.get(key) === task) binding.delete(key);
+    });
+    binding.set(`${docId}::${groupId}`, task);
+    return task;
+  }
 
   /** 把会话快照同步进文档记录（只回写版本与缓冲，不新建记录）。 */
   function applySnapshot(docId: string, document: DocumentSnapshot): void {
@@ -270,4 +503,43 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
       },
     });
   }
+
+  return {
+    async closeInstance(viewInstanceId) {
+      return await closeOneFlight(viewInstanceId);
+    },
+
+    async closeDoc(docId) {
+      return await closeDocInternal(docId);
+    },
+
+    async openInGroup(docId, groupId, options) {
+      return await openInGroupOf(docId, groupId, options);
+    },
+
+    hostViewIdOf(docId) {
+      return hostViewIdForDoc(deps.getState().viewInstances, docId);
+    },
+
+    async ensureHostView(docId) {
+      const direct = hostViewIdForDoc(deps.getState().viewInstances, docId);
+      if (direct !== null) return direct;
+      const tab = tabOf(docId);
+      if (!tab || tab.mode !== 'live' || !tab.sessionId) return null;
+      const state = deps.getState();
+      const groupId =
+        instancesOfDoc(state.viewInstances, docId).find((instance) => instance.groupId !== null)
+          ?.groupId ?? state.focusedGroupId;
+      const outcome = await openInGroupOf(docId, groupId);
+      return outcome.hostViewId ?? hostViewIdForDoc(deps.getState().viewInstances, docId);
+    },
+
+    isClosing(docId) {
+      return closingDocs.has(docId);
+    },
+
+    orphanViews() {
+      return deps.getState().orphanViews;
+    },
+  };
 }

@@ -147,7 +147,15 @@ export interface RestoreDeps {
    * 缺省（未注入）时退化为只建实例、不建 Host View：界面显示正确，但那一格暂时
    * 没有独立的视图，等下一次真正需要时再补。
    */
-  openViewInGroup?(docId: string, groupId: string): Promise<boolean>;
+  /**
+   * `isCurrent` 由恢复流程注入：token 一旦失效，这次绑定就不许写进状态
+   * （View 仍会被释放或留痕，不会变成孤儿）。
+   */
+  openViewInGroup?(
+    docId: string,
+    groupId: string,
+    options?: { isCurrent?: () => boolean },
+  ): Promise<boolean>;
   /** 到达终态后回调（Provider 据此决定是否补一次提交）。 */
   onSettled?(report: RestoreReport): void;
 }
@@ -676,7 +684,10 @@ export function createWorkspaceRestorer(deps: RestoreDeps): WorkspaceRestorer {
       const needsSecondView = splitLayout && secondaryDocId === primaryDocId;
       const opened =
         needsSecondView && deps.openViewInGroup
-          ? await deps.openViewInGroup(secondaryDocId, SECONDARY_GROUP_ID)
+          ? await deps.openViewInGroup(secondaryDocId, SECONDARY_GROUP_ID, {
+              isCurrent: () =>
+                isCurrent(token) && deps.getState().workspaceKey === snapshot.workspaceKey,
+            })
           : false;
       if (isCurrent(token) && deps.getState().workspaceKey === snapshot.workspaceKey) {
         if (opened) {

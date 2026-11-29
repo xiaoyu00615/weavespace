@@ -746,24 +746,6 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
    * restorer 的构造依赖 opener，两者不能互相直接引用（会形成循环 memo）。
    * 通过 ref 读当前实例既避免 TDZ，也保证读到的是**实时**状态而不是快照。
    */
-  const restorerRef = useRef<WorkspaceRestorer | null>(null);
-  const opener = useMemo<DocumentOpener>(    () =>
-      createDocumentOpener({
-        getState: () => stateRef.current,
-        getMode: () => modeRef.current,
-        dispatch,
-        clientFor,
-        editEpochs: edits.current,
-        /**
-         * 恢复窗口（R1.2）：这个窗口内的打开可以回收"本页面上轮遗留的 View"。
-         * 用 `restorer.isRestoring()` 而不是"当前标签是否存在"——接管打开的时刻
-         * 恰好是"用户已经接管、恢复尚未收手"，此时那个文件的旧 View 已经没人关了。
-         */
-        isRestoring: () => restorerRef.current?.isRestoring() === true,
-      }),
-    [dispatch, demoClient, liveClient],
-  );
-
   /**
    * 视图实例动作（UI-F03-B3）。
    *
@@ -780,6 +762,29 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         editEpochs: edits.current,
       }),
     [dispatch, demoClient, liveClient],
+  );
+
+  const restorerRef = useRef<WorkspaceRestorer | null>(null);
+  const opener = useMemo<DocumentOpener>(    () =>
+      createDocumentOpener({
+        getState: () => stateRef.current,
+        getMode: () => modeRef.current,
+        dispatch,
+        clientFor,
+        editEpochs: edits.current,
+        /**
+         * 恢复窗口（R1.2）：这个窗口内的打开可以回收"本页面上轮遗留的 View"。
+         * 用 `restorer.isRestoring()` 而不是"当前标签是否存在"——接管打开的时刻
+         * 恰好是"用户已经接管、恢复尚未收手"，此时那个文件的旧 View 已经没人关了。
+         */
+        isRestoring: () => restorerRef.current?.isRestoring() === true,
+        /*
+         * "文档已经开着、但要放到另一格"必须真的为那一格建 Host View（B3-R1）。
+         * 动作层负责单飞、归属核验与释放留痕，编排层只转发。
+         */
+        openInGroup: (docId, groupId) => instanceActions.openInGroup(docId, groupId),
+      }),
+    [dispatch, demoClient, liveClient, instanceActions],
   );
 
   /**
@@ -1037,24 +1042,47 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
      * `sessionId` / `viewId` / `projectId` 在创建时固定，之后不随 state 漂移——
      * 项目切换或重新打开都不会把已发出的请求改投到别的会话。
      */
+    /**
+     * 编辑队列用的 Host View：**只从实例表取**（B3-R1 / D 项）。
+     *
+     * 两件事必须同时成立：
+     * 1. 绝不回退到 `DocTab.viewId`——它只是投影，可能指向一个已经关闭的 View，
+     *    拿它发请求就是在用一个失效的能力凭据；
+     * 2. 实例还没绑上时先尝试补绑一次（`ensureHostView`），仍然拿不到就
+     *    **fail-closed**：这次编辑不同步到 Core，并明确告诉用户。
+     *    宁可让"保存被阻止"，也不能让一次静默失败被当成已同步。
+     */
+    const resolveViewId = async (docId: string): Promise<string | null> => {
+      const known = instanceActions.hostViewIdOf(docId);
+      if (known !== null) return known;
+      return await instanceActions.ensureHostView(docId);
+    };
+
     const queueFor = (
       docId: string,
       sessionId: string,
       projectId: string | null,
-      viewId: string | null,
     ): EditQueue => {
       const existing = queues.current.get(docId);
       if (existing) return existing;
-      /** 首选当前实例的 Host View：同一文档的第二格被关掉后，第一格仍然可用。 */
-      const viewFor = (): string | null =>
-        instanceActions.hostViewIdOf(docId) ?? tabOf(docId)?.viewId ?? viewId;
       const queue = createEditQueue<unknown>(async (text: string) => {
         const current = tabOf(docId);
+        const viewId = await resolveViewId(docId);
+        if ((current?.mode ?? stateRef.current.mode) === 'live' && viewId === null) {
+          dispatch({
+            type: 'NOTICE',
+            message: '该文档当前没有可用的视图，这次编辑没有同步到 Core（请重新打开）',
+          });
+          // 必须抛错：队列据此记住"最后一次同步失败"，保存流程才不会把旧内容当成草稿写盘
+          throw Object.assign(new Error('没有可用的 Host View'), {
+            errorCode: 'ERR_VIEW_NOT_BOUND',
+          });
+        }
         const outcome = await clientFor(current?.mode ?? stateRef.current.mode).applyEdit(
           sessionId,
           text,
           current?.baseVersion ?? null,
-          viewFor(),
+          viewId,
         );
         if (outcome.status !== 'APPLIED' || !outcome.document) {
           dispatch({
@@ -1508,7 +1536,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         gate.adopt();
         dispatch({ type: 'EDIT_DOC', docId, text });
         if (tab.mode !== 'live' || !tab.sessionId) return;
-        queueFor(docId, tab.sessionId, tab.projectId, tab.viewId).schedule(text);
+        queueFor(docId, tab.sessionId, tab.projectId).schedule(text);
       },
 
       async saveTab(docId: string) {
@@ -1550,6 +1578,20 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
           const sessionId = tab.sessionId;
           const buffer = tab.buffer;
           const queue = queues.current.get(docId);
+          /*
+           * 写盘需要一个属于这个会话的 Host View（B3-R1）。提前解析：
+           * 拿不到就不要发起保存——多视图模式下 `/api/save` 会整条拒绝，
+           * 而"发出去失败"与"根本没发"对用户的含义完全不同。
+           */
+          const saveViewId = await resolveViewId(docId);
+          if (saveViewId === null) {
+            dispatch({
+              type: 'NOTICE',
+              message: '该文档当前没有可用的视图，无法保存（草稿已保留）',
+            });
+            unlocked(docId);
+            return;
+          }
 
           // 保存前的门禁：草稿必须已同步到 Core，否则不发起写盘（F01）
           const result = await runSaveFlow({
@@ -1558,18 +1600,16 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
               queue
                 ? flushLatest(queue, buffer)
                 : { ok: true as const, lastSynced: buffer },
-            commit: () => {
-              const latest = tabOf(docId);
-              return client.saveDocument(
+            commit: () =>
+              client.saveDocument(
                 sessionId,
-                latest?.baseVersion ?? (tab.baseVersion as string),
+                tabOf(docId)?.baseVersion ?? (tab.baseVersion as string),
                 /*
-                 * 文档级操作只需要**一个属于这个会话**的 Host View（B3）：
-                 * 优先当前实例的，其次文档记录上那个兼容值。
+                 * 只用发起保存时解析到的、属于这个会话的有效实例 View。
+                 * 不再读 `tab.viewId`：它可能已经被关闭（D 项的核心风险）。
                  */
-                instanceActions.hostViewIdOf(docId) ?? latest?.viewId ?? tab.viewId,
-              );
-            },
+                saveViewId,
+              ),
           });
 
           dispatch({
@@ -1688,13 +1728,38 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
           if (!hostViewId) continue;
           const owner = stateRef.current.tabs.find((item) => item.docId === instance.docId);
           if (!owner || owner.mode !== 'live' || !owner.sessionId) continue;
-          await clientFor('live').closeDocument(owner.sessionId, hostViewId).catch(() => undefined);
-        }
-        // 文档记录上那个兼容 viewId 若不属于任何实例（旧状态），也顺手收掉
-        for (const tab of stateRef.current.tabs) {
-          if (tab.mode !== 'live' || !tab.sessionId || !tab.viewId) continue;
-          if (instanceActions.hostViewIdOf(tab.docId) === tab.viewId) continue;
-          await clientFor('live').closeDocument(tab.sessionId, tab.viewId).catch(() => undefined);
+          /*
+           * 释放失败必须留痕（R1）：切模式后 `SET_MODE` 会清空实例表，这个 View 就再
+           * 也没有任何记录指向它了。记一条待清理项，下次改名/移动被拦住时至少有据可查。
+           */
+          try {
+            const outcome = await clientFor('live').closeDocument(owner.sessionId, hostViewId);
+            if (outcome.status !== 'APPLIED') {
+              dispatch({
+                type: 'RECORD_ORPHAN_VIEW',
+                orphan: {
+                  hostViewId,
+                  sessionId: owner.sessionId,
+                  docId: instance.docId,
+                  mode: 'live',
+                  reason: 'mode-switch',
+                  errorCode: outcome.errorCode ?? null,
+                },
+              });
+            }
+          } catch {
+            dispatch({
+              type: 'RECORD_ORPHAN_VIEW',
+              orphan: {
+                hostViewId,
+                sessionId: owner.sessionId,
+                docId: instance.docId,
+                mode: 'live',
+                reason: 'mode-switch',
+                errorCode: 'ERR_STORAGE_IO',
+              },
+            });
+          }
         }
         queues.current.clear();
         locked.current.clear();
@@ -1774,11 +1839,12 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         if (!tab || tab.mode !== 'live' || !tab.sessionId) {
           return { ok: false as const, errorCode: 'ERR_DOCUMENT_NOT_FOUND' };
         }
+        const viewId = await resolveViewId(docId);
+        if (viewId === null) {
+          return { ok: false as const, errorCode: 'ERR_VIEW_NOT_BOUND', message: '该文档没有可用的视图' };
+        }
         try {
-          const disk = await clientFor('live').readDisk(
-            tab.sessionId,
-            instanceActions.hostViewIdOf(docId) ?? tab.viewId,
-          );
+          const disk = await clientFor('live').readDisk(tab.sessionId, viewId);
           if (disk.status !== 'APPLIED') {
             return { ok: false as const, errorCode: disk.errorCode ?? null, message: disk.message };
           }
@@ -1807,7 +1873,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
       async reloadFromDisk(docId: string) {
         const tab = tabOf(docId);
         if (!tab || tab.mode !== 'live') return false;
-        if (!tab.sessionId || (!tab.viewId && instanceActions.hostViewIdOf(docId) === null)) {
+        if (!tab.sessionId) {
           dispatch({ type: 'NOTICE', message: '缺少会话信息，无法重新加载' });
           return false;
         }
@@ -1832,8 +1898,8 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
           await queues.current.get(docId)?.flush();
           const draft = tabOf(docId)?.buffer ?? tab.buffer;
           const sessionId = tab.sessionId;
-          // 重载是**文档级**操作：用属于这个会话的任意一个 Host View
-          const viewId = instanceActions.hostViewIdOf(docId) ?? tab.viewId;
+          // 重载是**文档级**操作：用属于这个会话的、**当前仍绑定**的 Host View
+          const viewId = await resolveViewId(docId);
           if (!viewId) {
             dispatch({ type: 'NOTICE', message: '缺少会话视图，无法重新加载（草稿仍保留）' });
             return false;

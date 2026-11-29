@@ -1,0 +1,280 @@
+{
+  "run": "ui-f03-b3-r1",
+  "at": "2026-11-29T15:53:32.063Z",
+  "checks": {
+    "E-01 fixture 就绪（单个真实项目 / note.md）": true,
+    "G1-01 文件树已加载": true,
+    "G1-02 第一次打开只发一次 /api/open": true,
+    "G1-03 分屏本身不新开 Host View（右格先是 pending）": true,
+    "G1-04 两次 open 都成功": true,
+    "G1-05 两个 View 共享同一个 Session（没有并发建出第二个会话）": true,
+    "G1-06 两个 View 的 viewId 不同（各自一次真实 open）": true,
+    "G1-07 分屏期间没有关掉任何实例自己的 View（只允许释放临时刷新视图）": true,
+    "G1-08 两格都显示同一份文档（右格默认预览，不是空窗格）": true,
+    "G2-01 输入后同一记录变脏（两格显示同一条文档状态）": true,
+    "G2-02 两格共享同一份正文（没有复制缓冲）": true,
+    "G2-03 保存成功（拿的是当前焦点的真实 View）": true,
+    "G2-04 保存后回到干净状态": true,
+    "G3-01 右格从布局里消失": true,
+    "G3-02 没有发出任何 /api/close（休眠组不释放 View）": true,
+    "G3-03 文档仍然打开且可编辑": true,
+    "G4-01 关闭被拒绝（live 脏标签：界面先行拒绝，不发请求）": true,
+    "G4-02 文档仍留在界面上": true,
+    "G4-03 草稿仍在（没有被当成已关闭而丢弃）": true,
+    "G5-01 恢复分屏后确实又开了一次 View": true,
+    "G5-02 关闭整份文档时至少释放了一个 View": true,
+    "G5-03 所有关闭都成功": true,
+    "G5-04 文档与标签都消失了": true
+  },
+  "detail": {
+    "G1-01 文件树已加载": {
+      "treeRows": 1
+    },
+    "G1-02 第一次打开只发一次 /api/open": {
+      "openAfterFirst": 1
+    },
+    "G1-03 分屏本身不新开 Host View（右格先是 pending）": {
+      "opensBeforeSecond": 1
+    },
+    "G1-04 两次 open 都成功": {
+      "count": 3
+    },
+    "G1-05 两个 View 共享同一个 Session（没有并发建出第二个会话）": {
+      "sessions": [
+        "session-1"
+      ]
+    },
+    "G1-06 两个 View 的 viewId 不同（各自一次真实 open）": {
+      "views": [
+        "view-1",
+        "view-2",
+        "view-3"
+      ]
+    },
+    "G1-07 分屏期间没有关掉任何实例自己的 View（只允许释放临时刷新视图）": {
+      "managed": [
+        "view-1",
+        "view-2"
+      ],
+      "closesSoFar": [
+        {
+          "status": 200,
+          "viewId": "view-3",
+          "body": "{\"status\":\"APPLIED\"}",
+          "initiator": [
+            {
+              "fn": "request",
+              "url": "client/client-api.ts",
+              "line": 99
+            },
+            {
+              "fn": "closeDocument",
+              "url": "client/client-api.ts",
+              "line": 571
+            },
+            {
+              "fn": "releaseViewOrRecord",
+              "url": "state/view-lifecycle.ts?t=1795967607578",
+              "line": 117
+            },
+            {
+              "fn": "releaseView",
+              "url": "state/open-document.ts?t=1795967607578",
+              "line": 96
+            },
+            {
+              "fn": "refreshCleanTab",
+              "url": "state/open-document.ts?t=1795967607578",
+              "line": 202
+            }
+          ]
+        }
+      ]
+    },
+    "G1-08 两格都显示同一份文档（右格默认预览，不是空窗格）": [
+      {
+        "label": "左窗格",
+        "title": "左 · note.md",
+        "body": "document",
+        "editor": true
+      },
+      {
+        "label": "右窗格",
+        "title": "右 · note.md",
+        "body": "document",
+        "editor": false
+      }
+    ],
+    "G2-01 输入后同一记录变脏（两格显示同一条文档状态）": [
+      "31 字符 · 6 行 · 有未保存修改",
+      "31 字符 · 6 行 · 有未保存修改"
+    ],
+    "G2-02 两格共享同一份正文（没有复制缓冲）": {
+      "buffersEqual": true
+    },
+    "G2-03 保存成功（拿的是当前焦点的真实 View）": [
+      {
+        "status": "COMMITTED",
+        "contentVersion": "sha256:f5db74d720601c39f19921b571aa68ca66ae1c35bebc3b8361cf0c0a26dbe5dc",
+        "hiddenRefresh": "none",
+        "document": {
+          "sessionId": "session-1",
+          "viewId": "view-1",
+          "resourceId": "doc:proj-a/note.md",
+          "path": "note.md",
+          "content": "# note\n\nB3-R1 复验用文件。\n\n### 右格输入\n",
+          "baseVersion": "sha256:f5db74d720601c39f19921b571aa68ca66ae1c35bebc3b8361cf0c0a26dbe5dc",
+          "revision": 1,
+          "dirty": false,
+          "documentState": "CLEAN",
+          "projectId": "proj-a"
+        }
+      }
+    ],
+    "G2-04 保存后回到干净状态": "31 字符 · 6 行 · 已与磁盘一致 · 上次保存：COMMITTED",
+    "G3-02 没有发出任何 /api/close（休眠组不释放 View）": {
+      "closes": 0
+    },
+    "G4-01 关闭被拒绝（live 脏标签：界面先行拒绝，不发请求）": {
+      "closeCalls": 0,
+      "closeBodies": []
+    },
+    "G4-03 草稿仍在（没有被当成已关闭而丢弃）": "40 字符 · 8 行 · 有未保存修改 · 上次保存：COMMITTED",
+    "G5-01 恢复分屏后确实又开了一次 View": {
+      "before": 3,
+      "now": 4
+    },
+    "G5-02 关闭整份文档时至少释放了一个 View": {
+      "count": 2
+    },
+    "G5-03 所有关闭都成功": [
+      {
+        "status": "APPLIED"
+      },
+      {
+        "status": "APPLIED"
+      }
+    ],
+    "G5-04 文档与标签都消失了": {
+      "editors": 0,
+      "tabs": 0
+    }
+  },
+  "facts": {
+    "openRaw": [
+      {
+        "status": 200,
+        "body": "{\"status\":\"APPLIED\",\"reloaded\":false,\"document\":{\"sessionId\":\"session-1\",\"viewId\":\"view-1\",\"resourceId\":\"doc:proj-a/note.md\",\"path\":\"note.md\",\"content\":\"# note\\n\\nB3-R1 复验用文件。\\n\",\"baseVersion\":\"sha256:4dcb921eb4bcbb8feb2b2da66f53ace4575c623"
+      },
+      {
+        "status": 200,
+        "body": "{\"status\":\"APPLIED\",\"reloaded\":false,\"document\":{\"sessionId\":\"session-1\",\"viewId\":\"view-2\",\"resourceId\":\"doc:proj-a/note.md\",\"path\":\"note.md\",\"content\":\"# note\\n\\nB3-R1 复验用文件。\\n\",\"baseVersion\":\"sha256:4dcb921eb4bcbb8feb2b2da66f53ace4575c623"
+      },
+      {
+        "status": 200,
+        "body": "{\"status\":\"APPLIED\",\"reloaded\":false,\"document\":{\"sessionId\":\"session-1\",\"viewId\":\"view-3\",\"resourceId\":\"doc:proj-a/note.md\",\"path\":\"note.md\",\"content\":\"# note\\n\\nB3-R1 复验用文件。\\n\",\"baseVersion\":\"sha256:4dcb921eb4bcbb8feb2b2da66f53ace4575c623"
+      }
+    ],
+    "openResponses": [
+      {
+        "sessionId": "session-1",
+        "viewId": "view-1"
+      },
+      {
+        "sessionId": "session-1",
+        "viewId": "view-2"
+      },
+      {
+        "sessionId": "session-1",
+        "viewId": "view-3"
+      }
+    ],
+    "closesSoFar": [
+      {
+        "status": 200,
+        "viewId": "view-3",
+        "body": "{\"status\":\"APPLIED\"}",
+        "initiator": [
+          {
+            "fn": "request",
+            "url": "client/client-api.ts",
+            "line": 99
+          },
+          {
+            "fn": "closeDocument",
+            "url": "client/client-api.ts",
+            "line": 571
+          },
+          {
+            "fn": "releaseViewOrRecord",
+            "url": "state/view-lifecycle.ts?t=1795967607578",
+            "line": 117
+          },
+          {
+            "fn": "releaseView",
+            "url": "state/open-document.ts?t=1795967607578",
+            "line": 96
+          },
+          {
+            "fn": "refreshCleanTab",
+            "url": "state/open-document.ts?t=1795967607578",
+            "line": 202
+          }
+        ]
+      }
+    ],
+    "panes": [
+      {
+        "label": "左窗格",
+        "title": "左 · note.md",
+        "body": "document",
+        "editor": true
+      },
+      {
+        "label": "右窗格",
+        "title": "右 · note.md",
+        "body": "document",
+        "editor": false
+      }
+    ],
+    "footers": [
+      "31 字符 · 6 行 · 有未保存修改",
+      "31 字符 · 6 行 · 有未保存修改"
+    ],
+    "saveResponses": [
+      {
+        "status": "COMMITTED"
+      }
+    ],
+    "closeRejectRaw": [],
+    "closeRejectResponses": [],
+    "closeNotice": "‹\n织界\n项\n项目\n收\n回收区\n插\n插件\n诊\n诊断\nS9-A 演示\n项目\n1 个项目 · 1 个可用\n＋\n▣\n↻\n◌\n添加项目\n«\n▾\n项目A\n可用\n↻\n✎\n🗑\nnote.md\n已加载 1 个条目 · 当前项目\n真实文件 · 独立授权 · 逐层加载\n▾\nQUICK FILE\n只读\n拖入单个文件\n或点击选择\n选择文件\n\n仅支持 .md / .markdown / .txt，单文件 ≤ 2.0 Mi",
+    "closeDocRaw": [
+      {
+        "status": 200,
+        "req": "{\"sessionId\":\"session-1\",\"viewId\":\"view-1\"}"
+      },
+      {
+        "status": 200,
+        "req": "{\"sessionId\":\"session-1\",\"viewId\":\"view-2\"}"
+      }
+    ],
+    "closeDocResponses": [
+      {
+        "status": "APPLIED"
+      },
+      {
+        "status": "APPLIED"
+      }
+    ],
+    "afterCloseDoc": {
+      "editors": 0,
+      "tabs": 0
+    }
+  },
+  "summary": {
+    "total": 23,
+    "passed": 23,
+    "failed": []
+  }
+}

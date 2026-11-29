@@ -21,9 +21,21 @@ import {
   isResponseOwnerCurrent,
   makeDocId,
 } from './doc-identity.ts';
-import type { DocTab, ResourceNodeState, WorkspaceAction, WorkspaceState } from './types.ts';
+import type {
+  DocTab,
+  OrphanViewState,
+  ResourceNodeState,
+  WorkspaceAction,
+  WorkspaceState,
+} from './types.ts';
 import { activeInstanceIdInGroup, visibleGroupIds } from './workspace-view-groups.ts';
-import { instanceFor, viewInstanceIdOf } from './workspace-view-instances.ts';
+import {
+  hostViewIdForDoc,
+  instanceFor,
+  viewInstanceIdOf,
+} from './workspace-view-instances.ts';
+import { releaseViewOrRecord } from './view-lifecycle.ts';
+import { workspaceReducer } from './workspace-reducer.ts';
 
 /** 本地编辑代次：纯 UI 计数，用来识别"读取请求期间用户又敲了字"。 */
 export interface EditEpochs {
@@ -53,6 +65,23 @@ export interface OpenDocumentDeps {
    * （这正是 R1.1 修掉的缺陷）。
    */
   isRestoring?(): boolean;
+  /**
+   * 把一份**已经打开**的文档放进某个组，并为这一格建立（或复用）它的 Host View
+   * （UI-F03-B3-R1）。
+   *
+   * 为什么编排层需要它：`openNode` 遇到"文档已经开着"时只走状态层，而第二格真正的
+   * Host View 必须由实例动作去开（那里有单飞、归属核验与释放留痕）。缺省不注入时
+   * 退化为"只建 pending 实例"——那是 B3 的行为，也是本轮的修复对象。
+   */
+  openInGroup?(
+    docId: string,
+    groupId: string,
+    options?: { activate?: boolean },
+  ): Promise<{
+    status: 'activated' | 'created' | 'rejected' | 'failed';
+    hostViewId: string | null;
+    errorCode: string | null;
+  }>;
 }
 
 export interface DocumentOpener {
@@ -276,25 +305,32 @@ export function createDocumentOpener(deps: OpenDocumentDeps): DocumentOpener {
   };
 
   /**
-   * 释放一个**不属于任何标签**的 View。
+   * 释放一个**不属于任何实例**的 View。
    *
-   * 失败一律吞掉：关闭被拒绝只可能因为"最后一个视图且有草稿"，那种情况下
-   * 关闭本身就会丢草稿，宁可留一个悬挂 View 也不能毁掉用户内容。
+   * 与 B3 的差别（R1）：释放失败不再被悄悄吞掉。关闭被拒绝通常意味着"最后一个
+   * 视图且有草稿"——那种情况下确实不能强行关（会毁掉用户内容），但**必须留痕**：
+   * `orphanViews` 里那条记录就是下次改名/移动被拦住时的解释。
    */
   async function releaseView(
     client: WeaveSpaceClient,
     sessionId: string | null | undefined,
     viewId: string | null | undefined,
-    keepViewId?: string | null,
+    options?: { keepViewId?: string | null; docId?: string; mode?: ClientMode; reason?: string },
   ): Promise<boolean> {
     if (!sessionId || !viewId) return false;
-    if (keepViewId && viewId === keepViewId) return false;
-    try {
-      const outcome = await client.closeDocument(sessionId, viewId);
-      return outcome.status === 'APPLIED';
-    } catch {
-      return false;
-    }
+    if (options?.keepViewId && viewId === options.keepViewId) return false;
+    const result = await releaseViewOrRecord(
+      client,
+      {
+        sessionId,
+        viewId,
+        docId: options?.docId ?? '',
+        mode: options?.mode ?? deps.getMode(),
+        reason: options?.reason ?? 'release-unowned',
+      },
+      (orphan: OrphanViewState) => deps.dispatch({ type: 'RECORD_ORPHAN_VIEW', orphan }),
+    );
+    return result.released;
   }
 
   /**
@@ -305,8 +341,14 @@ export function createDocumentOpener(deps: OpenDocumentDeps): DocumentOpener {
    */
   async function refreshCleanTab(docId: string): Promise<TabRefreshOutcome> {
     const tab = tabOf(docId);
+    /*
+     * "这一份文档现在用哪个 Host View"一律从**实例表**取（R1 / D 项）。
+     * 兼容字段 `tab.viewId` 只是它的投影，读它等于允许一个可能已经关闭的 id
+     * 继续参与判断。
+     */
+    const keepViewId = hostViewIdForDoc(deps.getState().viewInstances, docId);
     // 有草稿就不刷新：Core 也不会在 dirty 时刷新，回填只会覆盖输入（既有行为）
-    if (!tab || tab.mode !== 'live' || tab.dirty || !tab.sessionId || !tab.viewId) return 'skipped';
+    if (!tab || tab.mode !== 'live' || tab.dirty || !tab.sessionId || !keepViewId) return 'skipped';
     // 同一文档已在刷新中：第二次点击直接让位，避免重复建临时 View
     if (refreshing.has(docId)) return 'skipped';
     refreshing.add(docId);
@@ -387,7 +429,12 @@ export function createDocumentOpener(deps: OpenDocumentDeps): DocumentOpener {
         return 'updated';
       } finally {
         // 临时 View 必须在所有分支释放（成功、失败、标签已关闭都算）
-        await releaseView(client, tempSessionId, tempViewId, tab.viewId);
+        await releaseView(client, tempSessionId, tempViewId, {
+          keepViewId,
+          docId,
+          mode: 'live',
+          reason: 'temp-refresh',
+        });
       }
     } finally {
       refreshing.delete(docId);
@@ -519,11 +566,12 @@ export function createDocumentOpener(deps: OpenDocumentDeps): DocumentOpener {
 
     // 模式已切换（G2-R1）：这次结果属于上一个工作区，绝不能插进当前工作区。
     // 新建的 View 必须释放，否则会在服务端留下无人管理的会话视图。
-    if (deps.getMode() !== mode) {
+    if (deps.getMode() !== mode || deps.getState().workspaceKey !== before.workspaceKey) {
       await releaseView(
         client,
         outcome.document?.sessionId ?? null,
         outcome.document?.viewId ?? null,
+        { docId, mode, reason: 'workspace-changed' },
       );
       return { ok: false, docId, errorCode: 'ERR_MODE_CHANGED' };
     }
@@ -540,33 +588,68 @@ export function createDocumentOpener(deps: OpenDocumentDeps): DocumentOpener {
     const raced = tabOf(docId);
     if (raced) {
       /*
-       * B3：同一份文档向**不同组**并发打开时，两次 open 会各自拿到一个 Host View，
-       * 而文档记录只有一条。这里的响应属于"第二格"，必须留下来，不能当成多余 View
-       * 释放掉——否则那一格永远没有自己的 Host View（"两个 Pane 指向同一 docId"
-       * 的经典缺口）。
+       * 同一份文档向**不同组**并发打开时，两次 open 会各自拿到一个 Host View，而文档
+       * 记录只有一条。这里的响应属于"第二格"，必须留下来——否则那一格永远没有自己的
+       * Host View（"两个 Pane 指向同一 docId"的经典缺口）。
        *
-       * 只有当发起组**已经有**这一份文档的实例时才释放：那种情况下这次响应是重复的。
+       * R1 补的第一件事：**响应必须属于这条文档记录**。它在途期间标签可能已经被关掉
+       * 又重开（同一 docId、新会话），此时这个 View 是上一个会话的，绑上去就是用一条
+       * 已死会话的凭据发请求。判定很直接：会话不一致就释放。
        */
+      if ((raced.sessionId ?? null) !== (outcome.document.sessionId ?? null)) {
+        await releaseView(client, outcome.document.sessionId, outcome.document.viewId, {
+          docId,
+          mode,
+          reason: 'session-mismatch',
+        });
+        return { ok: false, docId, errorCode: 'ERR_OWNER_CHANGED' };
+      }
       const targetInstance =
         targetGroupId === null
           ? null
           : instanceFor(deps.getState().viewInstances, targetGroupId, docId);
       if (targetGroupId !== null && targetInstance === null) {
-        deps.dispatch({
+        /*
+         * 与 `view-instance-actions` 的同名判定同因（R1 复验）：Provider 的 dispatch
+         * 是 `useReducer`，状态要等 React 提交才可见。**派发后立刻读**会读到旧状态，
+         * 把一次成功的绑定误判成被拒，进而释放掉 Host 里那个真实存在的 View。
+         * 因此用纯 reducer 投影取"绑定之后应该是什么样"。
+         */
+        const registerAction = {
           type: 'REGISTER_VIEW_INSTANCE',
           docId,
           groupId: targetGroupId,
           viewInstanceId: viewInstanceIdOf(targetGroupId, docId),
           hostViewId: outcome.document.viewId,
           activate: !background && canActivate(focus, deps.getState()),
-        });
+        } as const;
+        const projected = workspaceReducer(deps.getState(), registerAction);
+        deps.dispatch(registerAction);
+        /*
+         * 绑定可能被拒（viewId 已被占用或已退役）：那时这一格仍然是 pending，
+         * 而 Host 里多出来的 View 没有主人——必须释放，不能假装成功。
+         */
+        const bound = instanceFor(projected.viewInstances, targetGroupId, docId);
+        if (bound === null || bound.hostViewId !== outcome.document.viewId) {
+          await releaseView(client, outcome.document.sessionId, outcome.document.viewId, {
+            docId,
+            mode,
+            reason: 'duplicate-bind',
+          });
+          return { ok: false, docId, errorCode: 'ERR_VIEW_BIND_REJECTED' };
+        }
         return { ok: true, docId, reopened: true, dirty: raced.dirty };
       }
       await releaseView(
         client,
         outcome.document.sessionId,
         outcome.document.viewId,
-        raced.viewId,
+        {
+          keepViewId: hostViewIdForDoc(deps.getState().viewInstances, docId),
+          docId,
+          mode,
+          reason: 'duplicate-bind',
+        },
       );
       // 后台模式（恢复）不得因此把焦点拉过去
       if (!background) deps.dispatch({ type: 'ACTIVATE_TAB', docId });
@@ -685,17 +768,41 @@ export function createDocumentOpener(deps: OpenDocumentDeps): DocumentOpener {
           return { ok: true, docId, reopened: true, dirty: existing.dirty };
         }
         /*
-         * 文档已经开着：把**这一组**切到它上面。
+         * 文档已经开着，要把它放到**这一组**里。
          *
-         * 如果这一组还没有它的实例，reducer 会建一个（hostViewId 用文档记录上那个，
-         * 若已被别的组占用则为 null）。真正的第二格 Host View 由
-         * `view-instance-actions.openInGroup` 异步建立。
+         * B3 在这里只建实例、`hostViewId` 交给 `claimHostViewId` 去重，结果是"右侧
+         * 接管同一份文档"的实例永远 pending：界面看着两份，Host 里只有一个 View。
+         * 这正是本轮 A 项要消灭的假成功，因此这里必须真的把这一格绑上。
+         */
+        const groupId = targetGroupId ?? deps.getState().focusedGroupId;
+        const instance = instanceFor(deps.getState().viewInstances, groupId, docId);
+        const live = existing.mode === 'live' && Boolean(existing.sessionId);
+        const needsBinding = live && (instance === null || instance.hostViewId === null);
+        if (needsBinding && deps.openInGroup) {
+          /** 绑定请求在途时用户可能切走：先记下"现在看到的是哪一格"。 */
+          const focusNow = captureFocus(deps.getState(), groupId);
+          const bound = await deps.openInGroup(docId, groupId, {
+            activate: canActivate(focusNow, deps.getState()),
+          });
+          if (bound.status === 'rejected' || bound.status === 'failed') {
+            deps.dispatch({
+              type: 'NOTICE',
+              message: `无法在另一格打开 ${existing.title}：${bound.errorCode ?? '未知原因'}`,
+            });
+            return { ok: false, docId, errorCode: bound.errorCode };
+          }
+          await refreshCleanTab(docId);
+          return { ok: true, docId, reopened: true, dirty: tabOf(docId)?.dirty ?? existing.dirty };
+        }
+        /*
+         * 已经绑好（或 demo 不需要 Host View）：只切过去。`REGISTER_VIEW_INSTANCE`
+         * 在实例存在时是幂等的，因此这里仍然可以调它来保证"这一组确实引用了它"。
          */
         deps.dispatch({
           type: 'REGISTER_VIEW_INSTANCE',
           docId,
-          groupId: targetGroupId,
-          viewInstanceId: viewInstanceIdOf(targetGroupId, docId),
+          groupId,
+          viewInstanceId: instance?.viewInstanceId ?? viewInstanceIdOf(groupId, docId),
           hostViewId: existing.viewId,
           activate: true,
         });
@@ -705,20 +812,41 @@ export function createDocumentOpener(deps: OpenDocumentDeps): DocumentOpener {
 
       const mode = deps.getMode();
       /*
-       * 单飞键带上目标组（B3）：同一份文档向**不同组**打开是两件不同的事
-       * （要两个 ViewInstance / 两个 Host View），合并它们会让第二格拿不到视图；
-       * 同一组内的重复请求仍然合并，不会各自在服务端造一个 View。
+       * 单飞键**只到文档**（B3-R1 修正了 B3 的 `::groupId` 版本）。
+       *
+       * 为什么不能按组分键：Host 的 `openSession` 在"还没有这个资源的会话"时会先
+       * `await` 读盘再落会话表，两个**同时**到达的 open 因此会各自建一个会话
+       * （实测：同一文件拿到 session-1 / session-2，两份独立缓冲）。那等于在
+       * "共享唯一 DocumentSession"这个前提上开了个洞，任何视图分配都救不回来。
+       *
+       * 串行化之后，"另一个组也要一格"由等待方在首开完成后调用 `openInGroup` 补绑：
+       * 那次 open 命中的是**已有会话**，于是必然共享缓冲，只是多一个 View。
        */
-      const key = `${mode}::${docId}::${targetGroupId ?? 'none'}`;
+      const key = `${mode}::${docId}`;
       const running = inFlight.get(key);
       if (running) {
-        // 合并在途请求：等它结束后最多只做激活，不再发第二个 open（否则必然多一个 View）。
-        // 等待期间用户可能已经切走，因此这里**同样**要按焦点快照判断（G2-R2）。
+        // 合并在途请求：等它结束后不再发第二个 open（否则必然多一个 Session）。
+        // 等待期间用户可能已经切走，因此激活仍要按焦点快照判断（G2-R2）。
         const waitingFocus = captureFocus(deps.getState(), targetGroupId ?? deps.getState().focusedGroupId);
         await running.catch(() => undefined);
         const merged = tabOf(docId);
-        if (merged && !background && canActivate(waitingFocus, deps.getState())) {
-          deps.dispatch({ type: 'ACTIVATE_TAB', docId });
+        if (merged && !background) {
+          const groupId = targetGroupId ?? deps.getState().focusedGroupId;
+          const instance = instanceFor(deps.getState().viewInstances, groupId, docId);
+          const live = merged.mode === 'live' && Boolean(merged.sessionId);
+          if (live && (instance === null || instance.hostViewId === null) && deps.openInGroup) {
+            /*
+             * 这一格还没有**自己的** Host View：补绑一个（会话是共享的）。
+             * 只有用户仍停在这一组时才顺手激活——否则只绑定，不抢显示。
+             */
+            await deps.openInGroup(docId, groupId, {
+              activate: canActivate(waitingFocus, deps.getState()),
+            });
+            return { ok: true, docId, reopened: true, dirty: merged.dirty };
+          }
+          if (canActivate(waitingFocus, deps.getState())) {
+            deps.dispatch({ type: 'ACTIVATE_TAB', docId });
+          }
         }
         return merged
           ? { ok: true, docId, reopened: true, dirty: merged.dirty }

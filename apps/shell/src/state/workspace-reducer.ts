@@ -51,6 +51,7 @@ import {
 import {
   assignGroup,
   bindHostView,
+  hostViewIdForDoc,
   hostViewIdTaken,
   instanceFor,
   instanceOf,
@@ -64,6 +65,15 @@ import {
 
 const MIN_RATIO = 25;
 const MAX_RATIO = 75;
+
+/**
+ * `retiredViewIds` 的上界。
+ *
+ * 只用于"这个 viewId 已经关过了"的判定，越老的记录价值越低；一个进程内关闭的
+ * 视图数量远小于这个量级，留 128 条足够覆盖"关掉再重开"的全部窗口，
+ * 又不会让状态无限增长。
+ */
+const MAX_RETIRED_VIEW_IDS = 128;
 
 const PRIMARY_GROUP = LEGACY_LAYOUT_IDS.primaryGroupId;
 const SECONDARY_GROUP = LEGACY_LAYOUT_IDS.secondaryGroupId;
@@ -100,6 +110,10 @@ export const INITIAL_STATE: WorkspaceState = {
   selectedPath: null,
   tabs: [],
   viewInstances: {},
+  docLifecycle: {},
+  docLifecycleSerial: 0,
+  retiredViewIds: [],
+  orphanViews: [],
   panes: {
     primary: { docId: null, mode: 'editor' },
     secondary: { docId: null, mode: 'preview' },
@@ -302,16 +316,25 @@ function focusViewGroup(state: WorkspaceState, groupId: string): WorkspaceState 
 /**
  * 候选 Host View 能不能挂到这个实例上。
  *
- * 唯一拒绝条件是"这个 viewId 已经被别的实例占用"：Live 下两个实例共用一个 Host View
- * 就是"关一格死两格"，宁可让新实例先没有 viewId（稍后由 `openInGroup` 真开一个），
- * 也不能让两条记录指向同一个 View。
+ * 两条拒绝条件：
+ *
+ * 1. **已经被别的实例占用**：Live 下两个实例共用一个 Host View 就是"关一格死两格"；
+ * 2. **已经退役**（`retiredViewIds`）：关闭过的 id 不允许再被任何入口重新挂上。
+ *    没有这一条，兼容字段 `DocTab.viewId` 里一个残留的旧值就能把死掉的 View
+ *    重新变成"看起来合法"的能力凭据，接下来那次 edit/save 必然失败，
+ *    而失败原因会指向一个界面显示正常的视图。
+ *
+ * 都不能挂时返回 `null`：新实例先没有 viewId（由 `openInGroup` 真开一个），
+ * 调用方必须在拿到 `null` 时按"待绑定"处理，不能当成绑定成功。
  */
 function claimHostViewId(
   instances: ViewInstances,
+  retired: readonly string[],
   candidate: string | null | undefined,
   exceptViewInstanceId?: string,
 ): string | null {
   if (typeof candidate !== 'string' || candidate === '') return null;
+  if (retired.includes(candidate)) return null;
   return hostViewIdTaken(instances, candidate, exceptViewInstanceId) ? null : candidate;
 }
 
@@ -359,7 +382,7 @@ function withInstanceInGroup(
       instances = bindHostView(
         instances,
         existing.viewInstanceId,
-        claimHostViewId(instances, target.hostViewId, existing.viewInstanceId),
+        claimHostViewId(instances, state.retiredViewIds, target.hostViewId, existing.viewInstanceId),
       );
     }
   } else {
@@ -371,7 +394,7 @@ function withInstanceInGroup(
         instances = bindHostView(
           instances,
           ungrouped.viewInstanceId,
-          claimHostViewId(instances, target.hostViewId, ungrouped.viewInstanceId),
+          claimHostViewId(instances, state.retiredViewIds, target.hostViewId, ungrouped.viewInstanceId),
         );
       }
     } else {
@@ -382,7 +405,7 @@ function withInstanceInGroup(
         viewInstanceId: requested,
         docId: target.docId,
         groupId: target.groupId,
-        hostViewId: claimHostViewId(instances, target.hostViewId),
+        hostViewId: claimHostViewId(instances, state.retiredViewIds, target.hostViewId),
       });
       instances = registered.instances;
       viewInstanceId = registered.instance.viewInstanceId;
@@ -403,19 +426,43 @@ function withInstanceInGroup(
  * `adoptDocId` 是旧版行为的保留：某个组因为这次释放一个实例都不剩时，让它的窗格
  * 指向"还开着的第一个文档"，而不是留一个空白窗格。收养按组逐个进行，因此不会出现
  * "右侧把左侧的视图搬过来"——那是另一条路径的事。
+ *
+ * `orphanReason`（R1）：这条路径**不关 Host View**（它是状态层的"忘记"，不是关闭
+ * 事务）。所以当它遇到还挂着 Host View 的实例时，宁可把它们记成待清理，也不能
+ * 假装"已经关掉了"——否则下次改名/移动会撞上一个没人认领的 View。
+ * 传 `null` 表示调用方已经确认这些 View 不由本端负责（项目被移除：Host 在撤销
+ * 项目时已经收掉该项目的视图）。
  */
 function releaseDocs(
   state: WorkspaceState,
   docIds: readonly string[],
   adoptDocId: string | null,
+  orphanReason: string | null,
 ): WorkspaceState {
   const doomed = new Set(docIds);
   if (doomed.size === 0) return state;
 
   let viewGroups = state.viewGroups;
   let viewInstances = state.viewInstances;
+  let orphanViews = state.orphanViews;
   for (const docId of doomed) {
     for (const instance of instancesOfDoc(viewInstances, docId)) {
+      if (orphanReason !== null && instance.hostViewId !== null) {
+        const tab = state.tabs.find((item) => item.docId === docId);
+        if (tab && tab.sessionId && !orphanViews.some((item) => item.hostViewId === instance.hostViewId)) {
+          orphanViews = [
+            ...orphanViews,
+            {
+              hostViewId: instance.hostViewId,
+              sessionId: tab.sessionId,
+              docId,
+              mode: tab.mode,
+              reason: orphanReason,
+              errorCode: null,
+            },
+          ];
+        }
+      }
       viewInstances = removeViewInstance(viewInstances, instance.viewInstanceId);
       viewGroups = removeInstance(viewGroups, instance.viewInstanceId);
     }
@@ -425,6 +472,7 @@ function releaseDocs(
     ...state,
     viewGroups,
     viewInstances,
+    orphanViews,
     tabs: state.tabs.filter((tab) => !doomed.has(tab.docId)),
   });
   if (adoptDocId === null || doomed.has(adoptDocId)) return next;
@@ -444,17 +492,27 @@ function releaseDocs(
   return next;
 }
 
-/** 关闭一个实例：只移除这一格；它若是该文档的最后一格，文档记录一并清理。 */
+/**
+ * 关闭一个实例：只移除这一格；它若是该文档的最后一格，文档记录一并清理。
+ *
+ * 两个附带动作都必须有：
+ * - **退役**它的 Host View（`retiredViewIds`）：关闭过的 id 不允许再被绑定；
+ * - **摘掉**所有组里的引用（`removeInstance` 自带按组内顺序改选活动实例）。
+ */
 function closeInstanceIn(state: WorkspaceState, viewInstanceId: string): WorkspaceState {
   const instance = instanceOf(state.viewInstances, viewInstanceId);
   if (instance === null) return state;
   const viewInstances = removeViewInstance(state.viewInstances, viewInstanceId);
   const viewGroups = removeInstance(state.viewGroups, viewInstanceId);
+  const retiredViewIds =
+    instance.hostViewId !== null && !state.retiredViewIds.includes(instance.hostViewId)
+      ? [...state.retiredViewIds, instance.hostViewId].slice(-MAX_RETIRED_VIEW_IDS)
+      : state.retiredViewIds;
   const stillReferenced = instancesOfDoc(viewInstances, instance.docId).length > 0;
   const tabs = stillReferenced
     ? state.tabs
     : state.tabs.filter((tab) => tab.docId !== instance.docId);
-  return withDerivedUi({ ...state, viewGroups, viewInstances, tabs });
+  return withDerivedUi({ ...state, viewGroups, viewInstances, retiredViewIds, tabs });
 }
 
 /** 进入 live 时自动展开一级目录，避免首屏全是收起状态。 */
@@ -512,7 +570,8 @@ function withInitialExpansion(state: WorkspaceState, projectId: string): Workspa
   };
 }
 
-export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction): WorkspaceState {
+/** 纯状态迁移（不含记录级投影，见文件末尾的 `workspaceReducer`）。 */
+function reduceWorkspace(state: WorkspaceState, action: WorkspaceAction): WorkspaceState {
   switch (action.type) {
     case 'TOGGLE_NAV':
       return { ...state, navCollapsed: !state.navCollapsed };
@@ -646,7 +705,7 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
       if (instancesOfDoc(state.viewInstances, action.tab.docId).length > 0) {
         return known ? state : { ...state, tabs };
       }
-      const claimed = claimHostViewId(state.viewInstances, action.tab.viewId);
+      const claimed = claimHostViewId(state.viewInstances, state.retiredViewIds, action.tab.viewId);
       const registered = registerInstance(state.viewInstances, {
         viewInstanceId: viewInstanceIdOf(null, action.tab.docId),
         docId: action.tab.docId,
@@ -694,7 +753,7 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         viewInstanceId: action.viewInstanceId,
         docId: action.tab.docId,
         groupId: action.groupId,
-        hostViewId: claimHostViewId(state.viewInstances, action.hostViewId),
+        hostViewId: claimHostViewId(state.viewInstances, state.retiredViewIds, action.hostViewId),
       });
       const viewGroups =
         action.groupId === null
@@ -728,7 +787,7 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
           viewInstanceId: action.viewInstanceId,
           docId: action.docId,
           groupId: null,
-          hostViewId: claimHostViewId(state.viewInstances, action.hostViewId),
+          hostViewId: claimHostViewId(state.viewInstances, state.retiredViewIds, action.hostViewId),
         });
         if (registered.instances === state.viewInstances) return state;
         return withDerivedUi({ ...state, viewInstances: registered.instances });
@@ -751,8 +810,53 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
       return withDerivedUi({ ...state, viewGroups });
     }
 
-    case 'CLOSE_VIEW_INSTANCE':
+    /**
+     * 关闭一个实例。带 `expectedHostViewId` 时先核对身份：
+     *
+     * 关闭请求发出后那一格可能已经被替换（关闭 → 重开 → 同组同文档的新实例，
+     * 连 `viewInstanceId` 都一样），此时旧响应回来若直接摘除，删掉的是**新**实例，
+     * 而它对应的 Host View 还在——于是"界面没了、Host 还开着"。
+     * 身份不一致时原样返回：什么也不做就是正确答案。
+     */
+    case 'CLOSE_VIEW_INSTANCE': {
+      const instance = instanceOf(state.viewInstances, action.viewInstanceId);
+      if (instance === null) return state;
+      if (
+        action.expectedHostViewId !== undefined &&
+        (instance.hostViewId ?? null) !== (action.expectedHostViewId ?? null)
+      ) {
+        return state;
+      }
       return closeInstanceIn(state, action.viewInstanceId);
+    }
+
+    /**
+     * 只删文档记录。**兜底门禁**：它的名下还有实例时一律拒绝。
+     *
+     * 关闭整份文档的最后一步用它，这样"还活着的 Host View"不会因为一次状态层
+     * 删除而变成没人认领的孤儿（裸 `CLOSE_TAB` 就会那样，见该 action 的注释）。
+     */
+    case 'REMOVE_DOC_RECORD': {
+      if (!state.tabs.some((tab) => tab.docId === action.docId)) return state;
+      if (instancesOfDoc(state.viewInstances, action.docId).length > 0) return state;
+      return withDerivedUi({
+        ...state,
+        tabs: state.tabs.filter((tab) => tab.docId !== action.docId),
+      });
+    }
+
+    case 'RECORD_ORPHAN_VIEW': {
+      if (state.orphanViews.some((item) => item.hostViewId === action.orphan.hostViewId)) return state;
+      return { ...state, orphanViews: [...state.orphanViews, action.orphan] };
+    }
+
+    case 'DISCARD_ORPHAN_VIEW': {
+      if (!state.orphanViews.some((item) => item.hostViewId === action.hostViewId)) return state;
+      return {
+        ...state,
+        orphanViews: state.orphanViews.filter((item) => item.hostViewId !== action.hostViewId),
+      };
+    }
 
     case 'TAB_PATCH':
       return {
@@ -784,7 +888,16 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
        * 组内活动实例被清掉时按组内顺序选替代项；若某个组因此一个实例都不剩，
        * 沿用旧版行为接管"还开着的第一个标签"，避免留下一个空白窗格。
        */
-      const next = releaseDocs(state, [action.docId], remaining[index]?.docId ?? remaining[0]?.docId ?? null);
+      /*
+       * 裸 `CLOSE_TAB` 不关 Host View（它只是旧 UI 的状态层关闭）。因此这里必须
+       * 把还挂着的 Host View 记成待清理，而不是让它们从记录里凭空消失。
+       */
+      const next = releaseDocs(
+        state,
+        [action.docId],
+        remaining[index]?.docId ?? remaining[0]?.docId ?? null,
+        'legacy-close-tab',
+      );
       return { ...next, notice: '已关闭标签' };
     }
 
@@ -1097,7 +1210,11 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
        * 并按组内顺序补替代项。旧版是"窗格指向还开着的第一个标签"，这里保留同样的
        * 兜底，但只作用于"因为这次移除一个实例都不剩"的组。
        */
-      const released = releaseDocs(state, doomed, survivors[0]?.docId ?? null);
+      /*
+       * 项目已从工作台移除：Host 在撤销项目时已经收掉该项目的视图，本端不再
+       * 逐个关闭（也没有权限），因此这里不记待清理项——记了也永远清不掉。
+       */
+      const released = releaseDocs(state, doomed, survivors[0]?.docId ?? null, null);
       return {
         ...released,
         projects,
@@ -1408,4 +1525,113 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
     default:
       return state;
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* 导出入口：两条"记录级"投影                                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 文档记录代次：**唯一**的分配点。
+ *
+ * 为什么放在 reducer 外面：分配时机就是"文档记录被创建 / 移除"这件事本身，
+ * 而不是某一个 action。写在 case 里迟早会漏（B3 的 `OPEN_TAB_BACKGROUND` 就直接
+ * 拼数组、绕过 `upsertDoc`）；放在唯一出口做集合差分，任何新 action 都不可能忘记。
+ *
+ * 规则：新增的 docId 领一个新号，消失的 docId 交回号。于是"关掉再打开同一个文件"
+ * 必然换号，而"一直开着"永远不换——这正是迟到响应需要的那一层身份。
+ */
+function withDocLifecycle(prev: WorkspaceState, next: WorkspaceState): WorkspaceState {
+  if (next === prev) return next;
+  // 数组引用相同 ⇒ 元素集合相同 ⇒ 没有新增/移除，代次不需要动
+  if (next.tabs === prev.tabs) return next;
+
+  const before = new Set(prev.tabs.map((tab) => tab.docId));
+  const after = new Set(next.tabs.map((tab) => tab.docId));
+
+  let lifecycle = prev.docLifecycle;
+  let serial = prev.docLifecycleSerial;
+  let changed = false;
+
+  for (const docId of before) {
+    if (after.has(docId)) continue;
+    if (!(docId in lifecycle)) continue;
+    const copy = { ...lifecycle };
+    delete copy[docId];
+    lifecycle = copy;
+    changed = true;
+  }
+  for (const docId of after) {
+    if (before.has(docId)) continue;
+    serial += 1;
+    lifecycle = { ...lifecycle, [docId]: serial };
+    changed = true;
+  }
+
+  if (!changed) return next;
+  return { ...next, docLifecycle: lifecycle, docLifecycleSerial: serial };
+}
+
+/**
+ * `DocTab.viewId` 的**派生化**（R1 / D 项）。
+ *
+ * B3 让它半真半假：新建时由响应写入，之后可能一直指向一个已经关闭的 View。这里把
+ * 它变成实例表的投影——**有实例时**恒等于 `hostViewIdForDoc`（第一个已绑定的实例），
+ * 于是它不可能比真实实例活得更久；没有实例时保持原值（旧状态与夹具兼容），但那种
+ * 状态本身不具备 Host 能力：请求侧一律走 `hostViewIdOf`，不读这个字段。
+ */
+function withDocViewProjection(state: WorkspaceState): WorkspaceState {
+  if (state.tabs.length === 0) return state;
+  let changed = false;
+  const tabs = state.tabs.map((tab) => {
+    if (instancesOfDoc(state.viewInstances, tab.docId).length === 0) return tab;
+    const derived = hostViewIdForDoc(state.viewInstances, tab.docId);
+    if ((tab.viewId ?? null) === derived) return tab;
+    changed = true;
+    return { ...tab, viewId: derived };
+  });
+  return changed ? { ...state, tabs } : state;
+}
+
+/**
+ * 去掉**指向已不存在文档**的实例（R1）。
+ *
+ * "实例指向真实存在的文档"本来就是硬不变量（`viewLifecycleReport` 会报错）。这条
+ * 清理只处理一种情况：状态被**绕过 reducer** 改动过——最典型的是"页面刷新"在测试
+ * 里的模拟（`tabs.length = 0` 之后实例表还留着上一轮的东西）。真实浏览器里刷新会
+ * 丢掉整个进程内状态，但测试与未来的热重载都可能造出这种"半清空"状态。
+ *
+ * 为什么不在这里顺手关闭 Host View：这些 View 属于**上一个页面**，本页没有它们的
+ * 生命周期凭据（页面身份变了），正确的处理是页面级回收（`reclaimPageViews`）。
+ * 这里只保证"状态里不再有指向空气的实例"，不假装关掉任何东西。
+ */
+function withDanglingInstances(state: WorkspaceState): WorkspaceState {
+  if (Object.keys(state.viewInstances).length === 0) return state;
+  const docIds = new Set(state.tabs.map((tab) => tab.docId));
+  const dangling = Object.values(state.viewInstances).filter(
+    (instance) => !docIds.has(instance.docId),
+  );
+  if (dangling.length === 0) return state;
+
+  let viewInstances = state.viewInstances;
+  let viewGroups = state.viewGroups;
+  for (const instance of dangling) {
+    viewInstances = removeViewInstance(viewInstances, instance.viewInstanceId);
+    viewGroups = removeInstance(viewGroups, instance.viewInstanceId);
+  }
+  return withDerivedUi({ ...state, viewInstances, viewGroups });
+}
+
+/**
+ * 工作区状态迁移的唯一入口。
+ *
+ * 内层 `reduceWorkspace` 只做各 action 自己的事；出口再维护两条**全局不变量**——
+ * 文档代次（`docLifecycle`）与兼容投影（`tab.viewId`）。分成内外两层是有意的：
+ * 把这两件事塞进每个 case 一定会漏，而漏掉的后果（迟到响应绑错文档、用已关闭的
+ * viewId 发请求）恰恰是最难在评审里看出来的那类缺陷。
+ */
+export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction): WorkspaceState {
+  return withDocViewProjection(
+    withDocLifecycle(state, withDanglingInstances(reduceWorkspace(state, action))),
+  );
 }

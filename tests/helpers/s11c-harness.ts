@@ -371,12 +371,18 @@ export function makeHarness(url: string, storage: MemoryStorage): Harness {
     autosave.schedule();
   };
 
+  /**
+   * 编辑代次必须在动作层与编排层之间**共享**（B3-R1）：
+   * 两个独立的实例会让"打开期间用户敲了字"永远检测不到（各自从 0 开始）。
+   */
+  const editEpochs = createEditEpochs();
+
   const viewActions = createViewInstanceActions({
     getState: () => state,
     getMode: () => mode,
     dispatch,
     clientFor,
-    editEpochs: createEditEpochs(),
+    editEpochs,
   });
 
   const opener = createDocumentOpener({
@@ -384,7 +390,12 @@ export function makeHarness(url: string, storage: MemoryStorage): Harness {
     getMode: () => mode,
     dispatch,
     clientFor,
-    editEpochs: createEditEpochs(),
+    editEpochs,
+    /*
+     * 第二格的 Host View 由实例动作建立（含单飞与归属核验）。缺了这条接线，
+     * "已打开的文档向另一组打开"就只能建一个 pending 实例——B3 的假成功。
+     */
+    openInGroup: (docId, groupId) => viewActions.openInGroup(docId, groupId),
   });
 
   /** 与 Provider 一致：未确认内容提示 + 恢复中断时未处理的标签。 */
@@ -451,8 +462,8 @@ export function makeHarness(url: string, storage: MemoryStorage): Harness {
      * 两个窗格指向同一份文档时，第二格必须自己的 Host View（B3）：
      * 复用第一格那个 viewId 会让"关一格死两格"。
      */
-    openViewInGroup: async (docId, groupId) => {
-      const outcome = await viewActions.openInGroup(docId, groupId);
+    openViewInGroup: async (docId, groupId, options) => {
+      const outcome = await viewActions.openInGroup(docId, groupId, options);
       return outcome.status === 'activated' || outcome.status === 'created';
     },
     onSettled: () => autosave.schedule(),

@@ -113,6 +113,30 @@ export interface PaneState {
 }
 
 /**
+ * 一个**没能释放掉**的 Host View（UI-F03-B3-R1）。
+ *
+ * 典型的三种来源：
+ *
+ * - 打开请求回来时，文档已被关闭/重开（`ownership-lost`）——响应建出来的 View
+ *   既不能绑定也不能悄悄扔掉；
+ * - 响应的会话与发起时会话不一致（`session-mismatch`）——它属于另一条会话；
+ * - 释放请求本身失败或被 Host 拒绝（`close-failed` / `legacy-close-tab`）——
+ *   被拒绝通常意味着"最后一个脏视图"，删掉记录等于丢失唯一线索。
+ *
+ * 它只是一条**待办**：不参与渲染、不参与授权，也不允许与任何实例引用同一个
+ * `hostViewId`（`viewLifecycleReport` 会把这种重叠报成错误）。
+ */
+export interface OrphanViewState {
+  readonly hostViewId: string;
+  readonly sessionId: string;
+  readonly docId: string;
+  readonly mode: ClientMode;
+  /** 为什么会成为待清理项。 */
+  readonly reason: string;
+  readonly errorCode: string | null;
+}
+
+/**
  * 可恢复的界面局部（S11-C 阶段 A）。
  *
  * 全部字段都与"会话/文件"无关：即使没有连上 Host、或工作区身份不匹配，
@@ -208,6 +232,30 @@ export interface WorkspaceState {
    * 未分组实例（`groupId: null`）表示"Host 里有这个 View，但还没被放进任何窗格"。
    */
   viewInstances: ViewInstances;
+  /**
+   * **文档记录代次**（UI-F03-B3-R1）：`docId → 序号`，只增不减，记录被移除再创建就换号。
+   *
+   * 它回答的是 `docId` 与 `sessionId` 都回答不了的问题："这**还是**我发起请求时那条
+   * 文档记录吗"。`docId` 会复用（关掉再打开同一个文件），demo / 测试里 `sessionId`
+   * 也是确定值，于是"关闭后重开"与"一直开着"在身份上无法区分——迟到的响应就会
+   * 绑到新记录上。序号不落盘、不序列化，只做进程内判定。
+   */
+  docLifecycle: Record<string, number>;
+  /** 分配 `docLifecycle` 用的单调计数器（只在 reducer 内部推进）。 */
+  docLifecycleSerial: number;
+  /**
+   * **已关闭的 Host View 身份**：这些 id 一旦退役就不再接受任何绑定。
+   *
+   * 为什么必须显式留着：`hostViewId` 是 Host 侧的字符串，关闭后可能被复用或伪造；
+   * 兼容字段 `DocTab.viewId` 也可能保留着一个已关闭的值。没有这张表，
+   * `claimHostViewId` 只看"当前有没有人占用"，一个已经死掉的 id 照样能被重新挂上，
+   * 之后用它发 edit/save 就必然失败——而失败原因会指向一个看起来完全正常的视图。
+   *
+   * 有界：只保留最近 `MAX_RETIRED_VIEW_IDS` 个（同一进程内的关闭次数不会无限增长）。
+   */
+  retiredViewIds: readonly string[];
+  /** 未能释放的 Host View（见 `OrphanViewState`）。 */
+  orphanViews: readonly OrphanViewState[];
   /**
    * 旧 UI 的窗格投影：`primary` / `secondary` 两个兼容槽（UI-F03-B2 起是**派生值**）。
    *
@@ -499,8 +547,23 @@ export type WorkspaceAction =
    *
    * 其他实例保持不变，共享的文档记录也保持不变——除非这是该文档的最后一个实例，
    * 那时文档记录一并清理（没有视图的文档记录只会变成下次恢复的幽灵标签）。
+   *
+   * `expectedHostViewId`（R1）：**关闭响应回来时再核一次身份**。请求发出后那一格
+   * 可能已经被替换（关闭 → 重开 → 同组同文档的新实例，`viewInstanceId` 还是同一个），
+   * 带上它之后，"旧关闭响应删掉新实例"在 reducer 层就被拦住。
    */
-  | { type: 'CLOSE_VIEW_INSTANCE'; viewInstanceId: string }
+  | { type: 'CLOSE_VIEW_INSTANCE'; viewInstanceId: string; expectedHostViewId?: string | null }
+  /**
+   * 只删除文档记录（不碰 Host）。
+   *
+   * 关闭整份文档的最后一步用它：只有**确认文档名下已经没有任何实例**时才允许执行，
+   * 否则原样返回。裸 `CLOSE_TAB` 会把还活着的 Host View 一起"忘记"掉。
+   */
+  | { type: 'REMOVE_DOC_RECORD'; docId: string }
+  /** 记下一个没能释放的 Host View（待清理）。同一 viewId 重复记录只保留第一条。 */
+  | { type: 'RECORD_ORPHAN_VIEW'; orphan: OrphanViewState }
+  /** 待清理项已经有结论（重新释放成功 / 用户确认不再处理）。 */
+  | { type: 'DISCARD_ORPHAN_VIEW'; hostViewId: string }
   | { type: 'TAB_PATCH'; docId: string; patch: Partial<Omit<DocTab, 'docId'>> }
   | { type: 'ACTIVATE_TAB'; docId: string }
   | { type: 'CLOSE_TAB'; docId: string }
