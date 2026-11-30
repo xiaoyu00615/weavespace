@@ -173,15 +173,55 @@ export function removeInstancesOfDoc(instances: ViewInstances, docId: string): V
 }
 
 /**
+ * 可用性判据（UI-F03-B4-R2 / A 项）。
+ *
+ * 光看"实例上有一个非空 hostViewId"不够：那个 View 可能正在被关闭、可能已经
+ * 被 Host 确认释放（提交还没落地）、可能在退役表里、也可能属于上一代文档记录。
+ * 把这些判据做成注入项，是因为它们的事实来源不在实例表里：
+ *
+ * - `isReleased` / `isInstanceClosing` 在同步仲裁器里（不等 React 提交）；
+ * - `isRetired` 在 reducer 的 `retiredViewIds` 里；
+ * - `isInstanceCurrent` 由调用方按**文档生命周期**判定（实例本身不带生命周期）。
+ *
+ * 不注入任何一项时退化为"任意绑定了 Host View 的实例"，供纯结构测试使用。
+ */
+export interface HostViewUsability {
+  isReleased?(hostViewId: string): boolean;
+  isInstanceClosing?(viewInstanceId: string): boolean;
+  isRetired?(hostViewId: string): boolean;
+  isInstanceCurrent?(instance: ViewInstanceState): boolean;
+}
+
+/** 这个实例此刻能不能被用来发请求（pending / 正在关闭 / 已退役 / 非当前记录都不行）。 */
+export function instanceHostViewAvailable(
+  instance: ViewInstanceState,
+  usability?: HostViewUsability,
+): string | null {
+  const hostViewId = instance.hostViewId;
+  if (hostViewId === null || hostViewId === '') return null;
+  if (usability?.isInstanceCurrent && !usability.isInstanceCurrent(instance)) return null;
+  if (usability?.isInstanceClosing?.(instance.viewInstanceId) === true) return null;
+  if (usability?.isReleased?.(hostViewId) === true) return null;
+  if (usability?.isRetired?.(hostViewId) === true) return null;
+  return hostViewId;
+}
+
+/**
  * 某份文档此刻"可以用哪个 Host View"（文档级操作的 selector）。
  *
  * 语义：编辑/保存/读盘只需要**一个属于这个会话**的有效 View，任意一个都行。
- * 优先返回非空且最早登记的那个。返回 `null` 表示"这份文档当前没有 Host View"
- * （demo、或尚未绑定），调用方必须按无 viewId 的方式发请求。
+ * 按登记顺序取第一个**真正可用**的（见 `HostViewUsability`）。
+ * 返回 `null` 表示"这份文档当前没有可用的 Host View"，调用方必须按无 viewId 的
+ * 方式处理（fail-closed），**绝不**回退到 `DocTab.viewId` 这类投影字段。
  */
-export function hostViewIdForDoc(instances: ViewInstances, docId: string): string | null {
+export function hostViewIdForDoc(
+  instances: ViewInstances,
+  docId: string,
+  usability?: HostViewUsability,
+): string | null {
   for (const instance of instancesOfDoc(instances, docId)) {
-    if (instance.hostViewId !== null && instance.hostViewId !== '') return instance.hostViewId;
+    const hostViewId = instanceHostViewAvailable(instance, usability);
+    if (hostViewId !== null) return hostViewId;
   }
   return null;
 }

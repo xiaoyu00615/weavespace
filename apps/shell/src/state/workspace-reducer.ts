@@ -843,10 +843,15 @@ function reduceWorkspace(state: WorkspaceState, action: WorkspaceAction): Worksp
     /**
      * 把这个实例的 Host View 摘掉（实例回到 pending），**不**删除实例与文档记录。
      *
-     * 唯一用途：模式切换被中止时的回滚。切换自己回收了视图（Host 侧确认关掉了），
-     * 但用户的新输入让切换没能提交——此时实例不能继续指向那个已关闭的 View，
-     * 否则下一次编辑/保存必定 `ERR_VIEW_NOT_BOUND`。摘成 pending 之后，
-     * `ensureHostView` 会在下一次需要时重新绑定。
+     * 用途：**Host View 已经确认释放，但 ViewInstance 必须保留**。两条路径：
+     *
+     * 1. 模式切换被中止：切换自己回收了视图（Host 侧确认关掉了），但用户的新输入
+     *    让切换没能提交——此时实例不能继续指向那个已关闭的 View，否则下一次编辑/
+     *    保存必定 `ERR_VIEW_NOT_BOUND`；
+     * 2. 整份关闭被新输入打断（B4-R1）：Host 已经释放了那一格，但用户正在看的窗格
+     *    不能变空（否则保存按钮随 `activeTab` 一起禁用）。
+     *
+     * 两条路径都靠 `ensureHostView` 在下一次需要时重新绑定一个**新** View。
      *
      * 退役表照旧记账：那个 viewId 确实已经关了，不许再被任何实例重新挂上。
      */

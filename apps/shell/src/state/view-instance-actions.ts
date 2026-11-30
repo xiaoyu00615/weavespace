@@ -41,6 +41,7 @@ import {
   instanceOf,
   instancesOfDoc,
   ungroupedInstanceOfDoc,
+  type HostViewUsability,
   viewInstanceIdOf,
 } from './workspace-view-instances.ts';
 import { workspaceReducer } from './workspace-reducer.ts';
@@ -149,8 +150,15 @@ export interface ViewInstanceActions {
    * 也就不会留下"没有实例认领"的孤儿。
    */
   openInGroup(docId: string, groupId: string, options?: OpenInGroupOptions): Promise<OpenInGroupOutcome>;
-  /** 文档级操作要用哪个 Host View（属于这个会话的、**已经绑定**的任意一个实例）。 */
+  /** 文档级操作要用哪个 Host View（属于这个会话的、**已经绑定且可用**的实例）。 */
   hostViewIdOf(docId: string): string | null;
+  /**
+   * 这个 Host View 此刻能不能被用来发请求（R2 / A 项）。
+   *
+   * 四条否据：不属于这份文档 / 正在被关闭 / 已被确认释放 / 已经退役。
+   * 编辑与保存都在**发送前**用它复核，避免"选完到发出去之间被关掉"。
+   */
+  isHostViewUsable(docId: string, hostViewId: string): boolean;
   /**
    * 保证这份文档有一个可用的 Host View：已绑定就直接返回，pending 就补绑。
    *
@@ -183,6 +191,26 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
   const binding = new Map<string, Promise<OpenInGroupOutcome>>();
   /** `viewInstanceId → 在途关闭`：重复点关闭不会发两次 close。 */
   const closingInstances = new Map<string, Promise<CloseInstanceOutcome>>();
+
+  /**
+   * 可用性判据（R2 / A 项）：一个 Host View 只有在**没有**被关闭、没有被确认释放、
+   * 也不在退役表里时才能被拿去发请求。三个事实来源都不在实例表里，所以必须注入。
+   */
+  const usabilityOf = (): HostViewUsability => ({
+    isReleased: (hostViewId) => deps.arbiter.isReleased(hostViewId),
+    isInstanceClosing: (viewInstanceId) => deps.arbiter.isInstanceClosing(viewInstanceId),
+    isRetired: (hostViewId) => deps.getState().retiredViewIds.includes(hostViewId),
+    /*
+     * 文档记录还在，实例才算"当前记录"的。关闭 → 重开会产生另一条记录并换掉
+     * 实例表；这里用"记录是否存在"作为最保守的判据（实例本身不带生命周期）。
+     */
+    isInstanceCurrent: (instance) =>
+      deps.getState().tabs.some((tab) => tab.docId === instance.docId),
+  });
+
+  /** 这份文档此刻可用的 Host View（`hostViewIdOf` 与 `ensureHostView` 共用）。 */
+  const selectHostView = (docId: string): string | null =>
+    hostViewIdForDoc(deps.getState().viewInstances, docId, usabilityOf());
 
   const recordOrphan = (orphan: OrphanViewState): void => {
     deps.dispatch({ type: 'RECORD_ORPHAN_VIEW', orphan });
@@ -252,6 +280,20 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
      */
     /* 已经确认释放过的 View 不再问 Host：提交延迟期间重复关闭会拿到 403。 */
     const alreadyReleased = captured.hostViewId !== null && deps.arbiter.isReleased(captured.hostViewId);
+
+    /*
+     * 在途编辑租约（R2 / B 项）：这个 View 上可能正有一次 `applyEdit` 在飞。
+     *
+     * 直接发 close 会让那次编辑拿到 403（`viewId 与 sessionId 不匹配`）——用户
+     * 什么都没做错。所以先等它结束；**有界**等待是死锁防线（编辑可能正在等一次
+     * 慢响应，关闭不能无限期挂在它后面）。等不到就明确拒绝，而不是赌一把：
+     * 实例与绑定原样保留，用户重试即可。
+     */
+    if (captured.hostViewId !== null && deps.arbiter.isViewInUse(captured.hostViewId)) {
+      const idle = await deps.arbiter.awaitViewIdle(captured.hostViewId);
+      if (!idle) return { status: 'blocked', errorCode: 'ERR_EDIT_IN_FLIGHT' };
+    }
+
     if (tab && tab.mode === 'live' && tab.sessionId && captured.hostViewId && !alreadyReleased) {
       let outcome;
       try {
@@ -326,11 +368,29 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
    *
    * 单格关闭不因编辑而中止——文档还开着、另一格也不受影响，用户继续写是正常的；
    * 事务只用来挡住"同一格被关两次"以及给入口一个同步可见的"这一格正在关"。
+   *
+   * 但**最后一个实例**不是"一格"（R2 / C2）：它一关，这份文档就没有任何视图了，
+   * 生命周期、草稿保护、Host 的脏拒绝全都要按**整份关闭**来。因此这里直接改走
+   * `closeDocInternal`（B4-R1 已验收的两段式契约：先释放、成功才摘实例并删记录，
+   * 中途被编辑打断则保留 pending 实例与草稿），而不是用一个"单格"事务把文档悄悄
+   * 删掉。
    */
   async function closeInstanceWithinTransaction(viewInstanceId: string): Promise<CloseInstanceOutcome> {
     const state = deps.getState();
     const instance = instanceOf(state.viewInstances, viewInstanceId);
     if (instance === null) return { status: 'missing', errorCode: null };
+
+    if (instancesOfDoc(state.viewInstances, instance.docId).length <= 1) {
+      const outcome = await closeDocInternal(instance.docId);
+      if (outcome.status === 'closed' || outcome.status === 'missing') {
+        return { status: 'closed', errorCode: null };
+      }
+      return {
+        status: outcome.status === 'failed' ? 'failed' : 'blocked',
+        errorCode: outcome.errorCode,
+      };
+    }
+
     const begun = deps.arbiter.beginClose(instance.docId, 'instance', {
       viewInstanceId,
       editEpoch: deps.editEpochs?.of(instance.docId) ?? 0,
@@ -508,7 +568,15 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
        * 全部 Host View 都已释放（C）：现在才把这份文档名下的实例整份摘掉。
        * 它们此刻都是 pending，摘除不涉及任何 Host 请求，`keepRecord` 让记录留到
        * 下一步单独删除——顺序反了就会出现"记录先没、实例还在"的中间态。
+       *
+       * 摘之前再核一次文档生命周期（R2 / E 项）：上面每一轮只在**轮次开始**检查，
+       * 最后一轮的 await 期间记录仍可能被另一个入口关掉又重开。那时实例表里的
+       * 是**新**记录的新实例，按 viewInstanceId 摘掉等于把用户刚打开的东西清空。
        */
+      if (docLifecycleOf(deps.getState(), docId) !== lifecycleAtStart) {
+        return { status: 'blocked', closed, errorCode: 'ERR_DOC_REOPENED' };
+      }
+
       const toDetach = new Set([
         ...instancesOfDoc(projected.viewInstances, docId).map((instance) => instance.viewInstanceId),
         ...instancesOfDoc(deps.getState().viewInstances, docId).map((instance) => instance.viewInstanceId),
@@ -576,7 +644,14 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
     /*
      * 已经有这一格且**真的可用**（绑定了 Host View，或本来就不需要 Host View）：
      * 只切过去，不发请求。同一组同一文档的重复打开因此永远是零副作用。
+     *
+     * 但"这一格正在被单独关闭"（R2 / E 项）时连激活都不做：关闭方已经把那个
+     * Host View 交还给 Host 了，再把它设成活动实例就是"重新激活用户正在关闭的格"。
      */
+    if (existing !== null && deps.arbiter.isInstanceClosing(existing.viewInstanceId)) {
+      return { status: 'rejected', hostViewId: null, errorCode: 'ERR_CLOSE_IN_PROGRESS' };
+    }
+
     if (existing !== null && (existing.hostViewId !== null || !live)) {
       if (activationOf(options)) {
         deps.dispatch({ type: 'ACTIVATE_VIEW_INSTANCE', viewInstanceId: existing.viewInstanceId });
@@ -619,6 +694,23 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
     if (ownership === null) {
       return { status: 'rejected', hostViewId: null, errorCode: 'ERR_DOCUMENT_NOT_FOUND' };
     }
+    /**
+     * 这次绑定会落到哪个实例上（现在就要定下来）。
+     *
+     * 响应回来之后要核"它是不是还在被关闭"：关闭在请求发出后才开始是完全可能的，
+     * 那时把新 View 挂回那一格 = 一个已经交还给 Host 的格子上又出现了一个活 View，
+     * 而关闭方已经走完收尾。
+     */
+    const targetInstanceId = existing?.viewInstanceId ?? viewInstanceIdOf(groupId, docId);
+    /**
+     * 这次绑定原本要落进的那一格**当时存在吗**。
+     *
+     * 存在 = 它可能在这一等的时间里被关掉（`closeInstance` 对 pending 实例不需要
+     * 请求 Host，几乎立刻完成）。那时响应再落地就等于"给一个已经关掉的格子重新
+     * 挂上一个活 View"——实例表里会凭空长出一条同 id 的新记录，而关闭方早就收尾了。
+     * 所以响应回来必须确认这一格还在；不在了就按响应自己的身份释放这个 View。
+     */
+    const targetExistedAtStart = existing !== null;
     /** 本地编辑代次：请求期间用户敲过字，回填就必须放弃。 */
     const editEpochAtStart = deps.editEpochs?.of(docId) ?? 0;
     /**
@@ -662,7 +754,25 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
      * - 模式代次变了（`SET_MODE` 可能还没提交）：它属于上一个工作区。
      */
     const closedMeanwhile = deps.arbiter.isDocClosing(docId);
-    if (!verdict.owned || !stillCurrent || closedMeanwhile || modeStale) {
+    /*
+     * 单格关闭也会让"这个新 View 没有主人"（R2 / E 项）：它要落进去的那一格正在
+     * 被关掉，挂上去就是"把 Host View 挂回正在关闭的实例"。与整份关闭同样处理。
+     *
+     * 这里还要覆盖"关完了"的那一面：`isInstanceClosing` 只看**在途**事务，等到关
+     * 闭事务结束（pending 实例的关闭几乎是同步的）它就为假了，而那一格已经从实例
+     * 表里消失。所以再加一条"当时在、现在没了"的身份判据。
+     */
+    const targetClosing = deps.arbiter.isInstanceClosing(targetInstanceId);
+    const targetGone =
+      targetExistedAtStart && instanceFor(deps.getState().viewInstances, groupId, docId) === null;
+    if (
+      !verdict.owned ||
+      !stillCurrent ||
+      closedMeanwhile ||
+      targetClosing ||
+      targetGone ||
+      modeStale
+    ) {
       await releaseOwned({
         sessionId: response.sessionId,
         viewId: response.viewId,
@@ -670,7 +780,7 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
         mode: 'live',
         reason: modeStale
           ? 'mode-changed'
-          : closedMeanwhile
+          : closedMeanwhile || targetClosing || targetGone
             ? 'closed-during-bind'
             : !verdict.owned
               ? 'ownership-lost'
@@ -681,7 +791,7 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
         hostViewId: null,
         errorCode: modeStale
           ? 'ERR_MODE_CHANGED'
-          : closedMeanwhile
+          : closedMeanwhile || targetClosing || targetGone
             ? 'ERR_CLOSE_IN_PROGRESS'
             : !verdict.owned
               ? ownershipErrorCode(verdict.reason ?? 'doc-missing')
@@ -704,7 +814,7 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
       type: 'REGISTER_VIEW_INSTANCE',
       docId,
       groupId,
-      viewInstanceId: existing?.viewInstanceId ?? viewInstanceIdOf(groupId, docId),
+      viewInstanceId: targetInstanceId,
       hostViewId: response.viewId,
       // 绑定是"这个 View 有主人"，激活是"这一格显示出来"——迟到时可以只做前者
       activate: activationOf(options),
@@ -799,20 +909,58 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
     },
 
     hostViewIdOf(docId) {
-      return hostViewIdForDoc(deps.getState().viewInstances, docId);
+      if (!deps.getState().tabs.some((tab) => tab.docId === docId)) return null;
+      return selectHostView(docId);
+    },
+
+    isHostViewUsable(docId, hostViewId) {
+      const state = deps.getState();
+      if (!state.tabs.some((tab) => tab.docId === docId)) return false;
+      /*
+       * 仲裁器与退役表都是**同步事实**，不受 React 提交时机影响：
+       * "已经交还给 Host"这件事必须在下一拍渲染之前就生效。
+       */
+      if (deps.arbiter.isReleased(hostViewId)) return false;
+      if (state.retiredViewIds.includes(hostViewId)) return false;
+      if (deps.arbiter.isDocClosing(docId)) return false;
+      const owner = Object.values(state.viewInstances).find(
+        (instance) => instance.hostViewId === hostViewId,
+      );
+      /* 没有主人 / 主人是别的文档 → 不能拿来替这份文档发请求。 */
+      if (owner === undefined || owner.docId !== docId) return false;
+      if (deps.arbiter.isInstanceClosing(owner.viewInstanceId)) return false;
+      return true;
     },
 
     async ensureHostView(docId) {
-      const direct = hostViewIdForDoc(deps.getState().viewInstances, docId);
+      const direct = selectHostView(docId);
       if (direct !== null) return direct;
       const tab = tabOf(docId);
       if (!tab || tab.mode !== 'live' || !tab.sessionId) return null;
       const state = deps.getState();
-      const groupId =
-        instancesOfDoc(state.viewInstances, docId).find((instance) => instance.groupId !== null)
-          ?.groupId ?? state.focusedGroupId;
+      /*
+       * 补绑必须落在**一个还可以用的格子**上（R2 / C1）：正在被关闭的那一格
+       * 已经不是候选了——把 View 挂回去等于复活用户刚关掉的视图。
+       */
+      const candidates = instancesOfDoc(state.viewInstances, docId).filter(
+        (instance) =>
+          instance.groupId !== null && !deps.arbiter.isInstanceClosing(instance.viewInstanceId),
+      );
+      const groupId = candidates[0]?.groupId ?? state.focusedGroupId;
       const outcome = await openInGroupOf(docId, groupId);
-      return outcome.hostViewId ?? hostViewIdForDoc(deps.getState().viewInstances, docId);
+      /*
+       * 刚绑上的 View 在 `getState()` 里还看不到（`dispatch` 要等 React 提交），
+       * 因此优先用它自己的 viewId；只需要排除"真的已经不可用"的两种事实：
+       * 已被确认释放、已经进退役表。
+       */
+      if (
+        outcome.hostViewId !== null &&
+        !deps.arbiter.isReleased(outcome.hostViewId) &&
+        !deps.getState().retiredViewIds.includes(outcome.hostViewId)
+      ) {
+        return outcome.hostViewId;
+      }
+      return selectHostView(docId);
     },
 
     isClosing(docId) {

@@ -35,7 +35,25 @@ export interface CloseTransaction {
 
 export type BeginCloseResult =
   | { ok: true; tx: CloseTransaction }
-  | { ok: false; errorCode: 'ERR_CLOSE_IN_PROGRESS' | 'ERR_MODE_SWITCHING' };
+  | { ok: false; errorCode: 'ERR_CLOSE_IN_PROGRESS' | 'ERR_MODE_SWITCHING' | 'ERR_SAVE_IN_PROGRESS' };
+
+/**
+ * 一次"正在使用某个 Host View"的租约（UI-F03-B4-R2 / B 项）。
+ *
+ * 编辑请求从选定 View 到真正拿到响应之间隔着网络。这段时间里关闭方如果直接
+ * 释放那个 View，这次编辑必然拿到 403（`viewId 与 sessionId 不匹配`）——
+ * 用户看到的是"我什么都没做错，输入没同步"。所以：
+ *
+ * - 编辑方在**发出请求之前**领租约，拿到结论（成功/失败/异常）后一定归还；
+ * - 关闭方在**发 close 之前**等这个 View 空闲（有界），等不到就明确拒绝关闭
+ *   而不是赌一把。
+ *
+ * 它只是一个引用计数，不持有状态权威，也不参与"关得成不成功"的判定。
+ */
+export interface ViewUseLease {
+  readonly docId: string;
+  readonly hostViewId: string;
+}
 
 /**
  * 模式切换的**租约**（R3 / C 项）。
@@ -109,6 +127,22 @@ export interface DocArbiter {
   markReleased(hostViewId: string): void;
   isReleased(hostViewId: string): boolean;
   /**
+   * 领一个 Host View 的**使用租约**（R2 / B 项）。`hostViewId` 为 null 时返回 null。
+   *
+   * 编辑方在发请求前领、拿到结论后归还。关闭方据此知道"这个 View 还有人用"。
+   */
+  beginViewUse(docId: string, hostViewId: string | null): ViewUseLease | null;
+  endViewUse(lease: ViewUseLease | null): void;
+  /** 这个 View 上是否有在途编辑。 */
+  isViewInUse(hostViewId: string): boolean;
+  /**
+   * 等这个 View 上的在途编辑结束（**有界**）。
+   *
+   * 返回 `true` = 已经空闲（或本来就没有人用）；`false` = 超时仍在用。
+   * 有界是死锁防线：编辑队列可能正在等一次网络响应，关闭不能无限期挂在它后面。
+   */
+  awaitViewIdle(hostViewId: string | null, timeoutMs?: number): Promise<boolean>;
+  /**
    * 立起模式切换租约并推进模式代次（R3 / C 项）。**同步**，必须在第一个 await 之前。
    *
    * 返回值必须被处理：已有租约时明确拒绝（`ERR_MODE_SWITCH_IN_PROGRESS`）。
@@ -137,6 +171,17 @@ export function createDocArbiter(): DocArbiter {
   let modeEpoch = 0;
   /** 当前模式切换租约（同时只允许一个）。 */
   let lease: ModeLease | null = null;
+  /** `hostViewId → 在途使用计数`（编辑请求；保存也领一份）。 */
+  const viewUses = new Map<string, number>();
+  /** 等待某个 View 空闲的收尾函数（计数归零时统一唤醒）。 */
+  const viewIdleWaiters = new Map<string, Array<() => void>>();
+
+  const drainIdleWaiters = (hostViewId: string): void => {
+    const waiters = viewIdleWaiters.get(hostViewId);
+    if (waiters === undefined) return;
+    viewIdleWaiters.delete(hostViewId);
+    for (const resolve of waiters) resolve();
+  };
 
   return {
     beginClose(docId, scope, options) {
@@ -145,6 +190,14 @@ export function createDocArbiter(): DocArbiter {
        * 双方各自摘掉对方刚确认的实例。
        */
       if (lease !== null) return { ok: false, errorCode: 'ERR_MODE_SWITCHING' };
+      /*
+       * 保存与关闭**双向互斥**（R2 / D 项）。
+       *
+       * `beginSave` 早就拒绝"有关闭事务"了；反方向一直是空的——关闭可以踩进一次
+       * 正在写盘的保存里，把保存正在用的那个 View 拆掉。写盘拿到 403 只是表象，
+       * 真正的问题是"保存的结论已经不可信"。
+       */
+      if (saving.has(docId)) return { ok: false, errorCode: 'ERR_SAVE_IN_PROGRESS' };
       if (closeTransactions.has(docId)) return { ok: false, errorCode: 'ERR_CLOSE_IN_PROGRESS' };
       if (scope === 'instance') {
         const viewInstanceId = options?.viewInstanceId ?? null;
@@ -230,6 +283,56 @@ export function createDocArbiter(): DocArbiter {
       return released.has(hostViewId);
     },
 
+    beginViewUse(docId, hostViewId) {
+      if (hostViewId === null || hostViewId === '') return null;
+      viewUses.set(hostViewId, (viewUses.get(hostViewId) ?? 0) + 1);
+      return { docId, hostViewId };
+    },
+
+    endViewUse(target) {
+      if (target === null) return;
+      const next = (viewUses.get(target.hostViewId) ?? 0) - 1;
+      if (next <= 0) {
+        viewUses.delete(target.hostViewId);
+        drainIdleWaiters(target.hostViewId);
+        return;
+      }
+      viewUses.set(target.hostViewId, next);
+    },
+
+    isViewInUse(hostViewId) {
+      return (viewUses.get(hostViewId) ?? 0) > 0;
+    },
+
+    async awaitViewIdle(hostViewId, timeoutMs = 2000) {
+      if (hostViewId === null || (viewUses.get(hostViewId) ?? 0) === 0) return true;
+      const key = hostViewId;
+      await new Promise<void>((resolve) => {
+        const list = viewIdleWaiters.get(key) ?? [];
+        let timer: ReturnType<typeof setTimeout> | null = null;
+        const done = (): void => {
+          if (timer !== null) clearTimeout(timer);
+          resolve();
+        };
+        /*
+         * 每个等待者都上定时器：超时后把自己从名单里摘掉再返回。
+         * 不依赖"计数归零"这一条路径，否则一次卡死的请求会让关闭永远等下去。
+         */
+        timer = setTimeout(() => {
+          const current = viewIdleWaiters.get(key);
+          if (current !== undefined) {
+            const left = current.filter((fn) => fn !== done);
+            if (left.length === 0) viewIdleWaiters.delete(key);
+            else viewIdleWaiters.set(key, left);
+          }
+          done();
+        }, timeoutMs);
+        list.push(done);
+        viewIdleWaiters.set(key, list);
+      });
+      return (viewUses.get(hostViewId) ?? 0) === 0;
+    },
+
     beginModeSwitch() {
       if (lease !== null) return { ok: false, errorCode: 'ERR_MODE_SWITCH_IN_PROGRESS' };
       modeEpoch += 1;
@@ -268,6 +371,9 @@ export function createDocArbiter(): DocArbiter {
       saving.clear();
       released.clear();
       lease = null;
+      viewUses.clear();
+      /* 等待者必须被唤醒：否则切模式后的收尾会挂在一次不存在的编辑上。 */
+      for (const key of [...viewIdleWaiters.keys()]) drainIdleWaiters(key);
     },
   };
 }

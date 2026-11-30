@@ -43,13 +43,19 @@ import { DEMO_CONTENTS, DEMO_NODES } from '../data/demo-project';
 import { installBeforeUnloadGuard, needsLeaveGuard } from './beforeunload-guard';
 import { draftBackupKey, isResponseOwnerCurrent } from './doc-identity';
 import { createDocumentOpener, createEditEpochs, type DocumentOpener } from './open-document';
-import { createDocArbiter } from './doc-arbiter.ts';
+import { createDocArbiter, type ViewUseLease } from './doc-arbiter.ts';
+import { dispatchEdit } from './edit-dispatch.ts';
 import { closeDocumentInTransaction, settleEditsBeforeClose } from './doc-operations.ts';
 import { createDocumentQueues, settleClosedDocument, syncDraftForSave } from './doc-queues.ts';
 import { switchModeInTransaction } from './mode-switch.ts';
 import { docLifecycleOf, viewLifecycleReport } from './view-lifecycle.ts';
 import { createWorkspaceWiring } from './workspace-wiring.ts';
-import { createViewInstanceActions, type ViewInstanceActions } from './view-instance-actions';
+import { instancesOfDoc } from './workspace-view-instances.ts';
+import {
+  createViewInstanceActions,
+  type CloseDocOutcome,
+  type ViewInstanceActions,
+} from './view-instance-actions';
 import {
   createWorkspaceAutosave,
   createWorkspaceStore,
@@ -120,6 +126,19 @@ export interface DocumentActions {
   saveTab(docId: string): Promise<void>;
   /** 关闭标签：live 下未保存则拒绝，并关闭服务端视图。 */
   closeTab(docId: string): Promise<void>;
+  /**
+   * 关闭**一个视图组里的那份文档**（UI-F03-B4-R2）。
+   *
+   * 与 `closeTab` 的分工：
+   * - 还有别的格子显示同一份文档 → 只关这一格的 Host View（`closeInstance`）；
+   * - 这是**最后一个**格子 → 改走整份关闭的草稿保护（先确认编辑队列同步成功、
+   *   Host 的脏拒绝照旧、被输入打断时保留可恢复实例），不会因为"看起来只是关一格"
+   *   就把草稿丢掉。
+   *
+   * 目前生产 TabStrip 只暴露"关闭整份文档"，这个入口由窗格级关闭（B4-R3）使用；
+   * 本轮先用它做真实浏览器复验的确定性入口。
+   */
+  closeView(viewInstanceId: string): Promise<{ status: string; errorCode: string | null }>;
   /** 切换 demo/live；有未保存修改时拒绝。 */
   switchMode(mode: ClientMode): Promise<void>;
   /**
@@ -475,6 +494,12 @@ function closeErrorText(errorCode: string | null): string {
       return '文档记录仍被引用';
     case 'ERR_VIEW_STILL_BOUND':
       return '仍有视图未释放';
+    case 'ERR_EDIT_IN_FLIGHT':
+      return '该视图上还有未完成的编辑请求';
+    case 'ERR_VIEW_RELEASED':
+      return '可用的视图已被释放';
+    case 'ERR_DOC_REOPENED':
+      return '文档已被重新打开';
     default:
       return errorCode ?? '存在未保存修改';
   }
@@ -1182,40 +1207,61 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
       (docId: string, sessionId: string, projectId: string | null, lifecycle: number) =>
       async (text: string): Promise<void> => {
         /*
-         * 归属复核（R4 / A5）：排队期间这份记录可能已经被关掉又重开。
-         * 旧队列里排着的输入绝不能借新记录的会话发出去——那既可能被 Core 拒绝，
-         * 也可能把上一份文档的草稿写进一个还活着的旧会话。
+         * 发送前的仲裁在 `edit-dispatch.ts`（纯 TS，可确定性测试）：
+         *
+         * - 归属复核（R4 / A5）：排队期间这份记录可能已经被关掉又重开；
+         * - 可用性复核（R2 / B）：`resolveViewId` 与真正发出请求之间隔着一次 await，
+         *   那个 View 完全可能已经开始被关闭 —— 换同一会话的另一个可用 View；
+         * - 使用租约（R2 / B）：请求在飞的时候，关闭方会等它结束，而不是把 View 抽走。
+         *
+         * 失败一律原样抛出：队列据此记住"最后一次同步失败"，保存流程才不会把旧内容
+         * 当成草稿写盘。
          */
-        if (lifecycle !== 0 && docLifecycleOf(stateRef.current, docId) !== lifecycle) {
-          throw Object.assign(new Error('文档记录已经更换'), { errorCode: 'ERR_OWNER_CHANGED' });
-        }
-        const current = tabOf(docId);
-        const viewId = await resolveViewId(docId);
-        if ((current?.mode ?? stateRef.current.mode) === 'live' && viewId === null) {
+        let result;
+        try {
+          result = await dispatchEdit(
+            {
+              docId,
+              sessionId,
+              projectId,
+              lifecycle,
+              tab: () => {
+                const tab = tabOf(docId);
+                if (tab === undefined) return null;
+                return {
+                  docId: tab.docId,
+                  projectId: tab.projectId,
+                  sessionId: tab.sessionId,
+                  mode: tab.mode,
+                  baseVersion: tab.baseVersion,
+                  revision: tab.revision,
+                };
+              },
+              lifecycleNow: () => docLifecycleOf(stateRef.current, docId),
+              resolveViewId: () => resolveViewId(docId),
+              isViewUsable: (viewId) => instanceActions.isHostViewUsable(docId, viewId),
+              beginViewUse: (viewId) => arbiter.beginViewUse(docId, viewId),
+              endViewUse: (lease) => arbiter.endViewUse(lease),
+              applyEdit: (targetSessionId, buffer, expected, viewId) =>
+                clientFor(tabOf(docId)?.mode ?? stateRef.current.mode).applyEdit(
+                  targetSessionId,
+                  buffer,
+                  expected,
+                  viewId,
+                ),
+            },
+            text,
+          );
+        } catch (error) {
+          const errorCode = (error as { errorCode?: string }).errorCode ?? 'ERR_EDIT_REJECTED';
           dispatch({
             type: 'NOTICE',
-            message: '该文档当前没有可用的视图，这次编辑没有同步到 Core（请重新打开）',
+            message:
+              errorCode === 'ERR_VIEW_NOT_BOUND' || errorCode === 'ERR_VIEW_RELEASED'
+                ? '该文档当前没有可用的视图，这次编辑没有同步到 Core（草稿已保留）'
+                : `编辑未被接受：${errorCode}（Core 缓冲落后于编辑器，已阻止保存）`,
           });
-          // 必须抛错：队列据此记住"最后一次同步失败"，保存流程才不会把旧内容当成草稿写盘
-          throw Object.assign(new Error('没有可用的 Host View'), {
-            errorCode: 'ERR_VIEW_NOT_BOUND',
-          });
-        }
-        const outcome = await clientFor(current?.mode ?? stateRef.current.mode).applyEdit(
-          sessionId,
-          text,
-          current?.baseVersion ?? null,
-          viewId,
-        );
-        if (outcome.status !== 'APPLIED' || !outcome.document) {
-          dispatch({
-            type: 'NOTICE',
-            message: `编辑未被接受：${outcome.errorCode ?? '未知错误'}（Core 缓冲落后于编辑器，已阻止保存）`,
-          });
-          // 必须抛错：队列据此记住「最后一次同步失败」，保存流程才不会把旧内容当成草稿写盘
-          throw Object.assign(new Error(`applyEdit 被拒绝: ${outcome.errorCode ?? 'unknown'}`), {
-            errorCode: outcome.errorCode ?? 'ERR_EDIT_REJECTED',
-          });
+          throw error;
         }
         // 只回写 Core 的 revision/状态，**不回写内容**：编辑器永远以用户输入为准
         const latest = tabOf(docId);
@@ -1228,13 +1274,18 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
             exists: Boolean(latest),
           },
         );
-        if (latest && owned && outcome.document.revision >= latest.revision) {
+        if (
+          latest &&
+          owned &&
+          result.revision !== null &&
+          result.revision >= latest.revision
+        ) {
           dispatch({
             type: 'TAB_PATCH',
             docId,
             patch: {
-              revision: outcome.document.revision,
-              documentState: outcome.document.documentState,
+              revision: result.revision,
+              documentState: result.documentState ?? latest.documentState,
             },
           });
         }
@@ -1261,6 +1312,64 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
       return queues.current.ensure(docId, lifecycle, () =>
         createQueueFor(docId, sessionId, projectId, lifecycle),
       );
+    };
+
+    /**
+     * 关闭整份文档的**统一编排**（R2 / C2、D 项）。
+     *
+     * `closeTab`（全局标签关闭）与 `closeView`（最后一格的关闭）都必须走它：
+     * 事务同步立起 → 编辑队列真的同步成功 → 逐格释放 → 只有真的关完才清理本地队列。
+     * 两条入口各写一份，就会出现"这个入口保护草稿、那个入口不保护"的分叉。
+     */
+    const closeDocumentFlow = async (docId: string): Promise<CloseDocOutcome> => {
+      /*
+       * `lifecycleBefore` 必须在**第一个 await 之前**取：关闭成功后记录已被删除，
+       * 那时再读就是 `undefined`（R3 正是这样把"自己那一代"的判据读没了的）。
+       */
+      const lifecycleBefore = docLifecycleOf(stateRef.current, docId);
+      /**
+       * 本地收尾：只清理**被关掉那一代**的队列，并在记录确实不属于新文档时
+       * 才归还编辑代次（R4 / A 项，实现见 `doc-queues.ts`）。
+       */
+      const settleLocal = (id: string): void => {
+        settleClosedDocument({
+          queues: queues.current,
+          docId: id,
+          lifecycleAtStart: lifecycleBefore,
+          lifecycleNow: () =>
+            id in stateRef.current.docLifecycle ? stateRef.current.docLifecycle[id] : undefined,
+          forget: () => opener.forget(id),
+        });
+        restorer.noteInteraction();
+        gate.adopt();
+      };
+      const outcome = await closeDocumentInTransaction(
+        {
+          arbiter,
+          hasTab: (id) => stateRef.current.tabs.some((item) => item.docId === id),
+          editEpochOf: (id) => edits.current.of(id),
+          /*
+           * 传**真实**队列（R3 / A 项）：R2 在这里写成 `.then(() => undefined)`，
+           * 把 `EditFlushResult` 吞掉了——队列失败时关闭照样进行。
+           */
+          queueOf: (id) => queues.current.get(id),
+          draftOf: (id) => stateRef.current.tabs.find((item) => item.docId === id)?.buffer ?? '',
+          closeDoc: (id, options) => instanceActions.closeDoc(id, options),
+          onClosed: (id) => settleLocal(id),
+        },
+        docId,
+      );
+      if (outcome.status === 'missing') {
+        /*
+         * 记录已经不在（另一个入口关掉了）：做**同一套**归属核验后的本地清理。
+         *
+         * R3 在这里无条件 `queues.delete(docId)`：如果这份文件已经被重开、并且
+         * 新记录已经在编辑，这一行会删掉**新记录**的队列（它的第一批输入于是永不
+         * 同步）。现在只清理属于 `lifecycleBefore` 那一代的条目。
+         */
+        settleLocal(docId);
+      }
+      return outcome;
     };
 
     return {
@@ -1735,6 +1844,11 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         }
         dispatch({ type: 'TAB_PATCH', docId, patch: { saving: true } });
 
+        /**
+         * 保存期间持有的 View 使用租约（R2 / D 项）：写盘可能要用一个 View 很久，
+         * 期间任何关闭都不许把那个 View 拆掉（`beginClose` 也会因保存锁直接拒绝）。
+         */
+        let saveLease: ViewUseLease | null = null;
         try {
           if (mode === 'demo') {
             const outcome = await client.saveDocument(tab.sessionId ?? '', '');
@@ -1774,6 +1888,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
            * 而"发出去失败"与"根本没发"对用户的含义完全不同。
            */
           const saveViewId = await resolveViewId(docId);
+          saveLease = arbiter.beginViewUse(docId, saveViewId);
           if (saveViewId === null) {
             dispatch({
               type: 'NOTICE',
@@ -1837,6 +1952,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
             notice: '保存流程异常：结果未确认，草稿已保留',
           });
         } finally {
+          arbiter.endViewUse(saveLease);
           unlocked(docId);
         }
       },
@@ -1860,47 +1976,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
           if (!window.confirm('该标签有未保存的演示修改，仍要关闭吗？')) return;
         }
 
-        /*
-         * 关闭的**事务编排**在 `doc-operations.ts`（纯 TS、可确定性测试）：
-         * 同步立事务 → **确认编辑队列同步成功** → 逐格关闭 → 只有真的关完才清理本地状态。
-         * 这里只负责"脏文档允许不允许关"这条 UI 策略与结论文案。
-         *
-         * `lifecycleBefore` 必须在**第一个 await 之前**取：关闭成功后记录已被删除，
-         * 那时再读就是 `undefined`（R3 正是这样把"自己那一代"的判据读没了的）。
-         */
-        const lifecycleBefore = docLifecycleOf(stateRef.current, docId);
-        /**
-         * 本地收尾：只清理**被关掉那一代**的队列，并在记录确实不属于新文档时
-         * 才归还编辑代次（R4 / A 项，实现见 `doc-queues.ts`）。
-         */
-        const settleLocal = (id: string): void => {
-          settleClosedDocument({
-            queues: queues.current,
-            docId: id,
-            lifecycleAtStart: lifecycleBefore,
-            lifecycleNow: () =>
-              id in stateRef.current.docLifecycle ? stateRef.current.docLifecycle[id] : undefined,
-            forget: () => opener.forget(id),
-          });
-          restorer.noteInteraction();
-          gate.adopt();
-        };
-        const outcome = await closeDocumentInTransaction(
-          {
-            arbiter,
-            hasTab: (id) => stateRef.current.tabs.some((item) => item.docId === id),
-            editEpochOf: (id) => edits.current.of(id),
-            /*
-             * 传**真实**队列（R3 / A 项）：R2 在这里写成 `.then(() => undefined)`，
-             * 把 `EditFlushResult` 吞掉了——队列失败时关闭照样进行。
-             */
-            queueOf: (id) => queues.current.get(id),
-            draftOf: (id) => stateRef.current.tabs.find((item) => item.docId === id)?.buffer ?? '',
-            closeDoc: (id, options) => instanceActions.closeDoc(id, options),
-            onClosed: (id) => settleLocal(id),
-          },
-          docId,
-        );
+        const outcome = await closeDocumentFlow(docId);
 
         if (outcome.status === 'blocked') {
           dispatch({
@@ -1916,16 +1992,70 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
           });
           return;
         }
-        if (outcome.status === 'missing') {
-          /*
-           * 记录已经不在（另一个入口关掉了）：做**同一套**归属核验后的本地清理。
-           *
-           * R3 在这里无条件 `queues.delete(docId)`：如果这份文件已经被重开、并且
-           * 新记录已经在编辑，这一行会删掉**新记录**的队列（它的第一批输入于是永不
-           * 同步）。现在只清理属于 `lifecycleBefore` 那一代的条目。
-           */
-          settleLocal(docId);
+      },
+
+      /**
+       * 关闭**一格**（R2 / A–C）。
+       *
+       * 还有别的格子显示同一份文档 → 只关这一格的 Host View；这一格是**最后一个**
+       * → 改走整份关闭的草稿保护：先把还没到 Core 的草稿送上去（没有队列就现建），
+       * 再走 `closeDocumentFlow`（Host 的脏拒绝、被输入打断时保留可恢复实例都在里面）。
+       *
+       * 不允许"因为入口是单格关闭，就把草稿一起关掉"。
+       */
+      async closeView(viewInstanceId: string) {
+        const instance = Object.values(stateRef.current.viewInstances).find(
+          (item) => item.viewInstanceId === viewInstanceId,
+        );
+        if (instance === undefined) return { status: 'missing', errorCode: null };
+        const docId = instance.docId;
+        const siblings = instancesOfDoc(stateRef.current.viewInstances, docId);
+
+        if (siblings.length > 1) {
+          const outcome = await instanceActions.closeInstance(viewInstanceId);
+          if (outcome.status === 'blocked' || outcome.status === 'failed') {
+            dispatch({
+              type: 'NOTICE',
+              message: `关闭视图失败：${closeErrorText(outcome.errorCode)}（标签已保留）`,
+            });
+          }
+          return { status: outcome.status, errorCode: outcome.errorCode };
         }
+
+        /* 最后一个视图 = 整份文档的生命周期。先把草稿真的送到 Core。 */
+        const tab = tabOf(docId);
+        if (tab !== undefined && tab.mode === 'live' && tab.sessionId) {
+          const lifecycle = docLifecycleOf(stateRef.current, docId);
+          const admission = await syncDraftForSave({
+            queues: queues.current,
+            docId,
+            lifecycle,
+            dirty: tab.dirty,
+            buffer: tab.buffer,
+            create: () => createQueueFor(docId, tab.sessionId as string, tab.projectId, lifecycle),
+          });
+          if (!admission.result.ok || admission.result.lastSynced !== tab.buffer) {
+            dispatch({
+              type: 'NOTICE',
+              message: '关闭被拒绝：编辑尚未同步到 Core（草稿已保留）',
+            });
+            return { status: 'blocked', errorCode: 'ERR_EDIT_UNSYNCED' };
+          }
+        }
+
+        const outcome = await closeDocumentFlow(docId);
+        if (outcome.status === 'blocked') {
+          dispatch({
+            type: 'NOTICE',
+            message: `关闭被拒绝：${closeErrorText(outcome.errorCode)}（草稿已保留）`,
+          });
+        } else if (outcome.status === 'failed') {
+          dispatch({
+            type: 'NOTICE',
+            message: `关闭失败：${outcome.errorCode ?? '未知原因'}（标签已保留）`,
+          });
+        }
+        return { status: outcome.status, errorCode: outcome.errorCode };
       },
 
       async switchMode(mode: ClientMode) {
@@ -2197,6 +2327,42 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
       },
     };
   }, [addProject, dispatch, demoClient, gate, liveClient, opener, removeAction, restorer, store]);
+
+  /**
+   * **开发/测试专用**的窄范围调用入口（R2 / E7）。
+   *
+   * 生产 TabStrip 目前只有"关闭整份文档"，没有"关闭某一个视图组"的按钮。要把
+   * "关闭一格期间的编辑仲裁"在**真实浏览器**里验出来，必须有一个能调用**真实**
+   * `closeView`（进而调用真实 `closeInstance` / `closeDoc`）的入口。
+   *
+   * 三条约束：
+   * 1. 只做转发，不复制任何关闭实现——它就是生产动作本身；
+   * 2. 不伪造 Host 响应：走的是真实 `/api/close`；
+   * 3. `import.meta.env.DEV` 在生产构建里是常量 false，因此这段代码不会进入产物。
+   *
+   * 它**不是**用户操作入口，B4-R3 的窗格关闭按钮会直接调用同一个 `actions.closeView`。
+   */
+  useEffect(() => {
+    if (!import.meta.env.DEV) return undefined;
+    const target = window as unknown as {
+      __wsCloseView?: (viewInstanceId: string) => Promise<unknown>;
+      __wsOpenViewInGroup?: (docId: string, groupId: string) => Promise<unknown>;
+    };
+    target.__wsCloseView = (viewInstanceId: string) => actions.closeView(viewInstanceId);
+    /*
+     * 为同一份文档在**另一个窗格**里再开一个真实 Host View。
+     *
+     * 目前只有恢复流程会调用 `openViewInGroup`（用户点「左右分屏」只会得到一格
+     * pending 实例，没有自己的 View）。E5 要验"关一格期间在另一格编辑"，就必须
+     * 先有第二个真实绑定；这里同样只做转发，走的是生产的 `openViewInGroup`。
+     */
+    target.__wsOpenViewInGroup = (docId: string, groupId: string) =>
+      wiring.openViewInGroup(docId, groupId);
+    return () => {
+      delete target.__wsCloseView;
+      delete target.__wsOpenViewInGroup;
+    };
+  }, [actions, wiring]);
 
   return (
     <DocumentActionsContext.Provider value={actions}>{children}</DocumentActionsContext.Provider>

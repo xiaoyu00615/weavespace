@@ -516,3 +516,124 @@ View）才能继续，而这正是"关闭没能关掉、还把界面弄丢了"�
 - 单格关闭（关闭一个窗格）保持"摘掉那一格"的语义；把它也改成 pending 会让"关掉这个
   窗格"失去意义。
 - 本轮不动 LayoutTree / ViewGroup 结构、不改 V1 协议、不改 Host 契约。
+
+---
+
+## 14. B4-R2：单格关闭与编辑请求仲裁（B3-DEBT-02）
+
+同一份文档在两个 ViewGroup 里各有一个 Host View、共享同一个 DocumentSession。
+关闭其中一格期间用户继续在另一格写——输入必须被接受，请求必须不碰正在释放的
+View，剩下的视图照常工作，关闭/同步/保存的结论都必须是真的。
+
+### 14.1 一段话概括缺陷
+
+"选一个 View"曾经是**一次性查询**：`hostViewIdForDoc` 返回第一个非空
+`hostViewId`，不管它是不是正在被关、是不是已经交还给 Host、是不是上一代记录的。
+而 `resolveViewId()` 与真正发出 `/api/edit` 之间隔着一次 await（补绑时还隔着一次
+网络往返）。于是有三个独立窗口可以踩空：
+
+1. 选中之后那个 View 开始关闭 → 请求带着失效 viewId 出去，403；
+2. 关闭正在释放某个 View 时，另一个格的编辑恰好选到了它 → 同上；
+3. 关闭方在编辑请求在飞的**中间**把 View 抽走 → 一次正确的请求被自己人打断。
+
+三种都表现为"用户什么都没做错，输入就是同步不上去"。
+
+### 14.2 A：统一的可用 View 选择规则
+
+`hostViewIdForDoc(instances, docId, usability)` 现在按**可用性**选第一个，判据由
+`HostViewUsability` 注入（事实来源不在实例表里）：
+
+| 否据 | 来源 | 为什么不能用实例表表达 |
+|---|---|---|
+| 正在关闭 | 仲裁器 `isInstanceClosing` | 事务是同步立的，等渲染就晚了一拍 |
+| 已确认释放 | 仲裁器 `isReleased` | 同上（提交延迟期间实例上还留着 viewId） |
+| 已退役 | `retiredViewIds` | reducer 的账，属于持久事实 |
+| 不是当前记录 | 文档记录是否存在 | 实例本身不带生命周期 |
+
+`hostViewIdOf` 与 `ensureHostView` 共用同一条规则；补绑时只考虑**没有在关闭**的格子。
+绝不回退到 `DocTab.viewId` 这类投影字段（那是兼容字段，不是身份）。
+
+### 14.3 B：请求发出前的仲裁（`edit-dispatch.ts`）
+
+`dispatchEdit(deps, text)` 是纯 TS 的发送器：
+
+1. 归属复核（docId / sessionId / projectId / **生命周期**）——R4 的同一把尺子；
+2. `resolveViewId()`（可能补绑）→ 再复核归属；
+3. **领使用租约**（`arbiter.beginViewUse`）→ 复核归属 → 复核可用性（**唯一**的
+   发送前判据，它到 `applyEdit` 之间只有同步代码）；
+4. 不可用就换同一会话的另一个 View，最多两轮（有界）；仍不行抛
+   `ERR_VIEW_RELEASED`；
+5. Host 拒绝与传输异常原样抛出（带真实 `errorCode`），不重试、不当成功。
+
+关闭方对称：`closeOne` 在发 `close` 之前 `awaitViewIdle`（有界 2s），等不到就
+`ERR_EDIT_IN_FLIGHT` 明确拒绝——绝不把正在被编辑的 View 抽走，也不无限期挂在
+一次慢请求后面（死锁防线）。
+
+### 14.4 C：没有其他可用 View 时
+
+- **C1（剩余实例是 pending）**：`ensureHostView` 只挑"没在关闭"的格子补绑；
+  绑上就用它，绑不上返回 null → 编辑记为真实失败（`ERR_VIEW_NOT_BOUND`），
+  草稿留在编辑器里，保存时再试。绝不重新激活用户正在关闭的那一格。
+- **C2（最后一个实例）**：`closeInstanceWithinTransaction` 一旦发现这是**最后一格**，
+  直接改走 `closeDocInternal`（B4-R1 的两段式整份关闭契约），而不是用一个"单格"
+  事务把文档悄悄删掉。Provider 的 `closeView` 在此之前还会走 `syncDraftForSave`
+  （没有队列就现建），所以"本地有草稿、Core 还没脏"时也不会被关掉。
+
+### 14.5 D：保存与关闭的双向互斥
+
+`beginSave` 早就拒绝"有关闭事务"；这一轮补上反方向：`beginClose` 现在也拒绝
+`ERR_SAVE_IN_PROGRESS`。保存本身在拿到 `saveViewId` 之后领一份使用租约，
+`finally` 归还——写盘期间任何关闭都不许拆它正在用的 View。`reloadFromDisk`
+共用保存锁，因此同步受益。
+
+互斥是**明确拒绝**（带可读提示），不是"排队等"：`agent` 侧不需要在用户点关闭时
+偷偷等待一次写盘。所有事务在成功/失败/拒绝/异常四种出口都解除（`finally`）。
+
+### 14.6 E：关闭失败与在途绑定
+
+- Host 拒绝 / 传输失败 → **不动状态**：实例仍持有原 viewId，`markReleased` 不调用，
+  用户可以继续编辑、保存，之后再关（E7 真实浏览器验证）。
+- 重复点关闭 → `closingInstances` 单飞，只发一次 close。
+- 关闭期间迟到的绑定 → `targetClosing`（事务仍在）与 `targetGone`（**这一格已经
+  被关掉**，实例从表里消失）两条判据，命中就按响应自己的 sessionId/viewId 释放。
+- 旧关闭响应 → 服务层按 `docLifecycle` + `hostViewId` 复核返回 `stale`，reducer 再用
+  `expectedHostViewId` 兜一次（B4-R1 的两层保护不变）。
+- 整份关闭的最终清理仍核 `docLifecycle`（`ERR_DOC_REOPENED`），不靠
+  `viewInstanceId` 推断"已经释放"。
+
+### 14.7 附带整理
+
+`types.ts` / `workspace-reducer.ts` 里 `UNBIND_VIEW_INSTANCE` 的用途说明改成实际语义：
+**Host View 已确认释放、但 ViewInstance 需要保留**（整份关闭中止、模式切换中止、
+本轮的"关闭一格成功"）。行为一个字节没变。
+
+### 14.8 证据
+
+- 套件 **122**（R2-01～R2-12，15 例）：可用 View 选择、Host 已关但响应未回、
+  在途编辑与关闭、选完到发出之间、pending 补绑、最后一格的草稿保护、被输入打断、
+  保存↔关闭双向互斥、Host 拒绝后恢复、迟到绑定/重复关闭/旧响应、以及**托管 Runtime**
+  上真实解除 `ACTIVE_VIEWS` 门禁。
+  （R2-12 用托管 Host 是有原因的：静态工作区 Host 没有 Runtime，`removalPrecheck`
+  与结构变更只会回 501，那样的"通过"不证明任何事。）
+- 变异 **7/7** 咬住并逐字节 SHA-256 还原（`docs/evidence/ui-f03-b4-r2/mutation-report.txt`）：
+  允许选择正在关闭的实例、删除发送前复核、关闭忽略在途编辑、最后一格绕过草稿保护、
+  忽略保存锁、拒绝也当成功、迟到绑定挂回已关闭实例。
+- 真实 Chrome + Host：**E5 12/12 / E6 10/10 / E7 7/7**（`browser-verification.json`）。
+  - E5：两格共享 `session-1`、各有 `view-1`/`view-2`；CDP 在 `/api/close` 的**响应
+    阶段**按住左格（读到 `{"status":"APPLIED"}` 而页面尚未收到）→ 在右格输入 →
+    `/api/edit` **一条**、带 `view-2`、APPLIED → 放行 → 左格实例消失、右格保留 →
+    保存 COMMITTED 用 `view-2`、磁盘与草稿一致、`orphanViews` 为空。
+  - E6：全新干净文件（零队列）→ 按住 close 响应 → 输入 → 中止 → **不再输入**直接
+    保存 → `open` +1（`view-4`）、`/api/edit` 一条 APPLIED、COMMITTED、磁盘一致。
+  - E7：CDP 让 `/api/close` 返回 500（确定性失败，只发一次）→ 实例仍持有 `view-5`、
+    记录还在 → 继续编辑（`view-5` APPLIED）、保存 COMMITTED → 解除故障后重新关闭
+    APPLIED，实例与记录都清理。
+- 门禁：`test:p0` 1816 例 / 1814 pass / 0 fail / 2 skipped。
+
+### 14.9 已知缺口（不在本轮）
+
+- 生产 TabStrip 只有"关闭整份文档"，没有窗格级关闭按钮；E5 通过 DEV-only 的
+  `__wsCloseView` / `__wsOpenViewInGroup`（只转发生产 action，生产构建里被
+  `import.meta.env.DEV` 剔除）取证。真正的入口留给 B4-R3/R4。
+- 保存与单格关闭是**互斥**而非并行：并发时后到的一方得到明确拒绝。产品上够用，
+  但"边写边关另一格"的最优体验需要更细的锁，不在本轮。
