@@ -4,16 +4,23 @@
 **基线**：`317d83c4e6afa8333f7db71d9f33f1e07a9b568e`（`wip/ui-f03-b4-03-preflight`）
 **日期**：2026-11-30（UTC）
 
+> **REVIEW-FIX 追加（2026-11-30 晚）**：GPT 复审后开独立分支
+> `wip/ui-f03-b4-03-review-fix`（基线 `f27ba4d`）修 FIX-01 / FIX-02 / FIX-03，
+> 本目录新增 E13 / E14 两段浏览器场景、`05`/`06` 两张截图，套件 123 扩到 21 例，
+> 变异报告重跑（M7 由咬 1 例变咬 2 例）。见文末「REVIEW-FIX 追加」一节。
+
 ## 目录内容
 
 | 文件 | 内容 |
 |---|---|
-| `verify-b4r3.mjs` | 真实 Windows Chrome + 真实 Host 的 E9~E12 复验脚本（可重复执行） |
+| `verify-b4r3.mjs` | 真实 Windows Chrome + 真实 Host 的 E9~E14 复验脚本（可重复执行） |
 | `browser-verification.json` | 该脚本产出的**原始**证据：每项断言的 detail、真实 Host 请求、LayoutTree 快照、localStorage 快照 |
 | `01-e9-four-panes.png` | E9 结束时：四格 2×2 递归布局 |
 | `02-e10-four-docs.png` | E10 结束时：四格各一份不同文档 |
 | `03-e11-restored.png` | E11 恢复休眠组之后 |
 | `04-e12-restored-two-panes.png` | E12 刷新后按 V1 快照恢复成两格 |
+| `05-e13-single-pane-restored.png` | E13 单窗格快照恢复后：一格、只显示 alpha、无"高级布局"提示 |
+| `06-e14-identity-after-collapse.png` | E14 收起最左格之后：提升的窗格是 charlie，右侧未受影响的 bravo 保留编辑标记 |
 | `mutate.mjs` | 11 个变异探针（改坏 → 跑套件 123 → 还原并 SHA-256 比对） |
 | `mutation-report.txt` / `mutation-report.json` | 变异结论：9/11 BITTEN，2 个 SURVIVED 附原因 |
 
@@ -108,3 +115,72 @@ node docs/evidence/ui-f03-b4-r3/mutate.mjs          # 约 2 分钟
   强制 `MAX_LAYOUT_PANES = 16` 并 fail-closed，reducer 的检查是重复的不变量。
 
 所有变异跑完都用 SHA-256 确认源码**逐字节还原**（脚本内断言，失败即抛错）。
+
+---
+
+# REVIEW-FIX 追加（FIX-01 / FIX-02 / FIX-03）
+
+**分支**：`wip/ui-f03-b4-03-review-fix`（从 `f27ba4d` 起，不合并 main）
+**跑法不变**，仍是上面两条命令；脚本现在跑到 **48 项断言**、约 2 分钟。
+
+## 新增的两段浏览器场景
+
+### E13 V1 单窗格方向映射（6 项）
+
+这是 FIX-01 的**真实场景**，按复审给出的路径逐步点出来，全程真实鼠标：
+
+1. 用 `Page.addScriptToEvaluateOnNewDocument` 注入 `localStorage.clear()` 后 reload，
+   起点确定是"一格、零标签、零实例"（直接 `clear()` + reload 会被卸载时的
+   `pagehide` autosave 写回，第一版脚本就栽在这里）；
+2. 点「左右分屏」→ 两格，**左格保持空白**；
+3. 点右格 → 文件树打开 `alpha.md`：文档只进焦点组，左格仍空白；
+4. 点左格「收起窗格」→ 只剩一格，树根是 PaneNode，可见组是**原来的第二格**；
+5. 读 `localStorage` 原文：`layout='single'`、`primary.tabIndex=0`、
+   **`secondary.tabIndex=null`** —— 同一份文档不再被写进两个槽；
+6. 刷新：一格显示 alpha、**单条实例、单个 Host View、`/api/open` 只发生一次**。
+
+### E14 递归身份与拖动监听（7 项）
+
+FIX-02 的三个可观测后果，全部在真实 DOM 上取证：
+
+| 断言 | 做法 | 期望 |
+|---|---|---|
+| E14-01 | 三格三文档 alpha / charlie / bravo，各自 `setSelectionRange(5/7/3)` | 三份内容、三个光标互不相同 |
+| E14-02 | 收起最左格（alpha） | 提升的窗格显示 **charlie**，不是 alpha |
+| E14-03 | 同上 | 提升窗格的光标从 0 开始，**不是** alpha 的 5 |
+| E14-04 | 给 bravo 格打 `data-probe=keep-bravo` | 收起后标记还在、光标还是 3（**没有被重挂载**） |
+| E14-05 | 三格 → 按下根分隔条并移动（比例真的变了）→ **不发 pointerup**，用真实按钮 `click()` 收起一格 | 根节点身份从 `split:1` 变成 `split:2`（结构真的换了） |
+| E14-06 | 继续把指针推出去 240px 再松手 | 各层 ratio 与"结构刚变完"时**逐个字节相同**（旧监听已被摘掉） |
+| E14-07 | 点新的根分隔条按方向键 | 仍能 −2%，交互没被卡死 |
+
+E14-05/06 的关键是时序：结构变化必须发生在 pointer 被按下、还没松开的中间态，
+否则拖动会自己结束，测不到"旧监听继续派发"。这里用**同一个真实按钮**的 DOM
+`button.click()` 触发收起——走的是真实 reducer 路径，只绕过指针。这是本目录唯一
+一处"不经过鼠标"的结构变化，已在脚本头注释里标明理由。
+
+## 套件 123 扩到 21 例
+
+| 用例 | 覆盖 |
+|---|---|
+| H19（新） | 单窗格只剩 secondary：两槽不同组、第二槽是空休眠组；快照 `primary.tabIndex=0` / `secondary.tabIndex=null`；真机恢复后一格、单实例、只 open 一次；反向场景与"两个带内容休眠组 → null" |
+| H20（新） | 1% 量化：`0.3333→33`、`NaN→25`、`0.2449` 不可表达、`0.245` 可表达、往返字节幂等、`33.5`/`76` 被整体丢弃 |
+| H21（新） | 篡改 `localStorage` 造出修复前的"两槽同文档"记录 → 恢复只有一格、单实例、不多 open |
+| H16（增强） | 要求 ≥2 处 `key={node.nodeId}`、禁止下标 key、禁止 `key={groupId}`、要求 `[node.nodeId]` 依赖与 `stopRef.current?.()` 收尾 |
+
+## 变异重跑的变化
+
+| 变异 | R3 | REVIEW-FIX |
+|---|---|---|
+| M3 不给新组登记 | fail=11 | **fail=12**（H19 也被咬住） |
+| M7 照旧写入有损快照 | fail=1 | **fail=2**（H13 + H19：单窗格两槽同组也被这次破坏踩中） |
+| 其余 9 个 | — | 咬住的用例集合完全一致 |
+
+M6 / M9 仍 SURVIVED，原因与 R3 相同（同一不变量三层实现）；M11 继续证明
+H18 / H11 的"View 各自独立"断言有判别力。
+
+## 截图重拍的说明
+
+`04-e12-restored-two-panes.png` 在第一次整理 E14 时被错误地挪到了脚本末尾，
+结果被 E14 的收尾画面覆盖（两张图 SHA-256 曾完全相同）。本轮把 E12 的截图调用移回
+E12 段末尾、把 E14 的截图移到"刚收起完"那一刻，全套重拍后六张图哈希两两不同，
+E12 那张与提交里的旧图**逐字节一致**（同一状态、确定性渲染）。

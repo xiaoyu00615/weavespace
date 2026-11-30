@@ -669,11 +669,22 @@ export function createWorkspaceRestorer(deps: RestoreDeps): WorkspaceRestorer {
      * `panes.secondary` 仍然记着它。既然 V1 已经把它写下来了，恢复就该把它放回
      * **休眠组**（不可见、拿不到焦点，但重新分屏时原样回来），而不是悄悄丢弃。
      * 不新增任何持久化字段——用的就是既有 `panes.secondary`。
+     *
+     * 但有一种记录不能照字面恢复：单视图 + 两个槽指向**同一份文档**。那是 B4-R3
+     * 修复前写下的重复记录（同一个组被同时写进了两个槽，见 `planLegacySlots` 的
+     * 说明）。它不携带任何"下次分屏该显示什么"的信息——显示的就是当前这一格；
+     * 照字面恢复会凭空造出第二个组、第二条实例，还要拿同一个 `viewId` 去抢已经
+     * 归属第一格的 Host View。因此这里直接忽略 secondary 槽，可见那一格保持原样。
+     * 两格并排时同样的记录是**合法**的（V1 一直支持"两格看同一份文档"），那种
+     * 情况照旧走下面的 `openViewInGroup` 给第二格开自己的 View。
      */
     const secondaryDocId = docOf(snapshot.panes.secondary);
     const splitLayout = snapshot.ui.layout === 'vertical';
+    const redundantSecondary =
+      !splitLayout && secondaryDocId !== null && secondaryDocId === primaryDocId;
     if (
       secondaryDocId !== null &&
+      !redundantSecondary &&
       deps.getState().panes.secondary.docId === baseline.panes.secondary
     ) {
       /*

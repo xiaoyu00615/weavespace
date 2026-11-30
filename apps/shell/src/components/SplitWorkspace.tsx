@@ -177,12 +177,21 @@ function SplitContainer({ node, order }: { node: SplitNode; order: readonly stri
   /** 拖动中注册的清理函数：组件卸载时必须能解掉监听（F）。 */
   const stopRef = useRef<(() => void) | null>(null);
 
+  /**
+   * 拖动监听的收尾。
+   *
+   * 依赖是 `node.nodeId` 而不是 `[]`（FIX-02）：结构变化可能让这个位置上的
+   * `SplitContainer` **实例被复用**成另一个分屏节点（例如收起根节点的第一个分支，
+   * 内层 split 提升到根位置）。此时组件不卸载、`onPointerDown` 不会重跑，但
+   * `stopRef` 里那把监听还锁着**旧**的 `splitNodeId`——它会继续往一个已经不存在的
+   * 节点上派发比例，直到 pointerup 才释放。身份一变就先解绑。
+   */
   useEffect(
     () => () => {
       stopRef.current?.();
       stopRef.current = null;
     },
-    [],
+    [node.nodeId],
   );
 
   const horizontal = node.orientation === 'horizontal';
@@ -291,6 +300,11 @@ function SplitContainer({ node, order }: { node: SplitNode; order: readonly stri
  * 哪一组内容"，`viewInstanceId` 决定"用哪个 Host View"。**没有任何数组下标参与
  * 身份判定**——不存在"第 0 个/第 1 个格子"这种概念。
  *
+ * `key` 必须是 `nodeId`（FIX-02）：这是 React 能区分"同一个节点换了位置"与
+ * "这个位置换了个节点"的唯一依据。少了它，React 只能按位置猜——于是"收起左边
+ * 那一格、右格提升"会让右格顶替左格的组件实例，把光标、选区这类只存在于组件里的
+ * 状态错带到另一份文档上。
+ *
  * 一处必须说清的真实代价：分割某一格会让这一格的子树挂到新的 `.ws-split__slot`
  * 之下，父链变了，React 只能重挂载它。编辑器因此重建（内容来自 `DocTab` 缓冲，
  * 一个字不丢；光标位置会回到开头）。要彻底避免重挂载，得把所有可见组平铺渲染、
@@ -299,9 +313,9 @@ function SplitContainer({ node, order }: { node: SplitNode; order: readonly stri
  */
 function WorkspaceLayoutNode({ node, order }: { node: LayoutNode; order: readonly string[] }) {
   return node.type === 'pane' ? (
-    <GroupPane groupId={node.groupId} order={order} />
+    <GroupPane key={node.nodeId} groupId={node.groupId} order={order} />
   ) : (
-    <SplitContainer node={node} order={order} />
+    <SplitContainer key={node.nodeId} node={node} order={order} />
   );
 }
 

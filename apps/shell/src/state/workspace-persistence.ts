@@ -14,9 +14,7 @@
  * 本模块是纯 TS：`storage` 通过接口注入，测试可以用 Map 或"会抛异常的 Storage"
  * 驱动，不需要真实浏览器。
  */
-import { LEGACY_LAYOUT_IDS } from './workspace-view-groups.ts';
-import { listPanes } from './layout-tree.ts';
-import { legacyExpressible } from './layout-operations.ts';
+import { planLegacySlots } from './layout-operations.ts';
 import type {
   AuxTab,
   LayoutMode,
@@ -212,7 +210,7 @@ export function serializeWorkspace(
   if (state.mode !== 'live') return null;
 
   /*
-   * V1 兼容守卫（UI-F03-B4-R3 / G 项）：**表达不了就不写**。
+   * V1 兼容守卫（UI-F03-B4-R3 / G 项，B4-R3-REVIEW-FIX 收紧）：**表达不了就不写**。
    *
    * V1 只有 `layout: 'single' | 'vertical'` + 一个整数比例 + 两个窗格槽，它描述的是
    * 唯一一种双窗格形状。把一棵三/四窗格的嵌套树按 `state.layout` 压下来，得到的
@@ -222,8 +220,12 @@ export function serializeWorkspace(
    * 这里返回 `null`，自动保存与主动 flush 都因此得到 `'skipped'`：
    * **存储里原有的有效快照不被覆盖、也不被删除**。完整的 V1+ 升级留给 B4-R5
    * （衔接 UI-F06），本轮只保证"不会写下一份有损记录"。
+   *
+   * 槽位分配也一并由 `planLegacySlots` 给出，而不是在这里按位置二次推断：两个槽
+   * 必须是**两个不同的组**（FIX-01），单窗格时可见组统一进 primary 槽。
    */
-  if (!legacyExpressible(state)) return null;
+  const slots = planLegacySlots(state);
+  if (!slots) return null;
 
   const tabs: PersistedTab[] = [];
   const indexOfDocId = new Map<string, number>();
@@ -271,17 +273,14 @@ export function serializeWorkspace(
   }
 
   /**
-   * 窗格槽的映射按**布局树的顺序**走，而不是按兼容组名（B4-R3 / G 项）。
+   * 窗格槽 → 标签下标。
    *
-   * V1 的两个槽是"左边那一格 / 右边那一格"，不是"主组 / 副组"：用新界面分屏之后
-   * 右边那格叫 `group:1`，如果还去读 `state.panes.secondary`，写出来的就是
-   * `secondary.tabIndex = null`——用户会看到"分屏记住了，右边那份文档没回来"。
-   *
-   * 单窗格时第二个槽仍然落到兼容 `secondary` 组：那是旧版"记住下次分屏显示什么"
-   * 的既有能力，恢复流程据此把它放回休眠组（`workspace-restore.ts`）。
+   * 槽与组的对应关系由 `planLegacySlots` 决定（**两个槽是两个不同的组**）：这里只
+   * 负责把组里的活动实例翻译成标签下标。`tabIndex` 用下标而不是 `docId`，是为了
+   * 不把运行期身份写进存储。
    */
-  const paneOfGroup = (groupId: string | undefined, fallbackMode: ViewMode): PersistedPane => {
-    if (!groupId) return { tabIndex: null, mode: fallbackMode };
+  const paneOfGroup = (groupId: string | null, fallbackMode: ViewMode): PersistedPane => {
+    if (groupId === null) return { tabIndex: null, mode: fallbackMode };
     const group = state.viewGroups[groupId];
     const activeInstanceId = group?.activeViewInstanceId ?? null;
     const docId = activeInstanceId === null ? null : (state.viewInstances[activeInstanceId]?.docId ?? null);
@@ -291,9 +290,6 @@ export function serializeWorkspace(
       mode: group?.mode === 'editor' ? 'editor' : 'preview',
     };
   };
-  const orderedGroups = listPanes(state.layoutTree).map((pane) => pane.groupId);
-  const secondarySlotGroupId =
-    orderedGroups.length > 1 ? orderedGroups[1] : LEGACY_LAYOUT_IDS.secondaryGroupId;
 
   const activeProjectId =
     state.activeProjectId && state.projects.some((project) => project.projectId === state.activeProjectId)
@@ -311,23 +307,24 @@ export function serializeWorkspace(
       treeCollapsed: state.treeCollapsed,
       auxCollapsed: state.auxCollapsed,
       auxTab: state.auxTab,
-      layout: state.layout,
-      splitRatio: Math.min(75, Math.max(25, Math.round(state.splitRatio))),
+      // 结构与比例都取自槽位计划：它们和两个槽出自同一次判定，不会互相矛盾
+      layout: slots.layout,
+      splitRatio: slots.splitPercent,
       /*
-       * 焦点槽同样按树顺序算：`withViewGroupProjection` 只认得兼容的 secondary 组，
+       * 焦点槽按**槽位计划**算：`withViewGroupProjection` 只认得兼容的 secondary 组，
        * 右边那格叫 `group:1` 时它会退化成 `primary`——写下去就是"焦点记错了"。
-       * `legacyExpressible` 已经保证焦点一定落在可见的两格之一。
        */
-      focusedPane: orderedGroups[1] !== undefined && orderedGroups[1] === state.focusedGroupId
-        ? 'secondary'
-        : 'primary',
+      focusedPane:
+        slots.secondaryGroupId !== null && slots.secondaryGroupId === state.focusedGroupId
+          ? 'secondary'
+          : 'primary',
     },
     activeProjectId,
     expandedByProject: expandedWhitelist(state),
     tabs,
     panes: {
-      primary: paneOfGroup(orderedGroups[0], 'editor'),
-      secondary: paneOfGroup(secondarySlotGroupId, 'preview'),
+      primary: paneOfGroup(slots.primaryGroupId, 'editor'),
+      secondary: paneOfGroup(slots.secondaryGroupId, 'preview'),
     },
   };
 }

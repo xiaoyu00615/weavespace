@@ -1,5 +1,5 @@
 /**
- * UI-F03-B4-R3 真实 Windows Chrome + 真实 Host 复验（E9 / E10 / E11 / E12）。
+ * UI-F03-B4-R3 真实 Windows Chrome + 真实 Host 复验（E9 / E10 / E11 / E12 + REVIEW-FIX 的 E13 / E14）。
  *
  * | 场景 | 内容 | 断言依据 |
  * |---|---|---|
@@ -7,16 +7,22 @@
  * | E10 | 四个可见组各开不同文件；文件树打开进入**当前聚焦组**；各组活动文档/源码预览独立；同一文件两格共享一条 DocTab 但两个真实 Host View；在第三格编辑并保存只改它自己的文件 | 真实 `/api/open`、`/api/edit`、`/api/save` 与磁盘内容 |
  * | E11 | 拖动**根**分隔条只改根 ratio、内层不动；键盘微调；aria 四件套；25%~75% 夹紧；收起窗格 → 休眠组（零 `/api/close`）；恢复 → 同一组身份、同一实例、不重复开 View | 树的 ratio 与 `groups` 的实例集 |
  * | E12 | 两格（V1 可表达）快照正常写入并刷新恢复；四格（不可表达）**拒绝写入有损快照**，旧快照逐字节不变；刷新只按旧的有效快照恢复；暂停快照不影响真实文档保存到磁盘 | `localStorage` 里的 `ws:workspace:v1:record:*` 原文字节 |
+ * | E13 | **REVIEW-FIX / FIX-01**：单窗格且可见组恰是"第二格"时，V1 两个槽不得指向同一份文档；快照 `primary` 槽有 A、`secondary` 槽为空，刷新后一格显示 A、单实例、单 Host View | 快照原文 + 恢复后的树/实例/`/api/open` 次数 |
+ * | E14 | **REVIEW-FIX / FIX-02**：三格三文档各自光标 → 收起最左格 → 提升的窗格显示自己的文档、不继承被移除格的光标；未受影响窗格 DOM 标记与光标不变（未重挂载）；拖动中途结构变化后继续移动指针不再改写任何比例 | DOM `.editor__area` 的 `selectionStart` / `data-probe`、树的 `nodeId` 与各层 ratio |
  *
  * 装配纪律（与任务书 I 项一致）：
  *
- * 1. **不用开发钩子制造多窗格**。E9~E12 的每一次布局变化都是真实点击窗格标题栏的
+ * 1. **不用开发钩子制造多窗格**。E9~E14 的每一次布局变化都是真实点击窗格标题栏的
  *    「向右分屏 / 向下分屏 / 收起窗格」或工具栏「单视图 / 左右分屏 / 恢复窗格：…」。
  *    `window.__wsLifecycle` 只用来**读**权威状态（树、组、实例、焦点），不写。
+ *    E14 有一处例外：为了在**不发 pointerup** 的前提下做出"拖动中途结构变化"的时序，
+ *    用 `button.click()`（真实按钮、真实 reducer 路径）触发收起，仅绕过指针。
  * 2. 唯一使用 DEV 转发的地方是"第二个真实 Host View"这类生产动作：本轮不需要，
  *    因为窗格按钮自己会调 `bindDocToGroup` → `openInGroup`。E10 的第二个视图完全
  *    由用户点击产生。
  * 3. 只碰 `D:/Workspace/projects/weavespace-test/f03b4r3-*`，不动其它目录。
+ * 4. 每段新场景先用 `Page.addScriptToEvaluateOnNewDocument` 注入 `localStorage.clear()`
+ *    再 reload，确保起点干净（直接 `clear()` + reload 会被卸载时的 autosave 写回）。
  */
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -1166,11 +1172,357 @@ try {
   const shot12 = await t.tab.send('Page.captureScreenshot', { format: 'png' });
   writeFileSync(join(HERE, '04-e12-restored-two-panes.png'), Buffer.from(shot12.data, 'base64'));
 
+  /* ================================================================== */
+  /* E13：V1 单窗格方向映射（REVIEW-FIX / FIX-01 的真实浏览器证据）        */
+  /* ================================================================== */
+  section('E13 V1 单窗格映射：可见组是第二格时，两个槽不得指向同一份文档');
+
+  /*
+   * 清掉站点数据，得到一个"单窗格、一个文件都没开"的起点。
+   *
+   * 不用 `localStorage.clear()` + reload：卸载旧页面时 `pagehide` 会把**当前**状态
+   * 再写一次，清完立刻又有记录。改成"每次新文档创建前先清一次"（CDP 的
+   * `addScriptToEvaluateOnNewDocument`），脚本在应用代码之前跑，起点才是确定的空。
+   * 这仍然是浏览器级操作，没有任何开发钩子参与制造布局。
+   */
+  const { identifier: cleanBoot } = await t.tab.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: 'try { localStorage.clear(); } catch (error) {}',
+  });
+  await t.tab.send('Page.reload');
+  await sleep(2600);
+  await t.tab.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: cleanBoot });
+  await waitFor(t.tab, `${PANES}.length >= 1`, 25000, 'E13 单窗格');
+  await sleep(1200);
+  await ev(t.tab, `${btn('真实文件')}?.click()`, false);
+  await waitFor(t.tab, `document.querySelectorAll('button.tree__row--file').length > 0`, 25000, 'E13 文件树');
+  await sleep(800);
+
+  state = await lifecycle(t);
+  dom = await domLayout(t);
+  check(
+    'E13-01 起点干净：一格、没有标签、没有任何 View 实例',
+    dom.panes.length === 1 &&
+      state.tabs.length === 0 &&
+      Object.keys(state.viewInstances).length === 0,
+    { panes: dom.panes.length, tabs: state.tabs.length, instances: Object.keys(state.viewInstances).length },
+  );
+
+  /* 1. 对唯一那一格向右分屏：左格（原来那格）保持空白 */
+  await clickPaneButton(t, 0, '向右分屏');
+  await waitSettled(t, 2);
+  state = await lifecycle(t);
+  dom = await domLayout(t);
+  const e13Groups = paneGroupsOf(state.tree.root);
+  check(
+    'E13-02 左右两格都还是空的（primary 保持空白，对应复审场景第 3 步）',
+    dom.panes.length === 2 && dom.panes[0].empty === true && dom.panes[1].empty === true,
+    { panes: dom.panes, groups: e13Groups },
+  );
+
+  /* 2. 焦点进右格，从文件树打开 alpha：只落在右格 */
+  await clickAt(t.tab, `${PANES}[1]`, 'E13 第二格（聚焦）');
+  api.reset();
+  await openFile('alpha.md');
+  state = await lifecycle(t);
+  dom = await domLayout(t);
+  const e13LeftGroup = e13Groups[0];
+  const e13RightGroup = e13Groups[1];
+  check(
+    'E13-03 文档只进焦点组：左格仍空白、右格显示 alpha',
+    dom.panes[0].empty === true &&
+      (dom.panes[1].editorText ?? '').includes('alpha') &&
+      (state.groups[e13LeftGroup]?.viewInstanceIds ?? []).length === 0 &&
+      (state.groups[e13RightGroup]?.viewInstanceIds ?? []).length === 1,
+    {
+      panes: dom.panes.map((p) => ({ empty: p.empty, text: (p.editorText ?? '').slice(0, 20) })),
+      left: state.groups[e13LeftGroup] ?? null,
+      right: state.groups[e13RightGroup] ?? null,
+    },
+  );
+
+  /* 3. 收起左格：只剩那一格，可见组不是兼容 primary */
+  await clickPaneButton(t, 0, '收起窗格');
+  await waitSettled(t, 1);
+  state = await lifecycle(t);
+  dom = await domLayout(t);
+  check(
+    'E13-04 收起 primary 后只剩一格：树根是 PaneNode，可见组是原来的第二格',
+    state.tree.root.type === 'pane' &&
+      state.tree.root.groupId === e13RightGroup &&
+      dom.panes.length === 1 &&
+      (dom.panes[0].editorText ?? '').includes('alpha'),
+    { tree: summarize(state.tree.root), panes: dom.panes.map((p) => p.title) },
+  );
+
+  /* 4. 写入快照：两个槽必须是两个不同的组 */
+  api.reset();
+  await flushSnapshot(t);
+  const e13Dump = await snapshotDump(t);
+  const e13Key = recordKeyOf(e13Dump);
+  const e13Snap = json(e13Key === null ? null : e13Dump[e13Key]);
+  fact('e13Snapshot', {
+    layout: e13Snap?.ui?.layout ?? null,
+    focusedPane: e13Snap?.ui?.focusedPane ?? null,
+    panes: e13Snap?.panes ?? null,
+    tabs: (e13Snap?.tabs ?? []).length,
+  });
+  check(
+    'E13-05 快照 layout=single、A 只在 primary 槽、secondary 槽为空（同一份文档不再被写两遍）',
+    e13Snap?.ui?.layout === 'single' &&
+      e13Snap?.panes?.primary?.tabIndex === 0 &&
+      e13Snap?.panes?.secondary?.tabIndex === null &&
+      e13Snap?.ui?.focusedPane === 'primary',
+    { ui: e13Snap?.ui ?? null, panes: e13Snap?.panes ?? null },
+  );
+
+  /* 5. 刷新：A 回到唯一那一格，只有一条实例、一个真实 View、一次 open */
+  api.reset();
+  await t.tab.send('Page.reload');
+  await sleep(2600);
+  await waitFor(t.tab, `${PANES}.length >= 1`, 25000, 'E13 恢复后');
+  await sleep(1400);
+  state = await lifecycle(t);
+  dom = await domLayout(t);
+  const e13DocId = state.tabs[0]?.docId ?? '';
+  const e13Instances = Object.values(state.viewInstances).filter((item) => item.docId === e13DocId);
+  fact('e13Restore', {
+    tree: summarize(state.tree.root),
+    panes: dom.panes.map((p) => p.title),
+    tabs: state.tabs.map((tab) => tab.docId),
+    instances: e13Instances.map((item) => ({ groupId: item.groupId, hostViewId: item.hostViewId })),
+    opens: api.posts('/api/open').length,
+  });
+  check(
+    'E13-06 恢复后一格显示 alpha：单条实例、只有一个真实 Host View、只 open 一次',
+    dom.panes.length === 1 &&
+      (dom.panes[0].editorText ?? '').includes('alpha') &&
+      e13Instances.length === 1 &&
+      e13Instances.filter((item) => item.hostViewId !== null).length === 1 &&
+      api.posts('/api/open').length === 1,
+    {
+      panes: dom.panes.map((p) => p.title),
+      instances: e13Instances,
+      opens: api.posts('/api/open').length,
+    },
+  );
+
+  const shot13 = await t.tab.send('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(join(HERE, '05-e13-single-pane-restored.png'), Buffer.from(shot13.data, 'base64'));
+
+  /* ================================================================== */
+  /* E14：React 身份与拖动监听清理（REVIEW-FIX / FIX-02）                 */
+  /* ================================================================== */
+  section('E14 递归身份：收起分支不继承编辑器状态、未受影响窗格不重挂载、拖动中结构变化释放监听');
+
+  const cursorOf = (index) =>
+    ev(
+      t.tab,
+      `(() => {
+        const area = ${PANES}[${index}]?.querySelector('.editor__area');
+        return area ? { start: area.selectionStart, len: area.value.length, probe: area.dataset.probe ?? null } : null;
+      })()`,
+      false,
+    );
+  const putCursor = (index, at) =>
+    ev(
+      t.tab,
+      `(() => {
+        const area = ${PANES}[${index}]?.querySelector('.editor__area');
+        if (!area) return null;
+        area.focus();
+        area.setSelectionRange(${at}, ${at});
+        return area.selectionStart;
+      })()`,
+      false,
+    );
+  const markEditor = (index, tag) =>
+    ev(
+      t.tab,
+      `(() => {
+        const area = ${PANES}[${index}]?.querySelector('.editor__area');
+        if (!area) return false;
+        area.dataset.probe = ${JSON.stringify(tag)};
+        return true;
+      })()`,
+      false,
+    );
+
+  /* 1. 先凑出三格三文档：左格 alpha，中间 charlie，右边 bravo */
+  await clickPaneButton(t, 0, '向右分屏');
+  await waitSettled(t, 2);
+  await clickAt(t.tab, `${PANES}[1]`, 'E14 第二格（聚焦）');
+  await openFile('bravo.md');
+  await clickPaneButton(t, 0, '向下分屏');
+  await waitSettled(t, 3);
+  await clickAt(t.tab, `${PANES}[1]`, 'E14 中间格（聚焦）');
+  await openFile('charlie.md');
+  state = await lifecycle(t);
+  dom = await domLayout(t);
+  const e14CursorBefore = {
+    p0: await putCursor(0, 5),
+    p1: await putCursor(1, 7),
+    p2: await putCursor(2, 3),
+  };
+  await markEditor(2, 'keep-bravo');
+  const e14TextsBefore = dom.panes.map((p) => (p.editorText ?? '').slice(0, 16));
+  fact('e14Setup', {
+    tree: summarize(state.tree.root),
+    texts: e14TextsBefore,
+    cursors: e14CursorBefore,
+  });
+  check(
+    'E14-01 三格三份文档（alpha / charlie / bravo），光标位置各自独立',
+    e14TextsBefore[0].includes('alpha') &&
+      e14TextsBefore[1].includes('charlie') &&
+      e14TextsBefore[2].includes('bravo') &&
+      e14CursorBefore.p0 === 5 &&
+      e14CursorBefore.p1 === 7 &&
+      e14CursorBefore.p2 === 3,
+    { texts: e14TextsBefore, cursors: e14CursorBefore },
+  );
+
+  /* 2. 收起最左那一格（alpha）：charlie 被提升，bravo 完全不受影响 */
+  await clickPaneButton(t, 0, '收起窗格');
+  await waitSettled(t, 2);
+  state = await lifecycle(t);
+  dom = await domLayout(t);
+  const e14AfterCollapse = {
+    texts: dom.panes.map((p) => (p.editorText ?? '').slice(0, 16)),
+    p0: await cursorOf(0),
+    p1: await cursorOf(1),
+  };
+  fact('e14Collapse', { tree: summarize(state.tree.root), ...e14AfterCollapse });
+  check(
+    'E14-02 提升后的窗格显示自己的文档（charlie），没有继承被收起那一格（alpha）的内容',
+    e14AfterCollapse.texts.length === 2 &&
+      e14AfterCollapse.texts[0].includes('charlie') &&
+      !e14AfterCollapse.texts[0].includes('alpha'),
+    { texts: e14AfterCollapse.texts },
+  );
+  check(
+    'E14-03 提升后的窗格没有继承被移除窗格的光标（重建后从 0 开始，不是 alpha 的 5）',
+    e14AfterCollapse.p0?.start !== 5,
+    { cursor: e14AfterCollapse.p0, was: 5 },
+  );
+  check(
+    'E14-04 未受影响的窗格没有无故重新挂载：DOM 标记还在、内容与光标都没变',
+    e14AfterCollapse.p1?.probe === 'keep-bravo' &&
+      e14AfterCollapse.p1?.start === 3 &&
+      e14AfterCollapse.texts[1].includes('bravo'),
+    { pane: e14AfterCollapse.p1, texts: e14AfterCollapse.texts },
+  );
+
+  /* 截图取在"刚收起完"这一刻：提升的窗格是 charlie，右边未受影响的窗格还是 bravo 且保留标记。 */
+  const shot14 = await t.tab.send('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(join(HERE, '06-e14-identity-after-collapse.png'), Buffer.from(shot14.data, 'base64'));
+
+  /* 3. 拖动期间发生结构变化：旧监听必须被释放 */
+  await clickPaneButton(t, 0, '向下分屏');
+  await waitSettled(t, 3);
+  state = await lifecycle(t);
+  const e14IdsBefore = nodeIdsOf(state.tree.root);
+  const e14RootBefore = summarize(state.tree.root);
+  const e14Geom = await rootSplitterGeom(t);
+  if (!e14Geom) throw new Error('E14：找不到根分隔条（三格布局应当有竖的根分隔条）');
+  await t.tab.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: e14Geom.cx, y: e14Geom.cy, button: 'none', clickCount: 0 });
+  await t.tab.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: e14Geom.cx, y: e14Geom.cy, button: 'left', clickCount: 1 });
+  await sleep(120);
+  for (const dx of [12, 24, 36, 48]) {
+    await t.tab.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: e14Geom.cx + dx, y: e14Geom.cy, button: 'left', clickCount: 0 });
+    await sleep(70);
+  }
+  const e14Dragging = await lifecycle(t);
+  const e14RatioWhileDragging = splitsOf(e14Dragging.tree.root)[0]?.ratio ?? null;
+
+  /*
+   * 结构变化必须在**不发送 pointerup** 的前提下发生，否则拖动就自己结束了。
+   * 这里用真实按钮的 DOM click 触发收起（用户的同一个动作，但不经过指针），
+   * 把"拖动中途结构变了"这个时序做出来。
+   */
+  const e14Collapse = await ev(
+    t.tab,
+    `(() => {
+      const pane = ${PANES}[2];
+      const button = pane?.querySelector('button[aria-label="收起窗格"]');
+      if (!button) return { ok: false, title: pane?.querySelector('.pane__title')?.innerText ?? null };
+      button.click();
+      return { ok: true, title: pane?.querySelector('.pane__title')?.innerText ?? null };
+    })()`,
+    false,
+  );
+  await sleep(700);
+  const e14AfterStructure = await lifecycle(t);
+  const e14SplitsAfterStructure = splitsOf(e14AfterStructure.tree.root);
+  const e14RootAfter = summarize(e14AfterStructure.tree.root);
+
+  /* 继续拖：如果旧监听还挂着，它会把比例继续往一个已经不存在的节点上写 */
+  for (const dx of [60, 90, 120, 160, 200, 240]) {
+    await t.tab.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: e14Geom.cx + dx, y: e14Geom.cy, button: 'left', clickCount: 0 });
+    await sleep(70);
+  }
+  await t.tab.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: e14Geom.cx + 240, y: e14Geom.cy, button: 'left', clickCount: 1 });
+  await sleep(600);
+  const e14AfterMoves = await lifecycle(t);
+  const e14SplitsAfterMoves = splitsOf(e14AfterMoves.tree.root);
+  fact('e14Drag', {
+    rootBefore: e14RootBefore,
+    ratioWhileDragging: e14RatioWhileDragging,
+    collapse: e14Collapse,
+    rootAfter: e14RootAfter,
+    idsBefore: e14IdsBefore,
+    splitsAfterStructure: e14SplitsAfterStructure,
+    splitsAfterMoves: e14SplitsAfterMoves,
+  });
+  check(
+    'E14-05 拖动确实生效过（按下并移动后比例变化），结构变化后根节点身份真的换了',
+    typeof e14RatioWhileDragging === 'number' &&
+      Math.abs(e14RatioWhileDragging - 0.5) > 0.005 &&
+      e14Collapse?.ok === true &&
+      e14RootAfter?.nodeId !== e14RootBefore?.nodeId &&
+      e14RootAfter?.t === 'split',
+    {
+      ratioWhileDragging: e14RatioWhileDragging,
+      rootBefore: e14RootBefore,
+      rootAfter: e14RootAfter,
+      collapse: e14Collapse,
+    },
+  );
+  check(
+    'E14-06 结构变化之后继续移动指针，没有任何比例被旧监听改写',
+    JSON.stringify(e14SplitsAfterMoves) === JSON.stringify(e14SplitsAfterStructure),
+    { after: e14SplitsAfterMoves, expected: e14SplitsAfterStructure },
+  );
+
+  /* 结构变化之后交互没有被卡住：新根分隔条仍能用键盘微调 */
+  const e14RatioBeforeKey = splitsOf((await lifecycle(t)).tree.root)[0]?.ratio ?? null;
+  await clickAt(t.tab, `document.querySelector('.splitter')`, 'E14 新根分隔条');
+  const e14NewOrientation = await ev(
+    t.tab,
+    `document.querySelector('.splitter')?.getAttribute('aria-orientation') ?? null`,
+    false,
+  );
+  const key = e14NewOrientation === 'vertical' ? 'ArrowLeft' : 'ArrowUp';
+  const code = e14NewOrientation === 'vertical' ? 37 : 38;
+  await t.tab.send('Input.dispatchKeyEvent', { type: 'keyDown', key, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code });
+  await t.tab.send('Input.dispatchKeyEvent', { type: 'keyUp', key, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code });
+  await sleep(500);
+  const e14RatioAfterKey = splitsOf((await lifecycle(t)).tree.root)[0]?.ratio ?? null;
+  fact('e14Key', { orientation: e14NewOrientation, before: e14RatioBeforeKey, after: e14RatioAfterKey });
+  check(
+    'E14-07 结构变化没有把分隔条卡死：新的根分隔条仍能键盘微调（-2%）',
+    typeof e14RatioBeforeKey === 'number' &&
+      typeof e14RatioAfterKey === 'number' &&
+      Math.abs(e14RatioAfterKey - (e14RatioBeforeKey - 0.02)) < 1e-6,
+    { orientation: e14NewOrientation, before: e14RatioBeforeKey, after: e14RatioAfterKey },
+  );
+
   report.screenshots = [
     '01-e9-four-panes.png',
     '02-e10-four-docs.png',
     '03-e11-restored.png',
     '04-e12-restored-two-panes.png',
+    '05-e13-single-pane-restored.png',
+    '06-e14-identity-after-collapse.png',
   ];
   report.workspace = { base: BASE, root: ROOT_A, store: STORE, run: RUN };
 

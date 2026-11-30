@@ -885,3 +885,178 @@ focusedGroupId → viewGroups[...] → activeViewInstanceId → viewInstances �
 4. **高级布局的跨页面恢复**（B4-R5 → UI-F06）：V2 协议要能编码任意树、组身份与
    休眠组，本轮只做"拒绝有损写入"。
 5. **真实 Windows 原生对话框**与多项目并存的布局仍沿用既有边界。
+
+---
+
+## 17. B4-R3 复审修复（REVIEW-FIX / FIX-01 ~ FIX-03）
+
+第 16 节交付后由 GPT 独立复审，指出三处"契约模糊或身份错位"。本节只修这三处：
+**不重做 R3、不启动 R4、不改冻结模型**（`layout-tree.ts` 一行未改）。
+
+### 17.1 FIX-01：V1 的两个槽必须是两个逻辑槽位
+
+这是一个**真实缺陷**，不是理论担忧。复现路径：
+
+```
+单窗格 → 左右分屏 → 左格保持空白 → 在右格打开 alpha.md → 收起左格
+```
+
+此时 `layoutTree` 只剩一个 PaneNode，可见组是**原来的第二格**（新分屏出来的那个组）。
+R3 的写法按"布局树顺序"取槽：
+
+```
+orderedGroups = listPanes(root).map(p => p.groupId)   // 只剩一个：[group:1]
+primarySlot   = orderedGroups[0] ?? 兼容 primary 组    // group:1
+secondarySlot = 兼容 secondary 组（若该组存在）        // group:1 —— 就是它自己
+```
+
+于是 `panes.primary` 与 `panes.secondary` 写的是同一份文档，`layout` 还写 `'single'`；
+`legacyExpressible` 也放行——它当时只看"窗格数、方向、比例、槽外组"四维，**没有"两槽
+必须不同组"这一维**。刷新恢复时两侧各建一条实例，两条实例抢同一个 `hostViewId`，
+真实 Host 只会给第一格挂上 View，第二格永久 pending。
+
+**根因不是判断写少了，而是"槽位归属"被拆散在两处按位置二次推断**：`legacyExpressible`
+判"能不能写"，`serializeWorkspace` 判"往哪写"，两者各算一次 `orderedGroups`，
+谁都不对"两槽是不是同一个组"负责。
+
+**修法**：把槽位分配、方向、比例量化、槽外内容四种判据收敛成一个纯函数的返回值。
+
+```ts
+planLegacySlots(state: WorkspaceState): LegacySlotPlan | null
+// LegacySlotPlan = { primaryGroupId, secondaryGroupId, layout, splitPercent }
+
+legacyExpressible(state) ≡ planLegacySlots(state) !== null
+```
+
+`serializeWorkspace` 只消费计划，不再自己排顺序。两条分配规则：
+
+- **两格**（`root` 是 horizontal SplitNode）：左格进 `primary` 槽、右格进 `secondary` 槽，
+  `layout = 'vertical'`，比例走 17.3 的量化；焦点必须落在这两格之一；
+  **槽外任何带内容的组都判不可表达**（否则"下次分屏显示什么"会被静默丢掉）。
+- **单格**：可见组一律进 `primary` 槽。V1 的单视图渲染的就是 primary，位置语义以
+  "看得见"为准，**组身份根本不进 V1 记录**（所以测试里不要钉字面量组名）。第二槽按
+  优先级取：唯一带内容的休眠组 → 兼容 `secondary` 组（若存在）→ 任意空休眠组 → `null`。
+  **带内容的槽外组超过 1 个 → `null`**：宁可这次不写，也不写一个会丢内容的快照。
+
+没有安全映射时返回 `null`，`serializeWorkspace` 直接放弃（旧快照逐字节不变），
+而不是"尽力而为"地写一半。
+
+### 17.2 FIX-02：递归组件的 React 身份与拖动监听收尾
+
+R3 的递归渲染没给递归节点 `key`。React 因此按**树中位置**复用组件实例：收起左格后，
+原来渲染 `pane:2`（charlie）的槽位改为渲染 `pane:1`（bravo），实例被复用，
+`Editor` 的 `selectionStart`、滚动位置、`data-*` 标记全都跟着搬到另一份文档上。
+这是"内容对了、状态错了"的隐性错误，纯 DOM 文本断言抓不到。
+
+```tsx
+<GroupPane      key={node.nodeId} groupId={node.groupId} order={order} />
+<SplitContainer key={node.nodeId} node={node} order={order} />
+useEffect(() => () => { stopRef.current?.(); stopRef.current = null; }, [node.nodeId]);
+```
+
+- `key = nodeId` 是 React 区分"同一节点换位置"与"同一位置换节点"的唯一依据。
+  **不能改用 `groupId`**：split 节点没有组，且组身份与结构身份是两套东西。
+  **不能用数组下标**：下标恰恰就是"当前位置"，正是要否定的东西。
+- 拖动监听的收尾绑在 `node.nodeId` 上：结构变化让实例被复用到另一个 split 节点时，
+  依赖变化先跑旧 effect 的 cleanup，把 `pointermove` / `pointerup` 摘掉。否则旧监听会
+  继续把比例派发给一个已经不存在的 `splitNodeId`。
+- `nodeId` 在 reducer 里是结构身份（分割时新发、收起时随子树消失），所以它既稳定又准确：
+  同一节点换位置不变、同一位置换节点必变。
+
+### 17.3 FIX-03：V1 比例是 1% 量化，不是"无损"
+
+R3 只检查 `0.25 ≤ ratio ≤ 0.75`，但 V1 写的是整数百分比。拖动产生 `0.33333`，写下去变成
+`33`，恢复成 `0.33`——契约里没写这一步，属于**静默有损**。
+
+| 方案 | 后果 |
+|---|---|
+| 严格无损（要求 ratio 必须能被整数百分比精确表达） | 拖一次 `0.5 → 0.5033…` 就永久失去布局持久化，等于"能拖的都不能存" |
+| **1% 量化（本轮采纳）** | 最多 0.5 个百分点的误差，且可断言、可幂等 |
+
+契约写死为：
+
+```
+v1SplitPercent(ratio)   = Math.round(ratio * 100)          // 非有限值 → 25
+isV1ExpressibleRatio(r) = 量化出的整数本身落在 25..75 内
+恢复                     = percent / 100
+```
+
+三个细节：
+
+- **量化结果本身必须落在区间内**，不能"先夹紧再写"。`0.2449` 量化成 `24`，写下去就是
+  另一个比例；`0.245` 量化成 `25`，才允许。判据是"量化后的整数在区间内"，
+  不是"原值在区间内"。
+- **量化必须幂等**：保存 → 恢复 → 再保存，字节完全一致。H20 用 `encodeSnapshot` 的
+  字符串比对钉住（`0.3333 → 33 → 0.33 → 33`）。
+- 恢复侧仍整体校验快照：`splitRatio` 为 `33.5` 或 `76` 都按无效快照丢弃，
+  不让"差一点"的比例渗进来。
+
+这里没有"两边都兼容"的余地：要么承认 1% 量化并写进契约，要么要求严格无损。
+含糊保留就是静默有损，正是本轮要消掉的东西。
+
+### 17.4 恢复侧要自己挡一次历史脏记录
+
+修复前版本的快照会把同一标签写进两个槽。恢复侧不能假设"存储里的一定合法"
+（旧版本写下的、或被手工改过的都可能）：
+
+```ts
+const redundantSecondary =
+  snapshot.ui.layout !== 'vertical' && secondaryDocId !== null && secondaryDocId === primaryDocId;
+```
+
+单视图 + 两槽同文档 = 修复前的重复记录，不携带"下次分屏显示什么"的信息，**丢弃第二槽**；
+两格并排时同样记录是合法的（用户确实在两格里开了同一个文件），仍走 `openViewInGroup`
+建第二条实例。H21 用真实 Host + 直接篡改 `localStorage` 验证：恢复后只有一格、只有一条
+实例、`/api/open` 只发生一次。
+
+### 17.5 测试与证据
+
+套件 123 现 **21 例**，新增/增强四处：
+
+| 用例 | 内容 |
+|---|---|
+| **H19**（新） | 单窗格只剩 secondary：两槽必然不同组、第二槽是空休眠组；快照 `primary.tabIndex=0` / `secondary.tabIndex=null` / `layout='single'`；真机恢复后一格、单实例、只 open 一次。**反向场景**：primary 唯一可见、secondary 休眠时第二槽拿到 `tabIndex=1`。**不可表达场景**：两个带内容的休眠组 → `null` |
+| **H20**（新） | 1% 量化：`0.3333→33`、`NaN→25`、`0.2449` 不可表达、`0.245` 可表达、往返幂等（字节比对）、`33.5`/`76` 被整体丢弃 |
+| **H21**（新） | 修复前的重复记录：篡改存储后恢复不产生第二条实例、不多 open 一次 |
+| **H16**（增强） | 不再只看 `children[0]`/`children[1]`：要求 ≥2 处 `key={node.nodeId}`、禁止下标 key、禁止 `key={groupId}`、要求 `[node.nodeId]` 依赖与 `stopRef.current?.()` 收尾 |
+
+浏览器（真实 Windows Chrome + 真实 Host）：E9~E12 全量回归 + 新增两段，共 **48 项断言**
+全部通过：
+
+- **E13**（6 项）V1 单窗格方向映射：干净起点 → 左右分屏 → 左格留空 → 右格开 `alpha.md`
+  → 收起左格 → 快照 `layout=single`、`primary.tabIndex=0`、`secondary.tabIndex=null`
+  → 刷新后一格显示 alpha、单实例、单 Host View、只 open 一次。
+  截图 `05-e13-single-pane-restored.png`。
+- **E14**（7 项）递归身份：三格三文档（alpha / charlie / bravo）光标各为 5 / 7 / 3，
+  给第三格打 `data-probe=keep-bravo` → 收起最左格 → 提升的窗格显示 **charlie**（不是
+  alpha）、光标从 0 开始（不是 alpha 的 5）、未受影响的窗格 `data-probe` 与光标 3 都没变
+  （没有被重挂载）；随后做"**拖动中途结构变化**"：按下根分隔条并移动（比例真的变了）
+  → 在不发 `pointerup` 的前提下用真实按钮 `click()` 收起一格（根节点身份从 `split:1`
+  变成 `split:2`）→ 继续把指针推出去 240px → 各层 ratio 一个都没变（旧监听确实被摘掉）；
+  最后新的根分隔条仍能键盘 −2%。截图 `06-e14-identity-after-collapse.png`。
+
+变异 **9/11** 咬住并逐字节 SHA-256 还原。相对 R3 的变化：
+
+| 变异 | R3 | REVIEW-FIX | 说明 |
+|---|---|---|---|
+| M3 不给新组登记 | fail=11 | fail=12 | H19 也被咬住 |
+| M7 照旧写入有损快照 | fail=1 | fail=2 | 守卫换成 `planLegacySlots` 后同时踩中 H13（多格不可表达）与 H19（单窗格两槽同组） |
+| 其余 | — | 不变 | 修复未削弱既有判别力 |
+
+M6 / M9 仍然 SURVIVED，原因不变（同一不变量有三层实现，见 16.9）；M11 继续证明
+H18 / H11 的"View 各自独立"断言确有判别力。
+
+全量门禁：`npm run test:p0` **1843 例 / 1841 pass / 0 fail / 2 skipped**；
+`npm run typecheck`、`npm run typecheck:apps`、`npm run build:shell`、`git diff --check`
+全部通过。
+
+### 17.6 本轮没做的事
+
+1. **没碰冻结模型**：`layout-tree.ts` 一行未改（`MIN/MAX_SPLIT_RATIO`、
+   `V1_MIN/MAX_SPLIT_RATIO`、`MAX_LAYOUT_PANES`、`splitPane` / `mergePane` /
+   `setSplitRatio` 全部原样）。
+2. **没重做 R3**：递归渲染、五个布局 action、休眠组语义、焦点模型、编辑请求的会话级取舍
+   都按第 16 节保留；本节只修身份与契约。
+3. **没启动 R4**：独立标签栏、窗格级编辑队列、平铺渲染避免重挂载、V2 协议仍是 16.10 的清单。
+4.    **仍存在的已知限制**：撤销/重做历史仍跟 `Editor` 实例，重挂载会清掉（与 16.2 的光标
+   回开头同源，归 B4-R4 的平铺渲染解决）。

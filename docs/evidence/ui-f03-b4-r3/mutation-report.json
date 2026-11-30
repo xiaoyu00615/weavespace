@@ -9,7 +9,7 @@
         "to": "        <WorkspaceLayoutNode node={node.children[0]} order={order} />"
       }
     ],
-    "pass": 17,
+    "pass": 20,
     "fail": 1,
     "failed": [
       "H16 组件层守卫：结构由 layoutTree 递归决定，活动文档只来自焦点组"
@@ -26,7 +26,7 @@
         "to": "        splitNodeId: state.layoutTree.root.type === 'split' ? state.layoutTree.root.nodeId : action.splitNodeId,"
       }
     ],
-    "pass": 17,
+    "pass": 20,
     "fail": 1,
     "failed": [
       "H04 调整内层比例：外层与兄弟节点保持原引用，比例互不串动"
@@ -43,8 +43,8 @@
         "to": "  const viewGroups = state.viewGroups;"
       }
     ],
-    "pass": 7,
-    "fail": 11,
+    "pass": 9,
+    "fail": 12,
     "failed": [
       "H01 单窗格分割为双窗格：原窗格身份不变，新组与新 PaneNode 同时出现",
       "H02 嵌套分割：三窗格与四窗格都是同一种递归结构，不是固定模板",
@@ -56,7 +56,8 @@
       "H09 焦点始终指向真实可见组：休眠组拿不到焦点，收起焦点组后自动收敛",
       "H10 第三、第四组的活动文档各自独立：每格只认自己的活动实例",
       "H13 非 V1 可表达布局：拒绝写入有损快照，原有有效快照不被覆盖",
-      "H18 Live 分割：新组的实例必须是 pending，绝不抄源组的 Host View"
+      "H18 Live 分割：新组的实例必须是 pending，绝不抄源组的 Host View",
+      "H19 单窗格只剩 secondary：两个槽不得是同一个组，恢复后不产生重复实例"
     ],
     "restored": true
   },
@@ -70,7 +71,7 @@
         "to": "    case 'COLLAPSE_GROUP': {\n      const merged = mergePane(state.layoutTree, { groupId: action.groupId });\n      if (!merged.ok) return state;\n      /* MUTATED: 收起时把该组实例抹掉，等于释放 Host View */\n      state = {\n        ...state,\n        viewInstances: Object.fromEntries(\n          Object.entries(state.viewInstances).filter(([, item]) => item.groupId !== action.groupId),\n        ),\n      };\n"
       }
     ],
-    "pass": 15,
+    "pass": 18,
     "fail": 3,
     "failed": [
       "H05 收起指定窗格：兄弟提升到父位置，被收起的组变成休眠组（内容全部保留）",
@@ -89,7 +90,7 @@
         "to": "  const activeDocId = state.panes.primary.docId;"
       }
     ],
-    "pass": 17,
+    "pass": 20,
     "fail": 1,
     "failed": [
       "H16 组件层守卫：结构由 layoutTree 递归决定，活动文档只来自焦点组"
@@ -106,7 +107,7 @@
         "to": "      docId: anchor.docId,\n      groupId: action.newGroupId,\n      hostViewId: anchor.hostViewId,"
       }
     ],
-    "pass": 18,
+    "pass": 21,
     "fail": 0,
     "failed": [],
     "restored": true
@@ -117,14 +118,15 @@
     "edits": [
       {
         "file": "apps/shell/src/state/workspace-persistence.ts",
-        "from": "  if (!legacyExpressible(state)) return null;",
-        "to": "  /* MUTATED: 不做可表达性判断 */"
+        "from": "  const slots = planLegacySlots(state);\n  if (!slots) return null;",
+        "to": "  const slots = planLegacySlots(state) ?? { primaryGroupId: '', secondaryGroupId: null, layout: state.layout, splitPercent: state.splitRatio };"
       }
     ],
-    "pass": 17,
-    "fail": 1,
+    "pass": 19,
+    "fail": 2,
     "failed": [
-      "H13 非 V1 可表达布局：拒绝写入有损快照，原有有效快照不被覆盖"
+      "H13 非 V1 可表达布局：拒绝写入有损快照，原有有效快照不被覆盖",
+      "H19 单窗格只剩 secondary：两个槽不得是同一个组，恢复后不产生重复实例"
     ],
     "restored": true
   },
@@ -138,7 +140,7 @@
         "to": "  return true; /* MUTATED */"
       }
     ],
-    "pass": 17,
+    "pass": 20,
     "fail": 1,
     "failed": [
       "H17 绑定响应回来时该不该激活：五个分支都按\"响应回来那一刻\"求值"
@@ -155,7 +157,7 @@
         "to": "  if (state.viewGroups[action.newGroupId] !== undefined) return state;"
       }
     ],
-    "pass": 18,
+    "pass": 21,
     "fail": 0,
     "failed": [],
     "restored": true
@@ -170,7 +172,7 @@
         "to": "    newGroupId: `${action.groupId}:restored`,"
       }
     ],
-    "pass": 17,
+    "pass": 20,
     "fail": 1,
     "failed": [
       "H07 休眠组恢复：组身份与实例原样回来，不复制实例、不重复打开"
@@ -192,7 +194,7 @@
         "to": "  return candidate; /* MUTATED */"
       }
     ],
-    "pass": 13,
+    "pass": 16,
     "fail": 5,
     "failed": [
       "H01 单窗格分割为双窗格：原窗格身份不变，新组与新 PaneNode 同时出现",

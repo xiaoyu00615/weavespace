@@ -1,6 +1,6 @@
 {
   "run": "ui-f03-b4-r3",
-  "at": "2026-11-30T07:50:37.223Z",
+  "at": "2026-11-30T13:09:25.382Z",
   "checks": {
     "E9-00 fixture 就绪（四份真实文件，各自内容唯一）": true,
     "E9-01 起点是一格：树根是 PaneNode，DOM 也是一格": true,
@@ -36,7 +36,20 @@
     "E12-05 刷新后回到两格（来自旧的有效快照），不是残留的四格、也不是坏掉的布局": true,
     "E12-06 恢复出来的文档仍可编辑并保存到磁盘（暂停快照写入不影响真实保存）": true,
     "E12-07 可表达布局（两格、左右、25~75）照常写入 V1 快照：savedAt 前进、panes 两槽": true,
-    "E12-08 两格快照被完整恢复（左右排列、两份文档都在）": true
+    "E12-08 两格快照被完整恢复（左右排列、两份文档都在）": true,
+    "E13-01 起点干净：一格、没有标签、没有任何 View 实例": true,
+    "E13-02 左右两格都还是空的（primary 保持空白，对应复审场景第 3 步）": true,
+    "E13-03 文档只进焦点组：左格仍空白、右格显示 alpha": true,
+    "E13-04 收起 primary 后只剩一格：树根是 PaneNode，可见组是原来的第二格": true,
+    "E13-05 快照 layout=single、A 只在 primary 槽、secondary 槽为空（同一份文档不再被写两遍）": true,
+    "E13-06 恢复后一格显示 alpha：单条实例、只有一个真实 Host View、只 open 一次": true,
+    "E14-01 三格三份文档（alpha / charlie / bravo），光标位置各自独立": true,
+    "E14-02 提升后的窗格显示自己的文档（charlie），没有继承被收起那一格（alpha）的内容": true,
+    "E14-03 提升后的窗格没有继承被移除窗格的光标（重建后从 0 开始，不是 alpha 的 5）": true,
+    "E14-04 未受影响的窗格没有无故重新挂载：DOM 标记还在、内容与光标都没变": true,
+    "E14-05 拖动确实生效过（按下并移动后比例变化），结构变化后根节点身份真的换了": true,
+    "E14-06 结构变化之后继续移动指针，没有任何比例被旧监听改写": true,
+    "E14-07 结构变化没有把分隔条卡死：新的根分隔条仍能键盘微调（-2%）": true
   },
   "detail": {
     "E9-01 起点是一格：树根是 PaneNode，DOM 也是一格": {
@@ -794,7 +807,7 @@
     },
     "E12-01 两格阶段写下过有效 V1 快照（作为\"不许被覆盖\"的基线）": {
       "keys": [
-        "ws:workspace:v1:record:1ff7ac00a1cd4de7ed37fc75f7f758898386a01211bf33ecd30de0921e7c240c",
+        "ws:workspace:v1:record:e5a833452a1aa4a02bbff50e5d701a19f0d238b4130619921e6a4d3bbe55c1f8",
         "ws:workspace:v1:last"
       ]
     },
@@ -821,7 +834,7 @@
     "E12-04 四格布局下 flush 不写入有损快照：旧快照逐字节不变，也没有新 key": {
       "same": true,
       "keys": [
-        "ws:workspace:v1:record:1ff7ac00a1cd4de7ed37fc75f7f758898386a01211bf33ecd30de0921e7c240c",
+        "ws:workspace:v1:record:e5a833452a1aa4a02bbff50e5d701a19f0d238b4130619921e6a4d3bbe55c1f8",
         "ws:workspace:v1:last"
       ]
     },
@@ -865,8 +878,8 @@
           "mode": "editor"
         }
       },
-      "savedAt": "2026-11-30T07:51:17.159Z",
-      "baselineSavedAt": "2026-11-30T07:50:48.131Z"
+      "savedAt": "2026-11-30T13:10:05.583Z",
+      "baselineSavedAt": "2026-11-30T13:09:36.291Z"
     },
     "E12-08 两格快照被完整恢复（左右排列、两份文档都在）": {
       "panes": [
@@ -876,6 +889,233 @@
       "tabs": [
         "doc:proj-a/alpha.md"
       ]
+    },
+    "E13-01 起点干净：一格、没有标签、没有任何 View 实例": {
+      "panes": 1,
+      "tabs": 0,
+      "instances": 0
+    },
+    "E13-02 左右两格都还是空的（primary 保持空白，对应复审场景第 3 步）": {
+      "panes": [
+        {
+          "group": "legacy-group:primary",
+          "focused": true,
+          "x": 444,
+          "y": 91,
+          "w": 548,
+          "h": 876,
+          "title": "窗格 1 · 空",
+          "editor": false,
+          "preview": false,
+          "empty": true,
+          "binding": false,
+          "editorText": null
+        },
+        {
+          "group": "group:1",
+          "focused": false,
+          "x": 1016,
+          "y": 91,
+          "w": 540,
+          "h": 876,
+          "title": "窗格 2 · 空",
+          "editor": false,
+          "preview": false,
+          "empty": true,
+          "binding": false,
+          "editorText": null
+        }
+      ],
+      "groups": [
+        "legacy-group:primary",
+        "group:1"
+      ]
+    },
+    "E13-03 文档只进焦点组：左格仍空白、右格显示 alpha": {
+      "panes": [
+        {
+          "empty": true,
+          "text": ""
+        },
+        {
+          "empty": false,
+          "text": "# alpha\n\nB4-R3 E9/E1"
+        }
+      ],
+      "left": {
+        "groupId": "legacy-group:primary",
+        "viewInstanceIds": [],
+        "activeViewInstanceId": null,
+        "mode": "editor"
+      },
+      "right": {
+        "groupId": "group:1",
+        "viewInstanceIds": [
+          "vi:group:1|doc:proj-a/alpha.md"
+        ],
+        "activeViewInstanceId": "vi:group:1|doc:proj-a/alpha.md",
+        "mode": "editor"
+      }
+    },
+    "E13-04 收起 primary 后只剩一格：树根是 PaneNode，可见组是原来的第二格": {
+      "tree": {
+        "t": "pane",
+        "nodeId": "pane:1",
+        "group": "group:1"
+      },
+      "panes": [
+        "窗格 1 · alpha.md"
+      ]
+    },
+    "E13-05 快照 layout=single、A 只在 primary 槽、secondary 槽为空（同一份文档不再被写两遍）": {
+      "ui": {
+        "navCollapsed": false,
+        "navKey": "projects",
+        "treeCollapsed": false,
+        "auxCollapsed": true,
+        "auxTab": "ai",
+        "layout": "single",
+        "splitRatio": 50,
+        "focusedPane": "primary"
+      },
+      "panes": {
+        "primary": {
+          "tabIndex": 0,
+          "mode": "editor"
+        },
+        "secondary": {
+          "tabIndex": null,
+          "mode": "preview"
+        }
+      }
+    },
+    "E13-06 恢复后一格显示 alpha：单条实例、只有一个真实 Host View、只 open 一次": {
+      "panes": [
+        "窗格 1 · alpha.md"
+      ],
+      "instances": [
+        {
+          "viewInstanceId": "vi:none|doc:proj-a/alpha.md",
+          "docId": "doc:proj-a/alpha.md",
+          "groupId": "legacy-group:primary",
+          "hostViewId": "view-15"
+        }
+      ],
+      "opens": 1
+    },
+    "E14-01 三格三份文档（alpha / charlie / bravo），光标位置各自独立": {
+      "texts": [
+        "# alpha\n\nB4-R3 E",
+        "# charlie\n\nB4-R3",
+        "# bravo\n\nB4-R3 E"
+      ],
+      "cursors": {
+        "p0": 5,
+        "p1": 7,
+        "p2": 3
+      }
+    },
+    "E14-02 提升后的窗格显示自己的文档（charlie），没有继承被收起那一格（alpha）的内容": {
+      "texts": [
+        "# charlie\n\nB4-R3",
+        "# bravo\n\nB4-R3 E"
+      ]
+    },
+    "E14-03 提升后的窗格没有继承被移除窗格的光标（重建后从 0 开始，不是 alpha 的 5）": {
+      "cursor": {
+        "start": 0,
+        "len": 35,
+        "probe": null
+      },
+      "was": 5
+    },
+    "E14-04 未受影响的窗格没有无故重新挂载：DOM 标记还在、内容与光标都没变": {
+      "pane": {
+        "start": 3,
+        "len": 46,
+        "probe": "keep-bravo"
+      },
+      "texts": [
+        "# charlie\n\nB4-R3",
+        "# bravo\n\nB4-R3 E"
+      ]
+    },
+    "E14-05 拖动确实生效过（按下并移动后比例变化），结构变化后根节点身份真的换了": {
+      "ratioWhileDragging": 0.546,
+      "rootBefore": {
+        "t": "split",
+        "nodeId": "split:1",
+        "o": "horizontal",
+        "ratio": 0.5,
+        "c": [
+          {
+            "t": "split",
+            "nodeId": "split:2",
+            "o": "vertical",
+            "ratio": 0.5,
+            "c": [
+              {
+                "t": "pane",
+                "nodeId": "pane:2",
+                "group": "group:2"
+              },
+              {
+                "t": "pane",
+                "nodeId": "pane:3",
+                "group": "group:3"
+              }
+            ]
+          },
+          {
+            "t": "pane",
+            "nodeId": "pane:1",
+            "group": "group:1"
+          }
+        ]
+      },
+      "rootAfter": {
+        "t": "split",
+        "nodeId": "split:2",
+        "o": "vertical",
+        "ratio": 0.5,
+        "c": [
+          {
+            "t": "pane",
+            "nodeId": "pane:2",
+            "group": "group:2"
+          },
+          {
+            "t": "pane",
+            "nodeId": "pane:3",
+            "group": "group:3"
+          }
+        ]
+      },
+      "collapse": {
+        "ok": true,
+        "title": "窗格 3 · bravo.md"
+      }
+    },
+    "E14-06 结构变化之后继续移动指针，没有任何比例被旧监听改写": {
+      "after": [
+        {
+          "nodeId": "split:2",
+          "orientation": "vertical",
+          "ratio": 0.5
+        }
+      ],
+      "expected": [
+        {
+          "nodeId": "split:2",
+          "orientation": "vertical",
+          "ratio": 0.5
+        }
+      ]
+    },
+    "E14-07 结构变化没有把分隔条卡死：新的根分隔条仍能键盘微调（-2%）": {
+      "orientation": "horizontal",
+      "before": 0.5,
+      "after": 0.48
     }
   },
   "facts": {
@@ -1484,13 +1724,13 @@
     },
     "e12StoreBefore": {
       "keys": [
-        "ws:workspace:v1:record:1ff7ac00a1cd4de7ed37fc75f7f758898386a01211bf33ecd30de0921e7c240c",
+        "ws:workspace:v1:record:e5a833452a1aa4a02bbff50e5d701a19f0d238b4130619921e6a4d3bbe55c1f8",
         "ws:workspace:v1:last"
       ],
-      "recordKey": "ws:workspace:v1:record:1ff7ac00a1cd4de7ed37fc75f7f758898386a01211bf33ecd30de0921e7c240c"
+      "recordKey": "ws:workspace:v1:record:e5a833452a1aa4a02bbff50e5d701a19f0d238b4130619921e6a4d3bbe55c1f8"
     },
     "e12Baseline": {
-      "workspaceKey": "1ff7ac00a1cd4de7ed37fc75f7f758898386a01211bf33ecd30de0921e7c240c",
+      "workspaceKey": "e5a833452a1aa4a02bbff50e5d701a19f0d238b4130619921e6a4d3bbe55c1f8",
       "panes": {
         "primary": {
           "tabIndex": 0,
@@ -1507,7 +1747,7 @@
     "e12AfterFlush": {
       "same": true,
       "keys": [
-        "ws:workspace:v1:record:1ff7ac00a1cd4de7ed37fc75f7f758898386a01211bf33ecd30de0921e7c240c",
+        "ws:workspace:v1:record:e5a833452a1aa4a02bbff50e5d701a19f0d238b4130619921e6a4d3bbe55c1f8",
         "ws:workspace:v1:last"
       ]
     },
@@ -1599,7 +1839,7 @@
           "mode": "editor"
         }
       },
-      "savedAt": "2026-11-30T07:51:17.159Z",
+      "savedAt": "2026-11-30T13:10:05.583Z",
       "tabs": 1,
       "tabCountNow": 1
     },
@@ -1626,6 +1866,200 @@
         "窗格 1 · alpha.md",
         "窗格 2 · alpha.md"
       ]
+    },
+    "e13Snapshot": {
+      "layout": "single",
+      "focusedPane": "primary",
+      "panes": {
+        "primary": {
+          "tabIndex": 0,
+          "mode": "editor"
+        },
+        "secondary": {
+          "tabIndex": null,
+          "mode": "preview"
+        }
+      },
+      "tabs": 1
+    },
+    "e13Restore": {
+      "tree": {
+        "t": "pane",
+        "nodeId": "legacy-pane:primary",
+        "group": "legacy-group:primary"
+      },
+      "panes": [
+        "窗格 1 · alpha.md"
+      ],
+      "tabs": [
+        "doc:proj-a/alpha.md"
+      ],
+      "instances": [
+        {
+          "groupId": "legacy-group:primary",
+          "hostViewId": "view-15"
+        }
+      ],
+      "opens": 1
+    },
+    "e14Setup": {
+      "tree": {
+        "t": "split",
+        "nodeId": "split:1",
+        "o": "horizontal",
+        "ratio": 0.5,
+        "c": [
+          {
+            "t": "split",
+            "nodeId": "split:2",
+            "o": "vertical",
+            "ratio": 0.5,
+            "c": [
+              {
+                "t": "pane",
+                "nodeId": "legacy-pane:primary",
+                "group": "legacy-group:primary"
+              },
+              {
+                "t": "pane",
+                "nodeId": "pane:2",
+                "group": "group:2"
+              }
+            ]
+          },
+          {
+            "t": "pane",
+            "nodeId": "pane:1",
+            "group": "group:1"
+          }
+        ]
+      },
+      "texts": [
+        "# alpha\n\nB4-R3 E",
+        "# charlie\n\nB4-R3",
+        "# bravo\n\nB4-R3 E"
+      ],
+      "cursors": {
+        "p0": 5,
+        "p1": 7,
+        "p2": 3
+      }
+    },
+    "e14Collapse": {
+      "tree": {
+        "t": "split",
+        "nodeId": "split:1",
+        "o": "horizontal",
+        "ratio": 0.5,
+        "c": [
+          {
+            "t": "pane",
+            "nodeId": "pane:2",
+            "group": "group:2"
+          },
+          {
+            "t": "pane",
+            "nodeId": "pane:1",
+            "group": "group:1"
+          }
+        ]
+      },
+      "texts": [
+        "# charlie\n\nB4-R3",
+        "# bravo\n\nB4-R3 E"
+      ],
+      "p0": {
+        "start": 0,
+        "len": 35,
+        "probe": null
+      },
+      "p1": {
+        "start": 3,
+        "len": 46,
+        "probe": "keep-bravo"
+      }
+    },
+    "e14Drag": {
+      "rootBefore": {
+        "t": "split",
+        "nodeId": "split:1",
+        "o": "horizontal",
+        "ratio": 0.5,
+        "c": [
+          {
+            "t": "split",
+            "nodeId": "split:2",
+            "o": "vertical",
+            "ratio": 0.5,
+            "c": [
+              {
+                "t": "pane",
+                "nodeId": "pane:2",
+                "group": "group:2"
+              },
+              {
+                "t": "pane",
+                "nodeId": "pane:3",
+                "group": "group:3"
+              }
+            ]
+          },
+          {
+            "t": "pane",
+            "nodeId": "pane:1",
+            "group": "group:1"
+          }
+        ]
+      },
+      "ratioWhileDragging": 0.546,
+      "collapse": {
+        "ok": true,
+        "title": "窗格 3 · bravo.md"
+      },
+      "rootAfter": {
+        "t": "split",
+        "nodeId": "split:2",
+        "o": "vertical",
+        "ratio": 0.5,
+        "c": [
+          {
+            "t": "pane",
+            "nodeId": "pane:2",
+            "group": "group:2"
+          },
+          {
+            "t": "pane",
+            "nodeId": "pane:3",
+            "group": "group:3"
+          }
+        ]
+      },
+      "idsBefore": [
+        "split:1",
+        "split:2",
+        "pane:2",
+        "pane:3",
+        "pane:1"
+      ],
+      "splitsAfterStructure": [
+        {
+          "nodeId": "split:2",
+          "orientation": "vertical",
+          "ratio": 0.5
+        }
+      ],
+      "splitsAfterMoves": [
+        {
+          "nodeId": "split:2",
+          "orientation": "vertical",
+          "ratio": 0.5
+        }
+      ]
+    },
+    "e14Key": {
+      "orientation": "horizontal",
+      "before": 0.5,
+      "after": 0.48
     }
   },
   "skipped": [],
@@ -1677,17 +2111,19 @@
     "01-e9-four-panes.png",
     "02-e10-four-docs.png",
     "03-e11-restored.png",
-    "04-e12-restored-two-panes.png"
+    "04-e12-restored-two-panes.png",
+    "05-e13-single-pane-restored.png",
+    "06-e14-identity-after-collapse.png"
   ],
   "workspace": {
-    "base": "D:/Workspace/projects/weavespace-test/f03b4r3-1796025037218",
-    "root": "D:\\Workspace\\projects\\weavespace-test\\f03b4r3-1796025037218\\projA",
-    "store": "D:\\Workspace\\projects\\weavespace-test\\f03b4r3-1796025037218\\store\\workspace.json",
-    "run": "1796025037218"
+    "base": "D:/Workspace/projects/weavespace-test/f03b4r3-1796044165377",
+    "root": "D:\\Workspace\\projects\\weavespace-test\\f03b4r3-1796044165377\\projA",
+    "store": "D:\\Workspace\\projects\\weavespace-test\\f03b4r3-1796044165377\\store\\workspace.json",
+    "run": "1796044165377"
   },
   "summary": {
-    "total": 35,
-    "passed": 35,
+    "total": 48,
+    "passed": 48,
     "failed": 0
   }
 }

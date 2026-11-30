@@ -39,9 +39,12 @@ import {
 } from '../../apps/shell/src/state/layout-tree.ts';
 import {
   dormantGroupIds,
+  isV1ExpressibleRatio,
   legacyExpressible,
+  planLegacySlots,
   planShowGroup,
   planSplitLayout,
+  v1SplitPercent,
   type SplitPosition,
 } from '../../apps/shell/src/state/layout-operations.ts';
 import { createEditEpochs } from '../../apps/shell/src/state/open-document.ts';
@@ -52,7 +55,10 @@ import {
 import {
   createWorkspaceAutosave,
   createWorkspaceStore,
+  encodeSnapshot,
   serializeWorkspace,
+  storageKeyFor,
+  validateSnapshot,
 } from '../../apps/shell/src/state/workspace-persistence.ts';
 import { INITIAL_STATE, workspaceReducer } from '../../apps/shell/src/state/workspace-reducer.ts';
 import {
@@ -872,6 +878,23 @@ test('H16 组件层守卫：结构由 layoutTree 递归决定，活动文档只�
     '窗格内容不得读 panes 投影（那是两个固定槽，第三格没有对应值）',
   );
 
+  /*
+   * 1b. **React 身份必须是 nodeId**（FIX-02）。
+   *
+   * 只检查 `children[0] / children[1]` 不够：递归渲染本身没问题，但 React 默认按
+   * 位置猜身份。收起左边那一格、右格提升到根位置时，同一个位置换了个节点，组件
+   * 实例会被复用——只剩在组件里的状态（光标、选区）就错带到另一份文档上。
+   *
+   * 这里钉三件事：两个分支各自用 `node.nodeId` 做 key、没有任何下标 key、拖动
+   * 监听的收尾绑在节点身份上。
+   */
+  const keyed = workspace.match(/key=\{node\.nodeId\}/g) ?? [];
+  assert.ok(keyed.length >= 2, 'PaneNode 与 SplitNode 都必须用 nodeId 做 React key');
+  assert.equal(/key=\{(index|i|idx)\}/.test(workspace), false, '不得用数组下标做 React 身份');
+  assert.equal(/key=\{groupId\}/.test(workspace), false, '组身份不等于结构身份：分屏节点没有 groupId');
+  assert.match(workspace, /\[node\.nodeId\]/, '拖动监听的收尾必须绑在节点身份上（身份一变就解绑）');
+  assert.match(workspace, /stopRef\.current\?\.\(\)/, '旧的拖动监听必须真的被释放');
+
   // 2. 焦点：活动文档必须经 focusedGroupId → 活动实例 → 文档
   for (const [name, source] of [
     ['DocumentToolbar', toolbar],
@@ -985,4 +1008,326 @@ test('H18 Live 分割：新组的实例必须是 pending，绝不抄源组的 Ho
     .map((item) => item.hostViewId)
     .filter((hostViewId): hostViewId is string => hostViewId !== null);
   assert.deepEqual(hostViews, ['view-a'], '真实 Host View 只有一个，且仍属于源实例');
+});
+
+/* ================================================================== */
+/* H19 单窗格只剩 secondary：V1 两个槽必须是两个不同的组（FIX-01）        */
+/* ================================================================== */
+
+/**
+ * 复审发现的真实缺陷。复现步骤只有五步，但第 5 步之后 V1 的映射就错了：
+ *
+ * 1. 单窗格；2. 左右分屏（primary 保持空白）；3. secondary 打开 Live 文档 A；
+ * 4. 收起 primary；5. 只剩 secondary 那一格。
+ *
+ * 旧实现按"第一个 Pane → primary，没有第二个就退回兼容 secondary"取组，而此时
+ * **唯一**的 Pane 就是 secondary，于是同一个组被写进两个槽：记录里 primary 与
+ * secondary 都指向 A。恢复时两个组各建一条实例指向同一份文档、同一个 hostViewId
+ * ——凭空多出一份"重复的 A"。
+ *
+ * 正确语义：V1 的两个槽是两个**逻辑槽位**，可见组统一进 primary 槽（V1 的单视图
+ * 只显示 primary），第二个槽必须是一个独立的休眠组；找不到安全映射就返回 null，
+ * 宁可这一次不写，也不能覆盖既有快照。
+ */
+test('H19 单窗格只剩 secondary：两个槽不得是同一个组，恢复后不产生重复实例', async () => {
+  /* ---------------- 5. 状态与序列化：A 只被记录一次 ---------------- */
+  const split = splitState(liveState(), PRIMARY, 'horizontal');
+  const rightGroupId = groupIdsOf(split)[1];
+  assert.equal(
+    split.viewGroups[PRIMARY].viewInstanceIds.length,
+    0,
+    '前提：分屏后 primary 保持空白',
+  );
+  const withDoc = apply(openInLive(split, rightGroupId, 'a'), {
+    type: 'SET_GROUP_MODE',
+    groupId: rightGroupId,
+    mode: 'preview',
+  });
+  const collapsed = apply(withDoc, { type: 'COLLAPSE_GROUP', groupId: PRIMARY });
+
+  assert.equal(listPanes(collapsed.layoutTree).length, 1, '只剩一格');
+  assert.deepEqual(groupIdsOf(collapsed), [rightGroupId], '可见的就是原来的 secondary 组');
+  assert.equal(collapsed.focusedGroupId, rightGroupId, '焦点必须自动收敛到唯一可见组');
+  assert.ok(dormantGroupIds(collapsed).includes(PRIMARY), 'primary 成为休眠组');
+
+  const plan = planLegacySlots(collapsed);
+  assert.ok(plan, '单窗格 + 空休眠组是可表达的');
+  assert.equal(plan.primaryGroupId, rightGroupId, '可见组映射到 primary 槽');
+  assert.notEqual(plan.secondaryGroupId, rightGroupId, '两个槽不能是同一个组');
+  assert.notEqual(plan.secondaryGroupId, null, '另一个槽必须落到一个独立休眠组');
+  assert.ok(
+    dormantGroupIds(collapsed).includes(plan.secondaryGroupId as string),
+    '第二个槽只能指向休眠组',
+  );
+  assert.ok(
+    plan.secondaryGroupId !== null &&
+      collapsed.viewGroups[plan.secondaryGroupId].viewInstanceIds.length === 0,
+    '那个休眠组是空的：写下去不丢任何内容',
+  );
+  assert.equal(plan.layout, 'single');
+  assert.equal(legacyExpressible(collapsed), true);
+
+  const snapshot = serializeWorkspace(collapsed, { workspaceKey: collapsed.workspaceKey });
+  assert.ok(snapshot, '可表达布局必须能写入');
+  assert.equal(snapshot.tabs.length, 1, '只有一份文档记录');
+  assert.equal(snapshot.panes.primary.tabIndex, 0, '可见那一格（A）进 primary 槽');
+  assert.equal(snapshot.panes.secondary.tabIndex, null, '另一个槽必须是空的，不是同一份 A');
+  assert.equal(snapshot.panes.primary.mode, 'preview', '展示模式必须跟着走');
+  assert.equal(snapshot.ui.layout, 'single');
+  assert.equal(snapshot.ui.focusedPane, 'primary');
+
+  // 收起与序列化都不碰文档：缓冲、草稿、记录一个字都没变
+  const docTab = collapsed.tabs.find((item) => item.docId === 'a');
+  assert.equal(docTab?.buffer, '# a.md\n', '缓冲不得因为收起/写入而改变');
+  assert.equal(collapsed.viewGroups[rightGroupId]?.mode, 'preview');
+
+  /* ---------------- 反向：primary 唯一可见，secondary 休眠且有内容 ---------------- */
+  const reverse = openInLive(openInLive(liveState(), PRIMARY, 'a'), SECONDARY, 'b');
+  const reversePlan = planLegacySlots(reverse);
+  assert.ok(reversePlan, '单窗格 + 一个带内容的休眠组仍是可表达的（V1 用它记住下次分屏显示什么）');
+  assert.equal(reversePlan.primaryGroupId, PRIMARY);
+  assert.equal(reversePlan.secondaryGroupId, SECONDARY);
+  const reverseSnapshot = serializeWorkspace(reverse, { workspaceKey: reverse.workspaceKey });
+  assert.ok(reverseSnapshot);
+  assert.equal(reverseSnapshot.panes.primary.tabIndex, 0, 'A 在 primary 槽');
+  assert.equal(reverseSnapshot.panes.secondary.tabIndex, 1, 'B 在 secondary 槽（休眠组的内容不丢）');
+  assert.notEqual(
+    reverseSnapshot.panes.primary.tabIndex,
+    reverseSnapshot.panes.secondary.tabIndex,
+    '两个槽指向两份不同的文档',
+  );
+
+  /*
+   * 两个休眠组都带内容：V1 只有一个 secondary 槽，两个都写就是丢掉一个的归属。
+   *
+   * 构造方式与真实操作一致：先分屏再收起（组留着、Pane 没了），然后往那个休眠组里
+   * 开一份文档——于是"看不见但确实有内容"的组有两个。
+   */
+  const withExtraGroup = apply(openInLive(openInLive(liveState(), PRIMARY, 'a'), SECONDARY, 'b'), {
+    type: 'SPLIT_GROUP',
+    groupId: PRIMARY,
+    orientation: 'horizontal',
+    position: 'second',
+    newPaneNodeId: 'pane:x',
+    newSplitNodeId: 'split:x',
+    newGroupId: 'group:x',
+  });
+  const dormantExtra = apply(withExtraGroup, { type: 'COLLAPSE_GROUP', groupId: 'group:x' });
+  const twoDormantWithExtra = apply(dormantExtra, {
+    type: 'OPEN_VIEW_INSTANCE',
+    tab: tab({
+      docId: 'c',
+      path: 'c.md',
+      mode: 'live',
+      sessionId: 'session-c',
+      viewId: 'view-c',
+      baseVersion: 'sha256:aaa',
+      documentState: 'CLEAN',
+    }),
+    groupId: 'group:x',
+    viewInstanceId: viewInstanceIdOf('group:x', 'c'),
+    hostViewId: null,
+  });
+  assert.equal(listPanes(twoDormantWithExtra.layoutTree).length, 1, '前提：单窗格 + 两个休眠组');
+  assert.deepEqual(
+    [...dormantGroupIds(twoDormantWithExtra)].sort(),
+    [SECONDARY, 'group:x'].sort(),
+    '前提：两个休眠组都还在',
+  );
+  assert.equal(planLegacySlots(twoDormantWithExtra), null, '两个带内容的休眠组 → 写不下');
+  assert.equal(serializeWorkspace(twoDormantWithExtra, { workspaceKey: twoDormantWithExtra.workspaceKey }), null);
+
+  /* ---------------- 真机：写下的记录重新恢复 ---------------- */
+  const roots = await makeRoots('ws-b4r3-h19-');
+  const host = await startHost(roots, 'multi');
+  try {
+    const storage = new MemoryStorage();
+    const first = makeHarness(host.url, storage);
+    await first.bootLive();
+    assert.equal(first.state.tabs.length, 0, '前提：单窗格、一个文件都没开');
+
+    const action = planSplit(first.state, PRIMARY, 'horizontal');
+    first.dispatch(action);
+    first.dispatch({ type: 'FOCUS_GROUP', groupId: action.newGroupId });
+    // 文件树打开默认进焦点组：这一份落在右格，LEFT 保持空白
+    const opened = await first.opener.openNode(nodeOf('a.md', 'project-a'), 'project-a');
+    assert.equal(opened.ok, true);
+    const docId = first.state.tabs[0].docId;
+    assert.equal(
+      instanceFor(first.state.viewInstances, PRIMARY, docId),
+      null,
+      '前提：primary 那一格是空的',
+    );
+    first.dispatch({ type: 'SET_GROUP_MODE', groupId: action.newGroupId, mode: 'preview' });
+    first.dispatch({ type: 'COLLAPSE_GROUP', groupId: PRIMARY });
+    assert.equal(listPanes(first.state.layoutTree).length, 1);
+
+    const record = first.saveSnapshot();
+    assert.equal(record.tabs.length, 1);
+    assert.equal(record.panes.primary.tabIndex, 0);
+    assert.equal(record.panes.secondary.tabIndex, null, '记录里绝不能出现第二份 A');
+
+    // 刷新：丢掉状态、保留存储，重新走启动恢复
+    const second = makeHarness(host.url, storage);
+    const report = await second.restore();
+    assert.equal(report.status, 'restored');
+    assert.equal(report.tabsRestored, 1);
+
+    const panes = listPanes(second.state.layoutTree);
+    assert.equal(panes.length, 1, '单窗格必须原样恢复成单窗格');
+    const restoredDocId = second.state.tabs[0]?.docId;
+    assert.equal(restoredDocId, docId, '文档必须回来');
+    assert.ok(
+      instanceFor(second.state.viewInstances, panes[0].groupId, docId),
+      '唯一可见组里必须有 A 的实例（primary 槽显示 A）',
+    );
+    assert.equal(
+      second.state.viewGroups[panes[0].groupId]?.mode,
+      'preview',
+      '展示模式不能丢',
+    );
+    assert.equal(
+      second.state.viewGroups[SECONDARY]?.viewInstanceIds.length,
+      0,
+      'secondary 恢复成原来的空休眠状态',
+    );
+
+    const instances = instancesOfDoc(second.state.viewInstances, docId);
+    assert.equal(instances.length, 1, '不得凭空多出一条重复实例');
+    const views = instances
+      .map((item) => item.hostViewId)
+      .filter((hostViewId): hostViewId is string => hostViewId !== null);
+    assert.equal(views.length, 1, '真实 Host View 只有一个');
+    assert.equal(second.callCount('openDocument'), 1, '恢复只该为这一份文档打开一次');
+  } finally {
+    await host.close();
+    await roots.cleanup();
+  }
+});
+
+/* ================================================================== */
+/* H20 V1 比例精度：1% 量化，规则唯一且幂等（FIX-03）                    */
+/* ================================================================== */
+
+/**
+ * 上一轮把"比例能不能被 V1 表达"写成"`Math.round(ratio*100)` 落在 25~75"，
+ * 但从没说过这是**量化**而不是无损——契约是模糊的。这里把它钉死：
+ *
+ * - 规则只有一个：`round(ratio * 100)`，恢复时 `percent / 100`；
+ * - 量化幂等 → "保存 → 恢复 → 再保存"写出来的字节完全一致（不漂移）；
+ * - 量化结果越界（0.9 → 90）仍然拒绝，不会因为"先夹紧再写"而把布局写成另一个形状。
+ *
+ * 为什么不做严格无损：拖动产生的是任意浮点（`offset / span`）。要求精确可表达，
+ * 等于用户拖过一次分隔条之后布局就再也存不下来。
+ */
+test('H20 V1 比例精度：1% 量化规则唯一、幂等，越界仍然拒绝', () => {
+  assert.equal(v1SplitPercent(0.5), 50);
+  assert.equal(v1SplitPercent(0.3333), 33);
+  assert.equal(v1SplitPercent(0.75), 75);
+  assert.equal(v1SplitPercent(0.755), 76);
+  assert.equal(v1SplitPercent(Number.NaN), 25, '非有限值退到区间下界，不产生 NaN 比例');
+
+  assert.equal(isV1ExpressibleRatio(0.1), false, '0.1 → 10，超出 V1 的 25~75');
+  assert.equal(isV1ExpressibleRatio(0.2449), false, '量化成 24，写下去就变成另一个比例');
+  assert.equal(isV1ExpressibleRatio(0.245), true, '量化成 25，落在区间内');
+  assert.equal(isV1ExpressibleRatio(0.7549), true, '量化成 75');
+  assert.equal(isV1ExpressibleRatio(0.9), false, '量化成 90');
+
+  // 拖动到 0.3333：写 33，恢复成 0.33，再写还是 33（幂等，不漂移）
+  const base = openInLive(liveState(), PRIMARY, 'a');
+  const action = planSplit(base, PRIMARY, 'horizontal');
+  const split = apply(base, action);
+  const root = split.layoutTree.root;
+  assert.equal(root.type, 'split');
+  if (root.type !== 'split') return;
+  const dragged = apply(split, { type: 'RESIZE_SPLIT', splitNodeId: root.nodeId, ratio: 0.3333 });
+  const draggedRoot = dragged.layoutTree.root;
+  assert.equal(draggedRoot.type === 'split' && Math.abs(draggedRoot.ratio - 0.3333) < 1e-9, true);
+
+  const at = { workspaceKey: dragged.workspaceKey, now: () => new Date(0) };
+  const first = serializeWorkspace(dragged, at);
+  assert.ok(first);
+  assert.equal(first.ui.splitRatio, 33, '写入的是量化后的整数百分比');
+
+  const restored = apply(dragged, { type: 'SET_SPLIT_RATIO', ratio: first.ui.splitRatio });
+  const restoredRoot = restored.layoutTree.root;
+  assert.equal(
+    restoredRoot.type === 'split' && Math.abs(restoredRoot.ratio - 0.33) < 1e-9,
+    true,
+    '恢复用的是 percent / 100（量化误差 ≤ 0.5 个百分点）',
+  );
+  const second = serializeWorkspace(restored, at);
+  assert.ok(second);
+  assert.equal(second.ui.splitRatio, 33);
+  assert.equal(
+    encodeSnapshot(first),
+    encodeSnapshot(second),
+    '量化必须幂等：同一时刻的两次往返必须写出完全相同的字节',
+  );
+
+  // 读取侧同样只接受整数百分比：33.5 属于"模糊比例"，不是这份协议的值
+  const tampered = JSON.parse(encodeSnapshot(first)) as Record<string, unknown>;
+  (tampered.ui as Record<string, unknown>).splitRatio = 33.5;
+  assert.equal(validateSnapshot(tampered), null, '非整数比例必须整体丢弃');
+  (tampered.ui as Record<string, unknown>).splitRatio = 76;
+  assert.equal(validateSnapshot(tampered), null, '超出 25~75 的比例必须整体丢弃');
+});
+
+/* ================================================================== */
+/* H21 修复前写下的重复记录：恢复必须忽略单视图里重复的 secondary 槽      */
+/* ================================================================== */
+
+/**
+ * FIX-01 的修复只保证"以后不再写重复记录"，但**已经写进用户浏览器存储的记录**
+ * 还在：升级前跑过一次那一版，`panes.primary` 与 `panes.secondary` 会同时指向
+ * 同一份文档（单视图）。照字面恢复会建出第二条实例，还要拿同一个 `viewId` 去抢
+ * 已经归属第一格的 Host View。
+ *
+ * 因此恢复侧必须自己挡一次：单视图下 secondary 与 primary 指向同一标签时，那个槽
+ * 不携带任何信息（"下次分屏显示什么"就是当前显示的），直接忽略。
+ */
+test('H21 修复前的重复记录：单视图里重复的 secondary 槽不产生第二条实例', async () => {
+  const roots = await makeRoots('ws-b4r3-h21-');
+  const host = await startHost(roots, 'multi');
+  try {
+    const storage = new MemoryStorage();
+    const first = makeHarness(host.url, storage);
+    await first.bootLive();
+    const opened = await first.opener.openNode(nodeOf('a.md', 'project-a'), 'project-a');
+    assert.equal(opened.ok, true);
+    const docId = first.state.tabs[0].docId;
+    const snapshot = first.saveSnapshot();
+    assert.equal(snapshot.ui.layout, 'single');
+
+    // 改写成修复前那一版的形状：两个槽指向同一个标签
+    const key = snapshot.workspaceKey;
+    const tampered = JSON.parse(encodeSnapshot(snapshot)) as {
+      panes: { primary: { tabIndex: number | null; mode: string }; secondary: { tabIndex: number | null; mode: string } };
+    };
+    tampered.panes.secondary = { tabIndex: tampered.panes.primary.tabIndex, mode: 'preview' };
+    storage.setItem(storageKeyFor(key), JSON.stringify(tampered));
+
+    const second = makeHarness(host.url, storage);
+    const report = await second.restore();
+    assert.equal(report.status, 'restored');
+    assert.equal(report.tabsRestored, 1);
+
+    const panes = listPanes(second.state.layoutTree);
+    assert.equal(panes.length, 1, '仍然是单窗格');
+    assert.equal(second.state.panes.primary.docId, docId, '可见那一格照旧显示 A');
+    assert.equal(
+      instancesOfDoc(second.state.viewInstances, docId).length,
+      1,
+      '不得建出第二条重复实例',
+    );
+    assert.equal(
+      second.state.viewGroups[SECONDARY]?.viewInstanceIds.length,
+      0,
+      'secondary 保持空休眠，不被重复记录灌进一份文档',
+    );
+    assert.equal(second.callCount('openDocument'), 1, '只该打开一次');
+  } finally {
+    await host.close();
+    await roots.cleanup();
+  }
 });

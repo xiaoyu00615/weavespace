@@ -8,14 +8,18 @@
  * |---|---|---|
  * | M1 | 递归渲染第二个子节点复制第一个（退回"只看得到一格"） | H16（结构守卫） |
  * | M2 | 调比例时总是拿**根**分割节点的 nodeId（内层拖动改外层） | H04 |
- * | M3 | 分割时不给新组登记（留下"有窗格没有组"） | H01 / H05 |
- * | M4 | 收起窗格时顺手把该组实例抹掉（等于释放 Host View） | H05 |
+ * | M3 | 分割时不给新组登记（留下"有窗格没有组"） | H01 / H05 … |
+ * | M4 | 收起窗格时顺手把该组实例抹掉（等于释放 Host View） | H05 / H07 / H08 |
  * | M5 | 活动文档改回读 `panes.primary` 投影 | H16（焦点守卫） |
- * | M6 | 新实例直接抄源组的 hostViewId（两个实例共用一个 View） | H18 |
- * | M7 | 非 V1 可表达布局照旧写入快照（有损覆盖） | H13 |
+ * | M6 | 新实例直接抄源组的 hostViewId（两个实例共用一个 View） | H18 —— 预期**存活**：模型层 `claimHostViewId` 是第二道闸，单层失效被它兜住；判别力由 M11 证明 |
+ * | M7 | 不可表达布局照旧写入快照（有损覆盖） | H13 / H19（REVIEW-FIX 后多咬住单窗格双槽） |
  * | M8 | 迟到绑定一律激活（抢回焦点 / 重新显示休眠组） | H17 |
- * | M9 | 分割不看窗格上限 | H12 |
+ * | M9 | 分割不看窗格上限 | H12 —— 预期**存活**：`splitPane` 模型自身拒绝，reducer 这层是纵深防御 |
  * | M10 | 恢复休眠组时重新分配组身份（实例与组脱钩） | H07 |
+ * | M11 | 两层同时失效：新实例抄源组 View，且占用检查放行（真的共用一个 View） | H01 / H08 / H11 / H15 / H18（证明 H18/H11 的"View 独立"断言真有判别力） |
+ *
+ * 存活的变异不是"测试没用"，而是同一不变量有三层实现（界面预判 / reducer / 冻结模型），
+ * 单层改坏仍被另一层兜住；M11 用"两层同时失效"把断言本身的分辨能力钉住。
  *
  * 用法：node docs/evidence/ui-f03-b4-r3/mutate.mjs
  */
@@ -83,7 +87,10 @@ const ACTIVE_DOC_FROM_FOCUS =
 const INSTANCE_NULL_VIEW =
   '      docId: anchor.docId,\n      groupId: action.newGroupId,\n      hostViewId: null,';
 
-const PERSIST_GUARD = '  if (!legacyExpressible(state)) return null;';
+const PERSIST_GUARD =
+  '  const slots = planLegacySlots(state);\n  if (!slots) return null;';
+const PERSIST_GUARD_GONE =
+  "  const slots = planLegacySlots(state) ?? { primaryGroupId: '', secondaryGroupId: null, layout: state.layout, splitPercent: state.splitRatio };";
 
 const ACTIVATE_WHEN_BODY = '  return group.activeViewInstanceId === request.expectedViewInstanceId;';
 
@@ -130,7 +137,7 @@ const mutations = [
   {
     id: 'M7',
     desc: '不可表达布局照旧写入 V1 快照（有损覆盖）',
-    edits: [{ file: PERSISTENCE, from: PERSIST_GUARD, to: '  /* MUTATED: 不做可表达性判断 */' }],
+    edits: [{ file: PERSISTENCE, from: PERSIST_GUARD, to: PERSIST_GUARD_GONE }],
   },
   {
     id: 'M8',

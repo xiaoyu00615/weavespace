@@ -16,6 +16,8 @@
  */
 import {
   MAX_LAYOUT_PANES,
+  V1_MAX_SPLIT_RATIO,
+  V1_MIN_SPLIT_RATIO,
   findPaneByGroup,
   layoutPaneCount,
   listPanes,
@@ -23,8 +25,17 @@ import {
   type LayoutOrientation,
   type LayoutProblem,
 } from './layout-tree.ts';
-import type { WorkspaceAction, WorkspaceState, SplitPosition } from './types.ts';
-import { LEGACY_LAYOUT_IDS, visibleGroupIds } from './workspace-view-groups.ts';
+import type {
+  LayoutMode,
+  WorkspaceAction,
+  WorkspaceState,
+  SplitPosition,
+} from './types.ts';
+import {
+  LEGACY_LAYOUT_IDS,
+  visibleGroupIds,
+  type ViewGroupState,
+} from './workspace-view-groups.ts';
 
 export type { SplitPosition };
 
@@ -204,47 +215,136 @@ export function dormantGroupIds(state: WorkspaceState): readonly string[] {
 }
 
 /**
+ * 树的连续比例 → V1 的整数百分比（FIX-03）。
+ *
+ * **V1 接受 1% 量化**，不要求严格无损，理由与规则都写在这里而不是散在调用点：
+ *
+ * - 拖动产生的是任意浮点比例（`offset / span`，例如 0.4123）。要求"必须能被整数
+ *   百分比精确表达"，等于**只要用户拖过一次分隔条，布局就再也存不下来**——那不是
+ *   严谨，是把持久化关掉；
+ * - 量化规则唯一：`Math.round(ratio * 100)`，事后夹进 25~75。恢复时
+ *   `percent / 100` 还原成树的比例，误差恒 ≤ 0.5 个百分点；
+ * - 量化是**幂等**的（`quantize(quantize(x)) === quantize(x)`），因此
+ *   "保存 → 恢复 → 再保存"写出来的字节完全一致，不会在两次启动之间漂移。
+ *
+ * 注意夹紧只发生在 `percent` 上，不会把一棵 0.9 的树"救"成可表达：见
+ * `isV1ExpressibleRatio` —— 量化的结果本身必须在 V1 的取值域内。
+ */
+export function v1SplitPercent(ratio: number): number {
+  if (!Number.isFinite(ratio)) return V1_MIN_SPLIT_RATIO;
+  return Math.round(ratio * 100);
+}
+
+/** 量化后的百分比是否落在 V1 的真实取值域（25~75 的整数）。 */
+export function isV1ExpressibleRatio(ratio: number): boolean {
+  const percent = v1SplitPercent(ratio);
+  return Number.isInteger(percent) && percent >= V1_MIN_SPLIT_RATIO && percent <= V1_MAX_SPLIT_RATIO;
+}
+
+/**
+ * 一个组是否"持有东西"——有实例，或至少有一个活动实例。
+ *
+ * 只看 `viewInstanceIds.length` 会漏掉不一致状态（活动实例指向一个已经不在集合里的
+ * 实例）：那种组一旦被丢下，用户就会看到一个"凭空消失的文档"。
+ */
+function holdsContent(group: ViewGroupState | undefined): boolean {
+  if (group === undefined) return false;
+  return group.viewInstanceIds.length > 0 || group.activeViewInstanceId !== null;
+}
+
+/**
+ * V1 快照里两个窗格槽分别该写哪个组（FIX-01）。
+ *
+ * 这是本轮修复的核心：V1 的两个槽是**两个不同的逻辑槽位**，不是"同一份内容的两个
+ * 副本"。旧实现按"第一个 Pane → primary、没有第二个就退回兼容 secondary"取组，
+ * 于是"只看得见 secondary 那一格"的布局会把**同一个组**同时写进两个槽——恢复时
+ * 两个组都拿到文档 A，凭空多出一个重复实例。
+ *
+ * 规则：
+ *
+ * 1. **两个窗格**：按树顺序 `[primary, secondary]`，两槽必然是不同组。槽外任何组
+ *    只要持有内容就没有地方写 → 不可表达；
+ * 2. **一个窗格**：可见组**一律映射到 primary 槽**（V1 的单视图槽只有 primary
+ *    会显示，位置语义以"看得见"为准，与组身份无关——组身份从来不进 V1 记录）；
+ *    第二个槽必须是一个**独立的休眠组**：优先取唯一那个持有内容的（V1 用它记住
+ *    "下次分屏显示什么"），其次是兼容 `secondary` 组，再其次任意空休眠组；
+ * 3. 带内容的槽外组超过一个 → 返回 `null`（V1 只有一个 secondary 槽，多出来的
+ *    归属写不下，写下去就是静默丢失）。
+ *
+ * 返回 `null` = 这份布局**不可表达**，调用方必须放弃写入，绝不能覆盖既有快照。
+ */
+export interface LegacySlotPlan {
+  /** 写进 `panes.primary` 的组。 */
+  readonly primaryGroupId: string;
+  /** 写进 `panes.secondary` 的组；`null` 表示那个槽是空的。 */
+  readonly secondaryGroupId: string | null;
+  /** 写进 `ui.layout` 的结构（单窗格 / 左右两格）。 */
+  readonly layout: LayoutMode;
+  /** 写进 `ui.splitRatio` 的整数百分比。 */
+  readonly splitPercent: number;
+}
+
+export function planLegacySlots(state: WorkspaceState): LegacySlotPlan | null {
+  const panes = listPanes(state.layoutTree);
+  const root = state.layoutTree.root;
+  if (panes.length === 0) return null;
+
+  if (panes.length === 2) {
+    if (root.type !== 'split') return null;
+    // 旧 'vertical' = 分隔条竖着 = 左右并排；上下堆叠在 V1 里没有形状可写
+    if (root.orientation !== 'horizontal') return null;
+    if (!isV1ExpressibleRatio(root.ratio)) return null;
+    const [first, second] = panes;
+    if (state.focusedGroupId !== first.groupId && state.focusedGroupId !== second.groupId) {
+      return null;
+    }
+    for (const [groupId, group] of Object.entries(state.viewGroups)) {
+      if (groupId === first.groupId || groupId === second.groupId) continue;
+      if (holdsContent(group)) return null;
+    }
+    return {
+      primaryGroupId: first.groupId,
+      secondaryGroupId: second.groupId,
+      layout: 'vertical',
+      splitPercent: v1SplitPercent(root.ratio),
+    };
+  }
+
+  const visible = panes[0].groupId;
+  // `focusedPane` 只有两个取值：焦点必须落在真正可见的那一格里
+  if (state.focusedGroupId !== visible) return null;
+
+  const dormant = Object.keys(state.viewGroups).filter((groupId) => groupId !== visible);
+  const withContent = dormant.filter((groupId) => holdsContent(state.viewGroups[groupId]));
+  // V1 只有一个 secondary 槽：两个休眠组都持有内容时，必有一个的归属写不下
+  if (withContent.length > 1) return null;
+  const secondaryGroupId =
+    withContent[0] ??
+    (dormant.includes(LEGACY_LAYOUT_IDS.secondaryGroupId)
+      ? LEGACY_LAYOUT_IDS.secondaryGroupId
+      : (dormant[0] ?? null));
+
+  return {
+    primaryGroupId: visible,
+    secondaryGroupId,
+    layout: 'single',
+    // 单窗格时 `splitRatio` 只是"下次分屏用多少"的偏好，不是树上的比例
+    splitPercent: state.splitRatio,
+  };
+}
+
+/**
  * 这份布局能不能被 **V1 快照无损表达**（G 项）。
  *
- * V1 只有 `layout: 'single' | 'vertical'` + 一个整数 `splitRatio` + 两个窗格槽
- * （`panes.primary` / `panes.secondary`）。因此"可表达"的判据必须覆盖四个维度，
- * 只看窗格数量是不够的：
- *
- * 1. **窗格数量与形状**：单窗格，或左右并排的两个窗格。三格以上、上下分屏都
- *    没有地方写（`'vertical'` 在旧语义里指"分隔条竖着"= 左右并排，不是上下堆叠）；
- * 2. **方向**：两格时根节点必须是 `horizontal`；
- * 3. **比例**：V1 的 `splitRatio` 是 25~75 的整数百分比。一棵 0.9 的树投影成 75
- *    是**有损**的，那种情况宁可整体不写；
- * 4. **无法编码的组关联**：窗口里那两个 Pane 之外的组，只要还持有实例，它的归属
- *    就没有地方写——写下去就是静默丢失。唯一的例外是单窗格时的兼容 `secondary`
- *    组：V1 一直用 `panes.secondary` 记住"下次分屏该显示什么"，恢复流程也据此
- *    把它放回休眠组，所以那一路仍然是可表达的。
+ * V1 只有 `layout: 'single' | 'vertical'` + 一个整数 `splitRatio` + 两个窗格槽。
+ * 判据全部收敛在 `planLegacySlots` 里（槽位分配 / 方向 / 比例量化 / 槽外内容），
+ * 这里只回答"有没有一个安全的映射"。返回 false 时调用方**不得写入**，既有快照
+ * 一个字节都不动。
  *
  * 注意判据**不**要求 Pane 的组身份等于 `legacy-group:*`：组身份根本不进 V1 记录，
  * 恢复时总是重建兼容身份。要求字面量相等会让"用新界面分一次屏"直接失去布局
  * 持久化，而那份布局其实完全能被旧格式描述。
  */
 export function legacyExpressible(state: WorkspaceState): boolean {
-  const panes = listPanes(state.layoutTree);
-  const root = state.layoutTree.root;
-
-  if (panes.length > 2) return false;
-  if (panes.length === 2) {
-    if (root.type !== 'split') return false;
-    if (root.orientation !== 'horizontal') return false;
-    const percent = Math.round(root.ratio * 100);
-    if (percent < 25 || percent > 75) return false;
-  }
-
-  // `focusedPane` 只有两个取值：焦点必须落在真正可见的那一格里
-  const slotGroups = new Set(panes.map((pane) => pane.groupId));
-  if (!slotGroups.has(state.focusedGroupId)) return false;
-
-  for (const [groupId, group] of Object.entries(state.viewGroups)) {
-    if (slotGroups.has(groupId)) continue;
-    if (group.viewInstanceIds.length === 0) continue;
-    if (panes.length === 1 && groupId === LEGACY_LAYOUT_IDS.secondaryGroupId) continue;
-    return false;
-  }
-  return true;
+  return planLegacySlots(state) !== null;
 }
