@@ -17,6 +17,8 @@
  * | M9 | 分割不看窗格上限 | H12 —— 预期**存活**：`splitPane` 模型自身拒绝，reducer 这层是纵深防御 |
  * | M10 | 恢复休眠组时重新分配组身份（实例与组脱钩） | H07 |
  * | M11 | 两层同时失效：新实例抄源组 View，且占用检查放行（真的共用一个 View） | H01 / H08 / H11 / H15 / H18（证明 H18/H11 的"View 独立"断言真有判别力） |
+ * | M12 | 去掉 `planLegacySlots` 的窗格数量守卫（三/四格掉进单格分支） | H22（REVIEW-FIX2 / FIX2-01） |
+ * | M13 | 把"单视图 + 两槽同文档就丢掉第二槽"的推断式过滤加回去 | H21（REVIEW-FIX2 / FIX2-02） |
  *
  * 存活的变异不是"测试没用"，而是同一不变量有三层实现（界面预判 / reducer / 冻结模型），
  * 单层改坏仍被另一层兜住；M11 用"两层同时失效"把断言本身的分辨能力钉住。
@@ -39,6 +41,8 @@ const WORKSPACE = 'apps/shell/src/components/SplitWorkspace.tsx';
 const TOOLBAR = 'apps/shell/src/components/DocumentToolbar.tsx';
 const PERSISTENCE = 'apps/shell/src/state/workspace-persistence.ts';
 const ACTIVATION = 'apps/shell/src/state/group-activation.ts';
+const OPERATIONS = 'apps/shell/src/state/layout-operations.ts';
+const RESTORE = 'apps/shell/src/state/workspace-restore.ts';
 
 const sha = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
 
@@ -91,6 +95,23 @@ const PERSIST_GUARD =
   '  const slots = planLegacySlots(state);\n  if (!slots) return null;';
 const PERSIST_GUARD_GONE =
   "  const slots = planLegacySlots(state) ?? { primaryGroupId: '', secondaryGroupId: null, layout: state.layout, splitPercent: state.splitRatio };";
+
+/* M12：V1 只认单格与左右两格。去掉守卫后三/四格会掉进单格分支（有损覆盖）。 */
+const PANE_COUNT_GUARD = '  if (panes.length !== 1 && panes.length !== 2) return null;';
+const PANE_COUNT_GUARD_GONE = '  if (panes.length === 0) return null;';
+
+/* M13：把"单视图 + 两槽同文档 = 脏数据"的推断式过滤加回去。 */
+const SECONDARY_RESTORE =
+  '    if (\n' +
+  '      secondaryDocId !== null &&\n' +
+  '      deps.getState().panes.secondary.docId === baseline.panes.secondary\n' +
+  '    ) {';
+const SECONDARY_RESTORE_INFERRED =
+  '    if (\n' +
+  '      secondaryDocId !== null &&\n' +
+  "      !(snapshot.ui.layout !== 'vertical' && secondaryDocId === primaryDocId) &&\n" +
+  '      deps.getState().panes.secondary.docId === baseline.panes.secondary\n' +
+  '    ) {';
 
 const ACTIVATE_WHEN_BODY = '  return group.activeViewInstanceId === request.expectedViewInstanceId;';
 
@@ -161,6 +182,16 @@ const mutations = [
       { file: REDUCER, from: INSTANCE_NULL_VIEW, to: INSTANCE_NULL_VIEW.replace('hostViewId: null,', 'hostViewId: anchor.hostViewId,') },
       { file: REDUCER, from: CLAIM_TAKEN, to: '  return candidate; /* MUTATED */' },
     ],
+  },
+  {
+    id: 'M12',
+    desc: '去掉窗格数量守卫：三/四格掉进单格分支（写出有损快照）',
+    edits: [{ file: OPERATIONS, from: PANE_COUNT_GUARD, to: PANE_COUNT_GUARD_GONE }],
+  },
+  {
+    id: 'M13',
+    desc: '恢复侧加回推断式过滤：单视图两槽同文档就丢掉第二槽',
+    edits: [{ file: RESTORE, from: SECONDARY_RESTORE, to: SECONDARY_RESTORE_INFERRED }],
   },
 ];
 

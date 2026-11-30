@@ -1,5 +1,6 @@
 /**
- * UI-F03-B4-R3 真实 Windows Chrome + 真实 Host 复验（E9 / E10 / E11 / E12 + REVIEW-FIX 的 E13 / E14）。
+ * UI-F03-B4-R3 真实 Windows Chrome + 真实 Host 复验（E9~E16；E13/E14 属 REVIEW-FIX，
+ * E15/E16 属 REVIEW-FIX2）。
  *
  * | 场景 | 内容 | 断言依据 |
  * |---|---|---|
@@ -9,10 +10,12 @@
  * | E12 | 两格（V1 可表达）快照正常写入并刷新恢复；四格（不可表达）**拒绝写入有损快照**，旧快照逐字节不变；刷新只按旧的有效快照恢复；暂停快照不影响真实文档保存到磁盘 | `localStorage` 里的 `ws:workspace:v1:record:*` 原文字节 |
  * | E13 | **REVIEW-FIX / FIX-01**：单窗格且可见组恰是"第二格"时，V1 两个槽不得指向同一份文档；快照 `primary` 槽有 A、`secondary` 槽为空，刷新后一格显示 A、单实例、单 Host View | 快照原文 + 恢复后的树/实例/`/api/open` 次数 |
  * | E14 | **REVIEW-FIX / FIX-02**：三格三文档各自光标 → 收起最左格 → 提升的窗格显示自己的文档、不继承被移除格的光标；未受影响窗格 DOM 标记与光标不变（未重挂载）；拖动中途结构变化后继续移动指针不再改写任何比例 | DOM `.editor__area` 的 `selectionStart` / `data-probe`、树的 `nodeId` 与各层 ratio |
+ * | E15 | **REVIEW-FIX2 / FIX2-01**：单窗格写下有效基线快照 → 分割成三个、四个**空白**窗格 → flush 被跳过（record 键逐字节不变、不新增键）→ 刷新只回到基线那一格 | `localStorage` 里的 `ws:workspace:v1:record:*` 原文字节 |
+ * | E16 | **REVIEW-FIX2 / FIX2-02**：两个组打开同一份文档、模式不同 → 收起第二格 → V1 两槽指向同一标签 → 刷新后休眠组仍记着这份文档（pending）且 `mode=preview` → 恢复窗格后两格各有真实 Host View，可编辑并保存到磁盘 | 快照原文、`groups` / `viewInstances`、`/api/open` 次数与磁盘内容 |
  *
  * 装配纪律（与任务书 I 项一致）：
  *
- * 1. **不用开发钩子制造多窗格**。E9~E14 的每一次布局变化都是真实点击窗格标题栏的
+ * 1. **不用开发钩子制造多窗格**。E9~E16 的每一次布局变化都是真实点击窗格标题栏的
  *    「向右分屏 / 向下分屏 / 收起窗格」或工具栏「单视图 / 左右分屏 / 恢复窗格：…」。
  *    `window.__wsLifecycle` 只用来**读**权威状态（树、组、实例、焦点），不写。
  *    E14 有一处例外：为了在**不发 pointerup** 的前提下做出"拖动中途结构变化"的时序，
@@ -1516,6 +1519,296 @@ try {
     { orientation: e14NewOrientation, before: e14RatioBeforeKey, after: e14RatioAfterKey },
   );
 
+  /* ================================================================== */
+  /* E15：空白多窗格不得覆盖有效 V1 快照（REVIEW-FIX2 / FIX2-01）          */
+  /* ================================================================== */
+  section('E15 空白多窗格：四个/三个空窗格不是 V1 能表达的形状，写入必须被跳过');
+
+  /* 与 E13 同样拿一个确定干净的起点（注入 clear → reload → 移除注入）。 */
+  const { identifier: cleanBoot15 } = await t.tab.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: 'try { localStorage.clear(); } catch (error) {}',
+  });
+  await t.tab.send('Page.reload');
+  await sleep(2600);
+  await t.tab.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: cleanBoot15 });
+  await waitFor(t.tab, `${PANES}.length >= 1`, 25000, 'E15 单窗格');
+  await sleep(1200);
+  await ev(t.tab, `${btn('真实文件')}?.click()`, false);
+  await waitFor(t.tab, `document.querySelectorAll('button.tree__row--file').length > 0`, 25000, 'E15 文件树');
+  await sleep(800);
+
+  /*
+   * 基线必须是"最后一个**可表达**的布局"，而不是"一格"：
+   *
+   * 两格空布局本身是 V1 写得出的（两个槽都是 `tabIndex: null`），自动保存理应写它。
+   * 我们要证明的是"三格/四格那种写不出来的形状不会把这份**有效**快照冲掉"。
+   * 所以先做两格、flush 出基线，再往三格、四格走。
+   */
+  await clickPaneButton(t, 0, '向右分屏');
+  await waitSettled(t, 2);
+  let e15Base = await snapshotDump(t);
+  for (let i = 0; i < 4; i += 1) {
+    await flushSnapshot(t);
+    e15Base = await snapshotDump(t);
+    if (recordKeyOf(e15Base) !== null) break;
+  }
+  const e15Key = recordKeyOf(e15Base);
+  const e15BaseBytes = e15Key === null ? null : e15Base[e15Key];
+  const e15BaseSnap = json(e15BaseBytes);
+  state = await lifecycle(t);
+  dom = await domLayout(t);
+  check(
+    'E15-01 基线：两格空布局是 V1 可表达的，先把它写成一份有效快照',
+    dom.panes.length === 2 &&
+      state.tabs.length === 0 &&
+      e15BaseSnap?.ui?.layout === 'vertical' &&
+      e15BaseSnap?.panes?.primary?.tabIndex === null &&
+      e15BaseSnap?.panes?.secondary?.tabIndex === null,
+    { key: e15Key, ui: e15BaseSnap?.ui ?? null, panes: e15BaseSnap?.panes ?? null },
+  );
+
+  /* 三个空窗格：对第一格向下分屏（全程真实点击） */
+  await clickPaneButton(t, 0, '向下分屏');
+  await waitSettled(t, 3);
+  state = await lifecycle(t);
+  dom = await domLayout(t);
+  const e15Groups = paneGroupsOf(state.tree.root);
+  fact('e15ThreeEmpty', {
+    tree: summarize(state.tree.root),
+    panes: dom.panes.map((p) => ({ empty: p.empty, title: p.title })),
+    instances: Object.keys(state.viewInstances).length,
+  });
+  check(
+    'E15-02 三个空白窗格：树与 DOM 都是三格，一格文档都没有',
+    e15Groups.length === 3 &&
+      dom.panes.length === 3 &&
+      dom.panes.every((p) => p.empty === true) &&
+      state.tabs.length === 0 &&
+      Object.keys(state.viewInstances).length === 0,
+    { groups: e15Groups, panes: dom.panes.map((p) => p.empty), tabs: state.tabs.length },
+  );
+
+  /* 再分割一格凑到四格，然后 flush：写入必须被跳过 */
+  await clickPaneButton(t, 0, '向右分屏');
+  await waitSettled(t, 4);
+  await flushSnapshot(t);
+  const e15After = await snapshotDump(t);
+  const e15AfterKey = recordKeyOf(e15After);
+  fact('e15AfterFlush', {
+    sameKey: e15AfterKey === e15Key,
+    sameBytes: e15AfterKey !== null && e15After[e15AfterKey] === e15BaseBytes,
+    keys: Object.keys(e15After).length,
+    baseKeys: Object.keys(e15Base).length,
+  });
+  check(
+    'E15-03 四格空布局下 flush 被跳过：旧快照逐字节不变，也没有多出新键',
+    e15AfterKey === e15Key &&
+      e15AfterKey !== null &&
+      e15After[e15AfterKey] === e15BaseBytes &&
+      Object.keys(e15After).length === Object.keys(e15Base).length,
+    { key: e15AfterKey, bytes: e15After?.[e15AfterKey ?? '']?.length ?? null, base: e15BaseBytes?.length ?? null },
+  );
+
+  const shot15 = await t.tab.send('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(join(HERE, '07-e15-multipane-refused.png'), Buffer.from(shot15.data, 'base64'));
+
+  /* 刷新：只按那份有效快照恢复成两格，不是残留的四格 */
+  await t.tab.send('Page.reload');
+  await sleep(2600);
+  await waitFor(t.tab, `${PANES}.length >= 1`, 25000, 'E15 恢复后');
+  await sleep(1400);
+  state = await lifecycle(t);
+  dom = await domLayout(t);
+  fact('e15Reload', { tree: summarize(state.tree.root), panes: dom.panes.map((p) => p.title) });
+  check(
+    'E15-04 刷新后回到基线那两格（不是残留的四格），仍然是零标签',
+    state.tree.root.type === 'split' &&
+      state.tree.root.orientation === 'horizontal' &&
+      dom.panes.length === 2 &&
+      state.tabs.length === 0,
+    { tree: summarize(state.tree.root), panes: dom.panes.length, tabs: state.tabs.length },
+  );
+
+  /* ================================================================== */
+  /* E16：同一份文档的休眠组（REVIEW-FIX2 / FIX2-02）                     */
+  /* ================================================================== */
+  section('E16 同一份文档的休眠组：保存、刷新、恢复后关联与展示模式都不丢');
+
+  /* 自己拿一个干净起点（不依赖 E15 的收尾状态）：一格、零标签、live。 */
+  const { identifier: cleanBoot16 } = await t.tab.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: 'try { localStorage.clear(); } catch (error) {}',
+  });
+  await t.tab.send('Page.reload');
+  await sleep(2600);
+  await t.tab.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: cleanBoot16 });
+  await waitFor(t.tab, `${PANES}.length >= 1`, 25000, 'E16 单窗格');
+  await sleep(1200);
+  await ev(t.tab, `${btn('真实文件')}?.click()`, false);
+  await waitFor(t.tab, `document.querySelectorAll('button.tree__row--file').length > 0`, 25000, 'E16 文件树');
+  await sleep(600);
+  await openFile('alpha.md');
+  state = await lifecycle(t);
+  const e16DocId = state.tabs[0].docId;
+  const e16PrimaryView =
+    Object.values(state.viewInstances).find((item) => item.docId === e16DocId && item.hostViewId !== null)?.hostViewId ??
+    null;
+  check(
+    'E16-01 前提：唯一那一格打开 alpha（Live），拿到真实 Host View',
+    state.tabs.length === 1 && e16PrimaryView !== null,
+    { docId: e16DocId, view: e16PrimaryView },
+  );
+
+  /* 向右分屏：第二格显示同一份文档，但有自己的实例与 View */
+  await clickPaneButton(t, 0, '向右分屏');
+  await waitSettled(t, 2);
+  state = await lifecycle(t);
+  const e16Groups = paneGroupsOf(state.tree.root);
+  const e16SecondGroup = e16Groups[1];
+  const e16TwoViews = Object.values(state.viewInstances)
+    .filter((item) => item.docId === e16DocId)
+    .map((item) => item.hostViewId);
+  check(
+    'E16-02 第二格打开的是同一份文档：一条记录、两条实例、两个不同的真实 Host View',
+    state.tabs.length === 1 &&
+      e16TwoViews.length === 2 &&
+      e16TwoViews.every((viewId) => viewId !== null) &&
+      new Set(e16TwoViews).size === 2,
+    { groups: e16Groups, tabs: state.tabs.length, views: e16TwoViews },
+  );
+
+  /* 第二格切预览：两格展示模式不同，仍是同一条记录 */
+  await clickPaneButton(t, 1, '预览');
+  await waitSettled(t, 2);
+  state = await lifecycle(t);
+  check(
+    'E16-03 两格展示模式不同：第一格源码、第二格预览（同一条文档记录）',
+    state.groups[e16Groups[0]]?.mode === 'editor' &&
+      state.groups[e16SecondGroup]?.mode === 'preview' &&
+      state.tabs.length === 1,
+    { modes: e16Groups.map((groupId) => state.groups[groupId]?.mode ?? null) },
+  );
+
+  /* 收起第二格：组变休眠，实例与 preview 模式原样保留 */
+  await clickPaneButton(t, 1, '收起窗格');
+  await waitSettled(t, 1);
+  state = await lifecycle(t);
+  dom = await domLayout(t);
+  const e16Dormant = state.groups[e16SecondGroup];
+  check(
+    'E16-04 收起第二格：它变成休眠组，同一份文档的实例与 preview 模式都还在',
+    dom.panes.length === 1 &&
+      state.tree.root.type === 'pane' &&
+      (e16Dormant?.viewInstanceIds ?? []).length === 1 &&
+      e16Dormant?.mode === 'preview' &&
+      state.tabs.length === 1,
+    { dormant: e16Dormant ?? null, panes: dom.panes.length },
+  );
+
+  /* 写 V1：两个槽指向同一个标签，模式各自不同——这是合法状态 */
+  await flushSnapshot(t);
+  const e16Dump = await snapshotDump(t);
+  const e16Key = recordKeyOf(e16Dump);
+  const e16Snap = json(e16Key === null ? null : e16Dump[e16Key]);
+  fact('e16Snapshot', {
+    layout: e16Snap?.ui?.layout ?? null,
+    panes: e16Snap?.panes ?? null,
+    tabs: (e16Snap?.tabs ?? []).length,
+  });
+  check(
+    'E16-05 快照里两个槽指向同一个标签（合法的同文档休眠组），两槽模式各自不同',
+    e16Snap?.ui?.layout === 'single' &&
+      e16Snap?.panes?.primary?.tabIndex === 0 &&
+      e16Snap?.panes?.secondary?.tabIndex === 0 &&
+      e16Snap?.panes?.primary?.mode === 'editor' &&
+      e16Snap?.panes?.secondary?.mode === 'preview' &&
+      (e16Snap?.tabs ?? []).length === 1,
+    { ui: e16Snap?.ui ?? null, panes: e16Snap?.panes ?? null },
+  );
+
+  /* 刷新恢复：休眠组必须被保住（文档关联 + preview 模式），实例允许 pending */
+  api.reset();
+  await t.tab.send('Page.reload');
+  await sleep(2600);
+  await waitFor(t.tab, `${PANES}.length >= 1`, 25000, 'E16 恢复后');
+  await sleep(1400);
+  state = await lifecycle(t);
+  dom = await domLayout(t);
+  const e16RestoredInstances = Object.values(state.viewInstances).filter((item) => item.docId === e16DocId);
+  const e16DormantGroupId = 'legacy-group:secondary';
+  fact('e16Restore', {
+    tree: summarize(state.tree.root),
+    panes: dom.panes.map((p) => p.title),
+    instances: e16RestoredInstances.map((item) => ({ groupId: item.groupId, hostViewId: item.hostViewId })),
+    dormantGroup: state.groups[e16DormantGroupId] ?? null,
+    opens: api.posts('/api/open').length,
+  });
+  check(
+    'E16-06 恢复后：一格显示 alpha，休眠组仍记着同一份文档（pending）且 mode=preview，只 open 一次',
+    dom.panes.length === 1 &&
+      (dom.panes[0].editorText ?? '').includes('alpha') &&
+      e16RestoredInstances.length === 2 &&
+      e16RestoredInstances.filter((item) => item.hostViewId !== null).length === 1 &&
+      state.groups[e16DormantGroupId]?.mode === 'preview' &&
+      (state.groups[e16DormantGroupId]?.viewInstanceIds ?? []).length === 1 &&
+      api.posts('/api/open').length === 1,
+    {
+      panes: dom.panes.map((p) => p.title),
+      instances: e16RestoredInstances,
+      dormant: state.groups[e16DormantGroupId] ?? null,
+      opens: api.posts('/api/open').length,
+    },
+  );
+
+  /* 恢复窗格：生产绑定动作给休眠组开自己的 View，两格一起显示 */
+  await clickAt(t.tab, btnPrefix('恢复窗格'), '恢复窗格（E16）');
+  await waitSettled(t, 2);
+  state = await lifecycle(t);
+  dom = await domLayout(t);
+  const e16FinalInstances = Object.values(state.viewInstances).filter((item) => item.docId === e16DocId);
+  const e16FinalViews = e16FinalInstances
+    .map((item) => item.hostViewId)
+    .filter((viewId) => viewId !== null);
+  fact('e16RestoredPane', {
+    tree: summarize(state.tree.root),
+    panes: dom.panes.map((p) => ({ title: p.title, editor: p.editor, preview: p.preview })),
+    modes: paneGroupsOf(state.tree.root).map((groupId) => state.groups[groupId]?.mode ?? null),
+    views: e16FinalViews,
+  });
+  check(
+    'E16-07 恢复窗格后两格都显示 alpha：一个源码一个预览，两个不同的真实 Host View',
+    dom.panes.length === 2 &&
+      dom.panes.every((p) => (p.editorText ?? '').includes('alpha') || p.preview === true) &&
+      e16FinalViews.length === 2 &&
+      new Set(e16FinalViews).size === 2 &&
+      paneGroupsOf(state.tree.root).filter((groupId) => state.groups[groupId]?.mode === 'preview').length === 1,
+    { panes: dom.panes.map((p) => ({ e: p.editor, v: p.preview })), views: e16FinalViews },
+  );
+
+  /* 截图取在"两格都在、模式不同"这一刻：左边源码、右边预览，都显示同一份 alpha。 */
+  const shot16 = await t.tab.send('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(join(HERE, '08-e16-same-doc-dormant-restored.png'), Buffer.from(shot16.data, 'base64'));
+
+  /* 在恢复出来的那一格里编辑并保存：休眠组的文档不能只是"记得"，要真能用 */
+  const E16_MARKER = 'B4R3-E16-休眠组可编辑';
+  await clickPaneButton(t, 1, '源码');
+  await waitSettled(t, 2);
+  await clickAt(t.tab, `${PANES}[1].querySelector('.editor__area')`, '恢复出来的窗格编辑器');
+  await t.tab.send('Input.insertText', { text: `\n${E16_MARKER}\n` });
+  await sleep(1500);
+  await clickAt(t.tab, btn('保存'), '保存（E16）');
+  await sleep(1500);
+  const e16Disk = readFileSync(FILE_A, 'utf8');
+  fact('e16Save', {
+    diskHasMarker: e16Disk.includes(E16_MARKER),
+    focusedGroup: (await lifecycle(t)).focusedGroupId,
+    saves: api.posts('/api/save').length,
+  });
+  check(
+    'E16-08 恢复出来的休眠窗格可正常编辑并保存到磁盘',
+    e16Disk.includes(E16_MARKER) && api.posts('/api/save').length >= 1,
+    { disk: e16Disk.slice(0, 80), saves: api.posts('/api/save').length },
+  );
+
   report.screenshots = [
     '01-e9-four-panes.png',
     '02-e10-four-docs.png',
@@ -1523,6 +1816,8 @@ try {
     '04-e12-restored-two-panes.png',
     '05-e13-single-pane-restored.png',
     '06-e14-identity-after-collapse.png',
+    '07-e15-multipane-refused.png',
+    '08-e16-same-doc-dormant-restored.png',
   ];
   report.workspace = { base: BASE, root: ROOT_A, store: STORE, run: RUN };
 

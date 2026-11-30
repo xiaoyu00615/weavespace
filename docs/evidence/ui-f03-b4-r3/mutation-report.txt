@@ -1,15 +1,15 @@
-# UI-F03-B4-R3 REVIEW-FIX 变异报告（套件 123，基线 21 例 H01–H21）
+# UI-F03-B4-R3 REVIEW-FIX2 变异报告（套件 123，基线 22 例 H01–H22）
 
 命令：node docs/evidence/ui-f03-b4-r3/mutate.mjs
 基线：node --test --experimental-strip-types tests/suites/123-s11uif03b4r3-recursive-workspace.test.ts
 
-M1    BITTEN  fail=1 pass=20  递归渲染第二个子节点复制第一个（只剩一格可见）
+M1    BITTEN  fail=1 pass=21  递归渲染第二个子节点复制第一个（只剩一格可见）
         - H16 组件层守卫：结构由 layoutTree 递归决定，活动文档只来自焦点组
         restored=true
-M2    BITTEN  fail=1 pass=20  调比例固定用根的 splitNodeId（内层拖动会改外层）
+M2    BITTEN  fail=1 pass=21  调比例固定用根的 splitNodeId（内层拖动会改外层）
         - H04 调整内层比例：外层与兄弟节点保持原引用，比例互不串动
         restored=true
-M3    BITTEN  fail=12 pass=9  分割时不给新组登记（有窗格、没有组）
+M3    BITTEN  fail=14 pass=8  分割时不给新组登记（有窗格、没有组）
         - H01 单窗格分割为双窗格：原窗格身份不变，新组与新 PaneNode 同时出现
         - H02 嵌套分割：三窗格与四窗格都是同一种递归结构，不是固定模板
         - H03 新组与 PaneNode 原子创建：身份重复时整体拒绝，不留半更新
@@ -22,75 +22,93 @@ M3    BITTEN  fail=12 pass=9  分割时不给新组登记（有窗格、没有�
         - H13 非 V1 可表达布局：拒绝写入有损快照，原有有效快照不被覆盖
         - H18 Live 分割：新组的实例必须是 pending，绝不抄源组的 Host View
         - H19 单窗格只剩 secondary：两个槽不得是同一个组，恢复后不产生重复实例
+        - H21 单视图 + 同文档休眠组：关联与展示模式必须保住，真实 View 不得复用
+        - H22 三个以上窗格（含空窗格）必须判不可表达，绝不按单窗格写出有损快照
         restored=true
-M4    BITTEN  fail=3 pass=18  收起窗格时抹掉该组实例（等于释放 Host View）
+M4    BITTEN  fail=4 pass=18  收起窗格时抹掉该组实例（等于释放 Host View）
         - H05 收起指定窗格：兄弟提升到父位置，被收起的组变成休眠组（内容全部保留）
         - H07 休眠组恢复：组身份与实例原样回来，不复制实例、不重复打开
         - H08 收起与恢复窗格不产生多余的 Host close/open（真实 Host）
+        - H21 单视图 + 同文档休眠组：关联与展示模式必须保住，真实 View 不得复用
         restored=true
-M5    BITTEN  fail=1 pass=20  活动文档改回读 panes.primary 投影（第三格保存成 primary 的文档）
+M5    BITTEN  fail=1 pass=21  活动文档改回读 panes.primary 投影（第三格保存成 primary 的文档）
         - H16 组件层守卫：结构由 layoutTree 递归决定，活动文档只来自焦点组
         restored=true
-M6    SURVIVED fail=0 pass=21  新实例抄源组的 hostViewId（两个实例共用一个 View）
+M6    SURVIVED fail=0 pass=22  新实例抄源组的 hostViewId（两个实例共用一个 View）
         restored=true
-M7    BITTEN  fail=2 pass=19  不可表达布局照旧写入 V1 快照（有损覆盖）
+M7    BITTEN  fail=3 pass=19  不可表达布局照旧写入 V1 快照（有损覆盖）
         - H13 非 V1 可表达布局：拒绝写入有损快照，原有有效快照不被覆盖
         - H19 单窗格只剩 secondary：两个槽不得是同一个组，恢复后不产生重复实例
+        - H22 三个以上窗格（含空窗格）必须判不可表达，绝不按单窗格写出有损快照
         restored=true
-M8    BITTEN  fail=1 pass=20  迟到绑定一律激活（抢回焦点、重新显示休眠组）
+M8    BITTEN  fail=1 pass=21  迟到绑定一律激活（抢回焦点、重新显示休眠组）
         - H17 绑定响应回来时该不该激活：五个分支都按"响应回来那一刻"求值
         restored=true
-M9    SURVIVED fail=0 pass=21  分割不看窗格上限
+M9    SURVIVED fail=0 pass=22  分割不看窗格上限
         restored=true
-M10   BITTEN  fail=1 pass=20  恢复休眠组时重新分配组身份（实例与组脱钩）
+M10   BITTEN  fail=1 pass=21  恢复休眠组时重新分配组身份（实例与组脱钩）
         - H07 休眠组恢复：组身份与实例原样回来，不复制实例、不重复打开
         restored=true
-M11   BITTEN  fail=5 pass=16  两层同时失效：新实例抄源组 View，且占用检查放行（真的共用一个 View）
+M11   BITTEN  fail=6 pass=16  两层同时失效：新实例抄源组 View，且占用检查放行（真的共用一个 View）
         - H01 单窗格分割为双窗格：原窗格身份不变，新组与新 PaneNode 同时出现
         - H08 收起与恢复窗格不产生多余的 Host close/open（真实 Host）
         - H11 同一文档在多个窗格：Host View 各自独立，DocumentSession 共享唯一一份
         - H15 迟到绑定响应：不抢焦点、不重新显示休眠组，落空时按自己身份释放
         - H18 Live 分割：新组的实例必须是 pending，绝不抄源组的 Host View
+        - H21 单视图 + 同文档休眠组：关联与展示模式必须保住，真实 View 不得复用
+        restored=true
+M12   BITTEN  fail=1 pass=21  去掉窗格数量守卫：三/四格掉进单格分支（写出有损快照）
+        - H22 三个以上窗格（含空窗格）必须判不可表达，绝不按单窗格写出有损快照
+        restored=true
+M13   BITTEN  fail=1 pass=21  恢复侧加回推断式过滤：单视图两槽同文档就丢掉第二槽
+        - H21 单视图 + 同文档休眠组：关联与展示模式必须保住，真实 View 不得复用
         restored=true
 
 === 汇总 ===
-9/11 个变异被咬住；全部还原 = true
+11/13 个变异被咬住；全部还原 = true
 
 ---
 
-## 关于两个存活变异（如实记录，不夸大判别力）
+## 本轮（REVIEW-FIX2）新增的两个变异
 
-M6（只让 `SPLIT_GROUP` 把 `hostViewId: null` 改成抄源组）与 M9（只撤掉 reducer 的
-`MAX_LAYOUT_PANES` 判断）都没有让任何用例变红。原因不是断言写歪了，而是同一条不变量在
-本项目里有三层实现：
+| 变异 | 改坏的东西 | 咬住 | 说明 |
+|---|---|---|---|
+| M12 | 删掉 `planLegacySlots` 里的 `panes.length !== 1 && panes.length !== 2` 守卫 | **只**咬住 H22 | 精确对应 FIX2-01：三/四格（含全空窗格）会掉进单格分支，把第一格写成 primary、某个休眠组写成 secondary，剩下两格的归属静默消失 |
+| M13 | 把"单视图 + 两槽同文档 = 脏数据"的推断式过滤加回恢复侧 | **只**咬住 H21 | 精确对应 FIX2-02：合法的同文档休眠组会被当成历史错误记录丢掉，文档关联与 preview 模式一起消失 |
 
-- "两个实例不许共用一个 Host View" —— reducer 造实例时给 `null`（M6 改的就是这里），
-  冻结模型 `claimHostViewId` / `hostViewIdTaken` 再挡一次（M6 未动这里，于是被兜住）。
-- "窗格数不超过 4" —— `splitPane()` 模型自身就拒绝越界（返回 `LayoutProblem`），
-  reducer 的前置判断只是让拒绝更早发生（M9 未动模型，于是被兜住）。
+两个变异都**只**咬住自己那一条用例，说明新用例是专为这两个判据写的，不是被别的
+不变量顺带带红的。
 
-因此 M6/M9 的存活恰好证实了纵深防御存在。为证明 H18 / H11 / H12 这些断言本身**有**判别力，
-另设 M11 同时改坏两层（抄 View + 放行占用检查），此时 H01 / H08 / H11 / H15 / H18 五例齐红——
-说明"View 必须各自独立"的断言确实能分辨真假。
+## 与上一轮相比的变化
+
+| 变异 | R3 REVIEW-FIX | FIX2 | 说明 |
+|---|---|---|---|
+| M3 分割不给新组登记 | fail=12 | fail=14 | H21 / H22 也踩中 |
+| M4 收起时抹实例 | fail=3 | fail=4 | 新增 H21（收起后仍要靠那条实例做证据） |
+| M7 照旧写有损快照 | fail=2 | fail=3 | 加上 H22（整个守卫被拆掉，窗格数量这条也失守） |
+| M11 两层同时失效 | fail=5 | fail=6 | 加上 H21（同文档两实例必须各有 View） |
+| 其余 | — | 不变 | 修复未削弱既有判别力 |
+
+## 两个仍然 SURVIVED 的变异（原因不变）
+
+M6（新实例抄源组 `hostViewId`）与 M9（reducer 不看窗格上限）都没有让任何用例变红，
+因为同一不变量有三层实现：reducer 给 `null` / 模型 `claimHostViewId` 再挡一次；
+`splitPane()` 自己就拒绝超过 `MAX_LAYOUT_PANES`。M11 同时改坏两层时 H01 / H08 / H11 /
+H15 / H18 / H21 六例齐红，证明"View 必须各自独立"的断言确实有判别力。
 
 ## 还原核验（逐字节 SHA-256，跑完所有变异后）
 
 变异脚本对每个被改文件在改动前取 SHA-256，`finally` 里写回原文后重新取 SHA-256 比对，
-不一致即抛错终止。本次 11 个变异、5 个被改文件全部 `restored=true`。跑完后工作区里这五个
-文件的 SHA-256 为：
+不一致即抛错终止。本次 13 个变异、7 个被改文件全部 `restored=true`。跑完后工作区里
+这七个文件的 SHA-256 为：
 
   4407a58d86a3f3b1509c772d52d99c017ff12653bb22aa304a5d4a0914bd113d  apps/shell/src/state/workspace-reducer.ts
   553af06fd1639024952a53d1504f79175ac0f400ae0b829e416e5c456464f141  apps/shell/src/components/SplitWorkspace.tsx
   adfec79fbea25e57ad343f720848d15683355bf4f6b920b1201f1c94ad7cb844  apps/shell/src/components/DocumentToolbar.tsx
   1340f250c20feb7381425a5d1458f65e95f70d088130d4158f7ddf83895e15dc  apps/shell/src/state/workspace-persistence.ts
   f940d9f9bc9756cd492e8e85bbbb06b6ac0b237de1b63d5cdb9f97d691b01f1b  apps/shell/src/state/group-activation.ts
+  4f80b5e28c88cc5fbfb109c7c3820d6bdaf16f329588e64e100f28ae86957cb1  apps/shell/src/state/layout-operations.ts
+  951e7670d73ba73f794e1cddda49ad4145191d4b524278dc90d2470012751a8c  apps/shell/src/state/workspace-restore.ts
 
-其中 `SplitWorkspace.tsx`（FIX-02）与 `workspace-persistence.ts`（FIX-01）是本轮改过的文件，
-它们的哈希与"本轮提交内容"一致，说明变异没有留下残余改动。
-
-## 本轮相对 R3 的变异变化
-
-- M3 由 fail=11 变为 fail=12：新用例 H19 也被咬住（不给新组登记会连累单窗格槽位判定）。
-- M7 由 fail=1 变为 fail=2：守卫从 `legacyExpressible(state)` 换成 `planLegacySlots(state)`，
-  "照旧写入快照"这个破坏现在同时踩中 H13（多格不可表达）与 H19（单窗格两槽同组）。
-- 其余变异咬住的用例集合与 R3 完全一致，说明修复没有削弱既有判别力。
+其中 `layout-operations.ts`（FIX2-01 的守卫）与 `workspace-restore.ts`（FIX2-02 移除的
+过滤）正是本轮改过的两个文件；它们的哈希与提交内容一致，说明变异没有留下残余改动。

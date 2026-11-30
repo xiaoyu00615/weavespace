@@ -9,7 +9,7 @@
         "to": "        <WorkspaceLayoutNode node={node.children[0]} order={order} />"
       }
     ],
-    "pass": 20,
+    "pass": 21,
     "fail": 1,
     "failed": [
       "H16 组件层守卫：结构由 layoutTree 递归决定，活动文档只来自焦点组"
@@ -26,7 +26,7 @@
         "to": "        splitNodeId: state.layoutTree.root.type === 'split' ? state.layoutTree.root.nodeId : action.splitNodeId,"
       }
     ],
-    "pass": 20,
+    "pass": 21,
     "fail": 1,
     "failed": [
       "H04 调整内层比例：外层与兄弟节点保持原引用，比例互不串动"
@@ -43,8 +43,8 @@
         "to": "  const viewGroups = state.viewGroups;"
       }
     ],
-    "pass": 9,
-    "fail": 12,
+    "pass": 8,
+    "fail": 14,
     "failed": [
       "H01 单窗格分割为双窗格：原窗格身份不变，新组与新 PaneNode 同时出现",
       "H02 嵌套分割：三窗格与四窗格都是同一种递归结构，不是固定模板",
@@ -57,7 +57,9 @@
       "H10 第三、第四组的活动文档各自独立：每格只认自己的活动实例",
       "H13 非 V1 可表达布局：拒绝写入有损快照，原有有效快照不被覆盖",
       "H18 Live 分割：新组的实例必须是 pending，绝不抄源组的 Host View",
-      "H19 单窗格只剩 secondary：两个槽不得是同一个组，恢复后不产生重复实例"
+      "H19 单窗格只剩 secondary：两个槽不得是同一个组，恢复后不产生重复实例",
+      "H21 单视图 + 同文档休眠组：关联与展示模式必须保住，真实 View 不得复用",
+      "H22 三个以上窗格（含空窗格）必须判不可表达，绝不按单窗格写出有损快照"
     ],
     "restored": true
   },
@@ -72,11 +74,12 @@
       }
     ],
     "pass": 18,
-    "fail": 3,
+    "fail": 4,
     "failed": [
       "H05 收起指定窗格：兄弟提升到父位置，被收起的组变成休眠组（内容全部保留）",
       "H07 休眠组恢复：组身份与实例原样回来，不复制实例、不重复打开",
-      "H08 收起与恢复窗格不产生多余的 Host close/open（真实 Host）"
+      "H08 收起与恢复窗格不产生多余的 Host close/open（真实 Host）",
+      "H21 单视图 + 同文档休眠组：关联与展示模式必须保住，真实 View 不得复用"
     ],
     "restored": true
   },
@@ -90,7 +93,7 @@
         "to": "  const activeDocId = state.panes.primary.docId;"
       }
     ],
-    "pass": 20,
+    "pass": 21,
     "fail": 1,
     "failed": [
       "H16 组件层守卫：结构由 layoutTree 递归决定，活动文档只来自焦点组"
@@ -107,7 +110,7 @@
         "to": "      docId: anchor.docId,\n      groupId: action.newGroupId,\n      hostViewId: anchor.hostViewId,"
       }
     ],
-    "pass": 21,
+    "pass": 22,
     "fail": 0,
     "failed": [],
     "restored": true
@@ -123,10 +126,11 @@
       }
     ],
     "pass": 19,
-    "fail": 2,
+    "fail": 3,
     "failed": [
       "H13 非 V1 可表达布局：拒绝写入有损快照，原有有效快照不被覆盖",
-      "H19 单窗格只剩 secondary：两个槽不得是同一个组，恢复后不产生重复实例"
+      "H19 单窗格只剩 secondary：两个槽不得是同一个组，恢复后不产生重复实例",
+      "H22 三个以上窗格（含空窗格）必须判不可表达，绝不按单窗格写出有损快照"
     ],
     "restored": true
   },
@@ -140,7 +144,7 @@
         "to": "  return true; /* MUTATED */"
       }
     ],
-    "pass": 20,
+    "pass": 21,
     "fail": 1,
     "failed": [
       "H17 绑定响应回来时该不该激活：五个分支都按\"响应回来那一刻\"求值"
@@ -157,7 +161,7 @@
         "to": "  if (state.viewGroups[action.newGroupId] !== undefined) return state;"
       }
     ],
-    "pass": 21,
+    "pass": 22,
     "fail": 0,
     "failed": [],
     "restored": true
@@ -172,7 +176,7 @@
         "to": "    newGroupId: `${action.groupId}:restored`,"
       }
     ],
-    "pass": 20,
+    "pass": 21,
     "fail": 1,
     "failed": [
       "H07 休眠组恢复：组身份与实例原样回来，不复制实例、不重复打开"
@@ -195,13 +199,48 @@
       }
     ],
     "pass": 16,
-    "fail": 5,
+    "fail": 6,
     "failed": [
       "H01 单窗格分割为双窗格：原窗格身份不变，新组与新 PaneNode 同时出现",
       "H08 收起与恢复窗格不产生多余的 Host close/open（真实 Host）",
       "H11 同一文档在多个窗格：Host View 各自独立，DocumentSession 共享唯一一份",
       "H15 迟到绑定响应：不抢焦点、不重新显示休眠组，落空时按自己身份释放",
-      "H18 Live 分割：新组的实例必须是 pending，绝不抄源组的 Host View"
+      "H18 Live 分割：新组的实例必须是 pending，绝不抄源组的 Host View",
+      "H21 单视图 + 同文档休眠组：关联与展示模式必须保住，真实 View 不得复用"
+    ],
+    "restored": true
+  },
+  {
+    "id": "M12",
+    "desc": "去掉窗格数量守卫：三/四格掉进单格分支（写出有损快照）",
+    "edits": [
+      {
+        "file": "apps/shell/src/state/layout-operations.ts",
+        "from": "  if (panes.length !== 1 && panes.length !== 2) return null;",
+        "to": "  if (panes.length === 0) return null;"
+      }
+    ],
+    "pass": 21,
+    "fail": 1,
+    "failed": [
+      "H22 三个以上窗格（含空窗格）必须判不可表达，绝不按单窗格写出有损快照"
+    ],
+    "restored": true
+  },
+  {
+    "id": "M13",
+    "desc": "恢复侧加回推断式过滤：单视图两槽同文档就丢掉第二槽",
+    "edits": [
+      {
+        "file": "apps/shell/src/state/workspace-restore.ts",
+        "from": "    if (\n      secondaryDocId !== null &&\n      deps.getState().panes.secondary.docId === baseline.panes.secondary\n    ) {",
+        "to": "    if (\n      secondaryDocId !== null &&\n      !(snapshot.ui.layout !== 'vertical' && secondaryDocId === primaryDocId) &&\n      deps.getState().panes.secondary.docId === baseline.panes.secondary\n    ) {"
+      }
+    ],
+    "pass": 21,
+    "fail": 1,
+    "failed": [
+      "H21 单视图 + 同文档休眠组：关联与展示模式必须保住，真实 View 不得复用"
     ],
     "restored": true
   }

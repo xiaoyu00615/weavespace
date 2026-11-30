@@ -716,7 +716,11 @@ test('H13 非 V1 可表达布局：拒绝写入有损快照，原有有效快照
   const storage = new MemoryStorage();
   const store = createWorkspaceStore(storage);
   assert.equal(store.write(valid), 'written');
-  const before = storage.map.get('ws:workspace:v1:' + legacyLive.workspaceKey);
+  // 用真实存储键（`ws:workspace:v1:record:<key>`）取原文；手拼前缀会取到 undefined，
+  // 那样"逐字节不变"就退化成 undefined === undefined，等于没断言。
+  const storeKey = storageKeyFor(legacyLive.workspaceKey as string);
+  const before = storage.map.get(storeKey);
+  assert.ok(before, '前提：写入确实落在这把键上');
 
   const autosave = createWorkspaceAutosave({
     store,
@@ -725,11 +729,7 @@ test('H13 非 V1 可表达布局：拒绝写入有损快照，原有有效快照
   autosave.schedule();
   assert.equal(autosave.flush(), 'skipped', '非可表达布局的写入必须被跳过');
   autosave.dispose();
-  assert.equal(
-    storage.map.get('ws:workspace:v1:' + legacyLive.workspaceKey),
-    before,
-    '原有有效快照必须原样保留',
-  );
+  assert.equal(storage.map.get(storeKey), before, '原有有效快照必须原样保留');
 
   // 组身份不可编码时同样不可表达（第四组存在且有内容）
   const three = threePanes();
@@ -1274,60 +1274,217 @@ test('H20 V1 比例精度：1% 量化规则唯一、幂等，越界仍然拒绝'
 });
 
 /* ================================================================== */
-/* H21 修复前写下的重复记录：恢复必须忽略单视图里重复的 secondary 槽      */
+/* H21 单视图 + 同文档休眠组：两个槽指向同一份文档是合法状态            */
 /* ================================================================== */
 
 /**
- * FIX-01 的修复只保证"以后不再写重复记录"，但**已经写进用户浏览器存储的记录**
- * 还在：升级前跑过一次那一版，`panes.primary` 与 `panes.secondary` 会同时指向
- * 同一份文档（单视图）。照字面恢复会建出第二条实例，还要拿同一个 `viewId` 去抢
- * 已经归属第一格的 Host View。
+ * **契约调整（REVIEW-FIX2 / FIX2-02）**：上一版把"单视图下两个槽指向同一份文档"
+ * 一律当成修复前的重复记录丢弃。这个推断是错的：
  *
- * 因此恢复侧必须自己挡一次：单视图下 secondary 与 primary 指向同一标签时，那个槽
- * 不携带任何信息（"下次分屏显示什么"就是当前显示的），直接忽略。
+ * - 两个**不同**的组本来就可以同时打开同一份 Live 文档（E10 已经证明这是正常能力：
+ *   一条 DocTab、各自独立的 Host View）；
+ * - 用户把第二格收起之后那个组变成休眠组，`panes.secondary` 记的就是它：文档与第一格
+ *   相同，但**组、实例、展示模式**都不同；
+ * - V1 记录里只有 `tabIndex` 与 `mode`，**没有任何字段**能区分"历史错误映射"与
+ *   "合法的同文档休眠组"。判断不了就不能丢——丢掉第二槽等于把用户的两格状态压成一格。
+ *
+ * 因此恢复侧不再做推断式过滤：第二槽照字面恢复成休眠组，实例在状态上允许 pending，
+ * 真正需要显示/编辑时由现有的生产绑定动作（`openInGroup`）去拿 Host View。
+ *
+ * 旧断言（"重复的 secondary 槽不产生第二条实例"）之所以能通过，是因为它只检查
+ * "实例少了不少"，拿不到"这个槽本来该有内容"的证据——它区分不了合法快照与历史错误
+ * 记录，守着的其实是一个会丢数据的实现。
  */
-test('H21 修复前的重复记录：单视图里重复的 secondary 槽不产生第二条实例', async () => {
+test('H21 单视图 + 同文档休眠组：关联与展示模式必须保住，真实 View 不得复用', async () => {
   const roots = await makeRoots('ws-b4r3-h21-');
   const host = await startHost(roots, 'multi');
   try {
     const storage = new MemoryStorage();
     const first = makeHarness(host.url, storage);
     await first.bootLive();
+
+    /* 1. 唯一那一格打开 a.md（Live / editor） */
     const opened = await first.opener.openNode(nodeOf('a.md', 'project-a'), 'project-a');
     assert.equal(opened.ok, true);
     const docId = first.state.tabs[0].docId;
-    const snapshot = first.saveSnapshot();
-    assert.equal(snapshot.ui.layout, 'single');
+    const primaryViewId = instanceFor(first.state.viewInstances, PRIMARY, docId)?.hostViewId ?? null;
+    assert.ok(primaryViewId, '前提：第一格拿到真实 Host View');
 
-    // 改写成修复前那一版的形状：两个槽指向同一个标签
-    const key = snapshot.workspaceKey;
-    const tampered = JSON.parse(encodeSnapshot(snapshot)) as {
-      panes: { primary: { tabIndex: number | null; mode: string }; secondary: { tabIndex: number | null; mode: string } };
-    };
-    tampered.panes.secondary = { tabIndex: tampered.panes.primary.tabIndex, mode: 'preview' };
-    storage.setItem(storageKeyFor(key), JSON.stringify(tampered));
+    /* 2. 向右分屏 → 第二格打开**同一份**文档，并切成预览 */
+    const splitAction = planSplit(first.state, PRIMARY, 'horizontal');
+    first.dispatch(splitAction);
+    const secondGroupId = splitAction.newGroupId;
+    const rebound = await first.viewActions.openInGroup(docId, secondGroupId);
+    assert.equal(rebound.status === 'created' || rebound.status === 'activated', true);
+    first.dispatch({ type: 'SET_GROUP_MODE', groupId: secondGroupId, mode: 'preview' });
 
+    assert.equal(first.state.tabs.length, 1, '前提：两个组共用同一条文档记录');
+    assert.equal(first.state.viewGroups[secondGroupId]?.mode, 'preview');
+    const secondViewId = instanceFor(first.state.viewInstances, secondGroupId, docId)?.hostViewId ?? null;
+    assert.ok(secondViewId, '前提：第二格也有自己的真实 Host View');
+    assert.notEqual(secondViewId, primaryViewId, '前提：两个 View 身份不同');
+
+    /* 3. 收起第二组：组还在、Pane 没了 */
+    first.dispatch({ type: 'COLLAPSE_GROUP', groupId: secondGroupId });
+    assert.equal(listPanes(first.state.layoutTree).length, 1, '前提：只剩一格');
+    assert.equal(
+      instanceFor(first.state.viewInstances, secondGroupId, docId)?.hostViewId,
+      secondViewId,
+      '前提：收起不释放 Host View',
+    );
+
+    /* 4. 写 V1：两个槽指向同一个 tabIndex，模式各自不同 */
+    const record = first.saveSnapshot();
+    assert.equal(record.ui.layout, 'single');
+    assert.equal(record.tabs.length, 1, '共享文档只有一份记录');
+    assert.equal(record.panes.primary.tabIndex, 0);
+    assert.equal(record.panes.secondary.tabIndex, 0, '第二槽记的是休眠组里那份同文档');
+    assert.equal(record.panes.primary.mode, 'editor');
+    assert.equal(record.panes.secondary.mode, 'preview');
+
+    /* 5. 重新恢复：两个槽都要落地 */
     const second = makeHarness(host.url, storage);
     const report = await second.restore();
     assert.equal(report.status, 'restored');
     assert.equal(report.tabsRestored, 1);
+    assert.equal(second.state.tabs.length, 1, '共享文档仍然只有一份记录');
 
     const panes = listPanes(second.state.layoutTree);
-    assert.equal(panes.length, 1, '仍然是单窗格');
-    assert.equal(second.state.panes.primary.docId, docId, '可见那一格照旧显示 A');
+    assert.equal(panes.length, 1, '布局仍是单窗格');
+    const visibleGroupId = panes[0].groupId;
+    const visibleInstance = instanceFor(second.state.viewInstances, visibleGroupId, docId);
+    assert.ok(visibleInstance, '可见组必须有这份文档的实例');
+    assert.equal(second.state.viewGroups[visibleGroupId]?.mode, 'editor', '可见组的展示模式是 editor');
+
+    const dormantInstance = instanceFor(second.state.viewInstances, SECONDARY, docId);
+    assert.ok(dormantInstance, '休眠组的文档关联必须保住（不许当成重复记录丢掉）');
     assert.equal(
-      instancesOfDoc(second.state.viewInstances, docId).length,
-      1,
-      '不得建出第二条重复实例',
+      dormantInstance.hostViewId,
+      null,
+      '休眠实例允许 pending：不抢可见组已经用着的那个 Host View',
     );
-    assert.equal(
-      second.state.viewGroups[SECONDARY]?.viewInstanceIds.length,
-      0,
-      'secondary 保持空休眠，不被重复记录灌进一份文档',
+    assert.equal(second.state.viewGroups[SECONDARY]?.mode, 'preview', '休眠组的展示模式是 preview');
+
+    const instances = instancesOfDoc(second.state.viewInstances, docId);
+    assert.equal(instances.length, 2, '两个组各一条实例');
+    const realViews = instances
+      .map((item) => item.hostViewId)
+      .filter((hostViewId): hostViewId is string => hostViewId !== null);
+    assert.equal(realViews.length, 1, '只有一个真实 Host View：不得复用身份给第二条实例');
+    assert.equal(new Set(realViews).size, 1);
+    assert.equal(second.callCount('openDocument'), 1, '同一条文档记录只打开一次');
+
+    /* 6. 恢复休眠组 → 生产绑定动作 → 正常编辑与保存 */
+    const showPlan = planShowGroup(second.state, { groupId: SECONDARY });
+    assert.equal(showPlan.ok, true, '休眠组必须能被放回树里');
+    if (!showPlan.ok) return;
+    second.dispatch(showPlan.action);
+    assert.equal(listPanes(second.state.layoutTree).length, 2, '恢复后是两格');
+
+    const bound = await second.viewActions.openInGroup(docId, SECONDARY);
+    assert.equal(bound.status === 'created' || bound.status === 'activated', true);
+    const dormantViewId = instanceFor(second.state.viewInstances, SECONDARY, docId)?.hostViewId ?? null;
+    assert.ok(dormantViewId, '生产绑定动作给休眠组拿到一个真实 Host View');
+    const visibleViewId = instanceFor(second.state.viewInstances, visibleGroupId, docId)?.hostViewId ?? null;
+    assert.notEqual(dormantViewId, visibleViewId, '两个窗格各有自己的 View，身份不共用');
+
+    const liveTab = second.state.tabs[0];
+    const buffer = '# A\n\nH21 在恢复出来的休眠组里编辑并保存\n';
+    const edited = await second.inner.applyEdit(
+      liveTab.sessionId as string,
+      buffer,
+      liveTab.baseVersion,
+      dormantViewId,
     );
-    assert.equal(second.callCount('openDocument'), 1, '只该打开一次');
+    assert.equal(edited.status, 'APPLIED');
+    const saved = await second.inner.saveDocument(
+      liveTab.sessionId as string,
+      liveTab.baseVersion as string,
+      dormantViewId,
+    );
+    assert.equal(saved.status, 'COMMITTED');
+    assert.equal(readFileSync(join(roots.rootA, 'a.md'), 'utf8'), buffer, '恢复出来的休眠组能正常保存到磁盘');
   } finally {
     await host.close();
     await roots.cleanup();
   }
+});
+
+/* ================================================================== */
+/* H22 窗格数量守卫：三个以上窗格绝不可能是 V1 能表达的形状（FIX2-01）  */
+/* ================================================================== */
+
+/**
+ * `planLegacySlots` 只有两个分支：两格（左右并排）与单格。上一版写完两格分支之后直接
+ * 落到"单格"，**没有先把窗格数量挡住**——于是三个、四个窗格（尤其全是空窗格，或只有
+ * 第一格有文档）会掉进单格分支：可见的第一格被写成 primary 槽，某个休眠组被写成
+ * secondary 槽，剩下两格的归属静默消失。这类快照还会**覆盖**存储里原本有效的记录。
+ *
+ * 判据必须显式：`panes.length` 只能是 1 或 2。
+ */
+test('H22 三个以上窗格（含空窗格）必须判不可表达，绝不按单窗格写出有损快照', () => {
+  const options = { workspaceKey: liveState().workspaceKey as string };
+
+  /* ---------------- 三个空窗格，焦点在第一格 ---------------- */
+  const twoEmpty = splitState(liveState(), PRIMARY, 'horizontal');
+  const threeEmpty = splitState(twoEmpty, PRIMARY, 'vertical');
+  const threeFocused = apply(threeEmpty, { type: 'FOCUS_GROUP', groupId: PRIMARY });
+  assert.equal(listPanes(threeFocused.layoutTree).length, 3, '前提：三个窗格');
+  assert.equal(threeFocused.focusedGroupId, PRIMARY, '前提：焦点在第一格');
+  assert.equal(
+    Object.values(threeFocused.viewGroups).every((group) => group.viewInstanceIds.length === 0),
+    true,
+    '前提：三个窗格全是空的',
+  );
+  assert.equal(planLegacySlots(threeFocused), null, '三个空窗格不可能被 V1 表达');
+  assert.equal(legacyExpressible(threeFocused), false);
+  assert.equal(serializeWorkspace(threeFocused, options), null);
+
+  /* ---------------- 四个空窗格，焦点在第一格 ---------------- */
+  const fourEmpty = apply(splitState(threeFocused, PRIMARY, 'horizontal'), {
+    type: 'FOCUS_GROUP',
+    groupId: PRIMARY,
+  });
+  assert.equal(listPanes(fourEmpty.layoutTree).length, 4, '前提：四个窗格');
+  assert.equal(fourEmpty.focusedGroupId, PRIMARY);
+  assert.equal(planLegacySlots(fourEmpty), null, '四个空窗格同样不可表达');
+  assert.equal(serializeWorkspace(fourEmpty, options), null);
+
+  /* ---------------- 多窗格里只有第一格有文档 ---------------- */
+  const onlyFirstHasDoc = openInLive(threeFocused, PRIMARY, 'a');
+  assert.equal(listPanes(onlyFirstHasDoc.layoutTree).length, 3);
+  assert.equal(planLegacySlots(onlyFirstHasDoc), null, '剩下两格的归属没有地方写，不能只写第一格');
+  assert.equal(serializeWorkspace(onlyFirstHasDoc, options), null);
+
+  /* ---------------- 自动保存与主动 flush 都不得覆盖原快照 ---------------- */
+  const storage = new MemoryStorage();
+  const store = createWorkspaceStore(storage);
+  const valid = serializeWorkspace(openInLive(liveState(), PRIMARY, 'a'), options);
+  assert.ok(valid, '前提：单窗格是 V1 可表达的，先写一份有效快照');
+  assert.equal(store.write(valid), 'written');
+  const key = storageKeyFor(liveState().workspaceKey as string);
+  const before = storage.map.get(key);
+  assert.ok(before, '前提：刚写下的那把键里确实有内容');
+
+  const autosave = createWorkspaceAutosave({
+    store,
+    snapshot: () => serializeWorkspace(onlyFirstHasDoc, options),
+  });
+  autosave.schedule();
+  assert.equal(autosave.flush(), 'skipped', '多窗格布局的写入必须被跳过');
+  autosave.dispose();
+  assert.equal(storage.map.get(key), before, '原有有效快照必须逐字节保留');
+
+  /* ---------------- 单窗格与合法的左右双窗格仍然可表达 ---------------- */
+  const single = openInLive(liveState(), PRIMARY, 'a');
+  assert.equal(legacyExpressible(single), true);
+  assert.ok(serializeWorkspace(single, options));
+
+  const legalTwo = splitState(single, PRIMARY, 'horizontal');
+  assert.equal(legacyExpressible(legalTwo), true, '左右两格仍是 V1 的原生形状');
+  const twoSnapshot = serializeWorkspace(legalTwo, options);
+  assert.ok(twoSnapshot);
+  assert.equal(twoSnapshot.ui.layout, 'vertical');
+  assert.notEqual(twoSnapshot.panes.primary.tabIndex, null);
+  assert.notEqual(twoSnapshot.panes.secondary.tabIndex, null);
 });

@@ -262,6 +262,7 @@ function holdsContent(group: ViewGroupState | undefined): boolean {
  *
  * 规则：
  *
+ * 0. **窗格数只能是 1 或 2**（FIX2-01）。三个以上一律 `null`，哪怕它们全是空窗格；
  * 1. **两个窗格**：按树顺序 `[primary, secondary]`，两槽必然是不同组。槽外任何组
  *    只要持有内容就没有地方写 → 不可表达；
  * 2. **一个窗格**：可见组**一律映射到 primary 槽**（V1 的单视图槽只有 primary
@@ -287,7 +288,18 @@ export interface LegacySlotPlan {
 export function planLegacySlots(state: WorkspaceState): LegacySlotPlan | null {
   const panes = listPanes(state.layoutTree);
   const root = state.layoutTree.root;
-  if (panes.length === 0) return null;
+  /*
+   * 形状守卫必须**先**挡住窗格数量（FIX2-01）。
+   *
+   * V1 只有两种形状：一个窗格，或左右并排的两个窗格。下面只剩"两格"与"单格"两个
+   * 分支，如果这里不显式拒绝 3 个以上，单格分支就会把第 3、4 个窗格当成不存在：
+   * 可见的第一格写进 primary 槽、某个休眠组写进 secondary 槽，剩下两格的归属静默
+   * 消失——而且这份有损快照会**覆盖**存储里原本有效的那份。
+   *
+   * 注意这跟"槽外组有没有内容"是两件事：三个**全空**的窗格没有任何槽外内容，
+   * 但它的形状照样是 V1 写不出来的，必须在这里就否掉。
+   */
+  if (panes.length !== 1 && panes.length !== 2) return null;
 
   if (panes.length === 2) {
     if (root.type !== 'split') return null;

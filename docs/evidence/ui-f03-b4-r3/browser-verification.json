@@ -1,6 +1,6 @@
 {
   "run": "ui-f03-b4-r3",
-  "at": "2026-11-30T13:09:25.382Z",
+  "at": "2026-11-30T14:18:36.629Z",
   "checks": {
     "E9-00 fixture 就绪（四份真实文件，各自内容唯一）": true,
     "E9-01 起点是一格：树根是 PaneNode，DOM 也是一格": true,
@@ -49,7 +49,19 @@
     "E14-04 未受影响的窗格没有无故重新挂载：DOM 标记还在、内容与光标都没变": true,
     "E14-05 拖动确实生效过（按下并移动后比例变化），结构变化后根节点身份真的换了": true,
     "E14-06 结构变化之后继续移动指针，没有任何比例被旧监听改写": true,
-    "E14-07 结构变化没有把分隔条卡死：新的根分隔条仍能键盘微调（-2%）": true
+    "E14-07 结构变化没有把分隔条卡死：新的根分隔条仍能键盘微调（-2%）": true,
+    "E15-01 基线：两格空布局是 V1 可表达的，先把它写成一份有效快照": true,
+    "E15-02 三个空白窗格：树与 DOM 都是三格，一格文档都没有": true,
+    "E15-03 四格空布局下 flush 被跳过：旧快照逐字节不变，也没有多出新键": true,
+    "E15-04 刷新后回到基线那两格（不是残留的四格），仍然是零标签": true,
+    "E16-01 前提：唯一那一格打开 alpha（Live），拿到真实 Host View": true,
+    "E16-02 第二格打开的是同一份文档：一条记录、两条实例、两个不同的真实 Host View": true,
+    "E16-03 两格展示模式不同：第一格源码、第二格预览（同一条文档记录）": true,
+    "E16-04 收起第二格：它变成休眠组，同一份文档的实例与 preview 模式都还在": true,
+    "E16-05 快照里两个槽指向同一个标签（合法的同文档休眠组），两槽模式各自不同": true,
+    "E16-06 恢复后：一格显示 alpha，休眠组仍记着同一份文档（pending）且 mode=preview，只 open 一次": true,
+    "E16-07 恢复窗格后两格都显示 alpha：一个源码一个预览，两个不同的真实 Host View": true,
+    "E16-08 恢复出来的休眠窗格可正常编辑并保存到磁盘": true
   },
   "detail": {
     "E9-01 起点是一格：树根是 PaneNode，DOM 也是一格": {
@@ -807,7 +819,7 @@
     },
     "E12-01 两格阶段写下过有效 V1 快照（作为\"不许被覆盖\"的基线）": {
       "keys": [
-        "ws:workspace:v1:record:e5a833452a1aa4a02bbff50e5d701a19f0d238b4130619921e6a4d3bbe55c1f8",
+        "ws:workspace:v1:record:04a486c6ec5aef6e21afc325fb7ad8518c73c55c3c0641e4652fb29e03ea9d80",
         "ws:workspace:v1:last"
       ]
     },
@@ -834,7 +846,7 @@
     "E12-04 四格布局下 flush 不写入有损快照：旧快照逐字节不变，也没有新 key": {
       "same": true,
       "keys": [
-        "ws:workspace:v1:record:e5a833452a1aa4a02bbff50e5d701a19f0d238b4130619921e6a4d3bbe55c1f8",
+        "ws:workspace:v1:record:04a486c6ec5aef6e21afc325fb7ad8518c73c55c3c0641e4652fb29e03ea9d80",
         "ws:workspace:v1:last"
       ]
     },
@@ -878,8 +890,8 @@
           "mode": "editor"
         }
       },
-      "savedAt": "2026-11-30T13:10:05.583Z",
-      "baselineSavedAt": "2026-11-30T13:09:36.291Z"
+      "savedAt": "2026-11-30T14:19:17.734Z",
+      "baselineSavedAt": "2026-11-30T14:18:48.343Z"
     },
     "E12-08 两格快照被完整恢复（左右排列、两份文档都在）": {
       "panes": [
@@ -1116,6 +1128,171 @@
       "orientation": "horizontal",
       "before": 0.5,
       "after": 0.48
+    },
+    "E15-01 基线：两格空布局是 V1 可表达的，先把它写成一份有效快照": {
+      "key": "ws:workspace:v1:record:04a486c6ec5aef6e21afc325fb7ad8518c73c55c3c0641e4652fb29e03ea9d80",
+      "ui": {
+        "navCollapsed": false,
+        "navKey": "projects",
+        "treeCollapsed": false,
+        "auxCollapsed": true,
+        "auxTab": "ai",
+        "layout": "vertical",
+        "splitRatio": 50,
+        "focusedPane": "primary"
+      },
+      "panes": {
+        "primary": {
+          "tabIndex": null,
+          "mode": "editor"
+        },
+        "secondary": {
+          "tabIndex": null,
+          "mode": "editor"
+        }
+      }
+    },
+    "E15-02 三个空白窗格：树与 DOM 都是三格，一格文档都没有": {
+      "groups": [
+        "legacy-group:primary",
+        "group:2",
+        "group:1"
+      ],
+      "panes": [
+        true,
+        true,
+        true
+      ],
+      "tabs": 0
+    },
+    "E15-03 四格空布局下 flush 被跳过：旧快照逐字节不变，也没有多出新键": {
+      "key": "ws:workspace:v1:record:04a486c6ec5aef6e21afc325fb7ad8518c73c55c3c0641e4652fb29e03ea9d80",
+      "bytes": 467,
+      "base": 467
+    },
+    "E15-04 刷新后回到基线那两格（不是残留的四格），仍然是零标签": {
+      "tree": {
+        "t": "split",
+        "nodeId": "legacy-split:root",
+        "o": "horizontal",
+        "ratio": 0.5,
+        "c": [
+          {
+            "t": "pane",
+            "nodeId": "legacy-pane:primary",
+            "group": "legacy-group:primary"
+          },
+          {
+            "t": "pane",
+            "nodeId": "legacy-pane:secondary",
+            "group": "legacy-group:secondary"
+          }
+        ]
+      },
+      "panes": 2,
+      "tabs": 0
+    },
+    "E16-01 前提：唯一那一格打开 alpha（Live），拿到真实 Host View": {
+      "docId": "doc:proj-a/alpha.md",
+      "view": "view-21"
+    },
+    "E16-02 第二格打开的是同一份文档：一条记录、两条实例、两个不同的真实 Host View": {
+      "groups": [
+        "legacy-group:primary",
+        "group:1"
+      ],
+      "tabs": 1,
+      "views": [
+        "view-21",
+        "view-22"
+      ]
+    },
+    "E16-03 两格展示模式不同：第一格源码、第二格预览（同一条文档记录）": {
+      "modes": [
+        "editor",
+        "preview"
+      ]
+    },
+    "E16-04 收起第二格：它变成休眠组，同一份文档的实例与 preview 模式都还在": {
+      "dormant": {
+        "groupId": "group:1",
+        "viewInstanceIds": [
+          "vi:group:1|doc:proj-a/alpha.md"
+        ],
+        "activeViewInstanceId": "vi:group:1|doc:proj-a/alpha.md",
+        "mode": "preview"
+      },
+      "panes": 1
+    },
+    "E16-05 快照里两个槽指向同一个标签（合法的同文档休眠组），两槽模式各自不同": {
+      "ui": {
+        "navCollapsed": false,
+        "navKey": "projects",
+        "treeCollapsed": false,
+        "auxCollapsed": true,
+        "auxTab": "ai",
+        "layout": "single",
+        "splitRatio": 50,
+        "focusedPane": "primary"
+      },
+      "panes": {
+        "primary": {
+          "tabIndex": 0,
+          "mode": "editor"
+        },
+        "secondary": {
+          "tabIndex": 0,
+          "mode": "preview"
+        }
+      }
+    },
+    "E16-06 恢复后：一格显示 alpha，休眠组仍记着同一份文档（pending）且 mode=preview，只 open 一次": {
+      "panes": [
+        "窗格 1 · alpha.md"
+      ],
+      "instances": [
+        {
+          "viewInstanceId": "vi:none|doc:proj-a/alpha.md",
+          "docId": "doc:proj-a/alpha.md",
+          "groupId": "legacy-group:primary",
+          "hostViewId": "view-23"
+        },
+        {
+          "viewInstanceId": "vi:legacy-group:secondary|doc:proj-a/alpha.md",
+          "docId": "doc:proj-a/alpha.md",
+          "groupId": "legacy-group:secondary",
+          "hostViewId": null
+        }
+      ],
+      "dormant": {
+        "groupId": "legacy-group:secondary",
+        "viewInstanceIds": [
+          "vi:legacy-group:secondary|doc:proj-a/alpha.md"
+        ],
+        "activeViewInstanceId": "vi:legacy-group:secondary|doc:proj-a/alpha.md",
+        "mode": "preview"
+      },
+      "opens": 1
+    },
+    "E16-07 恢复窗格后两格都显示 alpha：一个源码一个预览，两个不同的真实 Host View": {
+      "panes": [
+        {
+          "e": true,
+          "v": false
+        },
+        {
+          "e": false,
+          "v": true
+        }
+      ],
+      "views": [
+        "view-23",
+        "view-24"
+      ]
+    },
+    "E16-08 恢复出来的休眠窗格可正常编辑并保存到磁盘": {
+      "disk": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n\nB4R3-E16-休眠组可编辑\n",
+      "saves": 1
     }
   },
   "facts": {
@@ -1724,13 +1901,13 @@
     },
     "e12StoreBefore": {
       "keys": [
-        "ws:workspace:v1:record:e5a833452a1aa4a02bbff50e5d701a19f0d238b4130619921e6a4d3bbe55c1f8",
+        "ws:workspace:v1:record:04a486c6ec5aef6e21afc325fb7ad8518c73c55c3c0641e4652fb29e03ea9d80",
         "ws:workspace:v1:last"
       ],
-      "recordKey": "ws:workspace:v1:record:e5a833452a1aa4a02bbff50e5d701a19f0d238b4130619921e6a4d3bbe55c1f8"
+      "recordKey": "ws:workspace:v1:record:04a486c6ec5aef6e21afc325fb7ad8518c73c55c3c0641e4652fb29e03ea9d80"
     },
     "e12Baseline": {
-      "workspaceKey": "e5a833452a1aa4a02bbff50e5d701a19f0d238b4130619921e6a4d3bbe55c1f8",
+      "workspaceKey": "04a486c6ec5aef6e21afc325fb7ad8518c73c55c3c0641e4652fb29e03ea9d80",
       "panes": {
         "primary": {
           "tabIndex": 0,
@@ -1747,7 +1924,7 @@
     "e12AfterFlush": {
       "same": true,
       "keys": [
-        "ws:workspace:v1:record:e5a833452a1aa4a02bbff50e5d701a19f0d238b4130619921e6a4d3bbe55c1f8",
+        "ws:workspace:v1:record:04a486c6ec5aef6e21afc325fb7ad8518c73c55c3c0641e4652fb29e03ea9d80",
         "ws:workspace:v1:last"
       ]
     },
@@ -1839,7 +2016,7 @@
           "mode": "editor"
         }
       },
-      "savedAt": "2026-11-30T13:10:05.583Z",
+      "savedAt": "2026-11-30T14:19:17.734Z",
       "tabs": 1,
       "tabCountNow": 1
     },
@@ -2060,6 +2237,172 @@
       "orientation": "horizontal",
       "before": 0.5,
       "after": 0.48
+    },
+    "e15ThreeEmpty": {
+      "tree": {
+        "t": "split",
+        "nodeId": "split:1",
+        "o": "horizontal",
+        "ratio": 0.5,
+        "c": [
+          {
+            "t": "split",
+            "nodeId": "split:2",
+            "o": "vertical",
+            "ratio": 0.5,
+            "c": [
+              {
+                "t": "pane",
+                "nodeId": "legacy-pane:primary",
+                "group": "legacy-group:primary"
+              },
+              {
+                "t": "pane",
+                "nodeId": "pane:2",
+                "group": "group:2"
+              }
+            ]
+          },
+          {
+            "t": "pane",
+            "nodeId": "pane:1",
+            "group": "group:1"
+          }
+        ]
+      },
+      "panes": [
+        {
+          "empty": true,
+          "title": "窗格 1 · 空"
+        },
+        {
+          "empty": true,
+          "title": "窗格 2 · 空"
+        },
+        {
+          "empty": true,
+          "title": "窗格 3 · 空"
+        }
+      ],
+      "instances": 0
+    },
+    "e15AfterFlush": {
+      "sameKey": true,
+      "sameBytes": true,
+      "keys": 2,
+      "baseKeys": 2
+    },
+    "e15Reload": {
+      "tree": {
+        "t": "split",
+        "nodeId": "legacy-split:root",
+        "o": "horizontal",
+        "ratio": 0.5,
+        "c": [
+          {
+            "t": "pane",
+            "nodeId": "legacy-pane:primary",
+            "group": "legacy-group:primary"
+          },
+          {
+            "t": "pane",
+            "nodeId": "legacy-pane:secondary",
+            "group": "legacy-group:secondary"
+          }
+        ]
+      },
+      "panes": [
+        "窗格 1 · 空",
+        "窗格 2 · 空"
+      ]
+    },
+    "e16Snapshot": {
+      "layout": "single",
+      "panes": {
+        "primary": {
+          "tabIndex": 0,
+          "mode": "editor"
+        },
+        "secondary": {
+          "tabIndex": 0,
+          "mode": "preview"
+        }
+      },
+      "tabs": 1
+    },
+    "e16Restore": {
+      "tree": {
+        "t": "pane",
+        "nodeId": "legacy-pane:primary",
+        "group": "legacy-group:primary"
+      },
+      "panes": [
+        "窗格 1 · alpha.md"
+      ],
+      "instances": [
+        {
+          "groupId": "legacy-group:primary",
+          "hostViewId": "view-23"
+        },
+        {
+          "groupId": "legacy-group:secondary",
+          "hostViewId": null
+        }
+      ],
+      "dormantGroup": {
+        "groupId": "legacy-group:secondary",
+        "viewInstanceIds": [
+          "vi:legacy-group:secondary|doc:proj-a/alpha.md"
+        ],
+        "activeViewInstanceId": "vi:legacy-group:secondary|doc:proj-a/alpha.md",
+        "mode": "preview"
+      },
+      "opens": 1
+    },
+    "e16RestoredPane": {
+      "tree": {
+        "t": "split",
+        "nodeId": "split:1",
+        "o": "horizontal",
+        "ratio": 0.5,
+        "c": [
+          {
+            "t": "pane",
+            "nodeId": "legacy-pane:primary",
+            "group": "legacy-group:primary"
+          },
+          {
+            "t": "pane",
+            "nodeId": "pane:1",
+            "group": "legacy-group:secondary"
+          }
+        ]
+      },
+      "panes": [
+        {
+          "title": "窗格 1 · alpha.md",
+          "editor": true,
+          "preview": false
+        },
+        {
+          "title": "窗格 2 · alpha.md",
+          "editor": false,
+          "preview": true
+        }
+      ],
+      "modes": [
+        "editor",
+        "preview"
+      ],
+      "views": [
+        "view-23",
+        "view-24"
+      ]
+    },
+    "e16Save": {
+      "diskHasMarker": true,
+      "focusedGroup": "legacy-group:secondary",
+      "saves": 1
     }
   },
   "skipped": [],
@@ -2113,17 +2456,19 @@
     "03-e11-restored.png",
     "04-e12-restored-two-panes.png",
     "05-e13-single-pane-restored.png",
-    "06-e14-identity-after-collapse.png"
+    "06-e14-identity-after-collapse.png",
+    "07-e15-multipane-refused.png",
+    "08-e16-same-doc-dormant-restored.png"
   ],
   "workspace": {
-    "base": "D:/Workspace/projects/weavespace-test/f03b4r3-1796044165377",
-    "root": "D:\\Workspace\\projects\\weavespace-test\\f03b4r3-1796044165377\\projA",
-    "store": "D:\\Workspace\\projects\\weavespace-test\\f03b4r3-1796044165377\\store\\workspace.json",
-    "run": "1796044165377"
+    "base": "D:/Workspace/projects/weavespace-test/f03b4r3-1796048316625",
+    "root": "D:\\Workspace\\projects\\weavespace-test\\f03b4r3-1796048316625\\projA",
+    "store": "D:\\Workspace\\projects\\weavespace-test\\f03b4r3-1796048316625\\store\\workspace.json",
+    "run": "1796048316625"
   },
   "summary": {
-    "total": 48,
-    "passed": 48,
+    "total": 60,
+    "passed": 60,
     "failed": 0
   }
 }

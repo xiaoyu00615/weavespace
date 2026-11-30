@@ -670,21 +670,24 @@ export function createWorkspaceRestorer(deps: RestoreDeps): WorkspaceRestorer {
      * **休眠组**（不可见、拿不到焦点，但重新分屏时原样回来），而不是悄悄丢弃。
      * 不新增任何持久化字段——用的就是既有 `panes.secondary`。
      *
-     * 但有一种记录不能照字面恢复：单视图 + 两个槽指向**同一份文档**。那是 B4-R3
-     * 修复前写下的重复记录（同一个组被同时写进了两个槽，见 `planLegacySlots` 的
-     * 说明）。它不携带任何"下次分屏该显示什么"的信息——显示的就是当前这一格；
-     * 照字面恢复会凭空造出第二个组、第二条实例，还要拿同一个 `viewId` 去抢已经
-     * 归属第一格的 Host View。因此这里直接忽略 secondary 槽，可见那一格保持原样。
-     * 两格并排时同样的记录是**合法**的（V1 一直支持"两格看同一份文档"），那种
-     * 情况照旧走下面的 `openViewInGroup` 给第二格开自己的 View。
+     * 单视图下两个槽指向**同一份文档**是合法状态，不是脏数据（REVIEW-FIX2 / FIX2-02）。
+     * 上一版曾按"单视图 + 同文档 = 修复前的重复记录"把这个槽丢掉，那个推断站不住：
+     *
+     * - 两个不同的组本来就能同时打开同一份 Live 文档（一条 DocTab、各自独立的 Host View）；
+     * - 用户收起第二格后，那个组变成休眠组，`panes.secondary` 记的就是它——文档与第一格
+     *   相同，但组、实例、展示模式都不同；
+     * - V1 里只有 `tabIndex` 与 `mode`，**没有任何字段**能区分"历史错误映射"与"合法的
+     *   同文档休眠组"。判断不了就不能丢：丢掉第二槽等于把用户的两格状态压成一格。
+     *
+     * 所以这里照字面恢复。休眠组的实例允许是 pending（`hostViewId: null`）——它不能
+     * 复用可见组已经占用的 Host View，真正要显示/编辑时由生产绑定动作
+     * `openInGroup` 去开；写入端"两槽必须是两个不同的组"的修复（FIX-01）保持不动，
+     * 因此以后不会再写出那种把同一组写两遍的记录。
      */
     const secondaryDocId = docOf(snapshot.panes.secondary);
     const splitLayout = snapshot.ui.layout === 'vertical';
-    const redundantSecondary =
-      !splitLayout && secondaryDocId !== null && secondaryDocId === primaryDocId;
     if (
       secondaryDocId !== null &&
-      !redundantSecondary &&
       deps.getState().panes.secondary.docId === baseline.panes.secondary
     ) {
       /*
