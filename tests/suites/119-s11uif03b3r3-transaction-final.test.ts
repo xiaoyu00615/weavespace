@@ -391,7 +391,9 @@ test('E06 切换期间被编辑：事务中止，草稿保留、已归还的视�
         state = workspaceReducer(state, action);
       },
       closeView: async () => held.promise,
-      rescheduleDrafts: (docIds) => rescheduled.push(...docIds),
+      rescheduleDrafts: (docIds) => {
+        rescheduled.push(...docIds);
+      },
       commit: async () => {
         committed = true;
       },

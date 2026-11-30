@@ -65,6 +65,8 @@ export interface OpenDocumentDeps {
    *
    * 切换期间会逐格归还 Host View，这时新开出来的 View 会在几百毫秒后变成孤儿。
    * 必须在同步段就明确拒绝，而不是靠"响应回来时模式已经变了"事后释放。
+   *
+   * R4 / B9：**后台打开（启动恢复）同样要被拒绝**——租约不区分调用者。
    */
   isModeSwitching?(): boolean;
   /**
@@ -829,9 +831,17 @@ export function createDocumentOpener(deps: OpenDocumentDeps): DocumentOpener {
        * 模式切换期间不发起打开（R3 / C 项）：切换正在逐格归还 Host View，这时新建的
        * View 会在提交那一刻失去归属（`SET_MODE` 清空实例表），只能变成待清理项。
        * 明确拒绝比"事后释放"更诚实，也不会让调用方以为打开了。
+       *
+       * R4 / B9：**后台打开（启动恢复）也必须被挡住**。R3 把这条判定写成
+       * `!background && ...`，于是恢复流程成了租约的唯一缺口——用户在一次恢复还没
+       * 走完时点切模式，剩下的每个后台打开都会在旧工作区里建出一个没人管理的
+       * Host View。租约是"这一轮工作区正在被拆掉"的同步事实，与调用者是用户还是
+       * 恢复流程无关。
        */
-      if (!background && deps.isModeSwitching?.() === true) {
-        deps.dispatch({ type: 'NOTICE', message: '正在切换工作区模式，请稍候再打开' });
+      if (deps.isModeSwitching?.() === true) {
+        if (!background) {
+          deps.dispatch({ type: 'NOTICE', message: '正在切换工作区模式，请稍候再打开' });
+        }
         return { ok: false, docId, errorCode: 'ERR_MODE_SWITCHING' };
       }
       /*

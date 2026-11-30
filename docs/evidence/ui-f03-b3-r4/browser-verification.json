@@ -1,0 +1,335 @@
+{
+  "run": "ui-f03-b3-r4",
+  "at": "2026-11-30T00:52:09.934Z",
+  "checks": {
+    "E-01 fixture 就绪（note.md 已写入）": true,
+    "E-02 只读诊断入口可用（开发构建）": true,
+    "E1-00 前置：note.md 有可编辑的源码视图": true,
+    "E1-01 前置：首开有且只有一个绑定的 Host View": true,
+    "E1-01b 编辑器可聚焦": true,
+    "E1-02 第一代保存真实落盘（COMMITTED 且磁盘含该行）": true,
+    "E1-03 关闭真实完成：Host APPLIED，标签与实例都清空": true,
+    "E1-04 前置：重开后仍有可编辑的源码视图": true,
+    "E1-05 重开拿到的是**新**的 Host View（不是刚关掉的那个）": true,
+    "E1-06 重开的缓冲来自磁盘（第一代内容仍在）": true,
+    "E1-07 重开之后的编辑请求全部带新 viewId，且没有一次失败": true,
+    "E1-08 旧队列没有把输入发到已关闭的 View（没有一条 edit 带旧 viewId）": true,
+    "E1-09 第二代保存真实落盘（COMMITTED、标签转干净、磁盘含新内容）": true,
+    "E2-00 前置：单视图、干净、live": true,
+    "E2-01 归还途中模式尚未提交（仍是 live），文档仍在": true,
+    "E2-02 归还途中编辑器仍可用": true,
+    "E2-03 归还途中的输入被接受（缓冲可见、标签转脏）": true,
+    "E2-04 切换已中止：模式仍是 live，草稿完整保留": true,
+    "E2-05 中止后重新绑定了一个真实的新 Host View": true,
+    "E2-06 草稿已自行同步（编辑请求带新 viewId 且 APPLIED，无一条带旧 viewId）": true,
+    "E2-07 直接保存成功：Host COMMITTED、标签转干净": true,
+    "E2-08 磁盘内容与最新草稿一致": true,
+    "E2-09 生命周期不变量自洽（无问题、无待清理残留）": true,
+    "E2-10 没有切到演示模式（中止是真实的）": true
+  },
+  "detail": {
+    "E-01 fixture 就绪（note.md 已写入）": null,
+    "E1-01 前置：首开有且只有一个绑定的 Host View": "view-1",
+    "E1-02 第一代保存真实落盘（COMMITTED 且磁盘含该行）": {
+      "status": "COMMITTED",
+      "contentVersion": "sha256:576e36d0eada32cb026559e259be79b7ca3572a3f47a1277729fede73c549f76",
+      "hiddenRefresh": "none",
+      "document": {
+        "sessionId": "session-1",
+        "viewId": "view-1",
+        "resourceId": "doc:proj-a/note.md",
+        "path": "note.md",
+        "content": "# note\n\nB3-R4 复验用文件。\n\nE1 第一代内容\n",
+        "baseVersion": "sha256:576e36d0eada32cb026559e259be79b7ca3572a3f47a1277729fede73c549f76",
+        "revision": 1,
+        "dirty": false,
+        "documentState": "CLEAN",
+        "projectId": "proj-a"
+      }
+    },
+    "E1-03 关闭真实完成：Host APPLIED，标签与实例都清空": {
+      "close": {
+        "status": "APPLIED"
+      },
+      "tabs": []
+    },
+    "E1-05 重开拿到的是**新**的 Host View（不是刚关掉的那个）": {
+      "firstViewId": "view-1",
+      "secondViewId": "view-2"
+    },
+    "E1-06 重开的缓冲来自磁盘（第一代内容仍在）": [
+      {
+        "docId": "doc:proj-a/note.md",
+        "dirty": false,
+        "buffer": "# note\n\nB3-R4 复验用文件。\n\nE1 第一代内容\n",
+        "sessionId": "session-1",
+        "documentState": "CLEAN"
+      }
+    ],
+    "E1-07 重开之后的编辑请求全部带新 viewId，且没有一次失败": [
+      {
+        "viewId": "view-2",
+        "sessionId": "session-1",
+        "status": 200,
+        "result": "APPLIED"
+      }
+    ],
+    "E1-08 旧队列没有把输入发到已关闭的 View（没有一条 edit 带旧 viewId）": [
+      "view-2"
+    ],
+    "E1-09 第二代保存真实落盘（COMMITTED、标签转干净、磁盘含新内容）": {
+      "response": {
+        "status": "COMMITTED",
+        "contentVersion": "sha256:811d93532a3219ffebe599371916b21c150a0b5e4c61d57cc7adbfa037ddec16",
+        "hiddenRefresh": "none",
+        "document": {
+          "sessionId": "session-1",
+          "viewId": "view-2",
+          "resourceId": "doc:proj-a/note.md",
+          "path": "note.md",
+          "content": "# note\n\nB3-R4 复验用文件。\n\nE1 第一代内容\nE1 第二代内容\n",
+          "baseVersion": "sha256:811d93532a3219ffebe599371916b21c150a0b5e4c61d57cc7adbfa037ddec16",
+          "revision": 2,
+          "dirty": false,
+          "documentState": "CLEAN",
+          "projectId": "proj-a"
+        }
+      },
+      "dirty": false
+    },
+    "E2-00 前置：单视图、干净、live": "view-2",
+    "E2-01 归还途中模式尚未提交（仍是 live），文档仍在": {
+      "mode": "live",
+      "tabs": [
+        {
+          "docId": "doc:proj-a/note.md",
+          "dirty": false,
+          "buffer": "# note\n\nB3-R4 复验用文件。\n\nE1 第一代内容\nE1 第二代内容\n",
+          "sessionId": "session-1",
+          "documentState": "CLEAN"
+        }
+      ]
+    },
+    "E2-03 归还途中的输入被接受（缓冲可见、标签转脏）": {
+      "docId": "doc:proj-a/note.md",
+      "dirty": true,
+      "buffer": "# note\n\nB3-R4 复验用文件。\n\nE1 第一代内容\nE1 第二代内容\n\nE2 切换途中敲进去的一行\n",
+      "sessionId": "session-1",
+      "documentState": "EDITING_DIRTY"
+    },
+    "E2-04 切换已中止：模式仍是 live，草稿完整保留": {
+      "mode": "live",
+      "tabs": [
+        {
+          "docId": "doc:proj-a/note.md",
+          "dirty": true,
+          "buffer": "# note\n\nB3-R4 复验用文件。\n\nE1 第一代内容\nE1 第二代内容\n\nE2 切换途中敲进去的一行\n",
+          "sessionId": "session-1",
+          "documentState": "EDITING_DIRTY"
+        }
+      ]
+    },
+    "E2-05 中止后重新绑定了一个真实的新 Host View": {
+      "rebound": "view-3",
+      "switchViewId": "view-2",
+      "opens": 1
+    },
+    "E2-06 草稿已自行同步（编辑请求带新 viewId 且 APPLIED，无一条带旧 viewId）": [
+      {
+        "viewId": "view-3",
+        "status": 200,
+        "result": "APPLIED"
+      }
+    ],
+    "E2-07 直接保存成功：Host COMMITTED、标签转干净": {
+      "response": {
+        "status": "COMMITTED",
+        "contentVersion": "sha256:4f3bd41f771dc0eeb6b9093a0756405855e951681ce3fb7b72b3deb997f3315d",
+        "hiddenRefresh": "none",
+        "document": {
+          "sessionId": "session-1",
+          "viewId": "view-3",
+          "resourceId": "doc:proj-a/note.md",
+          "path": "note.md",
+          "content": "# note\n\nB3-R4 复验用文件。\n\nE1 第一代内容\nE1 第二代内容\n\nE2 切换途中敲进去的一行\n",
+          "baseVersion": "sha256:4f3bd41f771dc0eeb6b9093a0756405855e951681ce3fb7b72b3deb997f3315d",
+          "revision": 3,
+          "dirty": false,
+          "documentState": "CLEAN",
+          "projectId": "proj-a"
+        }
+      },
+      "dirty": false
+    },
+    "E2-08 磁盘内容与最新草稿一致": "# note\n\nB3-R4 复验用文件。\n\nE1 第一代内容\nE1 第二代内容\n\nE2 切换途中敲进去的一行\n",
+    "E2-09 生命周期不变量自洽（无问题、无待清理残留）": {
+      "problems": [],
+      "pending": []
+    },
+    "E2-10 没有切到演示模式（中止是真实的）": "live"
+  },
+  "facts": {
+    "e1First": {
+      "viewId": "view-1",
+      "tabs": [
+        {
+          "docId": "doc:proj-a/note.md",
+          "dirty": false,
+          "buffer": "# note\n\nB3-R4 复验用文件。\n",
+          "sessionId": "session-1",
+          "documentState": "CLEAN"
+        }
+      ]
+    },
+    "e1FirstSave": {
+      "status": 200,
+      "result": "COMMITTED"
+    },
+    "e1BeforeClose": {
+      "dirty": false,
+      "instances": {
+        "vi:legacy-group:primary|doc:proj-a/note.md": {
+          "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/note.md",
+          "docId": "doc:proj-a/note.md",
+          "groupId": "legacy-group:primary",
+          "hostViewId": "view-1"
+        }
+      }
+    },
+    "e1Close": {
+      "status": 200,
+      "result": "APPLIED",
+      "tabs": [],
+      "instances": {}
+    },
+    "e1Reopen": {
+      "viewId": "view-2",
+      "tabs": [
+        {
+          "docId": "doc:proj-a/note.md",
+          "dirty": false,
+          "buffer": "# note\n\nB3-R4 复验用文件。\n\nE1 第一代内容\n",
+          "sessionId": "session-1",
+          "documentState": "CLEAN"
+        }
+      ]
+    },
+    "e1Edits": [
+      {
+        "viewId": "view-2",
+        "sessionId": "session-1",
+        "status": 200,
+        "result": "APPLIED"
+      }
+    ],
+    "e1SecondSave": {
+      "status": 200,
+      "result": "COMMITTED",
+      "dirty": false,
+      "file": "# note\n\nB3-R4 复验用文件。\n\nE1 第一代内容\nE1 第二代内容\n"
+    },
+    "e2Before": {
+      "mode": "live",
+      "viewId": "view-2",
+      "dirty": false
+    },
+    "e2HeldClose": {
+      "requestId": "interception-job-1.0",
+      "networkId": "27292.134",
+      "viewId": "view-2",
+      "pausedLog": [
+        {
+          "viewId": "view-2",
+          "hasPostData": true
+        }
+      ]
+    },
+    "e2Mid": {
+      "mode": "live",
+      "tabs": [
+        {
+          "docId": "doc:proj-a/note.md",
+          "dirty": false,
+          "buffer": "# note\n\nB3-R4 复验用文件。\n\nE1 第一代内容\nE1 第二代内容\n",
+          "sessionId": "session-1",
+          "documentState": "CLEAN"
+        }
+      ],
+      "instances": {
+        "vi:legacy-group:primary|doc:proj-a/note.md": {
+          "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/note.md",
+          "docId": "doc:proj-a/note.md",
+          "groupId": "legacy-group:primary",
+          "hostViewId": "view-2"
+        }
+      }
+    },
+    "e2Typed": {
+      "buffer": "# note\n\nB3-R4 复验用文件。\n\nE1 第一代内容\nE1 第二代内容\n\nE2 切换途中敲进去的一行\n",
+      "dirty": true
+    },
+    "e2AfterAbort": {
+      "continued": true,
+      "mode": "live",
+      "tabs": [
+        {
+          "docId": "doc:proj-a/note.md",
+          "dirty": true,
+          "buffer": "# note\n\nB3-R4 复验用文件。\n\nE1 第一代内容\nE1 第二代内容\n\nE2 切换途中敲进去的一行\n",
+          "sessionId": "session-1",
+          "documentState": "EDITING_DIRTY"
+        }
+      ],
+      "instances": {
+        "vi:legacy-group:primary|doc:proj-a/note.md": {
+          "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/note.md",
+          "docId": "doc:proj-a/note.md",
+          "groupId": "legacy-group:primary",
+          "hostViewId": "view-3"
+        }
+      },
+      "opens": 1,
+      "edits": [
+        {
+          "viewId": "view-3",
+          "status": 200,
+          "result": "APPLIED"
+        }
+      ],
+      "rebound": "view-3",
+      "orphanViews": []
+    },
+    "e2Save": {
+      "status": 200,
+      "result": "COMMITTED",
+      "dirty": false,
+      "fileHasLine": true
+    },
+    "e2Final": {
+      "mode": "live",
+      "instances": {
+        "vi:legacy-group:primary|doc:proj-a/note.md": {
+          "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/note.md",
+          "docId": "doc:proj-a/note.md",
+          "groupId": "legacy-group:primary",
+          "hostViewId": "view-3"
+        }
+      },
+      "orphans": [],
+      "report": {
+        "problems": [],
+        "pending": []
+      }
+    }
+  },
+  "skipped": [],
+  "screenshots": [
+    "01-e2-during-switch.png",
+    "02-e2-after-save.png"
+  ],
+  "summary": {
+    "total": 24,
+    "passed": 24,
+    "failed": 0
+  }
+}

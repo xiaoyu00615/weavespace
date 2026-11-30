@@ -571,18 +571,24 @@ test('S9B-19 编辑被拒绝时 flush 报失败，保存不得把旧内容写成
   await withServer(async ({ root, server, post, api }) => {
     const opened = await post('/api/open', { path: 'a.md' });
     const doc = opened.body.document;
-    const live = createLiveClient(server.url);
 
-    // 第一次 applyEdit 被业务拒绝（模拟权限/会话失效），之后恢复正常
-    let rejectNext = true;
+    /*
+     * applyEdit 一直失败（权限/会话失效的**持续**形态）。
+     *
+     * R4 起"保存"会为从未同步成功过的草稿多试一次（见 `flushLatest`：用户的第一次
+     * 输入不该只能靠再敲一个字才能重试）。因此这里必须用"持续拒绝"表达
+     * "同步失败 → 不得保存"：一次就恢复的假客户端在新契约下会让保存合法地成功。
+     */
     const client = {
-      applyEdit: async (sessionId: string, buffer: string, expectedVersion?: string | null) => {
-        if (rejectNext) {
-          rejectNext = false;
-          return { status: 'REJECTED' as const, errorCode: 'ERR_PERMISSION_DENIED' };
-        }
-        return live.applyEdit(sessionId, buffer, expectedVersion);
-      },
+      /* 返回类型写成联合：它表达的是"这次请求的结论"，不是一个字面量常量。 */
+      applyEdit: async (
+        _sessionId: string,
+        _buffer: string,
+        _expectedVersion?: string | null,
+      ): Promise<{ status: 'APPLIED' | 'REJECTED'; errorCode?: string | null }> => ({
+        status: 'REJECTED',
+        errorCode: 'ERR_PERMISSION_DENIED',
+      }),
     };
 
     const queue = createEditQueue<string>(async (text) => {
@@ -688,13 +694,15 @@ test('S9B-22 失败后重新同步成功：可以正常保存并写盘', async (
     const doc = opened.body.document;
     const live = createLiveClient(server.url);
 
-    let rejectNext = true;
+    /*
+     * R4：故障解除后**不需要再敲一个字**。以前这里靠"再 schedule 一次同一缓冲"来
+     * 模拟用户重新输入；新契约里保存自己会重试从未同步成功过的草稿，因此这里
+     * 保持"用户什么都没做"，只把故障修好。
+     */
+    let healthy = false;
     const flaky = {
       applyEdit: async (sessionId: string, buffer: string, expectedVersion?: string | null) => {
-        if (rejectNext) {
-          rejectNext = false;
-          return { status: 'REJECTED' as const, errorCode: 'ERR_PERMISSION_DENIED' };
-        }
+        if (!healthy) return { status: 'REJECTED' as const, errorCode: 'ERR_PERMISSION_DENIED' };
         return live.applyEdit(sessionId, buffer, expectedVersion);
       },
     };
@@ -716,8 +724,8 @@ test('S9B-22 失败后重新同步成功：可以正常保存并写盘', async (
     assert.equal(blocked.attempted, false);
     assert.equal(await readFile(join(root, 'a.md'), 'utf8'), '# A\n\n原始内容\n');
 
-    // 再次提交同一缓冲：这次同步成功 → 允许保存
-    queue.schedule('第一次失败的 B\n');
+    // 故障解除：不再额外 schedule，保存必须自己把现有草稿推上去
+    healthy = true;
     const ok = await runSaveFlow({
       buffer: '第一次失败的 B\n',
       sync: () => flushLatest(queue, '第一次失败的 B\n'),

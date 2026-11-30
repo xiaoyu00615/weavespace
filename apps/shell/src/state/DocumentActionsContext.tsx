@@ -45,8 +45,9 @@ import { draftBackupKey, isResponseOwnerCurrent } from './doc-identity';
 import { createDocumentOpener, createEditEpochs, type DocumentOpener } from './open-document';
 import { createDocArbiter } from './doc-arbiter.ts';
 import { closeDocumentInTransaction, settleEditsBeforeClose } from './doc-operations.ts';
+import { createDocumentQueues, settleClosedDocument } from './doc-queues.ts';
 import { switchModeInTransaction } from './mode-switch.ts';
-import { viewLifecycleReport } from './view-lifecycle.ts';
+import { docLifecycleOf, viewLifecycleReport } from './view-lifecycle.ts';
 import { createWorkspaceWiring } from './workspace-wiring.ts';
 import { createViewInstanceActions, type ViewInstanceActions } from './view-instance-actions';
 import {
@@ -1114,7 +1115,14 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
     };
   }, [autosave]);
 
-  const queues = useRef(new Map<string, EditQueue>());
+  /**
+   * 编辑队列的**归属登记**（R4 / A 项）。
+   *
+   * 队列按 `docLifecycle` 登记：关闭之后再打开同一个文件是**另一条文档记录**，
+   * 必须换一条新队列。旧的 `Map<docId, EditQueue>` 会让新文档复用上一代的队列，
+   * 那条队列带着旧 sessionId 与旧生命周期，输不进去也清不掉。
+   */
+  const queues = useRef(createDocumentQueues());
 
   /**
    * 保存锁（F02）现在由 `arbiter` 持有：它必须与"关闭已开始"共用同一份同步状态，
@@ -1163,14 +1171,24 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
       return await instanceActions.ensureHostView(docId);
     };
 
-    const queueFor = (
-      docId: string,
-      sessionId: string,
-      projectId: string | null,
-    ): EditQueue => {
-      const existing = queues.current.get(docId);
-      if (existing) return existing;
-      const queue = createEditQueue<unknown>(async (text: string) => {
+    /**
+     * 一条队列的 apply：把**这一份**缓冲送到 Core。
+     *
+     * 身份在创建时固定：`docId` / `sessionId` / `projectId` / `lifecycle`。
+     * 请求发出前先确认这道身份仍然成立——队列是异步的，排进来的输入可能落在
+     * "文档已经关掉又重开"之后。
+     */
+    const applierFor =
+      (docId: string, sessionId: string, projectId: string | null, lifecycle: number) =>
+      async (text: string): Promise<void> => {
+        /*
+         * 归属复核（R4 / A5）：排队期间这份记录可能已经被关掉又重开。
+         * 旧队列里排着的输入绝不能借新记录的会话发出去——那既可能被 Core 拒绝，
+         * 也可能把上一份文档的草稿写进一个还活着的旧会话。
+         */
+        if (lifecycle !== 0 && docLifecycleOf(stateRef.current, docId) !== lifecycle) {
+          throw Object.assign(new Error('文档记录已经更换'), { errorCode: 'ERR_OWNER_CHANGED' });
+        }
         const current = tabOf(docId);
         const viewId = await resolveViewId(docId);
         if ((current?.mode ?? stateRef.current.mode) === 'live' && viewId === null) {
@@ -1220,9 +1238,21 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
             },
           });
         }
-      });
-      queues.current.set(docId, queue);
-      return queue;
+      };
+
+    const queueFor = (
+      docId: string,
+      sessionId: string,
+      projectId: string | null,
+    ): EditQueue => {
+      /*
+       * 队列属于**这一条**文档记录（R4 / A5）：关闭后再打开同一个文件会换生命周期，
+       * `ensure` 于是另建一条队列，而不是把上一代的队列交给新文档。
+       */
+      const lifecycle = docLifecycleOf(stateRef.current, docId);
+      return queues.current.ensure(docId, lifecycle, () =>
+        createEditQueue<unknown>(applierFor(docId, sessionId, projectId, lifecycle)),
+      );
     };
 
     return {
@@ -1653,6 +1683,16 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
          * 切换一旦因这次输入中止，`mode-switch.ts` 会把脏草稿重新排进队列。
          */
         if (arbiter.isModeSwitching()) return;
+        /*
+         * 整份关闭的事务期间同样只更新缓冲（R4 / C 项）。
+         *
+         * R2/R3 在这里照样排队列，于是这次编辑会带着**正在被归还**的那个 Host View
+         * 发出去：Host 已经执行了 close，编辑只会拿到 403，队列把 `lastSynced`
+         * 留在 null。R4 之后保存能重试（`flushLatest`），但更根本的是不该拿一个
+         * 正在被拆掉的视图发请求。缓冲已经由上面的 `EDIT_DOC` 落地，关闭事务会看到
+         * `interruptedByEdit` 并保留草稿。
+         */
+        if (arbiter.isDocClosing(docId)) return;
         queueFor(docId, tab.sessionId, tab.projectId).schedule(text);
       },
 
@@ -1797,11 +1837,30 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         }
 
         /*
-         * 关闭的**事务编排**在 `doc-operations.ts`（纯 TS，可确定性测试）：
+         * 关闭的**事务编排**在 `doc-operations.ts`（纯 TS、可确定性测试）：
          * 同步立事务 → **确认编辑队列同步成功** → 逐格关闭 → 只有真的关完才清理本地状态。
          * 这里只负责"脏文档允许不允许关"这条 UI 策略与结论文案。
+         *
+         * `lifecycleBefore` 必须在**第一个 await 之前**取：关闭成功后记录已被删除，
+         * 那时再读就是 `undefined`（R3 正是这样把"自己那一代"的判据读没了的）。
          */
-        const lifecycleBefore = stateRef.current.docLifecycle[docId] ?? 0;
+        const lifecycleBefore = docLifecycleOf(stateRef.current, docId);
+        /**
+         * 本地收尾：只清理**被关掉那一代**的队列，并在记录确实不属于新文档时
+         * 才归还编辑代次（R4 / A 项，实现见 `doc-queues.ts`）。
+         */
+        const settleLocal = (id: string): void => {
+          settleClosedDocument({
+            queues: queues.current,
+            docId: id,
+            lifecycleAtStart: lifecycleBefore,
+            lifecycleNow: () =>
+              id in stateRef.current.docLifecycle ? stateRef.current.docLifecycle[id] : undefined,
+            forget: () => opener.forget(id),
+          });
+          restorer.noteInteraction();
+          gate.adopt();
+        };
         const outcome = await closeDocumentInTransaction(
           {
             arbiter,
@@ -1811,22 +1870,10 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
              * 传**真实**队列（R3 / A 项）：R2 在这里写成 `.then(() => undefined)`，
              * 把 `EditFlushResult` 吞掉了——队列失败时关闭照样进行。
              */
-            queueOf: (id) => queues.current.get(id) ?? null,
+            queueOf: (id) => queues.current.get(id),
             draftOf: (id) => stateRef.current.tabs.find((item) => item.docId === id)?.buffer ?? '',
             closeDoc: (id, options) => instanceActions.closeDoc(id, options),
-            onClosed: (id) => {
-              /*
-               * 清理本地队列前先核验**文档生命周期**（R3 / D 项）：关闭期间这份文档
-               * 可能已经被关掉又重开，那时 `queues` 里那条属于**新**文档，删掉它
-               * 会让新文档的第一批编辑永远不同步。
-               */
-              const stillSameDoc = (stateRef.current.docLifecycle[id] ?? 0) === lifecycleBefore;
-              const queue = queues.current.get(id);
-              if (stillSameDoc && queue !== undefined) queues.current.delete(id);
-              opener.forget(id);
-              restorer.noteInteraction();
-              gate.adopt();
-            },
+            onClosed: (id) => settleLocal(id),
           },
           docId,
         );
@@ -1846,11 +1893,14 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
           return;
         }
         if (outcome.status === 'missing') {
-          // 记录已经不在（另一个入口关掉了）：只做本地清理，不再额外派发删除动作
-          queues.current.delete(docId);
-          opener.forget(docId);
-          restorer.noteInteraction();
-          gate.adopt();
+          /*
+           * 记录已经不在（另一个入口关掉了）：做**同一套**归属核验后的本地清理。
+           *
+           * R3 在这里无条件 `queues.delete(docId)`：如果这份文件已经被重开、并且
+           * 新记录已经在编辑，这一行会删掉**新记录**的队列（它的第一批输入于是永不
+           * 同步）。现在只清理属于 `lifecycleBefore` 那一代的条目。
+           */
+          settleLocal(docId);
         }
       },
 
@@ -1867,15 +1917,21 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
             getState: () => stateRef.current,
             dispatch,
             closeView: (sessionId, viewId) => clientFor('live').closeDocument(sessionId, viewId),
-            rescheduleDrafts: (docIds) => {
+            rescheduleDrafts: async (docIds) => {
               /*
                * 中止后把脏草稿重新排进队列：中止期间 `editDoc` 只更新缓冲不排队列
                * （避免在拆除窗口里新建 Host View），这里补上，输入才不会停在本地。
+               *
+               * R4 / B：调用时租约已经解除（见 `mode-switch.ts`），因此这里补绑能真的
+               * 拿到 Host View。等首次同步的结论再返回，让"中止即恢复"不是一句空话；
+               * 同步失败也不会被当成成功——草稿仍是脏的，保存会重新尝试。
                */
               for (const id of docIds) {
                 const tab = tabOf(id);
                 if (!tab || tab.mode !== 'live' || !tab.sessionId || !tab.dirty) continue;
-                queueFor(id, tab.sessionId, tab.projectId).schedule(tab.buffer);
+                const queue = queueFor(id, tab.sessionId, tab.projectId);
+                queue.schedule(tab.buffer);
+                await queue.flush();
               }
             },
             onLease: () => {
@@ -2040,7 +2096,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
            * 的草稿换成磁盘内容，用户的输入就真的没了。
            */
           const settled = await settleEditsBeforeClose(
-            queues.current.get(docId) ?? null,
+            queues.current.get(docId),
             () => tabOf(docId)?.buffer ?? tab.buffer,
           );
           if (!settled.ok) {
@@ -2073,7 +2129,8 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
                 return false;
               }
               const doc = outcome.document;
-              queues.current.delete(docId);
+              // 缓冲已被磁盘内容替换：这条队列代表的草稿不再存在，显式丢弃
+              queues.current.drop(docId);
               dispatch({
                 type: 'TAB_PATCH',
                 docId,

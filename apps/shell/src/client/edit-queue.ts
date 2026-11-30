@@ -107,21 +107,27 @@ export function createEditQueue<T>(apply: (text: string) => Promise<T>): EditQue
  * `flush()` 只保证**排队时**的草稿已处理；若期间又出现新输入，需要再提交一次最新缓冲。
  * 这里做「最多两轮」的收敛：仍不一致就返回失败，由保存流程阻止写盘
  * （绝不能把旧内容写盘后把新草稿标记成已保存）。
+ *
+ * R4 / D05：**第一次同步就失败**（`lastSynced === null`）时也必须再提交一次。
+ *
+ * R4 之前这里有一个前置条件：只有"这一轮成功过"或"曾经同步过"才再提交。看起来是
+ * 为了避免无意义重试，实际效果却是：队列的第一次 apply 失败之后（典型形态是
+ * "Host View 正在被关闭 / 刚刚被归还"，见 R4 的 C 项），`lastSynced` 永远是 null，
+ * 于是**保存时永远不再尝试**。用户草稿明明还在编辑器里，点保存只会得到"尚未同步"，
+ * 只有再敲一个字符才会产生一条新的排队项——那是让用户替代码绕过缺陷。
+ *
+ * 重试是有界的（最多两轮），失败也仍然返回 `ok: false`：真正坏的队列还是会被挡住。
  */
 export async function flushLatest(queue: EditQueue, latest: string): Promise<EditFlushResult> {
   const first = await queue.flush();
   if (first.ok && first.lastSynced === latest) return first;
 
-  if (first.ok || queue.lastSynced() !== null) {
-    queue.schedule(latest);
-    const second = await queue.flush();
-    if (second.ok && second.lastSynced === latest) return second;
-    return {
-      ok: false,
-      error: second.ok ? new Error('最终缓冲尚未同步到 Core') : second.error,
-      lastSynced: queue.lastSynced(),
-    };
-  }
-
-  return first;
+  queue.schedule(latest);
+  const second = await queue.flush();
+  if (second.ok && second.lastSynced === latest) return second;
+  return {
+    ok: false,
+    error: second.ok ? new Error('最终缓冲尚未同步到 Core') : second.error,
+    lastSynced: queue.lastSynced(),
+  };
 }
