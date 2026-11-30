@@ -346,7 +346,7 @@ export function planLegacySlots(state: WorkspaceState): LegacySlotPlan | null {
 }
 
 /**
- * 这份布局能不能被 **V1 快照无损表达**（G 项）。
+ * 这份布局能不能被 **V1 快照无损表达**（G 项）——**写入判据**。
  *
  * V1 只有 `layout: 'single' | 'vertical'` + 一个整数 `splitRatio` + 两个窗格槽。
  * 判据全部收敛在 `planLegacySlots` 里（槽位分配 / 方向 / 比例量化 / 槽外内容），
@@ -356,7 +356,72 @@ export function planLegacySlots(state: WorkspaceState): LegacySlotPlan | null {
  * 注意判据**不**要求 Pane 的组身份等于 `legacy-group:*`：组身份根本不进 V1 记录，
  * 恢复时总是重建兼容身份。要求字面量相等会让"用新界面分一次屏"直接失去布局
  * 持久化，而那份布局其实完全能被旧格式描述。
+ *
+ * 同时用于**按钮可用性**（`DocumentToolbar` 的旧布局接口）：形状写不下时那些入口
+ * 本身就没有意义，禁用是对的。
  */
 export function legacyExpressible(state: WorkspaceState): boolean {
   return planLegacySlots(state) !== null;
+}
+
+/**
+ * **独立的组内标签成员关系**能不能被 V1 快照表达（UI-F03-B4-R4-01 / G 项）。
+ *
+ * V1 记录的是"全局文档列表 + 最多两个窗格各自的活动文档"。它从来没有"某一格有
+ * 哪几个标签、按什么顺序"这一维——上一轮界面上只有一个全局标签栏，所以这个
+ * 缺失不显眼；R4-01 之后每一格有**自己**的标签集合，它就变成真实的信息缺口：
+ *
+ * - 单窗格里打开 3 份文档、第 2 份是活动的 → V1 能记下 3 条文档记录与"活动的是
+ *   第 2 份"，但**记不下**"这 3 份都属于这一格、顺序如此"。恢复出来是一格 + 两条
+ *   没有视图的记录：文档还在（可以去「已打开文档」里重新放进来），**关联与顺序
+ *   没了**；
+ * - 两个窗格各 1 份文档 → 完全可表达（两个槽就是两格的活动文档），标签顺序也
+ *   只有一项，没有缺口。
+ *
+ * 因此判据是"**每个组最多一个实例**"：组内只有一个实例时，它的顺序信息是空的，
+ * 成员关系就是"活动的那一份"，V1 恰好能表达；两个以上就一定有归属/顺序写不下。
+ *
+ * ## 这个判据**不**接进写入守卫（与 `legacyExpressible` 的分工）
+ *
+ * 它只用于**界面披露**：`DocumentToolbar` 据此说明"组内标签与顺序不会跨页面恢复"，
+ * 避免用户以为"我明明开着三份，刷新回来自动就回来了"。
+ *
+ * 不进 `serializeWorkspace` 的写入守卫，理由是**信息论的**，不是偷懒：
+ *
+ * 1. **V1 从来没有承载过这一维**，所以任何一份 V1 记录里都**不含有**组内成员关系，
+ *    用新记录覆盖它销毁不了它本来就没有的东西。形状守卫完全不同——三格布局压进
+ *    V1 会丢掉"第三格归谁、比例多少、焦点在哪"这些 V1 **本来能承载**的信息，
+ *    那才是必须拒绝写入的场合；
+ * 2. 一旦按"组内 ≥2 个实例就不写"，**任何开了两个标签的窗格**都会永久停止布局
+ *    持久化：形状、比例、焦点、活动文档、当前项目**全部**跟着不再保存。为了一个
+ *    从来写不进去的维度，把能写进去的东西全丢掉，代价远大于收益；
+ * 3. 它会让持久化契约**自相矛盾**：S11-C 的 `AS-01` / `DR-*` / `IX-*` 系列前提是
+ *    "记录里有 8 个标签"（把 8 份文档开在同一个窗格里再保存）。按封锁写法这份记录
+ *    **永远写不出来**，那些契约既无法满足也无法验证。
+ *
+ * 写入侧照常记录"全部文档 + 两个窗格各自的活动文档"：恢复之后每份文档都还在记录里
+ * （`openedDocuments`：无实例的记录不自动删除，脏草稿也不删），只是未必回到原来
+ * 那一格——用户可以在「已打开文档」里把它放回去。完整的 V1+ 升级留给后续持久化轮次。
+ */
+export function legacyTabMembershipExpressible(state: WorkspaceState): boolean {
+  for (const group of Object.values(state.viewGroups)) {
+    if (group.viewInstanceIds.length > 1) return false;
+  }
+  return true;
+}
+
+/**
+ * 界面披露用的汇总：这份工作区在刷新后**会丢掉哪些东西**（提示文案按此分岔）。
+ *
+ * 两种原因刻意分开，因为用户能做的补救完全不同：
+ * - `shape`：三格以上 / 上下分屏 / 比例不可量化 / 槽外有内容 → 布局形状与比例不恢复，
+ *   而且写入守卫会拒绝写，旧快照保持不动；
+ * - `membership`：某一格里有多个标签 → 形状照常写，但"这一格有哪些标签、什么顺序"
+ *   V1 里没有字段可写，刷新后这些文档回到「已打开文档」里。
+ */
+export function legacySnapshotGaps(state: WorkspaceState): {
+  readonly shape: boolean;
+  readonly membership: boolean;
+} {
+  return { shape: planLegacySlots(state) === null, membership: !legacyTabMembershipExpressible(state) };
 }

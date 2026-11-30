@@ -14,6 +14,7 @@ import {
 } from '../state/layout-tree';
 import type { ViewMode } from '../state/types';
 import { EditorPane, PreviewPane } from './DocumentViews';
+import { GroupTabStrip } from './GroupTabStrip';
 
 const MODES: ReadonlyArray<{ key: ViewMode; label: string }> = [
   { key: 'editor', label: '源码' },
@@ -141,6 +142,12 @@ function GroupPane({ groupId, order }: { groupId: string; order: readonly string
           </button>
         </div>
       </header>
+      {/*
+        组内标签栏：这一格**自己的**标签集合与活动标签（R4-01 / A 项）。
+        它只读 `viewInstanceIds → ViewInstance → DocTab`，因此两个格子里的标签
+        可以完全不同；工作区的逻辑焦点仍然只有 `focusedGroupId` 一个。
+      */}
+      <GroupTabStrip groupId={groupId} />
       {pending && (
         <p className="pane__binding" role="status">
           正在为这一格绑定视图…
@@ -156,7 +163,9 @@ function GroupPane({ groupId, order }: { groupId: string; order: readonly string
         ) : (
           <div className="pane__empty">
             <p>这一格还没有文档</p>
-            <p className="pane__hint">在左侧文件树中选择文件，或在顶部标签里点一份文档</p>
+            <p className="pane__hint">
+              在左侧文件树中选择文件，或在「已打开文档」里把一份文档放进这一格
+            </p>
           </div>
         )}
       </div>

@@ -444,51 +444,221 @@ button {
   color: var(--muted);
 }
 
-/* ---------- 标签 ---------- */
-.tabs {
+/* ---------- 组内标签（每个窗格一套，R4-01） ---------- */
+/*
+ * 窄窗格（25% 宽）里标签必须**横向滚动**，而不是把窗格撑破或把 × 挤出去：
+ * `min-width: 0` + `overflow-x: auto` 让它退化成一条可滚动的带子，
+ * 单个标签再靠 `max-width` 截断标题。绝不换行——换行会把编辑区往下推，
+ * 两格的编辑区高度就会不一致。
+ */
+.gtabs {
   display: flex;
   align-items: stretch;
   gap: 2px;
-  padding: 6px 8px 0;
+  padding: 3px 6px 0;
   background: var(--surface-alt);
   border-bottom: 1px solid var(--border);
   overflow-x: auto;
-  min-height: 34px;
+  overflow-y: hidden;
+  min-height: 28px;
+  min-width: 0;
+  flex: 0 0 auto;
+  scrollbar-width: thin;
 }
 
-.tabs--empty {
+.gtabs--empty {
   align-items: center;
   color: var(--muted);
-  font-size: 12px;
-  padding-left: 12px;
+  font-size: 11px;
+  padding: 0 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.tab {
+.gtab {
   display: flex;
   align-items: center;
+  flex: 0 0 auto;
   border: 1px solid transparent;
   border-bottom: 0;
-  border-radius: 7px 7px 0 0;
+  border-radius: 6px 6px 0 0;
   background: transparent;
-  max-width: 220px;
+  max-width: 200px;
+  min-width: 0;
 }
 
-.tab--active {
+.gtab--active {
   background: var(--surface);
   border-color: var(--border);
 }
 
-.tab__label {
+.gtab__label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: transparent;
+  padding: 4px 6px;
+  cursor: pointer;
+  font-size: 12px;
+  color: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.gtab__close {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0 6px 0 0;
+  font-size: 13px;
+  flex: 0 0 auto;
+}
+
+.gtab__close:hover {
+  color: var(--text);
+}
+
+/* 绑定状态：内容已经能看，Host View 还在路上。不是错误，因此用中性色。 */
+.gtab__pending {
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 10px;
+  background: var(--surface-alt);
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+.gtab__saving {
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* ---------- 已打开文档（文档管理入口，不是第二套标签栏） ---------- */
+.docbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px;
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--border);
+  min-height: 28px;
+  flex: 0 0 auto;
+}
+
+.docbar__hint {
+  color: var(--muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.docmenu {
+  position: absolute;
+  top: 100%;
+  left: 8px;
+  z-index: 40;
+  min-width: 360px;
+  max-width: min(560px, 90vw);
+  max-height: 60vh;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+  padding: 4px;
+}
+
+.docmenu__empty {
+  margin: 0;
+  padding: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.docmenu__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.docmenu__row {
   display: flex;
   align-items: center;
   gap: 6px;
+  border-radius: 6px;
+}
+
+.docmenu__row:hover {
+  background: var(--surface-alt);
+}
+
+.docmenu__label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
   border: 0;
   background: transparent;
   padding: 6px 8px;
   cursor: pointer;
+  font-size: 12px;
+  color: inherit;
+  text-align: left;
+}
+
+.docmenu__title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.docmenu__flag {
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  flex: 0 0 auto;
+}
+
+.docmenu__where {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+/* 没有视图的记录：草稿可能还在里面，必须显眼而不是被当成"已关闭" */
+.docmenu__where--orphan {
+  color: var(--warn);
+}
+
+.docmenu__close {
+  flex: 0 0 auto;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.docmenu__close:hover {
+  color: var(--text);
+  border-color: var(--muted);
 }
 
 .tab__dirty {
@@ -496,19 +666,7 @@ button {
   height: 6px;
   border-radius: 50%;
   background: var(--warn);
-}
-
-.tab__close {
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  padding: 0 8px 0 2px;
-  font-size: 14px;
-}
-
-.tab__close:hover {
-  color: var(--text);
+  flex: 0 0 auto;
 }
 
 /* ---------- 窗格与分隔条 ---------- */

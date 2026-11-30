@@ -1,0 +1,89 @@
+
+--- 环境 ---
+  PASS E17-00 fixture 就绪（三份真实文件，内容各自唯一）
+  · boot: navigate http://127.0.0.1:5518/
+
+--- E17 三格各有自己的标签栏：集合/顺序/活动标签都来自本组 ---
+  · hardReset(e17)
+  · boot: navigate http://127.0.0.1:5518/
+  FACT reset:e17 {"keys":["ws:workspace:v1:record:1cc07c99255360507a0daac30015a11143b8684e075e94459152e8c1f812ab21","ws:workspace:v1:last"]}
+  · openFile(alpha.md)
+  PASS E17-01 开局：一格一标签栏，旧的全局面板标签栏已经不存在
+  FACT e17Groups {"visible":["legacy-group:primary","legacy-group:secondary"],"groups":{"legacy-group:primary":{"ids":["vi:legacy-group:primary|doc:proj-a/alpha.md"],"active":"vi:legacy-group:primary|doc:proj-a/alpha.md"},"legacy-group:secondary":{"ids":["vi:legacy-group:secondary|doc:proj-a/alpha.md"],"active":"vi:legacy-group:secondary|doc:proj-a/alpha.md"}}}
+  · openFile(bravo.md)
+  PASS E17-02 右格两个标签、左格一个标签：两格不是同一份全局列表
+  · openFile(charlie.md)
+  FACT e17Strips {"panes":[{"group":"legacy-group:primary","focused":true,"tabs":[{"docId":"doc:proj-a/alpha.md","active":false,"title":"项目A alpha.md 真实"},{"docId":"doc:proj-a/charlie.md","active":true,"title":"项目A charlie.md 真实"}]},{"group":"group:1","focused":false,"tabs":[{"docId":"doc:proj-a/alpha.md","active":true,"title":"项目A alpha.md 真实"}]},{"group":"legacy-group:secondary","focused":false,"tabs":[{"docId":"doc:proj-a/alpha.md","active":false,"title":"项目A alpha.md 真实"},{"docId":"doc:proj-a/bravo.md","active":true,"title":"项目A bravo.md 真实"}]}],"mismatches":[]}
+  PASS E17-03 三格各有标签栏，且每格的标签集合/顺序/实例身份与 viewInstanceIds 逐项一致
+  PASS E17-04 每格恰好一个活动标签，且等于该组的 activeViewInstanceId
+  PASS E17-05 三格的标签集合互不相同（同一文档允许出现在多格，但成员关系是各自的）
+  FACT e17Switch {"targetPane":0,"touchedGroup":"legacy-group:primary","activeBefore":{"legacy-group:primary":"vi:legacy-group:primary|doc:proj-a/charlie.md","legacy-group:secondary":"vi:legacy-group:secondary|doc:proj-a/bravo.md","group:1":"vi:group:1|doc:proj-a/alpha.md"},"activeAfter":{"legacy-group:primary":"vi:legacy-group:primary|doc:proj-a/alpha.md","legacy-group:secondary":"vi:legacy-group:secondary|doc:proj-a/bravo.md","group:1":"vi:group:1|doc:proj-a/alpha.md"},"focusedGroup":"legacy-group:primary","opens":0,"mismatches":[]}
+  PASS E17-06 点某格的非活动标签：这一格的活动实例变成被点的那一个
+  PASS E17-07 切换不影响其他格的活动标签
+  PASS E17-08 切换之后工作区逻辑焦点落在这一格（focusedGroupId 唯一，且不是"两格二选一"）
+  PASS E17-09 已绑定的标签激活不产生重复 Host open（零 /api/open）
+  PASS E17-10 三格标签栏与状态仍然逐项一致（切换后没有错位）
+
+--- E18 同一份文档两个真实 Host View：关掉其中一格只释放那一格 ---
+  · hardReset(e18)
+  · boot: navigate http://127.0.0.1:5518/
+  FACT reset:e18 {"keys":["ws:workspace:v1:record:1cc07c99255360507a0daac30015a11143b8684e075e94459152e8c1f812ab21","ws:workspace:v1:last"]}
+  · openFile(alpha.md)
+  FACT e18TwoViews {"opens":[{"path":"/api/open","status":200,"viewId":null,"docId":null,"bodyStatus":"APPLIED"}],"tabs":1,"instances":[{"id":"vi:legacy-group:primary|doc:proj-a/alpha.md","group":"legacy-group:primary","hostViewId":"view-6"},{"id":"vi:legacy-group:secondary|doc:proj-a/alpha.md","group":"legacy-group:secondary","hostViewId":"view-7"}],"panes":[{"group":"legacy-group:primary","tabs":[{"id":"vi:legacy-group:primary|doc:proj-a/alpha.md","pending":false}]},{"group":"legacy-group:secondary","tabs":[{"id":"vi:legacy-group:secondary|doc:proj-a/alpha.md","pending":false}]}]}
+  PASS E18-01 同一份文档两个组两个真实 Host View：一条 DocTab、两个实例、两个不同的 viewId
+  PASS E18-02 两格标签栏都显示这份文档，且各有自己的活动标签
+  FACT e18Close {"requests":[{"path":"/api/close","status":200,"viewId":"view-7","docId":null,"bodyStatus":"APPLIED"}],"closeViewIds":["view-7"],"rightViewId":"view-7","panes":[{"group":"legacy-group:primary","tabs":1,"empty":false},{"group":"legacy-group:secondary","tabs":0,"empty":true}],"tabs":1,"instancesLeft":["vi:legacy-group:primary|doc:proj-a/alpha.md"]}
+  PASS E18-03 只发了一个 /api/close，且释放的是**右格**自己的 View
+  PASS E18-04 右格标签栏变空但窗格仍在（不是把整格删掉），左格标签与 View 身份原样
+  PASS E18-05 关一格不等于关整份文档：仍是一条 DocTab，右格实例已摘除
+  FACT e18Save {"requests":[{"path":"/api/edit","status":200,"viewId":"view-6","docId":null,"bodyStatus":"APPLIED"},{"path":"/api/save","status":200,"viewId":"view-6","docId":null,"bodyStatus":"COMMITTED"}],"dirty":false,"moved":true}
+  PASS E18-06 剩余那一格照常编辑并保存到磁盘（真实 /api/edit + /api/save，COMMITTED）
+
+--- E19 最后一个脏标签：先拒绝，保存后可正常关闭；保存失败仍保留 ---
+  · hardReset(e19)
+  · boot: navigate http://127.0.0.1:5518/
+  FACT reset:e19 {"keys":["ws:workspace:v1:record:1cc07c99255360507a0daac30015a11143b8684e075e94459152e8c1f812ab21","ws:workspace:v1:last"]}
+  · openFile(alpha.md)
+  PASS E19-01 编辑后唯一的标签显示未保存（dirty）
+  FACT e19Refuse {"requests":[],"tabs":1,"dirty":true,"bufferHasMarker":true,"notice":"关闭被拒绝：存在未保存的修改（请先保存）（草稿已保留）","domTabs":1}
+  PASS E19-02 最后一份 Live 草稿被拒绝关闭：零 /api/close，标签与草稿都还在
+  PASS E19-03 界面给出了"未保存"的明确说明（不是静默失败）
+  FACT e19Save {"requests":[{"path":"/api/save","status":200,"viewId":"view-8","docId":null,"bodyStatus":"COMMITTED"}],"dirty":false,"wroteMarker":true}
+  PASS E19-04 直接保存成功：磁盘里出现这次编辑，脏标记清掉
+  FACT e19Close {"requests":[{"path":"/api/close","status":200,"viewId":"view-8","docId":null,"bodyStatus":"APPLIED"}],"tabs":0,"panes":1,"emptyStrip":true}
+  PASS E19-05 保存后同一个 × 正常关闭：窗格还在、显示"这一格还没有文档"的空状态
+  · openFile(bravo.md)
+  FACT e19FailSave {"status":422,"body":{"status":"FAILED","errorCode":"ERR_STORAGE_IO","contentVersion":null,"hiddenRefresh":"none","document":{"sessionId":"session-2","viewId":"view-9","resourceId":"doc:proj-a/bravo.md","path":"bravo.md","content":"# bravo\n\nR4-01 场景用的 bravo 文件。\n\nR4-01-E19-保存失败\n","baseVersion":"sha256:f9ff4c5150efed333c49c86f9896f17d6eed1f95359dfac86205e3120ddcdfe2","revision":1,"dirty":true,"documentState":"FAILED","projectId":"proj-a"}},"dirty":true,"tabs":1,"notice":"保存失败：ERR_STORAGE_IO（编辑内容已保留）"}
+  FACT e19FailClose {"requests":[],"tabs":1,"dirty":true,"domTabs":1}
+  PASS E19-06 保存失败后仍是脏的：标签与草稿都保留，× 依旧被拒绝
+
+--- E20 「已打开文档」重新放回聚焦组 + V1 快照不丢文档 ---
+  · hardReset(e20)
+  · boot: navigate http://127.0.0.1:5518/
+  FACT reset:e20 {"keys":["ws:workspace:v1:record:1cc07c99255360507a0daac30015a11143b8684e075e94459152e8c1f812ab21","ws:workspace:v1:last"]}
+  · openFile(alpha.md)
+  FACT e20AfterCloseLeft {"requests":[{"path":"/api/close","status":200,"viewId":"view-10","docId":null,"bodyStatus":"APPLIED"}],"tabs":["doc:proj-a/alpha.md"],"instances":[{"group":"legacy-group:secondary","host":"view-11"}]}
+  PASS E20-00 关掉左格视图后：仍是一条 DocTab，只剩右格一个实例（记录不因关一格而消失）
+  FACT e20Baseline {"key":"ws:workspace:v1:record:1cc07c99255360507a0daac30015a11143b8684e075e94459152e8c1f812ab21","version":1,"panes":{"primary":{"tabIndex":null,"mode":"editor"},"secondary":{"tabIndex":0,"mode":"preview"}},"tabs":["alpha.md"],"bytes":545}
+  PASS E20-01 基线快照写下来了（版本 1，一条文档记录）
+  FACT e20Dormant {"visible":["legacy-group:primary"],"dormant":"legacy-group:secondary","dormantInstances":["vi:legacy-group:secondary|doc:proj-a/alpha.md"],"visibleTabCount":0,"docbar":"已打开文档（1）"}
+  PASS E20-02 收起后文档只在休眠组里：可见窗格零标签，记录与休眠组实例都还在
+  FACT e20Menu {"rows":[{"docId":"doc:proj-a/alpha.md","title":"项目Aalpha.md","where":"在收起的窗格中","orphan":true,"dirty":false,"hasClose":true}],"empty":false}
+  PASS E20-03 「已打开文档」列出了它，并说明它在收起的窗格里（它是文档管理列表，不是第二套标签栏）
+  FACT e20Reactivate {"requests":[{"path":"/api/open","status":200,"viewId":null,"docId":null,"bodyStatus":"APPLIED"}],"focused":"legacy-group:primary","panes":[{"group":"legacy-group:primary","tabs":["项目A alpha.md 真实"]}],"instances":[{"group":"legacy-group:secondary","host":"view-11"},{"group":"legacy-group:primary","host":"view-12"}]}
+  PASS E20-04 重新放回聚焦组：聚焦格里出现该文档标签，休眠组那一个实例原样保留，仍是一条 DocTab
+  PASS E20-05 重新激活走的是生产绑定动作：真的发了一次 /api/open，新实例拿到自己的真实 View
+  PASS E20-06 放回来的文档可编辑并保存到磁盘（记录不是"死"的）
+  · openFile(charlie.md)
+  FACT e20Settle [{"docId":"doc:proj-a/alpha.md","dirty":false,"documentState":"CLEAN"},{"docId":"doc:proj-a/charlie.md","dirty":false,"documentState":"CLEAN"}]
+  FACT e20Crowded {"tabStates":[{"docId":"doc:proj-a/alpha.md","dirty":false,"documentState":"CLEAN"},{"docId":"doc:proj-a/charlie.md","dirty":false,"documentState":"CLEAN"}],"docIdsBefore":["doc:proj-a/alpha.md","doc:proj-a/charlie.md"],"recordPaths":["alpha.md","charlie.md"],"panes":{"primary":{"tabIndex":1,"mode":"editor"},"secondary":{"tabIndex":0,"mode":"preview"}},"version":1,"keys":["activeProjectId","expandedByProject","panes","savedAt","tabs","ui","version","workspaceKey"],"chip":true,"chipTitle":"某一格里的多个标签不会被旧版快照记录：布局、比例与每格当前文档照常保存，但刷新后组内标签与顺序不恢复，这些文档会回到「已打开文档」里（记录与磁盘文件都在，可以重新放进来）"}
+  PASS E20-07 V1 保护（一）：组内两个标签时，快照仍记录**全部**文档，一份都不少
+  PASS E20-08 V1 保护（二）：记录仍是版本 1、白名单字段未扩张（没有偷偷变成 V2）
+  PASS E20-09 V1 保护（三）：界面明确披露"组内标签不跨页面恢复"，不是静默保存
+  PASS E20-10 两个槽分别指向"可见格的活动标签"与"休眠格的文档"（槽位由计划给出，不按位置猜）
+  FACT e20Reload {"mode":"live","report":{"problems":[],"pending":[]},"notice":"已恢复 2/2 个文件标签","docIdsBefore":["doc:proj-a/alpha.md","doc:proj-a/charlie.md"],"docIdsAfter":["doc:proj-a/alpha.md","doc:proj-a/charlie.md"],"panes":[{"group":"legacy-group:primary","tabs":["项目A charlie.md 真实"]}],"docbar":"已打开文档（2）"}
+  PASS E20-11 刷新后文档记录一份不少（组内标签的成员关系不恢复，但文档都还在「已打开文档」里）
+  FACT e20MenuAfter {"rows":[{"docId":"doc:proj-a/alpha.md","title":"项目Aalpha.md","where":"在收起的窗格中","orphan":true,"dirty":false,"hasClose":true},{"docId":"doc:proj-a/charlie.md","title":"项目Acharlie.md","where":"在 1 个窗格","orphan":false,"dirty":false,"hasClose":true}],"empty":false}
+  PASS E20-12 刷新后「已打开文档」列出恢复出来的全部文档
+
+=== 汇总 === {"total":36,"pass":36,"fail":0,"failed":[]}

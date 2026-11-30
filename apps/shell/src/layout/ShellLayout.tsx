@@ -10,7 +10,7 @@ import { QuickFilePreview } from '../components/QuickFilePreview';
 import { SplitWorkspace } from '../components/SplitWorkspace';
 import { StatusBar } from '../components/StatusBar';
 import { TrashPanel } from '../components/TrashPanel';
-import { TabStrip } from '../components/TabStrip';
+import { OpenedDocumentsBar } from '../components/OpenedDocumentsBar';
 import { isQuickFileVisible, useQuickFile } from '../state/QuickFileContext';
 import { useWorkspace } from '../state/WorkspaceContext';
 
@@ -59,7 +59,12 @@ export function ShellLayout() {
 
       <main className="main">
         <DocumentToolbar />
-        <TabStrip />
+        {/*
+          全局编辑标签栏已经拆成每个窗格自己的 `GroupTabStrip`（R4-01）。
+          这里保留的是**文档管理**入口：它不是第二套标签栏，而是"工作区里一共
+          打开过哪些文档"的列表——休眠组里的、暂时没有视图的记录都能在这里找到。
+        */}
+        <OpenedDocumentsBar />
         <ConflictBanner />
         {quickVisible ? <QuickFilePreview /> : <SplitWorkspace />}
       </main>

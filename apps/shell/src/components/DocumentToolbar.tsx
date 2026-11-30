@@ -2,7 +2,7 @@ import { useDocumentActions } from '../state/DocumentActionsContext';
 import { isQuickFileVisible, useQuickFile } from '../state/QuickFileContext';
 import { useWorkspace } from '../state/WorkspaceContext';
 import { DEMO_PROJECT_NAME } from '../data/demo-project';
-import { dormantGroupIds, legacyExpressible, planShowGroup } from '../state/layout-operations';
+import { dormantGroupIds, legacyExpressible, legacySnapshotGaps, planShowGroup } from '../state/layout-operations';
 import { listPanes } from '../state/layout-tree';
 
 /** 顶部上下文工具栏：模式切换、布局切换、保存、辅助面板开关。 */
@@ -38,7 +38,25 @@ export function DocumentToolbar() {
   const paneCount = listPanes(state.layoutTree).length;
   /** 旧布局接口只在 V1 还能完整表达的布局上可用（否则按钮明确禁用）。 */
   const legacyUsable = legacyExpressible(state);
-  const advanced = !legacyUsable;
+  /*
+   * 披露判据（R4-01 / G 项）与**写入**判据分开：
+   *
+   * - `shape`：三格以上 / 上下分屏 / 比例不可量化 → _shape_ 写不下，写入守卫会
+   *   拒绝写，旧快照一个字节都不动；
+   * - `membership`：某一格里有多个标签 → 形状照常写（比例、焦点、活动文档都保住），
+   *   但"这一格有哪些标签、什么顺序"V1 里没有字段可写，刷新后这些文档回到
+   *   「已打开文档」里。
+   *
+   * 两种情况都必须如实说，不能让用户以为"布局已经被完整记住了"。
+   */
+  const gaps = legacySnapshotGaps(state);
+  const advanced = gaps.shape || gaps.membership;
+  const advancedTitle =
+    gaps.shape && gaps.membership
+      ? '当前布局（三格以上或上下分屏）无法被旧版快照记录：自动保存不会覆盖已有的有效快照，刷新后回到上次保存的形状；某一格里的多个标签也不写进记录，刷新后会回到「已打开文档」（磁盘文件不受影响）'
+      : gaps.shape
+        ? '当前布局（三格以上或上下分屏）无法被旧版快照完整记录：自动保存不会覆盖已有的有效快照，刷新页面后布局会回到上次保存的形状'
+        : '某一格里的多个标签不会被旧版快照记录：布局、比例与每格当前文档照常保存，但刷新后组内标签与顺序不恢复，这些文档会回到「已打开文档」里（记录与磁盘文件都在，可以重新放进来）';
   /** 有内容的休眠组：不给入口就永远找不回来（A4）。 */
   const dormant = dormantGroupIds(state).filter(
     (groupId) => (state.viewGroups[groupId]?.viewInstanceIds.length ?? 0) > 0,
@@ -131,10 +149,7 @@ export function DocumentToolbar() {
           </span>
         )}
         {advanced && (
-          <span
-            className="chip chip--tiny"
-            title="当前布局（三格以上或上下分屏）无法被旧版快照完整记录：自动保存不会覆盖已有的有效快照，刷新页面后布局会回到上次保存的形状"
-          >
+          <span className="chip chip--tiny" title={advancedTitle}>
             高级布局 · 暂不支持跨页面恢复
           </span>
         )}

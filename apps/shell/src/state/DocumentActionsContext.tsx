@@ -48,6 +48,11 @@ import { dispatchEdit } from './edit-dispatch.ts';
 import { closeDocumentInTransaction, settleEditsBeforeClose } from './doc-operations.ts';
 import { createDocumentQueues, settleClosedDocument, syncDraftForSave } from './doc-queues.ts';
 import { closeViewInOrder, type CloseViewGates } from './close-view.ts';
+import {
+  activateDocumentInGroup,
+  activateInstanceInGroup,
+  type ActivateDeps,
+} from './group-tabs.ts';
 import { switchModeInTransaction } from './mode-switch.ts';
 import { docLifecycleOf, viewLifecycleReport } from './view-lifecycle.ts';
 import { createWorkspaceWiring } from './workspace-wiring.ts';
@@ -153,10 +158,29 @@ export interface DocumentActions {
    *   Host 的脏拒绝照旧、被输入打断时保留可恢复实例），不会因为"看起来只是关一格"
    *   就把草稿丢掉。
    *
-   * 目前生产 TabStrip 只暴露"关闭整份文档"，这个入口由窗格级关闭（B4-R3）使用；
-   * 本轮先用它做真实浏览器复验的确定性入口。
+   * R4-01 起这是**组内标签关闭按钮**的生产入口（每个 `GroupTabStrip` 的 ×）：
+   * 整份文档的关闭仍然只在「已打开文档」列表里（`closeTab`），两个入口刻意分开。
    */
   closeView(viewInstanceId: string): Promise<{ status: string; errorCode: string | null }>;
+  /**
+   * 激活**某一个视图组里的某个实例**（组内标签点击，UI-F03-B4-R4-01 / B 项）。
+   *
+   * 与 `bindDocToGroup` 的分工：那个负责"把文档放进某一格"，这个负责"这一格
+   * 现在显示它的哪个标签"。三条纪律：
+   * - 只改**本组**的 `activeViewInstanceId`，别的组的活动实例一个都不动；
+   * - 已绑定实例（或 demo）**零请求**，点两次不会开两个 Host View；
+   * - pending 实例走生产绑定动作，迟到响应由 `activationGate` 重新判定，
+   *   不会抢走用户后选的那一格。
+   */
+  activateView(viewInstanceId: string): Promise<{ status: string; errorCode: string | null }>;
+  /**
+   * 把一份**已经打开**的文档放进当前聚焦组（「已打开文档」入口 / 重新激活）。
+   *
+   * 用于休眠组里的文档、以及当前没有任何实例的记录（PRE 的 `keepRecord` 会留下
+   * 这类记录，里面可能还有未保存的草稿）。实例由生产绑定动作创建，Live 下真的
+   * 为这一格开一个 Host View——不伪造、不复用别的格的视图。
+   */
+  activateDocument(docId: string): Promise<{ status: string; errorCode: string | null }>;
   /** 切换 demo/live；有未保存修改时拒绝。 */
   switchMode(mode: ClientMode): Promise<void>;
   /**
@@ -1191,6 +1215,19 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
     const tabOf = (docId: string): DocTab | undefined =>
       stateRef.current.tabs.find((tab) => tab.docId === docId);
 
+    /**
+     * 组内标签激活的装配（R4-01）。
+     *
+     * 全部读**实时**状态：`getState()` 是同步权威（dispatch 返回即已提交），
+     * `openInGroup` 走共享装配并**原样转发选项**——`activateWhen` 在响应回来那一刻
+     * 求值，任何一层把它丢了，迟到的绑定就会抢走用户后选的那一格。
+     */
+    const activationDeps = (): ActivateDeps => ({
+      getState: () => stateRef.current,
+      dispatch,
+      openInGroup: (docId, groupId, options) => wiring.openInGroup(docId, groupId, options),
+    });
+
     /** 资源加载的依赖（与恢复流程共用同一份实现，避免两套加载逻辑）。 */
     const loadDeps = {
       getState: () => stateRef.current,
@@ -2125,6 +2162,45 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
               message: `关闭失败：${outcome.errorCode ?? '未知原因'}（标签已保留）`,
             });
           }
+        }
+        return { status: outcome.status, errorCode: outcome.errorCode };
+      },
+
+      /**
+       * 组内标签激活（R4-01 / B 项）：聚焦 → 激活本组实例 → pending 时补绑。
+       *
+       * 判定与编排都在 `group-tabs.ts`（纯 TS，可确定性测试），这里只转发并给用户
+       * 一句可读的提示。绑定失败时**标签仍然保留**、活动实例也已经切过去——
+       * 内容可见、只是暂时发不出编辑请求，这正是"不许假装绑定成功"的形态。
+       */
+      async activateView(viewInstanceId: string) {
+        restorer.noteInteraction();
+        const outcome = await activateInstanceInGroup(activationDeps(), viewInstanceId);
+        if (outcome.status === 'rejected' || outcome.status === 'failed') {
+          dispatch({
+            type: 'NOTICE',
+            message: `无法切换到该标签：${outcome.errorCode ?? '未知原因'}（标签已保留）`,
+          });
+        }
+        return { status: outcome.status, errorCode: outcome.errorCode };
+      },
+
+      /**
+       * 「已打开文档」→ 放进当前聚焦组（R4-01 / E 项）。
+       *
+       * 同一份文档可能在休眠组里、也可能连实例都没有（`keepRecord` 保留的脏草稿）。
+       * 两条路都走生产动作：前者只是切活动实例，后者真的建实例（Live 下开一个属于
+       * 这一格的 Host View）。**任何情况下都不删除还没有实例的文档记录。**
+       */
+      async activateDocument(docId: string) {
+        restorer.noteInteraction();
+        const groupId = stateRef.current.focusedGroupId;
+        const outcome = await activateDocumentInGroup(activationDeps(), docId, groupId);
+        if (outcome.status === 'rejected' || outcome.status === 'failed') {
+          dispatch({
+            type: 'NOTICE',
+            message: `无法在聚焦窗格放入该文档：${outcome.errorCode ?? '未知原因'}`,
+          });
         }
         return { status: outcome.status, errorCode: outcome.errorCode };
       },

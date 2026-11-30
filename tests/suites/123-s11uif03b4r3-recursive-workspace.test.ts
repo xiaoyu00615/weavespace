@@ -861,7 +861,12 @@ function stripComments(source: string): string {
 test('H16 组件层守卫：结构由 layoutTree 递归决定，活动文档只来自焦点组', () => {
   const workspace = stripComments(readFileSync(join(SHELL_SRC, 'components/SplitWorkspace.tsx'), 'utf8'));
   const toolbar = stripComments(readFileSync(join(SHELL_SRC, 'components/DocumentToolbar.tsx'), 'utf8'));
-  const tabs = stripComments(readFileSync(join(SHELL_SRC, 'components/TabStrip.tsx'), 'utf8'));
+  /*
+   * R4-01 把全局标签栏换成了每格一套的 `GroupTabStrip`，因此这里读的是新组件。
+   * 契约本身没有变松：它照样不许读 `panes` 投影、不许用 `focusedPane` 二选一；
+   * 只是"组内标签的集合与顺序"从"全局 tabs 列表"换成了 `viewInstanceIds`。
+   */
+  const tabs = stripComments(readFileSync(join(SHELL_SRC, 'components/GroupTabStrip.tsx'), 'utf8'));
 
   // 1. 递归：两个子节点都必须被渲染，且按 nodeId 决定 React 身份
   assert.match(workspace, /node\.children\[0\]/, '必须渲染 split 的第一个子节点');
@@ -896,11 +901,11 @@ test('H16 组件层守卫：结构由 layoutTree 递归决定，活动文档只�
   assert.match(workspace, /stopRef\.current\?\.\(\)/, '旧的拖动监听必须真的被释放');
 
   // 2. 焦点：活动文档必须经 focusedGroupId → 活动实例 → 文档
+  assert.match(toolbar, /focusedGroupId/, 'DocumentToolbar 必须按焦点组取活动文档');
   for (const [name, source] of [
     ['DocumentToolbar', toolbar],
-    ['TabStrip', tabs],
+    ['GroupTabStrip', tabs],
   ] as const) {
-    assert.match(source, /focusedGroupId/, `${name} 必须按焦点组取活动文档`);
     assert.equal(
       /state\.focusedPane === 'secondary'/.test(source),
       false,
@@ -912,6 +917,21 @@ test('H16 组件层守卫：结构由 layoutTree 递归决定，活动文档只�
       `${name} 不得直接读 panes 的 docId`,
     );
   }
+
+  /*
+   * 2b. 组内标签栏的接线（R4-01）：集合与顺序只能来自 `viewInstanceIds`，
+   * React 身份只能是 `viewInstanceId`，关闭按钮只能是**单实例**关闭。
+   *
+   * 判定本身在 `state/group-tabs.ts`（套件 124 逐个分支钉住）；这里只守组件层
+   * 有没有把入口接错——"标签列表来自全局 tabs""× 调用了 closeTab"这两类错误
+   * 都只在组件里能发生。
+   */
+  assert.match(tabs, /groupTabRows/, '标签集合必须由 groupTabRows 投影（顺序来自 viewInstanceIds）');
+  assert.equal(/state\.tabs\.map/.test(tabs), false, '不得直接遍历全局 tabs 当标签列表');
+  assert.equal(/state\.tabs\.filter/.test(tabs), false, '不得用全局 tabs 派生标签列表');
+  assert.match(tabs, /key=\{row\.viewInstanceId\}/, 'React 身份必须是 viewInstanceId');
+  assert.match(tabs, /closeView\(row\.viewInstanceId\)/, '组内 × 必须走单实例关闭');
+  assert.equal(/closeTab\(/.test(tabs), false, '组内 × 不得调用整份文档关闭');
 
   // 3. 工具栏的旧布局按钮必须能明确禁用（A5），而不是在多窗格布局里尽力而为
   assert.match(toolbar, /legacyExpressible/, '旧布局按钮的可用性必须由可表达性判据决定');

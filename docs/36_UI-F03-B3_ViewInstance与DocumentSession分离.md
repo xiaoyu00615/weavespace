@@ -1125,3 +1125,356 @@ if (panes.length !== 1 && panes.length !== 2) return null;
 写不出来的。H22 覆盖三格空布局、四格空布局、多格里只有第一格有文档三种情形，并验证自动
 保存与主动 flush 都得到 `'skipped'`、原记录逐字节不变；单格与合法左右两格仍然可表达。
 变异 M12 删掉这一行后**只有** H22 变红，说明这条用例是专为这个判据写的。
+
+## 18. B4-R4-01：独立视图组标签栏与单实例操作
+
+第 16、17 节把多窗格**渲染**接上了，但顶部仍然是 S11-UX 时代的那一条全局标签栏：它读
+`state.tabs`，点一下就是"切到这份文档"，× 一下就是"关掉这份文档"。在有多个 `ViewGroup`
+之后，这两个语义都错了——
+
+- **集合错了**：`state.tabs` 是"工作区里还开着的文档记录"，它既包含**已经在某一格里
+  显示的**，也包含**一个视图都没有的**（PRE 的 `keepRecord` 脏草稿、刚关掉最后一格却
+  还留着记录、休眠组里的）。把后者画进标签栏，等于让标签栏声称"你看得见它"。
+- **操作错了**：`closeTab(docId)` 关的是整份文档（连记录一起），而用户在某一格的标签上
+  按 ×，心里想的是"把这一格里的这个视图拿掉"。同一份文档在两个格里同时存在时，
+  这两个动作的结果完全不同。
+
+本节把这层拆开：标签栏下沉到 `ViewGroup`，`×` 换成实例级关闭，"整份文档"单独给一个
+入口。
+
+### 18.1 唯一来源：一个投影函数，没有第二份状态
+
+标签栏的每一行都由 `apps/shell/src/state/group-tabs.ts` 的 `groupTabRows()` 现算：
+
+```ts
+groupTabRows(group, instances, tabs, projects): GroupTabRow[]
+```
+
+顺序**严格**来自 `group.viewInstanceIds`（不排序、不按字母、不按文档表顺序），
+`active` 严格由 `group.activeViewInstanceId` 决定，`key` 用 `viewInstanceId`
+而不是 `docId`。为此还加了三条防御式过滤——组里引用了不存在的实例、实例指向的文档
+记录已经不在了、同一份文档在本组出现第二次——三条都只会**少显示**一个标签，绝不虚构。
+
+没有新增任何状态：不建第二份标签集合，不在 `ViewGroupState` 里加 `tabs`，不给
+`DocTab` 加 `groupId`。`GroupTabStrip` 是纯展示组件，只读这个函数的结果；组件层用例
+H16 用源码静态断言钉住两件事：不得出现 `state.tabs.map/filter/slice`（不许自己遍历
+全局表），不得出现 `closeTab(`（`×` 不许走整份关闭）。变异 M1 把 `groupTabRows` 的
+遍历换成 `Object.keys(instances)`（模拟"读全局实例表当标签栏"），H01/H02/H08/H11/H13
+五条同时变红，说明这条投影不是装饰性的。
+
+同一份文档可以同时出现在多个组的标签栏里——这是**允许**的，因为它是两个视图；但同一
+组内 `(groupId, docId)` 仍然唯一（`openInGroup` 的既有不变量 + 上面第三道去重）。
+
+窄窗格不挤破布局：`.gtabs` 是 `overflow-x: auto; min-width: 0; flex: 0 0 auto`，
+标签自身 `max-width: 200px` 加 `text-overflow: ellipsis`；`.pane__body` 的 `min-width: 0`
+保住了 flex 收缩链，三格并排时每格滚动自己的标签而不是把整行撑出窗口。
+
+### 18.2 激活：六步、两个"不得"
+
+`activateInstanceInGroup()`（`group-tabs.ts`）的顺序是固定的：
+
+1. 先 `gate` 校验：实例存在、`instance.groupId === groupId`、文档记录存在，
+   否则返回 `missing`/`rejected`，**不改任何状态**；
+2. `FOCUS_GROUP`：把工作区逻辑焦点落到这一格；
+3. `ACTIVATE_VIEW_INSTANCE`：**只改这一格**的 `activeViewInstanceId`；
+4. 若实例尚未绑定 Host View（`hostViewId === null`），交给生产绑定动作
+   `openInGroup(..., { activateWhen })`，绑定完成后由
+   `shouldActivateOnBind({ group, expectedViewInstanceId, visible })` 在**响应回来的
+   那一刻**再判一次；
+5. 已绑定的标签**零请求**（不重开 Host View，`hostViewId` 原样）；
+6. 任何一步失败都不回滚已成功的聚焦（焦点是用户意图，不是事务产物），但也不越过
+   失败去改活动实例。
+
+两个"不得"：
+
+- **不得改其他组**。变异 M2 让激活把**所有**组的活动实例都改掉，H01/H02/H03/H11/H13/H14
+  六条变红。
+- **迟到绑定不得抢占**。H15 用真实 Host 的 `holdOpenAt` 制造迟到响应：用户点了 A 格的
+  `x`，绑定还没回来又去点 `y`，`x` 的响应回来时 `shouldActivateOnBind` 求值发现
+  `expectedViewInstanceId !== group.activeViewInstanceId`，于是只登记 `hostViewId`
+  而不改活动标签。E17-06/E17-07 在真实浏览器里复验了"切一格不影响另一格"。
+
+保留的既有语义：文件树里打开文件仍然进入 `focusedGroupId` 那一格；Quick File 的
+"离开即清空"没有被标签栏绕开（`GroupTabStrip` 的 label 点击先 `quick.deactivate()`
+再激活）。
+
+### 18.3 单实例关闭：`x` 只调 `closeView(viewInstanceId)`
+
+`×` 的唯一动作是 `actions.closeView(row.viewInstanceId)`，它走的是既有事务
+`closeViewInOrder()`（`close-view.ts`）→ `decideCloseView()` 五分支：
+
+| 分支 | 条件 | 结果 |
+| --- | --- | --- |
+| `missing` | 实例或文档记录已不在 | 什么都不做 |
+| `refuse` | 最后一实例 + Live 脏草稿（`ERR_DRAFT_UNSAVED`） | 明确拒绝，零请求 |
+| `confirm-demo-discard` | 最后一实例 + Demo 模式 + 有编辑 | 走既有确认对话框 |
+| `close-instance` | `instancesOfDoc(docId).length > 1` | **只**摘掉这一个实例 |
+| `close-document` | 最后一实例且可关 | 走整份关闭事务 |
+
+关键点：
+
+- `removeInstance(groups, viewInstanceId, adoptWhenEmptied?)` 的相邻选择是
+  `activeViewInstanceId = remaining[index] ?? remaining[index - 1] ?? null`
+  （先右邻、再左邻、越界才置空）；`CLOSE_VIEW_INSTANCE` 这条路径**不传**
+  `adoptWhenEmptied`，所以"关掉组内最后一个标签后自动收养别组文档"这条兼容行为
+  在新入口上不会被触发——H11 与 E18-04 都验证了右格变空、窗格还在、左格的实例与
+  View 身份原样。
+- 关闭事务内部一律 `keepRecord: true`（`closeInstanceIn` 的
+  `stillReferenced || keepRecord ? state.tabs : filter(...)`），记录由事务末尾单独
+  `REMOVE_DOC_RECORD` 决定去留。H08 与 H13 验证"关一格后仍是一条 `DocTab`"。
+- Host 拒绝或网络失败**不得误删**：`closeOne` 的失败分支
+  `catch { return { status: 'failed', errorCode: 'ERR_STORAGE_IO' } }` 一律不动状态；
+  Host 返回非 `APPLIED` 记为 `blocked`，同样不动。H10 与变异 M4（把 `catch` 当作
+  `APPLIED`）咬合；E19-06 在真实浏览器里用"把文件换成同名目录"制造 `422 FAILED
+  ERR_STORAGE_IO`，标签与草稿都留着。
+- 没有复制任何关闭逻辑：`closeView` 本来就是 B4-R3 窗格关闭按钮用的同一个入口，
+  本节只是给它加了一个更细的调用点。
+
+### 18.4 三种操作必须长得不一样
+
+| 操作 | 动作 | 改什么 | 入口 |
+| --- | --- | --- | --- |
+| 关闭此视图 | `closeView(viewInstanceId)` | 组内成员关系（可能连带记录） | 组标签栏的 `×` |
+| 关闭整份文档 | `closeTab(docId)` | 文档记录 + 它的**所有**实例 | 「已打开文档」每行的"关闭整份文档" |
+| 收起窗格 | `COLLAPSE_GROUP` | 只改 `LayoutTree`，变休眠组 | 窗格头部的既有按钮 |
+
+三个入口在 DOM 上互不重叠（组标签栏里没有 `closeTab`，文档菜单里没有 `closeView`，
+H16 双向静态断言），文案也不同名。**不实现**"强制丢弃 Live 草稿"——最后一实例的
+脏草稿只有保存或放弃两条路，本轮不新增第三条。
+
+### 18.5 「已打开文档」：文档管理列表，不是第二套标签栏
+
+删掉全局标签栏后，还需要一个"我到底开着哪些文档"的入口。`OpenedDocumentsBar.tsx` 提供
+`已打开文档（N）` 按钮与一份下拉列表，数据来自 `openedDocuments(state)`——
+
+- 直接读 `state.tabs`，一个 `DocTab` 一行（**不是**一个视图一行）；
+- 每行带所属项目、未保存标记，以及一句位置说明（`describeOpenedDoc`）：
+  `没有视图（记录与草稿仍保留）` / `在收起的窗格中` / `在 N 个窗格`（+ `· 另有 M 个收起窗格`）；
+- **包含**当前没有任何 `ViewInstance` 的文档，也**包含**只在休眠组里的文档；
+- 点一行 = `activateDocument(docId)`：若文档在聚焦组已有实例则激活它，否则走
+  `openInGroup` 生产绑定动作把它放进**当前聚焦组**（真的发 `/api/open`，E20-05 实测
+  一次且拿到新的真实 `view-12`）；
+- **不删**任何无实例记录。这是 PRE 的 `keepRecord` 契约：脏草稿记录可以没有视图，
+  但它必须还能被找回来。
+
+变异 M8 让 `openedDocuments` 过滤掉无实例记录，H12 立刻变红。
+
+### 18.6 共享文档契约（本节不动队列）
+
+一份文档 = 一条 `DocTab` + 一条文档级 `EditQueue`。多实例共享 `buffer` / `revision` /
+`dirty` / `sessionId` / 保存状态；关掉一个实例不影响其他实例的正文。H13 直接断言
+"两个标签同一份文档时，一组只剩一条记录、两边读到的 `buffer` 与 `sessionId` 相同"，
+E18-01/E18-02 在真实 Host 上验证"一条 `DocTab`、两个实例、两个不同的 `viewId`"。
+
+**严禁**按 `(docId, groupId)` 建多条竞争写队列——那会让同一份文档有两个 `revision`
+来源。编辑请求的**来源实例**精细化路由（同一份文档在两个格里同时编辑时，光标/编辑
+归属哪一格）留到 R4-03，本轮不做。
+
+### 18.7 V1 兼容：判据必须分层，且成员关系**不能**进写入守卫
+
+这是本轮唯一一次**主动纠正自己的设计**，值得单独记一段。
+
+V1 快照只有"全局文档列表 + 最多两个窗格的活动文档"，它**没有**表达"某一格里有哪些
+标签、按什么顺序"的字段。最初我把这条写进了写入守卫：只要任一组的
+`viewInstanceIds.length > 1`，`serializeWorkspace` 就返回 `null`，理由是"这份布局
+写不出来，就不要写"。
+
+结果 `npm run test:p0` **31 个失败**。根因是 `s11c-harness.ts` 的 `seedEightTabs` 把
+8 份文档开在**同一个窗格**里——按新守卫，"8 标签"的夹具永远写不出快照，套件
+32/33/34/35/36 与 116 全线崩（`'有工作区身份时必须能序列化'`）。
+
+再看这三条理由，它们在信息论上站不住：
+
+1. **V1 从来没有承载这个维度**，"不写"并不会保护什么——它销毁不了本来就不存在的
+   东西，只是把**本来就写得出来的部分**（窗格形状、比例、焦点、每格活动文档）
+   一起丢掉；
+2. 代价是"任何开两个标签的窗格**永久**失去布局持久化"，这比"标签成员关系不恢复"
+   严重得多；
+3. 它与 S11-C 的 `AS-01` / `DR-*` / `IX-*` 契约自相矛盾——那些契约要求"布局可恢复"，
+   而新守卫会让一个非常普通的会话直接不可恢复。
+
+所以判据拆成两层，只有第一层进写入守卫：
+
+```ts
+// 形状：能不能被 V1 的槽位表达（1 格或左右 2 格）。写入守卫 + 按钮可用性都用它。
+export function legacyExpressible(state: WorkspaceState): boolean {
+  return planLegacySlots(state) !== null;
+}
+
+// 成员关系：每组最多 1 个标签。**只**用于界面披露，不接写入守卫。
+export function legacyTabMembershipExpressible(state: WorkspaceState): boolean {
+  for (const group of Object.values(state.viewGroups)) {
+    if (group.viewInstanceIds.length > 1) return false;
+  }
+  return true;
+}
+
+// 两层的缺口分别是什么，供工具栏分岔文案。
+export function legacySnapshotGaps(state): { shape: boolean; membership: boolean } {
+  return { shape: planLegacySlots(state) === null, membership: !legacyTabMembershipExpressible(state) };
+}
+```
+
+`DocumentToolbar` 据此分三档文案，但**标签一律是** `高级布局 · 暂不支持跨页面恢复`，
+只有 `title` 说明缺口在哪：
+
+- 形状缺口：`当前布局（三格以上或上下分屏）无法被旧版快照完整记录：…`
+- 只有成员关系缺口：`某一格里的多个标签不会被旧版快照记录：布局、比例与每格当前文档
+  照常保存，但刷新后组内标签与顺序不恢复，这些文档会回到「已打开文档」里（记录与
+  磁盘文件都在，可以重新放进来）`
+
+由此，H14 也从"拒绝写入"改写为"照常写 + 如实披露"，并补齐了"没有吞掉东西"的正面
+证据：组内两个标签时 `serializeWorkspace` **非 null**、`tabs` 三份文档一条不少、
+`panes.primary.tabIndex` 指向活动标签、`panes.primary` 只有 `['mode','tabIndex']`、
+整份记录只有 8 个白名单字段、不含任何 `viewInstance`、`decodeSnapshot(encodeSnapshot(x))`
+可往返、`autosave.flush() === 'written'`；再把多余标签关掉后 `gaps.membership` 变
+`false` 而 `tabs.length` 仍是 3（`keepRecord` 不删记录）。
+
+E20-07~E20-12 在真实浏览器里把这件事复验了一遍：开第三个文件造成组内两标签 →
+快照仍含全部文档、版本仍是 1、字段未扩张、工具栏文案含"组内标签"、两个槽分别指向
+"可见格的活动标签"与"休眠格的文档"、刷新后文档一份不少且菜单全部列出。
+
+**边界**：不创建 V2，不改 V1 记录格式，不覆盖有效旧快照（形状不可表达时
+`serializeWorkspace` 返回 `null` → 自动保存 `'skipped'` → 原记录逐字节不变，这是
+17.7 已有的行为，本轮未改）。真实文档写盘与快照完全无关。
+
+### 18.8 专项测试：套件 124（H01–H16）
+
+`tests/suites/124-s11uif03b4r401-group-tabs.test.ts`，16 例，**先红后绿**，全部跑真实
+生产 reducer / 生产动作 / 真实 Host，没有复制生产逻辑当替身：
+
+| 用例 | 钉住的判据 | 变异 |
+| --- | --- | --- |
+| H01 | 集合与顺序只来自 `viewInstanceIds`，两组互不共享；活动标签不是第一行 | M1 |
+| H02 | 三格/四格各有自己的活动标签，焦点只有 `focusedGroupId` 一个 | M1 M2 M9 |
+| H03 | 切换只改本组，其他组字节不动 | M2 |
+| H04 | 已绑定标签重复激活零 open（真实 Host 计数） | — |
+| H05 | pending 标签由生产动作补绑，恰好一次 open | — |
+| H06 | 关非活动标签只摘掉那一格 | M3 |
+| H07 | 关活动标签按本组相邻顺序（先右后左），越界才置空 | M5 |
+| H08 | 同文档两组各一 View，关一格不影响另一格与共享记录 | M3 M1 |
+| H09 | 最后一实例脏草稿：拒绝、零请求、草稿与标签都在 | — |
+| H10 | Host 不可达：实例/绑定/标签全保留 | M4 |
+| H11 | 关最后一个标签留空窗格，不带入别组文档 | M1 M2 |
+| H12 | 无实例记录保留在菜单里，可重新激活并真的写盘 | M6 M8 |
+| H13 | 两个标签共享 buffer/dirty/会话，一组一条记录 | M1 M2 M9 |
+| H14 | 组内多标签：如实披露，不吞记录、不吞布局 | M7 |
+| H15 | 迟到绑定不抢占用户后选的标签 | — |
+| H16 | 组件层静态契约（读投影、`×` 走 `closeView`、外壳无全局标签栏） | — |
+
+H16 的第三条断言值得一提：它先在源码里把 `GroupTabStrip` 全部抹掉，再断言不剩任何
+`TabStrip` 引用——否则 `GroupTabStrip` 自己会把正则顶真。
+
+**套件 123 的 H16 有一处必要改动**，需要向复审说明：R3 的这条组件守卫原本读
+`components/TabStrip.tsx`，而本轮把这个文件删了。改法是把它读的文件换成
+`GroupTabStrip.tsx`，并把"必须按 `focusedGroupId` 取活动文档"这条从循环里提到
+`DocumentToolbar` 单独断言（`GroupTabStrip` 拿的是 `groupId`，不是焦点）——
+**契约是收紧的，不是放松的**：新增 2b 段要求标签集合必须经 `groupTabRows` 投影、
+不得出现 `state.tabs.map/filter`、`key` 必须是 `viewInstanceId`、`×` 必须调
+`closeView(row.viewInstanceId)` 且不得出现 `closeTab(`。套件 123 的其余全部用例
+（含四个布局 action、休眠组语义、递归渲染、焦点模型）一行未改。
+
+### 18.9 真实 Windows Chrome + 真实 Host：E17–E20（36/36 PASS）
+
+脚本 `docs/evidence/ui-f03-b4-r4-01/verify-b4r4-01.mjs`，骨架沿用 `verify-b4r3.mjs`，
+夹具 `D:/Workspace/projects/weavespace-test/f03b4r4-01-<RUN>`，端口 HOST 5517 /
+APP 5518 / CDP 9417。**所有多窗格都由真实用户动作造出来**，不调用任何 DEV-only 控制
+入口；`window.__wsLifecycle()` 只读。
+
+- **E17 三组独立标签栏**（10 项）：一格一标签栏、旧 `.tabs` 在 DOM 里**不存在**、
+  右格两标签左格一标签、三格逐项与 `viewInstanceIds` / `activeViewInstanceId` 对齐、
+  每格恰好一个活动、三格集合互不相同、点非活动标签只改本组、其他组不变、焦点落该组、
+  零 `/api/open`。
+- **E18 真实单实例关闭**（6 项）：一条 `DocTab` 两实例两不同 `viewId`、同 `sessionId`、
+  只发**一个** `/api/close` 且释放的是右格自己的 View、右格标签栏变空但窗格仍在、
+  左格身份原样、仍一条 `DocTab`、随后左格编辑保存 `COMMITTED` 到磁盘。
+- **E19 关闭最后一个脏标签**（6 项）：脏标签、`×` 被拒且零 close、提示含"未保存/草稿"、
+  保存后写盘、保存后正常关闭留空窗格、制造 `422 FAILED ERR_STORAGE_IO` 后仍脏且 `×`
+  继续被拒。
+- **E20 无实例文档复活 + V1 保护**（13 项，含 E20-00）：先关左格视图让文档只剩右格 →
+  基线快照 → 收起右格只剩休眠组 → 菜单说明"在收起的窗格中" → 点行放回聚焦组真的发
+  一次 `/api/open` 拿到 `view-12` → 编辑保存 → 开第三个文件造成组内两标签 → 快照仍含
+  全部文档、8 字段未扩张、披露含"组内标签"、两槽指向正确下标 → 刷新后文档一份不少且
+  菜单列出全部。
+
+截图 4 张已人工核对：`01-e17-three-group-tab-strips.png`（三格各有标签栏、活动高亮
+正确）、`02-e18-close-one-view.png`（右格空状态）、`03-e19-dirty-close.png`、
+`04-e20-reactivated-and-v1-guard.png`。
+
+写这条脚本时踩到的两处**脚本自身**的坑，记下来免得下次重犯：
+
+1. E19 结束时故意留未保存草稿，`Page.navigate` 触发 `beforeunload` 原生对话框，
+   无头 Chrome 无人点 → 永久阻塞（第一次跑 9 分 19 秒无输出被 kill）。现在注册
+   `Page.javascriptDialogOpening` 自动 `accept: true` 并记入 `report.dialogs`
+   （实测 1 次），并给每个 CDP 命令加 45s `Promise.race` 超时。
+2. E20 一开始拿 `bravo.md` 复验刷新，但它正是 E19 那一步失败保存的文档，同一个 Host
+   进程把它留在 `FAILED` + 脏，重开就带回脏状态 → `hadUnsavedChanges: true` →
+   按 DR-01 跳过重开。那不是 V1 保护，是 DR-01。改用 E19 没碰过的 `charlie.md`
+   之后 36/36 全 PASS。
+
+### 18.10 变异：9/9 BITTEN，逐字节还原
+
+`docs/evidence/ui-f03-b4-r4-01/mutate-b4r4-01.mjs`，每个探针写回后重跑套件 124，
+再 `writeFileSync` 还原并核对 SHA-256：
+
+| 探针 | 攻击的判据 | 被咬住 | 状态 |
+| --- | --- | --- | --- |
+| M1 | 标签集合读全局实例表 | H01 H02 H08 H11 H13 | BITTEN |
+| M2 | 激活改所有组 | H01 H02 H03 H11 H13 H14 | BITTEN |
+| M3 | 单实例关闭误调整份关闭 | H06 H08 | BITTEN |
+| M4 | Host 失败当成成功 | H10 | BITTEN |
+| M5 | 关活动标签永远选第一个 | H07 | BITTEN |
+| M6 | `closeInstanceIn` 忽略 `keepRecord` | H12 | BITTEN |
+| M7 | `legacyTabMembershipExpressible` 恒 `true` | H14 | BITTEN |
+| M8 | `openedDocuments` 过滤掉无实例记录 | H12 | BITTEN |
+| M9 | `groupTabRows` 的 `active` 取第一行 | H02 H13 | BITTEN |
+
+`bitten 9 / survived 0 / broken 0 / allRestored true`。两个探针在写脚本时暴露了
+**测试**缺陷而不是生产缺陷，都已修正：
+
+- **M5 首轮 SURVIVED**：H07 三次打开后活动的是最后打开的 `c`，关 `b` 走的是"关非
+  活动标签"路径，右邻规则从未触发。修法是在 H07 显式 `ACTIVATE_VIEW_INSTANCE`
+  把 `b` 设为活动并断言这个前提（真人点击会让最后打开的标签变活动，所以这是夹具
+  没还原真实时序，不是生产缺陷）。
+- **M6 首轮 BROKEN-PROBE**：`workspace-reducer.ts` 是 CRLF，脚本用 `\n` 拼锚点匹配
+  不上。现在按文件自身 EOL 处理：`text.includes('\r\n') ? '\r\n' : '\n'`。
+
+### 18.11 门禁（全绿）
+
+| 项目 | 结果 |
+| --- | --- |
+| `npm run test:p0` | 1860 tests / **1858 pass / 0 fail / 2 skipped**（两个既有 skip 原样） |
+| 套件 113–124 显式跑 | **246 pass / 0 fail** |
+| `npm run typecheck` | 通过 |
+| `npm run typecheck:apps` | 通过（shell + server） |
+| `npm run build:shell` | 成功（568.43 kB，仅既有 chunk 体积告警） |
+| `git diff --check` / `git diff --cached --check` | 均为 0 |
+| E17–E20 | **36/36 PASS** |
+| 套件 124 | 16/16 |
+| 变异 | 9/9 BITTEN，`allRestored` |
+
+### 18.12 修改边界与剩余风险
+
+**没做的**（越界项）：
+
+1. 没有全局视觉重构：只删了 `.tabs*` 那一段，新增的 `.gtabs*` / `.docbar*` 各自成段，
+   其余样式未动。
+2. 没有跨组拖动排序、没有把标签拖到别的组（`viewInstanceIds` 只由既有动作改）。
+3. 没有编辑器平铺渲染重构，没有 `(docId, groupId)` 多队列——编辑请求的来源实例
+   路由留 R4-03。
+4. 没有重写 `LayoutTree` / `WorkspaceProvider` / `DocArbiter`，没有改 Host API 与
+   安全策略，没有创建 V2，没有动依赖与 lockfile，没有合并 `main`。
+5. 没开 R4-02。
+
+**剩余风险（如实记录）**：
+
+- `DocumentActionsContext.tsx` 有 CRLF→LF 的 git 告警（仅行尾，无内容变化）。
+- `build:shell` 的 >500 kB chunk 体积告警是既有问题，本轮未引入。
+- V1 的成员关系缺口只能**披露**，不能恢复：组内两标签以上时刷新后标签成员关系与
+  顺序丢失，文档回到「已打开文档」。这是 V1 记录格式的硬限制，要真正解决需要 V2
+  （未做）。
+- 「已打开文档」是下拉菜单，文档很多时只能滚；没有搜索/过滤（任务书不要求）。
+- 关闭整份文档时若该文档在多个格子里有实例，会一次性摘掉全部实例——这是
+  `closeTab` 的既有语义，本轮未改，但入口换了位置，用户需要重新建立肌肉记忆。
+- 真实 Windows 原生对话框（Demo discard 确认）仍只有既有验证，本轮 E19 覆盖的是
+  Live 拒绝路径，没有复验原生确认框。

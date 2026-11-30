@@ -213,16 +213,22 @@ export function serializeWorkspace(
    * V1 兼容守卫（UI-F03-B4-R3 / G 项，B4-R3-REVIEW-FIX 收紧）：**表达不了就不写**。
    *
    * V1 只有 `layout: 'single' | 'vertical'` + 一个整数比例 + 两个窗格槽，它描述的是
-   * 唯一一种双窗格形状。把一棵三/四窗格的嵌套树按 `state.layout` 压下来，得到的
-   * 是一份"看起来正常、恢复出来却是另一个布局"的快照——那比不保存危险得多：
-   * 用户会以为布局被记住了，下次启动却少了两格。
+   * 唯一一种双窗格形状。把一棵三/四窗格的嵌套树按旧投影压下来，得到的是一份"看起来
+   * 正常、恢复出来却是另一个布局"的快照——那比不保存危险得多：用户会以为布局被记住
+   * 了，下次启动却少了两格，而且**这份有损记录会覆盖存储里原本有效的那份**。
    *
-   * 这里返回 `null`，自动保存与主动 flush 都因此得到 `'skipped'`：
-   * **存储里原有的有效快照不被覆盖、也不被删除**。完整的 V1+ 升级留给 B4-R5
-   * （衔接 UI-F06），本轮只保证"不会写下一份有损记录"。
+   * 所以形状写不下就返回 `null`，自动保存与主动 flush 都得到 `'skipped'`：**存储里
+   * 原有的有效快照不被覆盖、也不被删除**。真实文档写盘（`/api/save`）与这条守卫无关。
    *
-   * 槽位分配也一并由 `planLegacySlots` 给出，而不是在这里按位置二次推断：两个槽
-   * 必须是**两个不同的组**（FIX-01），单窗格时可见组统一进 primary 槽。
+   * 为什么**不**把"组内标签成员关系"（R4-01 新增维度）也算进写入守卫：
+   * `legacyTabMembershipExpressible` 的注释里有完整推导，一句话是——V1 从来没有承载
+   * 过这一维，覆盖一份 V1 记录销毁不了它本来就没有的东西；而按"某一格有多个标签就
+   * 不写"会让**任何开了两个标签的窗格**永久失去布局持久化（形状、比例、焦点、活动
+   * 文档全都不再保存），并且让 S11-C 的 `AS-01`/`DR-*`/`IX-*` 契约（前提是"记录里
+   * 有 8 个标签"）从根本上不可满足。界面改为如实披露这一缺口（`legacySnapshotGaps`）。
+   *
+   * 槽位分配也一并由计划给出，而不是在这里按位置二次推断：两个槽必须是**两个不同
+   * 的组**（FIX-01），单窗格时可见组统一进 primary 槽。
    */
   const slots = planLegacySlots(state);
   if (!slots) return null;
@@ -275,9 +281,10 @@ export function serializeWorkspace(
   /**
    * 窗格槽 → 标签下标。
    *
-   * 槽与组的对应关系由 `planLegacySlots` 决定（**两个槽是两个不同的组**）：这里只
-   * 负责把组里的活动实例翻译成标签下标。`tabIndex` 用下标而不是 `docId`，是为了
-   * 不把运行期身份写进存储。
+   * 槽与组的对应关系由 `planLegacySlots` 决定：**两个槽是两个不同的组**。
+   * 这里只负责把组里的**活动**实例翻译成标签下标——V1 的槽本来就只表示
+   * "这一格在看哪份文档"，组内其余标签没有对应字段（见 `legacyTabMembershipExpressible`）。
+   * `tabIndex` 用下标而不是 `docId`，是为了不把运行期身份写进存储。
    */
   const paneOfGroup = (groupId: string | null, fallbackMode: ViewMode): PersistedPane => {
     if (groupId === null) return { tabIndex: null, mode: fallbackMode };

@@ -1,0 +1,157 @@
+{
+  "run": "ui-f03-b4-r4-01-mutations",
+  "at": "2026-11-30T17:19:31.191Z",
+  "results": [
+    {
+      "id": "M1",
+      "title": "标签集合读全局实例表（= 读全局 tabs 当标签栏）",
+      "file": "apps/shell/src/state/group-tabs.ts",
+      "target": "H01",
+      "expected": "H01",
+      "status": "BITTEN",
+      "failedTests": [
+        "H01 组内标签集合与顺序只来自 viewInstanceIds：两个组互不共享",
+        "H02 三格、四格里每组各有自己的活动标签，焦点仍只有 focusedGroupId 一个",
+        "H08 同一份文档在两个组各有一个 Host View：关一格不影响另一格与共享记录",
+        "H11 关掉组内最后一个标签：窗格保留为空，不得把别的组的文档带进来",
+        "H13 同一份文档的两个标签共享 buffer / dirty / 会话：一组只剩一条记录"
+      ],
+      "exitCode": 1,
+      "shaBefore": "7fbb6f547d4b74fda8315212c0a2d77f6f08750eba0d03b13cf0a7730f8e661d",
+      "shaAfter": "7fbb6f547d4b74fda8315212c0a2d77f6f08750eba0d03b13cf0a7730f8e661d",
+      "restored": true
+    },
+    {
+      "id": "M2",
+      "title": "激活一个标签时把**所有**组的活动实例都改掉",
+      "file": "apps/shell/src/state/workspace-view-groups.ts",
+      "target": "H03",
+      "expected": "H03",
+      "status": "BITTEN",
+      "failedTests": [
+        "H01 组内标签集合与顺序只来自 viewInstanceIds：两个组互不共享",
+        "H02 三格、四格里每组各有自己的活动标签，焦点仍只有 focusedGroupId 一个",
+        "H03 切换标签只改本组活动实例；其他组的活动实例与实例集合一个字节都不动",
+        "H11 关掉组内最后一个标签：窗格保留为空，不得把别的组的文档带进来",
+        "H13 同一份文档的两个标签共享 buffer / dirty / 会话：一组只剩一条记录",
+        "H14 组内多个标签：识别为 V1 不可表达，如实披露但不吞掉文档记录与布局"
+      ],
+      "exitCode": 1,
+      "shaBefore": "aee2e2fc4db5ae379349e88a90427b4ab5ebe1e69ffc1298373d4ee8805a4683",
+      "shaAfter": "aee2e2fc4db5ae379349e88a90427b4ab5ebe1e69ffc1298373d4ee8805a4683",
+      "restored": true
+    },
+    {
+      "id": "M3",
+      "title": "关闭单个视图时误调用整份文档关闭",
+      "file": "apps/shell/src/state/close-view.ts",
+      "target": "H06 / H08",
+      "expected": "H06 / H08",
+      "status": "BITTEN",
+      "failedTests": [
+        "H06 关闭非活动标签：只摘掉那一格，本组活动标签与其他标签原样保留",
+        "H08 同一份文档在两个组各有一个 Host View：关一格不影响另一格与共享记录"
+      ],
+      "exitCode": 1,
+      "shaBefore": "3b200a67f7faf1ad634598651470c9d9f58dd6d7fd89d56a48ea33dd4d0f0d53",
+      "shaAfter": "3b200a67f7faf1ad634598651470c9d9f58dd6d7fd89d56a48ea33dd4d0f0d53",
+      "restored": true
+    },
+    {
+      "id": "M4",
+      "title": "Host 网络失败被当成成功（仍然删除标签）",
+      "file": "apps/shell/src/state/view-instance-actions.ts",
+      "target": "H10",
+      "expected": "H10",
+      "status": "BITTEN",
+      "failedTests": [
+        "H10 Host 不可达时关闭失败：实例、绑定身份与标签全部原样保留"
+      ],
+      "exitCode": 1,
+      "shaBefore": "38514c0cd1c2639c9f27ee1c3be9b71b1cae06016c97d453d9a3da88ebadc83d",
+      "shaAfter": "38514c0cd1c2639c9f27ee1c3be9b71b1cae06016c97d453d9a3da88ebadc83d",
+      "restored": true
+    },
+    {
+      "id": "M5",
+      "title": "关掉活动标签后选错相邻标签（永远选第一个）",
+      "file": "apps/shell/src/state/workspace-view-groups.ts",
+      "target": "H07",
+      "expected": "H07",
+      "status": "BITTEN",
+      "failedTests": [
+        "H07 关闭活动标签：按本组相邻顺序选下一个（先右邻、再左邻），越界才置空"
+      ],
+      "exitCode": 1,
+      "shaBefore": "aee2e2fc4db5ae379349e88a90427b4ab5ebe1e69ffc1298373d4ee8805a4683",
+      "shaAfter": "aee2e2fc4db5ae379349e88a90427b4ab5ebe1e69ffc1298373d4ee8805a4683",
+      "restored": true
+    },
+    {
+      "id": "M6",
+      "title": "无实例的记录被顺手删除（忽略 keepRecord）",
+      "file": "apps/shell/src/state/workspace-reducer.ts",
+      "target": "H12",
+      "expected": "H12",
+      "status": "BITTEN",
+      "failedTests": [
+        "H12 没有视图的文档记录：保留在「已打开文档」里，可重新激活并真的保存到磁盘",
+        "H14 组内多个标签：识别为 V1 不可表达，如实披露但不吞掉文档记录与布局"
+      ],
+      "exitCode": 1,
+      "shaBefore": "4407a58d86a3f3b1509c772d52d99c017ff12653bb22aa304a5d4a0914bd113d",
+      "shaAfter": "4407a58d86a3f3b1509c772d52d99c017ff12653bb22aa304a5d4a0914bd113d",
+      "restored": true
+    },
+    {
+      "id": "M7",
+      "title": "V1 组内成员关系判据失效（永远\"可表达\"）",
+      "file": "apps/shell/src/state/layout-operations.ts",
+      "target": "H14",
+      "expected": "H14",
+      "status": "BITTEN",
+      "failedTests": [
+        "H14 组内多个标签：识别为 V1 不可表达，如实披露但不吞掉文档记录与布局"
+      ],
+      "exitCode": 1,
+      "shaBefore": "784723ecfaecd314103425cef5f4284fa48923b55b6f6f53b3e91ac68e85d84b",
+      "shaAfter": "784723ecfaecd314103425cef5f4284fa48923b55b6f6f53b3e91ac68e85d84b",
+      "restored": true
+    },
+    {
+      "id": "M8",
+      "title": "「已打开文档」隐藏掉没有视图的记录",
+      "file": "apps/shell/src/state/group-tabs.ts",
+      "target": "H12",
+      "expected": "H12",
+      "status": "BITTEN",
+      "failedTests": [
+        "H12 没有视图的文档记录：保留在「已打开文档」里，可重新激活并真的保存到磁盘"
+      ],
+      "exitCode": 1,
+      "shaBefore": "7fbb6f547d4b74fda8315212c0a2d77f6f08750eba0d03b13cf0a7730f8e661d",
+      "shaAfter": "7fbb6f547d4b74fda8315212c0a2d77f6f08750eba0d03b13cf0a7730f8e661d",
+      "restored": true
+    },
+    {
+      "id": "M9",
+      "title": "活动标签判定改为\"永远第一个\"（活动标签来源错误）",
+      "file": "apps/shell/src/state/group-tabs.ts",
+      "target": "H02 / H13",
+      "expected": "H02 / H13",
+      "status": "BITTEN",
+      "failedTests": [
+        "H01 组内标签集合与顺序只来自 viewInstanceIds：两个组互不共享",
+        "H15 迟到的绑定响应不得抢占用户后选的标签：活动标签仍是后选那一个"
+      ],
+      "exitCode": 1,
+      "shaBefore": "7fbb6f547d4b74fda8315212c0a2d77f6f08750eba0d03b13cf0a7730f8e661d",
+      "shaAfter": "7fbb6f547d4b74fda8315212c0a2d77f6f08750eba0d03b13cf0a7730f8e661d",
+      "restored": true
+    }
+  ],
+  "bitten": 9,
+  "survived": 0,
+  "broken": 0,
+  "allRestored": true
+}
