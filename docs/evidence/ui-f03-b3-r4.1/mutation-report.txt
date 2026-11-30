@@ -1,0 +1,25 @@
+M-R41A  BITTEN  fail=1 pass=7 restored=true
+        - D08 关闭中首次输入后保存：必须现建队列、真发 applyEdit、真 COMMITTED
+M-R41B  BITTEN  fail=1 pass=7 restored=true
+        - D08 关闭中首次输入后保存：必须现建队列、真发 applyEdit、真 COMMITTED
+M-R4A   BITTEN  fail=1 pass=7 restored=true
+        - D01 编辑 → 保存 → 关闭：被关掉那一代的队列必须真的被清理
+M-R4B   BITTEN  fail=2 pass=6 restored=true
+        - D02 关闭后重新打开同一个文件：不得复用上一代的队列，新草稿必须走新会话
+        - D03 迟到清理落到已重开的文档：新队列与新记录都必须原样保留
+M-R4C   BITTEN  fail=1 pass=7 restored=true
+        - D03 迟到清理落到已重开的文档：新队列与新记录都必须原样保留
+M-R4D   BITTEN  fail=1 pass=7 restored=true
+        - D04 切换中止后最后一个 View 已被释放：草稿能自行重绑、同步并真实写盘
+M-R4E   BITTEN  fail=2 pass=6 restored=true
+        - D05 首次同步就失败后解除故障：保存能重试现有草稿，不需要再次输入
+        - D08 关闭中首次输入后保存：必须现建队列、真发 applyEdit、真 COMMITTED
+M-R4F   BITTEN  fail=1 pass=7 restored=true
+        - D07 切换租约期间后台恢复打开：必须明确拒绝，且一个请求都不发
+M-R4G   BITTEN  fail=1 pass=7 restored=true
+        - D03 迟到清理落到已重开的文档：新队列与新记录都必须原样保留
+M-R4H   BITTEN  fail=1 pass=7 restored=true
+        - D06 Host 已执行 close、响应被延迟时接受的新编辑：草稿完整并能重新同步保存
+
+=== 汇总 ===
+10/10 个变异被咬住；全部还原 = true

@@ -22,7 +22,13 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { createEditQueue, flushLatest, type EditQueue } from '../../apps/shell/src/client/edit-queue.ts';
-import { createDocumentQueues, settleClosedDocument, type DocumentQueues } from '../../apps/shell/src/state/doc-queues.ts';
+import {
+  createDocumentQueues,
+  settleClosedDocument,
+  syncDraftForSave,
+  type DocumentQueues,
+} from '../../apps/shell/src/state/doc-queues.ts';
+import { runSaveFlow } from '../../apps/shell/src/client/save-flow.ts';
 import { closeDocumentInTransaction } from '../../apps/shell/src/state/doc-operations.ts';
 import { switchModeInTransaction } from '../../apps/shell/src/state/mode-switch.ts';
 import type { CloseDocOutcome } from '../../apps/shell/src/state/view-instance-actions.ts';
@@ -61,6 +67,11 @@ interface QueueKit {
   /** 取（或按生命周期新建）这份文档的队列。 */
   queueFor(docId: string): EditQueue;
   /**
+   * 只造一条队列（**不**登记）：`syncDraftForSave` 的 `create` 就是它。
+   * 与 Provider 的 `createQueueFor(docId, sessionId, projectId, lifecycle)` 同构。
+   */
+  createQueue(docId: string, lifecycle?: number): EditQueue;
+  /**
    * 跑一次真实的关闭事务。
    *
    * `settle: 'defer'` 把"关闭后的本地收尾"推迟到调用方指定的时刻——
@@ -84,23 +95,31 @@ function makeKit(h: Harness): QueueKit {
     return originalApply(sessionId, buffer, expected, viewId);
   }) as typeof h.inner.applyEdit;
 
+  /**
+   * 一条队列的 applier：与 Provider 的 `applierFor` 同形。
+   * 视图从实例表解析（拿不到就补绑），非 APPLIED 一律抛错——队列只认抛错。
+   */
+  const createQueue = (docId: string, lifecycle = h.state.docLifecycle[docId] ?? 0): EditQueue =>
+    createEditQueue<unknown>(async (text) => {
+      if (lifecycle !== 0 && (h.state.docLifecycle[docId] ?? 0) !== lifecycle) {
+        throw Object.assign(new Error('文档记录已经更换'), { errorCode: 'ERR_OWNER_CHANGED' });
+      }
+      const viewId = h.viewActions.hostViewIdOf(docId) ?? (await h.viewActions.ensureHostView(docId));
+      const tab = h.state.tabs.find((item) => item.docId === docId);
+      if (viewId === null) {
+        throw Object.assign(new Error('没有可用的 Host View'), { errorCode: 'ERR_VIEW_NOT_BOUND' });
+      }
+      const outcome = await h.inner.applyEdit(tab?.sessionId ?? '', text, tab?.baseVersion ?? null, viewId);
+      if (outcome.status !== 'APPLIED') {
+        throw Object.assign(new Error(`applyEdit 被拒绝: ${outcome.errorCode ?? 'unknown'}`), {
+          errorCode: outcome.errorCode ?? 'ERR_EDIT_REJECTED',
+        });
+      }
+    });
+
   const queueFor = (docId: string): EditQueue => {
     const lifecycle = h.state.docLifecycle[docId] ?? 0;
-    return queues.ensure(docId, lifecycle, () =>
-      createEditQueue<unknown>(async (text) => {
-        const viewId = h.viewActions.hostViewIdOf(docId) ?? (await h.viewActions.ensureHostView(docId));
-        const tab = h.state.tabs.find((item) => item.docId === docId);
-        if (viewId === null) {
-          throw Object.assign(new Error('没有可用的 Host View'), { errorCode: 'ERR_VIEW_NOT_BOUND' });
-        }
-        const outcome = await h.inner.applyEdit(tab?.sessionId ?? '', text, tab?.baseVersion ?? null, viewId);
-        if (outcome.status !== 'APPLIED') {
-          throw Object.assign(new Error(`applyEdit 被拒绝: ${outcome.errorCode ?? 'unknown'}`), {
-            errorCode: outcome.errorCode ?? 'ERR_EDIT_REJECTED',
-          });
-        }
-      }),
-    );
+    return queues.ensure(docId, lifecycle, () => createQueue(docId, lifecycle));
   };
 
   return {
@@ -108,6 +127,7 @@ function makeKit(h: Harness): QueueKit {
     forgotten,
     appliedViews,
     queueFor,
+    createQueue,
     async close(docId, options) {
       const lifecycleAtStart = h.state.docLifecycle[docId] ?? 0;
       let deferredSettle: (() => void) | null = null;
@@ -576,5 +596,126 @@ test('D07 切换租约期间后台恢复打开：必须明确拒绝，且一个�
     assert.equal(h.callCount('openDocument'), before, '一个 open 都不许发出去');
     assert.equal(h.state.tabs.length, 0, '不得插入任何文档记录');
     assert.deepEqual(Object.keys(h.state.viewInstances), [], '不得留下任何无人管理的实例');
+  });
+});
+
+/* ================================================================== */
+/* D08 首次编辑竞态：关闭中键入 → 中止 → 直接保存（没有队列）            */
+/* ================================================================== */
+
+test('D08 关闭中首次输入后保存：必须现建队列、真发 applyEdit、真 COMMITTED', async () => {
+  await withHost('ws-r41-d08-', async (h) => {
+    /* 从**全新干净文件**开始：打开即可用，从未编辑过，因此没有任何队列。 */
+    await h.opener.openNode(nodeOf('a.md', 'project-a'), 'project-a');
+    const kit = makeKit(h);
+    const savedViews: string[] = [];
+    const originalSave = h.inner.saveDocument.bind(h.inner);
+    h.inner.saveDocument = (async (sessionId: string, expected: string, viewId?: string | null) => {
+      savedViews.push(viewId ?? '(none)');
+      return originalSave(sessionId, expected, viewId);
+    }) as typeof h.inner.saveDocument;
+
+    assert.equal(kit.queues.get(DOC), null, '前提：从未编辑，没有队列');
+    assert.equal(h.state.tabs[0]?.dirty, false, '前提：标签是干净的');
+    assert.equal(kit.appliedViews.length, 0, '前提：一次 applyEdit 都没发过');
+
+    const sessionId = h.state.tabs[0].sessionId as string;
+    const oldViewId = h.viewActions.hostViewIdOf(DOC);
+    assert.ok(oldViewId, '前提：有一个已绑定的 Host View');
+
+    /*
+     * 让 Host **真的**执行 close，然后把响应按住：
+     * `hostApplied` 就是 Host 已经返回 APPLIED 的那个时刻，Shell 此时还不知道。
+     */
+    const originalClose = h.inner.closeDocument.bind(h.inner);
+    const hostApplied = deferred<void>();
+    const held = deferred<void>();
+    /*
+     * 只记结论字符串：`let` 在闭包里赋值不会被 TS 的控制流分析跟踪，
+     * 记对象会让 `hostOutcome?.status` 被推成 `never`。
+     */
+    let hostStatus: string | null = null;
+    h.inner.closeDocument = (async (closeSessionId: string, viewId: string) => {
+      const outcome = await originalClose(closeSessionId, viewId);
+      hostStatus = outcome.status;
+      hostApplied.resolve();
+      await held.promise;
+      return outcome;
+    }) as typeof h.inner.closeDocument;
+
+    const closing = kit.close(DOC);
+    await hostApplied.promise;
+    assert.equal(hostStatus, 'APPLIED', '前提：Host 真的关掉了那个 View');
+
+    /* 用户第一次输入：关闭事务在途 → 只更新缓冲，不排队列，旧 View 一次都不用。 */
+    const draft = '# A\n\n关闭途中第一次敲进去的内容\n';
+    h.arbiter.noteEdit(DOC);
+    h.dispatch({ type: 'EDIT_DOC', docId: DOC, text: draft });
+    assert.equal(kit.appliedViews.length, 0, '关闭事务期间不得用正在被归还的 View 发编辑');
+    assert.equal(kit.queues.get(DOC), null, '关闭事务期间不建队列（editDoc 的纪律）');
+
+    held.resolve();
+    const { outcome } = await closing;
+    assert.equal(outcome.status, 'blocked');
+    assert.equal(outcome.errorCode, 'ERR_EDITED_DURING_CLOSE');
+    assert.equal(h.state.tabs.length, 1, '文档记录必须保留');
+    assert.equal(h.state.tabs[0].buffer, draft, '草稿一个字符都不能少');
+    assert.equal(h.state.tabs[0].dirty, true, '草稿仍是未保存状态');
+    assert.equal(h.viewActions.hostViewIdOf(DOC), null, '旧 View 必须已经从实例上解除绑定');
+    assert.equal(kit.queues.get(DOC), null, '中止之后没有任何人补建队列——这正是 R4 的盲区');
+
+    /* 不需要第二次输入：直接走生产保存路径（`syncDraftForSave` + `runSaveFlow`）。 */
+    const buffer = h.state.tabs[0].buffer;
+    const lifecycle = h.state.docLifecycle[DOC] ?? 0;
+    const admission = await syncDraftForSave({
+      queues: kit.queues,
+      docId: DOC,
+      lifecycle,
+      dirty: h.state.tabs[0].dirty,
+      buffer,
+      create: () => kit.createQueue(DOC, lifecycle),
+    });
+
+    assert.equal(admission.created, true, '保存必须为这份草稿建立属于当前生命周期的队列');
+    assert.ok(admission.queue, '必须返回真正被使用的队列');
+    assert.equal(kit.queues.get(DOC), admission.queue, '新队列必须登记在账上（后续保存/关闭会用到它）');
+    assert.equal(admission.result.ok, true, '这份草稿必须真的同步成功');
+    assert.equal(admission.result.ok && admission.result.lastSynced, draft, '同步的必须就是当前草稿');
+    assert.equal(h.arbiter.isDocClosing(DOC), false, '关闭事务必须已经解除');
+
+    /* 真实保存：视图重新绑定，写盘走真实 Host。 */
+    const rebound = await h.viewActions.ensureHostView(DOC);
+    assert.ok(rebound, '保存前必须重新绑定一个真实有效的 Host View');
+    assert.notEqual(rebound, oldViewId);
+
+    const result = await runSaveFlow({
+      buffer,
+      sync: async () => admission.result,
+      commit: () => h.inner.saveDocument(sessionId, h.state.tabs[0].baseVersion as string, rebound),
+    });
+
+    assert.equal(result.attempted, true, '同步成功之后才允许发起保存');
+    assert.equal(result.status, 'COMMITTED', `保存应真实落盘，实际 ${result.status}:${result.errorCode ?? ''}`);
+    assert.equal(result.dirty, false, '只有真实 COMMITTED 且 Core 确认干净才清脏标记');
+
+    /* 旧 View 没有参与任何一步；新 View 承担了编辑与保存。 */
+    assert.deepEqual(kit.appliedViews, [rebound], '这次编辑必须只用重新绑定的那个 View');
+    assert.deepEqual(savedViews, [rebound], '保存必须用同一个有效 View');
+    assert.equal(kit.appliedViews.includes(oldViewId), false, '旧 View 不得参与这次恢复');
+    assert.equal(savedViews.includes(oldViewId), false, '旧 View 不得参与保存');
+
+    /* 磁盘逐字节核对：写进去的必须是**最新草稿**，不是 Core 里的旧内容。 */
+    const disk = await h.inner.readDisk(sessionId, rebound);
+    assert.equal(disk.status, 'APPLIED');
+    assert.equal(
+      disk.status === 'APPLIED' ? disk.content.replace(/\r\n/g, '\n') : '',
+      draft,
+      '磁盘内容必须逐字节等于最新草稿',
+    );
+    assert.notEqual(
+      disk.status === 'APPLIED' ? disk.content.replace(/\r\n/g, '\n') : '',
+      '# A\n',
+      '磁盘上不得留下 Core 的旧内容（R4 的假成功会写这个）',
+    );
   });
 });

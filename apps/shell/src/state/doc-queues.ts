@@ -12,15 +12,20 @@
  * 排进一条**属于上一份文档**的队列：它带着旧 sessionId、旧生命周期，要么被 Core
  * 拒绝，要么（更糟）写进一个还活着的旧会话。
  *
- * 所以这里做两件事，都用同一条判据：
+ * 所以这里做三件事，都用同一条判据：
  *
  * 1. `ensure(docId, lifecycle, create)`：队列**按生命周期**登记。生命周期换了就是
  *    另一条记录，必须换一条新队列——旧队列里排着的输入不属于这份文档。
  * 2. `settleClosedDocument(...)`：关闭真的完成时，只清理**属于被关掉的那个生命周期**
  *    的队列；迟到到达的清理不会碰到新记录的队列；已经重开的文档也不该被
  *    `forget` 掉编辑代次（那会让在途读取重新变成"期间没有编辑"）。
+ * 3. `syncDraftForSave(...)`（R4.1）：保存前的同步门禁。**脏文档必须有队列**，
+ *    没有就按当前生命周期新建一条，并把完整缓冲真的发到 Core。R4 在 `saveTab` 里
+ *    对"没有队列"直接回了一个 `ok:true` 的假结论——而关闭事务期间 `editDoc`
+ *    只更新缓冲不排队列，关闭中止之后就没有人补建，于是那次保存会把 Core 里的
+ *    **旧内容**当成新草稿写盘，还把标签标成干净。
  */
-import type { EditQueue } from '../client/edit-queue.ts';
+import { flushLatest, type EditFlushResult, type EditQueue } from '../client/edit-queue.ts';
 
 /** 一条被登记的队列，以及它所属的文档记录代次。 */
 export interface QueueEntry {
@@ -132,4 +137,57 @@ export function settleClosedDocument(input: CloseSettlementInput): CloseSettleme
   const forgotten = current === undefined || current === input.lifecycleAtStart;
   if (forgotten) input.forget();
   return { queueDropped, forgotten };
+}
+
+/* ------------------------------------------------------------------ */
+/* 保存前的同步门禁（R4.1）                                            */
+/* ------------------------------------------------------------------ */
+
+export interface SaveAdmissionInput {
+  queues: DocumentQueues;
+  docId: string;
+  /** 保存发起时这条记录的生命周期（新队列必须登记在它名下）。 */
+  lifecycle: number;
+  /** 标签此刻是否还有**没有同步到 Core** 的编辑。 */
+  dirty: boolean;
+  /** 编辑器当前的完整缓冲（保存要写的就是它）。 */
+  buffer: string;
+  /** 建立一条属于 `lifecycle` 的新队列（生产传 Provider 的队列工厂）。 */
+  create(): EditQueue;
+}
+
+export interface SaveAdmission {
+  /** 真正来自 `EditQueue` 的同步结论——保存流程只认它。 */
+  readonly result: EditFlushResult;
+  /** 这次保存使用的队列；`null` = 干净标签且从未建过队列。 */
+  readonly queue: EditQueue | null;
+  /** 是否在**这次保存里**新建了队列（D08 的证据点）。 */
+  readonly created: boolean;
+}
+
+/**
+ * 保存前的同步门禁：把"当前草稿"真的送到 Core，并如实报告结论。
+ *
+ * 三条判据：
+ *
+ * 1. **已有队列** → `flushLatest`（它自己会核对 `lastSynced === buffer`）；
+ * 2. **没有队列但标签脏** → 按当前生命周期**新建**一条队列，再把完整缓冲发上去。
+ *    这条路径就是 R4 漏掉的：关闭事务期间 `editDoc` 只更新缓冲不排队列，关闭中止
+ *    之后没有队列也存在，保存不能用"没有队列"推出"已经同步"；
+ * 3. **没有队列且标签干净** → 缓冲就是 Core 返回的那一份，没有未同步的编辑。
+ *    这是**事实**，不是伪造：`dirty` 为真时永远走不到这一支。
+ *
+ * 失败（抛错 / `ok:false` / `lastSynced` 与草稿不一致）原样返回，由 `runSaveFlow`
+ * 挡住 `saveDocument`——这里不编提示文案、也不判断能否保存。
+ */
+export async function syncDraftForSave(input: SaveAdmissionInput): Promise<SaveAdmission> {
+  const existing = input.queues.get(input.docId);
+  if (existing !== null) {
+    return { result: await flushLatest(existing, input.buffer), queue: existing, created: false };
+  }
+  if (!input.dirty) {
+    return { result: { ok: true, lastSynced: input.buffer }, queue: null, created: false };
+  }
+  const queue = input.queues.ensure(input.docId, input.lifecycle, input.create);
+  return { result: await flushLatest(queue, input.buffer), queue, created: true };
 }

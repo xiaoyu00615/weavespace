@@ -379,3 +379,66 @@ R3 的 `abort` 是"重排脏草稿 → 返回 → `finally` 里解租约"。而�
     `live`、草稿完整 → 放行后重新绑到 `view-3`、编辑带 `view-3` 且 `APPLIED`、
     直接点保存 `COMMITTED`、磁盘与草稿一致、`orphanViews` 为空。
 - 门禁：`test:p0` 1790 例 / 1788 pass / 0 fail / 2 skipped。
+
+---
+
+## 12. R4.1：关闭中首次编辑的保存完整性
+
+R4 把队列的生命周期管住了，但"**队列还不存在**"这件事被当成了"已经同步"。
+
+### 12.1 缺陷
+
+`saveTab` 的同步门禁写的是：
+
+```ts
+sync: async () => (queue ? flushLatest(queue, buffer) : { ok: true, lastSynced: buffer })
+```
+
+关闭事务期间 `editDoc` 只更新缓冲、不排队列（§11.2 的纪律）；关闭被这次输入打断
+之后，实例已摘、记录还在，**没有任何人补建队列**。于是：
+
+1. 用户在关闭途中敲的那段内容，一个字节都没发到 Core；
+2. 保存拿到"同步成功"，把 Core 里的旧内容写盘；
+3. 标签被标成干净——用户以为保存了，其实丢的是自己刚写的东西。
+
+### 12.2 判据
+
+`doc-queues.ts` 的 `syncDraftForSave(...)`，保存流程只认它的 `EditFlushResult`：
+
+| 现场 | 结论 |
+|---|---|
+| 已有队列 | `flushLatest`（核对 `lastSynced === buffer`） |
+| 没有队列 + 标签脏 | 按**当前生命周期**新建队列，把完整缓冲发到 Core |
+| 没有队列 + 标签干净 | 缓冲就是 Core 返回的那一份（`dirty` 为真时走不到） |
+
+第三行不是"伪造 `lastSynced`"：它只在没有任何未同步编辑时成立，而"有没有未同步
+编辑"正是 `dirty` 的定义。第一行与第二行都返回队列自己的真实结论，失败原样交给
+`runSaveFlow`——`saveDocument` 不会被发起。
+
+新建的队列登记在同一个登记表上，生命周期隔离（§11.1）与关闭清理（§11.1）照旧。
+
+### 12.3 为什么不在中止时主动重排草稿
+
+中止的语义是"用户要关掉这个文档，但输入优先"。此刻立刻新建 Host View 与用户意图
+相反；而**所有真正需要同步的时刻**（保存、再次关闭）都会经过同一条队列：保存走
+`syncDraftForSave`，关闭走 `settleEditsBeforeClose`。因此不需要第三条补建路径，
+也就不会出现"两套队列管理"。
+
+### 12.4 证据
+
+- 套件 120 新增 **D08**（全新干净文件 → 关闭中首次输入 → 中止 → 直接保存）：
+  断言新建队列、`applyEdit` 只用新 View、`COMMITTED`、磁盘逐字节等于草稿。
+- 变异 10/10（`docs/evidence/ui-f03-b3-r4.1/mutation-report.txt`）：本轮新增
+  `M-R41A`（恢复"没有队列就回同步成功"）与 `M-R41B`（脏文档不建队列），都咬住
+  D08；R4 的 8 个探针重跑，全部仍然咬住自己的用例。
+- 真实 Chrome + Host：E3 17/17（`docs/evidence/ui-f03-b3-r4.1/browser-verification.json`）。
+  CDP 在**响应阶段**按住 `/api/close`，读到 `{"status":"APPLIED"}` 而页面尚未收到，
+  据此证明"Host 已关、Shell 未闻"的竞态是真实的。
+- 门禁：`test:p0` 1791 例 / 1789 pass / 0 fail / 2 skipped。
+
+### 12.5 已知缺口（不在本轮范围）
+
+关闭被编辑打断后，那个已经被 Host 关掉的格子不会回滚，`panes.primary.docId` 变 null，
+保存按钮随 `activeTab` 禁用。真实用户要先点回标签（激活只产生 pending 实例，
+不产生 Host View）才能保存。要修就得让中断把实例回滚成 pending——那是 ViewInstance
+模型的改动，留给单独一轮。

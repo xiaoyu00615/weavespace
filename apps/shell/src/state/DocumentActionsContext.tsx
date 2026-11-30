@@ -36,7 +36,7 @@ import {
   type ResourceMetadataExpectation,
   type ResourceMetadataPatch,
 } from '../client/client-api';
-import { createEditQueue, flushLatest, type EditQueue } from '../client/edit-queue';
+import { createEditQueue, type EditQueue } from '../client/edit-queue';
 import { backupDraftBeforeReload } from '../client/draft-backup';
 import { runSaveFlow } from '../client/save-flow';
 import { DEMO_CONTENTS, DEMO_NODES } from '../data/demo-project';
@@ -45,7 +45,7 @@ import { draftBackupKey, isResponseOwnerCurrent } from './doc-identity';
 import { createDocumentOpener, createEditEpochs, type DocumentOpener } from './open-document';
 import { createDocArbiter } from './doc-arbiter.ts';
 import { closeDocumentInTransaction, settleEditsBeforeClose } from './doc-operations.ts';
-import { createDocumentQueues, settleClosedDocument } from './doc-queues.ts';
+import { createDocumentQueues, settleClosedDocument, syncDraftForSave } from './doc-queues.ts';
 import { switchModeInTransaction } from './mode-switch.ts';
 import { docLifecycleOf, viewLifecycleReport } from './view-lifecycle.ts';
 import { createWorkspaceWiring } from './workspace-wiring.ts';
@@ -1240,6 +1240,14 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         }
       };
 
+    /** 一条队列的工厂：身份（docId / 会话 / 生命周期）在这里固定下来。 */
+    const createQueueFor = (
+      docId: string,
+      sessionId: string,
+      projectId: string | null,
+      lifecycle: number,
+    ): EditQueue => createEditQueue<unknown>(applierFor(docId, sessionId, projectId, lifecycle));
+
     const queueFor = (
       docId: string,
       sessionId: string,
@@ -1251,7 +1259,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
        */
       const lifecycle = docLifecycleOf(stateRef.current, docId);
       return queues.current.ensure(docId, lifecycle, () =>
-        createEditQueue<unknown>(applierFor(docId, sessionId, projectId, lifecycle)),
+        createQueueFor(docId, sessionId, projectId, lifecycle),
       );
     };
 
@@ -1751,7 +1759,15 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
 
           const sessionId = tab.sessionId;
           const buffer = tab.buffer;
-          const queue = queues.current.get(docId);
+          /*
+           * 保存前必须有一条属于**当前生命周期**的队列（R4.1 / P0）。
+           *
+           * R4 在这里写的是"没队列就等于已同步"——而关闭事务期间 `editDoc` 只更新
+           * 缓冲不排队列，关闭中止之后没有人补建，于是这次保存会把 Core 里的旧内容
+           * 当成新草稿写盘，还把标签标成干净。现在交给 `syncDraftForSave`：脏文档
+           * 没有队列就**新建**一条并把完整缓冲发上去，结论只认 `EditFlushResult`。
+           */
+          const lifecycle = docLifecycleOf(stateRef.current, docId);
           /*
            * 写盘需要一个属于这个会话的 Host View（B3-R1）。提前解析：
            * 拿不到就不要发起保存——多视图模式下 `/api/save` 会整条拒绝，
@@ -1771,9 +1787,17 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
           const result = await runSaveFlow({
             buffer,
             sync: async () =>
-              queue
-                ? flushLatest(queue, buffer)
-                : { ok: true as const, lastSynced: buffer },
+              (
+                await syncDraftForSave({
+                  queues: queues.current,
+                  docId,
+                  lifecycle,
+                  // 用**此刻**的脏标记：解析视图的那次 await 期间可能又有输入
+                  dirty: tabOf(docId)?.dirty ?? tab.dirty,
+                  buffer,
+                  create: () => createQueueFor(docId, sessionId, tab.projectId, lifecycle),
+                })
+              ).result,
             commit: () =>
               client.saveDocument(
                 sessionId,

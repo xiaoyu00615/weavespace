@@ -1,0 +1,234 @@
+{
+  "run": "ui-f03-b3-r4.1",
+  "at": "2026-11-30T01:14:28.737Z",
+  "checks": {
+    "E3-00 fixture 就绪（全新干净文件）": true,
+    "E3-01 前置：有可编辑的源码视图": true,
+    "E3-02 前置：单视图、干净、且一次编辑都没发生过（0 个 /api/edit）": true,
+    "E3-03 Host 已经真的执行了 close（响应体 APPLIED），只是 Shell 还没收到": true,
+    "E3-04 此刻 Shell 仍以为 View 在（关闭在途、文档还在、模式仍 live）": true,
+    "E3-05 第一次输入被接受（缓冲可见、标签转脏）": true,
+    "E3-06 第一次输入没有使用旧 View（关闭在途期间 0 个 /api/edit）": true,
+    "E3-07 关闭已中止：文档记录保留、旧 View 已解除绑定、草稿完整": true,
+    "E3-08 中止之后仍然没有队列（没有人补建 → 保存必须自己建）": true,
+    "E3-09 重新激活后草稿原样还在，且仍然没有任何编辑请求（队列依旧不存在）": true,
+    "E3-10 保存自动创建队列并把草稿发出去（一条 /api/edit，带新 viewId，APPLIED）": true,
+    "E3-11 applyEdit 用的就是保存时重新绑定的那个 View": true,
+    "E3-12 saveDocument 用的是同一个 View，且返回 COMMITTED": true,
+    "E3-13 磁盘内容与编辑器缓冲逐字节一致（不是 Core 的旧内容）": true,
+    "E3-14 标签转干净的前提是真实 COMMITTED": true,
+    "E3-15 没有第二次输入（整轮只有一条编辑请求）": true,
+    "E3-16 没有 orphanViews，生命周期报告无问题": true
+  },
+  "detail": {
+    "E3-00 fixture 就绪（全新干净文件）": null,
+    "E3-02 前置：单视图、干净、且一次编辑都没发生过（0 个 /api/edit）": {
+      "viewId": "view-1",
+      "dirty": false,
+      "edits": 0
+    },
+    "E3-03 Host 已经真的执行了 close（响应体 APPLIED），只是 Shell 还没收到": {
+      "status": 200,
+      "body": {
+        "status": "APPLIED"
+      },
+      "received": 0
+    },
+    "E3-04 此刻 Shell 仍以为 View 在（关闭在途、文档还在、模式仍 live）": {
+      "mode": "live",
+      "tabs": [
+        {
+          "docId": "doc:proj-a/note.md",
+          "dirty": false,
+          "buffer": "# note\n\nB3-R4.1 复验用文件（只此一行）。\n",
+          "sessionId": "session-1",
+          "documentState": "CLEAN"
+        }
+      ],
+      "instances": {
+        "vi:legacy-group:primary|doc:proj-a/note.md": {
+          "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/note.md",
+          "docId": "doc:proj-a/note.md",
+          "groupId": "legacy-group:primary",
+          "hostViewId": "view-1"
+        }
+      }
+    },
+    "E3-05 第一次输入被接受（缓冲可见、标签转脏）": {
+      "docId": "doc:proj-a/note.md",
+      "dirty": true,
+      "buffer": "# note\n\nB3-R4.1 复验用文件（只此一行）。\n\nE3 关闭途中第一次输入\n",
+      "sessionId": "session-1",
+      "documentState": "EDITING_DIRTY"
+    },
+    "E3-06 第一次输入没有使用旧 View（关闭在途期间 0 个 /api/edit）": [],
+    "E3-07 关闭已中止：文档记录保留、旧 View 已解除绑定、草稿完整": {
+      "tabs": [
+        {
+          "docId": "doc:proj-a/note.md",
+          "dirty": true,
+          "buffer": "# note\n\nB3-R4.1 复验用文件（只此一行）。\n\nE3 关闭途中第一次输入\n",
+          "sessionId": "session-1",
+          "documentState": "EDITING_DIRTY"
+        }
+      ],
+      "instances": {}
+    },
+    "E3-08 中止之后仍然没有队列（没有人补建 → 保存必须自己建）": [],
+    "E3-09 重新激活后草稿原样还在，且仍然没有任何编辑请求（队列依旧不存在）": {
+      "tabs": [
+        {
+          "docId": "doc:proj-a/note.md",
+          "dirty": true,
+          "buffer": "# note\n\nB3-R4.1 复验用文件（只此一行）。\n\nE3 关闭途中第一次输入\n",
+          "sessionId": "session-1",
+          "documentState": "EDITING_DIRTY"
+        }
+      ],
+      "edits": 0
+    },
+    "E3-10 保存自动创建队列并把草稿发出去（一条 /api/edit，带新 viewId，APPLIED）": [
+      {
+        "viewId": "view-2",
+        "status": 200,
+        "result": "APPLIED"
+      }
+    ],
+    "E3-11 applyEdit 用的就是保存时重新绑定的那个 View": {
+      "finalViewId": "view-2",
+      "edits": [
+        {
+          "viewId": "view-2",
+          "status": 200,
+          "result": "APPLIED"
+        }
+      ],
+      "opens": 1
+    },
+    "E3-12 saveDocument 用的是同一个 View，且返回 COMMITTED": {
+      "response": {
+        "status": "COMMITTED",
+        "contentVersion": "sha256:3627dd55aac6bfd11a27362dcac879e94c9820fc30a6bb955427c63f678d1fc2",
+        "hiddenRefresh": "none",
+        "document": {
+          "sessionId": "session-1",
+          "viewId": "view-2",
+          "resourceId": "doc:proj-a/note.md",
+          "path": "note.md",
+          "content": "# note\n\nB3-R4.1 复验用文件（只此一行）。\n\nE3 关闭途中第一次输入\n",
+          "baseVersion": "sha256:3627dd55aac6bfd11a27362dcac879e94c9820fc30a6bb955427c63f678d1fc2",
+          "revision": 1,
+          "dirty": false,
+          "documentState": "CLEAN",
+          "projectId": "proj-a"
+        }
+      },
+      "saveViewId": "view-2",
+      "finalViewId": "view-2"
+    },
+    "E3-13 磁盘内容与编辑器缓冲逐字节一致（不是 Core 的旧内容）": {
+      "buffer": "# note\n\nB3-R4.1 复验用文件（只此一行）。\n\nE3 关闭途中第一次输入\n",
+      "fileText": "# note\n\nB3-R4.1 复验用文件（只此一行）。\n\nE3 关闭途中第一次输入\n"
+    },
+    "E3-14 标签转干净的前提是真实 COMMITTED": {
+      "dirty": false
+    },
+    "E3-15 没有第二次输入（整轮只有一条编辑请求）": 1,
+    "E3-16 没有 orphanViews，生命周期报告无问题": {
+      "orphans": [],
+      "report": {
+        "problems": [],
+        "pending": []
+      }
+    }
+  },
+  "facts": {
+    "e3Opened": {
+      "viewId": "view-1",
+      "dirty": false,
+      "buffer": "# note\n\nB3-R4.1 复验用文件（只此一行）。\n"
+    },
+    "e3Held": {
+      "requestId": "interception-job-1.0",
+      "networkId": "11396.128",
+      "viewId": "view-1",
+      "status": 200,
+      "at": 1796001278053,
+      "body": {
+        "status": "APPLIED"
+      }
+    },
+    "e3Typed": {
+      "buffer": "# note\n\nB3-R4.1 复验用文件（只此一行）。\n\nE3 关闭途中第一次输入\n",
+      "dirty": true,
+      "edits": 0
+    },
+    "e3AfterAbort": {
+      "continued": true,
+      "close": {
+        "status": "APPLIED"
+      },
+      "mode": "live",
+      "tabs": [
+        {
+          "docId": "doc:proj-a/note.md",
+          "dirty": true,
+          "buffer": "# note\n\nB3-R4.1 复验用文件（只此一行）。\n\nE3 关闭途中第一次输入\n",
+          "sessionId": "session-1",
+          "documentState": "EDITING_DIRTY"
+        }
+      ],
+      "instances": {},
+      "edits": 0
+    },
+    "e3AfterActivate": {
+      "reactivated": true,
+      "tabs": [
+        {
+          "docId": "doc:proj-a/note.md",
+          "dirty": true,
+          "buffer": "# note\n\nB3-R4.1 复验用文件（只此一行）。\n\nE3 关闭途中第一次输入\n",
+          "sessionId": "session-1",
+          "documentState": "EDITING_DIRTY"
+        }
+      ],
+      "instances": {
+        "vi:legacy-group:primary|doc:proj-a/note.md": {
+          "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/note.md",
+          "docId": "doc:proj-a/note.md",
+          "groupId": "legacy-group:primary",
+          "hostViewId": null
+        }
+      },
+      "edits": 0
+    },
+    "e3Save": {
+      "edits": [
+        {
+          "viewId": "view-2",
+          "status": 200,
+          "result": "APPLIED"
+        }
+      ],
+      "save": {
+        "status": 200,
+        "result": "COMMITTED",
+        "viewId": "view-2"
+      },
+      "opens": 1,
+      "finalViewId": "view-2",
+      "dirty": false,
+      "buffer": "# note\n\nB3-R4.1 复验用文件（只此一行）。\n\nE3 关闭途中第一次输入\n",
+      "fileText": "# note\n\nB3-R4.1 复验用文件（只此一行）。\n\nE3 关闭途中第一次输入\n"
+    }
+  },
+  "skipped": [],
+  "screenshots": [
+    "01-e3-after-save.png"
+  ],
+  "summary": {
+    "total": 17,
+    "passed": 17,
+    "failed": 0
+  }
+}
