@@ -385,18 +385,24 @@ test('H02 三格、四格里每组各有自己的活动标签，焦点仍只有 
   assert.deepEqual(rowsOf(state, bottom).map((row) => [row.docId, row.active]), [['c', true]]);
 
   /*
-   * 一组里挂两个标签、**活动的是第二个**：活动标记必须跟着 `activeViewInstanceId`，
-   * 而不是"永远第一行"。没有这一段，`active` 一旦写成"第一个标签"也照样全绿——
-   * M9 变异就是这么活下来的（发现于 J 项变异复验，补进来之后 M9 被咬住）。
+   * 一组里挂两个标签：`active` 必须跟着 `activeViewInstanceId`，未激活的那一行不得
+   * 被误标。
+   *
+   * 注意**本段不能**判别"活动标记永远取第一行"这类错误：这里的 `b` 既是活动标签、
+   * 又恰好排在第一位，变异与正确实现在本场景下输出完全相同（都是 `[b:true, e:false]`）。
+   * 也就是说 H02 只钉住"活动标记不得等于最后一行 / 未激活标签不得误标"，不证明
+   * "活动标签不是第一行"。真正咬住该变异（M9）的是 H01（活动标签是第三行）与
+   * H15（迟到绑定后活动标签是第二个）。详见 docs/36 §18.8。
    */
   state = openInLive(state, top, 'e');
-  state = apply(state, { type: 'ACTIVATE_VIEW_INSTANCE', viewInstanceId: viewInstanceIdOf(top, 'b') });  assert.deepEqual(
+  state = apply(state, { type: 'ACTIVATE_VIEW_INSTANCE', viewInstanceId: viewInstanceIdOf(top, 'b') });
+  assert.deepEqual(
     rowsOf(state, top).map((row) => [row.docId, row.active]),
     [
       ['b', true],
       ['e', false],
     ],
-    '活动标签是 b，不是排在后面的 e、也不是第一行',
+    '活动标签是 b（第一行）；排在后面的 e 不得被误标',
   );
 
   /* 第四格：继续分割最右一格，新组默认带一份 pending 的 c。 */

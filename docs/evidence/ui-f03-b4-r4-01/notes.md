@@ -83,10 +83,15 @@ SHA-256。结果见 `mutations-b4r4-01.json`：M1–M9 **全部 BITTEN**，`allR
 | M3 | 单实例关闭误调整份关闭 | H06 H08 |
 | M4 | Host 失败当成成功 | H10 |
 | M5 | 关活动标签永远选第一个 | H07 |
-| M6 | `closeInstanceIn` 忽略 `keepRecord` | H12 |
+| M6 | `closeInstanceIn` 忽略 `keepRecord` | H12 H14 |
 | M7 | V1 成员关系判据恒 `true` | H14 |
 | M8 | `openedDocuments` 隐藏无实例记录 | H12 |
-| M9 | `groupTabRows` 的 `active` 取第一行 | H02 H13 |
+| M9 | `groupTabRows` 的 `active` 取第一行 | H01 H15 |
+
+**映射勘误（REVIEW-FIX，2026-12-01）**：上表初版把 M9 记成"H02 H13"、M6 只记 H12，
+与 `mutations-b4r4-01.json` 的 `failedTests` 不符。现按 JSON 逐条对齐：**M9 → H01 H15**、
+**M6 → H12 H14**。JSON 未修改，也未重跑变异（本轮不碰生产行为）。M9 之所以不是 H02：
+H02 的两个标签里活动标签恰好就是第一行，变异与正确实现输出相同。
 
 M5 与 M6 在首轮分别 SURVIVED / BROKEN-PROBE，都是**测试或脚本**缺陷，已修正（详见
 `docs/36` 第 18.10 节），生产代码未因它们改动。

@@ -2478,16 +2478,16 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
   /**
    * **开发/测试专用**的窄范围调用入口（R2 / E7）。
    *
-   * 生产 TabStrip 目前只有"关闭整份文档"，没有"关闭某一个视图组"的按钮。要把
-   * "关闭一格期间的编辑仲裁"在**真实浏览器**里验出来，必须有一个能调用**真实**
-   * `closeView`（进而调用真实 `closeInstance` / `closeDoc`）的入口。
+   * 组内标签的关闭入口在 `GroupTabStrip`（每个视图组自己的标签栏，`×` 调
+   * `actions.closeView(viewInstanceId)`）；整份文档的关闭在「已打开文档」里。要把"关闭
+   * 一格期间的编辑仲裁"在**真实浏览器**里验出来，仍需这个能调用**真实** `closeView` 的入口。
    *
    * 三条约束：
    * 1. 只做转发，不复制任何关闭实现——它就是生产动作本身；
    * 2. 不伪造 Host 响应：走的是真实 `/api/close`；
    * 3. `import.meta.env.DEV` 在生产构建里是常量 false，因此这段代码不会进入产物。
    *
-   * 它**不是**用户操作入口，B4-R3 的窗格关闭按钮会直接调用同一个 `actions.closeView`。
+   * 它**不是**用户操作入口：`GroupTabStrip` 的 `×` 直接调用同一个 `actions.closeView`。
    */
   useEffect(() => {
     if (!import.meta.env.DEV) return undefined;
