@@ -637,3 +637,91 @@ View，剩下的视图照常工作，关闭/同步/保存的结论都必须是�
   `import.meta.env.DEV` 剔除）取证。真正的入口留给 B4-R3/R4。
 - 保存与单格关闭是**互斥**而非并行：并发时后到的一方得到明确拒绝。产品上够用，
   但"边写边关另一格"的最优体验需要更细的锁，不在本轮。
+
+## 15. B4-R3-PRE：正式多窗格接入前的安全收尾
+
+正式的多窗格工作区（LayoutTree 驱动的递归分栏）会把"关一格"变成高频操作。在那之前，
+`closeView` 这条入口必须先把三件事钉死：**入口不许抢跑**、**单格不许扩大**、
+**响应不许串记录**。
+
+### 15.1 缺陷一：入口在事务之外先同步草稿
+
+B4-R2 的 `closeView` 在"最后一格"分支上写的是：
+
+```
+快照实例 → 数一遍实例 → await syncDraftForSave(...) → await closeDocumentFlow(docId)
+```
+
+那个 `await` 在事务**之前**，于是：
+
+- 保存已经持锁（或模式切换已立租约）时，入口照样先发一次 `/api/edit`——一次在
+  `beginSave` 之后到达 Core 的编辑，结论不可信；
+- "先同步再关闭"并不保护草稿：同步只是把草稿从 Shell 搬到 **Core**，随后整份关闭
+  仍会丢掉**没有保存到磁盘**的缓冲。Host 的脏判据只看 Core 会话，看不见"用户还没
+  保存"；
+- 判定（"这是最后一格"）与执行（"关整份"）之间隔着一个 `await`，期间多开一格，
+  整份关闭就会把新开的那一格一起关掉。
+
+### 15.2 契约：判定一次、原样执行
+
+新模块 `close-view.ts`（纯 TS）把它拆成两步：
+
+| 步骤 | 内容 | 时序 |
+|---|---|---|
+| `decideCloseView(state, gates, vi)` | 目标实例 → 保存锁 → 切换租约 → 在途关闭 → 剩余格数 → 草稿/模式 | **完全同步**，零请求 |
+| `closeViewInOrder(deps, vi)` | 只走判定的那一条路；整份关闭交给 `closeDocumentFlow` | 计划**原样执行**，不再重判 |
+
+四条结论：
+
+1. `missing`：目标实例不在，什么都不做；
+2. `refuse`：`ERR_SAVE_IN_PROGRESS` / `ERR_MODE_SWITCHING` / `ERR_CLOSE_IN_PROGRESS` /
+   `ERR_DRAFT_UNSAVED`，且**零请求**；
+3. `close-instance`：还有别的格，只关这一格的 Host View；
+4. `confirm-demo-discard` → `close-document`：最后一格按整份契约关；live 未保存直接拒绝
+   （与 `closeTab` 同一策略），demo 未保存走既有 `window.confirm` 确认。
+
+"干净文档走 `closeDocumentFlow`"因此成立：`closeDocumentFlow` 的第一条语句取
+`lifecycleBefore`，紧接着 `closeDocumentInTransaction` 在里面**同步** `beginClose`——
+事务在第一个 `await` 之前就立起来了，队列刷新发生在事务**之内**。
+
+### 15.3 缺陷二：单格关闭会因实例数变化而扩大
+
+`closeInstanceWithinTransaction` 的两条分支原本都可能越界：
+
+- **最后一格分支**只信 Host 的脏判据。Host 只认识 Core 会话，"改了但没保存"在它
+  看来可以是干净的——于是 close 一路通过、记录被摘、缓冲消失。现在这一支先核
+  `tab.mode === 'live' && tab.dirty`，命中即 `ERR_DRAFT_UNSAVED`（demo 的丢弃确认在
+  入口，底层不再拦第二次，否则确认过的路也走不通）。
+- **单格分支**用 `keepRecord: false` 提交。如果在这条 close 的在途期间别的路径把
+  另一格关掉了，"剩下的最后一格"恰好就是自己，记录（连同草稿）会被一起删掉。
+  现在固定 `keepRecord: true`：多一条没有窗格的标签是 fail-safe 的方向，反过来是
+  草稿永久消失。正常形态（还有别的格引用记录）行为不变。
+
+### 15.4 缺陷三：编辑响应只比会话，不比记录
+
+`applierFor` 的回填判据原来是 `{docId, projectId, sessionId}` + revision 单调。
+但工作区恢复出来的标签会带着快照里的 `sessionId` 重建记录——"同一个会话"与
+"同一条记录"并不等价。新纯函数 `editResponsePatch`（`doc-identity.ts`）加上
+**文档生命周期**这一层：`current.lifecycle !== captured.lifecycle` 时一个字节都不写。
+判据全部复用既有身份机制，没有新增状态权威。
+
+### 15.5 证据
+
+- 套件 **122** 追加 PRE-01～PRE-06（共 21 例，R2 的 15 例原样保留并全绿）：
+  保存锁下零请求、Shell 脏/Core 干净时不丢草稿（入口 + 底层两道）、单格关闭不扩大、
+  旧生命周期响应不回填、干净最后一格正常关闭、demo 丢弃确认。
+- 套件 **116** 的 B3-D03 按新契约收紧：最后一格的脏草稿由 Shell 自己拒绝
+  （`ERR_DRAFT_UNSAVED`，且**零 close 请求**），Host 的 `ERR_DOCUMENT_DIRTY` 由
+  套件 122 的 R2-06 / R2-10 继续覆盖。
+- 变异 **6/6** 咬住并逐字节 SHA-256 还原：入口忽略保存锁 / 入口忽略 live 草稿 /
+  底层只信 Host / 恢复 `keepRecord:false` / 回填不核生命周期 / demo 绕过确认。
+- 真实 Chrome + Host：E5/E6/E7 原样复验 + 新增 **E8**（未保存时入口拒绝且零
+  `/api/close`；保存后同一入口关闭 APPLIED）。
+
+### 15.6 边界
+
+- 本轮不重建事务管理器：`doc-arbiter.ts` / `doc-operations.ts` 的行为没有改动，
+  只是入口不再绕过它们。
+- `closeView` 仍是 DEV-only 转发入口；正式窗格关闭按钮留给 B4-R3。
+- `keepRecord: true` 的代价是极端竞态下可能留下一条没有窗格的标签（草稿完整、
+  可重新打开）。这是有意的取舍。

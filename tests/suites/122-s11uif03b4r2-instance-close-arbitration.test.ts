@@ -21,10 +21,16 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { WeaveSpaceClient } from '../../apps/shell/src/client/client-api.ts';
-import { createEditQueue } from '../../apps/shell/src/client/edit-queue.ts';
+import { createEditQueue, type EditQueue } from '../../apps/shell/src/client/edit-queue.ts';
 import { runSaveFlow } from '../../apps/shell/src/client/save-flow.ts';
+import { closeViewInOrder, type CloseViewOutcome } from '../../apps/shell/src/state/close-view.ts';
 import { createDocArbiter, type DocArbiter } from '../../apps/shell/src/state/doc-arbiter.ts';
-import { createDocumentQueues, syncDraftForSave } from '../../apps/shell/src/state/doc-queues.ts';
+import {
+  createDocumentQueues,
+  syncDraftForSave,
+  type DocumentQueues,
+} from '../../apps/shell/src/state/doc-queues.ts';
+import { editResponsePatch } from '../../apps/shell/src/state/doc-identity.ts';
 import { dispatchEdit, type EditDispatchDeps } from '../../apps/shell/src/state/edit-dispatch.ts';
 import { closeDocumentInTransaction } from '../../apps/shell/src/state/doc-operations.ts';
 import { createEditEpochs } from '../../apps/shell/src/state/open-document.ts';
@@ -34,7 +40,11 @@ import {
   type ViewInstanceActions,
 } from '../../apps/shell/src/state/view-instance-actions.ts';
 import { INITIAL_STATE, workspaceReducer } from '../../apps/shell/src/state/workspace-reducer.ts';
-import { instanceFor, instancesOfDoc } from '../../apps/shell/src/state/workspace-view-instances.ts';
+import {
+  instanceFor,
+  instancesOfDoc,
+  viewInstanceIdOf,
+} from '../../apps/shell/src/state/workspace-view-instances.ts';
 import type { DocTab, WorkspaceAction, WorkspaceState } from '../../apps/shell/src/state/types.ts';
 import { createShellServer } from '../../apps/server/src/server.ts';
 import { createProjectRuntime, type StoredProject } from '../../apps/server/src/project-runtime.ts';
@@ -980,4 +990,400 @@ test('R2-12 关掉左格后右格继续编辑保存；最后关干净时项目�
     await host.close();
     await roots.cleanup();
   }
+});
+
+/* ================================================================== */
+/* UI-F03-B4-R3-PRE：单格关闭入口的安全收尾                             */
+/* ================================================================== */
+
+/**
+ * 关闭入口的**生产同构**装配（B4-R3-PRE）。
+ *
+ * 与 R2 的 `rigOver` 的差别：这一组测的是 `closeView` 这条**入口**，所以装配必须
+ * 包含入口真正会碰到的三层——`closeViewInOrder`（生产判定）→ `closeInstance` /
+ * `closeDocumentInTransaction`（生产执行）→ 真实编辑队列 + 客户端（请求面）。
+ *
+ * 两处刻意的"同构"（不是复制实现，见注释）：
+ * - `closeDocument` 复刻 Provider `closeDocumentFlow` 的两行：先核判定时的生命周期，
+ *   再交给 `closeDocumentInTransaction`（事务在里面同步立起）；
+ * - `queueFor` 复刻 Provider 的队列工厂：identity 固定，applier 走真实客户端。
+ */
+interface CloseRig {
+  state(): WorkspaceState;
+  arbiter: DocArbiter;
+  actions: ViewInstanceActions;
+  queues: DocumentQueues;
+  /** 入口走进了哪个分支（`close-instance` / `close-document`）；拒绝时为空。 */
+  entryCalls: string[];
+  /** 真的发出去的请求（`edit:<viewId>` / `close:<viewId>`）。 */
+  requests: string[];
+  /** `closeDocument` 收到的生命周期（判定那一刻的代次）。 */
+  lifecyclesSeen: number[];
+  queueFor(docId: string): EditQueue;
+  closeView(viewInstanceId: string): Promise<CloseViewOutcome>;
+  dispatch(action: WorkspaceAction): void;
+  set(next: WorkspaceState): void;
+}
+
+function closeRig(
+  initial: WorkspaceState,
+  options: {
+    close?: (
+      sessionId: string,
+      viewId: string,
+    ) => Promise<{ status: string; errorCode?: string | null }>;
+    applyEdit?: (
+      sessionId: string,
+      buffer: string,
+      expected: string | null,
+      viewId: string | null,
+    ) => Promise<{ status: string; errorCode?: string | null; document?: { revision: number; documentState: string } | null }>;
+    confirmDiscard?: () => boolean;
+  } = {},
+): CloseRig {
+  let state = initial;
+  const entryCalls: string[] = [];
+  const requests: string[] = [];
+  const lifecyclesSeen: number[] = [];
+  const arbiter = createDocArbiter();
+  const queues = createDocumentQueues();
+
+  const tabOf = (docId: string): DocTab | undefined =>
+    state.tabs.find((item) => item.docId === docId);
+
+  const client = {
+    async closeDocument(sessionId: string, viewId: string) {
+      requests.push(`close:${viewId}`);
+      if (options.close !== undefined) return options.close(sessionId, viewId);
+      return { status: 'APPLIED' };
+    },
+    async applyEdit(
+      sessionId: string,
+      buffer: string,
+      expected: string | null,
+      viewId: string | null,
+    ) {
+      requests.push(`edit:${viewId ?? '(none)'}`);
+      if (options.applyEdit !== undefined) return options.applyEdit(sessionId, buffer, expected, viewId);
+      return { status: 'APPLIED', document: { revision: 1, documentState: 'CLEAN' } };
+    },
+  } as unknown as WeaveSpaceClient;
+
+  const actions = createViewInstanceActions({
+    getState: () => state,
+    getMode: () => state.mode,
+    dispatch: (action) => {
+      state = workspaceReducer(state, action);
+    },
+    clientFor: () => client,
+    editEpochs: createEditEpochs(),
+    arbiter,
+  });
+
+  const queueFor = (docId: string): EditQueue => {
+    const lifecycle = state.docLifecycle[docId] ?? 0;
+    return queues.ensure(docId, lifecycle, () =>
+      createEditQueue<unknown>(async (text) => {
+        const current = tabOf(docId);
+        const viewId = actions.hostViewIdOf(docId);
+        const outcome = await (client as unknown as {
+          applyEdit: (
+            sessionId: string,
+            buffer: string,
+            expected: string | null,
+            viewId: string | null,
+          ) => Promise<{ status: string; errorCode?: string | null }>;
+        }).applyEdit(current?.sessionId ?? '', text, current?.baseVersion ?? null, viewId);
+        if (outcome.status !== 'APPLIED') {
+          throw Object.assign(new Error('applyEdit 被拒绝'), { errorCode: outcome.errorCode });
+        }
+      }),
+    );
+  };
+
+  return {
+    state: () => state,
+    arbiter,
+    actions,
+    queues,
+    entryCalls,
+    requests,
+    lifecyclesSeen,
+    queueFor,
+    closeView: (viewInstanceId) =>
+      closeViewInOrder(
+        {
+          getState: () => state,
+          gates: arbiter,
+          confirmDiscard: options.confirmDiscard ?? (() => true),
+          closeInstance: (id) => {
+            entryCalls.push('close-instance');
+            return actions.closeInstance(id);
+          },
+          closeDocument: (docId, lifecycle) => {
+            entryCalls.push('close-document');
+            lifecyclesSeen.push(lifecycle);
+            /* Provider 的 `closeDocumentFlow` 就是这两行：核代次 → 进事务。 */
+            if ((state.docLifecycle[docId] ?? 0) !== lifecycle) {
+              return Promise.resolve({
+                status: 'blocked' as const,
+                closed: 0,
+                errorCode: 'ERR_DOC_REOPENED',
+              });
+            }
+            return closeDocumentInTransaction(
+              {
+                arbiter,
+                hasTab: (id) => state.tabs.some((tab) => tab.docId === id),
+                editEpochOf: () => 0,
+                queueOf: (id) => queues.get(id),
+                draftOf: (id) => tabOf(id)?.buffer ?? '',
+                closeDoc: (id, closeOptions) => actions.closeDoc(id, closeOptions),
+                onClosed: () => undefined,
+              },
+              docId,
+            );
+          },
+        },
+        viewInstanceId,
+      ),
+    dispatch: (action) => {
+      state = workspaceReducer(state, action);
+    },
+    set: (next) => {
+      state = next;
+    },
+  };
+}
+
+const PRIMARY_INSTANCE = viewInstanceIdOf(PRIMARY, 'a');
+
+test('PRE-01 保存锁已存在时关闭最后一格：零 edit、零 close 请求', async () => {
+  const rig = closeRig(singleView());
+  /* 前提：这条文档真的有一条队列，并且已经同步过一次（请求面已热）。 */
+  const queue = rig.queueFor('a');
+  queue.schedule(rig.state().tabs[0].buffer);
+  await queue.flush();
+  assert.deepEqual(rig.requests, ['edit:view-a'], '前提：队列真的走过一次客户端');
+  rig.requests.length = 0;
+
+  rig.dispatch({ type: 'EDIT_DOC', docId: 'a', text: '# a.md\n\n保存期间又改了\n' });
+  assert.equal(rig.arbiter.beginSave('a'), true, '前提：保存锁在手上');
+
+  const outcome = await rig.closeView(PRIMARY_INSTANCE);
+
+  assert.equal(outcome.status, 'blocked');
+  assert.equal(outcome.errorCode, 'ERR_SAVE_IN_PROGRESS', '保存锁是同步事实，入口必须先看到它');
+  assert.deepEqual(rig.entryCalls, [], '拒绝发生在任何关闭分支之前');
+  assert.deepEqual(rig.requests, [], '不得先发一次 /api/edit 再发 /api/close');
+  assert.equal(rig.arbiter.isSaving('a'), true, '拒绝不得顺手解掉别人的保存锁');
+
+  assert.equal(rig.state().tabs.length, 1, '记录必须原样保留');
+  assert.equal(rig.state().tabs[0].buffer, '# a.md\n\n保存期间又改了\n');
+  assert.equal(instancesOfDoc(rig.state().viewInstances, 'a').length, 1, '实例一个字段都不动');
+  rig.arbiter.endSave('a');
+});
+
+test('PRE-02 Shell 脏、Core 干净、没有队列：关闭最后一个实例不得丢草稿', async () => {
+  const rig = closeRig(singleView());
+  const draft = '# a.md\n\n只在 Shell 里的草稿\n';
+  rig.dispatch({ type: 'EDIT_DOC', docId: 'a', text: draft });
+  assert.equal(rig.queues.get('a'), null, '前提：没有队列（Core 从未收到这份草稿）');
+  assert.equal(rig.state().tabs[0].dirty, true);
+
+  const outcome = await rig.closeView(PRIMARY_INSTANCE);
+
+  assert.equal(outcome.status, 'blocked');
+  assert.equal(outcome.errorCode, 'ERR_DRAFT_UNSAVED', '未保存的 live 草稿必须明确拒绝（与 closeTab 同策略）');
+  assert.deepEqual(rig.requests, [], '既不做关闭前置同步，也不发 close');
+  assert.deepEqual(rig.entryCalls, [], '不得进入关闭分支');
+
+  const after = rig.state();
+  assert.equal(after.tabs.length, 1, '文档记录必须保留');
+  assert.equal(after.tabs[0].buffer, draft, '草稿一个字符都不能丢');
+  assert.equal(after.tabs[0].dirty, true, '不得把未同步标成已同步');
+  const survivors = instancesOfDoc(after.viewInstances, 'a');
+  assert.equal(survivors.length, 1);
+  assert.equal(survivors[0].hostViewId, 'view-a', '实例仍握着原来的 Host View');
+
+  /* 底层兜底：绕过入口直接关这一格，也必须守住同一份草稿。 */
+  const direct = await rig.actions.closeInstance(PRIMARY_INSTANCE);
+  assert.equal(direct.status, 'blocked');
+  assert.equal(direct.errorCode, 'ERR_DRAFT_UNSAVED', 'closeInstance 的最后一格分支不能只信 Host');
+  assert.deepEqual(rig.requests, [], '底层拒绝同样零请求');
+  assert.equal(rig.state().tabs.length, 1);
+  assert.equal(rig.state().tabs[0].buffer, draft);
+});
+
+test('PRE-03 单格关闭不因实例数量变化扩大为整份关闭', async () => {
+  const held = deferred<{ status: string }>();
+  const rig = closeRig(twoBound(), { close: async () => held.promise });
+  const left = instanceFor(rig.state().viewInstances, PRIMARY, 'a');
+  assert.ok(left);
+  const right = instanceFor(rig.state().viewInstances, SECONDARY, 'a');
+  assert.ok(right);
+  const draft = rig.state().tabs[0].buffer;
+
+  const closing = rig.closeView(left.viewInstanceId);
+  await tick();
+  assert.deepEqual(rig.entryCalls, ['close-instance'], '两格时判定必须是"关一格"');
+
+  /*
+   * close 还在飞的时候，另一条路径把右格关掉了。
+   * 入口的意图仍然是"关掉左格"，因此**文档记录**（连同草稿）必须留下。
+   */
+  rig.dispatch({ type: 'CLOSE_VIEW_INSTANCE', viewInstanceId: right.viewInstanceId });
+  assert.equal(instancesOfDoc(rig.state().viewInstances, 'a').length, 1, '前提：只剩正在关的那一格');
+
+  held.resolve({ status: 'APPLIED' });
+  const outcome = await closing;
+
+  assert.equal(outcome.status, 'closed');
+  assert.equal(outcome.scope, 'instance');
+  assert.equal(rig.state().tabs.length, 1, '一次单格关闭不得把记录一起删掉');
+  assert.equal(rig.state().tabs[0].buffer, draft, '草稿必须还在');
+  assert.equal(instancesOfDoc(rig.state().viewInstances, 'a').length, 0);
+  assert.deepEqual(rig.requests, ['close:view-a'], '只释放了被点的那一格的 View');
+});
+
+test('PRE-04 旧生命周期的编辑响应不得回填新记录', () => {
+  /* 用生产 reducer 造出"关闭 → 重开"：同一个 docId，生命周期换号。 */
+  let state = singleView();
+  const captured = {
+    docId: 'a',
+    projectId: null,
+    sessionId: 'session-a',
+    lifecycle: state.docLifecycle.a,
+  };
+  state = workspaceReducer(state, { type: 'CLOSE_TAB', docId: 'a' });
+  state = workspaceReducer(state, { type: 'OPEN_TAB', tab: tab({ docId: 'a', path: 'a.md' }) });
+  const lifecycleNow = state.docLifecycle.a;
+  assert.notEqual(lifecycleNow, captured.lifecycle, '前提：重开必然换代次');
+
+  /* 恢复出来的标签会带着快照里的 sessionId：会话相同，记录不同。 */
+  const current = {
+    docId: 'a',
+    projectId: null,
+    sessionId: 'session-a',
+    exists: true,
+    lifecycle: lifecycleNow,
+  };
+  assert.equal(
+    editResponsePatch({
+      captured,
+      current,
+      revision: 9,
+      documentState: 'CLEAN',
+      currentRevision: 0,
+      currentDocumentState: 'CLEAN',
+    }),
+    null,
+    '旧生命周期一律不回填（哪怕 revision 更大）',
+  );
+
+  /* 同一条记录：正常前进可以回填。 */
+  assert.deepEqual(
+    editResponsePatch({
+      captured: { ...captured, lifecycle: lifecycleNow },
+      current,
+      revision: 3,
+      documentState: 'EDITING_DIRTY',
+      currentRevision: 0,
+      currentDocumentState: 'CLEAN',
+    }),
+    { revision: 3, documentState: 'EDITING_DIRTY' },
+  );
+
+  /* 迟到的旧响应（revision 倒退）也不回填。 */
+  assert.equal(
+    editResponsePatch({
+      captured: { ...captured, lifecycle: lifecycleNow },
+      current,
+      revision: 2,
+      documentState: 'CLEAN',
+      currentRevision: 5,
+      currentDocumentState: 'EDITING_DIRTY',
+    }),
+    null,
+  );
+
+  /* 记录已不在、会话/项目被换掉：都不回填。 */
+  assert.equal(
+    editResponsePatch({
+      captured: { ...captured, lifecycle: lifecycleNow },
+      current: null,
+      revision: 3,
+      documentState: 'CLEAN',
+      currentRevision: 0,
+      currentDocumentState: 'CLEAN',
+    }),
+    null,
+  );
+  assert.equal(
+    editResponsePatch({
+      captured: { ...captured, lifecycle: lifecycleNow },
+      current: { ...current, sessionId: 'session-b' },
+      revision: 3,
+      documentState: 'CLEAN',
+      currentRevision: 0,
+      currentDocumentState: 'CLEAN',
+    }),
+    null,
+  );
+});
+
+test('PRE-05 干净的最后一个实例正常关闭（走整份契约，目标代次不变）', async () => {
+  const rig = closeRig(singleView());
+  const lifecycle = rig.state().docLifecycle.a;
+
+  const outcome = await rig.closeView(PRIMARY_INSTANCE);
+
+  assert.equal(outcome.status, 'closed');
+  assert.equal(outcome.scope, 'document');
+  assert.deepEqual(rig.entryCalls, ['close-document'], '最后一格走整份关闭，不是"关一格"');
+  assert.deepEqual(rig.lifecyclesSeen, [lifecycle], '关闭目标必须是判定那一刻的记录代次');
+  assert.deepEqual(rig.requests, ['close:view-a'], '干净文档不需要任何编辑同步');
+  assert.equal(rig.state().tabs.length, 0, '关干净之后记录才消失');
+  assert.deepEqual(rig.state().viewInstances, {});
+  assertHealthy(rig.state(), 'PRE-05');
+});
+
+test('PRE-06 demo 未保存草稿不得绕过既有丢弃确认', async () => {
+  let confirm = false;
+  const demo = workspaceReducer(
+    workspaceReducer(INITIAL_STATE, { type: 'SET_MODE', mode: 'demo' }),
+    {
+      type: 'OPEN_TAB',
+      tab: tab({
+        docId: 'a',
+        path: 'a.md',
+        mode: 'demo',
+        sessionId: null,
+        viewId: null,
+        baseVersion: null,
+        documentState: 'DEMO',
+        dirty: true,
+      }),
+    },
+  );
+  const withInstance = workspaceReducer(demo, {
+    type: 'REGISTER_VIEW_INSTANCE',
+    docId: 'a',
+    groupId: PRIMARY,
+    viewInstanceId: PRIMARY_INSTANCE,
+    hostViewId: null,
+    activate: true,
+  });
+  const rig = closeRig(withInstance, { confirmDiscard: () => confirm });
+
+  const cancelled = await rig.closeView(PRIMARY_INSTANCE);
+  assert.equal(cancelled.status, 'dismissed', '用户取消 → 不关闭');
+  assert.equal(rig.state().tabs.length, 1, '取消后记录、草稿原样保留');
+  assert.equal(instancesOfDoc(rig.state().viewInstances, 'a').length, 1);
+
+  confirm = true;
+  const confirmed = await rig.closeView(PRIMARY_INSTANCE);
+  assert.equal(confirmed.status, 'closed', '确认丢弃后才关');
+  assert.equal(rig.state().tabs.length, 0);
+  assert.deepEqual(rig.requests, [], 'demo 不产生任何 Host 请求');
 });

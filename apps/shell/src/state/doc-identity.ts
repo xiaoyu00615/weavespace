@@ -54,6 +54,67 @@ export function isResponseOwnerCurrent(captured: ResponseOwner, current: Current
   return true;
 }
 
+/* ------------------------------------------------------------------ */
+/* 编辑响应回填（UI-F03-B4-R3-PRE）                                     */
+/* ------------------------------------------------------------------ */
+
+/** 一条编辑队列建立时固定的身份：三者 + 文档生命周期。 */
+export interface EditResponseCapture extends ResponseOwner {
+  lifecycle: number;
+}
+
+/** 响应回来时的记录身份（含生命周期）；`current` 为 null 表示记录已经不在。 */
+export interface EditResponseCurrent extends CurrentOwner {
+  lifecycle: number;
+}
+
+export interface EditResponseBackfill {
+  captured: EditResponseCapture;
+  current: EditResponseCurrent | null;
+  /** Core 返回的 revision（没有文档快照时为 null）。 */
+  revision: number | null;
+  /** Core 返回的 documentState（可缺省）。 */
+  documentState: string | null;
+  /** 记录当前的 revision / 状态（回填时只允许前进）。 */
+  currentRevision: number;
+  currentDocumentState: string;
+}
+
+/** 回填到 `DocTab` 的那两个字段。`null` = 这次响应不得写任何一个字节。 */
+export interface EditResponsePatch {
+  revision: number;
+  documentState: string;
+}
+
+/**
+ * 编辑响应**能不能回填**：只回写 Core 的 revision / 状态，绝不回写正文。
+ *
+ * 四条判据（fail-closed）：
+ *
+ * 1. 归属未变（`isResponseOwnerCurrent`：文档 / 项目 / 会话）；
+ * 2. **文档生命周期未变**。关闭 → 重开会换号，而 `/api/edit` 的响应可能带着
+ *    旧记录的 revision 回来。只比会话是不够的：工作区恢复出来的标签会带着
+ *    快照里的 `sessionId` 字符串重建记录，于是"同一个会话"与"同一条记录"
+ *    并不等价——生命周期才是那层身份；
+ * 3. Core 真的给了 revision；
+ * 4. revision 不倒退（迟到的旧响应不得把版本写回去）。
+ *
+ * 判据全部来自已有的身份机制（`docLifecycleOf` + `isResponseOwnerCurrent`），
+ * 不新增状态权威。
+ */
+export function editResponsePatch(input: EditResponseBackfill): EditResponsePatch | null {
+  const { captured, current } = input;
+  if (current === null) return null;
+  if (!isResponseOwnerCurrent(captured, current)) return null;
+  if (current.lifecycle !== captured.lifecycle) return null;
+  if (input.revision === null) return null;
+  if (input.revision < input.currentRevision) return null;
+  return {
+    revision: input.revision,
+    documentState: input.documentState ?? input.currentDocumentState,
+  };
+}
+
 /** 项目显示名：标签/状态栏用，找不到时退回 projectId。 */
 export function projectLabelOf(
   projects: readonly ProjectSummary[] | undefined,

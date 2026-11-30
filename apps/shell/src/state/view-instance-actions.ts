@@ -381,6 +381,22 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
     if (instance === null) return { status: 'missing', errorCode: null };
 
     if (instancesOfDoc(state.viewInstances, instance.docId).length <= 1) {
+      /*
+       * 最后一格 = 整份文档的生命周期，因此它也必须守**本地**草稿（B4-R3-PRE）。
+       *
+       * B4-R2 这里只看 Host 的脏判据，而 Host 只认识 **Core 会话**：用户改了
+       * 但还没保存到磁盘时，Core 可能仍是干净的，于是 close 一路通过、记录被
+       * 摘掉、缓冲一起消失。入口层（`close-view.ts`）已经拒绝过一次，这里是
+       * 底层兜底：还有其他调用方（窗格按钮、恢复/清理路径、测试夹具）直接调
+       * `closeInstance`，不能靠"入口一定会先拦"。
+       *
+       * 只拦 live：demo 的丢弃策略是"用户确认"，确认发生在入口
+       * （`confirmDiscard`），底层再拦一次就成了无法越过的死路。
+       */
+      const tab = tabOf(instance.docId);
+      if (tab !== undefined && tab.mode === 'live' && tab.dirty) {
+        return { status: 'blocked', errorCode: 'ERR_DRAFT_UNSAVED' };
+      }
       const outcome = await closeDocInternal(instance.docId);
       if (outcome.status === 'closed' || outcome.status === 'missing') {
         return { status: 'closed', errorCode: null };
@@ -397,7 +413,18 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
     });
     if (!begun.ok) return { status: 'blocked', errorCode: begun.errorCode };
     try {
-      return await closeOne(viewInstanceId, { keepRecord: false, transaction: begun.tx });
+      /*
+       * 单格关闭**永不**顺手删文档记录（B4-R3-PRE / PRE-03）。
+       *
+       * 入口判定这一刻还有别的格，所以这次关闭的意图就是"关掉这一个视图"。
+       * 但如果在这条 close 的在途期间那一格被别的路径关掉了，`closeOne` 停下时
+       * 剩下来的"最后一格"正好是**我们自己**：带 `keepRecord: false` 就会把记录
+       * （连同里面的草稿）一起删掉——一次单格关闭变成了整份关闭。
+       *
+       * 保留记录是 fail-safe 的方向：多一条没有窗格的标签，用户仍能保存；
+       * 反过来的代价是草稿永久消失。
+       */
+      return await closeOne(viewInstanceId, { keepRecord: true, transaction: begun.tx });
     } finally {
       deps.arbiter.end(begun.tx);
     }

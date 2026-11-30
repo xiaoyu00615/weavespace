@@ -41,16 +41,16 @@ import { backupDraftBeforeReload } from '../client/draft-backup';
 import { runSaveFlow } from '../client/save-flow';
 import { DEMO_CONTENTS, DEMO_NODES } from '../data/demo-project';
 import { installBeforeUnloadGuard, needsLeaveGuard } from './beforeunload-guard';
-import { draftBackupKey, isResponseOwnerCurrent } from './doc-identity';
+import { draftBackupKey, editResponsePatch } from './doc-identity';
 import { createDocumentOpener, createEditEpochs, type DocumentOpener } from './open-document';
 import { createDocArbiter, type ViewUseLease } from './doc-arbiter.ts';
 import { dispatchEdit } from './edit-dispatch.ts';
 import { closeDocumentInTransaction, settleEditsBeforeClose } from './doc-operations.ts';
 import { createDocumentQueues, settleClosedDocument, syncDraftForSave } from './doc-queues.ts';
+import { closeViewInOrder, type CloseViewGates } from './close-view.ts';
 import { switchModeInTransaction } from './mode-switch.ts';
 import { docLifecycleOf, viewLifecycleReport } from './view-lifecycle.ts';
 import { createWorkspaceWiring } from './workspace-wiring.ts';
-import { instancesOfDoc } from './workspace-view-instances.ts';
 import {
   createViewInstanceActions,
   type CloseDocOutcome,
@@ -500,6 +500,8 @@ function closeErrorText(errorCode: string | null): string {
       return '可用的视图已被释放';
     case 'ERR_DOC_REOPENED':
       return '文档已被重新打开';
+    case 'ERR_DRAFT_UNSAVED':
+      return '存在未保存的修改（请先保存）';
     default:
       return errorCode ?? '存在未保存修改';
   }
@@ -1265,29 +1267,33 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         }
         // 只回写 Core 的 revision/状态，**不回写内容**：编辑器永远以用户输入为准
         const latest = tabOf(docId);
-        const owned = isResponseOwnerCurrent(
-          { projectId, docId, sessionId },
-          {
-            projectId: latest?.projectId ?? null,
-            docId: latest?.docId ?? '',
-            sessionId: latest?.sessionId ?? null,
-            exists: Boolean(latest),
-          },
-        );
-        if (
-          latest &&
-          owned &&
-          result.revision !== null &&
-          result.revision >= latest.revision
-        ) {
-          dispatch({
-            type: 'TAB_PATCH',
-            docId,
-            patch: {
-              revision: result.revision,
-              documentState: result.documentState ?? latest.documentState,
-            },
-          });
+        /*
+         * 回填判定（B4-R3-PRE / 3）：归属 + **生命周期** + revision。
+         *
+         * 只比 `{docId, projectId, sessionId}` 是不够的：关闭后再恢复出来的标签会
+         * 带着快照里的 `sessionId` 重建记录，于是旧记录的响应在"会话相同"的假象
+         * 下把 revision 写进新记录。生命周期是那条记录的代次，判据见
+         * `doc-identity.ts` 的 `editResponsePatch`（不新增状态权威）。
+         */
+        const patch = editResponsePatch({
+          captured: { docId, projectId, sessionId, lifecycle },
+          current:
+            latest === undefined
+              ? null
+              : {
+                  projectId: latest.projectId ?? null,
+                  docId: latest.docId,
+                  sessionId: latest.sessionId ?? null,
+                  exists: true,
+                  lifecycle: docLifecycleOf(stateRef.current, docId),
+                },
+          revision: result.revision,
+          documentState: result.documentState,
+          currentRevision: latest?.revision ?? 0,
+          currentDocumentState: latest?.documentState ?? 'CLEAN',
+        });
+        if (patch !== null) {
+          dispatch({ type: 'TAB_PATCH', docId, patch });
         }
       };
 
@@ -1320,13 +1326,27 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
      * `closeTab`（全局标签关闭）与 `closeView`（最后一格的关闭）都必须走它：
      * 事务同步立起 → 编辑队列真的同步成功 → 逐格释放 → 只有真的关完才清理本地队列。
      * 两条入口各写一份，就会出现"这个入口保护草稿、那个入口不保护"的分叉。
+     *
+     * `expectedLifecycle`（R3-PRE）：调用方在**判定那一刻**看到的记录代次。
+     * 传入时这里再核一次——关闭的目标必须是那条记录，不是"同一个 docId 现在的
+     * 记录"。核对本身是同步的（在第一个 await 之前），因此不会放宽任何时序。
      */
-    const closeDocumentFlow = async (docId: string): Promise<CloseDocOutcome> => {
+    const closeDocumentFlow = async (
+      docId: string,
+      expectedLifecycle?: number,
+    ): Promise<CloseDocOutcome> => {
       /*
        * `lifecycleBefore` 必须在**第一个 await 之前**取：关闭成功后记录已被删除，
        * 那时再读就是 `undefined`（R3 正是这样把"自己那一代"的判据读没了的）。
        */
       const lifecycleBefore = docLifecycleOf(stateRef.current, docId);
+      if (expectedLifecycle !== undefined && lifecycleBefore !== expectedLifecycle) {
+        /*
+         * 判定之后记录已经被关掉又重开（或换成另一条）：这次关闭属于上一份记录，
+         * 不能借同一个 docId 把新记录关掉。
+         */
+        return { status: 'blocked', closed: 0, errorCode: 'ERR_DOC_REOPENED' };
+      }
       /**
        * 本地收尾：只清理**被关掉那一代**的队列，并在记录确实不属于新文档时
        * 才归还编辑代次（R4 / A 项，实现见 `doc-queues.ts`）。
@@ -1995,65 +2015,49 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
       },
 
       /**
-       * 关闭**一格**（R2 / A–C）。
+       * 关闭**一格**（R2 / A–C；B4-R3-PRE 收敛入口）。
        *
-       * 还有别的格子显示同一份文档 → 只关这一格的 Host View；这一格是**最后一个**
-       * → 改走整份关闭的草稿保护：先把还没到 Core 的草稿送上去（没有队列就现建），
-       * 再走 `closeDocumentFlow`（Host 的脏拒绝、被输入打断时保留可恢复实例都在里面）。
+       * 判定与执行分离在 `close-view.ts`（纯 TS）：
        *
-       * 不允许"因为入口是单格关闭，就把草稿一起关掉"。
+       * - **判定同步发生**：目标实例、保存/切换/在途关闭、剩余格数、草稿与模式，
+       *   全都在任何 await 之前读完，给出唯一一条计划；
+       * - **计划原样执行**：关一格就只关那一格，关整份就只关整份，中途不再重新
+       *   解释"现在还有几格"——否则一次 `await` 就能把"关一格"变成"关整份"；
+       * - **整份关闭不带前置同步**：编辑队列的刷新在 `closeDocumentFlow` 的事务
+       *   之内完成（事务在第一个 await 之前立起），入口不再抢先发 `/api/edit`；
+       * - 最后一格的 live 未保存草稿 → 明确拒绝（与 `closeTab` 同一条策略），
+       *   demo 未保存 → 走既有丢弃确认。
        */
       async closeView(viewInstanceId: string) {
-        const instance = Object.values(stateRef.current.viewInstances).find(
-          (item) => item.viewInstanceId === viewInstanceId,
+        const gates: CloseViewGates = arbiter;
+        const outcome = await closeViewInOrder(
+          {
+            getState: () => stateRef.current,
+            gates,
+            confirmDiscard: () => window.confirm('该视图有未保存的演示修改，仍要关闭吗？'),
+            closeInstance: (id) => instanceActions.closeInstance(id),
+            closeDocument: (id, lifecycle) => closeDocumentFlow(id, lifecycle),
+          },
+          viewInstanceId,
         );
-        if (instance === undefined) return { status: 'missing', errorCode: null };
-        const docId = instance.docId;
-        const siblings = instancesOfDoc(stateRef.current.viewInstances, docId);
 
-        if (siblings.length > 1) {
-          const outcome = await instanceActions.closeInstance(viewInstanceId);
-          if (outcome.status === 'blocked' || outcome.status === 'failed') {
+        if (outcome.status === 'blocked' || outcome.status === 'failed') {
+          if (outcome.scope === 'instance') {
             dispatch({
               type: 'NOTICE',
               message: `关闭视图失败：${closeErrorText(outcome.errorCode)}（标签已保留）`,
             });
-          }
-          return { status: outcome.status, errorCode: outcome.errorCode };
-        }
-
-        /* 最后一个视图 = 整份文档的生命周期。先把草稿真的送到 Core。 */
-        const tab = tabOf(docId);
-        if (tab !== undefined && tab.mode === 'live' && tab.sessionId) {
-          const lifecycle = docLifecycleOf(stateRef.current, docId);
-          const admission = await syncDraftForSave({
-            queues: queues.current,
-            docId,
-            lifecycle,
-            dirty: tab.dirty,
-            buffer: tab.buffer,
-            create: () => createQueueFor(docId, tab.sessionId as string, tab.projectId, lifecycle),
-          });
-          if (!admission.result.ok || admission.result.lastSynced !== tab.buffer) {
+          } else if (outcome.status === 'blocked') {
             dispatch({
               type: 'NOTICE',
-              message: '关闭被拒绝：编辑尚未同步到 Core（草稿已保留）',
+              message: `关闭被拒绝：${closeErrorText(outcome.errorCode)}（草稿已保留）`,
             });
-            return { status: 'blocked', errorCode: 'ERR_EDIT_UNSYNCED' };
+          } else {
+            dispatch({
+              type: 'NOTICE',
+              message: `关闭失败：${outcome.errorCode ?? '未知原因'}（标签已保留）`,
+            });
           }
-        }
-
-        const outcome = await closeDocumentFlow(docId);
-        if (outcome.status === 'blocked') {
-          dispatch({
-            type: 'NOTICE',
-            message: `关闭被拒绝：${closeErrorText(outcome.errorCode)}（草稿已保留）`,
-          });
-        } else if (outcome.status === 'failed') {
-          dispatch({
-            type: 'NOTICE',
-            message: `关闭失败：${outcome.errorCode ?? '未知原因'}（标签已保留）`,
-          });
         }
         return { status: outcome.status, errorCode: outcome.errorCode };
       },

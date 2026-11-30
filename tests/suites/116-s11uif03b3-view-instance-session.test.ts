@@ -441,15 +441,26 @@ test('B3-D03 最后一个脏视图被拒绝：Shell 状态一个字段都不许�
   let state = open(liveState(), 'a');
   state = workspaceReducer(state, { type: 'EDIT_DOC', docId: 'a', text: '# 草稿\n' });
   const before = state;
+  let closes = 0;
   const client = fakeClient({
-    closeDocument: async () => ({ status: 'REJECTED', errorCode: 'ERR_DOCUMENT_DIRTY' }),
+    closeDocument: async () => {
+      closes += 1;
+      return { status: 'REJECTED', errorCode: 'ERR_DOCUMENT_DIRTY' };
+    },
   });
   const { actions, current } = actionsOver(state, client);
 
   const only = instancesOf(state, 'a')[0];
   const outcome = await actions.closeInstance(only.viewInstanceId);
+  /*
+   * B4-R3-PRE：最后一格的**本地**脏草稿由 Shell 自己拒绝（`ERR_DRAFT_UNSAVED`），
+   * 不再先把请求发出去等 Host 回 `ERR_DOCUMENT_DIRTY`——Host 只认识 Core 会话，
+   * 而"改了但还没保存到磁盘"在 Core 看来可能是干净的。Host 的脏拒绝仍由
+   * 套件 122 的 R2-06（`closeDoc` 路径）与 R2-10 覆盖。
+   */
   assert.equal(outcome.status, 'blocked');
-  assert.equal(outcome.errorCode, 'ERR_DOCUMENT_DIRTY');
+  assert.equal(outcome.errorCode, 'ERR_DRAFT_UNSAVED');
+  assert.equal(closes, 0, '本地就能判定的事不要发请求');
   assert.equal(current(), before, '被拒绝时不得产生任何半更新');
   assert.equal(current().tabs[0].dirty, true, '草稿必须还在');
 });
