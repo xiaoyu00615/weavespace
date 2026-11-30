@@ -454,7 +454,7 @@ test('B3-D03 最后一个脏视图被拒绝：Shell 状态一个字段都不许�
   assert.equal(current().tabs[0].dirty, true, '草稿必须还在');
 });
 
-test('B3-D04 部分关闭失败不产生分叉：关掉的那些已摘除，被拒的那格原样保留', async () => {
+test('B3-D04 部分关闭失败不产生分叉：已释放的那格留成 pending，被拒的那格原样保留', async () => {
   const state = twoViewsOfSameDoc();
   const client = fakeClient({
     closeDocument: async (_sessionId, viewId) => {
@@ -468,11 +468,22 @@ test('B3-D04 部分关闭失败不产生分叉：关掉的那些已摘除，被�
 
   const outcome = await actions.closeDoc('a');
   assert.equal(outcome.status, 'blocked');
-  assert.equal(outcome.closed, 1, '先关掉的那一格要被如实计数');
+  assert.equal(outcome.closed, 1, '先释放成功的那一格要被如实计数');
+
+  /*
+   * B4-R1：整份关闭中途被 Host 拒绝时，"Host 已经释放"的那一格不能凭空消失。
+   * 它摘成 pending（实例、组归属、活动实例都还在），因此窗格仍然显示这份文档；
+   * 被拒绝的那一格一个字段都不动。既没有孤儿 View，也没有状态分叉。
+   */
   const left = instancesOf(current(), 'a');
-  assert.equal(left.length, 1, '只剩被拒绝的那一格');
-  assert.equal(left[0].hostViewId, 'view-a--secondary');
+  assert.equal(left.length, 2, '两格都还在：成功释放的留成 pending，被拒的原样');
+  const released = left.find((instance) => instance.groupId === PRIMARY);
+  assert.equal(released?.hostViewId, null, 'Host 已释放的那格必须摘成 pending');
+  assert.ok(current().retiredViewIds.includes('view-a'), '旧 Host View 必须退役，不得再被绑定');
+  const kept = left.find((instance) => instance.groupId === SECONDARY);
+  assert.equal(kept?.hostViewId, 'view-a--secondary', '被拒绝的那一格原样保留');
   assert.equal(current().tabs.length, 1, '文档记录必须保留（它还有视图）');
+  assert.equal(current().panes.primary.docId, 'a', '原窗格仍然显示这份文档');
   assertConsistent(current(), '部分关闭后');
 });
 

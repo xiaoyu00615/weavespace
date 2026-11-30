@@ -21,7 +21,8 @@
  *
  * 三条不变量（与 reducer 共同维持）：
  *
- * - 一次只关一个 Host View；关成功一个才摘一个的状态；
+ * - 一次只关一个 Host View；关成功一个才摘它的**绑定**（整份关闭摘成 pending，
+ *   单格关闭摘掉实例——见 B4-R1 的 A/D 契约）；
  * - Host 的拒绝就是结论（`ERR_DOCUMENT_DIRTY` 不许被忽略）；
  * - 每个新建 Host View 最终都有归属、有释放结论、或有一条可追踪的待清理记录。
  */
@@ -120,10 +121,14 @@ export interface ViewInstanceActions {
   /** 关闭**一格**：只关它自己的 Host View，其他格与共享文档记录不受影响。 */
   closeInstance(viewInstanceId: string): Promise<CloseInstanceOutcome>;
   /**
-   * 关闭整份文档 = 关闭它的**全部**实例（全局标签栏的语义）。
+   * 关闭整份文档 = 释放它的**全部** Host View（全局标签栏的语义）。
    *
-   * 逐个关闭、逐个摘除，并在结束后**再数一遍**：关闭期间新绑上来的实例会被
-   * 下一轮继续关掉。只有确认文档名下已经没有任何实例，才删除文档记录。
+   * B4-R1 起分两段：先逐个释放，每个成功释放的实例**留成 pending**（`hostViewId`
+   * 置空、实例与组引用都在）；只有等到"一个还握着 Host View 的实例都没有"时，才把
+   * 这些 pending 实例整份摘掉并删除文档记录。这样中途被一次新输入打断时，窗格仍然
+   * 显示这份文档，用户不需要先点回标签才能保存。
+   *
+   * 还没绑定 Host View 的实例不需要问 Host，最后统一摘除。
    */
   closeDoc(
     docId: string,
@@ -205,8 +210,29 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
 
   async function closeOne(
     viewInstanceId: string,
-    options?: { keepRecord?: boolean; transaction?: CloseTransaction | null },
+    options?: {
+      keepRecord?: boolean;
+      transaction?: CloseTransaction | null;
+      /**
+       * **整份关闭**（B4-R1）：Host 确认释放之后，把实例**留成 pending**，而不是摘掉。
+       *
+       * 为什么要分开：整份关闭随时可能被一次新输入打断（草稿优先）。打断时
+       * "Host 已经关掉那个 View"是既成事实，但用户正在看的这一格不能凭空消失——
+       * 否则窗格变空、保存按钮随 `activeTab` 禁用，用户必须先点回标签才能继续。
+       * 留成 pending 之后：`viewInstanceId` / `groupId` / 组引用 / 活动实例 /
+       * 文档记录 / 草稿全部不变，下一次编辑或保存会通过 `ensureHostView` 重新绑定。
+       *
+       * 单格关闭（`closeInstance`）**不**走这条路：那一格的语义就是"关掉它"。
+       */
+      retainInstance?: boolean;
+      /**
+       * 状态提交出口。整份关闭传自己的 `apply`（预览 + 派发），
+       * 保证"投影"与"真实状态"永远来自**同一个**动作，不会重复派发或分叉。
+       */
+      commit?: (action: WorkspaceAction) => void;
+    },
   ): Promise<CloseInstanceOutcome> {
+    const commit = options?.commit ?? deps.dispatch;
     const state = deps.getState();
     const instance = instanceOf(state.viewInstances, viewInstanceId);
     if (instance === null) return { status: 'missing', errorCode: null };
@@ -254,7 +280,25 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
       return { status: 'stale', errorCode: null };
     }
 
-    deps.dispatch({
+    /*
+     * 整份关闭（B4-R1）：只把 Host View 从实例上摘下来，实例本身留着。
+     *
+     * 摘绑同时把旧 viewId 记进 `retiredViewIds`（reducer 的 `UNBIND_VIEW_INSTANCE`），
+     * 因此它不可能被重新挂回任何实例——重绑一定是**新**的 Host View。
+     * 还没有绑定过 Host View 的实例什么也不用做：它已经是 pending。
+     */
+    if (options?.retainInstance === true) {
+      if (captured.hostViewId !== null) {
+        commit({
+          type: 'UNBIND_VIEW_INSTANCE',
+          viewInstanceId,
+          expectedHostViewId: captured.hostViewId,
+        });
+      }
+      return { status: 'closed', errorCode: null };
+    }
+
+    commit({
       type: 'CLOSE_VIEW_INSTANCE',
       viewInstanceId,
       expectedHostViewId: captured.hostViewId,
@@ -392,10 +436,15 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
           const outcome = await closeOne(instance.viewInstanceId, {
             keepRecord: true,
             transaction,
+            /*
+             * 整份关闭：Host 释放成功后把实例留成 pending（B4-R1）。
+             * 提交走 `apply`，投影与真实状态来自同一个动作。
+             */
+            retainInstance: true,
+            commit: apply,
           });
           if (outcome.status === 'closed') {
             handled.add(instance.viewInstanceId);
-            apply({ type: 'CLOSE_VIEW_INSTANCE', viewInstanceId: instance.viewInstanceId, keepRecord: true });
             closed += 1;
             progressed = true;
             continue;
@@ -416,8 +465,10 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
 
       if (transaction.interruptedByEdit) {
         /*
-         * 被编辑打断：文档记录与草稿必须留下。已经关掉的格子不再有 Host View，
-         * 但它们已经从实例表里摘掉了，剩下的格子（如果有）继续正常工作。
+         * 被编辑打断（B4-R1 / B）：Host 已经释放的格子留成 **pending**——
+         * `viewInstanceId`、`groupId`、组引用、`activeViewInstanceId`、文档记录、
+         * 草稿全部保留，因此窗格仍然显示这份文档，用户可以直接点保存。
+         * 尚未释放的实例保持原状态；队列一个字都不动。
          */
         return { status: 'blocked', closed, errorCode: 'ERR_EDITED_DURING_CLOSE' };
       }
@@ -428,19 +479,45 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
        * - `getState()`：真实状态里有没有别的入口在这期间新绑上来的实例。
        * 只看投影会漏掉"关闭期间被替换成新实例"（E07），只看真实状态会重复关
        * 同一个 View（R1 的 403）。两处都空才算关完。
+       *
+       * B4-R1 起"空"的含义变成**没有实例还握着 Host View**：整份关闭释放成功后
+       * 实例是 pending（还在表里），不能因此判定"没关完"。
        */
-      const leftProjected = instancesOfDoc(projected.viewInstances, docId);
-      const left = [
-        ...leftProjected,
+      const stillBound = new Set<string>();
+      for (const instance of [
+        ...instancesOfDoc(projected.viewInstances, docId),
+        /*
+         * 真实状态里**已经处理过**的实例不再参与判定：`dispatch` 可能还没提交
+         * （F22 / E08 的时序），它们看起来仍然绑着，但那个 View 已经确认释放。
+         */
         ...instancesOfDoc(deps.getState().viewInstances, docId).filter(
           (instance) => !handled.has(instance.viewInstanceId),
         ),
-      ];
-      if (left.length > 0) {
+      ]) {
+        if (instance.hostViewId !== null) stillBound.add(instance.viewInstanceId);
+      }
+      if (stillBound.size > 0) {
         /*
-         * 还没关完（被替换得太快，或 Host 一直在拒绝）。文档记录必须保留：
-         * 它名下还有活着的 Host View，删掉记录就等于把它们变成孤儿。
+         * 还有活着的 Host View（被替换得太快，或 Host 一直在拒绝）。文档记录必须
+         * 保留：删掉记录就等于把它们变成孤儿。
          */
+        return { status: 'blocked', closed, errorCode: 'ERR_VIEW_STILL_BOUND' };
+      }
+
+      /*
+       * 全部 Host View 都已释放（C）：现在才把这份文档名下的实例整份摘掉。
+       * 它们此刻都是 pending，摘除不涉及任何 Host 请求，`keepRecord` 让记录留到
+       * 下一步单独删除——顺序反了就会出现"记录先没、实例还在"的中间态。
+       */
+      const toDetach = new Set([
+        ...instancesOfDoc(projected.viewInstances, docId).map((instance) => instance.viewInstanceId),
+        ...instancesOfDoc(deps.getState().viewInstances, docId).map((instance) => instance.viewInstanceId),
+      ]);
+      for (const id of toDetach) {
+        apply({ type: 'CLOSE_VIEW_INSTANCE', viewInstanceId: id, keepRecord: true });
+      }
+      if (instancesOfDoc(projected.viewInstances, docId).length > 0) {
+        /* 摘不干净就不许删记录（reducer 的门禁会拒绝，结论必须是 blocked）。 */
         return { status: 'blocked', closed, errorCode: 'ERR_VIEW_STILL_BOUND' };
       }
 

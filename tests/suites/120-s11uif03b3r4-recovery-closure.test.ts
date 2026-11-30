@@ -538,7 +538,15 @@ test('D06 Host 已执行 close、响应被延迟时接受的新编辑：草稿�
     assert.equal(outcome.errorCode, 'ERR_EDITED_DURING_CLOSE');
     assert.equal(h.state.tabs.length, 1, '文档记录必须保留');
     assert.equal(h.state.tabs[0].buffer, draft, '草稿一个字符都不能少');
-    assert.deepEqual(instancesOfDoc(h.state.viewInstances, DOC), [], '那唯一的 View 必须已经从实例表摘除');
+    /*
+     * B4-R1：整份关闭被编辑打断后，那个已经被 Host 释放的实例**留成 pending**
+     * （这正是本轮修掉的债务：删掉实例会让窗格变空、保存按钮禁用）。
+     * 旧 View 必须已经从实例上摘掉，且不得再被绑定。
+     */
+    const survivors = instancesOfDoc(h.state.viewInstances, DOC);
+    assert.equal(survivors.length, 1, '实例必须留下来（pending），而不是被摘掉');
+    assert.equal(survivors[0].hostViewId, null, '旧 View 必须已经从实例上摘掉');
+    assert.ok(h.state.retiredViewIds.includes(oldViewId as string), '旧 View 必须退役');
 
     /* 旧 View 在 Host 里确实没了（不是伪造的 APPLIED）。 */
     const stale = await originalApplyRead(h, sessionId, oldViewId);

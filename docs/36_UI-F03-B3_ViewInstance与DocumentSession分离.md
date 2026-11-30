@@ -442,3 +442,77 @@ sync: async () => (queue ? flushLatest(queue, buffer) : { ok: true, lastSynced: 
 保存按钮随 `activeTab` 禁用。真实用户要先点回标签（激活只产生 pending 实例，
 不产生 Host View）才能保存。要修就得让中断把实例回滚成 pending——那是 ViewInstance
 模型的改动，留给单独一轮。
+
+---
+
+## 13. B4-R1：关闭中断后的 Pending ViewInstance 保留（B3-DEBT-01）
+
+§12.5 记下的那个缺口，本轮修掉。
+
+### 13.1 债务
+
+整份关闭期间，Host 释放某个 View 成功后，`closeOne` 立刻派发了
+`CLOSE_VIEW_INSTANCE`——实例被从实例表与 ViewGroup 里删掉。随后用户输入让事务中止，
+文档记录与草稿虽然保留（§11.2），但**那个格子已经没了**：`panes.primary.docId` 变
+null，保存按钮随 `activeTab` 禁用。用户只能先点回标签（重新建实例、再开一个 Host
+View）才能继续，而这正是"关闭没能关掉、还把界面弄丢了"的混合态。
+
+### 13.2 契约
+
+| 时刻 | 实例 | 组 | 文档 / 草稿 |
+|---|---|---|---|
+| Host 返回 APPLIED（事务仍在进行） | **留成 pending**：`hostViewId = null`，`viewInstanceId` / `groupId` 不变 | 引用与 `activeViewInstanceId` 不变 | 全部不动 |
+| 事务被编辑打断 | 已释放的保持 pending；未释放的原样绑定 | 不动 | 保留；队列不清 |
+| 整份关闭真正成功 | 全部摘除 | 引用清空、活动实例清空 | 记录删除、队列清理 |
+| 单格关闭（`closeInstance`） | **仍然摘掉那一格** | 该组引用清空 | 共享记录不动 |
+
+旧 `hostViewId` 一律进入 `retiredViewIds`（`UNBIND_VIEW_INSTANCE` 自带），因此它
+不可能被重新挂回任何实例；重新绑定一定是一个**新** Host View，挂回**原实例**。
+
+### 13.3 实现
+
+- `closeOne` 新增两个可选参数：`retainInstance`（整份关闭传 `true`，成功后派发
+  `UNBIND_VIEW_INSTANCE` 而不是 `CLOSE_VIEW_INSTANCE`）与 `commit`（状态提交出口）。
+  整份关闭传入自己的 `apply`，于是"投影"与"真实状态"来自**同一个**动作——不再出现
+  `closeOne` 派发一次、`closeDocInternal` 再派发一次的重复提交。
+- `closeDocInternal` 改成两段式：
+  1. 逐个释放，成功的实例进入 `handled` 并留成 pending；
+  2. 中止 → 直接返回 `blocked`（什么都不清）；全部释放成功 → 先核对"没有实例还握着
+     Host View"，再把这些 pending 实例整份摘掉（`keepRecord`），最后删记录。
+
+判定从"还有没有实例"改成"还有没有**绑着 Host View** 的实例"——pending 实例正是
+本轮要保留的东西，不能算作"没关完"。真实状态那一侧仍然排除 `handled`：`dispatch`
+尚未提交时（F22 / E08 的时序）它们看起来还绑着，但那个 View 已经确认释放。
+
+### 13.4 与既有用例的关系
+
+- 116 的 **B3-D04** 原本断言"关掉的那些已摘除"。它编码的正是本轮要修的债务，
+  改名为"已释放的那格留成 pending，被拒的那格原样保留"，并加强为：两格都在、
+  左格 `hostViewId === null`、旧 View 进了退役表、`panes.primary.docId` 仍是这份文档。
+- 120 的 **D06** 原来断言"实例表清空"，改为"留成 pending + 旧 View 退役"。
+- 117 的 F22、118 的 E08 一个字都不用改：它们测的是"提交未落地时不得重复关"，
+  判定里的 `handled` 过滤仍然成立。
+
+### 13.5 证据
+
+- 新增套件 **121**（R1-01～R1-10）：pending 语义、窗格不空、部分释放/部分绑定、
+  拒绝不动状态、成功时统一清除、旧 View 退役且拒绝重绑、新 View 挂回原实例、
+  中止后直接保存（真实 Host + 真实队列）、单格关闭语义不变、迟到响应不删新实例。
+- 变异 6/6 被咬住并逐字节还原（`docs/evidence/ui-f03-b4-r1/mutation-report.txt`）。
+  其中 M-B4F 需要同时拆掉服务层身份复核与 reducer 的 `expectedHostViewId` 核对——
+  只拆一道时另一道仍然兜住，这是**两层保护**，不是测试没有判别力。
+- 真实 Chrome + Host：**E4** 15/15（`docs/evidence/ui-f03-b4-r1/browser-verification.json`）。
+  CDP 在 `/api/close` 的**响应阶段**按住：Host 已算出 `{"status":"APPLIED"}` 而页面
+  尚未收到，此时键入新内容；放行后关闭中止，`__wsLifecycle()` 显示实例仍在且
+  `hostViewId: null`，窗格标题仍是 `左 · note.md`、`saveDisabled: false`。
+  **全程不点标签**直接点保存：`/api/open` +1（`view-2`）、`/api/edit` 恰好一条且带
+  `view-2`、`APPLIED`、`/api/save` 带 `view-2`、`COMMITTED`、磁盘与缓冲逐字节一致、
+  `orphanViews` 为空、`report.problems` 为空。
+- 门禁：`test:p0` 1801 例 / 1799 pass / 0 fail / 2 skipped。
+
+### 13.6 边界
+
+- `legacy-close-tab`（裸 `CLOSE_TAB` 的旧路径）不变：它不关 Host View，只记待清理项。
+- 单格关闭（关闭一个窗格）保持"摘掉那一格"的语义；把它也改成 pending 会让"关掉这个
+  窗格"失去意义。
+- 本轮不动 LayoutTree / ViewGroup 结构、不改 V1 协议、不改 Host 契约。
