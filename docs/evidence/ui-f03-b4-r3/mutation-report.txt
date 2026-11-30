@@ -1,0 +1,52 @@
+# UI-F03-B4-R3 变异报告（套件 123）
+
+M1    BITTEN  fail=1 pass=17  递归渲染第二个子节点复制第一个（只剩一格可见）
+        - H16 组件层守卫：结构由 layoutTree 递归决定，活动文档只来自焦点组
+        restored=true
+M2    BITTEN  fail=1 pass=17  调比例固定用根的 splitNodeId（内层拖动会改外层）
+        - H04 调整内层比例：外层与兄弟节点保持原引用，比例互不串动
+        restored=true
+M3    BITTEN  fail=11 pass=7  分割时不给新组登记（有窗格、没有组）
+        - H01 单窗格分割为双窗格：原窗格身份不变，新组与新 PaneNode 同时出现
+        - H02 嵌套分割：三窗格与四窗格都是同一种递归结构，不是固定模板
+        - H03 新组与 PaneNode 原子创建：身份重复时整体拒绝，不留半更新
+        - H04 调整内层比例：外层与兄弟节点保持原引用，比例互不串动
+        - H05 收起指定窗格：兄弟提升到父位置，被收起的组变成休眠组（内容全部保留）
+        - H07 休眠组恢复：组身份与实例原样回来，不复制实例、不重复打开
+        - H08 收起与恢复窗格不产生多余的 Host close/open（真实 Host）
+        - H09 焦点始终指向真实可见组：休眠组拿不到焦点，收起焦点组后自动收敛
+        - H10 第三、第四组的活动文档各自独立：每格只认自己的活动实例
+        - H13 非 V1 可表达布局：拒绝写入有损快照，原有有效快照不被覆盖
+        - H18 Live 分割：新组的实例必须是 pending，绝不抄源组的 Host View
+        restored=true
+M4    BITTEN  fail=3 pass=15  收起窗格时抹掉该组实例（等于释放 Host View）
+        - H05 收起指定窗格：兄弟提升到父位置，被收起的组变成休眠组（内容全部保留）
+        - H07 休眠组恢复：组身份与实例原样回来，不复制实例、不重复打开
+        - H08 收起与恢复窗格不产生多余的 Host close/open（真实 Host）
+        restored=true
+M5    BITTEN  fail=1 pass=17  活动文档改回读 panes.primary 投影（第三格保存成 primary 的文档）
+        - H16 组件层守卫：结构由 layoutTree 递归决定，活动文档只来自焦点组
+        restored=true
+M6    SURVIVED fail=0 pass=18  新实例抄源组的 hostViewId（两个实例共用一个 View）
+        restored=true
+M7    BITTEN  fail=1 pass=17  不可表达布局照旧写入 V1 快照（有损覆盖）
+        - H13 非 V1 可表达布局：拒绝写入有损快照，原有有效快照不被覆盖
+        restored=true
+M8    BITTEN  fail=1 pass=17  迟到绑定一律激活（抢回焦点、重新显示休眠组）
+        - H17 绑定响应回来时该不该激活：五个分支都按"响应回来那一刻"求值
+        restored=true
+M9    SURVIVED fail=0 pass=18  分割不看窗格上限
+        restored=true
+M10   BITTEN  fail=1 pass=17  恢复休眠组时重新分配组身份（实例与组脱钩）
+        - H07 休眠组恢复：组身份与实例原样回来，不复制实例、不重复打开
+        restored=true
+M11   BITTEN  fail=5 pass=13  两层同时失效：新实例抄源组 View，且占用检查放行（真的共用一个 View）
+        - H01 单窗格分割为双窗格：原窗格身份不变，新组与新 PaneNode 同时出现
+        - H08 收起与恢复窗格不产生多余的 Host close/open（真实 Host）
+        - H11 同一文档在多个窗格：Host View 各自独立，DocumentSession 共享唯一一份
+        - H15 迟到绑定响应：不抢焦点、不重新显示休眠组，落空时按自己身份释放
+        - H18 Live 分割：新组的实例必须是 pending，绝不抄源组的 Host View
+        restored=true
+
+=== 汇总 ===
+9/11 个变异被咬住；全部还原 = true

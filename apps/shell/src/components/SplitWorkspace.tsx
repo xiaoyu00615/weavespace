@@ -1,148 +1,317 @@
-import { useCallback, useRef } from 'react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
+import { useDocumentActions } from '../state/DocumentActionsContext';
 import { useWorkspace } from '../state/WorkspaceContext';
+import { planSplitLayout } from '../state/layout-operations';
+import {
+  MAX_UI_SPLIT_RATIO,
+  MIN_UI_SPLIT_RATIO,
+  clampUiSplitRatio,
+  listPanes,
+  type LayoutNode,
+  type LayoutOrientation,
+  type SplitNode,
+} from '../state/layout-tree';
+import type { ViewMode } from '../state/types';
 import { EditorPane, PreviewPane } from './DocumentViews';
-import type { PaneId, ViewMode } from '../state/types';
 
-function PaneHeader({ pane, docId }: { pane: PaneId; docId: string }) {
+const MODES: ReadonlyArray<{ key: ViewMode; label: string }> = [
+  { key: 'editor', label: '源码' },
+  { key: 'preview', label: '预览' },
+];
+
+/** 键盘微调步长（与拖动同一套 25%~75% 区间）。 */
+const KEY_STEP = 0.02;
+
+/**
+ * 一个窗格 = 一个视图组。
+ *
+ * 数据链路是**唯一**的一条（C 项）：
+ * `groupId → viewGroups[groupId] → activeViewInstanceId → viewInstances → tabs`。
+ * 刻意不读 `state.panes.primary/secondary`：那是旧版两个固定槽的投影，在第三、
+ * 第四个窗格里根本没有对应值，读了就会"窗格明明有文档、界面却是空的"。
+ *
+ * 同一份文档出现在多个窗格时，这里读到的仍然是**同一条** `DocTab`——缓冲、会话、
+ * revision、dirty 只有一份，窗格只决定"用哪个 Host View 显示它"。
+ */
+function GroupPane({ groupId, order }: { groupId: string; order: readonly string[] }) {
   const { state, dispatch } = useWorkspace();
-  const paneState = state.panes[pane];
-  const tab = state.tabs.find((item) => item.docId === docId);
+  const actions = useDocumentActions();
 
-  const modes: ReadonlyArray<{ key: ViewMode; label: string }> = [
-    { key: 'editor', label: '源码' },
-    { key: 'preview', label: '预览' },
-  ];
+  const group = state.viewGroups[groupId] ?? null;
+  const activeInstanceId = group?.activeViewInstanceId ?? null;
+  const instance = activeInstanceId === null ? null : (state.viewInstances[activeInstanceId] ?? null);
+  const docId = instance?.docId ?? null;
+  const tab = docId === null ? null : (state.tabs.find((item) => item.docId === docId) ?? null);
+  const mode: ViewMode = group?.mode ?? 'editor';
+  const focused = state.focusedGroupId === groupId;
+  /** Live 下实例还没绑上 Host View：内容可以立刻显示，但编辑/保存暂时发不出去。 */
+  const pending = instance !== null && instance.hostViewId === null && tab?.mode === 'live';
+  const index = order.indexOf(groupId);
+  const label = index < 0 ? '窗格' : `窗格 ${index + 1}`;
 
-  return (
-    <header className="pane__header">
-      <button
-        type="button"
-        className="pane__title"
-        onClick={() => dispatch({ type: 'FOCUS_PANE', pane })}
-        aria-label={`聚焦${pane === 'primary' ? '左' : '右'}窗格`}
-      >
-        {pane === 'primary' ? '左' : '右'} · {tab?.title ?? '空'}
-      </button>
-      <div className="pane__modes" role="group" aria-label="视图模式">
-        {modes.map((mode) => (
-          <button
-            key={mode.key}
-            type="button"
-            className={paneState.mode === mode.key ? 'chip chip--tiny chip--active' : 'chip chip--tiny'}
-            aria-pressed={paneState.mode === mode.key}
-            onClick={() => dispatch({ type: 'SET_PANE_MODE', pane, mode: mode.key })}
-          >
-            {mode.label}
-          </button>
-        ))}
-      </div>
-    </header>
+  const focus = useCallback(() => {
+    if (state.focusedGroupId === groupId) return;
+    dispatch({ type: 'FOCUS_GROUP', groupId });
+  }, [dispatch, groupId, state.focusedGroupId]);
+
+  /**
+   * 分屏：结构由 reducer 原子完成（树 + 新组 + 新实例），Host View 由生产动作补绑。
+   *
+   * 两件事必须分开：reducer 只能建 pending 实例（它不允许伪造绑定），真正的
+   * 第二个 Host View 必须走 `openInGroup`——那条路上有单飞、归属核验与释放留痕。
+   * 少了第二步，"界面看着两份、Host 里只有一个 View"，一编辑就会拿旧凭据失败。
+   */
+  const split = useCallback(
+    (orientation: LayoutOrientation) => {
+      const plan = planSplitLayout(state, { groupId, orientation });
+      if (!plan.ok) {
+        dispatch({
+          type: 'NOTICE',
+          message:
+            plan.code === 'pane-limit-exceeded'
+              ? '窗格数量已达上限'
+              : '当前窗格不支持再分屏（目标不在可见布局里）',
+        });
+        return;
+      }
+      dispatch(plan.action);
+      if (docId !== null) void actions.bindDocToGroup(docId, plan.action.newGroupId);
+    },
+    [actions, dispatch, docId, groupId, state],
   );
-}
-
-function Pane({ pane }: { pane: PaneId }) {
-  const { state, dispatch } = useWorkspace();
-  const docId = state.panes[pane].docId;
-  const mode = state.panes[pane].mode;
-  const active = state.focusedPane === pane && state.layout === 'vertical';
-
-  if (!docId) {
-    return (
-      <section
-        className={active ? 'pane pane--active' : 'pane'}
-        onPointerDown={() => dispatch({ type: 'FOCUS_PANE', pane })}
-      >
-        <div className="pane__empty">
-          <p>还没有打开文档</p>
-          <p className="pane__hint">在左侧文件树中选择一个文件（演示数据）</p>
-        </div>
-      </section>
-    );
-  }
 
   return (
     <section
-      className={active ? 'pane pane--active' : 'pane'}
-      onPointerDown={() => dispatch({ type: 'FOCUS_PANE', pane })}
-      aria-label={`${pane === 'primary' ? '左' : '右'}窗格`}
+      className={focused ? 'pane pane--active' : 'pane'}
+      aria-label={label}
+      data-group-id={groupId}
+      onPointerDown={focus}
     >
-      <PaneHeader pane={pane} docId={docId} />
+      <header className="pane__header">
+        <button
+          type="button"
+          className="pane__title"
+          onClick={focus}
+          aria-label={`聚焦${label}`}
+          title={tab?.path ?? '空窗格'}
+        >
+          {label} · {tab?.title ?? '空'}
+        </button>
+        <div className="pane__modes" role="group" aria-label="视图模式">
+          {MODES.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              className={mode === item.key ? 'chip chip--tiny chip--active' : 'chip chip--tiny'}
+              aria-pressed={mode === item.key}
+              onClick={() => dispatch({ type: 'SET_GROUP_MODE', groupId, mode: item.key })}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <div className="pane__layout" role="group" aria-label="窗格布局">
+          <button
+            type="button"
+            className="chip chip--tiny"
+            title="向右分屏（左右并排）"
+            aria-label="向右分屏"
+            onClick={() => split('horizontal')}
+          >
+            向右分屏
+          </button>
+          <button
+            type="button"
+            className="chip chip--tiny"
+            title="向下分屏（上下堆叠）"
+            aria-label="向下分屏"
+            onClick={() => split('vertical')}
+          >
+            向下分屏
+          </button>
+          <button
+            type="button"
+            className="chip chip--tiny"
+            title="收起这个窗格（文档与草稿都保留，可随时恢复）"
+            aria-label="收起窗格"
+            onClick={() => dispatch({ type: 'COLLAPSE_GROUP', groupId })}
+          >
+            收起窗格
+          </button>
+        </div>
+      </header>
+      {pending && (
+        <p className="pane__binding" role="status">
+          正在为这一格绑定视图…
+        </p>
+      )}
       <div className="pane__body">
-        {mode === 'editor' ? <EditorPane docId={docId} /> : <PreviewPane docId={docId} />}
+        {tab !== null ? (
+          mode === 'editor' ? (
+            <EditorPane docId={tab.docId} />
+          ) : (
+            <PreviewPane docId={tab.docId} />
+          )
+        ) : (
+          <div className="pane__empty">
+            <p>这一格还没有文档</p>
+            <p className="pane__hint">在左侧文件树中选择文件，或在顶部标签里点一份文档</p>
+          </div>
+        )}
       </div>
     </section>
   );
 }
 
-/** 主工作区：单视图 / 左右分屏，分隔条可拖动或用方向键微调。 */
-export function SplitWorkspace() {
-  const { state, dispatch } = useWorkspace();
+/**
+ * 一个分屏节点 = 两个子节点 + 一条分隔条。
+ *
+ * 关键约束（B1 / F）：比例永远以**这个容器自己的尺寸**为基准。旧实现拿整个工作区
+ * 的 `getBoundingClientRect()` 算比例，嵌套之后内层拖动会按外层宽度换算，
+ * 于是"拖一点点，格子跳一大截"。这里每个 `SplitContainer` 各自持有一个 ref。
+ */
+function SplitContainer({ node, order }: { node: SplitNode; order: readonly string[] }) {
+  const { dispatch } = useWorkspace();
   const containerRef = useRef<HTMLDivElement>(null);
+  /** 拖动中注册的清理函数：组件卸载时必须能解掉监听（F）。 */
+  const stopRef = useRef<(() => void) | null>(null);
+
+  useEffect(
+    () => () => {
+      stopRef.current?.();
+      stopRef.current = null;
+    },
+    [],
+  );
+
+  const horizontal = node.orientation === 'horizontal';
+  const percent = node.ratio * 100;
+
+  const resizeTo = useCallback(
+    (next: number) => {
+      dispatch({ type: 'RESIZE_SPLIT', splitNodeId: node.nodeId, ratio: clampUiSplitRatio(next) });
+    },
+    [dispatch, node.nodeId],
+  );
 
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
       const container = containerRef.current;
-      if (!container) return;
+      if (container === null) return;
       const rect = container.getBoundingClientRect();
+      const span = horizontal ? rect.width : rect.height;
+      // 零尺寸容器（首帧、窗口最小化、被 display:none 隐藏）：算不出合法比例，直接不进入拖动
+      if (span < 1) return;
+      event.preventDefault();
+      /*
+       * `preventDefault` 会连带阻止"按下即聚焦"，于是鼠标拖完再按方向键时焦点还在
+       * 旧元素上，键盘微调失灵（真实浏览器验证 E11 发现的问题）。分隔条是
+       * `tabIndex=0` 的独立控件，按下时必须自己拿到焦点。
+       */
+      event.currentTarget.focus();
+      /*
+       * 一次性拖动：move 里只算"指针落在这个容器的百分之几"。
+       * 比例只作用于当前 `splitNodeId`——拖动永远不该改动兄弟或其他层级。
+       */
       const move = (ev: PointerEvent) => {
-        const ratio = ((ev.clientX - rect.left) / rect.width) * 100;
-        dispatch({ type: 'SET_SPLIT_RATIO', ratio });
+        const offset = horizontal ? ev.clientX - rect.left : ev.clientY - rect.top;
+        resizeTo(offset / span);
       };
-      const up = () => {
+      const stop = () => {
         window.removeEventListener('pointermove', move);
-        window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointerup', stop);
+        window.removeEventListener('pointercancel', stop);
+        stopRef.current = null;
       };
       window.addEventListener('pointermove', move);
-      window.addEventListener('pointerup', up);
-      event.preventDefault();
+      window.addEventListener('pointerup', stop);
+      // PointerCancel 同样要收尾：否则触摸被系统接管后监听会一直挂着
+      window.addEventListener('pointercancel', stop);
+      stopRef.current = stop;
     },
-    [dispatch],
+    [horizontal, resizeTo],
   );
 
   const onKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (event.key === 'ArrowLeft') {
-        dispatch({ type: 'SET_SPLIT_RATIO', ratio: state.splitRatio - 2 });
-        event.preventDefault();
-      } else if (event.key === 'ArrowRight') {
-        dispatch({ type: 'SET_SPLIT_RATIO', ratio: state.splitRatio + 2 });
-        event.preventDefault();
-      }
+    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      const toward = horizontal
+        ? event.key === 'ArrowRight'
+          ? 1
+          : event.key === 'ArrowLeft'
+            ? -1
+            : 0
+        : event.key === 'ArrowDown'
+          ? 1
+          : event.key === 'ArrowUp'
+            ? -1
+            : 0;
+      if (toward === 0) return;
+      event.preventDefault();
+      resizeTo(node.ratio + toward * KEY_STEP);
     },
-    [dispatch, state.splitRatio],
+    [horizontal, node.ratio, resizeTo],
   );
 
-  if (state.layout === 'single') {
-    return (
-      <div className="workspace workspace--single" ref={containerRef}>
-        <Pane pane="primary" />
-      </div>
-    );
-  }
-
   return (
-    <div
-      className="workspace workspace--split"
-      ref={containerRef}
-      style={{ gridTemplateColumns: `minmax(0, ${state.splitRatio}%) 8px minmax(0, 1fr)` }}
-    >
-      <Pane pane="primary" />
+    <div className="ws-split" ref={containerRef} data-orientation={node.orientation}>
       <div
-        className="splitter"
+        className="ws-split__slot ws-split__slot--first"
+        style={{ flexBasis: `${percent}%` }}
+      >
+        <WorkspaceLayoutNode node={node.children[0]} order={order} />
+      </div>
+      <div
+        className={horizontal ? 'splitter splitter--vertical' : 'splitter splitter--horizontal'}
         role="separator"
-        aria-orientation="vertical"
-        aria-valuenow={state.splitRatio}
-        aria-valuemin={25}
-        aria-valuemax={75}
-        aria-label="调整分屏比例"
+        // 分隔条自身的朝向：左右并排时它是竖的，上下堆叠时它是横的
+        aria-orientation={horizontal ? 'vertical' : 'horizontal'}
+        aria-valuemin={MIN_UI_SPLIT_RATIO * 100}
+        aria-valuemax={MAX_UI_SPLIT_RATIO * 100}
+        aria-valuenow={Math.round(percent)}
+        aria-label={horizontal ? '调整左右比例' : '调整上下比例'}
         tabIndex={0}
         onPointerDown={onPointerDown}
         onKeyDown={onKeyDown}
       >
         <span className="splitter__grip" aria-hidden="true" />
       </div>
-      <Pane pane="secondary" />
+      <div className="ws-split__slot ws-split__slot--second">
+        <WorkspaceLayoutNode node={node.children[1]} order={order} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 递归渲染：`PaneNode → GroupPane`，`SplitNode → SplitContainer`。
+ *
+ * 没有"两格模板"：三层、四层、左列上下再右列左右，都是同一条递归路径的结果。
+ * 身份来自结构本身：`nodeId` 决定"这是哪个分屏节点"，`groupId` 决定"这一格显示
+ * 哪一组内容"，`viewInstanceId` 决定"用哪个 Host View"。**没有任何数组下标参与
+ * 身份判定**——不存在"第 0 个/第 1 个格子"这种概念。
+ *
+ * 一处必须说清的真实代价：分割某一格会让这一格的子树挂到新的 `.ws-split__slot`
+ * 之下，父链变了，React 只能重挂载它。编辑器因此重建（内容来自 `DocTab` 缓冲，
+ * 一个字不丢；光标位置会回到开头）。要彻底避免重挂载，得把所有可见组平铺渲染、
+ * 用 CSS 摆位置，那属于 B4-R4 独立标签组的工作范围，本轮不做——本轮不为了
+ * 一个光标位置去改写已冻结的结构。
+ */
+function WorkspaceLayoutNode({ node, order }: { node: LayoutNode; order: readonly string[] }) {
+  return node.type === 'pane' ? (
+    <GroupPane groupId={node.groupId} order={order} />
+  ) : (
+    <SplitContainer node={node} order={order} />
+  );
+}
+
+/** 主工作区：完全由 `layoutTree` 决定结构，窗格内容完全由视图组决定。 */
+export function SplitWorkspace() {
+  const { state } = useWorkspace();
+  const order = listPanes(state.layoutTree).map((pane) => pane.groupId);
+  return (
+    <div className="workspace" data-panes={order.length}>
+      <WorkspaceLayoutNode node={state.layoutTree.root} order={order} />
     </div>
   );
 }

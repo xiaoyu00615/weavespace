@@ -7,8 +7,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { installBeforeUnloadGuard, needsLeaveGuard } from '../../apps/shell/src/state/beforeunload-guard.ts';
-import { INITIAL_STATE } from '../../apps/shell/src/state/workspace-reducer.ts';
-import type { DocTab, WorkspaceState } from '../../apps/shell/src/state/types.ts';
+import { INITIAL_STATE, workspaceReducer } from '../../apps/shell/src/state/workspace-reducer.ts';
+import type { DocTab, ViewMode, WorkspaceState } from '../../apps/shell/src/state/types.ts';
 import {
   LAST_KEY,
   MAX_TABS,
@@ -69,16 +69,51 @@ function makeState(overrides: Partial<WorkspaceState> = {}): WorkspaceState {
   };
 }
 
+/**
+ * 把"手写的 panes 投影"换成真正一致的状态（UI-F03-B4-R3）。
+ *
+ * 为什么必须迁移夹具：B4-R3 起 `layoutTree` + `viewGroups` + `viewInstances` 是
+ * 唯一权威，`panes` 只是它们的派生投影，持久化也改成**按布局树的顺序**取两个窗格槽
+ * （新界面分出来的右格叫 `group:1`，按兼容组名读会写出一份"右边那份文档没回来"的记录）。
+ * 手写 `panes` 而不建树与组，得到的是一份在旧实现里"看起来能写"、在新实现里
+ * 根本不可表达的状态——那不是这份契约套件想测的东西。
+ *
+ * 契约本身一个字都没变：写出来的 `panes.primary/secondary` 仍是
+ * `{ tabIndex, mode }`，下标仍只指向真正恢复出来的标签。
+ */
+function withPanes(
+  state: WorkspaceState,
+  spec: {
+    primary: string | null;
+    secondary: string | null;
+    ratio?: number;
+    focus?: 'primary' | 'secondary';
+    secondaryMode?: ViewMode;
+  },
+): WorkspaceState {
+  let next = state;
+  if (spec.ratio !== undefined) next = workspaceReducer(next, { type: 'SET_SPLIT_RATIO', ratio: spec.ratio });
+  next = workspaceReducer(next, { type: 'SET_LAYOUT', layout: 'vertical' });
+  if (spec.primary) next = workspaceReducer(next, { type: 'SET_PANE_TAB', pane: 'primary', docId: spec.primary });
+  if (spec.secondary) {
+    next = workspaceReducer(next, {
+      type: 'SET_PANE_TAB',
+      pane: 'secondary',
+      docId: spec.secondary,
+      mode: spec.secondaryMode ?? 'preview',
+    });
+  }
+  if (spec.focus) next = workspaceReducer(next, { type: 'FOCUS_PANE', pane: spec.focus });
+  return next;
+}
+
 function baseState(): WorkspaceState {
-  return makeState({
+  const state = makeState({
     navCollapsed: true,
     navKey: 'diagnostics',
     treeCollapsed: false,
     auxCollapsed: false,
     auxTab: 'tasks',
-    layout: 'vertical',
-    splitRatio: 63,
-    focusedPane: 'secondary',
     expandedByProject: {
       'project-a': { 'dir:project-a/docs': true, 'dir:project-a/gone': false },
       'project-c': { 'dir:project-c/x': true },
@@ -99,10 +134,12 @@ function baseState(): WorkspaceState {
       // demo 标签不应进入记录
       tab({ docId: 'demo.md', projectId: null, path: 'demo.md', mode: 'demo', sessionId: null, viewId: null }),
     ],
-    panes: {
-      primary: { docId: 'doc:project-a/a.md', mode: 'editor' },
-      secondary: { docId: 'doc:project-a/docs/notes.md', mode: 'preview' },
-    },
+  });
+  return withPanes(state, {
+    primary: 'doc:project-a/a.md',
+    secondary: 'doc:project-a/docs/notes.md',
+    ratio: 63,
+    focus: 'secondary',
   });
 }
 
@@ -570,16 +607,15 @@ test('PC-06d 门禁持有时自动保存一个字节都不写；放开后恢复�
 // PC-01c 结转标签（S11-C-R1 / AS-05 的合并提交）
 // ---------------------------------------------------------------------------
 test('PC-01c 结转标签会被合并写入，但不重复、不越权、不影响窗格下标', () => {
-  const state = makeState({
-    tabs: [
-      tab({ docId: 'doc:project-a/a.md', projectId: 'project-a', path: 'a.md' }),
-      tab({ docId: 'doc:project-b/a.md', projectId: 'project-b', path: 'a.md' }),
-    ],
-    panes: {
-      primary: { docId: 'doc:project-a/a.md', mode: 'editor' },
-      secondary: { docId: 'doc:project-b/a.md', mode: 'preview' },
-    },
-  });
+  const state = withPanes(
+    makeState({
+      tabs: [
+        tab({ docId: 'doc:project-a/a.md', projectId: 'project-a', path: 'a.md' }),
+        tab({ docId: 'doc:project-b/a.md', projectId: 'project-b', path: 'a.md' }),
+      ],
+    }),
+    { primary: 'doc:project-a/a.md', secondary: 'doc:project-b/a.md' },
+  );
 
   const carryOver = [
     // 与当前标签同源：不得重复

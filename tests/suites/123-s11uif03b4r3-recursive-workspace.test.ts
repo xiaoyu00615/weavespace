@@ -1,0 +1,988 @@
+/**
+ * UI-F03-B4-R3：LayoutTree 递归渲染与多窗格工作区的行为契约。
+ *
+ * 这一轮把 `LayoutTree → PaneNode → ViewGroup → ViewInstance → DocTab` 真正接到
+ * 生产界面上，因此这里要钉住的不是"某个组件长什么样"，而是三条状态权威的边界：
+ *
+ * 1. **树是结构的唯一权威**：分割 / 收起 / 恢复都只能长在 `layoutTree` 上，
+ *    旧投影（`layout` / `splitRatio` / `panes` / `focusedPane`）一律是派生值；
+ * 2. **组是内容的唯一权威**：窗格里的文档必须经 `viewGroups[groupId] →
+ *    activeViewInstanceId → viewInstances → tabs` 取到，不允许读 `panes.primary`；
+ * 3. **身份由外部注入**：新节点 / 新组的 id 随 action 传入，reducer 内不做任何
+ *    非确定性生成；非法操作**整体拒绝**，不留"有组没窗格"的半更新。
+ *
+ * 自我约束：
+ * - 用生产 `planSplitLayout` / `workspaceReducer` / `createViewInstanceActions`，
+ *   不复制简化逻辑；
+ * - 需要真实 Host 的地方（H08 / H11 / H15）用临时工作区 + 真实 LocalProvider，
+ *   迟到响应用可控 Promise 卡住，不靠 sleep 抢时序；
+ * - 断言落在状态、结论与真的发出去的请求上，不靠提示文案。
+ */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import type { WeaveSpaceClient } from '../../apps/shell/src/client/client-api.ts';
+import { createDocArbiter } from '../../apps/shell/src/state/doc-arbiter.ts';
+import {
+  MAX_LAYOUT_DEPTH,
+  MAX_LAYOUT_PANES,
+  findPaneByGroup,
+  listPanes,
+  validateLayoutTree,
+  type LayoutOrientation,
+  type LayoutNode,
+  type LayoutTree,
+  type SplitNode,
+} from '../../apps/shell/src/state/layout-tree.ts';
+import {
+  dormantGroupIds,
+  legacyExpressible,
+  planShowGroup,
+  planSplitLayout,
+  type SplitPosition,
+} from '../../apps/shell/src/state/layout-operations.ts';
+import { createEditEpochs } from '../../apps/shell/src/state/open-document.ts';
+import {
+  createViewInstanceActions,
+  type ViewInstanceActions,
+} from '../../apps/shell/src/state/view-instance-actions.ts';
+import {
+  createWorkspaceAutosave,
+  createWorkspaceStore,
+  serializeWorkspace,
+} from '../../apps/shell/src/state/workspace-persistence.ts';
+import { INITIAL_STATE, workspaceReducer } from '../../apps/shell/src/state/workspace-reducer.ts';
+import {
+  activeInstanceIdInGroup,
+  visibleGroupIds,
+  type ViewGroupState,
+} from '../../apps/shell/src/state/workspace-view-groups.ts';
+import { shouldActivateOnBind } from '../../apps/shell/src/state/group-activation.ts';
+import {
+  instanceFor,
+  instanceOf,
+  instancesOfDoc,
+  viewInstanceIdOf,
+} from '../../apps/shell/src/state/workspace-view-instances.ts';
+import type {
+  DocTab,
+  ViewMode,
+  WorkspaceAction,
+  WorkspaceState,
+} from '../../apps/shell/src/state/types.ts';
+import {
+  MemoryStorage,
+  makeHarness,
+  makeRoots,
+  nodeOf,
+  startHost,
+} from '../helpers/s11c-harness.ts';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const SHELL_SRC = join(HERE, '../../apps/shell/src');
+
+const PRIMARY = 'legacy-group:primary';
+const SECONDARY = 'legacy-group:secondary';
+/** 初始单窗格的 PaneNode 身份（模型里唯一的字面量来源之外，测试需要它做断言）。 */
+const PRIMARY_NODE = 'legacy-pane:primary';
+
+/* ================================================================== */
+/* 夹具                                                                */
+/* ================================================================== */
+
+function tab(overrides: Partial<DocTab> & Pick<DocTab, 'docId' | 'path'>): DocTab {
+  return {
+    projectId: null,
+    title: overrides.path,
+    extension: '.md',
+    buffer: `# ${overrides.path}\n`,
+    dirty: false,
+    mode: 'demo',
+    sessionId: null,
+    viewId: null,
+    baseVersion: null,
+    revision: 0,
+    documentState: 'DEMO',
+    saving: false,
+    lastStatus: null,
+    errorCode: null,
+    ...overrides,
+  };
+}
+
+const apply = (state: WorkspaceState, action: WorkspaceAction): WorkspaceState =>
+  workspaceReducer(state, action);
+
+/** 在某一组里打开一份文档（走生产 action：既登记记录，也建实例并激活）。 */
+function openIn(state: WorkspaceState, groupId: string, docId: string, hostViewId: string | null = null): WorkspaceState {
+  return apply(state, {
+    type: 'OPEN_VIEW_INSTANCE',
+    tab: tab({ docId, path: `${docId}.md` }),
+    groupId,
+    viewInstanceId: viewInstanceIdOf(groupId, docId),
+    hostViewId,
+  });
+}
+
+/** 在某一组里打开一份**真实文件**文档（持久化只记录 live 标签）。 */
+function openInLive(
+  state: WorkspaceState,
+  groupId: string,
+  docId: string,
+  hostViewId: string = `view-${docId}`,
+): WorkspaceState {
+  return apply(state, {
+    type: 'OPEN_VIEW_INSTANCE',
+    tab: tab({
+      docId,
+      path: `${docId}.md`,
+      mode: 'live',
+      sessionId: `session-${docId}`,
+      viewId: hostViewId,
+      baseVersion: 'sha256:aaa',
+      documentState: 'CLEAN',
+    }),
+    groupId,
+    viewInstanceId: viewInstanceIdOf(groupId, docId),
+    hostViewId,
+  });
+}
+
+function planSplit(
+  state: WorkspaceState,
+  groupId: string,
+  orientation: LayoutOrientation,
+  position: SplitPosition = 'second',
+) {
+  const plan = planSplitLayout(state, { groupId, orientation, position });
+  if (!plan.ok) assert.fail(`分割计划不成立（${groupId}/${orientation}）：${plan.code}`);
+  return plan.action;
+}
+
+function splitState(
+  state: WorkspaceState,
+  groupId: string,
+  orientation: LayoutOrientation,
+  position: SplitPosition = 'second',
+): WorkspaceState {
+  return apply(state, planSplit(state, groupId, orientation, position));
+}
+
+function groupIdsOf(state: WorkspaceState): string[] {
+  return listPanes(state.layoutTree).map((pane) => pane.groupId);
+}
+
+function liveState(workspaceKey = 'ws-b4r3-fixture-key'): WorkspaceState {
+  return apply(apply(INITIAL_STATE, { type: 'SET_MODE', mode: 'live' }), {
+    type: 'SET_WORKSPACE_KEY',
+    workspaceKey,
+  });
+}
+
+/** 单窗格 + 一份文档：后面大部分用例的起点。 */
+function oneDoc(hostViewId: string | null = 'view-a'): WorkspaceState {
+  return openIn(INITIAL_STATE, PRIMARY, 'a', hostViewId);
+}
+
+/** 左右两窗格（新组默认展示源窗格的文档，实例先 pending）。 */
+function twoPanes(): { state: WorkspaceState; rightGroupId: string } {
+  const action = planSplit(INITIAL_STATE, PRIMARY, 'horizontal');
+  const state = apply(openIn(INITIAL_STATE, PRIMARY, 'a'), action);
+  return { state, rightGroupId: action.newGroupId };
+}
+
+/** 三窗格：根左右，左列再上下 → [A, split(B, C)]。 */
+function threePanes(): { state: WorkspaceState; leftGroupId: string; topGroupId: string; bottomGroupId: string } {
+  const first = planSplit(INITIAL_STATE, PRIMARY, 'horizontal');
+  const second = planSplit(apply(INITIAL_STATE, first), PRIMARY, 'vertical');
+  const state = apply(apply(openIn(INITIAL_STATE, PRIMARY, 'a'), first), second);
+  return {
+    state,
+    leftGroupId: PRIMARY,
+    topGroupId: second.newGroupId,
+    bottomGroupId: first.newGroupId,
+  };
+}
+
+/* ================================================================== */
+/* H01 单窗格 → 双窗格                                                  */
+/* ================================================================== */
+
+test('H01 单窗格分割为双窗格：原窗格身份不变，新组与新 PaneNode 同时出现', () => {
+  const before = oneDoc();
+  const action = planSplit(before, PRIMARY, 'horizontal');
+  const after = apply(before, action);
+
+  const panes = listPanes(after.layoutTree);
+  assert.equal(panes.length, 2, '必须真的变成两个窗格');
+  assert.equal(panes[0].nodeId, PRIMARY_NODE, '原 PaneNode 身份保持不变');
+  assert.equal(panes[0].groupId, PRIMARY, '原分组身份保持不变');
+  assert.equal(panes[1].groupId, action.newGroupId);
+  assert.notEqual(panes[1].nodeId, panes[0].nodeId, '新 PaneNode 必须有独立身份');
+  assert.equal(validateLayoutTree(after.layoutTree), null, '结果树必须合法');
+
+  const right = after.viewGroups[action.newGroupId];
+  assert.ok(right, '新窗格必须同时有一个真实存在的视图组');
+  assert.equal(right.groupId, action.newGroupId);
+
+  // 新窗格默认展示源窗格当前文档（C 项）：实例先 pending，等生产动作绑定 Host View
+  const instance = instanceFor(after.viewInstances, action.newGroupId, 'a');
+  assert.ok(instance, '新组默认显示源窗格的文档');
+  assert.equal(instance.hostViewId, null, '新组的 Host View 必须等真实绑定，不能伪造');
+  assert.equal(right.activeViewInstanceId, instance.viewInstanceId);
+
+  // 原窗格的活动文档不受影响
+  assert.equal(activeInstanceIdInGroup(after.viewGroups, PRIMARY), viewInstanceIdOf(PRIMARY, 'a'));
+
+  // 旧投影是派生值：树长成 split 之后它必须跟着走
+  assert.equal(after.layout, 'vertical');
+});
+
+/* ================================================================== */
+/* H02 嵌套：左右 + 上下 = 三、四窗格                                    */
+/* ================================================================== */
+
+test('H02 嵌套分割：三窗格与四窗格都是同一种递归结构，不是固定模板', () => {
+  const three = threePanes();
+  assert.equal(listPanes(three.state.layoutTree).length, 3);
+  assert.deepEqual(groupIdsOf(three.state), [PRIMARY, three.topGroupId, three.bottomGroupId]);
+
+  const root = three.state.layoutTree.root;
+  assert.equal(root.type, 'split');
+  if (root.type !== 'split') return;
+  assert.equal(root.orientation, 'horizontal', '外层是左右');
+  assert.equal(root.children[0].type, 'split', '左列本身是上下分屏');
+  if (root.children[0].type === 'split') {
+    assert.equal(root.children[0].orientation, 'vertical');
+  }
+
+  const four = splitState(three.state, three.bottomGroupId, 'horizontal');
+  assert.equal(listPanes(four.layoutTree).length, 4);
+  assert.equal(validateLayoutTree(four.layoutTree), null);
+  // 四次分割之后仍然是同一棵树（没有另建第二棵）
+  assert.equal(listPanes(four.layoutTree).filter((pane) => pane.groupId === PRIMARY).length, 1);
+});
+
+/* ================================================================== */
+/* H03 原子创建与身份唯一                                               */
+/* ================================================================== */
+
+test('H03 新组与 PaneNode 原子创建：身份重复时整体拒绝，不留半更新', () => {
+  const before = oneDoc();
+
+  // 新组身份与已有组冲突
+  const clashGroup = apply(before, {
+    type: 'SPLIT_GROUP',
+    groupId: PRIMARY,
+    orientation: 'horizontal',
+    position: 'second',
+    newPaneNodeId: 'pane:dup-group',
+    newSplitNodeId: 'split:dup-group',
+    newGroupId: PRIMARY,
+  });
+  assert.equal(clashGroup, before, '组身份冲突必须整体拒绝（同一个 state 引用）');
+  assert.equal(listPanes(clashGroup.layoutTree).length, 1, '不能留下只有窗格没有组的半更新');
+
+  // 新 PaneNode 身份与已有节点冲突
+  const clashNode = apply(before, {
+    type: 'SPLIT_GROUP',
+    groupId: PRIMARY,
+    orientation: 'horizontal',
+    position: 'second',
+    newPaneNodeId: PRIMARY_NODE,
+    newSplitNodeId: 'split:dup-node',
+    newGroupId: 'group:dup-node',
+  });
+  assert.equal(clashNode, before, '节点身份冲突必须整体拒绝');
+  assert.equal(clashNode.viewGroups['group:dup-node'], undefined, '不能凭空留下一个空组');
+
+  // 正常分割：两个身份都必须是全新的
+  const ok = planSplit(before, PRIMARY, 'horizontal');
+  const after = apply(before, ok);
+  assert.notEqual(ok.newGroupId, PRIMARY);
+  assert.notEqual(ok.newPaneNodeId, PRIMARY_NODE);
+  assert.ok(after.viewGroups[ok.newGroupId]);
+  assert.ok(findPaneByGroup(after.layoutTree, ok.newGroupId));
+
+  // 同一个计划重复派发：第二次必须被拒（身份已被占用），结构不能变成三格
+  const replay = apply(after, ok);
+  assert.equal(listPanes(replay.layoutTree).length, 2);
+});
+
+/* ================================================================== */
+/* H04 调整内层比例不影响外层与兄弟                                     */
+/* ================================================================== */
+
+test('H04 调整内层比例：外层与兄弟节点保持原引用，比例互不串动', () => {
+  const three = threePanes();
+  const root = three.state.layoutTree.root;
+  assert.equal(root.type, 'split');
+  if (root.type !== 'split') return;
+  const inner = root.children[0];
+  assert.equal(inner.type, 'split');
+  if (inner.type !== 'split') return;
+
+  const resized = apply(three.state, { type: 'RESIZE_SPLIT', splitNodeId: inner.nodeId, ratio: 0.7 });
+  const rootAfter = resized.layoutTree.root as SplitNode;
+  assert.equal(rootAfter.ratio, root.ratio, '外层比例不能被子层拖动改写');
+  assert.equal(rootAfter.children[1], root.children[1], '外层另一侧必须保持原引用（不重挂载）');
+  const innerAfter = rootAfter.children[0] as SplitNode;
+  assert.equal(innerAfter.ratio, 0.7);
+  assert.equal(innerAfter.children[0], inner.children[0], '内层子节点保持原引用');
+
+  // UI 拖动区间是 25%~75%：越界值在这里收敛，而不是写进模型
+  const clamped = apply(three.state, { type: 'RESIZE_SPLIT', splitNodeId: inner.nodeId, ratio: 0.99 });
+  const clampedInner = (clamped.layoutTree.root as SplitNode).children[0] as SplitNode;
+  assert.equal(clampedInner.ratio, 0.75);
+
+  // 不存在的 splitNodeId：整体不动
+  const missing = apply(three.state, { type: 'RESIZE_SPLIT', splitNodeId: 'split:nope', ratio: 0.6 });
+  assert.equal(missing, three.state, '非法目标必须整体拒绝');
+});
+
+/* ================================================================== */
+/* H05 收起窗格：兄弟提升 + 组变休眠                                     */
+/* ================================================================== */
+
+test('H05 收起指定窗格：兄弟提升到父位置，被收起的组变成休眠组（内容全部保留）', () => {
+  // B（top）里放两份文档、活动的是第二份，模式切成预览
+  let state = threePanes().state;
+  const { topGroupId, bottomGroupId } = threePanes();
+  state = openIn(state, topGroupId, 'b');
+  state = openIn(state, topGroupId, 'c');
+  state = apply(state, { type: 'SET_GROUP_MODE', groupId: topGroupId, mode: 'preview' });
+  const groupBefore = state.viewGroups[topGroupId];
+  assert.equal(groupBefore.mode, 'preview');
+  // a（分割时带过来的）+ b + c：分割不复用源组的实例，但确实为它建了一个 pending 实例
+  assert.equal(groupBefore.viewInstanceIds.length, 3);
+  assert.equal(
+    instanceOf(state.viewInstances, groupBefore.activeViewInstanceId as string)?.docId,
+    'c',
+    '前提：活动的是最后打开的那一份',
+  );
+
+  const collapsed = apply(state, { type: 'COLLAPSE_GROUP', groupId: topGroupId });
+  const panes = listPanes(collapsed.layoutTree);
+  assert.equal(panes.length, 2, '收起一格之后剩两格');
+  assert.deepEqual(
+    panes.map((pane) => pane.groupId),
+    [PRIMARY, bottomGroupId],
+    '兄弟必须提升到父位置',
+  );
+  assert.equal(panes[1].nodeId, findPaneByGroup(state.layoutTree, bottomGroupId)?.nodeId, '兄弟身份不变');
+  assert.equal(validateLayoutTree(collapsed.layoutTree), null);
+
+  // 休眠组：实例、活动实例、展示模式全部原样保留
+  assert.deepEqual(collapsed.viewGroups[topGroupId], groupBefore, '休眠组的内容必须一字不差');
+  assert.ok(!visibleGroupIds(collapsed.layoutTree).includes(topGroupId), '休眠组不在可见组里');
+  assert.ok(dormantGroupIds(collapsed).includes(topGroupId));
+
+  // 文档记录与实例都还在（收起窗格不是关闭文档）
+  assert.equal(collapsed.viewInstances, state.viewInstances, '收起不得改动实例表');
+  assert.equal(collapsed.tabs.length, state.tabs.length, '收起不得删除任何文档记录');
+});
+
+/* ================================================================== */
+/* H06 最后窗格不能收起                                                 */
+/* ================================================================== */
+
+test('H06 最后一个窗格不能收起：模型拒绝，状态原样不动', () => {
+  const single = oneDoc();
+  const same = apply(single, { type: 'COLLAPSE_GROUP', groupId: PRIMARY });
+  assert.equal(same, single, '最后一格收起必须整体拒绝');
+  assert.equal(listPanes(same.layoutTree).length, 1);
+  assert.equal(activeInstanceIdInGroup(same.viewGroups, PRIMARY), viewInstanceIdOf(PRIMARY, 'a'));
+
+  // 两格时收起任意一格是允许的（不误判成"最后一格"）
+  const two = twoPanes();
+  const collapsed = apply(two.state, { type: 'COLLAPSE_GROUP', groupId: PRIMARY });
+  assert.equal(listPanes(collapsed.layoutTree).length, 1);
+  assert.deepEqual(groupIdsOf(collapsed), [two.rightGroupId]);
+});
+
+/* ================================================================== */
+/* H07 休眠组恢复：原实例与模式不变                                     */
+/* ================================================================== */
+
+test('H07 休眠组恢复：组身份与实例原样回来，不复制实例、不重复打开', () => {
+  let state = threePanes().state;
+  const { topGroupId, bottomGroupId } = threePanes();
+  state = openIn(state, topGroupId, 'b');
+  state = apply(state, { type: 'SET_GROUP_MODE', groupId: topGroupId, mode: 'preview' });
+  const groupBefore = state.viewGroups[topGroupId];
+  const instancesBefore = state.viewInstances;
+
+  const collapsed = apply(state, { type: 'COLLAPSE_GROUP', groupId: topGroupId });
+  const plan = planShowGroup(collapsed, { groupId: topGroupId, targetGroupId: bottomGroupId });
+  if (!plan.ok) assert.fail(`恢复计划不成立：${plan.code}`);
+  const shown = apply(collapsed, plan.action);
+
+  assert.ok(visibleGroupIds(shown.layoutTree).includes(topGroupId), '休眠组必须真的回到布局里');
+  assert.deepEqual(shown.viewGroups[topGroupId], groupBefore, '组身份 / 实例集 / 活动实例 / 模式一律不变');
+  assert.equal(shown.viewInstances, instancesBefore, '恢复不得复制或重建实例');
+  assert.equal(findPaneByGroup(shown.layoutTree, topGroupId)?.nodeId, plan.action.newPaneNodeId);
+  assert.equal(listPanes(shown.layoutTree).length, 3);
+
+  // 目标格的身份不变（恢复是在它上面再分割）
+  assert.ok(findPaneByGroup(shown.layoutTree, bottomGroupId), '被分割的组必须还在');
+  // 焦点不被恢复动作抢走
+  assert.equal(shown.focusedGroupId, collapsed.focusedGroupId);
+});
+
+/* ================================================================== */
+/* H08 收起 / 恢复不产生多余 Host close / open（真实 Host）              */
+/* ================================================================== */
+
+test('H08 收起与恢复窗格不产生多余的 Host close/open（真实 Host）', async () => {
+  const roots = await makeRoots('ws-b4r3-h08-');
+  const host = await startHost(roots, 'multi');
+  try {
+    const h = makeHarness(host.url, new MemoryStorage());
+    await h.bootLive();
+    await h.opener.openNode(nodeOf('a.md', 'project-a'), 'project-a');
+    const docId = h.state.tabs[0].docId;
+    assert.equal(instancesOfDoc(h.state.viewInstances, docId).length, 1, '前提：单窗格一个实例');
+
+    const action = planSplit(h.state, PRIMARY, 'horizontal');
+    h.dispatch(action);
+    const rightGroupId = action.newGroupId;
+    const bound = await h.viewActions.openInGroup(docId, rightGroupId);
+    assert.equal(bound.status, 'created', '第二格必须真的建了 Host View');
+    const rightInstance = instanceFor(h.state.viewInstances, rightGroupId, docId);
+    assert.ok(rightInstance?.hostViewId, '第二格必须有自己绑定的 Host View');
+    const rightViewId = rightInstance.hostViewId;
+
+    const opensBefore = h.views.length;
+    const closesBefore = h.calls.filter((call) => call.name === 'closeDocument').length;
+
+    // 收起含文档的窗格：既不关 Host View，也不开新的
+    h.dispatch({ type: 'COLLAPSE_GROUP', groupId: rightGroupId });
+    assert.equal(h.views.length, opensBefore, '收起窗格不得打开 Host View');
+    assert.equal(
+      h.calls.filter((call) => call.name === 'closeDocument').length,
+      closesBefore,
+      '收起窗格不是关闭文档：不得释放 Host View',
+    );
+    assert.equal(h.state.tabs.length, 1, '文档记录必须还在');
+
+    // 恢复：原实例继续持有原来的 Host View，不重新打开
+    const show = planShowGroup(h.state, { groupId: rightGroupId, targetGroupId: PRIMARY });
+    if (!show.ok) assert.fail(`恢复计划不成立：${show.code}`);
+    h.dispatch(show.action);
+    assert.equal(h.views.length, opensBefore, '恢复窗格不得重新打开文档');
+    assert.equal(
+      h.calls.filter((call) => call.name === 'closeDocument').length,
+      closesBefore,
+      '恢复窗格不得释放任何 Host View',
+    );
+    assert.equal(
+      instanceFor(h.state.viewInstances, rightGroupId, docId)?.hostViewId,
+      rightViewId,
+      '恢复后必须还是原来那个 Host View',
+    );
+  } finally {
+    await host.close();
+  }
+});
+
+/* ================================================================== */
+/* H09 焦点始终指向真实可见组                                           */
+/* ================================================================== */
+
+test('H09 焦点始终指向真实可见组：休眠组拿不到焦点，收起焦点组后自动收敛', () => {
+  const three = threePanes();
+  // 休眠组（初始 secondary）不可被聚焦
+  const toDormant = apply(three.state, { type: 'FOCUS_GROUP', groupId: SECONDARY });
+  assert.equal(toDormant.focusedGroupId, three.state.focusedGroupId, '休眠组不能被聚焦');
+
+  // 聚焦到真实可见组
+  const focused = apply(three.state, { type: 'FOCUS_GROUP', groupId: three.bottomGroupId });
+  assert.equal(focused.focusedGroupId, three.bottomGroupId);
+
+  // 收起当前聚焦组：焦点必须自动落到一个仍然可见的组
+  const collapsed = apply(focused, { type: 'COLLAPSE_GROUP', groupId: three.bottomGroupId });
+  const visible = visibleGroupIds(collapsed.layoutTree);
+  assert.ok(visible.includes(collapsed.focusedGroupId), '焦点必须落在可见组上');
+  assert.notEqual(collapsed.focusedGroupId, three.bottomGroupId);
+
+  // 分割不抢焦点（用户可能正在原窗格里打字）
+  const afterSplit = splitState(focused, PRIMARY, 'horizontal');
+  assert.equal(afterSplit.focusedGroupId, focused.focusedGroupId, '分割不得抢走焦点');
+
+  // 恢复休眠组同样不抢焦点
+  const show = planShowGroup(collapsed, { groupId: SECONDARY, targetGroupId: PRIMARY });
+  if (!show.ok) assert.fail(`恢复计划不成立：${show.code}`);
+  const shown = apply(collapsed, show.action);
+  assert.equal(shown.focusedGroupId, collapsed.focusedGroupId, '恢复不得抢走焦点');
+});
+
+/* ================================================================== */
+/* H10 第三 / 第四组的活动文档选择                                      */
+/* ================================================================== */
+
+test('H10 第三、第四组的活动文档各自独立：每格只认自己的活动实例', () => {
+  const three = threePanes();
+  const { topGroupId, bottomGroupId } = three;
+  const four = splitState(three.state, bottomGroupId, 'horizontal');
+  const fourthGroupId = groupIdsOf(four).find(
+    (groupId) => groupId !== PRIMARY && groupId !== topGroupId && groupId !== bottomGroupId,
+  );
+  assert.ok(fourthGroupId, '必须有第四个组');
+
+  let state = openIn(four, topGroupId, 'b');
+  state = openIn(state, fourthGroupId, 'c');
+  state = openIn(state, PRIMARY, 'a');
+
+  const activeOf = (groupId: string): string | null => {
+    const instanceId = activeInstanceIdInGroup(state.viewGroups, groupId);
+    if (instanceId === null) return null;
+    return instanceOf(state.viewInstances, instanceId)?.docId ?? null;
+  };
+  assert.equal(activeOf(PRIMARY), 'a');
+  assert.equal(activeOf(topGroupId), 'b');
+  assert.equal(activeOf(fourthGroupId), 'c');
+
+  // 在第三组里换文档：只有它自己变
+  state = openIn(state, topGroupId, 'd');
+  assert.equal(activeOf(PRIMARY), 'a');
+  assert.equal(activeOf(topGroupId), 'd');
+  assert.equal(activeOf(fourthGroupId), 'c');
+  // 同一份文档可以出现在多个组，但文档记录只有一条
+  state = openIn(state, fourthGroupId, 'd');
+  assert.equal(state.tabs.filter((item) => item.docId === 'd').length, 1, '共享唯一一条文档记录');
+  assert.equal(instancesOfDoc(state.viewInstances, 'd').length, 2, '两个组各一个实例');
+});
+
+/* ================================================================== */
+/* H11 同一文档多组：Host View 独立、会话共享（真实 Host）               */
+/* ================================================================== */
+
+test('H11 同一文档在多个窗格：Host View 各自独立，DocumentSession 共享唯一一份', async () => {
+  const roots = await makeRoots('ws-b4r3-h11-');
+  const host = await startHost(roots, 'multi');
+  try {
+    const h = makeHarness(host.url, new MemoryStorage());
+    await h.bootLive();
+    await h.opener.openNode(nodeOf('a.md', 'project-a'), 'project-a');
+    const docId = h.state.tabs[0].docId;
+    const sessionId = h.state.tabs[0].sessionId as string;
+
+    const action = planSplit(h.state, PRIMARY, 'horizontal');
+    h.dispatch(action);
+    const rightGroupId = action.newGroupId;
+
+    // 分割只造出 pending 实例：生产动作负责真的开出第二个 Host View
+    const pending = instanceFor(h.state.viewInstances, rightGroupId, docId);
+    assert.ok(pending);
+    assert.equal(pending.hostViewId, null, 'reducer 不得伪造 Host View 绑定');
+
+    const outcome = await h.viewActions.openInGroup(docId, rightGroupId);
+    assert.equal(outcome.status, 'created', `第二格必须真正绑定：${outcome.errorCode ?? ''}`);
+
+    const leftInstance = instanceFor(h.state.viewInstances, PRIMARY, docId);
+    const rightInstance = instanceFor(h.state.viewInstances, rightGroupId, docId);
+    assert.ok(leftInstance?.hostViewId && rightInstance?.hostViewId);
+    assert.notEqual(leftInstance.hostViewId, rightInstance.hostViewId, '两个 Live 实例的 Host View 身份必须不同');
+
+    // 共享：一条文档记录、一个 session
+    assert.equal(h.state.tabs.length, 1, '同一文档只有一条 DocTab');
+    assert.equal(h.state.tabs[0].sessionId, sessionId);
+    assert.equal(instancesOfDoc(h.state.viewInstances, docId).length, 2);
+
+    // 重复打开同组同文档不重复建实例
+    const viewsBefore = h.views.length;
+    const again = await h.viewActions.openInGroup(docId, rightGroupId);
+    assert.equal(again.status, 'activated');
+    assert.equal(h.views.length, viewsBefore, '重复绑定必须零请求');
+    assert.equal(instancesOfDoc(h.state.viewInstances, docId).length, 2);
+
+    // 两格请求用的是各自的 View，但落在同一个会话上
+    const edit = await h.inner.applyEdit(sessionId, '# a.md\n\n改一行\n', h.state.tabs[0].baseVersion, rightInstance.hostViewId);
+    assert.equal(edit.status, 'APPLIED', `右格的 Host View 必须能发编辑：${edit.errorCode ?? ''}`);
+  } finally {
+    await host.close();
+  }
+});
+
+/* ================================================================== */
+/* H12 超限 / 重复身份 / 非法目标整体拒绝                                */
+/* ================================================================== */
+
+test('H12 超限与非法目标：深度与窗格上限生效，拒绝时不留半更新', () => {
+  // 深度上限：反复分割同一个窗格
+  let state = INITIAL_STATE;
+  let depthRejected = false;
+  for (let round = 0; round < MAX_LAYOUT_DEPTH + 4; round += 1) {
+    const panes = listPanes(state.layoutTree);
+    const target = panes[panes.length - 1];
+    const attempt = apply(state, {
+      type: 'SPLIT_GROUP',
+      groupId: target.groupId,
+      orientation: 'vertical',
+      position: 'second',
+      newPaneNodeId: `pane:deep-${round}`,
+      newSplitNodeId: `split:deep-${round}`,
+      newGroupId: `group:deep-${round}`,
+    });
+    if (attempt === state) {
+      depthRejected = true;
+      break;
+    }
+    state = attempt;
+    assert.equal(validateLayoutTree(state.layoutTree), null, '每一次成功分割后树都必须合法');
+  }
+  assert.equal(depthRejected, true, `必须触发深度上限（${MAX_LAYOUT_DEPTH}）`);
+  assert.ok(listPanes(state.layoutTree).length < MAX_LAYOUT_PANES);
+
+  // 窗格上限：每轮把全部叶子各分割一次 → 1/2/4/8/16
+  let wide = INITIAL_STATE;
+  for (let round = 0; round < 4; round += 1) {
+    const leaves = listPanes(wide.layoutTree).map((pane) => pane.groupId);
+    for (const groupId of leaves) {
+      wide = apply(wide, {
+        type: 'SPLIT_GROUP',
+        groupId,
+        orientation: round % 2 === 0 ? 'horizontal' : 'vertical',
+        position: 'second',
+        newPaneNodeId: `pane:wide-${round}-${groupId}`,
+        newSplitNodeId: `split:wide-${round}-${groupId}`,
+        newGroupId: `group:wide-${round}-${groupId}`,
+      });
+    }
+  }
+  assert.equal(listPanes(wide.layoutTree).length, MAX_LAYOUT_PANES, `窗格数必须到上限 ${MAX_LAYOUT_PANES}`);
+  const overLimit = apply(wide, {
+    type: 'SPLIT_GROUP',
+    groupId: PRIMARY,
+    orientation: 'horizontal',
+    position: 'second',
+    newPaneNodeId: 'pane:over',
+    newSplitNodeId: 'split:over',
+    newGroupId: 'group:over',
+  });
+  assert.equal(overLimit, wide, '超出窗格上限必须整体拒绝');
+  assert.equal(overLimit.viewGroups['group:over'], undefined, '拒绝时不得留下新组');
+
+  // 非法目标：树上不存在的组
+  const unknown = apply(INITIAL_STATE, {
+    type: 'SPLIT_GROUP',
+    groupId: 'group:unknown',
+    orientation: 'horizontal',
+    position: 'second',
+    newPaneNodeId: 'pane:x',
+    newSplitNodeId: 'split:x',
+    newGroupId: 'group:x',
+  });
+  assert.equal(unknown, INITIAL_STATE, '不存在的目标组必须整体拒绝');
+
+  // 收起草稿：休眠组恢复时目标组不存在 → 整体拒绝
+  const showBad = planShowGroup(oneDoc(), { groupId: SECONDARY, targetGroupId: 'group:missing' });
+  assert.equal(showBad.ok, false, '恢复目标不存在时必须拒绝');
+});
+
+/* ================================================================== */
+/* H13 非 V1 可表达布局不得覆盖有效快照                                 */
+/* ================================================================== */
+
+test('H13 非 V1 可表达布局：拒绝写入有损快照，原有有效快照不被覆盖', () => {
+  const legacyLive = liveState();
+  const singlePane = openInLive(legacyLive, PRIMARY, 'a');
+  const twoPane = splitState(singlePane, PRIMARY, 'horizontal');
+  const nested = splitState(twoPane, PRIMARY, 'vertical');
+
+  // 单窗格与旧版双窗格都是 V1 能完整表达的
+  assert.equal(legacyExpressible(legacyLive), true, '单窗格是 V1 可表达的');
+  assert.equal(legacyExpressible(twoPane), true, '旧版左右双窗格是 V1 可表达的');
+  // 三窗格（嵌套）不是
+  assert.equal(legacyExpressible(nested), false, '嵌套布局不可能被 V1 完整表达');
+
+  const options = { workspaceKey: legacyLive.workspaceKey as string };
+  const valid = serializeWorkspace(twoPane, options);
+  assert.ok(valid, '可表达布局必须能序列化');
+  assert.equal(valid.panes.primary.tabIndex !== null || valid.panes.secondary.tabIndex !== null, true);
+
+  assert.equal(serializeWorkspace(nested, options), null, '非可表达布局必须返回 null（不写有损快照）');
+
+  // 自动保存与主动 flush 走同一判据：都是 'skipped'，存储一个字节都不变
+  const storage = new MemoryStorage();
+  const store = createWorkspaceStore(storage);
+  assert.equal(store.write(valid), 'written');
+  const before = storage.map.get('ws:workspace:v1:' + legacyLive.workspaceKey);
+
+  const autosave = createWorkspaceAutosave({
+    store,
+    snapshot: () => serializeWorkspace(nested, options),
+  });
+  autosave.schedule();
+  assert.equal(autosave.flush(), 'skipped', '非可表达布局的写入必须被跳过');
+  autosave.dispose();
+  assert.equal(
+    storage.map.get('ws:workspace:v1:' + legacyLive.workspaceKey),
+    before,
+    '原有有效快照必须原样保留',
+  );
+
+  // 组身份不可编码时同样不可表达（第四组存在且有内容）
+  const three = threePanes();
+  const withExtra = openIn(three.state, three.bottomGroupId, 'b');
+  assert.equal(legacyExpressible(withExtra), false, 'V1 编码不了第三组的归属');
+  assert.equal(serializeWorkspace(withExtra, options), null);
+});
+
+/* ================================================================== */
+/* H14 无实例记录恢复：可重新激活、草稿不丢                             */
+/* ================================================================== */
+
+test('H14 无实例的文档记录：可重新激活并建立合法实例，草稿一字不丢', () => {
+  let state = openIn(oneDoc('view-a').mode === 'demo' ? liveState() : liveState(), PRIMARY, 'a', 'view-a');
+  state = apply(state, { type: 'EDIT_DOC', docId: 'a', text: '# a.md\n\n还没保存的草稿\n' });
+  assert.equal(state.tabs[0].dirty, true);
+
+  const instanceId = instanceFor(state.viewInstances, PRIMARY, 'a')?.viewInstanceId;
+  assert.ok(instanceId);
+  // 极端竞态：关闭这一格但保留记录（PRE 的 keepRecord）
+  state = apply(state, { type: 'CLOSE_VIEW_INSTANCE', viewInstanceId: instanceId, keepRecord: true });
+  assert.equal(state.tabs.length, 1, '记录必须保留（否则草稿就没了）');
+  assert.equal(instanceFor(state.viewInstances, PRIMARY, 'a'), null, '实例确实已经摘掉');
+  assert.ok(state.retiredViewIds.includes('view-a'), '旧 Host View 必须退役');
+
+  // 用户从全局标签重新激活
+  const reactivated = apply(state, { type: 'ACTIVATE_TAB', docId: 'a' });
+  const fresh = instanceFor(reactivated.viewInstances, PRIMARY, 'a');
+  assert.ok(fresh, '重新激活必须建立合法实例');
+  assert.equal(fresh.hostViewId, null, '已退役的 viewId 不得被重新挂上');
+  assert.equal(reactivated.tabs[0].buffer, '# a.md\n\n还没保存的草稿\n', '草稿必须一字不丢');
+  assert.equal(reactivated.tabs[0].dirty, true);
+});
+
+/* ================================================================== */
+/* H15 迟到绑定响应不抢焦点、不重新显示休眠组（真实 Host）               */
+/* ================================================================== */
+
+test('H15 迟到绑定响应：不抢焦点、不重新显示休眠组，落空时按自己身份释放', async () => {
+  const roots = await makeRoots('ws-b4r3-h15-');
+  const host = await startHost(roots, 'multi');
+  try {
+    const h = makeHarness(host.url, new MemoryStorage());
+    await h.bootLive();
+    await h.opener.openNode(nodeOf('a.md', 'project-a'), 'project-a');
+    const docId = h.state.tabs[0].docId;
+
+    const action = planSplit(h.state, PRIMARY, 'horizontal');
+    h.dispatch(action);
+    const rightGroupId = action.newGroupId;
+    const pending = instanceFor(h.state.viewInstances, rightGroupId, docId);
+    assert.ok(pending, '分屏后右格有一个 pending 实例');
+    assert.equal(pending.hostViewId, null);
+
+    // 卡住这次绑定的响应
+    const originalOpen = h.inner.openDocument.bind(h.inner);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let started: () => void = () => undefined;
+    const openStarted = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    h.inner.openDocument = (async (path: string, projectId?: string) => {
+      started();
+      await gate;
+      return originalOpen(path, projectId);
+    }) as typeof h.inner.openDocument;
+
+    const binding = h.viewActions.openInGroup(docId, rightGroupId);
+    await openStarted;
+
+    // 请求在途期间：用户把焦点挪回左格，并收起了右格那一格
+    h.dispatch({ type: 'FOCUS_GROUP', groupId: PRIMARY });
+    h.dispatch({ type: 'COLLAPSE_GROUP', groupId: rightGroupId });
+    assert.equal(h.state.focusedGroupId, PRIMARY);
+    assert.ok(!visibleGroupIds(h.state.layoutTree).includes(rightGroupId), '右格已成休眠组');
+    // 顺手把那一格关掉：迟到响应落地就真的无所依附了
+    await h.viewActions.closeInstance(pending.viewInstanceId);
+    assert.equal(instanceFor(h.state.viewInstances, rightGroupId, docId), null);
+
+    const closesBefore = h.calls.filter((call) => call.name === 'closeDocument').length;
+    release();
+    const outcome = await binding;
+
+    assert.equal(outcome.status, 'rejected', `迟到响应必须被拒绝，实际 ${outcome.status}`);
+    assert.equal(outcome.errorCode, 'ERR_CLOSE_IN_PROGRESS');
+    // 焦点没有被抢回来
+    assert.equal(h.state.focusedGroupId, PRIMARY);
+    // 休眠组没有被重新显示
+    assert.ok(!visibleGroupIds(h.state.layoutTree).includes(rightGroupId), '不得把休眠组重新塞回布局');
+    assert.equal(listPanes(h.state.layoutTree).length, 1, '布局结构不得被迟到响应改动');
+    // 那个多开出来的 Host View 必须按自己的身份释放，不能变成孤儿
+    assert.equal(
+      h.calls.filter((call) => call.name === 'closeDocument').length,
+      closesBefore + 1,
+      '落空的 Host View 必须被释放',
+    );
+  } finally {
+    await host.close();
+  }
+});
+
+/* ================================================================== */
+/* H16 组件层静态守卫：递归渲染与"活动文档只能来自焦点组"               */
+/* ================================================================== */
+
+/**
+ * 为什么用**源码文本**守卫而不是渲染测试：本仓库的 `.tsx` 无法被 `node:test`
+ * import（没有 JSX 变换），组件本身只能在真实浏览器里验证（E9~E12）。
+ *
+ * 但这一轮最容易被"改回去"的两件事恰好是**结构性**的：
+ * 1. 递归渲染退回"两格模板"（按 PaneId 写死两个 `<Pane>`）；
+ * 2. 活动文档退回 `state.panes.primary/secondary`（第三格保存成 primary 的文档）。
+ *
+ * 两者都能用源码形状钉住：它们不是"写法偏好"，而是"树是不是唯一权威"的直接体现。
+ * 浏览器证据（E9 的 DOM 窗格数、E12 的保存目标）与这里是同一条断言的两侧。
+ */
+/**
+ * 注释可以**解释**被禁止的形状（比如"刻意不读 `state.panes.primary`"），
+ * 但那是散文不是代码。守卫必须先剥掉注释，否则守的是文档措辞而不是行为。
+ * `[^:]` 保护 `http://` 这类字符串里的双斜杠。
+ */
+function stripComments(source: string): string {
+  return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+}
+
+test('H16 组件层守卫：结构由 layoutTree 递归决定，活动文档只来自焦点组', () => {
+  const workspace = stripComments(readFileSync(join(SHELL_SRC, 'components/SplitWorkspace.tsx'), 'utf8'));
+  const toolbar = stripComments(readFileSync(join(SHELL_SRC, 'components/DocumentToolbar.tsx'), 'utf8'));
+  const tabs = stripComments(readFileSync(join(SHELL_SRC, 'components/TabStrip.tsx'), 'utf8'));
+
+  // 1. 递归：两个子节点都必须被渲染，且按 nodeId 决定 React 身份
+  assert.match(workspace, /node\.children\[0\]/, '必须渲染 split 的第一个子节点');
+  assert.match(workspace, /node\.children\[1\]/, '必须渲染 split 的第二个子节点');
+  assert.match(workspace, /node\.type === 'pane'/, 'PaneNode 必须映射到窗格组件');
+  assert.equal(
+    /state\.layout === 'single'/.test(workspace),
+    false,
+    '不允许再按 layout 枚举写死"单视图/分屏"两套模板',
+  );
+  assert.equal(
+    /state\.panes\./.test(workspace),
+    false,
+    '窗格内容不得读 panes 投影（那是两个固定槽，第三格没有对应值）',
+  );
+
+  // 2. 焦点：活动文档必须经 focusedGroupId → 活动实例 → 文档
+  for (const [name, source] of [
+    ['DocumentToolbar', toolbar],
+    ['TabStrip', tabs],
+  ] as const) {
+    assert.match(source, /focusedGroupId/, `${name} 必须按焦点组取活动文档`);
+    assert.equal(
+      /state\.focusedPane === 'secondary'/.test(source),
+      false,
+      `${name} 不得再用 focusedPane 二选一`,
+    );
+    assert.equal(
+      /state\.panes\.(primary|secondary)\.docId/.test(source),
+      false,
+      `${name} 不得直接读 panes 的 docId`,
+    );
+  }
+
+  // 3. 工具栏的旧布局按钮必须能明确禁用（A5），而不是在多窗格布局里尽力而为
+  assert.match(toolbar, /legacyExpressible/, '旧布局按钮的可用性必须由可表达性判据决定');
+});
+
+/* ================================================================== */
+/* H17 绑定激活判定（纯函数，五个分支）                                 */
+/* ================================================================== */
+
+/**
+ * 为什么这条判定必须住在纯模块里：它原本写在 `DocumentActionsContext.tsx` 的
+ * `activateWhen` 闭包中，而 `.tsx` 无法被 `node:test` import —— 于是"迟到的响应
+ * 不许抢前台"只能靠读源码守。变异 M8 把它改成恒 `true` 时**没有任何用例咬住**，
+ * 这就是判据留在组件里的代价。抽到 `group-activation.ts` 之后逐分支可钉。
+ */
+test('H17 绑定响应回来时该不该激活：五个分支都按"响应回来那一刻"求值', () => {
+  const groupOf = (activeViewInstanceId: string | null): ViewGroupState => ({
+    groupId: 'g',
+    viewInstanceIds: activeViewInstanceId === null ? [] : [activeViewInstanceId],
+    activeViewInstanceId,
+    mode: 'editor',
+  });
+  const expected = 'vi:g|doc:a';
+
+  assert.equal(
+    shouldActivateOnBind({ group: groupOf(null), expectedViewInstanceId: expected, visible: true }),
+    true,
+    '这一格是空的：激活，没人跟它抢',
+  );
+  assert.equal(
+    shouldActivateOnBind({ group: groupOf(expected), expectedViewInstanceId: expected, visible: true }),
+    true,
+    '活动实例就是它自己：幂等激活（重复打开同格同文档不该被判失败）',
+  );
+  assert.equal(
+    shouldActivateOnBind({ group: groupOf('vi:g|doc:b'), expectedViewInstanceId: expected, visible: true }),
+    false,
+    '用户在请求在途期间换过文档：绑定照做，但绝不能把前台顶回去',
+  );
+  assert.equal(
+    shouldActivateOnBind({ group: groupOf(null), expectedViewInstanceId: expected, visible: false }),
+    false,
+    '组已被收起成休眠组：不许让它自己蹦回界面',
+  );
+  assert.equal(
+    shouldActivateOnBind({ group: undefined, expectedViewInstanceId: expected, visible: true }),
+    false,
+    '组已经被并发删掉：不激活',
+  );
+});
+
+/* ================================================================== */
+/* H18 Live 分割：新实例必须 pending                                    */
+/* ================================================================== */
+
+/**
+ * 变异 M6（新实例直接抄源组的 `hostViewId`）一开始没有被咬住——因为 H05/H11 的
+ * 夹具都是 demo 文档（`hostViewId` 本来就是 `null`，抄过去等于没抄）。这条用例
+ * 换成真实 Live 会话 + 已绑定的源实例，把"抄 View"变成可观察的错。
+ */
+test('H18 Live 分割：新组的实例必须是 pending，绝不抄源组的 Host View', () => {
+  const base = openInLive(liveState(), PRIMARY, 'a', 'view-a');
+  const action = planSplit(base, PRIMARY, 'horizontal');
+  const next = apply(base, action);
+
+  const source = instanceOf(next.viewInstances, viewInstanceIdOf(PRIMARY, 'a'));
+  const created = instanceOf(next.viewInstances, viewInstanceIdOf(action.newGroupId, 'a'));
+
+  assert.ok(source !== null, '源实例必须还在');
+  assert.ok(created !== null, '新组必须有一个待绑定的实例');
+  assert.equal(source?.hostViewId, 'view-a', '源实例的绑定不受分割影响');
+  assert.equal(
+    created?.hostViewId,
+    null,
+    '新实例必须是 pending：真正的第二个 Host View 由 openInGroup 开（抄过来就是"关一格死两格"）',
+  );
+  assert.equal(created?.groupId, action.newGroupId);
+  assert.equal(
+    next.viewGroups[action.newGroupId]?.activeViewInstanceId,
+    created?.viewInstanceId,
+    '新组创建后立刻有这个活动实例（内容先显示出来）',
+  );
+  assert.equal(
+    instancesOfDoc(next.viewInstances, 'a').length,
+    2,
+    '同一份文档两条实例，但只有一条 DocTab',
+  );
+  assert.equal(
+    next.tabs.filter((item) => item.docId === 'a').length,
+    1,
+    '记录只有一份：缓冲/会话/revision 不复制',
+  );
+  const hostViews = instancesOfDoc(next.viewInstances, 'a')
+    .map((item) => item.hostViewId)
+    .filter((hostViewId): hostViewId is string => hostViewId !== null);
+  assert.deepEqual(hostViews, ['view-a'], '真实 Host View 只有一个，且仍属于源实例');
+});

@@ -1,9 +1,17 @@
 /** 工作台状态模型（S9-A / S9-B / G2）。布局与缓冲属于 UI；会话与版本以 Core 为准。 */
 import type { ProjectSummary, TrashEntryDto, TreeEntry, WorkspaceMode } from '../client/client-api.ts';
 import type { TreeLevels } from '../components/tree-model.ts';
-import type { LayoutTree } from './layout-tree.ts';
+import type { LayoutOrientation, LayoutTree } from './layout-tree.ts';
 import type { ViewGroups } from './workspace-view-groups.ts';
 import type { ViewInstances } from './workspace-view-instances.ts';
+
+/**
+ * 新 Pane 落在 split 的第一个还是第二个子位。
+ *
+ * 与 `layout-tree.ts` 的 `SplitPaneInput.position` 同义（那里是内联联合类型）；
+ * 这里单独命名是为了让 action 与计划模块共用一处定义，不必各自重复字面量。
+ */
+export type SplitPosition = 'first' | 'second';
 
 export type ViewMode = 'editor' | 'preview';
 export type LayoutMode = 'single' | 'vertical';
@@ -617,6 +625,61 @@ export type WorkspaceAction =
    * 一律忽略——聚焦一个用户看不见的窗格，等于把下一次打开文档扔进黑洞。
    */
   | { type: 'FOCUS_GROUP'; groupId: string }
+  /**
+   * 在指定窗格上再分割（UI-F03-B4-R3 / A1）。
+   *
+   * 语义全部委托给冻结的 `splitPane()`：被分割的 Pane **保留** `nodeId` 与 `groupId`，
+   * 只是从叶子变成一个 split 的孩子。三个新身份都**随 action 传入**——reducer 内
+   * 不做 `Date.now` / `Math.random` 之类的非确定性生成，否则同一份状态两次重放
+   * 会得到两棵不同的树，测试与热重载都无从复现。
+   *
+   * 非法操作（目标组不在树上、身份重复、超出深度/窗格上限）**整体拒绝**：
+   * 宁可这次点击无效，也不能留下"建了组但没有窗格"的半更新。
+   */
+  | {
+      type: 'SPLIT_GROUP';
+      groupId: string;
+      orientation: LayoutOrientation;
+      position: SplitPosition;
+      newPaneNodeId: string;
+      newSplitNodeId: string;
+      newGroupId: string;
+      ratio?: number;
+    }
+  /**
+   * 调整**某一个** split 的比例（A2 / F）。
+   *
+   * `splitNodeId` 明确到节点，于是内层与外层的比例互不影响；`ratio` 走的是界面
+   * 拖动区间（0.25~0.75），不是模型的 0.1~0.9 结构区间。
+   */
+  | { type: 'RESIZE_SPLIT'; splitNodeId: string; ratio: number }
+  /**
+   * 收起一个窗格（A3）。
+   *
+   * 它**不是**"关闭文档"：只让这个 Pane 从布局树里消失、兄弟顶上它的位置；
+   * 对应的 ViewGroup 变成**休眠组**，实例、活动实例、展示模式、草稿全部保留。
+   * 最后一个窗格不能收起（模型返回 `last-pane`，状态原样不动）。
+   */
+  | { type: 'COLLAPSE_GROUP'; groupId: string }
+  /**
+   * 把休眠组放回布局（A4）。
+   *
+   * 组身份**复用**，不重新生成、不复制实例；也不重新打开它已经绑定过的 Host View。
+   * 落点是在 `targetGroupId` 那个窗格上再分割一次，所以同样需要外部注入新节点身份。
+   */
+  | {
+      type: 'SHOW_GROUP';
+      groupId: string;
+      targetGroupId: string;
+      orientation: LayoutOrientation;
+      position: SplitPosition;
+      newPaneNodeId: string;
+      newSplitNodeId: string;
+      ratio?: number;
+    }
+  /** 只改一个组的展示模式（A / C）：与"哪个文档在前面"是两件事。 */
+  | { type: 'SET_GROUP_MODE'; groupId: string; mode: ViewMode }
+  /** 旧版布局接口（A5）：仍能表达旧双窗格，但不再是新工作区的布局权威。 */
   | { type: 'SET_LAYOUT'; layout: LayoutMode }
   | { type: 'SET_SPLIT_RATIO'; ratio: number }
   | { type: 'EDIT_DOC'; docId: string; text: string }

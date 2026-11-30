@@ -513,13 +513,62 @@ button {
 
 /* ---------- 窗格与分隔条 ---------- */
 .workspace {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   min-height: 0;
   background: var(--bg);
 }
 
-.workspace--single {
-  grid-template-columns: minmax(0, 1fr);
+/* 根节点必须自己占满：嵌套容器的高度/宽度约束从这里开始传递 */
+.workspace > * {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+/*
+ * 递归分屏容器（UI-F03-B4-R3）。
+ *
+ * `min-width/min-height: 0` 是必需的：flex 项默认按内容撑开，编辑器里的长行与
+ * 长表格会把窗格顶宽，进而把分隔条挤出容器，拖动就再也拉不回来。
+ * 两级（slot → 子节点）都要写，因为 slot 是独立的 flex 容器。
+ */
+.ws-split {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ws-split[data-orientation='horizontal'] {
+  flex-direction: row;
+}
+
+.ws-split[data-orientation='vertical'] {
+  flex-direction: column;
+}
+
+.ws-split__slot {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ws-split__slot > * {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ws-split__slot--first {
+  flex-grow: 0;
+  flex-shrink: 1;
+}
+
+.ws-split__slot--second {
+  flex: 1 1 0%;
 }
 
 .pane {
@@ -547,6 +596,8 @@ button {
   padding: 4px 8px;
   border-bottom: 1px solid var(--border);
   background: var(--surface-alt);
+  /* 窗格可以窄到 25%：控件必须换行，不能被挤出可视区（那样按钮就点不到了） */
+  flex-wrap: wrap;
 }
 
 .pane__title {
@@ -558,11 +609,31 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* 窄窗格里标题先让位（省略号），而不是把右边的控件挤出去 */
+  min-width: 0;
+  flex: 1 1 40%;
+  text-align: left;
 }
 
 .pane__modes {
   display: flex;
   gap: 4px;
+}
+
+/* 窗格级布局入口：向右 / 向下 / 收起 */
+.pane__layout {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.pane__binding {
+  margin: 0;
+  padding: 2px 8px;
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--border);
 }
 
 .pane__body {
@@ -588,12 +659,26 @@ button {
 }
 
 .splitter {
-  cursor: col-resize;
+  flex: 0 0 auto;
   background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
   outline: none;
+}
+
+/* 左右并排：分隔条是竖的，拖动改变宽度 */
+.splitter--vertical {
+  cursor: col-resize;
+  width: 8px;
+  min-width: 8px;
+}
+
+/* 上下堆叠：分隔条是横的，拖动改变高度 */
+.splitter--horizontal {
+  cursor: row-resize;
+  height: 8px;
+  min-height: 8px;
 }
 
 .splitter:focus-visible {
@@ -605,6 +690,11 @@ button {
   height: 42px;
   border-radius: 2px;
   background: var(--border);
+}
+
+.splitter--horizontal .splitter__grip {
+  width: 42px;
+  height: 3px;
 }
 
 .splitter:hover .splitter__grip,

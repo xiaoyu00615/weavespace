@@ -21,11 +21,15 @@ import type {
   WorkspaceUiSnapshot,
 } from './types.ts';
 import {
+  MAX_LAYOUT_PANES,
   V1_MAX_SPLIT_RATIO,
   V1_MIN_SPLIT_RATIO,
   clampUiSplitRatio,
   createLayoutTree,
+  findPaneByGroup,
+  layoutPaneCount,
   layoutTreeFromV1,
+  listPanes,
   mergePane,
   setSplitRatio,
   splitPane,
@@ -48,6 +52,7 @@ import {
   setGroupMode,
   visibleGroupIds,
 } from './workspace-view-groups.ts';
+import { legacyExpressible } from './layout-operations.ts';
 import {
   assignGroup,
   bindHostView,
@@ -580,6 +585,99 @@ function withInitialExpansion(state: WorkspaceState, projectId: string): Workspa
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* 通用布局操作（UI-F03-B4-R3 / A 项）                                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 在某个窗格上再分割（A1）。
+ *
+ * 四步是有序的，任何一步不成立都**整体放弃**：
+ * 定位 Pane → 查窗格上限 → 查新组身份是否真的新 → 交给冻结的 `splitPane`。
+ * 中间任何一步"先做一半"都会留下"建了组但没有窗格"或"窗格指向空气"的状态，
+ * 而那种状态在界面上看起来一切正常。
+ */
+function splitGroupIn(state: WorkspaceState, action: Extract<WorkspaceAction, { type: 'SPLIT_GROUP' }>): WorkspaceState {
+  const target = findPaneByGroup(state.layoutTree, action.groupId);
+  if (target === null) return state;
+  if (layoutPaneCount(state.layoutTree) >= MAX_LAYOUT_PANES) return state;
+  if (state.viewGroups[action.newGroupId] !== undefined) return state;
+
+  const split = splitPane(state.layoutTree, {
+    paneNodeId: target.nodeId,
+    splitNodeId: action.newSplitNodeId,
+    newPaneNodeId: action.newPaneNodeId,
+    newGroupId: action.newGroupId,
+    orientation: action.orientation,
+    position: action.position,
+    ...(action.ratio === undefined ? {} : { ratio: action.ratio }),
+  });
+  // 深度上限 / 身份重复 / 比例非法：模型拒绝即整体不动
+  if (!split.ok) return state;
+
+  /*
+   * 新组的展示模式**继承源组**：用户把右格切成预览之后再从右格分屏，新格应该
+   * 还是预览，而不是被悄悄复位成源码。
+   */
+  const source = state.viewGroups[action.groupId];
+  const mode: ViewMode = source?.mode ?? 'editor';
+  const viewGroups = setGroupMode(
+    ensureGroups(state.viewGroups, [action.groupId, action.newGroupId]),
+    action.newGroupId,
+    mode,
+  );
+  let next: WorkspaceState = withDerivedUi({
+    ...state,
+    layoutTree: split.value,
+    viewGroups,
+  });
+
+  /*
+   * 新窗格默认展示源窗格当前文档（C 项）。这里只建一个 **pending** 实例：
+   *
+   * - 绝不把源组的 `hostViewId` 抄过来——两个 Live 实例共用一个 Host View 就是
+   *   "关一格死两格"，而且第二次编辑会拿着同一份能力凭据发两次请求；
+   * - 真正的第二个 Host View 由界面调用生产动作 `openInGroup` 去开（D 项）。
+   *   先展示 pending、再异步绑定，用户看到的是"内容立刻在"，而不是空白等网络。
+   */
+  const anchorInstanceId = source?.activeViewInstanceId ?? null;
+  const anchor = anchorInstanceId === null ? null : instanceOf(state.viewInstances, anchorInstanceId);
+  if (anchor !== null) {
+    const opened = withInstanceInGroup(next, {
+      docId: anchor.docId,
+      groupId: action.newGroupId,
+      hostViewId: null,
+      activate: true,
+      mode,
+    });
+    if (opened !== null) next = opened;
+  }
+  return { ...next, notice: '已分屏：新窗格显示源窗格的文档' };
+}
+
+/** 把休眠组放回布局（A4）：组身份、实例与模式一律复用，不重新打开任何文档。 */
+function showGroupIn(state: WorkspaceState, action: Extract<WorkspaceAction, { type: 'SHOW_GROUP' }>): WorkspaceState {
+  if (state.viewGroups[action.groupId] === undefined) return state;
+  if (visibleGroupIds(state.layoutTree).includes(action.groupId)) return state;
+  const target = findPaneByGroup(state.layoutTree, action.targetGroupId);
+  if (target === null) return state;
+  if (layoutPaneCount(state.layoutTree) >= MAX_LAYOUT_PANES) return state;
+
+  const split = splitPane(state.layoutTree, {
+    paneNodeId: target.nodeId,
+    splitNodeId: action.newSplitNodeId,
+    newPaneNodeId: action.newPaneNodeId,
+    newGroupId: action.groupId,
+    orientation: action.orientation,
+    position: action.position,
+    ...(action.ratio === undefined ? {} : { ratio: action.ratio }),
+  });
+  if (!split.ok) return state;
+
+  // 只把 Pane 放回树：`viewGroups` 一个字都不动，实例表也不动
+  return { ...withDerivedUi({ ...state, layoutTree: split.value }), notice: '已恢复窗格' };
+}
+
 /** 纯状态迁移（不含记录级投影，见文件末尾的 `workspaceReducer`）。 */
 function reduceWorkspace(state: WorkspaceState, action: WorkspaceAction): WorkspaceState {
   switch (action.type) {
@@ -976,6 +1074,15 @@ function reduceWorkspace(state: WorkspaceState, action: WorkspaceAction): Worksp
 
     case 'SET_LAYOUT': {
       /**
+       * 旧接口只服务"V1 还能完整表达"的布局（A5 兼容桥）。
+       *
+       * 三格以上的嵌套布局下，"单视图 / 左右分屏"两个按钮没有唯一正确的含义，
+       * 而它们的实现是按固定槽合并——那会删掉用户真正在看的某一格。这种情况必须
+       * **明确拒绝**（界面同时把按钮禁用），而不是尽力而为地猜一下。
+       */
+      if (!legacyExpressible(state)) return state;
+
+      /**
        * 单视图：用 `mergePane` 让父 split 塌陷，兄弟（primary）顶上来。
        *
        * secondary **组**保留：标签集合与模式原样不动，只是它的 Pane 从布局里消失，
@@ -983,18 +1090,43 @@ function reduceWorkspace(state: WorkspaceState, action: WorkspaceAction): Worksp
        * "切一下单视图"就丢掉之前那一路的工作。
        */
       if (action.layout === 'single') {
-        // 已经是单窗格：合并会被模型以 last-pane 拒绝（那不是错误），只收敛焦点与提示
-        if (state.layoutTree.root.type === 'pane') {
-          return withDerivedUi({ ...state, focusedGroupId: PRIMARY_GROUP, notice: '单视图' });
+        /*
+         * 合并"第二个窗格"，按**树的顺序**定位而不是按兼容组名。
+         *
+         * 旧版的双窗格恰好是 secondary，新界面分出来的那格却叫 `group:1`；
+         * 死认 `SECONDARY_GROUP` 会让"单视图"按钮在新布局里点了没反应。
+         * 无论叫什么都只合并第二格，第一格与它的身份原样保留。
+         */
+        const panes = listPanes(state.layoutTree);
+        if (panes.length <= 1) {
+          // 已经是单窗格：合并会被模型以 last-pane 拒绝（那不是错误），只收敛焦点与提示
+          return withDerivedUi({
+            ...state,
+            focusedGroupId: panes[0]?.groupId ?? PRIMARY_GROUP,
+            notice: '单视图',
+          });
         }
-        const merged = mergePane(state.layoutTree, { groupId: SECONDARY_GROUP });
+        const merged = mergePane(state.layoutTree, { groupId: panes[1].groupId });
         // 合并被拒（树里没有这个视图组）：整体不动。绝不出现"投影说单视图、树还是分屏"
         if (!merged.ok) return state;
         return withDerivedUi({
           ...state,
           layoutTree: merged.value,
-          focusedGroupId: PRIMARY_GROUP,
+          focusedGroupId: panes[0].groupId,
           notice: '单视图',
+        });
+      }
+
+      /*
+       * 已经两格：结构不动（旧版幂等行为），只把焦点收敛到左格。
+       * 这里不会走到嵌套布局——上面那条 `legacyExpressible` 守卫已经拒绝了它们。
+       */
+      if (state.layoutTree.root.type === 'split') {
+        const left = listPanes(state.layoutTree)[0]?.groupId ?? PRIMARY_GROUP;
+        return withDerivedUi({
+          ...state,
+          focusedGroupId: left,
+          notice: '左右分屏：左侧源码 / 右侧预览',
         });
       }
 
@@ -1040,6 +1172,8 @@ function reduceWorkspace(state: WorkspaceState, action: WorkspaceAction): Worksp
 
     case 'SET_SPLIT_RATIO': {
       const root = state.layoutTree.root;
+      // 多窗格布局下"整个工作区的比例"没有意义：旧接口安全拒绝，不猜用户指哪一层
+      if (root.type === 'split' && !legacyExpressible(state)) return state;
       // 单视图：只更新旧版比例偏好，**不**凭空造一个 split
       if (root.type !== 'split') {
         const preference = clampRatio(action.ratio);
@@ -1053,6 +1187,63 @@ function reduceWorkspace(state: WorkspaceState, action: WorkspaceAction): Worksp
       });
       if (!updated.ok) return state;
       return withLayoutProjection({ ...state, layoutTree: updated.value });
+    }
+
+    /**
+     * 在某个窗格上再分割（A1）。实现见 `splitGroupIn`。
+     *
+     * 新旧接口的分工在这里体现得最清楚：`SET_LAYOUT` 只能把单窗格变成**一种**
+     * 固定双窗格，`SPLIT_GROUP` 则把"分割"这件事变成对任意节点的通用操作，
+     * 因此二、三、四窗格都是同一条代码路径的结果。
+     */
+    case 'SPLIT_GROUP':
+      return splitGroupIn(state, action);
+
+    /**
+     * 调整某个 split 的比例（A2 / F）。
+     *
+     * 目标精确到 `splitNodeId`，所以内层拖动不会改写外层比例；`ratio` 走界面
+     * 拖动区间（0.25~0.75），不是模型的 0.1~0.9 结构区间。父子之间没有隐含联动：
+     * `setSplitRatio` 只重建从根到目标的那条路径，兄弟子树保持原引用。
+     */
+    case 'RESIZE_SPLIT': {
+      if (!Number.isFinite(action.ratio)) return state;
+      const updated = setSplitRatio(state.layoutTree, {
+        splitNodeId: action.splitNodeId,
+        ratio: clampUiSplitRatio(action.ratio),
+      });
+      if (!updated.ok) return state;
+      if (updated.value === state.layoutTree) return state;
+      return withLayoutProjection({ ...state, layoutTree: updated.value });
+    }
+
+    /**
+     * 收起窗格（A3）。
+     *
+     * **不是**关闭文档：只让这个 Pane 从树里消失、兄弟顶上它的位置，
+     * `viewGroups` 与 `viewInstances` 一个字都不动——于是它变成休眠组（实例、
+     * 活动实例、展示模式、草稿全在），恢复时原样回来，不需要重新打开任何文件。
+     *
+     * `last-pane` / `pane-not-found` 都不是错误，只是"这次不做"：状态原样返回。
+     */
+    case 'COLLAPSE_GROUP': {
+      const merged = mergePane(state.layoutTree, { groupId: action.groupId });
+      if (!merged.ok) return state;
+      return {
+        ...withDerivedUi({ ...state, layoutTree: merged.value }),
+        notice: '已收起窗格（文档与草稿都保留）',
+      };
+    }
+
+    /** 恢复休眠组（A4）。实现见 `showGroupIn`。 */
+    case 'SHOW_GROUP':
+      return showGroupIn(state, action);
+
+    /** 只改一个组的展示模式：与"哪个文档在前面"是两件独立的事。 */
+    case 'SET_GROUP_MODE': {
+      const viewGroups = setGroupMode(state.viewGroups, action.groupId, action.mode);
+      if (viewGroups === state.viewGroups) return state;
+      return withDerivedUi({ ...state, viewGroups });
     }
 
     case 'EDIT_DOC':

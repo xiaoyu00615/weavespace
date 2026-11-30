@@ -1,0 +1,1693 @@
+{
+  "run": "ui-f03-b4-r3",
+  "at": "2026-11-30T07:50:37.223Z",
+  "checks": {
+    "E9-00 fixture 就绪（四份真实文件，各自内容唯一）": true,
+    "E9-01 起点是一格：树根是 PaneNode，DOM 也是一格": true,
+    "E9-02 两格：根变成 horizontal SplitNode，两个 PaneNode 身份各不相同": true,
+    "E9-03 左右并排（不是上下）：两格 x 不同、竖直方向重叠，分隔条竖向且 aria 正确": true,
+    "E9-04 新窗格立刻显示源窗格的文档（用户看到的是 alpha.md），且已真实绑定 Host View": true,
+    "E9-05 三格是同一棵树递归出来的：根仍是 horizontal，第一子变成 vertical SplitNode": true,
+    "E9-06 几何对得上：前两格同列上下、第三格独占右侧整列": true,
+    "E9-07 四格：根两子都是 vertical SplitNode，深度 3，窗格 4（远未到 16 上限）": true,
+    "E9-08 三/四格不是模板：节点身份全局唯一，DOM 窗格顺序 = 树的中序": true,
+    "E10-01 在窗格 1 打开 bravo.md：只改这一格，标签总数 +1": true,
+    "E10-02 在窗格 2 打开 charlie.md：只改这一格，标签总数 +1": true,
+    "E10-03 在窗格 3 打开 delta.md：只改这一格，标签总数 +1": true,
+    "E10-04 四格活动文档互不相同，标题与之一一对应（第三、第四格不再是 primary 的副本）": true,
+    "E10-05 源码/预览按组独立：只有第 2 格变成预览，其他三格仍是源码": true,
+    "E10-06 同一文件两格：仍是一条 DocTab、两个实例、两个不同的真实 Host View": true,
+    "E10-07 编辑只发一条请求（viewId 属于本文档的已绑定实例），两格共享同一份缓冲": true,
+    "E10-08 保存的是焦点组（第 3 格）的 bravo.md：COMMITTED、磁盘写入，其他文件字节不变": true,
+    "E10-09 全部真实 Host View 身份两两不同，且没有实例伪造绑定": true,
+    "E11-01 拖动只改根节点的 ratio：内层两个 split 一个字节没动": true,
+    "E11-02 aria-valuenow 跟着树走，且三个分隔条的朝向按层级各自正确（根竖、内层两条横）": true,
+    "E11-03 分隔条可被鼠标按下聚焦，方向键按 2% 步长微调（两次 = -4%）": true,
+    "E11-04 拖到最左仍被夹在 25%：交互区间不被突破，模型区间 10%~90% 未被改动": true,
+    "E11-05 收起窗格：树少一格、兄弟提升，被收起的组变成休眠组（实例/活动实例/模式全保留）": true,
+    "E11-06 收起不发任何 /api/close：Host View 与草稿都不释放，焦点收敛到可见组": true,
+    "E11-07 文案是「收起窗格」而不是「关闭文档」：标签列表一份没少": true,
+    "E11-08 工具栏给出「恢复窗格：<标题>」入口": true,
+    "E11-09 恢复后回到四格：组身份原样回来，实例一条不多一条不少，不重复开 View": true,
+    "E12-01 两格阶段写下过有效 V1 快照（作为\"不许被覆盖\"的基线）": true,
+    "E12-02 基线快照确实是两格形状（V1 只能表达两个槽）": true,
+    "E12-03 高级布局有明确提示「暂不支持跨页面恢复」，旧布局按钮在该形状下被禁用": true,
+    "E12-04 四格布局下 flush 不写入有损快照：旧快照逐字节不变，也没有新 key": true,
+    "E12-05 刷新后回到两格（来自旧的有效快照），不是残留的四格、也不是坏掉的布局": true,
+    "E12-06 恢复出来的文档仍可编辑并保存到磁盘（暂停快照写入不影响真实保存）": true,
+    "E12-07 可表达布局（两格、左右、25~75）照常写入 V1 快照：savedAt 前进、panes 两槽": true,
+    "E12-08 两格快照被完整恢复（左右排列、两份文档都在）": true
+  },
+  "detail": {
+    "E9-01 起点是一格：树根是 PaneNode，DOM 也是一格": {
+      "tree": {
+        "t": "pane",
+        "nodeId": "legacy-pane:primary",
+        "group": "legacy-group:primary"
+      },
+      "dom": [
+        {
+          "group": "legacy-group:primary",
+          "focused": true,
+          "x": 444,
+          "y": 96,
+          "w": 1112,
+          "h": 870,
+          "title": "窗格 1 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        }
+      ],
+      "panesAttr": "1"
+    },
+    "E9-02 两格：根变成 horizontal SplitNode，两个 PaneNode 身份各不相同": {
+      "tree": {
+        "t": "split",
+        "nodeId": "split:1",
+        "o": "horizontal",
+        "ratio": 0.5,
+        "c": [
+          {
+            "t": "pane",
+            "nodeId": "legacy-pane:primary",
+            "group": "legacy-group:primary"
+          },
+          {
+            "t": "pane",
+            "nodeId": "pane:1",
+            "group": "group:1"
+          }
+        ]
+      },
+      "dom": [
+        {
+          "group": "legacy-group:primary",
+          "focused": true,
+          "x": 444,
+          "y": 96,
+          "w": 548,
+          "h": 870,
+          "title": "窗格 1 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        },
+        {
+          "group": "group:1",
+          "focused": false,
+          "x": 1016,
+          "y": 96,
+          "w": 540,
+          "h": 870,
+          "title": "窗格 2 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        }
+      ]
+    },
+    "E9-03 左右并排（不是上下）：两格 x 不同、竖直方向重叠，分隔条竖向且 aria 正确": {
+      "panes": [
+        {
+          "group": "legacy-group:primary",
+          "focused": true,
+          "x": 444,
+          "y": 96,
+          "w": 548,
+          "h": 870,
+          "title": "窗格 1 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        },
+        {
+          "group": "group:1",
+          "focused": false,
+          "x": 1016,
+          "y": 96,
+          "w": 540,
+          "h": 870,
+          "title": "窗格 2 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        }
+      ],
+      "splitters": [
+        {
+          "orientation": "vertical",
+          "now": 50,
+          "min": 25,
+          "max": 75,
+          "label": "调整左右比例",
+          "cx": 1004,
+          "cy": 531,
+          "w": 8,
+          "h": 886
+        }
+      ]
+    },
+    "E9-04 新窗格立刻显示源窗格的文档（用户看到的是 alpha.md），且已真实绑定 Host View": {
+      "panes": [
+        {
+          "group": "legacy-group:primary",
+          "focused": true,
+          "x": 444,
+          "y": 96,
+          "w": 548,
+          "h": 870,
+          "title": "窗格 1 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        },
+        {
+          "group": "group:1",
+          "focused": false,
+          "x": 1016,
+          "y": 96,
+          "w": 540,
+          "h": 870,
+          "title": "窗格 2 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        }
+      ],
+      "instances": {
+        "vi:legacy-group:primary|doc:proj-a/alpha.md": {
+          "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/alpha.md",
+          "docId": "doc:proj-a/alpha.md",
+          "groupId": "legacy-group:primary",
+          "hostViewId": "view-1"
+        },
+        "vi:group:1|doc:proj-a/alpha.md": {
+          "viewInstanceId": "vi:group:1|doc:proj-a/alpha.md",
+          "docId": "doc:proj-a/alpha.md",
+          "groupId": "group:1",
+          "hostViewId": "view-2"
+        }
+      },
+      "opens": 1
+    },
+    "E9-05 三格是同一棵树递归出来的：根仍是 horizontal，第一子变成 vertical SplitNode": {
+      "tree": {
+        "t": "split",
+        "nodeId": "split:1",
+        "o": "horizontal",
+        "ratio": 0.5,
+        "c": [
+          {
+            "t": "split",
+            "nodeId": "split:2",
+            "o": "vertical",
+            "ratio": 0.5,
+            "c": [
+              {
+                "t": "pane",
+                "nodeId": "legacy-pane:primary",
+                "group": "legacy-group:primary"
+              },
+              {
+                "t": "pane",
+                "nodeId": "pane:2",
+                "group": "group:2"
+              }
+            ]
+          },
+          {
+            "t": "pane",
+            "nodeId": "pane:1",
+            "group": "group:1"
+          }
+        ]
+      },
+      "dom": [
+        {
+          "group": "legacy-group:primary",
+          "focused": true,
+          "x": 444,
+          "y": 96,
+          "w": 548,
+          "h": 427,
+          "title": "窗格 1 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        },
+        {
+          "group": "group:2",
+          "focused": false,
+          "x": 444,
+          "y": 547,
+          "w": 548,
+          "h": 419,
+          "title": "窗格 2 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        },
+        {
+          "group": "group:1",
+          "focused": false,
+          "x": 1016,
+          "y": 96,
+          "w": 540,
+          "h": 870,
+          "title": "窗格 3 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        }
+      ]
+    },
+    "E9-06 几何对得上：前两格同列上下、第三格独占右侧整列": {
+      "panes": [
+        {
+          "group": "legacy-group:primary",
+          "focused": true,
+          "x": 444,
+          "y": 96,
+          "w": 548,
+          "h": 427,
+          "title": "窗格 1 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        },
+        {
+          "group": "group:2",
+          "focused": false,
+          "x": 444,
+          "y": 547,
+          "w": 548,
+          "h": 419,
+          "title": "窗格 2 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        },
+        {
+          "group": "group:1",
+          "focused": false,
+          "x": 1016,
+          "y": 96,
+          "w": 540,
+          "h": 870,
+          "title": "窗格 3 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        }
+      ]
+    },
+    "E9-07 四格：根两子都是 vertical SplitNode，深度 3，窗格 4（远未到 16 上限）": {
+      "tree": {
+        "t": "split",
+        "nodeId": "split:1",
+        "o": "horizontal",
+        "ratio": 0.5,
+        "c": [
+          {
+            "t": "split",
+            "nodeId": "split:2",
+            "o": "vertical",
+            "ratio": 0.5,
+            "c": [
+              {
+                "t": "pane",
+                "nodeId": "legacy-pane:primary",
+                "group": "legacy-group:primary"
+              },
+              {
+                "t": "pane",
+                "nodeId": "pane:2",
+                "group": "group:2"
+              }
+            ]
+          },
+          {
+            "t": "split",
+            "nodeId": "split:3",
+            "o": "vertical",
+            "ratio": 0.5,
+            "c": [
+              {
+                "t": "pane",
+                "nodeId": "pane:1",
+                "group": "group:1"
+              },
+              {
+                "t": "pane",
+                "nodeId": "pane:3",
+                "group": "group:3"
+              }
+            ]
+          }
+        ]
+      },
+      "depth": 3,
+      "panes": 4
+    },
+    "E9-08 三/四格不是模板：节点身份全局唯一，DOM 窗格顺序 = 树的中序": {
+      "nodeIds": [
+        "split:1",
+        "split:2",
+        "legacy-pane:primary",
+        "pane:2",
+        "split:3",
+        "pane:1",
+        "pane:3"
+      ],
+      "groups": [
+        "legacy-group:primary",
+        "group:2",
+        "group:1",
+        "group:3"
+      ],
+      "domGroups": [
+        "legacy-group:primary",
+        "group:2",
+        "group:1",
+        "group:3"
+      ],
+      "splitters": [
+        {
+          "orientation": "horizontal",
+          "now": 50,
+          "min": 25,
+          "max": 75,
+          "label": "调整上下比例",
+          "cx": 718,
+          "cy": 535,
+          "w": 564,
+          "h": 8
+        },
+        {
+          "orientation": "vertical",
+          "now": 50,
+          "min": 25,
+          "max": 75,
+          "label": "调整左右比例",
+          "cx": 1004,
+          "cy": 531,
+          "w": 8,
+          "h": 886
+        },
+        {
+          "orientation": "horizontal",
+          "now": 50,
+          "min": 25,
+          "max": 75,
+          "label": "调整上下比例",
+          "cx": 1286,
+          "cy": 535,
+          "w": 556,
+          "h": 8
+        }
+      ],
+      "panes": [
+        {
+          "group": "legacy-group:primary",
+          "focused": false,
+          "x": 444,
+          "y": 96,
+          "w": 548,
+          "h": 427,
+          "title": "窗格 1 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        },
+        {
+          "group": "group:2",
+          "focused": false,
+          "x": 444,
+          "y": 547,
+          "w": 548,
+          "h": 419,
+          "title": "窗格 2 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        },
+        {
+          "group": "group:1",
+          "focused": true,
+          "x": 1016,
+          "y": 96,
+          "w": 540,
+          "h": 427,
+          "title": "窗格 3 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        },
+        {
+          "group": "group:3",
+          "focused": false,
+          "x": 1016,
+          "y": 547,
+          "w": 540,
+          "h": 419,
+          "title": "窗格 4 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        }
+      ]
+    },
+    "E10-01 在窗格 1 打开 bravo.md：只改这一格，标签总数 +1": {
+      "focused": "legacy-group:primary",
+      "actives": [
+        "doc:proj-a/bravo.md",
+        "doc:proj-a/alpha.md",
+        "doc:proj-a/alpha.md",
+        "doc:proj-a/alpha.md"
+      ],
+      "beforeTabs": 1,
+      "afterTabs": 2
+    },
+    "E10-02 在窗格 2 打开 charlie.md：只改这一格，标签总数 +1": {
+      "focused": "group:2",
+      "actives": [
+        "doc:proj-a/bravo.md",
+        "doc:proj-a/charlie.md",
+        "doc:proj-a/alpha.md",
+        "doc:proj-a/alpha.md"
+      ],
+      "beforeTabs": 2,
+      "afterTabs": 3
+    },
+    "E10-03 在窗格 3 打开 delta.md：只改这一格，标签总数 +1": {
+      "focused": "group:1",
+      "actives": [
+        "doc:proj-a/bravo.md",
+        "doc:proj-a/charlie.md",
+        "doc:proj-a/delta.md",
+        "doc:proj-a/alpha.md"
+      ],
+      "beforeTabs": 3,
+      "afterTabs": 4
+    },
+    "E10-04 四格活动文档互不相同，标题与之一一对应（第三、第四格不再是 primary 的副本）": {
+      "actives10": [
+        "doc:proj-a/bravo.md",
+        "doc:proj-a/charlie.md",
+        "doc:proj-a/delta.md",
+        "doc:proj-a/alpha.md"
+      ],
+      "titles": [
+        "窗格 1 · bravo.md",
+        "窗格 2 · charlie.md",
+        "窗格 3 · delta.md",
+        "窗格 4 · alpha.md"
+      ]
+    },
+    "E10-05 源码/预览按组独立：只有第 2 格变成预览，其他三格仍是源码": {
+      "modes": [
+        "editor",
+        "preview",
+        "editor",
+        "editor"
+      ],
+      "dom": [
+        {
+          "e": true,
+          "v": false
+        },
+        {
+          "e": false,
+          "v": true
+        },
+        {
+          "e": true,
+          "v": false
+        },
+        {
+          "e": true,
+          "v": false
+        }
+      ]
+    },
+    "E10-06 同一文件两格：仍是一条 DocTab、两个实例、两个不同的真实 Host View": {
+      "tabsBeforeShare": 4,
+      "tabs": 4,
+      "bravoInstances": [
+        {
+          "id": "vi:legacy-group:primary|doc:proj-a/bravo.md",
+          "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/bravo.md",
+          "docId": "doc:proj-a/bravo.md",
+          "groupId": "legacy-group:primary",
+          "hostViewId": "view-5"
+        },
+        {
+          "id": "vi:group:1|doc:proj-a/bravo.md",
+          "viewInstanceId": "vi:group:1|doc:proj-a/bravo.md",
+          "docId": "doc:proj-a/bravo.md",
+          "groupId": "group:1",
+          "hostViewId": "view-8"
+        }
+      ]
+    },
+    "E10-07 编辑只发一条请求（viewId 属于本文档的已绑定实例），两格共享同一份缓冲": {
+      "edits": [
+        {
+          "viewId": "view-5",
+          "status": 200
+        }
+      ],
+      "bravoViewIds": [
+        "view-5",
+        "view-8"
+      ],
+      "editViewId": "view-5",
+      "viewIdOfThird": "view-8",
+      "dirty": true,
+      "paneTexts": [
+        "# bravo\n\nB4-R3 E10 的 bravo 文件。\n\nB4R3-E10",
+        "",
+        "# bravo\n\nB4-R3 E10 的 bravo 文件。\n\nB4R3-E10",
+        "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+      ]
+    },
+    "E10-08 保存的是焦点组（第 3 格）的 bravo.md：COMMITTED、磁盘写入，其他文件字节不变": {
+      "save": {
+        "status": "COMMITTED",
+        "contentVersion": "sha256:3e3a1282e2e00bb0eac700b2d6bb365b6e484e2e43e23457ddee97788d27719e",
+        "hiddenRefresh": "none",
+        "document": {
+          "sessionId": "session-2",
+          "viewId": "view-5",
+          "resourceId": "doc:proj-a/bravo.md",
+          "path": "bravo.md",
+          "content": "# bravo\n\nB4-R3 E10 的 bravo 文件。\n\nB4R3-E10-共享缓冲\n",
+          "baseVersion": "sha256:3e3a1282e2e00bb0eac700b2d6bb365b6e484e2e43e23457ddee97788d27719e",
+          "revision": 1,
+          "dirty": false,
+          "documentState": "CLEAN",
+          "projectId": "proj-a"
+        }
+      },
+      "diskB": "# bravo\n\nB4-R3 E10 的 bravo 文件。\n\nB4R3-E10-共享缓冲\n",
+      "diskA": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n",
+      "diskC": "# charlie\n\nB4-R3 E10 的 charlie 文件。\n",
+      "diskD": "# delta\n\nB4-R3 E10 的 delta 文件。\n"
+    },
+    "E10-09 全部真实 Host View 身份两两不同，且没有实例伪造绑定": {
+      "count": 8,
+      "hostViewIds": [
+        "view-1",
+        "view-2",
+        "view-3",
+        "view-4",
+        "view-5",
+        "view-6",
+        "view-7",
+        "view-8"
+      ]
+    },
+    "E11-01 拖动只改根节点的 ratio：内层两个 split 一个字节没动": {
+      "before": [
+        {
+          "nodeId": "split:1",
+          "orientation": "horizontal",
+          "ratio": 0.5
+        },
+        {
+          "nodeId": "split:2",
+          "orientation": "vertical",
+          "ratio": 0.5
+        },
+        {
+          "nodeId": "split:3",
+          "orientation": "vertical",
+          "ratio": 0.5
+        }
+      ],
+      "after": [
+        {
+          "nodeId": "split:1",
+          "orientation": "horizontal",
+          "ratio": 0.557
+        },
+        {
+          "nodeId": "split:2",
+          "orientation": "vertical",
+          "ratio": 0.5
+        },
+        {
+          "nodeId": "split:3",
+          "orientation": "vertical",
+          "ratio": 0.5
+        }
+      ]
+    },
+    "E11-02 aria-valuenow 跟着树走，且三个分隔条的朝向按层级各自正确（根竖、内层两条横）": {
+      "splitters": [
+        {
+          "orientation": "horizontal",
+          "now": 50,
+          "min": 25,
+          "max": 75,
+          "label": "调整上下比例",
+          "cx": 750,
+          "cy": 535,
+          "w": 628,
+          "h": 8
+        },
+        {
+          "orientation": "vertical",
+          "now": 56,
+          "min": 25,
+          "max": 75,
+          "label": "调整左右比例",
+          "cx": 1068,
+          "cy": 531,
+          "w": 8,
+          "h": 886
+        },
+        {
+          "orientation": "horizontal",
+          "now": 50,
+          "min": 25,
+          "max": 75,
+          "label": "调整上下比例",
+          "cx": 1318,
+          "cy": 535,
+          "w": 492,
+          "h": 8
+        }
+      ],
+      "rootGeomAfterDrag": {
+        "cx": 1068,
+        "cy": 531,
+        "now": 56
+      }
+    },
+    "E11-03 分隔条可被鼠标按下聚焦，方向键按 2% 步长微调（两次 = -4%）": {
+      "focusedSplitter": true,
+      "ratioBeforeKeys": 0.5567375886524822,
+      "ratioAfterKeys": 0.5167375886524822
+    },
+    "E11-04 拖到最左仍被夹在 25%：交互区间不被突破，模型区间 10%~90% 未被改动": {
+      "ratio": 0.25,
+      "aria": 25
+    },
+    "E11-05 收起窗格：树少一格、兄弟提升，被收起的组变成休眠组（实例/活动实例/模式全保留）": {
+      "groupsAfterCollapse": [
+        "legacy-group:primary",
+        "group:1",
+        "group:3"
+      ],
+      "instances": {
+        "groupId": "group:2",
+        "viewInstanceIds": [
+          "vi:group:2|doc:proj-a/alpha.md",
+          "vi:group:2|doc:proj-a/charlie.md"
+        ],
+        "activeViewInstanceId": "vi:group:2|doc:proj-a/charlie.md",
+        "mode": "preview"
+      },
+      "before": {
+        "collapsedInstancesBefore": [
+          "vi:group:2|doc:proj-a/alpha.md",
+          "vi:group:2|doc:proj-a/charlie.md"
+        ],
+        "collapsedActiveBefore": "vi:group:2|doc:proj-a/charlie.md",
+        "collapsedModeBefore": "preview"
+      }
+    },
+    "E11-06 收起不发任何 /api/close：Host View 与草稿都不释放，焦点收敛到可见组": {
+      "closes": 0,
+      "focused": "legacy-group:primary",
+      "groupsAfterCollapse": [
+        "legacy-group:primary",
+        "group:1",
+        "group:3"
+      ]
+    },
+    "E11-07 文案是「收起窗格」而不是「关闭文档」：标签列表一份没少": {
+      "restoreButtons": [
+        "恢复窗格：charlie.md"
+      ],
+      "tabs": 4
+    },
+    "E11-08 工具栏给出「恢复窗格：<标题>」入口": {
+      "restoreButtons": [
+        "恢复窗格：charlie.md"
+      ]
+    },
+    "E11-09 恢复后回到四格：组身份原样回来，实例一条不多一条不少，不重复开 View": {
+      "groupsRestored": [
+        "legacy-group:primary",
+        "group:2",
+        "group:1",
+        "group:3"
+      ],
+      "instances": {
+        "groupId": "group:2",
+        "viewInstanceIds": [
+          "vi:group:2|doc:proj-a/alpha.md",
+          "vi:group:2|doc:proj-a/charlie.md"
+        ],
+        "activeViewInstanceId": "vi:group:2|doc:proj-a/charlie.md",
+        "mode": "preview"
+      },
+      "opens": 0,
+      "closes": 0
+    },
+    "E12-01 两格阶段写下过有效 V1 快照（作为\"不许被覆盖\"的基线）": {
+      "keys": [
+        "ws:workspace:v1:record:1ff7ac00a1cd4de7ed37fc75f7f758898386a01211bf33ecd30de0921e7c240c",
+        "ws:workspace:v1:last"
+      ]
+    },
+    "E12-02 基线快照确实是两格形状（V1 只能表达两个槽）": {
+      "panes": {
+        "primary": {
+          "tabIndex": 0,
+          "mode": "editor"
+        },
+        "secondary": {
+          "tabIndex": 0,
+          "mode": "editor"
+        }
+      },
+      "version": 1
+    },
+    "E12-03 高级布局有明确提示「暂不支持跨页面恢复」，旧布局按钮在该形状下被禁用": {
+      "chip": true,
+      "disabled": {
+        "single": true,
+        "split": true
+      }
+    },
+    "E12-04 四格布局下 flush 不写入有损快照：旧快照逐字节不变，也没有新 key": {
+      "same": true,
+      "keys": [
+        "ws:workspace:v1:record:1ff7ac00a1cd4de7ed37fc75f7f758898386a01211bf33ecd30de0921e7c240c",
+        "ws:workspace:v1:last"
+      ]
+    },
+    "E12-05 刷新后回到两格（来自旧的有效快照），不是残留的四格、也不是坏掉的布局": {
+      "tree": {
+        "t": "split",
+        "nodeId": "legacy-split:root",
+        "o": "horizontal",
+        "ratio": 0.5,
+        "c": [
+          {
+            "t": "pane",
+            "nodeId": "legacy-pane:primary",
+            "group": "legacy-group:primary"
+          },
+          {
+            "t": "pane",
+            "nodeId": "legacy-pane:secondary",
+            "group": "legacy-group:secondary"
+          }
+        ]
+      },
+      "panes": 2
+    },
+    "E12-06 恢复出来的文档仍可编辑并保存到磁盘（暂停快照写入不影响真实保存）": {
+      "tabs": [
+        {
+          "docId": "doc:proj-a/alpha.md",
+          "sessionId": "session-1"
+        }
+      ]
+    },
+    "E12-07 可表达布局（两格、左右、25~75）照常写入 V1 快照：savedAt 前进、panes 两槽": {
+      "panes": {
+        "primary": {
+          "tabIndex": 0,
+          "mode": "editor"
+        },
+        "secondary": {
+          "tabIndex": 0,
+          "mode": "editor"
+        }
+      },
+      "savedAt": "2026-11-30T07:51:17.159Z",
+      "baselineSavedAt": "2026-11-30T07:50:48.131Z"
+    },
+    "E12-08 两格快照被完整恢复（左右排列、两份文档都在）": {
+      "panes": [
+        "窗格 1 · alpha.md",
+        "窗格 2 · alpha.md"
+      ],
+      "tabs": [
+        "doc:proj-a/alpha.md"
+      ]
+    }
+  },
+  "facts": {
+    "e9Start": {
+      "tree": {
+        "t": "pane",
+        "nodeId": "legacy-pane:primary",
+        "group": "legacy-group:primary"
+      },
+      "panes": [
+        {
+          "group": "legacy-group:primary",
+          "focused": true,
+          "x": 444,
+          "y": 96,
+          "w": 1112,
+          "h": 870,
+          "title": "窗格 1 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        }
+      ],
+      "focused": "legacy-group:primary"
+    },
+    "e9Two": {
+      "tree": {
+        "t": "split",
+        "nodeId": "split:1",
+        "o": "horizontal",
+        "ratio": 0.5,
+        "c": [
+          {
+            "t": "pane",
+            "nodeId": "legacy-pane:primary",
+            "group": "legacy-group:primary"
+          },
+          {
+            "t": "pane",
+            "nodeId": "pane:1",
+            "group": "group:1"
+          }
+        ]
+      },
+      "panes": [
+        {
+          "group": "legacy-group:primary",
+          "focused": true,
+          "x": 444,
+          "y": 96,
+          "w": 548,
+          "h": 870,
+          "title": "窗格 1 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        },
+        {
+          "group": "group:1",
+          "focused": false,
+          "x": 1016,
+          "y": 96,
+          "w": 540,
+          "h": 870,
+          "title": "窗格 2 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        }
+      ],
+      "splitters": [
+        {
+          "orientation": "vertical",
+          "now": 50,
+          "min": 25,
+          "max": 75,
+          "label": "调整左右比例",
+          "cx": 1004,
+          "cy": 531,
+          "w": 8,
+          "h": 886
+        }
+      ],
+      "api": [
+        {
+          "path": "/api/open",
+          "status": 200,
+          "viewId": null,
+          "docId": null,
+          "bodyStatus": "APPLIED"
+        }
+      ]
+    },
+    "e9Three": {
+      "tree": {
+        "t": "split",
+        "nodeId": "split:1",
+        "o": "horizontal",
+        "ratio": 0.5,
+        "c": [
+          {
+            "t": "split",
+            "nodeId": "split:2",
+            "o": "vertical",
+            "ratio": 0.5,
+            "c": [
+              {
+                "t": "pane",
+                "nodeId": "legacy-pane:primary",
+                "group": "legacy-group:primary"
+              },
+              {
+                "t": "pane",
+                "nodeId": "pane:2",
+                "group": "group:2"
+              }
+            ]
+          },
+          {
+            "t": "pane",
+            "nodeId": "pane:1",
+            "group": "group:1"
+          }
+        ]
+      },
+      "panes": [
+        {
+          "group": "legacy-group:primary",
+          "focused": true,
+          "x": 444,
+          "y": 96,
+          "w": 548,
+          "h": 427,
+          "title": "窗格 1 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        },
+        {
+          "group": "group:2",
+          "focused": false,
+          "x": 444,
+          "y": 547,
+          "w": 548,
+          "h": 419,
+          "title": "窗格 2 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        },
+        {
+          "group": "group:1",
+          "focused": false,
+          "x": 1016,
+          "y": 96,
+          "w": 540,
+          "h": 870,
+          "title": "窗格 3 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        }
+      ],
+      "splitters": [
+        {
+          "orientation": "horizontal",
+          "now": 50,
+          "min": 25,
+          "max": 75,
+          "label": "调整上下比例",
+          "cx": 718,
+          "cy": 535,
+          "w": 564,
+          "h": 8
+        },
+        {
+          "orientation": "vertical",
+          "now": 50,
+          "min": 25,
+          "max": 75,
+          "label": "调整左右比例",
+          "cx": 1004,
+          "cy": 531,
+          "w": 8,
+          "h": 886
+        }
+      ]
+    },
+    "e9Four": {
+      "tree": {
+        "t": "split",
+        "nodeId": "split:1",
+        "o": "horizontal",
+        "ratio": 0.5,
+        "c": [
+          {
+            "t": "split",
+            "nodeId": "split:2",
+            "o": "vertical",
+            "ratio": 0.5,
+            "c": [
+              {
+                "t": "pane",
+                "nodeId": "legacy-pane:primary",
+                "group": "legacy-group:primary"
+              },
+              {
+                "t": "pane",
+                "nodeId": "pane:2",
+                "group": "group:2"
+              }
+            ]
+          },
+          {
+            "t": "split",
+            "nodeId": "split:3",
+            "o": "vertical",
+            "ratio": 0.5,
+            "c": [
+              {
+                "t": "pane",
+                "nodeId": "pane:1",
+                "group": "group:1"
+              },
+              {
+                "t": "pane",
+                "nodeId": "pane:3",
+                "group": "group:3"
+              }
+            ]
+          }
+        ]
+      },
+      "panes": [
+        {
+          "group": "legacy-group:primary",
+          "focused": false,
+          "x": 444,
+          "y": 96,
+          "w": 548,
+          "h": 427,
+          "title": "窗格 1 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        },
+        {
+          "group": "group:2",
+          "focused": false,
+          "x": 444,
+          "y": 547,
+          "w": 548,
+          "h": 419,
+          "title": "窗格 2 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        },
+        {
+          "group": "group:1",
+          "focused": true,
+          "x": 1016,
+          "y": 96,
+          "w": 540,
+          "h": 427,
+          "title": "窗格 3 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        },
+        {
+          "group": "group:3",
+          "focused": false,
+          "x": 1016,
+          "y": 547,
+          "w": 540,
+          "h": 419,
+          "title": "窗格 4 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        }
+      ],
+      "splitters": [
+        {
+          "orientation": "horizontal",
+          "now": 50,
+          "min": 25,
+          "max": 75,
+          "label": "调整上下比例",
+          "cx": 718,
+          "cy": 535,
+          "w": 564,
+          "h": 8
+        },
+        {
+          "orientation": "vertical",
+          "now": 50,
+          "min": 25,
+          "max": 75,
+          "label": "调整左右比例",
+          "cx": 1004,
+          "cy": 531,
+          "w": 8,
+          "h": 886
+        },
+        {
+          "orientation": "horizontal",
+          "now": 50,
+          "min": 25,
+          "max": 75,
+          "label": "调整上下比例",
+          "cx": 1286,
+          "cy": 535,
+          "w": 556,
+          "h": 8
+        }
+      ],
+      "depth": 3
+    },
+    "e10Actives": {
+      "groups": [
+        "legacy-group:primary",
+        "group:2",
+        "group:1",
+        "group:3"
+      ],
+      "actives": [
+        "doc:proj-a/bravo.md",
+        "doc:proj-a/charlie.md",
+        "doc:proj-a/delta.md",
+        "doc:proj-a/alpha.md"
+      ],
+      "tabs": [
+        "doc:proj-a/alpha.md",
+        "doc:proj-a/bravo.md",
+        "doc:proj-a/charlie.md",
+        "doc:proj-a/delta.md"
+      ]
+    },
+    "e10Modes": {
+      "modes": [
+        "editor",
+        "preview",
+        "editor",
+        "editor"
+      ],
+      "dom": [
+        {
+          "e": true,
+          "v": false
+        },
+        {
+          "e": false,
+          "v": true
+        },
+        {
+          "e": true,
+          "v": false
+        },
+        {
+          "e": true,
+          "v": false
+        }
+      ]
+    },
+    "e10Shared": {
+      "tabs": 4,
+      "bravoDocId": "doc:proj-a/bravo.md",
+      "bravoInstances": [
+        {
+          "id": "vi:legacy-group:primary|doc:proj-a/bravo.md",
+          "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/bravo.md",
+          "docId": "doc:proj-a/bravo.md",
+          "groupId": "legacy-group:primary",
+          "hostViewId": "view-5"
+        },
+        {
+          "id": "vi:group:1|doc:proj-a/bravo.md",
+          "viewInstanceId": "vi:group:1|doc:proj-a/bravo.md",
+          "docId": "doc:proj-a/bravo.md",
+          "groupId": "group:1",
+          "hostViewId": "view-8"
+        }
+      ],
+      "groups": [
+        "legacy-group:primary",
+        "group:2",
+        "group:1",
+        "group:3"
+      ]
+    },
+    "e10Edit": {
+      "edits": [
+        {
+          "viewId": "view-5",
+          "status": 200
+        }
+      ],
+      "viewIdOfThird": "view-8",
+      "editViewId": "view-5",
+      "dirty": true,
+      "pane0HasMarker": true,
+      "pane2HasMarker": true
+    },
+    "e10Save": {
+      "save": {
+        "status": 200,
+        "body": {
+          "status": "COMMITTED",
+          "contentVersion": "sha256:3e3a1282e2e00bb0eac700b2d6bb365b6e484e2e43e23457ddee97788d27719e",
+          "hiddenRefresh": "none",
+          "document": {
+            "sessionId": "session-2",
+            "viewId": "view-5",
+            "resourceId": "doc:proj-a/bravo.md",
+            "path": "bravo.md",
+            "content": "# bravo\n\nB4-R3 E10 的 bravo 文件。\n\nB4R3-E10-共享缓冲\n",
+            "baseVersion": "sha256:3e3a1282e2e00bb0eac700b2d6bb365b6e484e2e43e23457ddee97788d27719e",
+            "revision": 1,
+            "dirty": false,
+            "documentState": "CLEAN",
+            "projectId": "proj-a"
+          }
+        }
+      },
+      "docId": null,
+      "disk": {
+        "a": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n",
+        "b": "# bravo\n\nB4-R3 E10 的 bravo 文件。\n\nB4R3-E10-共享缓冲\n",
+        "c": "# charlie\n\nB4-R3 E10 的 charlie 文件。\n",
+        "d": "# delta\n\nB4-R3 E10 的 delta 文件。\n"
+      }
+    },
+    "e11Before": {
+      "splits": [
+        {
+          "nodeId": "split:1",
+          "orientation": "horizontal",
+          "ratio": 0.5
+        },
+        {
+          "nodeId": "split:2",
+          "orientation": "vertical",
+          "ratio": 0.5
+        },
+        {
+          "nodeId": "split:3",
+          "orientation": "vertical",
+          "ratio": 0.5
+        }
+      ],
+      "splitters": [
+        {
+          "orientation": "horizontal",
+          "now": 50,
+          "min": 25,
+          "max": 75,
+          "label": "调整上下比例",
+          "cx": 718,
+          "cy": 535,
+          "w": 564,
+          "h": 8
+        },
+        {
+          "orientation": "vertical",
+          "now": 50,
+          "min": 25,
+          "max": 75,
+          "label": "调整左右比例",
+          "cx": 1004,
+          "cy": 531,
+          "w": 8,
+          "h": 886
+        },
+        {
+          "orientation": "horizontal",
+          "now": 50,
+          "min": 25,
+          "max": 75,
+          "label": "调整上下比例",
+          "cx": 1286,
+          "cy": 535,
+          "w": 556,
+          "h": 8
+        }
+      ],
+      "rootGeom": {
+        "cx": 1004,
+        "cy": 531,
+        "now": 50
+      }
+    },
+    "e11Drag": {
+      "before": [
+        {
+          "nodeId": "split:1",
+          "orientation": "horizontal",
+          "ratio": 0.5
+        },
+        {
+          "nodeId": "split:2",
+          "orientation": "vertical",
+          "ratio": 0.5
+        },
+        {
+          "nodeId": "split:3",
+          "orientation": "vertical",
+          "ratio": 0.5
+        }
+      ],
+      "after": [
+        {
+          "nodeId": "split:1",
+          "orientation": "horizontal",
+          "ratio": 0.557
+        },
+        {
+          "nodeId": "split:2",
+          "orientation": "vertical",
+          "ratio": 0.5
+        },
+        {
+          "nodeId": "split:3",
+          "orientation": "vertical",
+          "ratio": 0.5
+        }
+      ],
+      "aria": [
+        50,
+        56,
+        50
+      ],
+      "rootGeomAfterDrag": {
+        "cx": 1068,
+        "cy": 531,
+        "now": 56
+      }
+    },
+    "e11Keys": {
+      "focusedSplitter": true,
+      "ratioBeforeKeys": 0.5567375886524822,
+      "ratioAfterKeys": 0.5167375886524822
+    },
+    "e11Clamp": {
+      "ratio": 0.25,
+      "aria": 25
+    },
+    "e11Collapse": {
+      "collapsedGroup": "group:2",
+      "groupsAfterCollapse": [
+        "legacy-group:primary",
+        "group:1",
+        "group:3"
+      ],
+      "instances": {
+        "groupId": "group:2",
+        "viewInstanceIds": [
+          "vi:group:2|doc:proj-a/alpha.md",
+          "vi:group:2|doc:proj-a/charlie.md"
+        ],
+        "activeViewInstanceId": "vi:group:2|doc:proj-a/charlie.md",
+        "mode": "preview"
+      },
+      "closes": 0,
+      "focused": "legacy-group:primary"
+    },
+    "e11Restore": {
+      "groupsRestored": [
+        "legacy-group:primary",
+        "group:2",
+        "group:1",
+        "group:3"
+      ],
+      "instances": {
+        "groupId": "group:2",
+        "viewInstanceIds": [
+          "vi:group:2|doc:proj-a/alpha.md",
+          "vi:group:2|doc:proj-a/charlie.md"
+        ],
+        "activeViewInstanceId": "vi:group:2|doc:proj-a/charlie.md",
+        "mode": "preview"
+      },
+      "opens": 0,
+      "closes": 0
+    },
+    "e12StoreBefore": {
+      "keys": [
+        "ws:workspace:v1:record:1ff7ac00a1cd4de7ed37fc75f7f758898386a01211bf33ecd30de0921e7c240c",
+        "ws:workspace:v1:last"
+      ],
+      "recordKey": "ws:workspace:v1:record:1ff7ac00a1cd4de7ed37fc75f7f758898386a01211bf33ecd30de0921e7c240c"
+    },
+    "e12Baseline": {
+      "workspaceKey": "1ff7ac00a1cd4de7ed37fc75f7f758898386a01211bf33ecd30de0921e7c240c",
+      "panes": {
+        "primary": {
+          "tabIndex": 0,
+          "mode": "editor"
+        },
+        "secondary": {
+          "tabIndex": 0,
+          "mode": "editor"
+        }
+      },
+      "tabs": 1,
+      "bytes": 541
+    },
+    "e12AfterFlush": {
+      "same": true,
+      "keys": [
+        "ws:workspace:v1:record:1ff7ac00a1cd4de7ed37fc75f7f758898386a01211bf33ecd30de0921e7c240c",
+        "ws:workspace:v1:last"
+      ]
+    },
+    "e12Reload": {
+      "tree": {
+        "t": "split",
+        "nodeId": "legacy-split:root",
+        "o": "horizontal",
+        "ratio": 0.5,
+        "c": [
+          {
+            "t": "pane",
+            "nodeId": "legacy-pane:primary",
+            "group": "legacy-group:primary"
+          },
+          {
+            "t": "pane",
+            "nodeId": "legacy-pane:secondary",
+            "group": "legacy-group:secondary"
+          }
+        ]
+      },
+      "panes": [
+        {
+          "group": "legacy-group:primary",
+          "focused": true,
+          "x": 444,
+          "y": 96,
+          "w": 548,
+          "h": 870,
+          "title": "窗格 1 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        },
+        {
+          "group": "legacy-group:secondary",
+          "focused": false,
+          "x": 1016,
+          "y": 96,
+          "w": 540,
+          "h": 870,
+          "title": "窗格 2 · alpha.md",
+          "editor": true,
+          "preview": false,
+          "empty": false,
+          "binding": false,
+          "editorText": "# alpha\n\nB4-R3 E9/E10 的 alpha 文件。\n"
+        }
+      ],
+      "tabs": [
+        "doc:proj-a/alpha.md"
+      ]
+    },
+    "e12TwoPane": {
+      "tree": {
+        "t": "split",
+        "nodeId": "legacy-split:root",
+        "o": "horizontal",
+        "ratio": 0.5,
+        "c": [
+          {
+            "t": "pane",
+            "nodeId": "legacy-pane:primary",
+            "group": "legacy-group:primary"
+          },
+          {
+            "t": "pane",
+            "nodeId": "legacy-pane:secondary",
+            "group": "legacy-group:secondary"
+          }
+        ]
+      },
+      "panes": 2,
+      "chip": false,
+      "ratio": 0.5
+    },
+    "e12Wrote": {
+      "changed": true,
+      "panes": {
+        "primary": {
+          "tabIndex": 0,
+          "mode": "editor"
+        },
+        "secondary": {
+          "tabIndex": 0,
+          "mode": "editor"
+        }
+      },
+      "savedAt": "2026-11-30T07:51:17.159Z",
+      "tabs": 1,
+      "tabCountNow": 1
+    },
+    "e12ReloadTwo": {
+      "tree": {
+        "t": "split",
+        "nodeId": "legacy-split:root",
+        "o": "horizontal",
+        "ratio": 0.5,
+        "c": [
+          {
+            "t": "pane",
+            "nodeId": "legacy-pane:primary",
+            "group": "legacy-group:primary"
+          },
+          {
+            "t": "pane",
+            "nodeId": "legacy-pane:secondary",
+            "group": "legacy-group:secondary"
+          }
+        ]
+      },
+      "panes": [
+        "窗格 1 · alpha.md",
+        "窗格 2 · alpha.md"
+      ]
+    }
+  },
+  "skipped": [],
+  "layoutTreeAfterE9": {
+    "t": "split",
+    "nodeId": "split:1",
+    "o": "horizontal",
+    "ratio": 0.5,
+    "c": [
+      {
+        "t": "split",
+        "nodeId": "split:2",
+        "o": "vertical",
+        "ratio": 0.5,
+        "c": [
+          {
+            "t": "pane",
+            "nodeId": "legacy-pane:primary",
+            "group": "legacy-group:primary"
+          },
+          {
+            "t": "pane",
+            "nodeId": "pane:2",
+            "group": "group:2"
+          }
+        ]
+      },
+      {
+        "t": "split",
+        "nodeId": "split:3",
+        "o": "vertical",
+        "ratio": 0.5,
+        "c": [
+          {
+            "t": "pane",
+            "nodeId": "pane:1",
+            "group": "group:1"
+          },
+          {
+            "t": "pane",
+            "nodeId": "pane:3",
+            "group": "group:3"
+          }
+        ]
+      }
+    ]
+  },
+  "screenshots": [
+    "01-e9-four-panes.png",
+    "02-e10-four-docs.png",
+    "03-e11-restored.png",
+    "04-e12-restored-two-panes.png"
+  ],
+  "workspace": {
+    "base": "D:/Workspace/projects/weavespace-test/f03b4r3-1796025037218",
+    "root": "D:\\Workspace\\projects\\weavespace-test\\f03b4r3-1796025037218\\projA",
+    "store": "D:\\Workspace\\projects\\weavespace-test\\f03b4r3-1796025037218\\store\\workspace.json",
+    "run": "1796025037218"
+  },
+  "summary": {
+    "total": 35,
+    "passed": 35,
+    "failed": 0
+  }
+}

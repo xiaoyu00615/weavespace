@@ -725,3 +725,163 @@ B4-R2 的 `closeView` 在"最后一格"分支上写的是：
 - `closeView` 仍是 DEV-only 转发入口；正式窗格关闭按钮留给 B4-R3。
 - `keepRecord: true` 的代价是极端竞态下可能留下一条没有窗格的标签（草稿完整、
   可重新打开）。这是有意的取舍。
+
+## 16. B4-R3：递归渲染与多窗格工作区的第一次生产接线
+
+B1~B4-R2 已经把状态模型、实例绑定与关闭事务建齐，但**界面仍然只认两个固定槽**：
+`PickerWorkspace` 按 `layout === 'single' | 'vertical'` 渲染两套模板，工具栏读
+`state.panes.primary/secondary`、焦点读 `state.focusedPane`。于是三、四窗格的模型
+再完整，界面上也只能出现两格；点第三格保存，存的仍是 primary 的文档。
+
+本轮把 `LayoutTree → PaneNode → ViewGroup → ViewInstance → DocTab → Editor/Preview`
+这条链真正接到生产组件上，并且**不再扩建事务管理器**（`doc-arbiter` / `doc-operations`
+/ `close-view` 一行未改）。
+
+### 16.1 状态权威：三个层次，互不代读
+
+| 层 | 唯一权威 | 派生投影（只读） |
+|---|---|---|
+| 结构：哪些组在什么位置 | `layoutTree`（递归 PaneNode / SplitNode） | `layout`（'single' / 'vertical'）、`splitRatio`、`panes` |
+| 内容：这一格显示什么 | `viewGroups[groupId]` + `viewInstances` | `panes.primary/secondary`、`DocTab.viewId` |
+| 焦点 | `focusedGroupId` | `focusedPane`（只有 primary/secondary 两个值） |
+
+新界面的组件只读左边一列。旧投影继续由 reducer 维护（兼容桥，A5），但**不再是
+布局或活动文档的权威**：任何旧接口在"非 V1 可表达布局"下都必须明确拒绝，而不是
+尽力而为地改一点点。
+
+### 16.2 递归渲染结构（B 项）
+
+`SplitWorkspace` 只剩一条渲染路径：
+
+```
+WorkspaceLayoutNode(node)
+  ├─ node.type === 'pane'  → GroupPane(groupId)            // 一格 = 一个视图组
+  └─ node.type === 'split' → SplitContainer(node)          // 两个子节点 + 一条分隔条
+                               ├─ child[0]（flex-basis = ratio）
+                               ├─ separator（role=separator）
+                               └─ child[1]（flex: 1 1 0%）
+```
+
+- **没有"两格模板"**：三格、四格、左列上下再右列左右，都是同一条递归路径的结果；
+  组件里没有 `primary` / `secondary` 字样，也没有第二份 `splitRatio` 状态。
+- 每个 `SplitContainer` 自己持 `containerRef`，比例按**自身容器尺寸**换算。旧实现
+  拿整个工作区的宽度算，嵌套后内层拖动会按外层宽度缩放（"拖一点点，格子跳一大截"）。
+- 布局容器统一 `min-width: 0` / `min-height: 0` / `overflow: hidden`，否则 flex 子项
+  的默认 `min-width: auto` 会让长行文本把格子撑破。
+- 身份：`nodeId`（结构）、`groupId`（内容）、`viewInstanceId`（视图）。**没有任何
+  数组下标参与身份判定**。
+- 一处真实代价（如实记录）：分割某一格会让它的子树挂到新的 `.ws-split__slot` 下，
+  父链变化使 React 重挂载该子树，编辑器因此重建（内容来自 `DocTab` 缓冲，不丢；
+  光标回到开头）。要彻底避免，需要把所有可见组平铺渲染再 CSS 定位 —— 归 B4-R4。
+
+### 16.3 通用布局操作契约（A 项）
+
+五个新 action，全部"判定 → 一次性原子提交"，任何一步不成立就**返回同一个 state
+引用**（测试用 `assert.equal(before, after)` 钉住，不留半更新）：
+
+| action | 语义 | 关键判据 |
+|---|---|---|
+| `SPLIT_GROUP` | 在指定组所在的 PaneNode 上分割（左右 / 上下 / 嵌套） | 组必须可见；窗格 < 16；新组身份必须全新 |
+| `RESIZE_SPLIT` | 只改指定 `splitNodeId` 的比例 | 落在 UI 区间 0.25~0.75 |
+| `COLLAPSE_GROUP` | 收起一格，兄弟提升到父位置 | 至少留一格（`last-pane` 原样返回） |
+| `SHOW_GROUP` | 把休眠组放回树 | 组已存在且当前不可见；目标是真实 Pane |
+| `SET_GROUP_MODE` | 改一个组的展示模式 | 与"哪个文档在前"无关 |
+
+**身份一律由调用方注入**（`newPaneNodeId` / `newSplitNodeId` / `newGroupId`），
+reducer 内没有 `Date.now()`、没有 `Math.random()`：同一条 action 重放必须得到
+同一个状态。分配规则在纯模块 `layout-operations.ts` 的 `planSplitLayout` 里：
+"现有同类身份的最大数字后缀 + 1"，语义身份（`legacy-pane:primary`）不参与编号。
+
+新窗格的内容策略（C 项）：reducer 只建一个 **pending** 实例（`hostViewId: null`），
+内容立刻可见；真正的第二个 Host View 由界面调用生产动作
+`bindDocToGroup → openInGroup` 去开。源窗格没有活动文档时，新窗格是空窗格。
+
+### 16.4 休眠组语义（A3 / A4）
+
+"收起窗格"不是"关闭文档"：
+
+- `viewGroups` 与 `viewInstances` **一个字都不动**，只让 PaneNode 从树里消失；
+- 该组因此成为**休眠组**：实例集、活动实例、展示模式、草稿全部保留，但拿不到焦点
+  （`visibleGroupIds` 是焦点合法性的唯一判据），也不渲染；
+- 恢复时 `splitPane` 用**原 groupId** 作为新 Pane 的组，不重新分配身份、不复制实例、
+  不发任何 `/api/open`（E11 实测零 open、零 close）；
+- 工具栏对有内容的休眠组提供「恢复窗格：<标题>」入口 —— 没有入口就永远找不回来。
+
+### 16.5 焦点与活动文档（E 项）
+
+`focusedGroupId` 是唯一的逻辑焦点身份。点击窗格任意处（`onPointerDown` 落在 section
+上）、点标题、或键盘进入都会 `FOCUS_GROUP`。活动文档只有一条取法：
+
+```
+focusedGroupId → viewGroups[...] → activeViewInstanceId → viewInstances → docId
+```
+
+`DocumentToolbar` 的保存按钮、`TabStrip` 的激活标记、文件树打开的目标组（
+`openNode` 缺省目标 = 调用时的 `focusedGroupId`）全部走这一条。E10 实测：四格各开
+四份文件，第三格输入后保存，磁盘上只有它自己的文件变化，其余三份逐字节不变。
+
+同一份文档出现在多格时：**一条 DocTab**（缓冲 / 会话 / revision / dirty 唯一）、
+**多个实例**（各自 Host View）。E10 实测两个 `viewId` 不同、`sessionId` 相同、
+缓冲共享、只有一条记录变脏。
+
+### 16.6 一个必须说清的取舍：编辑请求是"会话级"的
+
+编辑队列按 `docId` 建、按会话选"第一个可用 Host View"（`hostViewIdForDoc`）。
+所以在第 3 格输入时，请求可能挂着第 1 格的 `viewId`。这不是凭据伪造：那个 View
+确实属于这份文档、属于同一个 `DocumentSession`，内容按会话生效；E10-07 因此断言
+"恰好一条请求 + viewId 属于本文档的已绑定实例 + 两格看到同一份缓冲"，而不是
+"请求必然用第 3 格的 viewId"。
+
+改成按 `(docId, groupId)` 建队列会同时产生两条对同一会话的写队列，正是本轮明令
+禁止的第二套事务管理器 —— 留到 B4-R4 与独立标签栏一起做。
+
+### 16.7 V1 持久化限制（G 项）
+
+本轮**不升级** V1 协议，也不创建 V2。要解决的是"三/四格布局被静默保存成错误旧双
+窗格快照"：
+
+- 新判据 `legacyExpressible(state)`（纯函数）四维判断：窗格数 ≤ 2、两格时必须是
+  左右且 ratio 在 25~75、焦点必须在可见槽内、**槽外不得有任何带实例的组**；
+- 不可表达 → `serializeWorkspace` 返回 `null` → 自动保存与主动 flush 都得到
+  `'skipped'`，`localStorage` 里的旧快照**逐字节不变**（E12-04 用原文字节比对）；
+- 界面给出明确提示「高级布局 · 暂不支持跨页面恢复」，并把旧布局按钮**禁用**
+  （`单视图` / `左右分屏`），不让它们成为"尽力而为"的布局权威；
+- 两格槽位改成按**布局树顺序**取（不再按兼容组名），修掉"新界面分屏后右边文档
+  刷新不回来"；
+- 恢复仍只用完整校验过的 V1 快照；暂停快照写入**不影响**真实文档保存到磁盘
+  （E12-06 实测）。
+
+### 16.8 证据
+
+- 套件 **123**（新增 18 例，H01~H18）：分割/嵌套/原子拒绝/内层比例/收起/恢复/
+  真实 Host 零 close-open/焦点收敛/第三四格活动文档独立/一文档多 View 共享会话/
+  上限与非法目标/不可表达不写快照/无实例记录可复活/迟到绑定不抢焦点/组件结构守卫/
+  绑定激活判定/Live 分割必须 pending。
+- 套件 **32** 的夹具按"树是权威"迁移（`withPanes()` 用真实 reducer 动作构造状态），
+  契约本身一字未变；套件 **113~122** 全部原样通过。
+- 变异 **9/11** 咬住并逐字节 SHA-256 还原；2 个如实留作 SURVIVED（见 16.9）。
+- 真实 Windows Chrome + Host：**E9**（单→两→左格上下→三→右格再分割→四；每步核对
+  真实 LayoutTree 与 DOM 窗格数、几何排列、身份唯一性）、**E10**（四格四文档、
+  树打开进焦点组、模式独立、共享缓冲、保存只改自己的文件）、**E11**（拖根分隔条
+  不动内层、aria 四件套、25% 夹紧、键盘 2% 步进、收起零 close、恢复零 open）、
+  **E12**（不可表达不写快照/刷新回到旧快照/可表达正常写入并恢复）。共 35 项断言
+  全部通过，截图与 JSON 在 `docs/evidence/ui-f03-b4-r3/`。
+
+### 16.9 变异验证里两个 SURVIVED（如实记录）
+
+| 变异 | 结果 | 原因 |
+|---|---|---|
+| M6 新实例直接抄源组 `hostViewId` | SURVIVED | 第二层 `claimHostViewId` 拒绝已被占用的 `hostViewId`，抄过去也被降级为 `null`（纵深防御）。把两层同时改坏（M11）后 H18 立刻失败 —— 说明判据有效，只是有两条路 |
+| M9 分割不看窗格上限 | SURVIVED | 冻结模型 `splitPane` / `validateLayoutTree` 自身强制 `MAX_LAYOUT_PANES = 16` 并 fail-closed；reducer 的检查是重复的不变量，不是唯一防线 |
+
+### 16.10 留给 B4-R4 / B4-R5 的明确事项
+
+1. **独立视图组标签栏**（B4-R4）：本轮全局 `TabStrip` 仍是唯一列表，点击把文档激活
+   到聚焦组。
+2. **编辑请求的窗格级路由**（B4-R4，见 16.6）：需要按 (docId, groupId) 建队列，
+   同时保证同一会话的写序不乱。
+3. **分割不重挂载编辑器**（B4-R4）：需要平铺渲染 + CSS 定位，替换当前父链变化导致的
+   重挂载。
+4. **高级布局的跨页面恢复**（B4-R5 → UI-F06）：V2 协议要能编码任意树、组身份与
+   休眠组，本轮只做"拒绝有损写入"。
+5. **真实 Windows 原生对话框**与多项目并存的布局仍沿用既有边界。

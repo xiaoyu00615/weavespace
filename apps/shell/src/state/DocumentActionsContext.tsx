@@ -106,6 +106,9 @@ import {
   type StructureRefreshHost,
 } from './structure-refresh.ts';
 import { useWorkspace } from './WorkspaceContext';
+import { visibleGroupIds } from './workspace-view-groups';
+import { instanceFor, viewInstanceIdOf } from './workspace-view-instances';
+import { shouldActivateOnBind } from './group-activation';
 import type { ClientMode, DocTab, ResourceNodeState, WorkspaceState } from './types';
 
 export interface DocumentActions {
@@ -120,6 +123,21 @@ export interface DocumentActions {
     projectId?: string | null,
     options?: { targetGroupId?: string },
   ): Promise<void>;
+  /**
+   * 让一份**已经打开**的文档在指定窗格里真正显示出来（UI-F03-B4-R3 / D 项）。
+   *
+   * 与 `openNode` 的分工：`openNode` 是"从文件树打开一个资源"，这里是"把现有的
+   * 文档搬到另一格 / 给新分出来的格子补上它自己的 Host View"。
+   *
+   * 三件事必须同时成立：
+   * 1. 状态层的实例由 reducer 建好（pending 也算），界面因此能立刻显示内容；
+   * 2. Live 下这一格必须**真的**去 Host 开一个属于它的 View（`openInGroup`，
+   *    带单飞、归属核验与释放留痕）——只登记 pending 就是"界面看着两份、
+   *    Host 里只有一个 View"的那种假成功；
+   * 3. 已经绑定、demo 模式、或者目标组此刻不可见（休眠组）时**零请求**：
+   *    绑定不是唯一目的，不乱开 View 才是底线。
+   */
+  bindDocToGroup(docId: string, groupId: string): Promise<void>;
   /** 提交一次编辑：本地即时生效，live 模式下按序同步到 Core。 */
   editDoc(docId: string, text: string): void;
   /** 保存：demo 只清标记；live 先 flush 编辑再条件保存。 */
@@ -1106,6 +1124,10 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         workspaceKey: current.workspaceKey,
         focusedGroupId: current.focusedGroupId,
         layout: current.layoutTree.root.type,
+        /* 递归布局复验（E9）需要看到**真实**的树与组，而不是 DOM 的间接推断。 */
+        tree: current.layoutTree,
+        groups: current.viewGroups,
+        notice: current.notice,
         tabs: current.tabs.map((item) => ({
           docId: item.docId,
           dirty: item.dirty,
@@ -1780,6 +1802,51 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
       },
 
       /**
+       * 把已经打开的文档放进指定组，必要时为这一格开一个**属于它的** Host View。
+       *
+       * 调用点是新工作区的三个入口：分屏之后的新窗格、休眠组恢复、以及全局标签
+       * 点击（激活到当前聚焦组）。三者都需要"内容立刻可见 + Live 下真的能编辑"，
+       * 因此都走这一条生产动作，而不是各自去凑一个实例。
+       */
+      async bindDocToGroup(docId: string, groupId: string) {
+        const tab = tabOf(docId);
+        if (!tab) return;
+        /*
+         * 休眠组不绑定：`splitPane` 只在可见窗格里分配 Host View。往休眠组里开一个
+         * View，用户看不见却会一直占着服务端资源，而且下次恢复时它会是一个孤儿。
+         */
+        if (!visibleGroupIds(stateRef.current.layoutTree).includes(groupId)) return;
+        const existing = instanceFor(stateRef.current.viewInstances, groupId, docId);
+        if (existing !== null && existing.hostViewId !== null) return;
+        // demo / 没有会话：内容已经在本地缓冲里，没有（也不需要）Host View
+        if (tab.mode !== 'live' || !tab.sessionId) return;
+        /*
+         * 走**共享装配**并原样转发选项（R2 / A 项的静态守卫就在盯这一行）：
+         * `activateWhen` 在响应回来那一刻才求值——请求在途期间用户可能已经在这一格
+         * 换成了别的文档，那时再把旧文档顶回前台，就是"迟到的响应抢了显示"。
+         *
+         * 判定本身在 `group-activation.ts`（纯 TS）：它可以被 `node:test` 逐个分支
+         * 钉住，而留在这个 `.tsx` 闭包里就只能靠读源码守（变异 M8 一开始就是没有
+         * 用例咬住的）。
+         */
+        const expectedViewInstanceId = existing?.viewInstanceId ?? viewInstanceIdOf(groupId, docId);
+        const outcome = await wiring.openInGroup(docId, groupId, {
+          activateWhen: () =>
+            shouldActivateOnBind({
+              group: stateRef.current.viewGroups[groupId],
+              expectedViewInstanceId,
+              visible: visibleGroupIds(stateRef.current.layoutTree).includes(groupId),
+            }),
+        });
+        if (outcome.status === 'rejected' || outcome.status === 'failed') {
+          dispatch({
+            type: 'NOTICE',
+            message: `无法在另一格打开 ${tab.title}：${outcome.errorCode ?? '未知原因'}`,
+          });
+        }
+      },
+
+      /**
        * 逐层加载（UX-02B-TREE 契约 B.2）。
        *
        * 一层一个 `TREE_LEVEL_BEGIN` → 一次 `listTree` → `TREE_LEVEL_PAGE`；
@@ -2330,7 +2397,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         }
       },
     };
-  }, [addProject, dispatch, demoClient, gate, liveClient, opener, removeAction, restorer, store]);
+  }, [addProject, dispatch, demoClient, gate, liveClient, opener, removeAction, restorer, store, wiring]);
 
   /**
    * **开发/测试专用**的窄范围调用入口（R2 / E7）。
