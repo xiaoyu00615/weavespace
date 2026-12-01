@@ -116,3 +116,45 @@ R7 的 T1–T91 / M1–M72 / M56b 仍是**全阶段规划**；本轮未宣称它
 ## 10. 停止条件
 
 本轮只完成 TASK-1A：拥有经过真实测试、无运行时接入、无存储写入副作用的 DR01 基础模块。**不宣布整个 DR01 实现完成**，不启动 TASK-1B 或其它实施任务，等待 GPT 独立代码复审。
+
+---
+
+# R1 · 独立复审修复记录（追加，保留上述 TASK-1A 历史）
+
+## R1.0 基线
+
+父提交 `5ad85a2f30464fa238edc306c8b6fb57a816b7df`，仍在 `wip/ui-f03-b4-04-01-dr01-task1a`；设计分支 `bc92a5d` 与 `main` `79b99e5` 未变化。只改本报告允许的三个文件。
+
+## R1.1–R1.05 修复落点
+
+| 项 | 代码位置 | 修复 |
+|---|---|---|
+| R1-01 | `readUnsavedMarks` 数组校验 | 新增 `marks.length + carry.length <= MAX_MARK_ENTRIES`；200 条与 512 条合计合法，513 条与 512+48 非法；`MAX_MARKS` 仍是展示预算 |
+| R1-02 | `buildRecord` / `keysAre` / 三个 reader | 显式构造 `{projectId, path}`；建立 `RECORD_KEYS` / `MARK_KEYS` / `COMMIT_KEYS` / `POINTER_KEYS` / `MOVING_KEYS` / `MOVING_ENTRY_KEYS` 白名单；pointer.projects 逐条按项目身份校验；合法文件名不误报 |
+| R1-03 | `MovingEntry.digest` / `validDigest` | 类型改 `string \| null`；仅 `planned` / `blocked` 允许 null；`record-verified` / `done` / `superseded` 必须有 16 位小写十六进制指纹；null 永不是交付证据 |
+| R1-04 | `hasForbiddenKey` / `safeStringifyLength` | 递归改迭代；`JSON.stringify` 栈溢出映射为 `invalid/shape`；版本 / 身份判断仍在白名单之前 |
+| R1-05 | `readMoving` 身份校验 | `txn` 长度 1–64 且字符集约束；txn 不重复、from≠to、同方向至多一条未收尾事务；`done` + 新周期与 A→B→A 历史合法；体积防御前移到逐条校验之前以覆盖 `too-large` 分支 |
+
+## R1 测试与变异
+
+- 红测：在 `5ad85a2` 基线上新增 27 项后运行套件，**70 tests / 54 pass / 16 fail**（真实失败已记录）；修复后 **70 tests / 70 pass / 0 fail**。原 43 项全部保留。
+- 新增测试 27 项：R1-01(4) / R1-02(8) / R1-03(4) / R1-04(3) / R1-05(8)。
+- 变异：原八项 P1–P8 全部仍 **BITTEN**；新增 N1/N2/N3/N4/N6/N7 全部 BITTEN；N5（递归化）与 N5b（绕过记录白名单）单独 **SURVIVED**——这是两层独立防护，单层破坏不足以让测试红；组合 N5+N5b **BITTEN**（R1-04-1）。
+- 模块 SHA-256：`f346cb9ffaade488c9c66867bdd76d24816c1c836b917573dcbf381e0df732a4`；15 次单项变异与 1 次组合变异后均逐字节还原并复核一致。
+
+## R1 门禁
+
+| 命令 | 结果 |
+|---|---|
+| Suite 126 | 70 pass / 0 fail |
+| `npm run test:p0` | `1..1936`，`# pass 1934`、`# fail 0`、`# skipped 2`，退出码 0 |
+| `npm run typecheck` / `npm run typecheck:apps` | 退出码 0 |
+| `npm run build:shell` | 退出码 0 |
+| `git diff --check` | 退出码 0 |
+
+## R1 未解决问题
+
+- P2：`too-large` 在记录侧仍只分类不收缩；需 TASK-2 `fitToBudget`。
+- P2：指纹仍是非密码学 FNV-1a 64，不作抗碰撞声明。
+- P2：`MAX_MOVING_LENGTH = 32K` 在合法字段与 `MAX_MOVING = 16` 下需 100 条日志才能触发；该分支的测试样本依赖`entries.length > MAX_MOVING`，因此以体积防御优先返回 `too-large`，属于有意的校验顺序选择。
+- P3：未实现 `verifyDelivery`、迁移、旁置、重建、消费与任何写入接口；按任务书留待后续任务。

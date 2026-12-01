@@ -20,6 +20,7 @@ import {
   MAX_CARRY,
   MAX_MARK_ENTRIES,
   MAX_MARKS_LENGTH,
+  MAX_MOVING_LENGTH,
   unsavedMarkKey,
   identityOf,
   digestOf,
@@ -500,4 +501,247 @@ test('DR01-F5 隔离不可知时 isQuarantined 返回 null', () => {
   const s = store();
   s.throwing.add(MARKS_MOVING_CORRUPT_KEY);
   assert.equal(createMarksReader(s).isQuarantined(), null);
+});
+
+// ---------------------------------------------------------------------------
+// TASK-1A-R1 新增红测
+// ---------------------------------------------------------------------------
+
+type MovingSeed = Partial<{
+  txn: string; kind: 'move' | 'seed'; from: string; to: string; ts: string;
+  digest: string | null; attempts: number; phase: string; degraded: boolean;
+}>;
+
+function movingJson(entries: MovingSeed[], version: number = 1): string {
+  return JSON.stringify({
+    version,
+    savedAt: FIXED_NOW,
+    entries: entries.map((e) => ({
+      txn: e.txn ?? 't1', kind: e.kind ?? 'move', from: e.from ?? K, to: e.to ?? K2,
+      ts: e.ts ?? FIXED_NOW, digest: e.digest === undefined ? '29ffa7d581efe31d' : e.digest,
+      attempts: e.attempts ?? 0, phase: e.phase ?? 'planned', degraded: e.degraded ?? false,
+    })),
+  });
+}
+
+function movingReason(raw: string): string | undefined {
+  const result = readMoving(store({ [MARKS_MOVING_KEY]: raw }));
+  return result.kind === 'invalid' ? result.reason : undefined;
+}
+
+// ---- R1-01 读取侧总条数 ----
+
+test('R1-01-1 读取侧：200 条 marks 合法', () => {
+  const marks = Array.from({ length: 200 }, (_, i) => m('p', `f${i}.md`));
+  assert.equal(readUnsavedMarks(store({ [unsavedMarkKey(K)!]: recordJson({ marks }) }), K).kind, 'present');
+});
+
+test('R1-01-2 读取侧：marks + carry = 512 合法', () => {
+  const marks = Array.from({ length: 464 }, (_, i) => m('p', `m${i}.md`));
+  const carry = Array.from({ length: 48 }, (_, i) => m('p', `c${i}.md`));
+  assert.equal(readUnsavedMarks(store({ [unsavedMarkKey(K)!]: recordJson({ marks, carry }) }), K).kind, 'present');
+});
+
+test('R1-01-3 读取侧：合计 513 条非法', () => {
+  const marks = Array.from({ length: 465 }, (_, i) => m('p', `m${i}.md`));
+  const carry = Array.from({ length: 48 }, (_, i) => m('p', `c${i}.md`));
+  const r = readUnsavedMarks(store({ [unsavedMarkKey(K)!]: recordJson({ marks, carry }) }), K);
+  assert.equal(r.kind, 'invalid');
+  assert.equal(r.marks.length, 0);
+});
+
+test('R1-01-4 读取侧：512 marks + 48 carry 非法且零写入', () => {
+  const marks = Array.from({ length: 512 }, (_, i) => m('p', `m${i}.md`));
+  const carry = Array.from({ length: 48 }, (_, i) => m('p', `c${i}.md`));
+  const s = store({ [unsavedMarkKey(K)!]: recordJson({ marks, carry }) });
+  const r = readUnsavedMarks(s, K);
+  assert.equal(r.kind, 'invalid');
+  assert.equal(s.writes, 0);
+  assert.equal(s.removes, 0);
+});
+
+// ---- R1-02 持久化字段白名单 ----
+
+test('R1-02-1 mark 携带未授权额外属性被拒绝', () => {
+  const raw = recordJson({ marks: [{ projectId: 'p', path: 'a.md', extraFlag: true } as UnsavedMark] });
+  assert.equal(readUnsavedMarks(store({ [unsavedMarkKey(K)!]: raw }), K).reason, 'forbidden');
+});
+
+test('R1-02-2 mark 携带 content / sessionId 被拒绝', () => {
+  const raw = recordJson({ marks: [{ projectId: 'p', path: 'a.md', content: 'x', sessionId: 's' } as UnsavedMark] });
+  assert.equal(readUnsavedMarks(store({ [unsavedMarkKey(K)!]: raw }), K).reason, 'forbidden');
+});
+
+test('R1-02-3 commit 携带额外属性被拒绝', () => {
+  const parsed = JSON.parse(recordJson());
+  parsed.commit.note = 'x';
+  const s = store({ [unsavedMarkKey(K)!]: JSON.stringify(parsed) });
+  assert.equal(readUnsavedMarks(s, K).reason, 'forbidden');
+});
+
+test('R1-02-4 pointer 携带额外属性被拒绝', () => {
+  const raw = JSON.stringify({
+    version: 1, workspaceKey: K, savedAt: FIXED_NOW,
+    digest: digestOf([], [], false), mode: 'multi', projects: [], note: 'x',
+  });
+  const r = readPointer(store({ [MARKS_LAST_KEY]: raw }));
+  assert.equal(r.kind, 'invalid');
+  assert.equal(r.reason, 'shape');
+});
+
+test('R1-02-5 moving entry 携带额外属性被拒绝', () => {
+  const entries = [{ txn: 't1', kind: 'move', from: K, to: K2, ts: FIXED_NOW, digest: '29ffa7d581efe31d', attempts: 0, phase: 'planned', degraded: false, note: 'x' }];
+  const r = readMoving(store({ [MARKS_MOVING_KEY]: JSON.stringify({ version: 1, savedAt: FIXED_NOW, entries }) }));
+  assert.equal(r.kind, 'invalid');
+  assert.equal(r.reason, 'shape');
+});
+
+test('R1-02-6 合法文件名 content.md / buffer.md 不被误判', () => {
+  const raw = recordJson({ marks: [m(null, 'content.md'), m(null, 'buffer.md')] });
+  assert.equal(readUnsavedMarks(store({ [unsavedMarkKey(K)!]: raw }), K).kind, 'present');
+});
+
+test('R1-02-7 buildRecord 过滤额外字段后可被读取', () => {
+  const dirty = { projectId: 'p', path: 'a.md', extraFlag: true } as UnsavedMark;
+  const out = buildRecord(K, plan([dirty]), null, readUnsavedMarks(store(), K), { now });
+  const parsed = JSON.parse(out.encoded);
+  assert.deepEqual(Object.keys(parsed.marks[0]).sort(), ['path', 'projectId']);
+  const r = readUnsavedMarks(store({ [unsavedMarkKey(K)!]: out.encoded }), K);
+  assert.equal(r.kind, 'present');
+});
+
+test('R1-02-8 pointer.projects 身份校验：空串 / 超长 / 非法路径', () => {
+  const base = { version: 1, workspaceKey: K, savedAt: FIXED_NOW, digest: digestOf([], [], false), mode: 'multi' };
+  for (const projects of [[''], ['p'.repeat(257)], ['../escape'], ['a/b']]) {
+    const r = readPointer(store({ [MARKS_LAST_KEY]: JSON.stringify({ ...base, projects }) }));
+    assert.equal(r.kind, 'invalid');
+    assert.equal(r.reason, 'shape');
+  }
+});
+
+// ---- R1-03 迁移日志 digest 初始状态 ----
+
+test('R1-03-1 planned + digest=null 是合法初始条目', () => {
+  const raw = movingJson([{ txn: 'seed-1', kind: 'seed', digest: null, attempts: 0, phase: 'planned' }]);
+  const s = store({ [MARKS_MOVING_KEY]: raw });
+  const r = readMoving(s);
+  assert.equal(r.kind, 'present');
+  assert.equal(r.kind === 'present' ? r.entries[0].digest : 'x', null);
+  assert.equal(r.kind === 'present' ? r.raw : '', raw);
+});
+
+test('R1-03-2 blocked + digest=null 是合法的预检失败条目', () => {
+  const raw = movingJson([{ txn: 'seed-2', digest: null, attempts: 1, phase: 'blocked' }]);
+  assert.equal(readMoving(store({ [MARKS_MOVING_KEY]: raw })).kind, 'present');
+});
+
+test('R1-03-3 record-verified / done / superseded 的 digest=null 非法', () => {
+  for (const phase of ['record-verified', 'done', 'superseded']) {
+    const raw = movingJson([{ txn: 't9', digest: null, attempts: 1, phase }]);
+    assert.equal(movingReason(raw), 'shape');
+  }
+});
+
+test('R1-03-4 非法指纹字符串仍被拒绝', () => {
+  const raw = movingJson([{ txn: 't9', digest: 'nope', phase: 'planned' }]);
+  assert.equal(movingReason(raw), 'shape');
+});
+
+// ---- R1-04 深层结构健壮性 ----
+
+test('R1-04-1 异常深层 JSON 不抛未处理异常，返回 invalid', () => {
+  // JSON.parse 可处理 5000 层，但 JSON.stringify 会栈溢出：正好覆盖读取健壮性。
+  const deepRaw = '['.repeat(5000) + '"bottom"' + ']'.repeat(5000);
+  const raw = recordJson().replace(/\}$/, `,"deep":${deepRaw}}`);
+  assert.doesNotThrow(() => JSON.parse(raw));
+  const s = store({ [unsavedMarkKey(K)!]: raw });
+  let r: MarksRead | undefined;
+  assert.doesNotThrow(() => { r = readUnsavedMarks(s, K); });
+  assert.equal(r?.kind, 'invalid');
+  assert.equal(s.writes, 0);
+});
+
+test('R1-04-2 getItem 异常仍为 unavailable，损坏为 invalid，缺失为 absent', () => {
+  const s = store();
+  s.throwing.add(unsavedMarkKey(K)!);
+  assert.equal(readUnsavedMarks(s, K).kind, 'unavailable');
+  assert.equal(readUnsavedMarks(store({ [unsavedMarkKey(K)!]: '{' }), K).kind, 'invalid');
+  assert.equal(readUnsavedMarks(store(), K).kind, 'absent');
+});
+
+test('R1-04-3 深层结构中未知版本与身份不匹配仍优先保护', () => {
+  const deepRaw = '['.repeat(5000) + '"bottom"' + ']'.repeat(5000);
+  const withDeep = (base: string) => base.replace(/\}$/, `,"deep":${deepRaw}}`);
+  const r1 = readUnsavedMarks(store({ [unsavedMarkKey(K)!]: withDeep(recordJson({ version: 99 })) }), K);
+  assert.equal(r1.reason, 'version');
+  assert.equal(r1.writable, false);
+  const r2 = readUnsavedMarks(store({ [unsavedMarkKey(K)!]: withDeep(recordJson({ workspaceKey: K2 })) }), K);
+  assert.equal(r2.reason, 'identity');
+  assert.equal(r2.writable, false);
+});
+
+// ---- R1-05 日志身份一致性 ----
+
+test('R1-05-1 重复 txn 非法', () => {
+  const raw = movingJson([
+    { txn: 'dup', from: K, to: K2, phase: 'planned' },
+    { txn: 'dup', from: K2, to: K, phase: 'planned' },
+  ]);
+  assert.equal(movingReason(raw), 'shape');
+});
+
+test('R1-05-2 自迁移 from === to 非法', () => {
+  const raw = movingJson([{ txn: 't1', from: K, to: K, phase: 'planned' }]);
+  assert.equal(movingReason(raw), 'shape');
+});
+
+test('R1-05-3 同方向两条未完成事务非法', () => {
+  const raw = movingJson([
+    { txn: 't1', from: K, to: K2, phase: 'planned' },
+    { txn: 't2', from: K, to: K2, phase: 'record-verified' },
+  ]);
+  assert.equal(movingReason(raw), 'shape');
+});
+
+test('R1-05-4 同方向旧 done + 新 planned 合法', () => {
+  const raw = movingJson([
+    { txn: 'old', from: K, to: K2, phase: 'done' },
+    { txn: 'new', from: K, to: K2, phase: 'planned' },
+  ]);
+  assert.equal(readMoving(store({ [MARKS_MOVING_KEY]: raw })).kind, 'present');
+});
+
+test('R1-05-5 合法 A→B→A 历史迁移不被当成非法', () => {
+  const raw = movingJson([
+    { txn: 'ab', from: K, to: K2, phase: 'done' },
+    { txn: 'ba', from: K2, to: K, phase: 'planned' },
+  ]);
+  assert.equal(readMoving(store({ [MARKS_MOVING_KEY]: raw })).kind, 'present');
+});
+
+test('R1-05-6 超长日志返回 too-large 且 raw 不变', () => {
+  const longKey = 'k'.repeat(128);
+  const entries = Array.from({ length: 100 }, (_, i) => ({
+    txn: `t${i}`, kind: 'move', from: longKey, to: longKey.slice(0, 127) + 'x',
+    ts: FIXED_NOW, digest: '29ffa7d581efe31d', attempts: 0, phase: 'planned', degraded: false,
+  }));
+  const raw = JSON.stringify({ version: 1, savedAt: FIXED_NOW, entries });
+  assert.ok(raw.length > MAX_MOVING_LENGTH);
+  const r = readMoving(store({ [MARKS_MOVING_KEY]: raw }));
+  assert.equal(r.kind, 'invalid');
+  assert.equal(r.kind === 'invalid' ? r.reason : '', 'too-large');
+  assert.equal(r.kind === 'invalid' ? r.raw : '', raw);
+});
+
+test('R1-05-7 未来版本日志不可写', () => {
+  const r = readMoving(store({ [MARKS_MOVING_KEY]: movingJson([], 99) }));
+  assert.equal(r.kind, 'invalid');
+  assert.equal(r.reason, 'version');
+  assert.equal(r.writable, false);
+});
+
+test('R1-05-8 日志读取异常返回 unavailable', () => {
+  const s = store();
+  s.throwing.add(MARKS_MOVING_KEY);
+  assert.equal(readMoving(s).kind, 'unavailable');
 });

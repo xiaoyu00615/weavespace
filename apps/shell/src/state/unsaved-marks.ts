@@ -43,6 +43,9 @@ export const MAX_ATTEMPTS = 5;
 export const MAX_MARKS_LENGTH = 896 * 1024;
 export const MAX_MOVING_LENGTH = 32 * 1024;
 const MAX_ID_LENGTH = 256;
+/** 事务 id 的明确长度约束：1–64 字符，首字符为字母或数字。 */
+export const MAX_TXN_LENGTH = 64;
+const TXN_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 
 /** 非法身份不生成任何可用于读写的数据键。 */
 export function unsavedMarkKey(workspaceKey: unknown): string | null {
@@ -90,7 +93,8 @@ export interface MovingEntry {
   from: string;
   to: string;
   ts: string;
-  digest: string;
+  /** null = 计划尚未生成（seed 初始 / 预检失败 blocked）；永远不是交付证据。 */
+  digest: string | null;
   attempts: number;
   phase: MovingPhase;
   degraded: boolean;
@@ -169,15 +173,46 @@ const FORBIDDEN_KEYS = new Set([
   'baseVersion', 'revision',
 ]);
 
-/** 只检查属性名，不检查字符串内容（buffer.md 是合法文件名）。 */
+/**
+ * 只检查属性名，不检查字符串内容（buffer.md 是合法文件名）。
+ * 迭代遍历：异常深层 JSON 不会把读取 API 拖进栈溢出（R1-04）。
+ */
 export function hasForbiddenKey(value: unknown): boolean {
-  if (Array.isArray(value)) return value.some(hasForbiddenKey);
-  if (value !== null && typeof value === 'object') {
-    return Object.entries(value).some(
-      ([key, child]) => FORBIDDEN_KEYS.has(key) || hasForbiddenKey(child),
-    );
+  const stack: unknown[] = [value];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (Array.isArray(current)) {
+      for (const item of current) stack.push(item);
+    } else if (current !== null && typeof current === 'object') {
+      for (const [key, child] of Object.entries(current)) {
+        if (FORBIDDEN_KEYS.has(key)) return true;
+        stack.push(child);
+      }
+    }
   }
   return false;
+}
+
+/** 持久化字段白名单：逐层精确检查属性名，不依赖 TypeScript 类型声明。 */
+const RECORD_KEYS = ['version', 'workspaceKey', 'savedAt', 'marks', 'carry', 'degraded', 'commit'] as const;
+const MARK_KEYS = ['projectId', 'path'] as const;
+const COMMIT_KEYS = ['txn', 'digest'] as const;
+const POINTER_KEYS = ['version', 'workspaceKey', 'savedAt', 'digest', 'mode', 'projects'] as const;
+const MOVING_KEYS = ['version', 'savedAt', 'entries'] as const;
+const MOVING_ENTRY_KEYS = ['txn', 'kind', 'from', 'to', 'ts', 'digest', 'attempts', 'phase', 'degraded'] as const;
+
+export function keysAre(value: unknown, allowed: readonly string[]): boolean {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  return Object.keys(value).every((key) => allowed.includes(key));
+}
+
+/** JSON.stringify 可能因异常深层结构抛栈溢出；返回 null 让调用方映射为 invalid。 */
+function safeStringifyLength(value: unknown): number | null {
+  try {
+    return JSON.stringify(value).length;
+  } catch {
+    return null;
+  }
 }
 
 /** 无分隔符歧义的身份表示：结构化 JSON 数组。 */
@@ -307,8 +342,15 @@ export function buildRecord(
   prev: MarksRead,
   options?: BuildRecordOptions,
 ): { record: PersistedMarksV1; encoded: string; digest: string } {
-  const marks = [...plan.marks];
-  const carry = [...plan.carry];
+  // R1-02：显式构造每条标记，运行时丢弃任何未授权字段（类型声明不是运行时过滤）。
+  const marks: UnsavedMark[] = plan.marks.map((entry) => ({
+    projectId: entry.projectId === null ? null : entry.projectId,
+    path: entry.path,
+  }));
+  const carry: UnsavedMark[] = plan.carry.map((entry) => ({
+    projectId: entry.projectId === null ? null : entry.projectId,
+    path: entry.path,
+  }));
   const digest = digestOf(marks, carry, plan.presentationDegraded);
   const sameContent = prev.kind === 'present' && prev.commit?.digest === digest;
   const savedAt = sameContent && prev.savedAt
@@ -404,8 +446,10 @@ export function readUnsavedMarks(storage: StorageLike | null, workspaceKey: stri
     return invalidMarks('identity', raw, false, false);
   }
   if (!isIsoDate(parsed.savedAt)) return invalidMarks('shape', raw, true, true);
-  if (!Array.isArray(parsed.marks) || parsed.marks.length > MAX_MARK_ENTRIES
-      || !Array.isArray(parsed.carry) || parsed.carry.length > MAX_CARRY) {
+  if (!Array.isArray(parsed.marks) || !Array.isArray(parsed.carry)
+      || parsed.marks.length > MAX_MARK_ENTRIES || parsed.carry.length > MAX_CARRY
+      // R1-01：总条数独立校验；MAX_MARKS 仍是展示预算，不在这里限制脏标签。
+      || parsed.marks.length + parsed.carry.length > MAX_MARK_ENTRIES) {
     return invalidMarks('shape', raw, true, true);
   }
   if (!isRecord(parsed.commit) || !isDigest(parsed.commit.digest)
@@ -413,7 +457,11 @@ export function readUnsavedMarks(storage: StorageLike | null, workspaceKey: stri
       || typeof parsed.degraded !== 'boolean') {
     return invalidMarks('shape', raw, true, true);
   }
-  if (hasForbiddenKey(parsed)
+  // R1-02：逐层白名单先于递归检查，深层未知字段不会触发栈溢出。
+  if (!keysAre(parsed, RECORD_KEYS) || !keysAre(parsed.commit, COMMIT_KEYS)
+      || !parsed.marks.every((entry) => keysAre(entry, MARK_KEYS))
+      || !parsed.carry.every((entry) => keysAre(entry, MARK_KEYS))
+      || hasForbiddenKey(parsed)
       || !parsed.marks.every(isMark)
       || !parsed.carry.every(isMark)) {
     return invalidMarks('forbidden', raw, true, true);
@@ -422,8 +470,9 @@ export function readUnsavedMarks(storage: StorageLike | null, workspaceKey: stri
       !== parsed.commit.digest) {
     return invalidMarks('shape', raw, true, true);
   }
-  if (JSON.stringify(parsed).length > MAX_MARKS_LENGTH) {
-    return invalidMarks('too-large', raw, true, true);
+  const serializedLength = safeStringifyLength(parsed);
+  if (serializedLength === null || serializedLength > MAX_MARKS_LENGTH) {
+    return invalidMarks(serializedLength === null ? 'shape' : 'too-large', raw, true, true);
   }
 
   return {
@@ -468,10 +517,12 @@ export function readPointer(storage: StorageLike | null): PointerRead {
   }
   if (!isRecord(parsed)) return { kind: 'invalid', reason: 'shape', writable: true, raw };
   if (parsed.version !== MARKS_VERSION) return { kind: 'invalid', reason: 'version', writable: false, raw };
-  if (!isWorkspaceKey(parsed.workspaceKey) || !isDigest(parsed.digest)
+  if (!keysAre(parsed, POINTER_KEYS)
+      || !isWorkspaceKey(parsed.workspaceKey) || !isDigest(parsed.digest)
       || !isMode(parsed.mode) || !isIsoDate(parsed.savedAt)
       || !Array.isArray(parsed.projects) || parsed.projects.length > 16
-      || !parsed.projects.every((p: unknown) => typeof p === 'string')) {
+      // R1-02：projects 是文件身份，逐条按项目 id 规则校验（非空、长度、相对路径）。
+      || !parsed.projects.every((p: unknown) => isProjectId(p))) {
     return { kind: 'invalid', reason: 'shape', writable: true, raw };
   }
   return {
@@ -499,31 +550,48 @@ export function readMoving(storage: StorageLike | null): MovingRead {
   }
   if (!isRecord(parsed)) return { kind: 'invalid', reason: 'shape', writable: true, raw };
   if (parsed.version !== MARKS_VERSION) return { kind: 'invalid', reason: 'version', writable: false, raw };
-  if (!isIsoDate(parsed.savedAt) || !Array.isArray(parsed.entries)
-      || parsed.entries.length > MAX_MOVING) {
+  if (!isIsoDate(parsed.savedAt) || !Array.isArray(parsed.entries)) {
     return { kind: 'invalid', reason: 'shape', writable: true, raw };
   }
+  // R1-05：体积防御先于逐条结构校验；未来版本已在上面优先拒绝。
+  const serializedLength = safeStringifyLength(parsed);
+  if (serializedLength === null) return { kind: 'invalid', reason: 'shape', writable: true, raw };
+  if (serializedLength > MAX_MOVING_LENGTH) {
+    return { kind: 'invalid', reason: 'too-large', writable: true, raw };
+  }
+  if (!keysAre(parsed, MOVING_KEYS) || parsed.entries.length > MAX_MOVING) {
+    return { kind: 'invalid', reason: 'shape', writable: true, raw };
+  }
+  const validDigest = (digest: unknown, phase: unknown): boolean =>
+    digest === null
+      ? phase === 'planned' || phase === 'blocked'   // R1-03：只有尚未交付的阶段允许 null
+      : isDigest(digest);
   const validEntry = (value: unknown): value is MovingEntry => {
-    if (!isRecord(value)) return false;
-    return typeof value.txn === 'string' && value.txn.length > 0
+    if (!isRecord(value) || !keysAre(value, MOVING_ENTRY_KEYS)) return false;
+    return typeof value.txn === 'string' && value.txn.length <= MAX_TXN_LENGTH && TXN_RE.test(value.txn)
       && (value.kind === 'move' || value.kind === 'seed')
       && isWorkspaceKey(value.from) && isWorkspaceKey(value.to)
-      && isIsoDate(value.ts) && isDigest(value.digest)
+      && value.from !== value.to
+      && isIsoDate(value.ts) && validDigest(value.digest, value.phase)
       && Number.isInteger(value.attempts) && (value.attempts as number) >= 0
       && isPhase(value.phase) && typeof value.degraded === 'boolean';
   };
   if (!parsed.entries.every(validEntry)) {
     return { kind: 'invalid', reason: 'shape', writable: true, raw };
   }
-  if (JSON.stringify(parsed).length > MAX_MOVING_LENGTH) {
-    return { kind: 'invalid', reason: 'too-large', writable: true, raw };
+  const entries = parsed.entries as MovingEntry[];
+  const txns = new Set<string>();
+  const unfinished = new Set<string>();
+  for (const entry of entries) {
+    if (txns.has(entry.txn)) return { kind: 'invalid', reason: 'shape', writable: true, raw };
+    txns.add(entry.txn);
+    if (entry.phase === 'planned' || entry.phase === 'record-verified' || entry.phase === 'blocked') {
+      const direction = `${entry.from}->${entry.to}`;
+      if (unfinished.has(direction)) return { kind: 'invalid', reason: 'shape', writable: true, raw };
+      unfinished.add(direction);
+    }
   }
-  return {
-    kind: 'present',
-    entries: parsed.entries as MovingEntry[],
-    savedAt: parsed.savedAt,
-    raw,
-  };
+  return { kind: 'present', entries, savedAt: parsed.savedAt, raw };
 }
 
 /** 三态隔离识别：旁置键存在即隔离；读取失败为不可知，不得当作未隔离。 */
