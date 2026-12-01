@@ -10,6 +10,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { isLegacySnapshotWritable } from '../../apps/shell/src/state/workspace-persistence.ts';
 import {
   MemoryStorage,
   makeHarness,
@@ -135,7 +136,41 @@ test('DR-03 多次自动保存都不会抹掉提示；只有用户自己打开�
     // 用户明确处理：自己重新打开它（此时拿到的是磁盘内容，提示到此为止）
     const outcome = await second.opener.openNode(nodeOf('a.md', 'project-a'), 'project-a');
     assert.equal(outcome.ok, true);
-    second.advance();
+
+    /*
+     * UI-F03-B4-R4-01 / G 项严格方案 A 带来的契约**收紧**（不是放宽）：
+     *
+     * 打开 a.md 之后，同一格里有两个标签，组内成员关系写不进 V1，写入许可为 false。
+     * 于是这次自动保存**不落盘**——旧记录原样保留（"未确认内容"提示仍在，没有被
+     * 静默抹掉），而不是像以前那样用一份表达不了成员关系的记录覆盖它。
+     */
+    const docAId = second.state.tabs.find((tab) => tab.path === 'a.md')?.docId;
+    assert.ok(docAId, '前提：用户已经打开了 a.md');
+    const groupId = second.state.focusedGroupId;
+    const group = second.state.viewGroups[groupId];
+    assert.equal(group.viewInstanceIds.length, 2, '前提：这一格有两个标签');
+    assert.equal(isLegacySnapshotWritable(second.state), false, '成员关系缺口 → 不允许覆盖旧快照');
+    const beforeSkip = second.recordRaw();
+    assert.equal(second.flush(), 'skipped', '缺口期间自动保存必须明确跳过');
+    assert.equal(second.recordRaw(), beforeSkip, '旧记录一个字节都不许动');
+    assert.equal(
+      second.record()?.tabs.find((tab) => tab.path === 'a.md')?.hadUnsavedChanges,
+      true,
+      '提示也不能被"跳过"顺手抹掉',
+    );
+
+    /*
+     * 让布局重新可写（收起另一份文档的视图——记录保留，`keepRecord`），此时写入恢复，
+     * 提示才被真正清掉。这验证的是"写入许可恢复后提示照常收敛"，与序列化能力无关。
+     */
+    const other = group.viewInstanceIds
+      .map((id) => second.state.viewInstances[id])
+      .find((instance) => instance !== undefined && instance.docId !== docAId);
+    assert.ok(other, '前提：另一份文档还有视图');
+    second.dispatch({ type: 'CLOSE_VIEW_INSTANCE', viewInstanceId: other.viewInstanceId, keepRecord: true });
+    assert.equal(isLegacySnapshotWritable(second.state), true, '缺口消失 → 写入许可恢复');
+    assert.equal(second.flush(), 'written', '恢复可写后必须真的写');
+
     const after = second.record();
     const entry = after?.tabs.find((tab) => tab.path === 'a.md');
     assert.equal(entry?.hadUnsavedChanges, false, '用户自己打开后，提示才算被处理掉');

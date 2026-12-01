@@ -14,7 +14,7 @@
  * 本模块是纯 TS：`storage` 通过接口注入，测试可以用 Map 或"会抛异常的 Storage"
  * 驱动，不需要真实浏览器。
  */
-import { planLegacySlots } from './layout-operations.ts';
+import { legacySnapshotGaps, planLegacySlots } from './layout-operations.ts';
 import type {
   AuxTab,
   LayoutMode,
@@ -220,12 +220,11 @@ export function serializeWorkspace(
    * 所以形状写不下就返回 `null`，自动保存与主动 flush 都得到 `'skipped'`：**存储里
    * 原有的有效快照不被覆盖、也不被删除**。真实文档写盘（`/api/save`）与这条守卫无关。
    *
-   * 为什么**不**把"组内标签成员关系"（R4-01 新增维度）也算进写入守卫：
-   * `legacyTabMembershipExpressible` 的注释里有完整推导，一句话是——V1 从来没有承载
-   * 过这一维，覆盖一份 V1 记录销毁不了它本来就没有的东西；而按"某一格有多个标签就
-   * 不写"会让**任何开了两个标签的窗格**永久失去布局持久化（形状、比例、焦点、活动
-   * 文档全都不再保存），并且让 S11-C 的 `AS-01`/`DR-*`/`IX-*` 契约（前提是"记录里
-   * 有 8 个标签"）从根本上不可满足。界面改为如实披露这一缺口（`legacySnapshotGaps`）。
+   * 组内标签成员关系（R4-01 新增维度）**不在这里判定**：序列化器只回答"能不能写出
+   * 一份合法 V1"，而"要不要用它覆盖旧快照"是写入许可（`isLegacySnapshotWritable` /
+   * `serializeWorkspaceForWrite`，见下方"写入许可"一节）的事。严格策略下成员关系缺口
+   * 同样会跳过写入，但判定发生在持久化层——否则连"合法 V1 能序列化"这一能力都会一起
+   * 丢掉（S11-C 的 8 标签契约与套件 34 直接依赖它）。
    *
    * 槽位分配也一并由计划给出，而不是在这里按位置二次推断：两个槽必须是**两个不同
    * 的组**（FIX-01），单窗格时可见组统一进 primary 槽。
@@ -615,6 +614,54 @@ export function folderIdsOf(nodes: readonly { id: string; kind: string; children
   };
   walk(nodes);
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// 写入许可（UI-F03-B4-R4-01 / G 项：严格方案 A，产品负责人已批准）
+// ---------------------------------------------------------------------------
+
+/**
+ * 三个层次必须分开，混为一谈就会写出"为了阻止写入而毁掉序列化能力"的实现：
+ *
+ * | 层次 | 问题 | 由谁回答 |
+ * | --- | --- | --- |
+ * | A 序列化能力 | 这份状态能不能产出一份**合法**的 V1 记录？ | `serializeWorkspace()` |
+ * | B 可恢复性 | 这份记录能不能把当前布局**完整**恢复回来？ | `legacySnapshotGaps()` |
+ * | C 写入许可 | 此刻允许用这份记录**覆盖**存储里的有效旧快照吗？ | `isLegacySnapshotWritable()` |
+ *
+ * A 与 C 并不等价：单窗格里开三份文档时，A 成立（三份文档、活动文档、白名单字段
+ * 都写得出来，往返也合法），B 不成立（V1 没有"这一格有哪几个标签、什么顺序"的
+ * 字段），于是 C 必须为 `false`。
+ *
+ * 这就是原始任务书第 10 节 G 项的**严格方案 A**：只要组内标签成员关系或顺序不能
+ * 按既有 V1 契约恢复，就不得覆盖有效旧快照。代价是明确的——这段期间新开的文档
+ * 不会进入旧版快照（刷新后只能从磁盘重新打开），界面必须如实披露缺口，不得报告
+ * "布局已保存"。
+ *
+ * 形状缺口本来由 `serializeWorkspace` 自己返回 `null` 处理；这里把两种缺口一起
+ * 复核，保证"序列化能出数据"永远绕不过写入许可。
+ */
+export function isLegacySnapshotWritable(state: WorkspaceState): boolean {
+  const gaps = legacySnapshotGaps(state);
+  return !gaps.shape && !gaps.membership;
+}
+
+/**
+ * 持久化写入入口：**先问写入许可，再序列化**。
+ *
+ * 刻意不把这条判定塞进 `serializeWorkspace()`：那会让"序列化能力"依赖写入策略，
+ * 已有的序列化与往返契约（S11-C、套件 34、H14 的能力断言）会被一并改掉。写入许可
+ * 属于持久化层——序列化器只回答"能不能写出合法 V1"，不回答"要不要覆盖旧记录"。
+ *
+ * 返回 `null` 时自动保存与主动 flush 都得到 `'skipped'`：存储里原有的有效快照
+ * 一个字节都不会被改。真实文档写盘（`/api/save`）与这条判定完全无关。
+ */
+export function serializeWorkspaceForWrite(
+  state: WorkspaceState,
+  options: SerializeOptions,
+): PersistedWorkspaceV1 | null {
+  if (!isLegacySnapshotWritable(state)) return null;
+  return serializeWorkspace(state, options);
 }
 
 // ---------------------------------------------------------------------------

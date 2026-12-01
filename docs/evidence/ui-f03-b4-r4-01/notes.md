@@ -1,5 +1,11 @@
 # UI-F03-B4-R4-01 证据说明：独立视图组标签栏与单实例操作
 
+> **时效声明（G-STRICT-GUARD 之后）**：本目录的证据采集于 `be86c9f`，当时组内多标签
+> 仍会照常覆盖 V1 快照。产品负责人批准严格方案 A 后，该行为已改为 `'skipped'`，
+> 因此 **E20-07~E20-12 不再代表当前实现**；严格策略的证据见
+> `docs/evidence/ui-f03-b4-r4-01-g/` 与 `docs/36` §18.13。E17~E19 与关闭/激活语义
+> 不受影响。
+
 对应文档：`docs/36_UI-F03-B3_ViewInstance与DocumentSession分离.md` 第 18 节。
 基线：`cd04139f5eb96166cc1a9f48060b235ae02d91af`（`wip/ui-f03-b4-03-review-fix2`），
 本阶段分支 `wip/ui-f03-b4-04-01-group-tabs`。

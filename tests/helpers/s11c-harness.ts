@@ -34,6 +34,7 @@ import {
   createWorkspaceAutosave,
   createWorkspaceStore,
   serializeWorkspace,
+  serializeWorkspaceForWrite,
   storageKeyFor,
   type PersistedTab,
   type PersistedWorkspaceV1,
@@ -420,8 +421,12 @@ export function makeHarness(url: string, storage: MemoryStorage): Harness {
   const autosave = createWorkspaceAutosave({
     store,
     gate,
+    /*
+     * 与 Provider 完全一致：先过**写入许可**再序列化（R4-01 / G 项严格方案 A）。
+     * 夹具若继续直接用 `serializeWorkspace`，测试就测不到生产的真实写入行为。
+     */
     snapshot: () =>
-      serializeWorkspace(state, {
+      serializeWorkspaceForWrite(state, {
         workspaceKey: state.workspaceKey,
         carryOver: carryOver(),
       }),

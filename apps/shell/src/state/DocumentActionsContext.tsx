@@ -64,7 +64,7 @@ import {
 import {
   createWorkspaceAutosave,
   createWorkspaceStore,
-  serializeWorkspace,
+  serializeWorkspaceForWrite,
   type Autosave,
 } from './workspace-persistence';
 import { createLoadEpoch, loadProjectResources, loadWorkspace } from './workspace-load';
@@ -1101,9 +1101,12 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
       createWorkspaceAutosave({
         store,
         gate,
-        // 只在"已连接工作区"时才产出快照（serialize 自己也会拒绝 demo / 无摘要）
+        // 只在"已连接工作区"时才产出快照（serialize 自己也会拒绝 demo / 无摘要）。
+        // `serializeWorkspaceForWrite` 额外过一道**写入许可**：形状或组内标签
+        // 成员关系写不下时返回 null → `'skipped'`，存储里的有效旧快照一个字节都不动
+        // （R4-01 / G 项严格方案 A）。序列化能力本身不受影响。
         snapshot: () =>
-          serializeWorkspace(stateRef.current, {
+          serializeWorkspaceForWrite(stateRef.current, {
             workspaceKey: stateRef.current.workspaceKey,
             // 结转：未处理的未确认内容提示 + 恢复被中断时还没重建的标签。
             // 少了这一步，下一次自动保存就会把它们静默抹掉（DR-03 / AS-05）。

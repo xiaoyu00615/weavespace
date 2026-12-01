@@ -50,7 +50,9 @@ import {
   createWorkspaceStore,
   decodeSnapshot,
   encodeSnapshot,
+  isLegacySnapshotWritable,
   serializeWorkspace,
+  serializeWorkspaceForWrite,
   storageKeyFor,
   LAST_KEY,
 } from '../../apps/shell/src/state/workspace-persistence.ts';
@@ -875,7 +877,7 @@ test('H13 同一份文档的两个标签共享 buffer / dirty / 会话：一组�
 /* H14 V1 快照保护                                                      */
 /* ================================================================== */
 
-test('H14 组内多个标签：识别为 V1 不可表达，如实披露但不吞掉文档记录与布局', () => {
+test('H14 组内多个标签：序列化仍合法，但成员关系缺口期间不得覆盖旧快照', () => {
   const storage = new MemoryStorage();
   const store = createWorkspaceStore(storage);
 
@@ -901,15 +903,20 @@ test('H14 组内多个标签：识别为 V1 不可表达，如实披露但不吞
   assert.equal(legacySnapshotGaps(crowded).shape, false, '形状仍然合法：单窗格');
 
   /*
-   * 3) **识别 ≠ 封锁写入**（见 `legacyTabMembershipExpressible` 的推导）。
+   * 3) **识别 ≠ 序列化失败 ≠ 允许落盘**（三个层次必须分开）。
    *
-   * 把"组内 ≥2 个标签"接进写入守卫会让任何开了两个标签的窗格永久失去布局持久化
-   * （形状/比例/焦点/活动文档全都不再保存），而且 S11-C 的 `AS-01` / `DR-*` / `IX-*`
-   * 契约前提是"记录里有 8 个标签"——那份记录会永远写不出来。所以这一层的正确处理是
-   * **照常写 + 如实披露**，而写入守卫仍然只管 V1 **本来能承载**的形状。
+   * - A 序列化能力：`serializeWorkspace` 仍然能产出一份**合法** V1 记录（本段验证）；
+   * - B 可恢复性：组内成员关系写不进 V1（`legacySnapshotGaps().membership`）；
+   * - C 写入许可：G 项严格方案 A（产品负责人已批准）——只要 B 不成立，就**不得覆盖**
+   *   存储里的有效旧快照，`isLegacySnapshotWritable` 为 false，写入得 `'skipped'`。
+   *
+   * 前两轮的错误是把 B 当成"要不要写"的唯一理由：要么照常覆盖（旧行为），要么把
+   * 判定塞进序列化器（会连序列化契约一起改掉）。现在序列化器只管 A，写入许可在
+   * 持久化层单独回答 C。
    */
+  assert.equal(isLegacySnapshotWritable(crowded), false, '成员关系写不下 → 不允许覆盖旧快照');
   const written = serializeWorkspace(crowded, { workspaceKey: KEY });
-  assert.ok(written, '形状可表达时必须照常写：布局、比例、焦点、活动文档都要保住');
+  assert.ok(written, 'A 不受影响：形状可表达时序列化器仍要产出合法 V1');
 
   /* 3a) 三份文档一条不少地进入记录（这才是"文档不丢"的硬契约）。 */
   assert.deepEqual(
@@ -944,17 +951,18 @@ test('H14 组内多个标签：识别为 V1 不可表达，如实披露但不吞
     ['a.md', 'b.md', 'c.md'],
   );
 
-  /* 5) 真的落盘：autosave 得到 'written'，旧记录被**更完整**的记录替换（文档只增不减）。 */
+  /*
+   * 5) **持久化写入许可**：C 不成立 → `'skipped'`，存储里的旧记录**逐字节不变**
+   *    （形状、比例、焦点与旧文档都保住了；本会话新开的 b/c 不进入旧版快照，
+   *    这是严格方案 A 的已知代价，界面必须如实披露）。
+   */
   const autosave = createWorkspaceAutosave({
     store,
-    snapshot: () => serializeWorkspace(crowded, { workspaceKey: KEY }),
+    snapshot: () => serializeWorkspaceForWrite(crowded, { workspaceKey: KEY }),
   });
-  assert.equal(autosave.flush(), 'written');
-  const recordAfter = storage.getItem(storageKeyFor(KEY));
-  assert.ok(recordAfter && recordAfter !== recordBefore, '记录必须更新（否则布局也丢了）');
-  const decoded = decodeSnapshot(recordAfter);
-  assert.ok(decoded);
-  assert.equal(decoded.tabs.length, 3, '旧记录里的 a.md 没有被挤掉');
+  assert.equal(autosave.flush(), 'skipped', '成员关系缺口期间不得写入');
+  assert.equal(storage.getItem(storageKeyFor(KEY)), recordBefore, '旧快照必须逐字节保持原样');
+  assert.equal(storage.getItem(LAST_KEY), pointerBefore, '工作区指针也不得被动');
 
   /* 6) 形状判据与披露判据必须分开：格里有多个标签**不**等于布局不可操作。 */
   assert.equal(legacyExpressible(crowded), true, '组内多标签不影响"布局可表达"，按钮不该变灰');
@@ -973,6 +981,7 @@ test('H14 组内多个标签：识别为 V1 不可表达，如实披露但不吞
   });
   assert.equal(legacyTabMembershipExpressible(loosened2), true);
   assert.equal(legacySnapshotGaps(loosened2).membership, false);
+  assert.equal(isLegacySnapshotWritable(loosened2), true, '缺口消失后写入许可恢复');
   /*
    * 记录还在：`keepRecord` 让 b / c 变成"没有视图的记录"，它们**不会**被自动删除
    * （PRE 的脏草稿就靠这条活下来），所以下一次写入仍要把它们带上。
@@ -980,11 +989,11 @@ test('H14 组内多个标签：识别为 V1 不可表达，如实披露但不吞
   assert.equal(loosened2.tabs.length, 3, '无实例的记录不得被顺手删掉');
   const fresh = createWorkspaceAutosave({
     store,
-    snapshot: () => serializeWorkspace(loosened2, { workspaceKey: KEY }),
+    snapshot: () => serializeWorkspaceForWrite(loosened2, { workspaceKey: KEY }),
   });
-  assert.equal(fresh.flush(), 'written');
+  assert.equal(fresh.flush(), 'written', '缺口消失后恢复正常写入');
   const finalRecord = storage.getItem(storageKeyFor(KEY));
-  assert.ok(finalRecord);
+  assert.ok(finalRecord && finalRecord !== recordBefore);
   assert.equal(decodeSnapshot(finalRecord)?.tabs.length, 3, '关掉视图不等于关掉文档记录');
 });
 
