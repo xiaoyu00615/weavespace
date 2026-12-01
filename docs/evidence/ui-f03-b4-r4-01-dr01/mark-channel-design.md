@@ -1,4 +1,4 @@
-# UI-F03-B4-R4-01-DR01 独立未保存标记通道 · 最终架构设计（R6）
+# UI-F03-B4-R4-01-DR01 独立未保存标记通道 · 最终架构设计（R7）
 
 - 基线提交：`b216916ee9f2cef86d8f0a36f1ed1162cf7828ec`（父 `b40429f`）
 - 基线分支：`wip/ui-f03-b4-04-01-dr01-investigation`
@@ -8,20 +8,21 @@
 - R3 提交：`6dd954287a95e900e9c2b411b5df4b3ad4b1928a`（**保留、未改写**）
 - R4 提交：`48e1af50397ae6a554c715175f954380dfdd6d12`（**保留、未改写**）
 - R5 提交：`a602b5d5d68dd81c07dbb132f62938435e6a1762`（**保留、未改写**）
-- 本轮起始 HEAD：`a602b5d`；本轮只改本文件。
-- 本轮：R6 设计修订。仍为**只读调查 + 设计归档**：不实现 `unsaved-marks.ts`、不改生产代码/测试/`docs/36`、不改 G 项严格方案 A、不创建 UI、不改 Host 身份契约、不合并 `main`、不启动 TASK-1。
-- 上游依据：`docs/evidence/ui-f03-b4-r4-01-dr01/investigation.md`、GPT 对 R1 / R2 / R3 / R4 / R5 的复审意见。
+- R6 提交：`d2bb2cc3036e6686fcbced35adc44d84ceae960a`（**保留、未改写**）
+- 本轮起始 HEAD：`d2bb2cc`；本轮只改本文件。
+- 本轮：R7 设计修订（收敛轮）。仍为**只读调查 + 设计归档**：不实现 `unsaved-marks.ts`、不改生产代码/测试/`docs/36`、不改 G 项严格方案 A、不创建 UI、不改 Host 身份契约、不合并 `main`、不启动 TASK-1。
+- 上游依据：`docs/evidence/ui-f03-b4-r4-01-dr01/investigation.md`、GPT 对 R1–R6 的复审意见。
 
-**R6 相对 R5 的性质**：R5 把七处接缝焊死了，但**焊点本身没有做受力分析**——`degraded` 一个布尔同时承担"展示降级"与"迁移安全"两个互不相关的职责（R6-01）；`seedSources` 只问"目标记录在不在"就又回到了 R4-01 已经否掉的判据（R6-02）；普通 autosave 的指针失败只有一句 NOTICE，没有可恢复状态（R6-03）；`seedSources` 把 `unavailable` 当空集合，正好违反了 R5 自己写的 I11（R6-04）；tombstone 只能走一跳，而身份可能连续变化三跳（R6-05）；损坏日志"旁置后重建"没有返回值，调用方无法知道重建是否成功（R6-06）；`savedAt` 每次都变，让 T57 的"逐字节稳定"在字面上不可能（R6-07）。
+**R7 相对 R6 的性质**：R6 把八处判据写清楚了，但没有对**判据之间**做交叉验证——`verifyDelivery` 只比 `txn` 不比 `digest`，于是"同事务、不同内容"被判成交付成功（R7-01）；`buildRecord` 用"内容相同"顺手复用了 `txn`，于是新事务继承了旧事务身份（R7-02）；迁移写指针时读的是**写入前**的目标快照（R7-03）；`superseded` 的判据要求 `entry.to` 携带一条**从 `entry.to` 出发**的事务 id，逻辑上不可能成立（R7-04）；`MAX_CHAIN` 把"恰好 12 跳"判成超长，且各处对"环 / 断链 / 超长"是否认领前缀说法不一（R7-05）；隔离状态只活在一个返回值里，下一轮读到空日志就当没事（R7-06）；保留账用**收缩前**的结论、§7.2 的示例算错了行（R7-07）。R7 不加新机制，只把已有判据互相钉死，并补齐它们的崩溃边界。
 
-**R6 的两条方法约束**：
+**R7 的两条方法约束**：
 
-1. **不加新状态机**。八项修订全部落在已有机制上：四态读取、内容指纹、事务日志、`blocks`、`carry`、`retention` 计数。唯一新增的持久化字段是**指针里的 `digest`**（把"指针指向的记录是否还是它"变成可判定事实），其余是语义裁决而不是新结构。
-2. **判据必须能被一句话否定**。每一项都写成"如果实现写成 X，哪个测试会红"（§13 的 M49–M57），凡是写不出这句话的，就说明它还不是判据。
+1. **判据之间必须互相独立**。"目标被写过"（有 `commit`）、"目标含本次计划"（`digest` 相符）、"交付后被动过"（合法消费/清理）、"来源可删"（保留完整 + 指针确认）是**四个**事实，任何一个都不能由另一个代替（§3.1 I31）。
+2. **副作用必须落在预检之后，且可被计数**。凡是"读一读顺手修一下"的写法（R6 的 `seedSources` 内部旁置重建、`flush` 在预检失败后 `bumpAttempts`）都在本轮被拆开：预检只读，修复有独立入口，失败不消耗预算（§9.3.4 / I36）。
 
 ---
 
-## 0. 决策速查（R6）
+## 0. 决策速查（R7）
 
 | 编号 | 问题 | 结论 | 章节 |
 |---|---|---|---|
@@ -126,9 +127,26 @@
 1. **"旁置损坏日志后重建空日志，然后照常继续"**（R5 §4.5.1 的 `parse` / `shape` / `too-large` 三行）——**不成立**。旁置只是把读不懂的字节搬走，它既不证明"原事务已经完成"，也不证明"目标记录可以被覆盖"。若某条事务在"来源已删、tombstone 未写"处崩溃，日志随后损坏，那么目标记录就是**唯一副本**；此时"继续"等于允许普通写入把它覆盖。R6 因此把这三个状态改为：**旁置 + 重建成功也不恢复"无障碍"**，而是进入 `journal-quarantined` ——迁移停摆，且**带 `commit.txn` 的记录禁止覆盖**（§4.5.1、§9.3.4）。
 2. **"指针指错只会少提示一次，所以指针不需要更精确"**（R5 §14 的 P2）——在"指针内容不含记录指纹"时这句话成立，但也正因为如此，**指针失败无法被判定、也就无法被修复**。R6 给指针加上 `digest`，"指针指向的记录是否还是它写的那一份"变成可读事实（§4.2）；代价是一个 16 字符字段，收益是 R6-03 的重试第一次有了判据。
 
----
+### 0.6 R6 → R7 修订索引（8 项）
 
-## 1. 问题背景（R6 增补）
+| 编号 | 问题 | 复核结论（对照本文件 R6 文本） | 修正位置 | 新增测试 |
+|---|---|---|---|---|
+| **R7-01** | `verifyDelivery` 在目标带事务 id 时只比 `txn`，不比 `digest` | **成立，且是"虚假交付"的唯一入口**：`if (target.commit?.txn !== null) return target.commit.txn === entry.txn;` ——`txn` 相同只证明"这条记录是我们某一次写的"，不证明"它含本轮计划的内容"。重算改了指纹但 `txn` 不变（同一事务重试）时，旧内容会被判成交付成功，于是**删来源** | §5.5.2 / §9.2 / §9.3.2 / I23 | T76 |
+| **R7-02** | `buildRecord` 用"内容相同"复用 `commit.txn` | **成立**：`sameContent && prev.commit ? prev.commit.txn : txn` ——新事务 t2 写入相同内容时会继承 t1，于是 t2 的严格交付证据（要求 `txn === t2`）永远不成立；反过来 t1 重试写入不同内容时 `txn` 又会被换掉 | §4.2.3 / §4.4 / §9.3.1 | T77 |
+| **R7-03** | 迁移写指针时用**写入前**的目标快照 | **成立**：`targetDigest = (target present ? target.commit.digest : null) ?? current.digest` ——`target` 是本轮 A 之前的读，若本轮刚写完记录，它会给出**上一版**的 digest，指针于是指向一个已经不存在的版本（T78 的靶子） | §4.2.2 / §4.4 / §9.3.3 | T78 T83 |
+| **R7-04** | `superseded` 判据在逻辑上不可能成立 | **成立**：`e2.from === entry.to && target.commit.txn === e2.txn` 要求"`entry.to` 的记录带 `e2` 的 id"，而 `e2`（B→C）写的是 **C**。判据永远为假 → 终态永不产生；若为了让它成立而放宽，就成了猜测式接管 | §9.3.2 / §9.3.4 / §9.3.6 | T79 T89 |
+| **R7-05** | `MAX_CHAIN` 边界与"是否认领前缀"各处说法不一 | **成立**：`for (depth < MAX_CHAIN)` 走完 12 条边后直接 `too-long`，恰好 12 跳的合法链被判超长；§5.5.3 说"停在已验证前缀"、§14 说"或什么都不认领"、`resolveChain` 对 `cycle` / `ambiguous` 返回硬失败 | §5.5.3 / §9.3.6 / ADR-M29 | T80 T89 |
+| **R7-06** | 隔离状态没有持续性；守卫只保护 `txn !== null` | **成立，且是两个洞**：① 重建后的空日志下一轮被读成普通 `present`，`journalQuarantined` 只活在那一次返回值里；② R6 论证"`txn === null` 的记录不可能是唯一副本"——**错**，未交付迁移的**来源**记录就是 `txn === null` 且可能是唯一副本 | §4.4 / §4.5.1 / §5.5.2 / §6.2 / §9.3.4 | T81 T82 T84 T85 T90 |
+| **R7-07** | 保留账用收缩前结论；消费/清理绕开事务门禁 | **成立**：`fitToBudget` 收缩后 `retention` 仍是 `planMarkSet` 算的那份（被挤掉的条目没有被重新计成 `lost`）；`consume` / `prune` 直接调 `writeMarksForAutosave`，**完全不看 `blocks`**；§7.2 的"200 脏 + 96 历史 → 完整保留"是算错的 | §4.3 / §7.2 / §8.2 / §10.2 | T86 T87 T88 T91 |
+| **R7-08** | 全文一致性 | **成立**：§11.1 仍有"重建后继续"、ADR-M16 仍是 `txn` 判据、ADR-M17 把"每轮都重算"绝对化、T45 ⑥ 要求"日志条目被移除"（与 tombstone 冲突）、T49 以指针为前提、T66 要求隔离后继续迁移、T74 的输入数少算 `toDisk.marks`、T75 与"预修复"规则冲突 | §11 / §12 / §15 / 全文 | 全量 |
+
+**R7 对复审意见的三处"不机械采纳"**：
+
+1. **"合法消费后保留有效交付证据"**（R7-01 的第一个选项）——**不采纳**。要在消费后仍能证明"这批数据到过目标"，只能新增持久化证据（例如记录里加 `delivered: {digest, at}` 或第二个键），那是一条新的存储语义，且它自己也回答不了"消费删掉的是不是恰好那一条"。R7 选**第二个选项**：消费在事务未收尾时**只改内存、不落盘**，事务收尾后再补做（§8.2.1）。理由见 §8.2.1 末尾：该方案不需要新字段，崩溃边界是"提示重现一次"而不是"数据丢失"。
+2. **"`superseded` 判据按 `e2.from === entry.to` 修正即可"**——只修正字段还不够。R7 把判据改成"目标已空 + 从目标出发的下一条边自己可验证"，并**追加**一条：`upsertMovingEntry` 失败时不得记账（§9.3.4）。同时保留"整体不启用"的退路：若实现无法满足该判据，条目不终结、继续占位（宁可日志涨，不可猜）。
+3. **"隔离开启后只保护 `txn !== null`"**——**推翻**。`txn === null` 只能证明"这条记录不是迁移**写**出来的"，不能证明"它不是某次迁移的**来源**"。R7 把隔离期的写入许可收窄为**单调写**（新集合 ⊇ 旧集合、`commit.txn` 不变、不删记录），并对 `txn !== null` 的记录完全禁写（§4.4 步骤 0b/0c）。
+
+---
 
 R1 定了"独立标记通道"的四层分离，R2 修了 12 处生命周期边界，R3 修了 8 处异步与持久化交叉，R4 换掉四条错误判据。R5 不改骨架，只焊七处**接缝**：
 
@@ -156,6 +174,17 @@ R6 不改骨架，只做**受力分析**：R5 焊上的七个接缝，在"重试
 5. **链长接缝**（R6-05）：一跳 tombstone 只能应付"一次降级"。身份可以连续变化（根降级 → 换根 → 再降级），R6 用**同一份日志**沿链走，逐跳验证，遇到环 / 多后继 / 断链就停在最后一个已验证的节点，绝不跨过没有证据的一段。
 6. **重建接缝**（R6-06）：`void` 函数无法表达失败。R6 让旁置与重建都**返回结果并读回验证**；而且——这是关键——**重建成功也不等于原事务不存在**，因此旁置后进入 `journal-quarantined`，`commit.txn !== null` 的记录一律不许覆盖。
 7. **字节稳定性接缝**（R6-07）：`savedAt` 是提交元数据，却混在内容里让"相同内容"永远不相等。R6 明确"内容是 marks/carry/降级标记，元数据是 savedAt/txn"，并在内容不变时**复用** `savedAt`，让"逐字节稳定"成为可断言的性质。
+
+R7 不改骨架、不新增机制，只做**判据的交叉验证**。八处修订全部落在同一批字段上（`commit.txn` / `commit.digest` / `pointer.digest` / `moving:corrupt` / `blocks` / `retention`），没有一条引入新的存储键：
+
+1. **交付判据要两个字段**（R7-01）：`txn` 回答"谁写的"，`digest` 回答"写的是不是这一版"。只比一个，另一个就会在真实序列里被误用。
+2. **内容、身份、字节是三件事**（R7-02）：内容相同决定 `savedAt`；**事务身份永远由本次调用显式给出**；字节相同决定要不要 `setItem`。
+3. **指针的 digest 必须来自"刚验证过的那份"**（R7-03）：写入前读到的目标快照在写入后就过期了。
+4. **终态必须有可证明的判据**（R7-04）：没有充分证据就不终结，宁可让条目继续占位。
+5. **链的边界与断点处置要一致**（R7-05）：可判定断点 → 认领已验证前缀；不可判定 → 放弃。
+6. **隔离要能跨轮次存活**（R7-06）：隔离的证据必须落在存储里（`moving:corrupt` 的存在），不能活在一个返回值里。
+7. **收缩之后要重新结算**（R7-07）：保留账必须对**最终写入的那份集合**计算。
+8. **消费与清理也受事务门禁**（R7-07）：它们写的是同一条记录，凭什么绕过 `blocks`。
 
 ---
 
@@ -336,10 +365,18 @@ const stillMine = (token: number, snapshot: PersistedWorkspaceV1): boolean =>
 | **28** | **一跳 tombstone**（R6-05） | R5 §5.5.2 只看 `entry.from === next` |
 | **29** | **重建无返回值**（R6-06） | R5 §9.3.6 `rebuildMovingFromScratch(): void` |
 | **30** | **`savedAt` 破坏字节稳定性**（R6-07） | R5 §4.4 步骤 1 |
+| **31** | **交付只比 `txn` 不比 `digest`**（R7-01） | R6 §5.5.2 `verifyDelivery`：`if (txn !== null) return txn === entry.txn` |
+| **32** | **`txn` 由"内容相同"顺手复用**（R7-02） | R6 §4.2.3 `commitTxn = sameContent && prev.commit ? prev.commit.txn : txn` |
+| **33** | **迁移用写入前的目标快照取指针 digest**（R7-03） | R6 §9.3.4 `targetDigest = …target.commit.digest ?? current.digest` |
+| **34** | **`superseded` 判据不可能成立**（R7-04） | R6 §9.3.4：要求 `entry.to` 的记录携带一条从 `entry.to` 出发的事务 id（B→C 写的是 C） |
+| **35** | **链边界错位、断点处置不一致**（R7-05） | R6 §5.5.3 恰好 12 跳被 `too-long`；`cycle` / `ambiguous` 硬失败，正文却写"停在已验证前缀" |
+| **36** | **隔离只活在一个返回值里**（R7-06） | R6 §9.3.4 返回 `journalQuarantined`，下一轮读到空日志即恢复 `idle` |
+| **37** | **`txn === null` 被当成"无保留责任"**（R7-06） | R6 §4.4 步骤 0b 只拦 `txn !== null`；未交付迁移的**来源**记录正是 `txn === null` |
+| **38** | **保留账用收缩前结论、消费绕开门禁**（R7-07） | R6 §6.2 ⑦ `fitToBudget` 后未重算 `retention`；§8.2 `consume` 直接写、不看 `blocks` |
 
 ---
 
-## 3. 最终推荐架构（R6）
+## 3. 最终推荐架构（R7）
 
 ### 3.1 组件与不变量
 
@@ -396,14 +433,22 @@ const stillMine = (token: number, snapshot: PersistedWorkspaceV1): boolean =>
 | **I20** | **"要不要写"问存储，不问内存**：跳过 `setItem` 的唯一合法依据是"刚读到的原始字符串等于计划字符串 + 指纹相符"（R5-05） |
 | **I21** | **认领只认自己记录过的事实**：迁移日志（进行中 + tombstone）是唯一认领通道；项目集合/模式只作诊断，不作身份判据（R5-06） |
 | **I22** | **展示与保留是两个判据**：`presentationDegraded` 只影响提示与 NOTICE，**没有任何否决权**；决定"来源能不能删"的只有 `retention.complete`（= 输入每一条都在 `marks`/`carry` 里，或按策略丢弃）（R6-01） |
-| **I23** | **交付必须两侧可验证**：`verifyDelivery(entry, target)` = `target.commit.txn === entry.txn`，或 `target.commit.digest === entry.digest && target.commit.txn === null`。`target.kind === 'present'` **永远不是**交付证据（R6-02） |
+| **I23** | **交付必须两侧可验证**：`verifyDelivery(entry, target)` = `target.commit.digest === entry.digest` **且** `target.commit.txn ∈ {entry.txn, null}`。`txn` 相同但 `digest` 不同 = **未交付**（同事务重试改了内容）；`target.kind === 'present'` **永远不是**交付证据（R6-02 / R7-01） |
 | **I24** | **交付后 `from` 不再是来源**：目标已按 I23 验证时，重算不得再读该 `from` 的记录。否则"来源未删 + 重算"会把已消费的条目搬回来（R6-01） |
 | **I25** | **指针自描述**：`pointer.digest` 必须等于它所指向记录的 `commit.digest`；不等（或记录不存在而指针存在）即为**待修复**。指针正确性不依赖任何内存或会话状态（R6-03） |
 | **I26** | **预检先于副作用**：本事务需要的任何键读到 `unavailable` 或不可写 `invalid` 时，整条中止，**零写入**；第一个副作用（写日志）之前完成全部读取（R6-04） |
 | **I27** | **链式认领逐跳验证**：每一跳都要按 I23（进行中）或"来源已删 + 目标存在"（`done`）验证；遇环、多后继、断链、链过长一律**停在最后一个已验证节点**，不跨过没有证据的一段（R6-05） |
-| **I28** | **旁置不等于事务不存在**：日志被旁置后进入 `journal-quarantined`——迁移停摆，且**带 `commit.txn !== null` 的记录禁止覆盖**（它可能是唯一副本）（R6-06） |
+| **I28** | **旁置不等于事务不存在**：`unsaved:moving:corrupt` 存在即进入 `journal-quarantined`——迁移停摆；`commit.txn !== null` 的记录**完全禁写**，其余记录**只允许单调写**（可能是未交付迁移的来源，R7-06）；隔离只能由"显式重置工作区"解除（R6-06 / R7-06） |
 | **I29** | **相同内容必须逐字节相同**：内容指纹只覆盖 `marks`/`carry`/降级标记；`savedAt` 与 `txn` 是提交元数据，内容未变时**复用** `savedAt`（R6-07） |
 | **I30** | **`phase` 只选规则，不判完成**：`phase` 决定"用哪条认领判据"（`done` → 链证据；其余 → I23 交付证据），但**任何**"是否完成"的结论都必须来自 I23 的重新比对（R5-07 / R6-08） |
+| **I31** | **四个事实必须分别可判**：① 目标曾被某事务写过（`commit` 非空）；② 目标包含**本轮计划**的完整内容（`commit.digest === entry.digest`）；③ 交付之后目标被合法消费/清理过（由 I32 的延迟落盘保证"交付期间不被改动"）；④ 来源可以删（I13 的三个前置）。**② 不能由 ① 代替，④ 不能由 ③ 代替**（R7-01） |
+| **I32** | **事务未收尾时消费只改内存**：当前 key 是任一未收尾事务的 `from` 或 `to` 时，`consume` / `prune` **不落盘**，只更新 `hints` / `adoptedCarry` 并登记待办；事务收尾（条目 `done`）后的第一次写入补做。因此"交付已验证"的目标在事务期内**不会**被第三方写入改变 `commit.digest`（R7-01） |
+| **I33** | **事务身份由调用方显式给出，永不复用**：`buildRecord` 写进 `commit.txn` 的就是本次调用传入的 `txn`（普通写入传 `null`）；`savedAt` 的复用只由内容指纹决定。内容、身份、字节是三个独立判据：内容 → `savedAt`；身份 → `txn` 形参；字节 → `needWrite`（R7-02） |
+| **I34** | **指针的 digest 只能来自"刚刚验证过的那一份"**：迁移必须用 `current.digest`（本轮计划指纹）或"重新读回并等于 `entry.digest` 的 `commit.digest`"，**不得**使用 A 写入之前的目标快照；写指针后必须复核目标记录当前的 `commit.digest` 与指针相符（R7-03） |
+| **I35** | **终态必须有可证明的判据，否则不终结**：`superseded` 只在"目标已 `absent` + 从目标出发的下一条边自身可验证 + 该后继唯一"时成立；`upsertMovingEntry` 失败不得记账；`blocked` / `planned` / `record-verified` 条目**永不淘汰**（R7-04） |
+| **I36** | **预检只读，修复有独立入口，失败不消耗预算**：任何 `plan*` / `seed*` / 预检阶段的读取**不得**产生旁置、重建、删键、写日志；`attempts` 只在"目标写入被真正尝试并失败"时递增（R7-06） |
+| **I37** | **隔离的证据在存储里**：`unsaved:moving:corrupt` 的存在即 `journal-quarantined`，跨 autosave、跨重启、跨 `seed` / `flush` 一致；空日志与页面重启都**不构成**解除条件。隔离期的写入许可收窄为**单调写**（新集合 ⊇ 旧集合、`commit.txn` 不变、不删记录），`commit.txn !== null` 的记录完全禁写（R7-06） |
+| **I38** | **保留账对最终写入集合结算**：`retention` 必须在**所有收缩之后**、针对真正要写入的 `marks + carry` 重新计算；`marks` 与 `carry` 全局去重；条数上限同时约束两者之和（R7-07） |
 
 ### 3.2 数据生命周期（R6）
 
@@ -413,14 +458,17 @@ flowchart TD
   B -->|否| B1["'held'：什么都不写"]
   B -->|是| B0{"flushMigrationJournal().blocks<br/>非空 或 日志不可读?"}
   B0 -->|是| B01["本轮不写：记录/指针/来源保持原样<br/>内存 hints 保留（R5-03）"]
-  B0 -->|否| C["planMarkSet(dirty, historical, carry)<br/>dirty 永不截断 / 历史提示 ≤ MAX_HINTS"]
-  C --> C1["fitToBudget：超字节时只收缩历史与 carry<br/>每收缩一条都要计数"]
+  B0 -->|否| B02{"journal-quarantined?<br/>（moving:corrupt 存在，R7-06）"}
+  B02 -->|是| B03["只允许**单调写**：新集合 ⊇ 旧集合、commit.txn 不变、不删记录<br/>stored.commit.txn !== null → 'guarded'；消费只改内存（I32）"]
+  B02 -->|否| C["planMarkSet(dirty, historical, carry)<br/>dirty 永不截断 / 历史提示 ≤ MAX_HINTS"]
+  B03 --> C
+  C --> C1["fitToBudget：超字节时只收缩历史与 carry<br/>每收缩一条都要计数；收缩后**重算 retention**（R7-07）"]
   C1 --> C2{"carry 或 marks 非空?"}
-  C2 -->|否| C9["删记录；仅当指针指向本 key 才清指针"]
-  C2 -->|是| C5["写记录（commit.digest）"]
+  C2 -->|否| C9["planRecordWrite → 零副作用拒绝已排除 → 删记录；仅当指针指向本 key 才清指针"]
+  C2 -->|是| C5["planRecordWrite（纯决策）→ setItem 写记录（commit.digest）"]
   C5 --> C6{"setItem 成功?"}
   C6 -->|否| C4["不写指针、不动旧记录<br/>一次性 NOTICE"]
-  C6 -->|是| C7["写指针（workspaceKey + digest + mode/projects）→ 读回校验<br/>digest 必须等于本记录的 commit.digest（R6-03）"]
+  C6 -->|是| C7["写指针（workspaceKey + **刚验证过的 digest**）→ 读回复核<br/>指针 digest 必须等于目标当前 commit.digest（R7-03）"]
   C7 --> C8["replaceHints(marks) + adoptedCarry := carry"]
   C8 --> D["布局 snapshot"]
   C9 --> D
@@ -433,14 +481,16 @@ flowchart TD
   G -->|有但 key 不匹配| H2["ui-only（原句不变）+ adopt 当前 key 的 marks<br/>追加：另有 N 个文件未保存<br/>旧 V1 的 unclaimed 隔离"]
   G -->|无| I{"日志里有 from = 当前 key 的链?"}
   I -->|否| I1["保持 Demo，不探测、不认领（T63/T64）"]
-  I -->|是| I2["沿链逐跳验证（I27）：环 / 多后继 / 断链 → 停在已验证前缀"]
-  I2 --> K["adopt 终端记录 → NOTICE（正文未持久化）"]
+  I -->|是| I2["沿链逐跳验证（I27）：**可判定断点**（无出边/未验证/环/超长）→ 认领已验证前缀<br/>**不可判定**（读不出/多后继）→ 放弃认领（R7-05）"]
 
   H --> L{"用户打开该文件?"}
   H2 --> L
   K --> L
-  L -->|成功且 CLEAN| M["consume：hints + marks + carry 同删<br/>写函数不得因 marks 空而删记录"]
+  L -->|成功且 CLEAN| L2{"当前 key 有未收尾事务?"}
+  L2 -->|是| M0["只改 hints/adoptedCarry + 登记待办；**不落盘**（I32 / R7-01）"]
+  L2 -->|否| M["consume：hints + marks + carry 同删<br/>走 planRecordWrite（不绕过门禁，R7-07）；不得因 marks 空而删记录"]
   L -->|失败 / 仍脏| N["保留"]
+  M0 --> O["事务收尾后的第一次写入补做"]
   M --> O["下次写入不再包含它"]
 
   P["workspaceKey 变化"] --> Q{"新 key 有效?"}
@@ -450,7 +500,7 @@ flowchart TD
   S -->|否| S1["中止：不写目标、不删来源"]
   S -->|是| T["A：writeMarksRecord(to) → 读回 verify"]
   T -->|record 失败 / 容量拒写| T1["保留 from / hints / 日志<br/>重试时重新 plan"]
-  T -->|成功| T3["B：writePointer(to) → 读回（**每轮最多一次**）<br/>指针 digest := 本轮计划指纹"]
+  T -->|成功| T3["B：writePointer(to, current.digest) → 读回（**每轮最多一次**）<br/>写后复核：目标当前 commit.digest 仍 === current.digest（R7-03）"]
   T3 -->|失败| T2["phase=record-verified<br/>保留 from；本轮不再写指针"]
   T3 -->|成功| V{"retention.complete?"}
   V -->|否| V2["不可能到达：notRetained>0 已在写入层拒写<br/>若真到达 → 不删 from，报 capacity"]
@@ -462,7 +512,7 @@ flowchart TD
 
 ---
 
-## 4. 数据结构（D07 · R6）
+## 4. 数据结构（D07 · R7）
 
 ### 4.1 键与版本
 
@@ -500,7 +550,7 @@ export function unsavedMarkKey(workspaceKey: string): string {
 
 **`MAX_DONE < MAX_MOVING` 是硬约束**：tombstone 是"线索"，进行中的条目是"待办"。若两者共用一个上限，一个长链就能把待办挤出去（`upsertMovingEntry` 返回 false → 迁移中止）。因此淘汰顺序也按这个优先级写死（§9.3.6）。
 
-### 4.2 记录、指针、迁移日志（R4-01 / R4-02 / R4-04 / R5-07 / R6-03）
+### 4.2 记录、指针、迁移日志（R4-01 / R4-02 / R4-04 / R5-07 / R6-03 / R7-03）
 
 ```jsonc
 // ws:workspace:v1:unsaved:<key>
@@ -580,9 +630,9 @@ export function unsavedMarkKey(workspaceKey: string): string {
 
 | `phase` | 认领时用哪条证据 | 为什么 |
 |---|---|---|
-| `planned` / `record-verified` / `blocked` | **只能**用 I23 的交付证据（`commit.txn` 相等，或 `digest` 相等且 `txn` 为 null） | 事务没走完，目标里可能根本不是我们的数据（T67 的 B1） |
+| `planned` / `record-verified` / `blocked` | **只能**用 I23 的交付证据：`commit.digest === entry.digest` **且** `commit.txn ∈ {entry.txn, null}`（R7-01） | 事务没走完，目标里可能根本不是我们的数据（T67 的 B1）；而 `txn` 相同也可能只是"同一事务的上一版"（T76） |
 | `done` | 用**链证据**：`from` 的记录已不存在（我们亲手删的）+ `to` 的记录存在 | 走到 `done` 的前提是"交付已验证 + 指针已确认 + 来源已删"，这三步都发生过，`commit` 之后可能被后来的正常写入改写（消费），因此允指纹失效 |
-| `superseded` | **不认领**（不是边） | 目标已被更新的事务接管，本条的 `to` 不再是端点 |
+| `superseded` | **不认领**（不是边） | 目标已被更新的事务接管，本条的 `to` 不再是端点。判据见 §9.3.2（R7-04 重写） |
 
 **指针为什么必须携带 `digest`**（R6-03）：R5 的指针只有 `workspaceKey`，于是"指针指向我，但它指向的是我上一版记录还是这一版"无从判断，`writePointer` 失败后也就没有任何可判定的修复条件。加上 `digest` 之后，"待修复"变成纯函数：
 
@@ -657,10 +707,18 @@ export interface MarksRead {
 
 export function readUnsavedMarks(workspaceKey: string): MarksRead;
 
+export type PointerInvalidReason = 'parse' | 'shape' | 'version';
+
+/**
+ * ★ R7-03：`present` 必须带 `digest`，否则"指针旧了"无法与"指针指向别人"区分。
+ * 这个字段在 R6 的存储 JSON 里已经写入，但类型里漏了——**类型缺字段 = 实现必然读不到它**，
+ * 所以 R7 把它补进 `PointerRead`，并要求 §4.4 / §9.3.3 / `pointerNeedsRepair` / `writePointer`
+ * 的读回校验全部按同一个形状引用它（T68 / T78 / T83）。
+ */
 export type PointerRead =
-  | { kind: 'present'; workspaceKey: string; mode: WorkspaceMode; projects: string[] }
+  | { kind: 'present'; workspaceKey: string; digest: string; mode: WorkspaceMode; projects: string[] }
   | { kind: 'absent' }
-  | { kind: 'invalid'; reason: 'parse' | 'shape' | 'version'; writable: boolean }
+  | { kind: 'invalid'; reason: PointerInvalidReason; writable: boolean; raw: string }
   | { kind: 'unavailable' };
 
 /** 迁移日志的无效原因必须分型：`version` 与 `too-large` 的处置完全不同（R5-07）。 */
@@ -694,7 +752,7 @@ export function readMoving(): MovingRead;
 
 `readUnsavedMarks` 的 `catch` **只能产出 `unavailable`，不得产出 `absent`**——这是与既有 `readSnapshot`（`workspace-persistence.ts:505-527` 两处 `catch { return null }`）的**刻意分歧**：V1 把"读不出"当"没有记录"的代价是"下次启动不恢复布局"，可接受；标记通道把它当"没有标记"的代价是"下一次写入删掉记录"，不可接受。
 
-#### 4.2.3 `savedAt` 与序列化稳定性（R6-07）
+#### 4.2.3 `savedAt`、事务身份与序列化稳定性（R6-07 · R7-02 重写）
 
 **问题**：R5 的 §4.4 步骤 1 组装 `savedAt: nowIso()`，而"要不要写"的判据是 `read.raw === encoded`。同一内容两次写入必然产生不同字节 → `wroteRecord` 恒为 true、"内容未变就跳过"永远不发生 → T57 的 ③"第二次 `wroteRecord === false`"在字面上不可能成立。R5 没有发现这一点，因为它把 `raw` 比较当成了"内容比较"。
 
@@ -710,30 +768,62 @@ export function readMoving(): MovingRead;
 
 ```ts
 /**
- * 组装记录。`savedAt` 的取值是 R6-07 的核心：
- * 内容与已存在的记录相同时，**沿用**旧 `savedAt`，从而让编码结果逐字节相同。
+ * 组装记录。三个判据必须**分别**计算（R7-02 / I33）：
+ *   · contentSame  = 内容指纹与已存在记录相同      → 决定 `savedAt`
+ *   · txn          = 本次调用**显式**给出的事务身份  → 直接写进 `commit.txn`，**不继承**
+ *   · byteSame     = 最终 encoded 与存储里的 raw 相同 → 决定要不要 `setItem`（在 §4.4 判，不在这里）
  */
 export function buildRecord(
   workspaceKey: string,
   plan: MarkPlan,
-  txn: string | null,
+  txn: string | null,                 // 迁移：本轮事务 id；普通写入 / consume / prune：null
   prev: MarksRead,                    // 刚刚读到的记录（步骤 0 已经读过，不额外 getItem）
 ): { record: PersistedMarksV1; encoded: string; digest: string } {
   const digest = digestOf(plan.marks, plan.carry, plan.presentationDegraded);
   const sameContent = prev.kind === 'present' && prev.commit?.digest === digest;
   const savedAt = sameContent && prev.savedAt ? prev.savedAt : nowIso();
-  // txn 也复用：内容相同 + 同一事务 → 整份记录不变
-  const commitTxn = sameContent && prev.commit ? prev.commit.txn : txn;
   const record = { version: MARKS_VERSION, workspaceKey, savedAt, marks: plan.marks,
                    carry: plan.carry, degraded: plan.presentationDegraded,
-                   commit: { txn: commitTxn, digest } };
+                   commit: { txn, digest } };   // ★ R7-02：就是这个 txn，不查 prev
   return { record, encoded: JSON.stringify(record), digest };
 }
 ```
 
+**R6 的那一行错在哪**（R7-02）：
+
+```ts
+const commitTxn = sameContent && prev.commit ? prev.commit.txn : txn;   // ← 已删除
+```
+
+它把"内容没变"当成了"身份没变"。两个后果都真实：① 新事务 t2 写入与 t1 相同的内容时，`commit.txn` 仍是 `t1` → t2 的交付证据（要求 `txn === t2`）**永远不成立** → 目标反复重写、`attempts` 耗尽（T77）；② 反方向，t1 重试写入不同内容时 `sameContent === false`，于是 `commit.txn` 退回形参 `txn`——这一支恰好是对的，而 ① 那一支是错的，说明这个表达式根本没有在回答"身份"问题。
+
+**事务身份决策表**（`prev` = 写入前读到的记录；`prevTxn = prev.commit?.txn ?? null`；"证据"列指写入后这条记录能否作为 `entry.txn` 的交付证据）：
+
+| # | `prevTxn` | 本次操作 | 内容关系 | 允许写 | 最终 `commit.txn` | 复用 `savedAt` | 实际 `setItem` | 构成交付证据？ | 影响来源删除 |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | `null` | 普通写入 | 相同 | 是 | `null` | 是 | **否**（字节相同） | 否（`txn` 为 null，只能当"内容相符"用） | 不影响 |
+| 2 | `null` | 普通写入 | 不同 | 是 | `null` | 否 | 是 | 否 | 不影响 |
+| 3 | `null` | 新迁移 `t1` | 相同 | 是 | `t1` | 是 | **是**（只有 `txn` 变了） | **是**（`digest` 相符 + `txn === t1`） | 允许（保留完整时） |
+| 4 | `t1` | `t1` 重试 | 相同 | 是 | `t1` | 是 | **否** | 是（`prev` 已满足，`verifyDelivery` 直接通过） | 允许 |
+| 5 | `t1` | `t1` 重试 | 不同 | 是 | `t1` | 否 | 是 | **否**（旧记录已被覆盖，须重新读回验证） | **否**，直到读回 `digest` 相符 |
+| 6 | `t1` | 新迁移 `t2` | 相同 | 是 | **`t2`** | 是 | **是**（只有 `txn` 变了） | **是**（`txn === t2`） | 允许 |
+| 7 | `t1` | 新迁移 `t2` | 不同 | 是 | **`t2`** | 否 | 是 | 否（须读回验证） | 否，直到验证 |
+| 8 | `t1` | 普通 autosave | 相同 | **仅当** `blocks` 为空（否则跳过） | `null` | 是 | **是**（`txn` 被清掉） | 否（证据被清除，这是**有意**的：此时 `t1` 已收尾） | 不影响（`t1` 已 `done`） |
+| 9 | `t1` | 普通 autosave | 不同 | 同上 | `null` | 否 | 是 | 否 | 同上 |
+| 10 | `t1` | 合法 `consume` / `prune` | 不同 | **仅当** `blocks` 为空（I32 延迟） | `null` | 否 | 是 | 否 | 同上 |
+
+四条从表里读出来的结论：
+
+1. **第 3 / 6 行是 R6 的 bug 现场**：`sameContent` 为真但事务换了 → 必须写（只有 `txn` 变），且必须写新 `txn`。R6 会跳过 `setItem` 并把旧 `txn` 留在记录里。
+2. **第 8 / 9 / 10 行的"清 `txn`"是有意的**：普通写入只可能在"没有未收尾事务指向本 key"时发生（I18 / `blocks`），此时 `t1` 的证据已经没有用途；把 `txn` 留着反而会让下一条无关事务误判"这条记录是我的"（`verifyDelivery` 的 `txn` 分支）。
+3. **`savedAt` 只跟内容走**：第 3 / 6 行内容没变，`savedAt` 复用，但 `txn` 变了 → `encoded` 仍不同 → 必须写。"内容相同 ⇒ 不写"是错的，正确说法是"**字节相同** ⇒ 不写"。
+4. **`needWrite` 永远是字节判据**（`prev.raw === encoded`），不看 `digest`、不看 `sameContent`、不看内存。
+
+**数组顺序**（R7-02 的附带要求）：`digestOf` 对顺序不敏感（按 identity 排序后拼接），而 `encoded` 对顺序敏感。因此"同一集合 ⇒ 逐字节相同"**只在**写入方产出固定顺序时成立。R7 把顺序写死为：`marks` = 脏标签（`state.tabs` 顺序）→ 历史提示（`hints` 顺序）→ 从 carry 回流进 `marks` 的条目（`carry` 顺序）；`carry` = 模式不匹配（按 `dirty` → `hist` → `carried` 三段）→ 历史溢出（`historical` 顺序）。任何"用 `Set` 迭代顺序产出数组"的写法都不得进入这条链路——`Set` 的迭代顺序依赖插入顺序，而插入顺序依赖调用顺序，跨会话不稳定。T73 的第 ④ 步断言"集合相同但顺序不同 ⇒ `needWrite === true`"，正是为了守住这条：字节判据优先于指纹判据。
+
 三条推论：
 
-1. **`digest` 相同 ⇒ 除 `savedAt`/`txn` 外全部相同**；再加上"复用 `savedAt`/`txn`"，就得到**逐字节相同**。因此 `needWrite`（`prev.raw === encoded`）在"内容未变"时必为 false，T57/T73 成立。
+1. **`digest` 相同 ⇒ 除 `savedAt` / `txn` 外全部相同**。要得到**逐字节相同**还需要另外两个条件：`savedAt` 复用（内容相同时成立）**且** `txn` 相等于 `prev.commit.txn`（即"同内容 + 同事务"）。三个条件缺一，`needWrite` 就为真——**这是正确的**：换了事务就必须落盘，否则新事务永远拿不到证据（决策表第 3 / 6 行）。R6 的"内容未变 ⇒ 必为 false"因此是错的，正确表述是"**同内容 + 同事务 ⇒ 字节相同 ⇒ 不写**"，T57 / T73 按这个表述断言。
 2. **`digest` 是内容判据，不是字节判据**：同一集合的不同到达顺序产出同一 `digest`（§4.2.1 排序后拼接），但 `raw` 会不同。**实现必须固定数组顺序**（`planMarkSet` 的输出顺序：dirty → 历史 → carry，且各段内部保持输入顺序），否则"内容未变"仍会触发重写——不丢数据，但 T57 的 ③ 会红。这条写在这里，是为了让"逐字节稳定"依赖**两个**条件，而不是只靠 `savedAt`。
 3. **不得为了通过 T57 而跳过字节比较**：`needWrite` 仍然是 `prev.raw === encoded`，不是"我算出来 digest 一样就不写"。若存储里那份字节被人改过（多窗口、手工编辑），digest 相同但 raw 不同 → **必须重写**（R5-05 的原始要求，T62 守它）。
 
@@ -767,13 +857,26 @@ histBudget = min(MAX_HINTS, max(0, MAX_MARKS - dirty.length))
 ```ts
 /**
  * 按 `encoded.length` 收缩到 `MAX_MARKS_LENGTH` 以内。收缩顺序固定：
- * ① 历史提示从尾部（最旧、优先级最低）进 carry；
- * ② carry 从尾部（模式不匹配的最后进者）丢弃；
+ * ① 历史提示从尾部（最旧、优先级最低）**挪进 carry**（仍是保留，只是不展示）；
+ * ② 只有 carry 也装不下时，才从 carry 尾部**丢弃**（这一条才是 lost）；
  * ③ 仍超限 → 拒写（`too-large`），**脏标签一条不动**。
- * 每收缩一条都要计入 notDisplayed / notRetained，绝不静默。
+ *
+ * ★ R7-07：返回值的 `retention` / `counts` 是**对收缩后的集合重新结算**的结果。
+ *   R6 直接返回 `plan`，于是"收缩前 complete"被带进写入层的容量判定——
+ *   被丢掉的条目从来没有被计成 lost，`capacity` 拒写因此可能不发生（T86 的靶子）。
  */
-export function fitToBudget(plan: MarkPlan, encodeLen: (p: MarkPlan) => number): MarkPlan;
+export function fitToBudget(
+  plan: MarkPlan,
+  encodeLen: (marks: readonly UnsavedMark[], carry: readonly UnsavedMark[]) => number,
+): MarkPlan;   // 内部的 retention 已重算；`retention.complete === false` ⇒ 调用方必须拒写
 ```
+
+`fitToBudget` 的实现约束（四条，都能被测试断言）：
+
+1. **收缩只动"历史提示 → carry"与"carry 尾部丢弃"**，脏标签与"从 carry 回流进 marks 的条目"不动（后者的顺序在 §4.2.3 固定）。
+2. **每次移动/丢弃都改计数**：挪进 carry → `historicalOverflow += 1`、`carried += 1`；丢弃 → `notRetained += 1`、`notDisplayed += 1`。
+3. **结束前重算 `retention`**：用 `plan.retentionInput`（`planMarkSet` 留下的输入快照，仅进程内、不序列化）对最终的 `marks` / `carry` 跑一遍 `accountRetention`。因此"收缩丢了一条"必然表现为 `lost > 0` → `writeMarksRecord` 步骤 4 拒写（`capacity`）。
+4. **不能靠"再裁一轮"收敛**：若第 ① ② 步都做完仍超字节，直接返回 `complete:false` + 超限标记，由调用方按 `too-large` 拒写；**不得**为了塞进去而丢脏标签。
 
 为什么必须是循环而不是一次性推导：长度取决于每条 `path` / `projectId` 的真实字符数，只有序列化后才知道；用最坏值推导会把正常记录也砍到 120 条以下（正常记录只有 2–6KB，见下）。
 
@@ -860,17 +963,53 @@ export interface PointerMeta {
 }
 
 export interface RecordWriteOptions {
-  /** 迁移事务 id；普通自动保存传 null。写进记录的 `commit.txn`。 */
+  /**
+   * 迁移事务 id；普通自动保存 / consume / prune 传 null。写进记录的 `commit.txn`。
+   * ★ R7-02：这是**唯一**的身份来源——`buildRecord` 不读 `prev.commit.txn`，也不复用。
+   */
   txn?: string | null;
   /** 写后读回并校验 `commit.digest`。**迁移必须为 true**；普通写入可省。 */
   verify?: boolean;
+  /**
+   * ★ R7-07：迁移写入"空集合"时保留记录作为**事务证据**（默认 false = 两者皆空就删）。
+   * 只有 `runMarksMigration` 传 true：空目标 + 指针指向它 + 来源删除三者需要一份可验证的记录，
+   * 否则"先删空记录 → 再把已删记录的 digest 写进指针"会造出一个永远验证不过的悬空指针（T88）。
+   */
+  keepEmpty?: boolean;
+  /** ★ R7-06：日志处于 journal-quarantined（`moving:corrupt` 存在）。由调用方显式传入。 */
+  journalQuarantined?: boolean;
 }
 
 export type MarksWriteReason =
   | 'unavailable' | 'unreadable' | 'quota' | 'too-many' | 'too-large'
   | 'capacity' | 'verify-failed'
   /** ★ R6-06：日志处于 journal-quarantined，而本记录带 commit.txn（可能是唯一副本）。 */
-  | 'guarded';
+  | 'guarded'
+  /** ★ R7-06：隔离期的**非单调写**（会减少条目 / 改 commit.txn / 删记录）。 */
+  | 'guarded-monotone';
+
+/**
+ * ★ R7-03：**决策与副作用分开**。`planRecordWrite` 是纯函数：
+ * 读一次存储 → 算 encoded/digest/needWrite/removal → 判定是否零副作用拒绝。
+ * 组合流程（普通 autosave）必须先调它，**确认不会被拒**之后才允许做指针预修复，
+ * 否则"预热指针 + 容量拒写"会让一次失败的写入留下指针副作用（T84）。
+ */
+export interface RecordWriteIntent {
+  encoded: string;
+  digest: string;
+  /** 两者皆空且未 `keepEmpty`。 */
+  removal: boolean;
+  /** `prev.raw === encoded`（只在 `prev.kind === 'present'` 时可能为 true）。 */
+  needWrite: boolean;
+  /** 非 null 表示"零副作用拒绝"：调用方不得再做任何写。 */
+  refused: MarksWriteReason | null;
+}
+
+export function planRecordWrite(
+  workspaceKey: string,
+  payload: MarksPayload,
+  opts: { txn: string | null; prev: MarksRead; journalQuarantined: boolean; keepEmpty?: boolean },
+): RecordWriteIntent;
 
 /** 记录写入的结果：**不含指针**（R5-02）。 */
 export type RecordWriteResult =
@@ -897,7 +1036,11 @@ export type RecordWriteResult =
 export interface MarksPayload {
   marks: UnsavedMark[];
   carry: UnsavedMark[];
-  /** 写进记录的 `degraded`：**仅表示展示降级**，不参与任何删除判定（R6-01）。 */
+  /**
+   * 写进记录的 `degraded`：**仅表示展示降级**，不参与任何删除判定（R6-01）。
+   * ★ R7-07：它的值**必须**等于 `plan.presentationDegraded`（同一个布尔，不得各自计算），
+   *   口径 = `historicalOverflow > 0 || notRetained > 0`；模式不匹配进 carry 不计入。
+   */
   degraded: boolean;
   retention?: MarkRetention;
   counts: MarkPlan['counts'];
@@ -913,6 +1056,8 @@ export function writeMarksRecord(
 /**
  * B：只写指针。一次 `setItem` + 一次读回校验（`workspaceKey` **与** `digest` 都要相符）；
  * 失败返回 false，不动任何记录（R6-03）。
+ * ★ R7-03：`digest` 必须是**刚刚验证过的那一份**记录的 `commit.digest`；
+ *   调用方不得传"写入前读到的快照里的 digest"。
  */
 export function writePointer(
   workspaceKey: string,
@@ -924,11 +1069,12 @@ export function writePointer(
 export function clearPointerIfOurs(workspaceKey: string): boolean;
 
 /**
- * C：普通自动保存的组合流程。**先修指针，再写记录**（R6-03）：
- *   ① 读记录与指针，算 `pointerNeedsRepair`；
- *   ② 若待修复 → `writePointer(key, 现有 digest)`（记录已存在时）或 `clearPointerIfOurs`（记录已空时）；
- *   ③ A 写记录；
- *   ④ 记录非空且第 ② 步未成功 → `writePointer(key, 新 digest)`。
+ * C：普通自动保存的组合流程。**先判、再修、后写、末确认**（R6-03 · R7-03 重排）：
+ *   ① 读记录与指针，调 `planRecordWrite`；
+ *   ② 若 `intent.refused !== null` → **零副作用返回**（不修指针、不写、不清）；
+ *   ③ 若 `pointerNeedsRepair` 且本次计划**非空** → 用**存储里那份记录的 digest** 预修复；
+ *   ④ A 写记录（用 `intent.encoded`）；
+ *   ⑤ 记录非空且指针当前 digest ≠ `intent.digest` → 再写一次并读回。
  * 迁移**不得**使用它（R5-02）。
  */
 export function writeMarksForAutosave(
@@ -936,8 +1082,35 @@ export function writeMarksForAutosave(
   payload: MarksPayload,
   meta?: PointerMeta,
   options?: { journalQuarantined?: boolean },
-): { record: RecordWriteResult; pointer: 'ok' | 'repaired' | 'failed' | 'untouched' };
+): {
+  record: RecordWriteResult;
+  pointer: 'confirmed' | 'repaired' | 'failed' | 'cleared' | 'untouched';
+  /** 对指针键的写操作次数（`setItem` 或 `removeItem`）。普通路径 ≤ 2，空计划时为 0。 */
+  pointerWrites: number;
+};
 ```
+
+**普通 autosave 的指针状态机**（R7-03 要求的九种组合；"计划"= 本轮 `payload` 是否非空）：
+
+| # | 原记录 | 原指针 | 计划 | 预修复 | 记录写入 | 写后确认 | 清指针 | 指针写次数 | 失败时逐字节不变的键 |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 存在 | 指向本 key、`digest` 相符 | 非空 | 不需要 | 写（若字节变） | 需要（若字节变） | 否 | 0～1 | 记录、指针 |
+| 2 | 存在 | 指向本 key、`digest` 相符 | 空 | 不需要 | **删** | — | **是**（`clearPointerIfOurs`） | 1 | 记录（删除失败则原样）、指针 |
+| 3 | 存在 | 指向本 key、`digest` 不符 | 非空 | **需要**（用记录的 digest） | 写 | **需要**（用新 digest） | 否 | 最多 2 | 记录、指针 |
+| 4 | 存在 | 指向本 key、`digest` 不符 | 空 | **不做**（避免"预热后删记录"） | 删 | — | **是** | 1 | 记录、指针 |
+| 5 | 存在 | 指向**别的** key | 非空 | **需要**（改成指向本 key） | 写 | 需要 | 否 | 最多 2 | 记录、别的 key 的记录 |
+| 6 | 存在 | 指向**别的** key | 空 | **不做** | 删 | — | **否**（那是别人的指针） | **0** | 记录、指针（T75 / T83） |
+| 7 | **不存在** | 指向本 key | 空 | 不需要 | `removeItem`（幂等） | — | **是**（读回 `absent`） | 1 | 指针 |
+| 8 | **不存在** | 不存在 | 非空 | 不需要 | 写 | 需要 | 否 | 1 | 记录、指针 |
+| 9 | 存在但**不可读**（`unavailable` / 不可写 `invalid`） | 任意 | 任意 | **禁止** | **禁止** | — | 禁止 | **0** | 记录、指针、日志 |
+
+从表里读出的五条硬约束：
+
+1. **旧指针修复成功 ≠ 新内容写入后指针正确**：第 3 / 5 行是"两次"，第一次修的是**旧状态**，第二次确认的是**新状态**；两次都发生在同一次调用里，但可分别断言（T68 的第 ② ③ 步）。
+2. **计划为空时不预修复**（第 4 / 6 行）：空计划的正确结局是"删记录 + 按需清指针"，如果先按旧 digest 修一次指针，紧接着又删记录，就会留下"指针指向已删记录"的中间态——而且第 6 行会**抢占别人的指针**。
+3. **零副作用拒绝在预修复之前**（第 ② 步）：`capacity` / `too-many` / `too-large` / `guarded` / `guarded-monotone` 任一命中时，指针**一次都不碰**（T84）。
+4. **不得把"指向已删记录的指针"报告成完成**：第 7 行必须真清（读回 `absent`）才算 `'cleared'`；清失败返回 `'failed'`，由下一轮的 `pointerNeedsRepair` 第一分支再修。
+5. **`writeMarksRecord` 仍然不碰指针**（I17）：上面所有指针动作都在 `writeMarksForAutosave` 里，A 内部唯一的指针动作是第 7 步"两者皆空"的 `clearPointerIfOurs`——它是"删记录"的**一部分**，不是独立的指针策略。
 
 **为什么必须拆开**（R5-02）：R4 的 `writeUnsavedMarks` 既写记录又写指针，于是迁移在"记录已写、指针失败"之后又调了一次 `writePointer` ——**同一轮里第二次写入**。后果有两个：一次 `setItem` 抖动被第二次尝试掩盖，"部分成功"这个状态在调用方根本观察不到；而且"这一轮到底试了几次指针"无法断言（T58 的前提）。
 
@@ -945,12 +1118,19 @@ export function writeMarksForAutosave(
 
 | 场景 | 记录（A） | 指针（B） | 谁负责"下一步" |
 |---|---|---|---|
-| 普通 autosave | 1 次 | **至多 2 次**：先修（若待修复），A 后再确认 1 次 | `writeMarksForAutosave` 返回 `{record, pointer}`，Provider 只决定 NOTICE |
+| 普通 autosave | 1 次 | **至多 2 次**：先修（若待修复且计划非空），A 后再确认 1 次；空计划最多 1 次（清指针） | `writeMarksForAutosave` 返回 `{record, pointer, pointerWrites}`，Provider 只决定 NOTICE |
 | 迁移 / flush | 1 次 | **至多 1 次**，且**只在记录已验证之后** | `runMarksMigration` / `flushMigrationJournal` 显式串联 A → B → 删来源 |
 | 删记录（两者皆空） | 1 次 `removeItem` + 读回 | `clearPointerIfOurs`（仅在指本 key 时） | A 内部完成 |
 | prune / consume | 1 次 | 0～1 次 | 调用方 |
 
 **"至多 2 次"为什么不算掩盖失败**（R5-02 的边界）：两次调用是**可区分、可分别断言**的——第 ① 次是"上一轮遗留的待修复"（判据完全来自存储里的 `pointer.digest`），第 ② 次是本轮新写入后的确认。T58 断言的"迁移每轮指针 ≤ 1 次"只约束迁移路径；普通路径的计数断言写在 T68：**同一轮内 `pointer` 的 `setItem` 次数 ≤ 2，且第一次只在"读到的指针 digest 与记录 digest 不符"时发生**。
+
+**隔离期的两层守卫**（R7-06：R6 只有第一层，而第二层才是真实缺口）：
+
+| 层 | 判据 | 处置 | 为什么这一层不够 / 够 |
+|---|---|---|---|
+| 1 | `stored.commit.txn !== null` | 完全禁写（`'guarded'`） | 够：这条记录**是**某次迁移写的，而日志已失真，无法判断来源是否已删 → 唯一副本 |
+| 2 | `stored.commit.txn === null` | **只允许单调写**：新集合 ⊇ 旧集合、`commit.txn` 不变、不删记录；否则 `'guarded-monotone'` | R6 认为"不是迁移产物 ⇒ 无保留责任"——**错**：未交付迁移的**来源**记录正是 `commit.txn === null`（它由普通 autosave 写成），而它可能是那批数据的唯一副本。单调写保证"一个条目都不会少"，因此不需要知道它是不是来源 |
 
 **`writeMarksRecord` 的提交顺序**（不再有"步骤 7 写指针"）：
 
@@ -958,13 +1138,14 @@ export function writeMarksForAutosave(
 |---|---|---|---|
 | 0 | `readUnsavedMarks(key)`：`unavailable` 或不可写 `invalid` → 立即返回 | `'unavailable'` / `'unreadable'` | **零写入**（T55 / I11） |
 | 0b | **交付记录守卫**（R6-06）：`journalQuarantined === true` 且 `stored.commit?.txn != null` → 立即返回 | `'guarded'` | **零写入**：这条记录可能是某次迁移的唯一副本，日志已失真，无权覆盖 |
-| 1 | `buildRecord(...)`：内容指纹 + **`savedAt`/`txn` 复用**（§4.2.3，R6-07） | — | — |
-| 2 | `marks.length > MAX_MARK_ENTRIES` 或 `carry.length > MAX_CARRY` | `'too-many'` | 不截断、旧记录保留（防御） |
+| 0c | **单调写守卫**（R7-06）：`journalQuarantined === true` 且（`payload` 不含 `stored` 的全部条目 / `payload.degraded` 与 `stored.degraded` 不同 / `txn !== stored.commit?.txn` / 两者皆空要删记录）→ 立即返回 | `'guarded-monotone'` | **零写入**：`txn === null` 的记录仍可能是**未交付迁移的来源**，只能加不能减 |
+| 1 | `planRecordWrite` 已经算好：内容指纹 + **`savedAt` 复用**（§4.2.3，R6-07）+ **`txn` 由形参决定**（R7-02） | — | — |
+| 2 | `marks.length + carry.length > MAX_MARK_ENTRIES` **或** `marks.length > MAX_MARKS` **或** `carry.length > MAX_CARRY` | `'too-many'` | 不截断、旧记录保留（防御）。★ R7-07：**总数分两处检查**（合计 + 各自段），只查 `marks` 会放过"carry 撑爆" |
 | 3 | `encoded.length > MAX_MARKS_LENGTH` | `'too-large'` | 不写半份（R5-04 的 C） |
-| 4 | `payload.counts.notRetained > 0` **或** `payload.retention?.lost > 0` | `'capacity'` | **整次拒写**：旧记录逐字节不变、指针不动（R5-04 / R6-01）。`retention` 缺省（consume / prune）时本步跳过 |
-| 5 | `needWrite`（`prev.raw === encoded`，§4.3）→ `setItem(recordKey, encoded)` | `'unavailable'` / `'quota'` | **不碰指针、不碰旧记录** |
-| 6 | `verify === true` → 读回 `commit.digest === 本次 digest` | `'verify-failed'` | 记录可能已写但**无法确认**：调用方按"未验证"处理，**不删来源** |
-| 7 | `marks` 与 `carry` 皆空 → `removeItem` + 读回 `absent`，再 `clearPointerIfOurs(key)` | `'unavailable'` | 见下方四情形表 |
+| 4 | `payload.counts.notRetained > 0` **或** `payload.retention?.lost > 0` | `'capacity'` | **整次拒写**：旧记录逐字节不变、指针不动（R5-04 / R6-01 / R7-07）。`retention` 必须来自**收缩之后**的结算（I38） |
+| 5 | `intent.needWrite` → `setItem(recordKey, encoded)` | `'unavailable'` / `'quota'` | **不碰指针、不碰旧记录** |
+| 6 | `verify === true` → 读回 `commit.digest === 本次 digest` **且** `commit.txn === 本次 txn` | `'verify-failed'` | 记录可能已写但**无法确认**：调用方按"未验证"处理，**不删来源**（★ R7-01：`txn` 也必须读回核对，否则"继承来的旧身份"能骗过只查 digest 的验证） |
+| 7 | `marks` 与 `carry` 皆空 **且** `keepEmpty !== true` → `removeItem` + 读回 `absent`，再 `clearPointerIfOurs(key)` | `'unavailable'` | 见下方四情形表。★ R7-07：`keepEmpty` 时**不删**，记录要留作事务证据 |
 | 8 | 返回 `{ok:true, …, digest, wroteRecord, removed}` | — | — |
 
 **`needWrite` 的口径**（R5-05 + R6-07）：`prev.kind === 'present' && prev.raw === encoded && prev.commit?.digest === digest` → 跳过 `setItem`，`wroteRecord = false`。**没有内存缓存参与**。
@@ -1035,18 +1216,38 @@ export function aliveOf(state: WorkspaceState): ReadonlySet<string> {
 
 `raw` 的取值必须与 `kind` 一致：`present` → 原始字符串；`invalid` → **仍然返回原始字符串**（旁置/诊断要用）；`absent` / `unavailable` → `null`。**`raw` 不得为了"给个值"而做 trim / 重新序列化**，它就是 `getItem` 原样返回的东西。
 
-#### 4.5.1 迁移日志的六态处置（R5-07 + R6-06 重写）
+#### 4.5.1 迁移日志的十二态处置（R5-07 + R6-06 + R7-06 重写）
 
-`readMoving()` 的四态要拆成**处置不同**的六种情形。这张表是唯一权威；§9.3.8 只是引用它。
+`readMoving()` 的四态要拆成**处置不同**的十二种情形。这张表是唯一权威；§9.3.8 只是引用它。
 
-| 状态 | 可写 | 可删（旁置） | 可重建 | 允许继续迁移 | 普通写入 | 唯一线索怎么保 |
-|---|---|---|---|---|---|---|
-| `absent` | 是 | — | — | **是** | 允许 | 无事务，正常新建 |
-| `invalid/parse`（坏 JSON） | 是 | 是 | **是（读回验证）** | **重建成功后仍否**（见下） | **仅允许写 `commit.txn === null` 的记录** | 先把原文写到 `unsaved:moving:corrupt`（已存在则不覆盖）并**读回比对**，再重建空日志并**读回验证** |
-| `invalid/shape`（结构不认识） | 是 | 是 | **是（读回验证）** | 同上 | 同上 | 同上 |
-| `invalid/too-large`（> `MAX_MOVING_LENGTH`） | 是 | 是 | **是（读回验证）** | 同上 | 同上 | 同上；旁置失败即按 `unavailable` 处理 |
-| `invalid/version`（未来版本） | **否** | **否** | **否** | **否** | **仅允许写 `commit.txn === null` 的记录** | 完全只读：不动日志、不做迁移 |
-| `unavailable`（读失败） | **否** | **否** | **否** | **否** | **零写入**（连记录都读不可信） | 每一轮重试，恢复后自然继续 |
+**先说清"隔离"的存在形式**（R7-06 的核心修正）：`journal-quarantined` **不是一个内存标志、也不是一次返回值**，而是"`unsaved:moving:corrupt` 这个键存在"这一条**存储事实**。理由：R6 把它放在 `FlushResult` 里，下一轮 `readMoving()` 读到重建后的空日志 → `present` → `idle` → 隔离消失，而"原日志里有没有未完成事务"依然未知。以键的存在为判据之后，它自动跨 autosave、跨 `seed`、跨重启成立，且不需要新增任何持久化结构（`moving:corrupt` 是 R6-06 已经引入的键）。
+
+```ts
+/** 隔离的唯一判据（纯读，不产生副作用）：旁置键存在即隔离。 */
+export function isQuarantined(): boolean;   // getItem(corruptKey) !== null
+```
+
+| 状态 | 可读 | 可认领 | 可迁移 | 普通记录写入 | consume / prune | 指针 | 删来源 | 返回 / NOTICE |
+|---|---|---|---|---|---|---|---|---|
+| `present`，无待办（全是 `done`/`superseded`），无旁置键 | 是 | 是（tombstone 可用） | 是 | 是 | 是 | 可写 | 是 | `idle` |
+| `present`，有待办事务 | 是 | 是 | 是 | **否**（`blocks` 非空，I18） | **否**（I32 延迟） | 仅迁移路径可写 | 仅迁移路径 | `blocked` + `notifyMarksDeferredOnce` |
+| `absent` 且无旁置键 | 是 | 否（无边） | 是（新建日志） | 是 | 是 | 可写 | 是 | `idle` |
+| `invalid/parse` | 是（原文） | **否** | **否** | 先做旁置+重建；成功后按"隔离持续中" | 否 | 仅修复 | 否 | 旁置+重建成功 → `blocked` + `reason:'journal-unreadable'` |
+| `invalid/shape` | 同上 | 否 | 否 | 同上 | 否 | 仅修复 | 否 | 同上 |
+| `invalid/too-large` | 同上 | 否 | 否 | 同上 | 否 | 仅修复 | 否 | 同上 |
+| `invalid/version`（未来版本） | 是（原文） | **否** | **否** | **否**（`journalUnavailable`） | 否 | 禁止 | 否 | `blocked` + `reason:'journal-unreadable'`；**不旁置、不重建** |
+| `unavailable`（读失败） | 否 | 否 | 否 | **否** | 否 | 禁止 | 否 | `blocked` + `reason:'storage-unavailable'`；每轮重试读 |
+| 旁置失败（`quota` / `unavailable`） | — | 否 | 否 | **否** | 否 | 禁止 | 否 | `blocked` + `reason:'rebuild-failed'`；原文仍在原键，下一轮重试 |
+| 重建写入失败 | — | 否 | 否 | **否** | 否 | 禁止 | 否 | 同上 |
+| 重建读回不符 | — | 否 | 否 | **否** | 否 | 禁止 | 否 | 同上（`setItem` 成功 ≠ 读得到，F14） |
+| **隔离持续中**（`moving:corrupt` 存在，日志已 `present`） | 是 | **否**（链已丢失，不许猜） | **否** | **仅单调写**（I37 / 步骤 0b+0c） | **否** | 仅按新的单调结果修复 | **否** | `blocked` + `reason:'journal-unreadable'`，`journalQuarantined: true` |
+
+**隔离的解除条件：只有一个。** 用户在"清空整个工作区"这类**不可恢复**的显式动作里同时清掉 `unsaved:moving` 与 `unsaved:moving:corrupt`（§9.5 已规定这条路径与 `store.clear` 同一拍）。除此之外**没有**自动解除：
+- 空白日志不构成解除（它只说明"重建写过一次"，不说明"原事务不存在"）；
+- 页面重启不构成解除（重启只换进程，不换存储内容）；
+- `version` 未知的日志更不能解除（我们连解释权都没有）。
+
+代价（必须写在风险表里）：隔离之后标记通道进入"只增不减 + 不迁移"的降级态，直到用户显式重置。这是"不猜"的代价，与 §14 的 P2 条目一致。
 
 **R6-06 的核心修正：旁置成功 ≠ 事务不存在。** R5 的处置是"`parse` / `shape` / `too-large` → 旁置后重建空日志 → 照常继续"。这句话有一个隐藏假设：**损坏的日志里没有未完成的事务**。但损坏本身就是"我们不知道里面有什么"，而"来源已删、tombstone 未写"这条崩溃路径会让某条目标记录成为**唯一副本**——此时"继续"等于允许普通写入覆盖它。
 
@@ -1064,7 +1265,7 @@ export function quarantineMoving(raw: string): { ok: boolean; reason?: 'unavaila
 export function rebuildMovingFromScratch(): { ok: boolean; reason?: 'unavailable' | 'quota' | 'verify-failed' };
 ```
 
-处置矩阵（**这是 R6-06 要求逐条回答的七问**）：
+处置矩阵（**R6-06 的七问 + R7-06 追加的四问**）：
 
 | # | 要求 | 答案 |
 |---|---|---|
@@ -1074,13 +1275,38 @@ export function rebuildMovingFromScratch(): { ok: boolean; reason?: 'unavailable
 | 4 | 配额失败如何处理 | `quarantine` 或 `write` 任一失败 → `journalUnavailable = true`（`reason: 'journal-unreadable'`），**零写入**，下一轮重试 |
 | 5 | 重建失败时是否允许普通 autosave | **不允许**（与 `unavailable` 同处置）。理由：连"日志里有没有未完成事务"都读不出来，任何记录写入都可能覆盖唯一副本 |
 | 6 | 原日志中的未完成事务如何恢复 | **读不懂就恢复不了**。因此不假装恢复：进入 `journal-quarantined`，把矛盾留给人工（`moving:corrupt` 里有原文）；数据仍在来源键与目标键里，**不删任何东西** |
-| 7 | 不得因重建出空日志就假定事务不存在 | 落实为：`journal-quarantined` 期间**迁移停摆**，且带 `commit.txn !== null` 的记录**禁止覆盖**（R6-06 的守卫，§4.4 步骤 0b） |
+| 7 | 不得因重建出空日志就假定事务不存在 | 落实为两条：`moving:corrupt` 存在即隔离（跨轮次、跨重启）；隔离期**迁移停摆** + **两层写入守卫**（§4.4 步骤 0b/0c） |
+| **8**（R7-06） | 隔离状态由谁持有 | **存储持有**：`isQuarantined()` = 旁置键存在。`seedSources` 与 `flushMigrationJournal` 都调它，见到的永远是同一个答案 |
+| **9**（R7-06） | 如何跨下一次 autosave / 重启保留 | 不需要"保留"——每一轮都重新从存储推导；没有内存状态可以丢 |
+| **10**（R7-06） | `commit.txn === null` 是否足以证明无保留责任 | **不足**。未交付迁移的**来源**记录由普通 autosave 写成，`txn` 就是 `null`，而它可能是唯一副本。因此第二层改成**单调写**（只增不减、不改 `txn`、不删记录） |
+| **11**（R7-06） | 什么条件下才能解除隔离 | **只有显式重置**（§9.5 的清空路径同时删两个键）。空日志、页面重启都不是证据 |
 
-**"只允许写 `commit.txn === null` 的记录"是怎么来的**：一条记录若不是迁移产物（`commit.txn === null`），它就不可能是"某次迁移的唯一副本"，覆盖它不会毁掉任何跨键的提交证据。反之，`commit.txn !== null` 的记录是迁移写进去的，而日志已经失真 → 无法判断来源是否已删 → **它就是潜在的唯一副本**。这条判据只用记录里已有的字段，不新增状态，也不需要知道日志里原本有什么。
+**为什么"单调写"是安全的下界**（R7-06 的答复）：隔离期的未知量是"某个键是不是某条未知迁移的来源"。对这个未知量，**只增不减**的写不会造成任何损失——即使那个键真的是来源，它原有的条目一条都没少（我们只是加上了本轮新脏的与内存里已有的）。反过来，"允许覆盖"就必须先证明"这个键不是来源"，而证明所需的信息正好在损坏的日志里。因此：能证明的（`txn !== null` → 完全禁写）与不能证明的（`txn === null` → 单调写）分开处理，比 R6 的"一律按 `txn` 判"少一个真实的洞（T90）。
 
-**`quarantined` 与 `unavailable` / `version` 的区别**：前者"读不懂但已经安全地保存了原文，且我们知道不该信它"；后两者"连读都读不了/无权解释"。三者的写入禁令相同（迁移停摆 + 交付记录禁写），区别只在 NOTICE 措辞与是否重试旁置（`quarantined` 不再重复旁置，`unavailable` 每轮重试读）。
+**单调写的形式化判据**（`planRecordWrite` 在步骤 0c 执行，纯函数）：
 
-**旁置键只写一次**：`unsaved:moving:corrupt` 已存在时不再覆盖（保留最早的那份损坏样本），后续损坏只记一次 NOTICE，不追加。
+```
+monotone(stored, payload) :=
+      stored.marks  ⊆ payload.marks ∪ payload.carry      // 一条都不许少
+   ∧  stored.carry  ⊆ payload.marks ∪ payload.carry
+   ∧  txn === (stored.commit?.txn ?? null)                // 不许改身份
+   ∧  (payload.marks.length + payload.carry.length > 0)   // 不许删记录
+   ∧  payload.degraded === stored.degraded                 // 内容位保持不变
+```
+
+不满足任一条 → `'guarded-monotone'`，**零写入**（连指针都不碰）。为了让这条判据在正常路径上可满足，`writeMarksIfAllowed` 在隔离期必须把 `stored.marks` 并进 `historical`（§6.2 ⑥ 的 `quarantineMarks`）——否则"计划里没有旧条目"会让每一次写入都被拒，隔离期直接退化成"完全不能写"。
+
+**`quarantined` 与 `unavailable` / `version` 的区别**：前者"读不懂但已经安全地保存了原文，且我们知道不该信它"；后两者"连读都读不了/无权解释"。`quarantined` 的写入禁令是**两层**（完全禁写 + 单调写），`unavailable` / `version` 是**全域零写入**（连单调写也不允许：它们连"日志里有没有待办"都无法回答，比隔离更不确定）。区别还在 NOTICE 措辞与是否重试旁置（`quarantined` 不再重复旁置，`unavailable` 每轮重试读）。
+
+**旁置键冲突怎么处置**（R7-06，必须选一个且不能自相矛盾）。三种说法不能同时成立：① 永不覆盖最早样本；② 本次损坏日志已逐字节保留；③ 当前日志可以安全重建。R7 的裁决是 **①+③，放弃 ②**，并把冲突升级为硬停：
+
+| 情形 | 处置 |
+|---|---|
+| `moving:corrupt` **不存在** | 写入本次原文 → 读回比对 → 重建空日志 → 隔离成立 |
+| `moving:corrupt` **已存在且内容与本次原文相同** | 不重写（幂等）→ 重建空日志 → 隔离成立 |
+| `moving:corrupt` **已存在且内容不同** | **不覆盖**（保留最早样本）→ **不重建**（两次不同损坏之间必然发生过一次"重建成功"，说明重建后的新事务也丢了；此时任何"继续"都是猜测）→ 升级为 `journalUnavailable`（全域零写入）→ NOTICE 明确说"本次损坏样本未能保留（更早的样本已占用旁置键）" |
+
+第三种情形诚实承认：**本次的损坏原文没有被保存**。这是"保留最早样本"这一条纪律的直接代价；把它写进 NOTICE 与 §14 的风险表，比假装两全更安全（T85 断言：旁置键内容仍是第一次的原文，且记录/指针逐字节不变）。
 
 #### 4.5.2 禁止字段必须递归检查"属性名"
 
@@ -1278,20 +1504,34 @@ R5 的 `seedSources` 有两个致命简化，R6 逐个拆掉：
 
 ```ts
 /**
- * 交付证据（I23，R6-02）：目标记录里是不是**这一条事务**写进去的内容。
- *  · `commit.txn === entry.txn`                       → 是本次事务写的（最强）
- *  · `commit.digest === entry.digest && txn === null` → 内容相符且是普通写入留下的
- * 其余一律"未验证"：包括 `entry.digest === null`（还没算过指纹）、`txn` 是别的事务。
+ * 交付证据（I23，R6-02 / **R7-01 收紧**）：目标记录里是不是**这一条事务、这一版内容**。
+ *   · 先比内容：`commit.digest === entry.digest` —— 不等就是"不是这一版"
+ *   · 再比身份：`commit.txn === entry.txn`（本事务写的）或 `=== null`（普通写入留下的同内容）
+ * 其余一律"未验证"：`entry.digest === null`（还没算过指纹）、`target` 不是 present、`commit` 缺失。
+ *
+ * ★ R7-01：R6 的写法是"有 txn 就只比 txn"，于是"同一事务的上一版内容"会被判成交付成功
+ *   （entry.txn = t1, entry.digest = d2；target = {txn: t1, digest: d1}）→ 删来源 → 数据丢。
+ *   下面这个顺序（先 digest、后 txn）不可交换：反例见 T76。
  */
 export function verifyDelivery(entry: MovingEntry, target: MarksRead): boolean {
-  if (target.kind !== 'present') return false;                 // 不是 present 就没有证据
-  if (entry.digest === null) return false;                     // 还没写过的条目无从验证
-  if (target.commit?.txn !== null && target.commit?.txn !== undefined) {
-    return target.commit.txn === entry.txn;                    // 有事务身份：必须相等
-  }
-  return target.commit?.digest === entry.digest;               // 普通写入留下的：比内容
+  if (target.kind !== 'present') return false;       // 不是 present 就没有证据
+  if (entry.digest === null) return false;           // 还没写过的条目无从验证
+  if (!target.commit) return false;                  // v1 里 commit 必填；缺失 = 形状异常
+  if (target.commit.digest !== entry.digest) return false;   // ★ 内容不符：直接否
+  return target.commit.txn === entry.txn || target.commit.txn === null;
 }
 ```
+
+**四个事实必须分开判**（R7-01 的核心要求，对应 I31）：
+
+| 事实 | 判据 | 不能用什么代替 |
+|---|---|---|
+| ① 目标曾被某事务写过 | `target.commit !== null` | — （它只能证明"写过"，不证明"写的对不对"） |
+| ② 目标含**本轮计划**的完整内容 | `commit.digest === entry.digest` | 不能用 ① 代替（T76 的反例） |
+| ③ 交付之后目标被合法消费/清理过 | 由 I32 保证：事务未收尾期间 `consume` / `prune` **不落盘**，因此 `digest` 不会在事务期内变化 | 不能用"再算一遍当前集合"代替（那会把消费掉的条目搬回来） |
+| ④ 来源可以删 | I13 的三个前置（②+ 指针确认 + `retention.complete`） | 不能用 ③ 的"应该没动过"代替 |
+
+**③ 为什么必须靠"延迟落盘"而不是靠"重算宽容"**（R7-01 的取舍）：如果允许"消费后 digest 变了也算交付"，就必须回答"变了多少算合法变化"，而唯一能回答这个问题的信息是"消费前后的差集"——那份信息只存在于内存，重启即失。反过来，把消费推迟到事务收尾之后（§8.2.1），事务期内目标**逐字节不变**，于是 ② 与 ③ 不再互相干扰：`digest` 一直是 `entry.digest`，直到来源删除、条目 `done`，此后消费才落盘、`digest` 才变化，而那时已经没有任何"待验证的交付"了。崩溃边界只有一条：待办消费随进程消失 → 用户下次打开那个文件时会**再看到一次提示**（文件已保存，打开即 CLEAN，再次消费）。**代价是一次多余的提示，收益是"不会丢来源、不会复活已消费条目"**。
 
 **预检（R6-04）：所有读取都发生在任何副作用之前**。`seedSources` 本身只读不写；`runMarksMigration` 的第一个副作用是写日志，因此"读不出来就中止"必须发生在它之前。
 
@@ -1327,27 +1567,33 @@ export function seedSources(next: string, state: WorkspaceState): SeedResult {
     ? { marks: [...own.marks], carry: [...own.carry] }
     : { marks: [], carry: [] };
 
-  /* ── ② 预检：迁移日志 ──────────────────────────────────────────── */
+  /* ── ② 预检：迁移日志（**只读**，R7-06：不旁置、不重建、不写任何键） ───── */
   const moving = readMoving();
   if (moving.kind === 'unavailable') return { ok: false, reason: 'journal-unavailable' };
   if (moving.kind === 'invalid') {
     if (moving.reason === 'version') return { ok: false, reason: 'journal-unavailable' };
-    const rebuilt = quarantineAndRebuild(moving.raw);            // 旁置 + 重建，均读回验证（R6-06）
-    if (!rebuilt.ok) return { ok: false, reason: 'journal-unavailable' };
+    /*
+     * ★ R7-06：R6 在这里直接调 `quarantineAndRebuild`——`seedSources` 声称"只读"，却干了
+     *   两次写（旁置 + 重建）。破坏的正是 R6 自己的 I26（预检先于副作用）与 T72 的
+     *   "setItem 总调用 0 次"。R7 把它拆开：seed 只报告状态，修复由 `repairJournal()` 承担，
+     *   后者只从 `flushMigrationJournal` 调用（§9.3.4 的入口）。
+     */
     return { ok: true, marks: dedupe(base.marks), carry: dedupe(base.carry),
              claims: [], rebuildOwn, journalQuarantined: true };
   }
   if (moving.kind === 'absent') {
+    /* 空日志**且没有旁置键**才是真的"无待办"；旁置键存在时隔离仍然成立（R7-06）。 */
     return { ok: true, marks: dedupe(base.marks), carry: dedupe(base.carry),
-             claims: [], rebuildOwn, journalQuarantined: false };
+             claims: [], rebuildOwn, journalQuarantined: isQuarantined() };
   }
 
-  /* ── ③ 沿链解析（R6-05）：逐跳验证，绝不跨过没有证据的一段 ───────── */
+  /* ── ③ 沿链解析（R6-05 · R7-05 边界修正）：逐跳验证，绝不跨过没有证据的一段 ── */
   const chain = resolveChain(next, moving.entries);
   if (!chain.ok) {
-    if (chain.reason === 'source-unreadable') return { ok: false, reason: 'source-unreadable' };
+    // 三种硬失败才放弃整个认领：读不出来（不可判定）、多后继（不知道走哪条）、一条边都没有。
+    if (chain.reason === 'unreadable') return { ok: false, reason: 'source-unreadable' };
     return { ok: true, marks: dedupe(base.marks), carry: dedupe(base.carry),
-             claims: [], rebuildOwn, journalQuarantined: false };   // no-edge / broken / cycle / ambiguous / too-long
+             claims: [], rebuildOwn, journalQuarantined: isQuarantined() };
   }
 
   /* ── ④ 认领终端记录：只做内存合并，一个字节都不写 ────────────────── */
@@ -1357,7 +1603,7 @@ export function seedSources(next: string, state: WorkspaceState): SeedResult {
     // 终端记录不存在：链走到头但数据已不在（用户清过 / 被更晚的事务搬走）。
     // 不报错、不认领：这是"没有可认领的数据"，与"读不出来"必须区别对待。
     return { ok: true, marks: dedupe(base.marks), carry: dedupe(base.carry),
-             claims: [], rebuildOwn, journalQuarantined: false };
+             claims: [], rebuildOwn, journalQuarantined: isQuarantined() };
   }
 
   const alive = aliveOf(state);
@@ -1372,58 +1618,98 @@ export function seedSources(next: string, state: WorkspaceState): SeedResult {
     carry: dedupe(base.carry),
     claims: [{ from: chain.terminalKey, txn: newTxn() }],   // 一条链 = 一条 seed 事务
     rebuildOwn,
-    journalQuarantined: false,
+    journalQuarantined: isQuarantined(),
   };
 }
 ```
 
-**五条规则（R6 版）**：
+**五条规则（R7 版）**：
 
 1. **认领不等于删除**。来源 key 一个字节都不动，只登记/复用一条 `kind:'seed'` 的日志条目（`phase:'planned'`）。真正删除发生在目标记录**按指纹验证 + 指针读回**之后（§9.3）。
 2. **不可读即中止**（R6-04）：`own-unreadable` / `own-locked` / `journal-unavailable` / `source-unreadable` 四种失败**都发生在任何写入之前**，调用方不得继续认领，也不得改指针。
-3. **`parse`/`shape` 走损坏流程，不走 fail-closed**：自己的记录损坏但可写 → `rebuildOwn = true`，本轮写入即重建（一次 NOTICE）；日志损坏 → 旁置+重建后 `journalQuarantined = true`，**本次不认领**（链已丢失）且交付记录禁止覆盖。
+3. **`parse`/`shape` 走损坏流程，但损坏流程不在这里**（R7-06）：自己的记录损坏但可写 → `rebuildOwn = true`，本轮写入即重建（一次 NOTICE）；日志损坏 → **只报告** `journalQuarantined: true`（链已丢失、本次不认领），**旁置与重建由 `repairJournal()` 单独执行**。`seedSources` 这一层一个 `setItem` 都不许有（T84 / M61）。
 4. **carry 必须跟着走**：`adoptCarry` 把来源的 carry 放进内存暂存，由第一次成功写入写进目标记录的 `carry` 段（R4-04 / T49）。
 5. **不认领也要保底**：`claims` 为空时目标仍只写自己的 `base`；来源留在原键上，等它自己的身份回来时再认领（§9.6 场景表）。
 
 **指针去哪了**：`unsaved:last` 仍会写、仍然用于"启动分支 C 要不要提示"（§5.1），但**不参与认领**。`mode` / `projects` 保留为诊断字段，`digest` 用于修复判定（§4.2）——判定逻辑里**没有任何一行**把指针当身份证据。
 
-#### 5.5.3 链解析：逐跳验证、环、多后继、断链（R6-05）
+#### 5.5.3 链解析：逐跳验证、边界、断点处置（R6-05 · R7-05 重写）
 
 R5 只支持一跳：`entry.from === next` 直接对应一个 `to`。真实序列可以是 **A → B（根降级）→ C（换根）→ D（再降级）**，此时用户重新打开 A，A 的日志里只有 `A → B`，而 B 的记录早就被 `B → C` 搬走并删除 → 读到 `absent` → 放弃认领。**数据没丢，但用户看不到提示**，而且 R5 的 §14 只把它写成"tombstone 被淘汰"，低估了问题：这里是**每条链都断在第一跳**。
 
+R7-05 修三件事：**边界语义**（恰好 12 跳 vs 13 跳）、**断点是否认领前缀的一致性**、**重复边与历史环**。
+
 ```ts
+export type ChainStop =
+  | 'end'         // 走到没有出边的节点（正常终点）
+  | 'broken'      // 某一跳没有证据（停在它之前；hops 里的前缀仍然成立）
+  | 'cycle'       // 下一跳会回到已访问节点（可判定：停在这里）
+  | 'truncated';  // 已经收满 MAX_CHAIN 条边，且还有下一条（可判定：停在这里）
+
+/** 不可判定的两种：多后继、读不出来。它们**不允许**认领任何前缀。 */
+export type ChainFail = 'no-edge' | 'ambiguous' | 'unreadable';
+
 export type ChainResult =
-  | { ok: true; terminalKey: string; hops: MovingEntry[] }
-  | { ok: false; reason: 'no-edge' | 'broken' | 'cycle' | 'ambiguous' | 'too-long' | 'source-unreadable' };
+  | { ok: true; terminalKey: string; hops: MovingEntry[]; stop: ChainStop; truncated: boolean }
+  | { ok: false; reason: ChainFail };
+
+/** 从 `at` 出发的**唯一**一条边（同 to 的多条按"未收尾优先、ts 新者优先"折叠）。 */
+function soleOutEdge(at: string, entries: readonly MovingEntry[]): MovingEntry | 'none' | 'multi' {
+  const out = entries.filter((e) => e.from === at && e.phase !== 'superseded' && e.to !== at);
+  const byTo = new Map<string, MovingEntry[]>();
+  for (const e of out) byTo.set(e.to, [...(byTo.get(e.to) ?? []), e]);
+  if (byTo.size === 0) return 'none';
+  if (byTo.size > 1) return 'multi';
+  const group = [...byTo.values()][0];
+  // 同一 (from,to) 的多条：未收尾 > done > superseded；同档取 ts 最新。
+  const rank = (e: MovingEntry): number => (e.phase === 'done' ? 1 : 0);
+  return [...group].sort((a, b) => rank(a) - rank(b) || b.ts.localeCompare(a.ts))[0];
+}
 
 export function resolveChain(startKey: string, entries: readonly MovingEntry[]): ChainResult {
   const hops: MovingEntry[] = [];
   const seen = new Set<string>([startKey]);
   let at = startKey;
 
-  for (let depth = 0; depth < MAX_CHAIN; depth += 1) {
-    const out = entries.filter((e) => e.from === at && e.phase !== 'superseded' && e.to !== at);
-    if (out.length === 0) {
-      // 没有出边 → 到端点。但要区分"端点就是起点"（无链）与"走到了别处"。
-      return hops.length === 0 ? { ok: false, reason: 'no-edge' }
-                               : { ok: true, terminalKey: at, hops };
+  for (;;) {
+    const edge = soleOutEdge(at, entries);
+    if (edge === 'none') {
+      // 0 条边 ⇒ 起点没有出边，这不是链（no-edge）；有前缀 ⇒ 正常终点。
+      return hops.length === 0
+        ? { ok: false, reason: 'no-edge' }
+        : { ok: true, terminalKey: at, hops, stop: 'end', truncated: false };
     }
-    if (new Set(out.map((e) => e.to)).size > 1) return { ok: false, reason: 'ambiguous' };
-
-    const e = out[0];
-    const hop = verifyHop(e);
-    if (hop === 'unreadable') return { ok: false, reason: 'source-unreadable' };
+    if (edge === 'multi') {
+      // 多后继是**不可判定**：不知道哪条是当前真值，连前缀也不敢认（T89 的边界）。
+      return { ok: false, reason: 'ambiguous' };
+    }
+    /*
+     * ★ R7-05 的边界修正：先判"是否已经收满"，再取边、再验证。
+     *   R6 的写法是 `for (depth < MAX_CHAIN)` 走完 12 条边后**无条件**返回 too-long，
+     *   于是"恰好 12 跳的合法链"也被判超长。现在：收满 12 条之后如果还有出边才 truncated，
+     *   没有出边就是正常的 end。
+     */
+    if (hops.length === MAX_CHAIN) {
+      return { ok: true, terminalKey: at, hops, stop: 'truncated', truncated: true };
+    }
+    const hop = verifyHop(edge);
+    if (hop === 'unreadable') {
+      // 读不出来 = 不知道下一跳是否存在 ⇒ 不可判定 ⇒ 连前缀也不认（fail-closed）。
+      return { ok: false, reason: 'unreadable' };
+    }
     if (hop === 'unverified') {
-      // 这一跳没有证据：**停在它之前**（hops 里的前缀仍然有效）
-      return hops.length === 0 ? { ok: false, reason: 'broken' }
-                               : { ok: true, terminalKey: at, hops };
+      return hops.length === 0
+        ? { ok: false, reason: 'broken' }
+        : { ok: true, terminalKey: at, hops, stop: 'broken', truncated: false };
     }
-    if (seen.has(e.to)) return { ok: false, reason: 'cycle' };
-    seen.add(e.to);
-    hops.push(e);
-    at = e.to;
+    if (seen.has(edge.to)) {
+      // 再走一步就会回到已访问节点：停在这里（不是"整条链作废"）。
+      return { ok: true, terminalKey: at, hops, stop: 'cycle', truncated: false };
+    }
+    seen.add(edge.to);
+    hops.push(edge);
+    at = edge.to;
   }
-  return { ok: false, reason: 'too-long' };
 }
 
 /** 单跳验证（I27）。返回 'verified' | 'unverified' | 'unreadable'。 */
@@ -1440,22 +1726,45 @@ function verifyHop(e: MovingEntry): 'verified' | 'unverified' | 'unreadable' {
 }
 ```
 
-**七种情形的处置**（R6-05 要求逐条回答）：
+**`MAX_CHAIN = 12` 的准确边界**（R7-05）：
 
-| # | 情形 | 处置 | 理由 |
+| 情形 | 日志里的边 | 结果 | 认领 | 说明 |
+|---|---|---|---|---|
+| 0 跳 | `A` 没有出边 | `ok:false, 'no-edge'` | 不认领 | 不是链；起点自己的记录已经由分支 A/B/C 处理 |
+| 1 跳 | `A→B`（`B` 无出边） | `ok:true, stop:'end', hops=1` | 认领 `B` | 常态 |
+| 11 跳 | `A→…→L`，`L` 无出边 | `ok:true, stop:'end', hops=11` | 认领 `L` | 常态 |
+| **恰好 12 跳** | `A→…→M`，`M` **无出边** | **`ok:true, stop:'end', hops=12`** | 认领 `M` | ★ R7 修正：R6 在这里返回 `too-long` |
+| 13 跳及以上 | `A→…→M→N`，还有第 13 条边 | `ok:true, stop:'truncated', hops=12` | 认领第 12 跳的端点 `M` | 停在我们能证明的最远处；`truncated:true` 进 NOTICE |
+
+**断点处置的一致性表**（R7-05：一处说"完全不认领"、另一处说"认领前缀"是不允许的）：
+
+| 断点 | 可判定？ | 是否认领前缀 | 理由 |
 |---|---|---|---|
-| 1 | 如何追踪多跳关系 | 日志是**有向边集合**；从当前 key 出发沿着 `from → to` 走 | 每条边都是"我们亲手搬过"的事实，不是推断 |
-| 2 | 如何找到当前有效的终端记录 | 走到"没有出边"的节点，读它的记录；`absent` 则无可认领 | 终端记录是该数据当前所在的唯一位置 |
-| 3 | 如何验证每一段 | `done` → 来源必须 `absent`；其余 → I23 交付证据 | 两种阶段的证据不同（§4.2 的 phase 表） |
-| 4 | 如何避免重复认领 | 一条链只产生**一条** `seed` 事务（`from = terminal`）；`upsertMovingEntry` 按 `(from,to)` 去重 | 重复 seed 不堆条目，也不重复搬 |
-| 5 | 如何检测环路 | `seen` 集合；`e.to` 已访问即 `cycle` | 环只可能来自外部篡改或 bug，遇到即停 |
-| 6 | 如何处理多个后继 | 同一 `from` 有 ≥2 个不同 `to` → `ambiguous` → **不认领** | 无法判断哪条是当前真值；认错就是污染（宁可少提示） |
-| 7 | `MAX_DONE = 2` 是否够 | **不够**，已提到 12（§4.1）；`MAX_CHAIN = 12` 与它一致 | 2 跳在第 3 次身份变化后必然丢失最早一跳 |
-| 8 | 历史被淘汰后如何降级 | 链在断点处停止：只认领**已验证前缀**的端点；前缀为空则什么都不认领，来源不删、不提示 | 不宣称没有证据的迁移链仍能恢复 |
+| 没有出边（正常终点） | 是 | 认领端点 | 每条边都验证过，端点就是数据所在地 |
+| tombstone 被淘汰（边不见了） | 是 | 认领（等于"没有出边"） | 我们只知道"原本可能还有边，但它已经不在了"，而**能证明的位置仍然有效** |
+| 未验证（`broken`） | 是 | 认领前缀；前缀为空则不认领 | 下一跳的目标可能是别人的数据（T70 的 C） |
+| 环（`cycle`） | 是 | 认领（停在重复前的节点） | 环只影响"再走一步"，不影响"已经走到哪" |
+| 超过 `MAX_CHAIN`（`truncated`） | 是 | 认领前 12 跳的端点 | 预算是资源限制，不是证据缺失 |
+| 多后继（`ambiguous`） | **否** | **完全不认领** | 不知道哪条是真值；认错就是往自己身上合并别人的记录 |
+| 某一跳读不出来（`unreadable`） | **否** | **完全不认领** | 读不出来意味着"下一跳可能还存在"，前缀的端点**不再是**数据所在地 |
+
+**判据是"能不能确定下一跳不存在"**：能确定（没有边 / 边在但不成立 / 回环 / 预算用完）→ 端点就是能证明的最远位置；不能确定（多后继 / 读不出）→ 连"最远位置"都不知道，认领就是猜。
+
+**重复边与历史环**（R7-05）：
+
+- **重复边**：同一 `(from,to)` 可能同时存在一条 `done` 和一条 `planned`（例如 A→B 完成后又发生了一次 A→B，见 §9.3.2 的场景 E）。它们**不构成 `ambiguous`**：按"未收尾优先、同档 `ts` 新者优先"折叠成一条（`soleOutEdge`）。语义上"未收尾的那条"才是当前周期。
+- **历史环**：`A→B`（`done`）+ `B→A`（`done`）是**合法的往返**（根降级后又恢复）。`resolveChain` 走到重复节点时返回 `stop:'cycle'` 并认领前缀，**不把它当篡改**。区分"合法回迁"与"程序缺陷"不在链解析层做——它只需要一个安全结论："停在这里，别跨过去"。这条与 R6 的差别是**结果**（R6 硬失败、R7 认前缀），不是判据。
+- **`done` 边参与环检测**：正因为 `done` 边要求"来源已不存在"，一条合法的 `A→B→A` 在当前时刻**不可能**同时满足两条 `done`（A 与 B 不可能都不存在又都存在）。所以真正会命中的"环"只可能是"未收尾边 + 已淘汰的 tombstone 组合"，而那时停在环入口是正确的。
+
+**全局容量边界（必须如实写）**（R7-05）：`MAX_DONE = 12` 是**全局**的 tombstone 数量上限，**不是每条链独享 12 条**。因此：
+
+- 与当前链无关的其他事务（别的项目、别的会话）产生的 tombstone 会**提前淘汰**当前链需要的历史；
+- "12 跳覆盖任何现实序列"这句话**不能**成立为承诺——它只在"这 12 条历史没有被别的迁移挤掉"时成立；
+- 正确表述是：**`MAX_CHAIN = 12` 是单次解析的预算，`MAX_DONE = 12` 是全局存储的预算；两者相等只保证"一条刚走完的 12 跳链在没有任何竞争时能完整召回"**。被淘汰时按上表降级（认领前缀或放弃），不宣称能恢复。
 
 **"停在已验证前缀"是什么意思**：`A → B`（done，A 已删）→ `B → C`（planned，交付未验证）。链在第二跳断开，`hops = [A→B]`，`at = B`。此时**认领 B 的记录**——那是我们能证明的最后位置，而 C 里可能是别人的数据。这正是 T70 断言"不得引入 C 的无关记录"的含义。
 
-**为什么 `done` 的证据是"来源已不存在"而不是"目标内容相符"**：`done` 是"交付 + 指针 + 删来源"三步都做完之后写的；此后目标记录可能被消费、被正常 autosave 改写（内容早已不是当时那一份）。用内容相符去验证 `done`，等于要求"用户从没打开过这个文件"，与消费语义直接冲突。而"来源已不存在"是 `done` 的前提动作留下的**不可伪造痕迹**。
+**为什么 `done` 的证据是"来源已不存在"而不是"目标内容相符"**：`done` 是"交付 + 指针 + 删来源"三步都做完之后写的；此后目标记录可能被消费、被正常 autosave 改写（内容早已不是当时那一份）。用内容相符去验证 `done`，等于要求"用户从没打开过这个文件"，与消费语义直接冲突。而"来源已不存在"是 `done` 的前提动作留下的**不可伪造痕迹**。（R7-01 的严格交付判据只约束**未收尾**的边，不改变这一条。）
 
 #### 5.5.4 两个具体场景怎么走（R5-06 的 T63 / T64，R6 补 T67 / T70）
 
@@ -1467,6 +1776,8 @@ function verifyHop(e: MovingEntry): 'verified' | 'unverified' | 'unreadable' {
 | **T70**：A→B→C 全部 `done`，回到 A | `A → B`、`B → C` 两条 tombstone | **认领 C**：链解析到 C，读 C 的记录；**不引入 D**（不在链上） | R6-05：一条链一条事务 |
 | 根恢复（合法回迁） | `K → K'`（tombstone 或未完成） | **认领**：`from === K` → 沿链 → 合并 | §5.5.2 主路径 |
 | A+B → B（合法移除） | `A+B → B` | 回到 A+B 时**认领** B → 按当前 `alive` 分流 | 数据本来就从这里搬出去的 |
+| **T89**：`A→B`（done）+ `B→A`（done），回到 `B` | 两条 tombstone 构成历史环 | `resolveChain(B)`：`B→A` 的 `done` 证据要求 `B` 已删 —— `B` 正是当前 key（存在）→ `unverified` → `stop:'broken'`、`hops=0` → **不认领**（自己的记录就是数据） | R7-05：历史环不当作篡改，按断点处置表处理 |
+| **场景 E**：`A→B`（done）之后又发生一次 `A→B` | 同一 `(from,to)` 两条边（一条 `done`、一条 `planned`） | `soleOutEdge` 折叠为"未收尾的那条"（当前周期）；`done` 那条保留为历史，**不复用它的 `txn`** | R7-04：重试同一事务 ≠ 开始新周期 |
 
 **T67 的答案要点**：`phase: planned` 只是"我们打算搬"，不是"已经搬了"。认领必须能回答"B 里的这一条，是不是我从 A 搬过去的"——`commit.txn` / `digest` 是唯一能回答它的字段。
 
@@ -1490,6 +1801,9 @@ function verifyHop(e: MovingEntry): 'verified' | 'unverified' | 'unreadable' {
 | **不可读即中止，不猜**（R6-04） | §5.5.2 四种 `SeedFailure`（全部发生在写入之前） |
 | **支持多跳链**（R6-05） | §5.5.3 `resolveChain` + `MAX_CHAIN` |
 | **指针可自检**（R6-03） | §4.2 `pointer.digest` + `pointerNeedsRepair` |
+| **交付要内容 + 身份两个字段**（R7-01） | §5.5.2 `verifyDelivery` + I31 + §8.2.1（交付期内不落盘消费） |
+| **链边界与断点处置一致**（R7-05） | §5.5.3 边界表 + 断点处置表（可判定 → 认前缀；不可判定 → 放弃） |
+| **隔离开启后不认领**（R7-06） | §5.5.2 ② 分支只报告 `isQuarantined()`，一个字节都不写 |
 
 ---
 
@@ -1532,10 +1846,10 @@ export function writeMarksIfAllowed(state: WorkspaceState, port: MarkHintPort): 
   }
   /*
    * ★ R6-06：日志被旁置/重建过（`journalQuarantined`）或根本读不出来时，**不整体停写**，
-   *   而是把禁令精确到"可能是唯一副本的那条记录"——由 `writeMarksRecord` 的步骤 0b
-   *   按 `stored.commit.txn !== null` 判定（返回 `'guarded'`）。
-   *   整体停写会让标记通道在日志损坏后永久瘫痪，而 99% 的记录（txn === null）
-   *   根本不是迁移产物，覆盖它们不会毁掉任何跨键证据。
+   *   而是把禁令精确到"可能是唯一副本的那条记录"——由 `writeMarksRecord` 的步骤 0b 判。
+   * ★ R7-06 修正 R6 的论证：`commit.txn === null` **不能**证明"这条记录没有保留责任"，
+   *   因为未交付迁移的**来源**记录正是普通 autosave 写的（`txn === null`）。
+   *   所以守卫分两层：0b 完全禁写（`txn !== null`）；0c 单调写（只增不减）。
    */
 
   const stored = readUnsavedMarks(state.workspaceKey);   // ④ 记录本体（四态）
@@ -1545,25 +1859,42 @@ export function writeMarksIfAllowed(state: WorkspaceState, port: MarkHintPort): 
   }
   if (stored.corrupt) notifyCorruptRebuiltOnce(state.workspaceKey);
 
+  /*
+   * ★ R7-06：隔离的判据只有一条——旁置键存在（I37）。它**不能**由 `flush` 的返回值代替：
+   *   下一轮读到重建后的空日志时，`flush` 会返回 idle，而隔离其实仍然成立（T81）。
+   *   这里同时用 `||` 而不是 `??`：两个都是 boolean，`false ?? true` 等于 `false`
+   *   ——R6 的写法正好在最危险的分支上把守卫关掉了（T82 / M63）。
+   */
+  const quarantined = isQuarantined() || flush.journalQuarantined;
+
   const sources = collectMarkSources(state, port);       // ⑤ 脏 / 历史（§7.1，不做任何截断）
+  /*
+   * ★ R7-06：隔离期必须允许"单调写"，而单调写要求"旧条目一条不少"。
+   *   普通计划里的 `historical` 只有 hints / unclaimed / pending，**不含 `stored.marks`**
+   *   （它由 `replaceHints` 与磁盘保持相等）。隔离期把 `stored.marks` 显式并进来，
+   *   否则每一次写入都会因为"少了旧条目"被 `'guarded-monotone'` 拒绝，隔离期退化成完全不能写。
+   */
+  const quarantineMarks = quarantined && stored.kind === 'present' ? stored.marks : [];
+
   const plan = planMarkSet({                             // ⑥ 预算 + 分流（§7.2，MAX_HINTS 在这里执行）
     dirty: sources.dirty,
-    historical: sources.historical,
+    historical: [...sources.historical, ...quarantineMarks],
     storedCarry: stored.kind === 'present' ? stored.carry : [],
     adoptedCarry: port.adoptedCarry(),                   // ★ R4-04：seed 认领来的 carry
     mode: state.workspaceMode,
     alive: aliveOf(state),
   });
-  const fitted = fitToBudget(plan, (p) => encodedLengthOf(p));   // ⑦ 只收缩历史与 carry（§4.3）
+  const fitted = fitToBudget(plan, (marks, carry) => encodedLengthOf(marks, carry));  // ⑦ 收缩 + **重算保留账**
 
   // ⑧ 普通 autosave = A + B，各一次（R5-02 的接口 C）
   const result = writeMarksForAutosave(state.workspaceKey, fitted, pointerMetaOf(state), {
-    journalQuarantined: flush.journalQuarantined ?? flush.journalUnavailable,
+    journalQuarantined: quarantined,
   });
   if (!result.record.ok) {
-    // 容量不足（R5-04）、交付记录守卫（R6-06）与其它失败分开报
+    // 容量不足（R5-04）、交付记录守卫 / 单调守卫（R6-06 / R7-06）与其它失败分开报
     if (result.record.reason === 'capacity') notifyMarksCapacityOnce(state.workspaceKey, fitted.counts);
     else if (result.record.reason === 'guarded') notifyDeliveryRecordGuardedOnce(state.workspaceKey);
+    else if (result.record.reason === 'guarded-monotone') notifyMarksQuarantineOnce(state.workspaceKey);
     else notifyMarksFailureOnce(state.workspaceKey, result.record.reason);
     return;                                              // 记录没写 → hints 一律不动
   }
@@ -1609,7 +1940,9 @@ export function writeMarksIfAllowed(state: WorkspaceState, port: MarkHintPort): 
 | **指针失败不掩盖**（R5-02） | ⑧ 用 `writeMarksForAutosave`，指针至多 2 次且可分别断言 |
 | **指针失败可恢复**（R6-03） | ⑧ `pointer === 'failed'` → NOTICE；恢复靠 `pointer.digest` 判据，下一轮/启动/`pagehide` 自动修复（T68） |
 | **日志失真只挡交付记录**（R6-06） | ③ 不再整体停写；`journalQuarantined` 传给 ⑧，由步骤 0b 按 `commit.txn` 精确拒绝（T69） |
-| **保留不完整就不写**（R6-01） | ⑧ 步骤 4：`notRetained > 0 \|\| retention.lost > 0` → `'capacity'` |
+| **保留不完整就不写**（R6-01） | ⑧ 步骤 4：`notRetained > 0 \|\| retention.lost > 0` → `'capacity'`；`retention` 来自 ⑦ 的**收缩后重算**（R7-07） |
+| **隔离期只增不减**（R7-06） | ③ ④ 之间取 `quarantined = isQuarantined() \|\| flush.journalQuarantined`；⑥ 把 `stored.marks` 并进 `historical`；⑧ 透传，由 0b/0c 两层守卫拒绝（T82 / T90） |
+| **消费/清理不绕过本节**（R7-07） | `consume` / `prune` 在写入前先取同一份 `blocks` + `quarantined`（§8.2.1 / §10.2） |
 
 ### 6.3 迁移重试挂在写入前面（R3-04 的核心）
 
@@ -1627,12 +1960,14 @@ export function writeMarksIfAllowed(state: WorkspaceState, port: MarkHintPort): 
 
 **为什么预算要落盘**：只放内存的话，一个"必然失败"的迁移（例如对端 key 被外部清空后又写入不可读内容）会在**每次刷新后**重新烧掉 5 次重试。落盘后第 6 次启动就直接跳过自动重试，不再打扰。
 
-### 6.4 空集合与指针（R10 + R4-04）
+### 6.4 空集合与指针（R10 + R4-04 · R7-03 收紧）
 
 - 只有 ①②④ 通过、且 `marks` 与 `carry` **都**为空时才删除记录；
 - `marks` 空但 `carry` 非空 → **写记录**（`marks: []`）并写指针（§4.4 四情形表）；
 - 写空集合并删除记录时，**只有指针指向本 key 才清**；清除后读回确认为 `absent`；
-- 记录写失败（`ok:false`）→ 指针不动，旧记录保持原状。
+- 记录写失败（`ok:false`）→ 指针不动，旧记录保持原状；
+- ★ **R7-03：计划为空时不做"预修复"**。空计划的正确顺序是"删记录 → 视指针归属决定清不清"，而不是"先按旧 digest 修一次指针、再删记录"。后者会留下"指针指向已删记录"的中间态，或在第 6 种组合（指针指向别的 key）里**抢占别人的指针**（T75 / T83）。
+- ★ **R7-07：迁移的空集合不等于普通写入的空集合**。迁移要把"空"作为**事务证据**留在盘上（`keepEmpty`），普通写入要把"空"解释成"本工作区没有标记了"（删记录）。两条语义在 `planRecordWrite` 的 `removal` 字段上分开，不得互相借用（§9.2 末段 / T88）。
 
 ### 6.5 为什么"snapshot 返回 null ≠ 标记可写"
 
@@ -1763,10 +2098,20 @@ export interface MarkPlan {
   /**
    * ★ R6-01：**展示**降级（有条目没进 marks）。只影响提示与 NOTICE，
    * 不再出现在任何"能不能删来源"的判断里。
+   * ★ R7-07：口径固定为 `historicalOverflow > 0 || notRetained > 0`；
+   * **模式不匹配进 carry 不计入**（它在这个模式下本来就不该显示，不是"这次少了"），
+   * 但仍计入 `counts.notDisplayed` 作诊断。这个口径同时写进 `MarksPayload.degraded`，
+   * 二者是同一个值，正文与代码不得各说一套。
    */
   presentationDegraded: boolean;
   /** ★ R6-01：**保留**是否完整。实现写入前必须检查 `retention.lost === 0`。 */
   retention: MarkRetention;
+  /**
+   * ★ R7-07：`retention` 的**输入快照**（去重后的候选 + 按策略丢弃的条目）。
+   * 只存在于进程内、**不序列化**；存在的唯一理由是让 `fitToBudget` 在收缩之后
+   * 能对着"原来的输入"重新结算，而不是沿用收缩前的结论（I38）。
+   */
+  retentionInput: { candidates: UnsavedMark[]; droppedByPolicy: UnsavedMark[] };
   counts: {
     dirty: number;                 // 进入 marks 的脏标签
     historicalIn: number;          // 进入 marks 的历史提示
@@ -1803,35 +2148,44 @@ export function planMarkSet(args: {
   const histOverflow = histSplit.eligible.slice(histBudget);   // ★ 进 carry，不丢
 
   // ④ carry 池：模式不匹配（唯一副本）+ 历史溢出（还能回流）
+  /*
+   * ★ R7-07：`marks` 与 `carry` 必须**全局去重**。
+   *   一条脏标签可能同时出现在 `dirtySplit.eligible` 与 `histVisible`（它既是脏的、
+   *   也已经在 hints 里）。R6 直接 `[...dirty, ...histVisible]`，于是 marks 里出现两条
+   *   同一个 `(projectId, path)`：既白占一个名额，又让 `retained` 多算一次
+   *   （"重复条目产生虚假保留"）。去重以 `identityOf` 为准，保留先出现的那一份。
+   */
+  const marks = dedupe([...dirtySplit.eligible, ...histVisible]);
+  const inMarks = new Set(marks.map(identityOf));
+
   const carryPool = dedupe([
     ...dirtySplit.mismatch,
     ...histSplit.mismatch,
     ...carriedSplit.mismatch,
     ...histOverflow,
-  ]);
+  ]).filter((m) => !inMarks.has(identityOf(m)));      // ← 与 marks 互斥（R7-07）
   const carry = carryPool.slice(0, MAX_CARRY);
   const notRetained = carryPool.length - carry.length;
 
   /*
-   * ⑤ 保留账（R6-01）：把**输入**逐条归类，而不是只数"没进 carry 的"。
+   * ⑤ 保留账（R6-01 · R7-07）：把**输入**逐条归类，而不是只数"没进 carry 的"。
    *    输入 = 本次参与计划的所有条目（去重后），因此能回答一个 planMarkSet 之外
    *    根本回答不了的问题：**有没有哪一条既没落盘、也不是按策略丢掉的**。
+   *    `retentionInput` 一并带出，供 `fitToBudget` 在收缩之后重新结算（I38）。
    */
-  const marks = [...dirtySplit.eligible, ...histVisible];
-  const retention = accountRetention({
-    input: dedupe([
-      ...args.dirty, ...args.historical, ...carriedIn,
-      // 注意：storedCarry/adoptedCarry 已在 carriedIn 里，不重复计入
-    ]),
-    marks, carry,
-    droppedByPolicy: dedupe([...dirtySplit.drop, ...histSplit.drop, ...carriedSplit.drop]),
-  });
+  const input = dedupe([
+    ...args.dirty, ...args.historical, ...carriedIn,
+    // 注意：storedCarry/adoptedCarry 已在 carriedIn 里，不重复计入
+  ]);
+  const droppedByPolicy = dedupe([...dirtySplit.drop, ...histSplit.drop, ...carriedSplit.drop]);
+  const retention = accountRetention({ input, marks, carry, droppedByPolicy });
 
   return {
     marks,
     carry,
     presentationDegraded: histOverflow.length > 0 || notRetained > 0,
     retention,
+    retentionInput: { candidates: input, droppedByPolicy },
     counts: {
       dirty: dirtySplit.eligible.length,
       historicalIn: histVisible.length,
@@ -1888,8 +2242,10 @@ function accountRetention(args: {
 | 24 脏 + 96 历史 | 24 | 96 | 120 | 不存在 | false | true |
 | 24 脏 + 97 历史 | 24 | 96 | 120 | **进 carry** | **true** | **true** |
 | 24 脏 + 120 历史 | 24 | 96 | 120 | 第 97–120 条（24 条）**全进 carry** | **true** | true |
-| 200 脏 + 96 历史 | 200 | 0 | **200**（脏一条不少） | 全部进 carry（24 条装得下则 true） | **true** | true |
+| 200 脏 + 96 历史 | 200 | 0 | **200**（脏一条不少） | 96 条全溢出 → carry 装 48 → **丢 48** | **true** | **false** → `capacity` 拒写 |
 | 200 脏 + 120 历史 | 200 | 0 | 200 | 溢出 120 → carry 装 48 → 丢 72 | true | **false** → `capacity` 拒写 |
+
+**R6 在这张表上算错了一行**（R7-07 指出）："200 脏 + 96 历史"被写成 `retention.complete === true`（注释还写着"24 条装得下则 true"）。实际算一遍：`histBudget = min(96, max(0, 120−200)) = 0` → 96 条历史**全部**溢出 → `carryPool = 96` → `carry = 48` → `notRetained = 48` → `lost = 48` → **不完整**。R6 的错误是拿"dirty 之后剩余的历史条数（24 = 120−96）"当成了溢出的上界；溢出量实际等于"历史总量 − histBudget"，与 `MAX_MARKS` 无关。修正后的结论对 R5-04 更重要：**只要 dirty 把 `histBudget` 压到 0 而历史超过 `MAX_CARRY`，就必然走拒写路径**，不存在"脏标签很多但历史照样全保住"的组合。
 
 最后一行是 R5-04 与 R6-01 的交点：**能写就一定能删来源；不能全保住就整次不写**。中间状态（"写了一半 + 不删来源 + 永久阻塞"）在设计上被消除了。
 
@@ -2077,6 +2433,17 @@ function consume(projectId: string | null, path: string): void {
    *    任一份都不能因为另一份为空而被丢掉。
    */
   const carryOut = dedupe([...nextCarry, ...adopted]);
+
+  /*
+   * ★ R7-07：门禁（§8.2.1）。阻塞或隔离时**只保留内存结果**，登记待办、不落盘——
+   *    否则一次消费就改掉目标的 commit.digest，让"已交付"再也无法证明（I32）。
+   */
+  const barrier = writeBarrier(key);
+  if (barrier !== null) {
+    pendingConsume.add(identityOf({ projectId, path }));
+    return;
+  }
+
   const result = writeMarksForAutosave(key, {
     marks: nextMarks,
     carry: carryOut,
@@ -2098,7 +2465,52 @@ function consume(projectId: string | null, path: string): void {
 - **不得用 `marks.length === 0` 决定删记录**：删不删由"两者是否都空"决定（§4.4）；
 - **精确匹配**，不按 path 模糊匹配（Legacy 与 Multi 可能同名，且 `projectId: null` 与 `projectId: 'a'` 是两条）；
 - **写失败不回滚内存**：`hints` 已经删了就保持删除（否则用户会看到"打开过的文件又提示"）；磁盘下次写入再收敛（与 V1 写失败同级，§11.1）。
+- ★ **R7-07 追加第五条**：**消费与普通写入共用同一道门禁**。`blocks` 非空或隔离期 → 只改内存 + 登记 `pendingConsume`，一个字节都不写（§8.2.1）。这条不是"额外的保险"，而是 R7-01 严格交付判据能成立的前提：只要消费能在事务期内改掉目标，`verifyDelivery` 就必须在"内容不符也算交付"与"已消费条目复活"之间二选一。
 
+### 8.2.1 消费 / 清理的事务门禁（R7-01 · R7-07）
+
+R6 的 `consume` 直接调 `writeMarksForAutosave`，**完全不看 `blocks`**。而 `blocks` 的全部意义就是"这条记录现在承担着交付证据"，一次消费就能把它改掉：
+
+```
+A=[a1]  --迁移-->  B=[a1,b1]（已验证，digest=d2，指针失败）   ← A 未删，条目 planned
+用户打开 a1 并保存 → consume(a1) 写 B=[b1]（digest=d3，txn=null）
+下一轮 flush：verifyDelivery(entry{digest:d2}, B{digest:d3}) === false
+          → 来源不删、条目卡在 planned、attempts 递增
+          → 若实现"重算宽容"（把 A 重新并回来）→ a1 复活
+```
+
+所以消费必须和普通写入守同一条纪律：
+
+```ts
+/** 消费/清理前的统一门禁（纯读）。返回 null 表示"可以落盘"。 */
+function writeBarrier(key: string): MarksBlock[] | 'quarantined' | null {
+  const flush = flushMigrationJournal(key, { state, port }, { peek: true });   // ★ 只读，不推进
+  if (flush.blocks.length > 0) return flush.blocks;
+  if (isQuarantined()) return 'quarantined';
+  return null;
+}
+```
+
+| 门禁结果 | `consume` / `prune` 的行为 | 为什么 |
+|---|---|---|
+| `null`（无阻塞、无隔离） | 正常落盘：`planRecordWrite` → （不会被拒时）写记录 + 指针确认 | 与普通写入同一条契约 |
+| `blocks` 非空 | **只改内存**（`hints` / `adoptedCarry`）+ 把 `(projectId, path)` 记进 `pendingConsume`；不写盘 | I32：事务期内目标必须逐字节不变，`digest` 才能继续当交付证据 |
+| `'quarantined'` | 同上（只改内存 + 登记），且**不尝试**单调写 | 消费是"减少条目"，天生违反单调写；在隔离期只能推迟 |
+
+**`pendingConsume` 的收敛点**：`flushMigrationJournal` 返回 `status === 'completed'` 或 `blocks.length === 0` 的那一轮，`writeMarksIfAllowed` 在 ⑧ 之前把 `pendingConsume` 合并进 `sources.dirty` 的反面（即从计划里剔除），并在写入成功后清空队列。队列**只在内存**。
+
+**崩溃边界（如实写）**：`pendingConsume` 是内存状态，进程结束即丢。最坏结果是"用户刚保存过的那个文件在下次启动时**又提示一次未保存**"。这不丢数据、不伪造成功，且用户打开该文件即 CLEAN（再次触发消费）。这与"事务期内改掉交付证据 → 来源永不删除 + 条目复活"相比是明确的更小代价（R7-01 要求说明的那一条）。
+
+**六条必须覆盖的现场**（R7-07 逐条）：
+
+| 现场 | 处置 | 断言 |
+|---|---|---|
+| 消费**最后一条**目标记录 | 门禁通过后允许删记录 + 清指针（§4.4 第 2 行）；事务期内则推迟 | 记录不因"marks 空"被删两次；删除后指针读回 `absent` |
+| 消费发生在"目标已写、指针失败"期间 | **推迟**（`blocks` 含 `pointer-pending`） | 目标 `commit.digest` 不变；`from` 仍存在；下一轮 flush 先补指针 |
+| 消费之后重启 | `pendingConsume` 丢失 → 提示重现一次 | 重启后 `hints` 里出现该条目（这是**允许**的结果，不是 bug） |
+| prune 发生在"来源未删"期间 | **推迟**（`blocks` 含 `source-delete-pending`） | `carry` 一条不少；`from` 与目标都逐字节不变 |
+| 指针失败后同轮 / 下一轮普通 autosave | 同轮被 `blocks` 挡住；下一轮 `pointerNeedsRepair` 先修 | 第 1 轮 `setItem(record) === 0`；第 2 轮记录不重写 |
+| 已消费条目从 `fromDisk` / 旧 `hints` / `unclaimed` / `pending` 重回目标 | **不会**：`fromSuppressed` 为真时不读 `fromDisk`；`hints` 已删；`unclaimed` / `pending` 绑定的是 `from` 且只在迁移路径进入候选 | T87：消费后 `flush` 两次，目标 `digest` 单调不回退、条目不再出现 |
 ### 8.3 消费点
 
 ```ts
@@ -2287,10 +2699,27 @@ export function planMarksMigration(args: {
     alive: aliveOf(args.state),
   });
 
+  /*
+   * ★ R7-07：事务期内**已被消费**的条目不属于"该保住却没保住"——用户已经保存过了。
+   *   从 `retentionInput.candidates` 里剔除它们并重算保留账，否则空集合迁移会被自己
+   *   算成 `capacity` 而永远收不了尾（§9.2 末段 / T88）。
+   */
+  const consumed = args.port.pendingConsume();
+  const retention = consumed.length === 0
+    ? plan.retention
+    : accountRetention({
+        input: plan.retentionInput.candidates.filter((m) => !consumed.some(
+          (c) => c.projectId === m.projectId && c.path === m.path)),
+        marks: plan.marks,
+        carry: plan.carry,
+        droppedByPolicy: plan.retentionInput.droppedByPolicy,
+      });
+
   return {
     ok: true,
     plan: {
       ...plan,
+      retention,                       // ★ R7-07：剔除"事务期内已消费"后重算的那一份
       from: args.from,
       to: args.to,
       digest: digestOf(plan.marks, plan.carry, plan.presentationDegraded),
@@ -2337,9 +2766,31 @@ export function planMarksMigration(args: {
 
 **`fromSuppressed` 会不会丢数据**：不会。它是"目标已经包含 `from` 的全部可保留条目"的**结论**，不是假设：`verifyDelivery` 为真说明这份记录是本事务写进去的，而本事务写入的集合按定义就是 `from ∪ to ∪ live` 经过预算与分流的结果。剩下没进目标的只有 `drop` 桶（项目已移除 / 路径非法）——那本来就该丢（§9.4）。
 
-**重复执行同一迁移的稳定性（T57 / T73）**：`planMarksMigration` 是纯函数——输入相同则 `marks` / `carry` / `presentationDegraded` 相同，`digestOf` 对顺序不敏感（按 identity 排序后拼接），因此第二次计划与第一次**指纹相同**；`buildRecord` 在指纹相同时复用 `savedAt` 与 `txn`，编码结果**逐字节相同** → `wroteRecord === false`、无重复、无丢失。两个条件缺一不可（§4.2.3）。
+**重复执行同一迁移的稳定性（T57 / T73）**：`planMarksMigration` 是纯函数——输入相同则 `marks` / `carry` / `presentationDegraded` 相同，`digestOf` 对顺序不敏感（按 identity 排序后拼接），因此第二次计划与第一次**指纹相同**；`buildRecord` 在指纹相同时复用 `savedAt`，并且**本次事务 id 与上一次相同**（同一条日志条目）→ 编码结果**逐字节相同** → `wroteRecord === false`、无重复、无丢失。两个条件缺一不可（§4.2.3 的决策表第 4 行）。
 
-### 9.3 迁移事务（R4-01 / R4-02 / R4-03 · R6-01 / R6-02 / R6-06）
+**迁移写出空集合时怎么办**（R7-07）。场景：`from` 与 `to` 都没有可留条目（例如唯一一条已在事务期内被消费）。R6 在这里会把 `writeMarksRecord` 走到步骤 7 → **删记录**，然后 `flush` 继续用"计划指纹"写指针 → 指针指向一个**刚刚被删掉的记录**，下一轮 `verifyDelivery` 读到 `absent` → 永远不成立 → 来源永不删除、条目永远重试。R7 的裁决：
+
+| 步骤 | 行为 | 理由 |
+|---|---|---|
+| A 写记录 | `keepEmpty: true` → **保留空记录** `{marks: [], carry: [], commit: {txn, digest}}` | 交付证据必须能落在一个真实存在的记录上；空集合也有指纹（`digestOf([], [], degraded)`） |
+| B 写指针 | 指向该记录的 `digest`（即本轮计划指纹） | 指针自描述；此时"空"是一个可验证的事实 |
+| C 删来源 | 允许（`retention.complete === true`：输入里每一条都被消费掉了，不是 lost） | 消费是显式动作，不算丢失（I22 的 `drop` 语义之外还有"已被消费"这一类，见下） |
+| 收尾 | 条目 → `done` | 事务结束 |
+| 之后 | 下一次普通 autosave 看到"两者皆空 + `txn` 被清" → 删记录 + 清指针 | 此时已无任何待验证的交付，删除是安全的 |
+
+**一个必须补上的账目细节**：事务期内消费掉的条目在 `retention` 里既不在 `marks`/`carry`，也不在 `drop`——按 R6 的 `accountRetention` 会被算成 `lost`，于是 `capacity` 拒写，迁移永远收不了尾。R7 因此把"已被消费"作为**第三类正常消失**引入：`planMarksMigration` 把 `entry` 对应事务期内登记的 `pendingConsume` 条目从 `retentionInput.candidates` 里剔除（它们不是"该保住却没保住"，而是"用户已经保存过了"）。这条只影响**输入口径**，不改变 `lost` 的定义，也不允许普通写入路径使用它（普通写入没有 `pendingConsume`）。
+
+**普通空集合与迁移空集合的语义必须分开**（R7-07 的最后一问）：
+
+| 路径 | 空集合的含义 | 记录 | 指针 |
+|---|---|---|---|
+| 普通 autosave | "本工作区没有标记了" | **删除** | 仅当指向本 key 才清（§4.4 第 2 行） |
+| 迁移提交 | "这批数据的交付结果是空的" | **保留**（`keepEmpty`） | 写成本轮指纹 |
+| 迁移收尾之后的普通写入 | 同上第一行 | 删除 | 清 |
+
+不得出现"先删掉空目标记录、再把已删记录的 digest 写进指针"这种组合——T88 同时断言"记录存在 && 指针 digest 相符 && 来源已删"三者在收尾那一刻同时成立。
+
+### 9.3 迁移事务（R4-01 / R4-02 / R4-03 · R6-01 / R6-02 / R6-06 · R7-01 / R7-03 / R7-04 / R7-07）
 
 R2 是"一次 attempt + 失败回滚基准"，并声称"下次写入会重试"——**不成立**（`useEffect([workspaceKey])` 在 key 不变时不重跑）。R3 引入日志，但用 `exists` 判完成——**判据错**（目标本来就可能有一条记录）。R4 把日志升级为**事务日志 + 内容指纹 + 阶段**，并把"重试"定义成**重算**而不是重放。
 
@@ -2358,26 +2809,53 @@ export function newTxn(): string;   // 'mv-<base36 时间>-<6 位十六进制>'
 |---|---|---|---|---|
 | 1 | （无条目） | 日志里没有这条 | — | 不适用 |
 | 2 | `planned` | 条目在，且 `verifyDelivery(entry, target) === false` | 重算 → **A** 写记录（`verify:true`） | **否** |
-| 3 | `record-verified` | `verifyDelivery === true`（`commit.txn === entry.txn`，或 `digest` 相符且 `txn` 为 null） | **B** 写指针（读回 `digest`） | **否** |
-| 4 | 指针就绪 | `readPointer().digest === target.commit.digest && workspaceKey === entry.to` | **C** 删来源 | **是**（前提：`retention.complete`） |
+| 3 | `record-verified` | `verifyDelivery === true`：`commit.digest === entry.digest` **且** `commit.txn ∈ {entry.txn, null}`（R7-01） | **B** 写指针（读回 `digest`） | **否** |
+| 4 | 指针就绪 | `readPointer().digest === readUnsavedMarks(entry.to).commit.digest && readPointer().workspaceKey === entry.to`（★ 读**当前**记录，不是写入前的快照） | **C** 删来源 | **是**（前提：`retention.complete`） |
 | 5 | `blocked` | `attempts ≥ MAX_ATTEMPTS` / 读不出 / 日志写不进 / 容量拒写 | 只等显式触发（key 变化 / 结构操作 / `pagehide` / 重启） | **否** |
 | 6 | `done` | 来源已删，条目改写为 tombstone | —（只被 `resolveChain` 读，不再执行） | — |
-| 7 | `superseded` | 目标被**更新的事务**接管（见下） | 终态，不再推进 | — |
+| 7 | `superseded` | 目标已 `absent` **且** 从目标出发的后继唯一并自证（见下，R7-04） | 终态，不再推进 | — |
 
 **"完成"的唯一判据是 `verifyDelivery`**（I23）。`exists` 只用于区分"读到了东西"和"读到了空"，永远不作为完成条件——这是 R4-01 的要求，M33 攻击的就是那一行。
 
 **`degraded` 从状态机里删除了**（R6-01）。R5 的第 5 行写着"`blocked`：… / `degraded` / …"，于是**只要有一条历史提示溢出到 carry，事务就永久停在 `blocked`**，来源永不删除。R6 的裁决是：`degraded` 是记录的**内容属性**（告诉下一个读的人"这一版展示不完整"），不是**事务阶段**；来源能不能删只看 `retention.complete`，而它在"写入成功"时恒为真（§7.2）。
 
-**`superseded` 怎么判定**：`entry.to` 的记录里 `commit.txn` 是**另一个未完成事务**的 `txn`，说明后来的一跳已经接管了这个键（B→C 写了 B？不——B→C 写的是 C）。严格地说，"接管"发生在**同一个 `to` 被两条不同事务写过**时：
+**`superseded` 怎么判定**（R7-04 重写）。R6 的判据是：
 
 ```
-∃ e2 ∈ entries:  e2.txn !== entry.txn  ∧  e2.from === entry.to  ∧  e2.phase !== 'superseded'
-                 ∧  target.commit?.txn === e2.txn
+∃ e2: e2.txn !== entry.txn ∧ e2.from === entry.to ∧ target.commit?.txn === e2.txn   // ← 不可能成立
 ```
 
-即"我的目标键现在的记录是 e2 写的，而 e2 是从我的目标键出发的下一条边"——那说明链条已经往下走，本条不再需要推进（它的数据已被 e2 搬走）。把本条标 `superseded` 是**记账**，不是删数据：`from` 若还在，仍由 `deleteUnsavedMarks` 的常规路径处理（e2 收尾时会删它的 `from`，也就是本条的目标）。
+它要求"`entry.to` 的记录携带一条**从 `entry.to` 出发**的事务 id"。但一条从 `entry.to` 出发的事务（B→C）写的是 **C**，永远写不到 B 上。因此 R6 的终态**一次都不会产生**；更危险的是：如果有人为了让判据成立而放宽它（比如去掉 `e2.from === entry.to`），就变成了"目标里有别人的 txn ⇒ 我不用管了"——**猜测式接管**，正是 R7-04 明令禁止的写法。
 
-若不存在这样的 `e2`，但目标记录已被**普通写入**改成了 `txn: null`（`verifyDelivery` 仍能靠 `digest` 相符通过，若内容恰好相同；否则为 false），则本条目按"交付无法证明"处理：**不删来源、不认领、`attempts` 递增**，达到上限后 `blocked`（§9.3.8 的"交付证据失效"一行）。
+R7 的判据只看两件可验证的事：**我的目标键已经空了**，且**从它出发的下一条边自己成立**：
+
+```
+superseded(entry) :=
+    readUnsavedMarks(entry.to).kind === 'absent'                     // ① 我的目标已经不在了
+ ∧  ∃! e2 ∈ entries: e2.from === entry.to ∧ e2.txn !== entry.txn     // ② 后继唯一，且不是我自己
+        ∧ ( e2.phase === 'done'                                    // ③a 后继自己已收尾
+            ∨ verifyDelivery(e2, readUnsavedMarks(e2.to)) )         // ③b 或后继的交付可验证
+```
+
+**为什么这个判据是安全的**：`superseded` 是**记账**，不是删数据——本条的 `from` 一个字节都不动。而"记错账"的最坏后果是**停止推进**（不再重试这条边），此时数据仍在 `from` 里。反过来，能不能因此错误认领？不能：`done` 边的证据是"来源已不存在"，而 `from` 还在 → 链在该跳 `unverified` → 停在 `from`，不会跨过。所以这条判据的下界是"少搬一次"，而不是"丢一次"。
+
+若 ① 不成立（目标仍在）或 ② 不唯一（多后继），**不终结**：条目继续占位、`blocks` 继续阻断、`attempts` 到上限后 `blocked`（§9.3.8）。R7 明确保留"整体不启用 `superseded`"的退路：删掉这条终结逻辑，系统仍然正确，只是日志条目会一直占位（§9.3.6 的淘汰纪律不允许淘汰它们）。
+
+**五个场景必须分别推演**（R7-04）：
+
+| 场景 | 谁持有数据 | 谁拥有提交证据 | 允许终结旧事务？ | 允许删来源？ | 保留旧日志？ | 重启后怎么继续 | `resolveChain` 怎么看 |
+|---|---|---|---|---|---|---|---|
+| **A** `A→B`（t1，未验证）后 `B→C`（t2，已完成） | `C`（若 t1 曾交付）或 `A`（若 t1 未交付）；两者都不丢 | t2 → `C`；t1 **无** | **是**（`B` 已 `absent` + 后继 t2 唯一且可验证） | 是（t1 的目标已搬走，`A` 的内容已在 `C` 或从未离开 `A`） | 是（t1 记 `superseded`，t2 记 `done`） | 打开 `A` 走链：`A→B` 若为 `superseded` 则不是边 → `no-edge` → 不认领；`A` 自己的记录就是数据 | 不跨过 `superseded` |
+| **B** `A→B`（t1）后 `D→B`（t3，另一来源写同一目标） | 不确定（两条来源都可能是真值） | t3 → `B`（若成立）；t1 无 | **否**（`B` 不空，① 不成立） | 否 | 是 | t1 等目标会话：`verifyDelivery` 失败 → `attempts++` → `blocked` | `A→B` 未验证 → 停在 `A` |
+| **C** `A→B` 未完成，随后 `B→C` | `A`（B 里可能只有部分） | 都没有 | **否**（`B` 非空；即使为空也要 ③ 成立） | 否 | 是 | 先补 `A→B`（`B` 是当前 key 时重算），再走 `B→C` | 停在第一个未验证跳 |
+| **D** `A→B` 已完成，随后 `B→A`（合法回迁） | `A` | t1 → `B` 的历史；t2 → `A` | 不适用（t1 已 `done`） | t1 早已删 `A`；t2 删 `B` | 是 | 两条 `done` 边构成历史环 → 按 §5.5.3 的断点表处理（停在环入口，不认领） | `cycle` → 前缀 |
+| **E** `A→B` 已完成，随后**再次** `A→B` | `B` | t1 的历史 + t2 的当前 | 不适用 | 新周期结束时删 `A` | 是（同一 `(from,to)` 出现两条） | 新周期 `txn` 必须是**新的**；`soleOutEdge` 优先取未收尾的那条 | 不构成 `ambiguous` |
+
+**三条从场景表读出的硬规则**：
+
+1. **不得为保留 `superseded` 而放宽证据**：判据里没有"看 `phase`"、没有"看项目集合"、没有"看 `txn` 是否出现过"。三个条件全是存储事实。
+2. **`upsertMovingEntry` 失败 ≠ 接管成功**（R7-04）：写不进日志时条目不终结，`blocks` 继续存在。R6 的代码忽略了返回值（`upsertMovingEntry({...entry, phase:'superseded'}); superseded += 1;`）——那会让"本该继续阻塞"的 key 被放行。
+3. **重试同一事务与开始新周期是两种操作**：`(from,to)` 相同且存在**未收尾**条目 → 复用它的 `txn`（这是重试）；`(from,to)` 相同但已有条目是 `done` → **必须新 `txn`**（这是新周期，且不得覆盖那条 tombstone）。`upsertMovingEntry` 的去重键因此是 `txn`，并对每条 `(from,to)` 保证"最多一条未收尾"。
 
 **`phase` 是提示，不是判据**（R5-07 / I30）：表里的阶段只描述"上一轮走到哪一步"，任何一轮都必须**重新按 `verifyDelivery` 判定**。因此"目标已验指纹、但 `phase` 仍是 `planned`"是合法中间态（写完记录、日志更新失败、随即崩溃），`flush` 读到指纹相符就直接补指针（T65）。
 
@@ -2385,38 +2863,53 @@ export function newTxn(): string;   // 'mv-<base36 时间>-<6 位十六进制>'
 
 ```
 1. plan = planMarksMigration({from, to, state, port, entry})
-   ├─ !ok（source/target/pointer-unreadable）→ 'unknown'@preflight
+   ├─ !ok（source / target / pointer 读不出或不可写）→ 'unknown'@preflight
    │      ★ 零写入：来源、目标、指针、日志全部原样（R6-04 / T72）
+   │      ★ R7-06：**不消耗 attempts**（预检失败不是"迁移失败"）
    └─ ok
 2. txn = existing?.txn ?? newTxn()
 3. ok = upsertMovingEntry({txn, kind:'move', from, to, digest: plan.digest,
                            attempts: (existing?.attempts ?? 0) + 1, phase:'planned',
                            degraded: plan.presentationDegraded, ts: now})
    └─ false → 'unknown'@journal  ★ 日志写不进就**不写目标、不碰指针、不删来源**（§9.3.6）
-4. A：r = writeMarksRecord(to, plan, { txn, verify: true })
+4. A：r = writeMarksRecord(to, plan, {
+          txn, verify: true,
+          keepEmpty: plan.marks.length + plan.carry.length === 0,   // ★ R7-07
+          journalQuarantined: isQuarantined(),                      // ★ R7-06
+       })
    ├─ !ok（unavailable / quota / capacity / too-large / guarded / verify-failed）
-   │      → 'partial'@record（来源保留、hints 保留、回滚基准）
-   └─ ok → verified = true
+   │      → 'partial'@record（来源保留、hints 保留、回滚基准）；**只有这一支消耗 attempts**
+   └─ ok → verified = true；recordDigest := plan.digest
 5. （verified）upsertMovingEntry({...entry, phase:'record-verified', degraded: plan.presentationDegraded})
    └─ 这一步失败**不影响正确性**（phase 只是提示），继续往下
-6. B：if (!writePointer(to, plan.digest, pointerMeta)) → 'partial'@pointer
+6. B：if (!writePointer(to, recordDigest, pointerMeta)) → 'partial'@pointer
    ├─ 记录保持（它更完整），来源保留
    └─ ★ **本轮到此为止**：不再重试指针（R5-02），等下一次 `flush`
+6b. B 的写后复核（R7-03）：re-read = readUnsavedMarks(to)
+    ├─ re-read.kind !== 'present' 或 re-read.commit.digest !== recordDigest
+    │      → 'partial'@pointer（★ 记录在这两步之间被别人改过：指针虽写成功，但它指向的版本已经不存在）
+    └─ 相符 → 继续
 7. 保留检查：if (!plan.retention.complete) → 'partial'@record（**不应到达**：步骤 4 已拒写）
    └─ ★ R6-01：**不再看 `degraded`**。历史提示溢出到 carry 是"完整保留"，允许删来源
-8. C：if (!deleteUnsavedMarks(from)) → 'partial'@source        （重试只补删除）
-9. 收尾：把条目改写为 tombstone（`phase:'done'`；只保留最近 `MAX_DONE` 条）
+8. C：删来源前**再验一次**（R7-07）：re-read target 且 verifyDelivery(entry, re-read)
+   ├─ false → 'partial'@record（缩小"验证与删除之间"的窗口）
+   └─ true → if (!deleteUnsavedMarks(from)) → 'partial'@source（重试只补删除）
+9. 收尾：把条目改写为 tombstone（`phase:'done'`；只保留最近 `MAX_DONE` 条，**全局**预算）
+   ├─ upsert 失败 → 'partial'@journal（`journal-cleanup-pending`）
    └─ 不是 `removeMovingEntry`：这条记录还要给"重启后回迁"当线索（R5-06 / R6-05）
-10. port.replaceHints(plan.marks)；port.replaceAdoptedCarry(plan.carry)；→ 'done'
+10. port.replaceHints(plan.marks)；port.replaceAdoptedCarry(plan.carry)；
+    清空本轮已收敛的 pendingConsume（§8.2.1）→ 'done'
 ```
 
-顺序里的五个"必须"：
+顺序里的七个"必须"：
 
-- **预检在一切之前**（步骤 1 早于 3）：R6-04 的新增。`source-unreadable` / `target-unreadable` / `pointer-unreadable` 任一命中都**零写入**，因此不会出现"日志写了、目标没写、指针也写不了"的三重僵局（T72）。
+- **预检在一切之前**（步骤 1 早于 3）：R6-04 的新增。`source-unreadable` / `target-unreadable` / `pointer-unreadable` 任一命中都**零写入**，因此不会出现"日志写了、目标没写、指针也写不了"的三重僵局（T72）。★ R7-06：预检失败**不 `bumpAttempts`**——否则一次存储抖动就把重试预算烧掉，而且违背"零写入"（T84）。
 - **日志在目标之前**（步骤 3 早于 4）：先写目标再写日志，崩溃就留下"目标已更新、来源仍在、没有任何线索"的孤儿态。先落日志的最坏情况是"日志说有迁移、实际没做"，读到目标指纹不符 → 重算重写，幂等无害。
 - **A 与 B 必须分开调用，且各一次**（R5-02）：`writeMarksRecord` 不碰指针，`writePointer` 不碰记录。步骤 6 失败后**不得**在同一次调用里再写一次指针（T58）。
 - **指针在删来源之前**（步骤 6 早于 8）：先删来源后写指针，一旦指针失败，用户重启既不会被提示、也找不到记录。
-- **保留检查用 `retention`，不用 `degraded`**（R6-01）：这是本轮唯一被推翻的判据。
+- **指针的 digest 只能来自"本次验证过的那一份"**（R7-03）：`recordDigest` 是本轮计划指纹（刚写完、刚读回核对过），**不是**步骤 1 前后读到的 `target` 快照里的 digest（T78）。
+- **删来源前再验一次**（R7-07）：这一条不消除多窗口风险，只把窗口缩到"两次同步读之间"。**不得**把它描述成原子事务（§9.4 / T91）。
+- **保留检查用 `retention`，不用 `degraded`**（R6-01）：这是 R6 唯一被推翻的判据；R7 补上"`retention` 必须是收缩后重算的那一份"（I38）。
 
 #### 9.3.4 `flushMigrationJournal`：唯一的重试引擎（R5-03 重写 · R6-06 修订）
 
@@ -2432,18 +2925,21 @@ export type MarksBlock =
   | 'pointer-pending'           // 目标已验证，指针还没写好（digest 不符）
   | 'source-delete-pending'     // 目标与指针都好了，来源还没删掉
   | 'journal-cleanup-pending'   // 只剩把条目改写成 tombstone
-  | 'journal-unavailable';      // 日志被旁置/重建过，或根本读不出来（R6-06）
+  | 'journal-unavailable';      // 日志被旁置/重建过（隔离持续），或根本读不出来（R6-06 / R7-06）
 
 export interface FlushResult {
   status: 'idle' | 'completed' | 'blocked';
   /** 与当前 key 相关、且仍未收尾的原因（去重；顺序 = 危险程度）。 */
   blocks: MarksBlock[];
-  /** 日志处于 journal-quarantined（旁置+重建过）：迁移停摆，**交付记录禁写**。 */
+  /**
+   * 日志处于 journal-quarantined。★ R7-06：这个值**必须**由 `isQuarantined()`（存储事实）
+   * 推导，不能只由本轮是否刚做过旁置决定——否则下一轮读到空日志就变回 false（T81）。
+   */
   journalQuarantined: boolean;
-  /** 日志不可用（unavailable / version 不认识 / 重建失败）：迁移停摆。 */
+  /** 日志不可用（unavailable / version 不认识 / 重建失败 / 旁置键冲突）：迁移停摆、全域零写入。 */
   journalUnavailable: boolean;
   completed: number;
-  /** 本轮被判为 superseded 的条目数（诊断）。 */
+  /** 本轮被判为 superseded 的条目数（诊断）。**只统计真的写进日志的那些**（R7-04）。 */
   superseded: number;
   reason?: 'storage-unavailable' | 'journal-unreadable' | 'retry-budget' | 'rebuild-failed';
 }
@@ -2455,7 +2951,7 @@ export function flushMigrationJournal(
 ): FlushResult {
   const moving = readMoving();
 
-  /* ── ① 日志的六种状态（§4.5.1）。三种"读不懂"都要旁置+重建，且**都要读回验证** ── */
+  /* ── ① 日志的十二种状态（§4.5.1）。三种"读不懂"都要旁置+重建，且**都要读回验证** ── */
   if (moving.kind === 'unavailable') {
     return blocked('storage-unavailable', { journalUnavailable: true });
   }
@@ -2463,18 +2959,32 @@ export function flushMigrationJournal(
     if (moving.reason === 'version') {
       return blocked('journal-unreadable', { journalUnavailable: true });
     }
-    const rebuilt = quarantineAndRebuildVerified(moving.raw);      // ★ R6-06：有返回值
-    if (!rebuilt.ok) {
-      // 旁置失败 / 重建写入失败 / 读回不符 → 与"读不出来"同处置：**零写入**
+    /*
+     * ★ R7-06：修复（旁置 + 重建）集中在这里，`seedSources` 只报告不修（I36）。
+     *   `repairJournal()` 是唯一允许在"日志损坏"时写键的地方，且它自己会读回验证。
+     */
+    const repaired = repairJournal(moving.raw);
+    if (!repaired.ok) {
+      // 旁置失败 / 旁置键冲突 / 重建写入失败 / 读回不符 → 与"读不出来"同处置：**零写入**
       return blocked('rebuild-failed', { journalUnavailable: true });
     }
     /*
      * ★★ R6-06 的核心：重建成功**不等于**原事务不存在。
      *   我们仍然不知道损坏的日志里有没有"来源已删、tombstone 未写"的事务，
-     *   因此迁移停摆，且 `commit.txn !== null` 的记录禁止覆盖（writeMarksRecord 步骤 0b）。
+     *   因此迁移停摆，且记录写入按 §4.4 0b/0c 两层守卫处理（R7-06）。
      */
     return blocked('journal-unreadable', { journalQuarantined: true });
   }
+  /*
+   * ★★ R7-06 的关键位置：隔离的判据是**旁置键存在**，而不是"本轮日志读起来正不正常"。
+   *   重建之后的日志就是 `absent` 或 `present + entries: []`，如果不在这里拦，
+   *   函数会立刻返回 idle，隔离在这一轮就消失了（这正是 R6 的洞，T81 专守）。
+   *   因此这个判断必须在 `absent` 分支**之前**。
+   */
+  if (isQuarantined()) {
+    return blocked('journal-unreadable', { journalQuarantined: true });
+  }
+
   if (moving.kind === 'absent') {
     return { status: 'idle', blocks: [], journalQuarantined: false,
              journalUnavailable: false, completed: 0, superseded: 0 };
@@ -2503,18 +3013,32 @@ export function flushMigrationJournal(
       continue;
     }
 
-    /* ── 被更新的事务接管了吗（§9.3.2 的 superseded 判据） ───────────────── */
-    const takenOver = target.kind === 'present' && (target.commit?.txn ?? null) !== null
-      && target.commit?.txn !== entry.txn
-      && moving.entries.some((e2) => e2.txn === target.commit?.txn && e2.from === entry.to
-                                     && e2.phase !== 'superseded');
+    /* ── 被更新的事务接管了吗（§9.3.2 的 superseded 判据，R7-04 重写） ───────── */
+    /*
+     * ★ R7-04：R6 的判据要求"目标记录带一条**从目标出发**的事务 id"——B→C 写的是 C，
+     *   所以它永远为假。新判据只看两件事：目标已空、后继唯一且自证。
+     */
+    const successors = moving.entries.filter(
+      (e2) => e2.from === entry.to && e2.txn !== entry.txn && e2.phase !== 'superseded');
+    const successor = successors.length === 1 ? successors[0] : null;
+    const successorProven = successor !== null
+      && (successor.phase === 'done'
+          || verifyDelivery(successor, readUnsavedMarks(successor.to)));
+    const takenOver = target.kind === 'absent' && successorProven;
     if (takenOver) {
-      upsertMovingEntry({ ...entry, phase: 'superseded' });
+      /*
+       * ★ R7-04：**写不进日志就不算接管**。R6 忽略返回值，于是"本该继续阻塞"的 key
+       *   被放行（`blocks` 少一项），下一次普通写入就可能覆盖唯一副本。
+       */
+      if (!upsertMovingEntry({ ...entry, phase: 'superseded' })) {
+        block('journal-cleanup-pending');
+        continue;
+      }
       superseded += 1;
       continue;
     }
 
-    let verified = verifyDelivery(entry, target);          // ★ R6-01/02：唯一完成判据
+    let verified = verifyDelivery(entry, target);          // ★ R6-01/02 · R7-01：唯一完成判据
 
     if (!verified && mine) {
       if (entry.attempts >= MAX_ATTEMPTS && !options?.force) {
@@ -2524,16 +3048,29 @@ export function flushMigrationJournal(
       const planned = planMarksMigration({
         from: entry.from, to: entry.to, state: ctx.state, port: ctx.port, entry,
       });
-      if (!planned.ok) { bumpAttempts(entry); block('target-unverified'); continue; }
+      /*
+       * ★ R7-06：预检失败**不 `bumpAttempts`、不写日志**——它不是"迁移失败"，
+       *   而是"这一轮环境不允许动手"。R6 在这里 `bumpAttempts(entry)` 直接违反 T72 的
+       *   "setItem 总调用 0 次"（T84 的靶子）。
+       */
+      if (!planned.ok) { block('target-unverified'); continue; }
 
       const next = { ...entry, digest: planned.plan.digest, attempts: entry.attempts + 1,
                      degraded: planned.plan.presentationDegraded, phase: 'planned' as const };
       if (!upsertMovingEntry(next)) { block('target-unverified'); continue; }   // 日志写不进 → 中止
       current = next;
 
-      // A：只写记录
-      const r = writeMarksRecord(entry.to, planned.plan, { txn: entry.txn, verify: true });
-      if (!r.ok) { block('target-unverified'); continue; }   // 来源保留（capacity / quota / guarded 同处置）
+      // A：只写记录（空集合也要留证据；隔离期允许单调写通过 0c）
+      const r = writeMarksRecord(entry.to, planned.plan, {
+        txn: entry.txn,
+        verify: true,
+        keepEmpty: planned.plan.marks.length + planned.plan.carry.length === 0,
+        journalQuarantined: isQuarantined(),
+      });
+      if (!r.ok) {
+        block('target-unverified');   // 来源保留（capacity / quota / guarded / guarded-monotone 同处置）
+        continue;
+      }
       verified = true;
       ctx.port.replaceHints(planned.plan.marks);
       ctx.port.replaceAdoptedCarry(planned.plan.carry);
@@ -2542,9 +3079,21 @@ export function flushMigrationJournal(
 
     if (!verified) { block(mine ? 'target-unverified' : 'source-of-pending-move'); continue; }
 
-    // B：指针，**本轮最多一次**，且必须读回 digest（R6-03）
-    const targetDigest = (target.kind === 'present' ? target.commit?.digest ?? null : null) ?? current.digest;
-    if (targetDigest === null || !writePointer(entry.to, targetDigest, pointerMetaOf(ctx.state))) {
+    /*
+     * B：指针，**本轮最多一次**，且必须读回 digest（R6-03）。
+     * ★ R7-03：用 `current.digest`（= 刚刚读回核对过的这一份），**不是** `target` 快照。
+     *   `target` 是本轮 A 之前读的，若本轮刚写过，它给的是**上一版**的 digest（T78）。
+     */
+    if (!writePointer(entry.to, current.digest, pointerMetaOf(ctx.state))) {
+      block('pointer-pending');
+      continue;
+    }
+    /*
+     * ★ R7-03 的写后复核：指针"写成功"只说明 setItem 没抛 + 读回相符；
+     *   若记录在这两步之间被别的窗口改过，指针指向的版本已经不存在。
+     */
+    const afterPointer = readUnsavedMarks(entry.to);
+    if (afterPointer.kind !== 'present' || afterPointer.commit?.digest !== current.digest) {
       block('pointer-pending');
       continue;
     }
@@ -2556,6 +3105,16 @@ export function flushMigrationJournal(
      *   也就是说：**能走到这一行，就说明该保的都保住了**，删除来源是安全的。
      *   R5 在这里用 `degraded` 否决删除，导致"溢出一次 = 永久阻塞 + 消费复活"（T74）。
      */
+
+    /*
+     * ★ R7-07（§9.4）：删来源之前再验一次。同步 storage 的读回验证**不是**原子事务，
+     *   但把"验证 → 删除"压进同一个同步任务、中间没有 await，能把跨窗口的窗口缩到最小。
+     *   这一条不消除多窗口风险（见 §9.4 的剩余风险），只是不让它变成"默认就发生在两步之间"。
+     */
+    if (!verifyDelivery(current, readUnsavedMarks(entry.to))) {
+      block('target-unverified');
+      continue;
+    }
 
     // C：删来源
     if (!deleteUnsavedMarks(entry.from)) { block('source-delete-pending'); continue; }
@@ -2569,7 +3128,7 @@ export function flushMigrationJournal(
   return {
     status: blocks.length > 0 ? 'blocked' : (completed > 0 ? 'completed' : 'idle'),
     blocks,
-    journalQuarantined: false,
+    journalQuarantined: isQuarantined(),
     journalUnavailable: false,
     completed,
     superseded,
@@ -2626,30 +3185,43 @@ R3 的日志只有 `{from, to}`，重试时只能重新 `plan`——但 R3 的�
 日志是唯一能跨重启证明"这次迁移做过什么"的东西。因此：
 
 1. **任何写日志失败都必须中止迁移**：不写目标、不写指针、不删来源。`upsertMovingEntry` 返回 false 的原因（`unavailable` / `quota` / 读到不可写 `invalid` / 已满且腾不出位）在调用方是**同一处置**。
-2. **条目淘汰只淘汰安全的**（`MAX_MOVING = 16`）：
-   - 淘汰顺序：`phase:'superseded'`（终态，最旧优先）→ `phase:'done'`（tombstone 最旧）→ `phase:'blocked'`；
-   - **不得**淘汰 `phase:'planned'` / `record-verified` 的条目——它们代表"目标还没写或证据还没用掉，来源可能是唯一副本"；
-   - **`MAX_DONE` 是 `MAX_MOVING` 的子预算**：tombstone 单独受 `MAX_DONE = 12` 约束（`pruneDoneTombstones()`），因此"长链"永远不会把待办挤出去；
+2. **条目淘汰只淘汰安全的**（`MAX_MOVING = 16`，R7-04 收紧）：
+   - 淘汰顺序：`phase:'superseded'`（终态，最旧优先）→ `phase:'done'`（tombstone 最旧）；
+   - **不得**淘汰 `phase:'planned'` / `record-verified` / **`blocked`** 的条目。★ R7-04 把 `blocked` 从可淘汰名单里删掉：一个 `blocked` 条目仍然代表"目标未验证 / 来源可能是唯一副本"，淘汰它等于**忘掉一条未收尾的迁移**——此后来源键上不再有任何 `blocks`，普通写入会照常覆盖它。代价是"日志可能被 16 条未收尾条目占满 → 新迁移拒绝开始"，这是有意的：**宁可不再搬，不可忘记搬过**；
    - 腾不出位置 → 返回 false → 迁移中止（来源仍在，下个会话重来）。
-3. **tombstone 保留 12 条（R6-05 的关键修正）**：`phase:'done'` 的条目按 `ts` 淘汰最旧，保留最近 `MAX_DONE = 12` 条。R5 的 2 条只够"一跳"，`A → B → C` 后回到 A 时最早的那条已被淘汰，链断在起点 → **认不回任何东西**。12 条按"每次身份变化一次"计，覆盖任何现实序列（`MAX_CHAIN = 12` 与它一致：链的最大跳数不能超过能记住的跳数）。
+3. **tombstone 保留 12 条，且这是全局预算**（R7-05）：`phase:'done'` 的条目按 `ts` 淘汰最旧，保留最近 `MAX_DONE = 12` 条。R5 的 2 条只够"一跳"；12 条按"每次身份变化一次"计。**必须如实说明**：这是**全局**上限，不是每条链独享——无关事务（别的项目、别的会话）的 tombstone 会提前淘汰当前链需要的历史，因此 §5.5.3 的"12 跳"只在"没有竞争"时完整可召回，被淘汰时按断点处置表降级（认领前缀或放弃）。**不得**宣称该上限覆盖所有现实迁移序列。
 4. **日志自身超长**（> `MAX_MOVING_LENGTH`）→ `readMoving()` 返回 `invalid/too-large`，按 §4.5.1 的处置：**旁置 + 重建 + 双读回验证**；任一失败 → `journalUnavailable`（零写入）。宁可停摆，也不丢数据键。
-5. **同 `(from,to)` 去重**：`upsertMovingEntry` 按 `(from,to)` 覆盖，不新增；`txn` 沿用已存在条目的（事务身份不因重试改变）。
+5. **同 `(from,to)` 的去重键是 `txn`，不是 `(from,to)`**（R7-04）：
+   - 存在**未收尾**的同 `(from,to)` 条目 → 那是**同一次迁移的重试**：复用它的 `txn`，只更新 `digest` / `attempts` / `phase`；
+   - 同 `(from,to)` 的历史条目是 `done` → 新迁移周期：**必须新的 `txn`**，且**不得覆盖**那条 tombstone（它要留给链解析）；
+   - 因此同一条 `(from,to)` 可能同时存在两条（一条 `done`、一条未收尾），`soleOutEdge` 按"未收尾优先"折叠（§5.5.3）。
 
 三个辅助函数（只在存储层内部使用，不导出给 UI；**签名是 R6-06 的修正重点**）：
 
 ```ts
-/** 把读不懂的日志原文旁置到 `unsaved:moving:corrupt`（已存在则不覆盖），**写后读回比对**。 */
-export function quarantineMoving(raw: string): { ok: boolean; reason?: 'unavailable' | 'quota' };
+/** 隔离的唯一判据（纯读）：旁置键存在即隔离。跨 autosave / 重启 / seed / flush 一致。 */
+export function isQuarantined(): boolean;
+
+/**
+ * 把读不懂的日志原文旁置到 `unsaved:moving:corrupt`，**写后读回比对**。
+ * ★ R7-06：同键已存在且内容**不同**时返回 `conflict`（不覆盖、不重建，升级为全域零写入）。
+ */
+export function quarantineMoving(raw: string):
+  | { ok: true; existing: boolean }                 // existing = 已有同内容样本，幂等
+  | { ok: false; reason: 'unavailable' | 'quota' | 'conflict' };
 
 /** 重建空日志：写入 + 读回（必须 `present` 且 `entries.length === 0`）。 */
 export function rebuildMovingFromScratch(): { ok: boolean; reason?: 'unavailable' | 'quota' | 'verify-failed' };
 
-/** 旁置 + 重建的合体，供 flush 一次调用；两步都验证通过才 `ok`。 */
-export function quarantineAndRebuildVerified(raw: string):
-  | { ok: true }
-  | { ok: false; stage: 'quarantine' | 'write' | 'verify' };
+/**
+ * 旁置 + 重建的合体，**唯一**允许在"日志损坏"时写键的入口（I36）。
+ * `seedSources` 不调它；只有 `flushMigrationJournal` 调。
+ */
+export function repairJournal(raw: string):
+  | { ok: true; quarantined: true }
+  | { ok: false; stage: 'quarantine' | 'write' | 'verify'; reason: 'unavailable' | 'quota' | 'conflict' };
 
-/** 只保留最近 MAX_DONE 条 `phase:'done'`；返回被淘汰的条数（诊断）。 */
+/** 只保留最近 MAX_DONE 条 `phase:'done'`（**全局**预算）；返回被淘汰的条数（诊断）。 */
 export function pruneDoneTombstones(): number;
 ```
 
@@ -2660,8 +3232,8 @@ export function pruneDoneTombstones(): number;
 三个问题各有一句话的答案：
 
 1. **flush 写完目标后是否必须更新 `record-verified`？** —— **不是必须**。正确性只依赖 `verifyDelivery` 这一次比对；`phase` 是提示（I30）。所以要"尽力更新"（一次 `setItem`，失败就继续），但**不得**因为更新失败而把这一轮判成失败，也不得因为 `phase === 'planned'` 而重写一份已经验证过的记录。
-2. **invalid 日志到底重建还是停止？** —— **分三类**：`parse` / `shape` / `too-large` → 旁置+重建（**均读回验证**），成功后进入 `journal-quarantined`（迁移停摆、交付记录禁写），**不是**"照常继续"；`version` → 停（不可写、不可删、不可重建）；`unavailable` → 停（每轮重试读取）。
-3. **`journal-quarantined` 与 `journal-unavailable` 的差别是什么？** —— 前者"原文已安全保存、我们知道它不可信"；后者"连读都读不了 / 无权解释 / 重建失败"。**两者的写入禁令相同**（迁移停摆 + `commit.txn !== null` 的记录禁写）；差别只在 NOTICE 措辞与是否每轮重试读取。R5 把前者写成"继续"，是本轮要修的核心（§4.5.1）。
+2. **invalid 日志到底重建还是停止？** —— **分四类**：`parse` / `shape` / `too-large` → 旁置+重建（**均读回验证**），成功后进入 `journal-quarantined`（迁移停摆、写入按两层守卫），**不是**"照常继续"；`version` → 停（不可写、不可删、不可重建）；`unavailable` → 停（每轮重试读取）；**旁置键冲突**（已有不同内容的样本）→ 停得更彻底（`journalUnavailable`，连单调写也不允许，§4.5.1）。
+3. **`journal-quarantined` 与 `journal-unavailable` 的差别是什么？** —— 前者"原文已安全保存、我们知道它不可信"；后者"连读都读不了 / 无权解释 / 重建失败 / 样本冲突"。**两者的写入禁令不同，R7 起必须区分**：`quarantined` = 交付记录完全禁写 + 其余记录单调写；`unavailable` = **全域零写入**（连单调写也不允许，因为连"日志里有没有待办"都回答不了）。共同点是迁移停摆、不认领、不删来源。R5 把前者写成"继续"是本轮要修的核心（§4.5.1）。
 
 **唯一线索怎么保**：`quarantineMoving(raw)` 把原文写进 `unsaved:moving:corrupt`（已存在则不覆盖，保留最早样本），并**读回比对**。这是"读不懂但可能有用"的唯一去处；也是 T66 断言的对象——**来源记录不得因为日志损坏而被删除**。
 
@@ -2792,6 +3364,40 @@ R2 说"无法区分根被替换与根暂时不可用后恢复"。**R3 修正**�
 | **重建有返回值且读回验证**（R6-06） | §4.5.1 + §9.3.6 三个辅助函数 |
 | **逐字节稳定**（R6-07） | §4.2.3 `buildRecord` + §4.4 `needWrite` |
 
+### 9.10 多窗口与并发契约（R7-07）
+
+R6 把多窗口写成"最后写入者胜，来源仍在，因此不丢数据"。这句话**不能直接成立**，反例就是本设计自己引入的事务：
+
+```
+窗口 A：verifyDelivery 通过（B 的 digest = d2）
+窗口 B：把 B 覆盖成自己的记录（digest = d3，txn = null）或直接删掉 B
+窗口 A：继续 deleteUnsavedMarks(A)        ← 此时 B 里已经没有那批数据，A 也没了
+```
+
+**设计支持的并发范围（必须如实写）**：
+
+| 范围 | 是否支持 | 依据 |
+|---|---|---|
+| 单窗口 + 同一浏览器多标签（不同 workspaceKey） | 支持 | 每个 key 的记录互不相干；指针是全局单值但只影响"要不要提示" |
+| 单窗口 + 同一浏览器多标签（同一 workspaceKey，同时编辑） | **不支持** | 两个标签都会写同一条记录，最后写入者胜；消费/清理也各自为政 |
+| 两个标签同时执行迁移（同一 `(from,to)`） | **不支持** | `unsaved:moving` 是 read-modify-write，后写者覆盖前者的条目；`txn` 去重挡不住 |
+| 一个标签迁移、另一个标签普通写入同一 key | **部分支持** | `blocks` 只在本进程可见；另一个标签看不到它。这是本设计的**已知剩余风险** |
+
+**能不能靠"读回验证"保证跨窗口删除安全？不能。** `localStorage` 的 `getItem` / `setItem` / `removeItem` 是**同步 API**，但"同步"只保证"这个调用不异步返回"，**不保证两个调用之间没有别的进程写**。因此：
+
+- 把"验证 → 删除"压进同一个同步任务（步骤 8 的再验 + 立即 `removeItem`）能把窗口缩到最小，**但这不是原子事务**；
+- 设计里**不得**出现"读回验证保证目标与来源一致"这种表述（R7-07 明确禁止）；
+- 崩溃 / 竞争的最坏结果是"目标里少一批条目、来源已删"——这一条**无法在现有架构下消除**，只能缩小概率。
+
+**最小可执行的约束（不引入新架构）**：
+
+1. **迁移 + 收尾必须在一个同步任务内完成**（无 `await`、无计时器、无 `queueMicrotask`）。`pagehide` 路径天然满足。
+2. **删来源前的再验必须是最后一次读**（步骤 8）：`verifyDelivery(current, re-read)` 与 `deleteUnsavedMarks(from)` 之间不得插入任何其它存储写入。
+3. **不承诺跨窗口正确性**：同一 `workspaceKey` 多标签同时编辑时，接受"最后写入者胜"；把这条写进 §14（P1）与 NOTICE 措辞，不写"已安全合并"。
+4. **指针是全局单值**：多标签下它只会让"启动提示"少一次，不影响数据。这一条 R6 已经成立，R7 不改。
+
+**剩余风险（P2，如实列出）**：窗口 B 在"A 的再验"与"A 的 removeItem"之间写入，会让 A 删掉一个已被顶替的来源。概率极低（毫秒级窗口 + 需要两个标签同时操作同一工作区），后果是"那批提示不再出现在任何键里"。**不引入**跨窗口锁、BroadcastChannel 或 IndexedDB 事务——超出本轮范围，且会改变存储架构（R7 明令禁止）。
+
 ---
 
 ## 10. 过期清理（D02 · R3-01 / R3-04）
@@ -2859,6 +3465,15 @@ function pruneMarks(state: WorkspaceState, guard: () => boolean): void {
       && keptHints.length === hints.length) return;
 
   if (!guard()) return;                       // ★ 写入前复核（R8 保留，R3-01 前置退出）
+
+  /*
+   * ★ R7-07：prune 与 consume 共用同一道门禁（§8.2.1）。
+   *   阻塞或隔离时只保留内存结果、不落盘——否则 prune 会把"交付证据"里指向已删文件的
+   *   条目顺手删掉，而那条记录正被某条未收尾事务当作目标（I32）。
+   */
+  const barrier = writeBarrier(state.workspaceKey);
+  if (barrier !== null) return;
+
   const written = writeMarksForAutosave(state.workspaceKey, {
     marks: keptMarks,
     carry: keptCarry,
@@ -2880,6 +3495,7 @@ function pruneMarks(state: WorkspaceState, guard: () => boolean): void {
 2. 只有磁盘写成功后才 `replaceHints` / `replaceAdoptedCarry`；写失败时磁盘与内存都保持原样（否则内存删了、磁盘没删 → 下次写入又写回来，且本次会话不再提示）；
 3. **prune 也要处理 `carry`**（R3-08 新增）：carry 里的条目同样会指向已删除的项目/文件，不清理会永久累积；
 4. **只有 carry 变化也必须写盘**（R4-04）：早退条件里的 `keptCarry.length === srcCarry.length` 就是这一条；少了它，T50 会红。
+5. **门禁先于一切写入**（R7-07）：`writeBarrier` 返回非 null 时**连早退判断都不必做**（这一轮不落盘，内存也不动）。prune 在事务期内被推迟不会有任何损失——那些条目指向的文件确实不存在，下次再清即可。
 
 ### 10.3 清理时机与接管退出（R3-01 + R4-07）
 
@@ -3020,13 +3636,16 @@ function settleSuperseded(reclaim: ReclaimSummary | null, snapshot, result): Res
 | Host 探测失败 | 身份不可确认 | 保留一切 | 不提示、不删除；`unclaimed` 视为 `null` → 隔离（T53）；**不认领**（T63） |
 | 消费后写失败 | 提示可能复活 | 与 V1 写失败同级 | 内存已删、磁盘下次收敛 |
 | 日志写不进（`upsert` false） | 迁移无法留证据 | **中止**：不写目标、不碰指针、不删来源 | 下一会话重来（§9.3.6） |
-| **日志 parse/shape/too-large** | 读不懂，但可能记着待办 | **旁置到 `moving:corrupt` → 重建空日志 → 继续** | 线索保留、不阻塞（R5-07 / T66） |
+| **日志 parse/shape/too-large** | 读不懂，但可能记着待办 | **旁置到 `moving:corrupt` → 重建空日志 → 迁移停摆**（不是"继续"） | 线索保留、隔离成立（R5-07 / R6-06 / R7-06 / T66 / T81） |
 | **日志 `version` 不认识** | 无权解释 | **硬停**：`journalUnavailable` | 不动日志、不迁移、普通写入也停 |
 | **日志 `unavailable`** | 无法判断任何待办 | **硬停**：`journalUnavailable` | 不删来源、不改记录（T55 / T66） |
 | **普通写入遇到 `blocks`** | 本轮不该写 | 跳过标记写入 + 一次 `notifyMarksDeferredOnce` | 记录逐字节不变，`hints` 保留（R5-03 / T59 / T60） |
-| **日志旁置+重建成功**（`parse`/`shape`/`too-large`） | 原事务关系已不可知 | `journalQuarantined = true`；迁移停摆 | **交付记录禁写**（`'guarded'`）；普通记录照写；`moving:corrupt` 保留原文（R6-06 / T69） |
-| **旁置或重建失败** | 连"有没有待办"都不可知 | `journalUnavailable = true` | **零写入**（记录/指针/日志全不动），下一轮重试（R6-06 / T69） |
-| **交付证据失效**（目标被普通写入改写） | 无法证明"数据到了" | `verifyDelivery === false` → 不删来源、不认领 | `attempts` 递增至 `blocked`；数据仍在 `from`（R6-02） |
+| **多窗口同时写同一 key**（R7-07） | 最后写入者胜；交付证据可能被别的窗口顶替 | 删来源前再验一次（缩小窗口，**不是**原子保证） | 最坏：来源已删而目标不含该批数据（**P2 剩余风险**，§9.10 / T91） |
+| **日志旁置+重建成功**（`parse`/`shape`/`too-large`） | 原事务关系已不可知 | `isQuarantined() === true`；迁移停摆；写入两层守卫 | 交付记录完全禁写（`'guarded'`）；其余记录**只允许单调写**（`'guarded-monotone'`）；隔离持续到显式重置（R6-06 / **R7-06** / T69 / T82 / T90） |
+| **旁置或重建失败 / 旁置键冲突** | 连"有没有待办"都不可知 | `journalUnavailable = true` | **全域零写入**（记录/指针/日志全不动，连单调写也不允许），下一轮重试（R6-06 / R7-06 / T85） |
+| **交付证据失效**（目标被普通写入改写） | 无法证明"数据到了" | `verifyDelivery === false` → 不删来源、不认领 | `attempts` 递增至 `blocked`；数据仍在 `from`（R6-02 / R7-01） |
+| **消费/清理撞上未收尾事务**（R7-07） | 此时落盘会毁掉交付证据 | 门禁：只改内存 + 登记 `pendingConsume` | 事务收尾后补做；崩溃则"提示重现一次"（§8.2.1 / T87） |
+| **收缩后重算发现真丢**（R7-07） | 保留账不完整 | `retention.lost > 0` → `capacity` 拒写 | 旧记录逐字节不变（I38 / T86） |
 
 ### 11.2 实现纪律
 
@@ -3060,11 +3679,21 @@ function settleSuperseded(reclaim: ReclaimSummary | null, snapshot, result): Res
 | 情形 | 恢复方式 |
 |---|---|
 | 普通写入指针失败 | **不依赖任何记忆**：`pointer.digest !== record.commit.digest` 是存储里的事实，下一轮 autosave（`writeMarksForAutosave` 的第一步）/ 启动（第一次 `writeMarksIfAllowed`）/ `pagehide`（同一个 `write()`）都会先修它（T68） |
-| 日志 `quarantined` | 迁移停摆到会话结束；交付记录被 `'guarded'` 保护；`moving:corrupt` 是唯一人工线索 |
+| 日志 `quarantined` | 迁移停摆到**显式重置**（不是"会话结束"）：交付记录被 `'guarded'` 保护，其余记录只能单调写；`moving:corrupt` 是唯一人工线索（R6-06 / R7-06） |
+
+**R7 新增的三条恢复规则**：
+
+| 情形 | 恢复方式 |
+|---|---|
+| 消费被门禁推迟（`pendingConsume`） | 事务收尾后的第一次写入合并队列并清空；进程结束则队列丢失 → 提示重现一次（可接受，§8.2.1） |
+| 迁移写了空记录（`keepEmpty`） | 收尾后的普通 autosave 看到"两者皆空 + 无待办" → 删记录 + 清指针；不需要专门的清理函数（T88） |
+| 指针写成功但记录被改（步骤 6b 复核失败） | 记 `pointer-pending`、不删来源；下一轮 `pointerNeedsRepair` 用**当时的**记录 digest 重新修（T78） |
 
 ---
 
-## 12. 测试矩阵 T1–T75
+## 12. 测试矩阵 T1–T91
+
+**阅读约定（R7 新增）**：§12.1–§12.8 保留历次修订的**原文**（作为演进记录）；凡被 R7 收紧的条目，在 **§12.9** 逐条给出"原要求 / 是否仍成立 / 升级内容 / 是否弱化"。**两处冲突时以 §12.9 为准**，且任何情况下都不得删除旧断言（只能追加更严的）。
 
 ### 12.1 原 T1–T22（保留，R2 语义不变）
 
@@ -3133,11 +3762,11 @@ function settleSuperseded(reclaim: ReclaimSummary | null, snapshot, result): Res
 
 | 编号 | 输入 / 操作 | 预期结果 | 对应 |
 |---|---|---|---|
-| **T45** | A 的记录有 A1；B 的记录**原本就有** B1。`runMarksMigration(A→B)` 在写完日志（`digest = d1`）、**尚未写目标**时崩溃；重启后 `currentKey === B`，触发 `flush` | ① 崩溃后立即断言：`unsaved:A` **仍存在且含 A1**（唯一副本没被删）；② `unsaved:B` 仍含 B1；③ `flush` 后目标含 A1 ∪ B1（无重复）、`commit.digest === 当轮计划指纹`；④ 指针指向 B；⑤ 之后才删除 `unsaved:A`；⑥ 日志条目被移除。**判别点**：若实现用 `target.exists` 判完成，第 ① 步就会红（A1 被当作"已迁移"删掉而目标里根本没有 A1） | R4-01 |
+| **T45** | A 的记录有 A1；B 的记录**原本就有** B1。`runMarksMigration(A→B)` 在写完日志（`digest = d1`）、**尚未写目标**时崩溃；重启后 `currentKey === B`，触发 `flush` | ① 崩溃后立即断言：`unsaved:A` **仍存在且含 A1**（唯一副本没被删）；② `unsaved:B` 仍含 B1；③ `flush` 后目标含 A1 ∪ B1（无重复）、`commit.digest === 当轮计划指纹`；④ 指针指向 B；⑤ 之后才删除 `unsaved:A`；⑥ **★ R7 升级（§12.9）：条目被改写为 `phase:'done'` 的 tombstone（不是被移除）**。**判别点**：若实现用 `target.exists` 判完成，第 ① 步就会红（A1 被当作"已迁移"删掉而目标里根本没有 A1） | R4-01 / **R7-07 措辞** |
 | **T46** | 目标记录 `setItem` 成功、指针 `setItem` 抛一次（只对 `unsaved:last`），`currentKey` 不变 | ① 首次 `writePointer` 返回 false（迁移侧 `blocks` 含 `pointer-pending`），且**读回目标记录的 `commit.digest` 已等于本轮计划指纹**；② 恢复存储后 `flush({force:true})`：先写指针并读回成功，**然后**才删 `from`，最后把条目改写为 tombstone；③ 全过程目标记录字节不变（`wroteRecord === false`）；④ 断言顺序：`deleteUnsavedMarks` 的调用**晚于**指针读回成功（用调用序列记录） | R4-02 |
 | **T47** | A 只有**磁盘历史 marks**（2 条），内存 `hints` 为空、当前无脏标签。第一次目标写入因配额失败（`setItem` 对 `unsaved:B` 抛 `QuotaExceededError`）；恢复配额后第二次 autosave 重试 | ① 第一次：`reason:'quota'`、`unsaved:A` 不变、日志条目 `attempts === 1`；② 第二次：**重新 plan** → 目标含那 2 条历史 marks（不能只含"当前 dirty + hints"= 空集合）；③ `sourceCount === 2`；④ 之后删 A、写 tombstone。**判别点**：若重试重放旧计划或跳过 `fromDisk.marks`，目标会写成空记录或只有 dirty，第 ② 步红 | R4-03 / R5-01 |
 | **T48** | 记录只有 `carry`（`marks: []`、`carry: [x]`），执行一次普通 autosave（无脏标签、无 hints） | ① 记录**仍然存在**且 `marks.length === 0`、`carry` 仍含 x；② 指针仍然指向该 key（`kind === 'present'`）；③ 不产生 NOTICE；④ `hints` 为空、`draftsPending` 不变 | R4-04 |
-| **T49** | `unsaved:old`（指针指向它）有 2 条 marks + 1 条 carry；当前 key = `unsaved:new`（不存在任何记录）。触发 seed | ① `hints` 含那 2 条（`adoptMarkHints`）；② `adoptedCarry()` 含那 1 条（**不进 hints**）；③ 第一次 autosave 后 `unsaved:new` 的 `marks` 含 2 条、`carry` 含 1 条；④ 内存 `adoptedCarry()` 变空（`replaceAdoptedCarry`）；⑤ `unsaved:old` 仅在目标**指纹验证**之后才被删；⑥ 日志有一条 `kind:'seed'` 的条目并在收尾后消失 | R4-04 |
+| **T49** | **★ R7 升级：前提改为"日志里有一条 `old → new` 的边"（`kind:'seed'`），指针只作诊断**；`unsaved:old` 有 2 条 marks + 1 条 carry；当前 key = `unsaved:new`（不存在任何记录）。触发 seed | ① `hints` 含那 2 条（`adoptMarkHints`）；② `adoptedCarry()` 含那 1 条（**不进 hints**）；③ 第一次 autosave 后 `unsaved:new` 的 `marks` 含 2 条、`carry` 含 1 条；④ 内存 `adoptedCarry()` 变空（`replaceAdoptedCarry`）；⑤ `unsaved:old` 仅在目标**指纹验证 + 指针读回**之后才被删；⑥ 日志有一条 `kind:'seed'` 的条目，收尾后改写为 tombstone | R4-04 / **R7-07 前提** |
 | **T50** | 记录有 `carry: [c1, c2, c3]`，其中只有 c2 指向的文件确认不存在（`classify === 'absent'`），其余 `unknown`；`marks` 为空 | ① prune **确实写盘**（早退条件不能只看 marks/hints）；② 写后记录仍存在、`carry === [c1, c3]`；③ c2 从 `carry` 与 `adoptedCarry` 中都消失；④ 不产生任何提示 | R4-04 |
 | **T51** | 记录 `marks: [m1]`、`carry: [c1, c2]`；打开 m1 且 CLEAN → `consume(m1)` | ① 记录仍存在，`marks === []`、`carry === [c1, c2]`（不得因 marks 空而删记录）；② 指针仍指向该 key；③ `hints` 不含 m1；④ 再触发一次 autosave 后 `carry` 仍是 2 条（不被"空集合"抹掉） | R4-04 |
 | **T52** | 五组输入：0 脏 + 96 历史；0 脏 + 97 历史；24 脏 + 96 历史；24 脏 + 97 历史；24 脏 + 120 历史 | ① 五组中**脏标签一条不丢**（`marks` 里全部存在）；② 历史提示进入 `marks` 的条数 ≤ `MAX_HINTS = 96`（0+97 → 96；24+97 → 96；24+120 → 96）；③ 第 97 条（及之后的）进入 `carry`；④ `notDisplayed` 与 `notRetained` **分开计数**（97 那组：`historicalOverflow = 1`、`notRetained = 0`）；⑤ `degraded === true` 且恰好一次 NOTICE；⑥ NOTICE 文案**不得**声称 carry 条目"仍会提示"（断言不含"仍会提示"、含"回到对应模式"）；⑦ `hints` 不含任何 carry 条目 | R4-05 |
@@ -3191,7 +3820,7 @@ function settleSuperseded(reclaim: ReclaimSummary | null, snapshot, result): Res
 | **T63** | A+B 移除 A（`unsaved:A+B` 仍在），迁移日志**为空**（或只有无关条目），指针指向 B；启动为 A+B | ① `seedSources` 的 `claims` 为空；② 不读 `unsaved:B` 的内容作为提示；③ `unsaved:B` 逐字节不变；④ 不发"另有 N 个文件未保存"；⑤ 指针不被改写 | R5-06 |
 | **T64** | 同一 `projectId`、`rootToken` 不同：旧 key `K` 的日志里只有 `K → K'`（unavailable）或 `K → K'` 的 tombstone；启动 key 为 `K''`（同 id 不同根） | ① `entry.from === K` 不匹配 `K''` → `claims` 为空；② 指针即使指向 `K'` 也不采信；③ `unsaved:K'` 与 `unsaved:K''` 都不被删除；④ 不产生任何提示 | R5-06 |
 | **T65** | 目标记录已验证（指纹相符），但日志条目 `phase` 仍为 `planned`；模拟重启后 `flush` | ① `flush` 判定 `verified === true`（**不重写记录**，`setItem(record)` 0 次）；② 写指针成功；③ 删来源；④ 条目改写为 `done`；⑤ 不因为 `phase === 'planned'` 而重算计划 | R5-07 |
-| **T66** | 三种日志损坏：坏 JSON（`parse`）、结构不认识（`shape`）、超长（`too-large`）；每种都让 `unsaved:A` 存在且 `currentKey === B` | ① `moving:corrupt` 中保存了原文（首次）；② 重建后的日志为 `{entries:[]}`；③ `unsaved:A` **逐字节不变**（不因日志损坏被删）；④ 之后的新迁移能正常写入；⑤ 若存储不可用（`unavailable`）或 `version` 不认识：`journalUnavailable === true`，且 `unsaved:A`、`unsaved:B`、指针三者全部逐字节不变 | R5-07 |
+| **T66** | 三种日志损坏：坏 JSON（`parse`）、结构不认识（`shape`）、超长（`too-large`）；每种都让 `unsaved:A` 存在且 `currentKey === B` | ① `moving:corrupt` 中保存了原文（首次）；② 重建后的日志为 `{entries:[]}`；③ `unsaved:A` **逐字节不变**（不因日志损坏被删）；④ **★ R7 升级（§12.9）：之后的新迁移**不得**继续（隔离持续，`flush` 返回 `blocked`、`setItem` 总次数 0）**；⑤ 若存储不可用（`unavailable`）或 `version` 不认识：`journalUnavailable === true`，且 `unsaved:A`、`unsaved:B`、指针三者全部逐字节不变 | R5-07 / **R7-06** |
 
 补充断言（R5 部分）：
 
@@ -3245,9 +3874,85 @@ function settleSuperseded(reclaim: ReclaimSummary | null, snapshot, result): Res
 | 9 | §4.1 `MAX_DONE = 2` | §5.5.2 声称支持"重启后回迁"，两跳以上必断 | `MAX_DONE = 12` / `MAX_MOVING = 16` / `MAX_CHAIN = 12`（§4.1 / §9.3.6） |
 | 10 | §6.2 "`pointer === false` → `notifyPointerRepairOnce`" | 没有任何重试判据；NOTICE 不承担恢复 | 指针携带 `digest`，修复由存储事实驱动（§4.2 / §6.2） |
 
-## 13. 变异探针（M1–M57）
+### 12.9 历史测试的升级清单（R7 · 只升级不变更编号）
 
-R1 的 14 个 + R2 的 8 个 + R3 的 10 个（M23–M32）+ R4 的 8 个（M33–M40）+ R5 的 8 个（M41–M48）全部保留；R6 新增 10 个（M49–M57，其中 T74 因有两个独立失败模式而拆出 M56b），一对一咬住 T67–T75。合计 **58** 个探针。
+R7 收紧了三条判据（交付、身份、指针），因此下列旧测试的**部分断言**必须跟着升级。原则：**编号保留、语义只收紧、不删除任何安全断言**；每条都要写清"为什么升级"与"有没有弱化"。
+
+| 编号 | 原要求 | R7 是否仍成立 | 升级内容 | 为什么 | 是否弱化原保证 |
+|---|---|---|---|---|---|
+| **T45** ⑥ | "日志条目被移除" | 部分 | 改为"条目被改写为 `phase:'done'` 的 tombstone，且 `pruneDoneTombstones()` 之后仍可能保留（全局 12 条预算内）" | R6-05 把"移除条目"换成 tombstone（回迁线索），但 T45 的措辞没跟上——两处说法冲突（R7-07 指出） | **否**：从"删除条目"改成"留下更强的线索" |
+| **T49** | 以"指针指向 `old`"作为回迁前提 | 否 | 前提改为"日志里存在一条 `old → new` 的边（`kind:'seed'` 或 `kind:'move'`）"；断言 ①（`old` 的记录被读入 `hints`）保留 | R5-06 已经删掉"指针认领"，但 T49 的现场仍按指针构造（R7-07 指出） | **否**：判据从"猜"变成"日志证据" |
+| **T52** ⑤ | "`degraded === true`" | 是 | 措辞改为 `presentationDegraded === true`，并追加"模式不匹配进 carry **不**置该位" | R6-01 拆名之后，正文与测试用词必须一致；且模式的语义是"不适用"，不是"少了"（R7-07） | **否** |
+| **T57** ②③ | "两次 `digest` 相同 → 第二次 `wroteRecord === false`" | 否（字面） | 改为"两次 `digest` 相同 **且 `txn` 相同** → 第二次 `wroteRecord === false`"；追加"若 `txn` 不同（新事务）→ `wroteRecord === true`" | R7-02：`txn` 不再随内容复用，"内容相同就不写"在换事务时是错的 | **否**：把"什么时候不写"写准了 |
+| **T60** ⑤ | "不产生已保存 NOTICE" | 是 | 追加："`degraded:true` + 指针修好后，条目必须当轮收尾（`done`）" | 与 R6-01 一致，R7 不改语义，只是把断言落到 `phase` 上 | 否 |
+| **T61** ③ | "`capacity` → `setItem` 0 次" | 是 | 追加"`retention` 必须是**收缩后**重算的那一份"（构造：dirty 200 + 历史 96 → 溢出 96 → carry 装 48 → `lost = 48`） | R7-07：§7.2 的那一行原本被算成"完整保留" | **否** |
+| **T65** ① | "不重写记录（`setItem` 0 次）" | 是 | 追加"指针 digest 必须等于**当前**记录的 `commit.digest`，且删来源前有一次再验" | R7-03 的写后复核 | 否 |
+| **T66** ④ | "之后的新迁移能正常写入" | **否** | 改为"之后的新迁移**不得**写入：`isQuarantined()` 为真，`flush` 返回 `blocked`，`setItem` 总次数 0"；保留 ①②③⑤ | R6-06 已经规定"隔离 ≠ 恢复无障碍"，T66 ④ 仍写着"继续"（R7-07 指出） | **否，且更强**：原断言允许写入，现在禁止 |
+| **T69** ④ | "若把 B 的 `commit.txn` 设为 `'mvx'`，则返回 `'guarded'`" | 是 | 追加："把 B 的 `txn` 设为 `null`、且计划**减少**条目 → `'guarded-monotone'`；计划是超集 → 允许写" | R7-06 的第二层守卫 | 否（新增断言） |
+| **T71** ① | 三组失败原因 | 是 | 追加第四组："日志旁置键存在 + 日志 `present` 空 → `seedSources` 返回 `journalQuarantined: true` 且 `claims === []`" | R7-06：隔离跨 seed | 否 |
+| **T73** ② | "两次 `encoded` 逐字节相同" | 部分 | 拆成两步："同内容 + 同事务 → 逐字节相同"；"同内容 + 换事务 → `encoded` 不同（仅 `commit.txn` 变）且 `needWrite === true`" | R7-02 的决策表第 3 / 6 行 | **否**：把"相同"的前提写明 |
+| **T74** 输入 | "A 有 97 条历史 marks" | 部分 | 改为"A 有 96 条历史 marks + B 有 1 条（`b1`）"，合计 97 → `marks = 96`、`carry = 1`；并追加"消费在事务期内**只改内存**，收尾后才落盘" | R7-07：R6 的预期把 `toDisk.marks` 漏算了（97 + 1 = 98 条候选，`marks` 只装得下 96，`carry` 是 2 条）；R7-01 的延迟消费改了执行顺序 | **否**（数量对齐，安全断言不变） |
+| **T75** | "指针指向 B、当前计划为空 → 指针不动" | 是 | 追加"**不得**先按旧 digest 预修复指针（`pointerWrites === 0`）"；并区分 `setItem` 与 `removeItem` 计数 | R7-03：空计划不做预修复（§4.4 第 6 行） | **否，且更强** |
+
+**没有任何一条旧断言被删除或放宽**；上表的"升级"全部是"把判据写准 + 追加更严的断言"。
+
+### 12.10 R7 新增 T76–T91
+
+| 编号 | 输入 / 初始存储 | 操作顺序 | 预期结果（含字节断言） | 对应 |
+|---|---|---|---|---|
+| **T76** | `unsaved:B` = `{b1}`，`commit = {txn:'t1', digest:'d1'}`；日志 = `[{txn:'t1', from:A, to:B, digest:'d2', phase:'planned'}]`（同事务、不同内容，模拟"重试改了计划但目标还是上一版"） | ① `currentKey = B` → `flush` 一次 | ① `verifyDelivery(entry, B) === false`（`digest` 不符）；② `deleteUnsavedMarks(A)` **调用 0 次**、`unsaved:A` 逐字节不变；③ 走重算 → A 的 `writeMarksRecord` 一次（`txn:'t1'`、`verify:true`），读回 `commit.digest === d2'`；④ 之后才允许 B 指针 → 删 A；⑤ 若把实现改回"只比 `txn`"，第 ①② 步必红（M58） | R7-01 |
+| **T77** | `unsaved:B` = `{b1}`，`commit = {txn:'t1', digest:'d1'}`；新事务 `t2` 计划写入**完全相同**的内容（`digest === d1`） | ① `writeMarksRecord(B, plan, { txn:'t2', verify:true })` | ① 记录 `commit.txn === 't2'`（**不得**继承 `'t1'`）；② `savedAt` 与旧记录相同（内容未变）；③ `wroteRecord === true`（只有 `txn` 变了，字节不同）；④ 读回验证同时核对 `digest === d1` 与 `txn === 't2'`；⑤ `verifyDelivery({txn:'t2',digest:'d1'}, B) === true`；⑥ 若实现继承 `t1`，第 ①⑤ 步红（M59） | R7-02 |
+| **T78** | `unsaved:K` = `{k1}`（`commit.digest = d1`）；指针 = `{K, digest:d1}`；日志 = `[{txn:'mv1', from:A, to:K, digest:'d9', phase:'record-verified'}]`（计划指纹与现存记录**不同**，模拟"上一轮写了日志但没写记录"） | ① `flush`（本轮会重算并写记录，新 `digest = d2`） | ① 记录写成 `d2`；② 指针 `digest === d2`（**不得**是 `d1`——那是写入前快照）；③ `writePointer` 调用 1 次且读回相符；④ 步骤 6b 复核通过；⑤ 之后才删 A；⑥ 若用 `target.commit.digest`（旧快照），第 ② 步红（M60） | R7-03 |
+| **T79** | 日志 = `[{txn:'t1', from:A, to:B, digest:'d1', phase:'planned'}, {txn:'t2', from:B, to:C, digest:'d2', phase:'planned'}]`；`unsaved:B` 不存在；`unsaved:C` = `{c1}`（`commit = {txn:'t2', digest:'d2'}`） | ① `currentKey = A` → `flush`；② 再执行一次 `flush` | ① t1 被判 `superseded`（B 已空 + 后继 t2 唯一且 `verifyDelivery` 为真）**仅当** `upsertMovingEntry` 返回 true；② 若把 `upsert` 改成返回 false（配额），t1 **不得**变 `superseded`、`blocks` 含 `journal-cleanup-pending`、`unsaved:A` 不变；③ `unsaved:A` **始终不被删除**（本条不是"接管即删来源"）；④ 第二次 `flush` 不重复计数；⑤ 恢复旧判据（`e2.from === entry.to && target.commit.txn === e2.txn`）后，t1 **永远不终结**、`attempts` 一直涨到 `blocked`（M61） | R7-04 |
+| **T80** | 三条独立日志：① 12 条 `done` 边 + 第 13 条边存在；② **恰好** 12 条 `done` 边、无第 13 条；③ 11 条边 | ① 分别 `resolveChain(A)` | ① ③ 返回 `stop:'truncated'`、`hops.length === 12`、`terminalKey` 是第 12 跳的端点（不是起点）；② 返回 `stop:'end'`、`hops.length === 12`、`truncated === false`（★ R6 在这里返回 `too-long`，M62 攻击它）；③ 返回 `stop:'end'`、`hops === 11`；④ 三者的认领都指向"第 N 跳端点"，且都不读第 13 跳的记录（计数 `getItem` 断言） | R7-05 |
+| **T81** | `unsaved:moving` 坏 JSON；重建成功；`moving:corrupt` 内容 = 原文 | ① 第 1 轮 `flush`（重建 + 隔离）；② 第 2 轮 `flush`（此时日志是 `present` 空）；③ 第 3 轮普通 autosave | ① 第 1 轮 `status === 'blocked'`、`journalQuarantined === true`；② 第 2 轮**仍然** `blocked` + `journalQuarantined === true`，`setItem` 总次数 0（★ R6 会在这一轮返回 `idle`，M63）；③ 第 3 轮：`stored.txn === null` 时允许**单调写**，`stored.txn !== null` 时 `'guarded'`；④ 三次都不删任何键、不改指针；⑤ `moving:corrupt` 内容始终是原文 | R7-06 |
+| **T82** | 日志 `unavailable`（`getItem` 抛）；`unsaved:K` 存在且 `txn === 'mv1'` | ① `flush`；② 普通 autosave；③ `consume(k1)` | ① `journalUnavailable === true`、`blocks` 含 `journal-unavailable`、`setItem` 总次数 **0**；② 普通 autosave **不写记录**（`'guarded'`），`setItem(record) === 0`；③ 消费只改内存 + 登记 `pendingConsume`，`setItem` 总次数 **0**；④ 三者的 `unsaved:K` 与指针逐字节不变；⑤ 若实现用 `flush.journalQuarantined ?? flush.journalUnavailable`（`??`），第 ② 步会写记录（M63） | R7-06 |
+| **T83** | `unsaved:A` = `{a1}`；指针 = `{workspaceKey:B, digest:dB}`；`currentKey = A`，且本轮唯一一条被 consume（计划为空） | ① 普通 autosave（含 consume 后的空计划） | ① `unsaved:A` 被删（`removeItem` + 读回 `absent`）；② 指针**仍是** B（`workspaceKey === B && digest === dB`）；③ 对指针键的写操作 **0 次**（`setItem` 与 `removeItem` 都断言）；④ 若实现先按旧 digest 预修复，第 ③ 步红（M64） | R7-03 |
+| **T84** | A 的 `getItem` 抛异常（`unavailable`）；日志 = `[{txn:'t1', from:A, to:B, digest:'d1', phase:'planned', attempts:1}]`；`currentKey = B` | ① `flush`；② 恢复存储后再 `flush` | ① `planMarksMigration` 返回 `source-unreadable`；② `setItem` 总次数 **0**（记录/指针/日志）；③ 日志条目 `attempts` **仍是 1**（★ R6 会 `bumpAttempts` → 2，M65）；④ `unsaved:B`、指针逐字节不变；⑤ 恢复后第 2 轮正常推进（`attempts` 从 1 开始加） | R7-06 |
+| **T85** | `moving:corrupt` 已存在且内容 = `'{"entries":[OLD]}'`；`unsaved:moving` = 另一段坏 JSON（`'{"entries": '`） | ① `flush` | ① `moving:corrupt` 内容**仍是** `{"entries":[OLD]}`（逐字节，不覆盖）；② `unsaved:moving` **不被重建**（仍是那段坏 JSON）；③ `journalUnavailable === true`、`status === 'blocked'`；④ `setItem` 总次数 **0**；⑤ 记录与指针逐字节不变；⑥ NOTICE 明确说"本次损坏样本未能保留"（断言文案含该语义，不含"已保存"） | R7-06 |
+| **T86** | 12 条脏 + 150 条历史（不重复），无迁移来源；**故意构造**字节超 `MAX_MARKS_LENGTH` 的长路径，使 `fitToBudget` 必须丢弃若干 carry | ① `planMarkSet` → `fitToBudget` | ① 收缩后 `retention.complete === false`（`lost === 48` 或按构造的丢数）；② `writeMarksRecord` 返回 `'capacity'`，`setItem(record)` **0 次**；③ 若拿**收缩前**的 `retention`（R6 写法），会写盘并"报成功"（M66）；④ `presentationDegraded` 为 true、`counts.notDisplayed` 与 `notRetained` 分开 | R7-07 |
+| **T87** | `unsaved:A` = `{a1}`；日志 = `[{txn:'t1', from:A, to:B, digest:'d2', phase:'planned'}]`；B 的 `writeMarksRecord` 成功、`writePointer` 抛错（指针失败） | ① `flush`（记录已写、来源保留）；② 用户打开 `a1` 并保存（`consume`）；③ `flush`；④ `flush` 再一次 | ① 第 ② 步：`setItem(record)` **0 次**（门禁：`pointer-pending`），`hints` 已不含 a1，`pendingConsume` 含 a1；② 第 ③ 步：指针补写成功 → 删 A → 条目 `done` → **然后**补做消费（记录 `{b1}`，`txn` 清为 null）；③ 第 ④ 步：目标不含 `a1`（不复活），`digest` 单调不回退；④ 若没有门禁（R6），第 ① 步就写盘 → `verifyDelivery` 从此为 false → A 永不删除（M67） | R7-01 / R7-07 |
+| **T88** | `unsaved:A` = `{a1}`（会被事务期内消费掉）；B 无记录；日志 = `[{txn:'t1', from:A, to:B, digest:null, phase:'planned'}]` | ① 迁移（计划结果为空集）；② 收尾后普通 autosave | ① A 步 `keepEmpty` → 记录**存在**且 `marks === []`、`carry === []`、`commit.txn === 't1'`；② 指针 `digest === 记录.commit.digest`（不悬空）；③ 来源已删、条目 `done`；④ 第 ② 步：记录被删 + 指针被清（读回 `absent`）；⑤ 若实现按"两者皆空即删记录"，第 ② 步之前指针会指向已删记录（M68） | R7-07 |
+| **T89** | 日志 = `[{from:A,to:B,phase:'done'}, {from:B,to:A,phase:'done'}]`；`unsaved:A` = `{a1}`、`unsaved:B` 不存在 | ① `currentKey = A` → `seedSources(A)`；② `currentKey = B` → `seedSources(B)` | ① `resolveChain(A)`：`A→B` 的 `done` 证据要求 A 不存在——A 存在 → `unverified` → `stop:'broken'`、`hops === 0` → `claims === []`；② `hints` 只含 A 自己的 a1（不引入 B 的东西）；③ `unsaved:A` 逐字节不变；④ `resolveChain(B)`：`B→A` 的 `done` 证据要求 B 不存在——成立 → `verified`；继续走到 A，A 有出边 `A→B` → `cycle` → `stop:'cycle'`、`hops = [B→A]`、`terminalKey === A` → 认领 A（数据就在 A）；⑤ 若把 `cycle` 当硬失败（R6），第 ④ 步认不到（M69） | R7-05 |
+| **T90** | `unsaved:A` = `{a1}`（`commit.txn === null`，**这是未交付迁移的来源**）；`unsaved:moving` 坏 JSON（已旁置 + 重建）；`currentKey = A`；本轮有脏标签 a2 | ① 普通 autosave | ① **允许写**（单调）；② 写后 `unsaved:A` 含 `a1` **与** `a2`（旧条目一条不少）；③ `commit.txn` 仍为 `null`；④ 若计划里少了 a1（例如 hints 被清空且未并入 `stored.marks`）→ `'guarded-monotone'`、`setItem` **0 次**；⑤ 若实现只按 `txn !== null` 保护（R6），第 ② 步会丢掉 a1（M70） | R7-06 |
+| **T91** | `unsaved:B` 已由 t1 写入（`digest = d2`）；在 `flush` 的"步骤 8 再验"与 `deleteUnsavedMarks` 之间注入一次外部写入（测试用计数存储的回调模拟另一窗口把 B 改成 `d3`） | ① `flush` | ① 再验读到 `d3` → `verifyDelivery` false → **不删 A**、`blocks` 含 `target-unverified`；② `unsaved:A` 逐字节不变；③ 若把注入点移到再验**之前**（模拟"窗口在更早处插入"）：A 会被删除——本测试**只断言设计能覆盖的那个窗口**，并在断言里注明"这是 §9.10 的 P2 剩余风险，不是可通过测试消除的"；④ 不得断言"读回验证是原子事务" | R7-07 |
+
+**补充断言（R7 部分）**：
+
+- T76 / T77 / T78：三条都是"同一处代码的三种错法"，必须能**分别**红（否则说明变异探针没有区分度）；
+- T79：`superseded` 的计数只在 `upsert` 成功时 +1；
+- T80：`hops.length === 12` 且 `stop === 'end'` 与 `stop === 'truncated'` 必须能区分；
+- T81 / T82 / T84：隔离 / 不可用 / 预检失败三种情形下，`setItem` 与 `removeItem` 的**总次数**分别断言（0 / 0 / 0）；
+- T86：`retention` 必须来自收缩之后（同一现场用"收缩前"口径会得到不同结论）；
+- T87 / T88：事务期内的消费"零落盘"，收尾后"必落盘"；
+- T90：单调写的判据是集合包含关系，不是条数比较；
+- T91：断言必须写明"覆盖的窗口"与"不覆盖的窗口"。
+
+### 12.11 手工状态机推演（R7 · 每项修订均用具体存储状态走一遍）
+
+| # | 现场（具体初始状态） | 推演结果 | 关键判据 |
+|---|---|---|---|
+| 1 正常成功 | `A={a1}`、`B=absent`、日志=`[]`；`currentKey=B` | 预检通过 → 写日志(t1,d1) → A 写 B(验 `txn=t1,digest=d1`) → 指针(d1) 读回 → 再验 → 删 A → tombstone；`A=absent`、`B` 含 a1、指针一致 | I23 + I13 |
+| 2 写日志失败 | 同上，但 `setItem(moving)` 抛 | `upsertMovingEntry=false` → 中止；`A`、`B`、指针**逐字节不变**；`attempts` 不涨（没写进去） | 日志先于目标 |
+| 3 写目标失败 | 日志已写，`setItem(B)` 抛 `quota` | `target-unverified`；`A` 保留；`attempts` 只在这里 +1；下一轮重算（重读 A/B） | A 失败才消耗预算 |
+| 4 写目标后读回失败 | `setItem(B)` 成功但 `getItem(B)` 返回旧值 | `verify-failed` → 不删 A、不写指针；下一轮 `verifyDelivery` 用**新** `digest` 重算重写 | R4 的读回纪律 |
+| 5 指针写入失败 | B 已验(d1)，`setItem(last)` 抛 | `pointer-pending`；B 记录不变、A 保留；本轮**只试一次**；下一轮先按 `pointerNeedsRepair` 修 | R5-02 / I34 |
+| 6 指针读回失败 | `setItem(last)` 成功但读回 `digest ≠ d1` | 同 5；指针视为未写；不删 A | F14 |
+| 7 来源删除失败 | B 已验、指针 d1；`removeItem(A)` 静默无效 → 读回仍存在 | `source-delete-pending`；下一轮只补删；B 不重复写（`needWrite=false`） | 读回验证 |
+| 8 tombstone 更新失败 | 来源已删，`upsert(done)` 抛 | `journal-cleanup-pending`；来源不复活；下一轮 `verifyDelivery` 仍为真 → 只补 tombstone | 日志写失败≠数据丢失 |
+| 9 每个副作用后崩溃 | 日志后：重算重写；记录后：验指纹补指针；指针后：复核补删；删来源后：补 tombstone；tombstone 后：结束 | 每一步的下一轮都从**存储事实**恢复，没有内存状态依赖 | I30 `phase` 只是提示 |
+| 10 下一次 autosave | 上述任一未收尾态 | `flush.blocks` 非空 → 本轮标记写入跳过、记录逐字节不变；`flush` 自己继续推进 | I18 |
+| 11 页面重启 | `moving` 里有未收尾边 + `moving:corrupt` 存在 | `seedSources` 只报告 `journalQuarantined:true`、不修复；`flush` 里 `isQuarantined()` 拦截 → 迁移停摆、单调写；**不**因空日志恢复 idle | I36 / I37（T81） |
+| 12 合法消费与清理 | B 已验、指针失败；用户保存 a1 | `consume` 门禁命中 → 只改内存 + `pendingConsume`；收尾后写入剔除 a1；两次 `flush` 后 a1 不复活 | I32 / T87 |
+| 13 再次身份迁移 | 日志已有 `A→B(done)` + 新 `B→C(planned)`，`B` 不存在 | `superseded` 不成立（B 空但后继未自证）；t1 保留；新周期用新 `txn`；回迁到 A 时 `resolveChain` 停在前缀 | I35 / T79 T89 |
+
+推演中**没有**出现：唯一副本被删除（0）、错误认领（0）、已消费条目复活（0）、日志永久阻塞（仅"隔离持续"这一有意的降级，且有边界）、虚假成功（0）、指针与记录不一致（步骤 6b 与下一轮 `pointerNeedsRepair` 都有判据）。
+
+---
+
+## 13. 变异探针（M1–M72）
+
+R1 的 14 个 + R2 的 8 个 + R3 的 10 个（M23–M32）+ R4 的 8 个（M33–M40）+ R5 的 8 个（M41–M48）+ R6 的 10 个（M49–M57，其中 T74 因有两个独立失败模式而拆出 M56b）+ R7 的 15 个（M58–M72）全部保留，一对一咬住 T67–T91。合计 **73** 个探针。
 
 **R6 探针的一个额外纪律**：M49–M57 全部只改 `unsaved-marks.ts`（除 M52 需要改测试里的日志播种），**不得**触碰 `apps/shell` 的 React 层。理由是 R6 的八项修订都落在纯 TS 层（存储、计划、链解析），一旦需要改 React 才能变红，就说明判据被写进了 UI，那本身就是缺陷。
 
@@ -3313,6 +4018,23 @@ R1 的 14 个 + R2 的 8 个 + R3 的 10 个（M23–M32）+ R4 的 8 个（M33�
 | **M56** | 恢复 §9.3.3 步骤 7 的 `if (plan.degraded) 不删来源`（R5 原写法） | **T74** |
 | **M56b** | 删掉 `fromSuppressed` 门控（重算时始终把 `fromDisk.marks` 当来源） | **T74**（复活断言） |
 | **M57** | `writeMarksRecord` 在 `marks`/`carry` 皆空时仍写指针（无条件 `writePointer`，R5 四情形表第 4 行） | **T75** |
+| **M58** | `verifyDelivery` 退回"有 `txn` 就只比 `txn`"（先判身份、后判内容，R6 原写法） | **T76** |
+| **M59** | `buildRecord` 恢复 `commitTxn = sameContent && prev.commit ? prev.commit.txn : txn`（内容相同即继承身份） | **T77** |
+| **M60** | 迁移写指针时用 `target.commit.digest`（写入前的快照）而不是 `current.digest` | **T78** |
+| **M61** | `superseded` 判据退回 `e2.from === entry.to && target.commit.txn === e2.txn`（R6 写法），或忽略 `upsertMovingEntry` 的返回值 | **T79** |
+| **M62** | `resolveChain` 恢复 `for (depth < MAX_CHAIN)` 后在循环外无条件返回 `too-long`（恰好 12 跳被判超长） | **T80** |
+| **M63** | 把隔离判据改回"本轮返回值"（`journalQuarantined: false` 当默认），或用 `flush.journalQuarantined ?? flush.journalUnavailable` | **T81 / T82** |
+| **M64** | 空计划时仍做"预修复"（`pointerNeedsRepair` 为真就 `writePointer`，不看计划是否为空） | **T83 / T75** |
+| **M65** | `planMarksMigration` 预检失败那支恢复 `bumpAttempts(entry)`（写日志） | **T84** |
+| **M66** | `fitToBudget` 返回 `plan`（沿用收缩前的 `retention`），不重算 | **T86** |
+| **M67** | 删掉 `consume` / `prune` 的 `writeBarrier`（直接 `writeMarksForAutosave`） | **T87 / T50** |
+| **M68** | 迁移写空集合时不传 `keepEmpty`（按普通路径删记录），随后仍写指针 | **T88** |
+| **M69** | `resolveChain` 把 `cycle` / `truncated` 当硬失败（`ok:false`），或反之把 `ambiguous` 当前缀可认 | **T89 / T80** |
+| **M70** | `writeMarksRecord` 步骤 0c 退回 R6 的"只按 `txn !== null` 保护"（`txn === null` 完全放行） | **T90** |
+| **M71** | 删掉步骤 8 的"删来源前再验"（验证只做一次） | **T91** |
+| **M72** | `planMarkSet` 不做 `marks` / `carry` 全局去重（`marks = [...dirty, ...histVisible]`），且 `MAX_MARK_ENTRIES` 只查 `marks` | **T86 / T52** |
+
+**R7 探针的纪律**：M58–M72 全部只改 `unsaved-marks.ts`（除 M67 还要改 `consume` / `prune` 的调用点、M71 需要一个注入点），**不得**改 `apps/shell` 的 React 层。R7 的 15 个探针覆盖 R7-01–R7-08 的每一条裁决，**同一个裁决至少一个探针**；M63 覆盖两处（隔离持续性 + `??` 传播），因为它们必须由同一个测试的两个断言分别咬住，探针只改一处时**另一个断言仍应绿**——这一点必须在报告里如实标注（否则会夸大判别力）。
 
 每个探针都要报告 BITTEN / SURVIVED 与逐字节还原 SHA-256（沿用 R4-01 纪律）。M29 是唯一需要改 Host 代码的探针（`apps/server/src/project-runtime.ts`），实施时必须在探针脚本里按文件自身 EOL 处理锚点并逐字节还原。
 
@@ -3357,29 +4079,53 @@ R1 的 14 个 + R2 的 8 个 + R3 的 10 个（M23–M32）+ R4 的 8 个（M33�
 | M56b | 重算的来源门控 | T74 第 ④ 步断言"消费过的条目不复活"；不做 `fromSuppressed` 门控时它必然回来 | M56 让来源永不删除（于是第 ③ 步先红）；**M56b 让来源删了也白删**（第 ④ 步红）——两者是同一个测试的两个不同失败模式，因此必须分开 |
 | M57 | 空集合的指针语义 | T75 第 ② 步断言指针仍是 B、第 ③ 步断言 `setItem(pointer) === 0`；无条件写指针会两条都红 | M20（空集合无条件清指针）在 T32 红，但它清的是"指向本 key"的指针；T75 的现场是"指向别的工作区"，M20 不会触发（它只清自己的） |
 
+**M58–M72 的判别力设计**（每个都必须"只有它红、别人不红"）：
+
+| 探针 | 变异位置 | 为什么只有它能被对应测试抓住 | 相邻探针为何抓不住 |
+|---|---|---|---|
+| M58 | 交付判据的比较顺序 | T76 的现场是"`txn` 相同、`digest` 不同"——只有先比 `digest` 才能否掉 | M49 让认领判据退回 `present`（T67 红），T76 的目标里有 `commit`，M49 不影响 |
+| M59 | `buildRecord` 的身份复用 | T77 断言"新事务写入相同内容后 `commit.txn === 't2'`"——只有不复用才能过 | M55（`savedAt` 恒取 now）红在 T73 的字节比较，T77 断的是 `txn`，不受影响 |
+| M60 | 指针 digest 的来源 | T78 的现场是"本轮刚重写记录"，快照 digest 必然过期 | M50（不修指针）红在 T68 的"第 2 轮先修"，T78 断的是"写完之后的指针内容" |
+| M61 | `superseded` 判据 / upsert 返回值 | T79 的两段分别断言"该终结时终结"与"写不进就不终结" | M56 / M56b 动的是来源删除与 `fromSuppressed`，T79 全程**不删来源**，两者不交叉 |
+| M62 | 链的边界 | T80 只有"恰好 12 跳"这一组能区分 `end` 与 `truncated` | M52（只走一跳）在 12 跳链上直接红在 `hops.length`，但那一条已被 T70 占用；T80 的 11 / 12 / 13 三组只有边界错法会红 |
+| M63 | 隔离的判据与传播 | T81 第 ② 轮断言"日志已空但仍 blocked"；T82 断言 `'guarded'` 而非写记录 | M51（重建返回 void）红在 T69 第 ② 轮（那时日志仍是坏的）；T81 的现场是"日志已重建好"，M51 已无从触发 |
+| M64 | 空计划的预修复 | T83 断言"指针写操作 0 次"；T75 断言"指针仍是 B" | M57（空集合仍写指针）红在 T75 第 ② 步，但它是"写"而不是"修"；M64 修的是**别人的**指针（指向 B），M57 仍然指向本 key |
+| M65 | 预检失败后的记账 | T84 断言 `attempts` 保持 1 且 `setItem` 总次数 0 | M54（删掉预检 return）红在 T72 的"零写入"，但 T72 的条目 `attempts` 本来就允许不变，抓不到"多写了一次日志" |
+| M66 | 保留账的重算 | T86 的现场刻意让 `fitToBudget` 丢条目；只有重算才能发现 `lost > 0` | M24 / M25 改的是容量结论的来源，T86 的现场在**收缩之后**才丢，收缩前 `complete === true` |
+| M67 | 消费/清理的门禁 | T87 第 ① 步断言事务期内 `setItem(record) === 0` | M36（删记录条件）在 T48 / T51 红，那两条没有未收尾事务，门禁永远不会触发 |
+| M68 | 空集合迁移的记录处理 | T88 断言"记录存在 + 指针 digest 相符 + 来源已删"三者同时成立 | M57 是普通写入路径的空集合；T88 走的是迁移路径（有 `txn`），M57 不改迁移 |
+| M69 | 断点的处置 | T89 的合法往返只有在"`cycle` 认前缀"时才认得到 A；T80 的 12 跳只有在"`truncated` 认前缀"时才认得到 M | M62 改的是边界数值；M69 改的是**处置方式**（认不认前缀），两者红在不同断言 |
+| M70 | 隔离期的第二层守卫 | T90 断言"`txn === null` 的记录被单调写保护" | M63 让隔离本身消失（T81 红），但即使隔离还在，M70 仍会让 T90 红——两者必须分开 |
+| M71 | 删来源前的再验 | T91 只在"再验"存在时才拦住注入的覆盖 | M34（删来源时机）红在 T46 的顺序断言，那一条没有外部注入，再验永远通过 |
+| M72 | 全局去重与总数检查 | T86 的输入同时含"重复条目"与"carry 撑爆"，去重与总数两处都必须对 | M37（收集阶段截断）红在 T52 的 97 条断言，T86 的溢出发生在 carry 段，M37 不触及 |
+
 ---
 
-## 14. 风险与边界（R6）
+## 14. 风险与边界（R7）
 
 | 级别 | 事项 | 说明 |
 |---|---|---|
 | P1 | 标记 ≠ 正文 | 通道修好后仍只有提醒。文案必须保持"未自动恢复（正文未持久化）"（`workspace-restore.ts:379-381`） |
 | P1 | **容量不足时本次不记录** | `notRetained > 0` → 整次拒写（§4.3 的 C）。`pagehide` 时同样拒写，盘上是上一次成功记录；`beforeunload` 只提示不写盘（F13），因此"最近这一轮的提醒"可能丢。这是**有意的取舍**：不丢 > 尽量多存（T61） |
-| P1 | 多窗口竞争 | 与 V1 同构：最后写入者胜。`upsertMovingEntry` 是 read-modify-write，两个窗口同时写 `unsaved:moving` 会互相覆盖条目（来源仍在，不丢数据）。R5 之后 `needWrite` 每次读真实存储，因此"另一个窗口改了记录"能被发现并覆盖回去——**但两个窗口的计划可能不同**，最终仍是最后者胜 |
+| P1 | **多窗口竞争（R7 下调了原结论）** | R6 写"最后写入者胜，来源仍在，因此不丢数据"——**不能成立**：窗口 B 在"A 的再验"与"A 的 `removeItem`"之间覆盖/删除目标，A 仍会删来源，那批提示从此不在任何键里。设计**不承诺**跨窗口正确性（§9.10），只把窗口缩到两次同步调用之间；读回验证**不是**原子事务。同一 `workspaceKey` 多标签同时编辑属于**不支持**的场景 |
 | P2 | 指针是全局单值 | 与 `LAST_KEY` 同构。R5 起指针**不参与认领**，只回答"启动时要不要提示"；因此它指错也不会污染数据（只会少提示一次） |
 | P2 | 历史提示有上限 | `MAX_HINTS = 96`；超出进 `carry`（≤48）；**再超出就整次拒写**（不是"写一部分"）。脏标签永不丢 |
 | P2 | V1 与 marks 可能短时不一致 | 清理只作用于 marks；V1 的 `hadUnsavedChanges:true` 仍可能长期存在（DR-02 契约） |
 | P2 | 迁移日志可能留残 | 崩溃在"日志写完、目标未写"→ 重启后重算并重写。**不丢数据**（来源键完整）。**R6 起 `degraded` 不再让条目停在 `blocked`**：只要写成功就收尾（§9.3.3 步骤 7 已删除） |
-| P2 | **日志旁置后迁移停摆到会话结束** | `journal-quarantined` 期间不做迁移，且 `commit.txn !== null` 的记录禁写。代价是"这一版不再搬数据"，收益是"绝不覆盖可能的唯一副本"。普通记录（`txn === null`）不受影响（T69） |
-| P2 | **`MAX_CHAIN = 12` 之外的链无法恢复** | 连续 12 次身份变化后，最早的 tombstone 已被淘汰 → 回到起点时链断在中间 → 只认领**已验证前缀**的端点，或什么都不认领（§5.5.3）。数据仍在某个键里，**不丢**，但用户可能看不到提示 |
-| P2 | **`ambiguous` 时放弃认领** | 同一 `from` 有 ≥2 个后继（外部篡改或历史 bug）→ 不认领，宁可少提示也不合并两个工作区的记录（§5.5.3） |
+| P2 | **隔离持续到显式重置**（R7-06 收紧） | `moving:corrupt` 存在期间：迁移停摆、交付记录完全禁写、其余记录只能**单调写**。这不是"会话结束"而是"用户显式清空工作区"才解除——因为空日志、重启、新会话都不能证明"原日志里没有未完成事务"。代价是长期降级；收益是绝不覆盖可能的唯一副本（T81 / T82 / T90） |
+| P2 | **`MAX_CHAIN` / `MAX_DONE` 都是预算，不是承诺**（R7-05） | `MAX_DONE = 12` 是**全局** tombstone 上限，无关事务会提前淘汰当前链需要的历史 → 12 跳只在"无竞争"时完整可召回。超出或淘汰时按断点处置表降级：可判定 → 认领已验证前缀；不可判定（多后继 / 读不出）→ 放弃。数据仍在某个键里，**不丢**，但用户可能看不到提示 |
+| P2 | **`ambiguous` 时放弃认领** | 同一 `from` 有 ≥2 个后继（外部篡改或历史 bug）→ 不认领，宁可少提示也不合并两个工作区的记录（§5.5.3）。注意这与"环 / 超长 / 未验证"的处置**不同**：后三者认前缀，前者一个都不认（判据是"能不能确定下一跳不存在"） |
+| P2 | **事务期内的消费会被推迟**（R7-01） | 未收尾事务指向当前 key 时，`consume` / `prune` 只改内存 + 登记 `pendingConsume`；进程结束则队列丢失 → 用户下次启动会**再看到一次提示**。这是"不丢来源、不复活条目"的代价，**不是**数据丢失（§8.2.1 / T87） |
+| P2 | **旁置键冲突时本次样本不保留**（R7-06） | `moving:corrupt` 已有不同内容时，R7 选择"保留最早样本 + 升级硬停"，因此**第二次损坏的原文没有落盘**。NOTICE 必须如实说明（§4.5.1 / T85）。这是"永不覆盖最早样本"这条纪律的直接代价 |
+| P3 | **`superseded` 可能永远不产生**（R7-04） | 新判据要求"目标已空 + 后继唯一且自证"。真实序列里若后继未收尾，条目不终结、继续占位——这是**允许**的降级：系统仍正确，只是日志条目长期存在（§9.3.6 不允许淘汰它们）。如果实施时发现判据难以满足，正确做法是**整体不启用**，而不是放宽证据 |
+| P3 | **迁移可能写出一条空记录**（R7-07） | `keepEmpty` 让"交付结果是空"也能被验证；它会短暂留下 `{marks:[],carry:[],commit:{txn}}`，由收尾后的第一次普通写入删掉。代价是一个键多活一轮，收益是"来源删除有证据"（T88） |
 | P2 | **日志 `version` / `unavailable` / 重建失败时全面停摆** | `journalUnavailable` → 迁移停摆 + 交付记录禁写，直到存储恢复或更新的构建接管。这是"不猜"的代价 |
 | P2 | 极端标签数 | 运行期 `state.tabs` 无上限（F9）。只有脏标签就超 `MAX_MARKS_LENGTH` → `too-large` 拒写；标记能力退化为"本次不记录"，旧记录与内存提示都保留 |
 | P3 | 根被替换的误报 | **R5 之后不会再误报**：认领只走日志，同 id 不同根没有日志线索 → 不认领（T64）。代价是"合法回迁若 tombstone 已淘汰也认不回来" |
 | P3 | 三态依赖层表 | 激进预加载前一律 `unknown`，宁可多留提示也不误删 |
 | P3 | `carry` 段可见性 | 用户在"另一个模式"下看不到这些提示，也没有 UI 说明它们存在；只在模式切回时回流（本轮不建 UI）。**R6 起 carry 里的条目不阻止迁移收尾**，因此"看不看得到"与"数据在不在"彻底解耦 |
 | P3 | **指针多一个 `digest` 字段** | 16 字符 × 1 个键；它是"指针是否待修复"的唯一判据（§4.2）。代价可忽略，收益是 R6-03 的修复第一次可判定 |
-| P3 | **`superseded` 是新增终态** | 它只在"同一目标被两个事务写过"时出现（多窗口 / 历史 bug）；标成终态是为了不再重试一条已经无效的边，不影响任何数据 |
+| P3 | **`superseded` 是新增终态** | 它只在"我的目标已空 + 后继唯一且自证"时出现（R7-04 重写判据）；标成终态是为了不再重试一条已经无效的边，**不删任何数据**。判据不满足时不终结（宁可占位），因此它不会成为"猜测式接管"的入口 |
 | P3 | `unclaimedBatch()` 是新访问器 | 它只是**读** `snapshot.tabs` 并附上 `snapshot.workspaceKey`，不改变 `restoreTabs` 的任何语义；实施时必须保证"每个终态都 `finalize`" |
 | P3 | 指纹不是密码学哈希 | `digestOf` 是 FNV-1a 64；对 264 条量级碰撞概率可忽略，且不承担安全职责 |
 | P3 | 指针里的 `projects` 是新数据 | 最多 16 个 id × 256 字符；V1 记录本来就在每个标签里存 `projectId`，**没有引入新类别**的持久化信息；R5 起仅作诊断 |
@@ -3435,11 +4181,11 @@ Legacy / Multi 切换时，不符合当前模式的条目写进 `carry` 段而�
 **ADR-M15 · 读到就必须持有**（R3 新增，R3-07）
 任何被读入的 marks 必须先 `adopt` 进 `hints`。理由：`hints` 是写入的唯一内存真相（I7），"展示过但不持有"会被下一次空集合写入抹掉，表现为"提示出现过一次就消失了"。
 
-**ADR-M16 · 迁移的完成判据是内容指纹，不是键存在**（R4 新增，R4-01）
-日志条目携带 `txn` 与"本轮计划指纹"；只有当目标记录的 `commit.digest` 与条目指纹相等时，才认为本次迁移已落到目标。`target.kind === 'present'` **永远**不作为完成条件。理由：目标工作区**本来就可能有一条记录**（B1），"键存在"无法区分"我的数据到了"与"别人的数据早在那里"，而用错判据的代价是删除唯一副本（T45 / M33）。
+**ADR-M16 · 迁移的完成判据是内容指纹**（R4 新增，R4-01；**R7-01 收紧**）
+日志条目携带 `txn` 与"本轮计划指纹"；只有当目标记录的 `commit.digest` 与条目指纹相等**且** `commit.txn ∈ {entry.txn, null}` 时，才认为本次迁移已落到目标。`target.kind === 'present'` **永远**不作为完成条件。R7 补上的是"顺序"：**先比 `digest`、后比 `txn`**——R6 的"有 `txn` 就只比 `txn`"会让"同一事务的上一版内容"被判成交付成功（T76 / M58）。理由：`txn` 回答"谁写的"，`digest` 回答"写的是不是这一版"，两者不可互相代替。
 
-**ADR-M17 · 重试是重算，不是重放**（R4 新增，R4-03）
-`flushMigrationJournal` 每一轮都重新 `planMarksMigration`（重读 `from`/`to` 磁盘、重收集 dirty/hints/绑定 `from` 的 unclaimed、重做去重与预算），然后写目标。不持久化完整计划。理由：标记集合是当前真值的纯函数，重放旧快照会复活已消费条目、漏掉新脏标签；而持久化计划会让日志与目标同时达到配额峰值（最多各 896K），且"计划过期"无法判定。T47 的现场（A 只有磁盘历史、内存无 hints）只有重算能通过。
+**ADR-M17 · 重试是重算，不是重放**（R4 新增，R4-03；**R7 限定范围**）
+`flushMigrationJournal` 在**目标未通过交付验证时**重新 `planMarksMigration`（重读 `from`/`to` 磁盘、重收集 dirty/hints/绑定 `from` 的 unclaimed、重做去重与预算），然后写目标；**已经验证过的回合不重算**（`verifyDelivery` 为真就直接补指针，T65）。不持久化完整计划。理由：标记集合是当前真值的纯函数，重放旧快照会复活已消费条目、漏掉新脏标签；而持久化计划会让日志与目标同时达到配额峰值（最多各 896K），且"计划过期"无法判定。R7 修正的是 R6 的绝对化表述——"每轮都重算"不成立，也不必要。
 
 **ADR-M18 · 读取是四态，异常不得折叠为空**（R4 新增，R4-08）
 `present / absent / invalid / unavailable`，且 `invalid` 再分 `version`（不可写）与 `identity`（不可写不可删）。`catch` 只允许产出 `unavailable`。理由：既有的 `readSnapshot` 把异常折叠成 `null`（"没有记录"），对 V1 只是"这次不恢复布局"，对标记通道却是"下一次写入删掉记录"——一次 `getItem` 抖动就能清空三条键。
@@ -3480,22 +4226,46 @@ Shell 拿不到 `canonicalRoot` / `rootToken`（F12），因此**禁止**用项�
 **ADR-M30 · 旁置不等于事务不存在**（R6 新增，R6-06）
 损坏日志旁置 + 重建之后，进入 `journal-quarantined`：迁移停摆，且 `commit.txn !== null` 的记录禁止覆盖。理由：旁置只证明"原文被保存了"，不证明"当时没有未完成事务"。若某事务在"来源已删、tombstone 未写"处崩溃，目标记录就是唯一副本，而它一定带 `commit.txn` ——这条判据只用记录里已有的字段，不新增状态，也不需要知道日志里原本有什么。
 
+**ADR-M31 · 交付先比内容，再比身份**（R7 新增，R7-01）
+`verifyDelivery` 的判据顺序固定为：`present` → `entry.digest !== null` → `commit` 存在 → `commit.digest === entry.digest` → `commit.txn ∈ {entry.txn, null}`。理由：`txn` 相同只证明"这条记录是我们某一次写的"，不证明"它含本轮计划的内容"；而"同事务的上一版"在重试路径上是**常态**（重算改了计划、记录还没重写）。顺序一旦反过来，这个常态就会变成"虚假交付 → 删来源 → 数据丢"（T76 / M58）。
+
+**ADR-M32 · 内容、身份、字节是三个判据**（R7 新增，R7-02）
+`buildRecord` 写进 `commit.txn` 的就是本次调用传入的 `txn`，**永不从 `prev` 继承**；`savedAt` 的复用只由内容指纹决定；`needWrite` 只由 `prev.raw === encoded` 决定。理由：R6 用"内容相同"顺手复用了身份，于是新事务 t2 写入相同内容时永远拿不到 `txn === t2` 的证据（T77 / M59）；反过来它也让"换事务必须落盘"这个正确行为消失。三条判据各自回答一个问题，合并任意两条都会在某个真实序列上给出错误答案。
+
+**ADR-M33 · 指针的 digest 只能来自"刚验证过的那一份"**（R7 新增，R7-03）
+迁移写指针用 `current.digest`（本轮计划指纹，刚读回核对过），**不得**用写入前读到的 `target.commit.digest`；写完后必须复核"目标当前的 `commit.digest` 仍等于它"。理由：`target` 是本轮 A 之前的快照，若本轮刚写过记录，它给出的是**上一版**的 digest，指针会指向一个已不存在的版本（T78 / M60）；而写完不复核，就无法发现"记录在这两步之间被别的窗口改过"。
+
+**ADR-M34 · 终态必须有可证明的判据，否则不终结**（R7 新增，R7-04）
+`superseded` 只在"我的目标已 `absent` + 从它出发的后继唯一 + 该后继自己可验证（`done` 或交付证据成立）"时成立；`upsertMovingEntry` 返回 false 时**不得**记账；`blocked` 条目**永不淘汰**。理由：R6 的判据要求"目标记录携带一条从目标出发的事务 id"，逻辑上不可能成立（B→C 写的是 C），于是终态一次都不产生；而为了让判据成立而放宽它，就变成"目标里有别人的 txn ⇒ 我不管了"，那是猜测式接管。宁可让条目继续占位，也不引入猜测（T79 / M61）。
+
+**ADR-M35 · 链的边界是预算，断点处置要看"可不可判定"**（R7 新增，R7-05）
+`MAX_CHAIN = 12` 表示"最多跟随 12 条边"：恰好 12 跳且无后继 → `end`；第 13 条边存在 → `truncated`，两者都认领第 12 跳的端点。断点处置统一为：**可判定**（没有出边 / 边不成立 / 环 / 超预算）→ 认领已验证前缀；**不可判定**（多后继 / 读不出来）→ 完全不认领。理由：R6 在 12 条边后无条件 `too-long`，正好把合法的最长链判死；同时正文与代码对"环"的说法相反。判据只有一句：**能不能确定下一跳不存在**（T80 / T89 / M62 / M69）。
+
+**ADR-M36 · 隔离的证据必须落在存储里**（R7 新增，R7-06）
+`journal-quarantined` 的定义是"`unsaved:moving:corrupt` 存在"，不是某个返回值或内存标志；隔离期的写入许可分两层：`commit.txn !== null` → 完全禁写；`txn === null` → 仅单调写。理由：R6 把隔离放在 `FlushResult` 里，下一轮读到重建后的空日志就恢复 `idle`；而"`txn === null` 所以没有保留责任"的论证也是错的——未交付迁移的**来源**记录正是普通 autosave 写的。空的日志与重启都不能证明"原事务不存在"，所以只有显式重置能解除（T81 / T82 / T90 / M63 / M70）。
+
+**ADR-M37 · 消费与清理受同一条事务门禁**（R7 新增，R7-01 / R7-07）
+`consume` / `prune` 在落盘前先取 `blocks` 与 `isQuarantined()`：任一非空则**只改内存 + 登记 `pendingConsume`**，事务收尾后补做。理由：它们是同一条记录的写者，凭什么绕过 `blocks`？而"交付期内目标逐字节不变"正是严格交付判据能成立的前提——一旦允许消费改 `digest`，就只能在"内容不符也算交付"（虚假成功）与"已消费条目复活"之间二选一（T87 / M67）。
+
+**ADR-M38 · 保留账对最终写入集合结算**（R7 新增，R7-07）
+`retention` 必须在所有收缩之后、针对真正要写入的 `marks + carry` 重新计算；`marks` 与 `carry` 全局去重；条数上限同时检查两段之和与各自的上限。理由：R6 用收缩前的结论做容量判定，于是"收缩丢掉了 48 条"不会被发现，`capacity` 拒写不发生；而重复条目会白占名额并让 `retained` 虚高（T86 / T52 / M66 / M72）。
+
 ---
 
-## 16. 实施任务拆分（R6）
+## 16. 实施任务拆分（R7）
 
 | 任务 | 范围 | 完成判据 |
 |---|---|---|
-| TASK-1 | `unsaved-marks.ts` 的**存储层**：键/版本（含 `MAX_DONE = 12` / `MAX_MOVING = 16` / `MAX_CHAIN = 12`）/四态读（`MarksRead`（含 `raw`）/ `PointerRead`（含 `digest`）/ `MovingRead`（含 `reason`））/`digestOf`/**`buildRecord`（`savedAt`/`txn` 复用）**/**拆分的三个写接口**（`writeMarksRecord`（含步骤 0b 交付记录守卫）/ `writePointer`（含 digest 读回）/ `writeMarksForAutosave`（先修指针））/`clearPointerIfOurs`/`deleteUnsavedMarks`/`upsertMovingEntry`/**`quarantineMoving`（读回比对）**/**`rebuildMovingFromScratch`（读回验证 + 返回值）**/**`quarantineAndRebuildVerified`**/`pruneDoneTombstones`（返回值）/校验 | T9 T14 T15 T33 T34 T55 T58(基础) T62 T66(基础) **T68 T73**；无 React/DOM 依赖；**`catch` 不得产出 `absent`**；**无内存 `lastEncoded`**；**旁置与重建都必须读回** |
-| TASK-2 | **计划层**：`collectMarkSources`（key 绑定）/`planMarkSet`（`MAX_HINTS` 预算 + carry 回流）/`partitionMarks`（三桶）/`fitToBudget`/`mergeUnsavedMarks` | T4 T5 T28 T37 T42 T44 T48 T50 T51 T52 T53 T61(计划侧) |
-| TASK-3 | `AutosaveOptions.marks` + `writeMarksIfAllowed`（`blocks` 门禁 + `journalQuarantined` 透传 + 预算 + 收缩 + 组合写入 + `replaceHints` / `replaceAdoptedCarry`）+ 五类一次性 NOTICE（不可读 / 已重建 / 容量 / 延后 / 交付记录守卫） | T1 T2 T13 T14 T15 T48 T52 T59 T60 T61 **T68 T69(写入侧) T75**；T6 保持绿 |
-| TASK-4 | 启动三分支（A/B/C）+ `adoptMarkHints` / `adoptCarry` + 分支 B 提示 + **`seedSources`（四态预检 + `verifyDelivery` + 链解析）** + `resolveChain` / `verifyHop` + `verifyDelivery` | T11 T22 T27 T43 T49 T53 T63 T64 **T67 T70 T71 T72(seed 侧)** |
+| TASK-1 | `unsaved-marks.ts` 的**存储层**：键/版本（含 `MAX_DONE = 12` / `MAX_MOVING = 16` / `MAX_CHAIN = 12`）/四态读（`MarksRead`（含 `raw`）/ `PointerRead`（含 **`digest` + `invalid.raw`**）/ `MovingRead`（含 `reason`））/`digestOf`/**`buildRecord`（`savedAt` 复用 + **`txn` 由形参决定，不继承**）**/**`planRecordWrite`（纯决策）**/**拆分的三个写接口**（`writeMarksRecord`（步骤 0b 交付守卫 + **0c 单调守卫** + **`keepEmpty`**）/ `writePointer`（含 digest 读回）/ `writeMarksForAutosave`（**先判 → 再修 → 后写 → 末确认**，返回 `pointerWrites`））/`clearPointerIfOurs`/`deleteUnsavedMarks`/`upsertMovingEntry`（**按 `txn` 去重**）/**`isQuarantined`**/**`quarantineMoving`（读回比对 + **冲突返回 conflict**）**/**`rebuildMovingFromScratch`（读回验证）**/**`repairJournal`**/`pruneDoneTombstones`（**全局**预算 + 返回值）/校验 | T9 T14 T15 T33 T34 T55 T58(基础) T62 T66(基础) **T68 T73 T77 T78 T83 T84 T85**；无 React/DOM 依赖；**`catch` 不得产出 `absent`**；**无内存 `lastEncoded`**；**旁置与重建都必须读回**；**隔离判据来自存储** |
+| TASK-2 | **计划层**：`collectMarkSources`（key 绑定）/`planMarkSet`（`MAX_HINTS` 预算 + carry 回流 + **marks/carry 全局去重** + **`retentionInput`**）/`partitionMarks`（三桶）/**`fitToBudget`（收缩后重算 `retention`）**/`mergeUnsavedMarks` | T4 T5 T28 T37 T42 T44 T48 T50 T51 T52 T53 T61(计划侧) **T86** |
+| TASK-3 | `AutosaveOptions.marks` + `writeMarksIfAllowed`（`blocks` 门禁 + **`isQuarantined()`** + **隔离期并入 `stored.marks`** + 预算 + 收缩 + 组合写入 + `replaceHints` / `replaceAdoptedCarry`）+ 六类一次性 NOTICE（不可读 / 已重建 / 容量 / 延后 / 交付记录守卫 / **单调守卫**） | T1 T2 T13 T14 T15 T48 T52 T59 T60 T61 **T68 T69(写入侧) T75 T82 T90**；T6 保持绿 |
+| TASK-4 | 启动三分支（A/B/C）+ `adoptMarkHints` / `adoptCarry` + 分支 B 提示 + **`seedSources`（四态预检 + 严格 `verifyDelivery` + 链解析，**全程只读**）** + `resolveChain` / `verifyHop` + `verifyDelivery` | T11 T22 T27 T43 T49 T53 T63 T64 **T67 T70 T71 T72(seed 侧) T76 T77 T80 T89** |
 | TASK-5 | 读侧合并（overflow → hints → `draftsPending`） | T2 T3 T7 T28 |
-| TASK-6 | 消费（`consume`：hints / marks / carry 三处 + 不删记录） | T12 T20 T21 T26 T51 |
-| TASK-7 | 身份迁移（基准、**七路来源 + `fromSuppressed`**、事务日志、`runMarksMigration`（预检 → A→B→C→tombstone）、`flushMigrationJournal`（`blocks` 六态 + `superseded` 判定）、重算而非重放、日志写不进就中止、日志损坏旁置/重建 → `journal-quarantined`） | T10 T16 T17 T18 T23 T25 T29 T31 T36 T37 T38 T39 T40 T45 T46 T47 T56 T57 T65 T66 **T69 T72 T74** |
+| TASK-6 | 消费（`consume`：hints / marks / carry 三处 + 不删记录 + **`writeBarrier` 门禁 + `pendingConsume`**）；TASK-8 的 `pruneMarks` 共用同一道门禁 | T12 T20 T21 T26 T51 **T87** |
+| TASK-7 | 身份迁移（基准、**七路来源 + `fromSuppressed`**、事务日志、`runMarksMigration`（预检 → A→B→C→tombstone，**`keepEmpty` + 指针用 `current.digest` + 写入后复核 + 删来源前再验**）、`flushMigrationJournal`（`blocks` 六态 + **新 `superseded` 判据** + **预检失败不记账** + 日志损坏 → `repairJournal` → `isQuarantined()` 停摆）、重算而非重放、日志写不进就中止） | T10 T16 T17 T18 T23 T25 T29 T31 T36 T37 T38 T39 T40 T45 T46 T47 T56 T57 T65 T66 **T69 T72 T74 T78 T79 T81 T84 T85 T88 T91** |
 | TASK-8 | `classifyRestorablePath`（两模式三态）+ `deps.pruneMarks` + 守卫 + carry 清理 + 早退条件修正 | T8 T19 T24 T30 T50 |
 | TASK-9 | **恢复流程接管退出**（两道 `stillMine` + `settleSuperseded` + `unclaimedBatch` / `finalizeUnclaimed`） | T35 T37 T54 |
-| TASK-10 | 文档/证据/门禁（**58 个变异探针**：M1–M57 + M56b，含 Host 侧 M29） | 全量 `test:p0`、`typecheck`、`typecheck:apps`、`build:shell`、`git diff --check` |
+| TASK-10 | 文档/证据/门禁（**73 个变异探针**：M1–M57 + M56b + M58–M72，含 Host 侧 M29） | 全量 `test:p0`、`typecheck`、`typecheck:apps`、`build:shell`、`git diff --check` |
 
 依赖：
 
@@ -3577,7 +4347,7 @@ TASK-10 最后
 | 离开页提醒 | `apps/shell/src/state/beforeunload-guard.ts` | 7-9 / 30-34 |
 | 夹具与生产同构 | `tests/helpers/s11c-harness.ts` | 421-432（旁路播种 :554-560） |
 
-## 附录 B · D01–D07 与 R1–R12 / R3-01–R3-08 / R4-01–R4-08 / R5-01–R5-07 / R6-01–R6-08 对照
+## 附录 B · D01–D07 与 R1–R12 / R3-01–R3-08 / R4-01–R4-08 / R5-01–R5-07 / R6-01–R6-08 / R7-01–R7-08 对照
 
 | D | 结论 | R5 是否仍成立 | 关键约束 |
 |---|---|---|---|
@@ -3634,3 +4404,11 @@ TASK-10 最后
 | **R6-06** 重建无返回值 | **已修**（读回验证 + `journal-quarantined`） | §4.5.1 / §9.3.4 / §9.3.7 / ADR-M30 | T69 |
 | **R6-07** `savedAt` 破坏稳定性 | **已修**（`buildRecord` 复用） | §4.2.3 / §4.4 | T73 |
 | **R6-08** 新旧规则冲突 | **已修**（10 条逐条对齐） | §12.8 / 全文 | 全量 |
+| **R7-01** 交付只比 `txn` | **已修**（先 `digest` 后 `txn`；消费延迟落盘） | §5.5.2 / §8.2.1 / §9.3.2 / ADR-M31 | T76 T87 |
+| **R7-02** 身份随内容复用 | **已修**（`txn` 由形参决定 + 决策表 10 行） | §4.2.3 / §4.4 / ADR-M32 | T77 |
+| **R7-03** 指针用旧快照 digest | **已修**（`current.digest` + 写后复核 + 九态指针表） | §4.2.2 / §4.4 / §9.3.3 / ADR-M33 | T78 T83 |
+| **R7-04** `superseded` 判据不可能成立 | **已修**（目标已空 + 后继唯一自证 + 失败不记账 + `blocked` 不淘汰） | §9.3.2 / §9.3.4 / §9.3.6 / ADR-M34 | T79 T89 |
+| **R7-05** 链边界与断点处置 | **已修**（12 跳边界 + 可判定/不可判定两类） | §5.5.3 / ADR-M35 | T80 T89 |
+| **R7-06** 隔离无持续性、守卫只看 `txn` | **已修**（隔离 = 旁置键存在；两层守卫；预检只读） | §4.4 / §4.5.1 / §5.5.2 / §9.3.4 / ADR-M36 | T81 T82 T84 T85 T90 |
+| **R7-07** 保留账与消费门禁 | **已修**（收缩后重算 + 全局去重 + `writeBarrier` + `keepEmpty`） | §4.3 / §7.2 / §8.2.1 / §9.2 / §9.10 / ADR-M37 / ADR-M38 | T86 T87 T88 T91 |
+| **R7-08** 全文一致性 | **已修**（14 处逐条对齐，见 §12.9） | §11 / §12.9 / §15 / 全文 | 全量 |
