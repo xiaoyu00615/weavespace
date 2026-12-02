@@ -269,12 +269,12 @@ Host 身份契约修改——**全部未做**，属后续独立任务。
 | 项 | 值 |
 |---|---|
 | 实施提交 | `1bc7f92`（`feat(ui-f03-b4-dr01): wire unsaved mark writer into runtime`） |
-| 证据提交 | 本报告所在提交（`docs(ui-f03-b4-dr01): add task3c runtime integration evidence`） |
-| 结束 SHA | 见 §13，推送后 `HEAD == origin/wip/ui-f03-b4-04-01-dr01-task3c-runtime-integration` |
+| 证据提交 | `b7740091ff5410697919b81eed3f516825ae3d6f`（`docs(ui-f03-b4-dr01): add task3c runtime integration evidence`） |
+| 结束 SHA | 核验时 `HEAD = origin/wip/ui-f03-b4-04-01-dr01-task3c-runtime-integration = b774009`；本条与 §13 由最后一次仅改文档的提交写入 |
 
 ## 13. 结束状态
 
-- 分支已推送，`HEAD` 与 origin 一致（核验值见下一次仅改本节的提交）；
+- 分支已推送，`HEAD` 与 origin 一致（核验时 `b774009`，其后仅追加本节文字）；
 - 工作区干净；
 - `main` 仍为 `79b99e53ed218e06ece85c49af70d4cd2385ac3a`；
 - 未合并任何分支；未启动 TASK-3D / TASK-4。
