@@ -681,6 +681,17 @@ export interface AutosaveOptions {
    */
   marks?(): void;
   /**
+   * 写入结果回传（TASK-3D §D1）。
+   *
+   * 定时写入的返回值原本被 `setTimeout` 的回调丢弃——只有 `flush()` 的调用方
+   * 能看到 `WriteOutcome`。这里把**每一次**写入尝试（含 `'held'` / `'skipped'`）
+   * 原样回传，供上层做用户可见的失败提示与去重。
+   *
+   * 纪律与 `marks()` 相同：异常被吞掉，绝不改变 `WriteOutcome`，也绝不阻断写入。
+   * 它只回答"刚才这次写的结果是什么"，不参与任何写入判定。
+   */
+  onOutcome?(outcome: WriteOutcome): void;
+  /**
    * 恢复期间的写入门禁（S11-C-R1）。存在且不允许写入时，`schedule()` 不排定时器、
    * `flush()` 直接返回 `held`——**存储一个字节都不会被改**（标记也不会执行）。
    */
@@ -712,7 +723,7 @@ export function createWorkspaceAutosave(options: AutosaveOptions): Autosave {
     }
   };
 
-  const write = (): WriteOutcome => {
+  const runWrite = (): WriteOutcome => {
     // 门禁优先于一切：恢复期间连"读取当前状态做快照"都不必要，直接拦住
     if (options.gate && !options.gate.allowsWrite()) return 'held';
     /*
@@ -730,6 +741,22 @@ export function createWorkspaceAutosave(options: AutosaveOptions): Autosave {
     const snapshot = options.snapshot();
     if (!snapshot) return 'skipped';
     return options.store.write(snapshot);
+  };
+
+  const write = (): WriteOutcome => {
+    const outcome = runWrite();
+    /*
+     * TASK-3D：把真实结果原样回传（定时器路径原本把它丢掉了）。
+     * 回传本身是旁路：异常吞掉，返回值不受影响。
+     */
+    if (options.onOutcome) {
+      try {
+        options.onOutcome(outcome);
+      } catch {
+        // 通知层失败与写入结果无关，更不能因为提示失败把布局保存判成失败
+      }
+    }
+    return outcome;
   };
 
   return {

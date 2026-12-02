@@ -98,6 +98,7 @@ import {
 import { createWorkspaceRestorer, type RestoreReport, type WorkspaceRestorer } from './workspace-restore';
 import { createWorkspaceWriteGate } from './workspace-write-gate';
 import { writeMarksIfAllowed } from './unsaved-mark-writer';
+import { createWriteNoticeCoordinator } from './autosave-notice';
 import {
   aliveForWrite,
   createMarkRuntimePort,
@@ -1133,6 +1134,15 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
   );
   /** NOTICE 去重：同一 key 同一状态只提示一次（TASK-3C §F）。 */
   const marksNoticeGate = useMemo(() => createNoticeGate(), []);
+  /**
+   * 同一次写入内的提示优先级（TASK-3D §D1-6）。
+   *
+   * `notice` 在 reducer 里是单值，后派发的会覆盖先派发的。标记通道的失败（"旧记录
+   * 可能已被改写""清理未能确认"）比"布局没存上"更需要用户注意，因此由协调器记下
+   * **本次写入**是否已经提示过，让 V1 的布局提示让位（而不是把它顶掉）。
+   * 规则只有一份实现（`autosave-notice.ts`），测试用的也是同一份。
+   */
+  const writeNotice = useMemo(() => createWriteNoticeCoordinator(), []);
 
   const autosave = useMemo(
     () =>
@@ -1145,6 +1155,8 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
          * - `alive` 必须显式判定：没有可信项目列表时宁可不写。
          */
         marks: () => {
+          // 同一次写入从这里开始：清掉上一次的提示记录
+          writeNotice.beginWrite();
           const current = stateRef.current;
           const report = writeMarksIfAllowed(
             {
@@ -1167,6 +1179,15 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
             },
           );
           const text = marksNoticeGate.take(current.workspaceKey, report);
+          writeNotice.recordMarksNotice(text);
+          if (text !== null) dispatch({ type: 'NOTICE', message: text });
+        },
+        /*
+         * TASK-3D §D1：定时写入的真实结果也要能被用户看见。
+         * 只有 `quota` / `unavailable` 有文案；标记通道刚提示过的，让位不覆盖。
+         */
+        onOutcome: (outcome) => {
+          const text = writeNotice.settle(outcome, stateRef.current.workspaceKey);
           if (text !== null) dispatch({ type: 'NOTICE', message: text });
         },
         // 只在"已连接工作区"时才产出快照（serialize 自己也会拒绝 demo / 无摘要）。
@@ -1181,7 +1202,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
             carryOver: [...restorer.unsavedHints(), ...restorer.pendingTabs()],
           }),
       }),
-    [dispatch, gate, markPort, marksNoticeGate, restorer, storage, store],
+    [dispatch, gate, markPort, marksNoticeGate, restorer, storage, store, writeNotice],
   );
   autosaveRef.current = autosave;
 
