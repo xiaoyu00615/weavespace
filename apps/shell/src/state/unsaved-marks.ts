@@ -715,16 +715,32 @@ function nowIso(): string {
   return new Date().toISOString();
 }
 
-/** 隔离 / 日志健康门禁：未知或损坏时，普通记录、指针与删除一律零写入。 */
-function storageHealthy(storage: StorageLike | null): boolean {
-  if (readQuarantine(storage).kind !== 'unset') return false;
-  const moving = readMoving(storage);
-  return moving.kind === 'present' || moving.kind === 'absent';
+/** 一次读取得到的守卫快照：同一轮只读取一次日志，避免"首读成功、次读失败"被当成无冲突。 */
+interface GuardSnapshot {
+  quarantine: QuarantineRead;
+  moving: MovingRead;
 }
 
-/** 事务保护：未完成事务的来源不可覆盖；目标只接受匹配 txn 的迁移写入。 */
-function transactionConflict(storage: StorageLike | null, workspaceKey: string, txn: string | null): boolean {
-  const moving = readMoving(storage);
+function readGuardSnapshot(storage: StorageLike | null): GuardSnapshot {
+  return { quarantine: readQuarantine(storage), moving: readMoving(storage) };
+}
+
+/** 隔离 / 日志健康门禁：未知或损坏时，普通记录、指针与删除一律零写入。 */
+function snapshotHealthy(guard: GuardSnapshot): boolean {
+  if (guard.quarantine.kind !== 'unset') return false;
+  return guard.moving.kind === 'present' || guard.moving.kind === 'absent';
+}
+
+function storageHealthy(storage: StorageLike | null): boolean {
+  return snapshotHealthy(readGuardSnapshot(storage));
+}
+
+/**
+ * 事务保护：只消费已验证的日志快照；invalid / unavailable 一律视为**可能冲突**并由
+ * snapshotHealthy 拒绝，绝不解释成"没有事务"。
+ */
+function snapshotConflict(guard: GuardSnapshot, workspaceKey: string, txn: string | null): boolean {
+  const moving = guard.moving;
   if (moving.kind !== 'present') return false;
   return moving.entries.some((item) => {
     if (item.phase === 'done' || item.phase === 'superseded') return false;
@@ -768,8 +784,9 @@ export function planRecordWrite(
   const prev = readUnsavedMarks(storage, workspaceKey);
   if (prev.kind === 'unavailable') return fail('unavailable');
   if (prev.kind === 'invalid' && !prev.writable) return fail('unreadable');
-  if (!storageHealthy(storage)) return fail('guarded');
-  if (transactionConflict(storage, workspaceKey, txn)) return fail('transaction-conflict');
+  const guard = readGuardSnapshot(storage);
+  if (!snapshotHealthy(guard)) return fail('guarded');
+  if (snapshotConflict(guard, workspaceKey, txn)) return fail('transaction-conflict');
 
   const built = buildRecord(workspaceKey, {
     marks: payload.marks, carry: payload.carry, presentationDegraded: payload.degraded,
@@ -787,7 +804,7 @@ export function planRecordWrite(
   const removal = built.record.marks.length === 0
     && built.record.carry.length === 0 && options.keepEmpty !== true;
   const needWrite = removal
-    ? prev.kind === 'present'
+    ? prev.kind !== 'absent'   // 可写 invalid 也必须真实删除；不可写 invalid 已在上面拒绝
     : !(prev.kind === 'present' && prev.raw === built.encoded && prev.commit?.txn === txn);
   return {
     encoded: built.encoded, digest: built.digest, removal, needWrite,
@@ -962,8 +979,12 @@ export function writeMarksForAutosave(
   if (!record.ok) return { record, pointer: 'untouched', pointerWrites: counted.writes() };
 
   if (intent.removal) {
-    const pointer = clearPointerIfOurs(target, workspaceKey) ? 'cleared' : 'untouched';
-    return { record, pointer, pointerWrites: counted.writes() };
+    // 只处理"确实指向本 key"的指针；清理失败必须如实报 failed。
+    if (pointerBefore.kind === 'present' && pointerBefore.workspaceKey === workspaceKey) {
+      const pointer = clearPointerIfOurs(target, workspaceKey) ? 'cleared' : 'failed';
+      return { record, pointer, pointerWrites: counted.writes() };
+    }
+    return { record, pointer: 'untouched', pointerWrites: counted.writes() };
   }
 
   const repair = pointerNeedsRepair(target, workspaceKey);
@@ -1033,9 +1054,11 @@ export function upsertMovingEntry(storage: StorageLike | null, candidate: Moving
     if (entries.some((item) => isUnfinished(item)
         && item.from === candidate.from && item.to === candidate.to)) return false;
     if (entries.length >= MAX_MOVING) {
-      const removable = entries
-        .filter((item) => item.phase === 'superseded' || item.phase === 'done')
-        .sort((a, b) => a.ts.localeCompare(b.ts));
+      // superseded 优先、done 次之；各阶段内部按 ts 最旧优先。
+      const removable = [
+        ...entries.filter((item) => item.phase === 'superseded').sort((a, b) => a.ts.localeCompare(b.ts)),
+        ...entries.filter((item) => item.phase === 'done').sort((a, b) => a.ts.localeCompare(b.ts)),
+      ];
       while (entries.length >= MAX_MOVING && removable.length > 0) {
         const victim = removable.shift()!;
         entries.splice(entries.indexOf(victim), 1);
@@ -1063,7 +1086,9 @@ export function upsertMovingEntry(storage: StorageLike | null, candidate: Moving
 
 /** 全局 tombstone 预算裁剪；只删 done，返回实际淘汰条数。 */
 export function pruneDoneTombstones(storage: StorageLike | null): number {
-  const current = readMoving(storage);
+  const guard = readGuardSnapshot(storage);
+  if (!snapshotHealthy(guard)) return 0;
+  const current = guard.moving;
   if (current.kind !== 'present') return 0;
   const done = current.entries.filter((item) => item.phase === 'done').sort((a, b) => a.ts.localeCompare(b.ts));
   const victims = done.slice(0, Math.max(0, done.length - MAX_DONE));
@@ -1077,7 +1102,9 @@ export function pruneDoneTombstones(storage: StorageLike | null): number {
     return 0;
   }
   const after = readMoving(storage);
-  return after.kind === 'present' && after.entries.length === entries.length ? victims.length : 0;
+  // 校验完整条目内容，不只是条数（写后被同数量不同内容替换也必须失败）。
+  return after.kind === 'present'
+    && JSON.stringify(after.entries) === JSON.stringify(entries) ? victims.length : 0;
 }
 
 export type QuarantineResult = { ok: true; existing: boolean } | { ok: false; reason: 'unavailable' | 'quota' | 'conflict' };
@@ -1110,9 +1137,24 @@ export function quarantineMoving(storage: StorageLike | null, raw: string): Quar
 
 export type RebuildResult = { ok: true } | { ok: false; reason: 'unavailable' | 'quota' | 'verify-failed' };
 
-/** 重建空日志：写入 + 读回；不自动解除隔离。 */
-export function rebuildMovingFromScratch(storage: StorageLike | null): RebuildResult {
+const REPAIRABLE_REASONS: readonly MovingInvalidReason[] = ['parse', 'shape', 'too-large'];
+
+/**
+ * 重建空日志：写入 + 读回；不自动解除隔离。
+ * 不可绕过的双前置：旁置样本必须与 damagedRaw 逐字节一致，且当前日志仍是同一份可修复损坏原文。
+ */
+export function rebuildMovingFromScratch(storage: StorageLike | null, damagedRaw: string): RebuildResult {
   if (storage === null) return { ok: false, reason: 'unavailable' };
+  const sample = readQuarantine(storage);
+  if (sample.kind !== 'present' || sample.raw !== damagedRaw) {
+    return { ok: false, reason: 'unavailable' };
+  }
+  const damaged = readMoving(storage);
+  if (damaged.kind !== 'invalid'
+      || !REPAIRABLE_REASONS.includes(damaged.reason)
+      || damaged.raw !== damagedRaw) {
+    return { ok: false, reason: 'unavailable' };
+  }
   const raw = JSON.stringify({ version: MARKS_VERSION, savedAt: nowIso(), entries: [] });
   try {
     storage.setItem(MARKS_MOVING_KEY, raw);
@@ -1128,17 +1170,29 @@ export function rebuildMovingFromScratch(storage: StorageLike | null): RebuildRe
 
 export type RepairJournalResult =
   | { ok: true; quarantined: true }
-  | { ok: false; stage: 'quarantine' | 'write' | 'verify'; reason: 'unavailable' | 'quota' | 'conflict' };
+  | { ok: false; stage: 'quarantine' | 'write' | 'verify'; reason: 'unavailable' | 'quota' | 'conflict' | 'verify-failed' };
 
 /** 损坏日志修复的唯一入口；任一阶段失败都返回精确阶段。 */
 export function repairJournal(storage: StorageLike | null, raw: string): RepairJournalResult {
+  const current = readMoving(storage);
+  if (current.kind !== 'invalid'
+      || !REPAIRABLE_REASONS.includes(current.reason)
+      || current.raw !== raw) {
+    return { ok: false, stage: 'quarantine', reason: 'conflict' };
+  }
   const quarantined = quarantineMoving(storage, raw);
   if (!quarantined.ok) {
     return { ok: false, stage: 'quarantine', reason: quarantined.reason };
   }
-  const rebuilt = rebuildMovingFromScratch(storage);
+  // 旁置"成功"还不够：再读一次确认样本逐字节一致，才允许触发重建。
+  const sample = readQuarantine(storage);
+  if (sample.kind !== 'present' || sample.raw !== raw) {
+    return { ok: false, stage: 'quarantine', reason: 'quota' };
+  }
+  const rebuilt = rebuildMovingFromScratch(storage, raw);
   if (!rebuilt.ok) {
-    return { ok: false, stage: 'verify', reason: rebuilt.reason === 'verify-failed' ? 'quota' : rebuilt.reason };
+    if (rebuilt.reason === 'verify-failed') return { ok: false, stage: 'verify', reason: 'verify-failed' };
+    return { ok: false, stage: 'write', reason: rebuilt.reason };
   }
   return { ok: true, quarantined: true };
 }

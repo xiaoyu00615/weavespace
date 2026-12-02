@@ -54,6 +54,8 @@ class WriteStorage implements StorageLike {
   readonly silentSet = new Set<string>();
   readonly silentRemove = new Set<string>();
   readonly throwGetAfterWrites = new Map<string, number>();
+  readonly throwGetOnNth = new Map<string, number>();
+  private readonly getCounts = new Map<string, number>();
 
   constructor(seed: Record<string, string> = {}) {
     for (const [key, value] of Object.entries(seed)) this.map.set(key, value);
@@ -61,6 +63,9 @@ class WriteStorage implements StorageLike {
 
   getItem(key: string): string | null {
     this.reads += 1;
+    const nth = (this.getCounts.get(key) ?? 0) + 1;
+    this.getCounts.set(key, nth);
+    if (this.throwGetOnNth.get(key) === nth) throw new Error(`get #${nth} ${key}`);
     const after = this.throwGetAfterWrites.get(key);
     if (after !== undefined && this.writes + this.removes >= after) throw new Error(`post-read ${key}`);
     if (this.throwGet.has(key)) throw new Error(`get ${key}`);
@@ -533,9 +538,12 @@ test('T1B-F2 旁置写失败 / 读失败返回明确失败', () => {
 });
 
 test('T1B-F3 重建读回失败返回 verify-failed', () => {
-  const s = new WriteStorage();
+  const s = new WriteStorage({
+    [MARKS_MOVING_KEY]: '{broken',
+    [MARKS_MOVING_CORRUPT_KEY]: '{broken',
+  });
   s.throwGetAfterWrites.set(MARKS_MOVING_KEY, 1);
-  const r = rebuildMovingFromScratch(s);
+  const r = rebuildMovingFromScratch(s, '{broken');
   assert.equal(r.ok, false);
   assert.equal(r.ok === false ? r.reason : '', 'verify-failed');
 });
@@ -545,15 +553,15 @@ test('T1B-F4 已有相同旁置原文幂等；不同原文冲突且不重建', (
   const r1 = quarantineMoving(same, 'raw');
   assert.equal(r1.ok, true);
   assert.equal(r1.ok === true ? r1.existing : false, true);
-  const diff = new WriteStorage({ [MARKS_MOVING_CORRUPT_KEY]: 'first' });
+  const diff = new WriteStorage({ [MARKS_MOVING_CORRUPT_KEY]: 'first', [MARKS_MOVING_KEY]: 'second' });
   const r2 = repairJournal(diff, 'second');
   assert.equal(r2.ok, false);
   assert.equal(diff.map.get(MARKS_MOVING_CORRUPT_KEY), 'first');
-  assert.equal(diff.map.has(MARKS_MOVING_KEY), false);
+  assert.equal(diff.map.get(MARKS_MOVING_KEY), 'second');
 });
 
 test('T1B-F5 repairJournal 成功后新建实例仍识别隔离', () => {
-  const s = new WriteStorage();
+  const s = new WriteStorage({ [MARKS_MOVING_KEY]: '{broken' });
   const r = repairJournal(s, '{broken');
   assert.equal(r.ok, true);
   const s2 = new WriteStorage(Object.fromEntries(s.map));
@@ -598,8 +606,8 @@ test('T1B-F9 隔离状态读取不可知 → 普通写入零写入', () => {
 });
 
 test('T1B-F8 空日志不自动解除隔离', () => {
-  const s = new WriteStorage({ [MARKS_MOVING_CORRUPT_KEY]: 'raw' });
-  rebuildMovingFromScratch(s);
+  const s = new WriteStorage({ [MARKS_MOVING_CORRUPT_KEY]: 'raw', [MARKS_MOVING_KEY]: 'raw' });
+  assert.equal(repairJournal(s, 'raw').ok, true);
   assert.equal(readQuarantine(s).kind, 'present');
   assert.equal(writeMarksRecord(s, K, payload([m('p', 'a.md')]), { txn: null }).ok, false);
 });
@@ -650,6 +658,243 @@ test('T1B-G4 deleteUnsavedMarks 必须具备预期证据并读回', () => {
 // ---------------------------------------------------------------------------
 // H. 命名空间保护
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// TASK-1B-R1 红测
+// ---------------------------------------------------------------------------
+
+test('R1-01-1 日志第二次读取失败时不得放行来源冲突', () => {
+  const badLog = movingJson([entry({ txn: 'mv1', from: K, to: K2, phase: 'planned' })]);
+  const record = recordRaw(K, [m('p', 'a.md')]);
+  const pointer = pointerJson(K, digestOf([m('p', 'a.md')], [], false));
+  const s = new WriteStorage({
+    [unsavedMarkKey(K)!]: record,
+    [MARKS_MOVING_KEY]: badLog,
+    [MARKS_LAST_KEY]: pointer,
+  });
+  s.throwGetOnNth.set(MARKS_MOVING_KEY, 2);
+  let result: ReturnType<typeof writeMarksRecord> | undefined;
+  assert.doesNotThrow(() => { result = writeMarksRecord(s, K, payload([m('p', 'b.md')]), { txn: null }); });
+  assert.equal(result?.ok, false);
+  assert.equal(s.writes, 0);
+  assert.equal(s.removes, 0);
+  assert.equal(s.map.get(unsavedMarkKey(K)!), record);
+  assert.equal(s.map.get(MARKS_MOVING_KEY), badLog);
+  assert.equal(s.map.get(MARKS_LAST_KEY), pointer);
+});
+
+test('R1-01-2 首次日志读取失败 → 拒写且零副作用', () => {
+  const s = new WriteStorage({ [unsavedMarkKey(K)!]: recordRaw(K, [m('p', 'a.md')]) });
+  s.throwGetOnNth.set(MARKS_MOVING_KEY, 1);
+  const r = writeMarksRecord(s, K, payload([m('p', 'b.md')]), { txn: null });
+  assert.equal(r.ok, false);
+  assert.equal(s.writes, 0);
+});
+
+test('R1-01-3 invalid 日志不得解释为无事务冲突', () => {
+  const record = recordRaw(K, [m('p', 'a.md')]);
+  const s = new WriteStorage({ [unsavedMarkKey(K)!]: record, [MARKS_MOVING_KEY]: '{broken' });
+  const r = writeMarksRecord(s, K, payload([m('p', 'b.md')]), { txn: null });
+  assert.equal(r.ok, false);
+  assert.equal(s.map.get(unsavedMarkKey(K)!), record);
+  assert.equal(s.writes, 0);
+});
+
+// ---- R1-02 日志修复权限 ----
+
+test('R1-02-1 absent / present / version / unavailable 日志均不得修复', () => {
+  const absent = new WriteStorage();
+  assert.equal(repairJournal(absent, '{broken').ok, false);
+  assert.equal(absent.writes, 0);
+
+  const present = new WriteStorage({ [MARKS_MOVING_KEY]: movingJson([]) });
+  assert.equal(repairJournal(present, '{broken').ok, false);
+  assert.equal(present.map.get(MARKS_MOVING_KEY), movingJson([]));
+
+  const future = JSON.stringify({ version: 99, savedAt: NOW, entries: [] });
+  const v = new WriteStorage({ [MARKS_MOVING_KEY]: future });
+  assert.equal(repairJournal(v, future).ok, false);
+  assert.equal(v.map.get(MARKS_MOVING_KEY), future);
+
+  const unreadable = new WriteStorage({ [MARKS_MOVING_KEY]: '{broken' });
+  unreadable.throwGet.add(MARKS_MOVING_KEY);
+  assert.equal(repairJournal(unreadable, '{broken').ok, false);
+  assert.equal(unreadable.writes, 0);
+});
+
+test('R1-02-2 传入原文与当前损坏日志不一致 → 拒绝修复', () => {
+  const s = new WriteStorage({ [MARKS_MOVING_KEY]: '{broken-a' });
+  const r = repairJournal(s, '{broken-b');
+  assert.equal(r.ok, false);
+  assert.equal(s.map.get(MARKS_MOVING_KEY), '{broken-a');
+  assert.equal(s.writes, 0);
+});
+
+test('R1-02-3 无旁置样本时禁止直接重建', () => {
+  const s = new WriteStorage({ [MARKS_MOVING_KEY]: '{broken' });
+  const r = rebuildMovingFromScratch(s, '{broken');
+  assert.equal(r.ok, false);
+  assert.equal(s.map.get(MARKS_MOVING_KEY), '{broken');
+  assert.equal(s.writes, 0);
+});
+
+test('R1-02-4 重建写入异常与读回失败返回真实阶段', () => {
+  const writeFail = new WriteStorage({ [MARKS_MOVING_KEY]: '{broken', [MARKS_MOVING_CORRUPT_KEY]: '{broken' });
+  writeFail.throwSet.add(MARKS_MOVING_KEY);
+  const a = repairJournal(writeFail, '{broken');
+  assert.equal(a.ok, false);
+  assert.equal(a.ok === false ? a.stage : '', 'write');
+  assert.equal(a.ok === false ? a.reason : '', 'unavailable');
+
+  const verifyFail = new WriteStorage({ [MARKS_MOVING_KEY]: '{broken', [MARKS_MOVING_CORRUPT_KEY]: '{broken' });
+  verifyFail.silentSet.add(MARKS_MOVING_KEY);
+  const b = repairJournal(verifyFail, '{broken');
+  assert.equal(b.ok, false);
+  assert.equal(b.ok === false ? b.stage : '', 'verify');
+  assert.equal(b.ok === false ? b.reason : '', 'verify-failed');
+});
+
+test('R1-02-5 旁置样本写后读回不一致 → 不得重建', () => {
+  const base = new WriteStorage({ [MARKS_MOVING_KEY]: '{broken' });
+  let corruptReads = 0;
+  const s: StorageLike = {
+    getItem: (key) => {
+      if (key === MARKS_MOVING_CORRUPT_KEY) {
+        corruptReads += 1;
+        return corruptReads >= 3 ? 'changed' : base.getItem(key);
+      }
+      return base.getItem(key);
+    },
+    setItem: (key, value) => base.setItem(key, value),
+    removeItem: (key) => base.removeItem(key),
+  };
+  const r = repairJournal(s, '{broken');
+  assert.equal(r.ok, false);
+  assert.equal(base.map.get(MARKS_MOVING_KEY), '{broken');
+});
+
+// ---- R1-03 裁剪完整性 ----
+
+test('R1-03-1 隔离期超过 12 条 done 仍零写入', () => {
+  const done = Array.from({ length: 14 }, (_, i) => entry({
+    txn: `d${i}`, from: `${i}`.padStart(64, 'f'), to: `${i}`.padStart(64, 'e'), phase: 'done',
+  }));
+  const raw = movingJson(done);
+  const s = new WriteStorage({ [MARKS_MOVING_KEY]: raw, [MARKS_MOVING_CORRUPT_KEY]: 'sample' });
+  assert.equal(pruneDoneTombstones(s), 0);
+  assert.equal(s.writes, 0);
+  assert.equal(s.map.get(MARKS_MOVING_KEY), raw);
+});
+
+test('R1-03-2 隔离状态读取失败时裁剪零写入', () => {
+  const done = Array.from({ length: 14 }, (_, i) => entry({
+    txn: `d${i}`, from: `${i}`.padStart(64, 'f'), to: `${i}`.padStart(64, 'e'), phase: 'done',
+  }));
+  const raw = movingJson(done);
+  const s = new WriteStorage({ [MARKS_MOVING_KEY]: raw });
+  s.throwGet.add(MARKS_MOVING_CORRUPT_KEY);
+  assert.equal(pruneDoneTombstones(s), 0);
+  assert.equal(s.writes, 0);
+  assert.equal(s.map.get(MARKS_MOVING_KEY), raw);
+});
+
+test('R1-03-3 同数量不同内容的合法日志替换不得返回裁剪成功', () => {
+  const done = Array.from({ length: 14 }, (_, i) => entry({
+    txn: `d${i}`, from: `${i}`.padStart(64, 'f'), to: `${i}`.padStart(64, 'e'), phase: 'done',
+  }));
+  const s = new WriteStorage({ [MARKS_MOVING_KEY]: movingJson(done) });
+  const original = s.setItem.bind(s);
+  s.setItem = (key: string, value: string) => {
+    if (key === MARKS_MOVING_KEY) {
+      const replacement = Array.from({ length: 12 }, (_, i) => entry({
+        txn: `x${i}`, from: `${i}`.padStart(64, 'a'), to: `${i}`.padStart(64, 'b'), phase: 'done',
+      }));
+      original(key, movingJson(replacement));
+      return;
+    }
+    original(key, value);
+  };
+  assert.equal(pruneDoneTombstones(s), 0);
+});
+
+test('R1-03-4 superseded 优先于 done 被淘汰', () => {
+  const done = Array.from({ length: 15 }, (_, i) => entry({
+    txn: `d${i}`, from: `${i}`.padStart(64, 'f'), to: `${i}`.padStart(64, 'e'), phase: 'done',
+    ts: new Date(Date.UTC(2020, 0, i + 1)).toISOString(),
+  }));
+  const superseded = entry({
+    txn: 'sup', from: K3, to: K, phase: 'superseded', ts: new Date(Date.UTC(2030, 0, 1)).toISOString(),
+  });
+  const s = new WriteStorage({ [MARKS_MOVING_KEY]: movingJson([...done, superseded]) });
+  assert.equal(upsertMovingEntry(s, entry({ txn: 'fresh', from: K, to: K2 })), true);
+  const result = readMoving(s);
+  assert.equal(result.kind, 'present');
+  assert.equal(result.kind === 'present' ? result.entries.some((e) => e.txn === 'sup') : true, false);
+  assert.equal(result.kind === 'present' ? result.entries.some((e) => e.txn === 'fresh') : false, true);
+});
+
+// ---- R1-04 空集合与指针真实化 ----
+
+test('R1-04-1 removeItem 抛异常 / 静默失败分别返回失败', () => {
+  const seed = { [unsavedMarkKey(K)!]: recordRaw(K, [m('p', 'a.md')]) };
+  const thrown = new WriteStorage(seed);
+  thrown.throwRemove.add(unsavedMarkKey(K)!);
+  const a = writeMarksRecord(thrown, K, payload([]), { txn: null, verify: true });
+  assert.equal(a.ok, false);
+  assert.equal(a.removed, false);
+
+  const silent = new WriteStorage(seed);
+  silent.silentRemove.add(unsavedMarkKey(K)!);
+  const b = writeMarksRecord(silent, K, payload([]), { txn: null, verify: true });
+  assert.equal(b.ok, false);
+  assert.equal(b.reason, 'delete-unconfirmed');
+});
+
+test('R1-04-2 可写 invalid 空集合执行真实删除；不可写 invalid 继续拒绝', () => {
+  const corrupt = JSON.parse(recordRaw(K, [m('p', 'a.md')]));
+  delete corrupt.commit;
+  const writable = new WriteStorage({ [unsavedMarkKey(K)!]: JSON.stringify(corrupt) });
+  const a = writeMarksRecord(writable, K, payload([]), { txn: null, verify: true });
+  assert.equal(a.ok, true);
+  assert.equal(a.removed, true);
+  assert.equal(readUnsavedMarks(writable, K).kind, 'absent');
+
+  const future = JSON.stringify({ ...JSON.parse(recordRaw(K, [m('p', 'a.md')])), version: 99 });
+  const locked = new WriteStorage({ [unsavedMarkKey(K)!]: future });
+  assert.equal(writeMarksRecord(locked, K, payload([]), { txn: null }).ok, false);
+  assert.equal(locked.map.get(unsavedMarkKey(K)!), future);
+});
+
+test('R1-04-3 自己的指针清除失败 → pointer:failed；下一轮恢复', () => {
+  const s = new WriteStorage({ [MARKS_LAST_KEY]: pointerJson(K) });
+  s.silentRemove.add(MARKS_LAST_KEY);
+  const first = writeMarksForAutosave(s, K, payload([]));
+  assert.equal(first.record.ok, true);
+  assert.equal(first.pointer, 'failed');
+
+  s.silentRemove.delete(MARKS_LAST_KEY);
+  const second = writeMarksForAutosave(s, K, payload([]));
+  assert.equal(second.pointer, 'cleared');
+  assert.equal(readPointer(s).kind, 'absent');
+});
+
+test('R1-04-5 指针清除后读回失败 → pointer:failed', () => {
+  const s = new WriteStorage({ [MARKS_LAST_KEY]: pointerJson(K) });
+  s.throwGetOnNth.set(MARKS_LAST_KEY, 3);
+  const r = writeMarksForAutosave(s, K, payload([]));
+  assert.equal(r.pointer, 'failed');
+});
+
+test('R1-04-4 指针指向其他工作区时不得触碰', () => {
+  const s = new WriteStorage({
+    [unsavedMarkKey(K)!]: recordRaw(K, [m('p', 'a.md')]),
+    [MARKS_LAST_KEY]: pointerJson(K2),
+  });
+  const before = s.map.get(MARKS_LAST_KEY);
+  const r = writeMarksForAutosave(s, K, payload([]));
+  assert.equal(r.pointer, 'untouched');
+  assert.equal(s.map.get(MARKS_LAST_KEY), before);
+});
 
 test('T1B-H1 所有写入不修改 V1 记录键、LAST_KEY 与无关键', () => {
   const v1Key = 'ws:workspace:v1:record';
