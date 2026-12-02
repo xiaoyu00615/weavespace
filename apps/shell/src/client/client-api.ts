@@ -754,7 +754,19 @@ export interface WeaveSpaceClient {
   workspaceMode(): Promise<WorkspaceMode>;
   /** 运行模式 + 工作区摘要（一次请求取回）；demo 的摘要恒为 `null`。 */
   workspaceIdentity(): Promise<WorkspaceIdentity>;
-  /** 仅 Multi 有项目列表；Legacy 返回 `[]`。 */
+  /**
+   * Host 的**权威**项目成员列表（仅 Multi 有意义）。
+   *
+   * **fail-closed（TASK-3E-6-HF1）**：只有 `200 + APPLIED + 合法数组` 才返回；
+   * 其余（404 / 5xx / 非 JSON / 形状不对 / 网络断开）一律抛 `ProjectListError`。
+   *
+   * 这条纪律的来源是数据安全：调用方（`loadWorkspace`）会把返回的列表当成"完整
+   * 项目集合"登记成可信身份，`aliveForWrite` 据此产出 `trusted` 的 `ids`，
+   * `partitionMarks` 再把 `ids` 之外的带 `projectId` 标记判成"项目已移除"直接丢弃。
+   * 一旦把"请求失败"折叠成 `[]`，一次 502 就会清空用户的全部项目级未保存提示。
+   *
+   * Demo 客户端仍然直接返回 `[]`：那里没有 Host，也就不存在"读失败"。
+   */
   listProjects(): Promise<ProjectSummary[]>;
   /**
    * 旧端点 `/api/resources`：递归整棵树、只含可编辑文本。
@@ -1307,6 +1319,80 @@ function normalizeAnchors(raw: unknown): Readonly<Record<string, string>> | unde
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+/* ---------------- 项目列表的 fail-closed 读取（TASK-3E-6-HF1） ---------------- */
+
+/**
+ * 项目列表读取失败。
+ *
+ * 它存在的唯一理由：**"读失败"与"真的没有项目"必须是两个不同的结局**。
+ * 以前 `listProjects()` 把 404 / 5xx / 非数组响应全部返回 `[]`，调用方无法区分，
+ * 于是"Host 明确拒绝"被登记成"可信的空项目集合"，带 `projectId` 的未保存标记
+ * 因此在下一轮写入时被当作"项目已移除"丢弃。
+ *
+ * 诊断字段只有两个：HTTP 状态与 Host 的错误码。**不回传 `body.message`** ——
+ * 那是服务器原文，可能包含本机绝对路径，不能出现在界面或日志里。
+ */
+export class ProjectListError extends Error {
+  readonly httpStatus: number;
+  readonly errorCode: string | null;
+  constructor(message: string, httpStatus: number, errorCode: string | null) {
+    super(message);
+    this.name = 'ProjectListError';
+    this.httpStatus = httpStatus;
+    this.errorCode = errorCode;
+  }
+}
+
+const PROJECT_STATUSES: ReadonlySet<string> = new Set(['READY', 'UNAVAILABLE']);
+
+function errorCodeOf(body: ApiEnvelope): string | null {
+  return typeof body.errorCode === 'string' && body.errorCode !== '' ? body.errorCode : null;
+}
+
+/** 严格窄化一条项目摘要；任一必需字段不合规就整体拒绝（不做"部分接受"）。 */
+function isProjectSummary(value: unknown): value is ProjectSummary {
+  if (typeof value !== 'object' || value === null) return false;
+  const item = value as Record<string, unknown>;
+  if (typeof item.projectId !== 'string' || item.projectId === '') return false;
+  if (typeof item.name !== 'string') return false;
+  if (typeof item.status !== 'string' || !PROJECT_STATUSES.has(item.status)) return false;
+  if (item.reason !== undefined && typeof item.reason !== 'string') return false;
+  return true;
+}
+
+/**
+ * 把 `/api/projects` 的响应判成"可信列表"或抛错。**没有第三种结局。**
+ *
+ * 判定顺序即失败原因的优先级：先看 HTTP，再看 `APPLIED`，最后看形状。
+ * `request()` 解析失败时 body 是 `{}`，因此"502 HTML"与"200 非 JSON"都会落到
+ * `status !== 'APPLIED'` 这一条——两种都该拒绝，不需要分别处理。
+ */
+function parseProjectList(body: ApiEnvelope, httpStatus: number): ProjectSummary[] {
+  if (httpStatus !== 200) {
+    throw new ProjectListError(`项目列表请求失败（HTTP ${httpStatus}）`, httpStatus, errorCodeOf(body));
+  }
+  if (body.status !== 'APPLIED') {
+    throw new ProjectListError('项目列表响应未被 Host 确认', httpStatus, errorCodeOf(body));
+  }
+  const raw = (body as { projects?: unknown }).projects;
+  if (!Array.isArray(raw)) {
+    throw new ProjectListError('项目列表响应缺少 projects 数组', httpStatus, null);
+  }
+  const projects: ProjectSummary[] = [];
+  for (let index = 0; index < raw.length; index += 1) {
+    const item = raw[index];
+    if (!isProjectSummary(item)) {
+      throw new ProjectListError(`项目列表第 ${index + 1} 项结构非法`, httpStatus, null);
+    }
+    projects.push(
+      item.reason === undefined
+        ? { projectId: item.projectId, name: item.name, status: item.status }
+        : { projectId: item.projectId, name: item.name, status: item.status, reason: item.reason },
+    );
+  }
+  return projects;
+}
+
 export function createLiveClient(baseUrl = ''): WeaveSpaceClient {
   /**
    * 取一个会话令牌（T1）。
@@ -1353,9 +1439,8 @@ export function createLiveClient(baseUrl = ''): WeaveSpaceClient {
     },
     async listProjects() {
       const { httpStatus, body } = await request(baseUrl, '/api/projects');
-      if (httpStatus === 404) return [];
-      const projects = (body as { projects?: ProjectSummary[] }).projects;
-      return Array.isArray(projects) ? projects : [];
+      // fail-closed：失败响应**不得**退化成 `[]`（详见 `ProjectListError` 的说明）
+      return parseProjectList(body, httpStatus);
     },
     async listResources(projectId?: string) {
       const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
