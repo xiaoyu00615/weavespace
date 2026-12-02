@@ -106,7 +106,24 @@ export function aliveForWrite(input: AliveInput): AliveProjects {
   return { kind: 'trusted', ids: new Set(verified.ids) };
 }
 
-const NOTICE_TEXT: Partial<Record<MarkWriterStatus, string>> = {
+/**
+ * NOTICE 文案表：**全部 17 种状态**逐项显式归类（TASK-3C-R1 §3）。
+ *
+ * 用 `Record<...>` 而不是 `Partial<...>`：新增一个 `MarkWriterStatus` 而忘了决定
+ * "要不要提示"会直接编译失败，而不是悄悄变成静默。
+ *
+ * 静默（`null`）的分工：
+ * - `written` / `written-pointer-failed`：只代表**标记记录**写入成功，不代表文档正文
+ *   已经保存；提示它就是借旁路暗示"已保存"（指针会由下一轮自动修复，无需用户动作）。
+ * - `skipped-demo` / `skipped-invalid-key`：Demo 与无有效身份属于"这条路本来就不该写"，
+ *   不是降级；且 invalid-key 时连用于去重的 key 都没有。
+ * - `alive-unknown`：项目列表可信度不足 → 主动暂缓写入（保守方向）。Legacy 工作区
+ *   **常态**就是 unknown，提示会变成每次自动保存都响的噪音；用户也没有可执行的补救动作。
+ * - `invalid-mode`：工作区模式异常属内部状态，计划层已拒绝写入，暴露给用户没有意义。
+ *
+ * 有文案的失败必须**只说标记通道这一件事**，不得出现"已保存 / 已恢复 / 草稿已"。
+ */
+const NOTICE_TEXT: Record<MarkWriterStatus, string | null> = {
   capacity: '未保存标记超出容量，本次未写入新记录（旧标记保持不变）',
   'too-large': '未保存标记体积过大，本次未写入新记录',
   quota: '本地存储空间不足，未保存标记本次未写入',
@@ -116,16 +133,55 @@ const NOTICE_TEXT: Partial<Record<MarkWriterStatus, string>> = {
   'port-failed': '无法读取未保存标记的来源，本次未更新',
   unavailable: '本地存储暂不可用，未保存标记未更新',
   unreadable: '旧标记记录无法读取，本次未覆盖',
+  /*
+   * `verify-failed`：`writeMarksRecord()` 在 setItem 之后读回比对失败（unsaved-marks.ts
+   * `:862-866`）。此时 `wroteRecord` **可能为 true**——字节可能已经落盘，只是没能确认。
+   * 因此文案只能描述"结果未能确认"，绝不能写成"未写入"（会误导用户以为旧记录还在），
+   * 也不能写成"已写入"（无法证明）。
+   */
+  'verify-failed': '未保存标记写入后校验不一致，本次结果未能确认（可能仍是上一次的内容）',
+  /*
+   * `delete-unconfirmed`：`removeItem` 之后读回仍能读到记录（`unsaved-marks.ts`
+   * `:837-839`，`wroteRecord: true` / `removed: false`）。删除**未被确认**，
+   * 既不能说"已删除"，也不能说"已保留"。
+   */
+  'delete-unconfirmed': '未保存标记的清理未能确认，旧记录可能仍然保留',
+  'skipped-demo': null,
+  'skipped-invalid-key': null,
+  'alive-unknown': null,
+  'invalid-mode': null,
+  written: null,
+  'written-pointer-failed': null,
 };
 
 /**
  * NOTICE 文案：只有**需要用户知道的失败/降级**才有文案。
- * `written` / `written-pointer-failed` 不提示——它们只代表标记记录写入成功，
- * 不代表文档正文已经保存，因此绝不能借这条通道暗示"已保存"。
+ * 静默项的理由见 `NOTICE_TEXT` 的注释；成功项绝不能借这条通道暗示正文已保存。
  */
 export function noticeTextFor(status: MarkWriterStatus): string | null {
-  return NOTICE_TEXT[status] ?? null;
+  return NOTICE_TEXT[status];
 }
+
+/** 全部状态（顺序与 `MarkWriterStatus` 联合一致；供完整性测试遍历）。 */
+export const ALL_MARK_WRITER_STATUSES: readonly MarkWriterStatus[] = [
+  'skipped-demo',
+  'skipped-invalid-key',
+  'unavailable',
+  'unreadable',
+  'alive-unknown',
+  'invalid-mode',
+  'capacity',
+  'too-large',
+  'transaction-conflict',
+  'guarded',
+  'quota',
+  'verify-failed',
+  'delete-unconfirmed',
+  'port-failed',
+  'written-sync-failed',
+  'written',
+  'written-pointer-failed',
+];
 
 export interface NoticeGate {
   /** 需要提示时返回文案；同一 key 同一状态只提示一次。 */

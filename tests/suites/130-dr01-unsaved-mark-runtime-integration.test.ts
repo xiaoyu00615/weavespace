@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { WorkspaceMode } from '../../apps/shell/src/client/client-api.ts';
-import type { ClientMode, WorkspaceAction, WorkspaceState } from '../../apps/shell/src/state/types.ts';
+import type { ClientMode, DocTab, WorkspaceAction, WorkspaceState } from '../../apps/shell/src/state/types.ts';
 import type { PersistedTab, PersistedWorkspaceV1, StorageLike } from '../../apps/shell/src/state/workspace-persistence.ts';
 import {
   LAST_KEY,
@@ -32,9 +32,11 @@ import {
 } from '../../apps/shell/src/state/unsaved-mark-writer.ts';
 import type { PlanTabLike } from '../../apps/shell/src/state/unsaved-mark-plan.ts';
 import {
+  ALL_MARK_WRITER_STATUSES,
   aliveForWrite,
   createMarkRuntimePort,
   createNoticeGate,
+  noticeTextFor,
 } from '../../apps/shell/src/state/unsaved-mark-runtime.ts';
 
 const K = 'a'.repeat(64);
@@ -46,6 +48,8 @@ class MemStorage implements StorageLike {
   readonly map = new Map<string, string>();
   writes = 0;
   removes = 0;
+  /** 写/删调用的真实顺序（`quota:<key>` 表示该键的写入被配额拒绝）。 */
+  readonly order: string[] = [];
   readonly throwQuota = new Set<string>();
 
   constructor(seed: Record<string, string> = {}) {
@@ -57,14 +61,17 @@ class MemStorage implements StorageLike {
   setItem(key: string, value: string): void {
     this.writes += 1;
     if (this.throwQuota.has(key)) {
+      this.order.push(`quota:${key}`);
       const err = new Error(`quota ${key}`);
       err.name = 'QuotaExceededError';
       throw err;
     }
+    this.order.push(key);
     this.map.set(key, value);
   }
   removeItem(key: string): void {
     this.removes += 1;
+    this.order.push(`remove:${key}`);
     this.map.delete(key);
   }
 }
@@ -245,16 +252,28 @@ interface RestoreHarness {
   storage: MemStorage;
   state(): WorkspaceState;
   gate: ReturnType<typeof createWorkspaceWriteGate>;
+  dispatch(action: WorkspaceAction): void;
 }
 
 function makeRestorer(opts: {
   snapshot?: PersistedWorkspaceV1;
   connect?: () => Promise<{ workspaceKey: string | null; workspaceMode: WorkspaceMode } | null>;
+  /** 恢复前 state 里已有的项目（决定 `resolveRestorableNode` 能否合成候选节点）。 */
+  projects?: WorkspaceState['projects'];
+  /** 恢复期间界面停在哪个工作区；默认与快照无关，用来证明批次身份**不**取自它。 */
+  currentKey?: string | null;
+  /** 替换后台打开实现（可用来暂停 / 登记标签）。 */
+  open?: (
+    node: { id: string; path?: string },
+    projectId: string | null,
+  ) => Promise<{ ok: true; docId: string } | { ok: false; errorCode?: string }>;
 }): RestoreHarness {
   let state: WorkspaceState = {
     ...INITIAL_STATE,
     mode: 'live',
     workspaceMode: 'multi',
+    workspaceKey: opts.currentKey === undefined ? INITIAL_STATE.workspaceKey : opts.currentKey,
+    projects: opts.projects ?? [],
     tabs: [] as unknown as WorkspaceState['tabs'],
   };
   const dispatch = (action: WorkspaceAction): void => { state = workspaceReducer(state, action); };
@@ -268,13 +287,42 @@ function makeRestorer(opts: {
     store: createWorkspaceStore(storage),
     gate,
     connectLive: async () => (opts.connect ? opts.connect() : { workspaceKey: K, workspaceMode: 'multi' }),
-    openInBackground: async () => ({ ok: true, docId: 'doc-x' }) as never,
+    openInBackground: async (node, projectId) => {
+      if (opts.open) return (await opts.open(node, projectId)) as never;
+      return { ok: true, docId: 'doc-x' } as never;
+    },
     onSettled: () => undefined,
   });
-  return { restorer, storage, state: () => state, gate };
+  return { restorer, storage, state: () => state, gate, dispatch };
 }
 
-const hintTab = (path: string): PersistedTab => ({ projectId: null, path, mode: 'live', hadUnsavedChanges: true });
+const hintTab = (path: string, projectId: string | null = null): PersistedTab =>
+  ({ projectId, path, mode: 'live', hadUnsavedChanges: true });
+
+const liveTab = (path: string, projectId: string | null = null): PersistedTab =>
+  ({ projectId, path, mode: 'live', hadUnsavedChanges: false });
+
+/** 后台打开成功后真实登记一个标签（与 Provider 的 openInBackground 一致的效果）。 */
+function docTabOf(docId: string, path: string, projectId: string | null): DocTab {
+  return {
+    docId,
+    projectId,
+    path,
+    title: path,
+    extension: '.md',
+    buffer: '',
+    dirty: false,
+    mode: 'live',
+    sessionId: `s-${docId}`,
+    viewId: `v-${docId}`,
+    baseVersion: 'sha256:aaa',
+    revision: 0,
+    documentState: 'CLEAN',
+    saving: false,
+    lastStatus: null,
+    errorCode: null,
+  };
+}
 
 test('T3C-B1 Host 不可用：restoreTabs 之前中断，unclaimed 保留原始批次与 key', async () => {
   const { restorer } = makeRestorer({ snapshot: snapshotOf(K, [hintTab('a.md'), hintTab('b.md')]), connect: async () => null });
@@ -527,7 +575,7 @@ test('T3C-E2 NOTICE 按 key + 状态去重，写入成功不提示', () => {
 
 test('T3C-E3 NOTICE 文案不暗示正文已保存', () => {
   const gate = createNoticeGate();
-  for (const status of ['capacity', 'too-large', 'quota', 'guarded', 'transaction-conflict', 'written-sync-failed', 'port-failed'] as const) {
+  for (const status of ['capacity', 'too-large', 'quota', 'guarded', 'transaction-conflict', 'written-sync-failed', 'port-failed', 'verify-failed', 'delete-unconfirmed'] as const) {
     const text = gate.take(K, { status } as MarkWriterReport);
     assert.ok(text, `${status} 必须有文案`);
     assert.equal(/已保存|已恢复|草稿已/.test(text!), false, `${status} 文案不得暗示正文已保存：${text}`);
@@ -544,4 +592,300 @@ test('T3C-F1 标记接入不改变 V1 序列化结果', () => {
   assert.ok(snap);
   assert.deepEqual(snap!.tabs.map((item) => item.path), ['a.md']);
   assert.equal(snap!.version, 1);
+});
+
+// ---------------------------------------------------------------------------
+// R1-A. NOTICE 状态覆盖（TASK-3C-R1 §3）
+// ---------------------------------------------------------------------------
+
+/** 不得出现的误导性表达：任何提示都不能说正文已经保存 / 已经恢复。 */
+const MISLEADING = /已保存|已恢复|草稿已/;
+
+test('T3C-R1A1 全状态显式归类：17 种状态无一遗漏，静默项必须有理由', () => {
+  assert.equal(ALL_MARK_WRITER_STATUSES.length, 17, '状态联合新增成员必须同步归类');
+  assert.equal(new Set(ALL_MARK_WRITER_STATUSES).size, 17, '不得重复');
+
+  const silent = ALL_MARK_WRITER_STATUSES.filter((status) => noticeTextFor(status) === null);
+  // 静默集合是**显式策略**，不是漏配：成功项 + 不该写的路径 + 无可执行动作的暂缓
+  assert.deepEqual(
+    [...silent].sort(),
+    ['alive-unknown', 'invalid-mode', 'skipped-demo', 'skipped-invalid-key', 'written', 'written-pointer-failed'].sort(),
+  );
+
+  const spoken = ALL_MARK_WRITER_STATUSES.filter((status) => noticeTextFor(status) !== null);
+  assert.equal(spoken.length, 11);
+  for (const status of spoken) {
+    const text = noticeTextFor(status);
+    assert.ok(text && text.length > 0, `${status} 文案不得为空串`);
+    assert.equal(MISLEADING.test(text!), false, `${status} 文案不得暗示正文已保存或给出确定性写入结论：${text}`);
+  }
+});
+
+test('T3C-R1A2 verify-failed：结果未确认，既不能说"未写入"也不能说"已写入"', () => {
+  const text = noticeTextFor('verify-failed');
+  assert.ok(text, 'verify-failed 必须提示');
+  assert.ok(/校验|确认/.test(text!), `必须描述"未能确认"：${text}`);
+  assert.equal(/未写入|没有写入|已写入|写入成功/.test(text!), false, `不得给出确定性写入结论：${text}`);
+  // 语义依据：writeMarksRecord 的 wroteRecord 在 verify-failed 时可能为 true
+  assert.equal(/已保存|已恢复|草稿已/.test(text!), false);
+});
+
+test('T3C-R1A3 delete-unconfirmed：删除未被确认，不宣称已删除也不宣称已保留', () => {
+  const text = noticeTextFor('delete-unconfirmed');
+  assert.ok(text, 'delete-unconfirmed 必须提示');
+  assert.ok(/未.*确认|未能确认/.test(text!), `必须描述"未能确认"：${text}`);
+  assert.equal(/已删除|已保留|已清空/.test(text!), false, `不得给出确定性删除/保留结论：${text}`);
+});
+
+test('T3C-R1A4 去重与重提示：失败 → 成功 → 同一失败必须重新提示', () => {
+  const gate = createNoticeGate();
+  const verify = { status: 'verify-failed' } as MarkWriterReport;
+  const unconfirmed = { status: 'delete-unconfirmed' } as MarkWriterReport;
+  assert.ok(gate.take(K, verify));
+  assert.equal(gate.take(K, verify), null, '同 key 同状态只提示一次');
+  assert.ok(gate.take(K, unconfirmed), '状态变化可以再提示');
+  assert.equal(gate.take(K, { status: 'written' } as MarkWriterReport), null);
+  assert.ok(gate.take(K, verify), '成功之后同类失败允许重新提示');
+  assert.ok(gate.take(K2, verify), '换 key 后必须重新提示（去重键含 workspaceKey）');
+});
+
+test('T3C-R1A5 written-pointer-failed 静默，但原因必须可解释（指针会自愈）', () => {
+  assert.equal(noticeTextFor('written-pointer-failed'), null);
+  assert.equal(noticeTextFor('written'), null);
+  assert.ok(noticeTextFor('written-sync-failed'), '内存未同步属于需要用户知道的降级');
+});
+
+// ---------------------------------------------------------------------------
+// R1-B. Restorer 用户接管 / 中断（真实 createWorkspaceRestorer）
+// ---------------------------------------------------------------------------
+
+test('T3C-R1B1 connectLive 等待期间被接管：中断 + unclaimed 保留原始批次与原始 key', async () => {
+  type Connected = { workspaceKey: string | null; workspaceMode: WorkspaceMode };
+  let releaseConnect!: (value: Connected) => void;
+  const connecting = new Promise<Connected>((resolve) => { releaseConnect = resolve; });
+
+  const h = makeRestorer({
+    snapshot: snapshotOf(K, [hintTab('a.md'), hintTab('b.md')]),
+    connect: () => connecting,
+    // 界面此刻停在**另一个**工作区：批次身份绝不能取自它
+    currentKey: K2,
+  });
+
+  const running = h.restorer.restore();
+  // 连接还没返回，用户已经开始操作（打开别的文件 / 切模式）
+  h.restorer.noteInteraction();
+  releaseConnect({ workspaceKey: K, workspaceMode: 'multi' });
+  const report = await running;
+
+  assert.equal(report.status, 'interrupted');
+  assert.equal(report.reason, 'superseded');
+
+  const unclaimed = h.restorer.unclaimedBatch();
+  assert.equal(unclaimed.workspaceKey, K, '来源身份只能是原始快照的 key');
+  assert.deepEqual(unclaimed.tabs.map((item) => item.path), ['a.md', 'b.md']);
+
+  const pending = h.restorer.pendingBatch();
+  assert.equal(pending.workspaceKey, K);
+  assert.deepEqual(pending.tabs.map((item) => item.path), ['a.md', 'b.md'], '一个都没处理 → 全部结转');
+
+  assert.deepEqual(h.restorer.hintBatches(), [], '中断发生在 restoreTabs 之前，还没识别出任何提示');
+  assert.equal(h.state().workspaceKey, K2, '当前工作区仍是 K2；批次不得跟着它走');
+});
+
+test('T3C-R1B2 restoreTabs 执行期间被接管：已登记不重复、未完成进 pending、unclaimed 保留到返回', async () => {
+  let harness!: RestoreHarness;
+  let releaseOpen!: () => void;
+  let reachedOpen!: () => void;
+  const opening = new Promise<void>((resolve) => { reachedOpen = resolve; });
+  // 用可变容器承接闭包里的赋值：`let` 在断言后会被 TS 收窄成 null
+  const seen: { midFlight: { key: string | null; tabs: string[] } | null } = { midFlight: null };
+
+  harness = makeRestorer({
+    snapshot: snapshotOf(K, [
+      liveTab('a.md', 'p1'),
+      hintTab('hint.md', 'p1'),
+      liveTab('b.md', 'p1'),
+    ]),
+    projects: [{ projectId: 'p1', name: 'P1', status: 'READY' }],
+    currentKey: K2,
+    open: async (node) => {
+      if (node.path === 'b.md') {
+        const batch = harness.restorer.unclaimedBatch();
+        seen.midFlight = { key: batch.workspaceKey, tabs: batch.tabs.map((item) => item.path) };
+        reachedOpen();
+        await new Promise<void>((resolve) => { releaseOpen = resolve; });
+        // 接管后这次打开没有登记成标签（模拟被用户的打开操作抢先）
+        return { ok: true, docId: 'doc-b-unregistered' };
+      }
+      harness.dispatch({ type: 'OPEN_TAB_BACKGROUND', tab: docTabOf(node.id, node.path ?? '', 'p1') });
+      return { ok: true, docId: node.id };
+    },
+  });
+
+  const running = harness.restorer.restore();
+  await opening;
+  // 打开等待期间用户接管（打开别的文件 → Provider 会 noteInteraction）
+  harness.restorer.noteInteraction();
+  releaseOpen();
+  const report = await running;
+
+  assert.equal(report.status, 'interrupted');
+  assert.equal(report.tabsRestored, 1, 'a.md 已经登记成标签');
+  assert.equal(report.draftsPending, 1);
+
+  assert.ok(seen.midFlight, '必须真的走到 openInBackground');
+  assert.equal(seen.midFlight.key, K, 'restoreTabs 执行期间 unclaimed 仍用快照 key');
+  assert.deepEqual(
+    seen.midFlight.tabs,
+    ['a.md', 'hint.md', 'b.md'],
+    'unclaimed 在 restoreTabs 返回前不得清空',
+  );
+
+  const pending = harness.restorer.pendingBatch();
+  assert.equal(pending.workspaceKey, K);
+  assert.deepEqual(pending.tabs.map((item) => item.path), ['b.md'], '未完成的标签进 pending');
+  assert.equal(
+    pending.tabs.some((item) => item.path === 'a.md'),
+    false,
+    '已经登记成标签的条目不得重复进入 pending',
+  );
+
+  const hints = harness.restorer.hintBatches();
+  assert.equal(hints.length, 1);
+  assert.equal(hints[0]?.workspaceKey, K);
+  assert.deepEqual(hints[0]?.tabs.map((item) => item.path), ['hint.md'], '已识别的未保存提示必须保留');
+
+  assert.deepEqual(harness.restorer.unclaimedBatch(), { workspaceKey: K, tabs: [] }, '只有 restoreTabs 返回后才清空');
+  assert.equal(harness.state().workspaceKey, K2, '批次身份不得跨工作区借用');
+});
+
+// ---------------------------------------------------------------------------
+// R1-C. identity pending × 真实 Autosave 门禁
+// ---------------------------------------------------------------------------
+
+test('T3C-R1C1 identity pending：真实 Gate 同时拦住 marks 与 V1，放行后按原顺序恢复', () => {
+  const storage = new MemStorage();
+  const inner = createWorkspaceStore(storage);
+  /** marks 与 V1 的真实调用顺序（marks 只计数，不落盘）。 */
+  const events: string[] = [];
+  let v1Writes = 0;
+  const store = {
+    ...inner,
+    write: (snap: PersistedWorkspaceV1) => {
+      v1Writes += 1;
+      events.push('v1');
+      return inner.write(snap);
+    },
+  };
+  const gate = createWorkspaceWriteGate();
+  const clock = makeClock();
+  let marksCalls = 0;
+  const autosave = createWorkspaceAutosave({
+    store,
+    gate,
+    snapshot: () => snapshotOf(K, []),
+    marks: () => { marksCalls += 1; events.push('marks'); },
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+  });
+
+  gate.holdIdentity();
+  assert.equal(gate.identityPending(), true);
+
+  autosave.schedule();
+  assert.equal(clock.pending(), 0, '身份待同步期间不排有效写入定时器');
+  assert.equal(autosave.flush(), 'held');
+  assert.equal(marksCalls, 0, 'marks 一次都不得调用');
+  assert.equal(v1Writes, 0, 'V1 store.write 一次都不得调用');
+  assert.deepEqual(events, [], '没有任何一次写入尝试');
+  assert.equal(storage.writes, 0, '底层存储一次都没被调用');
+  assert.equal(storage.map.size, 0, '存储没有任何修改');
+
+  gate.releaseIdentity();
+  autosave.schedule();
+  assert.equal(clock.pending(), 1, '身份恢复后定时器正常排上');
+  clock.run();
+  assert.equal(marksCalls, 1);
+  assert.equal(v1Writes, 1);
+  assert.equal(autosave.flush(), 'written');
+  assert.equal(marksCalls, 2);
+  assert.equal(v1Writes, 2);
+  assert.ok(storage.map.has(storageKeyFor(K)), 'V1 已写入');
+
+  // 每次写入都是 marks 在前、V1 在后；V1 内部又是记录在前、LAST 在后
+  assert.deepEqual(events, ['marks', 'v1', 'marks', 'v1'], 'marks 必须先于 V1');
+  assert.deepEqual(storage.order, [storageKeyFor(K), LAST_KEY, storageKeyFor(K), LAST_KEY], 'V1 先记录后 LAST');
+});
+
+test('T3C-R1C2 identity pending 与恢复门禁是两个独立轴：held 期间同样零写入', () => {
+  const storage = new MemStorage();
+  const gate = createWorkspaceWriteGate();
+  let marksCalls = 0;
+  const autosave = createWorkspaceAutosave({
+    store: createWorkspaceStore(storage),
+    gate,
+    snapshot: () => snapshotOf(K, []),
+    marks: () => { marksCalls += 1; },
+    setTimer: makeClock().setTimer,
+    clearTimer: makeClock().clearTimer,
+  });
+  gate.holdIdentity();
+  gate.hold();
+  gate.releaseIdentity();
+  assert.equal(gate.allowsWrite(), false, '身份放行不等于恢复放行');
+  assert.equal(autosave.flush(), 'held');
+  assert.equal(marksCalls, 0);
+  assert.equal(storage.writes, 0);
+});
+
+// ---------------------------------------------------------------------------
+// R1-D. 配额顺序风险验证（marks-before-snapshot，策略不改）
+// ---------------------------------------------------------------------------
+
+test('T3C-R1D1 marks 先写成功、V1 配额失败：旧快照与 LAST_KEY 逐字节不变，标记不回滚', () => {
+  const storage = new MemStorage();
+  const oldSnapshot = snapshotOf(K, [liveTab('old.md')]);
+  seedSnapshot(storage, oldSnapshot);
+  const oldRaw = storage.map.get(storageKeyFor(K))!;
+  const oldLast = storage.map.get(LAST_KEY)!;
+  // 只让 V1 记录键耗尽配额
+  storage.throwQuota.add(storageKeyFor(K));
+
+  let report: MarkWriterReport | null = null;
+  const autosave = createWorkspaceAutosave({
+    store: createWorkspaceStore(storage),
+    snapshot: () => snapshotOf(K, [liveTab('new.md')]),
+    marks: () => {
+      report = writeMarksIfAllowed(
+        stateFor([tab('dirty.md', { dirty: true })]),
+        createMarkRuntimePort({
+          hintBatches: () => [],
+          unclaimedBatch: () => ({ workspaceKey: null, tabs: [] }),
+          pendingBatch: () => ({ workspaceKey: null, tabs: [] }),
+          adoptedCarry: () => [],
+          replaceMarkState: () => undefined,
+        }, livePort(K)),
+        { storage, alive: { kind: 'unknown', reason: 'incomplete' } },
+      );
+    },
+    setTimer: makeClock().setTimer,
+    clearTimer: makeClock().clearTimer,
+  });
+
+  assert.equal(autosave.flush(), 'quota', '布局保存必须如实报告失败');
+  assert.equal((report as MarkWriterReport | null)?.status, 'written', '标记记录先写成功');
+
+  assert.equal(storage.map.get(storageKeyFor(K)), oldRaw, '旧 V1 快照逐字节不变');
+  assert.equal(storage.map.get(LAST_KEY), oldLast, 'LAST_KEY 不得被错误更新');
+  assert.deepEqual(
+    readUnsavedMarks(storage, K).marks,
+    [m(null, 'dirty.md')],
+    '已经验证成功的标记不得因 V1 失败而回滚',
+  );
+
+  // 顺序证据：标记记录写入发生在 V1 记录键被配额拒绝之前
+  const marksAt = storage.order.indexOf(unsavedMarkKey(K)!);
+  const quotaAt = storage.order.indexOf(`quota:${storageKeyFor(K)}`);
+  assert.ok(marksAt >= 0, '标记记录必须真的写过');
+  assert.ok(quotaAt > marksAt, `marks-before-snapshot 顺序必须保持：${storage.order.join(' → ')}`);
 });
