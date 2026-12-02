@@ -224,7 +224,7 @@ writeMarksIfAllowed(state, port, options)
 |---|---|
 | 实施提交 | `c74a93aa235eb46260a89588823f4b28ad8a811a`（`feat(ui-f03-b4-dr01): add unsaved mark writer core`） |
 | 证据提交 | `07da01d96da0abe8d157c80019ae3cbdadda2040`（`docs(ui-f03-b4-dr01): add task3b writer core evidence`） |
-| 结束 SHA | 推送后与 `origin/wip/ui-f03-b4-04-01-dr01-task3b-writer-core` 一致；本行由最后一次仅改 §1 / §11 的提交写入 |
+| 结束 SHA | 本次核验时 `90db2b457553a4e9c1e93af85437365a32c8325f`，与 `origin/wip/ui-f03-b4-04-01-dr01-task3b-writer-core` 相同（其后仅追加本行文字，不再改代码与结论） |
 
 ## 12. 未解决问题 / 依赖
 
