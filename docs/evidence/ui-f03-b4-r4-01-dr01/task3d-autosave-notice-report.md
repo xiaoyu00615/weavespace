@@ -149,8 +149,8 @@ const writeNotice = useMemo(() => createWriteNoticeCoordinator(), []);
 | Suite 128 | 62 / 62 |
 | Suite 129 | 33（32 pass + 1 todo，未改） |
 | Suite 130 | 31 / 31 |
-| Suite 131 | **14 / 14** |
-| `npm run test:p0` | **2151 / 2148 pass / 0 fail / 2 skip / 1 todo**（较 TASK-3C-R1 的 2137 增加 14） |
+| Suite 131 | **14 / 14**（TASK-3D-R1 后为 16 项，见 §10） |
+| `npm run test:p0` | **2151 / 2148 pass / 0 fail / 2 skip / 1 todo**（较 TASK-3C-R1 的 2137 增加 14；R1 后为 2153） |
 | `npm run typecheck` | 通过 |
 | `npm run typecheck:apps` | 通过（shell + server） |
 | `npm run build:shell` | 通过 |
@@ -280,3 +280,124 @@ verifiedProjects.current = { workspaceKey: loaded.workspaceKey, ids: loaded.proj
 | `main` | `79b99e53ed218e06ece85c49af70d4cd2385ac3a`，未改 |
 | 合并 | 未合并任何分支 |
 | TASK-4 / TASK-7 | 未启动 |
+
+---
+
+# §10 TASK-3D-R1 补充：V1 双阶段写入的真实失败边界
+
+> 本节由 TASK-3D-R1（分支 `wip/ui-f03-b4-04-01-dr01-task3d-r1-pointer-failure`）追加。
+> **只补证据与注释**：写入顺序、`WriteOutcome` 联合、`LAST_KEY` 格式、marks-before-snapshot
+> 全部未改；没有新增任何回滚。
+
+## 10.1 `createWorkspaceStore().write()` 的真实机制
+
+`workspace-persistence.ts:539-559` 是**两次独立 `setItem`**，共用一个 `try/catch`：
+
+```
+① setItem(storageKeyFor(workspaceKey), encoded)   // record
+② setItem(LAST_KEY, { version, workspaceKey, savedAt })  // 最近工作区指针
+→ return 'written'
+```
+
+没有事务、没有回滚、没有"两次都成功才算成功"的判定。因此同一个 `'quota'` /
+`'unavailable'` 结果对应两种完全不同的磁盘状态：
+
+| 失败点 | record 键 | LAST_KEY | 返回 | 启动时 `readLast()` |
+|---|---|---|---|---|
+| ① record | 旧字节不变 | 不变 | `quota` / `unavailable` | 读旧 record（本次布局完全没落地） |
+| ② LAST_KEY | **可能已更新，且不会回滚** | 保持旧值 | `quota` / `unavailable` | 由旧指针决定：指向本工作区 → 读到**新** record；指向别的工作区 → 仍恢复那个工作区，新 record 成为孤儿 |
+
+`readLastSnapshot()`（`:515-527`）只用指针里的 `workspaceKey` 去 `readSnapshot()`，
+**不比较 `savedAt`**。所以"指针旧了但键没变"时，新 record 依然会被读到——这不是缺陷，
+但它意味着"指针写入失败"和"记录写入失败"的用户后果不同，不能用同一句话概括。
+
+## 10.2 C4 范围澄清 + 新增 C5 / C6
+
+| 用例 | 场景 | 关键断言 |
+|---|---|---|
+| `T3D-C4`（改名） | **record 键**写入失败 | `setAttempts === [record]`（故障确实在第一次 setItem）；旧 record 与 `LAST_KEY` 逐字节不变；`readLast().savedAt` 仍是旧值 |
+| `T3D-C5`（新增） | `LAST_KEY` 配额失败，指针原指向 **K2** | 返回 `quota`；`onOutcome` 恰好一次 `quota`；K 的 record **已更新且与旧字节不同**；`LAST_KEY` 逐字节不变；`readLast().workspaceKey === K2`（仍恢复原工作区）；有一条布局失败提示且不含"回滚/已恢复/已保存" |
+| `T3D-C6`（新增） | `LAST_KEY` 配额失败，指针原指向 **K**（当前工作区） | 返回 `quota`；record 已更新；`LAST_KEY` 原始字节不变；`readLast()` 读到 **K 的新 record**（`savedAt === NOW`），证明指针里的旧 `savedAt` 不参与选择 |
+
+三个用例都用**真实** `createWorkspaceStore()` + `createWorkspaceAutosave()`，故障通过
+`MemStorage.throwQuota`（`setItem` 抛 `QuotaExceededError`）注入，没有任何模拟 store。
+
+Suite 131：**16 / 16 pass**（原 14 项全部保留，判据未放宽；C4 只改名 + 增加
+`setAttempts` 与 `readLast` 断言）。
+
+### 关于"红测"的如实说明
+
+C4/C5/C6 是**特征测试（characterization）**：它们描述的是当前实现已经具备的部分写入行为，
+因此**在未修改的父提交上本来就通过**，本轮没有、也不应伪造"先红后绿"的历史。
+它们的价值在于：一旦有人把两键顺序调换、把 record 回滚、或把指针失败吞掉，
+这三条就会立刻变红（见 §10.4 的 M1–M3）。
+
+## 10.3 生产代码：只改注释
+
+`apps/shell/src/state/autosave-notice.ts` 的 `quota` 文案说明原本写成"旧快照**没有被破坏**
+（写入失败不改旧值）"——这只对 ① 成立，对 ② 是错的。已改为显式的两行矩阵说明：
+
+- record 写入失败 → 旧字节不变；
+- `LAST_KEY` 写入失败 → record 可能已更新，指针保持旧值；
+- `store.write()` 对两个键**不具备原子性**；
+- 文案只能承诺"本次改动可能没保留到下次启动"，不得承诺"写入已回滚"。
+
+用户可见字符串**一字未改**（`界面布局未能写入本地存储：…本次改动可能在下次启动时回退`）：
+它描述的是用户可观察的后果（改动可能不生效），不是机制层面的回滚声明；本轮没有
+为了措辞去动已验收的提示文本。运行时行为零变化（`git diff` 中该文件只有注释行）。
+
+## 10.4 变异测试（3 个定向探针）
+
+脚本：`run_3d_r1_mutations.py`；每个探针前独立还原 `workspace-persistence.ts`，
+结束后按字节校验（`RESTORED True`，SHA 回到 `3f876ce1…c553`）。
+
+| 探针 | 变异 | 结果 | 咬住 |
+|---|---|---|---|
+| M1 | 把 `LAST_KEY` 写入**提前**到 record 之前 | **BITTEN** | C4（`setAttempts` 变成 `[LAST_KEY, record]` 且 `LAST_KEY` 被改）、C5、C6 |
+| M2 | 指针失败后**回滚 record**（catch 里写回旧字节/删除） | **BITTEN** | C5（"record 已更新"失败）、C6、C4（回滚写入让 `setAttempts` 多一条）、C2 |
+| M3 | 忽略 `LAST_KEY` 失败并错误返回 `'written'` | **BITTEN** | C5、C6（`flush()` 不再是 `quota`） |
+
+M2 额外咬住 C2/C4 是**副作用**（回滚本身也调用 `setItem`，改动了 `setAttempts` 与写入次数），
+不把它当成"更强的判别力"——真正为目标行为设定的是 C5/C6。
+
+## 10.5 门禁（R1）
+
+| 检查 | 结果 |
+|---|---|
+| Suite 126 / 127 / 128 | 70 / 75 / 62，全绿 |
+| Suite 129 | 33（32 pass + 1 todo，未改） |
+| Suite 130 | 31 / 31（未改） |
+| Suite 131 | **16 / 16** |
+| `npm run test:p0` | **2153 / 2150 pass / 0 fail / 2 skip / 1 todo**（较 TASK-3D 的 2151 增加 2） |
+| `npm run typecheck` / `typecheck:apps` / `build:shell` / `git diff --check` | 全部通过 |
+
+## 10.6 剩余风险（本轮不修）
+
+| 级别 | 项 | 说明 |
+|---|---|---|
+| P2 | record 与指针可能不一致 | ②失败后，record 已新、指针仍旧。若指针指向别的工作区，新 record 变孤儿；若指向本工作区，下次启动读到新 record 而 `savedAt` 仍是旧值（仅展示用）。**本轮只如实验证，不引入修复**——修复需要事务或"先指针后备"协议，属于存储协议变更。 |
+| P2 | 用户只看到一条布局失败提示 | 提示不区分 ①/②（`WriteOutcome` 不携带失败位置）。若需要区分，必须扩展 `WriteOutcome` 或让 `write()` 返回结构化结果，属独立任务。 |
+| P2 | 孤儿 record 不会被清理 | 指针长期指向别的工作区时，旧工作区的 record 会一直留着（占配额）。清理策略属 TASK-7 / TASK-9。 |
+| P1 | 配额顺序（marks 先于 V1） | 仍按 TASK-3C-R1 §6.1 记录，待产品裁决。 |
+
+## 10.7 R1 Git
+
+| 项 | 值 |
+|---|---|
+| 父提交 | `aaced85a990f25b3337e395eaa38d888a89a59b3` |
+| 分支 | `wip/ui-f03-b4-04-01-dr01-task3d-r1-pointer-failure` |
+| 实施提交 | `29b2f15a0fb9725ba6a37c4cc18b59631fbabed5`（`test(ui-f03-b4-dr01): pin two-phase v1 write failures`） |
+| 证据提交 | 本文件所在提交（`docs(ui-f03-b4-dr01): record task3d-r1 evidence`） |
+| `main` | `79b99e53ed218e06ece85c49af70d4cd2385ac3a`，未改 |
+
+R1 变更文件：
+
+| 文件 | 变更 | 前 SHA-256 | 后 SHA-256 |
+|---|---|---|---|
+| `apps/shell/src/state/autosave-notice.ts` | 修改（+17 / −2，仅注释） | `b2a6284bf333f2417dcfa3c03a7a6ce299909bc39acdae87eec8336e9b47d0da` | `02a5d241280eebe9367e61d6c70d3c55c2fb1406d05c947e43ad187fef1bbdec` |
+| `tests/suites/131-dr01-autosave-notice.test.ts` | 修改（+108 / −5，16 项） | `65e3ca5a9e70af137276228b91622d082876848c710a4a7856661041a43b7016` | `edf87a1a9a46a8e8cdeac7d60a44379968a6cff52c36a6500788e620bdd88ddc` |
+| `docs/evidence/ui-f03-b4-r4-01-dr01/task3d-autosave-notice-report.md` | 修改（本节 + §4.3 标注） | `—` | `—` |
+
+冻结文件（`unsaved-marks.ts` / `unsaved-mark-plan.ts` / `unsaved-mark-writer.ts` /
+`unsaved-mark-runtime.ts` / `workspace-write-gate.ts` / `workspace-restore.ts` /
+Suite 126–130）**前后 SHA 完全一致**，未发生任何改动。
