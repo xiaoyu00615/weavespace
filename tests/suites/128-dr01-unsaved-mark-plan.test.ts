@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { PersistedWorkspaceV1, StorageLike } from '../../apps/shell/src/state/workspace-persistence.ts';
+import type { WorkspaceMode } from '../../apps/shell/src/client/client-api.ts';
 import { MAX_TABS } from '../../apps/shell/src/state/workspace-persistence.ts';
 import {
   MARKS_LAST_KEY,
@@ -24,6 +25,7 @@ import {
   readUnsavedMarks,
   unsavedMarkKey,
   writeMarksForAutosave,
+  type MarksPayload,
   type UnsavedMark,
 } from '../../apps/shell/src/state/unsaved-marks.ts';
 import {
@@ -36,8 +38,10 @@ import {
   planMarkSet,
   toMarksPayload,
   type AliveProjects,
+  type KeyedBatch,
   type MarkHintPort,
   type MarkPlan,
+  type PlanHintLike,
   type PlanTabLike,
 } from '../../apps/shell/src/state/unsaved-mark-plan.ts';
 
@@ -90,16 +94,37 @@ function tab(
   };
 }
 
-function makePort(
-  hints: readonly UnsavedMark[] = [],
-  unclaimed: { workspaceKey: string | null; tabs: readonly PlanTabLike[] } = { workspaceKey: null, tabs: [] },
-  pending: readonly PlanTabLike[] = [],
-): MarkHintPort {
+/**
+ * 测试替身：三类来源**各自显式绑定**工作区身份（TASK-2-R1 §R1-02）。
+ * `hintKey` / `pendingKey` 默认 null = **未绑定**，生产侧不得把它当成当前工作区。
+ */
+interface PortOptions {
+  hints?: readonly UnsavedMark[];
+  hintKey?: string | null;
+  unclaimed?: KeyedBatch;
+  pending?: readonly PlanTabLike[];
+  pendingKey?: string | null;
+}
+
+function makePort(opt: PortOptions = {}): MarkHintPort {
+  const hints = opt.hints ?? [];
+  const hintKey = opt.hintKey ?? null;
+  const pending = opt.pending ?? [];
+  const pendingKey = opt.pendingKey ?? null;
   return {
-    unsavedHints: () => hints,
-    unclaimedBatch: () => unclaimed,
-    pendingTabs: () => pending,
+    unsavedHints: () => (hints.length === 0
+      ? []
+      : [{ workspaceKey: hintKey, tabs: hints.map((hint) => hint as PlanHintLike) }]),
+    unclaimedBatch: () => opt.unclaimed ?? { workspaceKey: null, tabs: [] },
+    pendingBatch: () => ({ workspaceKey: pendingKey, tabs: pending }),
   };
+}
+
+/** 计划 → 载荷；计划被拒绝时这里直接失败，避免把"拒绝"误当成"空集合"。 */
+function payloadOf(plan: MarkPlan): MarksPayload {
+  const converted = toMarksPayload(plan);
+  assert.equal(converted.ok, true, `计划不可写入：${plan.refused ?? 'unknown'}`);
+  return converted.ok ? converted.payload : { marks: [], carry: [], degraded: false };
 }
 
 /** 生成 n 条互不相同的身份（Legacy，null projectId）。 */
@@ -119,6 +144,21 @@ function byIdentity(list: readonly UnsavedMark[]): Map<string, UnsavedMark> {
 
 function desc(plan: MarkPlan): string {
   return `marks=${plan.marks.length} carry=${plan.carry.length} lost=${plan.retention.lost} refused=${plan.refused}`;
+}
+
+/** 既有合法记录的原文（用于"不得删除已有记录"类断言）。 */
+function recordRaw(marks: readonly UnsavedMark[], carry: readonly UnsavedMark[] = []): string {
+  return JSON.stringify({
+    version: 1, workspaceKey: K, savedAt: NOW, marks, carry,
+    degraded: false, commit: { txn: null, digest: digestOf([...marks], [...carry], false) },
+  });
+}
+
+function pointerRawOf(marks: readonly UnsavedMark[], carry: readonly UnsavedMark[] = []): string {
+  return JSON.stringify({
+    version: 1, workspaceKey: K, savedAt: NOW,
+    digest: digestOf([...marks], [...carry], false), mode: 'legacy', projects: [],
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -151,10 +191,14 @@ test('T2-A3 Demo 标签不参与（脏 demo、demo unclaimed、demo pending）',
     workspaceKey: K,
     tabs: [tab('demo.md', { dirty: true, mode: 'demo' }), tab('live.md', { dirty: true })],
   };
-  const port = makePort([], {
-    workspaceKey: K,
-    tabs: [tab('demo-u.md', { dirty: true, mode: 'demo', hadUnsavedChanges: true }), tab('u.md', { dirty: true, hadUnsavedChanges: true })],
-  }, [tab('demo-p.md', { dirty: true, mode: 'demo', hadUnsavedChanges: true })]);
+  const port = makePort({
+    unclaimed: {
+      workspaceKey: K,
+      tabs: [tab('demo-u.md', { dirty: true, mode: 'demo', hadUnsavedChanges: true }), tab('u.md', { dirty: true, hadUnsavedChanges: true })],
+    },
+    pendingKey: K,
+    pending: [tab('demo-p.md', { dirty: true, mode: 'demo', hadUnsavedChanges: true })],
+  });
   const s = collectMarkSources(state, port);
   assert.deepEqual(ids(s.dirty), [identityOf(m(null, 'live.md'))]);
   assert.deepEqual(ids(s.historical), [identityOf(m(null, 'u.md'))]);
@@ -164,7 +208,7 @@ test('T2-A3 Demo 标签不参与（脏 demo、demo unclaimed、demo pending）',
 
 test('T2-A4 hints 顺序稳定且排在 dirty 之后', () => {
   const state = { workspaceKey: K, tabs: [tab('dirty.md', { dirty: true })] };
-  const port = makePort([m(null, 'h1.md'), m(null, 'h2.md')]);
+  const port = makePort({ hints: [m(null, 'h1.md'), m(null, 'h2.md')], hintKey: K });
   const s = collectMarkSources(state, port);
   assert.deepEqual(ids(s.historical), [identityOf(m(null, 'h1.md')), identityOf(m(null, 'h2.md'))]);
   assert.equal(s.counts.hints, 2);
@@ -172,21 +216,25 @@ test('T2-A4 hints 顺序稳定且排在 dirty 之后', () => {
 
 test('T2-A5 unclaimed 只认本 key；其他工作区的批次一律不进', () => {
   const state = { workspaceKey: K, tabs: [] };
-  const other = makePort([], { workspaceKey: K2, tabs: [tab('x.md', { dirty: true, hadUnsavedChanges: true })] });
+  const other = makePort({ unclaimed: { workspaceKey: K2, tabs: [tab('x.md', { dirty: true, hadUnsavedChanges: true })] } });
   assert.equal(collectMarkSources(state, other).historical.length, 0);
   assert.equal(collectMarkSources(state, other).counts.unclaimed, 0);
 
-  const mine = makePort([], { workspaceKey: K, tabs: [tab('x.md', { dirty: true, hadUnsavedChanges: true })] });
+  const mine = makePort({ unclaimed: { workspaceKey: K, tabs: [tab('x.md', { dirty: true, hadUnsavedChanges: true })] } });
   assert.deepEqual(ids(collectMarkSources(state, mine).historical), [identityOf(m(null, 'x.md'))]);
 });
 
 test('T2-A6 pending 必须 hadUnsavedChanges===true；pending 不等于 dirty（T37）', () => {
   const state = { workspaceKey: K, tabs: [] };
-  const port = makePort([], { workspaceKey: K, tabs: [] }, [
-    tab('dirty-pending.md', { dirty: true }),
-    tab('clean-pending.md'),
-    tab('saving-pending.md', { saving: true }),
-  ]);
+  const port = makePort({
+    unclaimed: { workspaceKey: K, tabs: [] },
+    pendingKey: K,
+    pending: [
+      tab('dirty-pending.md', { dirty: true }),
+      tab('clean-pending.md'),
+      tab('saving-pending.md', { saving: true }),
+    ],
+  });
   const s = collectMarkSources(state, port);
   // 三条 pending 都没有 hadUnsavedChanges 元数据 → 一条都不进历史提示
   assert.equal(s.historical.length, 0);
@@ -194,13 +242,13 @@ test('T2-A6 pending 必须 hadUnsavedChanges===true；pending 不等于 dirty（
 });
 
 test('T2-A7 workspaceKey 为 null / 非法时不得认领旧批次（null === null 陷阱）', () => {
-  const port = makePort([], { workspaceKey: null, tabs: [tab('x.md', { dirty: true, hadUnsavedChanges: true })] });
+  const port = makePort({ unclaimed: { workspaceKey: null, tabs: [tab('x.md', { dirty: true, hadUnsavedChanges: true })] } });
   const nullState = { workspaceKey: null, tabs: [] as PlanTabLike[] };
   assert.equal(collectMarkSources(nullState, port).historical.length, 0);
   assert.equal(collectMarkSources(nullState, port).counts.unclaimed, 0);
 
   const badState = { workspaceKey: 'not a key', tabs: [] as PlanTabLike[] };
-  const nullKeyBatch = makePort([], { workspaceKey: 'not a key', tabs: [tab('y.md', { dirty: true, hadUnsavedChanges: true })] });
+  const nullKeyBatch = makePort({ unclaimed: { workspaceKey: 'not a key', tabs: [tab('y.md', { dirty: true, hadUnsavedChanges: true })] } });
   assert.equal(collectMarkSources(badState, nullKeyBatch).historical.length, 0);
 });
 
@@ -401,7 +449,7 @@ test('T2-C7 行 7 / 行 8：整次拒写，记录、指针、日志逐字节不�
       [MARKS_MOVING_KEY]: movingRaw,
     });
 
-    const result = writeMarksForAutosave(storage, K, toMarksPayload(plan), { mode: 'legacy', projects: [] });
+    const result = writeMarksForAutosave(storage, K, payloadOf(plan), { mode: 'legacy', projects: [] });
     assert.equal(result.record.ok, false, desc(plan));
     assert.equal(result.record.ok === false ? result.record.reason : '', 'capacity', desc(plan));
     assert.equal(storage.writes, 0, desc(plan));
@@ -437,12 +485,12 @@ test('T2-C8 512 / 513 条边界：512 可写，513 → too-many', () => {
   assert.equal(over513.marks.length + over513.carry.length, 513, desc(over513));
 
   const storage = new WriteStorage();
-  const refused = writeMarksForAutosave(storage, K, toMarksPayload(over513), { mode: 'legacy', projects: [] });
+  const refused = writeMarksForAutosave(storage, K, payloadOf(over513), { mode: 'legacy', projects: [] });
   assert.equal(refused.record.ok, false);
   assert.equal(refused.record.ok === false ? refused.record.reason : '', 'too-many');
   assert.equal(storage.writes, 0);
 
-  const accepted = writeMarksForAutosave(new WriteStorage(), K, toMarksPayload(at512), { mode: 'legacy', projects: [] });
+  const accepted = writeMarksForAutosave(new WriteStorage(), K, payloadOf(at512), { mode: 'legacy', projects: [] });
   assert.equal(accepted.record.ok, true);
 });
 
@@ -459,7 +507,7 @@ test('T2-C9 carry 超限不得产生部分写入（notRetained > 0 → 0 次 set
   assert.equal(plan.counts.notRetained, 200 - MAX_HINTS - MAX_CARRY, desc(plan));
 
   const storage = new WriteStorage();
-  const result = writeMarksForAutosave(storage, K, toMarksPayload(plan), { mode: 'legacy', projects: [] });
+  const result = writeMarksForAutosave(storage, K, payloadOf(plan), { mode: 'legacy', projects: [] });
   assert.equal(result.record.ok, false);
   assert.equal(result.record.ok === false ? result.record.reason : '', 'capacity');
   assert.equal(storage.writes, 0);
@@ -478,7 +526,7 @@ test('T2-C10 carry-only 计划仍须写盘：记录存在、marks 为空、carry
   assert.equal(plan.carry.length, 1);
 
   const storage = new WriteStorage();
-  const result = writeMarksForAutosave(storage, K, toMarksPayload(plan), { mode: 'legacy', projects: [] });
+  const result = writeMarksForAutosave(storage, K, payloadOf(plan), { mode: 'legacy', projects: [] });
   assert.equal(result.record.ok, true);
   const read = readUnsavedMarks(storage, K);
   assert.equal(read.kind, 'present');
@@ -562,7 +610,7 @@ test('T2-D3 只有 carry 也装不下时才从 carry 尾部丢弃', () => {
 test('T2-D4 收缩丢条 → 真实写入接口 capacity 拒写，setItem 0 次（T86 ②）', () => {
   const fitted = fitToBudget(heavyPlan(), encodeLen);
   const storage = new WriteStorage();
-  const result = writeMarksForAutosave(storage, K, toMarksPayload(fitted), { mode: 'multi', projects: [BIG_ID] });
+  const result = writeMarksForAutosave(storage, K, payloadOf(fitted), { mode: 'multi', projects: [BIG_ID] });
   assert.equal(result.record.ok, false, desc(fitted));
   assert.equal(result.record.ok === false ? result.record.reason : '', 'capacity');
   assert.equal(storage.writes, 0);
@@ -582,7 +630,7 @@ test('T2-D5 仅脏标签本身超限 → too-large（不得报成 capacity）', 
   assert.equal(fitted.retention.lost, 0, desc(fitted));
   assert.equal(fitted.tooLarge, true);
   const storage = new WriteStorage();
-  const result = writeMarksForAutosave(storage, K, toMarksPayload(fitted), { mode: 'multi', projects: [BIG_ID] });
+  const result = writeMarksForAutosave(storage, K, payloadOf(fitted), { mode: 'multi', projects: [BIG_ID] });
   assert.equal(result.record.ok, false);
   assert.equal(result.record.ok === false ? result.record.reason : '', 'too-large');
   assert.equal(storage.writes, 0);
@@ -648,7 +696,7 @@ test('T2-D9 measureMarksLength 与真实写入的字节长度一致', () => {
     alive: trusted(),
   });
   const storage = new WriteStorage();
-  const result = writeMarksForAutosave(storage, K, toMarksPayload(plan), { mode: 'legacy', projects: [] });
+  const result = writeMarksForAutosave(storage, K, payloadOf(plan), { mode: 'legacy', projects: [] });
   assert.equal(result.record.ok, true);
   const raw = storage.map.get(unsavedMarkKey(K) as string) as string;
   assert.equal(measureMarksLength(K, plan.marks, plan.carry, plan.presentationDegraded), raw.length);
@@ -711,7 +759,7 @@ test('T2-E4 retentionInput 不进入持久化记录', () => {
     alive: trusted(),
   });
   const storage = new WriteStorage();
-  assert.equal(writeMarksForAutosave(storage, K, toMarksPayload(plan), { mode: 'legacy', projects: [] }).record.ok, true);
+  assert.equal(writeMarksForAutosave(storage, K, payloadOf(plan), { mode: 'legacy', projects: [] }).record.ok, true);
   const raw = storage.map.get(unsavedMarkKey(K) as string) ?? '';
   assert.equal(raw.includes('retention'), false);
   assert.equal(raw.includes('retentionInput'), false);
@@ -733,10 +781,13 @@ test('T2-E5 身份不足以安全规划时必须拒写，不得生成可执行�
   assert.equal(plan.retention.complete, false);
   assert.equal(plan.retention.lost, 1);
 
+  // R1-03 接缝：拒绝计划**不可**转成可写载荷，调用方也就不可能触发删除
+  const converted = toMarksPayload(plan);
+  assert.equal(converted.ok, false);
+  assert.equal(converted.ok === false ? converted.reason : '', 'alive-unknown');
   const storage = new WriteStorage();
-  const result = writeMarksForAutosave(storage, K, toMarksPayload(plan), { mode: 'multi', projects: ['p1'] });
-  assert.equal(result.record.ok, false);
   assert.equal(storage.writes, 0);
+  assert.equal(storage.removes, 0);
 });
 
 test('T2-E6 accountRetention 可独立使用，且按唯一身份计数', () => {
@@ -834,4 +885,316 @@ test('T2-F6 carry 不参与合并：只接 marks（输入里给了 carry 也不�
   assert.deepEqual(result.snapshot.tabs.map((item) => item.path), ['live.md']);
   const paths = result.snapshot.tabs.map((item) => item.path);
   assert.equal(paths.includes('carried.md'), false);
+});
+
+// ---------------------------------------------------------------------------
+// G. TASK-2-R1：预算前全局去重（R1-01）
+// ---------------------------------------------------------------------------
+
+test('R1-01-A 24 dirty + 120 historical（前 24 条与 dirty 重复）→ 唯一 120 条全部展示', () => {
+  const dirty = many(24, 'd');
+  const historical = [...dirty, ...many(96, 'h')];
+  const plan = planMarkSet({
+    dirty, historical, storedCarry: [], adoptedCarry: [], mode: 'legacy', alive: trusted(),
+  });
+  assert.equal(plan.retentionInput.candidates.length, 120, desc(plan));
+  assert.equal(plan.marks.length, 120, desc(plan));
+  assert.equal(plan.carry.length, 0, desc(plan));
+  assert.equal(plan.retention.lost, 0, desc(plan));
+  assert.equal(plan.counts.historicalOverflow, 0, desc(plan));
+  assert.equal(plan.presentationDegraded, false, desc(plan));
+  // 唯一身份不重复占用预算：96 条历史全部进 marks
+  const markIds = new Set(ids(plan.marks));
+  for (const item of historical) assert.equal(markIds.has(identityOf(item)), true, item.path);
+});
+
+test('R1-01-B 24 dirty + 145 historical（前 24 条与 dirty 重复）→ 120 marks + 25 carry，可真实写入', () => {
+  const dirty = many(24, 'd');
+  const historical = [...dirty, ...many(121, 'h')];
+  const plan = planMarkSet({
+    dirty, historical, storedCarry: [], adoptedCarry: [], mode: 'legacy', alive: trusted(),
+  });
+  assert.equal(plan.retentionInput.candidates.length, 145, desc(plan));
+  assert.equal(plan.marks.length, 120, desc(plan));
+  assert.equal(plan.carry.length, 25, desc(plan));
+  assert.equal(plan.retention.lost, 0, desc(plan));
+  assert.equal(plan.retention.complete, true, desc(plan));
+
+  const storage = new WriteStorage();
+  const result = writeMarksForAutosave(storage, K, payloadOf(plan), { mode: 'legacy', projects: [] });
+  assert.equal(result.record.ok, true, desc(plan));
+  const read = readUnsavedMarks(storage, K);
+  assert.equal(read.kind, 'present');
+  assert.equal(read.marks.length, 120, desc(plan));
+  assert.equal(read.carry.length, 25, desc(plan));
+  assert.equal(storage.removes, 0);
+});
+
+test('R1-01-C dirty 与 storedCarry / adoptedCarry 重复时不得挤占历史预算', () => {
+  const dirty = many(24, 'd');
+  const historical = many(96, 'h');
+  const plan = planMarkSet({
+    dirty,
+    historical,
+    storedCarry: [...dirty],
+    adoptedCarry: [...dirty],
+    mode: 'legacy',
+    alive: trusted(),
+  });
+  assert.equal(plan.marks.length, 120, desc(plan));
+  assert.equal(plan.carry.length, 0, desc(plan));
+  assert.equal(plan.retention.lost, 0, desc(plan));
+  assert.equal(plan.counts.historicalOverflow, 0, desc(plan));
+  const markIds = new Set(ids(plan.marks));
+  for (const item of historical) assert.equal(markIds.has(identityOf(item)), true, item.path);
+});
+
+// ---------------------------------------------------------------------------
+// H. TASK-2-R1：来源身份独立绑定（R1-02）
+// ---------------------------------------------------------------------------
+
+test('R1-02-A hints 必须绑定来源身份：只收集绑定本 key 的批次', () => {
+  const state = { workspaceKey: K, tabs: [] as PlanTabLike[] };
+
+  const mine = makePort({ hints: [m(null, 'h.md')], hintKey: K });
+  assert.deepEqual(ids(collectMarkSources(state, mine).historical), [identityOf(m(null, 'h.md'))]);
+
+  const other = makePort({ hints: [m(null, 'h.md')], hintKey: K2 });
+  assert.equal(collectMarkSources(state, other).historical.length, 0, '别的工作区的 hints 不得混入');
+
+  const unbound = makePort({ hints: [m(null, 'h.md')] });
+  assert.equal(collectMarkSources(state, unbound).historical.length, 0, '未绑定身份不得默认视为当前工作区');
+});
+
+test('R1-02-B pending 有独立身份：unclaimed 批次终结后仍可收集自己的 pending', () => {
+  const state = { workspaceKey: K, tabs: [] as PlanTabLike[] };
+  const port = makePort({
+    unclaimed: { workspaceKey: null, tabs: [] },
+    pendingKey: K,
+    pending: [tab('p.md', { hadUnsavedChanges: true })],
+  });
+  const s = collectMarkSources(state, port);
+  assert.deepEqual(ids(s.historical), [identityOf(m(null, 'p.md'))]);
+  assert.equal(s.counts.pending, 1);
+  assert.equal(s.counts.unclaimed, 0);
+});
+
+test('R1-02-C pending 不得借用 unclaimed 的身份', () => {
+  const state = { workspaceKey: K, tabs: [] as PlanTabLike[] };
+
+  const borrowed = makePort({
+    unclaimed: { workspaceKey: K, tabs: [tab('u.md', { hadUnsavedChanges: true })] },
+    pendingKey: K2,
+    pending: [tab('p.md', { hadUnsavedChanges: true })],
+  });
+  const a = collectMarkSources(state, borrowed);
+  assert.deepEqual(ids(a.historical), [identityOf(m(null, 'u.md'))], '别的 key 的 pending 不得借本 key 的 unclaimed 进来');
+  assert.equal(a.counts.pending, 0);
+
+  const reverse = makePort({
+    unclaimed: { workspaceKey: K2, tabs: [tab('u2.md', { hadUnsavedChanges: true })] },
+    pendingKey: K,
+    pending: [tab('p2.md', { hadUnsavedChanges: true })],
+  });
+  const b = collectMarkSources(state, reverse);
+  assert.deepEqual(ids(b.historical), [identityOf(m(null, 'p2.md'))], '本 key 的 pending 不因 unclaimed 不匹配而丢失');
+  assert.equal(b.counts.unclaimed, 0);
+  assert.equal(b.counts.pending, 1);
+});
+
+test('R1-02-D 同一身份跨多个合法来源只计算一次', () => {
+  const state = { workspaceKey: K, tabs: [tab('same.md', { dirty: true })] };
+  const port = makePort({
+    hints: [m(null, 'same.md'), m(null, 'h.md')],
+    hintKey: K,
+    unclaimed: { workspaceKey: K, tabs: [tab('same.md', { hadUnsavedChanges: true })] },
+    pendingKey: K,
+    pending: [tab('same.md', { hadUnsavedChanges: true }), tab('p.md', { hadUnsavedChanges: true })],
+  });
+  const s = collectMarkSources(state, port);
+  assert.deepEqual(ids(s.dirty), [identityOf(m(null, 'same.md'))]);
+  assert.deepEqual(ids(s.historical), [identityOf(m(null, 'h.md')), identityOf(m(null, 'p.md'))]);
+  assert.equal(s.counts.hints, 1);
+  assert.equal(s.counts.unclaimed, 0);
+  assert.equal(s.counts.pending, 1);
+});
+
+test('R1-02-E pending 仍必须 hadUnsavedChanges === true（独立身份不放宽字段判据）', () => {
+  const state = { workspaceKey: K, tabs: [] as PlanTabLike[] };
+  const port = makePort({
+    unclaimed: { workspaceKey: K, tabs: [] },
+    pendingKey: K,
+    pending: [tab('dirty-only.md', { dirty: true }), tab('ok.md', { hadUnsavedChanges: true })],
+  });
+  const s = collectMarkSources(state, port);
+  assert.deepEqual(ids(s.historical), [identityOf(m(null, 'ok.md'))]);
+  assert.equal(s.counts.pending, 1);
+});
+
+// ---------------------------------------------------------------------------
+// I. TASK-2-R1：拒绝计划不得变成可写空集合（R1-03）
+// ---------------------------------------------------------------------------
+
+const BAD_MODE = 'weird' as unknown as WorkspaceMode;
+
+test('R1-03-A 非法模式 + 零候选：不得删除既有记录', () => {
+  const existing = recordRaw([m(null, 'old.md')]);
+  const pointer = pointerRawOf([m(null, 'old.md')]);
+  const storage = new WriteStorage({
+    [unsavedMarkKey(K) as string]: existing,
+    [MARKS_LAST_KEY]: pointer,
+  });
+
+  const plan = planMarkSet({
+    dirty: [], historical: [], storedCarry: [], adoptedCarry: [], mode: BAD_MODE, alive: trusted(),
+  });
+  assert.equal(plan.refused, 'invalid-mode');
+  assert.equal(plan.retention.lost, 0, '拒绝不是靠虚增 lost 实现的');
+
+  const converted = toMarksPayload(plan);
+  assert.equal(converted.ok, false);
+  assert.equal(converted.ok === false ? converted.reason : '', 'invalid-mode');
+
+  assert.equal(storage.writes, 0);
+  assert.equal(storage.removes, 0);
+  assert.equal(storage.map.get(unsavedMarkKey(K) as string), existing);
+  assert.equal(storage.map.get(MARKS_LAST_KEY), pointer);
+});
+
+test('R1-03-B 非法模式 + carry-only：retentionInput 完整且不得删除既有记录', () => {
+  const stored = m('p1', 'c.md');
+  const adopted = m('p1', 'c2.md');
+  const plan = planMarkSet({
+    dirty: [], historical: [], storedCarry: [stored], adoptedCarry: [adopted],
+    mode: BAD_MODE, alive: trusted('p1'),
+  });
+  assert.equal(plan.refused, 'invalid-mode');
+  assert.deepEqual(
+    ids(plan.retentionInput.candidates).sort(),
+    [identityOf(stored), identityOf(adopted)].sort(),
+    '非法模式的保留账必须包含 storedCarry / adoptedCarry',
+  );
+
+  const existing = recordRaw([m(null, 'old.md')]);
+  const storage = new WriteStorage({
+    [unsavedMarkKey(K) as string]: existing,
+    [MARKS_LAST_KEY]: pointerRawOf([m(null, 'old.md')]),
+  });
+  const converted = toMarksPayload(plan);
+  assert.equal(converted.ok, false);
+  assert.equal(storage.writes, 0);
+  assert.equal(storage.removes, 0);
+  assert.equal(storage.map.get(unsavedMarkKey(K) as string), existing);
+});
+
+test('R1-03-C 合法空计划仍按 TASK-1 契约删除空记录（与拒绝严格区分）', () => {
+  const plan = planMarkSet({
+    dirty: [], historical: [], storedCarry: [], adoptedCarry: [], mode: 'legacy', alive: trusted(),
+  });
+  assert.equal(plan.refused, null);
+  const converted = toMarksPayload(plan);
+  assert.equal(converted.ok, true);
+
+  const storage = new WriteStorage({
+    [unsavedMarkKey(K) as string]: recordRaw([m(null, 'old.md')]),
+  });
+  const result = writeMarksForAutosave(storage, K, payloadOf(plan), { mode: 'legacy', projects: [] });
+  assert.equal(result.record.ok, true);
+  assert.equal(storage.removes, 1);
+  assert.equal(storage.map.has(unsavedMarkKey(K) as string), false);
+});
+
+test('R1-03-D 拒绝计划不产生任何写入：alive-unknown + 空集合同样不可写', () => {
+  const plan = planMarkSet({
+    dirty: [], historical: [], storedCarry: [m('p1', 'c.md')], adoptedCarry: [],
+    mode: 'multi', alive: unknownAlive,
+  });
+  assert.equal(plan.refused, 'alive-unknown');
+  assert.equal(plan.retention.complete, false, 'lost 记满候选，不能报完整');
+
+  const storage = new WriteStorage({ [unsavedMarkKey(K) as string]: recordRaw([m(null, 'old.md')]) });
+  const converted = toMarksPayload(plan);
+  assert.equal(converted.ok, false);
+  assert.equal(storage.writes, 0);
+  assert.equal(storage.removes, 0);
+});
+
+// ---------------------------------------------------------------------------
+// J. TASK-2-R1：收缩计数与长度口径（R1-04）
+// ---------------------------------------------------------------------------
+
+test('R1-04-A 200 dirty + 120 historical：收缩前后计数按唯一身份稳定', () => {
+  const plan = planMarkSet({
+    dirty: many(200, 'd'), historical: many(120, 'h'),
+    storedCarry: [], adoptedCarry: [], mode: 'legacy', alive: trusted(),
+  });
+  const fitted = fitToBudget(plan, encodeLen);
+  assert.equal(fitted.marks.length, 200, desc(fitted));
+  assert.equal(fitted.carry.length, 48, desc(fitted));
+  assert.equal(fitted.retention.lost, 72, desc(fitted));
+  assert.equal(fitted.counts.historicalOverflow, 120, desc(fitted));
+  assert.equal(fitted.counts.notDisplayed, 120, desc(fitted));
+  assert.equal(fitted.counts.notRetained, 72, desc(fitted));
+
+  const storage = new WriteStorage();
+  const result = writeMarksForAutosave(storage, K, payloadOf(fitted), { mode: 'legacy', projects: [] });
+  assert.equal(result.record.ok, false);
+  assert.equal(result.record.ok === false ? result.record.reason : '', 'capacity');
+  assert.equal(storage.writes, 0);
+  assert.equal(storage.removes, 0);
+});
+
+test('R1-04-B 移入 carry 后又被移除的条目仍计入 historicalOverflow', () => {
+  const plan = planMarkSet({
+    dirty: many(24, 'd'), historical: many(96, 'h'),
+    storedCarry: [], adoptedCarry: [], mode: 'legacy', alive: trusted(),
+  });
+  assert.equal(plan.counts.historicalOverflow, 0, desc(plan));
+
+  // marks 与 carry 都按 4 万字节计：历史全部移出 marks 后 carry 也装不下 → 全部弹出
+  const fake = (marks: readonly UnsavedMark[], carry: readonly UnsavedMark[]): number =>
+    marks.length * 40000 + carry.length * 40000;
+  const fitted = fitToBudget(plan, fake);
+  assert.equal(fitted.carry.length, 0, desc(fitted));
+  assert.equal(fitted.retention.lost, 48, desc(fitted));
+  assert.equal(fitted.counts.historicalOverflow, 48, `不得因未保留而凭空减少 ${desc(fitted)}`);
+  assert.equal(fitted.counts.notRetained, 48, desc(fitted));
+  assert.equal(fitted.counts.notDisplayed, 48, desc(fitted));
+});
+
+test('R1-04-C 无需收缩的计划经 fitToBudget 后统计完全不变', () => {
+  const plan = planMarkSet({
+    dirty: many(24, 'd'), historical: many(96, 'h'),
+    storedCarry: [], adoptedCarry: [], mode: 'legacy', alive: trusted(),
+  });
+  const fitted = fitToBudget(plan, encodeLen);
+  assert.deepEqual(fitted.counts, plan.counts);
+  assert.deepEqual(fitted.retention, plan.retention);
+  assert.equal(fitted.presentationDegraded, plan.presentationDegraded);
+  assert.equal(fitted.marks.length, plan.marks.length);
+  assert.equal(fitted.carry.length, plan.carry.length);
+});
+
+test('R1-04-D 重复调用 fitToBudget 计数稳定（含真实收缩）', () => {
+  const plan = planMarkSet({
+    dirty: many(24, 'd'), historical: many(96, 'h'),
+    storedCarry: [], adoptedCarry: [], mode: 'legacy', alive: trusted(),
+  });
+  const fake = (marks: readonly UnsavedMark[], carry: readonly UnsavedMark[]): number =>
+    marks.length * 8000 + carry.length * 100;
+  const once = fitToBudget(plan, fake);
+  assert.equal(once.counts.historicalOverflow, 6, desc(once));
+  const twice = fitToBudget(once, fake);
+  assert.deepEqual(twice.counts, once.counts);
+  assert.deepEqual(twice.retention, once.retention);
+  assert.equal(twice.marks.length, once.marks.length);
+  assert.equal(twice.carry.length, once.carry.length);
+});
+
+test('R1-04-E measureMarksLength 的 degraded 长度口径：false 比 true 长 1 个字符', () => {
+  const marks = many(2, 'd');
+  const withFalse = measureMarksLength(K, marks, [], false);
+  const withTrue = measureMarksLength(K, marks, [], true);
+  assert.equal(withFalse, withTrue + 1, "'false' 是 5 字符，'true' 是 4 字符");
+  assert.equal(measureMarksLength(K, marks, []), withFalse, '默认值必须取较长（保守）分支');
 });

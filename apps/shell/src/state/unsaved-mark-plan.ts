@@ -8,7 +8,7 @@
  * - 所有输入都是普通对象；restorer 侧通过 `MarkHintPort` 端口注入，本轮不修改真实 restorer。
  * - 不实现迁移调度、不删除来源、不做消费/清理、不接入 autosave。
  *
- * 与 R7 设计文档的差异（TASK-2 授权范围内，均已在交付报告中列出）：
+ * 与 R7 设计文档的差异（TASK-2 / TASK-2-R1 授权范围内，均已在交付报告中列出）：
  * - `partitionMarks` 增加 `deferred` 桶：项目成员未知时**既不展示也不判为已移除**，
  *   `planMarkSet` 遇到 `deferred` 直接拒绝规划（避免生成可执行的破坏性空计划）。
  * - `collectMarkSources` 的 hints 端口允许可选 `mode` 字段：R7 伪代码对 `UnsavedMark`
@@ -16,6 +16,13 @@
  * - `MarkPlan` 额外携带 `refused` / `tooLarge` / 收缩所需的**进程内**字段
  *   （`protectedIds` / `shrinkOrder` / `overflowIds` / `modeMismatchIds`）；
  *   它们与 `retentionInput` 一样**绝不序列化**。
+ *
+ * TASK-2-R1 四项收敛：
+ * - R1-01 预算前全局去重：dirty 身份先占位，historical 与回流 carry 先排除这些身份再算预算。
+ * - R1-02 来源身份独立绑定：hints / unclaimed / pending 各自携带 `workspaceKey`（`KeyedBatch`），
+ *   null / 非法 / 不匹配的批次一律不认领，pending 不再借用 unclaimed 的身份。
+ * - R1-03 拒绝计划不可写：`toMarksPayload` 返回可辨识联合，`refused !== null` 永不产生载荷。
+ * - R1-04 收缩计数按唯一身份稳定（溢出不因后续未保留而减少），并修正 `degraded` 长度口径。
  */
 import type { WorkspaceMode } from '../client/client-api.ts';
 import {
@@ -99,11 +106,22 @@ export interface PlanHintLike extends UnsavedMark {
   readonly mode?: 'live' | 'demo';
 }
 
+/**
+ * 带来源身份的批次（TASK-2-R1 §R1-02）。
+ * `workspaceKey` 为 null / 非法 = **来源身份不可核验**，一律不得认领。
+ */
+export interface KeyedBatch<TTab = PlanTabLike> {
+  workspaceKey: string | null;
+  tabs: readonly TTab[];
+}
+
 /** restorer 侧端口（纯数据进出）。本轮不修改真实 restorer。 */
 export interface MarkHintPort {
-  unsavedHints(): readonly PlanHintLike[];
-  unclaimedBatch(): { workspaceKey: string | null; tabs: readonly PlanTabLike[] };
-  pendingTabs(): readonly PlanTabLike[];
+  /** 历史 hints：**按来源工作区分组**，未绑定身份的批次不认领。 */
+  unsavedHints(): readonly KeyedBatch<PlanHintLike>[];
+  unclaimedBatch(): KeyedBatch;
+  /** 待处理批次：**独立身份**，不借用 unclaimed / hints 的 key。 */
+  pendingBatch(): KeyedBatch;
 }
 
 export interface PlanStateLike {
@@ -121,8 +139,10 @@ export interface MarkSources {
 
 /**
  * 如实收集、分类，**一条都不截断**（预算归 `planMarkSet`）。
- * key 绑定：unclaimed / pending 只属于它们来自的那把 key；
- * `workspaceKey` 为 null 或非法时一律不认领（防止 `null === null`）。
+ *
+ * 来源身份（TASK-2-R1 §R1-02）：hints / unclaimed / pending **各自**携带工作区身份，
+ * 只有"身份合法且等于当前 workspaceKey"的批次才认领；未绑定身份（null）的批次
+ * 不得被默认当成当前工作区，`null === null` 也绝不认领。
  */
 export function collectMarkSources(state: PlanStateLike, port: MarkHintPort): MarkSources {
   const seen = new Set<string>();
@@ -144,28 +164,36 @@ export function collectMarkSources(state: PlanStateLike, port: MarkHintPort): Ma
     take(dirty, tab.projectId, tab.path);
   }
 
+  const ownKey = isWorkspaceKey(state.workspaceKey) ? state.workspaceKey : null;
+  /** 只有批次身份可核验且与当前 key 相同才认领。 */
+  const owns = (batch: KeyedBatch<unknown>): boolean =>
+    ownKey !== null
+    && isWorkspaceKey(batch.workspaceKey)
+    && batch.workspaceKey === ownKey;
+
   const historical: UnsavedMark[] = [];
   let hints = 0;
-  for (const hint of port.unsavedHints()) {
-    if (hint.mode === 'demo') continue;
-    if (take(historical, hint.projectId, hint.path)) hints += 1;
+  for (const batch of port.unsavedHints()) {
+    if (!owns(batch)) continue;
+    for (const hint of batch.tabs) {
+      if (hint.mode === 'demo') continue;
+      if (take(historical, hint.projectId, hint.path)) hints += 1;
+    }
   }
 
-  const ownKey = isWorkspaceKey(state.workspaceKey) ? state.workspaceKey : null;
-  const batch = port.unclaimedBatch();
-  const batchKey = isWorkspaceKey(batch.workspaceKey) ? batch.workspaceKey : null;
-
   let unclaimed = 0;
-  if (ownKey !== null && batchKey !== null && batchKey === ownKey) {
-    for (const tab of batch.tabs) {
+  const unclaimedBatch = port.unclaimedBatch();
+  if (owns(unclaimedBatch)) {
+    for (const tab of unclaimedBatch.tabs) {
       if (tab.mode !== 'live' || tab.hadUnsavedChanges !== true) continue;
       if (take(historical, tab.projectId, tab.path)) unclaimed += 1;
     }
   }
 
   let pending = 0;
-  if (ownKey !== null && batchKey !== null && batchKey === ownKey) {
-    for (const tab of port.pendingTabs()) {
+  const pendingBatch = port.pendingBatch();
+  if (owns(pendingBatch)) {
+    for (const tab of pendingBatch.tabs) {
       if (tab.mode !== 'live' || tab.hadUnsavedChanges !== true) continue;
       if (take(historical, tab.projectId, tab.path)) pending += 1;
     }
@@ -358,41 +386,49 @@ function refusePlan(candidates: readonly UnsavedMark[], reason: PlanRefusal): Ma
 
 /**
  * 计划：dirty 全量优先 → 历史预算 → carry 池 → 保留账。
- * **不截断髒标签**：`MAX_MARKS` 是历史提示的预算，不是脏标签的天花板。
+ * **不截断脏标签**：`MAX_MARKS` 是历史提示的预算，不是脏标签的天花板。
+ *
+ * TASK-2-R1 §R1-01：所有去重都发生在预算切片**之前** ——
+ * dirty 身份先占位，historical 与回流 carry 合并后先排除这些身份，重复身份不占预算。
  */
 export function planMarkSet(args: PlanMarkSetArgs): MarkPlan {
+  // 保留账的输入是**完整**四类来源（含非法模式），不能只取 dirty + historical
+  const rawCandidates = dedupe([...args.dirty, ...args.historical, ...args.storedCarry, ...args.adoptedCarry]);
+
   if (args.mode !== 'legacy' && args.mode !== 'multi') {
-    return refusePlan([...args.dirty, ...args.historical], 'invalid-mode');
+    return refusePlan(rawCandidates, 'invalid-mode');
   }
 
+  // ① 脏标签先按身份去重并分流，再全量保留
   const dirtyIn = dedupe(args.dirty);
-  const freshHistorical = dedupe(args.historical);
-  const carriedIn = dedupe([...args.storedCarry, ...args.adoptedCarry]);
-  const candidates = dedupe([...dirtyIn, ...freshHistorical, ...carriedIn]);
-
-  // ① 脏标签先分流，再全量保留
   const dirtySplit = partitionMarks(dirtyIn, args.mode, args.alive);
+  const dirtyIds = new Set(idsOf(dirtyIn));
 
-  // ② carry 先重新判定一次（模式切回来之后要能回流）；顺序排在新鲜 hints 之后
+  // ② carry 先重新判定一次（模式切回来之后要能回流）；dirty 已占用的身份不重复参与
+  const carriedIn = dedupe([...args.storedCarry, ...args.adoptedCarry])
+    .filter((item) => !dirtyIds.has(identityOf(item)));
   const carriedSplit = partitionMarks(carriedIn, args.mode, args.alive);
-  const historicalPool = dedupe([...freshHistorical, ...carriedSplit.eligible]);
+
+  // ③ 唯一去重点：历史池 = 新鲜 hints + 回流 carry，**在预算切片之前**排除 dirty 身份
+  const historicalPool = dedupe([...args.historical, ...carriedSplit.eligible])
+    .filter((item) => !dirtyIds.has(identityOf(item)));
   const histSplit = partitionMarks(historicalPool, args.mode, args.alive);
 
-  // ③ 身份不足以安全规划 → 明确拒绝，绝不生成可执行的空计划
+  // ④ 身份不足以安全规划 → 明确拒绝，绝不生成可执行的空计划
   const deferred = dedupe([...dirtySplit.deferred, ...histSplit.deferred, ...carriedSplit.deferred]);
-  if (deferred.length > 0) return refusePlan(candidates, 'alive-unknown');
+  if (deferred.length > 0) return refusePlan(rawCandidates, 'alive-unknown');
 
-  // ④ 历史预算
+  // ⑤ 历史预算：唯一身份数才算预算，重复身份已在上面消除
   const histBudget = Math.min(MAX_HINTS, Math.max(0, MAX_MARKS - dirtySplit.eligible.length));
   const histVisible = histSplit.eligible.slice(0, histBudget);
   const histOverflow = histSplit.eligible.slice(histBudget);
 
-  // ⑤ marks：脏标签在前，历史提示在后；**全局去重**
+  // ⑥ marks：脏标签在前，历史提示在后；全局去重（构造上已互斥，保留防御）
   const marks = dedupe([...dirtySplit.eligible, ...histVisible]);
   const inMarks = new Set(idsOf(marks));
   const overflowUnique = histOverflow.filter((item) => !inMarks.has(identityOf(item)));
 
-  // ⑥ carry 池：模式不匹配（唯一副本）+ 历史溢出；与 marks 互斥
+  // ⑦ carry 池：模式不匹配（唯一副本）+ 历史溢出；与 marks 互斥
   const carryPool = dedupe([
     ...dirtySplit.mismatch,
     ...histSplit.mismatch,
@@ -402,9 +438,9 @@ export function planMarkSet(args: PlanMarkSetArgs): MarkPlan {
   const carry = carryPool.slice(0, MAX_CARRY);
   const notRetained = carryPool.length - carry.length;
 
-  // ⑦ 保留账
+  // ⑧ 保留账
   const droppedByPolicy = dedupe([...dirtySplit.drop, ...histSplit.drop, ...carriedSplit.drop]);
-  const retention = accountRetention({ input: candidates, marks, carry, droppedByPolicy });
+  const retention = accountRetention({ input: rawCandidates, marks, carry, droppedByPolicy });
 
   const protectedIds = idsOf(dirtySplit.eligible);
   const protectedSet = new Set(protectedIds);
@@ -423,19 +459,20 @@ export function planMarkSet(args: PlanMarkSetArgs): MarkPlan {
     ...idsOf(histSplit.mismatch),
   ])];
   const overflowIds = idsOf(overflowUnique);
+  const notDisplayedIds = new Set([...overflowIds, ...mismatchIds]);
 
   return {
     marks,
     carry,
     presentationDegraded: overflowUnique.length > 0 || notRetained > 0,
     retention,
-    retentionInput: { candidates, droppedByPolicy },
+    retentionInput: { candidates: rawCandidates, droppedByPolicy },
     counts: {
       dirty: dirtyInMarks,
       historicalIn: marks.length - dirtyInMarks,
       historicalOverflow: overflowUnique.length,
       carried: carry.length,
-      notDisplayed: overflowUnique.length + mismatchIds.length,
+      notDisplayed: notDisplayedIds.size,
       notRetained,
     },
     refused: null,
@@ -497,22 +534,27 @@ export function fitToBudget(
   const inMarks = new Set(idsOf(marks));
   const inCarry = new Set(idsOf(carry));
   const dirtyCount = plan.protectedIds.filter((id) => inMarks.has(id)).length;
+  // `historicalOverflow` 是"因历史预算而未展示的唯一身份"，与它此刻是否仍在 carry 无关：
+  // 收缩再从 carry 弹出只会增加 lost，不得让已发生的溢出计数凭空减少（TASK-2-R1 §R1-04）。
   const overflowUniverse = [...new Set([...plan.overflowIds, ...movedIds])];
-  const historicalOverflow = overflowUniverse.filter((id) => inCarry.has(id)).length;
+  const historicalOverflow = overflowUniverse.length;
+  const notDisplayedIds = new Set([...overflowUniverse, ...plan.modeMismatchIds]);
 
   return {
     ...plan,
     marks,
     carry,
     retention,
+    // 收缩后的计划必须自描述：下一次再收缩时，已发生的溢出仍要被计入
+    overflowIds: overflowUniverse,
     presentationDegraded: historicalOverflow > 0 || retention.lost > 0,
     tooLarge,
     counts: {
       dirty: dirtyCount,
       historicalIn: marks.length - dirtyCount,
       historicalOverflow,
-      carried: carry.length,
-      notDisplayed: historicalOverflow + plan.modeMismatchIds.length,
+      carried: inCarry.size,
+      notDisplayed: notDisplayedIds.size,
       notRetained: retention.lost,
     },
   };
@@ -523,13 +565,17 @@ export function fitToBudget(
  * 但跳过内容指纹计算 —— `digestOf` 对每条字节做 BigInt 运算，在 1MB 级别上会把
  * 收缩循环拖成秒级。长度一致由 Suite 128 的 `T2-D9` 用真实写入结果钉住。
  *
- * `degraded` 默认取 true（最坏情况，比 false 多 1 个字符），保证预算判定偏保守。
+ * 长度口径（TASK-2-R1 §R1-04）：`true` 是 4 字符、`false` 是 5 字符，
+ * 所以默认取 `false`（较长、保守），不会低估体积。
+ *
+ * 适用范围：**普通 `txn: null` 写入**。迁移事务的 `txn` 长度与 `savedAt` 的特殊长度
+ * 由写入层实际序列化校验兜底；迁移相关适配留给 TASK-7，本轮不在此处模拟。
  */
 export function measureMarksLength(
   workspaceKey: string,
   marks: readonly UnsavedMark[],
   carry: readonly UnsavedMark[],
-  degraded = true,
+  degraded = false,
 ): number {
   const encoded = JSON.stringify({
     version: MARKS_VERSION,
@@ -543,19 +589,34 @@ export function measureMarksLength(
   return encoded.length;
 }
 
-/** 计划 → 写入载荷。保留账随载荷一起交给写入层，`lost > 0` 时由写入层整次拒写。 */
-export function toMarksPayload(plan: MarkPlan): MarksPayload {
+/**
+ * 计划 → 写入载荷（TASK-2-R1 §R1-03）。
+ *
+ * **拒绝的计划绝不返回载荷**：`refused !== null` 时返回 `{ ok: false }`，调用方因此
+ * 不可能把"身份未知 / 非法模式"误当成"合法空集合"去删除既有记录。合法性只看
+ * `refused`，不依赖 `lost > 0`，也不虚增 lost 或伪造候选来阻挡写入。
+ *
+ * TASK-3 接入契约：拿到 `ok: false` 必须**保持现状零写入**，不得回退到"空集合删除"；
+ * `alive-unknown` 是身份不可判定，与真实容量不足（`tooLarge` / 写入层 `capacity`）语义不同。
+ */
+export function toMarksPayload(plan: MarkPlan):
+  | { ok: true; payload: MarksPayload }
+  | { ok: false; reason: PlanRefusal } {
+  if (plan.refused !== null) return { ok: false, reason: plan.refused };
   return {
-    marks: plan.marks.map(copyMark),
-    carry: plan.carry.map(copyMark),
-    degraded: plan.presentationDegraded,
-    retention: {
-      retained: plan.retention.retained,
-      droppedByPolicy: plan.retention.droppedByPolicy,
-      lost: plan.retention.lost,
-      complete: plan.retention.complete,
+    ok: true,
+    payload: {
+      marks: plan.marks.map(copyMark),
+      carry: plan.carry.map(copyMark),
+      degraded: plan.presentationDegraded,
+      retention: {
+        retained: plan.retention.retained,
+        droppedByPolicy: plan.retention.droppedByPolicy,
+        lost: plan.retention.lost,
+        complete: plan.retention.complete,
+      },
+      counts: { ...plan.counts },
     },
-    counts: { ...plan.counts },
   };
 }
 
