@@ -626,3 +626,519 @@ export function createMarksReader(storage: StorageLike | null): MarksReader {
     isQuarantined: () => isQuarantined(storage),
   };
 }
+
+// ===========================================================================
+// TASK-1B：存储写入层（仍然零运行时接入）
+// ===========================================================================
+
+export interface MarkRetentionView {
+  lost: number;
+  complete: boolean;
+  retained?: number;
+  droppedByPolicy?: number;
+}
+
+export interface MarksCountsView {
+  dirty?: number;
+  historicalIn?: number;
+  historicalOverflow?: number;
+  carried?: number;
+  notDisplayed?: number;
+  notRetained?: number;
+}
+
+/** 写入载荷。retention / counts 由未来的计划层提供；本轮只在存在时执行拒写判定。 */
+export interface MarksPayload {
+  marks: UnsavedMark[];
+  carry: UnsavedMark[];
+  /** 与 plan.presentationDegraded 一一对应；不参与容量与删除判定。 */
+  degraded: boolean;
+  retention?: MarkRetentionView;
+  counts?: MarksCountsView;
+}
+
+export interface RecordWriteOptions {
+  /** 唯一事务身份来源；null = 普通写入。 */
+  txn?: string | null;
+  /** 写后读回验证；本轮默认始终验证，该字段保留为契约兼容性。 */
+  verify?: boolean;
+  /** 迁移的空集合证据：true 时保留空记录。 */
+  keepEmpty?: boolean;
+}
+
+export type MarksWriteReason =
+  | 'unavailable' | 'unreadable' | 'quota' | 'too-many' | 'too-large'
+  | 'capacity' | 'verify-failed' | 'delete-unconfirmed'
+  | 'guarded' | 'transaction-conflict';
+
+export interface RecordWriteIntent {
+  encoded: string;
+  digest: string;
+  removal: boolean;
+  needWrite: boolean;
+  refused: MarksWriteReason | null;
+  record: PersistedMarksV1;
+}
+
+export type RecordWriteResult =
+  | { ok: true; digest: string; wroteRecord: boolean; removed: boolean; verified: boolean }
+  | { ok: false; reason: MarksWriteReason; wroteRecord: boolean; removed: boolean; digest: string | null };
+
+export interface PointerMeta {
+  mode: WorkspaceMode;
+  projects: readonly string[];
+}
+
+export type RepairState = 'ok' | 'repair' | 'unknown';
+
+export interface AutosaveWriteResult {
+  record: RecordWriteResult;
+  pointer: 'confirmed' | 'repaired' | 'failed' | 'cleared' | 'untouched';
+  /** 本轮对指针键执行的 setItem / removeItem 次数。 */
+  pointerWrites: number;
+}
+
+/** 只读快照存储：用来把候选字节交给读取端校验，绝不写真实存储。 */
+function snapshotStorage(values: Record<string, string>): StorageLike {
+  return {
+    getItem: (key: string) => values[key] ?? null,
+    setItem: () => { throw new Error('snapshot storage is read-only'); },
+    removeItem: () => { throw new Error('snapshot storage is read-only'); },
+  };
+}
+
+const isDigestString = (value: unknown): value is string => isDigest(value);
+const isTxn = (value: unknown): value is string | null =>
+  value === null || (typeof value === 'string' && value.length <= MAX_TXN_LENGTH && TXN_RE.test(value));
+
+function nowIso(): string {
+  return new Date().toISOString();
+}
+
+/** 隔离 / 日志健康门禁：未知或损坏时，普通记录、指针与删除一律零写入。 */
+function storageHealthy(storage: StorageLike | null): boolean {
+  if (readQuarantine(storage).kind !== 'unset') return false;
+  const moving = readMoving(storage);
+  return moving.kind === 'present' || moving.kind === 'absent';
+}
+
+/** 事务保护：未完成事务的来源不可覆盖；目标只接受匹配 txn 的迁移写入。 */
+function transactionConflict(storage: StorageLike | null, workspaceKey: string, txn: string | null): boolean {
+  const moving = readMoving(storage);
+  if (moving.kind !== 'present') return false;
+  return moving.entries.some((item) => {
+    if (item.phase === 'done' || item.phase === 'superseded') return false;
+    if (item.from === workspaceKey) return true;
+    return item.to === workspaceKey && item.txn !== txn;
+  });
+}
+
+/**
+ * 纯规划：读真实存储但不写。候选字节必须经过与 readUnsavedMarks 相同的校验路径
+ * （把候选放进只读快照再读一次），不另写一套结构判据。
+ */
+export function planRecordWrite(
+  storage: StorageLike | null,
+  workspaceKey: string,
+  payload: MarksPayload,
+  options: { txn?: string | null; keepEmpty?: boolean } = {},
+): RecordWriteIntent {
+  const txn = options.txn ?? null;
+  const key = unsavedMarkKey(workspaceKey);
+  const fail = (reason: MarksWriteReason, record: PersistedMarksV1 | null = null): RecordWriteIntent => ({
+    encoded: '', digest: '', removal: false, needWrite: false, refused: reason,
+    record: record ?? {
+      version: MARKS_VERSION, workspaceKey, savedAt: '', marks: [], carry: [],
+      degraded: false, commit: { txn: null, digest: '' },
+    },
+  });
+
+  if (key === null || !isTxn(txn)) return fail('unreadable');
+  if (!Array.isArray(payload.marks) || !Array.isArray(payload.carry)
+      || typeof payload.degraded !== 'boolean'
+      || !payload.marks.every((item) => keysAre(item, MARK_KEYS) && isMark(item))
+      || !payload.carry.every((item) => keysAre(item, MARK_KEYS) && isMark(item))) {
+    return fail('unreadable');
+  }
+  if (payload.retention && (payload.retention.lost > 0 || payload.retention.complete === false)) {
+    return fail('capacity');
+  }
+  if ((payload.counts?.notRetained ?? 0) > 0) return fail('capacity');
+
+  const prev = readUnsavedMarks(storage, workspaceKey);
+  if (prev.kind === 'unavailable') return fail('unavailable');
+  if (prev.kind === 'invalid' && !prev.writable) return fail('unreadable');
+  if (!storageHealthy(storage)) return fail('guarded');
+  if (transactionConflict(storage, workspaceKey, txn)) return fail('transaction-conflict');
+
+  const built = buildRecord(workspaceKey, {
+    marks: payload.marks, carry: payload.carry, presentationDegraded: payload.degraded,
+  }, txn, prev);
+  if (built.record.marks.length + built.record.carry.length > MAX_MARK_ENTRIES
+      || built.record.carry.length > MAX_CARRY) return fail('too-many', built.record);
+  if (built.encoded.length > MAX_MARKS_LENGTH) return fail('too-large', built.record);
+
+  // 与读取端共用判据：候选字节必须能被正常读取为 present。
+  const candidate = readUnsavedMarks(snapshotStorage({ [key]: built.encoded }), workspaceKey);
+  if (candidate.kind !== 'present'
+      || candidate.commit?.digest !== built.digest
+      || candidate.commit?.txn !== txn) return fail('unreadable', built.record);
+
+  const removal = built.record.marks.length === 0
+    && built.record.carry.length === 0 && options.keepEmpty !== true;
+  const needWrite = removal
+    ? prev.kind === 'present'
+    : !(prev.kind === 'present' && prev.raw === built.encoded && prev.commit?.txn === txn);
+  return {
+    encoded: built.encoded, digest: built.digest, removal, needWrite,
+    refused: null, record: built.record,
+  };
+}
+
+/** A：只写记录。指针与日志键的写操作都交给其它接口。 */
+export function writeMarksRecord(
+  storage: StorageLike | null,
+  workspaceKey: string,
+  payload: MarksPayload,
+  options: RecordWriteOptions = {},
+): RecordWriteResult {
+  const txn = options.txn ?? null;
+  const intent = planRecordWrite(storage, workspaceKey, payload, { txn, keepEmpty: options.keepEmpty });
+  const failure = (reason: MarksWriteReason, wroteRecord: boolean, removed: boolean, digest: string | null): RecordWriteResult =>
+    ({ ok: false, reason, wroteRecord, removed, digest });
+  if (intent.refused !== null) return failure(intent.refused, false, false, null);
+  const key = unsavedMarkKey(workspaceKey);
+  if (key === null) return failure('unreadable', false, false, null);
+
+  if (intent.removal) {
+    if (intent.needWrite) {
+      try {
+        storage?.removeItem(key);
+      } catch {
+        return failure('unavailable', false, false, intent.digest);
+      }
+      const after = readUnsavedMarks(storage, workspaceKey);
+      if (after.kind !== 'absent') {
+        return failure('delete-unconfirmed', true, false, intent.digest);
+      }
+      return { ok: true, digest: intent.digest, wroteRecord: true, removed: true, verified: true };
+    }
+    return { ok: true, digest: intent.digest, wroteRecord: false, removed: true, verified: true };
+  }
+
+  let wroteRecord = false;
+  if (intent.needWrite) {
+    try {
+      storage?.setItem(key, intent.encoded);
+    } catch {
+      return failure('unavailable', false, false, intent.digest);
+    }
+    wroteRecord = true;
+  }
+  const after = readUnsavedMarks(storage, workspaceKey);
+  if (after.kind !== 'present'
+      || after.commit?.digest !== intent.digest
+      || after.commit?.txn !== txn) {
+    return failure('verify-failed', wroteRecord, false, intent.digest);
+  }
+  return { ok: true, digest: intent.digest, wroteRecord, removed: false, verified: true };
+}
+
+/** B：只写指针；目标记录必须存在且 digest 相符，写后读回 key + digest。 */
+export function writePointer(
+  storage: StorageLike | null,
+  workspaceKey: string,
+  digest: string,
+  meta?: PointerMeta,
+): boolean {
+  const key = unsavedMarkKey(workspaceKey);
+  if (key === null || !isDigestString(digest) || !storageHealthy(storage)) return false;
+  const target = readUnsavedMarks(storage, workspaceKey);
+  if (target.kind !== 'present' || target.commit?.digest !== digest) return false;
+  const current = readPointer(storage);
+  if (current.kind === 'unavailable'
+      || (current.kind === 'invalid' && !current.writable)) return false;
+  const mode = meta?.mode ?? 'legacy';
+  const projects = meta?.projects ?? [];
+  if (!isMode(mode) || projects.length > 16 || !projects.every(isProjectId)) return false;
+
+  const raw = JSON.stringify({
+    version: MARKS_VERSION, workspaceKey, savedAt: nowIso(), digest, mode,
+    projects: [...projects],
+  });
+  try {
+    storage?.setItem(MARKS_LAST_KEY, raw);
+  } catch {
+    return false;
+  }
+  const after = readPointer(storage);
+  return after.kind === 'present' && after.workspaceKey === workspaceKey && after.digest === digest;
+}
+
+/** 只在记录已确认不存在、且指针确实指向本 key 时清理。 */
+export function clearPointerIfOurs(storage: StorageLike | null, workspaceKey: string): boolean {
+  const key = unsavedMarkKey(workspaceKey);
+  if (key === null || !storageHealthy(storage)) return false;
+  const record = readUnsavedMarks(storage, workspaceKey);
+  if (record.kind !== 'absent') return false;
+  const pointer = readPointer(storage);
+  if (pointer.kind === 'absent') return true;
+  if (pointer.kind !== 'present' || pointer.workspaceKey !== workspaceKey) return false;
+  try {
+    storage?.removeItem(MARKS_LAST_KEY);
+  } catch {
+    return false;
+  }
+  return readPointer(storage).kind === 'absent';
+}
+
+/** 无副作用三态判定：ok / repair / unknown（unavailable 不得当作缺失）。 */
+export function pointerNeedsRepair(storage: StorageLike | null, workspaceKey: string): RepairState {
+  const key = unsavedMarkKey(workspaceKey);
+  if (key === null) return 'unknown';
+  const record = readUnsavedMarks(storage, workspaceKey);
+  if (record.kind === 'unavailable') return 'unknown';
+  const pointer = readPointer(storage);
+  if (pointer.kind === 'unavailable') return 'unknown';
+  if (pointer.kind === 'invalid' && !pointer.writable) return 'unknown';
+  if (record.kind === 'absent') {
+    return pointer.kind === 'present' && pointer.workspaceKey === workspaceKey ? 'repair' : 'ok';
+  }
+  if (record.kind === 'invalid' && !record.writable) return 'unknown';
+  if (pointer.kind !== 'present' || pointer.workspaceKey !== workspaceKey) return 'repair';
+  return pointer.digest === record.commit?.digest ? 'ok' : 'repair';
+}
+
+/** 统计指针键写次数的只读装饰器。 */
+function countedPointerStorage(storage: StorageLike | null): { storage: StorageLike | null; writes: () => number } {
+  if (storage === null) return { storage, writes: () => 0 };
+  let count = 0;
+  return {
+    writes: () => count,
+    storage: {
+      getItem: (key) => storage.getItem(key),
+      setItem: (key, value) => {
+        if (key === MARKS_LAST_KEY) count += 1;
+        storage.setItem(key, value);
+      },
+      removeItem: (key) => {
+        if (key === MARKS_LAST_KEY) count += 1;
+        storage.removeItem(key);
+      },
+    },
+  };
+}
+
+/**
+ * C：独立组合接口（**不接入 autosave 调用链**）。
+ * 本轮收敛：先判、再写记录、最后按记录真实状态修指针；不做记录写入前的指针预修复。
+ */
+export function writeMarksForAutosave(
+  storage: StorageLike | null,
+  workspaceKey: string,
+  payload: MarksPayload,
+  meta?: PointerMeta,
+  options: RecordWriteOptions = {},
+): AutosaveWriteResult {
+  const counted = countedPointerStorage(storage);
+  const target = counted.storage;
+  const pointerBefore = readPointer(target);
+  if (pointerBefore.kind === 'unavailable') {
+    return {
+      record: { ok: false, reason: 'unavailable', wroteRecord: false, removed: false, digest: null },
+      pointer: 'untouched', pointerWrites: 0,
+    };
+  }
+
+  const intent = planRecordWrite(target, workspaceKey, payload, options);
+  if (intent.refused !== null) {
+    return {
+      record: { ok: false, reason: intent.refused, wroteRecord: false, removed: false, digest: null },
+      pointer: 'untouched', pointerWrites: 0,
+    };
+  }
+
+  const record = writeMarksRecord(target, workspaceKey, payload, options);
+  if (!record.ok) return { record, pointer: 'untouched', pointerWrites: counted.writes() };
+
+  if (intent.removal) {
+    const pointer = clearPointerIfOurs(target, workspaceKey) ? 'cleared' : 'untouched';
+    return { record, pointer, pointerWrites: counted.writes() };
+  }
+
+  const repair = pointerNeedsRepair(target, workspaceKey);
+  if (repair === 'unknown') return { record, pointer: 'failed', pointerWrites: counted.writes() };
+  if (repair === 'ok') {
+    return {
+      record,
+      pointer: record.wroteRecord ? 'confirmed' : 'untouched',
+      pointerWrites: counted.writes(),
+    };
+  }
+  const finalDigest = readUnsavedMarks(target, workspaceKey).commit?.digest ?? intent.digest;
+  const ok = writePointer(target, workspaceKey, finalDigest, meta);
+  return { record, pointer: ok ? 'repaired' : 'failed', pointerWrites: counted.writes() };
+}
+
+/** 底层删除：必须提供预期证据，读回确认；本轮不自动调用。 */
+export function deleteUnsavedMarks(
+  storage: StorageLike | null,
+  workspaceKey: string,
+  expected: { digest: string; txn: string | null },
+): boolean {
+  const key = unsavedMarkKey(workspaceKey);
+  if (key === null || !storageHealthy(storage) || !isTxn(expected.txn)) return false;
+  const stored = readUnsavedMarks(storage, workspaceKey);
+  if (stored.kind !== 'present' || !stored.writable
+      || stored.commit?.digest !== expected.digest
+      || stored.commit?.txn !== expected.txn) return false;
+  try {
+    storage?.removeItem(key);
+  } catch {
+    return false;
+  }
+  return readUnsavedMarks(storage, workspaceKey).kind === 'absent';
+}
+
+function isUnfinished(item: MovingEntry): boolean {
+  return item.phase === 'planned' || item.phase === 'record-verified' || item.phase === 'blocked';
+}
+
+/** 候选日志必须通过与 readMoving 完全相同的校验路径。 */
+function validMovingCandidate(entries: readonly MovingEntry[], savedAt: string): boolean {
+  const raw = JSON.stringify({ version: MARKS_VERSION, savedAt, entries });
+  const check = readMoving(snapshotStorage({ [MARKS_MOVING_KEY]: raw }));
+  return check.kind === 'present' && check.entries.length === entries.length;
+}
+
+/** 只维护日志结构，不实现迁移调度、链解析或 superseded 判定。 */
+export function upsertMovingEntry(storage: StorageLike | null, candidate: MovingEntry): boolean {
+  if (readQuarantine(storage).kind !== 'unset') return false;
+  if (!validMovingCandidate([candidate], candidate.ts)) return false;
+  const current = readMoving(storage);
+  if (current.kind !== 'present' && current.kind !== 'absent') return false;
+  const entries = current.kind === 'present' ? [...current.entries] : [];
+
+  const sameTxn = entries.find((item) => item.txn === candidate.txn);
+  if (sameTxn) {
+    if (sameTxn.from !== candidate.from || sameTxn.to !== candidate.to
+        || sameTxn.kind !== candidate.kind) return false;
+    if (sameTxn.phase === 'done' && candidate.phase !== 'done') return false;
+    const conflict = entries.some((item) => item !== sameTxn && isUnfinished(item)
+      && item.from === candidate.from && item.to === candidate.to);
+    if (conflict) return false;
+    const index = entries.indexOf(sameTxn);
+    entries[index] = candidate;
+  } else {
+    if (entries.some((item) => isUnfinished(item)
+        && item.from === candidate.from && item.to === candidate.to)) return false;
+    if (entries.length >= MAX_MOVING) {
+      const removable = entries
+        .filter((item) => item.phase === 'superseded' || item.phase === 'done')
+        .sort((a, b) => a.ts.localeCompare(b.ts));
+      while (entries.length >= MAX_MOVING && removable.length > 0) {
+        const victim = removable.shift()!;
+        entries.splice(entries.indexOf(victim), 1);
+      }
+    }
+    if (entries.length >= MAX_MOVING) return false;
+    entries.push(candidate);
+  }
+
+  const done = entries.filter((item) => item.phase === 'done').sort((a, b) => a.ts.localeCompare(b.ts));
+  for (const item of done.slice(0, Math.max(0, done.length - MAX_DONE))) {
+    entries.splice(entries.indexOf(item), 1);
+  }
+  const savedAt = nowIso();
+  if (!validMovingCandidate(entries, savedAt)) return false;
+  const raw = JSON.stringify({ version: MARKS_VERSION, savedAt, entries });
+  try {
+    storage?.setItem(MARKS_MOVING_KEY, raw);
+  } catch {
+    return false;
+  }
+  const after = readMoving(storage);
+  return after.kind === 'present' && JSON.stringify(after.entries) === JSON.stringify(entries);
+}
+
+/** 全局 tombstone 预算裁剪；只删 done，返回实际淘汰条数。 */
+export function pruneDoneTombstones(storage: StorageLike | null): number {
+  const current = readMoving(storage);
+  if (current.kind !== 'present') return 0;
+  const done = current.entries.filter((item) => item.phase === 'done').sort((a, b) => a.ts.localeCompare(b.ts));
+  const victims = done.slice(0, Math.max(0, done.length - MAX_DONE));
+  if (victims.length === 0) return 0;
+  const entries = current.entries.filter((item) => !victims.includes(item));
+  const savedAt = nowIso();
+  if (!validMovingCandidate(entries, savedAt)) return 0;
+  try {
+    storage?.setItem(MARKS_MOVING_KEY, JSON.stringify({ version: MARKS_VERSION, savedAt, entries }));
+  } catch {
+    return 0;
+  }
+  const after = readMoving(storage);
+  return after.kind === 'present' && after.entries.length === entries.length ? victims.length : 0;
+}
+
+export type QuarantineResult = { ok: true; existing: boolean } | { ok: false; reason: 'unavailable' | 'quota' | 'conflict' };
+
+/** 旁置损坏原文：已存在同内容则幂等，不同内容保留最早样本并报冲突。 */
+export function quarantineMoving(storage: StorageLike | null, raw: string): QuarantineResult {
+  if (storage === null) return { ok: false, reason: 'unavailable' };
+  let existing: string | null;
+  try {
+    existing = storage.getItem(MARKS_MOVING_CORRUPT_KEY);
+  } catch {
+    return { ok: false, reason: 'unavailable' };
+  }
+  if (existing !== null) {
+    return existing === raw ? { ok: true, existing: true } : { ok: false, reason: 'conflict' };
+  }
+  try {
+    storage.setItem(MARKS_MOVING_CORRUPT_KEY, raw);
+  } catch {
+    return { ok: false, reason: 'unavailable' };
+  }
+  let readBack: string | null;
+  try {
+    readBack = storage.getItem(MARKS_MOVING_CORRUPT_KEY);
+  } catch {
+    return { ok: false, reason: 'quota' };
+  }
+  return readBack === raw ? { ok: true, existing: false } : { ok: false, reason: 'quota' };
+}
+
+export type RebuildResult = { ok: true } | { ok: false; reason: 'unavailable' | 'quota' | 'verify-failed' };
+
+/** 重建空日志：写入 + 读回；不自动解除隔离。 */
+export function rebuildMovingFromScratch(storage: StorageLike | null): RebuildResult {
+  if (storage === null) return { ok: false, reason: 'unavailable' };
+  const raw = JSON.stringify({ version: MARKS_VERSION, savedAt: nowIso(), entries: [] });
+  try {
+    storage.setItem(MARKS_MOVING_KEY, raw);
+  } catch {
+    return { ok: false, reason: 'unavailable' };
+  }
+  const after = readMoving(storage);
+  if (after.kind !== 'present' || after.entries.length !== 0) {
+    return { ok: false, reason: 'verify-failed' };
+  }
+  return { ok: true };
+}
+
+export type RepairJournalResult =
+  | { ok: true; quarantined: true }
+  | { ok: false; stage: 'quarantine' | 'write' | 'verify'; reason: 'unavailable' | 'quota' | 'conflict' };
+
+/** 损坏日志修复的唯一入口；任一阶段失败都返回精确阶段。 */
+export function repairJournal(storage: StorageLike | null, raw: string): RepairJournalResult {
+  const quarantined = quarantineMoving(storage, raw);
+  if (!quarantined.ok) {
+    return { ok: false, stage: 'quarantine', reason: quarantined.reason };
+  }
+  const rebuilt = rebuildMovingFromScratch(storage);
+  if (!rebuilt.ok) {
+    return { ok: false, stage: 'verify', reason: rebuilt.reason === 'verify-failed' ? 'quota' : rebuilt.reason };
+  }
+  return { ok: true, quarantined: true };
+}
