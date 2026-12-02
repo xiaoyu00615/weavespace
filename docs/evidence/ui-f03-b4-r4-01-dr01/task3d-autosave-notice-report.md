@@ -16,7 +16,7 @@
 | 本轮分支 | `wip/ui-f03-b4-04-01-dr01-task3d-autosave-notice` |
 | `main`（未动） | `79b99e53ed218e06ece85c49af70d4cd2385ac3a` |
 | 实施提交 | `c71c5af17418d7d9c141ae69193ab5fb1949a06d`（`feat(ui-f03-b4-dr01): surface autosave outcome and layout quota notice`） |
-| 证据提交 | 本报告所在提交（`docs(ui-f03-b4-dr01): add task3d evidence`） |
+| 证据提交 | `e90ae3ff7cad522f647fdf033760694809d77d31`（`docs(ui-f03-b4-dr01): add task3d evidence`） |
 | 结束 HEAD | 与 `origin/wip/ui-f03-b4-04-01-dr01-task3d-autosave-notice` 一致（见 §9） |
 
 起始核验：`HEAD` 精确等于父提交；工作区与暂存区干净；`main == origin/main`。
