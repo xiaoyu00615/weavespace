@@ -233,7 +233,8 @@
 |---|---|
 | 分支 | `wip/ui-f03-b4-04-01-dr01-task3c-r1-review-fix` |
 | 推送 | 已推送（`git push -u origin`） |
-| `HEAD == origin` | 是。推送后 `git rev-parse HEAD` 与 `git rev-parse origin/wip/ui-f03-b4-04-01-dr01-task3c-r1-review-fix` 输出一致；本条由最后一次**只改本节文字**的提交写入（不改代码、测试与结论） |
+| `HEAD == origin` | 是。推送后 `git rev-parse HEAD` 与 `git rev-parse origin/wip/ui-f03-b4-04-01-dr01-task3c-r1-review-fix` 输出一致；本条由最后一次**只改本节文字**的提交写入（不改代码、测试、§2 数值与结论） |
+| 提交序列 | `8dcd9dc` 实施 → `7ded353` 证据 → `7ceeb2c` 哈希补录 → `e250596` SHA 口径修正 → 本提交 |
 | 工作区 | 干净 |
 | `main` | `79b99e53ed218e06ece85c49af70d4cd2385ac3a`，未改 |
 | 合并 | 未合并任何分支 |
