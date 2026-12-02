@@ -41,6 +41,8 @@ const NOW = '2026-12-02T00:00:00.000Z';
 class MemStorage implements StorageLike {
   readonly map = new Map<string, string>();
   writes = 0;
+  /** 每次 `setItem` 的键，按调用顺序（含被配额拒绝的那一次）。 */
+  readonly setAttempts: string[] = [];
   readonly throwQuota = new Set<string>();
 
   constructor(seed: Record<string, string> = {}) {
@@ -51,6 +53,7 @@ class MemStorage implements StorageLike {
   }
   setItem(key: string, value: string): void {
     this.writes += 1;
+    this.setAttempts.push(key);
     if (this.throwQuota.has(key)) {
       const err = new Error(`quota ${key}`);
       err.name = 'QuotaExceededError';
@@ -416,12 +419,24 @@ test('T3D-C3 布局写成功、标记失败：只派发标记提示，不产生�
   assert.ok(h.notices[0]!.includes('未保存标记'));
 });
 
-test('T3D-C4 布局配额失败：旧快照与 LAST_KEY 逐字节不变（与 TASK-3C-R1 同一判据）', () => {
+/**
+ * TASK-3D-R1：`createWorkspaceStore().write()` 是**两次** `setItem`（record → LAST_KEY），
+ * 共用一个 `try/catch`，没有任何事务或回滚。C4 / C5 / C6 把两种失败分别钉住：
+ *
+ * | 用例 | 失败点 | record | LAST_KEY | readLast() |
+ * |---|---|---|---|---|
+ * | C4 | ① record | 旧字节不变 | 不变 | 旧记录 |
+ * | C5 | ② LAST_KEY | **已更新** | 旧值（指向别的工作区） | 仍是那个工作区 |
+ * | C6 | ② LAST_KEY | **已更新** | 旧值（指向本工作区） | 读到**新** record |
+ */
+test('T3D-C4 record 键写入失败：旧 record 与 LAST_KEY 逐字节不变', () => {
   const storage = new MemStorage();
-  storage.map.set(storageKeyFor(K), JSON.stringify(snapshotOf(K)));
-  storage.map.set(LAST_KEY, JSON.stringify({ version: 1, workspaceKey: K, savedAt: NOW }));
+  const oldSnapshot = { ...snapshotOf(K), savedAt: '2026-01-01T00:00:00.000Z' };
+  storage.map.set(storageKeyFor(K), JSON.stringify(oldSnapshot));
+  storage.map.set(LAST_KEY, JSON.stringify({ version: 1, workspaceKey: K, savedAt: oldSnapshot.savedAt }));
   const oldRaw = storage.map.get(storageKeyFor(K))!;
   const oldLast = storage.map.get(LAST_KEY)!;
+  // 只让 ① record 键失败
   storage.throwQuota.add(storageKeyFor(K));
 
   const notices: string[] = [];
@@ -437,8 +452,96 @@ test('T3D-C4 布局配额失败：旧快照与 LAST_KEY 逐字节不变（与 TA
   });
 
   assert.equal(autosave.flush(), 'quota');
-  assert.equal(storage.map.get(storageKeyFor(K)), oldRaw);
-  assert.equal(storage.map.get(LAST_KEY), oldLast);
+  assert.deepEqual(storage.setAttempts, [storageKeyFor(K)], '故障必须发生在第一次 setItem（record）');
+  assert.equal(storage.map.get(storageKeyFor(K)), oldRaw, '旧 record 逐字节不变');
+  assert.equal(storage.map.get(LAST_KEY), oldLast, 'LAST_KEY 逐字节不变');
+  assert.equal(
+    createWorkspaceStore(storage).readLast()?.savedAt,
+    oldSnapshot.savedAt,
+    '启动仍然读到旧记录',
+  );
   assert.equal(notices.length, 1);
   assert.equal(MISLEADING.test(notices[0]!), false, '提示不得暗示正文已保存');
+});
+
+test('T3D-C5 LAST_KEY 配额失败：record 已更新、指针不变、readLast 仍指向原工作区', () => {
+  const storage = new MemStorage();
+  const oldK = { ...snapshotOf(K), savedAt: '2026-01-01T00:00:00.000Z' };
+  const recordK2 = { ...snapshotOf(K2), savedAt: '2026-01-02T00:00:00.000Z' };
+  storage.map.set(storageKeyFor(K), JSON.stringify(oldK));
+  storage.map.set(storageKeyFor(K2), JSON.stringify(recordK2));
+  const oldLast = JSON.stringify({ version: 1, workspaceKey: K2, savedAt: recordK2.savedAt });
+  storage.map.set(LAST_KEY, oldLast);
+  const oldRaw = storage.map.get(storageKeyFor(K))!;
+  // ① record 成功，② LAST_KEY 配额失败
+  storage.throwQuota.add(LAST_KEY);
+
+  const outcomes: WriteOutcome[] = [];
+  const notices: string[] = [];
+  const store = createWorkspaceStore(storage);
+  const autosave = createWorkspaceAutosave({
+    store,
+    snapshot: () => snapshotOf(K),
+    onOutcome: (outcome) => {
+      outcomes.push(outcome);
+      const text = noticeTextForOutcome(outcome);
+      if (text !== null) notices.push(text);
+    },
+    setTimer: makeClock().setTimer,
+    clearTimer: makeClock().clearTimer,
+  });
+
+  assert.equal(autosave.flush(), 'quota');
+  assert.deepEqual(outcomes, ['quota'], '恰好回传一次 quota');
+  assert.deepEqual(storage.setAttempts, [storageKeyFor(K), LAST_KEY], '两次写入都尝试过');
+
+  // record 已经真的更新：这里明确**不**回滚，也不得被任何代码事后删除
+  const newRaw = storage.map.get(storageKeyFor(K))!;
+  assert.notEqual(newRaw, oldRaw, 'record 必须与旧字节不同');
+  assert.equal(JSON.parse(newRaw).savedAt, NOW, '写入的是本次快照');
+  assert.equal(storage.map.has(storageKeyFor(K)), true, '不得删除已成功的 record');
+
+  assert.equal(storage.map.get(LAST_KEY), oldLast, 'LAST_KEY 逐字节不变');
+
+  const last = store.readLast();
+  assert.equal(last?.workspaceKey, K2, '启动仍选择原来的工作区');
+  assert.equal(last?.savedAt, recordK2.savedAt, '读到的是 K2 的旧记录，不是 K 的新记录');
+
+  assert.equal(notices.length, 1, '用户必须收到布局写入失败提示');
+  assert.ok(notices[0]!.includes('界面布局'));
+  assert.equal(/回滚|已恢复|已保存/.test(notices[0]!), false, '提示不得声称已回滚或正文已保存');
+});
+
+test('T3D-C6 LAST_KEY 仍指向当前工作区：readLast 读到新 record，旧 savedAt 不参与选择', () => {
+  const storage = new MemStorage();
+  const oldK = { ...snapshotOf(K), savedAt: '2026-01-01T00:00:00.000Z' };
+  storage.map.set(storageKeyFor(K), JSON.stringify(oldK));
+  const oldLast = JSON.stringify({ version: 1, workspaceKey: K, savedAt: oldK.savedAt });
+  storage.map.set(LAST_KEY, oldLast);
+  const oldRaw = storage.map.get(storageKeyFor(K))!;
+  storage.throwQuota.add(LAST_KEY);
+
+  const store = createWorkspaceStore(storage);
+  const autosave = createWorkspaceAutosave({
+    store,
+    snapshot: () => snapshotOf(K),
+    onOutcome: () => undefined,
+    setTimer: makeClock().setTimer,
+    clearTimer: makeClock().clearTimer,
+  });
+
+  assert.equal(autosave.flush(), 'quota');
+  const newRaw = storage.map.get(storageKeyFor(K))!;
+  assert.notEqual(newRaw, oldRaw, 'record 已更新');
+  assert.equal(JSON.parse(newRaw).savedAt, NOW);
+  assert.equal(storage.map.get(LAST_KEY), oldLast, 'LAST_KEY 原始字节不变');
+
+  const last = store.readLast();
+  assert.equal(last?.workspaceKey, K);
+  assert.equal(
+    last?.savedAt,
+    NOW,
+    '指针里的旧 savedAt 只用于展示，不参与选择 record（readLastSnapshot 只用 workspaceKey）',
+  );
+  assert.deepEqual(last?.tabs, [], '读到的就是本次写入的 record');
 });

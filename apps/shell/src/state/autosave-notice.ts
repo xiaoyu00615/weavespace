@@ -26,8 +26,23 @@ export type AutosaveNoticeStatus = 'quota' | 'unavailable';
 /**
  * 失败 → 文案。只描述"界面布局没写进本地存储"，绝不提正文。
  *
- * `quota`：同源存储配额被占满（可能是别的键、也可能是本通道自己的记录）。旧快照
- * **没有被破坏**（写入失败不改旧值），但本次布局没有更新——下次启动会回到更早的布局。
+ * **`WriteOutcome === 'quota' | 'unavailable'` 不区分是哪一次写入失败的**
+ * （TASK-3D-R1）。`createWorkspaceStore().write()` 是两次独立 `setItem`：
+ *
+ * ```
+ * setItem(storageKeyFor(key), encoded)   // ① record
+ * setItem(LAST_KEY, pointer)             // ② 最近工作区指针
+ * ```
+ *
+ * 两次共用一个 `try/catch`，**没有事务、没有回滚**。因此同一个失败结果有两种含义：
+ *
+ * | 失败点 | record | LAST_KEY | 读侧后果 |
+ * |---|---|---|---|
+ * | ① `record` | 旧字节不变 | 不变 | 本次布局完全没落地；启动仍读旧记录 |
+ * | ② `LAST_KEY` | **可能已经更新**（不保证回滚，也不会被回滚） | 保持旧值 | 指针指向谁就恢复谁：指向本工作区 → 读到**新** record；指向别的工作区 → 仍恢复那个工作区，新 record 成为孤儿 |
+ *
+ * 所以文案只能承诺"本次改动可能没保留到下次启动"，**不能**承诺"写入已回滚"，
+ * 更不能暗示旧快照一定完好——第二种情况下 record 与指针已经不一致。
  */
 const NOTICE_TEXT: Record<AutosaveNoticeStatus, string> = {
   quota: '界面布局未能写入本地存储：本地空间不足，本次改动可能在下次启动时回退',
