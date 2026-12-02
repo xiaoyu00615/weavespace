@@ -342,8 +342,11 @@ export interface WorkspaceRestorer {
 
 | 项 | 值 |
 |---|---|
-| 调查提交 | 见 `git log --oneline -1`（本节随后由一次哈希补录提交更新） |
-| 结束 HEAD | 与 `origin/wip/ui-f03-b4-04-01-dr01-task3a-integration-audit` 一致 |
+| 调查提交 | `ad63b451c784ae7075e5113a0ddd4917ab3b1a4b`（本报告） |
+| 哈希补录提交 | 本提交（只改本节，正文与源码引用不变） |
+| 结束 HEAD / 远端 SHA | 推送后 `HEAD == origin/wip/ui-f03-b4-04-01-dr01-task3a-integration-audit` |
+
+父提交 `31bea30`；分支从指定 SHA 直接创建，未经过任何中间分支。
 
 核验命令与结果（提交前执行）：`git diff --check` 退出码 0；`git status --porcelain` 只有本报告；§2 的五个 SHA 前后一致；`main` 仍为 `79b99e5`。
 
