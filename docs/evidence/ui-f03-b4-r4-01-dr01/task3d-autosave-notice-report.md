@@ -389,7 +389,8 @@ M2 额外咬住 C2/C4 是**副作用**（回滚本身也调用 `setItem`，改�
 | 实施提交 | `29b2f15a0fb9725ba6a37c4cc18b59631fbabed5`（`test(ui-f03-b4-dr01): pin two-phase v1 write failures`） |
 | 证据提交 | `492c1fcf8576bdf0bfc8364786f396da802addda`（`docs(ui-f03-b4-dr01): record task3d-r1 evidence`） |
 | `main` | `79b99e53ed218e06ece85c49af70d4cd2385ac3a`，未改 |
-| 结束 HEAD | 与 `origin/wip/ui-f03-b4-04-01-dr01-task3d-r1-pointer-failure` 一致（推送后核验） |
+| 结束 HEAD | 与 `origin/wip/ui-f03-b4-04-01-dr01-task3d-r1-pointer-failure` 一致（推送后两条 `git rev-parse` 输出相同）；本条由最后一次**只改本节**的提交写入 |
+| 提交序列 | `29b2f15` 实施 → `492c1fc` 证据 → `0cf25ee` 哈希补录 → 本提交 |
 
 R1 变更文件：
 
