@@ -23,7 +23,7 @@
 | 来源分支 | `wip/ui-f03-b4-04-01-dr01-task2-r1` |
 | 调查分支 | `wip/ui-f03-b4-04-01-dr01-task3a-integration-audit` |
 | `main`（未动） | `79b99e53ed218e06ece85c49af70d4cd2385ac3a` |
-| 结束 HEAD / 远端 SHA | 见 §12（提交后与 `origin/...-task3a-integration-audit` 一致） |
+| 结束 HEAD / 远端 SHA | 本次核验时 `98272d7ac9f802b4e42f553449a825d282299e93`，`HEAD == origin/wip/ui-f03-b4-04-01-dr01-task3a-integration-audit`（其后仅追加本行文字，不再改代码与结论） |
 
 起始核验：`HEAD` 精确等于指定 SHA；工作区与暂存区干净；`main == origin/main == 79b99e5`。
 
@@ -343,8 +343,8 @@ export interface WorkspaceRestorer {
 | 项 | 值 |
 |---|---|
 | 调查提交 | `ad63b451c784ae7075e5113a0ddd4917ab3b1a4b`（本报告） |
-| 哈希补录提交 | 本提交（只改本节，正文与源码引用不变） |
-| 结束 HEAD / 远端 SHA | 推送后 `HEAD == origin/wip/ui-f03-b4-04-01-dr01-task3a-integration-audit` |
+| 哈希补录提交 | `98272d7ac9f802b4e42f553449a825d282299e93`（改本节与 §2 的结束 HEAD 行） |
+| 结束 HEAD / 远端 SHA | 见 §2；核验时 `98272d7`，与 `origin/wip/ui-f03-b4-04-01-dr01-task3a-integration-audit` 相同 |
 
 父提交 `31bea30`；分支从指定 SHA 直接创建，未经过任何中间分支。
 
