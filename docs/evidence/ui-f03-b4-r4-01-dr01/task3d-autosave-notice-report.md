@@ -274,7 +274,8 @@ verifiedProjects.current = { workspaceKey: loaded.workspaceKey, ids: loaded.proj
 |---|---|
 | 分支 | `wip/ui-f03-b4-04-01-dr01-task3d-autosave-notice` |
 | 推送 | 已推送（`git push -u origin`） |
-| `HEAD == origin` | 是。推送后 `git rev-parse HEAD` 与 `git rev-parse origin/wip/ui-f03-b4-04-01-dr01-task3d-autosave-notice` 输出一致；本条由最后一次**只改本节**的提交写入 |
+| `HEAD == origin` | 是。推送后 `git rev-parse HEAD` 与 `git rev-parse origin/wip/ui-f03-b4-04-01-dr01-task3d-autosave-notice` 输出一致；本条由最后一次**只改本节**的提交写入（不改代码、测试、§2 数值与结论） |
+| 提交序列 | `c71c5af` 实施 → `e90ae3f` 证据 → `d72ac4b` 哈希补录 → 本提交（仅本节） |
 | 工作区 | 干净 |
 | `main` | `79b99e53ed218e06ece85c49af70d4cd2385ac3a`，未改 |
 | 合并 | 未合并任何分支 |
