@@ -51,6 +51,8 @@ class WriteStorage implements StorageLike {
   removes = 0;
   readonly throwGet = new Set<string>();
   readonly throwSet = new Set<string>();
+  /** TASK-3B：配额不足必须与普通异常区分（错误名 = QuotaExceededError）。 */
+  readonly throwSetQuota = new Set<string>();
   readonly silentSet = new Set<string>();
   readonly silentRemove = new Set<string>();
   readonly throwGetAfterWrites = new Map<string, number>();
@@ -73,6 +75,11 @@ class WriteStorage implements StorageLike {
   }
   setItem(key: string, value: string): void {
     this.writes += 1;
+    if (this.throwSetQuota.has(key)) {
+      const err = new Error(`quota ${key}`);
+      err.name = 'QuotaExceededError';
+      throw err;
+    }
     if (this.throwSet.has(key)) throw new Error(`set ${key}`);
     if (this.silentSet.has(key)) return;
     this.map.set(key, value);
@@ -212,6 +219,30 @@ test('T1B-B4 setItem 抛异常返回失败', () => {
   assert.equal(r.reason, 'unavailable');
   assert.equal(s.map.has(unsavedMarkKey(K)!), false);
 });
+
+test('T1B-B4b setItem 抛 QuotaExceededError → quota，且旧记录逐字节不变', () => {
+  const old = recordRaw(K, [m('p', 'old.md')]);
+  const s = new WriteStorage({ [unsavedMarkKey(K)!]: old });
+  s.throwSetQuota.add(unsavedMarkKey(K)!);
+  const r = writeMarksRecord(s, K, payload([m('p', 'new.md')]), { txn: null });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'quota', '配额不足不得笼统报成 unavailable');
+  assert.equal(r.wroteRecord, false, '失败的 setItem 不得声称写入成功');
+  assert.equal(r.removed, false);
+  assert.equal(s.map.get(unsavedMarkKey(K)!), old, '旧记录必须保持原样');
+  assert.equal(readUnsavedMarks(s, K).marks[0].path, 'old.md');
+});
+
+test('T1B-B4c 普通异常仍是 unavailable（与 quota 互不串味）', () => {
+  const old = recordRaw(K, [m('p', 'old.md')]);
+  const s = new WriteStorage({ [unsavedMarkKey(K)!]: old });
+  s.throwSet.add(unsavedMarkKey(K)!);
+  const r = writeMarksRecord(s, K, payload([m('p', 'new.md')]), { txn: null });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'unavailable');
+  assert.equal(s.map.get(unsavedMarkKey(K)!), old);
+});
+
 
 test('T1B-B5 setItem 静默失败 → verify-failed 且不得声称字节未变', () => {
   const s = new WriteStorage();

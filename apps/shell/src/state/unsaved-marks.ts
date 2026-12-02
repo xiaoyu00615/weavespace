@@ -847,8 +847,15 @@ export function writeMarksRecord(
   if (intent.needWrite) {
     try {
       storage?.setItem(key, intent.encoded);
-    } catch {
-      return failure('unavailable', false, false, intent.digest);
+    } catch (err) {
+      /*
+       * TASK-3B §8：配额不足与"存储不可用"必须分开上报。
+       * `setItem` 抛 QuotaExceededError 时旧记录**没有被改写**（浏览器对单键 setItem 是
+       * 原子的），所以这里仍然是 `wroteRecord: false`；只是原因不能笼统记成 unavailable，
+       * 否则调用方无法区分"再等等/清理空间就行"与"存储根本用不了"。
+       */
+      const name = (err as { name?: string } | null)?.name;
+      return failure(name === 'QuotaExceededError' ? 'quota' : 'unavailable', false, false, intent.digest);
     }
     wroteRecord = true;
   }
