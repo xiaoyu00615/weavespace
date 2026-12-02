@@ -358,11 +358,12 @@ export interface MarkWriterPort extends MarkHintPort {
 
 | 项 | 值 |
 |---|---|
-| 实施提交 | 见 `git log`（`feat(ui-f03-b4-dr01): harden mark writer ports and atomic convergence`） |
-| 证据提交 | 见 `git log`（`docs(ui-f03-b4-dr01): add task3b-r1 evidence`） |
-| 结束 SHA | 本次核验时见 §14.7，与 `origin/wip/ui-f03-b4-04-01-dr01-task3b-r1-port-safety` 相同 |
+| 实施提交 | `aaa38edd39992cfdccedf9d38f844a7d47e1cc01`（`feat(ui-f03-b4-dr01): harden mark writer ports and atomic convergence`） |
+| 证据提交 | `d86e108`（`docs(ui-f03-b4-dr01): add task3b-r1 evidence`） |
+| 结束 SHA | 本行由最后一次仅改 §14 的提交写入；格式见 §14.7 |
 
 ### 14.7 结束 SHA
 
-`git rev-parse HEAD` 与 `git rev-parse origin/wip/ui-f03-b4-04-01-dr01-task3b-r1-port-safety` 输出相同；
-本条由最后一次仅改本节的提交写入，不改变任何代码与结论。
+核验时 `HEAD = origin/wip/ui-f03-b4-04-01-dr01-task3b-r1-port-safety = d86e108`（证据提交）。
+本段所属的提交只改这两行文字，因此 `git log -2` 里 HEAD 会是它的子提交；代码、测试与结论的
+哈希仍以 §2 的 SHA-256 为准。
