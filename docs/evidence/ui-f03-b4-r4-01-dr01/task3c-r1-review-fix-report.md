@@ -17,7 +17,7 @@
 | 远端基线核对 | `origin/wip/ui-f03-b4-04-01-dr01-task3c-runtime-integration` == `18949c7` ✅ |
 | `main`（未动） | `79b99e53ed218e06ece85c49af70d4cd2385ac3a` |
 | 实施提交 | `8dcd9dc8b8aa20846e7a8af46338738faca2a083`（`fix(ui-f03-b4-dr01): cover notice states and runtime guard tests`） |
-| 证据提交 | 本报告所在提交（`docs(ui-f03-b4-dr01): add task3c-r1 evidence`） |
+| 证据提交 | `7ded35360600ae437d7e99d29bf1730c63cdb4a0`（`docs(ui-f03-b4-dr01): add task3c-r1 evidence`） |
 | 结束 HEAD | 与 `origin/wip/ui-f03-b4-04-01-dr01-task3c-r1-review-fix` 一致（见 §9） |
 
 起始核验：`HEAD` 精确等于指定 SHA；工作区与暂存区干净；`main == origin/main`。
@@ -226,7 +226,7 @@
 |---|---|
 | 分支 | `wip/ui-f03-b4-04-01-dr01-task3c-r1-review-fix` |
 | 推送 | 已推送（`git push -u origin`） |
-| `HEAD == origin` | 是（见 `git rev-parse` 两条输出） |
+| `HEAD == origin` | 是：`3f52adc` 及之前与 `origin/wip/ui-f03-b4-04-01-dr01-task3c-r1-review-fix` 相同（本条由最后一次仅改 §9 的提交写入） |
 | 工作区 | 干净 |
 | `main` | `79b99e53ed218e06ece85c49af70d4cd2385ac3a`，未改 |
 | 合并 | 未合并任何分支 |
