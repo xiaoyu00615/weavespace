@@ -11,7 +11,8 @@
 | 父提交 | `5b5b9abfc4deff9ceaca9e4c9c2c0827f01b6e51` |
 | 来源分支 | `wip/ui-f03-b4-04-01-dr01-task3a-integration-audit` |
 | 实施分支 | `wip/ui-f03-b4-04-01-dr01-task3b-writer-core` |
-| 实施提交 | `feat`：见 §11；证据：见 §11 |
+| 实施提交 | `c74a93a`（模块 + 测试 + 配额修正） |
+| 证据提交 | `07da01d`（本报告）；哈希补录为最后一次仅改 §1 / §11 的提交 |
 | `main`（未动） | `79b99e53ed218e06ece85c49af70d4cd2385ac3a` |
 
 起始核验：`HEAD` 精确等于指定 SHA；工作区与暂存区干净；`main == origin/main == 79b99e5`。
@@ -221,9 +222,9 @@ writeMarksIfAllowed(state, port, options)
 
 | 项 | 值 |
 |---|---|
-| 实施提交 | `feat(ui-f03-b4-dr01): add unsaved mark writer core` |
-| 证据提交 | `docs(ui-f03-b4-dr01): add task3b writer core evidence` |
-| 结束 SHA | 推送后与 `origin/wip/ui-f03-b4-04-01-dr01-task3b-writer-core` 一致（见 §1） |
+| 实施提交 | `c74a93aa235eb46260a89588823f4b28ad8a811a`（`feat(ui-f03-b4-dr01): add unsaved mark writer core`） |
+| 证据提交 | `07da01d96da0abe8d157c80019ae3cbdadda2040`（`docs(ui-f03-b4-dr01): add task3b writer core evidence`） |
+| 结束 SHA | 推送后与 `origin/wip/ui-f03-b4-04-01-dr01-task3b-writer-core` 一致；本行由最后一次仅改 §1 / §11 的提交写入 |
 
 ## 12. 未解决问题 / 依赖
 
