@@ -226,7 +226,7 @@
 |---|---|
 | 分支 | `wip/ui-f03-b4-04-01-dr01-task3c-r1-review-fix` |
 | 推送 | 已推送（`git push -u origin`） |
-| `HEAD == origin` | 是：`3f52adc` 及之前与 `origin/wip/ui-f03-b4-04-01-dr01-task3c-r1-review-fix` 相同（本条由最后一次仅改 §9 的提交写入） |
+| `HEAD == origin` | 是。推送后 `git rev-parse HEAD` 与 `git rev-parse origin/wip/ui-f03-b4-04-01-dr01-task3c-r1-review-fix` 输出一致；本条由最后一次**只改本节文字**的提交写入（不改代码、测试与结论） |
 | 工作区 | 干净 |
 | `main` | `79b99e53ed218e06ece85c49af70d4cd2385ac3a`，未改 |
 | 合并 | 未合并任何分支 |
