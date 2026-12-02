@@ -673,8 +673,16 @@ export interface AutosaveOptions {
   /** 取当前快照；返回 null 表示"此刻不该写"（如未连接工作区）。 */
   snapshot(): PersistedWorkspaceV1 | null;
   /**
+   * 未保存标记通道（TASK-3C）。在门禁之后、`snapshot()` **之前**同步执行：
+   *
+   * - 布局写不下（`snapshot()` 返回 null）时，标记仍会被处理；
+   * - 异常一律被吞掉：标记失败**不得**阻断 V1 布局保存，也不改变 `WriteOutcome`；
+   * - `pagehide` 的 `flush()` 走同一条路径，因此标记写入也是同步完成的。
+   */
+  marks?(): void;
+  /**
    * 恢复期间的写入门禁（S11-C-R1）。存在且不允许写入时，`schedule()` 不排定时器、
-   * `flush()` 直接返回 `held`——**存储一个字节都不会被改**。
+   * `flush()` 直接返回 `held`——**存储一个字节都不会被改**（标记也不会执行）。
    */
   gate?: { allowsWrite(): boolean; state(): string };
   delayMs?: number;
@@ -707,6 +715,18 @@ export function createWorkspaceAutosave(options: AutosaveOptions): Autosave {
   const write = (): WriteOutcome => {
     // 门禁优先于一切：恢复期间连"读取当前状态做快照"都不必要，直接拦住
     if (options.gate && !options.gate.allowsWrite()) return 'held';
+    /*
+     * 标记通道（TASK-3C）：门禁之后、快照之前。
+     * - 先于 `snapshot()`：布局写不下（'skipped'）时标记仍应落盘；
+     * - 单独 try/catch：标记失败不得阻断 V1，也不得改变 `WriteOutcome`。
+     */
+    if (options.marks) {
+      try {
+        options.marks();
+      } catch {
+        // 标记通道是旁路：它的失败由 Writer 的报告/NOTICE 负责，不冒泡到布局保存
+      }
+    }
     const snapshot = options.snapshot();
     if (!snapshot) return 'skipped';
     return options.store.write(snapshot);

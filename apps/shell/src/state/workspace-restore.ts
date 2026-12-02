@@ -41,6 +41,8 @@ import type { WorkspaceMode } from '../client/client-api.ts';
 import type { TreeLevels } from '../components/tree-model.ts';
 import {
   folderIdsOf,
+  isSafeRelativePath,
+  isWorkspaceKey,
   pruneExpanded,
   uiRestoreOf,
   type PersistedPane,
@@ -49,6 +51,17 @@ import {
   type WorkspaceStore,
 } from './workspace-persistence.ts';
 import type { WorkspaceWriteGate } from './workspace-write-gate.ts';
+import type { UnsavedMark } from './unsaved-marks.ts';
+import type { KeyedBatch } from './unsaved-mark-plan.ts';
+
+/**
+ * 标记通道的内存状态（TASK-3C）：hints 与 carry **同一份快照**，一起换或都不换。
+ * 与 Writer 的 `MarkStateSnapshot` 结构一致（不反向依赖 Writer）。
+ */
+export interface MarkMemorySnapshot {
+  hints: readonly UnsavedMark[];
+  adoptedCarry: readonly UnsavedMark[];
+}
 
 export type RestoreSkipReason =
   | 'project-missing'
@@ -175,6 +188,26 @@ export interface WorkspaceRestorer {
    * 被中断时还没处理完的标签（AS-05）：接管后的提交必须合并它们，不能只写当前界面。
    */
   pendingTabs(): readonly PersistedTab[];
+  /**
+   * 历史提示批次（TASK-3C）：每个批次携带**来源快照**的 `workspaceKey`。
+   * 绝不使用当前 `state.workspaceKey` 补造身份。
+   */
+  hintBatches(): readonly KeyedBatch<PersistedTab>[];
+  /**
+   * 恢复还没处理到的原始批次（TASK-3C）。`readLast()` 之后立即登记为
+   * `snapshot.tabs` 全集；`restoreTabs` 处理完后剩余条目转入 hints / pending，
+   * 这时才清空。
+   */
+  unclaimedBatch(): KeyedBatch<PersistedTab>;
+  /** 恢复报为"未处理"的条目，带来源身份（TASK-3C）。 */
+  pendingBatch(): KeyedBatch<PersistedTab>;
+  /** 某个工作区已认领但未落盘的 carry（TASK-3C）。 */
+  adoptedCarry(workspaceKey: string): readonly UnsavedMark[];
+  /**
+   * 原子替换某个工作区的内存状态（TASK-3C）：先构造完整快照，再一次性提交。
+   * 输入非法时抛异常且**不修改**任何状态；只影响该 key 的批次。
+   */
+  replaceMarkState(workspaceKey: string, next: MarkMemorySnapshot): void;
   /**
    * 恢复是否**仍在进行**（UX-02C-02-R1.2）。
    *
@@ -383,6 +416,34 @@ function buildNotice(report: RestoreReport): string {
   return parts.join('；');
 }
 
+const toMark = (tab: PersistedTab): UnsavedMark => ({ projectId: tab.projectId, path: tab.path });
+const toTab = (mark: UnsavedMark): PersistedTab => ({
+  projectId: mark.projectId,
+  path: mark.path,
+  mode: 'live',
+  hadUnsavedChanges: true,
+});
+
+/**
+ * 标记身份校验：与持久化层的判据一致。任何一条不合法都**先抛**，
+ * 让 `replaceMarkState` 在提交之前失败——绝不半替换。
+ */
+function normalizeMarks(list: readonly UnsavedMark[]): UnsavedMark[] {
+  return list.map((item) => {
+    const projectId = item.projectId;
+    if (projectId !== null && (
+      typeof projectId !== 'string' || projectId.length === 0 || projectId.length > 256
+      || projectId.includes('/') || !isSafeRelativePath(projectId)
+    )) {
+      throw new Error('mark memory: invalid project id');
+    }
+    if (typeof item.path !== 'string' || !isSafeRelativePath(item.path)) {
+      throw new Error('mark memory: invalid path');
+    }
+    return { projectId, path: item.path };
+  });
+}
+
 export function createWorkspaceRestorer(deps: RestoreDeps): WorkspaceRestorer {
   let epoch = 0;
   let running: Promise<RestoreReport> | null = null;
@@ -390,6 +451,12 @@ export function createWorkspaceRestorer(deps: RestoreDeps): WorkspaceRestorer {
   let report: RestoreReport | null = null;
   let hints: PersistedTab[] = [];
   let pending: PersistedTab[] = [];
+  /** 原始批次（TASK-3C）：来自 `readLast()` 的快照，`restoreTabs` 完成后才清空。 */
+  let unclaimed: PersistedTab[] = [];
+  /** 原始批次的来源身份——只能来自 `snapshot.workspaceKey`。 */
+  let sourceKey: string | null = null;
+  /** 每个工作区一份 `{hints, adoptedCarry}`，整体替换，绝不半更新。 */
+  const markMemory = new Map<string, { hints: UnsavedMark[]; adoptedCarry: UnsavedMark[] }>();
 
   const isCurrent = (token: number): boolean => epoch === token;
 
@@ -734,6 +801,14 @@ export function createWorkspaceRestorer(deps: RestoreDeps): WorkspaceRestorer {
       return { ...empty, notice: '' };
     }
 
+    /*
+     * TASK-3C：原始批次在**读到快照的这一拍**就登记，身份取快照自己的 key。
+     * 只有 `restoreTabs` 真正处理完之后才清空（见下方），
+     * 之前任何一次提前返回（Host 不可用 / workspace mismatch / 用户接管）都保持原样。
+     */
+    sourceKey = snapshot.workspaceKey;
+    unclaimed = snapshot.tabs.slice();
+
     const token = epoch;
     const baseline = captureBaseline(deps.getState());
     // AS-01/AS-02：门禁必须在**第一个 await 之前**合上，否则第一次状态变化就能写盘
@@ -799,6 +874,13 @@ export function createWorkspaceRestorer(deps: RestoreDeps): WorkspaceRestorer {
     const result = await restoreTabs(snapshot, token);
     hints = result.hints;
     pending = result.pending;
+    /*
+     * TASK-3C：`restoreTabs` 已经逐条处理完，剩余条目分别落在 hints（有未确认内容）
+     * 与 pending（被中断还没处理）。原始批次到此终结——**只有这里**能清空它。
+     * 内存状态以快照 key 播种，后续由 Writer 的原子收敛替换。
+     */
+    unclaimed = [];
+    markMemory.set(snapshot.workspaceKey, { hints: hints.map(toMark), adoptedCarry: [] });
 
     if (result.interrupted || !isCurrent(token) || deps.getMode() !== 'live') {
       /**
@@ -880,10 +962,37 @@ export function createWorkspaceRestorer(deps: RestoreDeps): WorkspaceRestorer {
       return report;
     },
     unsavedHints() {
-      return hints;
+      // 写入即真相：内存状态播种后以它为准（未播种时退回恢复期收集的提示）
+      const memory = sourceKey === null ? undefined : markMemory.get(sourceKey);
+      return memory ? memory.hints.map(toTab) : hints;
     },
     pendingTabs() {
       return pending;
+    },
+    hintBatches() {
+      const out: KeyedBatch<PersistedTab>[] = [];
+      for (const [key, memory] of markMemory) {
+        if (memory.hints.length === 0) continue;
+        out.push({ workspaceKey: key, tabs: memory.hints.map(toTab) });
+      }
+      return out;
+    },
+    unclaimedBatch() {
+      return { workspaceKey: sourceKey, tabs: unclaimed };
+    },
+    pendingBatch() {
+      return { workspaceKey: sourceKey, tabs: pending };
+    },
+    adoptedCarry(workspaceKey: string) {
+      const memory = markMemory.get(workspaceKey);
+      return memory ? memory.adoptedCarry.map((item) => ({ ...item })) : [];
+    },
+    replaceMarkState(workspaceKey: string, next: MarkMemorySnapshot) {
+      if (!isWorkspaceKey(workspaceKey)) throw new Error('mark memory: invalid workspace key');
+      // 先完整构造（任一身份非法都会在这里抛），再一次性提交
+      const hintsNext = normalizeMarks(next.hints);
+      const carryNext = normalizeMarks(next.adoptedCarry);
+      markMemory.set(workspaceKey, { hints: hintsNext, adoptedCarry: carryNext });
     },
     isRestoring() {
       return restoring;

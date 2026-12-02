@@ -97,6 +97,13 @@ import {
 } from './workspace-identity-sync.ts';
 import { createWorkspaceRestorer, type RestoreReport, type WorkspaceRestorer } from './workspace-restore';
 import { createWorkspaceWriteGate } from './workspace-write-gate';
+import { writeMarksIfAllowed } from './unsaved-mark-writer';
+import {
+  aliveForWrite,
+  createMarkRuntimePort,
+  createNoticeGate,
+  type VerifiedProjects,
+} from './unsaved-mark-runtime';
 import { metadataSessionKeyOf, type MetadataTargetState } from './metadata-session.ts';
 import type { StructureIntent } from './structure-intent.ts';
 import { structureWorldProblem, type StructureWorld } from './structure-ownership.ts';
@@ -934,7 +941,19 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
    * - `restorer`：分阶段恢复，标签一律后台登记；
    * - `autosave`：界面变化合并写入，离开页面前同步 flush。
    */
-  const store = useMemo(() => createWorkspaceStore(safeLocalStorage()), []);
+  /**
+   * 存储实例（TASK-3C）：**整个 Provider 生命周期只构造一次**，
+   * V1 快照 store 与未保存标记 writer 共用同一个 `Storage`。
+   */
+  const storage = useMemo(() => safeLocalStorage(), []);
+  const store = useMemo(() => createWorkspaceStore(storage), [storage]);
+
+  /**
+   * 可信项目列表（TASK-3C）：只有 `loadWorkspace` **成功返回**的那份 `projects`
+   * 才登记到这里，并且绑定当时的 workspaceKey。任何"没拉过 / 拉失败 / 表已变"的情况
+   * 都由 `aliveForWrite` 判成 unknown（宁可拒绝写入，也不误删历史标记）。
+   */
+  const verifiedProjects = useRef<VerifiedProjects | null>(null);
 
   /**
    * 项目移除之后的工作区摘要同步（UX-02B-04B-R1-03）。
@@ -1058,6 +1077,14 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
       // 重新连上并拿到身份 = 上一次"身份待同步"自然结束（R2-01）：别让门禁永久拦住写入
       if (loaded && loaded.workspaceKey) {
         gate.releaseIdentity();
+        /*
+         * TASK-3C：`loadWorkspace` 只有在 `listProjects()` **成功返回**之后才会走到这里，
+         * 因此这份 `ids` 可以当作可信成员集合；Legacy 下它天然是空数组。
+         */
+        verifiedProjects.current = {
+          workspaceKey: loaded.workspaceKey,
+          ids: loaded.projects.map((project) => project.projectId),
+        };
         autosaveRef.current?.schedule();
       }
       return loaded ? { workspaceKey: loaded.workspaceKey, workspaceMode: loaded.workspaceMode } : null;
@@ -1096,11 +1123,52 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
   // opener 通过 ref 读"恢复是否在进行"，因此这里必须在渲染期把它指到当前实例
   restorerRef.current = restorer;
 
+  /**
+   * 未保存标记的运行时端口（TASK-3C）：批次身份由 restorer 提供，
+   * 当前 key 在**调用时**读取（身份同步期间会变）。
+   */
+  const markPort = useMemo(
+    () => createMarkRuntimePort(restorer, () => stateRef.current.workspaceKey),
+    [restorer],
+  );
+  /** NOTICE 去重：同一 key 同一状态只提示一次（TASK-3C §F）。 */
+  const marksNoticeGate = useMemo(() => createNoticeGate(), []);
+
   const autosave = useMemo(
     () =>
       createWorkspaceAutosave({
         store,
         gate,
+        /*
+         * 标记通道（TASK-3C）：Gate 之后、snapshot 之前。
+         * - 失败由 Writer 的报告 + NOTICE 负责，异常不会冒泡到 V1；
+         * - `alive` 必须显式判定：没有可信项目列表时宁可不写。
+         */
+        marks: () => {
+          const current = stateRef.current;
+          const report = writeMarksIfAllowed(
+            {
+              mode: current.mode,
+              workspaceKey: current.workspaceKey,
+              workspaceMode: current.workspaceMode,
+              tabs: current.tabs,
+            },
+            markPort,
+            {
+              storage,
+              alive: aliveForWrite({
+                mode: current.mode,
+                workspaceMode: current.workspaceMode,
+                workspaceKey: current.workspaceKey,
+                projects: current.projects,
+                verified: verifiedProjects.current,
+                identityPending: gate.identityPending(),
+              }),
+            },
+          );
+          const text = marksNoticeGate.take(current.workspaceKey, report);
+          if (text !== null) dispatch({ type: 'NOTICE', message: text });
+        },
         // 只在"已连接工作区"时才产出快照（serialize 自己也会拒绝 demo / 无摘要）。
         // `serializeWorkspaceForWrite` 额外过一道**写入许可**：形状或组内标签
         // 成员关系写不下时返回 null → `'skipped'`，存储里的有效旧快照一个字节都不动
@@ -1113,7 +1181,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
             carryOver: [...restorer.unsavedHints(), ...restorer.pendingTabs()],
           }),
       }),
-    [gate, restorer, store],
+    [dispatch, gate, markPort, marksNoticeGate, restorer, storage, store],
   );
   autosaveRef.current = autosave;
 
