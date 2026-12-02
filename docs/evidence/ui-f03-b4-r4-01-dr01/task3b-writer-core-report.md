@@ -1,33 +1,37 @@
-# UI-F03-B4-R4-01-DR01 · TASK-3B 交付证据（Unsaved Mark Writer Core）
+# UI-F03-B4-R4-01-DR01 · TASK-3B / TASK-3B-R1 交付证据（Unsaved Mark Writer Core）
 
 > 本轮实现**纯 TS 写入编排**：把 TASK-1 的存储写入与 TASK-2 的集合规划组合成唯一入口
 > `writeMarksIfAllowed()`。**未接入 React / Provider / Autosave**，未添加 NOTICE。
+> 复审后追加 **TASK-3B-R1**：端口异常安全（`port-failed`）与原子内存收敛（`replaceMarkState`），
+> 见 §14。
 
 ## 1. Git 基线
 
 | 项 | 值 |
 |---|---|
-| 起始 SHA（指定） | `5b5b9abfc4deff9ceaca9e4c9c2c0827f01b6e51` |
-| 父提交 | `5b5b9abfc4deff9ceaca9e4c9c2c0827f01b6e51` |
-| 来源分支 | `wip/ui-f03-b4-04-01-dr01-task3a-integration-audit` |
-| 实施分支 | `wip/ui-f03-b4-04-01-dr01-task3b-writer-core` |
-| 实施提交 | `c74a93a`（模块 + 测试 + 配额修正） |
-| 证据提交 | `07da01d`（本报告）；哈希补录为最后一次仅改 §1 / §11 的提交 |
+| 起始 SHA（TASK-3B） | `5b5b9abfc4deff9ceaca9e4c9c2c0827f01b6e51` |
+| 父提交（TASK-3B-R1） | `477c819c283783512f01929b8041256d042bc3ce` |
+| 来源分支（R1） | `wip/ui-f03-b4-04-01-dr01-task3b-writer-core` |
+| 实施分支（TASK-3B） | `wip/ui-f03-b4-04-01-dr01-task3b-writer-core` |
+| 实施分支（TASK-3B-R1） | `wip/ui-f03-b4-04-01-dr01-task3b-r1-port-safety` |
+| 实施提交（TASK-3B） | `c74a93aa235eb46260a89588823f4b28ad8a811a`（模块 + 测试 + 配额修正） |
+| 证据提交（TASK-3B） | `07da01d96da0abe8d157c80019ae3cbdadda2040` |
 | `main`（未动） | `79b99e53ed218e06ece85c49af70d4cd2385ac3a` |
 
 起始核验：`HEAD` 精确等于指定 SHA；工作区与暂存区干净；`main == origin/main == 79b99e5`。
 
+
 ## 2. 文件 SHA 变化
 
-| 文件 | 变更 | 前 SHA-256 | 后 SHA-256 |
+| 文件 | 变更 | TASK-3B 后 SHA-256 | TASK-3B-R1 后 SHA-256 |
 |---|---|---|---|
-| `apps/shell/src/state/unsaved-mark-writer.ts` | **新增**（275 行） | — | `955307e1e289e39a1e9cdf7e38f65085c40607b4eface3a67d6ddf601b591296` |
-| `apps/shell/src/state/unsaved-marks.ts` | 修改（+9 / −2，仅 §8 配额分类） | `27dfc508ce243628e711c4a37adf3d12510ee4ec4a370b9662b1075457ef20c2` | `c965f42f28912a74e2e6ae52b4a2ee3b659819490fdcf4650f3b32be15cbd515` |
-| `tests/suites/127-dr01-unsaved-marks-write.test.ts` | 修改（+31，2 项新用例） | `e703e055f7929375da6a4c633064d85788266ce701ba3a0c19a60a23d16900c1` | `1665843542fa2116c1cfa0fb5d165f87a4a96686e612c37dd058c57be7677c74` |
-| `tests/suites/129-dr01-unsaved-mark-writer.test.ts` | **新增**（605 行，25 项：24 + 1 todo） | — | `e13fb4856a4cbe5f6af2024175a2441196f4fef5e1c17d793e1c59efc815060d` |
-| `apps/shell/src/state/unsaved-mark-plan.ts` | **未改**（冻结） | `b3d9b300…7cf9e6` | `b3d9b300d68900f14cd26b7670168d6aaeea7ac53913c79bd777c1289b7cf9e6` |
-| `tests/suites/126-*.test.ts` | **未改**（冻结） | `829d3af9…7873` | `829d3af9a329ff8890d321d61ef3f9c9e9d9a409cb4e651591dd67c6b58d7873` |
-| `tests/suites/128-*.test.ts` | **未改**（冻结） | `4b55fb77…b454b` | `4b55fb776b2b193d4306208667c09984014ba0a1b72cb41b22ae26d8211b454b` |
+| `apps/shell/src/state/unsaved-mark-writer.ts` | 新增 → R1 修改（365 行） | `955307e1e289e39a1e9cdf7e38f65085c40607b4eface3a67d6ddf601b591296` | `4cefe3ded4539a5e6ae053e636176dacb44ea9ad776b3459390681a9ed92cfe3` |
+| `apps/shell/src/state/unsaved-marks.ts` | 修改（+9 / −2，仅 §8 配额分类；R1 未动） | `c965f42f28912a74e2e6ae52b4a2ee3b659819490fdcf4650f3b32be15cbd515` | 同左 |
+| `tests/suites/127-dr01-unsaved-marks-write.test.ts` | 修改（+31，2 项新用例；R1 未动） | `1665843542fa2116c1cfa0fb5d165f87a4a96686e612c37dd058c57be7677c74` | 同左 |
+| `tests/suites/129-dr01-unsaved-mark-writer.test.ts` | 新增 → R1 修改（738 行，33 项：32 + 1 todo） | `e13fb4856a4cbe5f6af2024175a2441196f4fef5e1c17d793e1c59efc815060d` | `1c23a6a873f04742a4630a260592e12312336e5b7bff7ab25b079cb15c0ebf25` |
+| `apps/shell/src/state/unsaved-mark-plan.ts` | **未改**（冻结） | `b3d9b300d68900f14cd26b7670168d6aaeea7ac53913c79bd777c1289b7cf9e6` | 同左 |
+| `tests/suites/126-*.test.ts` | **未改**（冻结） | `829d3af9a329ff8890d321d61ef3f9c9e9d9a409cb4e651591dd67c6b58d7873` | 同左 |
+| `tests/suites/128-*.test.ts` | **未改**（冻结） | `4b55fb776b2b193d4306208667c09984014ba0a1b72cb41b22ae26d8211b454b` | 同左 |
 | `workspace-persistence.ts` / `workspace-write-gate.ts` | **未改**（冻结） | `939ef1e3…a50` / `317523cf…891` | 同左 |
 
 ## 3. 新模块职责
@@ -40,10 +44,12 @@ apps/shell/src/state/unsaved-mark-writer.ts
 | 导出 | 作用 |
 |---|---|
 | `MarkWriterState` | 编排所需最小状态投影：`mode` / `workspaceKey` / `workspaceMode` / `tabs`（`WorkspaceState` 结构兼容） |
-| `MarkWriterPort extends MarkHintPort` | 复用 TASK-2 的三个来源方法（**不重定义批次协议**），追加 `adoptedCarry()` / `replaceHints()` / `replaceAdoptedCarry()` |
+| `MarkWriterPort extends MarkHintPort` | 复用 TASK-2 的三个来源方法（**不重定义批次协议**），追加 `adoptedCarry()` / `replaceMarkState()`（R1 起为**原子**提交） |
+| `MarkStateSnapshot` | `{ hints, adoptedCarry }`：一次提交的两份内存状态 |
+| `MarkWriterPortStage` | `hints` / `unclaimed` / `pending` / `adopted-carry`：端口失败阶段 |
 | `MarkWriterOptions` | `storage`（`StorageLike \| null`）、`alive`（**显式依赖**）、`pointerProjects`（仅诊断） |
-| `MarkWriterReport` | `status` / `reason` / `counts` / `record` / `pointer` / `pointerWrites` / `replaced` / `corrupt` / `plan` |
-| `writeMarksIfAllowed` | 唯一编排入口；失败一律以报告返回，**不抛异常** |
+| `MarkWriterReport` | `status` / `reason` / `counts` / `record` / `pointer` / `pointerWrites` / `replaced` / `corrupt` / `plan` / `stage` |
+| `writeMarksIfAllowed` | 唯一编排入口；失败一律以报告返回，**不抛异常**（含端口异常与收敛异常） |
 
 设计取舍：
 
@@ -63,28 +69,31 @@ writeMarksIfAllowed(state, port, options)
       invalid && writable             → 继续，但 storedCarry = []（不把无法验证的内容当旧条目）
       present                         → storedCarry = 记录里的 carry
       absent                          → storedCarry = []
- ④ collectMarkSources(state, port)     ← KeyedBatch 身份契约由 TASK-2 判定
+ ④ collectMarkSources(state, guardedPort) + adoptedCarry()  ← 端口异常 → port-failed（0 写入、0 收敛）
+      KeyedBatch 身份契约由 TASK-2 判定；异常**绝不**当成空集合
  ⑤ planMarkSet({dirty, historical, storedCarry, adoptedCarry, mode, alive})
  ⑥ fitToBudget(plan, (m, c) => measureMarksLength(key, m, c))
  ⑦ toMarksPayload(plan)
       ok=false                        → alive-unknown / invalid-mode（0 写入、不删旧记录、不动内存）
  ⑧ writeMarksForAutosave(storage, key, payload, {mode, projects}, {txn: null})
- ⑨ result.record.ok === true         → port.replaceHints(fitted.marks)
-                                       port.replaceAdoptedCarry(fitted.carry)
+ ⑨ result.record.ok === true         → port.replaceMarkState({hints, adoptedCarry})  ← 一次原子提交
+      收敛抛异常                      → written-sync-failed（磁盘不回滚、不向外抛）
     result.record.ok === false        → 内存一律不动
- ⑩ 报告：written / written-pointer-failed / capacity / too-large / quota /
-          guarded / transaction-conflict / verify-failed / delete-unconfirmed ...
+ ⑩ 报告：written / written-pointer-failed / written-sync-failed / port-failed / capacity /
+          too-large / quota / guarded / transaction-conflict / verify-failed / delete-unconfirmed ...
 ```
 
 关键点：
 
 - **拒绝计划零写入**：`toMarksPayload` 返回 `ok:false` 时直接返回，**不构造载荷**（不会被误当成"空集合删除"）。
-- **指针失败 ≠ 记录失败**：`record.ok === true` 但 `pointer === 'failed'` 时仍执行 `replaceHints` / `replaceAdoptedCarry`，报告状态为 `written-pointer-failed`（不是 `written`，也不是失败）。
-- **旧记录不可解析但可重建**时（`invalid` + `writable`），不以空集合覆盖前先按正常流程重新规划；此时 `storedCarry` 取空——损坏记录里的 carry 无法验证，不能"装作旧条目"参与保留账。
+- **端口异常 ≠ 空集合**（R1）：任一来源方法或 `adoptedCarry()` 抛异常 → `port-failed`，`stage` 指出 `hints` / `unclaimed` / `pending` / `adopted-carry`；零写入、零内存更新，**不向外抛**。
+- **指针失败 ≠ 记录失败**：`record.ok === true` 但 `pointer === 'failed'` 时仍执行原子收敛，报告状态为 `written-pointer-failed`（不是 `written`，也不是失败）。
+- **内存收敛原子化**（R1）：`replaceMarkState` 一次提交 `{ hints, adoptedCarry }`；抛异常 → `written-sync-failed`，`record.ok` 仍为 true，**不回滚已落盘记录**。
+- **旧记录不可解析但可重建**时（`invalid` + `writable`），不以空集合覆盖前先按正常流程重新规划；此时 `storedCarry` 取空——损坏记录里的 carry 无法验证，不能"装作旧条目"参与保留账（`T3B-I1` 钉住）。
 
 ## 5. 测试
 
-### 5.1 Suite 129（25 项：24 pass + 1 todo）
+### 5.1 Suite 129（33 项：32 pass + 1 todo）
 
 | 组 | 用例 | 覆盖义务 |
 |---|---|---|
@@ -112,6 +121,11 @@ writeMarksIfAllowed(state, port, options)
 | E | `T3B-E3` 指针失败但记录成功 → `written-pointer-failed` + 仍收敛 | 第 18 项 |
 | E | `T3B-E4` 合法空集合：记录删除、指针清理、hints 收敛为空 | 第 13 项补充 |
 | E | `T3B-E5` 指针待修复可观测（`pointerWrites === 1`，第二轮仍如实报告） | 第 18 项补充 |
+| G | `T3B-G-hints` / `-unclaimed` / `-pending` / `-adopted-carry`：四路端口分别抛异常 → `port-failed` + `stage`，零写入零收敛 | R1 §2 P1 |
+| G | `T3B-G5` 端口异常不向外抛出 | R1 §2 P1 |
+| H | `T3B-H1` 一次 `replaceMarkState` 提交两份状态，内容等于落盘记录 | R1 §2 P1 |
+| H | `T3B-H2` 收敛失败 → `written-sync-failed`：`record.ok` 保持 true、磁盘不回滚、不抛异常 | R1 §2 P1 |
+| I | `T3B-I1` 损坏记录（invalid + writable）：carry 不进计划、按可信来源重写、`corrupt` 可见、收敛完整 | R1 §2 P2 |
 | F | `T3B-F1` **todo**：R7 §4.4 步骤 0c 单调写未实现 | 第 20 项 |
 
 测试使用**真实** `readUnsavedMarks` / `writeMarksForAutosave` / `planMarkSet` / `fitToBudget` /
@@ -124,8 +138,8 @@ writeMarksIfAllowed(state, port, options)
 | Suite 126（未改） | 70 tests / 70 pass / 0 fail |
 | Suite 127（+2） | **75 tests / 75 pass / 0 fail** |
 | Suite 128（未改） | 62 tests / 62 pass / 0 fail |
-| Suite 129（新增） | **25 tests / 24 pass / 0 fail / 1 todo** |
-| `npm run test:p0` | **2098 tests / 2095 pass / 0 fail / 2 skip / 1 todo**（退出码 0；较 TASK-2-R1 的 2071 增加 27） |
+| Suite 129（新增） | **33 tests / 32 pass / 0 fail / 1 todo**（R1 后；原 25 + 新 8） |
+| `npm run test:p0` | **2106 tests / 2103 pass / 0 fail / 2 skip / 1 todo**（退出码 0；R1 前为 2098 / 2095） |
 | `npm run typecheck` | 退出码 0 |
 | `npm run typecheck:apps` | 退出码 0 |
 | `npm run build:shell` | 退出码 0 |
@@ -185,6 +199,22 @@ writeMarksIfAllowed(state, port, options)
 导致 M10 的失败列表混入 M9 的用例。修正脚本后重跑，**M10 只咬住 quota 两项** —— 如实记录这次
 探针工具的缺陷，不把"混入"当成判别力。
 
+### 7.1 TASK-3B-R1 定向变异（9 次，全部 BITTEN）
+
+R1 脚本在每个探针开始前**独立还原**写入端文件（`writer.ts`），探针后逐字节还原（`RESTORED True`）。
+
+| 探针 | 变异 | 结果 | 咬住 |
+|---|---|---|---|
+| N1 | `hints` 端口不设防（异常向外抛） | BITTEN | `T3B-G-hints` |
+| N2 | `unclaimed` 端口不设防 | BITTEN | `T3B-G-unclaimed` |
+| N3 | `pending` 端口不设防 | BITTEN | `T3B-G-pending` |
+| N4 | `adoptedCarry` 端口不设防 | BITTEN | `T3B-G-adopted-carry` |
+| N5 | 端口异常被当成空集合继续写 | BITTEN | 四个 G 用例 |
+| N6 | 原子收敛不设防（异常中断调用方） | BITTEN | `T3B-H2` |
+| N7 | 记录失败也收敛内存 | BITTEN | `T3B-E1` / `E2` / `H1` + `C5` / `D5` |
+| N8 | 成功路径不再报告 `corrupt` | BITTEN | `T3B-I1` |
+| N9 | 收敛拆成两次非原子提交 | BITTEN | `T3B-H1` + `C5` / `E2` / `I1` |
+
 ## 8. 与 R7 的差异
 
 | # | R7 | 本轮 | 理由 / 归属 |
@@ -192,13 +222,15 @@ writeMarksIfAllowed(state, port, options)
 | 1 | §6.2 ③ 先 `flushMigrationJournal`，`blocks` 非空即跳过 | **未实现**；由 TASK-1 的 `transaction-conflict` 作为替身（moving 未收尾 → 拒写） | 迁移推进属于 TASK-7；替身只保证"不覆盖"，不保证"能推进" |
 | 2 | §4.4 步骤 0b/0c：隔离期按 `commit.txn` 分两层，0c 允许单调写 | **0b 已有（更严：全拒）**，0c 未实现 | 需要 `RecordWriteOptions.journalQuarantined` + `'guarded-monotone'`；本轮禁止改 TASK-1 协议，`T3B-F1` 以 todo 记录 |
 | 3 | §6.2 ⑧ 传 `{journalQuarantined}` | 不可能传（TASK-1 无此入参） | 同上 |
-| 4 | §7.1 `adoptMarkHints` / `adoptCarry` / `finalizeUnclaimed` | **未实现**（端口只有 `adoptedCarry` / `replaceHints` / `replaceAdoptedCarry`） | 运行时没有 carry 认领入口；任务书明确"不实现 adoptCarry，不得虚构" |
+| 4 | §7.1 `adoptMarkHints` / `adoptCarry` / `finalizeUnclaimed` | **未实现**（端口只有 `adoptedCarry` / `replaceMarkState`） | 运行时没有 carry 认领入口；任务书明确"不实现 adoptCarry，不得虚构" |
 | 5 | `unclaimedBatch()` 真实认领 | 端口透传，调用方给什么用什么（当前运行时给 `null` key） | 真实认领属 TASK-7；writer 不做兜底补造 |
 | 6 | §6.2 失败时按原因发 NOTICE | 只返回结构化 `status` / `reason` | 任务书明确"Writer 不负责 React NOTICE"；NOTICE 留给 Provider 接入轮 |
 | 7 | `aliveOf(state) = Set<projectId>` | 显式 `AliveProjects` 入参（`trusted` / `unknown`） | 编排层无法判断"列表是否已加载完整"，必须由调用方声明 |
 | 8 | 隔离期把 `stored.marks` 并进 `historical`（单调写前提） | 未做（隔离期根本不写） | 这是 0c 的配套；没有 0c 就没有意义 |
 | 9 | `MarksWriteReason` 只有 `guarded` | 报告把 `too-many` 归一为 `status: 'capacity'`，但 `reason` 保留原值 | 不合并原因，只统一状态分类 |
 | 10 | §6.2 先 flush 再读记录；本轮先读记录 | 顺序不同 | 没有 flush 可调；读记录必须早于规划，且 `readUnsavedMarks` 自身是四态判据 |
+| 11 | R7 未规定端口异常 | `port-failed` + `stage`（四路可分辨），零写入零收敛 | R1 复审要求：异常不得被当成空集合，也不得向外抛 |
+| 12 | R7 写「替换 hints / carry」两步 | 一次 `replaceMarkState` 原子提交；失败 → `written-sync-failed`，不回滚磁盘 | R1 复审要求：分步替换会产生互相矛盾的半状态 |
 
 ## 9. 尚未实现的能力（明确不宣称）
 
@@ -222,9 +254,11 @@ writeMarksIfAllowed(state, port, options)
 
 | 项 | 值 |
 |---|---|
-| 实施提交 | `c74a93aa235eb46260a89588823f4b28ad8a811a`（`feat(ui-f03-b4-dr01): add unsaved mark writer core`） |
-| 证据提交 | `07da01d96da0abe8d157c80019ae3cbdadda2040`（`docs(ui-f03-b4-dr01): add task3b writer core evidence`） |
-| 结束 SHA | 本次核验时 `90db2b457553a4e9c1e93af85437365a32c8325f`，与 `origin/wip/ui-f03-b4-04-01-dr01-task3b-writer-core` 相同（其后仅追加本行文字，不再改代码与结论） |
+| TASK-3B 实施 | `c74a93aa235eb46260a89588823f4b28ad8a811a` |
+| TASK-3B 证据 | `07da01d96da0abe8d157c80019ae3cbdadda2040` |
+| TASK-3B 结束 SHA | `90db2b457553a4e9c1e93af85437365a32c8325f`（= R1 父提交，与 origin 相同） |
+| TASK-3B-R1 实施 | 见 §14.6（`feat(ui-f03-b4-dr01): harden mark writer ports and atomic convergence`） |
+| TASK-3B-R1 证据 | 见 §14.6 |
 
 ## 12. 未解决问题 / 依赖
 
@@ -239,15 +273,96 @@ writeMarksIfAllowed(state, port, options)
 | P2 | 多工作区标记记录清理 | TASK-7 / TASK-9 |
 | P2 | NOTICE 频次与文案 | TASK-3C |
 
+> R1 已关闭：端口异常逃逸（原 P1）与内存两步替换的半状态（原 P1）。见 §14.5。
+
 ## 13. 生产代码变更清单
 
 | 文件 | 类型 | 说明 |
 |---|---|---|
-| `apps/shell/src/state/unsaved-mark-writer.ts` | 新增 | 275 行，纯编排，零运行时接入 |
-| `apps/shell/src/state/unsaved-marks.ts` | 修改 | +9 / −2，仅 `writeMarksRecord` 的 `setItem` 异常分类 |
-| `tests/suites/127-dr01-unsaved-marks-write.test.ts` | 修改 | +31：`throwSetQuota` 注入 + `T1B-B4b` / `B4c` |
-| `tests/suites/129-dr01-unsaved-mark-writer.test.ts` | 新增 | 605 行 / 25 项（含 1 个 todo） |
+| `apps/shell/src/state/unsaved-mark-writer.ts` | 新增 → R1 修改 | 275 → 365 行；纯编排、零运行时接入；R1 增加端口守卫与原子收敛 |
+| `apps/shell/src/state/unsaved-marks.ts` | 修改 | +9 / −2，仅 `writeMarksRecord` 的 `setItem` 异常分类（R1 未动） |
+| `tests/suites/127-dr01-unsaved-marks-write.test.ts` | 修改 | +31：`throwSetQuota` 注入 + `T1B-B4b` / `B4c`（R1 未动） |
+| `tests/suites/129-dr01-unsaved-mark-writer.test.ts` | 新增 → R1 修改 | 605 → 738 行；25 → 33 项（32 + 1 todo） |
+| `docs/evidence/ui-f03-b4-r4-01-dr01/task3b-writer-core-report.md` | 修改 | 本报告，追加 R1 证据（§14） |
 
 未修改：`DocumentActionsContext.tsx`、`workspace-restore.ts`、`workspace-persistence.ts`、
 `workspace-write-gate.ts`、`unsaved-mark-plan.ts`、Suite 126、Suite 128、`main`。
 未合并任何分支；未启动 TASK-3C。
+
+## 14. TASK-3B-R1（复审修复）
+
+### 14.1 父提交与分支
+
+| 项 | 值 |
+|---|---|
+| 父提交 | `477c819c283783512f01929b8041256d042bc3ce` |
+| 来源分支 | `wip/ui-f03-b4-04-01-dr01-task3b-writer-core` |
+| 实施分支 | `wip/ui-f03-b4-04-01-dr01-task3b-r1-port-safety` |
+| 允许改动 | `unsaved-mark-writer.ts` / Suite 129 / 本报告（其余全部冻结） |
+
+### 14.2 端口异常安全（P1）
+
+```ts
+export type MarkWriterPortStage = 'hints' | 'unclaimed' | 'pending' | 'adopted-carry';
+
+class PortFailure extends Error { readonly stage: MarkWriterPortStage; }
+
+function guardPort<T>(stage, read: () => T): T {
+  try { return read(); } catch { throw new PortFailure(stage); }   // 绝不返回空集合
+}
+```
+
+- `collectMarkSources` 收到的是 `guardedPort(port)`：`unsavedHints` / `unclaimedBatch` / `pendingBatch`
+  各自被单独包装，因此 `stage` 能精确到"哪一路失败"。
+- `adoptedCarry()` 单独 `guardPort('adopted-carry', ...)`。
+- 外层 `try/catch` 统一返回 `status: 'port-failed'`、`stage`、`counts` 全零、`record: null`、
+  `replaced: false`；**零写入、零内存更新、不向外抛**。
+- 关键判据：端口异常**不得**被当作空集合——否则旧记录会被"空计划"删掉（`T3B-G-*` 用预置旧记录 + 逐字节比对钉住）。
+
+### 14.3 原子内存收敛（P1）
+
+```ts
+export interface MarkStateSnapshot { hints: readonly UnsavedMark[]; adoptedCarry: readonly UnsavedMark[] }
+export interface MarkWriterPort extends MarkHintPort {
+  adoptedCarry(): readonly UnsavedMark[];
+  replaceMarkState(next: MarkStateSnapshot): void;   // 一次提交两份
+}
+```
+
+- 只有 `record.ok === true` 才调用；成功后 `replaced: true`。
+- 抛异常 → `status: 'written-sync-failed'`、`replaced: false`、`record.ok` **仍为 true**、
+  **不回滚**已落盘记录、**不向外抛**。
+- 为什么不能回滚：记录已通过读回验证，是权威事实；回删会让"已经写成功的东西"消失。
+  下一轮写入会用磁盘记录重建同一份内存状态。
+
+### 14.4 损坏记录重建（P2，`T3B-I1`）
+
+- 记录含未知顶层字段 → `readUnsavedMarks` 返回 `invalid: 'forbidden'`、`writable: true`、`corrupt: true`。
+- writer 以 `storedCarry = []` 进入规划（损坏的 carry 不能"装作旧条目"），
+  用当前可信来源（脏标签 + 绑本 key 的 hints）重新规划并覆盖写。
+- 断言：`report.corrupt === true`；落盘 `marks` = 脏标签在前、hint 在后；`carry` 为空；
+  `corrupt-carry.md` 不在记录里；一次 `replaceMarkState` 且内容等于落盘记录。
+
+### 14.5 R1 结果
+
+| 项 | 结果 |
+|---|---|
+| Suite 129 | **33 tests / 32 pass / 0 fail / 1 todo**（原 25 项全部保留，新增 8 项） |
+| Suite 126 / 127 / 128 | 70 / 75 / 62，全绿（均未改） |
+| `npm run test:p0` | **2106 / 2103 pass / 0 fail / 2 skip / 1 todo** |
+| `npm run typecheck` / `typecheck:apps` | 退出码 0（首轮 TS4104：便捷视图用了可变数组类型，改为 `readonly` 后通过） |
+| `npm run build:shell` / `git diff --check` | 退出码 0 |
+| 定向变异 N1–N9 | **9 次全 BITTEN**，每次探针前独立还原（§7.1） |
+
+### 14.6 R1 提交
+
+| 项 | 值 |
+|---|---|
+| 实施提交 | 见 `git log`（`feat(ui-f03-b4-dr01): harden mark writer ports and atomic convergence`） |
+| 证据提交 | 见 `git log`（`docs(ui-f03-b4-dr01): add task3b-r1 evidence`） |
+| 结束 SHA | 本次核验时见 §14.7，与 `origin/wip/ui-f03-b4-04-01-dr01-task3b-r1-port-safety` 相同 |
+
+### 14.7 结束 SHA
+
+`git rev-parse HEAD` 与 `git rev-parse origin/wip/ui-f03-b4-04-01-dr01-task3b-r1-port-safety` 输出相同；
+本条由最后一次仅改本节的提交写入，不改变任何代码与结论。
