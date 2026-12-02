@@ -27,6 +27,7 @@ import type {
 } from '../../apps/shell/src/state/unsaved-mark-plan.ts';
 import {
   writeMarksIfAllowed,
+  type MarkStateSnapshot,
   type MarkWriterPort,
   type MarkWriterState,
 } from '../../apps/shell/src/state/unsaved-mark-writer.ts';
@@ -143,23 +144,43 @@ interface PortOptions {
   unclaimed?: KeyedBatch;
   pending?: KeyedBatch;
   carry?: readonly UnsavedMark[];
+  /** 让指定端口方法抛异常（TASK-3B-R1 端口异常安全）。 */
+  throwOn?: 'hints' | 'unclaimed' | 'pending' | 'adopted-carry';
+  /** 让原子收敛抛异常（TASK-3B-R1 收敛失败）。 */
+  failReplace?: boolean;
 }
 
 interface PortLog {
-  hints: UnsavedMark[][];
-  carry: UnsavedMark[][];
+  /** 每次 `replaceMarkState` 的完整快照（一次调用 = 一份快照）。 */
+  states: MarkStateSnapshot[];
+  /** 便捷视图，供既有用例断言。 */
+  hints: (readonly UnsavedMark[])[];
+  carry: (readonly UnsavedMark[])[];
+  calls: number;
 }
 
 function makePort(opt: PortOptions = {}): MarkWriterPort & { log: PortLog } {
-  const log: PortLog = { hints: [], carry: [] };
+  const log: PortLog = { states: [], hints: [], carry: [], calls: 0 };
+  const boom = (stage: NonNullable<PortOptions['throwOn']>): void => {
+    if (opt.throwOn === stage) throw new Error(`port ${stage} exploded`);
+  };
   return {
     log,
-    unsavedHints: () => opt.hintBatches ?? [],
-    unclaimedBatch: () => opt.unclaimed ?? { workspaceKey: null, tabs: [] },
-    pendingBatch: () => opt.pending ?? { workspaceKey: null, tabs: [] },
-    adoptedCarry: () => opt.carry ?? [],
-    replaceHints: (next) => { log.hints.push([...next]); },
-    replaceAdoptedCarry: (next) => { log.carry.push([...next]); },
+    unsavedHints: () => { boom('hints'); return opt.hintBatches ?? []; },
+    unclaimedBatch: () => { boom('unclaimed'); return opt.unclaimed ?? { workspaceKey: null, tabs: [] }; },
+    pendingBatch: () => { boom('pending'); return opt.pending ?? { workspaceKey: null, tabs: [] }; },
+    adoptedCarry: () => { boom('adopted-carry'); return opt.carry ?? []; },
+    replaceMarkState: (next) => {
+      log.calls += 1;
+      if (opt.failReplace) throw new Error('memory sync exploded');
+      const snapshot: MarkStateSnapshot = {
+        hints: [...next.hints],
+        adoptedCarry: [...next.adoptedCarry],
+      };
+      log.states.push(snapshot);
+      log.hints.push(snapshot.hints);
+      log.carry.push(snapshot.adoptedCarry);
+    },
   };
 }
 
@@ -591,6 +612,118 @@ test('T3B-E5 报告区分 pointer-repair-failed：指针状态与计数可观测
     { storage: s, alive: trusted() },
   );
   assert.equal(second.status, 'written-pointer-failed', '指针仍然待修复时要继续报告，而不是当作成功静默');
+});
+
+// ---------------------------------------------------------------------------
+// G. 端口异常安全（TASK-3B-R1）：异常 ≠ 空集合
+// ---------------------------------------------------------------------------
+
+function seedOld(s: WriteStorage): void {
+  s.map.set(unsavedMarkKey(K)!, recordRaw(K, [m(null, 'old.md')]));
+}
+
+for (const stage of ['hints', 'unclaimed', 'pending', 'adopted-carry'] as const) {
+  test(`T3B-G-${stage} ${stage} 端口抛异常 → port-failed，零写入零收敛`, () => {
+    const s = new WriteStorage();
+    seedOld(s);
+    const before = s.map.get(unsavedMarkKey(K)!);
+    const port = makePort({ throwOn: stage });
+    const report = writeMarksIfAllowed(
+      stateOf([tab('dirty.md', { dirty: true })]),
+      port,
+      { storage: s, alive: trusted() },
+    );
+    assert.equal(report.status, 'port-failed');
+    assert.equal(report.stage, stage, '失败阶段必须可观测');
+    assert.equal(report.record, null);
+    assert.equal(report.replaced, false);
+    assert.equal(s.writes, 0);
+    assert.equal(s.removes, 0);
+    assert.equal(s.map.get(unsavedMarkKey(K)!), before, '异常不得被当成空集合去删旧记录');
+    assert.equal(port.log.calls, 0, '零内存更新');
+  });
+}
+
+test('T3B-G5 端口异常不向外抛出（调用方 V1 保存路径不受影响）', () => {
+  const s = new WriteStorage();
+  const port = makePort({ throwOn: 'hints' });
+  assert.doesNotThrow(() => {
+    writeMarksIfAllowed(stateOf([tab('dirty.md', { dirty: true })]), port, { storage: s, alive: trusted() });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// H. 原子内存收敛（TASK-3B-R1）
+// ---------------------------------------------------------------------------
+
+test('T3B-H1 一次 replaceMarkState 提交两份状态，内容等于落盘记录', () => {
+  const s = new WriteStorage();
+  const port = makePort({ carry: [m('p1', 'adopted.md')] });
+  const report = writeMarksIfAllowed(
+    stateOf([tab('dirty.md', { dirty: true })]),
+    port,
+    { storage: s, alive: trusted('p1') },
+  );
+  assert.equal(report.status, 'written');
+  assert.equal(port.log.calls, 1, '两次分步替换会破坏原子性');
+  assert.equal(port.log.states.length, 1);
+  const read = readUnsavedMarks(s, K);
+  assert.deepEqual(port.log.states[0], { hints: read.marks, adoptedCarry: read.carry });
+  assert.deepEqual(port.log.states[0].hints, report.plan?.marks);
+  assert.deepEqual(port.log.states[0].adoptedCarry, report.plan?.carry);
+});
+
+test('T3B-H2 收敛失败 → written-sync-failed：磁盘不回滚、不抛异常', () => {
+  const s = new WriteStorage();
+  const port = makePort({ failReplace: true });
+  // 若这里向外抛异常，本用例会直接失败——这正是"不得中断调用方"的判据
+  const report = writeMarksIfAllowed(
+    stateOf([tab('dirty.md', { dirty: true })]),
+    port,
+    { storage: s, alive: trusted() },
+  );
+  assert.equal(report.status, 'written-sync-failed');
+  assert.equal(report.record?.ok, true, '记录已成功写入，不得报成记录失败');
+  assert.equal(report.replaced, false);
+  assert.equal(port.log.states.length, 0, '失败的提交不得留下半份状态');
+  const read = readUnsavedMarks(s, K);
+  assert.equal(read.kind, 'present');
+  assert.deepEqual(read.marks, [m(null, 'dirty.md')], '已落盘的记录不得回滚');
+});
+
+// ---------------------------------------------------------------------------
+// I. 损坏记录重建（invalid && writable）
+// ---------------------------------------------------------------------------
+
+test('T3B-I1 损坏记录：carry 不进计划、按可信来源重写、corrupt 可见、收敛完整', () => {
+  const corruptRaw = JSON.stringify({
+    version: 1,
+    workspaceKey: K,
+    savedAt: NOW,
+    marks: [],
+    carry: [m(null, 'corrupt-carry.md')],
+    degraded: false,
+    commit: { txn: null, digest: digestOf([], [m(null, 'corrupt-carry.md')], false) },
+    leaked: 'unexpected-field',
+  });
+  const s = new WriteStorage({ [unsavedMarkKey(K)!]: corruptRaw });
+  const port = makePort({
+    hintBatches: [{ workspaceKey: K, tabs: [m(null, 'hint.md') as PlanHintLike] }],
+  });
+  const report = writeMarksIfAllowed(
+    stateOf([tab('fresh.md', { dirty: true })]),
+    port,
+    { storage: s, alive: trusted() },
+  );
+  assert.equal(report.status, 'written');
+  assert.equal(report.corrupt, true, '读旧记录阶段必须报告 corrupt');
+  const read = readUnsavedMarks(s, K);
+  assert.equal(read.kind, 'present');
+  assert.deepEqual(read.marks, [m(null, 'fresh.md'), m(null, 'hint.md')], '脏标签优先，历史提示其次');
+  assert.deepEqual(read.carry, [], '损坏记录里的 carry 无法验证，不得进入新计划');
+  assert.equal(read.marks.some((mark) => mark.path === 'corrupt-carry.md'), false);
+  assert.equal(port.log.calls, 1);
+  assert.deepEqual(port.log.states[0], { hints: read.marks, adoptedCarry: read.carry });
 });
 
 // ---------------------------------------------------------------------------
