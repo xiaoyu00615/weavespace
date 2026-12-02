@@ -26,8 +26,8 @@
 
 | 文件 | 变更 | 前 SHA-256 | 后 SHA-256 |
 |---|---|---|---|
-| `apps/shell/src/state/unsaved-mark-runtime.ts` | 修改（+60 / −4，209 行） | `036ce706f71008b6972d942457296e27206c682f90ad4b6dad8ae1ff7e83f1bb` | `babbe6f7b3735734e79306a6265e7d38a27ba34a201534b55945f30d93eaaf54` |
-| `tests/suites/130-dr01-unsaved-mark-runtime-integration.test.ts` | 修改（+349 / −5，891 行，31 项） | `c0a1ae03f1de24169d54759e6aca3f8e2a6c471bb694f9c2de7d55f9e3aa1a2e` | `88c71491a2f329c891bdd96992ac4870f4510cf4a004871786d78a696b906a3b` |
+| `apps/shell/src/state/unsaved-mark-runtime.ts` | 修改（+60 / −4，209 行） | `036ce706f71008b6972d942457296e27206c682f90ad4b6dad8ae1ff7e83f1bb` | `1ebe6590d4e41fe95f7ddb7946722f038a1eec17c82fe6efb1fe728e3e3073f3` |
+| `tests/suites/130-dr01-unsaved-mark-runtime-integration.test.ts` | 修改（+349 / −5，891 行，31 项） | `c0a1ae03f1de24169d54759e6aca3f8e2a6c471bb694f9c2de7d55f9e3aa1a2e` | `b9cd31cdd79c8c28c029370360bb487e72c54fcffe7075fa7daad15977fa96b0` |
 | `docs/evidence/ui-f03-b4-r4-01-dr01/task3c-r1-review-fix-report.md` | 新增（本文件） | — | — |
 
 冻结件核对（`git diff --stat 18949c7 -- ...` 为空）：
@@ -40,8 +40,15 @@
 | Suite 126 / 127 / 128 / 129 | 未改 |
 | `main` | 未改 |
 
-> 注：M3 / M4 / M5 三个变异探针会临时改写 `workspace-restore.ts` 与 `workspace-persistence.ts`，
-> 脚本在每个探针前独立还原、结束时按 SHA 校验（`RESTORED True`）。改动**没有**进入工作区。
+> 注 1：M3 / M4 / M5 三个变异探针会临时改写 `workspace-restore.ts` 与 `workspace-persistence.ts`，
+> 脚本在每个探针前独立还原、结束时按 SHA 校验（`RESTORED True`）。改动**没有**进入任何提交。
+>
+> 注 2：SHA-256 一律按**工作区 LF 字节**计算（与 TASK-1B / TASK-2 / TASK-3B 的记录口径一致）。
+> 变异脚本的还原步骤把 `workspace-restore.ts` / `workspace-persistence.ts` /
+> `unsaved-mark-runtime.ts` / Suite 130 写成了 CRLF（Python 文本模式的换行转换）；
+> `git diff` 因 `core.autocrlf=true` 看不出差异，但磁盘字节已变。收尾时统一转回 LF 并复核：
+> 两个冻结文件回到基线值（`a6254b4c…1cfca3` / `ef023b8e…dd2b7a`），本次两个变更文件取上表后值。
+> 这一条写进报告，是因为"文件 SHA 未变"的结论必须以真实磁盘字节为准，不能只看 `git status`。
 
 ## 3. R1-A：NOTICE 状态覆盖
 
