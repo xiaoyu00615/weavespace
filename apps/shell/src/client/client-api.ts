@@ -1345,8 +1345,26 @@ export class ProjectListError extends Error {
 
 const PROJECT_STATUSES: ReadonlySet<string> = new Set(['READY', 'UNAVAILABLE']);
 
-function errorCodeOf(body: ApiEnvelope): string | null {
-  return typeof body.errorCode === 'string' && body.errorCode !== '' ? body.errorCode : null;
+/**
+ * 响应根节点是不是"普通对象"。
+ *
+ * `request()` 只把**解析失败**降级成 `{}`；合法 JSON 的 `null` / 数组 / 字符串 /
+ * 数字 / 布尔会被原样返回（`body as ApiEnvelope` 只是类型断言，改不了运行时形状）。
+ * 因此任何字段读取之前都必须先过这一关，否则 `null.status` 会抛原生 TypeError ——
+ * 那仍然算失败，但**脱离了 `ProjectListError` 契约**，按 `name` 分类的调用方会漏掉它。
+ *
+ * 数组也算非法：`Array.isArray` 为真的值不可能是 envelope，而且数组上的
+ * `status` / `errorCode` / `projects` 一定是 `undefined`，没有任何可信语义。
+ */
+function isEnvelopeObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** 从**任意形状**的响应里安全取错误码；取不到一律 `null`，绝不抛错。 */
+function errorCodeOf(body: unknown): string | null {
+  if (!isEnvelopeObject(body)) return null;
+  const code = body.errorCode;
+  return typeof code === 'string' && code !== '' ? code : null;
 }
 
 /** 严格窄化一条项目摘要；任一必需字段不合规就整体拒绝（不做"部分接受"）。 */
@@ -1363,18 +1381,33 @@ function isProjectSummary(value: unknown): value is ProjectSummary {
 /**
  * 把 `/api/projects` 的响应判成"可信列表"或抛错。**没有第三种结局。**
  *
- * 判定顺序即失败原因的优先级：先看 HTTP，再看 `APPLIED`，最后看形状。
- * `request()` 解析失败时 body 是 `{}`，因此"502 HTML"与"200 非 JSON"都会落到
- * `status !== 'APPLIED'` 这一条——两种都该拒绝，不需要分别处理。
+ * `body` 声明成 `unknown` 而不是 `ApiEnvelope`：入参是网络来的运行时数据，
+ * 用接口类型标注等于用断言掩盖形状，正是这个 bug 的来源。
+ *
+ * 判定顺序即失败原因的优先级：
+ * 1. 根节点必须是普通对象（`null` / 数组 / 原始类型 → 直接拒绝）；
+ * 2. HTTP 必须是 200；
+ * 3. `status` 必须是 `APPLIED`；
+ * 4. `projects` 必须是数组，且每一条通过 `isProjectSummary`。
+ *
+ * `request()` 解析失败时 body 是 `{}`（对象），所以"502 HTML"与"200 非 JSON"
+ * 会落到第 2 / 3 条——两种都该拒绝，不需要分别处理。
  */
-function parseProjectList(body: ApiEnvelope, httpStatus: number): ProjectSummary[] {
+function parseProjectList(body: unknown, httpStatus: number): ProjectSummary[] {
+  if (!isEnvelopeObject(body)) {
+    throw new ProjectListError(
+      `项目列表响应不是对象（HTTP ${httpStatus}）`,
+      httpStatus,
+      null,
+    );
+  }
   if (httpStatus !== 200) {
     throw new ProjectListError(`项目列表请求失败（HTTP ${httpStatus}）`, httpStatus, errorCodeOf(body));
   }
   if (body.status !== 'APPLIED') {
     throw new ProjectListError('项目列表响应未被 Host 确认', httpStatus, errorCodeOf(body));
   }
-  const raw = (body as { projects?: unknown }).projects;
+  const raw = body.projects;
   if (!Array.isArray(raw)) {
     throw new ProjectListError('项目列表响应缺少 projects 数组', httpStatus, null);
   }

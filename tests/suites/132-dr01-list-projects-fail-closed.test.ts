@@ -24,6 +24,7 @@ import { createServer } from 'node:http';
 import { test } from 'node:test';
 import {
   createLiveClient,
+  ProjectListError,
   type ProjectSummary,
   type WeaveSpaceClient,
 } from '../../apps/shell/src/client/client-api.ts';
@@ -251,6 +252,43 @@ test('T3E6-A12 错误信息不得携带 Host 原始 message（可能含本机绝
     assert.equal(error.message.includes(leaked), false, `错误信息不得回传服务器原文：${error.message}`);
     assert.equal(/[A-Za-z]:[\\/]/.test(error.message), false, `错误信息不得包含盘符路径：${error.message}`);
     assert.equal(error.message.includes('secret'), false);
+  } finally {
+    await stub.close();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// A2. 非对象 envelope（TASK-3E-6-HF1-R1）
+//
+// `request()` 对合法 JSON `null` 会原样返回 `null`（它只把"解析失败"降级成 `{}`）。
+// 之前 `parseProjectList` 直接把 body 当对象读字段，于是 `null.status` / `null.errorCode`
+// 抛的是原生 TypeError —— 仍然是失败，但**不是**统一的 `ProjectListError` 契约，
+// 调用方按 `name === 'ProjectListError'` 判断时会漏掉它。
+// ---------------------------------------------------------------------------
+
+test('T3E6-A13 200 + JSON null → 抛 ProjectListError（httpStatus 200 / errorCode null）', async () => {
+  const stub = await listCase({ status: 200, body: 'null' });
+  try {
+    const error = await rejectsWith(() => createLiveClient(stub.url).listProjects(), '200 JSON null');
+    assert.equal(error instanceof TypeError, false, `不得是原生 TypeError：${error.name}: ${error.message}`);
+    assert.equal(error.name, 'ProjectListError');
+    assert.ok(error instanceof ProjectListError, '必须是统一的 ProjectListError');
+    assert.equal(error.httpStatus, 200);
+    assert.equal(error.errorCode, null);
+  } finally {
+    await stub.close();
+  }
+});
+
+test('T3E6-A14 500 + JSON null → 抛 ProjectListError（httpStatus 500 / errorCode null）', async () => {
+  const stub = await listCase({ status: 500, body: 'null' });
+  try {
+    const error = await rejectsWith(() => createLiveClient(stub.url).listProjects(), '500 JSON null');
+    assert.equal(error instanceof TypeError, false, `不得是原生 TypeError：${error.name}: ${error.message}`);
+    assert.equal(error.name, 'ProjectListError');
+    assert.ok(error instanceof ProjectListError, '必须是统一的 ProjectListError');
+    assert.equal(error.httpStatus, 500);
+    assert.equal(error.errorCode, null);
   } finally {
     await stub.close();
   }
