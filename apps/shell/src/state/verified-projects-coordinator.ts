@@ -30,6 +30,26 @@
  * 6. **重命名只看 APPLIED**：旧工作区的迟到 APPLIED 会作废当前新证据。现在必须同时
  *    满足"真的发过请求"与"发起归属仍是当前归属"。
  *
+ * ## R3 修掉的四个边界（对应复审 R3-01–R3-04）
+ *
+ * 1. **相邻代次被当成合法阶段归属**：`inScope` 曾经用 `now === record.epoch + 1` 推断
+ *    "这一代还是我的"，`ticketCurrent` 也用同一上界放行 `terminal.epoch`。于是旧事务在 E、
+ *    一条新连接把代次推到 E+1 时，旧事务既被算成"当前在途"（挡住新连接），又能凭
+ *    `terminal.epoch = E + 1` 取得核验资格。现在每个票据有一份**私有阶段集合**
+ *    （`record.stages`）：出生时只有发起代次，模式切换在 `loadEpoch.start()` 之后用
+ *    `claimStage()` 把那一代登记进来，**只有登记过的代次才算它的归属**。
+ * 2. **代次推进隐式解除未知结果保护**：曾经 `taintApplies = tainted && taintEpoch === epoch`，
+ *    于是模式租约（`loadEpoch.cancel()` 会推进）、连接失败、加载失败、被取消的重读
+ *    都会"顺手"解除保护——它们一个字节都没读到。现在污染不按代次过滤，
+ *    只有一次完整、合法、未取消的重读能在最后一步清除它。
+ * 3. **旁路回调没有生命周期资格**：重命名的 APPLIED 在 `dispose → attach` 之后仍能作废
+ *    新证据、开新快照；旧连接的回调仍会放开身份门禁并替新实例排程。现在发起凭据由
+ *    `captureOwnership()` 带上**生命周期代数**，连接入口用 `lifecycleToken()` /
+ *    `ownsLifecycle()` 复核。
+ * 4. **同步订阅允许重入**：观察者在通知期间再次 `dispatch` 会让参数里的 `current` 与
+ *    `getState()` 分叉（细节在 `sync-store.ts`）。现在重入在 reducer 执行之前被拒绝，
+ *    属于 SyncStore 自己的契约，编排器这边只需要保证"观察者不 dispatch"。
+ *
  * ## 三层归属（不可混淆）
  *
  * | 层 | 归属载体 | 回答的问题 | 不成立时 |
@@ -60,16 +80,19 @@
  *
  * ## 并发策略（任务书 §6.2 / §9.4 要求"明确说明"）
  *
- * - **代次隔离**：在途集合只统计"发起代次 == 当前代次"的票据；旧代次的完成既
- *   不阻塞当前代次，也不改动当前代次的活动集合（不变量 1、2）。
+ * - **代次隔离**：在途集合只统计"自己的阶段集合包含当前代次"的票据（普通业务只有发起
+ *   代次；模式切换是发起代次 + 它**真的登记过**的那一代）。旧代次的完成既不阻塞当前代次，
+ *   也不改动当前代次的活动集合（不变量 1、2）。
  * - **最后收敛者核验**：某个操作收敛时，如果同代次还有别的操作在途，它不核验；
  *   最后一个收敛的操作核验（不变量 3、4）。**与完成顺序无关**：无论 A 先结束
  *   还是 B 先结束，都是"最后那个"拿到核验资格（不变量 5）。
- * - **未知结果污染**：同代次里有操作以"Host 侧结果未知 / 同步不完整"收敛时，
- *   整批标记为 `unconverged`，此后本代次内任何核验都被拒绝——不能因为同批次
- *   另一个操作正常收敛，就推断 Host 侧已经没有未完成的事务（§6.1）。
- *   清除只允许**新发起的完整重读**（connect / resync）：它必须在污染记录之后
- *   开始，否则"在旧操作尚未收敛时就开始的 resync"会被误当成了消除不确定性的证据。
+ * - **未知结果污染**（R3-02 起**不按代次失效**）：有操作以"Host 侧结果未知 / 同步不完整"
+ *   收敛时，整批标记为 `unconverged`，此后任何核验都被拒绝——不能因为同批次另一个操作
+ *   正常收敛，也不能因为"代次推进了一代"，就推断 Host 侧已经没有未完成的事务（§6.1）。
+ *   清除只允许**新发起的完整重读**（connect / resync），并且它必须在污染记录之后开始
+ *   （`taintAt === taintSerial`），否则"在旧操作尚未收敛时就开始的 resync"会被误当成
+ *   消除不确定性的证据。清除是 `settleOperation` 的**最后一步**：归属、在途、取消、
+ *   身份窗口全部通过之后才执行。
  * - **一次性票据**：同一张票据只结算一次；重复结算返回 `duplicate`，不改计数、
  *   不核验、不影响别的操作。
  * - **对象身份**：伪造 / 复制 / 跨实例的票据在私有记录里查不到，一律
@@ -191,6 +214,14 @@ export interface OwnershipOrigin {
   mode: 'live' | 'demo';
   workspaceKey: string | null;
   epoch: number;
+  /**
+   * 签发时的生命周期代数（`coordinator.captureOwnership()` 注入）。
+   *
+   * 省略表示"调用方声明它属于当前生命周期"——只有测试与内部路径会省略；
+   * 生产 Provider 一律用 `captureOwnership()`，因此 `dispose → attach` 之后
+   * 上一生命周期的 APPLIED 一定被拒（R3-03 / 基线探针 P5）。
+   */
+  lifecycle?: number;
 }
 
 /**
@@ -211,6 +242,17 @@ interface TicketRecord {
   readonly kind: OperationKind;
   readonly mode: 'live' | 'demo';
   readonly epoch: number;
+  /**
+   * **本次操作真实拥有**的代次集合（R3-01）。
+   *
+   * 出生时只有发起代次。模式切换在 `commit()` 里真的 `loadEpoch.start()` 之后，
+   * 通过 `claimStage()` 把那一代登记进来——**只有登记过的代次才算它的归属**。
+   *
+   * 为什么不能用"数值相邻"推断：旧事务在 E、一条新连接把代次推到 E+1 时，
+   * `E + 1` 恰好相邻，于是旧事务既被算成"当前在途"（挡住新连接），
+   * 又能凭 `terminal.epoch = E + 1` 取得核验资格——它从未参与过那一代。
+   */
+  readonly stages: Set<number>;
   /** 发起时的污染序号：判定"这次操作是不是污染之后新发起的完整重读"。 */
   readonly taintAt: number;
   /** 签发时的生命周期代数（`dispose()` 会让代数 +1，旧记录从此永久沉默）。 */
@@ -228,7 +270,12 @@ interface TicketRecord {
  */
 export interface OperationTerminal {
   mode?: 'live' | 'demo';
-  /** 本次操作合法推进到的代次；必须 ≥ 发起时代次。 */
+  /**
+   * 本次操作**真实登记过**的代次（见 `claimStage`）。
+   *
+   * 不是"可以随便声明的更大数字"：`terminal.epoch` 必须落在本次操作登记过的阶段集合里，
+   * 否则结算直接判 `not-current`（R3-01 / 基线探针 P2）。
+   */
   epoch?: number;
 }
 
@@ -314,6 +361,15 @@ export interface SettleOperationOptions {
 export interface VerifiedProjectsCoordinator {
   /** 业务操作开始：领取一张只属于这次操作的票据（登记在途）。 */
   beginOperation(kind: OperationKind): BusinessTicket;
+  /**
+   * **本次操作真实领取了一个新代次**（R3-01）：只有模式切换在 `loadEpoch.start()` 之后
+   * 立刻调用它，把那一代登记成自己的合法阶段。
+   *
+   * 规则（缺一不可）：只有 `switch-mode` 可以登记；只能登记 `发起代次 + 1`
+   * （一次切换最多推进一代）；重复登记同一代是无害的幂等操作。
+   * 返回 `false` = 这次登记不被承认，调用方不得据此声明终态归属。
+   */
+  claimStage(ticket: BusinessTicket, epoch: number): boolean;
   /** 业务操作收敛（成功 / 失败 / 取消 / 结果未知都要调用，且必须带自己的票据）。 */
   settleOperation(ticket: BusinessTicket, options?: SettleOperationOptions): Promise<VerificationReport>;
   /** 立即核验一次（重命名之后用）。与其它入口共用同一套资格判定。 */
@@ -343,6 +399,18 @@ export interface VerifiedProjectsCoordinator {
   owns(ticket: BusinessTicket, terminal?: OperationTerminal): boolean;
   /** 只读：给定的发起归属是否仍是当前归属（重命名这类无票据操作用）。 */
   ownsOwnership(origin: OwnershipOrigin): boolean;
+  /**
+   * 取一份**带生命周期代数**的归还凭据（R3-03）。
+   *
+   * 重命名 / 连接这类"发出请求时已经离开编排器、回来时才结算"的旁路回调，
+   * 必须在**请求发出那一刻**取一份凭据；`dispose()` 之后这份凭据永久失效，
+   * 哪怕实例已经被 `attach()` 重新激活。
+   */
+  captureOwnership(): OwnershipOrigin;
+  /** 当前生命周期代数（只在"发出 → 回来"之间比较相等性，不参与任何业务判定）。 */
+  lifecycleToken(): number;
+  /** 给定代数是否仍是当前生命周期（旧生命周期的旁路回调一律不排程、不放开身份门禁）。 */
+  ownsLifecycle(token: number): boolean;
   /** 显式失效：清证据 + 摘牌（旧票据从此无权改状态）。 */
   invalidate(reason: VerifiedUnknownReason): void;
   /** 唯一的可信集合读取出口（转调状态机，含实时复核与当场作废）。 */
@@ -386,8 +454,6 @@ export function createVerifiedProjectsCoordinator(
    */
   let taintSerial = 0;
   let tainted = false;
-  /** 污染属于哪一个代次：换代次之后旧的污染自然失效（新连接本身就是重读）。 */
-  let taintEpoch = -1;
   let disposed = false;
   /**
    * **生命周期代数**（F04）。
@@ -416,16 +482,19 @@ export function createVerifiedProjectsCoordinator(
   };
 
   /**
-   * 某个在途票据**是否仍属当前代次的活动集合**（F03 §6.3）。
+   * 某个在途票据**是否仍属当前代次的活动集合**（F03 §6.3 / R3-01）。
    *
    * - 普通业务操作：发起代次 == 当前代次才算在途。旧代次的完成既不该阻塞当前代次，
    *   也不该被当前代次的判定看到。
-   * - 模式切换：它的合法阶段最多**推进一代**（租约阶段 `cancel()`，提交阶段 `start()`），
-   *   因此只承认 `record.epoch` 与 `record.epoch + 1` 这两代。再往后推进说明工作区已经被
-   *   别的操作（新连接 / 另一次切换）接手，这个旧事务**不得再阻塞新工作区**。
+   * - 模式切换：只看**它自己真实登记过的阶段**（`record.stages`）。出生时只有发起代次；
+   *   只有 `commit()` 里真的 `loadEpoch.start()` 之后调用过 `claimStage()`，新代次才算它的。
+   *
+   *   R2 的写法是"`now === record.epoch || now === record.epoch + 1`"，那是**数值相邻**
+   *   推断归属：旧事务在 E、一条新连接把代次推到 E+1 时，旧事务会被当成"当前在途"，
+   *   把新连接永久挡成 `operation-pending`（基线探针 P1）。
    */
   const inScope = (record: TicketRecord, now: number): boolean => {
-    if (record.kind === 'switch-mode') return now === record.epoch || now === record.epoch + 1;
+    if (record.kind === 'switch-mode') return record.stages.has(now);
     return record.epoch === now;
   };
 
@@ -446,15 +515,28 @@ export function createVerifiedProjectsCoordinator(
     return count;
   };
 
-  const taintApplies = (): boolean => tainted && taintEpoch === epochNow();
+  /**
+   * 未知结果保护是否生效（R3-02）。
+   *
+   * 刻意**不**再按代次过滤：代次推进本身**不是**"Host 侧的未知操作已经收敛"的证据。
+   * 现实里推进代次的路径有一半什么都没读到——模式租约（`loadEpoch.cancel()` 会推进）、
+   * 连接失败、新模式的加载失败、被取消的重读。把它们当成"新工作区，污染自然失效"，
+   * 就等于用一个没看见任何东西的动作解除了不确定性保护（基线探针 P3 / P4）。
+   *
+   * 清除只有一条路：`settleOperation({ rebuild: true })` 且完整成功事实、归属、在途、
+   * 取消、身份窗口、污染序号全部通过（见下面的"最后一步"）。
+   */
+  const taintApplies = (): boolean => tainted;
 
   /**
    * 票据是否仍归属当前工作区。
    *
    * 只比 mode + epoch（合法操作自己会改摘要，`identityRevision` 不参与）。
-   * 终态归属由本次操作自己声明，但**受类型约束**：只有连接与模式切换可以改模式，
-   * 只有模式切换可以改代次，而且最多**推进一代**（租约 → 提交）。
-   * 没有这条上界，一个旧事务只要把 `terminal.epoch` 写成"当前代次"就能取得资格。
+   * 终态归属由本次操作自己声明，但**受两道约束**：
+   * 1. 只有连接与模式切换可以改模式；
+   * 2. 声明的代次必须落在 `record.stages` 里 —— 也就是**真的登记过**的那几代。
+   *    没有这条，一个旧事务只要把 `terminal.epoch` 写成"当前代次"就能取得资格
+   *    （R3-01 / 基线探针 P2）。
    */
   const ticketCurrent = (
     ticket: BusinessTicket,
@@ -462,10 +544,9 @@ export function createVerifiedProjectsCoordinator(
     terminal: OperationTerminal | undefined,
   ): boolean => {
     const wantMode = terminal?.mode ?? ticket.mode;
-    const wantEpoch = terminal?.epoch ?? ticket.epoch;
     if (wantMode !== record.mode && !MODE_TRANSITION_KINDS.has(record.kind)) return false;
-    const maxEpoch = record.kind === 'switch-mode' ? record.epoch + 1 : record.epoch;
-    if (wantEpoch < record.epoch || wantEpoch > maxEpoch) return false;
+    const wantEpoch = terminal?.epoch ?? ticket.epoch;
+    if (!record.stages.has(wantEpoch)) return false;
     const now = host.ownership();
     return now.mode === wantMode && now.epoch === wantEpoch;
   };
@@ -540,12 +621,10 @@ export function createVerifiedProjectsCoordinator(
   };
 
   const recordTaint = (): void => {
-    const epoch = epochNow();
-    if (taintEpoch !== epoch) {
-      // 换了代次：旧污染属于旧工作区，不能拿来判定新工作区
-      taintEpoch = epoch;
-      tainted = false;
-    }
+    /*
+     * 只记账，**不**按代次重置（R3-02）：代次推进不是"未知操作已收敛"的证据。
+     * 清除只发生在 `settleOperation` 的最后一步（完整重读 + 全部资格检查通过）。
+     */
     tainted = true;
     taintSerial += 1;
   };
@@ -564,6 +643,8 @@ export function createVerifiedProjectsCoordinator(
         kind,
         mode: now.mode,
         epoch: now.epoch,
+        // 出生时只拥有发起代次；模式切换在 commit 之后由 claimStage 登记下一代的归属
+        stages: new Set([now.epoch]),
         taintAt: taintSerial,
         lifecycle,
         dead: disposed,
@@ -575,6 +656,25 @@ export function createVerifiedProjectsCoordinator(
        */
       if (!disposed) active.add(ticket);
       return ticket;
+    },
+
+    claimStage(ticket, epoch) {
+      const record = records.get(ticket);
+      if (record === undefined) return false;
+      // 已结算 / 已销毁 / 上一生命周期：登记不会让一张死票据复活
+      if (record.settled || record.dead || disposed) return false;
+      if (record.lifecycle !== lifecycle) return false;
+      // 只有模式切换会合法推进代次；而且一次切换最多推进一代
+      if (record.kind !== 'switch-mode') return false;
+      if (epoch !== record.epoch + 1) return false;
+      /*
+       * "真的领取了"必须与**当前代次**一致：`commit()` 里 `loadEpoch.start()` 之后
+       * 当前代次就是这一代。若此刻还停在发起代次，说明这一代不是它推进的
+       * （而是别人推进的），登记它就是凭"数值相邻"偷归属。
+       */
+      if (epochNow() !== epoch) return false;
+      record.stages.add(epoch);
+      return true;
     },
 
     async settleOperation(ticket, options) {
@@ -667,12 +767,37 @@ export function createVerifiedProjectsCoordinator(
 
     ownsOwnership(origin) {
       if (disposed) return false;
+      /*
+       * 生命周期先判（R3-03）：`dispose → attach` 之后 `disposed` 又变回 false，
+       * 但代数已经 +1。上一生命周期取到的凭据必须**永久**失效，否则一次迟到的
+       * APPLIED 会作废新实例刚建立的证据、还会替它开一次快照（基线探针 P5）。
+       * 省略 `lifecycle` = 调用方声明"属于当前生命周期"（仅测试 / 内部路径）。
+       */
+      if (origin.lifecycle !== undefined && origin.lifecycle !== lifecycle) return false;
       const now = host.ownership();
       return (
         now.mode === origin.mode &&
         now.workspaceKey === origin.workspaceKey &&
         now.epoch === origin.epoch
       );
+    },
+
+    captureOwnership() {
+      const now = host.ownership();
+      return {
+        mode: now.mode,
+        workspaceKey: now.workspaceKey,
+        epoch: now.epoch,
+        lifecycle,
+      };
+    },
+
+    lifecycleToken() {
+      return lifecycle;
+    },
+
+    ownsLifecycle(token) {
+      return !disposed && token === lifecycle;
     },
 
     invalidate(reason) {
@@ -798,6 +923,14 @@ export interface WorkspaceVerificationBridge {
   /** 模式切换：租约到手时领票（同步作废旧证据，不等最终提交）。 */
   beginModeSwitch(): BusinessTicket;
   /**
+   * 模式切换：`commit()` 里真的 `loadEpoch.start()` 之后，**立刻**把这一代登记成本次
+   * 事务的合法阶段（R3-01）。
+   *
+   * 不登记 = 这一代不属于它：`afterModeSwitch` 会按 `not-current` 处理（零请求、
+   * 不污染、不改证据），而 `pendingInScope` 也不会把它算成"当前在途"。
+   */
+  claimModeStage(ticket: BusinessTicket | null, epoch: number): boolean;
+  /**
    * 模式切换终态：**先判归属，再改状态**。
    *
    * - `blocked`：租约都没建立，什么都不做（零失效、零请求）；
@@ -836,6 +969,13 @@ export interface WorkspaceVerificationBridge {
 
   /** 归属事件落地之后的同步复核（成员集合 / 摘要 / 模式 / 代次真变了就作废）。 */
   reconcile(): void;
+
+  /** 带生命周期代数的发起凭据（重命名 / 连接这类旁路回调用；R3-03）。 */
+  captureOwnership(): OwnershipOrigin;
+  /** 当前生命周期代数（连接入口在**发出请求之前**记下，回来时比对）。 */
+  lifecycleToken(): number;
+  /** 给定代数是否仍是当前生命周期（旧生命周期的回调不得排程、不得放开身份门禁）。 */
+  ownsLifecycle(token: number): boolean;
 
   /** 唯一可信集合出口（转调状态机）。 */
   verifiedForWrite(): VerifiedProjects | null;
@@ -1006,6 +1146,11 @@ export function createWorkspaceVerificationBridge(
       return coordinator.beginOperation('switch-mode');
     },
 
+    claimModeStage(ticket, epoch) {
+      if (ticket === null) return false;
+      return coordinator.claimStage(ticket, epoch);
+    },
+
     afterModeSwitch(ticket, mode, status, load) {
       // 租约都没建立（前置检查挡住）：不失效、不发请求、不结算任何东西
       if (status === 'blocked' || ticket === null) return Promise.resolve(null);
@@ -1116,6 +1261,18 @@ export function createWorkspaceVerificationBridge(
     reconcile() {
       // 同上：成员集合 / 摘要 / 代次 / 模式任一项真变了就当场作废，没变就保持原样
       void coordinator.verifiedForWrite();
+    },
+
+    captureOwnership() {
+      return coordinator.captureOwnership();
+    },
+
+    lifecycleToken() {
+      return coordinator.lifecycleToken();
+    },
+
+    ownsLifecycle(token) {
+      return coordinator.ownsLifecycle(token);
     },
 
     verifiedForWrite() {

@@ -1194,3 +1194,312 @@ packages/**                                     tests/suites/（除 136 / 137 �
 
 > 结束状态：`READY_FOR_GPT_REVIEW`。未启动 TASK-3E-5；未改已验收的状态机；
 > 不重构标记存储；不扩大 UI 功能；**不**宣称 DR01 已整体最终验收。
+
+---
+
+# 20. R3 复审修复（TASK-3E-4-R3 · 阶段归属与未收敛保护定向收口）
+
+> 本轮只修四个剩余边界：R3-01（相邻代次 ≠ 合法阶段归属）、R3-02（代次推进不解除未知
+> 保护）、R3-03（旁路回调生命周期）、R3-04（同步订阅重入契约）。
+> **不**推翻 R2 已验收的「SyncStore 权威同步提交 → 归属观察 → invalidate」，
+> **不**改已验收的状态机（`verified-projects.ts` 逐字节未动），**未**启动 TASK-3E-5，
+> **不**宣称 DR01 已整体最终验收。
+
+## 20.1 Git 基线核验
+
+| 项 | 期望 | 实测 |
+|---|---|---|
+| 本地 HEAD | `0e5fbc3c490c712f36e86571161f52deaf180c48` | `0e5fbc3` ✓ |
+| 来源分支远端（`…task3e-4-r2-lifecycle-closure`） | 同上 | `0e5fbc3` ✓ |
+| 新分支（本地 / 远端） | 不存在 | 两侧 `git rev-parse --verify` → `fatal: Needed a single revision` ✓ |
+| 工作区 / 暂存区 | 干净 | `git status --porcelain` 0 行 ✓ |
+| `main` == `origin/main` | `79b99e53…` | 两侧均 `79b99e5` ✓ |
+
+从 `0e5fbc3` 直接创建 `wip/ui-f03-b4-04-01-dr01-task3e-4-r3-boundary-closure`。
+未使用 amend / rebase / merge / worktree，未改写来源分支。
+
+## 20.2 基线行为红测（先证明问题，再修）
+
+探针 `tests/probes/baseline-3e4r3.ts` 只用**当时已存在的公开接口**，修复前
+**7/7 RED**（`logs-task3e4-r3/baseline-probes-before.txt`），修复后 **7/7 GREEN**
+（`baseline-probes-after.txt`）：
+
+| # | 缺陷 | 修复前实测 |
+|---|---|---|
+| P1 | R3-01 旧模式票据 E + 新连接 E+1 | `pendingOperations=1`、新连接被挡成 `operation-pending` |
+| P2 | R3-01 未经登记的 `terminal.epoch = E+1` | 旧事务**取得核验资格**并成功登记 |
+| P3 | R3-02 代次推进本身 | `epoch 5→6` 之后污染被隐式清除 |
+| P4 | R3-02 模式租约 → 中止（仍在原工作区） | 中止之后污染消失 |
+| P5 | R3-03 重命名跨 `dispose → attach` | 旧回调开新快照、改写当前状态 |
+| P6 | R3-03 旧连接跨 `dispose → attach` | 照常 `releaseIdentity` + `schedule` |
+| P7 | R3-04 观察者重入 | 通知顺序 `A:first,A:second,B:second,B:first`，`applied=2` |
+
+**如实交代**：P6 / P7 修复前属"**接口缺失 + 行为红**"——`scheduleAfterConnect` 没有任何
+生命周期资格参数，`SyncStore` 也没有任何重入拒绝机制，探针复刻的是旧实现能表达出来的
+那个行为。其余五条在旧接口下就是纯粹的行为红。全程没有把接口缺失、`ReferenceError`、
+`cancelled` 冒充成红测。
+
+## 20.3 私有阶段归属模型（R3-01）
+
+`TicketRecord` 新增 `stages: Set<number>`：**出生时只有发起代次**。
+
+```ts
+beginOperation → record.stages = new Set([now.epoch])
+claimStage(ticket, epoch)  // 只有 switch-mode、只有 record.epoch + 1、且当前代次必须已是它
+   → record.stages.add(epoch)
+```
+
+| 判据 | 旧（R2） | 新（R3） |
+|---|---|---|
+| `inScope`（是否仍算在途） | `now === record.epoch \|\| now === record.epoch + 1` | `record.stages.has(now)` |
+| `ticketCurrent`（终态归属） | `wantEpoch <= record.epoch + 1` | `record.stages.has(wantEpoch)` |
+
+生产接线：`openModeSwitchStage(loadEpoch, { claim })` —— `start()` 之后**同一个同步拍**
+里 `claim(epoch)`，Provider 传的就是 `verificationBridge.claimModeStage(modeTicket, epoch)`。
+登记失败（票据已结算 / 不是模式切换 / 代数不相邻 / 当前代次还不是它）→ 这一代不属于它，
+结算判 `not-current`：零请求、不污染、不改证据。
+
+`claimStage` 还要求 `epochNow() === epoch`：**"真的领取了"必须与当前代次一致**。
+没有这条，一个还没提交的事务可以先把 `E+1` 预登记进来（那时当前还是 `E`）。
+
+## 20.4 模式中止与失败连接的未知保护（R3-02）
+
+旧判据 `tainted && taintEpoch === epochNow()` 把"代次变了"当成"Host 未知操作已收敛"，
+而现实里推进代次的路径有一半什么都没读到：模式租约（`loadEpoch.cancel()` **会**推进一代）、
+连接失败、新模式加载失败、被取消的重读。
+
+现在 `taintApplies = tainted`，**污染不按代次失效**。清除只有一条路，且是
+`settleOperation` 的**最后一步**（归属 → 在途 → 取消 → 身份窗口 → 污染序号）：
+
+| 时序 | 结果 | 用例 |
+|---|---|---|
+| unknown → 模式租约 → 中止 | 继续不可证 | `T3E4-P10` |
+| unknown → 连接失败 | 继续不可证 | `T3E4-P11` |
+| unknown → Live 加载失败 | 继续不可证 | `T3E4-P12` |
+| unknown → 完整连接成功 | 可以重新核验 | `T3E4-P13` |
+| unknown → 完整 resync 成功 | 可以重新核验 | `T3E4-P1` |
+| unknown → 部分 resync（列表 OK / 根层失败 / 摘要失败） | 保持保护 | `T3E4-P2` / `P3` |
+| unknown → 重读被取消 | 保持保护 | `T3E4-P4` |
+| 重读发起后又产生未知 | 保持保护（`taintAt === taintSerial`） | `T3E4-P5` |
+| 完整重读后，旧代次操作迟到 | 不覆盖新证据、不重新污染 | `T3E4-P14` |
+| 两个正常成功操作反向完成 | 保持活性 | `T3E4-P7` |
+| Legacy 连接 / 身份待同步 | 不清除 | `T3E4-P8` / `P9` |
+
+旧业务迟到完成不会无条件污染新工作区：`settleOperation` 先判 `ticketCurrent`，
+过期票据在 `recordTaint()` 之前就 `not-current` 返回了。
+
+## 20.5 生命周期旁路检查（R3-03）
+
+两条**离开编排器再回来**的旁路回调现在都带生命周期资格：
+
+| 旁路 | 发起时 | 回来时 | 用例 |
+|---|---|---|---|
+| 重命名 APPLIED | `bridge.captureOwnership()` → 带 `lifecycle` 的凭据 | `ownsOwnership`（代数不等即拒）+ `shouldInvalidateAfterRename` 三条件 + 代数一致 | `T3E4-Q8` / `Q9` / `Q1`–`Q7` |
+| 连接成功后的布局排程 | `connectWorkspace` 记下 `lifecycleToken()` | `scheduleAfterConnect({ stillCurrent: () => ownsLifecycle(token) })` | `T3E4-R6` / `R7` / `R1`–`R5` |
+
+`scheduleAfterConnect` 的资格判定在**最前面**：旧实例的回调既不 `releaseIdentity()`，
+也不 `schedule()`。StrictMode 的启动恢复活性由 Provider 的挂载 effect 接管——只在
+"上一次连接确实被生命周期变更作废、且本地确有记录"时，为新生命周期补一次**新**连接
+（同一条 `connectWorkspace` 生产链路，不是第二套恢复实现；`workspace-restore.ts` 未改）。
+
+## 20.6 SyncStore 重入契约（R3-04）
+
+**契约反转**（作者明示授权）：R2 允许观察者在通知期间 `dispatch`（深度优先），本轮改为
+**禁止**。
+
+- 旧行为：`['A1','A:2','B:2','B:1']` —— B 先看到更晚的提交，`getState()` 与参数
+  `current` 分叉；
+- 新行为：重入在**下一次 reducer 执行之前**抛 `ReentrantDispatchError`
+  （`code: 'ERR_SYNC_STORE_REENTRANT'`），`['A:1','B:1']`，`applied === 1`；
+- 外层提交保持完整；重入异常由通知循环捕获并交给 `onListenerError`，**其他观察者照常收到**；
+- 错误报告钩子自己抛异常也不会中断通知流程；
+- `WorkspaceProvider.dispatch` 是"先 `store.dispatch` 再交给 React"，重入被拒后
+  `reduceDispatch` 不执行 → **两侧恒等**，绝不会只写一侧（`DR137-S9`）。
+
+Suite 137 的 `S5` 按任务书 §7 明确调整：保留旧断言的文字记录（作为注释）并改为新契约断言；
+同时新增 `S7`（未捕获的重入拒绝）、`S8`（钩子抛异常）、`S9`（两侧一致）。其余 ABA /
+订阅纪律用例一条未削弱。
+
+## 20.7 测试与生产接线的对应关系
+
+| 生产实现 | 被谁驱动 |
+|---|---|
+| `claimStage` / `claimModeStage` | `T3E4-N2` / `N9` / `N10` / `N11`（含"当前代次还不是它"） |
+| `inScope`（阶段集合） | `T3E4-N8`（E+1 不混）、`N6`（E+2）、`N9`（合法在途） |
+| `ticketCurrent`（阶段集合） | `T3E4-N10`、`K4`、`K10` |
+| `taintApplies`（不按代次） | `T3E4-P10`–`P12`、`M10`（契约反转） |
+| `captureOwnership` / `ownsOwnership` | `T3E4-Q8`、`Q6`、`Q7`、`Q9` |
+| `lifecycleToken` / `ownsLifecycle` | `T3E4-R6`、`R7`、`R1`–`R5` |
+| `scheduleAfterConnect`（`stillCurrent`） | `T3E4-R1`–`R7`（Provider 与测试同一函数） |
+| `openModeSwitchStage({ claim })` | `T3E4-N1`（阶段代次）、`N12`（钩子把真实领取的代次交给事务 / 拒绝时 `owned=false`）、`S3`（源码旁证：Provider 传的正是 `claimModeStage`） |
+| `ReentrantDispatchError` | `DR137-S5` / `S7` / `S8` / `S9` |
+
+数字：Suite 136 `127 → 141`（新增 N8–N12 / P10–P14 / Q8–Q9 / R6–R7 共 14 项，
+原 127 项断言全部保留，只有 `M10` 因 R3-02 契约反转重写）；Suite 137 `16 → 19`
+（`S5` 重写 + `S7`/`S8`/`S9` 新增）。合计 `2451 → 2468`。
+
+**两处契约反转**（都写在这里，不藏在代码注释里）：
+
+1. `M10`：旧断言"换代次之后 taint 失效"→ 新断言"代次推进不解除污染，只有完整重读解除"。
+   依据：R3-02 明确要求"不得将代次变化本身视为 Host 未知操作已收敛"。
+2. `S5`：旧断言"允许深度优先重入"→ 新断言"重入被拒绝且顺序一致"。
+   依据：R3-04 明确要求"同步提交观察者不得在通知期间重新提交"。
+
+## 20.8 变异结果（含 M18 / M21 / M8 / M28 复核）
+
+驱动脚本 `logs-task3e4-r3/probes.py`；17 次运行逐条 `restore=OK`（按字节还原并核对
+SHA-256）。判定只认 `fail > 0`，`cancelled` 记为 HANG（本轮先修正了三条"会挂住而不是
+判错"的测试写法，才拿到干净红证据）。
+
+| 探针 | 变异 | 结果 | 咬住的真实断言 |
+|---|---|---|---|
+| M32 | 恢复 `epoch + 1` 推断阶段归属 | BITTEN | `T3E4-N8`「E+1 不相邻即归属：旧事务从未登记第 6 代」 |
+| M33 | 代次变化即解除污染 | BITTEN | `T3E4-P10`「中止终态在污染未消除时不得建立证据」 |
+| M34 | 重命名不检查生命周期代数 | BITTEN | `T3E4-Q8`「上一生命周期的 APPLIED 不得开启新快照」 |
+| M35 | 旧连接仍可放开身份门禁并排程 | BITTEN | `T3E4-R6`「旧实例既不放开身份门禁，也不替新实例排程」 |
+| M36 | 允许破坏提交顺序的同步重入 | BITTEN | `DR137-S5`「重入必须被拒绝」 |
+| M18 | 模式终态不再按本次操作归属判定 | BITTEN | `T3E4-N4`「新证据必须保持」 |
+| M23 | 只复核已登记证据，不作废在途票据 | BITTEN | `DR137-T3`「在途票据必须一起作废」 |
+| M24 | 模式加载 `finish` 重新读取当前 epoch | BITTEN | `T3E4-N1`「不得跟着当前代次走」 |
+| M25 | 旧 Demo 终态无条件 invalidate | BITTEN | `T3E4-N5`「迟到的旧终态一个字段都不许改」 |
+| M26 | 旧 switch-mode 票据跨代参与 pending | BITTEN | `T3E4-N6`「超出合法阶段范围的模式票据不再计入在途」 |
+| M27 | `attach` 后重新接受旧生命周期票据 | BITTEN | `T3E4-O1`「不得发快照」 |
+| M28 | 部分 resync 成功即可清除污染 | **SURVIVED** | 保护链（见下） |
+| M29 | 取消检查之前先解除污染 | BITTEN | `T3E4-P4`「取消检查之前不得清除污染」 |
+| M30 | 重命名只检查 APPLIED | BITTEN | `T3E4-Q1` |
+| M31 | 移除真实连接的独立布局排程 | BITTEN | `T3E4-R1`（`['release','schedule']`） |
+| M28b | 同时拆掉污染保护的两道闸（保护链验证） | BITTEN | `T3E4-P2`「没补齐根层就没有看见完整结构」 |
+| M8 | 结算未成功时保留旧注册证据 | **SURVIVED** | 纵深防御（见下） |
+
+**M18 复核（R2 已修正，本轮复跑）**：R1 的变异体引用了桥接作用域里不存在的 `host`
+（ReferenceError，不能算判别力）。R2 起改为可执行的语义等价变异（`owns()` 对
+`switch-mode` 恒成立），本轮同样 BITTEN，失败原因是真实断言，不是引用错误。
+
+**M21 复核**：该探针只触达 `keyApplier` 的布局排程（`T3E4-M6`），**不触达**连接排程。
+连接排程的判别探针是 `M31`（咬住 `T3E4-R1`）。本轮 `M31` 仍然 BITTEN。
+
+**M8（SURVIVED，如实记录）**：`verified-projects.ts` 的 `verifiedForWrite()` 第一道闸是
+`state.kind !== 'verified'` ——状态已经是 `unknown` 时旧 `registered` 根本走不到。
+两处独立判据的纵深防御，不为此增删实现，也不夸大判别力。
+
+**M28（SURVIVED，如实记录）**：`rebuild` 改成 `report.projectsSynced` 后用例仍绿，因为
+清除发生在 `if (options?.verify === false) return …` **之后**：部分 resync 的 `verify`
+也是 false，在到达清除之前就返回了。污染保护有**两道闸**，单拆一道不够；`M28b`
+（同时拆两道）立刻 BITTEN，证明这条链是真的、不是测试不足。
+
+## 20.9 已登记证据与在途票据的失效矩阵（承接 R2，本轮只补两处）
+
+| 事件 | 触发点 | 手段 | 用例 |
+|---|---|---|---|
+| 权威状态归属维度真变 | 同步提交订阅 | `invalidate(reason)`（证据 + 在途票据） | 137-T1/T2/T3/T4/T9 |
+| 身份窗口进入 pending | `reconcileIdentity()` | `invalidate('identity-pending')` | 137-T5 |
+| 排序 / 显示名 / READY↔UNAVAILABLE / 当前项目 | — | **不失效** | 137-T7 |
+| 模式租约（**R3-01**） | `beginModeSwitch` | `invalidate('stale')` + 领票（阶段集合只有发起代次） | E1 / N8 |
+| 模式提交（**R3-01**） | `commit()` 的 `openModeSwitchStage` | `claimStage(E+1)` | N2 / N9 |
+| 模式加载中 / 中止（**R3-02**） | 终态 | 污染保持，不因代次放行 | P10 / P12 |
+| 重命名 APPLIED（**R3-03**） | `captureOwnership` + 三条件 | `invalidate('stale')` + 立刻重验 | Q2 / Q8 / Q9 |
+| 连接成功后布局排程（**R3-03**） | `ownsLifecycle` | 旧代次不排程、不放开身份门禁 | R6 / R7 |
+| 观察者重入（**R3-04**） | `SyncStore.dispatch` | `ReentrantDispatchError`（reducer 之前） | S5 / S7 / S9 |
+
+## 20.10 全量门禁
+
+日志目录 `docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e4-r3/`（`*.log` 被 `.gitignore:27`
+忽略，故以 `manifest.md` 记录运行编号、退出码、字节数与指纹）。
+
+| 门禁 | 结果 |
+|---|---|
+| `npm run test:p0` ×3（**连续、最终字节**） | 三次均 `2468 / 2465 pass / 0 fail / 0 cancelled / 2 skip / 1 todo`，exit 0 |
+| Suite 136 | 141 / 141 |
+| Suite 137 | 19 / 19 |
+| Suite 132 / 133 / 134 / 135 | 23 / 10 / 39 / 83 |
+| Suite 119 / 109 | 12 / 34 |
+| Suite 33 / 79 / 80 / 120 | 21 / 5 / 8 / 8 |
+| Suite 54 / 57 / 60 / 61 / 62 / 66 / 68 | 54 / 16 / 9 / 8 / 7 / 4 / 2 |
+| `npm run typecheck` | exit 0 |
+| `npm run typecheck:apps` | exit 0 |
+| `npm run build:shell` | exit 0 |
+| `git diff --check` | exit 0 |
+
+总数 `2468 = 2451 + 17`。**未**新增 skip / todo（仍 2 skip / 1 todo），无 `cancelled`
+被当作红测或通过。三次是**连续执行**，不存在"非连续成功报成连续通过"。
+
+**本轮更早一次三连跑里复现过既有抖动，必须原样交代**（不隐藏）：
+
+- 那次 run1 以 `fail 1` 失败于 `tests/suites/103-s11ux02c04r1-metadata-identity-host.test.ts:532`
+  的 `R1-B03`，断言 `expected 'moved' / actual 'none'`（`'none' !== 'moved'`）；
+- 归类 **RISK-FS-IDENTITY-02**：Host / storage / Suite 103 全在冻结清单内，本轮零改动；
+- **Suite 103 单独连跑 10 次全绿**（22/22 × 10）；
+- 父基线 `2bb0177` 的 `git archive` 干净副本在 R2 轮跑出同一条失败
+  （`logs-task3e4-r2/baseline-clone-runs.txt` run1）；
+- 该次原始日志已被最终字节的三次运行覆盖，失败块原文与指纹保留在
+  `logs-task3e4-r3/p0-identity-flake-excerpt.txt`（覆盖原因：之后新增了 `T3E4-N12`，
+  必须在最终字节上重跑门禁）；
+- 结论：既有并发负载下的文件身份抖动，**未修、未跳过**，风险保持打开。
+  最终字节的三连跑恰好全绿，**不**据此宣称风险已修复。
+
+## 20.11 冻结文件核验
+
+`git diff --name-only 0e5fbc3 -- <冻结清单>` **无输出**：
+
+```
+apps/shell/src/state/verified-projects.ts      apps/shell/src/client/client-api.ts
+apps/shell/src/state/add-project.ts            apps/shell/src/state/remove-project.ts
+apps/shell/src/state/workspace-load.ts         apps/shell/src/state/workspace-reducer.ts
+apps/shell/src/state/mode-switch.ts            apps/shell/src/state/workspace-identity-sync.ts
+apps/shell/src/state/workspace-write-gate.ts   apps/shell/src/state/workspace-restore.ts
+apps/shell/src/state/workspace-persistence.ts  apps/shell/src/state/unsaved-mark-*.ts
+apps/shell/src/state/unsaved-marks.ts          apps/server/src/**（Host 全部生产代码）
+packages/**                                     tests/suites/（除 136 / 137 外全部既有套件）
+```
+
+`verified-projects.ts` 修复前后 SHA-256 均为
+`b9c0284c3283566da64120f4733bda6bae4e9cdf6dca34d2669362552a4fda37`。
+
+改动仅限任务书允许的 5 个生产文件 + 2 个套件 + 探针/日志：
+
+| 文件 | 变更 |
+|---|---|
+| `verified-projects-coordinator.ts` | `stages` 阶段集合、`claimStage`、`ticketCurrent`/`inScope` 改按阶段集合、污染不按代次、`captureOwnership`/`lifecycleToken`/`ownsLifecycle`、`ownsOwnership` 加代数判定 |
+| `verified-projects-sync.ts` | `openModeSwitchStage({ claim })`、`scheduleAfterConnect({ stillCurrent })`、`shouldInvalidateAfterRename` 加代数 |
+| `DocumentActionsContext.tsx` | 连接记 `lifecycleToken` 并传 `stillCurrent`、模式 `claimModeStage`、重命名改 `captureOwnership`、挂载 effect 接管 StrictMode 启动恢复 |
+| `sync-store.ts` | **仅**重入契约（`ReentrantDispatchError` + 钩子异常隔离），提交语义未改 |
+| `WorkspaceContext.tsx` | 仅注释说明重入契约与两侧一致性 |
+| Suite 136 / 137 | 见 §20.7 |
+| `tests/probes/baseline-3e4r3.ts` | 本轮基线探针（入库，不参与 `test:p0`） |
+
+未新增生产架构模块——R3 的四条边界都能落在既有 Coordinator / Bridge / SyncStore 上。
+
+## 20.12 历史风险记录（本轮未修、未跳过）
+
+- **RISK-FS-IDENTITY-01**：Suite 89 `P2-01t`（期望 `REJECTED`，实际 `MOVED`）。
+- **RISK-FS-IDENTITY-02**：Suite 103 `R1-B03`（`'none' !== 'moved'`），父基线 `2bb0177`
+  的 `git archive` 干净副本已复现；**本轮 run1 再次复现**（其余两次全绿，单跑 10 次全绿）。
+- **关联观察**：Suite 86 `R1-02c`（基线副本 run3 出现）。
+- **历史 A**：3E-3-R1 首次全量 `fail 2`，日志无 `not ok`，用例名不可追。
+- **历史 B**：INT-01 `run2` 的 `fail 1` 已定位到 Suite 89 `P2-01t`
+  （证据 `logs-int01/p0-run2-failure-excerpt.txt`），但**文件身份复用的具体机制尚未实证**。
+
+本轮更早一次三连跑中，**RISK-FS-IDENTITY-02 复现过一次**（Suite 103 `R1-B03`）；
+最终字节的三连跑未复现，`RISK-FS-IDENTITY-01`（Suite 89）与 Suite 86 全程未复现。
+复现 ≠ 已定位；不复现 ≠ 已修复。
+两者都不是"已接受的发布风险"，保留到 DR01 之后的独立文件身份调查。
+本轮未改 Suite 89 / 86 / 103 与 storage 实现。
+
+## 20.13 遗留（本轮**未**解决）
+
+1. 上述三条文件身份抖动未定位。
+2. **未观测到的跨窗口 Host 变化**：协议仍没有 Host 实例 ID；别的窗口改了成员集合而本窗口
+   既没连接也没 resync 时，证据仍是"离开时的那份"（保守方向）。
+3. **连接 / 重命名后的核验仍是旁路**（不 await）：核验完成前 `verifiedForWrite()` 可能是
+   `null`，标记写入顺延到下一次自动保存。刻意取舍，本轮未改。
+4. **污染不按代次失效**意味着：若某个工作区里出现过未知结果、而之后所有"重读"都失败，
+   标记写入会一直停在 unknown——这是 R3-02 要的保守方向。合法恢复路径是**一次完整成功的
+   连接 / resync**（`T3E4-P13` / `P1` 有断言）。
+5. **Provider 挂载时的补连接只在"上一次连接被生命周期变更作废"时触发**：它是 StrictMode
+   的活性兜底，不改变正常启动路径（`bootStarted` 语义未动）。
+6. **完整并发矩阵**（多窗口、Host 重启、连接与模式切换交叉）留给 TASK-3E-5。
+7. 本轮未做真实浏览器验证：改动集中在不渲染 UI 的编排层与 store 契约，
+   `build:shell` 通过、Suite 119/120/33/79/80 覆盖事务与恢复契约。
+
+> 结束状态：`READY_FOR_GPT_REVIEW`。未启动 TASK-3E-5；未改已验收的状态机；
+> 不重构标记存储；不扩大 UI 功能；**不**宣称 DR01 已整体最终验收。

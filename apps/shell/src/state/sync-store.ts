@@ -39,11 +39,28 @@
  * - 支持取消订阅（返回的函数幂等）；
  * - **观察者异常**：捕获后交给 `onListenerError`，不打断提交、不影响其他观察者。
  *   提交已经发生，让一次诊断/失效逻辑的异常把 dispatch 变成"半成功"是不可接受的；
- * - **重入**：观察者在回调里再次 `dispatch` 是允许的，通知按**深度优先**立即进行
- *   （与调用栈一致）。因此后续观察者可能先看到更晚的提交——观察者必须是**幂等**的，
- *   且**不得**在回调里 dispatch。本项目的归属观察者两条都满足（它只读状态、只作废证据）；
  * - **清理**：通知期间取消订阅是安全的（迭代的是注册快照，且退订后尚未被调用的
  *   观察者会被跳过）。没有"取消之后还被叫一次"的窗口。
+ *
+ * ## TASK-3E-4-R3 / R3-04：重入契约（从"允许深度优先"改为"拒绝"）
+ *
+ * R2 的写法**允许**观察者在回调里再次 `dispatch`，并按深度优先立即通知。那会带来一个
+ * 无法在 SyncStore 内部修复的分叉：观察者拿到的是 `(previous, current)` 这两个**参数**，
+ * 但 `getState()` 已经是更深那次提交之后的状态；后续观察者还会先看到更晚的提交、
+ * 再看到本次提交（旧 Suite 137 S5 断言的 `['A1','A:2','B:2','B:1']` 就是它）。
+ * 一旦某个观察者用 `getState()` 而不是参数做判定，它看到的世界与 `current` 不一致。
+ *
+ * 因此现在采用**最小安全契约**：**同步提交观察者不得在通知期间重新提交工作区 action。**
+ *
+ * - 重入在下一次 reducer 执行**之前**被拒绝（抛 `ReentrantDispatchError`），
+ *   因此不会出现"重入 action 只写进一侧状态"；
+ * - 外层提交**已经完成**，不会被重入拒绝影响（`getState()` / `applied()` 都是外层那次）；
+ * - 重入抛出的异常由通知循环捕获并交给 `onListenerError`，**其他观察者照常收到**；
+ * - 正常（非重入）的 `dispatch` 完全不受影响；
+ * - 错误报告钩子自己抛异常也不会中断已提交状态的通知流程。
+ *
+ * 这不是"禁止一切重入能力"的口号：`WorkspaceProvider.dispatch` 是"先 `store.dispatch`
+ * 再交给 React"，重入被拒绝后 React 那一侧也不会应用它——两边的顺序因此**恒等**。
  *
  * 这个模块保持**通用**：不 import 任何 DR01 业务模块（verified-projects / coordinator /
  * 标记存储），只认识 `WorkspaceState` 与 `WorkspaceAction`。
@@ -79,6 +96,20 @@ export interface SyncStore {
   subscribe(listener: SyncListener): () => void;
 }
 
+/**
+ * 同步提交观察者在通知期间又发起了 `dispatch`。
+ *
+ * 为什么抛而不是静默丢弃：静默丢弃会让调用方以为"提交成功了"，与静默回滚一样危险。
+ * 抛出后由通知循环捕获并交给 `onListenerError`，外层提交保持完整。
+ */
+export class ReentrantDispatchError extends Error {
+  readonly code = 'ERR_SYNC_STORE_REENTRANT';
+  constructor() {
+    super('sync-store: 同步提交观察者不得在通知期间重新提交工作区 action');
+    this.name = 'ReentrantDispatchError';
+  }
+}
+
 export interface SyncStoreOptions {
   /**
    * 观察者抛出异常时的处理。缺省打到 `console.error`。
@@ -96,6 +127,8 @@ export function createSyncStore(
 ): SyncStore {
   let current = initial;
   let count = 0;
+  /** 正在通知观察者：此刻拒绝任何重入提交（R3-04）。 */
+  let notifying = false;
   const listeners = new Set<SyncListener>();
   const report =
     options.onListenerError ??
@@ -107,6 +140,11 @@ export function createSyncStore(
   return {
     getState: () => current,
     dispatch(action) {
+      /*
+       * 重入拒绝必须在 **reducer 执行之前**：这样重入 action 一个字段都不会写进权威，
+       * 也就不可能出现"只有 store 变了、React 没应用"这种半截状态（R3-04）。
+       */
+      if (notifying) throw new ReentrantDispatchError();
       const previous = current;
       const next = reduce(previous, action);
       // 先提交，再通知：观察者读到的 `getState()` 必须已经是新状态
@@ -114,13 +152,26 @@ export function createSyncStore(
       count += 1;
       if (listeners.size === 0) return;
       // 迭代注册快照：通知期间的订阅 / 退订不会让本次通知漏发或重复发
-      for (const listener of [...listeners]) {
-        if (!listeners.has(listener)) continue; // 已被退订：不再通知
-        try {
-          listener(previous, next, action);
-        } catch (error) {
-          report(error, action);
+      notifying = true;
+      try {
+        for (const listener of [...listeners]) {
+          if (!listeners.has(listener)) continue; // 已被退订：不再通知
+          try {
+            listener(previous, next, action);
+          } catch (error) {
+            /*
+             * 错误报告钩子自己也可能抛（诊断代码往往依赖外部资源）。它绝不能成为
+             * "后半截观察者收不到通知"的理由——那是已提交状态的通知流程。
+             */
+            try {
+              report(error, action);
+            } catch {
+              /* 钩子异常到此为止：提交与其余通知都不受影响 */
+            }
+          }
         }
+      } finally {
+        notifying = false;
       }
     },
     applied: () => count,

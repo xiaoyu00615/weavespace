@@ -22,7 +22,7 @@ import type {
   WorkspaceSnapshot,
   WorkspaceSnapshotOutcome,
 } from '../../apps/shell/src/client/client-api.ts';
-import { createSyncStore } from '../../apps/shell/src/state/sync-store.ts';
+import { createSyncStore, ReentrantDispatchError } from '../../apps/shell/src/state/sync-store.ts';
 import type { SyncStore } from '../../apps/shell/src/state/sync-store.ts';
 import { createVerifiedProjectsMachine } from '../../apps/shell/src/state/verified-projects.ts';
 import type { VerifiedProjectsMachine } from '../../apps/shell/src/state/verified-projects.ts';
@@ -283,30 +283,100 @@ test('DR137-S4 通知期间取消订阅：尚未被调用的观察者不再执�
   assert.deepEqual(calls, ['A'], '已退订的观察者不会"再被叫一次"');
 });
 
-test('DR137-S5 观察者在回调里 dispatch：深度优先立即通知（纪律必须是显式的）', () => {
-  const store = createSyncStore(workspaceReducer, liveState());
+test('DR137-S5 观察者不得在通知期间重新提交：重入被拒绝、外层提交完整（R3-04 契约反转）', () => {
+  /*
+   * 旧契约（R2）：允许重入，通知按深度优先立即进行，旧断言是
+   * `['A1','A:2','B:2','B:1']`——B 先看到更晚的提交、再看到本次提交。
+   * 新契约（R3-04）明确禁止：观察者拿到的是 `(previous, current)` 参数，但 `getState()`
+   * 已经是更深那次提交之后的状态，两者会分叉。因此重入在 reducer 执行**之前**被拒绝。
+   */
+  const errors: unknown[] = [];
+  const store = createSyncStore(workspaceReducer, liveState(), {
+    onListenerError: (error) => errors.push(error),
+  });
   const order: string[] = [];
-  let reentered = false;
+  let thrown: unknown = null;
   store.subscribe((_previous, current) => {
-    if (!reentered) {
-      reentered = true;
-      order.push('A1');
-      store.dispatch({ type: 'SET_WORKSPACE_KEY', workspaceKey: hexKey(3) });
-      return;
-    }
     order.push(`A:${current.workspaceKey === hexKey(3) ? 2 : 1}`);
+    if (current.workspaceKey !== hexKey(2)) return;
+    try {
+      store.dispatch({ type: 'SET_WORKSPACE_KEY', workspaceKey: hexKey(3) });
+    } catch (error) {
+      thrown = error;
+    }
   });
   store.subscribe((_previous, current) => {
     order.push(`B:${current.workspaceKey === hexKey(3) ? 2 : 1}`);
   });
 
   store.dispatch({ type: 'SET_WORKSPACE_KEY', workspaceKey: hexKey(2) });
-  /*
-   * 深度优先：A 在第一次提交里又发起了一次提交，于是第二次提交的通知**立即**跑完，
-   * 之后才轮到外层的 B。所以 B 会先看到第 2 次、再看到第 1 次。
-   * 这正是"观察者必须幂等且不得 dispatch"的原因（本项目两条都满足）。
-   */
-  assert.deepEqual(order, ['A1', 'A:2', 'B:2', 'B:1']);
+
+  assert.ok(thrown instanceof ReentrantDispatchError, '重入必须被拒绝');
+  assert.deepEqual(order, ['A:1', 'B:1'], '外层提交的每一次通知都按原顺序跑完');
+  assert.equal(store.applied(), 1, '重入 action 没有执行 reducer');
+  assert.equal(store.getState().workspaceKey, hexKey(2), '重入 action 一个字段都没写进权威');
+  assert.equal(errors.length, 0, '观察者自己接住了异常：不影响通知流程');
+});
+
+test('DR137-S7 未捕获的重入拒绝不影响其他观察者与外层提交', () => {
+  const errors: unknown[] = [];
+  const store = createSyncStore(workspaceReducer, liveState(), {
+    onListenerError: (error) => errors.push(error),
+  });
+  let second = 0;
+  store.subscribe(() => {
+    // 不接住：由通知循环捕获并交给 onListenerError
+    store.dispatch({ type: 'SET_WORKSPACE_KEY', workspaceKey: hexKey(3) });
+  });
+  store.subscribe(() => {
+    second += 1;
+  });
+
+  store.dispatch({ type: 'SET_WORKSPACE_KEY', workspaceKey: hexKey(2) });
+  assert.equal(store.getState().workspaceKey, hexKey(2), '外层提交保持完整');
+  assert.equal(store.applied(), 1);
+  assert.equal(second, 1, '后面的观察者照常收到外层提交');
+  assert.equal(errors.length, 1);
+  assert.ok(errors[0] instanceof ReentrantDispatchError);
+});
+
+test('DR137-S8 错误报告钩子自己抛异常也不中断已提交状态的通知流程', () => {
+  const store = createSyncStore(workspaceReducer, liveState(), {
+    onListenerError: () => {
+      throw new Error('钩子也炸了');
+    },
+  });
+  let second = 0;
+  store.subscribe(() => {
+    throw new Error('观察者炸了');
+  });
+  store.subscribe(() => {
+    second += 1;
+  });
+
+  assert.doesNotThrow(() => store.dispatch({ type: 'SET_WORKSPACE_KEY', workspaceKey: hexKey(2) }));
+  assert.equal(store.getState().workspaceKey, hexKey(2), '提交必须已经落地');
+  assert.equal(store.applied(), 1);
+  assert.equal(second, 1, '钩子异常不能吞掉后面的观察者');
+});
+
+test('DR137-S9 重入被拒绝后权威状态与"React 应用"两侧一致（绝不只写一侧）', () => {
+  const store = createSyncStore(workspaceReducer, liveState());
+  const applied: string[] = [];
+  /** 与 `WorkspaceProvider` 同构：先提交权威，再交给 React。 */
+  const dispatch = (action: WorkspaceAction): void => {
+    store.dispatch(action);
+    applied.push(action.type);
+  };
+
+  store.subscribe(() => {
+    dispatch({ type: 'SET_WORKSPACE_KEY', workspaceKey: hexKey(3) });
+  });
+
+  dispatch({ type: 'SET_PROJECTS', projects: [project('project-b')] });
+  assert.deepEqual(applied, ['SET_PROJECTS'], '重入的那次既没进权威、也没进 React');
+  assert.equal(store.getState().workspaceKey, hexKey(1), '权威仍是外层提交后的值');
+  assert.equal(store.applied(), 1);
 });
 
 test('DR137-S6 订阅不改变 reducer 行为：同一串 action 得到同一份状态', () => {

@@ -833,21 +833,6 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
   );
 
   /**
-   * 生命周期（TASK-3E-4-R1 §9.4 / R2 §F04）：Provider 卸载之后，旧异步结果不得再
-   * 产生证据、也不得为已经死掉的自动保存实例排程。
-   *
-   * `dispose()` 会让**生命周期代数 +1**（不可逆）：此前签发的业务票据、此前发出的
-   * 快照请求全部永久沉默。`attach()` 只恢复"还能不能继续干活"——StrictMode 的
-   * "挂载 → 卸载 → 挂载"之后，上一代的票据不会因为 `disposed` 又变回 false 而复活。
-   */
-  useEffect(() => {
-    verificationBridge.attach();
-    return () => {
-      verificationBridge.dispose();
-    };
-  }, [verificationBridge]);
-
-  /**
    * `autosave` 在 `restorer` 之后构造（它要读恢复流程的结转列表），
    * 而 `restorer` 的终态回调又要请求一次提交，因此用一个 ref 打通这两个方向。
    */
@@ -1214,6 +1199,14 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
   const connectOnce = useCallback(
     async (
       cancelled: () => boolean,
+      /**
+       * 本次连接**发出时**的生命周期代数（R3-03）。
+       *
+       * 连接正文里有多个 await，期间 Provider 可能被卸载（StrictMode 的模拟卸载也算）。
+       * 回来之后要排一次布局保存：那次排程会放开身份门禁并写盘，因此必须确认
+       * "我还是这个实例"，否则旧实例会替新实例开门（基线探针 P6）。
+       */
+      runLifecycle: number,
     ): Promise<{ workspaceKey: string | null; workspaceMode: WorkspaceMode } | null> => {
       // 先探测 Host：连不上就**不要**把界面切进 live（否则会显示"真实文件"却空空如也）
       const probe = await liveClient.workspaceIdentity().catch(() => null);
@@ -1246,12 +1239,17 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
        * 与成员证据无关：`verifiedForWrite()` 是不是 null、那一次旁路快照成不成功，
        * 都不影响这次排程——布局保存走 V1 序列化 + 写入许可，是另一条路。
        * 规则在 `scheduleAfterConnect`（生产函数，测试驱动同一份实现）：
-       * 只有真的拿到工作区摘要才排；先放开身份门禁、再排程。
+       * 先判生命周期资格、再要求真的拿到工作区摘要、最后"先放开身份门禁、再排程"。
+       *
+       * 旧实例的回调在这里被挡住：它既不放开身份门禁，也不替当前实例排程（R3-03）。
+       * StrictMode 的启动恢复活性不靠这里放水——下面那个挂载 effect 会为新生命周期
+       * 重新发起一次连接（只在"上一次连接确实被生命周期变更作废"时触发）。
        *
        * 恢复门禁不被绕过：真正落盘时 `gate.allowsWrite()` 仍会再判一次。
        */
       scheduleAfterConnect({
         loaded,
+        stillCurrent: () => verificationBridge.ownsLifecycle(runLifecycle),
         releaseIdentity: () => gate.releaseIdentity(),
         schedule: () => autosaveRef.current?.schedule(),
       });
@@ -1259,6 +1257,15 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
     },
     [dispatch, demoClient, gate, liveClient],
   );
+
+  /**
+   * 上一次连接**发出时**的生命周期代数（R3-03 §6.2）。
+   *
+   * 只在"这次连接确实被生命周期变更作废"时用于补一次新连接：StrictMode 的
+   * "卸载 → 挂载"之后 `bootStarted` 会阻止启动恢复重跑，若这里不接管，
+   * 启动恢复就会永久停在 demo。
+   */
+  const bootConnectLifecycle = useRef<number | null>(null);
 
   /**
    * 进入 live 并加载工作区；失败（Host 不在线）返回 null，由调用方决定如何降级。
@@ -1274,6 +1281,12 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
     async (isCancelled: () => boolean = () => false) => {
       // 本次连接独占一代；恢复流程自带的代次与加载代次任一过期都算取消
       const cancelledByEpoch = loadEpoch.current.start();
+      /*
+       * 生命周期在**发出之前**记下：连接正文里有多个 await，期间实例可能被卸载。
+       * 回来之后那次布局排程要先确认"我还是这个实例"（R3-03）。
+       */
+      const runLifecycle = verificationBridge.lifecycleToken();
+      bootConnectLifecycle.current = runLifecycle;
       /*
        * 业务票据在**代次推进之后**领取：它代表"这一代连接"。
        * 若在 `start()` 之前领，票据里的 epoch 会立刻过期，结算时被自己判成 not-current。
@@ -1291,7 +1304,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
        */
       let connected: { workspaceKey: string | null; workspaceMode: WorkspaceMode } | null = null;
       try {
-        connected = await connectOnce(cancelled);
+        connected = await connectOnce(cancelled, runLifecycle);
         return connected;
       } finally {
         /*
@@ -1309,6 +1322,33 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
     },
     [connectOnce, verificationBridge],
   );
+
+  /**
+   * 生命周期（TASK-3E-4-R1 §9.4 / R2 §F04 / R3 §6.2）：Provider 卸载之后，旧异步结果
+   * 不得再产生证据、也不得为已经死掉的自动保存实例排程。
+   *
+   * `dispose()` 会让**生命周期代数 +1**（不可逆）：此前签发的业务票据、此前发出的
+   * 快照请求、此前取到的发起凭据全部永久沉默。`attach()` 只恢复"还能不能继续干活"——
+   * StrictMode 的"挂载 → 卸载 → 挂载"之后，上一代的东西不会因为 `disposed` 变回 false
+   * 而复活。
+   *
+   * **为什么挂载时要补一次连接**：StrictMode 的模拟卸载会发生在启动恢复的连接还在路上
+   * 的时候；那次连接回来时已经不属于新生命周期（既不排程也不放开身份门禁），而
+   * `bootStarted` 又阻止恢复流程重跑。如果不接管，开发模式下启动恢复会永久停在 demo。
+   * 这里只在"上一次连接确实被生命周期变更作废"时补一次**新**连接：它走的是同一条
+   * 生产链路（`connectWorkspace`），不是第二套恢复实现。
+   */
+  useEffect(() => {
+    verificationBridge.attach();
+    const previous = bootConnectLifecycle.current;
+    if (previous !== null && !verificationBridge.ownsLifecycle(previous) && store.readLast()) {
+      bootConnectLifecycle.current = verificationBridge.lifecycleToken();
+      void connectWorkspace();
+    }
+    return () => {
+      verificationBridge.dispose();
+    };
+  }, [connectWorkspace, store, verificationBridge]);
 
   const restorer = useMemo(
     () =>
@@ -1788,11 +1828,13 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
          * 不该让证据失效、也不该多发一次核验。
          */
         const sent: { value: OwnershipOrigin | null } = { value: null };
-        const currentOrigin = (): OwnershipOrigin => ({
-          mode: modeRef.current,
-          workspaceKey: stateRef.current.workspaceKey,
-          epoch: loadEpoch.current.current(),
-        });
+        /**
+         * 发起 / 收敛归属都用**同一份**生产凭据 `captureOwnership()`：
+         * 它除了 mode / 摘要 / 代次，还带**生命周期代数**（R3-03）。
+         * `dispose → attach` 之后 `disposed` 又变回 false、三个业务维度也可能一字未变，
+         * 只有代数能区分"这条 APPLIED 属于上一代实例"（基线探针 P5）。
+         */
+        const currentOrigin = (): OwnershipOrigin => verificationBridge.captureOwnership();
         const result = await performProjectRename(
           {
             mode: () => modeRef.current,
@@ -2641,14 +2683,20 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
                 if (mode !== 'live') dispatch({ type: 'SET_LOADING_RESOURCES', loading: false });
               if (mode === 'live') {
                 /**
-                 * 本次切换**实际领取**到的代次必须在**任何 await 之前**固定下来（F03 §6.1）。
+                 * 本次切换**实际领取**到的代次必须在**任何 await 之前**固定下来（F03 §6.1），
+                 * 并且在同一个同步拍里**登记成这次事务的合法阶段**（R3-01）。
                  *
                  * `openModeSwitchStage` 是生产函数（与 Suite 136 用的是同一份实现）：
                  * `start()` 之后立刻记录 epoch，`finish()` 只认这一个值。加载回来之后再读
                  * 一次 `current()` 是错的——那期间外部（新连接 / 另一次切换）可能又推进了
                  * 一代，旧写法会把别人的代次当成自己的归属。
+                 *
+                 * `claim` 让"这一代属于我"变成一个**登记事实**，而不是"数值恰好相邻"。
+                 * 不登记就取得不了资格：结算时 `record.stages` 里没有它 → `not-current`。
                  */
-                const stage = openModeSwitchStage(loadEpoch.current);
+                const stage = openModeSwitchStage(loadEpoch.current, {
+                  claim: (epoch) => verificationBridge.claimModeStage(modeTicket, epoch),
+                });
                 /*
                  * §7.2：**必须**真实读取返回值。`outcome.status === 'switched'`
                  * 只说明 Host View 都归还成功了，它与"工作区数据有没有加载出来"

@@ -52,6 +52,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const store = storeRef.current;
   const [state, reduceDispatch] = useReducer(workspaceReducer, INITIAL_STATE);
 
+  /**
+   * 先提交权威，再交给 React 应用。
+   *
+   * 顺序不能反过来：`getState()` 必须在 `dispatch` 返回时就包含这次效果。
+   *
+   * **重入契约**（TASK-3E-4-R3 / R3-04）：`store.dispatch` 在"正在通知观察者"期间会抛
+   * `ReentrantDispatchError`，此时下面这行之后的 `reduceDispatch` **不会**执行——
+   * 两边的顺序因此恒等：要么两边都应用，要么两边都不应用（绝不出现只写了一侧）。
+   * 同步提交观察者本来就不该重入；这条契约把"不该"变成"不能"。
+   */
   const dispatch = useCallback<Dispatch<WorkspaceAction>>(
     (action) => {
       store.dispatch(action);

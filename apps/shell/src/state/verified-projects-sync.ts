@@ -1,21 +1,26 @@
 /**
- * DR01 · 可信成员集合的**生产接线**（TASK-3E-4-R2）
+ * DR01 · 可信成员集合的**生产接线**（TASK-3E-4-R2 / R3）
  *
- * 这个模块只做三件"必须由生产代码完成、又必须能被 `node:test` 真实驱动"的事：
+ * 这个模块只做"必须由生产代码完成、又必须能被 `node:test` 真实驱动"的几件事：
  *
  * 1. **权威状态 → 归属签名 → 作废**（F01 / F02）
  *    `connectVerifiedProjectsSync` 把 `SyncStore` 的同步提交事件接到核验编排器上。
  *    React effect 观察不到被批处理折叠掉的中间提交，订阅点必须在提交点上。
- * 2. **模式切换的阶段记录**（F03）
- *    `openModeSwitchStage` 在 `loadEpoch.start()` 之后**立即**记录本次领取的代次。
- *    加载回来之后再读一次 `current()` 是错的：那期间外部可能又推进了一代。
- * 3. **连接成功后的独立布局排程**（F10）
- *    `scheduleAfterConnect` 只关心"连接真的拿到了工作区"，与成员证据毫无关系——
- *    快照失败、证据为 null 都不影响这次合法的布局保存。
+ * 2. **模式切换的阶段记录**（F03 / R3-01）
+ *    `openModeSwitchStage` 在 `loadEpoch.start()` 之后**立即**记录本次领取的代次，
+ *    并通过 `claim` 把这一代**登记**成本次事务的合法阶段。加载回来之后再读一次
+ *    `current()` 是错的；"完成时声明一个更大的 epoch"同样是错的（R3-01）。
+ * 3. **连接成功后的独立布局排程**（F10 / R3-03）
+ *    `scheduleAfterConnect` 先判生命周期资格（旧实例的回调不得放开身份门禁、不得排程），
+ *    再要求"连接真的拿到了工作区"；它与成员证据毫无关系——快照失败、证据为 null
+ *    都不影响这次合法的布局保存。
+ * 4. **重命名的归属**（F06 / R3-03）
+ *    `shouldInvalidateAfterRename` 同时要求 APPLIED、真的发过请求、归属仍是当前，
+ *    而且生命周期代数没变（`dispose → attach` 之后旧 APPLIED 一律无效）。
  *
  * 为什么单独成模块而不是塞进 `DocumentActionsContext.tsx`：`.tsx` 不能被 `node:test`
  * import（没有 JSX 变换），塞进去就只能靠源码字符串断言——而"批处理漏看一次提交"
- * "awiat 之后重新读代次"恰恰是最需要被真正演一遍的性质。规则只有这一份实现，
+ * "await 之后重新读代次"恰恰是最需要被真正演一遍的性质。规则只有这一份实现，
  * Provider 与测试调的是同一个函数。
  */
 import type { RenameOutcome } from '../client/client-api.ts';
@@ -97,6 +102,13 @@ export interface ModeSwitchStage {
   readonly epoch: number;
   /** 本代是否已被取消（`loadWorkspace` 用它做每次 await 之后的自检）。 */
   readonly cancelled: () => boolean;
+  /**
+   * 这一代是否真的归属本次事务（R3-01）。
+   *
+   * `false` 只可能来自 `claim()` 拒绝（票据已结算 / 已销毁 / 不是模式切换 / 代数不相邻）。
+   * 调用方仍然照常走 `finish()`，但 `afterModeSwitch` 会因为"没登记过"而判 `not-current`。
+   */
+  readonly owned: boolean;
   /** 加载结束后落定真实的加载结果（`loaded` 来自 `loadWorkspace` 的返回值）。 */
   finish(loaded: boolean): {
     committed: true;
@@ -106,13 +118,29 @@ export interface ModeSwitchStage {
   };
 }
 
-export function openModeSwitchStage(loadEpoch: LoadEpochPort): ModeSwitchStage {
+export interface ModeSwitchStageHooks {
+  /**
+   * 把本次真实领取到的代次登记成本次事务的合法阶段。
+   *
+   * 生产实现就是 `bridge.claimModeStage(ticket, epoch)`；返回 `false` 表示这一代不属于
+   * 本次事务（例如票据已经在别处结算）。**不能**用"完成时声明一个更大的 epoch"代替它：
+   * 那就是 R3-01 要消灭的"数值相邻即归属"（基线探针 P2）。
+   */
+  claim?: (epoch: number) => boolean;
+}
+
+export function openModeSwitchStage(
+  loadEpoch: LoadEpochPort,
+  hooks: ModeSwitchStageHooks = {},
+): ModeSwitchStage {
   const cancelled = loadEpoch.start();
   // 必须紧挨着 start()：任何 await 之前，本次归属就已经固定
   const epoch = loadEpoch.current();
+  const owned = hooks.claim ? hooks.claim(epoch) : true;
   return {
     epoch,
     cancelled,
+    owned,
     finish(loaded) {
       return { committed: true, epoch, loaded, cancelled: cancelled() };
     },
@@ -126,7 +154,11 @@ export function openModeSwitchStage(loadEpoch: LoadEpochPort): ModeSwitchStage {
 /**
  * 连接**成功**之后排一次布局保存。
  *
- * 三个刻意的性质：
+ * 四个刻意的性质：
+ * - **生命周期资格先判**（R3-03）：`connectWorkspace` 在发出请求之前记下
+ *   `lifecycleToken()`，回来时用 `ownsLifecycle()` 复核。`dispose → attach` 之后
+ *   上一代连接的回调**既不放开身份门禁、也不排程**——它属于一个已经不存在的实例
+ *   （基线探针 P6）；StrictMode 的活性由 Provider 侧的重新接管保证，不靠这里放水；
  * - 与成员证据**无关**：`verifiedForWrite()` 是不是 null、快照有没有失败，都不影响这次
  *   排程。布局保存走 V1 序列化 + 写入许可，与标记通道是两条独立的路（§9.3 / §10）；
  * - 只有真的拿到工作区摘要才排：`loaded === null`（连不上 / 被取消 / 加载失败）时
@@ -138,9 +170,13 @@ export function openModeSwitchStage(loadEpoch: LoadEpochPort): ModeSwitchStage {
  */
 export function scheduleAfterConnect(input: {
   loaded: { workspaceKey: string | null } | null;
+  /** 本次连接是否仍属于当前生命周期（`bridge.ownsLifecycle(token)`）。 */
+  stillCurrent: () => boolean;
   releaseIdentity: () => void;
   schedule: () => void;
 }): void {
+  // 旧实例的回调必须先被挡住：否则它会放开**当前实例**的身份门禁、替它排一次程
+  if (!input.stillCurrent()) return;
   if (input.loaded === null || input.loaded.workspaceKey === null) return;
   input.releaseIdentity();
   input.schedule();
@@ -167,12 +203,24 @@ export function shouldInvalidateAfterRename(input: {
   outcome: RenameOutcome;
   /** 请求发出那一刻的归属；`null` = 根本没有任何真实请求。 */
   origin: OwnershipOrigin | null;
-  /** 收敛时的实时归属。 */
+  /** 收敛时的实时归属（同一份 `captureOwnership()` 取）。 */
   current: OwnershipOrigin;
 }): boolean {
   if (input.outcome.status !== 'APPLIED') return false;
   if (input.origin === null) return false;
   const { origin, current } = input;
+  /*
+   * 生命周期（R3-03）：两边都带代数时要求相等。`dispose → attach` 之后
+   * `disposed` 又变回 false、mode / key / epoch 也可能一字未变，只有代数能区分
+   * "这条 APPLIED 属于上一代实例"。
+   */
+  if (
+    origin.lifecycle !== undefined &&
+    current.lifecycle !== undefined &&
+    origin.lifecycle !== current.lifecycle
+  ) {
+    return false;
+  }
   return (
     origin.mode === current.mode &&
     origin.workspaceKey === current.workspaceKey &&

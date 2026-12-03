@@ -1,0 +1,22 @@
+# 本轮（TASK-3E-4-R3）更早一次全量运行中出现过的既有抖动（RISK-FS-IDENTITY-02）
+#
+# 说明：原 p0-run1.log 已被随后「最终字节」的三次连续运行覆盖，此处保留当时的失败块原文摘录。
+# 该次运行：tests 2467 / pass 2463 / fail 1 / cancelled 0；字节数 556114；sha256(前16) a403cd5479c76fea
+# 覆盖原因：之后新增了一条套件用例（T3E4-N12），必须在最终字节上重跑三次门禁。
+#
+# 失败用例（与 R3 改动零代码交集：Host / storage / Suite 103 全在冻结清单内）：
+# Subtest: R1-B03 目标路径已有另一身份的历史记录：不覆盖、不丢弃
+not ok 133 - R1-B03 目标路径已有另一身份的历史记录：不覆盖、不丢弃
+  ---
+  duration_ms: 174.1112
+  type: 'test'
+  location: 'D:/Workspace/projects/weavespace/tests/suites/103-s11ux02c04r1-metadata-identity-host.test.ts:532:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+
+    'none' !== 'moved'
+
+  code: 'ERR_ASSERTION'
+  expected: 'moved'
+  actual: 'none'

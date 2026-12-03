@@ -228,6 +228,21 @@ class Harness {
     assert.equal(report.status, 'verified', '夹具：核验应当成功');
   }
 
+  /**
+   * 模拟 Provider 的 `commit()` 阶段（R3-01）：推进一代，并让**本次票据**把这一代
+   * 登记成自己的合法阶段——顺序与生产完全一致
+   * （`openModeSwitchStage` 里 `start()` 之后立刻 `claimStage()`）。
+   */
+  commitMode(ticket: BusinessTicket): number {
+    this.epoch += 1;
+    assert.equal(
+      this.bridge.claimModeStage(ticket, this.epoch),
+      true,
+      '夹具：租约 → 提交 是本次事务的合法阶段',
+    );
+    return this.epoch;
+  }
+
   freshKey(): string {
     this.keySeq += 1;
     return hexKey(this.keySeq);
@@ -869,16 +884,16 @@ test('T3E4-E3 切到 Live：加载完成后核验', async () => {
   h.mode = 'demo';
   h.workspaceKey = null;
   h.projects = [];
-  h.epoch += 1; // 租约
+  h.epoch += 1; // 租约（`loadEpoch.cancel()` 会推进一代）
   const ticket = h.bridge.beginModeSwitch();
-  // commit 的等价物：模式落定、代次推进、加载完成（key 与成员集合就位）
+  // commit 的等价物：模式落定 → 代次推进并被本次事务**登记** → 加载完成（key 与成员就位）
   h.mode = 'live';
-  h.epoch += 1;
+  const own = h.commitMode(ticket);
   h.workspaceKey = h.freshKey();
   h.projects = [project('project-a')];
   const running = h.bridge.afterModeSwitch(ticket, 'live', 'switched', {
     committed: true,
-    epoch: h.epoch,
+    epoch: own,
     loaded: true,
     cancelled: false,
   });
@@ -931,13 +946,13 @@ test('T3E4-E5 模式 ABA（Live→Demo→Live 同一 key）：旧证据不得复
   h.epoch += 1;
   const toLive = h.bridge.beginModeSwitch();
   h.mode = 'live';
-  h.epoch += 1;
+  const ownEpoch = h.commitMode(toLive);
   h.workspaceKey = key;
   h.projects = [project('project-a')];
   assert.equal(h.bridge.verifiedForWrite(), null, 'key 相同也不得复活');
   const running = h.bridge.afterModeSwitch(toLive, 'live', 'switched', {
     committed: true,
-    epoch: h.epoch,
+    epoch: ownEpoch,
     loaded: true,
     cancelled: false,
   });
@@ -1809,10 +1824,10 @@ test('T3E4-K1 Demo→Live 加载成功：核验一次', async () => {
   h.epoch += 1;
   const ticket = h.bridge.beginModeSwitch();
   h.mode = 'live';
-  h.epoch += 1;
+  const own = h.commitMode(ticket);
   h.workspaceKey = h.freshKey();
   h.projects = [project('project-a')];
-  const running = h.bridge.afterModeSwitch(ticket, 'live', 'switched', modeLoad({ epoch: h.epoch, loaded: true }));
+  const running = h.bridge.afterModeSwitch(ticket, 'live', 'switched', modeLoad({ epoch: own, loaded: true }));
   assert.equal(h.snapshotCalls, 1);
   await h.respond();
   assert.equal((await running)?.status, 'verified');
@@ -1826,9 +1841,10 @@ test('T3E4-K2 Demo→Live 列表读取失败（loadWorkspace 返回 null）：�
   h.epoch += 1;
   const ticket = h.bridge.beginModeSwitch();
   h.mode = 'live';
-  h.epoch += 1;
+  // 提交真的发生了（代次已推进并登记），但列表读取失败
+  const own = h.commitMode(ticket);
   // 列表读取失败：界面还停在"没有任何成员"的旧结构上
-  const running = h.bridge.afterModeSwitch(ticket, 'live', 'switched', modeLoad({ epoch: h.epoch, loaded: false }));
+  const running = h.bridge.afterModeSwitch(ticket, 'live', 'switched', modeLoad({ epoch: own, loaded: false }));
   assert.equal(h.snapshotCalls, 0, 'status===switched 不等于加载成功');
   const report = await running;
   assert.equal(report?.status === 'skipped' ? report.why : '', 'not-requested');
@@ -1843,9 +1859,10 @@ test('T3E4-K3 加载被取消：不发快照', async () => {
   h.epoch += 1;
   const ticket = h.bridge.beginModeSwitch();
   h.mode = 'live';
-  h.epoch += 2; // 期间又发生了一次新的代次推进
+  const own = h.commitMode(ticket);
+  h.epoch = own + 1; // 加载期间外部又推进了一次（本代令牌因此被取消）
   const running = h.bridge.afterModeSwitch(ticket, 'live', 'switched', modeLoad({
-    epoch: h.epoch,
+    epoch: own,
     loaded: false,
     cancelled: true,
   }));
@@ -1861,8 +1878,8 @@ test('T3E4-K4 模式切换过程中发生新的工作区代次：旧事务不得
   h.epoch += 1;
   const ticket = h.bridge.beginModeSwitch();
   h.mode = 'live';
-  /** 本次事务**合法提交**会推进到这一代（它自己的终态归属）。 */
-  const ownEpoch = h.epoch + 1;
+  /** 本次事务**合法提交**会推进到这一代（它自己真实登记过的终态归属）。 */
+  const ownEpoch = h.commitMode(ticket);
   h.epoch = ownEpoch + 1; // 提交之后又被别的连接推进了一代（迟到完成）
   h.workspaceKey = h.freshKey();
   h.projects = [project('project-a')];
@@ -1945,12 +1962,12 @@ test('T3E4-K9 Live→Demo→Live ABA：旧证据不复活', async () => {
   h.epoch += 1;
   const up = h.bridge.beginModeSwitch();
   h.mode = 'live';
-  h.epoch += 1;
+  const ownEpoch = h.commitMode(up);
   h.workspaceKey = key;
   h.projects = [project('project-a')];
   assert.equal(h.bridge.verifiedForWrite(), null, '同一个 key 也不得复活');
   const running = h.bridge.afterModeSwitch(up, 'live', 'switched', modeLoad({
-    epoch: h.epoch,
+    epoch: ownEpoch,
     loaded: true,
   }));
   assert.equal(h.snapshotCalls, 2);
@@ -2219,7 +2236,7 @@ test('T3E4-M9 dispose 之后的在途业务票据不得再生效', async () => {
   assert.equal((await run).status, 'verified');
 });
 
-test('T3E4-M10 同一代次内 taint 只在换代次之后失效', async () => {
+test('T3E4-M10 代次推进不解除污染：只有完整重读能清除（R3-02 契约）', async () => {
   const h = new Harness();
   const a = h.bridge.beginAdd();
   await h.bridge.afterAdd(a, {
@@ -2229,8 +2246,19 @@ test('T3E4-M10 同一代次内 taint 只在换代次之后失效', async () => {
     result: { kind: 'unknown', message: 'x' },
   });
   assert.equal(h.bridge.tainted(), true);
-  h.epoch += 1; // 新代次
-  assert.equal(h.bridge.tainted(), false, '污染属于旧工作区，不能拿来判定新工作区');
+  h.epoch += 1; // 只是一次加载代次推进，**没有**任何一次完整重读
+  assert.equal(
+    h.bridge.tainted(),
+    true,
+    '代次推进本身不是"Host 未知操作已经收敛"的证据（R3-02；旧契约为 false，本轮反转）',
+  );
+
+  const ticket = h.bridge.beginResync();
+  const run = h.bridge.afterResync(ticket, resyncReport());
+  assert.equal(h.bridge.tainted(), false, '完整重读才解除');
+  assert.equal(h.snapshotCalls, 1);
+  await h.respond();
+  assert.equal((await run).status, 'verified');
 });
 
 /* ================================================================== *
@@ -2273,7 +2301,8 @@ test('T3E4-N2 合法阶段推进（租约 → 提交）仍然可以核验一次'
   const h = new Harness();
   h.epoch = 2;
   const ticket = h.bridge.beginModeSwitch(); // 租约：epoch 2
-  h.epoch = 3;                                // 提交：start()
+  // 提交：`loadEpoch.start()` → 3，并在同一拍登记成本次事务的合法阶段
+  assert.equal(h.commitMode(ticket), 3);
   h.workspaceKey = h.freshKey();
   h.projects = [project('project-a')];
   const run = h.bridge.afterModeSwitch(ticket, 'live', 'switched', modeLoad({ epoch: 3, loaded: true }));
@@ -2371,6 +2400,87 @@ test('T3E4-N7 事务异常必须释放本次业务票据', async () => {
   assert.equal(report?.status === 'skipped' ? report.why : '', 'not-requested');
   assert.equal(h.bridge.pendingOperations(), 0, '异常终态不得留下永久在途票据');
   assert.equal(h.snapshotCalls, 0, '异常终态下不核验');
+});
+
+test('T3E4-N8 旧模式票据 E 与只推进一代的新连接 E+1 不混淆（R3-01）', async () => {
+  const h = new Harness();
+  h.epoch = 5;
+  const stale = h.bridge.beginModeSwitch(); // 从未登记任何阶段
+  h.epoch = 6;                               // 一条**新连接**推进了一代
+  h.workspaceKey = h.freshKey();
+  h.projects = [project('project-a')];
+  assert.equal(h.bridge.pendingOperations(), 0, 'E+1 不相邻即归属：旧事务从未登记第 6 代');
+
+  const ticket = h.bridge.beginConnect();
+  const run = h.bridge.settleConnect(ticket, { workspaceMode: 'multi' });
+  assert.equal(h.snapshotCalls, 1, '新代次照常核验');
+  await h.respond();
+  assert.equal((await run).status, 'verified');
+  void stale;
+});
+
+test('T3E4-N9 合法提交之后、加载期间仍被视为在途（R3-01）', async () => {
+  const h = new Harness();
+  h.epoch = 5;
+  const ticket = h.bridge.beginModeSwitch();
+  h.epoch = 6;
+  assert.equal(h.bridge.claimModeStage(ticket, 6), true, '本次事务真实领取了第 6 代');
+  assert.equal(h.bridge.pendingOperations(), 1, '登记过的代次照旧算在途');
+
+  const other = h.bridge.beginConnect();
+  const report = await h.bridge.settleConnect(other, { workspaceMode: 'multi' });
+  assert.equal(h.snapshotCalls, 0, '模式加载尚未收敛，不得提前建立证据');
+  assert.equal(report.status === 'skipped' ? report.why : '', 'operation-pending');
+});
+
+test('T3E4-N10 未经阶段登记的终态不能凭 epoch+1 取得资格（R3-01）', async () => {
+  const h = new Harness();
+  h.epoch = 5;
+  const ticket = h.bridge.beginModeSwitch();
+  h.epoch = 6; // 外部推进：本次事务**没有**认领这一代
+  h.workspaceKey = h.freshKey();
+  h.projects = [project('project-a')];
+
+  const report = await h.bridge.afterModeSwitch(
+    ticket,
+    'live',
+    'switched',
+    modeLoad({ epoch: 6, loaded: true }),
+  );
+  assert.equal(report?.status === 'skipped' ? report.why : '', 'not-current');
+  assert.equal(h.snapshotCalls, 0, '不是当前归属：一个请求都不发');
+  assert.equal(h.bridge.state().kind, 'unknown', '也不得改写当前可信状态');
+});
+
+test('T3E4-N12 openModeSwitchStage 的 claim 钩子：把真实领取的代次交给本次事务', () => {
+  const load = createLoadEpoch();
+  load.start(); // 1（租约）
+  const claimed: number[] = [];
+  const stage = openModeSwitchStage(load, {
+    claim: (epoch) => {
+      claimed.push(epoch);
+      return true;
+    },
+  });
+  assert.equal(stage.epoch, 2);
+  assert.deepEqual(claimed, [2], 'claim 必须收到 start() 之后立刻读到的那一代');
+  assert.equal(stage.owned, true);
+
+  const rejected = openModeSwitchStage(load, { claim: () => false });
+  assert.equal(rejected.owned, false, '登记被拒时如实反映（结算侧仍会判 not-current）');
+});
+
+test('T3E4-N11 claimStage 只接受"模式切换 · 发起代次 + 1 · 当前代次"', () => {
+  const h = new Harness();
+  h.epoch = 5;
+  const add = h.bridge.beginAdd();
+  assert.equal(h.bridge.claimModeStage(add, 6), false, '普通业务不推进代次');
+  const mode = h.bridge.beginModeSwitch();
+  assert.equal(h.bridge.claimModeStage(mode, 7), false, '一次切换最多推进一代');
+  assert.equal(h.bridge.claimModeStage(mode, 6), false, '还没推进就不算领取（当前仍是第 5 代）');
+  h.epoch = 6;
+  assert.equal(h.bridge.claimModeStage(mode, 6), true);
+  assert.equal(h.bridge.claimModeStage(null, 6), false, '没有票据就没有阶段');
 });
 
 /* ================================================================== *
@@ -2562,6 +2672,108 @@ test('T3E4-P9 身份待同步时不清除污染', async () => {
   h.gate.releaseIdentity();
 });
 
+test('T3E4-P10 unknown → 模式租约 → 中止：仍不可证（R3-02）', async () => {
+  const h = new Harness();
+  const unknown = h.bridge.beginAdd();
+  await h.bridge.afterAdd(unknown, unknownAdd());
+
+  h.epoch += 1; // 租约（`loadEpoch.cancel()` 会推进一代）
+  const lease = h.bridge.beginModeSwitch();
+  const aborted = h.bridge.afterModeSwitch(lease, 'live', 'aborted', modeLoad());
+  // 先看"中止有没有开核验"，再等结论：否则变异会把这个用例挂住而不是判错
+  await tick();
+  const requestedByAbort = h.snapshotCalls > 0;
+  if (requestedByAbort) await h.respond();
+  await aborted;
+  assert.equal(requestedByAbort, false, '中止终态在污染未消除时不得建立证据');
+  assert.equal(h.bridge.tainted(), true, '中止之后仍在原工作区：不确定性没有消除');
+
+  const run = h.coordinator.verifyNow();
+  // 先看"到底有没有发请求"，再等结论：否则变异会把这个用例挂住而不是判错
+  await tick();
+  const requested = h.snapshotCalls > 0;
+  if (requested) await h.respond();
+  const report = await run;
+  assert.equal(requested, false, '污染仍在：不得核验');
+  assert.equal(report.status === 'skipped' ? report.why : '', 'unconverged');
+});
+
+test('T3E4-P11 unknown → 连接失败：仍不可证（R3-02）', async () => {
+  const h = new Harness();
+  const unknown = h.bridge.beginAdd();
+  await h.bridge.afterAdd(unknown, unknownAdd());
+
+  h.epoch += 1;
+  const ticket = h.bridge.beginConnect();
+  const connectReport = await h.bridge.settleConnect(ticket, null);
+  assert.equal(connectReport.status === 'skipped' ? connectReport.why : '', 'not-requested');
+  assert.equal(h.bridge.tainted(), true, '连不上什么都没读到');
+
+  const run = h.coordinator.verifyNow();
+  await tick();
+  const requested = h.snapshotCalls > 0;
+  if (requested) await h.respond();
+  const report = await run;
+  assert.equal(requested, false, '污染仍在：不得核验');
+  assert.equal(report.status === 'skipped' ? report.why : '', 'unconverged');
+});
+
+test('T3E4-P12 unknown → Live 加载失败：仍不可证（R3-02）', async () => {
+  const h = new Harness();
+  const unknown = h.bridge.beginAdd();
+  await h.bridge.afterAdd(unknown, unknownAdd());
+
+  h.epoch = 5;
+  const ticket = h.bridge.beginModeSwitch();
+  h.epoch = 6;
+  assert.equal(h.bridge.claimModeStage(ticket, 6), true);
+  await h.bridge.afterModeSwitch(ticket, 'live', 'switched', modeLoad({ epoch: 6, loaded: false }));
+
+  assert.equal(h.bridge.tainted(), true, 'Host 已经切到 live 但我们没看见新结构');
+  const run = h.coordinator.verifyNow();
+  await tick();
+  const requested = h.snapshotCalls > 0;
+  if (requested) await h.respond();
+  const report = await run;
+  assert.equal(requested, false, '污染仍在：不得核验');
+  assert.equal(report.status === 'skipped' ? report.why : '', 'unconverged');
+});
+
+test('T3E4-P13 unknown → 完整连接成功：可以重新核验（R3-02）', async () => {
+  const h = new Harness();
+  const unknown = h.bridge.beginAdd();
+  await h.bridge.afterAdd(unknown, unknownAdd());
+
+  h.epoch += 1;
+  const ticket = h.bridge.beginConnect();
+  const run = h.bridge.settleConnect(ticket, { workspaceMode: 'multi' });
+  assert.equal(h.bridge.tainted(), false, '完整重读才解除');
+  assert.equal(h.snapshotCalls, 1);
+  await h.respond();
+  assert.equal((await run).status, 'verified');
+});
+
+test('T3E4-P14 完整重读之后，旧代次操作迟到不得再污染新工作区（R3-02）', async () => {
+  const h = new Harness();
+  const stale = h.bridge.beginAdd(); // 旧代次的操作，一直没收敛
+  const unknown = h.bridge.beginAdd();
+  await h.bridge.afterAdd(unknown, unknownAdd());
+  assert.equal(h.bridge.tainted(), true);
+
+  h.epoch += 1;
+  const ticket = h.bridge.beginConnect();
+  const run = h.bridge.settleConnect(ticket, { workspaceMode: 'multi' });
+  assert.equal(h.bridge.tainted(), false);
+  await h.respond();
+  assert.equal((await run).status, 'verified');
+
+  // 旧代次的完成结果现在才回来：不得覆盖新证据，也不得重新污染
+  const late = await h.bridge.afterAdd(stale, unknownAdd());
+  assert.equal(late.status === 'skipped' ? late.why : '', 'not-current');
+  assert.equal(h.bridge.tainted(), false, '旧代次结果无权改动新工作区的不确定性记录');
+  assert.equal(h.bridge.state().kind, 'verified', '新证据保持');
+});
+
 /* ================================================================== *
  * Q. 重命名的归属（R2 / F06）
  * ================================================================== */
@@ -2668,6 +2880,42 @@ test('T3E4-Q7 当前归属的重命名：作废旧证据并立刻重验', async 
   assert.equal((await run).status, 'verified');
 });
 
+test('T3E4-Q8 重命名跨 dispose→attach：不失效、不核验（R3-03）', async () => {
+  const h = new Harness();
+  await h.markVerified();
+  const origin = h.bridge.captureOwnership();
+  h.bridge.dispose();
+  h.bridge.attach();
+
+  const before = h.snapshotCalls;
+  const schedulesBefore = h.scheduleCount;
+  const stateBefore = h.bridge.state();
+  const run = h.bridge.afterRename(origin);
+  // 先断言"有没有开新快照"，再等结论：否则旧实现会把用例挂住而不是判错
+  await tick();
+  const requested = h.snapshotCalls > before;
+  if (requested) await h.respond();
+  const report = await run;
+  assert.equal(requested, false, '上一生命周期的 APPLIED 不得开启新快照');
+  assert.equal(report.status === 'skipped' ? report.why : '', 'not-current');
+  assert.equal(h.bridge.state().kind, stateBefore.kind, '也不得再改一次当前状态');
+  assert.equal(h.scheduleCount, schedulesBefore, '更不得替新实例排程');
+});
+
+test('T3E4-Q9 新生命周期的重命名照常失效并重验（R3-03）', async () => {
+  const h = new Harness();
+  await h.markVerified();
+  h.bridge.dispose();
+  h.bridge.attach();
+  await h.markVerified(); // 新生命周期自己的证据
+
+  const before = h.snapshotCalls;
+  const run = h.bridge.afterRename(h.bridge.captureOwnership());
+  assert.equal(h.snapshotCalls, before + 1, '当前生命周期的 APPLIED 照常重验');
+  await h.respond();
+  assert.equal((await run).status, 'verified');
+});
+
 /* ================================================================== *
  * R. 连接成功后的独立布局排程（R2 / F10）
  * ================================================================== */
@@ -2676,6 +2924,7 @@ test('T3E4-R1 连接成功：先放开身份门禁，再排程', () => {
   const order: string[] = [];
   scheduleAfterConnect({
     loaded: { workspaceKey: hexKey(1) },
+    stillCurrent: () => true,
     releaseIdentity: () => order.push('release'),
     schedule: () => order.push('schedule'),
   });
@@ -2687,6 +2936,7 @@ test('T3E4-R2 没有拿到摘要：既不放开身份，也不排程', () => {
     const order: string[] = [];
     scheduleAfterConnect({
       loaded,
+      stillCurrent: () => true,
       releaseIdentity: () => order.push('release'),
       schedule: () => order.push('schedule'),
     });
@@ -2696,7 +2946,12 @@ test('T3E4-R2 没有拿到摘要：既不放开身份，也不排程', () => {
 
 test('T3E4-R3 连接失败 / 被取消（loaded=null）不排程', () => {
   const order: string[] = [];
-  scheduleAfterConnect({ loaded: null, releaseIdentity: () => order.push('release'), schedule: () => order.push('schedule') });
+  scheduleAfterConnect({
+    loaded: null,
+    stillCurrent: () => true,
+    releaseIdentity: () => order.push('release'),
+    schedule: () => order.push('schedule'),
+  });
   assert.deepEqual(order, []);
 });
 
@@ -2712,6 +2967,7 @@ test('T3E4-R4 快照失败时布局排程照常（与成员证据无关）', asy
   const order: string[] = [];
   scheduleAfterConnect({
     loaded: { workspaceKey: h.workspaceKey },
+    stillCurrent: () => true,
     releaseIdentity: () => {
       order.push('release');
       h.gate.releaseIdentity();
@@ -2733,6 +2989,37 @@ test('T3E4-R5 Legacy 连接：不发快照，但布局排程照常', async () =>
   const order: string[] = [];
   scheduleAfterConnect({
     loaded: { workspaceKey: h.workspaceKey },
+    stillCurrent: () => true,
+    releaseIdentity: () => order.push('release'),
+    schedule: () => order.push('schedule'),
+  });
+  assert.deepEqual(order, ['release', 'schedule']);
+});
+
+test('T3E4-R6 旧连接跨 dispose→attach：不放开身份门禁、不排程（R3-03）', () => {
+  const h = new Harness();
+  const runLifecycle = h.bridge.lifecycleToken(); // 连接发出时的生命周期
+  h.bridge.dispose();
+  h.bridge.attach();
+  const order: string[] = [];
+  scheduleAfterConnect({
+    loaded: { workspaceKey: h.workspaceKey },
+    stillCurrent: () => h.bridge.ownsLifecycle(runLifecycle),
+    releaseIdentity: () => order.push('release'),
+    schedule: () => order.push('schedule'),
+  });
+  assert.deepEqual(order, [], '旧实例既不放开身份门禁，也不替新实例排程');
+});
+
+test('T3E4-R7 新生命周期的连接照常排程（启动恢复不会永久停摆）', () => {
+  const h = new Harness();
+  h.bridge.dispose();
+  h.bridge.attach();
+  const token = h.bridge.lifecycleToken();
+  const order: string[] = [];
+  scheduleAfterConnect({
+    loaded: { workspaceKey: h.workspaceKey },
+    stillCurrent: () => h.bridge.ownsLifecycle(token),
     releaseIdentity: () => order.push('release'),
     schedule: () => order.push('schedule'),
   });
@@ -2773,7 +3060,9 @@ test('T3E4-S3 Provider 真实读取 loadWorkspace 的返回值与阶段代次', 
   const here = dirname(fileURLToPath(import.meta.url));
   const source = readFileSync(join(here, '../../apps/shell/src/state/DocumentActionsContext.tsx'), 'utf8');
   assert.equal(source.includes('const loaded = await loadWorkspace({'), true, 'commit 必须接住返回值');
-  assert.equal(source.includes('const stage = openModeSwitchStage(loadEpoch.current);'), true);
+  assert.equal(source.includes('const stage = openModeSwitchStage(loadEpoch.current, {'), true);
+  // 阶段必须被**登记**（不是"数值相邻即归属"）
+  assert.equal(source.includes('claim: (epoch) => verificationBridge.claimModeStage(modeTicket, epoch),'), true);
   assert.equal(source.includes('modeLoad = stage.finish(loaded !== null);'), true);
   assert.equal(source.includes('isCancelled: stage.cancelled,'), true);
   // 旧写法（await 之后重新读当前代次）必须彻底消失
@@ -2798,7 +3087,13 @@ test('T3E4-S4 Provider 的归属复核接在同步提交上（不是 React effec
   );
   // 连接路径必须保留独立的布局排程（F10）
   assert.equal(source.includes('scheduleAfterConnect({'), true);
-  // 重命名必须带发起归属（F06）
+  // 重命名必须带发起归属（F06），并且带**生命周期代数**（R3-03）
   assert.equal(source.includes('shouldInvalidateAfterRename({'), true);
   assert.equal(source.includes('verificationBridge.afterRename(origin)'), true);
+  assert.equal(source.includes('verificationBridge.captureOwnership()'), true);
+  // 连接排程必须带生命周期资格（R3-03）
+  assert.equal(source.includes('stillCurrent: () => verificationBridge.ownsLifecycle(runLifecycle),'), true);
+  // StrictMode 的启动恢复不能因为生命周期隔离而永久停摆
+  assert.equal(source.includes('bootConnectLifecycle'), true);
+  assert.equal(source.includes('if (previous !== null && !verificationBridge.ownsLifecycle(previous) && store.readLast())'), true);
 });
