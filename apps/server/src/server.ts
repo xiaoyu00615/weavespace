@@ -2076,6 +2076,56 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
     }
 
     /**
+     * 原子工作区快照（TASK-3E-1，只读）。
+     *
+     * 为什么必须是一个端点：`workspaceKey` 与项目列表来自同一份 `entries`，
+     * 但客户端分两次请求就必然存在时间差（`/api/health` 与 `/api/projects`
+     * 之间可以插进一次添加/移除），于是"身份"与"成员集合"可能属于两个不同
+     * 状态 —— 调用方拿它当可信集合去判定未保存标记的归属时，会把还活着的项目
+     * 判成"已移除"。这里在**同一个同步执行块**里取值，中途没有任何 `await`，
+     * Node 的单线程模型保证期间不会有别的请求插进来，因此四个字段必然同源。
+     *
+     * 契约：
+     * - 200 `{status, workspaceMode, revision, mutating, workspaceKey, projects}`；
+     * - `workspaceKey` 缺失（空项目集合 / 根不可读）时为 `null`，**不伪造摘要**；
+     * - `mutating` 如实反映事务在途（客户端据此判 unknown，而不是当稳定状态）；
+     * - Legacy / 静态 / 无 Runtime → 404 `ERR_COMMAND_UNSUPPORTED`。
+     *   **绝不回退 `registry`**：静态 Registry 无法提供 revision / mutating，
+     *   用它拼出来的"快照"是一份假装原子、实际缺字段的数据。
+     *
+     * 只回 Summary（`list()` 已经不含路径与令牌），**不返回**
+     * `diagnostics().projects`（内部生命周期诊断）与任何本机绝对路径。
+     */
+    if (method === 'GET' && pathname === '/api/workspace/state') {
+      if (!runtime) {
+        sendJson(res, 404, {
+          status: 'REJECTED',
+          errorCode: 'ERR_COMMAND_UNSUPPORTED',
+          message: 'Legacy 模式不提供工作区快照',
+        });
+        return;
+      }
+      /*
+       * 顺序固定：先 `list()`（它会按请求复核每个条目的根身份），再 `workspaceKey()`
+       * （在复核过的条目上重算摘要），最后取 `diagnostics()`。
+       * 三行之间**不得插入 await**：一旦让出执行权，中间就可能落进一次提交，
+       * 快照就会自相矛盾。
+       */
+      const projects = runtime.list();
+      const workspaceKey = runtime.workspaceKey();
+      const diagnostics = runtime.diagnostics();
+      sendJson(res, 200, {
+        status: 'APPLIED',
+        workspaceMode: 'multi',
+        revision: diagnostics.revision,
+        mutating: diagnostics.mutating,
+        workspaceKey: workspaceKey ?? null,
+        projects,
+      });
+      return;
+    }
+
+    /**
      * 隐藏记录查询（UX-02C-03-P1，只读）。
      *
      * 只返回**路径**与其当前状态，不返回正文、不返回本机绝对路径。
