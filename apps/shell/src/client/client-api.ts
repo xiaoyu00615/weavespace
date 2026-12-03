@@ -561,8 +561,92 @@ export interface ReclaimViewsOutcome {
  */
 export interface WorkspaceIdentity {
   workspaceMode: WorkspaceMode;
-  /** 摘要；Host 无法可靠确认身份（旧版服务端、根缺失）时为 `null`。 */
+  /**
+   * 摘要；`null` 表示**这一次拿不到可靠身份**，共有三种来源，含义完全不同：
+   *
+   * - **空工作区**：没有任何注册项目，没有成员也就没有身份；
+   * - **身份摘要计算异常**：Host 在刷新条目或计算哈希时出错，这一次算不出来；
+   * - **旧版 Host 缺少该字段**：根本没有摘要能力（本方法对不认识的形状一律返回 `null`）。
+   *
+   * **项目根失效本身不意味着 `null`**：失效的成员仍留在项目集合里，以字面量
+   * `unavailable` 参与摘要，因此摘要依旧有效——只是它**变了**，调用方应据"摘要变化"
+   * 而不是"摘要为空"来判断失效（对照 `GET /api/workspace/state` 的同名语义）。
+   */
   workspaceKey: string | null;
+}
+
+/* ---- TASK-3E-2：Host 原子工作区快照（客户端协议层） ---- */
+
+/**
+ * Host 的原子工作区快照（`GET /api/workspace/state`）。
+ *
+ * 四个字段来自**同一个同步执行块**，因此"身份"与"成员集合"必然属于同一个状态，
+ * 调用方可以把它当一份可信集合使用。这是它与 `/api/health` + `/api/projects`
+ * 两次请求拼出来的组合的**唯一实质区别**（后者之间可以插进一次添加/移除）。
+ *
+ * 三个"看起来像失败、其实是事实"的值必须原样保留，不得由客户端改写：
+ * - `workspaceKey === null`：Host 这一次拿不出身份（空工作区 / 计算异常）。
+ *   **不得**据此构造一个"空工作区身份"——那是伪造；
+ * - `mutating === true`：有结构变更事务在途，这份快照属于"正在变"的状态。
+ *   调用方应判 `unknown`，**不得**自行重试，也不得把它当成 `false`；
+ * - `projects` 为空数组：工作区确实没有成员。
+ *
+ * 这三种状态该怎么用于未保存标记的归属判定，属于 TASK-3E-3，不在协议层决定。
+ */
+export interface WorkspaceSnapshot {
+  status: 'APPLIED';
+  workspaceMode: 'multi';
+  /** 结构变更代数（添加 / 重命名 / 移除各自 +1）。**不覆盖根身份变化**。 */
+  revision: number;
+  /** 结构变更事务是否在途。 */
+  mutating: boolean;
+  /** 64 位小写十六进制 SHA-256；`null` 见上。 */
+  workspaceKey: string | null;
+  /** 成员集合（只含 `ProjectSummary` 的四个字段，未知字段不透传）。 */
+  projects: ProjectSummary[];
+}
+
+/**
+ * 快照读取结论。
+ *
+ * `UNSUPPORTED` **只有 Demo 一种来源**：Demo 没有 Host，因此既不能伪造快照，
+ * 也不能假装"空工作区"。Live 客户端遇到 404 / 5xx / 任何不合法响应一律**抛错**，
+ * 绝不用这个分支把失败包装成"不支持"。
+ */
+export type WorkspaceSnapshotOutcome =
+  | WorkspaceSnapshot
+  | { status: 'UNSUPPORTED'; reason: 'demo' };
+
+/**
+ * 快照响应不合法的原因（全部是**抛出**，不是返回值）。
+ *
+ * 分类刻意做细：调用方（以及 3E-3 的状态机）需要区分"Host 说没有这个端点"
+ * 与"Host 给了坏数据"，前者的处置是降级，后者是 bug。
+ */
+export type WorkspaceSnapshotErrorReason =
+  | 'http-status'
+  | 'not-json'
+  | 'body-shape'
+  | 'not-applied'
+  | 'workspace-mode'
+  | 'revision'
+  | 'mutating'
+  | 'workspace-key'
+  | 'projects'
+  | 'project-entry'
+  | 'duplicate-project-id';
+
+/** 快照读取失败。`httpStatus` 是原始状态码；网络层失败时由调用方拿到原生异常。 */
+export class WorkspaceSnapshotError extends Error {
+  readonly reason: WorkspaceSnapshotErrorReason;
+  readonly httpStatus: number;
+
+  constructor(reason: WorkspaceSnapshotErrorReason, httpStatus: number, detail?: string) {
+    super(`workspace-state ${reason}${detail ? `: ${detail}` : ''} (HTTP ${httpStatus})`);
+    this.name = 'WorkspaceSnapshotError';
+    this.reason = reason;
+    this.httpStatus = httpStatus;
+  }
 }
 
 /* ---- UX-02B-04A：项目注册、本机目录选择、显示名称 ---- */
@@ -756,6 +840,15 @@ export interface WeaveSpaceClient {
   workspaceIdentity(): Promise<WorkspaceIdentity>;
   /** 仅 Multi 有项目列表；Legacy 返回 `[]`。 */
   listProjects(): Promise<ProjectSummary[]>;
+  /**
+   * 原子工作区快照（TASK-3E-2）。
+   *
+   * Live：`GET /api/workspace/state`，严格校验后返回；任何不合法响应**抛
+   * `WorkspaceSnapshotError`**，绝不降级成 `projects: []`，也不回退到
+   * `/api/health` + `/api/projects` 拼接，更不自动重试。
+   * Demo：不访问 Host，恒返回 `{ status: 'UNSUPPORTED', reason: 'demo' }`。
+   */
+  workspaceSnapshot(): Promise<WorkspaceSnapshotOutcome>;
   /**
    * 旧端点 `/api/resources`：递归整棵树、只含可编辑文本。
    *
@@ -1035,11 +1128,19 @@ interface ApiEnvelope {
 /** 单次请求上限：请求挂住时也要让保存流程收敛为 UNKNOWN，而不是永久锁定（F02）。 */
 const REQUEST_TIMEOUT_MS = 20_000;
 
+/**
+ * 单次请求：`jsonOk` 记录"响应体是否真的是 JSON"。
+ *
+ * 既有的调用方一律把解析失败降级成空 body（旧版 Host 会返回 HTML 错误页，
+ * 只要状态码对得上就继续走），所以这个标志位是为了**新端点**才加的：
+ * 原子快照无法区分"空对象"与"根本没解析出来"，而这两种处境必须分开报错。
+ * 既有调用方不看这个字段，行为不变。
+ */
 async function request(
   baseUrl: string,
   path: string,
   init?: RequestInit,
-): Promise<{ httpStatus: number; body: ApiEnvelope }> {
+): Promise<{ httpStatus: number; body: ApiEnvelope; jsonOk: boolean; raw: unknown }> {
   const res = await fetch(`${baseUrl}${path}`, {
     ...init,
     credentials: 'same-origin',
@@ -1047,12 +1148,18 @@ async function request(
     headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) },
   });
   let body: ApiEnvelope = {};
+  let jsonOk = false;
+  let raw: unknown = undefined;
   try {
-    body = (await res.json()) as ApiEnvelope;
+    raw = await res.json();
+    jsonOk = true;
+    if (typeof raw === 'object' && raw !== null) body = raw as ApiEnvelope;
   } catch {
     body = {};
+    raw = undefined;
+    jsonOk = false;
   }
-  return { httpStatus: res.status, body };
+  return { httpStatus: res.status, body, jsonOk, raw };
 }
 
 const TRASH_STATES = ['pending', 'stored', 'restoring', 'restored', 'aborted', 'conflicted', 'missing'] as const;
@@ -1307,6 +1414,115 @@ function normalizeAnchors(raw: unknown): Readonly<Record<string, string>> | unde
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+/** 摘要必须是 64 位小写十六进制 SHA-256（Host 用 `createHash('sha256')` 产出）。 */
+const WORKSPACE_KEY_RE = /^[0-9a-f]{64}$/;
+
+/** 错误详情里描述"看到了什么"：字符串原样（空串单独标出），其余只报类型。 */
+function seenOf(value: unknown): string {
+  if (typeof value === 'string') return value === '' ? '<空串>' : value;
+  return Array.isArray(value) ? 'array' : typeof value;
+}
+
+/**
+ * 项目条目的窄化（TASK-3E-2）：**只取** `projectId` / `name` / `status` / `reason`。
+ *
+ * 与 `metadataFieldsOf` 的"形状不对就当没有"不同，这里形状不对必须**抛错**：
+ * 快照是拿来判成员归属的，一条坏条目意味着整份集合不可信；悄悄丢掉它，就等于
+ * 把"Host 说了什么我没听懂"变成"Host 说没有这个项目"——那正是要防的事。
+ */
+function parseProjectSummary(raw: unknown, httpStatus: number): ProjectSummary {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    throw new WorkspaceSnapshotError('project-entry', httpStatus, '条目不是对象');
+  }
+  const row = raw as Record<string, unknown>;
+  const projectId = row.projectId;
+  if (typeof projectId !== 'string' || projectId === '') {
+    throw new WorkspaceSnapshotError('project-entry', httpStatus, 'projectId');
+  }
+  const name = row.name;
+  if (typeof name !== 'string' || name === '') {
+    throw new WorkspaceSnapshotError('project-entry', httpStatus, 'name');
+  }
+  const status = row.status;
+  if (status !== 'READY' && status !== 'UNAVAILABLE') {
+    throw new WorkspaceSnapshotError('project-entry', httpStatus, 'status');
+  }
+  const summary: ProjectSummary = { projectId, name, status };
+  // reason 只在 Host 给出时存在；给了就必须是字符串（`null` 也算类型错误）
+  if (row.reason !== undefined) {
+    if (typeof row.reason !== 'string') {
+      throw new WorkspaceSnapshotError('project-entry', httpStatus, 'reason');
+    }
+    summary.reason = row.reason;
+  }
+  return summary;
+}
+
+/**
+ * 快照响应的严格校验（TASK-3E-2）。
+ *
+ * 原则：**不可证即不伪造**。任何一项对不上都抛错，绝不返回一个"看起来像空工作区"
+ * 的对象——调用方拿到空集合就会把仍然存在的成员的未保存标记丢掉。
+ */
+function parseWorkspaceSnapshot(
+  body: unknown,
+  httpStatus: number,
+  jsonOk: boolean,
+): WorkspaceSnapshot {
+  if (!jsonOk) {
+    throw new WorkspaceSnapshotError('not-json', httpStatus, '响应体不是 JSON');
+  }
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    throw new WorkspaceSnapshotError('body-shape', httpStatus, '响应体不是对象');
+  }
+  const row = body as Record<string, unknown>;
+  if (row.status !== 'APPLIED') {
+    throw new WorkspaceSnapshotError('not-applied', httpStatus, seenOf(row.status));
+  }
+  if (row.workspaceMode !== 'multi') {
+    throw new WorkspaceSnapshotError('workspace-mode', httpStatus, seenOf(row.workspaceMode));
+  }
+  const revision = row.revision;
+  if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0) {
+    throw new WorkspaceSnapshotError('revision', httpStatus, String(revision));
+  }
+  const mutating = row.mutating;
+  if (typeof mutating !== 'boolean') {
+    throw new WorkspaceSnapshotError('mutating', httpStatus, typeof mutating);
+  }
+  const rawKey = row.workspaceKey;
+  let workspaceKey: string | null;
+  if (rawKey === null) {
+    // 合法事实：Host 这一次拿不出身份。**不**在这里补一个空摘要。
+    workspaceKey = null;
+  } else if (typeof rawKey === 'string' && WORKSPACE_KEY_RE.test(rawKey)) {
+    workspaceKey = rawKey;
+  } else {
+    throw new WorkspaceSnapshotError('workspace-key', httpStatus, typeof rawKey);
+  }
+  if (!Array.isArray(row.projects)) {
+    throw new WorkspaceSnapshotError('projects', httpStatus, typeof row.projects);
+  }
+  const projects: ProjectSummary[] = [];
+  const seenIds = new Set<string>();
+  for (const item of row.projects as unknown[]) {
+    const summary = parseProjectSummary(item, httpStatus);
+    if (seenIds.has(summary.projectId)) {
+      throw new WorkspaceSnapshotError('duplicate-project-id', httpStatus, summary.projectId);
+    }
+    seenIds.add(summary.projectId);
+    projects.push(summary);
+  }
+  return {
+    status: 'APPLIED',
+    workspaceMode: 'multi',
+    revision,
+    mutating,
+    workspaceKey,
+    projects,
+  };
+}
+
 export function createLiveClient(baseUrl = ''): WeaveSpaceClient {
   /**
    * 取一个会话令牌（T1）。
@@ -1356,6 +1572,18 @@ export function createLiveClient(baseUrl = ''): WeaveSpaceClient {
       if (httpStatus === 404) return [];
       const projects = (body as { projects?: ProjectSummary[] }).projects;
       return Array.isArray(projects) ? projects : [];
+    },
+    async workspaceSnapshot() {
+      const { httpStatus, jsonOk, raw } = await request(baseUrl, '/api/workspace/state');
+      /**
+       * 先判状态码，再解析：`404` 的含义是"这个 Host 没有该端点"（Legacy / 静态 /
+       * 旧版），与"端点给了坏数据"是两类不同的事实，不能混成同一个"格式错误"。
+       * 两者都**抛错**——Live 客户端绝不用 `UNSUPPORTED` 包装失败。
+       */
+      if (httpStatus !== 200) {
+        throw new WorkspaceSnapshotError('http-status', httpStatus);
+      }
+      return parseWorkspaceSnapshot(raw, httpStatus, jsonOk);
     },
     async listResources(projectId?: string) {
       const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
@@ -2599,6 +2827,10 @@ export function createDemoClient(
     },
     async listProjects() {
       return [];
+    },
+    // 演示模式没有 Host：既不能伪造快照，也不假装"空工作区"（零请求）
+    async workspaceSnapshot() {
+      return { status: 'UNSUPPORTED', reason: 'demo' } as const;
     },
     async listResources() {
       return nodes;
