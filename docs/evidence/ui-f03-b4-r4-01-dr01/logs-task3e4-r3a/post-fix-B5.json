@@ -1,0 +1,343 @@
+{
+  "runId": "post-fix-B5",
+  "scenario": "B5",
+  "startedAt": "2026-12-03T18:28:56.415Z",
+  "elapsedMs": 3709,
+  "seededKey": "45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89",
+  "options": {
+    "delayFirstHealth": 1200,
+    "takeover": true,
+    "failSnapshot": false
+  },
+  "counts": {
+    "healthRequests": 2,
+    "snapshotRequests": 1,
+    "openRequests": 2,
+    "fetchLogHealth": 2
+  },
+  "fetchLog": [
+    {
+      "t": 715,
+      "method": "GET",
+      "url": "/api/health"
+    },
+    {
+      "t": 1940,
+      "method": "GET",
+      "url": "/api/health"
+    },
+    {
+      "t": 1960,
+      "method": "GET",
+      "url": "/api/projects/registration"
+    },
+    {
+      "t": 1962,
+      "method": "GET",
+      "url": "/api/projects"
+    },
+    {
+      "t": 1976,
+      "method": "GET",
+      "url": "/api/projects/registration"
+    },
+    {
+      "t": 1985,
+      "method": "GET",
+      "url": "/api/tree?projectId=proj-a"
+    },
+    {
+      "t": 2021,
+      "method": "GET",
+      "url": "/api/session-token"
+    },
+    {
+      "t": 2036,
+      "method": "GET",
+      "url": "/api/projects"
+    },
+    {
+      "t": 2055,
+      "method": "GET",
+      "url": "/api/trash?projectId=proj-a"
+    },
+    {
+      "t": 2056,
+      "method": "GET",
+      "url": "/api/tree?projectId=proj-b"
+    },
+    {
+      "t": 2072,
+      "method": "GET",
+      "url": "/api/projects"
+    },
+    {
+      "t": 2088,
+      "method": "GET",
+      "url": "/api/workspace/state"
+    },
+    {
+      "t": 2128,
+      "method": "POST",
+      "url": "/api/open"
+    },
+    {
+      "t": 2143,
+      "method": "POST",
+      "url": "/api/open"
+    }
+  ],
+  "network": [
+    {
+      "at": 3075,
+      "url": "http://127.0.0.1:5178/api/health",
+      "method": "GET",
+      "id": "25708.264"
+    },
+    {
+      "at": 4299,
+      "url": "http://127.0.0.1:5178/api/health",
+      "method": "GET",
+      "id": "25708.266"
+    },
+    {
+      "at": 4327,
+      "url": "http://127.0.0.1:5178/api/projects/registration",
+      "method": "GET",
+      "id": "25708.267"
+    },
+    {
+      "at": 4328,
+      "url": "http://127.0.0.1:5178/api/projects",
+      "method": "GET",
+      "id": "25708.268"
+    },
+    {
+      "at": 4335,
+      "url": "http://127.0.0.1:5178/api/projects/registration",
+      "method": "GET",
+      "id": "25708.269"
+    },
+    {
+      "at": 4344,
+      "url": "http://127.0.0.1:5178/api/tree?projectId=proj-a",
+      "method": "GET",
+      "id": "25708.270"
+    },
+    {
+      "at": 4380,
+      "url": "http://127.0.0.1:5178/api/session-token",
+      "method": "GET",
+      "id": "25708.271"
+    },
+    {
+      "at": 4395,
+      "url": "http://127.0.0.1:5178/api/projects",
+      "method": "GET",
+      "id": "25708.272"
+    },
+    {
+      "at": 4413,
+      "url": "http://127.0.0.1:5178/api/trash?projectId=proj-a",
+      "method": "GET",
+      "id": "25708.273"
+    },
+    {
+      "at": 4413,
+      "url": "http://127.0.0.1:5178/api/tree?projectId=proj-b",
+      "method": "GET",
+      "id": "25708.274"
+    },
+    {
+      "at": 4430,
+      "url": "http://127.0.0.1:5178/api/projects",
+      "method": "GET",
+      "id": "25708.275"
+    },
+    {
+      "at": 4448,
+      "url": "http://127.0.0.1:5178/api/workspace/state",
+      "method": "GET",
+      "id": "25708.276"
+    },
+    {
+      "at": 4490,
+      "url": "http://127.0.0.1:5178/api/open",
+      "method": "POST",
+      "id": "25708.277"
+    },
+    {
+      "at": 4501,
+      "url": "http://127.0.0.1:5178/api/open",
+      "method": "POST",
+      "id": "25708.278"
+    }
+  ],
+  "responses": [
+    {
+      "at": 4296,
+      "url": "http://127.0.0.1:5178/api/health",
+      "status": 200
+    },
+    {
+      "at": 4317,
+      "url": "http://127.0.0.1:5178/api/health",
+      "status": 200
+    },
+    {
+      "at": 4333,
+      "url": "http://127.0.0.1:5178/api/projects/registration",
+      "status": 200
+    },
+    {
+      "at": 4343,
+      "url": "http://127.0.0.1:5178/api/projects",
+      "status": 200
+    },
+    {
+      "at": 4358,
+      "url": "http://127.0.0.1:5178/api/projects/registration",
+      "status": 200
+    },
+    {
+      "at": 4358,
+      "url": "http://127.0.0.1:5178/api/tree?projectId=proj-a",
+      "status": 200
+    },
+    {
+      "at": 4395,
+      "url": "http://127.0.0.1:5178/api/session-token",
+      "status": 200
+    },
+    {
+      "at": 4412,
+      "url": "http://127.0.0.1:5178/api/projects",
+      "status": 200
+    },
+    {
+      "at": 4426,
+      "url": "http://127.0.0.1:5178/api/trash?projectId=proj-a",
+      "status": 501
+    },
+    {
+      "at": 4426,
+      "url": "http://127.0.0.1:5178/api/tree?projectId=proj-b",
+      "status": 200
+    },
+    {
+      "at": 4443,
+      "url": "http://127.0.0.1:5178/api/projects",
+      "status": 200
+    },
+    {
+      "at": 4461,
+      "url": "http://127.0.0.1:5178/api/workspace/state",
+      "status": 404
+    },
+    {
+      "at": 4499,
+      "url": "http://127.0.0.1:5178/api/open",
+      "status": 200
+    },
+    {
+      "at": 4514,
+      "url": "http://127.0.0.1:5178/api/open",
+      "status": 200
+    }
+  ],
+  "projection": {
+    "mode": "live",
+    "workspaceKey": "45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89",
+    "focusedGroupId": "legacy-group:primary",
+    "layout": "pane",
+    "tree": {
+      "version": 1,
+      "root": {
+        "type": "pane",
+        "nodeId": "legacy-pane:primary",
+        "groupId": "legacy-group:primary"
+      }
+    },
+    "groups": {
+      "legacy-group:primary": {
+        "groupId": "legacy-group:primary",
+        "viewInstanceIds": [
+          "vi:none|doc:proj-a/README.md"
+        ],
+        "activeViewInstanceId": "vi:none|doc:proj-a/README.md",
+        "mode": "editor"
+      },
+      "legacy-group:secondary": {
+        "groupId": "legacy-group:secondary",
+        "viewInstanceIds": [],
+        "activeViewInstanceId": null,
+        "mode": "preview"
+      }
+    },
+    "notice": "已恢复 2/2 个文件标签",
+    "tabs": [
+      {
+        "docId": "doc:proj-a/README.md",
+        "dirty": false,
+        "buffer": "# 项目A 说明\n\n用于 StrictMode 启动恢复验证。\n",
+        "sessionId": "session-1",
+        "documentState": "CLEAN"
+      },
+      {
+        "docId": "doc:proj-a/notes.md",
+        "dirty": false,
+        "buffer": "# 笔记\n\n第二个可恢复标签。\n",
+        "sessionId": "session-2",
+        "documentState": "CLEAN"
+      }
+    ],
+    "viewInstances": {
+      "vi:none|doc:proj-a/README.md": {
+        "viewInstanceId": "vi:none|doc:proj-a/README.md",
+        "docId": "doc:proj-a/README.md",
+        "groupId": "legacy-group:primary",
+        "hostViewId": "view-3"
+      },
+      "vi:none|doc:proj-a/notes.md": {
+        "viewInstanceId": "vi:none|doc:proj-a/notes.md",
+        "docId": "doc:proj-a/notes.md",
+        "groupId": null,
+        "hostViewId": "view-4"
+      }
+    },
+    "orphanViews": [],
+    "retiredViewIds": [],
+    "report": {
+      "problems": [],
+      "pending": []
+    }
+  },
+  "domTabs": [
+    {
+      "text": "项目AREADME.md真实",
+      "label": null
+    },
+    {
+      "text": "AI",
+      "label": null
+    },
+    {
+      "text": "任务",
+      "label": null
+    },
+    {
+      "text": "诊断",
+      "label": null
+    }
+  ],
+  "storage": {
+    "ws:workspace:v1:record:45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89": {
+      "bytes": 626,
+      "value": "{\"version\":1,\"workspaceKey\":\"45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89\",\"savedAt\":\"2026-12-03T18:29:01.376Z\",\"ui\":{\"navCollapsed\":false,\"navKey\":\"projects\",\"treeCollapsed\":false,\"auxCollapsed\":false,\"auxTab\":\"ai\",\"layout\":\"single\",\"splitRatio\":50,\"focusedPane\":\"primary\"},\"activeProjectId\":\"proj-a\",\"expandedByProject\":{\"proj-a\":{}},\"tabs\":[{\"projectId\":\"proj-a\",\"path\":\"README.md\",\"mode\":\"live\",\"hadUnsavedChanges\":false},{\"projectId\":\"proj-a\",\"path\":\"notes.md\",\"mode\":\"live\",\"hadUnsavedChanges\":false}],\"panes\":{\"primary\":{\"tabIndex\":0,\"mode\":\"editor\"},\"secondary\":{\"tabIndex\":null,\"mode\":\"preview\"}}}"
+    },
+    "ws:workspace:v1:last": {
+      "bytes": 132,
+      "value": "{\"version\":1,\"workspaceKey\":\"45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89\",\"savedAt\":\"2026-12-03T18:29:01.376Z\"}"
+    }
+  }
+}

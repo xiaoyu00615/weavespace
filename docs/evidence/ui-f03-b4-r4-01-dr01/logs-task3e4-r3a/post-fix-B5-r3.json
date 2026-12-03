@@ -1,0 +1,92 @@
+{
+  "runId": "post-fix-B5-r3",
+  "scenario": "B5",
+  "startedAt": "2026-12-03T18:30:03.696Z",
+  "elapsedMs": 15781,
+  "seededKey": "45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89",
+  "options": {
+    "delayFirstHealth": 1200,
+    "takeover": true,
+    "failSnapshot": false,
+    "takeoverResult": {
+      "clicked": true,
+      "at": 839
+    }
+  },
+  "counts": {
+    "healthRequests": 1,
+    "snapshotRequests": 0,
+    "openRequests": 0,
+    "fetchLogHealth": 1
+  },
+  "fetchLog": [
+    {
+      "t": 771,
+      "method": "GET",
+      "url": "/api/health"
+    }
+  ],
+  "network": [
+    {
+      "at": 2985,
+      "url": "http://127.0.0.1:5178/api/health",
+      "method": "GET",
+      "id": "5428.264"
+    }
+  ],
+  "responses": [
+    {
+      "at": 4211,
+      "url": "http://127.0.0.1:5178/api/health",
+      "status": 200
+    }
+  ],
+  "projection": {
+    "mode": "demo",
+    "workspaceKey": null,
+    "focusedGroupId": "legacy-group:primary",
+    "layout": "pane",
+    "tree": {
+      "version": 1,
+      "root": {
+        "type": "pane",
+        "nodeId": "legacy-pane:primary",
+        "groupId": "legacy-group:primary"
+      }
+    },
+    "groups": {
+      "legacy-group:primary": {
+        "groupId": "legacy-group:primary",
+        "viewInstanceIds": [],
+        "activeViewInstanceId": null,
+        "mode": "editor"
+      },
+      "legacy-group:secondary": {
+        "groupId": "legacy-group:secondary",
+        "viewInstanceIds": [],
+        "activeViewInstanceId": null,
+        "mode": "preview"
+      }
+    },
+    "notice": "无法打开 第01场_巷口.md：ERR_RESOURCE_NOT_FOUND",
+    "tabs": [],
+    "viewInstances": {},
+    "orphanViews": [],
+    "retiredViewIds": [],
+    "report": {
+      "problems": [],
+      "pending": []
+    }
+  },
+  "domTabs": [],
+  "storage": {
+    "ws:workspace:v1:record:45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89": {
+      "bytes": 626,
+      "value": "{\"version\":1,\"workspaceKey\":\"45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89\",\"savedAt\":\"2026-12-03T18:30:05.853Z\",\"ui\":{\"navCollapsed\":false,\"navKey\":\"projects\",\"treeCollapsed\":false,\"auxCollapsed\":false,\"auxTab\":\"ai\",\"layout\":\"single\",\"splitRatio\":50,\"focusedPane\":\"primary\"},\"activeProjectId\":\"proj-a\",\"expandedByProject\":{\"proj-a\":{}},\"tabs\":[{\"projectId\":\"proj-a\",\"path\":\"README.md\",\"mode\":\"live\",\"hadUnsavedChanges\":false},{\"projectId\":\"proj-a\",\"path\":\"notes.md\",\"mode\":\"live\",\"hadUnsavedChanges\":false}],\"panes\":{\"primary\":{\"tabIndex\":0,\"mode\":\"editor\"},\"secondary\":{\"tabIndex\":null,\"mode\":\"preview\"}}}"
+    },
+    "ws:workspace:v1:last": {
+      "bytes": 132,
+      "value": "{\"version\":1,\"workspaceKey\":\"45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89\",\"savedAt\":\"2026-12-03T18:30:05.853Z\"}"
+    }
+  }
+}

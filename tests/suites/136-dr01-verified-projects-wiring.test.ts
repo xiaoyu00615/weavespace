@@ -63,6 +63,7 @@ import {
   openModeSwitchStage,
   ownershipSignatureOf,
   scheduleAfterConnect,
+  scheduleBootRestore,
   shouldInvalidateAfterRename,
 } from '../../apps/shell/src/state/verified-projects-sync.ts';
 import { createLoadEpoch } from '../../apps/shell/src/state/workspace-load.ts';
@@ -3011,7 +3012,7 @@ test('T3E4-R6 旧连接跨 dispose→attach：不放开身份门禁、不排程�
   assert.deepEqual(order, [], '旧实例既不放开身份门禁，也不替新实例排程');
 });
 
-test('T3E4-R7 新生命周期的连接照常排程（启动恢复不会永久停摆）', () => {
+test('T3E4-R7 新生命周期的合法连接可以独立排程', () => {
   const h = new Harness();
   h.bridge.dispose();
   h.bridge.attach();
@@ -3093,7 +3094,88 @@ test('T3E4-S4 Provider 的归属复核接在同步提交上（不是 React effec
   assert.equal(source.includes('verificationBridge.captureOwnership()'), true);
   // 连接排程必须带生命周期资格（R3-03）
   assert.equal(source.includes('stillCurrent: () => verificationBridge.ownsLifecycle(runLifecycle),'), true);
-  // StrictMode 的启动恢复不能因为生命周期隔离而永久停摆
-  assert.equal(source.includes('bootConnectLifecycle'), true);
-  assert.equal(source.includes('if (previous !== null && !verificationBridge.ownsLifecycle(previous) && store.readLast())'), true);
+  // R3A：StrictMode 的启动恢复由"可取消的启动安排"保证活性，
+  // 不再靠第二条裸 connect 掩盖原恢复被取消的事实。
+  assert.equal(source.includes('scheduleBootRestore('), true);
+  assert.equal(source.includes('bootConnectLifecycle'), false);
+  assert.equal(source.includes('ownsLifecycle(previous)'), false);
+});
+
+/* ================================================================== *
+ * T. StrictMode 启动恢复的单一所有者（R3A）
+ * ================================================================== */
+
+/** 等微任务队列排空（启动安排用的是 microtask，不是计时器）。 */
+async function drainMicrotasks(): Promise<void> {
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+}
+
+test('T3E4-T1 StrictMode 顺序：第一次模拟挂载的启动安排被取消，只有第二次有效挂载启动恢复', async () => {
+  const starts: string[] = [];
+  const cancelFirst = scheduleBootRestore(() => starts.push('first'));
+  // React 18 StrictMode：mount → effect → cleanup → effect（状态与 ref 保留）
+  cancelFirst();
+  const cancelSecond = scheduleBootRestore(() => starts.push('second'));
+  await drainMicrotasks();
+  assert.deepEqual(starts, ['second'], '被清理的挂载世代不得启动任何恢复');
+  cancelSecond();
+  assert.deepEqual(starts, ['second'], '已经开始的恢复不因后来的 cleanup 被撤销');
+});
+
+test('T3E4-T2 取消发生在微任务执行之前：零启动（没有第二个裸连接的前提）', async () => {
+  let starts = 0;
+  const cancel = scheduleBootRestore(() => {
+    starts += 1;
+  });
+  cancel();
+  cancel(); // 幂等
+  await drainMicrotasks();
+  assert.equal(starts, 0, '取消必须让尚未开始的启动彻底失效，而不是稍后照跑');
+});
+
+test('T3E4-T3 启动安排不使用毫秒延时：同一拍内即可执行', async () => {
+  let started = false;
+  scheduleBootRestore(() => {
+    started = true;
+  });
+  assert.equal(started, false, '安排本身不得同步执行（要留给 cleanup 取消第一次模拟挂载）');
+  await drainMicrotasks();
+  assert.equal(started, true);
+});
+
+test('T3E4-T4 Provider 只有一条完整恢复路径：没有裸 connect 补连接', () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const source = readFileSync(join(here, '../../apps/shell/src/state/DocumentActionsContext.tsx'), 'utf8');
+
+  // 生命周期 effect 仍然只负责 attach / dispose + 启动安排
+  assert.equal(source.includes('verificationBridge.attach();'), true);
+  assert.equal(source.includes('verificationBridge.dispose();'), true);
+  assert.equal(source.includes('scheduleBootRestore('), true);
+  // 启动安排里必须有"有记录才恢复"与真实 restorer.restore()
+  assert.equal(/scheduleBootRestore\(\(\) => \{[\s\S]{0,260}store\.readLast\(\)/.test(source), true);
+  assert.equal(/scheduleBootRestore\(\(\) => \{[\s\S]{0,400}restorer\.restore\(\)/.test(source), true);
+  // 旧的绕过路径彻底删除（否则真实浏览器里第二个连接会取消第一个恢复）
+  assert.equal(source.includes('bootConnectLifecycle'), false);
+  assert.equal(source.includes('void connectWorkspace();'), false);
+  // 恢复仍由 restorer 独占：连接只是 connectLive 阶段
+  assert.equal(source.includes('connectLive: connectWorkspace,'), true);
+});
+
+test('T3E4-T5 启动恢复仍保护门禁、历史标签与旁路快照语义', () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const provider = readFileSync(join(here, '../../apps/shell/src/state/DocumentActionsContext.tsx'), 'utf8');
+  const restore = readFileSync(join(here, '../../apps/shell/src/state/workspace-restore.ts'), 'utf8');
+
+  // 恢复流程的内部契约未被本轮改动（冻结文件）
+  assert.equal(restore.includes('deps.gate?.hold();'), true, '第一次异步加载前必须合上恢复门禁');
+  assert.equal(restore.includes('status: \'ui-only\''), true);
+  assert.equal(restore.includes('deps.gate?.release()'), true);
+  assert.equal(restore.includes('deps.gate?.seal()'), true);
+  assert.equal(restore.includes('await deps.connectLive('), true, '连接只是恢复中的一个阶段');
+  // Provider 不因为成员核验活性提前放开恢复门禁
+  assert.equal(provider.includes('gate.releaseIdentity()'), true);
+  assert.equal(provider.includes('gate.release()'), false, '身份门禁不等于恢复门禁');
+  assert.equal(provider.includes('restorer.restore()'), true);
 });

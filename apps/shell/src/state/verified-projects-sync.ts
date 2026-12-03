@@ -17,6 +17,10 @@
  * 4. **重命名的归属**（F06 / R3-03）
  *    `shouldInvalidateAfterRename` 同时要求 APPLIED、真的发过请求、归属仍是当前，
  *    而且生命周期代数没变（`dispose → attach` 之后旧 APPLIED 一律无效）。
+ * 5. **启动恢复的可取消安排**（R3A）
+ *    `scheduleBootRestore` 把启动推迟到微任务：StrictMode 的第一次模拟挂载还没真正
+ *    开始恢复就能被 cleanup 取消；有效挂载启动的仍是同一份完整 `restorer.restore()`。
+ *    它不提供"第二条连接"——那是让原恢复降级为 ui-only 的根因。
  *
  * 为什么单独成模块而不是塞进 `DocumentActionsContext.tsx`：`.tsx` 不能被 `node:test`
  * import（没有 JSX 变换），塞进去就只能靠源码字符串断言——而"批处理漏看一次提交"
@@ -183,7 +187,37 @@ export function scheduleAfterConnect(input: {
 }
 
 /* ------------------------------------------------------------------ *
- * 4. 重命名的归属（F06）
+ * 4. 启动恢复的可取消安排（R3A）
+ * ------------------------------------------------------------------ */
+
+/**
+ * 把一次启动**推迟到微任务**，并允许在它真正开始之前取消。
+ *
+ * React 18 StrictMode 在开发环境会同步执行 `mount → effect → cleanup → effect`：
+ * 第一次 effect 里直接 `restorer.restore()` 会在随后被 dispose 的生命周期里发出连接，
+ * 而第二次 effect 若再补一条裸连接，就会推进 `loadEpoch`、把前一条连接取消掉——
+ * 原恢复随即降级成 ui-only，而新连接只加载工作区、不恢复标签（R3A 浏览器红证）。
+ *
+ * 微任务让 cleanup 有机会在**任何网络请求发出之前**取消第一次模拟挂载的启动。
+ * 第二次 effect 的启动落在有效生命周期里，走的是同一条完整恢复路径。
+ *
+ * 刻意不用毫秒计时器：那是用延时掩盖竞争，且会让"何时真正开始"依赖机器负载。
+ * 本函数只负责"什么时候开始"，不负责"要不要开始"（有没有历史记录由调用方判定），
+ * 也不重复 `restorer` 自身的单飞 / 终态缓存契约。
+ */
+export function scheduleBootRestore(start: () => void): () => void {
+  let cancelled = false;
+  queueMicrotask(() => {
+    if (cancelled) return;
+    start();
+  });
+  return () => {
+    cancelled = true;
+  };
+}
+
+/* ------------------------------------------------------------------ *
+ * 5. 重命名的归属（F06）
  * ------------------------------------------------------------------ */
 
 /**

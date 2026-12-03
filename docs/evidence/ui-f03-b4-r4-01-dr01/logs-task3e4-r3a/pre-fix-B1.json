@@ -1,0 +1,293 @@
+{
+  "runId": "pre-fix-B1",
+  "scenario": "B1",
+  "startedAt": "2026-12-03T18:24:53.191Z",
+  "elapsedMs": 14983,
+  "seededKey": "45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89",
+  "options": {
+    "delayFirstHealth": 0,
+    "takeover": false,
+    "failSnapshot": false
+  },
+  "counts": {
+    "healthRequests": 3,
+    "snapshotRequests": 1,
+    "openRequests": 0,
+    "fetchLogHealth": 3
+  },
+  "fetchLog": [
+    {
+      "t": 736,
+      "method": "GET",
+      "url": "/api/health"
+    },
+    {
+      "t": 745,
+      "method": "GET",
+      "url": "/api/health"
+    },
+    {
+      "t": 848,
+      "method": "GET",
+      "url": "/api/health"
+    },
+    {
+      "t": 865,
+      "method": "GET",
+      "url": "/api/projects/registration"
+    },
+    {
+      "t": 879,
+      "method": "GET",
+      "url": "/api/projects"
+    },
+    {
+      "t": 900,
+      "method": "GET",
+      "url": "/api/projects/registration"
+    },
+    {
+      "t": 905,
+      "method": "GET",
+      "url": "/api/tree?projectId=proj-a"
+    },
+    {
+      "t": 941,
+      "method": "GET",
+      "url": "/api/session-token"
+    },
+    {
+      "t": 961,
+      "method": "GET",
+      "url": "/api/projects"
+    },
+    {
+      "t": 961,
+      "method": "GET",
+      "url": "/api/trash?projectId=proj-a"
+    },
+    {
+      "t": 982,
+      "method": "GET",
+      "url": "/api/tree?projectId=proj-b"
+    },
+    {
+      "t": 996,
+      "method": "GET",
+      "url": "/api/projects"
+    },
+    {
+      "t": 1015,
+      "method": "GET",
+      "url": "/api/workspace/state"
+    }
+  ],
+  "network": [
+    {
+      "at": 4307,
+      "url": "http://127.0.0.1:5178/api/health",
+      "method": "GET",
+      "id": "18728.264"
+    },
+    {
+      "at": 4307,
+      "url": "http://127.0.0.1:5178/api/health",
+      "method": "GET",
+      "id": "18728.265"
+    },
+    {
+      "at": 4408,
+      "url": "http://127.0.0.1:5178/api/health",
+      "method": "GET",
+      "id": "18728.267"
+    },
+    {
+      "at": 4429,
+      "url": "http://127.0.0.1:5178/api/projects/registration",
+      "method": "GET",
+      "id": "18728.268"
+    },
+    {
+      "at": 4438,
+      "url": "http://127.0.0.1:5178/api/projects",
+      "method": "GET",
+      "id": "18728.269"
+    },
+    {
+      "at": 4466,
+      "url": "http://127.0.0.1:5178/api/projects/registration",
+      "method": "GET",
+      "id": "18728.270"
+    },
+    {
+      "at": 4467,
+      "url": "http://127.0.0.1:5178/api/tree?projectId=proj-a",
+      "method": "GET",
+      "id": "18728.271"
+    },
+    {
+      "at": 4502,
+      "url": "http://127.0.0.1:5178/api/session-token",
+      "method": "GET",
+      "id": "18728.272"
+    },
+    {
+      "at": 4519,
+      "url": "http://127.0.0.1:5178/api/projects",
+      "method": "GET",
+      "id": "18728.273"
+    },
+    {
+      "at": 4520,
+      "url": "http://127.0.0.1:5178/api/trash?projectId=proj-a",
+      "method": "GET",
+      "id": "18728.274"
+    },
+    {
+      "at": 4539,
+      "url": "http://127.0.0.1:5178/api/tree?projectId=proj-b",
+      "method": "GET",
+      "id": "18728.275"
+    },
+    {
+      "at": 4554,
+      "url": "http://127.0.0.1:5178/api/projects",
+      "method": "GET",
+      "id": "18728.276"
+    },
+    {
+      "at": 4573,
+      "url": "http://127.0.0.1:5178/api/workspace/state",
+      "method": "GET",
+      "id": "18728.277"
+    }
+  ],
+  "responses": [
+    {
+      "at": 4333,
+      "url": "http://127.0.0.1:5178/api/health",
+      "status": 200
+    },
+    {
+      "at": 4355,
+      "url": "http://127.0.0.1:5178/api/health",
+      "status": 200
+    },
+    {
+      "at": 4431,
+      "url": "http://127.0.0.1:5178/api/health",
+      "status": 200
+    },
+    {
+      "at": 4436,
+      "url": "http://127.0.0.1:5178/api/projects/registration",
+      "status": 200
+    },
+    {
+      "at": 4453,
+      "url": "http://127.0.0.1:5178/api/projects",
+      "status": 200
+    },
+    {
+      "at": 4482,
+      "url": "http://127.0.0.1:5178/api/projects/registration",
+      "status": 200
+    },
+    {
+      "at": 4517,
+      "url": "http://127.0.0.1:5178/api/tree?projectId=proj-a",
+      "status": 200
+    },
+    {
+      "at": 4517,
+      "url": "http://127.0.0.1:5178/api/session-token",
+      "status": 200
+    },
+    {
+      "at": 4535,
+      "url": "http://127.0.0.1:5178/api/projects",
+      "status": 200
+    },
+    {
+      "at": 4535,
+      "url": "http://127.0.0.1:5178/api/trash?projectId=proj-a",
+      "status": 501
+    },
+    {
+      "at": 4552,
+      "url": "http://127.0.0.1:5178/api/tree?projectId=proj-b",
+      "status": 200
+    },
+    {
+      "at": 4569,
+      "url": "http://127.0.0.1:5178/api/projects",
+      "status": 200
+    },
+    {
+      "at": 4589,
+      "url": "http://127.0.0.1:5178/api/workspace/state",
+      "status": 404
+    }
+  ],
+  "projection": {
+    "mode": "live",
+    "workspaceKey": "45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89",
+    "focusedGroupId": "legacy-group:primary",
+    "layout": "pane",
+    "tree": {
+      "version": 1,
+      "root": {
+        "type": "pane",
+        "nodeId": "legacy-pane:primary",
+        "groupId": "legacy-group:primary"
+      }
+    },
+    "groups": {
+      "legacy-group:primary": {
+        "groupId": "legacy-group:primary",
+        "viewInstanceIds": [],
+        "activeViewInstanceId": null,
+        "mode": "editor"
+      },
+      "legacy-group:secondary": {
+        "groupId": "legacy-group:secondary",
+        "viewInstanceIds": [],
+        "activeViewInstanceId": null,
+        "mode": "preview"
+      }
+    },
+    "notice": "已加载 2 个项目（0 个不可用）",
+    "tabs": [],
+    "viewInstances": {},
+    "orphanViews": [],
+    "retiredViewIds": [],
+    "report": {
+      "problems": [],
+      "pending": []
+    }
+  },
+  "domTabs": [
+    {
+      "text": "AI",
+      "label": null
+    },
+    {
+      "text": "任务",
+      "label": null
+    },
+    {
+      "text": "诊断",
+      "label": null
+    }
+  ],
+  "storage": {
+    "ws:workspace:v1:record:45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89": {
+      "bytes": 479,
+      "value": "{\"version\":1,\"workspaceKey\":\"45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89\",\"savedAt\":\"2026-12-03T18:24:58.191Z\",\"ui\":{\"navCollapsed\":false,\"navKey\":\"projects\",\"treeCollapsed\":false,\"auxCollapsed\":false,\"auxTab\":\"ai\",\"layout\":\"single\",\"splitRatio\":50,\"focusedPane\":\"primary\"},\"activeProjectId\":\"proj-a\",\"expandedByProject\":{\"proj-a\":{},\"proj-b\":{}},\"tabs\":[],\"panes\":{\"primary\":{\"tabIndex\":null,\"mode\":\"editor\"},\"secondary\":{\"tabIndex\":null,\"mode\":\"preview\"}}}"
+    },
+    "ws:workspace:v1:last": {
+      "bytes": 132,
+      "value": "{\"version\":1,\"workspaceKey\":\"45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89\",\"savedAt\":\"2026-12-03T18:24:58.191Z\"}"
+    }
+  }
+}

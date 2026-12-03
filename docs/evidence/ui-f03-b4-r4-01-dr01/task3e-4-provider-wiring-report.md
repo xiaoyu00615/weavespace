@@ -1503,3 +1503,130 @@ packages/**                                     tests/suites/（除 136 / 137 �
 
 > 结束状态：`READY_FOR_GPT_REVIEW`。未启动 TASK-3E-5；未改已验收的状态机；
 > 不重构标记存储；不扩大 UI 功能；**不**宣称 DR01 已整体最终验收。
+
+---
+
+# 21. TASK-3E-4-R3A · StrictMode 启动恢复接管定向修复
+
+## 21.1 Git 基线与范围
+
+| 项 | 值 |
+|---|---|
+| 基线 | `847942ea17f37225becd7af4a83480994f6f61f9` |
+| 来源分支 | `wip/ui-f03-b4-04-01-dr01-task3e-4-r3-boundary-closure` |
+| 本轮分支 | `wip/ui-f03-b4-04-01-dr01-task3e-4-r3a-boot-restore` |
+| 父提交 | `847942ea17f37225becd7af4a83480994f6f61f9` |
+| 冻结 `main` | `79b99e53ed218e06ece85c49af70d4cd2385ac3a`（未动） |
+| 禁止操作 | 未 amend / rebase / merge / Worktree |
+
+新分支创建前已核对：基线存在、`origin/main` 同为 `79b99e5`、来源分支远端 SHA 等于基线、
+工作区干净、本地与远端均无 `r3a` 分支。
+
+## 21.2 修复前真实浏览器观察（RED）
+
+**环境**：真实 Chrome headless + CDP；真实 Vite dev（源码直出，`StrictMode` 未关闭）；
+真实 Host（静态 Multi，两个 READY 项目）；真实 V1 localStorage 记录（workspaceKey
+`45bf4194…d89`、项目 `proj-a` 的 `README.md` / `notes.md` 两个标签）。
+原始记录：`logs-task3e4-r3a/pre-fix-B1.json`。
+
+| 观测项 | 修复前实测 |
+|---|---|
+| `/api/health` | 3 次（一次连接 = 探针 + `loadWorkspace` 身份复核各 1 次；多出的 1 次来自第二条连接只走到探针） |
+| `/api/workspace/state` | 1 次（来自第二条裸连接，不是恢复流程） |
+| `/api/open` | **0 次** |
+| `__wsLifecycle()` | `mode=live`、`workspaceKey` 正确、`tabs=[]` |
+| 界面提示 | `已加载 2 个项目（0 个不可用）`（加载文案，**没有**恢复报告） |
+| V1 记录 | 479 字节，`tabs: []` —— 两个历史标签被自动保存静默抹掉 |
+
+**实际执行时序**（与源码逐行对应）：
+
+1. StrictMode 第一次 effect：`attach()`（生命周期 0）→ 启动 effect 设 `bootStarted=true`
+   → `restorer.restore()` → `gate.hold()` → `connectLive` → `connectWorkspace()` 发出探针；
+2. React 同步 cleanup：`dispose()` → 生命周期 1；启动 effect 没有 cleanup，`bootStarted` 不回退；
+3. StrictMode 第二次 effect：`attach()`（生命周期 1），发现 `bootConnectLifecycle.current=0`
+   且不再归属本代、`store.readLast()` 非空 → **裸 `connectWorkspace()`**；
+4. 裸连接 `loadEpoch.start()` 推进代次 → 原恢复的 `connectOnce` 在 await 后自检为真 →
+   返回 `null` → `restore()` 走 `!connected` 分支，`applyUi(snapshot, null, …)` 降级 `ui-only`；
+5. 裸连接照常加载项目并进入 Live，但**不执行 `restoreTabs`**；恢复终态放开门禁后，
+   自动保存把 `tabs: []` 写入 V1 —— 数据丢失成立。
+
+> 这不是"连接成功即恢复成功"的文案差异，而是完整恢复被取代且旧记录被覆盖。
+
+## 21.3 修复方案（单一完整所有者）
+
+只允许改 `DocumentActionsContext.tsx` 与 `verified-projects-sync.ts` 的必要启动安排：
+
+- `verified-projects-sync.ts` 新增 `scheduleBootRestore(start)`：用 `queueMicrotask` 推迟启动，
+  返回的取消函数让**尚未开始**的启动失效；不使用毫秒计时器，不重复 `restorer` 的单飞 /
+  终态缓存契约。
+- `DocumentActionsContext.tsx`：删除 `bootConnectLifecycle` ref、mount effect 里的
+  `ownsLifecycle(previous)` 裸 `connectWorkspace()` 补连、独立的 `bootStarted` effect；
+  生命周期 `attach()/dispose()` 与启动安排合并到**同一个 effect**（在 `restorer` 构造之后）：
+  cleanup 同时取消未开始的启动并 dispose；回调内 `bootStarted` 单飞 + `store.readLast()`
+  判定 + `void restorer.restore()`。
+- `connectOnce` 内的 `scheduleAfterConnect` 生命周期守卫、票据结算、`restorer` 内部
+  `gate.hold()/release()/seal()`、Host 协议、StrictMode 本身均未改。
+
+**修复后的时序**：第一次模拟挂载的启动安排在微任务执行前被取消（零请求）→ 第二次有效挂载
+在生命周期 1 里启动完整 `restorer.restore()` → 一次连接走完探针、加载、快照、标签恢复、
+终态与落盘。连接成功仍只是恢复的一个阶段。
+
+## 21.4 定向浏览器矩阵（全部为真实浏览器）
+
+| 场景 | 原始证据 | 实测结果 |
+|---|---|---|
+| B1 StrictMode + 有效历史 | `post-fix-B1.json` | 2 次 health（= 一次完整连接）、1 次快照、2 次 `/api/open`；`已恢复 2/2 个文件标签`；`tabs` 为 `doc:proj-a/README.md` / `notes.md`；两个 Host View（`view-1`/`view-2`）；V1 记录 626 字节仍含 2 标签 |
+| B2 StrictMode + 无历史 | `post-fix-B2.json` | `mode=demo`、0 次 `/api/*`、0 标签，正常 Demo 启动未回归 |
+| B3 有效历史 + Host 不可用 | `post-fix-B3.json` | 仅 1 次 health 探针；`已恢复界面布局，未恢复文件标签`；无第二条连接；V1 记录 626 字节、2 标签原样保留 |
+| B4 有效历史 + 快照失败 | `post-fix-B4.json` | `/api/workspace/state` 被 CDP 拦断（无响应）；仍 `已恢复 2/2`、2 次 `/api/open`；未写入任何 `unsaved` 标记记录，可信状态保持 unknown |
+| B5 恢复连接等待期间用户接管 | `post-fix-B5-r3.json` | 首次 health 被延迟 1200ms；用户点击演示树文件触发 `noteInteraction()`；后续 0 次快照 / 0 次 `/api/open`，迟到的连接结果没有恢复标签；V1 仍保留 2 标签 |
+| B6 旧生命周期连接迟到 | `post-fix-B6.json` | 延迟首连接的真实浏览器运行仍只产生一次完整恢复；修复后不存在"第二条连接"，因此浏览器侧无法自然造出旧生命周期响应——该情形由 Suite 136 的 `R6`/`O1–O4`/`Q8` 用真实票据与生命周期代数确定性地证明（不放宽、不伪造浏览器结论） |
+| B7 生产构建 | `post-fix-B7-r3.json` | `npm run build:shell` 产物 + 本机静态/代理预览；2 次 health、1 次快照、2 次 `/api/open`（均 200）、`已恢复 2/2`；V1 保留 2 标签 |
+
+> B7 首次运行曾因验证代理未重写 `Origin` 被 Host 判跨站（403、`已恢复 0/2`）。
+> 这是验证夹具问题，已修正代理头后重跑；原始失败证据保留为 `post-fix-B7.json` /
+> `post-fix-B7-r2.json`，不冒充通过。
+
+## 21.5 测试与变异
+
+- Suite 136：`141 → 146`（新增 T1–T5 启动恢复专项；`R7` 名称改为
+  **"新生命周期的合法连接可以独立排程"**，断言内容未变）；Suite 137 保持 19。
+- R3 既有两处契约反转沿用：M10（taint 不随代次失效）、Suite 137 S5（禁止重入）。
+  `S4` 中两条断言随本轮删除裸补连而更新（原本断言 `bootConnectLifecycle` 存在），
+  属于实现契约调整，已如实记录。
+- R3A 变异 `M37–M40`：**4/4 BITTEN**，每个探针运行后按 SHA-256 校验源文件还原
+  （`logs-task3e4-r3a/mutation-probes.txt`）。
+- R3 变异统计校正：**15 BITTEN / 2 SURVIVED，共 17 项**；两项 SURVIVED 为 M28 与 M8
+  （纵深防御，两道闸共存），原文见 `logs-task3e4-r3/mutation-probes.txt`。
+
+## 21.6 门禁
+
+| 项 | 结果 |
+|---|---|
+| Suite 136 / 137 | 146/146、19/19 |
+| Suite 132 / 133 / 134 / 135 | 23、10、39、83 全绿 |
+| Suite 33 / 79 / 80 / 119 / 120 | 21、5、8、12、8 全绿 |
+| 连续三次 `test:p0`（最终字节） | `2473 / 2470 pass / 0 fail / 0 cancelled / 2 skip / 1 todo`，退出码均 0 |
+| `typecheck` / `typecheck:apps` / `build:shell` / `git diff --check` | 全部退出码 0 |
+
+全量基线 `2468 → 2473` 恰为新增 5 项；未新增 skip / todo / cancelled。
+每轮日志独立文件名、真实退出码、字节数与完整 SHA-256 见
+`logs-task3e4-r3a/manifest.md`。更早一次 `diff --check` 因测试文件末尾多一空行失败
+（`diff-check.log`），已修掉并重跑（`diff-check-b.log`），历史日志未覆盖。
+
+## 21.7 冻结文件与风险
+
+- 冻结清单（`verified-projects-coordinator.ts`、`verified-projects.ts`、`sync-store.ts`、
+  `WorkspaceContext.tsx`、`workspace-restore.ts`、`workspace-load.ts`、
+  `workspace-write-gate.ts`、`workspace-persistence.ts`、`workspace-identity-sync.ts`、
+  `client-api.ts`、`add-project.ts`、`remove-project.ts`、`mode-switch.ts`、
+  `unsaved-mark-*`、`unsaved-marks.ts`、Host、`packages/**`）经 `git diff --exit-code`
+  核验全部未改（退出码 0）。
+- 本轮生产改动只有两个文件：`DocumentActionsContext.tsx`、`verified-projects-sync.ts`；
+  测试改动只有 `tests/suites/136-dr01-verified-projects-wiring.test.ts`。
+- RISK-FS-IDENTITY-01（Suite 89 `P2-01t`）、RISK-FS-IDENTITY-02（Suite 103 `R1-B03`）
+  与历史 A/B 继续记录，本轮未修、未跳过、未合并。
+- §20.13 第 5 条（"挂载时补连接"兜底）由本轮方案取代；第 7 条（"本轮未做真实浏览器验证"）
+  仅描述 R3，本轮已做 B1–B7 真实浏览器验证。
+
+> 本轮结束状态：`READY_FOR_GPT_REVIEW`。未启动 TASK-3E-5。
