@@ -1,19 +1,21 @@
 /**
- * TASK-3E-4 · Provider 可信成员集合真实接线（Suite 136）
+ * TASK-3E-4 / 3E-4-R1 · Provider 可信成员集合真实接线（Suite 136）
  *
  * 这里驱动的是**生产代码本身**，不是测试专用的替身：
  * - 真实状态机 `createVerifiedProjectsMachine`；
  * - 真实核验编排 `createVerifiedProjectsCoordinator` + `createWorkspaceVerificationBridge`
  *   （`DocumentActionsContext.tsx` 调的就是这两个）；
  * - 真实业务编排 `createProjectAdder` / `createRemoveProjectAction` / `createResyncRunner`
- *   及其本轮新增的生命周期窄回调；
- * - 真实 `aliveForWrite`、真实 `writeMarksIfAllowed`、真实 `serializeWorkspaceForWrite`。
+ *   及其生命周期窄回调；
+ * - 真实 `aliveForWrite`、真实 `writeMarksIfAllowed`、真实 `serializeWorkspaceForWrite`、
+ *   真实 `createWorkspaceKeyApplier`（布局排程独立性的证据）。
  *
  * 测试替身只有"Host 那一边"：一个可编排的项目/钥匙/请求状态（`Harness`）与
  * 一个可控的 `workspaceSnapshot()` 延迟对象。那是端口，不是接线。
  *
- * 分组：A 连接 / B 添加 / C 移除 / D resync / E 模式切换 / F 写入链 / G 归属与并发，
- * 外加 S 组对 Provider 源码的**辅助**结构断言（只作旁证，不单独证明运行期正确）。
+ * 分组：A 连接 / B 添加 / C 移除 / D resync / E 模式切换 / F 写入链 / G 归属与并发
+ * + H 连接归属（DR01）/ I 票据独立（DR02）/ J 代次收敛（DR03）/ K 模式切换（DR04）/
+ * L 根层真实结果（DR05）/ M 同步失效与生命周期（DR06）/ S Provider 源码旁证。
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -33,6 +35,7 @@ import type {
 import {
   createProjectAdder,
   createResyncRunner,
+  rootLandingSucceeded,
   type AddMutationReport,
   type AddProjectHost,
   type ResyncHost,
@@ -45,14 +48,22 @@ import {
 } from '../../apps/shell/src/state/remove-project.ts';
 import { createVerifiedProjectsMachine } from '../../apps/shell/src/state/verified-projects.ts';
 import {
+  addOutcomeUnconverged,
   createVerifiedProjectsCoordinator,
   createWorkspaceVerificationBridge,
+  removeOutcomeUnconverged,
   shouldVerifyAfterAdd,
   shouldVerifyAfterRemove,
   shouldVerifyAfterResync,
+  type BusinessTicket,
+  type ModeSwitchLoad,
 } from '../../apps/shell/src/state/verified-projects-coordinator.ts';
 import { createWorkspaceWriteGate } from '../../apps/shell/src/state/workspace-write-gate.ts';
 import type { IdentitySyncOutcome } from '../../apps/shell/src/state/workspace-identity-sync.ts';
+import {
+  createWorkspaceKeyApplier,
+  createWorkspaceKeyRevision,
+} from '../../apps/shell/src/state/workspace-identity-sync.ts';
 import { aliveForWrite } from '../../apps/shell/src/state/unsaved-mark-runtime.ts';
 import { writeMarksIfAllowed, type MarkWriterPort } from '../../apps/shell/src/state/unsaved-mark-writer.ts';
 import type { KeyedBatch, PlanHintLike } from '../../apps/shell/src/state/unsaved-mark-plan.ts';
@@ -70,6 +81,7 @@ import {
   type StorageLike,
 } from '../../apps/shell/src/state/workspace-persistence.ts';
 import { INITIAL_STATE } from '../../apps/shell/src/state/workspace-reducer.ts';
+import type { TreeLoadOutcome } from '../../apps/shell/src/state/tree-load.ts';
 import type { WorkspaceState } from '../../apps/shell/src/state/types.ts';
 
 /* ------------------------------------------------------------------ *
@@ -254,11 +266,11 @@ interface AdderOverrides {
   queryPick?: (input: unknown) => Promise<PickQueryOutcome>;
   listProjects?: () => Promise<ProjectSummary[]>;
   workspaceKey?: () => Promise<string | null>;
-  loadRoot?: (projectId: string) => Promise<void>;
+  loadRoot?: (projectId: string) => Promise<TreeLoadOutcome | void>;
 }
 
 function makeAdder(h: Harness, over: AdderOverrides = {}) {
-  const host: AddProjectHost = {
+  const host: AddProjectHost<BusinessTicket> = {
     port: {
       bootstrap: over.bootstrap ?? (async () => ({ token: 'tok', intentId: 'intent-1' })),
       startPick:
@@ -279,15 +291,15 @@ function makeAdder(h: Harness, over: AdderOverrides = {}) {
       h.projects = projects.map((item) => ({ ...item }));
     },
     onWorkspaceKey: (key) => h.applyKey(key),
-    loadRoot: over.loadRoot ?? (async () => {}),
-    beforeMutate: () => h.bridge.beforeAdd(),
-    afterMutate: (report) => {
+    loadRoot: over.loadRoot ?? (async () => 'applied'),
+    beforeMutate: () => h.bridge.beginAdd(),
+    afterMutate: (ticket, report) => {
       h.addReports.push(report);
-      void h.bridge.afterAdd(report);
+      void h.bridge.afterAdd(ticket, report);
     },
     wait: async () => {},
   };
-  return createProjectAdder(host);
+  return createProjectAdder<BusinessTicket>(host);
 }
 
 /* ---------------- 移除链的宿主 ---------------- */
@@ -320,7 +332,7 @@ function makeRemover(h: Harness, over: RemoverOverrides = {}): RemoverProbe {
     h.gate.releaseIdentity();
     return { status: 'updated', workspaceKey: next, previousKey: previous };
   };
-  const host: RemoveProjectActionHost = {
+  const host: RemoveProjectActionHost<BusinessTicket> = {
     port: {
       removalPrecheck: async (projectId) => ({
         status: 'APPLIED',
@@ -350,8 +362,9 @@ function makeRemover(h: Harness, over: RemoverOverrides = {}): RemoverProbe {
     isCurrent: (epoch) => epoch === h.epoch,
     localBlockers: over.localBlockers,
     onRemoved: (projectId) => {
-      // 与 Provider 同序：先同步合上身份门禁，再从列表移除
+      // 与 Provider 同序：先同步合上身份门禁（并复核证据），再从列表移除
       h.gate.holdIdentity();
+      h.bridge.reconcileIdentity();
       h.projects = h.projects.filter((item) => item.projectId !== projectId);
     },
     onProjects: (projects) => {
@@ -361,28 +374,28 @@ function makeRemover(h: Harness, over: RemoverOverrides = {}): RemoverProbe {
     notify: () => {},
     beforeRemove: (pid) => {
       stats.before += 1;
-      h.bridge.beforeRemove(pid);
+      return h.bridge.beginRemove(pid);
     },
-    afterRemove: (report) => {
+    afterRemove: (ticket, report) => {
       stats.after += 1;
       stats.reports.push(report);
-      void h.bridge.afterRemove(report);
+      void h.bridge.afterRemove(ticket, report);
     },
   };
-  return { action: createRemoveProjectAction(host), stats };
+  return { action: createRemoveProjectAction<BusinessTicket>(host), stats };
 }
 
 /* ---------------- resync 宿主 ---------------- */
 
 interface ResyncOverrides {
   listProjects?: () => Promise<ProjectSummary[]>;
-  loadRoot?: (projectId: string) => Promise<'applied' | 'failed' | 'rejected' | 'changed' | 'stale' | void>;
+  loadRoot?: (projectId: string) => Promise<TreeLoadOutcome | void>;
   workspaceKey?: () => Promise<string | null>;
   missingRoots?: (projects: ProjectSummary[]) => string[];
 }
 
 function makeResync(h: Harness, over: ResyncOverrides = {}) {
-  const host: ResyncHost = {
+  const host: ResyncHost<BusinessTicket> = {
     port: {
       bootstrap: async () => ({ token: 'tok', intentId: null }),
       startPick: async () => ({ status: 'REJECTED', httpStatus: 501 }),
@@ -398,12 +411,12 @@ function makeResync(h: Harness, over: ResyncOverrides = {}) {
     onWorkspaceKey: (key) => h.applyKey(key),
     loadRoot: over.loadRoot ?? (async () => 'applied'),
     missingRoots: over.missingRoots ?? ((projects) => projects.map((item) => item.projectId)),
-    beforeResync: () => h.bridge.beforeResync(),
-    afterResync: (report: ResyncMutationReport) => {
-      void h.bridge.afterResync(report);
+    beforeResync: () => h.bridge.beginResync(),
+    afterResync: (ticket: BusinessTicket | undefined, report: ResyncMutationReport) => {
+      void h.bridge.afterResync(ticket, report);
     },
   };
-  return createResyncRunner(host);
+  return createResyncRunner<BusinessTicket>(host);
 }
 
 /* ================================================================== *
@@ -572,6 +585,21 @@ test('T3E4-B6 摘要读取失败但业务返回 applied：不得误登记', asyn
   assert.equal(h.alive().kind, 'unknown');
 });
 
+test('T3E4-B7 添加返回 stale（工作区已切换）：不核验、也不污染当前批次', async () => {
+  const h = new Harness();
+  const ticket = h.bridge.beginAdd();
+  const report = await h.bridge.afterAdd(ticket, {
+    projectsSynced: false,
+    rootSynced: false,
+    identitySynced: false,
+    result: { kind: 'stale' },
+  });
+  assert.equal(report.status === 'skipped' ? report.why : '', 'not-requested');
+  assert.equal(h.snapshotCalls, 0);
+  assert.equal(h.bridge.tainted(), false, 'stale 属于别的代次，不能污染当前批次');
+  assert.equal(h.bridge.pendingOperations(), 0);
+});
+
 /* ================================================================== *
  * C. 移除项目
  * ================================================================== */
@@ -698,6 +726,23 @@ test('T3E4-C5 身份待同步（pending）：不产生有效证据', async () =>
   assert.equal(h.alive().kind, 'unknown');
 });
 
+test('T3E4-C6 Host 拒绝释放（blocked）：不核验、也不污染', async () => {
+  const h = new Harness();
+  h.projects = [project('project-a'), project('project-b')];
+  const probe = makeRemover(h, {
+    remove: async (projectId) => ({
+      status: 'ABORTED',
+      projectId,
+      blockedBy: ['ACTIVE_VIEWS'],
+    }),
+  });
+  const result = await probe.action.remove('project-a');
+  assert.equal(result.kind, 'blocked');
+  assert.equal(probe.stats.before, 1, '请求确实发出去过（票据也领了）');
+  assert.equal(h.snapshotCalls, 0, '明确零变更的拒绝不该触发核验');
+  assert.equal(h.bridge.tainted(), false);
+});
+
 /* ================================================================== *
  * D. 只读 resync
  * ================================================================== */
@@ -782,7 +827,7 @@ test('T3E4-E1 租约阶段就作废旧证据（不等最终提交）', async () 
   const h = new Harness();
   await h.markVerified();
   assert.notEqual(h.bridge.verifiedForWrite(), null);
-  h.bridge.onModeLease();
+  h.bridge.beginModeSwitch();
   assert.equal(h.bridge.verifiedForWrite(), null);
   assert.equal(h.bridge.state().kind, 'unknown');
   assert.equal(h.snapshotCalls, 1, '租约只作废，不发请求');
@@ -791,11 +836,17 @@ test('T3E4-E1 租约阶段就作废旧证据（不等最终提交）', async () 
 test('T3E4-E2 切到 Demo：零快照请求，理由为 demo', async () => {
   const h = new Harness();
   await h.markVerified();
-  h.bridge.onModeLease();
+  h.epoch += 1; // 租约：loadEpoch.cancel()
+  const ticket = h.bridge.beginModeSwitch();
   h.mode = 'demo';
   h.workspaceKey = null;
   h.projects = [];
-  const running = h.bridge.afterModeSwitch('demo', 'switched');
+  const running = h.bridge.afterModeSwitch(ticket, 'demo', 'switched', {
+    committed: true,
+    epoch: null,
+    loaded: false,
+    cancelled: false,
+  });
   assert.equal(h.snapshotCalls, 1, 'Demo 绝不打 /api/workspace/state');
   const report = await running;
   assert.equal(report, null);
@@ -810,13 +861,19 @@ test('T3E4-E3 切到 Live：加载完成后核验', async () => {
   h.mode = 'demo';
   h.workspaceKey = null;
   h.projects = [];
-  h.bridge.onModeLease();
+  h.epoch += 1; // 租约
+  const ticket = h.bridge.beginModeSwitch();
   // commit 的等价物：模式落定、代次推进、加载完成（key 与成员集合就位）
   h.mode = 'live';
   h.epoch += 1;
   h.workspaceKey = h.freshKey();
   h.projects = [project('project-a')];
-  const running = h.bridge.afterModeSwitch('live', 'switched');
+  const running = h.bridge.afterModeSwitch(ticket, 'live', 'switched', {
+    committed: true,
+    epoch: h.epoch,
+    loaded: true,
+    cancelled: false,
+  });
   assert.equal(h.snapshotCalls, 1);
   await h.respond();
   await running;
@@ -829,10 +886,16 @@ test('T3E4-E4 切换中止：旧证据不复活，但允许一次新核验', asy
   const old = h.bridge.verifiedForWrite();
   assert.notEqual(old, null);
 
-  h.bridge.onModeLease(); // 租约拿到 → 作废
+  h.epoch += 1;
+  const ticket = h.bridge.beginModeSwitch(); // 租约拿到 → 作废
   assert.equal(h.bridge.verifiedForWrite(), null, '中止前旧证据已经没了');
 
-  const running = h.bridge.afterModeSwitch('live', 'aborted');
+  const running = h.bridge.afterModeSwitch(ticket, 'live', 'aborted', {
+    committed: false,
+    epoch: null,
+    loaded: false,
+    cancelled: false,
+  });
   assert.equal(h.snapshotCalls, 2, '中止终态允许一次新核验');
   await h.respond();
   await running;
@@ -845,18 +908,31 @@ test('T3E4-E5 模式 ABA（Live→Demo→Live 同一 key）：旧证据不得复
   await h.markVerified();
   const key = h.workspaceKey;
 
-  h.bridge.onModeLease();
+  h.epoch += 1;
+  const toDemo = h.bridge.beginModeSwitch();
   h.mode = 'demo';
-  await h.bridge.afterModeSwitch('demo', 'switched');
+  await h.bridge.afterModeSwitch(toDemo, 'demo', 'switched', {
+    committed: true,
+    epoch: null,
+    loaded: false,
+    cancelled: false,
+  });
   assert.equal(h.bridge.verifiedForWrite(), null);
 
   // 回到同一个 key 的 Live：只有**新的**核验才能恢复
+  h.epoch += 1;
+  const toLive = h.bridge.beginModeSwitch();
   h.mode = 'live';
   h.epoch += 1;
   h.workspaceKey = key;
   h.projects = [project('project-a')];
   assert.equal(h.bridge.verifiedForWrite(), null, 'key 相同也不得复活');
-  const running = h.bridge.afterModeSwitch('live', 'switched');
+  const running = h.bridge.afterModeSwitch(toLive, 'live', 'switched', {
+    committed: true,
+    epoch: h.epoch,
+    loaded: true,
+    cancelled: false,
+  });
   assert.equal(h.snapshotCalls, 2);
   await h.respond();
   await running;
@@ -1000,30 +1076,38 @@ test('T3E4-F5 状态刷新（READY↔UNAVAILABLE，成员不变）不使证据�
   const h = new Harness();
   await h.markVerified();
   h.projects = [project('project-a', 'UNAVAILABLE')];
+  // 与 Provider 的 dispatch 适配器同向：状态落地之后同步复核
+  h.bridge.reconcile();
   assert.notEqual(h.bridge.verifiedForWrite(), null, '可用性变化不等于成员集合变化');
 
   h.projects = [project('project-a', 'UNAVAILABLE'), project('project-b', 'UNAVAILABLE')];
+  h.bridge.reconcile();
   assert.equal(h.bridge.verifiedForWrite(), null, '真正多出成员时必须当场作废');
 });
 
-test('T3E4-F6 重命名（只改显示名）：证据继续有效，下一次核验替换 revision', async () => {
+test('T3E4-F6 重命名（Host 结构修订变化）：旧证据作废，随后用新 revision 重新登记', async () => {
   const h = new Harness();
   await h.markVerified();
   const before = h.bridge.state();
   assert.equal(before.kind, 'verified');
 
-  // 改名：id 集合与 workspaceKey 都不变，只有 **Host** revision 推进
-  // （客户端身份修订号不动——那是"身份落定次数"，改名不是一次身份落定）
+  // 改名：id 集合与 workspaceKey 都不变，但 Host 的 `revision` 推进了
   h.projects = [{ projectId: 'project-a', name: '改名之后', status: 'READY' }];
   h.hostRevision += 1;
-  assert.notEqual(h.bridge.verifiedForWrite(), null, '只改名字不是成员变更');
+  // 适配器 reconcile **不会**因为"只改名字"而作废（它不是成员变更）
+  h.bridge.reconcile();
+  assert.notEqual(h.bridge.verifiedForWrite(), null, '只改名字本身不是成员变更');
 
-  const running = h.coordinator.verifyNow();
-  await h.respond({ revision: 8 });
+  // 但真实 Host 契约变了 revision：`afterRename()` 必须作废旧证据并重验
+  const running = h.bridge.afterRename();
+  assert.equal(h.bridge.state().kind, 'unknown', '旧证据必须当场作废（revision 已不是最新）');
+  assert.equal(h.snapshotCalls, 2, '作废之后立刻做一次新核验，避免永久停在 unknown');
+  await h.respond();
   const report = await running;
   assert.equal(report.status, 'verified');
   const after = h.bridge.state();
-  assert.equal(after.kind === 'verified' ? after.revision : -1, 8, '新证据带新的 revision');
+  assert.equal(after.kind === 'verified' ? after.revision : -1, 8, '新证据带新的 Host revision');
+  assert.equal(h.alive().kind, 'trusted', '重命名之后写入资格必须恢复');
 });
 
 /* ================================================================== *
@@ -1032,9 +1116,9 @@ test('T3E4-F6 重命名（只改显示名）：证据继续有效，下一次核
 
 test('T3E4-G1 旧业务迟到完成（代次已推进）：不得为新工作区核验', async () => {
   const h = new Harness();
-  h.bridge.beforeAdd();
+  const ticket = h.bridge.beginAdd();
   h.epoch += 1; // 期间重连 / 换工作区
-  const running = h.bridge.afterAdd({
+  const running = h.bridge.afterAdd(ticket, {
     projectsSynced: true,
     rootSynced: true,
     identitySynced: true,
@@ -1054,8 +1138,8 @@ test('T3E4-G2 旧快照成功不得覆盖新证据', async () => {
   const firstRun = h.bridge.settleConnect(first, { workspaceMode: 'multi' }); // 快照 #1（在途）
   assert.equal(h.snapshotCalls, 1);
 
-  h.bridge.onModeLease(); // 切换 → 作废
-  h.epoch += 1;
+  h.epoch += 1; // 切换 → 作废
+  h.bridge.invalidate('stale');
   h.workspaceKey = h.freshKey();
   h.projects = [project('project-a'), project('project-b')];
   const second = h.bridge.beginConnect();
@@ -1080,10 +1164,10 @@ test('T3E4-G2 旧快照成功不得覆盖新证据', async () => {
 test('T3E4-G3 两项成员操作重叠：先结束的那个不核验', async () => {
   const h = new Harness();
   h.projects = [project('project-a'), project('project-b')];
-  h.bridge.beforeAdd();
-  h.bridge.beforeRemove('project-a');
+  const addTicket = h.bridge.beginAdd();
+  const removeTicket = h.bridge.beginRemove('project-a');
 
-  const firstRun = h.bridge.afterAdd({
+  const firstRun = h.bridge.afterAdd(addTicket, {
     projectsSynced: true,
     rootSynced: true,
     identitySynced: true,
@@ -1095,7 +1179,7 @@ test('T3E4-G3 两项成员操作重叠：先结束的那个不核验', async () 
   assert.equal(first.status === 'skipped' ? first.why : '', 'operation-pending');
 
   h.projects = [project('project-b')];
-  const second = h.bridge.afterRemove({
+  const second = h.bridge.afterRemove(removeTicket, {
     projectId: 'project-a',
     result: { kind: 'removed', projectId: 'project-a', configPersisted: true },
     identitySynced: true,
@@ -1156,6 +1240,992 @@ test('T3E4-G6 旧快照失败也不得影响新证据', async () => {
 });
 
 /* ================================================================== *
+ * H. DR01 · 连接操作自身合法的模式变化
+ * ================================================================== */
+
+test('T3E4-H1 真实 Demo 初始状态发起连接，成功进入 Live/Multi：可以核验一次', async () => {
+  const h = new Harness();
+  // 真实 Demo 初始状态：没有 Host、没有摘要、没有成员
+  h.mode = 'demo';
+  h.workspaceKey = null;
+  h.projects = [];
+
+  // Provider 的真实顺序：loadEpoch.start() → beginConnect() → connectOnce()
+  h.epoch += 1;
+  const ticket = h.bridge.beginConnect();
+  assert.equal(ticket.mode, 'demo', '票据确实是在 Demo 下领的');
+
+  // connectOnce 的等价物：探测成功 → 合法地把模式推进到 live → 加载完成
+  h.mode = 'live';
+  h.workspaceKey = h.freshKey();
+  h.projects = [project('project-a')];
+
+  const running = h.bridge.settleConnect(ticket, { workspaceMode: 'multi' });
+  assert.equal(h.snapshotCalls, 1, '连接自身的 Demo→Live 不算过期，必须核验');
+  await h.respond();
+  const report = await running;
+  assert.equal(report.status, 'verified', 'Demo 发起的连接不得因为模式变了就被判 not-current');
+  assert.equal(h.alive().kind, 'trusted');
+});
+
+test('T3E4-H2 Live 重连：仍然正常核验', async () => {
+  const h = new Harness();
+  await h.markVerified();
+  // 重连 = 换一代（不是换模式）
+  h.epoch += 1;
+  h.workspaceKey = h.freshKey();
+  const ticket = h.bridge.beginConnect();
+  const running = h.bridge.settleConnect(ticket, { workspaceMode: 'multi' });
+  assert.equal(h.snapshotCalls, 2);
+  await h.respond();
+  assert.equal((await running).status, 'verified');
+});
+
+test('T3E4-H3 旧连接被新连接替代：不得核验', async () => {
+  const h = new Harness();
+  const stale = h.bridge.beginConnect();
+  h.epoch += 1; // 新连接推进代次
+  h.workspaceKey = h.freshKey();
+  const fresh = h.bridge.beginConnect();
+  const freshRun = h.bridge.settleConnect(fresh, { workspaceMode: 'multi' });
+  assert.equal(h.snapshotCalls, 1);
+
+  const staleRun = h.bridge.settleConnect(stale, { workspaceMode: 'multi' });
+  assert.equal(h.snapshotCalls, 1, '旧连接一枚请求都不该发');
+  const report = await staleRun;
+  assert.equal(report.status, 'skipped');
+  assert.equal(report.status === 'skipped' ? report.why : '', 'not-current');
+
+  await h.respond();
+  assert.equal((await freshRun).status, 'verified');
+});
+
+test('T3E4-H4 外部切模式导致的过期：即使终态是 live 也不核验', async () => {
+  const h = new Harness();
+  h.mode = 'demo';
+  h.workspaceKey = null;
+  h.projects = [];
+  h.epoch += 1;
+  const ticket = h.bridge.beginConnect();
+  // 连接还在途中，用户自己切走了（切模式会推进代次）
+  h.epoch += 1;
+  h.mode = 'live';
+  h.workspaceKey = h.freshKey();
+  h.projects = [project('project-a')];
+  const running = h.bridge.settleConnect(ticket, { workspaceMode: 'multi' });
+  assert.equal(h.snapshotCalls, 0, '代次已经换了，这次连接不再归属当前工作区');
+  const report = await running;
+  assert.equal(report.status === 'skipped' ? report.why : '', 'not-current');
+});
+
+test('T3E4-H5 连接失败：不得借旁路快照伪造成功', async () => {
+  const h = new Harness();
+  h.mode = 'demo';
+  h.workspaceKey = null;
+  h.projects = [];
+  h.epoch += 1;
+  const ticket = h.bridge.beginConnect();
+  const running = h.bridge.settleConnect(ticket, null); // 连不上 / 列表读取失败
+  assert.equal(h.snapshotCalls, 0);
+  const report = await running;
+  assert.equal(report.status, 'skipped');
+  assert.equal(h.bridge.state().kind === 'absent' || h.bridge.state().kind === 'unknown', true);
+});
+
+test('T3E4-H6 外部取消条件在最终开启核验前再次核对', async () => {
+  const h = new Harness();
+  // 连接已经结束时外部取消条件已经成立：一个请求都不该发
+  const cancelledTicket = h.bridge.beginConnect();
+  const skipped = await h.bridge.settleConnect(cancelledTicket, { workspaceMode: 'multi' }, {
+    cancelled: () => true,
+  });
+  assert.equal(h.snapshotCalls, 0, '被取消的连接不得发请求');
+  assert.equal(skipped.status === 'skipped' ? skipped.why : '', 'not-current');
+
+  // 对照：没有被取消时照常核验
+  const live = h.bridge.beginConnect();
+  const running = h.bridge.settleConnect(live, { workspaceMode: 'multi' }, {
+    cancelled: () => false,
+  });
+  assert.equal(h.snapshotCalls, 1);
+  await h.respond();
+  assert.equal((await running).status, 'verified');
+});
+
+test('T3E4-H7 Legacy 连接（真实连线）：不发快照', async () => {
+  const h = new Harness();
+  h.workspaceMode = 'legacy';
+  h.projects = [];
+  const ticket = h.bridge.beginConnect();
+  const running = h.bridge.settleConnect(ticket, { workspaceMode: 'legacy' });
+  assert.equal(h.snapshotCalls, 0);
+  assert.equal((await running).status, 'skipped');
+});
+
+/* ================================================================== *
+ * I. DR02 · 每次业务操作独立持有归属票据
+ * ================================================================== */
+
+test('T3E4-I1 两条真实 createResyncRunner 并发：各持各票，不串报告', async () => {
+  const h = new Harness();
+  h.projects = [project('project-a')];
+
+  /** 两条 resync 各自的列表请求：用独立 deferred 精确控制完成顺序。 */
+  const gates: Array<{ resolve: (v: ProjectSummary[]) => void }> = [];
+  let call = 0;
+  const resync = makeResync(h, {
+    listProjects: () =>
+      new Promise<ProjectSummary[]>((resolve) => {
+        gates.push({ resolve });
+        call += 1;
+      }),
+  });
+
+  const first = resync();
+  await tick();
+  const second = resync();
+  await tick();
+  assert.equal(call, 2, '两次真实读取都发出了');
+  assert.equal(h.bridge.pendingOperations(), 2, '两张票各自在途');
+
+  // 先完成**第二条**（后发起、先收敛）
+  gates[1].resolve([project('project-a')]);
+  const secondOutcome = await second;
+  assert.equal(secondOutcome.ok, true);
+  assert.equal(h.snapshotCalls, 0, '第一条仍在途，不许提前建立证据');
+
+  gates[0].resolve([project('project-a')]);
+  const firstOutcome = await first;
+  assert.equal(firstOutcome.ok, true);
+  assert.equal(h.snapshotCalls, 1, '最后收敛的那条核验一次');
+
+  await h.respond();
+  assert.equal(h.bridge.pendingOperations(), 0, '两张票都结算了，没有泄漏');
+  assert.equal(h.alive().kind, 'trusted');
+});
+
+test('T3E4-I2 复制票据（结构拷贝）不能取得结算资格', async () => {
+  const h = new Harness();
+  const ticket = h.bridge.beginAdd();
+  const forged = { ...ticket } as BusinessTicket;
+  const report = await h.coordinator.settleOperation(forged, { verify: true });
+  assert.equal(report.status === 'skipped' ? report.why : '', 'unknown-ticket');
+  assert.equal(h.snapshotCalls, 0);
+  assert.equal(h.bridge.pendingOperations(), 1, '伪造票据不得改动真正的在途集合');
+
+  // 真票据仍然有效
+  const ok = await h.coordinator.settleOperation(ticket, { verify: false });
+  assert.equal(ok.status === 'skipped' ? ok.why : '', 'not-requested');
+  assert.equal(h.bridge.pendingOperations(), 0);
+});
+
+test('T3E4-I3 跨实例票据不能结算本实例的操作', async () => {
+  const a = new Harness();
+  const b = new Harness();
+  const ticket = a.bridge.beginAdd();
+  const report = await b.coordinator.settleOperation(ticket, { verify: true });
+  assert.equal(report.status === 'skipped' ? report.why : '', 'unknown-ticket');
+  assert.equal(a.bridge.pendingOperations(), 1);
+  assert.equal(b.snapshotCalls, 0);
+});
+
+test('T3E4-I4 旧操作完成不消费新操作票据', async () => {
+  const h = new Harness();
+  h.projects = [project('project-a'), project('project-b')];
+  const older = h.bridge.beginAdd();
+  const newer = h.bridge.beginRemove('project-a');
+
+  // 旧操作（add）先结算：它只能处理自己的票
+  const olderReport = await h.bridge.afterAdd(older, {
+    projectsSynced: true,
+    rootSynced: true,
+    identitySynced: true,
+    result: { kind: 'cancelled' },
+  });
+  assert.equal(olderReport.status === 'skipped' ? olderReport.why : '', 'operation-pending');
+
+  // 新操作仍然持有自己的票，可以正常收敛并核验
+  h.projects = [project('project-b')];
+  const newerRun = h.bridge.afterRemove(newer, {
+    projectId: 'project-a',
+    result: { kind: 'removed', projectId: 'project-a', configPersisted: true },
+    identitySynced: true,
+  });
+  assert.equal(h.snapshotCalls, 1);
+  await h.respond();
+  assert.equal((await newerRun).status, 'verified');
+});
+
+test('T3E4-I5 重复结算：同一张票第二次无效，且不影响别人', async () => {
+  const h = new Harness();
+  const one = h.bridge.beginAdd();
+  const two = h.bridge.beginAdd();
+  const first = await h.coordinator.settleOperation(one, { verify: false });
+  assert.equal(first.status === 'skipped' ? first.why : '', 'not-requested');
+  const again = await h.coordinator.settleOperation(one, { verify: true });
+  assert.equal(again.status === 'skipped' ? again.why : '', 'duplicate');
+  assert.equal(h.snapshotCalls, 0, '重复结算不得发请求');
+  assert.equal(h.bridge.pendingOperations(), 1, '另一张票仍在途');
+  await h.coordinator.settleOperation(two, { verify: false });
+  assert.equal(h.bridge.pendingOperations(), 0);
+});
+
+test('T3E4-I6 零提交路径（没领票）不得误消费别人的票据', async () => {
+  const h = new Harness();
+  h.projects = [project('project-a'), project('project-b')];
+  const inFlight = h.bridge.beginRemove('project-b');
+
+  // 本地阻断：根本没领票 → afterAdd(undefined) 必须安全返回
+  const report = await h.bridge.afterAdd(undefined, {
+    projectsSynced: false,
+    rootSynced: false,
+    identitySynced: false,
+    result: { kind: 'unsupported', support: 'demo' },
+  });
+  assert.equal(report.status === 'skipped' ? report.why : '', 'no-operation');
+  assert.equal(h.snapshotCalls, 0);
+  assert.equal(h.bridge.pendingOperations(), 1, '别人的票原封不动');
+
+  // 明确零变更 → 一次恢复性核验
+  const run = h.bridge.afterRemove(inFlight, {
+    projectId: 'project-b',
+    result: { kind: 'failed', message: 'zero change' },
+    identitySynced: false,
+  });
+  assert.equal(h.snapshotCalls, 1, '最后收敛的那个操作拿回核验资格');
+  await h.respond();
+  await run;
+  assert.equal(h.bridge.pendingOperations(), 0);
+});
+
+test('T3E4-I7 remove 单飞的多个等待者：只领一张票、只结算一次', async () => {
+  const h = new Harness();
+  h.projects = [project('project-a'), project('project-b')];
+  const probe = makeRemover(h);
+  const [x, y, z] = await Promise.all([
+    probe.action.remove('project-a'),
+    probe.action.remove('project-a'),
+    probe.action.remove('project-a'),
+  ]);
+  assert.equal(x.kind, 'removed');
+  assert.equal(y.kind, 'removed');
+  assert.equal(z.kind, 'removed');
+  assert.equal(probe.stats.before, 1, '三个等待者共用一次提交，只领一张票');
+  assert.equal(probe.stats.after, 1);
+  await h.respond();
+  assert.equal(h.snapshotCalls, 1);
+  assert.equal(h.bridge.pendingOperations(), 0);
+});
+
+/* ================================================================== *
+ * J. DR03 · 按代次收敛（含未知结果保护）
+ * ================================================================== */
+
+function appliedAdd(projectId = 'project-c'): AddMutationReport {
+  return {
+    projectsSynced: true,
+    rootSynced: true,
+    identitySynced: true,
+    result: { kind: 'applied', project: project(projectId) },
+  };
+}
+
+test('T3E4-J1 A 先开始、B 后开始、A 先结束：最后由 B 核验', async () => {
+  const h = new Harness();
+  const a = h.bridge.beginAdd();
+  const b = h.bridge.beginAdd();
+  const aReport = await h.bridge.afterAdd(a, appliedAdd());
+  assert.equal(aReport.status === 'skipped' ? aReport.why : '', 'operation-pending');
+  assert.equal(h.snapshotCalls, 0, '还有同代次的操作在途，谁都不许提前建立证据');
+
+  const bRun = h.bridge.afterAdd(b, appliedAdd());
+  assert.equal(h.snapshotCalls, 1, '最后收敛的 B 拿到核验资格');
+  await h.respond();
+  assert.equal((await bRun).status, 'verified');
+});
+
+test('T3E4-J2 A 先开始、B 后开始、B 先结束：不因启动序号丢掉 A', async () => {
+  const h = new Harness();
+  const a = h.bridge.beginAdd();
+  const b = h.bridge.beginAdd();
+  // 后发起的 B 先完成
+  const bReport = await h.bridge.afterAdd(b, appliedAdd());
+  assert.equal(bReport.status === 'skipped' ? bReport.why : '', 'operation-pending');
+  assert.equal(h.snapshotCalls, 0);
+
+  // 先发起、后完成的 A 必须仍能核验（DR03 不变量 5）
+  const aRun = h.bridge.afterAdd(a, appliedAdd());
+  assert.equal(h.snapshotCalls, 1, '不能因为 A 启动更早就机械拒绝它');
+  await h.respond();
+  const aReport = await aRun;
+  assert.equal(aReport.status, 'verified', '逆向完成顺序也必须能恢复核验活性');
+});
+
+test('T3E4-J3 A 成功、B 失败：收敛之后仍可核验', async () => {
+  const h = new Harness();
+  h.projects = [project('project-a'), project('project-b')];
+  const a = h.bridge.beginRemove('project-a');
+  const b = h.bridge.beginRemove('project-b');
+
+  const aReport = await h.bridge.afterRemove(a, {
+    projectId: 'project-a',
+    result: { kind: 'removed', projectId: 'project-a', configPersisted: true },
+    identitySynced: true,
+  });
+  assert.equal(aReport.status === 'skipped' ? aReport.why : '', 'operation-pending');
+
+  h.projects = [project('project-b')];
+  const bRun = h.bridge.afterRemove(b, {
+    projectId: 'project-b',
+    result: { kind: 'failed', message: 'opId conflict' },
+    identitySynced: false,
+  });
+  assert.equal(h.snapshotCalls, 1, '零变更的失败也能恢复活性');
+  await h.respond();
+  assert.equal((await bRun).status, 'verified');
+});
+
+test('T3E4-J4 A 失败、B 成功：同样收敛', async () => {
+  const h = new Harness();
+  h.projects = [project('project-a'), project('project-b')];
+  const a = h.bridge.beginRemove('project-a');
+  const b = h.bridge.beginRemove('project-b');
+
+  const aReport = await h.bridge.afterRemove(a, {
+    projectId: 'project-a',
+    result: { kind: 'failed', message: 'zero change' },
+    identitySynced: false,
+  });
+  assert.equal(aReport.status === 'skipped' ? aReport.why : '', 'operation-pending');
+
+  h.projects = [project('project-b')];
+  const bRun = h.bridge.afterRemove(b, {
+    projectId: 'project-b',
+    result: { kind: 'removed', projectId: 'project-b', configPersisted: true },
+    identitySynced: true,
+  });
+  assert.equal(h.snapshotCalls, 1);
+  await h.respond();
+  assert.equal((await bRun).status, 'verified');
+});
+
+test('T3E4-J5 A 结果未知、B 取消：B 不得建立证据（未知结果保护）', async () => {
+  const h = new Harness();
+  h.projects = [project('project-a'), project('project-b')];
+  const a = h.bridge.beginAdd();
+  const b = h.bridge.beginAdd();
+
+  const aReport = await h.bridge.afterAdd(a, {
+    projectsSynced: true,
+    rootSynced: true,
+    identitySynced: true,
+    result: { kind: 'unknown', message: '连接中断' },
+  });
+  assert.equal(aReport.status === 'skipped' ? aReport.why : '', 'unconverged');
+  assert.equal(addOutcomeUnconverged({
+    projectsSynced: true,
+    rootSynced: true,
+    identitySynced: true,
+    result: { kind: 'unknown', message: 'x' },
+  }), true);
+
+  const bRun = h.bridge.afterAdd(b, {
+    projectsSynced: false,
+    rootSynced: false,
+    identitySynced: false,
+    result: { kind: 'cancelled' },
+  });
+  assert.equal(h.snapshotCalls, 0, 'A 的不确定性不能被 B 的"正常恢复资格"掩盖');
+  const bReport = await bRun;
+  assert.equal(bReport.status === 'skipped' ? bReport.why : '', 'unconverged');
+  assert.equal(h.bridge.tainted(), true, '并发批次中未收敛的事实必须被明确记录');
+});
+
+test('T3E4-J6 之后新发起的显式 resync：可以清除污染并取得证据', async () => {
+  const h = new Harness();
+  h.projects = [project('project-a')];
+  const a = h.bridge.beginAdd();
+  await h.bridge.afterAdd(a, {
+    projectsSynced: true,
+    rootSynced: true,
+    identitySynced: true,
+    result: { kind: 'unknown', message: 'x' },
+  });
+  assert.equal(h.bridge.tainted(), true);
+
+  const resync = makeResync(h);
+  const outcome = await resync();
+  assert.equal(outcome.ok, true);
+  assert.equal(h.snapshotCalls, 1, '污染清除之后才允许核验');
+  await h.respond();
+  assert.equal(h.bridge.tainted(), false);
+  assert.equal(h.alive().kind, 'trusted');
+});
+
+test('T3E4-J7 在旧操作尚未收敛时就开始的 resync：不能清除污染', async () => {
+  const h = new Harness();
+  h.projects = [project('project-a')];
+  const older = h.bridge.beginAdd(); // 旧操作（此刻还在途）
+  let releaseList: ((v: ProjectSummary[]) => void) | null = null;
+  const gated = makeResync(h, {
+    listProjects: () => new Promise<ProjectSummary[]>((resolve) => {
+      releaseList = resolve;
+    }),
+  });
+
+  const running = gated(); // 这次 resync 在旧操作收敛**之前**就发起了
+  await tick();
+  // 旧操作此刻才收敛，且结果未知
+  await h.bridge.afterAdd(older, {
+    projectsSynced: true,
+    rootSynced: true,
+    identitySynced: true,
+    result: { kind: 'unknown', message: 'x' },
+  });
+  assert.ok(releaseList);
+  (releaseList as (v: ProjectSummary[]) => void)([project('project-a')]);
+  await running;
+
+  assert.equal(h.snapshotCalls, 0, '开始得太早的重读不能当作消除不确定性的证据');
+  assert.equal(h.bridge.tainted(), true);
+
+  // 真正"在污染之后"新发起的 resync 才可以
+  const later = makeResync(h);
+  assert.equal((await later()).ok, true);
+  assert.equal(h.snapshotCalls, 1);
+  await h.respond();
+  assert.equal(h.alive().kind, 'trusted');
+});
+
+test('T3E4-J8 当前代次最后一个操作异常退出：不泄漏在途票据', async () => {
+  const h = new Harness();
+  const adder = makeAdder(h, {
+    bootstrap: async () => {
+      throw new Error('host down');
+    },
+  });
+  const result = await adder.add();
+  assert.equal(result.kind, 'failed');
+  assert.equal(h.bridge.pendingOperations(), 0, '异常路径必须把在途票据还回去');
+  assert.equal(h.bridge.tainted(), false, 'bootstrap 失败一个请求都没发，不该污染批次');
+
+  // 之后仍然可以正常核验（没有被"永远在途"卡死）
+  const ticket = h.bridge.beginConnect();
+  const running = h.bridge.settleConnect(ticket, { workspaceMode: 'multi' });
+  assert.equal(h.snapshotCalls, 1, '活性没有被破坏');
+  await h.respond();
+  assert.equal((await running).status, 'verified');
+});
+
+test('T3E4-J9 旧代次在途不得阻塞当前代次的正常连接', async () => {
+  const h = new Harness();
+  const stale = h.bridge.beginAdd();       // 旧代次的操作，永远挂在 Old World 里
+  h.epoch += 1;                             // 重连 / 换工作区
+  h.workspaceKey = h.freshKey();
+
+  const ticket = h.bridge.beginConnect();
+  const running = h.bridge.settleConnect(ticket, { workspaceMode: 'multi' });
+  assert.equal(h.snapshotCalls, 1, '旧代次的在途操作不参与当前代次的收敛判定');
+  await h.respond();
+  assert.equal((await running).status, 'verified');
+
+  // 旧操作迟到收敛：既不核验，也不破坏当前证据
+  const late = await h.bridge.afterAdd(stale, appliedAdd());
+  assert.equal(late.status === 'skipped' ? late.why : '', 'not-current');
+  assert.equal(h.alive().kind, 'trusted');
+});
+
+test('T3E4-J10 旧代次完成不得修改当前代次的活动集合', async () => {
+  const h = new Harness();
+  const old = h.bridge.beginAdd();
+  h.epoch += 1;
+  const current = h.bridge.beginAdd();
+  assert.equal(h.bridge.pendingOperations(), 1, '只统计当前代次');
+
+  await h.bridge.afterAdd(old, appliedAdd());
+  assert.equal(h.bridge.pendingOperations(), 1, '旧代次结算不动当前代次的在途集合');
+  assert.equal(h.snapshotCalls, 0);
+
+  const run = h.bridge.afterAdd(current, appliedAdd());
+  assert.equal(h.snapshotCalls, 1);
+  await h.respond();
+  assert.equal((await run).status, 'verified');
+});
+
+test('T3E4-J11 同类型并发（两个真实 add）：互不消费票据', async () => {
+  const h = new Harness();
+  h.projects = [project('project-a')];
+  const gates: Array<{ resolve: (v: PickQueryOutcome) => void }> = [];
+  const adderA = makeAdder(h, {
+    queryPick: () => new Promise<PickQueryOutcome>((resolve) => void gates.push({ resolve })),
+    listProjects: async () => [project('project-a'), project('project-b')],
+    workspaceKey: async () => h.freshKey(),
+  });
+  // 同一个 adder 有单飞，因此用两个实例模拟"两个真实并发调用"
+  const adderB = makeAdder(h, {
+    queryPick: () => new Promise<PickQueryOutcome>((resolve) => void gates.push({ resolve })),
+    listProjects: async () => [project('project-a'), project('project-b'), project('project-c')],
+    workspaceKey: async () => h.freshKey(),
+  });
+  const runA = adderA.add();
+  await tick();
+  const runB = adderB.add();
+  await tick();
+  assert.equal(gates.length, 2);
+  assert.equal(h.bridge.pendingOperations(), 2);
+
+  gates[0].resolve({ status: 'CANCELLED', httpStatus: 200 });
+  await runA;
+  assert.equal(h.snapshotCalls, 0, 'B 仍在途');
+
+  gates[1].resolve({ status: 'CANCELLED', httpStatus: 200 });
+  await runB;
+  assert.equal(h.snapshotCalls, 1, '只有最后收敛的那次核验');
+  await h.respond();
+  assert.equal(h.bridge.pendingOperations(), 0);
+});
+
+/* ================================================================== *
+ * K. DR04 · 模式切换归属与统一核验资格
+ * ================================================================== */
+
+function modeLoad(over: Partial<ModeSwitchLoad> = {}): ModeSwitchLoad {
+  return { committed: true, epoch: null, loaded: false, cancelled: false, ...over };
+}
+
+test('T3E4-K1 Demo→Live 加载成功：核验一次', async () => {
+  const h = new Harness();
+  h.mode = 'demo';
+  h.workspaceKey = null;
+  h.projects = [];
+  h.epoch += 1;
+  const ticket = h.bridge.beginModeSwitch();
+  h.mode = 'live';
+  h.epoch += 1;
+  h.workspaceKey = h.freshKey();
+  h.projects = [project('project-a')];
+  const running = h.bridge.afterModeSwitch(ticket, 'live', 'switched', modeLoad({ epoch: h.epoch, loaded: true }));
+  assert.equal(h.snapshotCalls, 1);
+  await h.respond();
+  assert.equal((await running)?.status, 'verified');
+});
+
+test('T3E4-K2 Demo→Live 列表读取失败（loadWorkspace 返回 null）：不发快照', async () => {
+  const h = new Harness();
+  h.mode = 'demo';
+  h.workspaceKey = null;
+  h.projects = [];
+  h.epoch += 1;
+  const ticket = h.bridge.beginModeSwitch();
+  h.mode = 'live';
+  h.epoch += 1;
+  // 列表读取失败：界面还停在"没有任何成员"的旧结构上
+  const running = h.bridge.afterModeSwitch(ticket, 'live', 'switched', modeLoad({ epoch: h.epoch, loaded: false }));
+  assert.equal(h.snapshotCalls, 0, 'status===switched 不等于加载成功');
+  const report = await running;
+  assert.equal(report?.status === 'skipped' ? report.why : '', 'not-requested');
+  assert.equal(h.bridge.tainted(), true, 'Host 已切 live 但我们没看见新结构：本代次不可证');
+});
+
+test('T3E4-K3 加载被取消：不发快照', async () => {
+  const h = new Harness();
+  h.mode = 'demo';
+  h.workspaceKey = null;
+  h.projects = [];
+  h.epoch += 1;
+  const ticket = h.bridge.beginModeSwitch();
+  h.mode = 'live';
+  h.epoch += 2; // 期间又发生了一次新的代次推进
+  const running = h.bridge.afterModeSwitch(ticket, 'live', 'switched', modeLoad({
+    epoch: h.epoch,
+    loaded: false,
+    cancelled: true,
+  }));
+  assert.equal(h.snapshotCalls, 0);
+  assert.equal((await running)?.status === 'skipped' ? 'skipped' : 'other', 'skipped');
+});
+
+test('T3E4-K4 模式切换过程中发生新的工作区代次：旧事务不得核验', async () => {
+  const h = new Harness();
+  h.mode = 'demo';
+  h.workspaceKey = null;
+  h.projects = [];
+  h.epoch += 1;
+  const ticket = h.bridge.beginModeSwitch();
+  h.mode = 'live';
+  /** 本次事务**合法提交**会推进到这一代（它自己的终态归属）。 */
+  const ownEpoch = h.epoch + 1;
+  h.epoch = ownEpoch + 1; // 提交之后又被别的连接推进了一代（迟到完成）
+  h.workspaceKey = h.freshKey();
+  h.projects = [project('project-a')];
+  const running = h.bridge.afterModeSwitch(ticket, 'live', 'switched', modeLoad({
+    epoch: ownEpoch,
+    loaded: true,
+  }));
+  assert.equal(h.snapshotCalls, 0, '迟到的模式事务不归属当前代次');
+  assert.equal((await running)?.status === 'skipped' ? 'skipped' : 'other', 'skipped');
+});
+
+test('T3E4-K5 模式中止时有其他当前业务在途：不核验', async () => {
+  const h = new Harness();
+  await h.markVerified();
+  h.epoch += 1;
+  const ticket = h.bridge.beginModeSwitch();
+  const addTicket = h.bridge.beginAdd(); // 中止收尾期间又有业务在途
+
+  const running = h.bridge.afterModeSwitch(ticket, 'live', 'aborted', modeLoad());
+  assert.equal(h.snapshotCalls, 1, '有在途业务时不许建立证据');
+  const report = await running;
+  assert.equal(report?.status === 'skipped' ? report.why : '', 'operation-pending');
+
+  // 在途业务收敛之后，活性恢复
+  const addRun = h.bridge.afterAdd(addTicket, {
+    projectsSynced: false,
+    rootSynced: false,
+    identitySynced: false,
+    result: { kind: 'cancelled' },
+  });
+  assert.equal(h.snapshotCalls, 2, '最后一个收敛的操作核验');
+  await h.respond();
+  assert.equal((await addRun).status, 'verified');
+});
+
+test('T3E4-K6 模式中止后重新核验恢复活性（且不恢复旧 verified）', async () => {
+  const h = new Harness();
+  await h.markVerified();
+  h.epoch += 1;
+  const ticket = h.bridge.beginModeSwitch();
+  assert.equal(h.bridge.verifiedForWrite(), null, '中止之前旧证据已经作废');
+
+  const running = h.bridge.afterModeSwitch(ticket, 'live', 'aborted', modeLoad());
+  assert.equal(h.snapshotCalls, 2);
+  await h.respond();
+  assert.equal((await running)?.status, 'verified');
+  assert.notEqual(h.bridge.verifiedForWrite(), null);
+});
+
+test('T3E4-K7 verifyNow 不得绕开在途业务限制', async () => {
+  const h = new Harness();
+  await h.markVerified();
+  const ticket = h.bridge.beginAdd();
+  const report = await h.coordinator.verifyNow();
+  assert.equal(report.status === 'skipped' ? report.why : '', 'operation-pending');
+  assert.equal(h.snapshotCalls, 1, 'verifyNow 也不能提前建立证据');
+  await h.coordinator.settleOperation(ticket, { verify: false });
+});
+
+test('T3E4-K8 被拒绝的模式切换（blocked）：零失效、零请求', async () => {
+  const h = new Harness();
+  await h.markVerified();
+  assert.notEqual(h.bridge.verifiedForWrite(), null);
+  const report = await h.bridge.afterModeSwitch(null, 'demo', 'blocked', modeLoad({ committed: false }));
+  assert.equal(report, null);
+  assert.equal(h.snapshotCalls, 1, 'blocked 路径一条请求都不发');
+  assert.notEqual(h.bridge.verifiedForWrite(), null, 'blocked 也不制造失效');
+});
+
+test('T3E4-K9 Live→Demo→Live ABA：旧证据不复活', async () => {
+  const h = new Harness();
+  await h.markVerified();
+  const key = h.workspaceKey;
+
+  h.epoch += 1;
+  const down = h.bridge.beginModeSwitch();
+  h.mode = 'demo';
+  await h.bridge.afterModeSwitch(down, 'demo', 'switched', modeLoad());
+
+  h.epoch += 1;
+  const up = h.bridge.beginModeSwitch();
+  h.mode = 'live';
+  h.epoch += 1;
+  h.workspaceKey = key;
+  h.projects = [project('project-a')];
+  assert.equal(h.bridge.verifiedForWrite(), null, '同一个 key 也不得复活');
+  const running = h.bridge.afterModeSwitch(up, 'live', 'switched', modeLoad({
+    epoch: h.epoch,
+    loaded: true,
+  }));
+  assert.equal(h.snapshotCalls, 2);
+  await h.respond();
+  assert.equal((await running)?.status, 'verified');
+});
+
+test('T3E4-K10 旧模式事务迟到完成：不得用当前归属顶替原操作归属', async () => {
+  const h = new Harness();
+  h.mode = 'demo';
+  h.workspaceKey = null;
+  h.projects = [];
+  h.epoch += 1;
+  const oldTicket = h.bridge.beginModeSwitch(); // 旧的模式事务
+  /** 旧事务**合法提交**会推进到这一代。 */
+  const ownEpoch = h.epoch + 1;
+  h.epoch = ownEpoch + 1;                        // 期间又发生了新的代次推进
+  h.mode = 'live';
+  h.workspaceKey = h.freshKey();
+  h.projects = [project('project-a')];
+
+  // 旧事务迟到完成，声称自己加载到了**它自己**那一代（而不是当前这一代）
+  const report = await h.bridge.afterModeSwitch(oldTicket, 'live', 'switched', modeLoad({
+    epoch: ownEpoch,
+    loaded: true,
+  }));
+  assert.equal(report?.status === 'skipped' ? report.why : '', 'not-current');
+  assert.equal(h.snapshotCalls, 0, '不能借"当前归属"给旧事务重新发资格');
+});
+
+/* ================================================================== *
+ * L. DR05 · 真实根层同步结果
+ * ================================================================== */
+
+test('T3E4-L1 根层返回 failed（不抛异常）：rootSynced 必须为 false', async () => {
+  const h = new Harness();
+  const adder = makeAdder(h, {
+    listProjects: async () => [project('project-a'), project('project-b')],
+    workspaceKey: async () => h.freshKey(),
+    loadRoot: async () => 'failed',
+  });
+  const result = await adder.add();
+  assert.equal(result.kind, 'applied', '既有用户可见语义不变');
+  const report = h.addReports[h.addReports.length - 1];
+  assert.ok(report);
+  assert.equal(report.rootSynced, false, '没抛异常不等于根层已落地');
+  assert.equal(shouldVerifyAfterAdd(report), false);
+  assert.equal(h.snapshotCalls, 0, '同步不完整不得建立证据');
+  assert.equal(addOutcomeUnconverged(report), true, '结构变了而我们没看全 → 记未收敛');
+});
+
+test('T3E4-L2 rejected / changed / stale 都不算根层同步成功', async () => {
+  for (const outcome of ['rejected', 'changed', 'stale', 'skipped-inflight'] as const) {
+    const h = new Harness();
+    const adder = makeAdder(h, {
+      listProjects: async () => [project('project-a'), project('project-b')],
+      workspaceKey: async () => h.freshKey(),
+      loadRoot: async () => outcome,
+    });
+    await adder.add();
+    const report = h.addReports[h.addReports.length - 1];
+    assert.ok(report);
+    assert.equal(report.rootSynced, false, `${outcome} 不是"根层已落到界面"`);
+    assert.equal(h.snapshotCalls, 0);
+    assert.equal(rootLandingSucceeded(outcome), false);
+  }
+});
+
+test('T3E4-L3 根层返回 applied：三事实齐备才核验', async () => {
+  const h = new Harness();
+  const adder = makeAdder(h, {
+    listProjects: async () => [project('project-a'), project('project-b')],
+    workspaceKey: async () => h.freshKey(),
+    loadRoot: async () => 'applied',
+  });
+  await adder.add();
+  const report = h.addReports[h.addReports.length - 1];
+  assert.ok(report);
+  assert.equal(report.rootSynced, true);
+  assert.equal(shouldVerifyAfterAdd(report), true);
+  assert.equal(h.snapshotCalls, 1);
+});
+
+test('T3E4-L4 兼容端口返回 void：按既有语义视为成功', async () => {
+  const h = new Harness();
+  const adder = makeAdder(h, {
+    listProjects: async () => [project('project-a'), project('project-b')],
+    workspaceKey: async () => h.freshKey(),
+    loadRoot: async () => {},
+  });
+  await adder.add();
+  const report = h.addReports[h.addReports.length - 1];
+  assert.ok(report);
+  assert.equal(report.rootSynced, true);
+  assert.equal(rootLandingSucceeded(undefined), true);
+});
+
+test('T3E4-L5 先加载根层、后更新摘要的顺序不变', async () => {
+  const h = new Harness();
+  const order: string[] = [];
+  const adder = makeAdder(h, {
+    listProjects: async () => {
+      order.push('list');
+      return [project('project-a'), project('project-b')];
+    },
+    loadRoot: async () => {
+      order.push('root');
+      return 'applied';
+    },
+    workspaceKey: async () => {
+      order.push('key');
+      return h.freshKey();
+    },
+  });
+  await adder.add();
+  assert.deepEqual(order, ['list', 'root', 'key'], '顺序不可交换（否则根层票据会过期）');
+});
+
+/* ================================================================== *
+ * M. DR06 · 关键失效点、ABA、写入活性与生命周期
+ * ================================================================== */
+
+test('T3E4-M1 SET_PROJECTS 成员变化：落地时同步作废（不等下一次写入）', async () => {
+  const h = new Harness();
+  await h.markVerified();
+  assert.notEqual(h.bridge.verifiedForWrite(), null);
+  // 适配器：状态落地之后按新归属复核
+  h.projects = [project('project-a'), project('project-b')];
+  h.bridge.reconcile();
+  assert.equal(h.bridge.verifiedForWrite(), null, '成员集合真变了就必须当场作废');
+});
+
+test('T3E4-M2 成员 A→B→A（中间没有写入）：旧证据不得自行复活', async () => {
+  const h = new Harness();
+  await h.markVerified();
+  h.projects = [project('project-b')];
+  h.bridge.reconcile(); // 中间态：A 被换成 B
+  h.projects = [project('project-a')];
+  h.bridge.reconcile(); // 又换回 A
+  assert.equal(h.bridge.verifiedForWrite(), null, 'ABA 之后不得复活');
+  assert.equal(h.bridge.state().kind, 'unknown');
+});
+
+test('T3E4-M3 摘要 K1→K2→K1（中间没有写入）：旧证据不得复活', async () => {
+  const h = new Harness();
+  const k1 = h.workspaceKey as string;
+  await h.markVerified();
+  h.applyKey(h.freshKey());
+  h.bridge.reconcile();
+  h.applyKey(k1);
+  h.bridge.reconcile();
+  assert.equal(h.bridge.verifiedForWrite(), null, 'key 回到原值也不得复活');
+});
+
+test('T3E4-M4 identityPending true→false：旧证据不得复活', async () => {
+  const h = new Harness();
+  await h.markVerified();
+  h.gate.holdIdentity();
+  h.bridge.reconcileIdentity(); // Provider 在 holdIdentity 之后同步复核
+  h.gate.releaseIdentity();
+  assert.equal(h.bridge.verifiedForWrite(), null, '身份窗口开合一次就足以作废旧证据');
+});
+
+test('T3E4-M5 排序与 READY↔UNAVAILABLE 不作废证据', async () => {
+  const h = new Harness();
+  h.projects = [project('project-a'), project('project-b')];
+  await h.markVerified();
+  h.projects = [project('project-b', 'UNAVAILABLE'), project('project-a', 'READY')]; // 顺序 + 状态变化
+  h.bridge.reconcile();
+  assert.notEqual(h.bridge.verifiedForWrite(), null, '顺序与可用性都不是成员变更');
+});
+
+test('T3E4-M6 布局排程与标记证据相互独立（快照失败不取消合法布局保存）', async () => {
+  const h = new Harness();
+  const revision = createWorkspaceKeyRevision();
+  let layoutSchedules = 0;
+  const gate = h.gate;
+  const applier = createWorkspaceKeyApplier({
+    revision,
+    gate,
+    setKey: (key) => {
+      h.workspaceKey = key;
+    },
+    schedule: () => {
+      layoutSchedules += 1;
+    },
+  });
+
+  // 连接：快照失败 → 没有任何成员证据
+  const ticket = h.bridge.beginConnect();
+  const running = h.bridge.settleConnect(ticket, { workspaceMode: 'multi' });
+  await h.fail(new Error('network down'));
+  await running;
+  assert.equal(h.snapshotCalls, 1);
+  assert.equal(h.bridge.verifiedForWrite(), null, '前提：证据为 unknown');
+
+  // 摘要落地是**独立**的合法状态转移：布局保存照样要被排程
+  const settled = applier.apply(h.freshKey());
+  assert.equal(settled, 'released');
+  assert.equal(layoutSchedules, 1, '布局排程不得依赖可信成员核验成功');
+  assert.equal(h.scheduleCount, 0, '这里只有布局通道：核验通道一次都没排程');
+
+  // V1 布局仍然可以序列化（G 项严格布局保护不因为证据缺失而扩大拦截）
+  assert.notEqual(
+    serializeWorkspaceForWrite(h.marksState(), { workspaceKey: h.workspaceKey, carryOver: [] }),
+    null,
+  );
+});
+
+test('T3E4-M7 证据成功登记后：项目级标记恢复写入资格', async () => {
+  const h = new Harness();
+  h.projects = [project('project-a'), project('project-b')];
+  const key = h.workspaceKey as string;
+  const storage = new MemStorage();
+  seedMarks(storage, key, [
+    { projectId: 'project-a', path: 'a.md' },
+  ], ['project-a', 'project-b']);
+
+  assert.equal(h.alive().kind, 'unknown', '登记之前：标记不写');
+  await h.markVerified();
+  const alive = h.alive();
+  assert.equal(alive.kind, 'trusted');
+  const report = writeMarksIfAllowed(
+    { mode: 'live', workspaceKey: key, workspaceMode: 'multi', tabs: [] },
+    hintPort([{ workspaceKey: key, tabs: [hint('project-a', 'a.md')] }]),
+    { storage, alive },
+  );
+  assert.notEqual(report.status, 'alive-unknown', '证据登记之后必须恢复写入资格');
+});
+
+test('T3E4-M8 Provider 卸载后：旧结果不产生证据、不排程；重新挂载后恢复', async () => {
+  const h = new Harness();
+  const ticket = h.bridge.beginConnect();
+  const running = h.bridge.settleConnect(ticket, { workspaceMode: 'multi' });
+  assert.equal(h.snapshotCalls, 1);
+
+  h.bridge.dispose();
+  await h.respond();
+  const report = await running;
+  assert.equal(report.status === 'skipped' ? report.why : '', 'disposed');
+  assert.equal(h.bridge.state().kind, 'unknown', '卸载之后登记不出证据');
+  assert.equal(h.scheduleCount, 0, '也不得为已经死掉的自动保存实例排程');
+
+  // StrictMode 的"卸载 → 挂载"：attach 之后恢复活性
+  h.bridge.attach();
+  const again = h.bridge.beginConnect();
+  const againRun = h.bridge.settleConnect(again, { workspaceMode: 'multi' });
+  await h.respond();
+  assert.equal((await againRun).status, 'verified');
+});
+
+test('T3E4-M9 dispose 之后的在途业务票据不得再生效', async () => {
+  const h = new Harness();
+  const ticket = h.bridge.beginAdd();
+  h.bridge.dispose();
+  const report = await h.bridge.afterAdd(ticket, appliedAdd());
+  assert.equal(report.status === 'skipped' ? report.why : '', 'disposed');
+  assert.equal(h.snapshotCalls, 0);
+  assert.equal(h.bridge.pendingOperations(), 0, 'dispose 清空在途集合');
+
+  h.bridge.attach();
+  const fresh = h.bridge.beginAdd();
+  const run = h.bridge.afterAdd(fresh, appliedAdd());
+  assert.equal(h.snapshotCalls, 1);
+  await h.respond();
+  assert.equal((await run).status, 'verified');
+});
+
+test('T3E4-M10 同一代次内 taint 只在换代次之后失效', async () => {
+  const h = new Harness();
+  const a = h.bridge.beginAdd();
+  await h.bridge.afterAdd(a, {
+    projectsSynced: true,
+    rootSynced: true,
+    identitySynced: true,
+    result: { kind: 'unknown', message: 'x' },
+  });
+  assert.equal(h.bridge.tainted(), true);
+  h.epoch += 1; // 新代次
+  assert.equal(h.bridge.tainted(), false, '污染属于旧工作区，不能拿来判定新工作区');
+});
+
+/* ================================================================== *
  * S. Provider 源码的辅助断言（只作旁证）
  * ================================================================== */
 
@@ -1170,4 +2240,26 @@ test('T3E4-S1 Provider 不再有旧登记链，只走桥接层与正式出口', 
   assert.equal(source.includes('verificationBridge.verifiedForWrite()'), true, 'autosave 必须走正式出口');
   assert.equal(source.includes("beginOperation('connect')"), false, '票据必须经桥接层领取');
   assert.equal(source.includes('verificationBridge.beginConnect()'), true);
+  assert.equal(source.includes('beforeAdd()'), false, '旧的无票据入口必须删除');
+  assert.equal(source.includes('resyncTicket'), false, '桥接层不得再有单槽位');
+});
+
+test('T3E4-S2 Provider 的票据由局部作用域持有（add / remove / resync / switch-mode）', () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const source = readFileSync(join(here, '../../apps/shell/src/state/DocumentActionsContext.tsx'), 'utf8');
+  assert.equal(source.includes('afterMutate: (ticket, report)'), true);
+  assert.equal(source.includes('afterResync: (ticket, report)'), true);
+  assert.equal(source.includes('afterRemove: (ticket, report)'), true);
+  assert.equal(source.includes('let modeTicket: BusinessTicket | null = null;'), true);
+  assert.equal(source.includes('modeTicket = verificationBridge.beginModeSwitch();'), true);
+  assert.equal(source.includes('afterModeSwitch(modeTicket, mode, outcome.status, modeLoad)'), true);
+});
+
+test('T3E4-S3 Provider 真实读取 loadWorkspace 的返回值', () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const source = readFileSync(join(here, '../../apps/shell/src/state/DocumentActionsContext.tsx'), 'utf8');
+  assert.equal(source.includes('const loaded = await loadWorkspace({'), true, 'commit 必须接住返回值');
+  assert.equal(source.includes('loaded: loaded !== null'), true);
+  assert.equal(source.includes('cancelled: cancelled()'), true);
+  assert.equal(source.includes('loadRoot: (projectId) => treeLoader.current.load(projectId, \'\', false)'), true);
 });

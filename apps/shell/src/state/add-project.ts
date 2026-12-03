@@ -116,7 +116,23 @@ export interface AddSyncFacts {
 }
 
 /**
- * 一次添加收敛后的报告（TASK-3E-4 的窄回调）。
+ * 根层加载的**真实结果**才算"根层已经落到界面"（TASK-3E-4-R1 / DR05）。
+ *
+ * `TreeLoadOutcome` 有 8 种取值，只有 `applied` 表示这一层真的写进了层表：
+ * - `rejected` / `failed`：Host 拒绝或读取失败；
+ * - `changed` / `stale`：目录已变化 / 响应回来时已不属于当前工作区；
+ * - `skipped-mode`：当前不是 live；
+ * - `skipped-inflight` / `skipped-no-cursor`：根本没有发生这次读取。
+ *
+ * `void` 是**既有兼容端口**（旧调用方不返回结果）：按成功处理，保持历史语义。
+ * 生产 Provider 必须传真实结果——"没抛异常"从来不等于"根层已加载"。
+ */
+export function rootLandingSucceeded(outcome: TreeLoadOutcome | void): boolean {
+  return outcome === undefined || outcome === 'applied';
+}
+
+/**
+ * 一次添加的收敛报告（TASK-3E-4 的窄回调）。
  *
  * `result === null` 表示编排层**抛异常**：Host 是否已经登记这次选择未知，
  * 调用方不得据此建立任何可信证据。
@@ -125,7 +141,14 @@ export interface AddMutationReport extends AddSyncFacts {
   result: AddProjectResult | null;
 }
 
-export interface AddProjectHost {
+/**
+ * 添加编排的宿主依赖。
+ *
+ * `Handle` 是**业务票据**的类型：编排器自己不知道它是什么，只负责
+ * "领一张 → 在 `finally` 里带着它原样交回去"。这样票据的持有者是**这次调用的
+ * 局部作用域**，不可能出现"旧操作消费新操作票据"（TASK-3E-4-R1 / DR02）。
+ */
+export interface AddProjectHost<Handle = unknown> {
   port: AddProjectPort;
   /**
    * 发起时的身份快照；每次 await 之后都要再问一次。
@@ -138,17 +161,22 @@ export interface AddProjectHost {
   identity(): { mode: ClientMode; workspaceKey: string | null; epoch: number };
   onProjects(projects: ProjectSummary[]): void;
   onWorkspaceKey(key: string | null): void;
-  /** 新项目的根层（UI 立刻可展开）。 */
-  loadRoot(projectId: string): Promise<void>;
   /**
-   * 真实可能改变成员集合的请求发出**之前**（同步、无 await）。
+   * 新项目的根层（UI 立刻可展开）。
+   *
+   * 必须返回逐层加载器的**真实结果**：`rejected` / `failed` / `changed` / `stale`
+   * 都不算"根层已经落到界面"（DR05）。返回 `void` 是既有兼容端口，按成功处理。
+   */
+  loadRoot(projectId: string): Promise<TreeLoadOutcome | void>;
+  /**
+   * 真实可能改变成员集合的请求发出**之前**（同步、无 await）：领票并交回。
    *
    * 调用点固定在 `startPick` 之前：`bootstrap()` 是只读 GET，披露模态与
    * "取消一个还没提交的模态"都不产生成员变更，因此不该在这里制造无意义的失效。
    */
-  beforeMutate?(): void;
-  /** 一次添加收敛（成功 / 失败 / 取消 / 异常）后报告同步事实。 */
-  afterMutate?(report: AddMutationReport): void;
+  beforeMutate?(): Handle;
+  /** 一次添加收敛（成功 / 失败 / 取消 / 异常）后，带着**自己的**票据报告同步事实。 */
+  afterMutate?(handle: Handle | undefined, report: AddMutationReport): void;
   wait?(ms: number): Promise<void>;
   now?(): number;
   pollIntervalMs?: number;
@@ -197,7 +225,7 @@ function messageFor(errorCode: string | null | undefined, fallback?: string): st
  * 单飞（`busy()`）在这里而不只在按钮上：只要有一次在途，第二次调用直接返回
  * `busy` 且**一个请求都不发** —— 否则连点两下会在 Host 侧撞出第二个选择器。
  */
-export function createProjectAdder(host: AddProjectHost): ProjectAdder {
+export function createProjectAdder<Handle = unknown>(host: AddProjectHost<Handle>): ProjectAdder {
   const wait = host.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const now = host.now ?? (() => Date.now());
   const pollIntervalMs = host.pollIntervalMs ?? 300;
@@ -209,6 +237,14 @@ export function createProjectAdder(host: AddProjectHost): ProjectAdder {
     async add(name?: string): Promise<AddProjectResult> {
       if (inFlight) return { kind: 'busy' };
       inFlight = true;
+      /**
+       * 这次操作**自己的**业务票据（DR02）。
+       *
+       * 它与 `inFlight` / `origin` / `facts` 一起活在 `add()` 的局部作用域里：
+       * 只有这次调用能把它交给 `afterMutate`。桥接层不再有任何"当前票据"槽位，
+       * 因此同实例、跨实例、复制或伪造的票据都拿不到别人的结算资格。
+       */
+      let operation: Handle | undefined;
       // 身份在**发起时**固定：之后每一次 await 都用它比对，迟到的结果一律丢弃。
       // 必须**按值拷贝**：`identity()` 通常返回状态对象本身，直接持有引用会让
       // "快照"跟着后续改动一起变，归属判定就永远为真（R1-02 同类陷阱）。
@@ -267,11 +303,18 @@ export function createProjectAdder(host: AddProjectHost): ProjectAdder {
            * 而逐层加载的归属票据会在提交时比对 `workspaceKey`。若先更新摘要，根层请求
            * 的票据在返回时就已经过期，结果会被当作"上一个工作区的迟到响应"丢弃 ——
            * 界面于是出现"项目加进来了，但点开是空的"。
+           *
+           * 返回值必须真的读（DR05）：`rejected` / `failed` / `changed` / `stale`
+           * 都不表示根层已经落到界面，不能被记成 `rootSynced=true`。
+           * 注意这里**不改变** `unsynced` 的判定——那是用户可见的业务语义
+           * （"项目已注册，但目录树暂时读不到"），只有抛异常才算；
+           * 根层返回失败态时业务结论仍是 `applied`，但**同步事实**如实记为未同步。
            */
           try {
-            await host.loadRoot(project.projectId);
-            facts.rootSynced = true;
+            const outcome = await host.loadRoot(project.projectId);
+            facts.rootSynced = rootLandingSucceeded(outcome);
           } catch {
+            facts.rootSynced = false;
             unsynced = '项目已注册，但新项目的目录树暂时读取失败';
           }
         }
@@ -318,8 +361,10 @@ export function createProjectAdder(host: AddProjectHost): ProjectAdder {
          * 用户确认后项目就登记进工作区）。可信成员证据必须在这一刻同步作废——
          * 不是"拿到 APPLIED 之后"，否则这段窗口里的一次自动保存会拿旧集合去
          * 裁剪掉即将变化的成员。
+         *
+         * 票据就地保存在 `operation` 里，由这次调用的 `finally` 原样交回（DR02）。
          */
-        host.beforeMutate?.();
+        operation = host.beforeMutate?.();
         try {
           started = await host.port.startPick({
             token: boot.token,
@@ -397,6 +442,9 @@ export function createProjectAdder(host: AddProjectHost): ProjectAdder {
        * Provider 侧的业务操作计数与"核验资格"都挂在这一次报告上：漏报会让计数
        * 永久 +1，之后所有核验都会被判成"还有成员操作在途"而静默跳过——表现为
        * "标记再也不写了"，且没有任何报错。
+       *
+       * 报告必须带上**这次调用自己的**票据（DR02）：`operation` 只存在于本函数的
+       * 局部作用域，别人的操作拿不到它，桥接层也无从"按当前槽位重新找票"。
        */
       let report: AddMutationReport | null = null;
       try {
@@ -408,7 +456,7 @@ export function createProjectAdder(host: AddProjectHost): ProjectAdder {
         throw error;
       } finally {
         inFlight = false;
-        if (report !== null) host.afterMutate?.(report);
+        if (report !== null) host.afterMutate?.(operation, report);
       }
     },
   };
@@ -441,7 +489,7 @@ export interface ResyncMutationReport extends ResyncSyncFacts {
   result: ResyncOutcome | null;
 }
 
-export interface ResyncHost {
+export interface ResyncHost<Handle = unknown> {
   port: AddProjectPort;
   /** 与 `AddProjectHost.identity()` 同形状；resync 在发起时固定捕获。 */
   identity(): { mode: ClientMode; workspaceKey: string | null; epoch: number };
@@ -457,10 +505,10 @@ export interface ResyncHost {
   loadRoot(projectId: string): Promise<TreeLoadOutcome | void>;
   /** 返回"根层从未加载"的项目 id：未指定 projectId 时这些项目需要补齐（避免显示成空目录）。 */
   missingRoots(projects: ProjectSummary[]): string[];
-  /** 开始实际重新读取**之前**（同步）：此刻起旧成员集合不再可信。 */
-  beforeResync?(): void;
-  /** 一次 resync 收敛（含异常）后报告同步事实。 */
-  afterResync?(report: ResyncMutationReport): void;
+  /** 开始实际重新读取**之前**（同步）：领票并交回，此刻起旧成员集合不再可信。 */
+  beforeResync?(): Handle;
+  /** 一次 resync 收敛（含异常）后，带着**自己的**票据报告同步事实。 */
+  afterResync?(handle: Handle | undefined, report: ResyncMutationReport): void;
 }
 
 /**
@@ -477,7 +525,7 @@ export interface ResyncHost {
  * - 末尾 `onWorkspaceKey` 带来的摘要更新属于合法状态转移，不依赖 React dispatch
  *   的异步时机来判定正确性（代次在读取期间没有变化就一定是本工作区的数据）。
  */
-export function createResyncRunner(host: ResyncHost) {
+export function createResyncRunner<Handle = unknown>(host: ResyncHost<Handle>) {
   return async function resync(projectId?: string): Promise<ResyncOutcome> {
     const origin = host.identity();
     if (origin.mode !== 'live') {
@@ -488,8 +536,11 @@ export function createResyncRunner(host: ResyncHost) {
      *
      * 放在"模式检查之后、第一次请求之前"：Demo 下什么都没读，不该制造失效；
      * 而一旦真的开始读列表，界面上的成员集合就进入"正在被替换"的窗口。
+     *
+     * 票据由这次调用的局部作用域持有（DR02）：两条并发 resync 各拿各的票，
+     * 不存在"后完成的那个消费了先完成那个的票据"。
      */
-    host.beforeResync?.();
+    const operation = host.beforeResync?.();
     const facts: ResyncSyncFacts = { projectsSynced: false, rootsSynced: false, identitySynced: false };
     let report: ResyncOutcome | null = null;
     try {
@@ -498,7 +549,7 @@ export function createResyncRunner(host: ResyncHost) {
       return result;
     } finally {
       // 异常也要报告：漏报会让业务计数永久 +1，之后所有核验都被静默跳过
-      host.afterResync?.({ ...facts, result: report });
+      host.afterResync?.(operation, { ...facts, result: report });
     }
   };
 

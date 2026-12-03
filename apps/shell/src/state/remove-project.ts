@@ -44,7 +44,7 @@ export type RemoveUiResult =
   | { kind: 'unknown'; projectId: string; message: string }
   | { kind: 'failed'; message: string };
 
-export interface RemoveProjectHost {
+export interface RemoveProjectHost<Handle = unknown> {
   readonly port: RemoveProjectPort;
   /** 生成一次移除的幂等键（提交前落定）。测试可注入固定值。 */
   newOpId(): string;
@@ -67,14 +67,14 @@ export interface RemoveProjectHost {
   /** 重拉之后的项目列表回填（结果不确定时的只读刷新）。 */
   onProjects(projects: ProjectSummary[]): void;
   /**
-   * 真实 `removeProject` 请求发出**之前**（同步）。
+   * 真实 `removeProject` 请求发出**之前**（同步）：领票并交回。
    *
    * 调用点固定在"本地阻断检查与 opId 落定之后、端口调用之前"：本地危险状态拦截、
    * Demo 模式等**零提交**路径都在此之前返回，因此不会制造无意义的失效。
    */
-  beforeRemove?(projectId: string): void;
-  /** 一次移除收敛（含身份同步）后报告事实。 */
-  afterRemove?(report: RemoveMutationReport): void;
+  beforeRemove?(projectId: string): Handle;
+  /** 一次移除收敛（含身份同步）后，带着**自己的**票据报告事实。 */
+  afterRemove?(handle: Handle | undefined, report: RemoveMutationReport): void;
 }
 
 /**
@@ -90,11 +90,20 @@ export interface RemoveMutationReport {
   identitySynced: boolean;
 }
 
-export interface ProjectRemover {
+export interface ProjectRemover<Handle = unknown> {
   /** 只读前置检查（打开确认框时调用）。结果不是放行凭据。 */
   precheck(projectId: string): Promise<RemovalPrecheckOutcome | { status: 'REJECTED'; errorCode: string | null; message: string; httpStatus: number }>;
-  /** 执行一次移除。**一次调用只提交一次 remove**，不自动重试。 */
-  remove(projectId: string): Promise<RemoveUiResult>;
+  /**
+   * 执行一次移除。**一次调用只提交一次 remove**，不自动重试。
+   *
+   * `onMutate` 是这次提交**自己的**票据出口（DR02）：票据在真实请求之前领取，
+   * 由外层编排（`createRemoveProjectAction`）在整笔操作（含身份同步）收尾时
+   * 带着它结算。中间层不保存任何"当前票据"。
+   */
+  remove(
+    projectId: string,
+    onMutate?: (handle: Handle | undefined) => void,
+  ): Promise<RemoveUiResult>;
 }
 
 /** 本地阻断判定所需的最少标签信息（只读，不依赖 React 类型）。 */
@@ -154,7 +163,9 @@ function defaultNewOpId(): string {
   return `op-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export function createProjectRemover(host: RemoveProjectHost): ProjectRemover {
+export function createProjectRemover<Handle = unknown>(
+  host: RemoveProjectHost<Handle>,
+): ProjectRemover<Handle> {
   /**
    * 同一次移除只允许一个在途提交。
    *
@@ -202,7 +213,10 @@ export function createProjectRemover(host: RemoveProjectHost): ProjectRemover {
     return { kind: 'unknown', projectId, message: UNKNOWN_MESSAGE };
   };
 
-  const runRemove = async (projectId: string): Promise<RemoveUiResult> => {
+  const runRemove = async (
+    projectId: string,
+    onMutate?: (handle: Handle | undefined) => void,
+  ): Promise<RemoveUiResult> => {
     const start = host.identity();
     if (start.mode !== 'live') {
       return { kind: 'unsupported', message: '演示模式没有真实项目，无法移除' };
@@ -227,8 +241,12 @@ export function createProjectRemover(host: RemoveProjectHost): ProjectRemover {
      *
      * 放在这里而不是动作入口：本地阻断、Demo、能力不足等零提交路径都在上面返回了，
      * 那些路径一个请求都没发，界面成员集合也没变，作废它们只会白白丢掉有效证据。
+     *
+     * 票据就地交给这次调用自己的 `onMutate`（DR02）：它只属于本次事务，
+     * 不会被别的（并行的 / 后来的）移除领走，也不会留在任何共享槽位里。
      */
-    host.beforeRemove?.(projectId);
+    const handle = host.beforeRemove?.(projectId);
+    onMutate?.(handle);
 
     let result: RemoveProjectOutcome;
     try {
@@ -274,10 +292,11 @@ export function createProjectRemover(host: RemoveProjectHost): ProjectRemover {
       return host.port.removalPrecheck(projectId);
     },
 
-    remove(projectId) {
+    remove(projectId, onMutate) {
       const existing = inflight.get(projectId);
+      // 单飞：第二个等待者共享同一次提交，**不**重新领票（DR02 / §9.3）
       if (existing) return existing;
-      const task = runRemove(projectId).finally(() => {
+      const task = runRemove(projectId, onMutate).finally(() => {
         // 事务结束后立即摘除：下一次确认是**新**操作，必须重新提交
         // （不能缓存已完成的结果，否则第二次移除会被误判成"仍在执行"）
         inflight.delete(projectId);
@@ -299,7 +318,7 @@ export function createProjectRemover(host: RemoveProjectHost): ProjectRemover {
  * 摘要同步与用户提示。这两步必须和 remove 属于同一次操作，否则界面会出现
  * "已移除"但恢复记录还挂在旧摘要上的中间态。
  */
-export interface RemoveProjectActionHost extends RemoveProjectHost {
+export interface RemoveProjectActionHost<Handle = unknown> extends RemoveProjectHost<Handle> {
   /** 按当前工作区身份刷新摘要（R1-03 / R2-01）；`undefined` 表示不做。 */
   syncIdentity?(epoch: number): Promise<IdentitySyncOutcome>;
   /** 给界面的提示（成功 / 待核对）。 */
@@ -340,8 +359,10 @@ export function removalNotice(
  * 哪怕 remove 本身已经结束，也绝不能重开一次事务（会多一个 opId、多一条
  * 墓碑、多一次状态清理）。因此表覆盖到整笔操作结束为止。
  */
-export function createRemoveProjectAction(host: RemoveProjectActionHost): RemoveProjectAction {
-  const remover = createProjectRemover(host);
+export function createRemoveProjectAction<Handle = unknown>(
+  host: RemoveProjectActionHost<Handle>,
+): RemoveProjectAction {
+  const remover = createProjectRemover<Handle>(host);
   /** 项目 id → **整笔操作**（含身份同步）。完成后立即摘除，不缓存结论。 */
   const inflight = new Map<string, Promise<RemoveUiResult>>();
 
@@ -349,8 +370,18 @@ export function createRemoveProjectAction(host: RemoveProjectActionHost): Remove
     // 代次在**动作开始时**捕获：后面的身份探测据此判断"还是不是同一个工作区"
     const epoch = host.identity().epoch;
     let report: RemoveMutationReport | null = null;
+    /**
+     * 本次事务**自己的**业务票据（DR02）。
+     *
+     * 它在真实 remove 请求之前由内层领取（零提交路径不会领），通过本次调用的
+     * 闭包交到这里；整笔操作（含身份同步）收尾时带着它结算。全程不经过任何
+     * 共享槽位，所以"旧操作完成消费新操作票据"在结构上不可能发生。
+     */
+    const mine: { value: Handle | undefined } = { value: undefined };
     try {
-      const result = await remover.remove(projectId);
+      const result = await remover.remove(projectId, (handle) => {
+        mine.value = handle;
+      });
 
       const synced =
         (result.kind === 'removed' || result.kind === 'unknown') && host.syncIdentity
@@ -374,7 +405,7 @@ export function createRemoveProjectAction(host: RemoveProjectActionHost): Remove
       throw error;
     } finally {
       // 收敛后一定报告：漏报会让业务计数永久 +1，之后所有核验都被静默跳过
-      if (report !== null) host.afterRemove?.(report);
+      if (report !== null) host.afterRemove?.(mine.value, report);
     }
   };
 

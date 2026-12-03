@@ -532,3 +532,332 @@ D:\Workspace\projects\weavespace\docs\evidence\ui-f03-b4-r4-01-dr01\logs-task3e4
 > 结束状态：HEAD == `origin/wip/…-task3e-4-provider-wiring`；
 > 未启动 TASK-3E-5；未扩大 UI 范围；未修 Suite 89 的独立文件身份问题；
 > **不**宣称 DR01 整体已最终验收。
+
+---
+
+# 18. R1 复审修复（TASK-3E-4-R1 · Provider 业务归属及核验生命周期收口）
+
+> 本轮只做**接线复审修复**。状态机（`verified-projects.ts`）、Client 协议
+> （`client-api.ts`）、Host 生产代码、模式切换事务、reducer、标记存储全部保持冻结，
+> 逐字节未改（见 §18.13）。**未**启动 TASK-3E-5，**不**宣称 DR01 已整体最终验收。
+
+## 18.1 Git 基线核验
+
+| 项 | 期望 | 实测 |
+|---|---|---|
+| 本地 HEAD | `e66259bc0b82ffa9767d26a3248cf3ea9b69e659` | `e66259bc…` ✓ |
+| 来源分支远端 SHA | 同上 | `origin/wip/ui-f03-b4-04-01-dr01-task3e-4-provider-wiring` = `e66259bc…` ✓ |
+| 新分支（本地） | 不存在 | `git rev-parse --verify` → `fatal: Needed a single revision` ✓ |
+| 新分支（远端） | 不存在 | 同上 ✓ |
+| 工作区 / 暂存区 | 干净 | `git status --porcelain` 0 行 ✓ |
+| `main` == `origin/main` | `79b99e53…` | 两侧均为 `79b99e5` ✓ |
+
+从 `e66259b` 直接创建 `wip/ui-f03-b4-04-01-dr01-task3e-4-r1-review-closure`；
+未使用 amend / rebase / merge / worktree，未修改来源分支。
+
+## 18.2 DR01–DR06 的真实代码事实（修复前）
+
+按任务书要求先读真实代码复核，不按描述机械修改。修复前的缺陷都是**可指到行**的：
+
+| # | 缺陷 | 修复前的真实机制 | 后果 |
+|---|---|---|---|
+| DR01 | 连接自身的 Demo→Live 被判过期 | `beginConnect()` 在 `connectWorkspace` 里领票时模式还是 `demo`；`connectOnce` 在 `workspaceIdentity()` 成功之后**合法地**写 `modeRef='live'` 并 `SET_MODE`；结算时 `ticketCurrent()` 只比 `now.mode === ticket.mode` → `'live' !== 'demo'` | Demo 发起的连接**永远**核验不到，`verifiedForWrite()` 一直是 `null`，标记通道永久 `unknown` |
+| DR02 | 单一 `resyncTicket` 槽位 | 桥接层 `let resyncTicket: BusinessTicket \| null`；`beforeResync()` 先 `replace(resyncTicket)`（用 `verify:false` 结算旧的），再写入新票；`afterResync()` 读**当前槽位** | 两条并发 resync 互相消费票据：先完成者拿后完成者的票结算，后完成者拿不到票（`no-operation`）。`addTicket` 同构 |
+| DR03 | 全局 `pending` / `settled` | `pending` 是单计数器，不看代次；`settled` 是序号上界，`if (ticket.id < previous) return SKIP('superseded')` | ① 旧代次在途操作阻塞当前代次核验；② 「A 先开始、B 后开始、B 先结束」时，最后真正收敛的 A 被 `superseded` 机械拒绝 → 整批永远建立不了证据 |
+| DR04 | `verifyNow()` 绕过在途限制；模式切换不看加载结果 | `verifyNow` 只查 `eligibility()`，不查 `pending`；`switchMode.commit()` 里 `await loadWorkspace(...)` 的返回值被丢弃，`afterModeSwitch(mode, outcome.status)` 只凭 `status === 'switched'`；票据根本不存在（`onModeLease()` 只 `invalidate`，事后重新捕获当前归属） | 有业务在途时仍能提前建立证据；加载失败 / 被取消时照样发快照；旧模式事务迟到完成可以借"当前归属"取得资格 |
+| DR05 | 根层结果被丢弃 | `add-project.ts` 的 `await host.loadRoot(...)` 之后无条件 `facts.rootSynced = true`；Provider 的 `loadRoot: async (id) => { await treeLoader.load(...) }` 把 `TreeLoadOutcome` 吞掉 | `rejected` / `failed` / `changed` / `stale` 全被记成"根层已同步"，于是 `applied + 三事实齐备` 判定被伪造 |
+| DR06 | 只在写入时惰性发现失效；无生命周期清理 | 证据只在 `beforeAdd/beforeRemove/beforeResync` 与 `onModeLease` 失效（都是"业务开始"时刻），成员集合 / 摘要 / 模式的**落地**不触发任何复核；`成员 A→B→A`（中间不写）在读取时看起来完全一致 | ABA 无法被发现；重命名的 Host 结构修订变化被忽略；Provider 卸载后旧快照仍可登记证据、仍会为已死的 autosave 排程 |
+
+补充事实（用于 DR05 的完整联合类型核对）：`TreeLoadOutcome` 共 8 个取值 ——
+`applied` / `changed` / `rejected` / `failed` / `stale` / `skipped-mode` /
+`skipped-inflight` / `skipped-no-cursor`。只有 `applied` 表示这一层真的写进了层表；
+`void` 是既有兼容端口（旧调用方不返回结果）。
+
+## 18.3 修复前行为红测（方法说明，含一处必须如实交代的偏差）
+
+**如实交代**：本轮的实现顺序是「读真实代码 → 改实现 → 补测试 → 用变异探针复刻修复前
+判定取得红证据」，**没有**严格做到"先写红测再改实现"。原因有二：
+
+1. DR02 / DR04 / DR05 的修复必然改变**接口签名**（票据要交还给调用方、
+   `afterModeSwitch` 要收下真实加载结果、`loadRoot` 要返回 `TreeLoadOutcome`），
+   新用例在旧签名下**无法编译**，写不出可运行的"接口缺失红测"；
+2. 旧实现的桥接层没有"票据"这个概念（只有槽位），红测无处安放。
+
+因此红证据由**逐字复刻原缺陷的变异探针**提供（复刻的就是修复前那几行判定），
+每个探针都在本轮的最终测试集上跑出 `not ok`：
+
+| 探针 | 复刻的修复前判定 | 红证据（目标用例） |
+|---|---|---|
+| M11 | `const wantMode = ticket.mode;`（连接按发起时模式比较） | `not ok - T3E4-H1 真实 Demo 初始状态发起连接…可以核验一次` |
+| M12 | `beginResync` 改用单一 `sharedResync` 槽位，`afterResync` 读槽位而非入参 | `not ok - T3E4-I1 两条真实 createResyncRunner 并发：各持各票，不串报告` |
+| M14 | `if (ticket.id < lastSettledId) return SKIP('not-current')` | `not ok - T3E4-J2 …B 先结束：不因启动序号丢掉 A` |
+| M17 | `if (!load.committed) {`（忽略 `loaded` / `cancelled` / `epoch`） | `not ok - T3E4-K2 Demo→Live 列表读取失败…不发快照` |
+| M18 | `terminal: { mode: 'live', epoch: host.ownership().epoch }` | `not ok - T3E4-K10 旧模式事务迟到完成…` |
+| M19 | `facts.rootSynced = true;`（不读 `TreeLoadOutcome`） | `not ok - T3E4-L1 根层返回 failed（不抛异常）…` |
+
+M13 / M15 / M16 / M20 / M21 同样是"修复前形态"的复刻（旧代次污染、忽略未知结果、
+`verifyNow` 旁路、无同步失效、布局排程被取消），也全部 BITTEN，见 §18.11。
+
+## 18.4 业务票据独立持有方案（DR02）
+
+**权威 = 对象身份 + 实例私有记录**，比较数字编号被明确禁止。
+
+```ts
+export interface BusinessTicket { readonly id: number; readonly kind: OperationKind;
+  readonly mode: 'live' | 'demo'; readonly epoch: number; }   // id 只用于诊断
+const records = new WeakMap<BusinessTicket, TicketRecord>();  // 私有权威
+const active  = new Set<BusinessTicket>();                    // 在途（按对象身份）
+```
+
+`settleOperation(ticket, …)` 的第一步是 `records.get(ticket)`：查不到 → `unknown-ticket`。
+因此跨实例、`{...ticket}` 复制、伪造字段都拿不到结算资格（`T3E4-I2` / `T3E4-I3`）。
+
+**票据由该次操作的局部作用域持有**，桥接层不再有任何"当前票据"槽位：
+
+| 链 | 领票位置 | 持票者 | 结算位置 |
+|---|---|---|---|
+| add | `add()` 内 `operation = host.beforeMutate?.()` | `add()` 的局部变量 | `finally` 里 `host.afterMutate?.(operation, report)` |
+| remove | `runRemove()` 内 `const handle = host.beforeRemove?.(pid)` | `runRemove` → `createRemoveProjectAction.run` 的闭包 `mine` | 整笔操作（含身份同步）`finally` |
+| resync | `resync()` 内 `const operation = host.beforeResync?.()` | `resync()` 的局部变量 | `finally` |
+| connect | `connectWorkspace()` 内 `const op = …beginConnect()` | `connectWorkspace` 的局部变量 | `finally` 里的 `settleConnect(op, …)` |
+| switch-mode | `onLease` 回调里 `modeTicket = …beginModeSwitch()` | `switchMode()` 的局部变量 | 事务返回后 `afterModeSwitch(modeTicket, …)` |
+
+`add-project.ts` / `remove-project.ts` 因此只在窄回调上加了**一个不透明的
+`Handle` 类型参数**（`AddProjectHost<Handle>` / `RemoveProjectHost<Handle>`，
+缺省 `unknown`），业务语义、单飞、异常收敛、`AddProjectResult` 一律未动。
+
+对应用例：`I1`（两条真实 runner 并发不串票）、`I2`（复制票据）、`I3`（跨实例）、
+`I4`（旧操作不消费新票）、`I5`（重复结算）、`I6`（零提交不误消费）、
+`I7`（remove 单飞多等待者只领一张票）、`J11`（同类型并发）。
+
+## 18.5 代次隔离与并发收敛策略（DR03）
+
+- **在途集合按代次过滤**：`pendingInScope()` 只统计 `record.epoch === 当前代次` 的票据；
+  模式切换票据例外（它的合法提交会推进代次，属于"整份工作区"的操作）。
+  → 不变量 1、2（`J9` / `J10`）。
+- **最后收敛者核验**：某个操作收敛时若同代次仍有在途，它不核验；最后一个收敛的核验。
+  与完成顺序无关 → 不变量 3、4、5（`J1` 正向、`J2` 反向、`J3` / `J4` 混合成功失败）。
+- **删除"按启动序号拒绝"**：`settled` 上界被彻底移除（其复刻是 M14，BITTEN）。
+- **一次性票据**：`record.settled` + `WeakSet` 双重一次性；重复结算返回 `duplicate`
+  且**不**递减计数（`I5`）。
+- **异常路径不泄漏**：三条链的 `finally` 都必然报告；`J8` 用 `bootstrap` 抛异常验证
+  `pendingOperations() === 0` 且活性未被破坏。
+
+## 18.6 未知操作的保守处理边界（DR03 §6.1）
+
+- `addOutcomeUnconverged()` / `removeOutcomeUnconverged()` 定义"没有收敛"：
+  `result === null`（编排层抛异常）、`unknown`（结果不可确认）、`registered-unsynced`、
+  `applied` 但三个同步事实不齐、`removed` 但身份未落定。**失败 ≠ 未收敛**：
+  `bootstrap` 连不上、明确被拒、`blocked` 都是"Host 一个字节都没改"。
+- 未收敛 → 记录污染（`taintEpoch` + `taintSerial`），本代次内**任何**核验都被拒绝
+  （`unconverged`），并且**不会**因为同批次另一个操作正常收敛而被掩盖 → `J5`。
+- 清除只允许**新发起的完整重读**（connect / resync 且真的读到了 Host 项目列表），
+  并且它的发起时刻必须**晚于**污染记录（`record.taintAt === taintSerial`）：
+  「在旧操作尚未收敛时就开始的 resync」拿不到清除资格 → `J7`。
+- 代次推进后污染自然失效（污染属于旧工作区）→ `T3E4-J10` 的反向用例 `T3E4-M10`。
+- **不新增轮询、不自动重试业务请求**；也不承诺检测"本窗口未观察到的跨窗口 Host 变化"。
+
+## 18.7 真实连接与模式切换时序
+
+**连接（DR01）**：`loadEpoch.start()` → `beginConnect()` → `connectOnce()` →
+`settleConnect(op, connected, { cancelled })`。
+
+- 票据的 `mode` 是**发起时**的副本，但结算时可以声明**合法终态归属**
+  （`OperationTerminal`）；只有 `connect` / `switch-mode` 允许改模式，
+  只有 `switch-mode` 允许改代次。因此「连接自己把 Demo 推进到 Live」不算过期（`H1`）。
+- 外部切模式 / 重连都会推进代次 → `now.epoch !== wantEpoch` → `not-current`（`H3` / `H4`）。
+- `settleConnect` 把 `cancelled` 交给编排器，在**真正发请求之前**再判一次（`H6`）。
+- `connected === null`（连不上 / 列表读取失败 / 被取消）→ `verify:false`，
+  一枚请求都不发（`H5`）；Legacy 同理（`A4` / `H7`）。
+
+**模式切换（DR04）**：票据在 `onLease` 里领（`beginModeSwitch()` 内部先 `invalidate('stale')`
+再 `beginOperation`），`commit()` 把 `loadEpoch.start()` 之后的代次与
+`loadWorkspace` 的**真实返回值**写进局部 `modeLoad`：
+
+| 终态 | 判据 | 行为 |
+|---|---|---|
+| `blocked` | 租约未建立、`modeTicket === null` | 零失效、零请求（`K8`） |
+| `switched` → `demo` | — | `invalidate('demo')`，结算 `verify:false`，零请求（`E2`） |
+| `switched` → `live`，加载成功 | `load.committed && loaded && !cancelled && epoch !== null` | `terminal {mode:'live', epoch}` + `rebuild` → 核验（`E3` / `K1`） |
+| `switched` → `live`，加载失败 / 取消 / 未提交 | 同上任一不成立 | `verify:false` + `unconverged`，零请求（`K2` / `K3`） |
+| `aborted` | 只能凭**原**票据（`ticket.epoch`、`ticket.mode`） | 有在途 → `operation-pending`；否则一次新核验（`E4` / `K5` / `K6`） |
+| 迟到 / 旧代次 | `terminal.epoch` 已不是当前代 | `not-current`，零请求（`K4` / `K10`） |
+
+`verifyNow()` 与其它入口共用**同一个** `verifyIfAllowed()`（含 `pendingInScope` 与污染位），
+`K7` 验证它不再能绕过在途限制。
+
+## 18.8 根层实际加载结果证据（DR05）
+
+- `AddProjectHost.loadRoot` 返回 `Promise<TreeLoadOutcome | void>`；
+  Provider 直接 `return treeLoader.current.load(projectId, '', false)`（不再 `await` 后丢弃）。
+- `rootLandingSucceeded(outcome)` 是唯一判据：`undefined`（兼容端口）或 `'applied'` 才算成功。
+- `facts.rootSynced` 只在成功时为 `true`；`rejected` / `failed` / `changed` / `stale` /
+  `skipped-*` 全部为 `false`（`L1` / `L2` 逐个取值验证）。
+- **不改** `AddProjectResult` 的用户可见语义：根层返回失败态时业务结论仍是 `applied`
+  （只有**抛异常**才收敛成 `registered-unsynced`），但同步事实如实记为未同步 →
+  `shouldVerifyAfterAdd` 为 `false`、且 `addOutcomeUnconverged` 为 `true`。
+- 顺序未变：`listProjects → loadRoot → workspaceKey`（`L5` 用调用顺序断言钉住）。
+- 身份同步失败不会被 `applied` 掩盖（`B6`：摘要读取抛异常 → `identitySynced=false` → 不核验）。
+
+## 18.9 关键同步失效点矩阵（DR06 §9.1）
+
+失效的**唯一判据**仍是状态机的正式出口 `verifiedForWrite()`（逐项比对实时归属并当场作废）；
+本轮只是把"什么时候问它"从"下一次写入"提前到"事件落地"。因此不存在第二套规则、
+也不存在与 `WorkspaceState` 竞争的状态源。
+
+| 事件 | 触发点 | 失效方式 | 用例 |
+|---|---|---|---|
+| `SET_WORKSPACE_KEY` | 状态提交后（生命周期 effect） | `reconcile()` → 摘要 / 修订号漂移 → `workspace-changed` / `stale` | `T3E4-M3` |
+| `SET_WORKSPACE_MODE` / `SET_MODE` | 同上 | `demo` / `legacy` / `workspace-changed` | `E2` / `E5` / `K9` |
+| `SET_PROJECTS`（成员集合） | 同上 | `membership-mismatch` | `T3E4-M1` |
+| `PROJECT_REMOVED` | 同上 + `onRemoved` 里 `holdIdentity()` 后 `reconcileIdentity()` | `identity-pending` / `membership-mismatch` | `C1` / `C2` / `T3E4-M4` |
+| `PROJECT_RENAMED` | `renameProject` 拿到 Host `APPLIED` 后 `afterRename()` | `invalidate('stale')` + **立刻**一次新核验 | `T3E4-F6` |
+| `loadEpoch` 推进 | 连接 / 模式切换（各自 `invalidate` / `begin*`） | `stale` | `H3` / `K9` |
+| `gate.holdIdentity()` | `onRemoved`、`settleIdentitySync → 'pending'` | `reconcileIdentity()` | `T3E4-M4` / `C5` |
+| `keyRevision` 推进 | 每次摘要落地（状态机 `identityRevision`） | 由 `verifiedForWrite()` 复核 | `T3E4-M3` |
+| 模式切换 | 租约（`beginModeSwitch` 内 `invalidate`）+ 终态 | `stale` → 新核验 | `E1` / `E4` |
+| Provider 卸载 | `useEffect` cleanup → `dispose()` | 停证据 + 停排程 + 摘在途票据 | `T3E4-M8` / `T3E4-M9` |
+
+**刻意不失效**（否则"保守"会变成"标记永远不写"）：项目排序、显示名称变化、
+`READY ↔ UNAVAILABLE`、切换当前项目、标签 / 布局 / 树变化 → `T3E4-F5` / `T3E4-M5` / `T3E4-F6` 前半段。
+
+> 与上一轮 §16.1 第 3 条的**契约反转**：上一轮记录"重命名不作废证据是有意的"。
+> 本轮按 DR06 改为"Host 结构修订号已变 → 作废旧证据并立刻重验"。
+> 依据是真实 Host 契约 `ProjectRuntime.renameProject` 每次都 `revision += 1`
+> （`apps/server/src/project-runtime.ts:1067`）。`T3E4-F6` 已按新契约重写（更严，不是放宽）。
+
+## 18.10 autosave 活性与 Provider 清理证据（DR06 §9.3 / §9.4）
+
+- **布局保存独立**：`createWorkspaceKeyApplier.apply()` 在摘要合法时**直接**
+  `host.schedule()`，与成员证据无关。`T3E4-M6` 用一个真实的 `createWorkspaceKeyApplier`
+  + 真实 `coordinator`（快照故意失败）证明：证据为 `null` 时布局排程照样发生
+  （`layoutSchedules === 1`），而核验通道一次都没排程（`scheduleCount === 0`）。
+- **没有全局 `if (!verified) return`**：`aliveForWrite()` 只作用于**标记通道**；
+  V1 布局走 `serializeWorkspaceForWrite()`，`F4` / `M6` 都证明证据为 `null` 时仍可序列化。
+- **证据登记成功后重新排程**：`reportOf()` 只在 `state.kind === 'verified'` 时
+  `host.schedule()`；`A1`（`scheduleCount === 1`）、`A3`（失败时 `0`）、
+  `T3E4-M7`（登记后标记通道恢复写入资格）。
+- **Provider 生命周期**：`useEffect(() => { attach(); return () => dispose(); })`。
+  `dispose()` 会置停机位、清空在途集合、并 `machine.invalidate('stale')` 摘掉在途核验票据；
+  `runVerification` 在 `await snapshot()` 之后重新判停机，因此**迟到的响应一个字段都不登记**
+  （`M8`）；在途业务票据结算返回 `disposed`（`M9`）。
+  StrictMode 的"挂载 → 卸载 → 挂载"由 `attach()` 复位（`M8` 后半段验证恢复）。
+
+## 18.11 变异结果
+
+探针逐条套在最终测试集上，每次变异按字节恢复并校验 SHA-256（驱动脚本见
+`logs-task3e4-r1/probes.py`；恢复后 5 个被变异文件的指纹逐字节一致）。
+
+| 探针 | 内容 | 结果 | 咬住的用例 |
+|---|---|---|---|
+| M1 | 连接成功后不核验（`verify` 恒 false） | BITTEN | `T3E4-A1` |
+| M2 | 添加失败/未知也核验（`shouldVerifyAfterAdd` → true） | BITTEN | `T3E4-B7` |
+| M3 | 移除未知/拒绝也核验（`shouldVerifyAfterRemove` → true） | BITTEN | `T3E4-C6` |
+| M4 | resync 只看 `ok`，不看身份同步 | BITTEN | `T3E4-D4` |
+| M5 | 提交前不作废旧证据（`beginAdd` 不 `invalidate`） | BITTEN | `T3E4-B1` |
+| M6 | 业务票据按数字编号匹配（非对象身份） | BITTEN | `T3E4-I2` |
+| M7 | 正式出口不复核实时归属 | BITTEN | `T3E4-F5` |
+| M8 | 结算未成功时保留旧注册证据 | **SURVIVED** | —（纵深防御，见下） |
+| M9 | 没有证据也判 `trusted` | BITTEN | `T3E4-F2` |
+| M10 | 删掉状态机的票据归属判定（旧快照可覆盖） | BITTEN | `T3E4-G2` |
+| M11 | 恢复连接「mode 严格相等」原缺陷 | BITTEN | `T3E4-H1` |
+| M12 | 恢复 resync 共用票据槽位 | BITTEN | `T3E4-I1` |
+| M13 | 旧代次也计入当前在途集合 | BITTEN | `T3E4-J9` |
+| M14 | 按启动序号拒绝最后完成的操作 | BITTEN | `T3E4-J2` |
+| M15 | 忽略并发批次里的未知结果 | BITTEN | `T3E4-J5` |
+| M16 | `verifyNow` 绕过业务在途限制 | BITTEN | `T3E4-K7` |
+| M17 | 模式切换忽略真实加载结果 | BITTEN | `T3E4-K2` |
+| M18 | 模式终态用当前归属顶替原操作归属 | BITTEN | `T3E4-K10` |
+| M19 | 根层任意正常返回都算同步成功 | BITTEN | `T3E4-L1` |
+| M20 | 移除同步失效保护（`reconcile()` 空实现） | BITTEN | `T3E4-M2` |
+| M21 | 布局排程被取消（独立通道丢失） | BITTEN | `T3E4-M6` |
+
+**M8 如实记录为 SURVIVED**：把 `settle()` 里"未登记成功就清 `registered`"改成保留旧值，
+全部 93 项用例仍然全绿。原因是 `verifiedForWrite()` 的第一道闸是
+`if (state.kind !== 'verified' || registered === null) return null;`——状态已经被置成
+`unknown`，旧 `registered` 根本走不到。这是**纵深防御**（两处独立判据），不是测试不足；
+若第二道闸被删，`M7` 会咬住。不夸大判别力，也不为此增删实现。
+
+## 18.12 全量门禁与日志
+
+日志目录：`docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e4-r1/`（`*.log` 被
+`.gitignore:27` 忽略，故以 `manifest.md` 记录运行编号、退出码与关键输出）。
+
+| 门禁 | 结果 |
+|---|---|
+| `npm run test:p0` 第 1 次 | `2401 tests / 2398 pass / 0 fail / 0 cancelled / 2 skip / 1 todo`，exit 0 |
+| `npm run test:p0` 第 2 次 | 同上，exit 0 |
+| `npm run test:p0` 第 3 次 | 同上，exit 0 |
+| `npm run typecheck` | exit 0 |
+| `npm run typecheck:apps` | exit 0（shell + server 两侧） |
+| `npm run build:shell` | exit 0（`✓ built in 1.91s`，仅既有 chunk 体积提示） |
+| `git diff --check` | exit 0（无空白错误） |
+| Suite 136 | 93 tests / 93 pass / 0 fail（本轮新增 54 项） |
+| Suite 132 / 133 / 134 / 135 | 23 / 10 / 39 / 83，全绿 |
+| Suite 54 / 57 / 60 / 61 / 62 / 66 / 68 | 54 / 16 / 9 / 8 / 7 / 4 / 2，全绿 |
+| Suite 33 / 79 / 80 / 119 / 120 | 21 / 5 / 8 / 12 / 8，全绿 |
+
+参考基线为 `2347 / 2344 / 0 / 0 / 2 / 1`；本轮总数 2401 = 基线 + 54（Suite 136 由 39 增至 93）。
+**未增加 skip / todo**；无 `cancelled`。
+
+**`RISK-FS-IDENTITY-01` 仍然打开**：Suite 89 的 `P2-01t`（Windows `dev:ino` 复用导致的
+既有抖动）三次全量均未复现；本轮同样未修、未跳过、未改 Suite 89 或 storage 实现。
+**历史未定位失败**：INT-01 轮 `run2` 曾出现一次 `fail 1` 且日志无 `not ok`，用例名不可追；
+本轮三次全量均未复现——维持"未定位、未宣布已修复"的结论。
+
+## 18.13 冻结文件核验
+
+`git diff --name-only e66259b -- <冻结清单>` **无输出**，逐字节一致：
+
+```
+apps/shell/src/state/verified-projects.ts        apps/shell/src/client/client-api.ts
+apps/shell/src/state/workspace-load.ts           apps/shell/src/state/workspace-identity-sync.ts
+apps/shell/src/state/workspace-write-gate.ts     apps/shell/src/state/mode-switch.ts
+apps/shell/src/state/workspace-reducer.ts        apps/shell/src/state/workspace-restore.ts
+apps/shell/src/state/workspace-persistence.ts    apps/shell/src/state/unsaved-mark-runtime.ts
+apps/shell/src/state/unsaved-mark-writer.ts      apps/shell/src/state/unsaved-mark-plan.ts
+apps/shell/src/state/unsaved-marks.ts            apps/server/src/**（Host 生产代码）
+tests/suites/（除 136 外的全部既有套件，含 Suite 89）
+```
+
+改动仅限任务书允许的 5 个文件：
+
+| 文件 | 变更 |
+|---|---|
+| `verified-projects-coordinator.ts` | 重写编排与桥接层（票据对象身份、代次隔离、污染位、合法终态归属、真实加载结果、`dispose/attach`、`reconcile`） |
+| `DocumentActionsContext.tsx` | 五条链改用「领票 → 持票 → 交票」；`modeTicket` / `modeLoad` 局部化；`commit` 接住 `loadWorkspace` 返回值；`loadRoot` 透传真实结果；`afterRename`；`reconcile` 生命周期；卸载清理 |
+| `add-project.ts` | `Handle` 泛型 + 局部持票；`loadRoot` 返回真实结果；`rootLandingSucceeded` |
+| `remove-project.ts` | `Handle` 泛型 + `onMutate` 出口 + 动作层局部持票 |
+| `tests/suites/136-…` | 39 → 93 项（新增 H / I / J / K / L / M 六组） |
+
+未新增生产模块（无第二个纯 TS 接线模块），因为本轮所有规则都能落在既有
+Coordinator / Bridge 上；`verified-projects.ts` 一条都没改（接口未被突破）。
+
+## 18.14 Git
+
+| 项 | 值 |
+|---|---|
+| 分支 | `wip/ui-f03-b4-04-01-dr01-task3e-4-r1-review-closure` |
+| 父提交 | `e66259bc0b82ffa9767d26a3248cf3ea9b69e659` |
+| `main` | 仍 `79b99e53ed218e06ece85c49af70d4cd2385ac3a`，未改 |
+| 来源分支 | 未修改（仍在 `e66259b`） |
+| 工作区 | 提交后 `git status --porcelain` 0 行 |
+
+## 18.15 遗留与风险（本轮**未**解决，不宣称已验收）
+
+1. **`RISK-FS-IDENTITY-01`**（Suite 89 `P2-01t`）：Windows 文件身份复用窗口，未复现、未修。
+2. **历史未定位失败**：INT-01 轮 `run2` 的 `fail 1` 仍无 `not ok` 可追，本轮未复现。
+3. **未观测到的 Host 变化无法检测**：协议没有 Host 实例 ID；别的窗口改了成员集合而本窗口
+   既没连接也没 resync 时，证据仍是"它离开时的那份"。
+4. **连接 / 重命名后的核验仍是旁路**（不 await）：核验完成前 `verifiedForWrite()` 可能是
+   `null`，标记写入顺延到下一次 autosave。这是刻意的（不为一次旁路核验拖慢恢复）。
+5. **`add` 的 `identitySynced` 只要求摘要非空**：形状合法的旧值在极窄窗口里仍会被当作
+   "同步完成"，由随后的成员集合比对兜住（`membership-mismatch`）。
+6. **`blocked` 模式切换不失效**：租约未建立时界面成员集合确实没动，因此保留证据；
+   若将来出现"前置检查通过但事务未提交"的新路径，需要重新评估这一条。
+7. **完整并发矩阵**（含多窗口、Host 重启、连接与模式切换交叉）留给 TASK-3E-5。
+8. **本轮未做真实浏览器验证**：改动全部集中在不渲染 UI 的编排层，
+   `build:shell` 通过且 Suite 119/120 覆盖事务契约；真实 Chrome 证据不新增。
+
+> 结束状态：`READY_FOR_GPT_REVIEW`。未启动 TASK-3E-5；不改已验收的状态机；
+> 不重构标记存储；不扩大 UI 功能；**不**宣称 DR01 已整体最终验收。
