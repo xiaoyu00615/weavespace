@@ -35,6 +35,7 @@ import {
   type MetadataSendGate,
   type ResourceMetadataExpectation,
   type ResourceMetadataPatch,
+  type WorkspaceMode,
 } from '../client/client-api';
 import { createEditQueue, type EditQueue } from '../client/edit-queue';
 import { backupDraftBeforeReload } from '../client/draft-backup';
@@ -103,8 +104,12 @@ import {
   aliveForWrite,
   createMarkRuntimePort,
   createNoticeGate,
-  type VerifiedProjects,
 } from './unsaved-mark-runtime';
+import { createVerifiedProjectsMachine } from './verified-projects.ts';
+import {
+  createVerifiedProjectsCoordinator,
+  createWorkspaceVerificationBridge,
+} from './verified-projects-coordinator.ts';
 import { metadataSessionKeyOf, type MetadataTargetState } from './metadata-session.ts';
 import type { StructureIntent } from './structure-intent.ts';
 import { structureWorldProblem, type StructureWorld } from './structure-ownership.ts';
@@ -728,6 +733,72 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
   const keyRevision = useMemo(() => createWorkspaceKeyRevision(), []);
 
   /**
+   * 可信成员集合状态机（TASK-3E-4）：**整个 Provider 生命周期只装配一次**。
+   *
+   * 它每次都读**实时**归属（`stateRef` / `loadEpoch` / `keyRevision` / `gate`），
+   * 而不是渲染时的快照——`dispatch` 返回的那一刻 `stateRef.current` 已经是新状态，
+   * 而 `state` 变量还停在上一拍。用渲染快照会让"刚添加的项目"在核验时被判成
+   * `membership-mismatch`（成员集合不一致），表现为"添加完成后标记永远不写"。
+   *
+   * 不新建全局单例：实例只活在这个 Provider 的 memo 作用域里，卸载即随之失效。
+   */
+  const verifiedMachine = useMemo(
+    () =>
+      createVerifiedProjectsMachine({
+        ownership: () => {
+          const current = stateRef.current;
+          return {
+            mode: current.mode,
+            workspaceMode: current.workspaceMode,
+            workspaceKey: current.workspaceKey,
+            loadEpoch: loadEpoch.current.current(),
+            identityRevision: keyRevision.current(),
+            identityPending: gate.identityPending(),
+            projectIds: current.projects.map((project) => project.projectId),
+          };
+        },
+      }),
+    [gate, keyRevision],
+  );
+
+  /**
+   * 核验编排（TASK-3E-4）：业务操作归属 → 状态机票据 → 单次真实快照。
+   *
+   * 快照请求、排程都由 Provider 注入：编排器自己不碰网络、不碰存储、不碰 React。
+   */
+  const verification = useMemo(
+    () =>
+      createVerifiedProjectsCoordinator({
+        machine: verifiedMachine,
+        ownership: () => {
+          const current = stateRef.current;
+          return {
+            mode: current.mode,
+            workspaceMode: current.workspaceMode,
+            workspaceKey: current.workspaceKey,
+            epoch: loadEpoch.current.current(),
+            identityPending: gate.identityPending(),
+          };
+        },
+        // 只有 Live 有该端点；Demo 的快照请求永远不会被发出（编排层先按模式挡掉）
+        snapshot: () => liveClient.workspaceSnapshot(),
+        schedule: () => autosaveRef.current?.schedule(),
+      }),
+    [gate, liveClient, verifiedMachine],
+  );
+
+  /**
+   * 五条业务链的失效 / 核验策略（TASK-3E-4）。
+   *
+   * 规则本身在 `verified-projects-coordinator.ts`（纯 TS、可确定性测试）；
+   * 这里只把业务模块的窄回调转发给它，Provider 里**不**写任何判定。
+   */
+  const verificationBridge = useMemo(
+    () => createWorkspaceVerificationBridge(verification),
+    [verification],
+  );
+
+  /**
    * `autosave` 在 `restorer` 之后构造（它要读恢复流程的结转列表），
    * 而 `restorer` 的终态回调又要请求一次提交，因此用一个 ref 打通这两个方向。
    */
@@ -795,6 +866,18 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
       loadRoot: async (projectId) => {
         await treeLoader.current.load(projectId, '', false);
       },
+      /**
+       * 真实可能改变成员集合的请求（`startPick`）之前：领业务票据 + 作废旧证据。
+       * 披露模态的打开 / 取消、能力探测都不走这里——它们不产生成员变更。
+       */
+      beforeMutate: () => verificationBridge.beforeAdd(),
+      /**
+       * 收敛后按 §8.3 矩阵决定是否核验：
+       * - `applied` 且三个同步事实全部成立 → 核验；
+       * - `cancelled` / 明确零变更 `rejected` → 一次核验恢复活性（不是重试添加）；
+       * - `registered-unsynced` / `unknown` / `stale` / `failed` / `unsupported` → 不核验。
+       */
+      afterMutate: (report) => void verificationBridge.afterAdd(report),
     });
     const probe = createSupportProbe({
       mode: () => stateRef.current.mode,
@@ -828,6 +911,13 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
       // 返回真实结果：resync 据此判断根层是否真的落到了界面（要求 8），
       // 不把 rejected / failed / changed / stale 当成"已成功加载"
       loadRoot: (pid) => treeLoader.current.load(pid, '', false),
+      /** 开始实际重新读取之前：旧成员集合不再可信（§10）。 */
+      beforeResync: () => verificationBridge.beforeResync(),
+      /**
+       * `ok:true` **不等于**可以建立证据：摘要读取失败会被吞掉（§10 明确要求）。
+       * 只有列表、根层、摘要三件事都真的成功，才核验一次。
+       */
+      afterResync: (report) => void verificationBridge.afterResync(report),
       missingRoots: (projects) =>
         projects
           .filter((project) => project.status === 'READY')
@@ -856,7 +946,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
        */
       resync: (projectId?: string): Promise<ResyncOutcome> => resyncRunner(projectId),
     };
-  }, [applyWorkspaceKey, dispatch, liveClient]);
+  }, [applyWorkspaceKey, dispatch, liveClient, verificationBridge]);
 
   /**
    * 打开流程的编排器（G2-R1）：真实实现放在 `open-document.ts`，
@@ -950,13 +1040,6 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
   const store = useMemo(() => createWorkspaceStore(storage), [storage]);
 
   /**
-   * 可信项目列表（TASK-3C）：只有 `loadWorkspace` **成功返回**的那份 `projects`
-   * 才登记到这里，并且绑定当时的 workspaceKey。任何"没拉过 / 拉失败 / 表已变"的情况
-   * 都由 `aliveForWrite` 判成 unknown（宁可拒绝写入，也不误删历史标记）。
-   */
-  const verifiedProjects = useRef<VerifiedProjects | null>(null);
-
-  /**
    * 项目移除之后的工作区摘要同步（UX-02B-04B-R1-03）。
    *
    * 只写摘要（`SET_WORKSPACE_KEY`），不清标签、不动树：摘要变化不该让用户
@@ -1031,25 +1114,40 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
           dispatch({ type: 'PROJECT_REMOVED', projectId: pid });
         },
         onProjects: (projects) => dispatch({ type: 'SET_PROJECTS', projects }),
+        /**
+         * 真实 remove 请求发出**之前**（本地阻断 / Demo 等零提交路径不会走到这里）：
+         * 领业务票据 + 作废旧证据（§9.1）。成员集合从这一刻起可能已经不再可信。
+         */
+        beforeRemove: (pid) => verificationBridge.beforeRemove(pid),
+        /**
+         * 收敛后按 §9.2 / §9.3 决定是否核验：
+         * - `removed` 且身份同步已落定 → 核验（Host 说剩什么就是什么）；
+         * - `failed` / `unsupported`（明确零变更）→ 一次核验恢复活性；
+         * - `unknown`（结果不可确认）→ **不核验**：成员变更可能仍在 Host 侧进行；
+         * - `blocked` 不会进到这里（请求没发，票据也没领）。
+         */
+        afterRemove: (report) => void verificationBridge.afterRemove(report),
         syncIdentity,
         notify: (message) => dispatch({ type: 'NOTICE', message }),
       }),
-    [dispatch, gate, liveClient, syncIdentity],
+    [dispatch, gate, liveClient, syncIdentity, verificationBridge],
   );
 
   /**
-   * 进入 live 并加载工作区；失败（Host 不在线）返回 null，由调用方决定如何降级。
+   * 一次连接的**正文**（不含代次推进与证据失效）。
    *
-   * `isCancelled()`：恢复流程用它在**每次 await 之后**自检。用户已经切走时，
-   * 这里绝不能把界面切进 live——否则会出现"用户切到 Demo 却又冒出真实文件"。
+   * 单独拆出来的理由：正文有 6 个提前返回（取消 / 连不上 / 加载被取消 …），
+   * 而"结算业务票据"必须**无条件**发生——漏一次就让业务计数永久 +1，之后所有
+   * 核验都会被判成"还有操作在途"而静默跳过。把结算放在调用点的 `finally` 语义里，
+   * 比在每个 return 前面补一行可靠。
+   *
+   * `cancelled()` 由调用方注入（恢复流程自带的取消条件 + 本代代次），
+   * 正文在**每次 await 之后**自检：用户已经切走时，这里绝不能把界面切进 live。
    */
-  const connectWorkspace = useCallback(
-    async (isCancelled: () => boolean = () => false) => {
-      // 本次连接独占一代；恢复流程自带的代次与加载代次任一过期都算取消
-      const cancelledByEpoch = loadEpoch.current.start();
-      // 重新连接等于换一份层表：上一代所有逐层请求立即失效（R1-02）
-      treeLoader.current.invalidateAll();
-      const cancelled = () => isCancelled() || cancelledByEpoch();
+  const connectOnce = useCallback(
+    async (
+      cancelled: () => boolean,
+    ): Promise<{ workspaceKey: string | null; workspaceMode: WorkspaceMode } | null> => {
       // 先探测 Host：连不上就**不要**把界面切进 live（否则会显示"真实文件"却空空如也）
       const probe = await liveClient.workspaceIdentity().catch(() => null);
       // 探测结果也是会迟到的：已取消时连"连不上"的提示都属于上一个工作区
@@ -1076,21 +1174,55 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
       // 加载期间用户接管了：结果不属于当前工作区，交出 null 让恢复流程收手
       if (cancelled()) return null;
       // 重新连上并拿到身份 = 上一次"身份待同步"自然结束（R2-01）：别让门禁永久拦住写入
-      if (loaded && loaded.workspaceKey) {
-        gate.releaseIdentity();
-        /*
-         * TASK-3C：`loadWorkspace` 只有在 `listProjects()` **成功返回**之后才会走到这里，
-         * 因此这份 `ids` 可以当作可信成员集合；Legacy 下它天然是空数组。
-         */
-        verifiedProjects.current = {
-          workspaceKey: loaded.workspaceKey,
-          ids: loaded.projects.map((project) => project.projectId),
-        };
-        autosaveRef.current?.schedule();
-      }
+      if (loaded && loaded.workspaceKey) gate.releaseIdentity();
       return loaded ? { workspaceKey: loaded.workspaceKey, workspaceMode: loaded.workspaceMode } : null;
     },
     [dispatch, demoClient, gate, liveClient],
+  );
+
+  /**
+   * 进入 live 并加载工作区；失败（Host 不在线）返回 null，由调用方决定如何降级。
+   *
+   * `isCancelled()`：恢复流程用它在**每次 await 之后**自检。用户已经切走时，
+   * 这里绝不能把界面切进 live——否则会出现"用户切到 Demo 却又冒出真实文件"。
+   *
+   * TASK-3E-4：这里不再用 `loaded.projects` 登记"可信成员集合"（那是旧链路，
+   * 且与 `workspaceKey` 并非同一时刻的事实）。连接成功后改由核验编排器发一次
+   * 真实快照，证据只可能来自同一个响应体。
+   */
+  const connectWorkspace = useCallback(
+    async (isCancelled: () => boolean = () => false) => {
+      // 本次连接独占一代；恢复流程自带的代次与加载代次任一过期都算取消
+      const cancelledByEpoch = loadEpoch.current.start();
+      /*
+       * 业务票据在**代次推进之后**领取：它代表"这一代连接"。
+       * 若在 `start()` 之前领，票据里的 epoch 会立刻过期，结算时被自己判成 not-current。
+       */
+      const op = verificationBridge.beginConnect();
+      // 连接 = 换一份工作区：旧证据与旧票据立即作废（作废不可逆，只能靠新核验恢复）
+      verificationBridge.invalidate('stale');
+      // 重新连接等于换一份层表：上一代所有逐层请求立即失效（R1-02）
+      treeLoader.current.invalidateAll();
+      const cancelled = () => isCancelled() || cancelledByEpoch();
+      /**
+       * 连接结果在这里落地：只有"确实连上且是 Multi"才允许核验（§7.2）。
+       * 取消 / 连不上 / 列表读取失败都不得借一次快照把证据"补"出来——
+       * 那等于绕过连接结果，用一个旁路请求宣称工作区可信。
+       */
+      let connected: { workspaceKey: string | null; workspaceMode: WorkspaceMode } | null = null;
+      try {
+        connected = await connectOnce(cancelled);
+        return connected;
+      } finally {
+        /*
+         * 不 await：恢复流程不该为一次旁路核验多等一个往返；证据落地后
+         * 编排器会自己重新排程自动保存。快照失败只让证据停在 unknown，
+         * **不改变**已经成功的连接结论。
+         */
+        void verificationBridge.settleConnect(op, connected);
+      }
+    },
+    [connectOnce, verificationBridge],
   );
 
   const restorer = useMemo(
@@ -1173,7 +1305,12 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
                 workspaceMode: current.workspaceMode,
                 workspaceKey: current.workspaceKey,
                 projects: current.projects,
-                verified: verifiedProjects.current,
+                /*
+                 * TASK-3E-4：唯一入口。`verifiedForWrite()` 每次都读**实时**归属，
+                 * 发现证据已经不属于当前代次 / 摘要 / 成员集合就**当场作废**并返回 null。
+                 * 这里刻意不缓存：在 await 两侧保存这个值，等于把"过期的可信"留在手里。
+                 */
+                verified: verificationBridge.verifiedForWrite(),
                 identityPending: gate.identityPending(),
               }),
             },
@@ -1202,7 +1339,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
             carryOver: [...restorer.unsavedHints(), ...restorer.pendingTabs()],
           }),
       }),
-    [dispatch, gate, markPort, marksNoticeGate, restorer, storage, store, writeNotice],
+    [dispatch, gate, markPort, marksNoticeGate, restorer, storage, store, verificationBridge, writeNotice],
   );
   autosaveRef.current = autosave;
 
@@ -2332,6 +2469,14 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
               // 回来的结果也不属于新工作区（S11-C-R2）
               loadEpoch.current.cancel();
               treeLoader.current.invalidateAll();
+              /**
+               * TASK-3E-4 §11.1：**租约阶段**就作废可信成员证据。
+               *
+               * 不能等模式最终提交才失效：从租约到提交之间要逐个归还 Host View，
+               * 这期间界面还在旧工作区、成员集合却可能已经在变化（另一个窗口在改），
+               * 一次自动保存就会拿它去裁剪标记。
+               */
+              verificationBridge.onModeLease();
             },
             commit: async () => {
               queues.current.clear();
@@ -2369,6 +2514,18 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         if (outcome.notice !== null) {
           dispatch({ type: 'NOTICE', message: outcome.notice });
         }
+
+        /**
+         * TASK-3E-4 §11.2–§11.4：核验时机。
+         *
+         * - 切到 Demo：没有 Host，绝不发 `/api/workspace/state`；把理由标成 `demo`；
+         * - 切到 Live：`commit()` 里的 `loadWorkspace` 已经完成、代次已推进、
+         *   身份已落定 → 与 `connectWorkspace` 走**同一条**编排（这里不复制规则）；
+         * - 中止：旧证据在租约阶段就作废了，不能"恢复"回来；若原工作区仍然有效
+         *   （模式没变、代次就是当前代），就再做一次**新的**核验来恢复活性。
+         * 核验结论不改变切换结果：失败只是让证据保持 unknown。
+         */
+        void verificationBridge.afterModeSwitch(mode, outcome.status);
       },
 
       async reloadResources(projectId?: string) {
@@ -2565,7 +2722,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         }
       },
     };
-  }, [addProject, dispatch, demoClient, gate, liveClient, opener, removeAction, restorer, store, wiring]);
+  }, [addProject, dispatch, demoClient, gate, liveClient, opener, removeAction, restorer, store, verificationBridge, wiring]);
 
   /**
    * **开发/测试专用**的窄范围调用入口（R2 / E7）。

@@ -97,6 +97,34 @@ export type AddProjectResult =
   /** 确定没有发起授权：例如连不上 Host（`bootstrap` 是只读 GET，没有副作用）。 */
   | { kind: 'failed'; message: string };
 
+/**
+ * 一次添加在**界面同步**这一侧的三个事实（TASK-3E-4）。
+ *
+ * 为什么不能只看 `AddProjectResult.kind`：`settleApplied` 会吞掉摘要读取异常，
+ * 于是"Host 已 APPLIED + 列表回填成功 + 摘要没读出来"仍然返回 `applied`。
+ * 可信成员集合的建立要求"身份也已经落定"，所以必须把三个副作用**分别**报告出来。
+ *
+ * 三个字段都只描述"Shell 侧同步是否真的成功"，不改变任何用户可见的业务语义。
+ */
+export interface AddSyncFacts {
+  /** 项目列表成功读取并回填。 */
+  projectsSynced: boolean;
+  /** 新项目根层成功加载。 */
+  rootSynced: boolean;
+  /** 工作区摘要成功读取（非 `null`）并写入界面（未被过期判据丢弃）。 */
+  identitySynced: boolean;
+}
+
+/**
+ * 一次添加收敛后的报告（TASK-3E-4 的窄回调）。
+ *
+ * `result === null` 表示编排层**抛异常**：Host 是否已经登记这次选择未知，
+ * 调用方不得据此建立任何可信证据。
+ */
+export interface AddMutationReport extends AddSyncFacts {
+  result: AddProjectResult | null;
+}
+
 export interface AddProjectHost {
   port: AddProjectPort;
   /**
@@ -112,6 +140,15 @@ export interface AddProjectHost {
   onWorkspaceKey(key: string | null): void;
   /** 新项目的根层（UI 立刻可展开）。 */
   loadRoot(projectId: string): Promise<void>;
+  /**
+   * 真实可能改变成员集合的请求发出**之前**（同步、无 await）。
+   *
+   * 调用点固定在 `startPick` 之前：`bootstrap()` 是只读 GET，披露模态与
+   * "取消一个还没提交的模态"都不产生成员变更，因此不该在这里制造无意义的失效。
+   */
+  beforeMutate?(): void;
+  /** 一次添加收敛（成功 / 失败 / 取消 / 异常）后报告同步事实。 */
+  afterMutate?(report: AddMutationReport): void;
   wait?(ms: number): Promise<void>;
   now?(): number;
   pollIntervalMs?: number;
@@ -178,6 +215,11 @@ export function createProjectAdder(host: AddProjectHost): ProjectAdder {
       const began = host.identity();
       const origin = { mode: began.mode, workspaceKey: began.workspaceKey, epoch: began.epoch };
       /**
+       * 同步事实（TASK-3E-4）：三个副作用各自成功才算"同步完整"。
+       * 只用于**可信成员集合**的接线判断，不参与任何用户可见结论。
+       */
+      const facts: AddSyncFacts = { projectsSynced: false, rootSynced: false, identitySynced: false };
+      /**
        * 归属判定以**加载代次**为权威（R2-02）。
        *
        * 不能用 `workspaceKey` 比对：本次 Host APPLIED 之后 `onWorkspaceKey` 会**合法地**
@@ -212,6 +254,7 @@ export function createProjectAdder(host: AddProjectHost): ProjectAdder {
           const projects = await host.port.listProjects();
           if (stale()) return { kind: 'stale' };
           host.onProjects(projects);
+          facts.projectsSynced = true;
         } catch {
           unsynced = '项目已注册，但读取项目列表失败';
         }
@@ -227,6 +270,7 @@ export function createProjectAdder(host: AddProjectHost): ProjectAdder {
            */
           try {
             await host.loadRoot(project.projectId);
+            facts.rootSynced = true;
           } catch {
             unsynced = '项目已注册，但新项目的目录树暂时读取失败';
           }
@@ -239,7 +283,11 @@ export function createProjectAdder(host: AddProjectHost): ProjectAdder {
          */
         try {
           const key = await host.port.workspaceKey();
-          if (!stale()) host.onWorkspaceKey(key);
+          if (!stale()) {
+            host.onWorkspaceKey(key);
+            // `null` 摘要 = 身份未落定（空工作区 / 探测失败）：不算"同步完整"
+            facts.identitySynced = key !== null;
+          }
         } catch {
           // 保持原值即可
         }
@@ -249,7 +297,7 @@ export function createProjectAdder(host: AddProjectHost): ProjectAdder {
         return { kind: 'applied', project };
       };
 
-      try {
+      const run = async (): Promise<AddProjectResult> => {
         let boot: { token: string; intentId: string | null };
         try {
           boot = await host.port.bootstrap();
@@ -265,6 +313,13 @@ export function createProjectAdder(host: AddProjectHost): ProjectAdder {
         }
 
         let started: PickStartOutcome;
+        /**
+         * **真实可能改变成员集合的请求**（`startPick` 会拉起 Host 进程内的系统对话框，
+         * 用户确认后项目就登记进工作区）。可信成员证据必须在这一刻同步作废——
+         * 不是"拿到 APPLIED 之后"，否则这段窗口里的一次自动保存会拿旧集合去
+         * 裁剪掉即将变化的成员。
+         */
+        host.beforeMutate?.();
         try {
           started = await host.port.startPick({
             token: boot.token,
@@ -334,8 +389,26 @@ export function createProjectAdder(host: AddProjectHost): ProjectAdder {
           }
           if (stale()) return { kind: 'stale' };
         }
+      };
+
+      /**
+       * 收敛后**一定**报告一次（含异常）。
+       *
+       * Provider 侧的业务操作计数与"核验资格"都挂在这一次报告上：漏报会让计数
+       * 永久 +1，之后所有核验都会被判成"还有成员操作在途"而静默跳过——表现为
+       * "标记再也不写了"，且没有任何报错。
+       */
+      let report: AddMutationReport | null = null;
+      try {
+        const result = await run();
+        report = { ...facts, result };
+        return result;
+      } catch (error) {
+        report = { ...facts, result: null };
+        throw error;
       } finally {
         inFlight = false;
+        if (report !== null) host.afterMutate?.(report);
       }
     },
   };
@@ -353,6 +426,21 @@ export function createProjectAdder(host: AddProjectHost): ProjectAdder {
  * 项目列表、目录树或工作区摘要。这里不复制任何状态机——归属判定完全交给调用方
  * 提供的 `isCurrent`，与逐层加载、工作区加载链同一条代次。
  */
+/** 只读重新同步的同步事实（TASK-3E-4）：与 `AddSyncFacts` 同构，语义不同。 */
+export interface ResyncSyncFacts {
+  /** 项目列表成功读取并回填。 */
+  projectsSynced: boolean;
+  /** 需要补齐的根层全部成功。 */
+  rootsSynced: boolean;
+  /** 摘要成功读取（非 `null`）并写入界面。 */
+  identitySynced: boolean;
+}
+
+/** 一次 resync 的收敛报告；`result === null` 表示编排层抛异常。 */
+export interface ResyncMutationReport extends ResyncSyncFacts {
+  result: ResyncOutcome | null;
+}
+
 export interface ResyncHost {
   port: AddProjectPort;
   /** 与 `AddProjectHost.identity()` 同形状；resync 在发起时固定捕获。 */
@@ -369,6 +457,10 @@ export interface ResyncHost {
   loadRoot(projectId: string): Promise<TreeLoadOutcome | void>;
   /** 返回"根层从未加载"的项目 id：未指定 projectId 时这些项目需要补齐（避免显示成空目录）。 */
   missingRoots(projects: ProjectSummary[]): string[];
+  /** 开始实际重新读取**之前**（同步）：此刻起旧成员集合不再可信。 */
+  beforeResync?(): void;
+  /** 一次 resync 收敛（含异常）后报告同步事实。 */
+  afterResync?(report: ResyncMutationReport): void;
 }
 
 /**
@@ -391,6 +483,30 @@ export function createResyncRunner(host: ResyncHost) {
     if (origin.mode !== 'live') {
       return { ok: false, message: '演示模式没有真实项目列表' };
     }
+    /**
+     * 开始实际重新读取之前作废旧证据（TASK-3E-4 §10）。
+     *
+     * 放在"模式检查之后、第一次请求之前"：Demo 下什么都没读，不该制造失效；
+     * 而一旦真的开始读列表，界面上的成员集合就进入"正在被替换"的窗口。
+     */
+    host.beforeResync?.();
+    const facts: ResyncSyncFacts = { projectsSynced: false, rootsSynced: false, identitySynced: false };
+    let report: ResyncOutcome | null = null;
+    try {
+      const result = await run(projectId, origin, facts);
+      report = result;
+      return result;
+    } finally {
+      // 异常也要报告：漏报会让业务计数永久 +1，之后所有核验都被静默跳过
+      host.afterResync?.({ ...facts, result: report });
+    }
+  };
+
+  async function run(
+    projectId: string | undefined,
+    origin: { mode: ClientMode; workspaceKey: string | null; epoch: number },
+    facts: ResyncSyncFacts,
+  ): Promise<ResyncOutcome> {
     // 捕获本次读取所属代次；期间任何一代变化都让结果作废
     const epoch = origin.epoch;
     const current = (): boolean => {
@@ -407,6 +523,7 @@ export function createResyncRunner(host: ResyncHost) {
     // 读取期间工作区已变：结果不属于当前界面，绝不回填
     if (!current()) return { ok: false, message: '工作区已切换，已取消重新读取' };
     host.onProjects(projects);
+    facts.projectsSynced = true;
 
     // 需要补根层的项目集合：指定时只补那一个；未指定时补齐"从未加载"的根层
     const targets = projectId
@@ -437,6 +554,10 @@ export function createResyncRunner(host: ResyncHost) {
       if (!current()) return { ok: false, message: '工作区已切换，已取消重新读取' };
     }
 
+    // 根层全部成功才算"同步完整"：一个根层读不出来，成员证据仍可建立（§9.3），
+    // 但本轮**不**把它当作"同步完整"的核验触发条件。
+    facts.rootsSynced = failedRoots.length === 0;
+
     if (failedRoots.length > 0) {
       // 项目列表已同步，但至少一个根层没读成：不得谎报"已重新读取项目列表"
       return {
@@ -449,11 +570,13 @@ export function createResyncRunner(host: ResyncHost) {
       const key = await host.port.workspaceKey();
       if (!current()) return { ok: false, message: '工作区已切换，已取消重新读取' };
       host.onWorkspaceKey(key);
+      // `null` 摘要 = 身份没落定：`ok:true` 不代表身份同步成功（§10 的明确要求）
+      facts.identitySynced = key !== null;
     } catch {
       // 摘要取不到不影响项目列表
     }
     return { ok: true, projects };
-  };
+  }
 }
 
 /* ------------------------------------------------------------------ */

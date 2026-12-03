@@ -66,6 +66,28 @@ export interface RemoveProjectHost {
   onRemoved(projectId: string): void;
   /** 重拉之后的项目列表回填（结果不确定时的只读刷新）。 */
   onProjects(projects: ProjectSummary[]): void;
+  /**
+   * 真实 `removeProject` 请求发出**之前**（同步）。
+   *
+   * 调用点固定在"本地阻断检查与 opId 落定之后、端口调用之前"：本地危险状态拦截、
+   * Demo 模式等**零提交**路径都在此之前返回，因此不会制造无意义的失效。
+   */
+  beforeRemove?(projectId: string): void;
+  /** 一次移除收敛（含身份同步）后报告事实。 */
+  afterRemove?(report: RemoveMutationReport): void;
+}
+
+/**
+ * 一次移除的收敛报告（TASK-3E-4）。
+ *
+ * `result === null` 表示编排层抛异常（正常情况下不会：所有端口异常都被收敛成
+ * `unknown`，这里只是防御性地保证计数一定被释放）。
+ */
+export interface RemoveMutationReport {
+  projectId: string;
+  result: RemoveUiResult | null;
+  /** 身份同步是否已经落定（`updated` / `unchanged`）；`pending` / `stale` 都不算。 */
+  identitySynced: boolean;
 }
 
 export interface ProjectRemover {
@@ -200,6 +222,14 @@ export function createProjectRemover(host: RemoveProjectHost): ProjectRemover {
     // 幂等键在**提交前**落定：这样结果丢失后仍能按它查询持久证据
     const opId = host.newOpId();
 
+    /*
+     * 真实提交之前同步作废可信成员证据（TASK-3E-4 §9.1）。
+     *
+     * 放在这里而不是动作入口：本地阻断、Demo、能力不足等零提交路径都在上面返回了，
+     * 那些路径一个请求都没发，界面成员集合也没变，作废它们只会白白丢掉有效证据。
+     */
+    host.beforeRemove?.(projectId);
+
     let result: RemoveProjectOutcome;
     try {
       result = await host.port.removeProject(projectId, opId);
@@ -318,19 +348,34 @@ export function createRemoveProjectAction(host: RemoveProjectActionHost): Remove
   const run = async (projectId: string): Promise<RemoveUiResult> => {
     // 代次在**动作开始时**捕获：后面的身份探测据此判断"还是不是同一个工作区"
     const epoch = host.identity().epoch;
-    const result = await remover.remove(projectId);
+    let report: RemoveMutationReport | null = null;
+    try {
+      const result = await remover.remove(projectId);
 
-    const synced =
-      (result.kind === 'removed' || result.kind === 'unknown') && host.syncIdentity
-        ? await host.syncIdentity(epoch)
-        : null;
+      const synced =
+        (result.kind === 'removed' || result.kind === 'unknown') && host.syncIdentity
+          ? await host.syncIdentity(epoch)
+          : null;
 
-    if (result.kind === 'removed') {
-      host.notify?.(removalNotice(result, synced));
-    } else if (result.kind === 'unknown') {
-      host.notify?.(result.message);
+      if (result.kind === 'removed') {
+        host.notify?.(removalNotice(result, synced));
+      } else if (result.kind === 'unknown') {
+        host.notify?.(result.message);
+      }
+      report = {
+        projectId,
+        result,
+        // 只有真的落定才算同步成功：`pending`（身份待同步）与 `stale`（已换工作区）都不算
+        identitySynced: synced !== null && (synced.status === 'updated' || synced.status === 'unchanged'),
+      };
+      return result;
+    } catch (error) {
+      report = { projectId, result: null, identitySynced: false };
+      throw error;
+    } finally {
+      // 收敛后一定报告：漏报会让业务计数永久 +1，之后所有核验都被静默跳过
+      if (report !== null) host.afterRemove?.(report);
     }
-    return result;
   };
 
   return {
