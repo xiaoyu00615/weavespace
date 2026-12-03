@@ -2087,11 +2087,32 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
      *
      * 契约：
      * - 200 `{status, workspaceMode, revision, mutating, workspaceKey, projects}`；
-     * - `workspaceKey` 缺失（空项目集合 / 根不可读）时为 `null`，**不伪造摘要**；
+     * - `workspaceKey` 为 `null` **只表示"Host 拿不出身份"**，与"根不可读"无关：
+     *   · **空工作区** —— `entries.size === 0` 时 `workspaceKey()` 返回 `undefined`，
+     *     这里映射为 `null`：没有成员，也就没有身份；
+     *   · **刷新 / 摘要计算异常** —— `workspaceKey()` 内部 `try/catch` 兜住后
+     *     同样返回 `undefined`。这是异常路径（短暂、不可解释），不是稳定状态；
+     * - **非空工作区**里，即使某个项目的根目录失效，该项目**仍然保留在成员集合**：
+     *   `projects` 里那条为 `UNAVAILABLE`（带 `reason`），且不会从 `entries` 消失。
+     *   它因此仍然参与摘要 —— `workspaceKey()` 对没有 `handle` 的条目写的是
+     *   `multi\u0000projectId\u0000unavailable` 再一起哈希。
+     *   **所以根失效本身不意味着 `workspaceKey` 为 `null`**：把这两种处境混为
+     *   一谈，调用方就会把"根暂时读不到"误判成"成员已被移除"，进而丢掉真实的
+     *   未保存标记 —— 这正是 TASK-3E 要防的那类错误。
      * - `mutating` 如实反映事务在途（客户端据此判 unknown，而不是当稳定状态）；
      * - Legacy / 静态 / 无 Runtime → 404 `ERR_COMMAND_UNSUPPORTED`。
      *   **绝不回退 `registry`**：静态 Registry 无法提供 revision / mutating，
      *   用它拼出来的"快照"是一份假装原子、实际缺字段的数据。
+     *
+     * 原子性的**边界**：这段同步块保证的是 —— **Host 内部的项目事务**
+     * （add / rename / remove）不会插进这四个字段的读取之间：它们的提交点都在
+     * `await` 之后的异步边界上，而这里从 `list()` 到 `sendJson` 没有任何让出点。
+     * 它**不保证**外部进程修改文件系统时的绝对原子性：两次 `refreshEntry` 之间
+     * 隔着真实时间，别的进程此刻删掉某个根，仍可能得到"列表 READY、摘要却按
+     * `unavailable` 算"的组合。因此客户端必须结合 `mutating`、`revision` 与
+     * `workspaceKey` 三者判断快照有效性（**key 变化即失效** —— `downgrade()`
+     * 不递增 `revision`，只看 revision 会漏掉根被替换的情形）。详细论证见
+     * `docs/evidence/ui-f03-b4-r4-01-dr01/task3e-1-host-snapshot-report.md` §4.1。
      *
      * 只回 Summary（`list()` 已经不含路径与令牌），**不返回**
      * `diagnostics().projects`（内部生命周期诊断）与任何本机绝对路径。

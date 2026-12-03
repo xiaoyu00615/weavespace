@@ -9,6 +9,10 @@
 > 修正 §3.1 关于 `workspaceKey` 在"根失效"时的错误描述，更新 §7 / §9 / §10 为 R1 的
 > 真实执行结果。**生产代码零改动**；3E-1 的原始结论、那次未解释的 `fail 1` 与
 > 当时的 `SURVIVED` 记录全部保留（只做标注，不删除）。
+>
+> **TASK-3E-1-R2 追加 §15**：R1 只改了本报告与测试，`server.ts` 里那条注释仍停留在
+> 错误说法（"根不可读 → `null`"），3E-2 的接入方一读代码就会被误导。本轮把注释同步到
+> 真实契约。**仍然只改注释与文档，零运行时代码改动。**
 
 ---
 
@@ -452,3 +456,149 @@ M5 的判别非常干净：只咬 `T3E1-T7`，其余 9 项仍绿 —— 说明�
 
 > 结束 HEAD 与 `origin/wip/ui-f03-b4-04-01-dr01-task3e-1-r1-review-closure` 一致；
 > 工作区干净；`main` 仍 `79b99e5`；原 3E-1 分支仍 `69d7e72`。
+
+---
+
+## 15. TASK-3E-1-R2 · 注释同步（契约文字修正）
+
+> 类型：文档准确性修复 / 注释修订（P2）。目标是**为 TASK-3E-2 客户端接入消除错误的
+> 接口说明**——R1 已经把本报告 §3.1 改对了，但 `server.ts` 里那段注释还是错的，
+> 而写客户端的人读的是代码。
+
+### 15.1 基线与分支
+
+| 项 | 值 |
+|---|---|
+| 仓库 | `xiaoyu00615/weavespace` |
+| 指定基线 / 父提交 | `a16e6f39003ce219975591f6487aed67521aa6f6`（本地与 `origin/…-task3e-1-r1-review-closure` 一致） |
+| 基线分支 | `wip/ui-f03-b4-04-01-dr01-task3e-1-r1-review-closure` |
+| 新分支 | `wip/ui-f03-b4-04-01-dr01-task3e-1-r2-comment-contract-sync`（创建前本地 `rev-parse --verify` 与远端 `ls-remote` 均确认不存在） |
+| 创建方式 | 从指定 SHA 直接 `git switch -c`；未 amend、未 rebase |
+| 起始工作区 | 干净（`git status --porcelain` 无输出） |
+| `main` | `79b99e53ed218e06ece85c49af70d4cd2385ac3a`（`main == origin/main`），未改 |
+| R1 原分支 | 仍停 `a16e6f3`，未动 |
+
+### 15.2 原注释的问题
+
+修订前 `apps/server/src/server.ts:2090` 写的是：
+
+```
+* - `workspaceKey` 缺失（空项目集合 / 根不可读）时为 `null`，**不伪造摘要**；
+```
+
+三处错：
+
+| # | 问题 | 后果 |
+|---|---|---|
+| 1 | "**根不可读** … 为 `null`" 与实现相反：根失效的成员仍然在 `entries` 里，摘要照常算 | 3E-2 的调用方会把"某个根暂时读不到"当成"没有身份／空工作区"，进而把仍然存在的成员判成"已移除"，丢掉它们的未保存标记 |
+| 2 | "**不伪造摘要**"读起来像"这种情况干脆不算摘要" | 实际上摘要**是**算出来的，只是对没有 `handle` 的条目用字面量 `unavailable` 参与哈希——这是**有意的 fail-closed 身份**，不是"伪造"，也不是"跳过" |
+| 3 | 完全没有提**第三种处境**（刷新 / 摘要计算抛异常） | 这一条同样是 `null`，但它是异常路径而非稳定状态；混在"空工作区"里会让客户端把一次瞬时异常当成"可信空集" |
+
+另外，注释只有"同一个同步执行块 ⇒ 四个字段必然同源"这一句，**没有写边界**，
+容易被读成"这份快照免疫任何并发变化"。§4.1 已经把边界论证清楚了，但代码里看不到。
+
+### 15.3 修订后的契约
+
+`workspaceKey` 的三种 `null` / 非 `null` 处境，**必须分开判**：
+
+| 处境 | 触发条件 | `entries.size` | `workspaceKey()` | HTTP 字段 |
+|---|---|---|---|---|
+| **空工作区** | 没有任何注册项目 | `0` | `undefined`（`if (entries.size === 0) return undefined`） | `null` |
+| **非空 + 某个根失效** | 至少一个成员；`refreshEntry` 判定根不可读并 `downgrade()` | `> 0` | **64 位有效摘要**（该条以 `multi\0projectId\0unavailable` 参与哈希） | **字符串，不是 `null`** |
+| **刷新 / 摘要计算异常** | `refreshEntry` 或 `createHash` 抛错 | 任意 | `undefined`（外层 `try/catch` 兜住） | `null` |
+
+一句话：**`null` 只表示"Host 拿不出身份"，与"根不可读"没有因果关系。**
+
+### 15.4 对照 `project-runtime.ts` 的真实实现
+
+`apps/server/src/project-runtime.ts:978-994`（本轮**未改动**，行号与本轮基线一致）：
+
+```ts
+workspaceKey() {
+  if (entries.size === 0) return undefined;          // ← 处境 ①：空工作区
+  try {
+    for (const entry of entries.values()) refreshEntry(entry);
+    const lines = [...entries.values()].map((entry) =>
+      entry.handle
+        ? `multi\u0000${entry.projectId}\u0000${entry.handle.canonicalRoot}\u0000${entry.handle.rootToken}`
+        : `multi\u0000${entry.projectId}\u0000unavailable`,   // ← 处境 ②：根失效
+    );
+    return createHash('sha256').update(lines.sort().join('\n')).digest('hex');
+  } catch {
+    return undefined;                                // ← 处境 ③：算不出来
+  }
+}
+```
+
+配套证据（同文件，均未改动）：
+
+- `refreshEntry()`（`:509-524`）在 `inspection.status !== 'READY'` 时调 `downgrade()`；
+- `downgrade()`（`:533-538`）把 `entry.state` 置 `UNAVAILABLE`、`entry.handle = undefined`，
+  但**不** `entries.delete()` —— 所以成员留在集合里，落到 `:988` 的 `unavailable` 分支；
+- 启动装载（`:629-644`）在 `diskTrusted === false` 时也可能产出无 `handle` 的条目，
+  同样走 `unavailable` 分支；
+- 只有 `removeProject`（`:1135` / `:1143`）才真正 `entries.delete()`。
+
+`server.ts` 侧的唯一映射仍然是一行 `workspaceKey: workspaceKey ?? null`（未改）。
+
+### 15.5 修改范围
+
+| 文件 | 改动 |
+|---|---|
+| `apps/server/src/server.ts` | **仅**该路由的 JSDoc 块注释：契约条目重写（三种处境）+ 新增"原子性的边界"段落 |
+| 本报告 | 头部加 R2 说明；追加本 §15 |
+
+未修改（逐项核验）：`project-runtime.ts`、该路由的执行代码、`workspaceKey()` 实现、
+`tests/suites/133-…`（含 `T3E1-T7` / `T3E1-T8`）、`client-api.ts`、Provider、
+Workspace V1 持久化、`unsaved-marks*` 任何模块。
+
+**可执行代码逐字节未变的证据**（不是"看起来只是注释"）：
+
+以注释块起点 `    /**\n     * 原子工作区快照（TASK-3E-1，只读）。` 与路由行
+`if (method === 'GET' && pathname === '/api/workspace/state') {` 为切分点，
+把文件拆成 `head` / `comment` / `tail` 三段：
+
+| 段 | 结论 |
+|---|---|
+| `head`（1…注释前） | 基线版与当前版**逐字节相同**（`sha256 = ddbb303f8d6d7190ef305bc0cc90f554e474476bf46e2734f47cb4b54dcb1d1e`） |
+| `tail`（` */` 之后到文件末尾，含整个路由体） | **逐字节相同**（`sha256 = 9d8555a3c5f1357e3593f7ee568c1414654bcffd6e4b7886b4fe06c73e7a7889`） |
+| `comment` | 唯一变化：21 行 / 1456 B → 42 行 / 3399 B |
+
+方法的自校验：把基线的 `head + comment + '     */\n' + tail` 重新拼起来，
+哈希正好等于基线文件自身的 `73155338…e8074c` —— 说明切分没有漏掉或吞掉任何字节。
+因此"只改了注释"是**可验证的字节事实**，不是人工目测。
+
+`git diff --numstat` = `22 1`（+22 / −1，全部落在注释块内）。
+
+### 15.6 文件 SHA-256
+
+| 文件 | 修改前 | 修改后 |
+|---|---|---|
+| `apps/server/src/server.ts` | `73155338b430c6822478a3eb4b015d4e65f4b8d19924dd17ee606efd99e8074c` | `71c8d6d74950ed3c6df4f2994e799911b92eb6007398e6fb9dfc3a8d016aa96b` |
+| `apps/server/src/project-runtime.ts` | `3f7025122d016c29d06f723f82d6a5978b249ace5e2543f89d7d1bb1624ac93d` | 同左（**未变**） |
+| `tests/suites/133-dr01-workspace-state-endpoint.test.ts` | `f126d673e994ba2a5230d84b3fce38b8addb73bf2750fcd7c9fae00312336ac0` | 同左（**未变**，`T7` / `T8` 原样） |
+| 本报告 | `1c632df098e2aaf7142b6389f8f9bcb9a89c071c6103ed88644eb6cfaf6a50f8` | 提交后由 `git show HEAD:…` 复核（本文件在提交后不再改动） |
+
+### 15.7 Git
+
+| 项 | 值 |
+|---|---|
+| 分支 | `wip/ui-f03-b4-04-01-dr01-task3e-1-r2-comment-contract-sync` |
+| 提交数 | 1（注释 + 本报告同一个提交） |
+| 提交信息 | `docs(ui-f03-b4-dr01): sync workspace-state contract comment` |
+| 合并 | 无；未合并 `main`，未动 R1 / 3E-1 分支 |
+
+### 15.8 门禁（本轮实际执行）
+
+| 检查 | 结果 |
+|---|---|
+| Suite 133 | **10 tests / 10 pass / 0 fail / 0 skip / 0 todo** |
+| `npm run test:p0` | **2163 tests / 2160 pass / 0 fail / 2 skipped / 1 todo**（与 R1 完全一致：注释不影响行为，数字不该变） |
+| `npm run typecheck` | 通过 |
+| `npm run typecheck:apps` | 通过（shell + server） |
+| `npm run build:shell` | 通过 |
+| `git diff --check` | 通过 |
+| `git diff --name-only` | 只有 `apps/server/src/server.ts` 与本报告 |
+
+**未重跑变异探针**：本轮不改变任何执行路径，M1–M5 的判别力与 R1 记录（§7.2）一致，
+为注释重做变异只会产出与上一轮相同的结论。T7 / T8 的字节未动，可对照 §14 的 SHA 自行确认。
