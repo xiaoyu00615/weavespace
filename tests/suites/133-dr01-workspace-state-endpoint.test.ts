@@ -440,3 +440,126 @@ test('T3E1-T6 只读端点不需要令牌；写请求的授权规则不受影响
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// T7 原子性：`list()` 与 `workspaceKey()` 之间不得让出执行权（TASK-3E-1-R1 DR01）
+//
+// 这是对 M5 变异（在两次读取之间插入 `await setImmediate`）的确定性判别。
+// 手法：包装**真实** Runtime 的 `list()`，在它已经取到列表、即将返回时安排一次
+// `setImmediate` 提交（真实 `addProject`）。正确实现在同一次任务里接着调用
+// `workspaceKey()`，因此那次提交只能在这份响应之后生效；一旦中间让出执行权，
+// 提交就会落在两次读取之间，返回"旧列表 + 新摘要"的撕裂快照。
+//
+// 没有新增任何生产钩子，也没有模拟 workspaceKey / 项目列表。
+// ---------------------------------------------------------------------------
+
+test('T3E1-T7 快照在 list() 与 workspaceKey() 之间不让出执行权（确定性钉住 M5）', async () => {
+  await withHost(async (ctx) => {
+    const before = await ctx.get(STATE);
+    assert.equal(before.status, 200, `前置快照必须成功：${before.raw}`);
+    const keyBefore = before.body.workspaceKey as string;
+    const revisionBefore = before.body.revision as number;
+    const idsBefore = (before.body.projects as { projectId: string }[]).map((p) => p.projectId);
+    assert.deepEqual(idsBefore, ['project-a', 'project-b']);
+
+    const originalList = ctx.runtime.list;
+    let adding: Promise<{ projectId: string }> | undefined;
+    let scheduled = false;
+    try {
+      ctx.runtime.list = () => {
+        const result = originalList.call(ctx.runtime);
+        if (!scheduled) {
+          scheduled = true;
+          /*
+           * 列表**已经取到**，此刻安排一次真正的提交。
+           * 它在下一个 check 阶段才会执行：正确实现早已在同一任务里读完
+           * `workspaceKey()` 并发出响应，只有"中间让出执行权"的实现才会被它穿过去。
+           */
+          setImmediate(() => {
+            adding = ctx.runtime.addProject({ name: '项目 C', rootDir: join(ctx.base, 'project-c') });
+          });
+        }
+        return result;
+      };
+
+      const res = await ctx.get(STATE);
+      assert.ok(adding, '包装后的 list() 必须安排过一次真实提交');
+      await adding;
+
+      assert.equal(res.status, 200);
+      const idsDuring = (res.body.projects as { projectId: string }[]).map((p) => p.projectId);
+      assert.deepEqual(idsDuring, idsBefore, '快照里的列表必须是提交前的那一个');
+      assert.equal(
+        res.body.workspaceKey,
+        keyBefore,
+        `快照里的摘要必须与列表同源（撕裂：列表 ${idsDuring.length} 项，摘要却不是提交前那个）`,
+      );
+      assert.equal(res.body.revision, revisionBefore, 'revision 也必须停在提交前');
+
+      // 对照：提交真正生效之后，同一个端点确实会给出新状态——证明上面的相等不是因为端点不更新
+      const after = await ctx.get(STATE);
+      assert.equal((after.body.projects as unknown[]).length, idsBefore.length + 1);
+      assert.notEqual(after.body.workspaceKey, keyBefore, '提交生效后摘要必须变');
+      assert.equal(after.body.revision, revisionBefore + 1);
+    } finally {
+      ctx.runtime.list = originalList;
+    }
+
+    // 隔离：恢复之后端点仍然工作，且不再是"被包装"的状态
+    const restored = await ctx.get(STATE);
+    assert.equal(restored.status, 200);
+    assert.equal((restored.body.projects as unknown[]).length, 3);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// T8 非空工作区里根目录失效（TASK-3E-1-R1 DR02）
+//
+// 与空工作区**不是一回事**：成员集合还在，只是状态降级；身份由
+// `multi\0projectId\0unavailable` 参与计算，所以摘要**仍然有效**，绝不是 null。
+// ---------------------------------------------------------------------------
+
+test('T3E1-T8 根目录失效：成员保留 / 状态降级 / workspaceKey 仍为有效摘要（不得变 null）', async () => {
+  await withHost(async (ctx) => {
+    const before = await ctx.get(STATE);
+    const keyBefore = before.body.workspaceKey as string;
+    assert.match(keyBefore, HEX64);
+
+    // 直接删掉 project-a 的根：这是"外部进程修改文件系统"，不是 Host 事务
+    await rm(ctx.rootA, { recursive: true, force: true });
+
+    const res = await ctx.get(STATE);
+    assert.equal(res.status, 200, `根失效不是快照失败：${res.raw}`);
+    assert.equal(res.body.status, 'APPLIED');
+    assert.equal(res.body.workspaceMode, 'multi');
+
+    const projects = res.body.projects as { projectId: string; status: string }[];
+    assert.equal(projects.length, 2, '根失效不得把项目从成员集合里抹掉');
+    const a = projects.find((project) => project.projectId === 'project-a');
+    const b = projects.find((project) => project.projectId === 'project-b');
+    assert.ok(a && b, '两个项目都必须还在列表里');
+    assert.equal(a!.status, 'UNAVAILABLE', '根没了的项目降级为 UNAVAILABLE');
+    assert.equal(b!.status, 'READY', '另一个项目不受牵连');
+
+    assert.equal(typeof res.body.workspaceKey, 'string');
+    assert.match(res.body.workspaceKey, HEX64, '非空工作区必须有身份');
+    assert.notEqual(res.body.workspaceKey, null, '根失效 ≠ 空工作区，摘要不得变 null');
+    assert.notEqual(
+      res.body.workspaceKey,
+      keyBefore,
+      '根的可用性参与身份计算（multi\\0projectId\\0unavailable），失效后摘要必须变',
+    );
+
+    // 与 /api/health 同源
+    const health = await ctx.get('/api/health');
+    assert.equal(health.body.workspaceKey, res.body.workspaceKey);
+
+    // 泄漏检查：路径 / 令牌 / 内部诊断一律不许出现（reason 只能是枚举码）
+    const raw = res.raw;
+    for (const forbidden of ['rootDir', 'canonicalRoot', 'rootToken', 'activeDiskOps', 'ACTIVE']) {
+      assert.equal(raw.includes(forbidden), false, `根失效时不得泄漏 ${forbidden}`);
+    }
+    assert.equal(/[A-Za-z]:[\\/]/.test(raw), false, `不得出现盘符路径：${raw.slice(0, 200)}`);
+    assert.equal(raw.includes(ctx.rootA), false, '不得回传失效根的路径');
+  });
+});
