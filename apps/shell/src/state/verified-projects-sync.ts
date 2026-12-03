@@ -1,0 +1,181 @@
+/**
+ * DR01 · 可信成员集合的**生产接线**（TASK-3E-4-R2）
+ *
+ * 这个模块只做三件"必须由生产代码完成、又必须能被 `node:test` 真实驱动"的事：
+ *
+ * 1. **权威状态 → 归属签名 → 作废**（F01 / F02）
+ *    `connectVerifiedProjectsSync` 把 `SyncStore` 的同步提交事件接到核验编排器上。
+ *    React effect 观察不到被批处理折叠掉的中间提交，订阅点必须在提交点上。
+ * 2. **模式切换的阶段记录**（F03）
+ *    `openModeSwitchStage` 在 `loadEpoch.start()` 之后**立即**记录本次领取的代次。
+ *    加载回来之后再读一次 `current()` 是错的：那期间外部可能又推进了一代。
+ * 3. **连接成功后的独立布局排程**（F10）
+ *    `scheduleAfterConnect` 只关心"连接真的拿到了工作区"，与成员证据毫无关系——
+ *    快照失败、证据为 null 都不影响这次合法的布局保存。
+ *
+ * 为什么单独成模块而不是塞进 `DocumentActionsContext.tsx`：`.tsx` 不能被 `node:test`
+ * import（没有 JSX 变换），塞进去就只能靠源码字符串断言——而"批处理漏看一次提交"
+ * "awiat 之后重新读代次"恰恰是最需要被真正演一遍的性质。规则只有这一份实现，
+ * Provider 与测试调的是同一个函数。
+ */
+import type { RenameOutcome } from '../client/client-api.ts';
+import type { WorkspaceAction, WorkspaceState } from './types.ts';
+import type {
+  OwnershipOrigin,
+  OwnershipSignature,
+  WorkspaceVerificationBridge,
+} from './verified-projects-coordinator.ts';
+
+/* ------------------------------------------------------------------ *
+ * 1. 权威状态 → 归属签名（F01）
+ * ------------------------------------------------------------------ */
+
+/**
+ * 从**一次真实提交**的状态里取出归属维度。
+ *
+ * 只有四个维度：模式 / 同步模式 / 摘要 / 成员 id 集合。
+ * 顺序、显示名、`READY ↔ UNAVAILABLE`、当前活动项目、标签与布局都不在这里——
+ * 它们不是成员集合变化，让它们作废证据等于把"保守"变成"标记永远不写"。
+ */
+export function ownershipSignatureOf(state: WorkspaceState): OwnershipSignature {
+  return {
+    mode: state.mode,
+    workspaceMode: state.workspaceMode,
+    workspaceKey: state.workspaceKey,
+    projectIds: state.projects.map((project) => project.projectId),
+  };
+}
+
+/** `SyncStore.subscribe` 的形状（不 import 具体实现，保持通用）。 */
+export type CommitSubscription = (
+  listener: (previous: WorkspaceState, current: WorkspaceState, action: WorkspaceAction) => void,
+) => () => void;
+
+/** 归属复核需要的那一个能力（窄端口，便于测试只注入它）。 */
+export type OwnershipReconciler = Pick<WorkspaceVerificationBridge, 'reconcileCommit'>;
+
+/**
+ * 生产接线：**每一次真实 reducer 提交**都复核一次归属。
+ *
+ * 返回取消订阅函数（Provider 在 effect cleanup 里调用）。
+ *
+ * 为什么不能只比较"最终状态"：`A→B→A` 两次提交之间没有任何渲染，effect 只能看到
+ * 首尾相同的状态，于是 ABA 完全不可见（基线探针 P1）。订阅点必须在提交点上。
+ */
+export function connectVerifiedProjectsSync(
+  subscribe: CommitSubscription,
+  bridge: OwnershipReconciler,
+): () => void {
+  return subscribe((previous, current) => {
+    bridge.reconcileCommit(ownershipSignatureOf(previous), ownershipSignatureOf(current));
+  });
+}
+
+/* ------------------------------------------------------------------ *
+ * 2. 模式切换的阶段记录（F03）
+ * ------------------------------------------------------------------ */
+
+/** 代次端口（`createLoadEpoch()` 的形状，摘成窄接口便于测试）。 */
+export interface LoadEpochPort {
+  /** 推进一代并返回"本代是否已被取消"的判定函数。 */
+  start(): () => boolean;
+  /** 当前代次。 */
+  current(): number;
+}
+
+/**
+ * 本次模式切换的**真实阶段记录**。
+ *
+ * `epoch` 是 `start()` 之后立刻读到的值 —— **不是**加载回来之后再读一次。
+ * 后者会在"加载期间外部又推进了一代"时把别人的代次当成自己的归属，
+ * 从而让一个已经过期的事务取得核验资格（基线探针 P5）。
+ *
+ * `finish()` 用**本代令牌**判定取消，而不是比较"当前代次是否还是这个数"：
+ * 令牌在 `start()` 时就绑定了那一代，语义与 `loadWorkspace` 的 `isCancelled` 一致。
+ */
+export interface ModeSwitchStage {
+  readonly epoch: number;
+  /** 本代是否已被取消（`loadWorkspace` 用它做每次 await 之后的自检）。 */
+  readonly cancelled: () => boolean;
+  /** 加载结束后落定真实的加载结果（`loaded` 来自 `loadWorkspace` 的返回值）。 */
+  finish(loaded: boolean): {
+    committed: true;
+    epoch: number;
+    loaded: boolean;
+    cancelled: boolean;
+  };
+}
+
+export function openModeSwitchStage(loadEpoch: LoadEpochPort): ModeSwitchStage {
+  const cancelled = loadEpoch.start();
+  // 必须紧挨着 start()：任何 await 之前，本次归属就已经固定
+  const epoch = loadEpoch.current();
+  return {
+    epoch,
+    cancelled,
+    finish(loaded) {
+      return { committed: true, epoch, loaded, cancelled: cancelled() };
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ *
+ * 3. 连接成功后的独立布局排程（F10）
+ * ------------------------------------------------------------------ */
+
+/**
+ * 连接**成功**之后排一次布局保存。
+ *
+ * 三个刻意的性质：
+ * - 与成员证据**无关**：`verifiedForWrite()` 是不是 null、快照有没有失败，都不影响这次
+ *   排程。布局保存走 V1 序列化 + 写入许可，与标记通道是两条独立的路（§9.3 / §10）；
+ * - 只有真的拿到工作区摘要才排：`loaded === null`（连不上 / 被取消 / 加载失败）时
+ *   界面还没换到新工作区，排一次写入只会写下一份认错工作区的记录；
+ * - 先放开身份门禁、再排程：顺序反过来会让这次排程被自己的门禁拦掉。
+ *
+ * 这不改变恢复门禁（`gate.hold()` / `seal()`）：真正落盘时 `allowsWrite()` 仍会
+ * 再判一次，恢复期间的这次排程会被门禁挡住——那是既有契约，不被这里绕过。
+ */
+export function scheduleAfterConnect(input: {
+  loaded: { workspaceKey: string | null } | null;
+  releaseIdentity: () => void;
+  schedule: () => void;
+}): void {
+  if (input.loaded === null || input.loaded.workspaceKey === null) return;
+  input.releaseIdentity();
+  input.schedule();
+}
+
+/* ------------------------------------------------------------------ *
+ * 4. 重命名的归属（F06）
+ * ------------------------------------------------------------------ */
+
+/**
+ * 重命名收敛之后，要不要作废旧证据并重新核验？
+ *
+ * 三个条件缺一不可：
+ * 1. Host **真的** `APPLIED`（被拒绝时 Host 一个字节都没改）；
+ * 2. **真的发过请求**：同名改名走的是"不发请求、直接回 APPLIED"的合成结果
+ *    （`performProjectRename` 的早退分支），Host 结构修订号没有变化，不该失效；
+ * 3. 发起归属**仍是**当前归属：旧工作区的 APPLIED 迟到结果不能作废新证据。
+ *
+ * 刻意**不**看 `backfill`：`backfill: 'stale'` 表示"Host 已应用、只是这一行不再属于
+ * 当前列表"（同名项目被别的操作改过 / 该行已消失），Host 侧的结构修订号**确实涨了**，
+ * 因此仍然要失效并重新核验。简单丢掉所有 stale 会让标记写入停在 unknown。
+ */
+export function shouldInvalidateAfterRename(input: {
+  outcome: RenameOutcome;
+  /** 请求发出那一刻的归属；`null` = 根本没有任何真实请求。 */
+  origin: OwnershipOrigin | null;
+  /** 收敛时的实时归属。 */
+  current: OwnershipOrigin;
+}): boolean {
+  if (input.outcome.status !== 'APPLIED') return false;
+  if (input.origin === null) return false;
+  const { origin, current } = input;
+  return (
+    origin.mode === current.mode &&
+    origin.workspaceKey === current.workspaceKey &&
+    origin.epoch === current.epoch
+  );
+}

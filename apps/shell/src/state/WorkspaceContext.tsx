@@ -2,7 +2,16 @@ import { createContext, useCallback, useContext, useMemo, useReducer, useRef } f
 import type { Dispatch, ReactNode } from 'react';
 import { INITIAL_STATE, workspaceReducer } from './workspace-reducer';
 import { createSyncStore } from './sync-store';
+import type { SyncListener } from './sync-store';
 import type { WorkspaceAction, WorkspaceState } from './types';
+
+/**
+ * 通用同步提交订阅（TASK-3E-4-R2 / F01）。
+ *
+ * 类型保持**通用**：只认识 `WorkspaceState` / `WorkspaceAction`，不引用任何 DR01
+ * 业务模块。业务侧（`DocumentActionsProvider`）自己决定"哪几个维度变了要作废证据"。
+ */
+export type WorkspaceSubscribe = (listener: SyncListener) => () => void;
 
 interface WorkspaceContextValue {
   /** 渲染用的状态快照（React 提交后的值）。逻辑判断请用 `getState()`。 */
@@ -16,6 +25,14 @@ interface WorkspaceContextValue {
   dispatch: Dispatch<WorkspaceAction>;
   /** 同步读取权威状态（与 `dispatch` 同一拍可见）。 */
   getState: () => WorkspaceState;
+  /**
+   * 订阅**每一次真实 reducer 提交**（同步、与 React 是否渲染无关）。
+   *
+   * 存在的理由只有一个：批处理会把连续提交折叠成一次渲染，任何基于 `useEffect`
+   * 的观察都会**漏看中间那一拍**，从而无法识别 ABA 这类"换过一轮又变回来"的变化。
+   * 订阅点必须在提交点上。
+   */
+  subscribe: WorkspaceSubscribe;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
@@ -44,7 +61,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<WorkspaceContextValue>(
-    () => ({ state, dispatch, getState: store.getState }),
+    () => ({ state, dispatch, getState: store.getState, subscribe: store.subscribe }),
     [state, dispatch, store],
   );
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
@@ -54,4 +71,15 @@ export function useWorkspace(): WorkspaceContextValue {
   const value = useContext(WorkspaceContext);
   if (!value) throw new Error('useWorkspace 必须在 WorkspaceProvider 内使用');
   return value;
+}
+
+/**
+ * 只取"同步提交订阅"这一个能力。
+ *
+ * 单独成 hook 而不是塞进 `useWorkspace()` 的解构里：`DocumentActionsProvider` 的那一行
+ * `const { state, dispatch, getState } = useWorkspace()` 是既有契约（Suite 119 用它
+ * 断言"必须复用同一个入口"），订阅是**额外**能力，不该去动那行。
+ */
+export function useWorkspaceSubscription(): WorkspaceSubscribe {
+  return useWorkspace().subscribe;
 }

@@ -111,7 +111,14 @@ import {
   createWorkspaceVerificationBridge,
   type BusinessTicket,
   type ModeSwitchLoad,
+  type OwnershipOrigin,
 } from './verified-projects-coordinator.ts';
+import {
+  connectVerifiedProjectsSync,
+  openModeSwitchStage,
+  scheduleAfterConnect,
+  shouldInvalidateAfterRename,
+} from './verified-projects-sync.ts';
 import { metadataSessionKeyOf, type MetadataTargetState } from './metadata-session.ts';
 import type { StructureIntent } from './structure-intent.ts';
 import { structureWorldProblem, type StructureWorld } from './structure-ownership.ts';
@@ -125,7 +132,7 @@ import {
   type StructureCheckOutcome,
   type StructureRefreshHost,
 } from './structure-refresh.ts';
-import { useWorkspace } from './WorkspaceContext';
+import { useWorkspace, useWorkspaceSubscription } from './WorkspaceContext';
 import { visibleGroupIds } from './workspace-view-groups';
 import { instanceFor, viewInstanceIdOf } from './workspace-view-instances';
 import { shouldActivateOnBind } from './group-activation';
@@ -804,39 +811,34 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
   );
 
   /**
-   * 归属事件的**同步**失效适配（TASK-3E-4-R1 / DR06 §9.1）。
+   * 归属事件的**同步**失效适配（TASK-3E-4-R2 / F01 / F02）。
    *
-   * 为什么需要它：可信成员证据绑定的是"某个摘要 + 某个代次 + 某个成员集合"。
-   * 这些维度任何一项真的变了，旧证据就不该继续躺着——即使 `verifiedForWrite()`
-   * 读的时候还会复核一遍，也不能把"已经被观察到的失效"推迟到下一次写入。
-   * 尤其 `成员 A→B→A` 这种 ABA：中间没有写入，读的时候看到的又回到原样，
-   * 只靠惰性复核是**无法**发现中间换过一轮的。
+   * 为什么必须挂在**提交点**上：可信成员证据绑定的是"某个摘要 + 某个代次 + 某个成员
+   * 集合"。这些维度任何一项真的变了，旧证据（以及**在途的核验票据**）就不该继续躺着。
+   * 但 React 的 effect 只能观察渲染之后的状态，批处理会把 `A→B→A` 这样的连续提交
+   * 折叠成一次渲染——中间那一拍从未被看到，于是 ABA 完全不可见（基线探针 P1）。
    *
-   * 为什么挂在状态提交之后的生命周期上，而不是包一层 dispatch：状态有两个入口
-   * （本 Provider 与组件直接 `useWorkspace().dispatch`），包一层只能覆盖其中一个；
-   * 而且要盯的维度只有"模式 / 同步模式 / 摘要 / 成员 id 集合"这几项。这里用**权威状态**的
-   * 观测值做依赖，两个入口的效果都能被看到，也不会新增任何与 `WorkspaceState`
-   * 竞争的状态源。
+   * 因此这里订阅 `SyncStore` 的同步提交：`connectVerifiedProjectsSync` 比较**真实提交
+   * 前后**的四个归属维度（模式 / 同步模式 / 摘要 / 严格成员 id 集合），变了就作废
+   * （含在途票据），没变就只惰性复核。规则只有一份实现（`verified-projects-sync.ts`），
+   * 与 Suite 137 用的是同一个函数。
    *
-   * 依赖里刻意只有"归属维度"：模式 / 同步模式 / 摘要 / 成员 id 集合。
-   * 排序、显示名、READY↔UNAVAILABLE、当前项目、标签与布局都不在依赖里——
-   * 它们不该让证据失效。身份窗口（`gate`）不是 React 状态，由 `reconcileIdentity()`
-   * 在开合点单独处理。
+   * effect 只负责**安装与释放**订阅，不参与观察；也不新增任何与 `WorkspaceState`
+   * 竞争的状态源——比较用的就是提交前后的两份权威状态。
    */
-  const projectIdsSignature = state.projects.map((item) => item.projectId).join('\u0000');
-  useEffect(() => {
-    // `reconcile()` 内部走状态机的正式出口：成员集合 / 摘要 / 代次 / 模式 / 身份窗口
-    // 任何一项对不上就**当场作废**，对得上就原样保留——因此"排序变化"、
-    // "READY↔UNAVAILABLE"、"只改显示名"都不会误伤证据。
-    verificationBridge.reconcile();
-  }, [verificationBridge, state.mode, state.workspaceMode, state.workspaceKey, projectIdsSignature]);
+  const subscribeWorkspace = useWorkspaceSubscription();
+  useEffect(
+    () => connectVerifiedProjectsSync(subscribeWorkspace, verificationBridge),
+    [subscribeWorkspace, verificationBridge],
+  );
 
   /**
-   * 生命周期（DR06 §9.4）：Provider 卸载之后，旧异步结果不得再产生证据、
-   * 也不得为已经死掉的自动保存实例排程。
+   * 生命周期（TASK-3E-4-R1 §9.4 / R2 §F04）：Provider 卸载之后，旧异步结果不得再
+   * 产生证据、也不得为已经死掉的自动保存实例排程。
    *
-   * StrictMode 会把 effect 跑成"挂载 → 卸载 → 挂载"，因此用 `attach()` 重新激活；
-   * 真正的卸载之后不会再有人调用它，实例保持停机。
+   * `dispose()` 会让**生命周期代数 +1**（不可逆）：此前签发的业务票据、此前发出的
+   * 快照请求全部永久沉默。`attach()` 只恢复"还能不能继续干活"——StrictMode 的
+   * "挂载 → 卸载 → 挂载"之后，上一代的票据不会因为 `disposed` 又变回 false 而复活。
    */
   useEffect(() => {
     verificationBridge.attach();
@@ -1238,8 +1240,21 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
       });
       // 加载期间用户接管了：结果不属于当前工作区，交出 null 让恢复流程收手
       if (cancelled()) return null;
-      // 重新连上并拿到身份 = 上一次"身份待同步"自然结束（R2-01）：别让门禁永久拦住写入
-      if (loaded && loaded.workspaceKey) gate.releaseIdentity();
+      /**
+       * 连接成功之后的**独立**布局保存排程（F10）。
+       *
+       * 与成员证据无关：`verifiedForWrite()` 是不是 null、那一次旁路快照成不成功，
+       * 都不影响这次排程——布局保存走 V1 序列化 + 写入许可，是另一条路。
+       * 规则在 `scheduleAfterConnect`（生产函数，测试驱动同一份实现）：
+       * 只有真的拿到工作区摘要才排；先放开身份门禁、再排程。
+       *
+       * 恢复门禁不被绕过：真正落盘时 `gate.allowsWrite()` 仍会再判一次。
+       */
+      scheduleAfterConnect({
+        loaded,
+        releaseIdentity: () => gate.releaseIdentity(),
+        schedule: () => autosaveRef.current?.schedule(),
+      });
       return loaded ? { workspaceKey: loaded.workspaceKey, workspaceMode: loaded.workspaceMode } : null;
     },
     [dispatch, demoClient, gate, liveClient],
@@ -1765,13 +1780,30 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
        *    模式又变回 `live`，旧世界的结果照样落到新世界。
        */
       async renameProject(projectId: string, rawName: string): Promise<ProjectRenameResult> {
+        /**
+         * 真实请求的**发起归属**（TASK-3E-4-R2 / F06）。
+         *
+         * 只有真的调用了端口才会赋值：同名改名是"不发请求、直接回 `APPLIED`"的合成
+         * 结果（`performProjectRename` 的早退分支），Host 结构修订号没有变化，
+         * 不该让证据失效、也不该多发一次核验。
+         */
+        const sent: { value: OwnershipOrigin | null } = { value: null };
+        const currentOrigin = (): OwnershipOrigin => ({
+          mode: modeRef.current,
+          workspaceKey: stateRef.current.workspaceKey,
+          epoch: loadEpoch.current.current(),
+        });
         const result = await performProjectRename(
           {
             mode: () => modeRef.current,
             workspaceKey: () => stateRef.current.workspaceKey,
             epoch: () => loadEpoch.current.current(),
             projects: () => stateRef.current.projects,
-            send: (id, name) => clientFor('live').renameProject(id, name),
+            send: (id, name) => {
+              // 必须在调用端口**之前**捕获：请求飞行期间每一条判据都可能变
+              sent.value = currentOrigin();
+              return clientFor('live').renameProject(id, name);
+            },
             dispatchRename: (project) => dispatch({ type: 'PROJECT_RENAMED', project }),
           },
           projectId,
@@ -1779,13 +1811,24 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         );
         /**
          * Host 结构修订号变了（`ProjectRuntime.renameProject` 每次 `revision += 1`）：
-         * 旧证据的 revision 不再是最新，"只剩 workspaceKey 没变"不能成为保留它的理由
-         * （DR06 §9.1）。这里同步作废并立刻用一次**新**核验恢复活性——
-         * 只作废不重验，重命名就会让标记写入永久停在 unknown。
+         * 旧证据的 revision 不再是最新。三个条件缺一不可——真的 APPLIED、真的发过请求、
+         * 发起归属仍是当前归属（规则在 `shouldInvalidateAfterRename`，与测试共用）。
          *
-         * 只在 Host 明确 APPLIED 时做：被拒绝时 Host 一个字节都没改。
+         * `backfill: 'stale'` 仍然要失效：那表示"Host 已应用，只是这一行不再属于当前
+         * 列表"，Host 侧的结构**确实**变了。失效之后立刻做一次**新**核验，
+         * 否则重命名会让标记写入永久停在 unknown。
          */
-        if (result.outcome.status === 'APPLIED') void verificationBridge.afterRename();
+        const origin = sent.value;
+        if (
+          origin !== null &&
+          shouldInvalidateAfterRename({
+            outcome: result.outcome,
+            origin,
+            current: currentOrigin(),
+          })
+        ) {
+          void verificationBridge.afterRename(origin);
+        }
         return result;
       },
 
@@ -2536,66 +2579,76 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
          * 前置检查 → 同步立租约 → 逐格归还 Host View（期间编辑/保存被仲裁）→
          * 只有全部归还成功才提交 `SET_MODE`。中止时草稿、队列、实例全部保留。
          */
-        const outcome = await switchModeInTransaction(
-          {
-            arbiter,
-            getState: () => stateRef.current,
-            dispatch,
-            closeView: (sessionId, viewId) => clientFor('live').closeDocument(sessionId, viewId),
-            rescheduleDrafts: async (docIds) => {
-              /*
-               * 中止后把脏草稿重新排进队列：中止期间 `editDoc` 只更新缓冲不排队列
-               * （避免在拆除窗口里新建 Host View），这里补上，输入才不会停在本地。
-               *
-               * R4 / B：调用时租约已经解除（见 `mode-switch.ts`），因此这里补绑能真的
-               * 拿到 Host View。等首次同步的结论再返回，让"中止即恢复"不是一句空话；
-               * 同步失败也不会被当成成功——草稿仍是脏的，保存会重新尝试。
-               */
-              for (const id of docIds) {
-                const tab = tabOf(id);
-                if (!tab || tab.mode !== 'live' || !tab.sessionId || !tab.dirty) continue;
-                const queue = queueFor(id, tab.sessionId, tab.projectId);
-                queue.schedule(tab.buffer);
-                await queue.flush();
-              }
-            },
-            onLease: () => {
-              // 用户一旦要求切换，所有在途加载立即失效：连"收回服务端视图"的等待期间
-              // 回来的结果也不属于新工作区（S11-C-R2）
-              loadEpoch.current.cancel();
-              treeLoader.current.invalidateAll();
-              /**
-               * TASK-3E-4 §11.1：**租约阶段**就作废可信成员证据。
-               *
-               * 不能等模式最终提交才失效：从租约到提交之间要逐个归还 Host View，
-               * 这期间界面还在旧工作区、成员集合却可能已经在变化（另一个窗口在改），
-               * 一次自动保存就会拿它去裁剪标记。
-               *
-               * 票据在作废之后领取（桥接层内部先 `invalidate` 再 `beginOperation`）：
-               * 它代表"这一代切换"，代次已经推进过。
-               */
-              modeTicket = verificationBridge.beginModeSwitch();
-            },
-            commit: async () => {
-              queues.current.clear();
-              arbiter.reset();
-              // 先同步模式，再派发：在途的打开/读取响应据此判定"已不属于当前工作区"
-              modeRef.current = mode;
-              opener.reset();
-              restorer.noteInteraction();
-              gate.adopt();
-              /**
-               * 切走就是换一份工作区身份（R2-01）：上一次移除留下的"身份待同步"到此为止。
-               * 这里只放开写入资格，**不**动摘要——新摘要由接下来的连接/加载写入，
-               * 旧身份不会被一次切换"恢复"回来。
-               */
-              gate.releaseIdentity();
-              dispatch({ type: 'SET_MODE', mode });
-              // 旧工作区的"加载中"标记不属于新工作区，在切换点收掉（加载链因取消不会
-              // 再在 finally 里派发它）
-              if (mode !== 'live') dispatch({ type: 'SET_LOADING_RESOURCES', loading: false });
+        let outcome: Awaited<ReturnType<typeof switchModeInTransaction>>;
+        try {
+          outcome = await switchModeInTransaction(
+            {
+              arbiter,
+              getState: () => stateRef.current,
+              dispatch,
+              closeView: (sessionId, viewId) => clientFor('live').closeDocument(sessionId, viewId),
+              rescheduleDrafts: async (docIds) => {
+                /*
+                 * 中止后把脏草稿重新排进队列：中止期间 `editDoc` 只更新缓冲不排队列
+                 * （避免在拆除窗口里新建 Host View），这里补上，输入才不会停在本地。
+                 *
+                 * R4 / B：调用时租约已经解除（见 `mode-switch.ts`），因此这里补绑能真的
+                 * 拿到 Host View。等首次同步的结论再返回，让"中止即恢复"不是一句空话；
+                 * 同步失败也不会被当成成功——草稿仍是脏的，保存会重新尝试。
+                 */
+                for (const id of docIds) {
+                  const tab = tabOf(id);
+                  if (!tab || tab.mode !== 'live' || !tab.sessionId || !tab.dirty) continue;
+                  const queue = queueFor(id, tab.sessionId, tab.projectId);
+                  queue.schedule(tab.buffer);
+                  await queue.flush();
+                }
+              },
+              onLease: () => {
+                // 用户一旦要求切换，所有在途加载立即失效：连"收回服务端视图"的等待期间
+                // 回来的结果也不属于新工作区（S11-C-R2）
+                loadEpoch.current.cancel();
+                treeLoader.current.invalidateAll();
+                /**
+                 * TASK-3E-4 §11.1：**租约阶段**就作废可信成员证据。
+                 *
+                 * 不能等模式最终提交才失效：从租约到提交之间要逐个归还 Host View，
+                 * 这期间界面还在旧工作区、成员集合却可能已经在变化（另一个窗口在改），
+                 * 一次自动保存就会拿它去裁剪标记。
+                 *
+                 * 票据在作废之后领取（桥接层内部先 `invalidate` 再 `beginOperation`）：
+                 * 它代表"这一代切换"，代次已经推进过。
+                 */
+                modeTicket = verificationBridge.beginModeSwitch();
+              },
+              commit: async () => {
+                queues.current.clear();
+                arbiter.reset();
+                // 先同步模式，再派发：在途的打开/读取响应据此判定"已不属于当前工作区"
+                modeRef.current = mode;
+                opener.reset();
+                restorer.noteInteraction();
+                gate.adopt();
+                /**
+                 * 切走就是换一份工作区身份（R2-01）：上一次移除留下的"身份待同步"到此为止。
+                 * 这里只放开写入资格，**不**动摘要——新摘要由接下来的连接/加载写入，
+                 * 旧身份不会被一次切换"恢复"回来。
+                 */
+                gate.releaseIdentity();
+                dispatch({ type: 'SET_MODE', mode });
+                // 旧工作区的"加载中"标记不属于新工作区，在切换点收掉（加载链因取消不会
+                // 再在 finally 里派发它）
+                if (mode !== 'live') dispatch({ type: 'SET_LOADING_RESOURCES', loading: false });
               if (mode === 'live') {
-                const cancelled = loadEpoch.current.start();
+                /**
+                 * 本次切换**实际领取**到的代次必须在**任何 await 之前**固定下来（F03 §6.1）。
+                 *
+                 * `openModeSwitchStage` 是生产函数（与 Suite 136 用的是同一份实现）：
+                 * `start()` 之后立刻记录 epoch，`finish()` 只认这一个值。加载回来之后再读
+                 * 一次 `current()` 是错的——那期间外部（新连接 / 另一次切换）可能又推进了
+                 * 一代，旧写法会把别人的代次当成自己的归属。
+                 */
+                const stage = openModeSwitchStage(loadEpoch.current);
                 /*
                  * §7.2：**必须**真实读取返回值。`outcome.status === 'switched'`
                  * 只说明 Host View 都归还成功了，它与"工作区数据有没有加载出来"
@@ -2606,22 +2659,26 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
                   getState: () => stateRef.current,
                   dispatch,
                   clientFor: (target) => (target === 'live' ? liveClient : demoClient),
-                  isCancelled: cancelled,
+                  isCancelled: stage.cancelled,
                   treeOwnership: treeLoader.current.ownership,
                 });
-                modeLoad = {
-                  committed: true,
-                  epoch: loadEpoch.current.current(),
-                  loaded: loaded !== null,
-                  cancelled: cancelled(),
-                };
+                modeLoad = stage.finish(loaded !== null);
               } else {
-                modeLoad = { committed: true, epoch: null, loaded: false, cancelled: false };
-              }
+                  modeLoad = { committed: true, epoch: null, loaded: false, cancelled: false };
+                }
+              },
             },
-          },
-          mode,
-        );
+            mode,
+          );
+        } catch (error) {
+          /*
+           * 事务抛异常（例如 `commit()` 里的加载崩了）：业务票据必须释放，否则它会
+           * 永久占着"在途"，之后**每一次**核验都被判 `operation-pending`（F03 §6.4）。
+           * 这里**不**顺手核验：异常终态下我们无法证明成员集合是新的。
+           */
+          void verificationBridge.afterModeSwitch(modeTicket, mode, 'failed', modeLoad);
+          throw error;
+        }
 
         if (outcome.notice !== null) {
           dispatch({ type: 'NOTICE', message: outcome.notice });

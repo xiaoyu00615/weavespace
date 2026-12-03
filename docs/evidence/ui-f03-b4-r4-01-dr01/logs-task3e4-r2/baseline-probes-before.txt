@@ -1,0 +1,22 @@
+[RED]   P1 F01 批处理下的成员 ABA（A→B→A）必须让旧证据失效
+         证据仍然有效：中间那次提交从未被观察
+[RED]   P2 F02 loading 期间成员 ABA：旧快照不得登记
+         旧快照被登记成可信证据（在途票据没有被作废）
+[RED]   P3 F04 dispose→attach 之后旧业务票据必须永久失效
+         旧票据仍可发起核验（snapshotCalls=1）
+[RED]   P4 F03 旧 Demo 终态不得改写当前可信状态（必须先判归属）
+         状态被旧事务改写（unknown/demo）
+[RED]   P5 F03 终态 epoch 最多推进一代，不得跳到别人的代次
+         旧事务按"当前代次"取得了核验资格
+[RED]   P6 F03 旧 switch-mode 票据不得阻塞新代次核验
+         新代次被旧票据挡成 operation-pending
+[RED]   P7 F05 部分成功的 resync 不得解除污染
+         列表读到就算完整重读：污染被错误清除
+[RED]   P8 F06 旧工作区的 APPLIED 迟到结果不得作废当前证据
+         当前证据被清除（report=verified）
+[RED]   P9 F05 被取消的重读不得解除污染
+         取消检查之前就清除了污染
+[RED]   P10 F10 连接成功后必须存在独立的布局保存排程
+         连接路径里没有任何 autosave 排程（布局保存只能靠 React effect）
+
+合计：10 条探针，10 条 RED（缺陷复现），0 条 GREEN

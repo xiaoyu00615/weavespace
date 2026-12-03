@@ -1,0 +1,22 @@
+[GREEN] P1 F01 批处理下的成员 ABA（A→B→A）必须让旧证据失效
+         证据已失效
+[GREEN] P2 F02 loading 期间成员 ABA：旧快照不得登记
+         旧快照未登记
+[GREEN] P3 F04 dispose→attach 之后旧业务票据必须永久失效
+         旧票据已失效
+[GREEN] P4 F03 旧 Demo 终态不得改写当前可信状态（必须先判归属）
+         状态保持
+[GREEN] P5 F03 终态 epoch 最多推进一代，不得跳到别人的代次
+         旧事务被判过期
+[GREEN] P6 F03 旧 switch-mode 票据不得阻塞新代次核验
+         新代次正常核验
+[GREEN] P7 F05 部分成功的 resync 不得解除污染
+         污染仍在
+[GREEN] P8 F06 旧工作区的 APPLIED 迟到结果不得作废当前证据
+         当前证据保持
+[GREEN] P9 F05 被取消的重读不得解除污染
+         污染仍在
+[GREEN] P10 F10 连接成功后必须存在独立的布局保存排程
+         连接路径里有排程
+
+合计：10 条探针，0 条 RED（缺陷复现），10 条 GREEN

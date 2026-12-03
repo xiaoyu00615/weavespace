@@ -1,0 +1,9 @@
+0edf630e4b3cd41b504134b248234c8710924a9446cb730b1befcf310c742b8f *apps/shell/src/state/sync-store.ts
+e4745c704fa04bef6271361fc595cc6a536c023f1f4b080ef9174dc4075cc6b5 *apps/shell/src/state/WorkspaceContext.tsx
+7a6276fe3ef5d7f2f5623e3ce4cca1c1c8b8439d8c2adcf2a3abfe6e14c7345b *apps/shell/src/state/verified-projects-coordinator.ts
+553db57c9fa861689775ebf1d7f4f35bdfbc85d21368ea3d31adceb013087626 *apps/shell/src/state/DocumentActionsContext.tsx
+b9c0284c3283566da64120f4733bda6bae4e9cdf6dca34d2669362552a4fda37 *apps/shell/src/state/verified-projects.ts
+091c57401d9331b4a3c573f15bdc66ea8b8bbbf15a34a6344dd0f8d07c978b9a *apps/shell/src/state/add-project.ts
+007cb5b74baa5758b933ca899f58562f3ed82e5286dce294dce2cc604a789b08 *apps/shell/src/state/remove-project.ts
+845e73a9480d7ec12d623536ab1ccf20e38a9306a252f7978f69354857ca944d *apps/shell/src/state/mode-switch.ts
+4407a58d86a3f3b1509c772d52d99c017ff12653bb22aa304a5d4a0914bd113d *apps/shell/src/state/workspace-reducer.ts
