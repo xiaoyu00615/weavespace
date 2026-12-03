@@ -217,7 +217,29 @@ export function scheduleBootRestore(start: () => void): () => void {
 }
 
 /* ------------------------------------------------------------------ *
- * 5. 重命名的归属（F06）
+ * 5. 连接取消的生命周期资格（R3A §5 尾项）
+ * ------------------------------------------------------------------ */
+
+/**
+ * 一次连接的取消判据：外部取消 / 加载代次过期 / 生命周期不再归属，任一成立即取消。
+ *
+ * 第三项不可省：连接正文有多个 await，期间 Provider 可能被卸载（StrictMode 的
+ * 模拟卸载也算）。`dispose()` 之后回来的响应不能做归属回填、不能放开身份门禁、
+ * 不能登记证据、也不能替新实例排程。
+ *
+ * `attach()` 不会让旧生命周期复活——传入的是**发出连接时**那一次的 token 判定。
+ */
+export function connectionCancelled(input: {
+  externallyCancelled: boolean;
+  epochCancelled: boolean;
+  /** 本次连接发出时的生命周期是否仍是当前实例。 */
+  lifecycleCurrent: boolean;
+}): boolean {
+  return input.externallyCancelled || input.epochCancelled || !input.lifecycleCurrent;
+}
+
+/* ------------------------------------------------------------------ *
+ * 6. 重命名的归属（F06）
  * ------------------------------------------------------------------ */
 
 /**

@@ -115,6 +115,7 @@ import {
 } from './verified-projects-coordinator.ts';
 import {
   connectVerifiedProjectsSync,
+  connectionCancelled,
   openModeSwitchStage,
   scheduleAfterConnect,
   scheduleBootRestore,
@@ -1287,7 +1288,12 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
       verificationBridge.invalidate('stale');
       // 重新连接等于换一份层表：上一代所有逐层请求立即失效（R1-02）
       treeLoader.current.invalidateAll();
-      const cancelled = () => isCancelled() || cancelledByEpoch();
+      const cancelled = () =>
+        connectionCancelled({
+          externallyCancelled: isCancelled(),
+          epochCancelled: cancelledByEpoch(),
+          lifecycleCurrent: verificationBridge.ownsLifecycle(runLifecycle),
+        });
       /**
        * 连接结果在这里落地：只有"确实连上且是 Multi"才允许核验（§7.2）。
        * 取消 / 连不上 / 列表读取失败都不得借一次快照把证据"补"出来——

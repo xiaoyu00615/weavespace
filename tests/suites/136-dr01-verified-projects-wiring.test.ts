@@ -60,6 +60,7 @@ import {
 } from '../../apps/shell/src/state/verified-projects-coordinator.ts';
 import {
   connectVerifiedProjectsSync,
+  connectionCancelled,
   openModeSwitchStage,
   ownershipSignatureOf,
   scheduleAfterConnect,
@@ -3178,4 +3179,100 @@ test('T3E4-T5 启动恢复仍保护门禁、历史标签与旁路快照语义', 
   assert.equal(provider.includes('gate.releaseIdentity()'), true);
   assert.equal(provider.includes('gate.release()'), false, '身份门禁不等于恢复门禁');
   assert.equal(provider.includes('restorer.restore()'), true);
+});
+
+/* ================================================================== *
+ * U. 连接取消的生命周期资格（R3A §5 尾项 / TASK-3E-5 阶段 A）
+ * ================================================================== */
+
+test('T3E4-U1 连接取消三条件：外部取消 / 代次过期 / 生命周期不再归属', async () => {
+  const h = new Harness();
+  const token = h.bridge.lifecycleToken();
+  const live = () => h.bridge.ownsLifecycle(token);
+  assert.equal(live(), true);
+
+  // 当前有效生命周期：正常连接不能中途取消
+  assert.equal(
+    connectionCancelled({ externallyCancelled: false, epochCancelled: false, lifecycleCurrent: live() }),
+    false,
+  );
+  // 恢复自己的取消条件 / 加载代次过期，各自独立成立
+  assert.equal(
+    connectionCancelled({ externallyCancelled: true, epochCancelled: false, lifecycleCurrent: live() }),
+    true,
+  );
+  assert.equal(
+    connectionCancelled({ externallyCancelled: false, epochCancelled: true, lifecycleCurrent: live() }),
+    true,
+  );
+
+  // 真正 dispose：旧连接即使外部没取消、代次也没推进，仍必须判为取消
+  h.bridge.dispose();
+  assert.equal(live(), false);
+  assert.equal(
+    connectionCancelled({ externallyCancelled: false, epochCancelled: false, lifecycleCurrent: live() }),
+    true,
+  );
+
+  // dispose → attach 不会复活旧生命周期
+  h.bridge.attach();
+  assert.equal(live(), false, 'attach 只恢复活性，不恢复旧代');
+  assert.equal(
+    connectionCancelled({ externallyCancelled: false, epochCancelled: false, lifecycleCurrent: live() }),
+    true,
+  );
+});
+
+test('T3E4-U2 旧生命周期连接不回填归属、不放开身份门禁、不登记证据、不排程', async () => {
+  const h = new Harness();
+  const runLifecycle = h.bridge.lifecycleToken();
+  const ticket = h.bridge.beginConnect();
+  h.bridge.dispose();
+  h.bridge.attach();
+
+  const cancelled = () =>
+    connectionCancelled({
+      externallyCancelled: false,
+      epochCancelled: false,
+      lifecycleCurrent: h.bridge.ownsLifecycle(runLifecycle),
+    });
+  assert.equal(cancelled(), true, '取消条件必须包含生命周期资格');
+
+  const order: string[] = [];
+  scheduleAfterConnect({
+    loaded: { workspaceKey: h.workspaceKey },
+    stillCurrent: () => h.bridge.ownsLifecycle(runLifecycle),
+    releaseIdentity: () => order.push('release'),
+    schedule: () => order.push('schedule'),
+  });
+  assert.deepEqual(order, [], '旧连接不得放开身份门禁、不得替当前实例排程');
+  assert.equal(h.snapshotCalls, 0, '取消后不发起核验请求');
+  const report = await h.bridge.settleConnect(ticket, { workspaceMode: 'multi' }, { cancelled });
+  // 票据在 dispose 之前领取：结算先被生命周期判定挡下（disposed）。
+  // 无论具体理由是 disposed 还是 not-current，都不发快照、不改归属。
+  assert.equal(report.status, 'skipped');
+  assert.equal(['disposed', 'not-current'].includes(report.status === 'skipped' ? report.why : ''), true);
+  assert.equal(h.snapshotCalls, 0, '旧票据结算不得登记可信证据');
+  assert.equal(h.bridge.verifiedForWrite(), null);
+});
+
+test('T3E4-U3 Provider 在取消判据里读取本次连接的生命周期，Hook 依赖完整', () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const source = readFileSync(join(here, '../../apps/shell/src/state/DocumentActionsContext.tsx'), 'utf8');
+
+  assert.equal(
+    /const cancelled = \(\) =>\s*connectionCancelled\(\{[\s\S]{0,260}lifecycleCurrent: verificationBridge\.ownsLifecycle\(runLifecycle\)/.test(source),
+    true,
+    '取消必须核对本次连接发出时的生命周期代数',
+  );
+  assert.equal(source.includes('externallyCancelled: isCancelled()'), true);
+  assert.equal(source.includes('epochCancelled: cancelledByEpoch()'), true);
+  assert.equal(
+    source.includes('[connectOnce, verificationBridge]'),
+    true,
+    'useCallback 依赖必须包含实际使用的 verificationBridge',
+  );
+  // StrictMode 的单一所有者机制未被动过
+  assert.equal(source.includes('scheduleBootRestore('), true);
+  assert.equal(source.includes('bootConnectLifecycle'), false);
 });

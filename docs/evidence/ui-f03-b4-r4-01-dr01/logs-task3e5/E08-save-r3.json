@@ -1,0 +1,282 @@
+{
+  "runId": "E08-save-r3",
+  "scenario": "E08",
+  "startedAt": "2026-12-03T19:11:26.222Z",
+  "elapsedMs": 17109,
+  "seededKey": "45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89",
+  "options": {
+    "delayMs": null,
+    "delayUrl": "api/health",
+    "failSnapshot": false,
+    "takeover": false,
+    "twoPages": false,
+    "noMarks": false
+  },
+  "takeoverResult": null,
+  "secondPageOk": null,
+  "modeSwitchResult": null,
+  "saveResult": {
+    "edited": {
+      "focused": true,
+      "tail": "\n\n用于 StrictMode 启动恢复验证。\n"
+    },
+    "clicked": true
+  },
+  "counts": {
+    "health": 2,
+    "snapshot": 1,
+    "open": 2
+  },
+  "fetchLog": [
+    {
+      "t": 143,
+      "method": "GET",
+      "url": "/api/health"
+    },
+    {
+      "t": 184,
+      "method": "GET",
+      "url": "/api/health"
+    },
+    {
+      "t": 194,
+      "method": "GET",
+      "url": "/api/projects/registration"
+    },
+    {
+      "t": 222,
+      "method": "GET",
+      "url": "/api/projects"
+    },
+    {
+      "t": 238,
+      "method": "GET",
+      "url": "/api/projects/registration"
+    },
+    {
+      "t": 242,
+      "method": "GET",
+      "url": "/api/tree?projectId=proj-a"
+    },
+    {
+      "t": 254,
+      "method": "GET",
+      "url": "/api/session-token"
+    },
+    {
+      "t": 261,
+      "method": "GET",
+      "url": "/api/projects"
+    },
+    {
+      "t": 290,
+      "method": "GET",
+      "url": "/api/trash?projectId=proj-a"
+    },
+    {
+      "t": 292,
+      "method": "GET",
+      "url": "/api/workspace/state"
+    },
+    {
+      "t": 337,
+      "method": "POST",
+      "url": "/api/open"
+    },
+    {
+      "t": 356,
+      "method": "POST",
+      "url": "/api/open"
+    },
+    {
+      "t": 15080,
+      "method": "POST",
+      "url": "/api/edit"
+    },
+    {
+      "t": 15599,
+      "method": "POST",
+      "url": "/api/save"
+    }
+  ],
+  "network": [
+    {
+      "at": 1867,
+      "url": "http://127.0.0.1:5180/api/health",
+      "method": "GET"
+    },
+    {
+      "at": 1900,
+      "url": "http://127.0.0.1:5180/api/health",
+      "method": "GET"
+    },
+    {
+      "at": 1906,
+      "url": "http://127.0.0.1:5180/api/projects/registration",
+      "method": "GET"
+    },
+    {
+      "at": 1944,
+      "url": "http://127.0.0.1:5180/api/projects",
+      "method": "GET"
+    },
+    {
+      "at": 1950,
+      "url": "http://127.0.0.1:5180/api/projects/registration",
+      "method": "GET"
+    },
+    {
+      "at": 1967,
+      "url": "http://127.0.0.1:5180/api/tree?projectId=proj-a",
+      "method": "GET"
+    },
+    {
+      "at": 1970,
+      "url": "http://127.0.0.1:5180/api/session-token",
+      "method": "GET"
+    },
+    {
+      "at": 1979,
+      "url": "http://127.0.0.1:5180/api/projects",
+      "method": "GET"
+    },
+    {
+      "at": 2000,
+      "url": "http://127.0.0.1:5180/api/trash?projectId=proj-a",
+      "method": "GET"
+    },
+    {
+      "at": 2004,
+      "url": "http://127.0.0.1:5180/api/workspace/state",
+      "method": "GET"
+    },
+    {
+      "at": 2049,
+      "url": "http://127.0.0.1:5180/api/open",
+      "method": "POST"
+    },
+    {
+      "at": 2066,
+      "url": "http://127.0.0.1:5180/api/open",
+      "method": "POST"
+    },
+    {
+      "at": 16799,
+      "url": "http://127.0.0.1:5180/api/edit",
+      "method": "POST"
+    },
+    {
+      "at": 17311,
+      "url": "http://127.0.0.1:5180/api/save",
+      "method": "POST"
+    }
+  ],
+  "responses": [
+    {
+      "at": 1889,
+      "url": "http://127.0.0.1:5180/api/health",
+      "status": 200
+    },
+    {
+      "at": 1936,
+      "url": "http://127.0.0.1:5180/api/health",
+      "status": 200
+    },
+    {
+      "at": 1938,
+      "url": "http://127.0.0.1:5180/api/projects/registration",
+      "status": 200
+    },
+    {
+      "at": 1950,
+      "url": "http://127.0.0.1:5180/api/projects",
+      "status": 200
+    },
+    {
+      "at": 1969,
+      "url": "http://127.0.0.1:5180/api/projects/registration",
+      "status": 200
+    },
+    {
+      "at": 1972,
+      "url": "http://127.0.0.1:5180/api/tree?projectId=proj-a",
+      "status": 200
+    },
+    {
+      "at": 1999,
+      "url": "http://127.0.0.1:5180/api/session-token",
+      "status": 200
+    },
+    {
+      "at": 1999,
+      "url": "http://127.0.0.1:5180/api/projects",
+      "status": 200
+    },
+    {
+      "at": 2012,
+      "url": "http://127.0.0.1:5180/api/trash?projectId=proj-a",
+      "status": 501
+    },
+    {
+      "at": 2013,
+      "url": "http://127.0.0.1:5180/api/workspace/state",
+      "status": 404
+    },
+    {
+      "at": 2063,
+      "url": "http://127.0.0.1:5180/api/open",
+      "status": 200
+    },
+    {
+      "at": 2084,
+      "url": "http://127.0.0.1:5180/api/open",
+      "status": 200
+    },
+    {
+      "at": 16812,
+      "url": "http://127.0.0.1:5180/api/edit",
+      "status": 200
+    },
+    {
+      "at": 17346,
+      "url": "http://127.0.0.1:5180/api/save",
+      "status": 200
+    }
+  ],
+  "projection": null,
+  "dom": {
+    "tabs": [
+      "项目AREADME.md真实",
+      "AI",
+      "任务",
+      "诊断"
+    ],
+    "labels": [
+      "项目AREADME.md真实"
+    ],
+    "body": "‹\n织界\n项\n项目\n收\n回收区\n插\n插件\n诊\n诊断\nS9-A 演示\n项目\n2 个项目 · 1 个可用\n＋\n▣\n↻\n◌\n添加项目\n«\n▾\n项目A\n可用\n↻\n✎\n🗑\nnotes.md\nREADME.md\n已加载 2 个条目 · 当前项目\n▾\n项目B\n不可用\n✎\n🗑\n\n根目录不可用（MISSING） · 无法打开新的磁盘文件；已打开的标签与草稿仍保留\n\n真实文件 · 独立授权 · 逐层加载\n▾\nQUICK FILE\n只读\n拖入单个文件\n或点击选择\n选择文件\n\n仅支持 .md / .markdown / .txt，单文件 ≤ 2.0 MiB。内容只在本页预览，不上传、不写盘、不加入任何项目。\n\n项目A\n真实文件\n演示\n真实文件\n单视图\n左右分屏\n保存\n辅助面板\n已打开文档（2）\n每份文档的关闭请用组内标签上的 ×；这里可关闭整份文档\n窗格 1 · README.md\n源码\n预览\n向右分屏\n向下分屏\n收起窗格\n项目A\nREADME.md\n真实\n×\n44 字符 · 6 行 · 已与磁盘一致 · 上次保存：COMMITTED\nAI\n任务\n诊断\n»\nAI 辅助（预留位置）\n后续由 Core 的命令通道接入，UI 只提交受控命令。\n当前阶段不接入任何模型，也不会外发内容。\n\nS9-A 阶段：结构就位，数据未接入。\n\n真实文件 · 保存会写盘\n已保存到磁盘\n项目A\n项目A / README.md\n44 字符\n已保存\nsession-1 · rev 1\n单视图"
+  },
+  "storage": {
+    "ws:workspace:v1:unsaved:last": {
+      "bytes": 206,
+      "value": "{\"version\":1,\"workspaceKey\":\"45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89\",\"savedAt\":\"2026-12-03T19:11:27.880Z\",\"digest\":\"dd0ebc7bea1bcb43\",\"mode\":\"multi\",\"projects\":[\"proj-a\",\"proj-b\"]}"
+    },
+    "ws:workspace:v1:record:45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89": {
+      "bytes": 626,
+      "value": "{\"version\":1,\"workspaceKey\":\"45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89\",\"savedAt\":\"2026-12-03T19:11:43.986Z\",\"ui\":{\"navCollapsed\":false,\"navKey\":\"projects\",\"treeCollapsed\":false,\"auxCollapsed\":false,\"auxTab\":\"ai\",\"layout\":\"single\",\"splitRatio\":50,\"focusedPane\":\"primary\"},\"activeProjectId\":\"proj-a\",\"expandedByProject\":{\"proj-a\":{}},\"tabs\":[{\"projectId\":\"proj-a\",\"path\":\"README.md\",\"mode\":\"live\",\"hadUnsavedChanges\":false},{\"projectId\":\"proj-a\",\"path\":\"notes.md\",\"mode\":\"live\",\"hadUnsavedChanges\":false}],\"panes\":{\"primary\":{\"tabIndex\":0,\"mode\":\"editor\"},\"secondary\":{\"tabIndex\":null,\"mode\":\"preview\"}}}"
+    },
+    "ws:workspace:v1:last": {
+      "bytes": 132,
+      "value": "{\"version\":1,\"workspaceKey\":\"45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89\",\"savedAt\":\"2026-12-03T19:11:43.986Z\"}"
+    },
+    "ws:workspace:v1:unsaved:45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89": {
+      "bytes": 341,
+      "value": "{\"version\":1,\"workspaceKey\":\"45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89\",\"savedAt\":\"2026-12-03T19:11:27.877Z\",\"marks\":[{\"projectId\":\"proj-a\",\"path\":\"README.md\"},{\"projectId\":\"proj-a\",\"path\":\"notes.md\"}],\"carry\":[{\"projectId\":\"proj-b\",\"path\":\"doc.md\"}],\"degraded\":false,\"commit\":{\"txn\":null,\"digest\":\"dd0ebc7bea1bcb43\"}}"
+    }
+  },
+  "marksProtection": {
+    "seededBytes": 341,
+    "observedBytes": 341,
+    "identical": true
+  }
+}
