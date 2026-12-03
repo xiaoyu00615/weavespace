@@ -580,27 +580,41 @@ export interface WorkspaceIdentity {
 /**
  * Host 的原子工作区快照（`GET /api/workspace/state`）。
  *
- * 四个字段来自**同一个同步执行块**，因此"身份"与"成员集合"必然属于同一个状态，
- * 调用方可以把它当一份可信集合使用。这是它与 `/api/health` + `/api/projects`
- * 两次请求拼出来的组合的**唯一实质区别**（后者之间可以插进一次添加/移除）。
+ * **原子性的边界**（照抄 Host 侧契约，不扩大）：
+ * - 它**保证**：Host 内部的**项目事务**（添加 / 重命名 / 移除）不会插进快照的同步
+ *   读取块——那些事务的提交点都在 `await` 之后，而端点从 `list()` 到 `sendJson`
+ *   没有任何让出点。"身份"与"成员集合"因此同源，这正是它与 `/api/health` +
+ *   `/api/projects` 两次请求拼出来的组合的实质区别（后者之间可以插进一次变更）；
+ * - 它**不保证**外部文件系统变化下的绝对原子性：`list()` 与 `workspaceKey()` 是两次
+ *   `stat`，别的进程此刻删掉某个根，仍可能得到"列表 READY、摘要却按 `unavailable`
+ *   算"的组合。这类不一致只能由调用方把"变化"判成 unknown 来兜，快照本身兜不住。
+ *
+ * **协议校验成功 ≠ 成员集合可以立即登记为可信**。200 + 合法字段只证明"这份数据自洽"，
+ * 不证明"它此刻仍然有效"。后续有效性由四件事共同决定：
+ * - `mutating`：为 `true` 说明有事务在途，应判 unknown，**不得**重试、**不得**改成 false；
+ * - `workspaceKey`：变了就是换了工作区身份。`downgrade()` **不递增** `revision`，
+ *   所以 **`revision` 不覆盖根身份降级**——只夹逼 `revision` 会漏掉"根被替换但项目
+ *   集合没变"的情形；
+ * - `revision`：结构变更代数，只覆盖添加 / 重命名 / 移除；
+ * - **当前客户端自己的归属**：本页面登记过哪些项目、这些标记属于谁，是客户端侧的事实，
+ *   快照里没有，也不该由 Host 替客户端回答。
  *
  * 三个"看起来像失败、其实是事实"的值必须原样保留，不得由客户端改写：
  * - `workspaceKey === null`：Host 这一次拿不出身份（空工作区 / 计算异常）。
  *   **不得**据此构造一个"空工作区身份"——那是伪造；
- * - `mutating === true`：有结构变更事务在途，这份快照属于"正在变"的状态。
- *   调用方应判 `unknown`，**不得**自行重试，也不得把它当成 `false`；
+ * - `mutating === true`：见上；
  * - `projects` 为空数组：工作区确实没有成员。
  *
- * 这三种状态该怎么用于未保存标记的归属判定，属于 TASK-3E-3，不在协议层决定。
+ * 以上判定全部属于 **TASK-3E-3**；协议层只负责不撒谎地搬运事实。
  */
 export interface WorkspaceSnapshot {
   status: 'APPLIED';
   workspaceMode: 'multi';
-  /** 结构变更代数（添加 / 重命名 / 移除各自 +1）。**不覆盖根身份变化**。 */
+  /** 结构变更代数（添加 / 重命名 / 移除各自 +1）。**不覆盖根身份降级**。 */
   revision: number;
   /** 结构变更事务是否在途。 */
   mutating: boolean;
-  /** 64 位小写十六进制 SHA-256；`null` 见上。 */
+  /** 64 个小写十六进制字符的 SHA-256 摘要（256 bit）；`null` 的含义见上。 */
   workspaceKey: string | null;
   /** 成员集合（只含 `ProjectSummary` 的四个字段，未知字段不透传）。 */
   projects: ProjectSummary[];
@@ -612,6 +626,10 @@ export interface WorkspaceSnapshot {
  * `UNSUPPORTED` **只有 Demo 一种来源**：Demo 没有 Host，因此既不能伪造快照，
  * 也不能假装"空工作区"。Live 客户端遇到 404 / 5xx / 任何不合法响应一律**抛错**，
  * 绝不用这个分支把失败包装成"不支持"。
+ *
+ * 注意 `404` 的含义很窄：它只说明**这一次快照请求没有拿到可用端点响应**
+ * （Legacy / 静态 / 旧版 Host / 代理拦截都可能），**不能**据此证明 Host 的实际
+ * 运行模式。要判模式请走 `/api/health`，别从一次 404 推断。
  */
 export type WorkspaceSnapshotOutcome =
   | WorkspaceSnapshot
@@ -620,8 +638,9 @@ export type WorkspaceSnapshotOutcome =
 /**
  * 快照响应不合法的原因（全部是**抛出**，不是返回值）。
  *
- * 分类刻意做细：调用方（以及 3E-3 的状态机）需要区分"Host 说没有这个端点"
- * 与"Host 给了坏数据"，前者的处置是降级，后者是 bug。
+ * 分类刻意做细：调用方（以及 3E-3 的状态机）需要区分"这一次没拿到可用端点响应"
+ * （`http-status`，可能只是降级）与"端点给了坏数据"（其余，属于 Host 侧缺陷）。
+ * 注意前者**不能**反推 Host 的运行模式（见 `WorkspaceSnapshotOutcome` 的说明）。
  */
 export type WorkspaceSnapshotErrorReason =
   | 'http-status'
@@ -1129,12 +1148,17 @@ interface ApiEnvelope {
 const REQUEST_TIMEOUT_MS = 20_000;
 
 /**
- * 单次请求：`jsonOk` 记录"响应体是否真的是 JSON"。
+ * 单次请求：`jsonOk` / `raw` 是为**新端点**补的两个旁路字段，`body` 保持旧语义。
  *
- * 既有的调用方一律把解析失败降级成空 body（旧版 Host 会返回 HTML 错误页，
- * 只要状态码对得上就继续走），所以这个标志位是为了**新端点**才加的：
- * 原子快照无法区分"空对象"与"根本没解析出来"，而这两种处境必须分开报错。
- * 既有调用方不看这个字段，行为不变。
+ * 为什么 `body` 必须原样接收解析结果（包括 `null`）：它是十几个既有调用方的输入。
+ * 一旦在这里把 `null` 归一成 `{}`，`listProjects()` 就会把"Host 回了一个 JSON null"
+ * 从**抛错**变成**返回 `[]`** —— 上层会把 `[]` 当成"可信的空项目集合"继续执行，
+ * 于是"读失败"被悄悄伪装成"确实没有项目"（TASK-3E-2-R1 / DR01）。
+ * 所以这里只做 `raw as ApiEnvelope` 的**类型断言**（保持传输函数原状），
+ * 不做事前窄化：它既不代表信任，也不豁免新快照解析器的运行时校验。
+ *
+ * 解析失败（非 JSON）仍按旧行为降级成空 body —— 旧版 Host 会返回 HTML 错误页，
+ * 既有调用方依赖"状态码对就继续走"。新端点用 `jsonOk` 区分"空对象"与"没解析出来"。
  */
 async function request(
   baseUrl: string,
@@ -1152,8 +1176,8 @@ async function request(
   let raw: unknown = undefined;
   try {
     raw = await res.json();
+    body = raw as ApiEnvelope;
     jsonOk = true;
-    if (typeof raw === 'object' && raw !== null) body = raw as ApiEnvelope;
   } catch {
     body = {};
     raw = undefined;
@@ -1484,7 +1508,10 @@ function parseWorkspaceSnapshot(
   }
   const revision = row.revision;
   if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0) {
-    throw new WorkspaceSnapshotError('revision', httpStatus, String(revision));
+    // 用 `seenOf` 描述"看到了什么"：`String(revision)` 会对 `{toString: null}`
+    // 这类对象抛原生 TypeError，于是"非法 revision"会伪装成"程序崩溃"
+    // （TASK-3E-2-R1 / DR02）。这里绝不能对未经验证的值做隐式/显式转换。
+    throw new WorkspaceSnapshotError('revision', httpStatus, seenOf(revision));
   }
   const mutating = row.mutating;
   if (typeof mutating !== 'boolean') {
@@ -1576,9 +1603,10 @@ export function createLiveClient(baseUrl = ''): WeaveSpaceClient {
     async workspaceSnapshot() {
       const { httpStatus, jsonOk, raw } = await request(baseUrl, '/api/workspace/state');
       /**
-       * 先判状态码，再解析：`404` 的含义是"这个 Host 没有该端点"（Legacy / 静态 /
-       * 旧版），与"端点给了坏数据"是两类不同的事实，不能混成同一个"格式错误"。
-       * 两者都**抛错**——Live 客户端绝不用 `UNSUPPORTED` 包装失败。
+       * 先判状态码，再解析。`404` 只说明**这一次请求没有拿到可用端点响应**
+       * （Legacy / 静态 / 旧版 Host / 代理都可能），**不**据此推断 Host 的运行模式；
+       * 要判模式请走 `/api/health`。
+       * 无论 404 还是坏数据都**抛错**——Live 客户端绝不用 `UNSUPPORTED` 包装失败。
        */
       if (httpStatus !== 200) {
         throw new WorkspaceSnapshotError('http-status', httpStatus);

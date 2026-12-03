@@ -6,6 +6,11 @@
 >
 > 一句话结论：客户端现在能拿到一份"身份 + 成员集合同源"的快照，并且**拿不到时
 > 一定抛错**——不会用 `projects: []` 或 `/api/health` + `/api/projects` 拼接来伪造结论。
+>
+> **TASK-3E-2-R1 追加 §13**：修 DR01（共享 `request()` 把 JSON `null` 归一成 `{}`，
+> 悄悄把旧调用方从"抛错"变成"返回空集合"）、DR02（非法 `revision` 在错误构造里抛
+> 原生 `TypeError`）、DR03（快照注释把"Host 内部事务不插入"说成"必然同源可信"）。
+> 前三节（§1–§12）保持 3E-2 交付时的原文，未删改。
 
 ---
 
@@ -285,3 +290,257 @@ T20 没有安装 fetch 桩（它本来就不需要网络），变异后的 Demo 
 
 > 结束状态：HEAD 与 `origin/wip/…-task3e-2-client-workspace-snapshot` 一致；
 > 工作区干净；`main` 仍 `79b99e5`；R1（`a16e6f3`）、R2（`ad1f64f`）与 3E-1（`69d7e72`）分支均未动。
+
+---
+
+## 13. TASK-3E-2-R1 · 复审收口（DR01 / DR02 / DR03）
+
+> 三项复审问题各有一条事实依据：DR01 是**未经授权的旧行为变化**，DR02 是**错误构造
+> 路径自身崩溃**，DR03 是**注释把 Host 的保证说大了**。本轮只修这三项，不改功能面。
+
+### 13.1 基线与分支
+
+| 项 | 值 |
+|---|---|
+| 指定基线 / 父提交 | `3125011b36015cbf7ea9a54faa08208851994534`（本地 HEAD 与 `origin/…-task3e-2-client-workspace-snapshot` 一致） |
+| 新分支 | `wip/ui-f03-b4-04-01-dr01-task3e-2-r1-review-closure`（创建前本地 `rev-parse --verify` 退出码 1、远端 `ls-remote` 空） |
+| 创建方式 | 从指定 SHA 直接 `git switch -c`；未 amend / rebase / merge / Worktree |
+| 起始工作区 | 干净 |
+| `main` | `79b99e53ed218e06ece85c49af70d4cd2385ac3a` == `origin/main`，未改 |
+| 3E-2 原分支 | 仍 `3125011`，未动 |
+
+起始文件 SHA-256：
+
+```
+0e126754bda1b2cb449a32605b30ba21695a942e1a6d78b65dfb59dfd17466ad  apps/shell/src/client/client-api.ts
+28b28337ee5afa2df7d6a20d0c93afc706ee098557a6506005f983df2339f19b  tests/suites/134-dr01-workspace-snapshot-client.test.ts
+e22c08ff124726b1ff1e12f6419c1e7d7ce6259278512f4afb3ad055f07688f6  docs/evidence/ui-f03-b4-r4-01-dr01/task3e-2-client-snapshot-report.md
+```
+
+### 13.2 DR01：共享 `request()` 改变了旧接口的异常行为
+
+**代码事实（3E-2 提交 `3125011` 的状态）**：
+
+```ts
+try {
+  raw = await res.json();
+  jsonOk = true;
+  if (typeof raw === 'object' && raw !== null) body = raw as ApiEnvelope;  // ← 问题
+} catch { … }
+```
+
+父提交（`ad1f64f`，即 3E-2 之前的基线）里这一行是 `body = raw as ApiEnvelope;`。
+两者在 **JSON `null`** 上分道扬镳：
+
+| 响应 | 基线 `body` | 3E-2 `body` | `listProjects()` 结果 |
+|---|---|---|---|
+| `null` | `null` | `{}` | 基线 **抛 `TypeError`**；3E-2 **返回 `[]`** |
+| `{}` / 数组 / 标量 / 非 JSON | 同左 | 同左 | 行为一致（见 §13.5 的对照用例） |
+
+后果不是"少一个字段"，而是**语义翻转**：`[]` 会被 `loadWorkspace` 当成
+"可信的空项目集合"继续执行，把一次读取失败伪装成"确实没有项目"。
+`workspaceIdentity()` 同样受害：基线在 `null.status` 上抛 `TypeError`，3E-2 变成
+`Error('health not applied')`——两者都不是"连上了"，但异常类型属于外部可观察行为。
+
+**修复**：恢复无条件赋值，只保留新增的 `jsonOk` / `raw` 两个旁路字段。
+
+```ts
+try {
+  raw = await res.json();
+  body = raw as ApiEnvelope;   // 类型断言保持原状：不代表信任，也不豁免快照解析器的运行时校验
+  jsonOk = true;
+} catch { body = {}; raw = undefined; jsonOk = false; }
+```
+
+**未做的事**：没有顺手把 `listProjects()` 改成 fail-closed。它现存的其它宽松行为
+（404 → `[]`、条目不过滤）属于 3E-6 / HF1 工程线，本轮**不碰**——否则又是一次
+未经授权的行为变化。
+
+### 13.3 DR02：非法 `revision` 可能绕过结构化异常分类
+
+**代码事实**：`throw new WorkspaceSnapshotError('revision', httpStatus, String(revision));`
+
+`String()` 对未经验证的值做 `ToPrimitive(hint: string)`。当 `revision` 是
+`{"toString": null}` 时，`toString` 不可调用 → 退化到 `valueOf`（`Object.prototype.valueOf`
+返回对象本身，不是原始值）→ 抛 **`TypeError: Cannot convert object to primitive value`**。
+于是"Host 给了坏数据"变成"客户端崩溃"，`reason` 分类彻底丢失。
+数组形式 `[{ "toString": null }]` 同样在 `Array.prototype.join` 里触发。
+
+**修复**：改用已有的 `seenOf()`（字符串原样、空串标注 `<空串>`、数组报 `array`、其余报
+`typeof`），**不对未验证的值做任何转换**：
+
+```ts
+throw new WorkspaceSnapshotError('revision', httpStatus, seenOf(revision));
+```
+
+**接受范围没有变化**：仍然是 `number` + `Number.isSafeInteger` + `>= 0`；
+`T3E2-T12` 的六个非法值（`-1` / `1.5` / `'3'` / `null` / `undefined` / `MAX_SAFE_INTEGER+2`）
+与 `T3E2-T06` 的 `0` 全部保持原判。
+
+**网络层不变**：`fetch` 自身失败仍抛原生异常（`request()` 不 catch 它），
+本轮没有把网络错误改写成 `WorkspaceSnapshotError`。
+
+### 13.4 DR03：注释把 Host 的原子性保证说大了
+
+原文（3E-2）：
+
+```
+四个字段来自**同一个同步执行块**，因此"身份"与"成员集合"必然属于同一个状态，
+调用方可以把它当一份可信集合使用。这是它与 /api/health + /api/projects
+两次请求拼出来的组合的**唯一实质区别**
+```
+
+三个问题：把"Host 内部事务不插入"说成"必然同源可信"；"唯一实质区别"忽略了
+外部文件系统变化；"可信集合"直接跳过了"校验成功 ≠ 可以登记"这一步。
+
+**修订后的注释**（`WorkspaceSnapshot` 的 JSDoc）明确六件事：
+
+1. Host 内部的**项目事务**（添加 / 重命名 / 移除）不会插进快照的同步读取块；
+2. **不保证**外部文件系统变化下的绝对原子性（`list()` 与 `workspaceKey()` 是两次 `stat`）；
+3. **协议校验成功 ≠ 成员集合可以立即登记为可信**（200 + 合法字段只证明"自洽"）；
+4. 后续有效性由 `mutating`、`workspaceKey`、`revision` 与**当前客户端自己的归属**共同决定；
+5. `downgrade()` 不递增 `revision`，所以 **`revision` 不覆盖根身份降级**；
+6. 可信度判定属于 **TASK-3E-3**，协议层只负责搬运事实。
+
+另改两处措辞：
+
+| 原文 | 修订 |
+|---|---|
+| `64 位小写十六进制 SHA-256` | `64 个小写十六进制字符的 SHA-256 摘要（256 bit）`（"64 位"会被读成 64 bit） |
+| 「404 的含义是"这个 Host 没有该端点（Legacy / 静态 / 旧版）"」 | 「404 只说明**这一次快照请求没有拿到可用端点响应**（Legacy / 静态 / 旧版 Host / 代理拦截都可能），**不能**据此证明 Host 的实际运行模式；要判模式请走 `/api/health`」 |
+
+`WorkspaceSnapshotErrorReason` 的说明同步弱化（"这一次没拿到可用端点响应" ≠ "Host 说没有这个端点"）。
+**Host 侧注释与执行代码一个字节都没动**（见 §13.7）。
+
+### 13.5 修改前后对照
+
+| 位置 | 前 | 后 |
+|---|---|---|
+| `request()` 的 `body` 赋值 | 仅 `object && !== null` 才赋值 | 无条件 `body = raw as ApiEnvelope` |
+| `request()` 的 JSDoc | "jsonOk 记录响应体是否真的是 JSON" | 写明"`body` 保持旧语义、`null` 不得归一"及其后果 |
+| `parseWorkspaceSnapshot` revision 分支 | `String(revision)` | `seenOf(revision)` + 说明为何不能转换 |
+| `WorkspaceSnapshot` JSDoc | 四点（含"可信集合""唯一实质区别"） | 边界六条 + 三条"看似失败其实是事实" |
+| `workspaceKey` 字段注释 | "64 位小写十六进制 SHA-256" | "64 个小写十六进制字符的 SHA-256 摘要（256 bit）" |
+| `revision` 字段注释 | "不覆盖根身份变化" | "不覆盖根身份**降级**" |
+| `WorkspaceSnapshotOutcome` | 未提 404 的界限 | 增补"404 不能证明运行模式" |
+| Live 实现内的注释 | "404 的含义是 Host 没有该端点" | 同 §13.4 的弱化表述 |
+
+唯一非注释改动是 `request()` 与 revision 分支各一处（见上表前两行）。
+
+### 13.6 新增回归测试与真实红绿
+
+新增 7 项（Suite 134：23 → **30**）：
+
+| 用例 | 覆盖 |
+|---|---|
+| `T3E2-R1-01` | JSON `null` 时 `listProjects()` **必须拒绝**（不得返回 `[]`） |
+| `T3E2-R1-02` | JSON `null` 时 `workspaceSnapshot()` 抛 `body-shape` |
+| `T3E2-R1-03` | 基线对照：`listProjects()` 在对象 / 数组 / 字符串标量 / 数字标量 / 非 JSON / 错误字段类型下的行为不变 |
+| `T3E2-R1-04` | 基线对照：`workspaceIdentity()` 在 JSON `null` 下抛 `TypeError`、非 JSON 下判 `health not applied` |
+| `T3E2-R1-05` | DR02：`revision = {toString: null}` → `revision` 分类 |
+| `T3E2-R1-06` | DR02：`revision = {toString: {}, valueOf: null}` → `revision` 分类 |
+| `T3E2-R1-07` | DR02：`revision = [{toString: null}]` → `revision` 分类 |
+
+**红态（先跑，后改）**：在 `3125011` 基线上执行同一套件（30 项）：
+
+```
+not ok 24 - T3E2-R1-01 … listProjects 必须拒绝（不得返回 []）
+ok     25 - T3E2-R1-02 … 抛 body-shape
+ok     26 - T3E2-R1-03 … listProjects 基线对照
+not ok 27 - T3E2-R1-04 … workspaceIdentity 基线对照
+not ok 28 - T3E2-R1-05 … {toString:null}
+not ok 29 - T3E2-R1-06 … {toString:{}, valueOf:null}
+not ok 30 - T3E2-R1-07 … 包含非法对象的数组
+# tests 30   # pass 25   # fail 5
+```
+
+失败明细（原样摘录）：
+
+| 用例 | 实际失败 |
+|---|---|
+| R1-01 | `Missing expected rejection (TypeError).` —— 实际返回了 `[]` |
+| R1-04 | `The error is expected to be an instance of "TypeError". Received "Error"` —— 实际是 `health not applied` |
+| R1-05/06/07 | `应抛 WorkspaceSnapshotError，实际：TypeError: Cannot convert object to primitive value` |
+
+**如实说明**：`R1-02` 在基线上**已经是绿的**——3E-2 的快照路径本来就用 `raw`
+（而非 `body`）做校验，所以 `null` 早就被判 `body-shape`。DR01 的真实受害面是
+**旧调用方**，不是快照自身。`R1-03` 全绿同理：非 `null` 的响应在两种实现下完全一致。
+这两项是**护栏**（防止修 DR01 时把 JSON `null` 的处理改坏），不是"我改绿"的。
+
+**绿态（修复后）**：
+
+```
+# tests 30   # pass 30   # fail 0   # skipped 0   # todo 0
+```
+
+原 `T01`–`T23` 一条未改、一条未删（`T22` / `T23` 保留原断言）。
+
+### 13.7 变异结果（M1–M13）
+
+每次只改一处 → 跑 Suite 134 → 按字节还原（还原后 `client-api.ts` SHA 回到
+`cc0a11d3…`，复跑 30/30 全绿）。
+
+| 变异 | 结果 | 咬住的用例 |
+|---|---|---|
+| M1 `workspaceKey` 只校验字符串 | **BITTEN** | T14 |
+| M2 不检查 `projectId` 重复 | **BITTEN** | T16 |
+| M3 `projects` 非数组回空集合 | **BITTEN** | T15 |
+| M4 404 返回 `UNSUPPORTED` | **BITTEN** | T07 |
+| M5 `revision` 只校验 `number` | **BITTEN** | T12 |
+| M6 条目整体透传 | **BITTEN** | T03 |
+| M7 `mutating` 强转 boolean | **BITTEN** | T13 |
+| M8 Demo 也发请求 | **BITTEN** | T19、T20 |
+| M9 非 JSON 归入 `not-applied` | **BITTEN** | T09 |
+| M10 不校验 `workspaceMode` | **BITTEN** | T11 |
+| M11 `projectId` 允许空串 | **BITTEN** | T17 |
+| **M12** 恢复"仅 object 且非 null 才赋值 body" | **BITTEN** | **R1-01、R1-04** |
+| **M13** 非法 revision 描述改回 `String(revision)` | **BITTEN** | **R1-05、R1-06、R1-07** |
+
+**13/13 BITTEN，无 SURVIVED。** M12 恰好咬住 DR01 的两条回归（旧方法 + 旧身份），
+M13 恰好咬住 DR02 的三条——说明新用例确实是针对缺陷写的，不是对实现的复述。
+M1–M11 全部仍咬原目标，既有契约没有被本轮修复削弱。
+
+### 13.8 门禁（最终字节上实际执行）
+
+| 检查 | 结果 |
+|---|---|
+| Suite 134 | **30 tests / 30 pass / 0 fail / 0 skip / 0 todo** |
+| `npm run test:p0` | **2193 tests / 2190 pass / 0 fail / 2 skipped / 1 todo** |
+| `npm run typecheck` | 通过 |
+| `npm run typecheck:apps` | 通过（shell + server） |
+| `npm run build:shell` | 通过（退出码 0） |
+| `git diff --check` | 通过 |
+
+`2190 = 2183 + 7`（新增 7 项），skip / todo 数量未变（没有用 skip / todo 规避）。
+
+### 13.9 修改范围与冻结文件核验
+
+| 文件 | 操作 | 变更量 | 前 SHA-256 | 后 SHA-256 |
+|---|---|---|---|---|
+| `apps/shell/src/client/client-api.ts` | 修改 | +48 / −20 | `0e126754…f17466ad` | `cc0a11d30dff2467cfb0562be4464474e8966a586c5994f55867d09ae66496d1` |
+| `tests/suites/134-…test.ts` | 修改（追加 7 项） | +69 / −0 | `28b28337…2339f19b` | `71f0216fcd5c3af6c39a156b168e4120ddbb0d30b2d288ba50e59f0d694d9031` |
+| 本报告 | 修改（追加 §13） | — | `e22c08ff…07688f6` | 提交后由 `git show HEAD:…` 复核 |
+
+未改动（逐项 sha256 核验）：
+
+| 文件 | SHA-256 |
+|---|---|
+| `apps/server/src/server.ts` | `71c8d6d74950ed3c6df4f2994e799911b92eb6007398e6fb9dfc3a8d016aa96b`（= TASK-3E-1-R2 交付值） |
+| `apps/server/src/project-runtime.ts` | `3f7025122d016c29d06f723f82d6a5978b249ace5e2543f89d7d1bb1624ac93d` |
+| `tests/suites/133-…test.ts` | `f126d673e994ba2a5230d84b3fce38b8addb73bf2750fcd7c9fae00312336ac0` |
+
+`git diff --name-only` 只有 `client-api.ts` 与 Suite 134（本报告为新增文件时同列）。
+Provider / `DocumentActionsContext` / `workspace-load` / `workspace-restore` /
+`workspace-write-gate` / `unsaved-mark-*` / Suite 126–133 / V1 存储协议 全部未进入 diff。
+
+### 13.10 Git
+
+| 项 | 值 |
+|---|---|
+| 分支 | `wip/ui-f03-b4-04-01-dr01-task3e-2-r1-review-closure` |
+| 父提交 | `3125011b36015cbf7ea9a54faa08208851994534` |
+| 提交信息 | `fix(ui-f03-b4-dr01): restore request() body semantics and harden snapshot errors` |
+| 合并 | 无（未合并 `main`，未动 3E-2 / R2 / R1 / 3E-1 分支） |
+
+> 结束状态：HEAD 与 `origin/wip/…-task3e-2-r1-review-closure` 一致；工作区干净；
+> `main` 仍 `79b99e5`；3E-2 分支仍 `3125011`。

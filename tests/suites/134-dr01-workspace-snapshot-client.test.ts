@@ -382,3 +382,72 @@ test('T3E2-T23 workspaceIdentity 的 null 语义未变：缺少摘要字段仍�
   const identity = await createLiveClient('').workspaceIdentity();
   assert.equal(identity.workspaceKey, null);
 });
+
+/* ------------------------------------------------------------------ *
+ * F. TASK-3E-2-R1 复审回归（DR01 / DR02）
+ *
+ * DR01：共享 `request()` 曾把 JSON `null` 归一成 `{}`，等于**悄悄改变**旧调用方
+ * 的异常行为（旧代码在 `null.projects` 上直接抛 TypeError，新代码返回 `[]`）。
+ * 这里把两条路径的既有语义钉住：旧方法维持原样，新快照解析器独立拒绝。
+ * ------------------------------------------------------------------ */
+
+test('T3E2-R1-01 DR01：HTTP 200 + JSON null 时 listProjects 必须拒绝（不得返回 []）', async (t) => {
+  installStaticFetch(t, { status: 200, raw: 'null' });
+  // 基线语义：body 就是 null，读 `.projects` 抛 TypeError。返回 [] 会被上层
+  // 当成"可信空项目集合"—— 那正是 DR01 指出的越权行为变化。
+  await assert.rejects(createLiveClient('').listProjects(), TypeError);
+});
+
+test('T3E2-R1-02 DR01：HTTP 200 + JSON null 时 workspaceSnapshot 抛 body-shape', async (t) => {
+  installStaticFetch(t, { status: 200, raw: 'null' });
+  await expectSnapshotError(createLiveClient('').workspaceSnapshot(), 'body-shape', 200);
+});
+
+test('T3E2-R1-03 DR01 基线对照：listProjects 在对象 / 数组 / 标量 / 非 JSON 下行为不变', async (t) => {
+  const cases: Array<{ name: string; spec: MockReply; expected: ProjectSummary[] }> = [
+    {
+      name: '正常对象',
+      spec: {
+        status: 200,
+        body: { status: 'APPLIED', projects: [{ projectId: 'project-a', name: '项目 A', status: 'READY' }] },
+      },
+      expected: [{ projectId: 'project-a', name: '项目 A', status: 'READY' }],
+    },
+    { name: 'JSON 数组', spec: { status: 200, raw: '[]' }, expected: [] },
+    { name: 'JSON 字符串标量', spec: { status: 200, raw: '"APPLIED"' }, expected: [] },
+    { name: 'JSON 数字标量', spec: { status: 200, raw: '42' }, expected: [] },
+    { name: '非 JSON（HTML 错误页）', spec: { status: 200, raw: '<html>oops</html>', contentType: 'text/html' }, expected: [] },
+    { name: 'projects 字段类型不对', spec: { status: 200, body: { projects: 'nope' } }, expected: [] },
+  ];
+  for (const item of cases) {
+    installStaticFetch(t, item.spec);
+    assert.deepEqual(await createLiveClient('').listProjects(), item.expected, item.name);
+  }
+});
+
+test('T3E2-R1-04 DR01 基线对照：workspaceIdentity 在 JSON null / 非 JSON 下行为不变', async (t) => {
+  // JSON null：基线读 `(null).status` 直接抛 TypeError（不是"降级成 legacy"）
+  installStaticFetch(t, { status: 200, raw: 'null' });
+  await assert.rejects(createLiveClient('').workspaceIdentity(), TypeError);
+
+  // 非 JSON：基线降级成空 body，于是判"health not applied"
+  installStaticFetch(t, { status: 200, raw: '<html>oops</html>', contentType: 'text/html' });
+  await assert.rejects(createLiveClient('').workspaceIdentity(), /health not applied/);
+});
+
+/* DR02：非法 revision 的错误构造本身不能再抛原生异常。 */
+
+test('T3E2-R1-05 DR02：revision 为 {toString:null} 抛 revision（不得抛 TypeError）', async (t) => {
+  installStaticFetch(t, { status: 200, body: snapshotBody({ revision: { toString: null } }) });
+  await expectSnapshotError(createLiveClient('').workspaceSnapshot(), 'revision', 200);
+});
+
+test('T3E2-R1-06 DR02：revision 为 {toString:{}, valueOf:null} 抛 revision', async (t) => {
+  installStaticFetch(t, { status: 200, body: snapshotBody({ revision: { toString: {}, valueOf: null } }) });
+  await expectSnapshotError(createLiveClient('').workspaceSnapshot(), 'revision', 200);
+});
+
+test('T3E2-R1-07 DR02：revision 为包含非法对象的数组，抛 revision', async (t) => {
+  installStaticFetch(t, { status: 200, body: snapshotBody({ revision: [{ toString: null }] }) });
+  await expectSnapshotError(createLiveClient('').workspaceSnapshot(), 'revision', 200);
+});
