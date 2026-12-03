@@ -1,0 +1,52 @@
+# p0-run2 失败片段（完整 TAP 块，未删改）
+
+source: docs/evidence/ui-f03-b4-r4-01-dr01/logs-int01/p0-run2.log  lines 12530-12568
+
+ok 2065 - P2-01s 回收区对象被外部替换：判 conflicted（不是 missing），恢复被拒绝
+  ---
+  duration_ms: 110.3011
+  type: 'test'
+  ...
+# Subtest: P2-01t 删除前源对象被替换：Provider 按 expectedIdentity 拒绝，替换对象毫发无损
+not ok 2066 - P2-01t 删除前源对象被替换：Provider 按 expectedIdentity 拒绝，替换对象毫发无损
+  ---
+  duration_ms: 34.0269
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\suites\\89-s11ux02c03p2-trash-crash.test.ts:330:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'MOVED'
+    - 'REJECTED'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'REJECTED'
+  actual: 'MOVED'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/suites/89-s11ux02c03p2-trash-crash.test.ts:345:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: R1-01a 回收：占位被同名 0 字节外部文件替换 → 拒绝且绝不覆盖外部对象
+ok 2067 - R1-01a 回收：占位被同名 0 字节外部文件替换 → 拒绝且绝不覆盖外部对象
+  ---
+  duration_ms: 35.0578
+  type: 'test'
+  ...
+# Subtest: R1-01b 回收：占位被删除（名字空出）→ 重新排他占位一次并成功移动
+ok 2068 - R1-01b 回收：占位被删除（名字空出）→ 重新排他占位一次并成功移动
+  ---
+  duration_ms: 37.3388
+
+=== run2 统计 ===
+# tests 2308
+# suites 0
+# pass 2304
+# fail 1
+# cancelled 0
+# skipped 2
+# todo 1

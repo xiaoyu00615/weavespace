@@ -12,12 +12,18 @@
  * 3. Demo 没有 Host：只回 `UNSUPPORTED/demo`，零网络请求。
  *
  * 全部用可控的 Mock Fetch（替换 `globalThis.fetch`），不依赖真实网络与真实 Host。
+ *
+ * **TASK-3E-INT-01**：`listProjects()` 已并入 HF1 的 fail-closed 契约（404 / 5xx /
+ * 非数组 / 坏条目一律抛 `ProjectListError`），因此原先"旧方法在 404 时返回 `[]`"
+ * 这类**旧契约保护测试**（T22 / R1-01 / R1-03）按集成任务书 §5.3 定向改写；
+ * 快照侧的断言（R1-02 / R1-04 / R1-05~07 及全部 T 组）一条未改。
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   createDemoClient,
   createLiveClient,
+  ProjectListError,
   WorkspaceSnapshotError,
   type ProjectSummary,
 } from '../../apps/shell/src/client/client-api.ts';
@@ -96,6 +102,29 @@ async function expectSnapshotError(
     assert.equal(error.name, 'WorkspaceSnapshotError');
     assert.equal(error.reason, reason, `分类应为 ${reason}，实际 ${error.reason}`);
     assert.equal(error.httpStatus, httpStatus);
+    return true;
+  });
+}
+
+/**
+ * 断言抛的是 `ProjectListError` 且诊断字段正确（TASK-3E-INT-01 / HF1 契约）。
+ *
+ * 只核"是哪个类、哪个 HTTP、哪个错误码"：`message` 是给开发者看的中文说明，
+ * 拿它做断言等于把文案当契约。
+ */
+async function expectProjectListError(
+  promise: Promise<unknown>,
+  httpStatus: number,
+  errorCode: string | null,
+): Promise<void> {
+  await assert.rejects(promise, (error: unknown) => {
+    assert.ok(
+      error instanceof ProjectListError,
+      `应抛 ProjectListError，实际：${error instanceof Error ? error.name : String(error)}`,
+    );
+    assert.equal(error.name, 'ProjectListError');
+    assert.equal(error.httpStatus, httpStatus, `httpStatus 应为 ${httpStatus}`);
+    assert.equal(error.errorCode, errorCode, `errorCode 应为 ${String(errorCode)}`);
     return true;
   });
 }
@@ -357,7 +386,14 @@ test('T3E2-T21 只请求 /api/workspace/state：不碰 /api/health 与 /api/proj
   assert.deepEqual(calls, ['/api/workspace/state']);
 });
 
-test('T3E2-T22 旧方法行为不变：listProjects 在 404 时仍返回 []，workspaceIdentity 仍读 /api/health', async (t) => {
+/**
+ * T22 在 TASK-3E-INT-01 之前断言的是"listProjects 在 404 时返回 `[]`"。
+ *
+ * 那条旧契约已被 HF1 明确废止（404 ≠ 空工作区），本用例按集成任务书 §5.3 改写为
+ * "抛 `ProjectListError` 且保留 errorCode"。`workspaceIdentity()` 的断言一字未动：
+ * 它仍然只读 `/api/health`，与本轮集成无关。
+ */
+test('T3E2-T22 404：listProjects 抛 ProjectListError，workspaceIdentity 仍读 /api/health', async (t) => {
   const calls = installFetch(t, (url) => {
     if (url.endsWith('/api/projects')) {
       return { status: 404, body: { status: 'REJECTED', errorCode: 'ERR_COMMAND_UNSUPPORTED' } };
@@ -372,7 +408,7 @@ test('T3E2-T22 旧方法行为不变：listProjects 在 404 时仍返回 []，wo
   });
 
   const client = createLiveClient('');
-  assert.deepEqual(await client.listProjects(), []);
+  await expectProjectListError(client.listProjects(), 404, 'ERR_COMMAND_UNSUPPORTED');
   assert.deepEqual(await client.workspaceIdentity(), { workspaceMode: 'multi', workspaceKey: KEY_B });
   assert.deepEqual(calls, ['/api/projects', '/api/health']);
 });
@@ -391,11 +427,19 @@ test('T3E2-T23 workspaceIdentity 的 null 语义未变：缺少摘要字段仍�
  * 这里把两条路径的既有语义钉住：旧方法维持原样，新快照解析器独立拒绝。
  * ------------------------------------------------------------------ */
 
-test('T3E2-R1-01 DR01：HTTP 200 + JSON null 时 listProjects 必须拒绝（不得返回 []）', async (t) => {
+/**
+ * R1-01 在 TASK-3E-INT-01 之前断言的是"抛原生 `TypeError`"。
+ *
+ * 那条断言描述的是 `request()` 保持旧 `body` 语义时的**症状**，而不是目标：
+ * 真正要的是"JSON `null` 被拒绝，而不是变成 `[]`"。HF1 并入后拒绝责任移到了
+ * `parseProjectList()` 的根对象守卫上，异常类型变成 `ProjectListError`（带
+ * `httpStatus` / `errorCode` 两个可分类字段），于是按 §5.3 改写。
+ *
+ * DR01 本身仍被钉住：`request()` 的 `body` 语义没有回退（见源码断言组 G8）。
+ */
+test('T3E2-R1-01 DR01：HTTP 200 + JSON null → 抛 ProjectListError（httpStatus 200 / errorCode null）', async (t) => {
   installStaticFetch(t, { status: 200, raw: 'null' });
-  // 基线语义：body 就是 null，读 `.projects` 抛 TypeError。返回 [] 会被上层
-  // 当成"可信空项目集合"—— 那正是 DR01 指出的越权行为变化。
-  await assert.rejects(createLiveClient('').listProjects(), TypeError);
+  await expectProjectListError(createLiveClient('').listProjects(), 200, null);
 });
 
 test('T3E2-R1-02 DR01：HTTP 200 + JSON null 时 workspaceSnapshot 抛 body-shape', async (t) => {
@@ -403,8 +447,15 @@ test('T3E2-R1-02 DR01：HTTP 200 + JSON null 时 workspaceSnapshot 抛 body-shap
   await expectSnapshotError(createLiveClient('').workspaceSnapshot(), 'body-shape', 200);
 });
 
-test('T3E2-R1-03 DR01 基线对照：listProjects 在对象 / 数组 / 标量 / 非 JSON 下行为不变', async (t) => {
-  const cases: Array<{ name: string; spec: MockReply; expected: ProjectSummary[] }> = [
+/**
+ * R1-03 原为"listProjects 在对象 / 数组 / 标量 / 非 JSON 下行为不变"，其中
+ * 数组 / 标量 / 非 JSON / 坏字段四类当时断言的是 `[]`。
+ *
+ * HF1 并入后这四类全部是**必须拒绝**的输入（§5.3 授权两项：合法响应仍成功，
+ * 非法响应统一拒绝），因此拆成"接受"与"拒绝"两张表分别钉住。
+ */
+test('T3E2-R1-03 DR01 基线对照：合法对象与合法空列表仍成功，其余一律拒绝', async (t) => {
+  const accepted: Array<{ name: string; spec: MockReply; expected: ProjectSummary[] }> = [
     {
       name: '正常对象',
       spec: {
@@ -413,15 +464,47 @@ test('T3E2-R1-03 DR01 基线对照：listProjects 在对象 / 数组 / 标量 / 
       },
       expected: [{ projectId: 'project-a', name: '项目 A', status: 'READY' }],
     },
-    { name: 'JSON 数组', spec: { status: 200, raw: '[]' }, expected: [] },
-    { name: 'JSON 字符串标量', spec: { status: 200, raw: '"APPLIED"' }, expected: [] },
-    { name: 'JSON 数字标量', spec: { status: 200, raw: '42' }, expected: [] },
-    { name: '非 JSON（HTML 错误页）', spec: { status: 200, raw: '<html>oops</html>', contentType: 'text/html' }, expected: [] },
-    { name: 'projects 字段类型不对', spec: { status: 200, body: { projects: 'nope' } }, expected: [] },
+    {
+      name: '合法空列表',
+      spec: { status: 200, body: { status: 'APPLIED', projects: [] } },
+      expected: [],
+    },
+    {
+      name: '条目只保留四个允许字段（未知字段不透传）',
+      spec: {
+        status: 200,
+        body: {
+          status: 'APPLIED',
+          projects: [
+            { projectId: 'project-b', name: '项目 B', status: 'UNAVAILABLE', reason: 'root-missing', extra: 1 },
+          ],
+          未知顶层字段: '忽略',
+        },
+      },
+      expected: [{ projectId: 'project-b', name: '项目 B', status: 'UNAVAILABLE', reason: 'root-missing' }],
+    },
   ];
-  for (const item of cases) {
+  for (const item of accepted) {
     installStaticFetch(t, item.spec);
     assert.deepEqual(await createLiveClient('').listProjects(), item.expected, item.name);
+  }
+
+  const rejected: Array<{ name: string; spec: MockReply }> = [
+    { name: 'JSON 数组', spec: { status: 200, raw: '[]' } },
+    { name: 'JSON 字符串标量', spec: { status: 200, raw: '"APPLIED"' } },
+    { name: 'JSON 数字标量', spec: { status: 200, raw: '42' } },
+    { name: '非 JSON（HTML 错误页）', spec: { status: 200, raw: '<html>oops</html>', contentType: 'text/html' } },
+    { name: 'projects 字段类型不对', spec: { status: 200, body: { status: 'APPLIED', projects: 'nope' } } },
+    { name: 'projects 缺失', spec: { status: 200, body: { status: 'APPLIED' } } },
+    {
+      name: '条目结构非法',
+      spec: { status: 200, body: { status: 'APPLIED', projects: [{ projectId: '', name: 'x', status: 'READY' }] } },
+    },
+    { name: 'status 不是 APPLIED', spec: { status: 200, body: { status: 'REJECTED', projects: [] } } },
+  ];
+  for (const item of rejected) {
+    installStaticFetch(t, item.spec);
+    await expectProjectListError(createLiveClient('').listProjects(), 200, null);
   }
 });
 
@@ -450,4 +533,163 @@ test('T3E2-R1-06 DR02：revision 为 {toString:{}, valueOf:null} 抛 revision', 
 test('T3E2-R1-07 DR02：revision 为包含非法对象的数组，抛 revision', async (t) => {
   installStaticFetch(t, { status: 200, body: snapshotBody({ revision: [{ toString: null }] }) });
   await expectSnapshotError(createLiveClient('').workspaceSnapshot(), 'revision', 200);
+});
+
+/* ------------------------------------------------------------------ *
+ * G. TASK-3E-INT-01：两套协议同时成立（hf1 项目列表 + 3E-2 快照）
+ *
+ * 本节验证的是**互不污染**：同一个真实 Live Client、同一份桩，三条读取路径
+ * 各自按自己的契约收场。尤其要证明：
+ * - `listProjects()` 的 fail-closed 没有把快照变成"抛同类错误"；
+ * - 快照的严格校验没有让项目列表变得"更宽松"；
+ * - 快照拿到的 `workspaceKey` / `mutating` 仍然来自 Host 原值，
+ *   不是从 `listProjects()` 的结果里推导出来的。
+ * ------------------------------------------------------------------ */
+
+const HEALTH_MULTI: MockReply = {
+  status: 200,
+  body: { status: 'APPLIED', workspaceMode: 'multi', workspaceKey: KEY_A },
+};
+
+/** 按路径分派；未登记的路径回 500（出现即说明请求了不该请求的端点）。 */
+function installRoutedFetch(
+  t: { after: (fn: () => void) => void },
+  routes: Record<string, MockReply>,
+): string[] {
+  return installFetch(t, (url) => {
+    const path = url.replace(/^https?:\/\/[^/]+/, '');
+    return routes[path] ?? { status: 500, raw: 'unexpected endpoint' };
+  });
+}
+
+test('T3E2-INT-G1 200 合法：listProjects / workspaceSnapshot / workspaceIdentity 三条路径同时成立', async (t) => {
+  const calls = installRoutedFetch(t, {
+    '/api/projects': { status: 200, body: { status: 'APPLIED', projects: [{ projectId: 'project-a', name: '项目 A', status: 'READY' }] } },
+    '/api/workspace/state': { status: 200, body: snapshotBody() },
+    '/api/health': HEALTH_MULTI,
+  });
+  const client = createLiveClient('');
+  assert.deepEqual(await client.listProjects(), [{ projectId: 'project-a', name: '项目 A', status: 'READY' }]);
+  const snapshot = await client.workspaceSnapshot();
+  assert.equal(snapshot.status, 'APPLIED');
+  if (snapshot.status !== 'APPLIED') return;
+  assert.equal(snapshot.workspaceKey, KEY_A);
+  assert.equal(snapshot.revision, 7);
+  assert.deepEqual(await client.workspaceIdentity(), { workspaceMode: 'multi', workspaceKey: KEY_A });
+  assert.deepEqual(calls, ['/api/projects', '/api/workspace/state', '/api/health']);
+});
+
+test('T3E2-INT-G2 404：listProjects 抛 ProjectListError，快照抛 http-status，identity 仍只读 /api/health', async (t) => {
+  installRoutedFetch(t, {
+    '/api/projects': { status: 404, body: { status: 'REJECTED', errorCode: 'ERR_COMMAND_UNSUPPORTED' } },
+    '/api/workspace/state': { status: 404, body: { status: 'REJECTED', errorCode: 'ERR_COMMAND_UNSUPPORTED' } },
+    '/api/health': { status: 404, body: { status: 'REJECTED' } },
+  });
+  const client = createLiveClient('');
+  await expectProjectListError(client.listProjects(), 404, 'ERR_COMMAND_UNSUPPORTED');
+  await expectSnapshotError(client.workspaceSnapshot(), 'http-status', 404);
+  // workspaceIdentity 的 404 仍是"health 失败"，与 listProjects 的失败互不牵连
+  await assert.rejects(client.workspaceIdentity(), /health 404/);
+});
+
+test('T3E2-INT-G3 502 + HTML：两条读取都拒绝，且分类各按自己的契约', async (t) => {
+  installRoutedFetch(t, {
+    '/api/projects': { status: 502, raw: '<html>bad gateway</html>', contentType: 'text/html' },
+    '/api/workspace/state': { status: 502, raw: '<html>bad gateway</html>', contentType: 'text/html' },
+    '/api/health': { status: 502, raw: '<html>bad gateway</html>', contentType: 'text/html' },
+  });
+  const client = createLiveClient('');
+  await expectProjectListError(client.listProjects(), 502, null);
+  // 快照先判状态码：502 是 http-status，不是 not-json（两者不可混为一谈）
+  await expectSnapshotError(client.workspaceSnapshot(), 'http-status', 502);
+  await assert.rejects(client.workspaceIdentity(), /health 502/);
+});
+
+test('T3E2-INT-G4 200 + JSON null：listProjects 抛 ProjectListError，快照抛 body-shape', async (t) => {
+  installRoutedFetch(t, {
+    '/api/projects': { status: 200, raw: 'null' },
+    '/api/workspace/state': { status: 200, raw: 'null' },
+    '/api/health': { status: 200, raw: 'null' },
+  });
+  const client = createLiveClient('');
+  await expectProjectListError(client.listProjects(), 200, null);
+  await expectSnapshotError(client.workspaceSnapshot(), 'body-shape', 200);
+  // 旧方法仍走"body 原样接收"的老路（DR01 未回退）：null 上读字段就是 TypeError
+  await assert.rejects(client.workspaceIdentity(), TypeError);
+});
+
+test('T3E2-INT-G5 200 非 JSON：listProjects 拒绝，快照抛 not-json', async (t) => {
+  installRoutedFetch(t, {
+    '/api/projects': { status: 200, raw: '<html>oops</html>', contentType: 'text/html' },
+    '/api/workspace/state': { status: 200, raw: '<html>oops</html>', contentType: 'text/html' },
+    '/api/health': { status: 200, raw: '<html>oops</html>', contentType: 'text/html' },
+  });
+  const client = createLiveClient('');
+  await expectProjectListError(client.listProjects(), 200, null);
+  await expectSnapshotError(client.workspaceSnapshot(), 'not-json', 200);
+  await assert.rejects(client.workspaceIdentity(), /health not applied/);
+});
+
+test('T3E2-INT-G6 200 但条目非法：两套解析器都拒绝，且都不做"过滤坏条目"', async (t) => {
+  const badEntry = { projectId: 'project-a', name: '项目 A', status: 'BROKEN' };
+  installRoutedFetch(t, {
+    '/api/projects': { status: 200, body: { status: 'APPLIED', projects: [badEntry] } },
+    '/api/workspace/state': { status: 200, body: snapshotBody({ projects: [badEntry] }) },
+    '/api/health': HEALTH_MULTI,
+  });
+  const client = createLiveClient('');
+  await expectProjectListError(client.listProjects(), 200, null);
+  await expectSnapshotError(client.workspaceSnapshot(), 'project-entry', 200);
+});
+
+test('T3E2-INT-G7 合法空列表：listProjects 返回 []，快照保留 Host 原始身份字段', async (t) => {
+  installRoutedFetch(t, {
+    '/api/projects': { status: 200, body: { status: 'APPLIED', projects: [] } },
+    '/api/workspace/state': { status: 200, body: snapshotBody({ projects: [], revision: 12, workspaceKey: KEY_B }) },
+    '/api/health': HEALTH_MULTI,
+  });
+  const client = createLiveClient('');
+  assert.deepEqual(await client.listProjects(), []);
+  const snapshot = await client.workspaceSnapshot();
+  assert.equal(snapshot.status, 'APPLIED');
+  if (snapshot.status !== 'APPLIED') return;
+  // 空列表**不**影响身份：key/revision 是 Host 给的，不是从列表推出来的
+  assert.deepEqual(snapshot.projects, []);
+  assert.equal(snapshot.workspaceKey, KEY_B);
+  assert.equal(snapshot.revision, 12);
+  assert.equal(snapshot.mutating, false);
+});
+
+test('T3E2-INT-G8 网络失败：两条读取都抛原生异常，不得被包装成业务错误或 []', async (t) => {
+  const calls = installFetch(t, () => {
+    throw new TypeError('fetch failed');
+  });
+  const client = createLiveClient('');
+  await assert.rejects(client.listProjects(), (error: unknown) => {
+    assert.equal(error instanceof ProjectListError, false, '网络层失败不得包装成 ProjectListError');
+    assert.ok(error instanceof TypeError);
+    return true;
+  });
+  await assert.rejects(client.workspaceSnapshot(), (error: unknown) => {
+    assert.equal(error instanceof WorkspaceSnapshotError, false, '网络层失败不得包装成 WorkspaceSnapshotError');
+    assert.ok(error instanceof TypeError);
+    return true;
+  });
+  assert.equal(calls.length, 2, '两次调用各发一次请求，都不重试');
+});
+
+test('T3E2-INT-G9 key=null / mutating=true：协议层原样保留，不改写成"稳定空工作区"', async (t) => {
+  installRoutedFetch(t, {
+    '/api/projects': { status: 200, body: { status: 'APPLIED', projects: [] } },
+    '/api/workspace/state': { status: 200, body: snapshotBody({ workspaceKey: null, mutating: true }) },
+    '/api/health': HEALTH_MULTI,
+  });
+  const client = createLiveClient('');
+  assert.deepEqual(await client.listProjects(), []);
+  const snapshot = await client.workspaceSnapshot();
+  assert.equal(snapshot.status, 'APPLIED');
+  if (snapshot.status !== 'APPLIED') return;
+  assert.equal(snapshot.workspaceKey, null, '不得改写成空串或空集合摘要');
+  assert.equal(snapshot.mutating, true, '不得重试成 false');
+  // 这两个事实的**业务**解释（能否登记可信集合）属于 verified-projects，不在传输层
 });

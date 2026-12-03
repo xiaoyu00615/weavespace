@@ -82,7 +82,20 @@ test('UI-01b Legacy：workspaceMode=legacy 且没有项目列表', async () => {
   const client = createLiveClient(server.url);
   try {
     assert.equal(await client.workspaceMode(), 'legacy');
-    assert.deepEqual(await client.listProjects(), []);
+    /**
+     * Legacy 没有项目列表端点（Host 回 404）。
+     *
+     * TASK-3E-6-HF1 之前这里断言的是 `[]` —— 那正是缺陷：把"端点不存在"与
+     * "工作区里真的没有项目"折叠成同一个值，调用方无法区分，一次 5xx 就能被
+     * 当成"可信的空项目集合"去删掉项目级未保存标记。现在只允许抛错。
+     *
+     * （TASK-3E-INT-01 把 HF1 的 fail-closed 契约并入主实施基线，本断言随之生效。）
+     */
+    await assert.rejects(
+      () => client.listProjects(),
+      (error: Error) => error.name === 'ProjectListError' && /HTTP 404/.test(error.message),
+      'Legacy 缺端点必须抛错，不得返回空数组',
+    );
     const opened = await client.openDocument('a.md');
     assert.equal(opened.status, 'APPLIED');
     assert.equal(opened.document?.resourceId, 'doc:a.md', 'Legacy 身份格式不变');
