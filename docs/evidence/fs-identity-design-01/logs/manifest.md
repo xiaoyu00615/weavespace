@@ -204,17 +204,25 @@ git status --short -- apps packages plugins tests              # 应无未跟踪
 | 内容提交 | `95d64dd46e9623fb0b6c77b85804d31d33108f49` |
 | 内容提交父提交 | `1df480e0a17bd9d5614805beb9039a6d845784cf`（= 任务书指定基线） |
 | 内容提交规模 | 30 files changed, 21091 insertions(+), 3 deletions(-) |
-| 远程 HEAD | `origin/wip/fs-identity-design-01` = `95d64dd`（`git ls-remote` 已核） |
-| 本地 vs 远程 | `rev-list --left-right --count` = `0 0` |
+| 推送序列 | `95d64dd` → `51665d3`（回填 §8/§9）→ 本表校正提交；每次都用普通 `git push`，**无 force** |
+| 远程分支 | `origin/wip/fs-identity-design-01` 已存在，且与本地 HEAD 一致（`rev-list --left-right --count` = `0 0`） |
 | `main` | `79b99e53ed218e06ece85c49af70d4cd2385ac3a` |
 | `origin/main` | `79b99e53ed218e06ece85c49af70d4cd2385ac3a`（**未动**） |
 | 冻结区 `1df480e..HEAD -- apps packages plugins tests` | **空** |
 | 工作区 | 干净（`git status --short` 为空） |
 
-**回填说明**：本 §8 是在内容提交 `95d64dd` **之后**写入的，因此回填本身产生第二个
-docs-only 提交；该提交的 SHA 不在本表内（否则会自我引用），以 `git log --oneline -2`
-为准。两次提交**都不修改任何文件内容**，第二次只改本 `manifest.md` 的 §8。
-这是 INV-01 同一套回填惯例（`1df480e` 即其回填提交），**未使用 `amend`**。
+**为什么"远程 HEAD"一栏不写具体 SHA**：这张表本身会随提交变化，任何一个写死的
+远程 SHA 在下一次 push 之后立刻变成过期事实。所以只记录**可以长期成立**的断言
+（"远程分支存在"且"与本地 HEAD 一致"），具体 SHA 用
+`git ls-remote --heads origin wip/fs-identity-design-01` 与
+`git rev-parse HEAD` 现查现比。这是本轮踩到的一次真实教训：初版写的是
+`远程 HEAD = 95d64dd`，在回填提交 `51665d3` 推送之后该行即为假。
+
+**回填说明**：本 §8/§9 是在内容提交 `95d64dd` **之后**写入的，因此回填本身产生第二个
+docs-only 提交（`51665d3`），而校正上表"远程 HEAD"时点表述又产生第三个 docs-only
+提交。三次提交的**内容**只在第一次确定，后两次只改本 `manifest.md`。
+后两次的 SHA 不必写进本表（否则会自我引用），以 `git log --oneline` 为准。
+这是 INV-01 同一套回填惯例（`1df480e` 即其回填提交），**全程未使用 `amend`**。
 
 ## 9. 最终状态
 
