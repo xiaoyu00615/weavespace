@@ -1,0 +1,58 @@
+TAP version 13
+# Subtest: D01 编辑 → 保存 → 关闭：被关掉那一代的队列必须真的被清理
+ok 1 - D01 编辑 → 保存 → 关闭：被关掉那一代的队列必须真的被清理
+  ---
+  duration_ms: 185.5765
+  type: 'test'
+  ...
+# Subtest: D02 关闭后重新打开同一个文件：不得复用上一代的队列，新草稿必须走新会话
+ok 2 - D02 关闭后重新打开同一个文件：不得复用上一代的队列，新草稿必须走新会话
+  ---
+  duration_ms: 98.3198
+  type: 'test'
+  ...
+# Subtest: D03 迟到清理落到已重开的文档：新队列与新记录都必须原样保留
+ok 3 - D03 迟到清理落到已重开的文档：新队列与新记录都必须原样保留
+  ---
+  duration_ms: 75.4045
+  type: 'test'
+  ...
+# Subtest: D04 切换中止后最后一个 View 已被释放：草稿能自行重绑、同步并真实写盘
+ok 4 - D04 切换中止后最后一个 View 已被释放：草稿能自行重绑、同步并真实写盘
+  ---
+  duration_ms: 72.4511
+  type: 'test'
+  ...
+# Subtest: D05 首次同步就失败后解除故障：保存能重试现有草稿，不需要再次输入
+ok 5 - D05 首次同步就失败后解除故障：保存能重试现有草稿，不需要再次输入
+  ---
+  duration_ms: 70.9794
+  type: 'test'
+  ...
+# Subtest: D06 Host 已执行 close、响应被延迟时接受的新编辑：草稿完整并能重新同步保存
+ok 6 - D06 Host 已执行 close、响应被延迟时接受的新编辑：草稿完整并能重新同步保存
+  ---
+  duration_ms: 87.3562
+  type: 'test'
+  ...
+# Subtest: D07 切换租约期间后台恢复打开：必须明确拒绝，且一个请求都不发
+ok 7 - D07 切换租约期间后台恢复打开：必须明确拒绝，且一个请求都不发
+  ---
+  duration_ms: 41.2302
+  type: 'test'
+  ...
+# Subtest: D08 关闭中首次输入后保存：必须现建队列、真发 applyEdit、真 COMMITTED
+ok 8 - D08 关闭中首次输入后保存：必须现建队列、真发 applyEdit、真 COMMITTED
+  ---
+  duration_ms: 69.1472
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1095.3693

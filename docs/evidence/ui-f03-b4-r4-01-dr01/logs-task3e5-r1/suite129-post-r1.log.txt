@@ -1,0 +1,208 @@
+TAP version 13
+# Subtest: T3B-A1 Demo 模式零写入（不得清理 Live 标记）
+ok 1 - T3B-A1 Demo 模式零写入（不得清理 Live 标记）
+  ---
+  duration_ms: 3.3708
+  type: 'test'
+  ...
+# Subtest: T3B-A2 无效 workspaceKey 零写入（不生成存储键、不用临时 key）
+ok 2 - T3B-A2 无效 workspaceKey 零写入（不生成存储键、不用临时 key）
+  ---
+  duration_ms: 1.1879
+  type: 'test'
+  ...
+# Subtest: T3B-A3 旧记录读不出来：unavailable 零写入
+ok 3 - T3B-A3 旧记录读不出来：unavailable 零写入
+  ---
+  duration_ms: 0.4417
+  type: 'test'
+  ...
+# Subtest: T3B-A4 旧记录不可写 invalid：unreadable 零写入
+ok 4 - T3B-A4 旧记录不可写 invalid：unreadable 零写入
+  ---
+  duration_ms: 0.3104
+  type: 'test'
+  ...
+# Subtest: T3B-A5 storage 为 null（隐私模式）零写入
+ok 5 - T3B-A5 storage 为 null（隐私模式）零写入
+  ---
+  duration_ms: 0.1545
+  type: 'test'
+  ...
+# Subtest: T3B-B1 hints 来源 key 不匹配：一条不认领
+ok 6 - T3B-B1 hints 来源 key 不匹配：一条不认领
+  ---
+  duration_ms: 5.8873
+  type: 'test'
+  ...
+# Subtest: T3B-B2 null 来源不认领（不把未绑定身份当当前工作区）
+ok 7 - T3B-B2 null 来源不认领（不把未绑定身份当当前工作区）
+  ---
+  duration_ms: 0.861
+  type: 'test'
+  ...
+# Subtest: T3B-B3 pending 有独立身份：绑本 key 才认领
+ok 8 - T3B-B3 pending 有独立身份：绑本 key 才认领
+  ---
+  duration_ms: 1.9696
+  type: 'test'
+  ...
+# Subtest: T3B-B4 pending 未确认内容之外（hadUnsavedChanges 缺失）不认领
+ok 9 - T3B-B4 pending 未确认内容之外（hadUnsavedChanges 缺失）不认领
+  ---
+  duration_ms: 0.6515
+  type: 'test'
+  ...
+# Subtest: T3B-C1 alive unknown 拒绝危险计划（零写入、hints 不变）
+ok 10 - T3B-C1 alive unknown 拒绝危险计划（零写入、hints 不变）
+  ---
+  duration_ms: 0.6123
+  type: 'test'
+  ...
+# Subtest: T3B-C2 trusted 空集合 ≠ unknown：可信空集合可按策略丢弃，unknown 必须拒绝
+ok 11 - T3B-C2 trusted 空集合 ≠ unknown：可信空集合可按策略丢弃，unknown 必须拒绝
+  ---
+  duration_ms: 0.7576
+  type: 'test'
+  ...
+# Subtest: T3B-C3 dirty 优先级不被破坏：24 dirty + 120 historical → 前 24 条全是 dirty
+ok 12 - T3B-C3 dirty 优先级不被破坏：24 dirty + 120 historical → 前 24 条全是 dirty
+  ---
+  duration_ms: 9.847
+  type: 'test'
+  ...
+# Subtest: T3B-C4 storedCarry 参与规划：模式不匹配的 carry 被保留
+ok 13 - T3B-C4 storedCarry 参与规划：模式不匹配的 carry 被保留
+  ---
+  duration_ms: 0.8911
+  type: 'test'
+  ...
+# Subtest: T3B-C5 adoptedCarry 与落盘结果一致
+ok 14 - T3B-C5 adoptedCarry 与落盘结果一致
+  ---
+  duration_ms: 0.5707
+  type: 'test'
+  ...
+# Subtest: T3B-D1 capacity：容量不足不覆盖旧记录、零写入
+ok 15 - T3B-D1 capacity：容量不足不覆盖旧记录、零写入
+  ---
+  duration_ms: 3.0066
+  type: 'test'
+  ...
+# Subtest: T3B-D2 拒绝计划零写入：不删旧记录、不更新 hints / carry
+ok 16 - T3B-D2 拒绝计划零写入：不删旧记录、不更新 hints / carry
+  ---
+  duration_ms: 0.4445
+  type: 'test'
+  ...
+# Subtest: T3B-D3 transaction-conflict：迁移未收尾零写入
+ok 17 - T3B-D3 transaction-conflict：迁移未收尾零写入
+  ---
+  duration_ms: 0.4488
+  type: 'test'
+  ...
+# Subtest: T3B-D4 moving quarantine：日志隔离期零写入，记录/指针/日志全不变
+ok 18 - T3B-D4 moving quarantine：日志隔离期零写入，记录/指针/日志全不变
+  ---
+  duration_ms: 0.2869
+  type: 'test'
+  ...
+# Subtest: T3B-D5 记录写入 QuotaExceededError → quota（旧记录不被错误覆盖）
+ok 19 - T3B-D5 记录写入 QuotaExceededError → quota（旧记录不被错误覆盖）
+  ---
+  duration_ms: 0.342
+  type: 'test'
+  ...
+# Subtest: T3B-E1 记录写入失败（普通异常）→ unavailable 且 hints / carry 保持原样
+ok 20 - T3B-E1 记录写入失败（普通异常）→ unavailable 且 hints / carry 保持原样
+  ---
+  duration_ms: 0.3805
+  type: 'test'
+  ...
+# Subtest: T3B-E2 记录成功后 hints 才替换，且等于落盘 marks
+ok 21 - T3B-E2 记录成功后 hints 才替换，且等于落盘 marks
+  ---
+  duration_ms: 0.4097
+  type: 'test'
+  ...
+# Subtest: T3B-E3 指针修复失败但记录成功：仍以记录为真相收敛
+ok 22 - T3B-E3 指针修复失败但记录成功：仍以记录为真相收敛
+  ---
+  duration_ms: 0.3421
+  type: 'test'
+  ...
+# Subtest: T3B-E4 空集合合法删除：记录消失、指针清理，hints 收敛为空
+ok 23 - T3B-E4 空集合合法删除：记录消失、指针清理，hints 收敛为空
+  ---
+  duration_ms: 0.3961
+  type: 'test'
+  ...
+# Subtest: T3B-E5 报告区分 pointer-repair-failed：指针状态与计数可观测
+ok 24 - T3B-E5 报告区分 pointer-repair-failed：指针状态与计数可观测
+  ---
+  duration_ms: 0.8529
+  type: 'test'
+  ...
+# Subtest: T3B-G-hints hints 端口抛异常 → port-failed，零写入零收敛
+ok 25 - T3B-G-hints hints 端口抛异常 → port-failed，零写入零收敛
+  ---
+  duration_ms: 0.2718
+  type: 'test'
+  ...
+# Subtest: T3B-G-unclaimed unclaimed 端口抛异常 → port-failed，零写入零收敛
+ok 26 - T3B-G-unclaimed unclaimed 端口抛异常 → port-failed，零写入零收敛
+  ---
+  duration_ms: 0.1248
+  type: 'test'
+  ...
+# Subtest: T3B-G-pending pending 端口抛异常 → port-failed，零写入零收敛
+ok 27 - T3B-G-pending pending 端口抛异常 → port-failed，零写入零收敛
+  ---
+  duration_ms: 0.1102
+  type: 'test'
+  ...
+# Subtest: T3B-G-adopted-carry adopted-carry 端口抛异常 → port-failed，零写入零收敛
+ok 28 - T3B-G-adopted-carry adopted-carry 端口抛异常 → port-failed，零写入零收敛
+  ---
+  duration_ms: 0.108
+  type: 'test'
+  ...
+# Subtest: T3B-G5 端口异常不向外抛出（调用方 V1 保存路径不受影响）
+ok 29 - T3B-G5 端口异常不向外抛出（调用方 V1 保存路径不受影响）
+  ---
+  duration_ms: 0.2109
+  type: 'test'
+  ...
+# Subtest: T3B-H1 一次 replaceMarkState 提交两份状态，内容等于落盘记录
+ok 30 - T3B-H1 一次 replaceMarkState 提交两份状态，内容等于落盘记录
+  ---
+  duration_ms: 0.3805
+  type: 'test'
+  ...
+# Subtest: T3B-H2 收敛失败 → written-sync-failed：磁盘不回滚、不抛异常
+ok 31 - T3B-H2 收敛失败 → written-sync-failed：磁盘不回滚、不抛异常
+  ---
+  duration_ms: 0.4134
+  type: 'test'
+  ...
+# Subtest: T3B-I1 损坏记录：carry 不进计划、按可信来源重写、corrupt 可见、收敛完整
+ok 32 - T3B-I1 损坏记录：carry 不进计划、按可信来源重写、corrupt 可见、收敛完整
+  ---
+  duration_ms: 0.5078
+  type: 'test'
+  ...
+# Subtest: T3B-F1 R7 §4.4 步骤 0c（隔离期单调写）尚未实现，依赖 TASK-1 修改 + TASK-7
+ok 33 - T3B-F1 R7 §4.4 步骤 0c（隔离期单调写）尚未实现，依赖 TASK-1 修改 + TASK-7 # TODO
+  ---
+  duration_ms: 0.0553
+  type: 'test'
+  ...
+1..33
+# tests 33
+# suites 0
+# pass 32
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 1
+# duration_ms 273.2897

@@ -1,0 +1,70 @@
+TAP version 13
+# Subtest: T3E1-T1 Multi：200 / APPLIED / multi / 合法摘要 / 项目一致 / revision 数字 / mutating false
+ok 1 - T3E1-T1 Multi：200 / APPLIED / multi / 合法摘要 / 项目一致 / revision 数字 / mutating false
+  ---
+  duration_ms: 68.3934
+  type: 'test'
+  ...
+# Subtest: T3E1-T1b 快照是只读 GET：不带任何令牌也能读，且不写任何东西
+ok 2 - T3E1-T1b 快照是只读 GET：不带任何令牌也能读，且不写任何东西
+  ---
+  duration_ms: 27.1731
+  type: 'test'
+  ...
+# Subtest: T3E1-T2 空工作区：200 / projects [] / workspaceKey null（不得伪造摘要）
+ok 3 - T3E1-T2 空工作区：200 / projects [] / workspaceKey null（不得伪造摘要）
+  ---
+  duration_ms: 21.7269
+  type: 'test'
+  ...
+# Subtest: T3E1-T3a Legacy：404 REJECTED / ERR_COMMAND_UNSUPPORTED
+ok 4 - T3E1-T3a Legacy：404 REJECTED / ERR_COMMAND_UNSUPPORTED
+  ---
+  duration_ms: 15.8522
+  type: 'test'
+  ...
+# Subtest: T3E1-T3b 静态 Multi（有 registry、无 runtime）：仍然 404，不得用 registry 拼快照
+ok 5 - T3E1-T3b 静态 Multi（有 registry、无 runtime）：仍然 404，不得用 registry 拼快照
+  ---
+  duration_ms: 16.4631
+  type: 'test'
+  ...
+# Subtest: T3E1-T4 添加事务在途：mutating true + 提交前列表；放行后 mutating false + 提交后列表与新摘要
+ok 6 - T3E1-T4 添加事务在途：mutating true + 提交前列表；放行后 mutating false + 提交后列表与新摘要
+  ---
+  duration_ms: 23.2174
+  type: 'test'
+  ...
+# Subtest: T3E1-T5 响应不得含 rootDir / canonicalRoot / rootToken / 本机绝对路径
+ok 7 - T3E1-T5 响应不得含 rootDir / canonicalRoot / rootToken / 本机绝对路径
+  ---
+  duration_ms: 14.5032
+  type: 'test'
+  ...
+# Subtest: T3E1-T6 只读端点不需要令牌；写请求的授权规则不受影响
+ok 8 - T3E1-T6 只读端点不需要令牌；写请求的授权规则不受影响
+  ---
+  duration_ms: 29.3771
+  type: 'test'
+  ...
+# Subtest: T3E1-T7 快照在 list() 与 workspaceKey() 之间不让出执行权（确定性钉住 M5）
+ok 9 - T3E1-T7 快照在 list() 与 workspaceKey() 之间不让出执行权（确定性钉住 M5）
+  ---
+  duration_ms: 22.2857
+  type: 'test'
+  ...
+# Subtest: T3E1-T8 根目录失效：成员保留 / 状态降级 / workspaceKey 仍为有效摘要（不得变 null）
+ok 10 - T3E1-T8 根目录失效：成员保留 / 状态降级 / workspaceKey 仍为有效摘要（不得变 null）
+  ---
+  duration_ms: 20.4679
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 582.3803

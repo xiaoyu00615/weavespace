@@ -1,0 +1,181 @@
+{
+  "runId": "C2-probe1",
+  "scenario": "C2",
+  "startedAt": "2026-12-04T01:09:19.088Z",
+  "browserWsUrl": "ws://127.0.0.1:9400/devtools/browser/4a1524f6-4324-4a38-8725-37762484858f",
+  "host": {
+    "url": "http://127.0.0.1:5177",
+    "workspaceKey": "a0d3b8135f49e1484494dfa6ad8ef38dfaf41629589c0e343df860aa520686ed",
+    "snapshotStatus": 200,
+    "projects": [
+      {
+        "projectId": "project-a",
+        "status": "READY"
+      },
+      {
+        "projectId": "project-b",
+        "status": "READY"
+      }
+    ]
+  },
+  "roots": {},
+  "seed": {
+    "seededKeys": [
+      "ws:workspace:v1:record:a0d3b8135f49e1484494dfa6ad8ef38dfaf41629589c0e343df860aa520686ed",
+      "ws:workspace:v1:last",
+      "ws:workspace:v1:unsaved:a0d3b8135f49e1484494dfa6ad8ef38dfaf41629589c0e343df860aa520686ed",
+      "ws:workspace:v1:unsaved:last"
+    ]
+  },
+  "restore": {
+    "projection": {
+      "mode": "live",
+      "workspaceKey": "a0d3b8135f49e1484494dfa6ad8ef38dfaf41629589c0e343df860aa520686ed",
+      "tabs": [
+        {
+          "docId": "doc:project-a/notes.md",
+          "dirty": false
+        }
+      ]
+    },
+    "snapshotCalls": [
+      {
+        "status": 200,
+        "bytes": 291,
+        "body": {
+          "status": "APPLIED",
+          "workspaceMode": "multi",
+          "revision": 0,
+          "mutating": false,
+          "workspaceKey": "a0d3b8135f49e1484494dfa6ad8ef38dfaf41629589c0e343df860aa520686ed",
+          "projects": [
+            {
+              "projectId": "project-a",
+              "name": "项目 A",
+              "status": "READY"
+            },
+            {
+              "projectId": "project-b",
+              "name": "项目 B",
+              "status": "READY"
+            }
+          ]
+        }
+      }
+    ],
+    "hostSnapshot": {
+      "status": 200,
+      "workspaceKey": "a0d3b8135f49e1484494dfa6ad8ef38dfaf41629589c0e343df860aa520686ed",
+      "mutating": false,
+      "revision": 0,
+      "projects": [
+        {
+          "projectId": "project-a",
+          "status": "READY",
+          "name": "项目 A"
+        },
+        {
+          "projectId": "project-b",
+          "status": "READY",
+          "name": "项目 B"
+        }
+      ]
+    },
+    "marks": {
+      "present": true,
+      "bytes": 265,
+      "marks": [
+        {
+          "projectId": "project-a",
+          "path": "README.md"
+        }
+      ],
+      "carry": [],
+      "degraded": false,
+      "savedAt": "2026-12-04T01:09:25.116Z"
+    },
+    "layout": {
+      "present": true,
+      "bytes": 655,
+      "tabs": [
+        {
+          "projectId": "project-a",
+          "path": "notes.md",
+          "dirty": false
+        },
+        {
+          "projectId": "project-a",
+          "path": "README.md",
+          "dirty": true
+        }
+      ]
+    },
+    "identities": [
+      "project-a::README.md"
+    ]
+  },
+  "typing": {
+    "focused": false
+  },
+  "afterTyping": {
+    "marks": {
+      "present": true,
+      "bytes": 265,
+      "marks": [
+        {
+          "projectId": "project-a",
+          "path": "README.md"
+        }
+      ],
+      "carry": [],
+      "degraded": false,
+      "savedAt": "2026-12-04T01:09:25.116Z"
+    },
+    "identities": [
+      "project-a::README.md"
+    ],
+    "pageWrites": [
+      {
+        "t": 1537,
+        "key": "ws:workspace:v1:unsaved:a0d3b8135f49e1484494dfa6ad8ef38dfaf41629589c0e343df860aa520686ed",
+        "bytes": 265
+      },
+      {
+        "t": 1538,
+        "key": "ws:workspace:v1:unsaved:last",
+        "bytes": 189
+      }
+    ],
+    "layoutWrites": [
+      {
+        "t": 1538,
+        "key": "ws:workspace:v1:record:a0d3b8135f49e1484494dfa6ad8ef38dfaf41629589c0e343df860aa520686ed",
+        "bytes": 655
+      }
+    ],
+    "projectionTabs": [
+      {
+        "docId": "doc:project-a/notes.md",
+        "dirty": false
+      }
+    ],
+    "hostSnapshot": {
+      "status": 200,
+      "workspaceKey": "a0d3b8135f49e1484494dfa6ad8ef38dfaf41629589c0e343df860aa520686ed",
+      "mutating": false,
+      "revision": 0,
+      "projects": [
+        {
+          "projectId": "project-a",
+          "status": "READY",
+          "name": "项目 A"
+        },
+        {
+          "projectId": "project-b",
+          "status": "READY",
+          "name": "项目 B"
+        }
+      ]
+    }
+  }
+}

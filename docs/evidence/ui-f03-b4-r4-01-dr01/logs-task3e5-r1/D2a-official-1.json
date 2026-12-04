@@ -1,0 +1,108 @@
+{
+  "runId": "D2a-official-1",
+  "scenario": "D2a",
+  "startedAt": "2026-12-04T02:28:11.630Z",
+  "browserWsUrl": "ws://127.0.0.1:9400/devtools/browser/4ca34c6f-d087-4449-afd8-a3ac34600814",
+  "host": {
+    "url": "http://127.0.0.1:5177",
+    "workspaceKey": "602e69ad9dcd76c50f372339145227ca8f0a62fe7513794f7669a8d40d4ac263",
+    "snapshotStatus": 200,
+    "projects": [
+      {
+        "projectId": "project-a",
+        "status": "READY"
+      },
+      {
+        "projectId": "project-b",
+        "status": "READY"
+      }
+    ]
+  },
+  "roots": {
+    "project-a": "C:/Users/Administrator/AppData/Local/Temp/ws-3e5-r1-final-d2a/project-a",
+    "project-b": "C:/Users/Administrator/AppData/Local/Temp/ws-3e5-r1-final-d2a/project-b",
+    "project-c": "C:/Users/Administrator/AppData/Local/Temp/ws-3e5-r1-final-d2a/project-c"
+  },
+  "pages": {
+    "B": {
+      "targetId": "04BBB44388420ECD141D4F12A00CF9ED",
+      "url": "about:blank"
+    },
+    "A": {
+      "targetId": "405887BD79E4232DA4BBC601A9EBDFFE",
+      "url": "http://127.0.0.1:5178/"
+    }
+  },
+  "d2": {
+    "kind": "remove",
+    "aRemove": {
+      "clicked": "clicked",
+      "dialogReady": {
+        "phase": "ready",
+        "lead": "移除只会从 WeaveSpace 工作台移除该项目，不会删除磁盘上的任何文件。"
+      },
+      "confirmed": "clicked",
+      "dialogResult": null,
+      "hostAfterRemove": {
+        "status": 200,
+        "workspaceKey": "4ff25dd2fc8601d332357a611ca86a03c5a4419bd50bbbe0c1d489ec291e53c5",
+        "mutating": false,
+        "revision": 1,
+        "projects": [
+          {
+            "projectId": "project-a",
+            "status": "READY",
+            "name": "项目 A"
+          }
+        ]
+      }
+    },
+    "bAfter": {
+      "snapshot": {
+        "callCount": 2,
+        "statuses": [
+          200,
+          200
+        ],
+        "lastProjects": [
+          {
+            "projectId": "project-a",
+            "status": "READY"
+          }
+        ],
+        "lastWorkspaceKey": "4ff25dd2fc8601d332357a611ca86a03c5a4419bd50bbbe0c1d489ec291e53c5"
+      },
+      "lifecycle": {
+        "mode": "live",
+        "workspaceKey": "4ff25dd2fc8601d332357a611ca86a03c5a4419bd50bbbe0c1d489ec291e53c5",
+        "notice": "已加载 1 个项目（0 个不可用）"
+      },
+      "seededKey": "602e69ad9dcd76c50f372339145227ca8f0a62fe7513794f7669a8d40d4ac263",
+      "currentKey": "4ff25dd2fc8601d332357a611ca86a03c5a4419bd50bbbe0c1d489ec291e53c5",
+      "keyChanged": true,
+      "records": {
+        "602e69ad9dcd76c50f372339145227ca8f0a62fe7513794f7669a8d40d4ac263": {
+          "marksIdentities": [
+            "project-b::doc.md"
+          ],
+          "marksBytes": 262,
+          "layoutTabs": [],
+          "layoutBytes": null
+        },
+        "4ff25dd2fc8601d332357a611ca86a03c5a4419bd50bbbe0c1d489ec291e53c5": {
+          "marksIdentities": [],
+          "marksBytes": null,
+          "layoutTabs": [
+            {
+              "projectId": "project-b",
+              "path": "doc.md",
+              "dirty": true
+            }
+          ],
+          "layoutBytes": 553
+        }
+      },
+      "marksMentionRemovedProject": []
+    }
+  }
+}

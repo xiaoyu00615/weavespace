@@ -1,0 +1,73 @@
+working-tree exit=0
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/build-shell-r1.log.txt:19: trailing whitespace.
++[33m[plugin builtin:vite-reporter] 
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-A-gate.log.txt:263: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-A-gate.log.txt:265: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-A-gate.log.txt:289: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-A-gate.log.txt:291: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-A-gate.log.txt:459: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-A-gate.log.txt:461: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-A-gate.log.txt:485: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-A-gate.log.txt:487: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-A-gate.log.txt:511: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-A-gate.log.txt:513: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-A-gate.log.txt:537: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-A-gate.log.txt:539: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-B-trim-unavailable.log.txt:30: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-B-trim-unavailable.log.txt:36: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-B-trim-unavailable.log.txt:107: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-B-trim-unavailable.log.txt:113: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-B-trim-unavailable.log.txt:334: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-B-trim-unavailable.log.txt:337: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-B-trim-unavailable.log.txt:424: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-B-trim-unavailable.log.txt:427: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-B-trim-unavailable.log.txt:493: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-B-trim-unavailable.log.txt:496: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-C-no-reschedule.log.txt:305: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-C-no-reschedule.log.txt:307: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-D-cross-key-claim.log.txt:240: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-D-cross-key-claim.log.txt:251: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-D-cross-key-claim.log.txt:293: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-D-cross-key-claim.log.txt:296: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-D-cross-key-claim.log.txt:431: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/mutation/M-R1-D-cross-key-claim.log.txt:442: trailing whitespace.
++    
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/typecheck-apps-r1.log.txt:12: new blank line at EOF.
+docs/evidence/ui-f03-b4-r4-01-dr01/logs-task3e5-r1/typecheck-r1.log.txt:4: new blank line at EOF.
+staged exit=2
+
+# 说明（R1）：
+# - 门禁要求的 `git diff --check`（工作区）退出码 0、无输出。
+# - 追加 `git diff --cached --check` 作为更严的附加检查，它会对**原始 node 输出日志**
+#   报 trailing whitespace / new blank line at EOF。这些字节是 `node --test` 与
+#   `vite build` 的原样输出，清洗会改变证据文件的 SHA-256，因此**不做清洗**，
+#   如实记录差异：代码与文档（.ts / .mjs / .md）没有任何空白问题。

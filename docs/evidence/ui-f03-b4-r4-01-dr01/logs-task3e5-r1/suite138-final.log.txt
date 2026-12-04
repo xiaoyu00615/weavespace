@@ -1,0 +1,466 @@
+TAP version 13
+# Subtest: C01-1 A 添加提交中：mutating 快照不登记证据（L2）
+ok 1 - C01-1 A 添加提交中：mutating 快照不登记证据（L2）
+  ---
+  duration_ms: 11.4674
+  type: 'test'
+  ...
+# Subtest: C01-2 Host 完成、Shell 同步、摘要匹配之后才登记（L2）
+ok 2 - C01-2 Host 完成、Shell 同步、摘要匹配之后才登记（L2）
+  ---
+  duration_ms: 18.8087
+  type: 'test'
+  ...
+# Subtest: C01-3 B 不得借 A 的 APPLIED 结果直接构造可信集合（L2）
+ok 3 - C01-3 B 不得借 A 的 APPLIED 结果直接构造可信集合（L2）
+  ---
+  duration_ms: 0.9127
+  type: 'test'
+  ...
+# Subtest: C02-1 QUIESCING 期间列表仍含被移除项目：UNAVAILABLE/旧成员不得裁掉（L2）
+ok 4 - C02-1 QUIESCING 期间列表仍含被移除项目：UNAVAILABLE/旧成员不得裁掉（L2）
+  ---
+  duration_ms: 1.6362
+  type: 'test'
+  ...
+# Subtest: C02-2 mutating 快照不建立证据、不裁剪历史标记（L2）
+ok 5 - C02-2 mutating 快照不建立证据、不裁剪历史标记（L2）
+  ---
+  duration_ms: 1.3313
+  type: 'test'
+  ...
+# Subtest: C02-3 确认移除后的新可信集合才获得裁剪资格（L2）
+ok 6 - C02-3 确认移除后的新可信集合才获得裁剪资格（L2）
+  ---
+  duration_ms: 1.7396
+  type: 'test'
+  ...
+# Subtest: C03-1 旧双请求链不能构造可信证据；跨时刻列表/摘要不得拼接（L2）
+ok 7 - C03-1 旧双请求链不能构造可信证据；跨时刻列表/摘要不得拼接（L2）
+  ---
+  duration_ms: 1.0264
+  type: 'test'
+  ...
+# Subtest: C03-2 快照与本地成员不匹配保持 unknown；合法重读恢复（L2）
+ok 8 - C03-2 快照与本地成员不匹配保持 unknown；合法重读恢复（L2）
+  ---
+  duration_ms: 1.4998
+  type: 'test'
+  ...
+# Subtest: C04-1 旧快照不得覆盖已经观测到的新身份（L2）
+ok 9 - C04-1 旧快照不得覆盖已经观测到的新身份（L2）
+  ---
+  duration_ms: 3.7017
+  type: 'test'
+  ...
+# Subtest: C04-2 未观测到的外部变化与已观测变化区分（L2）
+ok 10 - C04-2 未观测到的外部变化与已观测变化区分（L2）
+  ---
+  duration_ms: 3.0309
+  type: 'test'
+  ...
+# Subtest: C05-1 根不可用：UNAVAILABLE 仍是成员，标记保留（L3）
+ok 11 - C05-1 根不可用：UNAVAILABLE 仍是成员，标记保留（L3）
+  ---
+  duration_ms: 103.2476
+  type: 'test'
+  ...
+# Subtest: C05-2 摘要漂移使旧证据失效（L2）
+ok 12 - C05-2 摘要漂移使旧证据失效（L2）
+  ---
+  duration_ms: 0.7346
+  type: 'test'
+  ...
+# Subtest: C05-3 恢复可用后的重新同步（L2）
+ok 13 - C05-3 恢复可用后的重新同步（L2）
+  ---
+  duration_ms: 1.9064
+  type: 'test'
+  ...
+# Subtest: C06-1 mutating：unknown、零写入、不自动轮询、不重试业务（L2）
+ok 14 - C06-1 mutating：unknown、零写入、不自动轮询、不重试业务（L2）
+  ---
+  duration_ms: 0.9973
+  type: 'test'
+  ...
+# Subtest: C06-2 后续合法触发恢复活性（L2）
+ok 15 - C06-2 后续合法触发恢复活性（L2）
+  ---
+  duration_ms: 1.1074
+  type: 'test'
+  ...
+# Subtest: C06-3 mutating 不因时间推移自行转为 verified（L2）
+ok 16 - C06-3 mutating 不因时间推移自行转为 verified（L2）
+  ---
+  duration_ms: 0.4338
+  type: 'test'
+  ...
+# Subtest: C07-1 快照在途时成员 ABA（A→B→A）不得让旧快照登记（L2）
+ok 17 - C07-1 快照在途时成员 ABA（A→B→A）不得让旧快照登记（L2）
+  ---
+  duration_ms: 0.6531
+  type: 'test'
+  ...
+# Subtest: C07-2 摘要 ABA（L2）
+ok 18 - C07-2 摘要 ABA（L2）
+  ---
+  duration_ms: 0.4252
+  type: 'test'
+  ...
+# Subtest: C07-3 身份 pending ABA（L2）
+ok 19 - C07-3 身份 pending ABA（L2）
+  ---
+  duration_ms: 0.9572
+  type: 'test'
+  ...
+# Subtest: C07-4 Live→Demo→Live ABA（L2）
+ok 20 - C07-4 Live→Demo→Live ABA（L2）
+  ---
+  duration_ms: 2.542
+  type: 'test'
+  ...
+# Subtest: C07-5 回归到真实的 Live→Demo→Live 阶段登记（L2）
+ok 21 - C07-5 回归到真实的 Live→Demo→Live 阶段登记（L2）
+  ---
+  duration_ms: 1.3053
+  type: 'test'
+  ...
+# Subtest: C08-1 404 不表示空项目集合（L2）
+ok 22 - C08-1 404 不表示空项目集合（L2）
+  ---
+  duration_ms: 2.6137
+  type: 'test'
+  ...
+# Subtest: C08-2 500 / 502 / HTML / 非 JSON 全部 unknown（L2）
+ok 23 - C08-2 500 / 502 / HTML / 非 JSON 全部 unknown（L2）
+  ---
+  duration_ms: 1.4169
+  type: 'test'
+  ...
+# Subtest: C08-3 malformed snapshot 不能变成可信空集（L2）
+ok 24 - C08-3 malformed snapshot 不能变成可信空集（L2）
+  ---
+  duration_ms: 3.3175
+  type: 'test'
+  ...
+# Subtest: C08-4 网络失败不使用上一次可信集合兜底（L2）
+ok 25 - C08-4 网络失败不使用上一次可信集合兜底（L2）
+  ---
+  duration_ms: 0.7362
+  type: 'test'
+  ...
+# Subtest: C08-5 旧 Host 不支持端点 → host-unsupported（L2）
+ok 26 - C08-5 旧 Host 不支持端点 → host-unsupported（L2）
+  ---
+  duration_ms: 0.3576
+  type: 'test'
+  ...
+# Subtest: C08-6 后续显式成功重读恢复正常写入（L2）
+ok 27 - C08-6 后续显式成功重读恢复正常写入（L2）
+  ---
+  duration_ms: 1.02
+  type: 'test'
+  ...
+# Subtest: C09-1 add/add：Host 全局 mutating 下后到者不得覆盖先提交结果（L2）
+ok 28 - C09-1 add/add：Host 全局 mutating 下后到者不得覆盖先提交结果（L2）
+  ---
+  duration_ms: 1.1071
+  type: 'test'
+  ...
+# Subtest: C09-2 remove/remove 不同完成顺序（L2）
+ok 29 - C09-2 remove/remove 不同完成顺序（L2）
+  ---
+  duration_ms: 1.5418
+  type: 'test'
+  ...
+# Subtest: C09-3 add/remove 同一项目：结果未知时不核验（L2）
+ok 30 - C09-3 add/remove 同一项目：结果未知时不核验（L2）
+  ---
+  duration_ms: 0.8767
+  type: 'test'
+  ...
+# Subtest: C09-4 旧窗口的迟到业务结果不能覆盖新证据（L2）
+ok 31 - C09-4 旧窗口的迟到业务结果不能覆盖新证据（L2）
+  ---
+  duration_ms: 4.3345
+  type: 'test'
+  ...
+# Subtest: C09-5 未经阶段登记的终态不得通过 owns()（L1）
+ok 32 - C09-5 未经阶段登记的终态不得通过 owns()（L1）
+  ---
+  duration_ms: 0.5538
+  type: 'test'
+  ...
+# Subtest: C10-1 显式重连立即作废旧证据（L2）
+ok 33 - C10-1 显式重连立即作废旧证据（L2）
+  ---
+  duration_ms: 1.1368
+  type: 'test'
+  ...
+# Subtest: C10-2 revision 重置（新 Host 实例）不靠单调性推断（L2）
+ok 34 - C10-2 revision 重置（新 Host 实例）不靠单调性推断（L2）
+  ---
+  duration_ms: 0.6181
+  type: 'test'
+  ...
+# Subtest: C10-3 相同 key 重连也不能复活旧证据（L2）
+ok 35 - C10-3 相同 key 重连也不能复活旧证据（L2）
+  ---
+  duration_ms: 0.6825
+  type: 'test'
+  ...
+# Subtest: C10-4 失败连接不隐式解除未知保护；完整重读后恢复（L2）
+ok 36 - C10-4 失败连接不隐式解除未知保护；完整重读后恢复（L2）
+  ---
+  duration_ms: 1.5913
+  type: 'test'
+  ...
+# Subtest: D01-1 unknown 下保存：非空历史 marks 逐字节不变（L2）
+ok 37 - D01-1 unknown 下保存：非空历史 marks 逐字节不变（L2）
+  ---
+  duration_ms: 0.8905
+  type: 'test'
+  ...
+# Subtest: D01-2 unknown 不因空成员列表构造"空集合"（L2）
+ok 38 - D01-2 unknown 不因空成员列表构造"空集合"（L2）
+  ---
+  duration_ms: 0.6841
+  type: 'test'
+  ...
+# Subtest: D02-1 K1 → K2：来源 key 不被当前 key 吞掉（L2）
+ok 39 - D02-1 K1 → K2：来源 key 不被当前 key 吞掉（L2）
+  ---
+  duration_ms: 1.4108
+  type: 'test'
+  ...
+# Subtest: D02-2 未知条件下跨工作区结转不误写（L2）
+ok 40 - D02-2 未知条件下跨工作区结转不误写（L2）
+  ---
+  duration_ms: 0.7116
+  type: 'test'
+  ...
+# Subtest: D02-3 null 来源批次不认领（L2）
+ok 41 - D02-3 null 来源批次不认领（L2）
+  ---
+  duration_ms: 0.9583
+  type: 'test'
+  ...
+# Subtest: D02-4 真实运行时端口：K1 历史批次不被 K2 认领（L2）
+ok 42 - D02-4 真实运行时端口：K1 历史批次不被 K2 认领（L2）
+  ---
+  duration_ms: 2.2875
+  type: 'test'
+  ...
+# Subtest: D03-1 held 门禁：autosave 不排定时器、flush 返回 held（L2）
+ok 43 - D03-1 held 门禁：autosave 不排定时器、flush 返回 held（L2）
+  ---
+  duration_ms: 0.6795
+  type: 'test'
+  ...
+# Subtest: D03-2 sealed 门禁：旧记录继续被保护（L2）
+ok 44 - D03-2 sealed 门禁：旧记录继续被保护（L2）
+  ---
+  duration_ms: 1.2302
+  type: 'test'
+  ...
+# Subtest: D03-3 identity pending：身份门禁单独拒绝写入（L2）
+ok 45 - D03-3 identity pending：身份门禁单独拒绝写入（L2）
+  ---
+  duration_ms: 1.3532
+  type: 'test'
+  ...
+# Subtest: D03-4 释放恢复门禁后可信写入真正落地（L2）
+ok 46 - D03-4 释放恢复门禁后可信写入真正落地（L2）
+  ---
+  duration_ms: 1.9797
+  type: 'test'
+  ...
+# Subtest: D04-1 仍存在 + UNAVAILABLE 项目的标记保留（L2）
+ok 47 - D04-1 仍存在 + UNAVAILABLE 项目的标记保留（L2）
+  ---
+  duration_ms: 1.3712
+  type: 'test'
+  ...
+# Subtest: D04-2 被错误归属的批次不通过（L2）
+ok 48 - D04-2 被错误归属的批次不通过（L2）
+  ---
+  duration_ms: 0.9191
+  type: 'test'
+  ...
+# Subtest: D04-3 不清理其他 workspaceKey 的记录（L2）
+ok 49 - D04-3 不清理其他 workspaceKey 的记录（L2）
+  ---
+  duration_ms: 1.0729
+  type: 'test'
+  ...
+# Subtest: D05-1 unknown → verified → Writer 重新落地（L2）
+ok 50 - D05-1 unknown → verified → Writer 重新落地（L2）
+  ---
+  duration_ms: 1.3558
+  type: 'test'
+  ...
+# Subtest: D05-2 恢复不需要重启 Provider：同一实例即可（L2）
+ok 51 - D05-2 恢复不需要重启 Provider：同一实例即可（L2）
+  ---
+  duration_ms: 2.615
+  type: 'test'
+  ...
+# Subtest: D06-1 G 项严格布局：写不下时 V1 旧快照不被覆盖（L1）
+ok 52 - D06-1 G 项严格布局：写不下时 V1 旧快照不被覆盖（L1）
+  ---
+  duration_ms: 0.6849
+  type: 'test'
+  ...
+# Subtest: D06-2 标记通道独立于 V1 布局写入（L2）
+ok 53 - D06-2 标记通道独立于 V1 布局写入（L2）
+  ---
+  duration_ms: 0.9731
+  type: 'test'
+  ...
+# Subtest: D06-3 可信未知不演变为全局持久化阻断（L2）
+ok 54 - D06-3 可信未知不演变为全局持久化阻断（L2）
+  ---
+  duration_ms: 1.5479
+  type: 'test'
+  ...
+# Subtest: D07-1 提示语义：保留标记 ≠ 草稿已恢复（L2）
+ok 55 - D07-1 提示语义：保留标记 ≠ 草稿已恢复（L2）
+  ---
+  duration_ms: 1.3341
+  type: 'test'
+  ...
+# Subtest: D07-2 恢复报告与标记状态一致（L2）
+ok 56 - D07-2 恢复报告与标记状态一致（L2）
+  ---
+  duration_ms: 3.321
+  type: 'test'
+  ...
+# Subtest: L3-01 真实 Host 快照 → Client → 状态机 → Writer（L3）
+ok 57 - L3-01 真实 Host 快照 → Client → 状态机 → Writer（L3）
+  ---
+  duration_ms: 23.2323
+  type: 'test'
+  ...
+# Subtest: L3-02 真实 mutating 快照 → unknown → 放行后新 key 再核验（L3）
+ok 58 - L3-02 真实 mutating 快照 → unknown → 放行后新 key 再核验（L3）
+  ---
+  duration_ms: 32.0874
+  type: 'test'
+  ...
+# Subtest: L3-03 真实根降级：UNAVAILABLE 成员保留、摘要变化（L3）
+ok 59 - L3-03 真实根降级：UNAVAILABLE 成员保留、摘要变化（L3）
+  ---
+  duration_ms: 30.9481
+  type: 'test'
+  ...
+# Subtest: L3-04 502 响应不降级为空集合（L2·fetch 替身）
+ok 60 - L3-04 502 响应不降级为空集合（L2·fetch 替身）
+  ---
+  duration_ms: 2.1145
+  type: 'test'
+  ...
+# Subtest: A01 A 添加提交在途，B 拿到 mutating 快照 → unknown、零写入（L3·业务双实例）
+ok 61 - A01 A 添加提交在途，B 拿到 mutating 快照 → unknown、零写入（L3·业务双实例）
+  ---
+  duration_ms: 67.3298
+  type: 'test'
+  ...
+# Subtest: A02 A 通过真实 HTTP pick 添加，B resync → verified、新旧 key 各自写入（L3·真实协议）
+ok 62 - A02 A 通过真实 HTTP pick 添加，B resync → verified、新旧 key 各自写入（L3·真实协议）
+  ---
+  duration_ms: 153.243
+  type: 'test'
+  ...
+# Subtest: A03 A 移除提交在途，B resync 仍拿到 mutating → unknown、非空历史标记不被动（L3）
+ok 63 - A03 A 移除提交在途，B resync 仍拿到 mutating → unknown、非空历史标记不被动（L3）
+  ---
+  duration_ms: 61.3602
+  type: 'test'
+  ...
+# Subtest: A04 A 确认移除后 B 重新同步：只按真实集合裁剪（L3）
+ok 64 - A04 A 确认移除后 B 重新同步：只按真实集合裁剪（L3）
+  ---
+  duration_ms: 47.1459
+  type: 'test'
+  ...
+# Subtest: A05 add/add 竞争：Host 明确 busy 或成功，证据只认快照（L3）
+ok 65 - A05 add/add 竞争：Host 明确 busy 或成功，证据只认快照（L3）
+  ---
+  duration_ms: 55.8492
+  type: 'test'
+  ...
+# Subtest: A06 add/remove 竞争：移除被 Host busy 拒绝时零变更、不伪造成功（L3）
+ok 66 - A06 add/remove 竞争：移除被 Host busy 拒绝时零变更、不伪造成功（L3）
+  ---
+  duration_ms: 52.5633
+  type: 'test'
+  ...
+# Subtest: A07 根不可用与确认移除的成员语义不同（L3）
+ok 67 - A07 根不可用与确认移除的成员语义不同（L3）
+  ---
+  duration_ms: 59.3971
+  type: 'test'
+  ...
+# Subtest: A08 两个真实 Host 实例之间 revision 重置 + 显式重连（L3）
+ok 68 - A08 两个真实 Host 实例之间 revision 重置 + 显式重连（L3）
+  ---
+  duration_ms: 51.71
+  type: 'test'
+  ...
+# Subtest: B1-1 held：真实 autosave 不排定时器、flush 返回 held、两个存储零写入（L2）
+ok 69 - B1-1 held：真实 autosave 不排定时器、flush 返回 held、两个存储零写入（L2）
+  ---
+  duration_ms: 0.8154
+  type: 'test'
+  ...
+# Subtest: B1-2 sealed → adopt：保护一直持续到显式提交，提交后真实落地（L2）
+ok 70 - B1-2 sealed → adopt：保护一直持续到显式提交，提交后真实落地（L2）
+  ---
+  duration_ms: 1.5152
+  type: 'test'
+  ...
+# Subtest: B1-3 身份 pending 独立拒绝写入；释放后恢复（L2）
+ok 71 - B1-3 身份 pending 独立拒绝写入；释放后恢复（L2）
+  ---
+  duration_ms: 0.6618
+  type: 'test'
+  ...
+# Subtest: B2 pagehide 装配：真实事件触发 flush，且不绕过门禁（L2）
+ok 72 - B2 pagehide 装配：真实事件触发 flush，且不绕过门禁（L2）
+  ---
+  duration_ms: 0.7008
+  type: 'test'
+  ...
+# Subtest: B3-1 组内多标签写不下：有效 V1 不被覆盖，标记按自身契约更新（L2）
+ok 73 - B3-1 组内多标签写不下：有效 V1 不被覆盖，标记按自身契约更新（L2）
+  ---
+  duration_ms: 2.0908
+  type: 'test'
+  ...
+# Subtest: B3-2 unknown：标记保守拒写（旧字节不动），恢复可信后才写（L2）
+ok 74 - B3-2 unknown：标记保守拒写（旧字节不动），恢复可信后才写（L2）
+  ---
+  duration_ms: 1.9296
+  type: 'test'
+  ...
+# Subtest: B3-3 布局恢复可表达后，V1 通道恢复合法写入且文档记录不丢（L2）
+ok 75 - B3-3 布局恢复可表达后，V1 通道恢复合法写入且文档记录不丢（L2）
+  ---
+  duration_ms: 2.905
+  type: 'test'
+  ...
+# Subtest: B4-1 非空 hints + pending + adopted carry（含 projectId=null）各自按契约处理（L2）
+ok 76 - B4-1 非空 hints + pending + adopted carry（含 projectId=null）各自按契约处理（L2）
+  ---
+  duration_ms: 1.4174
+  type: 'test'
+  ...
+1..76
+# tests 76
+# suites 0
+# pass 76
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1547.9522

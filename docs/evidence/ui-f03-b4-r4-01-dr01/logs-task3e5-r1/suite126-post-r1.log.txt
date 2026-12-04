@@ -1,0 +1,430 @@
+TAP version 13
+# Subtest: DR01-A1 有效 workspaceKey 生成独立记录键
+ok 1 - DR01-A1 有效 workspaceKey 生成独立记录键
+  ---
+  duration_ms: 1.765
+  type: 'test'
+  ...
+# Subtest: DR01-A2 空值与非法 key 不生成有效数据键
+ok 2 - DR01-A2 空值与非法 key 不生成有效数据键
+  ---
+  duration_ms: 0.2252
+  type: 'test'
+  ...
+# Subtest: DR01-A3 非法 key 的读取不触碰存储
+ok 3 - DR01-A3 非法 key 的读取不触碰存储
+  ---
+  duration_ms: 0.3594
+  type: 'test'
+  ...
+# Subtest: DR01-A4 独立版本常量，真实 PERSIST_VERSION 不被改写
+ok 4 - DR01-A4 独立版本常量，真实 PERSIST_VERSION 不被改写
+  ---
+  duration_ms: 0.1094
+  type: 'test'
+  ...
+# Subtest: DR01-A5 未来版本标识为不可写 invalid
+ok 5 - DR01-A5 未来版本标识为不可写 invalid
+  ---
+  duration_ms: 1.0259
+  type: 'test'
+  ...
+# Subtest: DR01-A6 记录身份不匹配标识为不可写 invalid
+ok 6 - DR01-A6 记录身份不匹配标识为不可写 invalid
+  ---
+  duration_ms: 0.2189
+  type: 'test'
+  ...
+# Subtest: DR01-B1 正常记录为 present 且保留 raw
+ok 7 - DR01-B1 正常记录为 present 且保留 raw
+  ---
+  duration_ms: 2.4591
+  type: 'test'
+  ...
+# Subtest: DR01-B2 getItem 返回 null 才是 absent
+ok 8 - DR01-B2 getItem 返回 null 才是 absent
+  ---
+  duration_ms: 0.1668
+  type: 'test'
+  ...
+# Subtest: DR01-B3 JSON 损坏为可写 corrupt invalid
+ok 9 - DR01-B3 JSON 损坏为可写 corrupt invalid
+  ---
+  duration_ms: 0.4086
+  type: 'test'
+  ...
+# Subtest: DR01-B4 结构无效（commit 缺失）为 shape invalid
+ok 10 - DR01-B4 结构无效（commit 缺失）为 shape invalid
+  ---
+  duration_ms: 0.6536
+  type: 'test'
+  ...
+# Subtest: DR01-B5 getItem 抛异常必须返回 unavailable（不得降级 absent）
+ok 11 - DR01-B5 getItem 抛异常必须返回 unavailable（不得降级 absent）
+  ---
+  duration_ms: 0.573
+  type: 'test'
+  ...
+# Subtest: DR01-B6 指针 digest 缺失为 invalid/shape
+ok 12 - DR01-B6 指针 digest 缺失为 invalid/shape
+  ---
+  duration_ms: 0.3035
+  type: 'test'
+  ...
+# Subtest: DR01-B7 日志结构异常为 invalid/shape，正常日志为 present
+ok 13 - DR01-B7 日志结构异常为 invalid/shape，正常日志为 present
+  ---
+  duration_ms: 0.4922
+  type: 'test'
+  ...
+# Subtest: DR01-B8 所有读取路径零 setItem / 零 removeItem
+ok 14 - DR01-B8 所有读取路径零 setItem / 零 removeItem
+  ---
+  duration_ms: 0.3135
+  type: 'test'
+  ...
+# Subtest: DR01-B9 内容被修改但声明 digest 未更新 → 读取拒绝
+ok 15 - DR01-B9 内容被修改但声明 digest 未更新 → 读取拒绝
+  ---
+  duration_ms: 0.2223
+  type: 'test'
+  ...
+# Subtest: DR01-B10 禁止字段按属性名递归检查，合法文件名不误报
+ok 16 - DR01-B10 禁止字段按属性名递归检查，合法文件名不误报
+  ---
+  duration_ms: 1.5287
+  type: 'test'
+  ...
+# Subtest: DR01-C1 同一集合不同顺序产出相同 digest
+ok 17 - DR01-C1 同一集合不同顺序产出相同 digest
+  ---
+  duration_ms: 0.3994
+  type: 'test'
+  ...
+# Subtest: DR01-C2 marks / carry 分区变化产生不同 digest
+ok 18 - DR01-C2 marks / carry 分区变化产生不同 digest
+  ---
+  duration_ms: 0.1272
+  type: 'test'
+  ...
+# Subtest: DR01-C3 degraded 变化产生不同 digest
+ok 19 - DR01-C3 degraded 变化产生不同 digest
+  ---
+  duration_ms: 0.0985
+  type: 'test'
+  ...
+# Subtest: DR01-C4 txn 与 savedAt 不参与内容指纹
+ok 20 - DR01-C4 txn 与 savedAt 不参与内容指纹
+  ---
+  duration_ms: 0.3142
+  type: 'test'
+  ...
+# Subtest: DR01-C5 特殊字符与控制字符不产生歧义
+ok 21 - DR01-C5 特殊字符与控制字符不产生歧义
+  ---
+  duration_ms: 0.1912
+  type: 'test'
+  ...
+# Subtest: DR01-C6 R7 拼接歧义反例在新编码下区分
+ok 22 - DR01-C6 R7 拼接歧义反例在新编码下区分
+  ---
+  duration_ms: 0.1655
+  type: 'test'
+  ...
+# Subtest: DR01-C7 固定哈希测试向量（结构化 JSON 的 FNV-1a 64）
+ok 23 - DR01-C7 固定哈希测试向量（结构化 JSON 的 FNV-1a 64）
+  ---
+  duration_ms: 0.1031
+  type: 'test'
+  ...
+# Subtest: DR01-C8 UTF-8 字节输入：非 ASCII 与转义形式区分
+ok 24 - DR01-C8 UTF-8 字节输入：非 ASCII 与转义形式区分
+  ---
+  duration_ms: 0.0949
+  type: 'test'
+  ...
+# Subtest: DR01-D1 同内容同事务复用 savedAt，编码逐字节相同
+ok 25 - DR01-D1 同内容同事务复用 savedAt，编码逐字节相同
+  ---
+  duration_ms: 0.2517
+  type: 'test'
+  ...
+# Subtest: DR01-D2 同内容不同事务必须产生不同序列化结果
+ok 26 - DR01-D2 同内容不同事务必须产生不同序列化结果
+  ---
+  duration_ms: 0.2524
+  type: 'test'
+  ...
+# Subtest: DR01-D3 不同内容同事务更新 savedAt 与 digest
+ok 27 - DR01-D3 不同内容同事务更新 savedAt 与 digest
+  ---
+  duration_ms: 0.2683
+  type: 'test'
+  ...
+# Subtest: DR01-D4 普通记录转迁移记录（txn 不继承）
+ok 28 - DR01-D4 普通记录转迁移记录（txn 不继承）
+  ---
+  duration_ms: 0.1661
+  type: 'test'
+  ...
+# Subtest: DR01-D5 buildRecord 无存储副作用
+ok 29 - DR01-D5 buildRecord 无存储副作用
+  ---
+  duration_ms: 0.8184
+  type: 'test'
+  ...
+# Subtest: DR01-D6 集合相同但数组顺序不同 → 字节不同（字节判据优先）
+ok 30 - DR01-D6 集合相同但数组顺序不同 → 字节不同（字节判据优先）
+  ---
+  duration_ms: 0.2452
+  type: 'test'
+  ...
+# Subtest: DR01-D7 degraded 字段映射统一
+ok 31 - DR01-D7 degraded 字段映射统一
+  ---
+  duration_ms: 0.1199
+  type: 'test'
+  ...
+# Subtest: DR01-E1 120 条 marks 是合法预算
+ok 32 - DR01-E1 120 条 marks 是合法预算
+  ---
+  duration_ms: 0.7267
+  type: 'test'
+  ...
+# Subtest: DR01-E2 200 条脏标签不因 MAX_MARKS 被拒
+ok 33 - DR01-E2 200 条脏标签不因 MAX_MARKS 被拒
+  ---
+  duration_ms: 1.2396
+  type: 'test'
+  ...
+# Subtest: DR01-E3 marks + carry 达到总数上限 512 仍通过
+ok 34 - DR01-E3 marks + carry 达到总数上限 512 仍通过
+  ---
+  duration_ms: 3.5432
+  type: 'test'
+  ...
+# Subtest: DR01-E4 超出总数上限返回 too-many，不静默裁剪
+ok 35 - DR01-E4 超出总数上限返回 too-many，不静默裁剪
+  ---
+  duration_ms: 0.345
+  type: 'test'
+  ...
+# Subtest: DR01-E5 carry 超限返回 carry-exceeded
+ok 36 - DR01-E5 carry 超限返回 carry-exceeded
+  ---
+  duration_ms: 0.1319
+  type: 'test'
+  ...
+# Subtest: DR01-E6 序列化字符超限返回 too-large
+ok 37 - DR01-E6 序列化字符超限返回 too-large
+  ---
+  duration_ms: 384.0695
+  type: 'test'
+  ...
+# Subtest: DR01-E7 读取合法记录时不因 marks > MAX_MARKS 拒绝
+ok 38 - DR01-E7 读取合法记录时不因 marks > MAX_MARKS 拒绝
+  ---
+  duration_ms: 2.2858
+  type: 'test'
+  ...
+# Subtest: DR01-F1 旁置键不存在 → 未隔离
+ok 39 - DR01-F1 旁置键不存在 → 未隔离
+  ---
+  duration_ms: 0.1783
+  type: 'test'
+  ...
+# Subtest: DR01-F2 旁置键存在（即使为空串）→ 已隔离
+ok 40 - DR01-F2 旁置键存在（即使为空串）→ 已隔离
+  ---
+  duration_ms: 0.0998
+  type: 'test'
+  ...
+# Subtest: DR01-F3 旁置键读取失败 → 状态不可知（不得报未隔离）
+ok 41 - DR01-F3 旁置键读取失败 → 状态不可知（不得报未隔离）
+  ---
+  duration_ms: 0.2538
+  type: 'test'
+  ...
+# Subtest: DR01-F4 新建读取实例仍识别隔离
+ok 42 - DR01-F4 新建读取实例仍识别隔离
+  ---
+  duration_ms: 0.2215
+  type: 'test'
+  ...
+# Subtest: DR01-F5 隔离不可知时 isQuarantined 返回 null
+ok 43 - DR01-F5 隔离不可知时 isQuarantined 返回 null
+  ---
+  duration_ms: 0.0934
+  type: 'test'
+  ...
+# Subtest: R1-01-1 读取侧：200 条 marks 合法
+ok 44 - R1-01-1 读取侧：200 条 marks 合法
+  ---
+  duration_ms: 1.5441
+  type: 'test'
+  ...
+# Subtest: R1-01-2 读取侧：marks + carry = 512 合法
+ok 45 - R1-01-2 读取侧：marks + carry = 512 合法
+  ---
+  duration_ms: 5.0921
+  type: 'test'
+  ...
+# Subtest: R1-01-3 读取侧：合计 513 条非法
+ok 46 - R1-01-3 读取侧：合计 513 条非法
+  ---
+  duration_ms: 2.3575
+  type: 'test'
+  ...
+# Subtest: R1-01-4 读取侧：512 marks + 48 carry 非法且零写入
+ok 47 - R1-01-4 读取侧：512 marks + 48 carry 非法且零写入
+  ---
+  duration_ms: 2.0406
+  type: 'test'
+  ...
+# Subtest: R1-02-1 mark 携带未授权额外属性被拒绝
+ok 48 - R1-02-1 mark 携带未授权额外属性被拒绝
+  ---
+  duration_ms: 0.2589
+  type: 'test'
+  ...
+# Subtest: R1-02-2 mark 携带 content / sessionId 被拒绝
+ok 49 - R1-02-2 mark 携带 content / sessionId 被拒绝
+  ---
+  duration_ms: 0.1402
+  type: 'test'
+  ...
+# Subtest: R1-02-3 commit 携带额外属性被拒绝
+ok 50 - R1-02-3 commit 携带额外属性被拒绝
+  ---
+  duration_ms: 0.1155
+  type: 'test'
+  ...
+# Subtest: R1-02-4 pointer 携带额外属性被拒绝
+ok 51 - R1-02-4 pointer 携带额外属性被拒绝
+  ---
+  duration_ms: 0.1207
+  type: 'test'
+  ...
+# Subtest: R1-02-5 moving entry 携带额外属性被拒绝
+ok 52 - R1-02-5 moving entry 携带额外属性被拒绝
+  ---
+  duration_ms: 0.1166
+  type: 'test'
+  ...
+# Subtest: R1-02-6 合法文件名 content.md / buffer.md 不被误判
+ok 53 - R1-02-6 合法文件名 content.md / buffer.md 不被误判
+  ---
+  duration_ms: 0.2211
+  type: 'test'
+  ...
+# Subtest: R1-02-7 buildRecord 过滤额外字段后可被读取
+ok 54 - R1-02-7 buildRecord 过滤额外字段后可被读取
+  ---
+  duration_ms: 0.1876
+  type: 'test'
+  ...
+# Subtest: R1-02-8 pointer.projects 身份校验：空串 / 超长 / 非法路径
+ok 55 - R1-02-8 pointer.projects 身份校验：空串 / 超长 / 非法路径
+  ---
+  duration_ms: 0.2135
+  type: 'test'
+  ...
+# Subtest: R1-03-1 planned + digest=null 是合法初始条目
+ok 56 - R1-03-1 planned + digest=null 是合法初始条目
+  ---
+  duration_ms: 0.2502
+  type: 'test'
+  ...
+# Subtest: R1-03-2 blocked + digest=null 是合法的预检失败条目
+ok 57 - R1-03-2 blocked + digest=null 是合法的预检失败条目
+  ---
+  duration_ms: 0.1142
+  type: 'test'
+  ...
+# Subtest: R1-03-3 record-verified / done / superseded 的 digest=null 非法
+ok 58 - R1-03-3 record-verified / done / superseded 的 digest=null 非法
+  ---
+  duration_ms: 0.1653
+  type: 'test'
+  ...
+# Subtest: R1-03-4 非法指纹字符串仍被拒绝
+ok 59 - R1-03-4 非法指纹字符串仍被拒绝
+  ---
+  duration_ms: 0.1032
+  type: 'test'
+  ...
+# Subtest: R1-04-1 异常深层 JSON 不抛未处理异常，返回 invalid
+ok 60 - R1-04-1 异常深层 JSON 不抛未处理异常，返回 invalid
+  ---
+  duration_ms: 2.1313
+  type: 'test'
+  ...
+# Subtest: R1-04-2 getItem 异常仍为 unavailable，损坏为 invalid，缺失为 absent
+ok 61 - R1-04-2 getItem 异常仍为 unavailable，损坏为 invalid，缺失为 absent
+  ---
+  duration_ms: 0.1626
+  type: 'test'
+  ...
+# Subtest: R1-04-3 深层结构中未知版本与身份不匹配仍优先保护
+ok 62 - R1-04-3 深层结构中未知版本与身份不匹配仍优先保护
+  ---
+  duration_ms: 1.732
+  type: 'test'
+  ...
+# Subtest: R1-05-1 重复 txn 非法
+ok 63 - R1-05-1 重复 txn 非法
+  ---
+  duration_ms: 0.4122
+  type: 'test'
+  ...
+# Subtest: R1-05-2 自迁移 from === to 非法
+ok 64 - R1-05-2 自迁移 from === to 非法
+  ---
+  duration_ms: 0.1372
+  type: 'test'
+  ...
+# Subtest: R1-05-3 同方向两条未完成事务非法
+ok 65 - R1-05-3 同方向两条未完成事务非法
+  ---
+  duration_ms: 0.1638
+  type: 'test'
+  ...
+# Subtest: R1-05-4 同方向旧 done + 新 planned 合法
+ok 66 - R1-05-4 同方向旧 done + 新 planned 合法
+  ---
+  duration_ms: 0.112
+  type: 'test'
+  ...
+# Subtest: R1-05-5 合法 A→B→A 历史迁移不被当成非法
+ok 67 - R1-05-5 合法 A→B→A 历史迁移不被当成非法
+  ---
+  duration_ms: 0.0975
+  type: 'test'
+  ...
+# Subtest: R1-05-6 超长日志返回 too-large 且 raw 不变
+ok 68 - R1-05-6 超长日志返回 too-large 且 raw 不变
+  ---
+  duration_ms: 0.521
+  type: 'test'
+  ...
+# Subtest: R1-05-7 未来版本日志不可写
+ok 69 - R1-05-7 未来版本日志不可写
+  ---
+  duration_ms: 0.1116
+  type: 'test'
+  ...
+# Subtest: R1-05-8 日志读取异常返回 unavailable
+ok 70 - R1-05-8 日志读取异常返回 unavailable
+  ---
+  duration_ms: 0.1069
+  type: 'test'
+  ...
+1..70
+# tests 70
+# suites 0
+# pass 70
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 672.2645

@@ -1,0 +1,87 @@
+{
+  "runId": "D2a-probe2",
+  "scenario": "D2a",
+  "startedAt": "2026-12-04T01:34:26.208Z",
+  "browserWsUrl": "ws://127.0.0.1:9400/devtools/browser/be2e03df-2c71-4ef4-a53d-f24c77fbf14b",
+  "host": {
+    "url": "http://127.0.0.1:5177",
+    "workspaceKey": "7b71f3624b6dcebd3f48fa8cafa0c2f7d18976f84d25b0112dac8ced5e1a14cf",
+    "snapshotStatus": 200,
+    "projects": [
+      {
+        "projectId": "project-a",
+        "status": "READY"
+      }
+    ]
+  },
+  "roots": {
+    "project-a": "C:/Users/Administrator/AppData/Local/Temp/ws-3e5-r1-host-d2/project-a",
+    "project-b": "C:/Users/Administrator/AppData/Local/Temp/ws-3e5-r1-host-d2/project-b",
+    "project-c": "C:/Users/Administrator/AppData/Local/Temp/ws-3e5-r1-host-d2/project-c"
+  },
+  "pages": {
+    "B": {
+      "targetId": "DBF5081CB9C7D69FB178DE0ED87C4B10",
+      "url": "about:blank"
+    },
+    "A": {
+      "targetId": "2E3A1317DB4E3A6371BEF0E5C1642DDC",
+      "url": "http://127.0.0.1:5178/"
+    }
+  },
+  "d2": {
+    "kind": "remove",
+    "aRemove": {
+      "clicked": "no-button",
+      "dialogReady": null,
+      "confirmed": "no-confirm",
+      "dialogResult": null,
+      "hostAfterRemove": {
+        "status": 200,
+        "workspaceKey": "7b71f3624b6dcebd3f48fa8cafa0c2f7d18976f84d25b0112dac8ced5e1a14cf",
+        "mutating": false,
+        "revision": 1,
+        "projects": [
+          {
+            "projectId": "project-a",
+            "status": "READY",
+            "name": "项目 A"
+          }
+        ]
+      }
+    },
+    "bAfter": {
+      "snapshot": {
+        "callCount": 2,
+        "statuses": [
+          200,
+          200
+        ],
+        "lastProjects": [
+          {
+            "projectId": "project-a",
+            "status": "READY"
+          }
+        ],
+        "lastWorkspaceKey": "7b71f3624b6dcebd3f48fa8cafa0c2f7d18976f84d25b0112dac8ced5e1a14cf"
+      },
+      "lifecycle": {
+        "mode": "live",
+        "workspaceKey": "7b71f3624b6dcebd3f48fa8cafa0c2f7d18976f84d25b0112dac8ced5e1a14cf",
+        "notice": "已加载 1 个项目（0 个不可用）"
+      },
+      "seededKey": "7b71f3624b6dcebd3f48fa8cafa0c2f7d18976f84d25b0112dac8ced5e1a14cf",
+      "currentKey": "7b71f3624b6dcebd3f48fa8cafa0c2f7d18976f84d25b0112dac8ced5e1a14cf",
+      "keyChanged": false,
+      "records": {
+        "7b71f3624b6dcebd3f48fa8cafa0c2f7d18976f84d25b0112dac8ced5e1a14cf": {
+          "marksIdentities": [],
+          "marksBytes": null,
+          "layoutTabs": [],
+          "layoutBytes": 473
+        }
+      },
+      "marksMentionRemovedProject": []
+    }
+  }
+}

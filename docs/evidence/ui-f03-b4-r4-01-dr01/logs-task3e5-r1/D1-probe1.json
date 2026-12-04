@@ -1,0 +1,301 @@
+{
+  "runId": "D1-probe1",
+  "scenario": "D1",
+  "startedAt": "2026-12-04T01:18:09.217Z",
+  "browserWsUrl": "ws://127.0.0.1:9400/devtools/browser/cdff0a4d-bc0e-4b81-9473-acbe0cc976c1",
+  "host": {
+    "url": "http://127.0.0.1:5177",
+    "workspaceKey": "ec32907364342e619b3b103b2d171743514687558ca4e4f5737c4346083446b8",
+    "snapshotStatus": 200,
+    "projects": [
+      {
+        "projectId": "project-a",
+        "status": "READY"
+      },
+      {
+        "projectId": "project-b",
+        "status": "READY"
+      }
+    ]
+  },
+  "roots": {
+    "project-a": "C:/Users/Administrator/AppData/Local/Temp/ws-3e5-r1-host-d1/project-a",
+    "project-b": "C:/Users/Administrator/AppData/Local/Temp/ws-3e5-r1-host-d1/project-b",
+    "project-c": "C:/Users/Administrator/AppData/Local/Temp/ws-3e5-r1-host-d1/project-c"
+  },
+  "pages": {
+    "B": {
+      "targetId": "34885D2FA4E01A1FE6CB936184C40EDC",
+      "url": "about:blank"
+    },
+    "A": {
+      "targetId": "566CBC273C67E0AE011512FBA2597171",
+      "url": "http://127.0.0.1:5178/"
+    }
+  },
+  "d1": {
+    "pages": {
+      "B": {
+        "targetId": "34885D2FA4E01A1FE6CB936184C40EDC",
+        "url": "about:blank"
+      },
+      "A": {
+        "targetId": "566CBC273C67E0AE011512FBA2597171",
+        "url": "http://127.0.0.1:5178/"
+      }
+    },
+    "beforeA": {
+      "tag": "A",
+      "targetId": "566CBC273C67E0AE011512FBA2597171",
+      "calls": [
+        {
+          "status": 200,
+          "error": null,
+          "workspaceKey": "ec32907364342e619b3b103b2d171743514687558ca4e4f5737c4346083446b8",
+          "mutating": false,
+          "projects": [
+            {
+              "projectId": "project-a",
+              "status": "READY"
+            },
+            {
+              "projectId": "project-b",
+              "status": "READY"
+            }
+          ]
+        }
+      ]
+    },
+    "beforeB": {
+      "tag": "B",
+      "targetId": "34885D2FA4E01A1FE6CB936184C40EDC",
+      "calls": [
+        {
+          "status": 200,
+          "error": null,
+          "workspaceKey": "ec32907364342e619b3b103b2d171743514687558ca4e4f5737c4346083446b8",
+          "mutating": false,
+          "projects": [
+            {
+              "projectId": "project-a",
+              "status": "READY"
+            },
+            {
+              "projectId": "project-b",
+              "status": "READY"
+            }
+          ]
+        }
+      ]
+    },
+    "aChange": {
+      "opened": true,
+      "disclosure": "confirmed",
+      "panel": {
+        "phase": "done",
+        "title": "已添加「project-c」",
+        "body": [
+          "项目已登记，左侧目录树正在读取它的根目录；不需要重启。"
+        ]
+      },
+      "dismissal": "dismissed",
+      "hostAfterAdd": {
+        "status": 200,
+        "workspaceKey": "c754072ab77f1c9476f1ae7b853755c6fb1864fd46e51459694aafbb1fe2ffda",
+        "mutating": false,
+        "revision": 1,
+        "projects": [
+          {
+            "projectId": "project-a",
+            "status": "READY",
+            "name": "项目 A"
+          },
+          {
+            "projectId": "project-b",
+            "status": "READY",
+            "name": "项目 B"
+          },
+          {
+            "projectId": "project-c",
+            "status": "READY",
+            "name": "project-c"
+          }
+        ]
+      },
+      "afterAddA": {
+        "tag": "A",
+        "targetId": "566CBC273C67E0AE011512FBA2597171",
+        "calls": [
+          {
+            "status": 200,
+            "error": null,
+            "workspaceKey": "ec32907364342e619b3b103b2d171743514687558ca4e4f5737c4346083446b8",
+            "mutating": false,
+            "projects": [
+              {
+                "projectId": "project-a",
+                "status": "READY"
+              },
+              {
+                "projectId": "project-b",
+                "status": "READY"
+              }
+            ]
+          },
+          {
+            "status": 200,
+            "error": null,
+            "workspaceKey": "c754072ab77f1c9476f1ae7b853755c6fb1864fd46e51459694aafbb1fe2ffda",
+            "mutating": false,
+            "projects": [
+              {
+                "projectId": "project-a",
+                "status": "READY"
+              },
+              {
+                "projectId": "project-b",
+                "status": "READY"
+              },
+              {
+                "projectId": "project-c",
+                "status": "READY"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "bResync": {
+      "roundTrip": {
+        "demo": true,
+        "live": true,
+        "clicked": "demo"
+      },
+      "backToLive": true,
+      "afterResyncB": {
+        "tag": "B",
+        "targetId": "34885D2FA4E01A1FE6CB936184C40EDC",
+        "calls": [
+          {
+            "status": 200,
+            "error": null,
+            "workspaceKey": "ec32907364342e619b3b103b2d171743514687558ca4e4f5737c4346083446b8",
+            "mutating": false,
+            "projects": [
+              {
+                "projectId": "project-a",
+                "status": "READY"
+              },
+              {
+                "projectId": "project-b",
+                "status": "READY"
+              }
+            ]
+          },
+          {
+            "status": 200,
+            "error": null,
+            "workspaceKey": "c754072ab77f1c9476f1ae7b853755c6fb1864fd46e51459694aafbb1fe2ffda",
+            "mutating": false,
+            "projects": [
+              {
+                "projectId": "project-a",
+                "status": "READY"
+              },
+              {
+                "projectId": "project-b",
+                "status": "READY"
+              },
+              {
+                "projectId": "project-c",
+                "status": "READY"
+              }
+            ]
+          }
+        ]
+      },
+      "projection": {
+        "mode": "live",
+        "workspaceKey": "c754072ab77f1c9476f1ae7b853755c6fb1864fd46e51459694aafbb1fe2ffda"
+      },
+      "marksIdentities": [
+        "project-a::README.md"
+      ],
+      "layoutTabs": [
+        {
+          "projectId": "project-a",
+          "path": "notes.md",
+          "dirty": false
+        },
+        {
+          "projectId": "project-a",
+          "path": "README.md",
+          "dirty": true
+        }
+      ],
+      "pageWrites": []
+    },
+    "bWrite": {
+      "typing": {
+        "opened": {
+          "already": false,
+          "clicked": "notes.md",
+          "editorAfterClick": true
+        },
+        "focused": true,
+        "tail": "\nD1 B 侧写入\n# A / notes\n"
+      },
+      "identities": [
+        "project-a::README.md"
+      ],
+      "pageWritesB": [
+        {
+          "t": 31888,
+          "key": "ws:workspace:v1:unsaved:c754072ab77f1c9476f1ae7b853755c6fb1864fd46e51459694aafbb1fe2ffda",
+          "bytes": 264
+        },
+        {
+          "t": 31888,
+          "key": "ws:workspace:v1:unsaved:last",
+          "bytes": 189
+        }
+      ],
+      "pageWritesA": [
+        {
+          "t": 1504,
+          "key": "ws:workspace:v1:unsaved:ec32907364342e619b3b103b2d171743514687558ca4e4f5737c4346083446b8",
+          "bytes": 265
+        },
+        {
+          "t": 1505,
+          "key": "ws:workspace:v1:unsaved:last",
+          "bytes": 189
+        }
+      ],
+      "hostSnapshot": {
+        "status": 200,
+        "workspaceKey": "c754072ab77f1c9476f1ae7b853755c6fb1864fd46e51459694aafbb1fe2ffda",
+        "mutating": false,
+        "revision": 1,
+        "projects": [
+          {
+            "projectId": "project-a",
+            "status": "READY",
+            "name": "项目 A"
+          },
+          {
+            "projectId": "project-b",
+            "status": "READY",
+            "name": "项目 B"
+          },
+          {
+            "projectId": "project-c",
+            "status": "READY",
+            "name": "project-c"
+          }
+        ]
+      }
+    },
+    "sharedStorageNote": "两个页面同源共享 localStorage；这里用每页自己的 Storage.prototype.setItem 观察层区分\"谁写的\"，不用一次读取冒充两个独立写入结果。"
+  }
+}

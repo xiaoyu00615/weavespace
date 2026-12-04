@@ -12,7 +12,8 @@
  * 证据分级见报告：L1 纯函数 / L2 真实生产模块组合 / L3 真实 HTTP Host / L4 浏览器。
  */
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -32,8 +33,46 @@ import {
   type StoredProject,
 } from '../../apps/server/src/project-runtime.ts';
 import { inspectProjectRoot } from '../../packages/project-registry/index.ts';
+import { rootTokenOf } from '../../packages/storage/path-safety.ts';
+import { serializeConfig } from '../../apps/server/src/store/config.ts';
+import { createFakePicker } from '../../apps/server/src/folder-picker/fake-picker.ts';
 
 import { createVerifiedProjectsMachine } from '../../apps/shell/src/state/verified-projects.ts';
+import { createSyncStore, type SyncStore } from '../../apps/shell/src/state/sync-store.ts';
+import { INITIAL_STATE, workspaceReducer } from '../../apps/shell/src/state/workspace-reducer.ts';
+import { connectVerifiedProjectsSync } from '../../apps/shell/src/state/verified-projects-sync.ts';
+import {
+  createWorkspaceKeyApplier,
+  createWorkspaceKeyRevision,
+  createWorkspaceIdentitySync,
+  type WorkspaceKeyRevision,
+} from '../../apps/shell/src/state/workspace-identity-sync.ts';
+import {
+  createWorkspaceAutosave,
+  createWorkspaceStore,
+  serializeWorkspace,
+  serializeWorkspaceForWrite,
+  storageKeyFor,
+  LAST_KEY,
+  type Autosave,
+  type WorkspaceStore,
+  type WriteOutcome,
+} from '../../apps/shell/src/state/workspace-persistence.ts';
+import { installBeforeUnloadGuard } from '../../apps/shell/src/state/beforeunload-guard.ts';
+import { legacySnapshotGaps } from '../../apps/shell/src/state/layout-operations.ts';
+import {
+  createProjectAdder,
+  createResyncRunner,
+  type AddProjectPort,
+  type ProjectAdder,
+  type ResyncOutcome,
+} from '../../apps/shell/src/state/add-project.ts';
+import {
+  createRemoveProjectAction,
+  type RemoveProjectAction,
+} from '../../apps/shell/src/state/remove-project.ts';
+import type { WorkspaceAction, WorkspaceState } from '../../apps/shell/src/state/types.ts';
+import { viewInstanceIdOf } from '../../apps/shell/src/state/workspace-view-instances.ts';
 import {
   createVerifiedProjectsCoordinator,
   createWorkspaceVerificationBridge,
@@ -60,7 +99,7 @@ import {
   type MarksPayload,
   type UnsavedMark,
 } from '../../apps/shell/src/state/unsaved-marks.ts';
-import type { StorageLike } from '../../apps/shell/src/state/workspace-persistence.ts';
+import type { PersistedTab, StorageLike } from '../../apps/shell/src/state/workspace-persistence.ts';
 
 /** 模拟 SyncStore 的同步提交观察：每次归属变化都调用真实 reconcileCommit。 */
 function commitSignature(ctx: Ctx) {
@@ -1152,7 +1191,25 @@ class FakeStore implements ProjectStore {
   async commitRename(input: { projectId: string; name: string; opId: string }): Promise<void> {
     this.projects = this.projects.map((p) => (p.projectId === input.projectId ? { ...p, name: input.name } : p));
   }
+  private removeEntered: (() => void) | null = null;
+  private removeGate: Promise<void> | null = null;
+  private removeOpen: (() => void) | null = null;
+  /** 让一次移除卡在**真实提交点**之前（Host 已进入 QUIESCING / mutating）。 */
+  blockNextRemove(): { entered: Promise<void>; release: () => void } {
+    let enter!: () => void;
+    const entered = new Promise<void>((resolve) => { enter = resolve; });
+    this.removeGate = new Promise<void>((resolve) => { this.removeOpen = resolve; });
+    this.removeEntered = enter;
+    return { entered, release: () => this.removeOpen?.() };
+  }
   async commitRevoke(input: { projectId: string; opId: string }): Promise<void> {
+    this.removeEntered?.();
+    this.removeEntered = null;
+    if (this.removeGate) {
+      const gate = this.removeGate;
+      this.removeGate = null;
+      await gate;
+    }
     this.projects = this.projects.filter((p) => p.projectId !== input.projectId);
   }
 }
@@ -1280,7 +1337,12 @@ test('L3-03 真实根降级：UNAVAILABLE 成员保留、摘要变化（L3）', 
   });
 });
 
-test('L3-04 真实 HTTP 失败不降级为空集合（L3）', async () => {
+/*
+ * R1 校正：本用例用 `globalThis.fetch` 替身制造 502，**不是**真实 HTTP 链路，
+ * 因此等级只能是 L2（原标注 L3 属于抬高等级，已按 TASK-3E-5-R1 §11 降级）。
+ * 真实 HTTP 失败链路由 `C08-*`（真实 Managed Host）与 `A0x` 承担。
+ */
+test('L3-04 502 响应不降级为空集合（L2·fetch 替身）', async () => {
   const ctx = new Ctx();
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async () => new Response('<!doctype html>', { status: 502 })) as typeof fetch;
@@ -1296,4 +1358,1279 @@ test('L3-04 真实 HTTP 失败不降级为空集合（L3）', async () => {
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+/* ================================================================== *
+ * R1 · A01–A08 两个独立 Shell 实例 + 同一个真实 Managed Host
+ *
+ * 与 C/D 组的关键区别：这里**没有** `Ctx`。每个 Shell 都是独立的
+ *   SyncStore（真实 reducer）+ 独立状态机 + 独立 Coordinator + 独立门禁 +
+ *   独立 Writer + 独立存储 + 独立业务票据，
+ * 业务动作由真实 `createProjectAdder` / `createProjectRemover` /
+ * `createResyncRunner` 驱动，Host 侧由真实 `ProjectRuntime` 执行，
+ * 读取走真实 HTTP。夹具只替代"OS 选择器"这一件浏览器/CI 无法提供的事。
+ * ================================================================== */
+
+function manualClock() {
+  let now = 0;
+  let seq = 0;
+  const timers = new Map<number, { at: number; fn: () => void }>();
+  return {
+    now: () => now,
+    setTimer: (fn: () => void, ms: number) => {
+      seq += 1;
+      timers.set(seq, { at: now + ms, fn });
+      return seq;
+    },
+    clearTimer: (handle: unknown) => {
+      timers.delete(handle as number);
+    },
+    pending: () => timers.size,
+    run(): void {
+      const due = [...timers.entries()].sort((a, b) => a[1].at - b[1].at);
+      timers.clear();
+      for (const [, timer] of due) {
+        now = timer.at;
+        timer.fn();
+      }
+    },
+  };
+}
+
+/**
+ * 浏览器同源页面在**变更类请求**上一定带 `Origin`；Node 的 fetch 默认不带，
+ * Host 的 T1 检查会因此判成"非页面来源"（403）。这里只补这一个头，
+ * 不改任何业务字段，也不碰服务端鉴权。
+ */
+function useBrowserOrigin(url: string): () => void {
+  const real = globalThis.fetch;
+  globalThis.fetch = ((input: Parameters<typeof fetch>[0], init?: RequestInit) =>
+    real(input, {
+      ...init,
+      headers: { ...(init?.headers as Record<string, string> | undefined), origin: url },
+    })) as typeof fetch;
+  return () => {
+    globalThis.fetch = real;
+  };
+}
+
+/** 一个独立 Shell 实例：全部生产模块，各自一份状态与票据。 */
+class Shell {
+  readonly name: string;
+  readonly client: ReturnType<typeof createLiveClient>;
+  readonly store: SyncStore;
+  readonly gate = createWorkspaceWriteGate();
+  readonly epoch = createLoadEpoch();
+  readonly revision: WorkspaceKeyRevision = createWorkspaceKeyRevision();
+  readonly markStorage = new MemStorage();
+  readonly layoutStorage = new MemStorage();
+  readonly layoutStore: WorkspaceStore;
+  readonly clock = manualClock();
+  readonly reports: MarkWriterReport[] = [];
+  readonly outcomes: WriteOutcome[] = [];
+  readonly snapshotsSeen: { revision: number; mutating: boolean; workspaceKey: string | null; ids: string[] }[] = [];
+  readonly machine: ReturnType<typeof createVerifiedProjectsMachine>;
+  readonly coordinator: ReturnType<typeof createVerifiedProjectsCoordinator>;
+  readonly bridge: ReturnType<typeof createWorkspaceVerificationBridge>;
+  readonly markPort: MarkWriterPort;
+  readonly identitySync: ReturnType<typeof createWorkspaceIdentitySync>;
+  readonly adder: ProjectAdder;
+  readonly removeAction: RemoveProjectAction;
+  readonly resync: (projectId?: string) => Promise<ResyncOutcome>;
+  autosave!: Autosave;
+  private keyApplier!: ReturnType<typeof createWorkspaceKeyApplier>;
+  /** 待写入的脏标签（真实 Writer 的计划输入）。 */
+  writeTabs: PlanTabLike[] = [];
+  /** 历史提示与 carry（真实 runtime 端口的输入）。 */
+  hints: KeyedBatch<PersistedTab>[] = [];
+  carry: UnsavedMark[] = [];
+  pending: KeyedBatch<PersistedTab> = { workspaceKey: null, tabs: [] };
+  unclaimed: KeyedBatch<PersistedTab> = { workspaceKey: null, tabs: [] };
+  schedules = 0;
+  /** 最近一次业务收敛触发的核验（测试 await 它，不用 sleep）。 */
+  settled: Promise<VerificationReport> | null = null;
+  private addPending: Promise<ProjectSummary> | null = null;
+  private opSeq = 0;
+
+  private readonly addSource: (() => Promise<ProjectSummary>) | null;
+  private readonly useHttpPick: boolean;
+
+  /**
+   * @param addSource 受控选择器替身：只决定"这次登记哪个目录"，登记由真实 Runtime 执行。
+   * @param useHttpPick `true` 时走**真实 HTTP pick 端点**（需要 managedStore + 受控选择器
+   *   夹具的 Host），用于 A02/A05 的真实协议链证据。
+   */
+  constructor(
+    name: string,
+    url: string,
+    addSource: (() => Promise<ProjectSummary>) | null = null,
+    useHttpPick = false,
+  ) {
+    this.name = name;
+    this.addSource = addSource;
+    this.useHttpPick = useHttpPick;
+    this.client = createLiveClient(url);
+    this.store = createSyncStore(workspaceReducer, INITIAL_STATE);
+    this.layoutStore = createWorkspaceStore(this.layoutStorage);
+
+    this.machine = createVerifiedProjectsMachine({ ownership: () => this.ownership() });
+    this.coordinator = createVerifiedProjectsCoordinator({
+      machine: this.machine,
+      ownership: () => this.business(),
+      snapshot: () => this.snapshotRequest(),
+      schedule: () => {
+        this.schedules += 1;
+        this.autosave?.schedule();
+      },
+    });
+    this.bridge = createWorkspaceVerificationBridge(this.coordinator);
+    connectVerifiedProjectsSync(this.store.subscribe, this.bridge);
+
+    this.markPort = createMarkRuntimePort(
+      {
+        hintBatches: () => this.hints,
+        unclaimedBatch: () => this.unclaimed,
+        pendingBatch: () => this.pending,
+        adoptedCarry: () => this.carry,
+        replaceMarkState: (_key, next) => {
+          this.carry = [...next.adoptedCarry];
+          this.hints = [{
+            workspaceKey: this.store.getState().workspaceKey,
+            tabs: next.hints.map((mark) => ({
+              projectId: mark.projectId,
+              path: mark.path,
+              mode: 'live' as const,
+              hadUnsavedChanges: true,
+            })),
+          }];
+        },
+      },
+      () => this.store.getState().workspaceKey,
+    );
+
+    this.keyApplier = createWorkspaceKeyApplier({
+      revision: this.revision,
+      gate: this.gate,
+      setKey: (workspaceKey) => this.dispatch({ type: 'SET_WORKSPACE_KEY', workspaceKey }),
+      schedule: () => this.autosave?.schedule(),
+    });
+
+    const port: AddProjectPort = this.useHttpPick
+      ? {
+          bootstrap: () => this.client.bootstrapPick(),
+          startPick: (input) => this.client.startPick(input),
+          queryPick: (input) => this.client.queryPick(input),
+          listProjects: () => this.client.listProjects(),
+          workspaceKey: async () => (await this.client.workspaceIdentity()).workspaceKey,
+        }
+      : {
+      /*
+       * 受控选择器夹具：`bootstrap` 不再访问 Host。
+       *
+       * 理由：真实 `bootstrap` 只有在 `--workspace-store`（managedStore）下才发意图；
+       * 本夹具用的是 `managed` 运行时工厂，`/api/projects/pick` 端点不存在。为了让
+       * **添加编排本身**（单飞、代次归属、settleApplied 三个同步事实、票据报告）
+       * 被真实执行，只把"用户选了哪个目录"这一个外部事件替换成受控来源，
+       * 登记动作仍由真实 `ProjectRuntime.addProject` 完成。
+       * 真实 HTTP pick 链路由 A02（`useHttpPick` + managedStore）单独证明。
+       */
+      bootstrap: async () => ({ token: `fixture-token-${this.name}`, intentId: `fixture-intent-${this.name}` }),
+      startPick: async () => {
+        if (this.addSource === null) {
+          return { status: 'REJECTED', errorCode: 'ERR_PICKER_UNAVAILABLE', message: '夹具未提供选择器', httpStatus: 501 };
+        }
+        // 受控选择器替身：**只**决定"这次要登记哪个目录"，
+        // 登记本身由真实 ProjectRuntime 执行（A2 的证据等级说明见报告）。
+        this.addPending = this.addSource();
+        return { status: 'PENDING', requestId: `pick-${this.name}-${this.opSeq += 1}`, httpStatus: 202 };
+      },
+      queryPick: async () => {
+        const pending = this.addPending;
+        if (pending === null) return { status: 'REJECTED', errorCode: null, message: '没有在途选择', httpStatus: 500 };
+        try {
+          const project = await pending;
+          return { status: 'APPLIED', project, httpStatus: 200 };
+        } catch (error) {
+          const err = error as { errorCode?: string | null; message?: string; httpStatus?: number };
+          return {
+            status: 'REJECTED',
+            errorCode: err.errorCode ?? null,
+            message: err.message ?? '读取选择结果失败',
+            httpStatus: err.httpStatus ?? 409,
+          };
+        }
+      },
+      listProjects: () => this.client.listProjects(),
+      workspaceKey: async () => (await this.client.workspaceIdentity()).workspaceKey,
+    };
+
+    this.adder = createProjectAdder<BusinessTicket>({
+      port,
+      identity: () => ({ mode: this.store.getState().mode, workspaceKey: this.store.getState().workspaceKey, epoch: this.epoch.current() }),
+      onProjects: (projects) => this.dispatch({ type: 'SET_PROJECTS', projects }),
+      onWorkspaceKey: (workspaceKey) => this.applyKey(workspaceKey),
+      loadRoot: async () => 'applied',
+      beforeMutate: () => this.bridge.beginAdd(),
+      afterMutate: (ticket, report) => {
+        this.settled = this.bridge.afterAdd(ticket, report);
+      },
+      wait: async () => undefined,
+      now: () => this.clock.now(),
+      pollIntervalMs: 0,
+      timeoutMs: 5_000,
+    });
+
+    this.resync = createResyncRunner<BusinessTicket>({
+      port,
+      identity: () => ({ mode: this.store.getState().mode, workspaceKey: this.store.getState().workspaceKey, epoch: this.epoch.current() }),
+      isCurrent: (token) => token === this.epoch.current(),
+      onProjects: (projects) => this.dispatch({ type: 'SET_PROJECTS', projects }),
+      onWorkspaceKey: (workspaceKey) => this.applyKey(workspaceKey),
+      loadRoot: async () => 'applied',
+      missingRoots: () => [],
+      beforeResync: () => this.bridge.beginResync(),
+      afterResync: (ticket, report) => {
+        this.settled = this.bridge.afterResync(ticket, report);
+      },
+    });
+
+    this.identitySync = createWorkspaceIdentitySync({
+      port: this.client,
+      currentKey: () => this.store.getState().workspaceKey,
+      isCurrent: (token) => token === this.epoch.current(),
+      revision: this.revision,
+      onWorkspaceKey: (workspaceKey) => this.applyKey(workspaceKey),
+      onDropRecord: (workspaceKey) => this.layoutStorage.removeItem(storageKeyFor(workspaceKey)),
+    });
+
+    this.removeAction = createRemoveProjectAction<BusinessTicket>({
+      port: {
+        removalPrecheck: (projectId) => this.client.removalPrecheck(projectId),
+        removeProject: (projectId, opId) => this.client.removeProject(projectId, opId),
+        queryRemovalOp: (opId) => this.client.queryRemovalOp(opId),
+        listProjects: () => this.client.listProjects(),
+      },
+      newOpId: () => `op-${this.name.toLowerCase()}-${(this.opSeq += 1).toString().padStart(8, '0')}`,
+      identity: () => ({ mode: this.store.getState().mode, epoch: this.epoch.current() }),
+      isCurrent: (token) => token === this.epoch.current(),
+      onRemoved: (projectId) => this.dispatch({ type: 'PROJECT_REMOVED', projectId }),
+      onProjects: (projects) => this.dispatch({ type: 'SET_PROJECTS', projects }),
+      beforeRemove: (projectId) => this.bridge.beginRemove(projectId),
+      afterRemove: (ticket, report) => {
+        this.settled = this.bridge.afterRemove(ticket, report);
+      },
+      syncIdentity: (token) => this.identitySync.refresh(token),
+    });
+
+    this.autosave = createWorkspaceAutosave({
+      store: this.layoutStore,
+      gate: this.gate,
+      marks: () => {
+        const current = this.store.getState();
+        const report = writeMarksIfAllowed(
+          { mode: current.mode, workspaceKey: current.workspaceKey, workspaceMode: current.workspaceMode, tabs: this.writeTabs },
+          this.markPort,
+          {
+            storage: this.markStorage,
+            alive: this.alive(),
+            pointerProjects: current.projects.map((project) => project.projectId),
+          },
+        );
+        this.reports.push(report);
+      },
+      onOutcome: (outcome) => {
+        this.outcomes.push(outcome);
+      },
+      snapshot: () => {
+        const current = this.store.getState();
+        return serializeWorkspaceForWrite(current, { workspaceKey: current.workspaceKey, carryOver: [] });
+      },
+      setTimer: this.clock.setTimer,
+      clearTimer: this.clock.clearTimer,
+    });
+  }
+
+  /** 摘要落地（生产 keyApplier：推进修订号 + 收放身份门禁 + 排程）。 */
+  applyKey(workspaceKey: string | null): void {
+    this.keyApplier.apply(workspaceKey);
+  }
+
+  private dispatch(action: WorkspaceAction): void {
+    this.store.dispatch(action);
+  }
+
+  private ownership() {
+    const current = this.store.getState();
+    return {
+      mode: current.mode,
+      workspaceMode: current.workspaceMode,
+      workspaceKey: current.workspaceKey,
+      loadEpoch: this.epoch.current(),
+      identityRevision: this.revision.current(),
+      identityPending: this.gate.identityPending(),
+      projectIds: current.projects.map((project) => project.projectId),
+    };
+  }
+
+  private business() {
+    const current = this.store.getState();
+    return {
+      mode: current.mode,
+      workspaceMode: current.workspaceMode,
+      workspaceKey: current.workspaceKey,
+      epoch: this.epoch.current(),
+      identityPending: this.gate.identityPending(),
+    };
+  }
+
+  private async snapshotRequest() {
+    const outcome = await this.client.workspaceSnapshot();
+    if (outcome.status === 'APPLIED') {
+      this.snapshotsSeen.push({
+        revision: outcome.revision,
+        mutating: outcome.mutating,
+        workspaceKey: outcome.workspaceKey,
+        ids: outcome.projects.map((project) => project.projectId),
+      });
+    }
+    return outcome;
+  }
+
+  state(): WorkspaceState {
+    return this.store.getState();
+  }
+
+  alive() {
+    const current = this.store.getState();
+    return aliveForWrite({
+      mode: current.mode,
+      workspaceMode: current.workspaceMode,
+      workspaceKey: current.workspaceKey,
+      projects: current.projects,
+      verified: this.bridge.verifiedForWrite(),
+      identityPending: this.gate.identityPending(),
+    });
+  }
+
+  verifiedIds(): string[] {
+    const verified = this.bridge.verifiedForWrite();
+    return verified === null ? [] : [...verified.ids].sort();
+  }
+
+  /** 真实连接（生产顺序：先推进代次，再领票；由 `settleConnect` 决定证据）。 */
+  async connect(): Promise<VerificationReport> {
+    this.epoch.start();
+    const mode = await this.client.workspaceMode();
+    const identity = await this.client.workspaceIdentity();
+    const projects = await this.client.listProjects();
+    this.dispatch({ type: 'SET_MODE', mode: 'live' });
+    this.dispatch({ type: 'SET_WORKSPACE_MODE', workspaceMode: mode === 'multi' ? 'multi' : 'legacy' });
+    this.dispatch({ type: 'SET_PROJECTS', projects });
+    this.applyKey(identity.workspaceKey);
+    const ticket = this.bridge.beginConnect();
+    return this.bridge.settleConnect(ticket, { workspaceMode: mode === 'multi' ? 'multi' : 'legacy' });
+  }
+
+  /** 一次显式重新核验（生产 `settleConnect` 入口：一次原子快照决定证据）。 */
+  async syncNow(): Promise<VerificationReport> {
+    this.epoch.start();
+    const ticket = this.bridge.beginConnect();
+    return this.bridge.settleConnect(ticket, { workspaceMode: 'multi' });
+  }
+
+  async add(): Promise<Awaited<ReturnType<ProjectAdder['add']>>> {
+    const result = await this.adder.add();
+    if (this.settled !== null) await this.settled;
+    return result;
+  }
+
+  async remove(projectId: string) {
+    const result = await this.removeAction.remove(projectId);
+    if (this.settled !== null) await this.settled;
+    return result;
+  }
+
+  async resyncNow(projectId?: string): Promise<ResyncOutcome> {
+    const outcome = await this.resync(projectId);
+    if (this.settled !== null) await this.settled;
+    return outcome;
+  }
+
+  write(): MarkWriterReport {
+    const report = writeMarksIfAllowed(
+      {
+        mode: this.store.getState().mode,
+        workspaceKey: this.store.getState().workspaceKey,
+        workspaceMode: this.store.getState().workspaceMode,
+        tabs: this.writeTabs,
+      },
+      this.markPort,
+      {
+        storage: this.markStorage,
+        alive: this.alive(),
+        pointerProjects: this.state().projects.map((project) => project.projectId),
+      },
+    );
+    this.reports.push(report);
+    return report;
+  }
+
+  seed(marks: readonly UnsavedMark[]): void {
+    const key = this.store.getState().workspaceKey;
+    assert.ok(key, '夹具：种子需要有效 key');
+    seedMarks(this.markStorage, key, marks, this.state().projects.map((project) => project.projectId));
+    this.hints = [{
+      workspaceKey: key,
+      tabs: marks.map((mark) => ({
+        projectId: mark.projectId,
+        path: mark.path,
+        mode: 'live' as const,
+        hadUnsavedChanges: true,
+      })),
+    }];
+  }
+
+  markBytes(): Record<string, string | null> {
+    const key = this.store.getState().workspaceKey;
+    return key === null ? {} : markBytes(this.markStorage, key);
+  }
+
+  layoutBytes(): Record<string, string | null> {
+    const key = this.store.getState().workspaceKey;
+    if (key === null) return {};
+    return {
+      record: this.layoutStorage.map.get(storageKeyFor(key)) ?? null,
+      last: this.layoutStorage.map.get(LAST_KEY) ?? null,
+    };
+  }
+}
+
+/** 真实 Host 夹具：可重复启动（A08 需要两个真实实例）。 */
+interface HostFixture extends HostCtx {
+  close(): Promise<void>;
+}
+
+async function startHost(): Promise<HostFixture> {
+  const base = await mkdtemp(join(tmpdir(), 'ws-3e5-r1-'));
+  const rootA = join(base, 'project-a');
+  const rootB = join(base, 'project-b');
+  const rootC = join(base, 'project-c');
+  for (const dir of [rootA, rootB, rootC]) await mkdir(dir, { recursive: true });
+  const stored = (id: string, name: string, dir: string): StoredProject => {
+    const inspected = inspectProjectRoot(dir);
+    assert.equal(inspected.status, 'READY');
+    return {
+      projectId: id,
+      name,
+      rootDir: dir,
+      canonicalRoot: inspected.canonicalRoot,
+      rootToken: inspected.rootToken,
+      grantedAt: new Date().toISOString(),
+      grantSource: 'os-dialog',
+    };
+  };
+  const store = new FakeStore([stored('project-a', '项目 A', rootA), stored('project-b', '项目 B', rootB)]);
+  let runtimeRef: ProjectRuntime | undefined;
+  const server = await createShellServer({
+    port: 0,
+    managed: {
+      create: (deps) => {
+        const runtime = createProjectRuntime({
+          ...deps,
+          store,
+          grantSource: 'os-dialog',
+          allowEphemeralRevocation: true,
+        });
+        runtimeRef = runtime;
+        return runtime;
+      },
+    },
+  });
+  assert.ok(runtimeRef);
+  return {
+    server,
+    runtime: runtimeRef,
+    store,
+    rootA,
+    rootB,
+    rootC,
+    base,
+    close: async () => {
+      await server.close().catch(() => {});
+      await rm(base, { recursive: true, force: true }).catch(() => {});
+    },
+  };
+}
+
+/** 真实持久化托管 Host（`--workspace-store` 等价）：真实 pick 端点 + 受控选择器。 */
+interface RealHostFixture {
+  server: ShellServer;
+  storeDir: string;
+  rootA: string;
+  rootB: string;
+  rootC: string;
+  base: string;
+  close(): Promise<void>;
+}
+
+async function startRealStoreHost(): Promise<RealHostFixture> {
+  const base = await mkdtemp(join(tmpdir(), 'ws-3e5-r1-store-'));
+  const storeDir = join(base, 'store');
+  const rootA = join(base, 'project-a');
+  const rootB = join(base, 'project-b');
+  const rootC = join(base, 'project-c');
+  await mkdir(storeDir, { recursive: true });
+  for (const dir of [rootA, rootB, rootC]) await mkdir(dir, { recursive: true });
+  await writeFile(join(rootA, 'a.md'), '# A\n', 'utf8');
+  await writeFile(join(rootB, 'b.md'), '# B\n', 'utf8');
+  await writeFile(join(rootC, 'c.md'), '# C\n', 'utf8');
+  const entry = (projectId: string, name: string, rootDir: string) => ({
+    projectId,
+    name,
+    rootDir,
+    canonicalRoot: realpathSync(rootDir),
+    rootToken: rootTokenOf(rootDir),
+    grantedAt: '2026-12-04T00:00:00.000Z',
+    grantSource: 'os-dialog',
+  });
+  const projects = [entry('project-a', '项目 A', rootA), entry('project-b', '项目 B', rootB)];
+  await writeFile(
+    join(storeDir, 'workspace.json'),
+    serializeConfig({
+      version: 4,
+      commitSeq: 0,
+      issuedIds: ['project-a', 'project-b'],
+      revoked: [],
+      projects,
+      hidden: [],
+      trash: [],
+    }),
+    'utf8',
+  );
+  const picker = createFakePicker([{ status: 'picked', folder: { absolutePath: rootC } }]);
+  const server = await createShellServer({ port: 0, managedStore: { dir: storeDir, picker } });
+  return {
+    server,
+    storeDir,
+    rootA,
+    rootB,
+    rootC,
+    base,
+    close: async () => {
+      await server.close().catch(() => {});
+      await rm(base, { recursive: true, force: true }).catch(() => {});
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ *
+ * A01–A08
+ * ------------------------------------------------------------------ */
+
+test('A01 A 添加提交在途，B 拿到 mutating 快照 → unknown、零写入（L3·业务双实例）', async () => {
+  const h = await startHost();
+  try {
+    const a = new Shell('A', h.server.url, () => h.runtime.addProject({ name: '项目 C', rootDir: h.rootC, grantSource: 'os-dialog' }));
+    const b = new Shell('B', h.server.url, null);
+    await a.connect();
+    await b.connect();
+    b.seed([{ projectId: 'project-b', path: 'b.md' }]);
+    const before = b.markBytes();
+    const writesBefore = b.markStorage.writes;
+
+    const gate = h.store.blockNextAdd();
+    const adding = a.add();
+    await gate.entered;
+
+    const snap = (await b.client.workspaceSnapshot()) as WorkspaceSnapshot;
+    assert.equal(snap.mutating, true, '真实 Host 在提交点期间必须报告 mutating');
+    const report = await b.syncNow();
+    assert.equal(report.status, 'unknown');
+    assert.equal(b.alive().kind, 'unknown');
+    const write = b.write();
+    assert.equal(write.status, 'alive-unknown');
+    assert.deepEqual(b.markBytes(), before);
+    assert.equal(b.markStorage.writes, writesBefore, 'unknown 期间零写入');
+
+    gate.release();
+    const added = await adding;
+    assert.equal(added.kind, 'applied');
+    const newId = added.kind === 'applied' ? added.project.projectId : '';
+    assert.equal(a.verifiedIds().includes(newId), true, '提交完成后 A 的证据包含新成员');
+  } finally {
+    await h.close();
+  }
+});
+
+test('A02 A 通过真实 HTTP pick 添加，B resync → verified、新旧 key 各自写入（L3·真实协议）', async () => {
+  const h = await startRealStoreHost();
+  const restoreFetch = useBrowserOrigin(h.server.url);
+  try {
+    // 这条用例走**真实 pick 端点**：bootstrap（T1/T2 意图）→ startPick → queryPick，
+    // 目录由 Host 内部受控选择器给出，登记由真实 FileProjectStore 落盘。
+    const a = new Shell('A', h.server.url, null, true);
+    const b = new Shell('B', h.server.url, null);
+    await a.connect();
+    await b.connect();
+    b.seed([{ projectId: 'project-a', path: 'a.md' }]);
+    const oldKey = b.state().workspaceKey as string;
+    const oldRecord = markBytes(b.markStorage, oldKey).record;
+
+    const added = await a.add();
+    assert.equal(added.kind, 'applied', `真实 pick 链应成功：${JSON.stringify(added)}`);
+    const newId = added.kind === 'applied' ? added.project.projectId : '';
+    const config = JSON.parse(await readFile(join(h.storeDir, 'workspace.json'), 'utf8'));
+    assert.equal(
+      config.projects.some((project: { projectId: string }) => project.projectId === newId),
+      true,
+      'Host 侧 workspace.json 已真实登记新项目',
+    );
+
+    const outcome = await b.resyncNow();
+    assert.deepEqual(outcome.ok, true);
+    assert.deepEqual(b.verifiedIds(), ['project-a', 'project-b', newId].sort());
+    const newKey = b.state().workspaceKey as string;
+    assert.notEqual(newKey, oldKey);
+
+    b.writeTabs = [{ projectId: newId, path: 'c.md', mode: 'live', dirty: true }];
+    const write = b.write();
+    assert.equal(write.status, 'written');
+    const record = JSON.parse(markBytes(b.markStorage, newKey).record as string);
+    assert.deepEqual(record.marks, [{ projectId: newId, path: 'c.md' }], '新 key 只写本批次可见的标记');
+    assert.equal(markBytes(b.markStorage, oldKey).record, oldRecord, '旧 key 记录逐字节不变');
+    assert.notEqual(b.markBytes().last, null, '指针已指向新 key');
+    assert.equal(readUnsavedMarks(b.markStorage, oldKey).kind, 'present', '旧记录仍可读');
+  } finally {
+    restoreFetch();
+    await h.close();
+  }
+});
+
+test('A03 A 移除提交在途，B resync 仍拿到 mutating → unknown、非空历史标记不被动（L3）', async () => {
+  const h = await startHost();
+  const restoreFetch = useBrowserOrigin(h.server.url);
+  try {
+    const a = new Shell('A', h.server.url, null);
+    const b = new Shell('B', h.server.url, null);
+    await a.connect();
+    await b.connect();
+    b.seed([
+      { projectId: 'project-a', path: 'a.md' },
+      { projectId: 'project-b', path: 'b.md' },
+    ]);
+    const before = b.markBytes();
+    const writesBefore = b.markStorage.writes;
+
+    const gate = h.store.blockNextRemove();
+    const removing = a.remove('project-b');
+    await gate.entered;
+    const snap = (await b.client.workspaceSnapshot()) as WorkspaceSnapshot;
+    assert.equal(snap.mutating, true);
+    const outcome = await b.resyncNow();
+    assert.equal(outcome.ok, true, '列表仍可读：移除只是进入 QUIESCING');
+    assert.equal(b.alive().kind, 'unknown', 'mutating 快照不得登记证据');
+    assert.equal(b.write().status, 'alive-unknown');
+    assert.deepEqual(b.markBytes(), before);
+    assert.equal(b.markStorage.writes, writesBefore);
+
+    gate.release();
+    const removed = await removing;
+    assert.equal(removed.kind, 'removed');
+  } finally {
+    restoreFetch();
+    await h.close();
+  }
+});
+
+test('A04 A 确认移除后 B 重新同步：只按真实集合裁剪（L3）', async () => {
+  const h = await startHost();
+  const restoreFetch = useBrowserOrigin(h.server.url);
+  try {
+    const a = new Shell('A', h.server.url, null);
+    const b = new Shell('B', h.server.url, null);
+    await a.connect();
+    await b.connect();
+    b.seed([
+      { projectId: 'project-a', path: 'a.md' },
+      { projectId: 'project-b', path: 'b.md' },
+    ]);
+
+    const removed = await a.remove('project-b');
+    assert.equal(removed.kind, 'removed');
+    const outcome = await b.resyncNow();
+    assert.equal(outcome.ok, true);
+    assert.deepEqual(b.verifiedIds(), ['project-a']);
+
+    b.writeTabs = [
+      { projectId: 'project-a', path: 'a.md', mode: 'live', dirty: false },
+      { projectId: 'project-b', path: 'b.md', mode: 'live', dirty: false },
+    ];
+    b.hints = [
+      {
+        workspaceKey: b.state().workspaceKey,
+        tabs: [{ projectId: 'project-a', path: 'a.md', mode: 'live', hadUnsavedChanges: true }],
+      },
+    ];
+    const write = b.write();
+    assert.equal(write.status, 'written');
+    const record = JSON.parse(b.markBytes().record as string);
+    assert.deepEqual(record.marks, [{ projectId: 'project-a', path: 'a.md' }], '确认移除的成员才被裁剪');
+    assert.equal(b.state().projects.some((project) => project.projectId === 'project-b'), false);
+  } finally {
+    restoreFetch();
+    await h.close();
+  }
+});
+
+test('A05 add/add 竞争：Host 明确 busy 或成功，证据只认快照（L3）', async () => {
+  const h = await startHost();
+  try {
+    const a = new Shell('A', h.server.url, () => h.runtime.addProject({ name: '项目 C', rootDir: h.rootC, grantSource: 'os-dialog' }));
+    const b = new Shell('B', h.server.url, () => h.runtime.addProject({ name: '项目 C', rootDir: h.rootC, grantSource: 'os-dialog' }));
+    await a.connect();
+    await b.connect();
+
+    const gate = h.store.blockNextAdd();
+    const first = a.add();
+    await gate.entered;
+    const second = await b.add();
+    assert.equal(second.kind, 'rejected');
+    assert.equal(second.kind === 'rejected' ? second.httpStatus : 0, 409, 'Host 全局 mutating 下后到者 409');
+    gate.release();
+    const firstResult = await first;
+    assert.equal(firstResult.kind, 'applied');
+    const newId = firstResult.kind === 'applied' ? firstResult.project.projectId : '';
+
+    // 后到者不得凭"被拒"构造可信集合：它必须重新读快照
+    await b.resyncNow();
+    assert.deepEqual(b.verifiedIds(), ['project-a', 'project-b', newId].sort());
+    assert.equal(b.reports.some((report) => report.status === 'written'), false, '被拒那次没有产生标记写入');
+  } finally {
+    await h.close();
+  }
+});
+
+test('A06 add/remove 竞争：移除被 Host busy 拒绝时零变更、不伪造成功（L3）', async () => {
+  const h = await startHost();
+  const restoreFetch = useBrowserOrigin(h.server.url);
+  try {
+    const a = new Shell('A', h.server.url, () => h.runtime.addProject({ name: '项目 C', rootDir: h.rootC, grantSource: 'os-dialog' }));
+    const b = new Shell('B', h.server.url, null);
+    await a.connect();
+    await b.connect();
+    b.seed([{ projectId: 'project-b', path: 'b.md' }]);
+    const before = b.markBytes();
+
+    const gate = h.store.blockNextAdd();
+    const adding = a.add();
+    await gate.entered;
+    const removed = await b.remove('project-b');
+    assert.equal(removed.kind, 'failed', 'Host busy 是明确零变更的失败，不是 removed');
+    assert.ok((b.state().projects as ProjectSummary[]).some((project) => project.projectId === 'project-b'));
+    assert.deepEqual(b.markBytes(), before, '失败路径不产生标记写入');
+    gate.release();
+    assert.equal((await adding).kind, 'applied');
+
+    await b.resyncNow();
+    assert.equal(b.verifiedIds().includes('project-b'), true, '项目仍在 Host 上：移除被拒后它仍是成员');
+  } finally {
+    restoreFetch();
+    await h.close();
+  }
+});
+
+test('A07 根不可用与确认移除的成员语义不同（L3）', async () => {
+  const h = await startHost();
+  const restoreFetch = useBrowserOrigin(h.server.url);
+  try {
+    const a = new Shell('A', h.server.url, null);
+    const b = new Shell('B', h.server.url, null);
+    await a.connect();
+    await b.connect();
+    b.seed([
+      { projectId: 'project-a', path: 'a.md' },
+      { projectId: 'project-b', path: 'b.md' },
+    ]);
+
+    const oldKey = b.state().workspaceKey as string;
+    const oldRecord = markBytes(b.markStorage, oldKey).record;
+    // 真实 Host：项目 A 的根暂时不可读
+    await rm(h.rootA, { recursive: true, force: true });
+    const outcome = await b.resyncNow();
+    assert.equal(outcome.ok, true);
+    assert.equal(
+      b.state().projects.find((project) => project.projectId === 'project-a')?.status,
+      'UNAVAILABLE',
+    );
+    assert.equal(b.alive().kind, 'trusted');
+    assert.notEqual(b.state().workspaceKey, oldKey, '根降级会改变摘要');
+    assert.equal(markBytes(b.markStorage, oldKey).record, oldRecord, '旧 key 记录不被改写');
+    // 新 key 下的历史来源（等价于恢复/结转把标记带到了当前工作区）
+    b.seed([
+      { projectId: 'project-a', path: 'a.md' },
+      { projectId: 'project-b', path: 'b.md' },
+    ]);
+    b.writeTabs = [{ projectId: 'project-a', path: 'a.md', mode: 'live', dirty: false }];
+    assert.equal(b.write().status, 'written');
+    let marks = JSON.parse(b.markBytes().record as string).marks;
+    assert.deepEqual(
+      marks.map((mark: UnsavedMark) => mark.projectId).sort(),
+      ['project-a', 'project-b'],
+      'UNAVAILABLE 仍是成员，不得按"已移除"裁剪',
+    );
+
+    // 真实移除项目 B：这才是"确认不在集合中"
+    const unavailableKey = b.state().workspaceKey as string;
+    const unavailableRecord = markBytes(b.markStorage, unavailableKey).record;
+    const removed = await a.remove('project-b');
+    assert.equal(removed.kind, 'removed');
+    await b.resyncNow();
+    assert.deepEqual(b.verifiedIds(), ['project-a']);
+    assert.equal(markBytes(b.markStorage, unavailableKey).record, unavailableRecord, '上一 key 的记录不因移除被改写');
+    // 新 key 下的记录与来源：按真实恢复/结转后的样子重新种一次
+    b.seed([
+      { projectId: 'project-a', path: 'a.md' },
+      { projectId: 'project-b', path: 'b.md' },
+    ]);
+    b.writeTabs = [{ projectId: 'project-a', path: 'a.md', mode: 'live', dirty: false }];
+    assert.equal(b.write().status, 'written');
+    marks = JSON.parse(b.markBytes().record as string).marks;
+    assert.deepEqual(marks, [{ projectId: 'project-a', path: 'a.md' }], '只有确认移除的成员被裁剪');
+  } finally {
+    restoreFetch();
+    await h.close();
+  }
+});
+
+test('A08 两个真实 Host 实例之间 revision 重置 + 显式重连（L3）', async () => {
+  const first = await startHost();
+  const second = await startHost();
+  try {
+    const a = new Shell('A', first.server.url, null);
+    await a.connect();
+    const firstRevision = a.snapshotsSeen.at(-1)?.revision ?? -1;
+    assert.ok(firstRevision >= 0);
+    assert.equal(a.bridge.state().kind, 'verified');
+
+    // 第二个 Host 实例：revision 从 0 重新开始，成员集合与摘要都不同
+    const b = new Shell('B', second.server.url, null);
+    await b.connect();
+    const secondRevision = b.snapshotsSeen.at(-1)?.revision ?? -1;
+    assert.ok(secondRevision <= firstRevision, '新 Host 的 revision 不保证大于旧 Host');
+    assert.equal(b.bridge.state().kind, 'verified', '不得因 revision 回退而拒绝证据');
+    assert.notEqual(b.state().workspaceKey, a.state().workspaceKey, '不同 Host 的摘要不同');
+
+    // 显式重连立即作废旧证据（同实例、同一个 Host）
+    a.epoch.start();
+    assert.equal(a.bridge.verifiedForWrite(), null, '重连入口一到手，旧证据立即作废');
+    const report = await a.syncNow();
+    assert.equal(report.status, 'verified');
+  } finally {
+    await first.close();
+    await second.close();
+  }
+});
+
+/* ================================================================== *
+ * R1 · B1–B4 真实 autosave + 恢复门禁 + G 项与标记通道的组合
+ *
+ * 这一组**必须**同时经过 `createWorkspaceAutosave`（真实节流 / 门禁 / flush）、
+ * `serializeWorkspaceForWrite`（真实写入许可）、`writeMarksIfAllowed`（真实 Writer）
+ * 与真实存储。只用门禁状态或裸 Writer 都不算证明。
+ * ================================================================== */
+
+/** 真实初始状态（生产 reducer 的实参，不是手拼对象）。 */
+function liveState(key: string = KEY_A): WorkspaceState {
+  const withMode = workspaceReducer(INITIAL_STATE, { type: 'SET_MODE', mode: 'live' });
+  const multi = workspaceReducer(withMode, { type: 'SET_WORKSPACE_MODE', workspaceMode: 'multi' });
+  return workspaceReducer(multi, { type: 'SET_WORKSPACE_KEY', workspaceKey: key });
+}
+
+/** 真实 autosave 装配：V1 布局 + 标记通道 + 门禁 + 两个独立存储。 */
+class AutosaveRig {
+  readonly gate = createWorkspaceWriteGate();
+  readonly markStorage = new MemStorage();
+  readonly layoutStorage = new MemStorage();
+  readonly layoutStore: WorkspaceStore;
+  readonly clock = manualClock();
+  readonly reports: MarkWriterReport[] = [];
+  readonly outcomes: WriteOutcome[] = [];
+  readonly markPort: MarkWriterPort;
+  autosave: Autosave;
+  state: WorkspaceState;
+  tabs: PlanTabLike[] = [];
+  hints: KeyedBatch<PersistedTab>[] = [];
+  carry: UnsavedMark[] = [];
+  pending: KeyedBatch<PersistedTab> = { workspaceKey: null, tabs: [] };
+  unclaimed: KeyedBatch<PersistedTab> = { workspaceKey: null, tabs: [] };
+  alive: { kind: 'trusted'; ids: Set<string> } | { kind: 'unknown'; reason: 'loading' | 'unavailable' | 'incomplete' } = {
+    kind: 'trusted',
+    ids: new Set<string>(),
+  };
+
+  constructor(state: WorkspaceState) {
+    this.state = state;
+    this.layoutStore = createWorkspaceStore(this.layoutStorage);
+    const keyOf = (): string | null => this.state.workspaceKey;
+    this.markPort = createMarkRuntimePort(
+      {
+        hintBatches: () => this.hints,
+        unclaimedBatch: () => this.unclaimed,
+        pendingBatch: () => this.pending,
+        adoptedCarry: () => this.carry,
+        replaceMarkState: (_key, next) => {
+          this.carry = [...next.adoptedCarry];
+          this.hints = [{
+            workspaceKey: keyOf(),
+            tabs: next.hints.map((mark) => ({
+              projectId: mark.projectId,
+              path: mark.path,
+              mode: 'live' as const,
+              hadUnsavedChanges: true,
+            })),
+          }];
+        },
+      },
+      keyOf,
+    );
+    this.autosave = createWorkspaceAutosave({
+      store: this.layoutStore,
+      gate: this.gate,
+      marks: () => {
+        this.reports.push(
+          writeMarksIfAllowed(
+            { mode: this.state.mode, workspaceKey: this.state.workspaceKey, workspaceMode: this.state.workspaceMode, tabs: this.tabs },
+            this.markPort,
+            { storage: this.markStorage, alive: this.alive, pointerProjects: this.state.projects.map((project) => project.projectId) },
+          ),
+        );
+      },
+      onOutcome: (outcome) => {
+        this.outcomes.push(outcome);
+      },
+      snapshot: () => serializeWorkspaceForWrite(this.state, { workspaceKey: this.state.workspaceKey, carryOver: [] }),
+      setTimer: this.clock.setTimer,
+      clearTimer: this.clock.clearTimer,
+    });
+  }
+
+  key(): string {
+    const key = this.state.workspaceKey;
+    assert.ok(key, '夹具：需要有效 workspaceKey');
+    return key;
+  }
+
+  layoutBytes(): { record: string | null; last: string | null } {
+    return {
+      record: this.layoutStorage.map.get(storageKeyFor(this.key())) ?? null,
+      last: this.layoutStorage.map.get(LAST_KEY) ?? null,
+    };
+  }
+
+  markState(): Record<string, string | null> {
+    return markBytes(this.markStorage, this.key());
+  }
+
+  seedMarks(marks: readonly UnsavedMark[], carry: readonly UnsavedMark[] = []): void {
+    seedMarks(this.markStorage, this.key(), marks, this.state.projects.map((project) => project.projectId), carry);
+    this.hints = [{
+      workspaceKey: this.key(),
+      tabs: marks.map((mark) => ({
+        projectId: mark.projectId,
+        path: mark.path,
+        mode: 'live' as const,
+        hadUnsavedChanges: true,
+      })),
+    }];
+    this.carry = [...carry];
+  }
+
+  lastReport(): MarkWriterReport {
+    const report = this.reports.at(-1);
+    assert.ok(report, '夹具：应有一次标记写入报告');
+    return report;
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * B1 恢复门禁的独立作用（真实 autosave）
+ * ------------------------------------------------------------------ */
+
+test('B1-1 held：真实 autosave 不排定时器、flush 返回 held、两个存储零写入（L2）', () => {
+  const rig = new AutosaveRig(liveState());
+  rig.alive = { kind: 'trusted', ids: new Set(['project-a']) };
+  rig.seedMarks([{ projectId: 'project-a', path: 'a.md' }]);
+  const markWrites = rig.markStorage.writes;
+  const layoutWrites = rig.layoutStorage.writes;
+
+  rig.gate.hold();
+  rig.autosave.schedule();
+  assert.equal(rig.clock.pending(), 0, 'held 期间不排定时器（不是排了再拦）');
+  assert.equal(rig.autosave.flush(), 'held');
+  assert.equal(rig.reports.length, 0, '门禁在 marks() 之前：Writer 一次都没被调用');
+  assert.equal(rig.markStorage.writes, markWrites);
+  assert.equal(rig.layoutStorage.writes, layoutWrites);
+  assert.equal(rig.outcomes.at(-1), 'held');
+});
+
+test('B1-2 sealed → adopt：保护一直持续到显式提交，提交后真实落地（L2）', () => {
+  const rig = new AutosaveRig(liveState());
+  rig.alive = { kind: 'trusted', ids: new Set(['project-a']) };
+  rig.seedMarks([{ projectId: 'project-a', path: 'a.md' }]);
+  const before = rig.markState();
+
+  rig.gate.hold();
+  rig.gate.seal();
+  assert.equal(rig.gate.state(), 'sealed');
+  rig.autosave.schedule();
+  assert.equal(rig.clock.pending(), 0);
+  assert.equal(rig.autosave.flush(), 'held');
+  assert.deepEqual(rig.markState(), before, 'sealed 期间旧记录逐字节不变');
+
+  rig.gate.adopt();
+  assert.equal(rig.gate.state(), 'open');
+  rig.tabs = [{ projectId: 'project-a', path: 'b.md', mode: 'live', dirty: true }];
+  assert.equal(rig.autosave.flush(), 'written');
+  assert.equal(rig.lastReport().status, 'written');
+  assert.notDeepEqual(rig.markState(), before, 'adopt 之后由真实 Writer 写入');
+});
+
+test('B1-3 身份 pending 独立拒绝写入；释放后恢复（L2）', () => {
+  const rig = new AutosaveRig(liveState());
+  rig.alive = { kind: 'trusted', ids: new Set(['project-a']) };
+  rig.seedMarks([{ projectId: 'project-a', path: 'a.md' }]);
+  const before = rig.markState();
+  const markWrites = rig.markStorage.writes;
+
+  rig.gate.holdIdentity();
+  rig.autosave.schedule();
+  assert.equal(rig.clock.pending(), 0);
+  assert.equal(rig.autosave.flush(), 'held');
+  assert.equal(rig.markStorage.writes, markWrites);
+  assert.deepEqual(rig.markState(), before);
+
+  rig.gate.releaseIdentity();
+  rig.tabs = [{ projectId: 'project-a', path: 'b.md', mode: 'live', dirty: true }];
+  assert.equal(rig.autosave.flush(), 'written');
+  assert.deepEqual(
+    JSON.parse(rig.markState().record as string).marks,
+    [{ projectId: 'project-a', path: 'b.md' }, { projectId: 'project-a', path: 'a.md' }],
+    '释放后按当前脏标签真实写入，且内存里的历史提示 a.md 一条不丢',
+  );
+});
+
+/* ------------------------------------------------------------------ *
+ * B2 真实 pagehide 事件装配
+ * ------------------------------------------------------------------ */
+
+test('B2 pagehide 装配：真实事件触发 flush，且不绕过门禁（L2）', () => {
+  const rig = new AutosaveRig(liveState());
+  rig.alive = { kind: 'trusted', ids: new Set(['project-a']) };
+  rig.seedMarks([{ projectId: 'project-a', path: 'a.md' }]);
+  const target = new EventTarget();
+  // 与 Provider 完全同形的装配：pagehide → autosave.flush()
+  const flush = (): void => {
+    rig.autosave.flush();
+  };
+  target.addEventListener('pagehide', flush);
+  installBeforeUnloadGuard(target, () => false);
+
+  const markWrites = rig.markStorage.writes;
+  const layoutWrites = rig.layoutStorage.writes;
+  rig.gate.hold();
+  target.dispatchEvent(new Event('pagehide'));
+  assert.equal(rig.markStorage.writes, markWrites, 'pagehide 不得绕过恢复门禁');
+  assert.equal(rig.layoutStorage.writes, layoutWrites);
+  assert.equal(rig.reports.length, 0);
+
+  rig.gate.release();
+  rig.tabs = [{ projectId: 'project-a', path: 'a.md', mode: 'live', dirty: true }];
+  target.dispatchEvent(new Event('pagehide'));
+  assert.equal(rig.layoutStorage.writes, layoutWrites + 2, '门禁打开后 pagehide 真的落了 V1（记录 + last 指针两处）');
+  assert.equal(rig.reports.at(-1)?.status, 'written', '标记通道同样同步执行');
+});
+
+/* ------------------------------------------------------------------ *
+ * B3 G 项与标记通道的组合
+ * ------------------------------------------------------------------ */
+
+function docTab(overrides: Partial<import('../../apps/shell/src/state/types.ts').DocTab> & { docId: string; path: string }) {
+  return {
+    projectId: 'project-a',
+    title: overrides.path,
+    extension: '.md',
+    buffer: `# ${overrides.path}\n`,
+    dirty: false,
+    mode: 'demo' as const,
+    sessionId: null,
+    viewId: null,
+    baseVersion: null,
+    revision: 0,
+    documentState: 'DEMO',
+    saving: false,
+    lastStatus: null,
+    errorCode: null,
+    ...overrides,
+  };
+}
+
+function openLiveTab(state: WorkspaceState, docId: string, dirty = false): WorkspaceState {
+  const groupId = 'legacy-group:primary';
+  return workspaceReducer(state, {
+    type: 'OPEN_VIEW_INSTANCE',
+    tab: docTab({
+      docId,
+      path: `${docId}.md`,
+      mode: 'live',
+      sessionId: `session-${docId}`,
+      viewId: `view-${docId}`,
+      baseVersion: 'sha256:aaa',
+      documentState: 'CLEAN',
+      dirty,
+    }),
+    groupId,
+    viewInstanceId: viewInstanceIdOf(groupId, docId),
+    hostViewId: `view-${docId}`,
+  });
+}
+
+test('B3-1 组内多标签写不下：有效 V1 不被覆盖，标记按自身契约更新（L2）', () => {
+  let state = liveState();
+  state = { ...state, mode: 'live', workspaceMode: 'multi', projects: [row('project-a'), row('project-b')] };
+  state = openLiveTab(state, 'a');
+
+  const rig = new AutosaveRig(state);
+  rig.alive = { kind: 'trusted', ids: new Set(['project-a', 'project-b']) };
+  const seeded = serializeWorkspace(state, { workspaceKey: KEY_A });
+  assert.ok(seeded, '前提：单窗格单标签是 V1 可表达的');
+  assert.equal(rig.layoutStore.write(seeded), 'written');
+  const recordBefore = rig.layoutBytes().record;
+  assert.ok(recordBefore);
+
+  rig.seedMarks([{ projectId: 'project-a', path: 'a.md' }]);
+  const marksBefore = rig.markState();
+
+  // 同一格里再开两份文档：V1 没有"组内成员关系/顺序"字段
+  let crowded = openLiveTab(rig.state, 'b', true);
+  crowded = openLiveTab(crowded, 'c');
+  assert.equal(legacySnapshotGaps(crowded).membership, true);
+  rig.state = crowded;
+  rig.tabs = [{ projectId: 'project-a', path: 'b.md', mode: 'live', dirty: true }];
+
+  assert.equal(rig.autosave.flush(), 'skipped', '成员关系缺口期间不得覆盖旧快照');
+  assert.equal(rig.layoutBytes().record, recordBefore, '有效 V1 记录逐字节不变');
+  assert.equal(rig.layoutBytes().last, rig.layoutStorage.map.get(LAST_KEY) ?? null);
+  assert.notEqual(rig.markState().record, marksBefore.record, '标记通道独立于 V1 写入');
+  assert.deepEqual(
+    JSON.parse(rig.markState().record as string).marks,
+    [{ projectId: 'project-a', path: 'b.md' }, { projectId: 'project-a', path: 'a.md' }],
+    '脏标签在前 + 历史提示保留',
+  );
+});
+
+test('B3-2 unknown：标记保守拒写（旧字节不动），恢复可信后才写（L2）', () => {
+  const rig = new AutosaveRig(liveState());
+  rig.state = { ...rig.state, projects: [row('project-a')] };
+  rig.alive = { kind: 'trusted', ids: new Set(['project-a']) };
+  rig.seedMarks([{ projectId: 'project-a', path: 'a.md' }]);
+  rig.tabs = [{ projectId: 'project-a', path: 'a.md', mode: 'live', dirty: true }];
+  assert.equal(rig.autosave.flush(), 'written');
+  const bytes = rig.markState();
+  const writes = rig.markStorage.writes;
+
+  rig.alive = { kind: 'unknown', reason: 'loading' };
+  assert.equal(rig.autosave.flush(), 'written', 'V1 通道仍正常（布局与成员无关）');
+  assert.equal(rig.lastReport().status, 'alive-unknown');
+  assert.deepEqual(rig.markState(), bytes, 'unknown 时标记字节不变');
+  assert.equal(rig.markStorage.writes, writes);
+
+  rig.alive = { kind: 'trusted', ids: new Set(['project-a']) };
+  rig.tabs = [{ projectId: 'project-a', path: 'b.md', mode: 'live', dirty: true }];
+  assert.equal(rig.autosave.flush(), 'written');
+  assert.equal(rig.lastReport().status, 'written');
+  assert.deepEqual(
+    JSON.parse(rig.markState().record as string).marks,
+    [{ projectId: 'project-a', path: 'b.md' }, { projectId: 'project-a', path: 'a.md' }],
+    '恢复可信后新脏标签落地，历史提示同样保留',
+  );
+});
+
+test('B3-3 布局恢复可表达后，V1 通道恢复合法写入且文档记录不丢（L2）', () => {
+  let state = liveState();
+  state = { ...state, mode: 'live', workspaceMode: 'multi', projects: [row('project-a')] };
+  state = openLiveTab(state, 'a');
+  const rig = new AutosaveRig(state);
+  rig.alive = { kind: 'trusted', ids: new Set(['project-a']) };
+  assert.equal(rig.layoutStore.write(serializeWorkspace(state, { workspaceKey: KEY_A }) as never), 'written');
+  const recordBefore = rig.layoutBytes().record;
+
+  let crowded = openLiveTab(rig.state, 'b');
+  crowded = openLiveTab(crowded, 'c');
+  rig.state = crowded;
+  assert.equal(rig.autosave.flush(), 'skipped');
+  assert.equal(rig.layoutBytes().record, recordBefore);
+
+  const groupId = 'legacy-group:primary';
+  let loosened = workspaceReducer(crowded, {
+    type: 'CLOSE_VIEW_INSTANCE',
+    viewInstanceId: viewInstanceIdOf(groupId, 'b'),
+    keepRecord: true,
+  });
+  loosened = workspaceReducer(loosened, {
+    type: 'CLOSE_VIEW_INSTANCE',
+    viewInstanceId: viewInstanceIdOf(groupId, 'c'),
+    keepRecord: true,
+  });
+  rig.state = loosened;
+  assert.equal(legacySnapshotGaps(loosened).membership, false, '缺口消失');
+  assert.equal(rig.autosave.flush(), 'written');
+  const record = JSON.parse(rig.layoutBytes().record as string);
+  assert.deepEqual(record.tabs.map((item: { path: string }) => item.path), ['a.md', 'b.md', 'c.md'], '文档记录一条不少');
+  assert.notEqual(rig.layoutBytes().record, recordBefore, 'V1 通道恢复写入');
+});
+
+/* ------------------------------------------------------------------ *
+ * B4 非空历史来源：真实 runtime 端口 + pending / carry / null projectId
+ * ------------------------------------------------------------------ */
+
+test('B4-1 非空 hints + pending + adopted carry（含 projectId=null）各自按契约处理（L2）', () => {
+  const rig = new AutosaveRig(liveState());
+  rig.state = { ...rig.state, projects: [row('project-a'), row('project-b')] };
+  rig.alive = { kind: 'trusted', ids: new Set(['project-a', 'project-b']) };
+  rig.seedMarks([{ projectId: 'project-a', path: 'a.md' }]);
+  rig.pending = {
+    workspaceKey: rig.key(),
+    tabs: [{ projectId: 'project-b', path: 'b.md', mode: 'live', hadUnsavedChanges: true }],
+  };
+  rig.unclaimed = {
+    workspaceKey: rig.key(),
+    tabs: [{ projectId: 'project-b', path: 'ghost.md', mode: 'live', hadUnsavedChanges: false }],
+  };
+  rig.carry = [
+    { projectId: null, path: 'loose.md' },
+    { projectId: 'project-b', path: 'carry.md' },
+  ];
+
+  assert.equal(rig.autosave.flush(), 'written');
+  const record = JSON.parse(rig.markState().record as string);
+  assert.deepEqual(record.marks, [
+    { projectId: 'project-a', path: 'a.md' },
+    { projectId: 'project-b', path: 'b.md' },
+    { projectId: 'project-b', path: 'carry.md' },
+  ], 'pending 里 hadUnsavedChanges 的真实来源被认领，unclaimed=false 不认领，adopted carry 里 projectId 合法的条目按契约重新参与');
+  assert.deepEqual(record.carry, [
+    { projectId: null, path: 'loose.md' },
+  ], 'projectId=null 的标记按其独立语义进入 carry（不是被当成"当前项目"写进 marks，也没被丢弃）');
+  assert.ok(
+    !record.marks.some((mark: { projectId: string | null }) => mark.projectId === null),
+    'carry 里的空 projectId 绝不进 marks',
+  );
+
+  const bytes = rig.markState();
+  const writes = rig.markStorage.writes;
+  rig.alive = { kind: 'unknown', reason: 'incomplete' };
+  assert.equal(rig.autosave.flush(), 'written');
+  assert.equal(rig.lastReport().status, 'alive-unknown');
+  assert.deepEqual(rig.markState(), bytes);
+  assert.equal(rig.markStorage.writes, writes);
 });

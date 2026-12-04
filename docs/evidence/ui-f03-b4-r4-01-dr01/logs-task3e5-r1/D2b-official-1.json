@@ -1,0 +1,138 @@
+{
+  "runId": "D2b-official-1",
+  "scenario": "D2b",
+  "startedAt": "2026-12-04T02:29:16.334Z",
+  "browserWsUrl": "ws://127.0.0.1:9400/devtools/browser/cbec944b-b5e5-46ed-b748-67d2a43c5ee4",
+  "host": {
+    "url": "http://127.0.0.1:5177",
+    "workspaceKey": "60f5b21f537149a42943f81e75c89b2ae38094fb9685df29718e002f6939c9c9",
+    "snapshotStatus": 200,
+    "projects": [
+      {
+        "projectId": "project-a",
+        "status": "READY"
+      },
+      {
+        "projectId": "project-b",
+        "status": "READY"
+      }
+    ]
+  },
+  "roots": {
+    "project-a": "C:/Users/Administrator/AppData/Local/Temp/ws-3e5-r1-final-d2b/project-a",
+    "project-b": "C:/Users/Administrator/AppData/Local/Temp/ws-3e5-r1-final-d2b/project-b",
+    "project-c": "C:/Users/Administrator/AppData/Local/Temp/ws-3e5-r1-final-d2b/project-c"
+  },
+  "pages": {
+    "B": {
+      "targetId": "D9126085C81DCF0894032333A6056887",
+      "url": "about:blank"
+    },
+    "A": {
+      "targetId": "A619C9E7DCC379AB67134DB65CF18292",
+      "url": "http://127.0.0.1:5178/"
+    }
+  },
+  "rootMoved": {
+    "from": "C:/Users/Administrator/AppData/Local/Temp/ws-3e5-r1-final-d2b/project-a",
+    "to": "C:/Users/Administrator/AppData/Local/Temp/ws-3e5-r1-final-d2b/project-a__moved"
+  },
+  "d2": {
+    "kind": "unavailable",
+    "hostWhileUnavailable": {
+      "status": 200,
+      "workspaceKey": "737b39d29cd86a70d77b1b83e27fa3472a76a5dc4875fe79c3500dbc8df531e2",
+      "mutating": false,
+      "revision": 0,
+      "projects": [
+        {
+          "projectId": "project-a",
+          "status": "UNAVAILABLE",
+          "name": "项目 A"
+        },
+        {
+          "projectId": "project-b",
+          "status": "READY",
+          "name": "项目 B"
+        }
+      ]
+    },
+    "bAfter": {
+      "snapshot": {
+        "callCount": 1,
+        "statuses": [
+          200
+        ],
+        "lastProjects": [
+          {
+            "projectId": "project-a",
+            "status": "UNAVAILABLE"
+          },
+          {
+            "projectId": "project-b",
+            "status": "READY"
+          }
+        ],
+        "lastWorkspaceKey": "737b39d29cd86a70d77b1b83e27fa3472a76a5dc4875fe79c3500dbc8df531e2"
+      },
+      "lifecycle": {
+        "mode": "live",
+        "workspaceKey": "737b39d29cd86a70d77b1b83e27fa3472a76a5dc4875fe79c3500dbc8df531e2",
+        "notice": "当前工作区与上次记录不一致（根或项目组合已变化）：仅恢复界面布局，未恢复文件标签"
+      },
+      "seededKey": "60f5b21f537149a42943f81e75c89b2ae38094fb9685df29718e002f6939c9c9",
+      "currentKey": "737b39d29cd86a70d77b1b83e27fa3472a76a5dc4875fe79c3500dbc8df531e2",
+      "records": {
+        "60f5b21f537149a42943f81e75c89b2ae38094fb9685df29718e002f6939c9c9": {
+          "marksIdentities": [
+            "project-a::README.md"
+          ],
+          "marksBytes": 265,
+          "layoutTabs": [
+            {
+              "projectId": "project-a",
+              "path": "notes.md",
+              "dirty": false
+            },
+            {
+              "projectId": "project-a",
+              "path": "README.md",
+              "dirty": true
+            }
+          ],
+          "layoutBytes": 655
+        },
+        "737b39d29cd86a70d77b1b83e27fa3472a76a5dc4875fe79c3500dbc8df531e2": {
+          "marksIdentities": [],
+          "marksBytes": null,
+          "layoutTabs": [],
+          "layoutBytes": 473
+        }
+      },
+      "pageWrites": [],
+      "stillMentionsUnavailable": {
+        "ids": [],
+        "kept": []
+      }
+    }
+  },
+  "rootRestored": "C:/Users/Administrator/AppData/Local/Temp/ws-3e5-r1-final-d2b/project-a",
+  "hostAfterRestore": {
+    "status": 200,
+    "workspaceKey": "737b39d29cd86a70d77b1b83e27fa3472a76a5dc4875fe79c3500dbc8df531e2",
+    "mutating": false,
+    "revision": 0,
+    "projects": [
+      {
+        "projectId": "project-a",
+        "status": "UNAVAILABLE",
+        "name": "项目 A"
+      },
+      {
+        "projectId": "project-b",
+        "status": "READY",
+        "name": "项目 B"
+      }
+    ]
+  }
+}
