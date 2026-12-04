@@ -13,6 +13,7 @@
  */
 import assert from 'node:assert/strict';
 import {
+  existsSync,
   linkSync,
   lstatSync,
   mkdirSync,
@@ -243,22 +244,37 @@ test('R1-02c marker 被目录替换 → 回收区不可用（不是"标记缺失
   });
 });
 
-test('R1-02d marker 身份变化（项目被复制）→ 用临时文件 + rename 安全更新，内容与目录身份一致', async () => {
+/**
+ * 断言反转说明（FS-IDENTITY-FIX-02A-R1，依据已批准的 D-2）
+ *
+ * 本条在 FIX-02A 及以前断言的是："目录身份变化 → 用临时文件 + rename 把标记更新成
+ * 新身份"。D-2 的裁决是**不自动覆盖、不删除原始历史身份**，因此行为反转为
+ * "标记逐字节不变 + 安全停止"。
+ *
+ * 这不是放宽断言，而是换了一套更严的检查：原来 4 条（MOVED / magic / identity /
+ * 替换过 inode），现在 6 条（REJECTED / 错误码 / 标记字节逐字节相同 / 标记 inode 未变 /
+ * 没有 payload / 源文件未动），并且额外要求没有临时文件残留。
+ * 真实"项目根被复制"的场景另见 Suite 141（连整个根一起复制，而不是伪造 marker）。
+ */
+test('R1-02d marker 目录身份不一致（项目被复制）→ 安全停止，标记逐字节不变（D-2）', async () => {
   await withProvider(async (h) => {
     mkdirSync(join(h.root, TRASH_DIR));
-    writeFileSync(h.markerPath(), markerJson('0:0'), 'utf8');
+    const fakeMarker = markerJson('0:0');
+    writeFileSync(h.markerPath(), fakeMarker, 'utf8');
     const beforeIno = lstatSync(h.markerPath()).ino;
+    const beforeBytes = readFileSync(h.markerPath());
 
     const sourceIdentity = await h.identityOf('a.md');
     const res = await h.provider.trashEntry!(OP, 'a.md', sourceIdentity);
-    assert.equal(res.status, 'MOVED', JSON.stringify(res));
 
-    const owner = lstatSync(join(h.root, TRASH_DIR));
-    const ownerIdentity = `${owner.dev}:${owner.ino}`;
-    const parsed = JSON.parse(readFileSync(h.markerPath(), 'utf8')) as { magic: string; identity: string };
-    assert.equal(parsed.magic, OWNER_MAGIC);
-    assert.equal(parsed.identity, ownerIdentity, '标记必须记录当前目录身份');
-    assert.notEqual(lstatSync(h.markerPath()).ino, beforeIno, '更新必须是替换（临时文件 + rename），不是原地写');
+    assert.equal(res.status, 'REJECTED', JSON.stringify(res));
+    assert.equal(res.errorCode, 'ERR_TRASH_UNAVAILABLE', '无法证明归属时只能停止');
+
+    assert.deepEqual(readFileSync(h.markerPath()), beforeBytes, '原始标记必须逐字节不变（不覆盖历史身份）');
+    assert.equal(lstatSync(h.markerPath()).ino, beforeIno, '不得替换标记文件（连临时文件 + rename 也不允许）');
+    assert.equal(readdirSync(join(h.root, TRASH_DIR)).some((name) => name.startsWith('.ws-tmp-')), false, '不得留下临时文件');
+    assert.equal(existsSync(h.payloadPath()), false, '不得创建 payload');
+    assert.equal(readFileSync(join(h.root, 'a.md'), 'utf8'), '# a.md\n', '源文件不得被移动');
   });
 });
 

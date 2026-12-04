@@ -31,7 +31,9 @@ const repoRoot = join(here, '..', '..');
 const READER = 'packages/storage/exact-identity-reader.ts';
 const PROVIDER = 'packages/storage/local-provider.ts';
 const SUITE = 'tests/suites/140-fs-identity-provider-reader.test.ts';
-const OUT_DIR = join(repoRoot, 'docs', 'evidence', 'fs-identity-fix-02a', 'logs');
+/** R1 新增：D-2 与 Provider 路径读取的回归套件（P01b 用它证明 Provider 真的依赖适配层）。 */
+const SUITE_R1 = 'tests/suites/141-fs-identity-d2-and-provider-reads.test.ts';
+const OUT_DIR = join(repoRoot, 'docs', 'evidence', 'fs-identity-fix-02a-r1', 'logs');
 
 const dryRun = process.argv.includes('--dry-run');
 
@@ -46,6 +48,25 @@ const MUTATIONS = [
     find: '    stats = await lstat(absPath, { bigint: true });',
     replace: '    stats = (await lstat(absPath)) as unknown as BigIntStats;',
     expectTests: ['E01-01'],
+  },
+  {
+    /**
+     * P01b：与 P01 **同一处**变异（把适配层的路径读取退回默认 number Stats），
+     * 但期望由 **Provider 级**用例咬住。
+     *
+     * 为什么必须单列：P01 只能用 E01（直接调用适配层的用例）证明"读法被改坏了"；
+     * 复审指出的问题是"适配层没进生产链"，那只测适配层是自证。P01b 让变异作用在
+     * Provider 实际调用的同一个函数上，并要求 T1-03（原位回收必须成功）与
+     * T2-02（外部顶替必须判 foreign）变红——这两条只有走真实 Provider 才会经过。
+     */
+    id: 'P01b',
+    file: READER,
+    kind: 'behavioral',
+    suite: SUITE_R1,
+    summary: 'Provider 实际路径读取（经适配层）退回默认 number Stats',
+    find: '    stats = await lstat(absPath, { bigint: true });',
+    replace: '    stats = (await lstat(absPath)) as unknown as BigIntStats;',
+    expectTests: ['T1-03', 'T2-02'],
   },
   {
     id: 'P02',
@@ -287,7 +308,7 @@ try {
 
     let runResult;
     try {
-      runResult = await run(process.execPath, [SUITE]);
+      runResult = await run(process.execPath, [mut.suite ?? SUITE]);
     } finally {
       restore(mut.file);
     }
@@ -303,6 +324,7 @@ try {
     results.push({
       id: mut.id,
       file: mut.file,
+      suite: mut.suite ?? SUITE,
       summary: mut.summary,
       expectTests: mut.expectTests,
       expectSurvive: Boolean(mut.expectSurvive),
@@ -342,7 +364,7 @@ const probeErrors = results.filter((r) => r.verdict === 'PROBE-ERROR');
 
 const payload = {
   generatedAt: new Date().toISOString(),
-  suite: SUITE,
+  suites: [SUITE, SUITE_R1],
   targets: results.reduce((acc, r) => {
     acc[r.file] = { sha256: baselines.get(r.file).sha, bytes: baselines.get(r.file).buf.length };
     return acc;

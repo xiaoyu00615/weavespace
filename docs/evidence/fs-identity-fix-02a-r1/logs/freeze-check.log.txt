@@ -1,0 +1,25 @@
+# 冻结核验（FS-IDENTITY-FIX-02A-R1）
+# 本轮允许：local-provider.ts（路径读取统一 + D-2 标记停止）、tests/suites/90 的 R1-02d 反转、
+#          新增 Suite 141、变异脚本新增 P01b。
+
+$ git diff --check
+warning: in the working copy of 'tools/fs-identity/mutations-fix02a.mjs', LF will be replaced by CRLF the next time Git touches it
+exit=0
+
+$ git status --short
+ M packages/storage/local-provider.ts
+ M tests/suites/90-s11ux02c03p2r1-trash-provider-safety.test.ts
+ M tools/fs-identity/mutations-fix02a.mjs
+?? tests/suites/141-fs-identity-d2-and-provider-reads.test.ts
+
+$ git diff --name-only -- packages apps plugins tests
+packages/storage/local-provider.ts
+tests/suites/90-s11ux02c03p2r1-trash-provider-safety.test.ts
+
+$ git status --short -- packages/storage/exact-identity.ts packages/storage/exact-identity-reader.ts packages/storage/path-safety.ts packages/storage/index.ts packages/project-registry apps plugins tests/suites/139-fs-identity-exact.test.ts tests/suites/140-fs-identity-provider-reader.test.ts
+(empty = 基础模块 / 读取适配层 / 冻结区 / 139 / 140 全部未改)
+
+$ sha256sum packages/storage/exact-identity.ts packages/storage/exact-identity-reader.ts
+3b8fc6075418e8fa082863cf31d0eccd1e8832d8b3a55a644b68f4ffd18ed1df *packages/storage/exact-identity.ts
+1919974f2836088465152d2b8f5160ddcfedf1a59be109842845eea201ca07db *packages/storage/exact-identity-reader.ts
+(exact-identity.ts 必须 = 3b8fc607…；reader 必须 = 1919974f…)
