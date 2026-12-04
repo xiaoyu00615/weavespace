@@ -1,0 +1,37 @@
+{
+  "capturedAt": "2026-12-04T04:15:25.634Z",
+  "os": {
+    "release": "10.0.26200",
+    "platform": "win32",
+    "arch": "x64",
+    "version": "Microsoft Windows [�汾 10.0.26200.9974]"
+  },
+  "node": "v22.22.2",
+  "npm": "ERROR: spawnSync npm ENOENT",
+  "volumes": "DriveLetter FileSystem         Size\r\n----------- ----------         ----\r\n          D NTFS       370440925184\r\n          C NTFS       140363427840\r\n            FAT32         313942016\r\n            NTFS          970977280",
+  "fsutil": {
+    "c": "���� : ϵͳ\r\n�����к� : 0x8eface42\r\n����������ֵ : 255\r\n�ļ�ϵͳ�� : NTFS\r\nΪ��д\r\nδ����Ԥ��\r\n֧�����ִ�Сд���ļ���\r\n�����ļ����Ĵ�Сд\r\n֧���ļ����е� Unicode\r\n��������ǿ ACL\r\n֧�ֻ����ļ���ѹ��\r\n֧�ִ������\r\n֧��ϡ���ļ�\r\n֧���ط�����\r\n���ؾ���رս����Ϣ\r\n֧�� POSIX ��ʽ�Ͽ����Ӻ�������\r\n֧���ƹ� IO\r\n֧��Case-SensitiveĿ¼\r\n֧�ֶ����ʶ��\r\n֧�ּ����ļ�ϵͳ\r\n֧�ִ������Ƶ�������\r\n֧������\r\n֧��Ӳ����\r\n֧����չ����\r\n֧�ְ��ļ� ID ��\r\n֧�� USN ��־",
+    "d": "���� : ����\r\n�����к� : 0x68990575\r\n����������ֵ : 255\r\n�ļ�ϵͳ�� : NTFS\r\nΪ��д\r\nδ����Ԥ��\r\n֧�����ִ�Сд���ļ���\r\n�����ļ����Ĵ�Сд\r\n֧���ļ����е� Unicode\r\n��������ǿ ACL\r\n֧�ֻ����ļ���ѹ��\r\n֧�ִ������\r\n֧��ϡ���ļ�\r\n֧���ط�����\r\n���ؾ���رս����Ϣ\r\n֧�� POSIX ��ʽ�Ͽ����Ӻ�������\r\n֧���ƹ� IO\r\n֧��Case-SensitiveĿ¼\r\n֧�ֶ����ʶ��\r\n֧�ּ����ļ�ϵͳ\r\n֧�ִ������Ƶ�������\r\n֧������\r\n֧��Ӳ����\r\n֧����չ����\r\n֧�ְ��ļ� ID ��\r\n֧�� USN ��־"
+  },
+  "temp": {
+    "dir": "C:\\Users\\Administrator\\AppData\\Local\\Temp",
+    "volumeSerial": "2398801474",
+    "sampleIno": "8162774326446679",
+    "sampleInoAsNumber": "8162774326446679",
+    "numberMatchesBigInt": true,
+    "inoAboveSafeInteger": false,
+    "generation": "29"
+  },
+  "repo": {
+    "dir": "D:\\Workspace\\projects\\weavespace",
+    "volumeSerial": "1754858869",
+    "sameVolumeAsTemp": false
+  },
+  "git": {
+    "branch": "wip/fs-identity-inv-01",
+    "head": "5123e6840452917abfe82e6fdc700f5ab5e0519f",
+    "main": "79b99e53ed218e06ece85c49af70d4cd2385ac3a",
+    "originMain": "79b99e53ed218e06ece85c49af70d4cd2385ac3a",
+    "status": "?? tools/fs-identity/"
+  }
+}

@@ -1,0 +1,189 @@
+{
+  "runId": "b01-2026-12-04T03-57-14-528Z-8babbdb0",
+  "createdAt": "2026-12-04T03:57:14.560Z",
+  "environment": {
+    "node": "v22.22.2",
+    "platform": "win32",
+    "arch": "x64",
+    "osRelease": "10.0.26200",
+    "tmpdir": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp",
+    "workspace": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\ws-fsid-m4S5H0"
+  },
+  "target": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\ws-fsid-m4S5H0\\b01-2026-12-04T03-57-14-528Z-8babbdb0\\probe.md",
+  "entries": [
+    {
+      "label": "lstat(default)",
+      "dev": {
+        "raw": "2398801474",
+        "type": "number",
+        "decimal": "2398801474",
+        "hex": "0x8eface42",
+        "safeInteger": true
+      },
+      "ino": {
+        "raw": "2814749768944086",
+        "type": "number",
+        "decimal": "2814749768944086",
+        "hex": "0xa0000001c09d6",
+        "safeInteger": true,
+        "hi32": "655360",
+        "lo32": "1837526"
+      },
+      "identityString": "2398801474:2814749768944086",
+      "bigintIdentityString": "2398801474:2814749768944086"
+    },
+    {
+      "label": "lstat(bigint)",
+      "dev": {
+        "raw": "2398801474",
+        "type": "bigint",
+        "decimal": "2398801474",
+        "hex": "0x8eface42",
+        "safeInteger": true
+      },
+      "ino": {
+        "raw": "2814749768944086",
+        "type": "bigint",
+        "decimal": "2814749768944086",
+        "hex": "0xa0000001c09d6",
+        "safeInteger": true,
+        "hi32": "655360",
+        "lo32": "1837526"
+      },
+      "identityString": "2398801474:2814749768944086",
+      "bigintIdentityString": "2398801474:2814749768944086"
+    },
+    {
+      "label": "stat(default)",
+      "dev": {
+        "raw": "2398801474",
+        "type": "number",
+        "decimal": "2398801474",
+        "hex": "0x8eface42",
+        "safeInteger": true
+      },
+      "ino": {
+        "raw": "2814749768944086",
+        "type": "number",
+        "decimal": "2814749768944086",
+        "hex": "0xa0000001c09d6",
+        "safeInteger": true,
+        "hi32": "655360",
+        "lo32": "1837526"
+      },
+      "identityString": "2398801474:2814749768944086",
+      "bigintIdentityString": "2398801474:2814749768944086"
+    },
+    {
+      "label": "stat(bigint)",
+      "dev": {
+        "raw": "2398801474",
+        "type": "bigint",
+        "decimal": "2398801474",
+        "hex": "0x8eface42",
+        "safeInteger": true
+      },
+      "ino": {
+        "raw": "2814749768944086",
+        "type": "bigint",
+        "decimal": "2814749768944086",
+        "hex": "0xa0000001c09d6",
+        "safeInteger": true,
+        "hi32": "655360",
+        "lo32": "1837526"
+      },
+      "identityString": "2398801474:2814749768944086",
+      "bigintIdentityString": "2398801474:2814749768944086"
+    },
+    {
+      "label": "handle.stat(default)",
+      "dev": {
+        "raw": "2398801474",
+        "type": "number",
+        "decimal": "2398801474",
+        "hex": "0x8eface42",
+        "safeInteger": true
+      },
+      "ino": {
+        "raw": "2814749768944086",
+        "type": "number",
+        "decimal": "2814749768944086",
+        "hex": "0xa0000001c09d6",
+        "safeInteger": true,
+        "hi32": "655360",
+        "lo32": "1837526"
+      },
+      "identityString": "2398801474:2814749768944086",
+      "bigintIdentityString": "2398801474:2814749768944086"
+    },
+    {
+      "label": "handle.stat(bigint)",
+      "dev": {
+        "raw": "2398801474",
+        "type": "bigint",
+        "decimal": "2398801474",
+        "hex": "0x8eface42",
+        "safeInteger": true
+      },
+      "ino": {
+        "raw": "2814749768944086",
+        "type": "bigint",
+        "decimal": "2814749768944086",
+        "hex": "0xa0000001c09d6",
+        "safeInteger": true,
+        "hi32": "655360",
+        "lo32": "1837526"
+      },
+      "identityString": "2398801474:2814749768944086",
+      "bigintIdentityString": "2398801474:2814749768944086"
+    }
+  ],
+  "providerIdentity": "2398801474:2814749768944086",
+  "comparisons": [
+    {
+      "label": "lstat(default)",
+      "matchesBigIntLstatIno": true,
+      "matchesBigIntLstatDev": true,
+      "identityStringEqualsBigIntForm": true
+    },
+    {
+      "label": "lstat(bigint)",
+      "matchesBigIntLstatIno": true,
+      "matchesBigIntLstatDev": true,
+      "identityStringEqualsBigIntForm": true
+    },
+    {
+      "label": "stat(default)",
+      "matchesBigIntLstatIno": true,
+      "matchesBigIntLstatDev": true,
+      "identityStringEqualsBigIntForm": true
+    },
+    {
+      "label": "stat(bigint)",
+      "matchesBigIntLstatIno": true,
+      "matchesBigIntLstatDev": true,
+      "identityStringEqualsBigIntForm": true
+    },
+    {
+      "label": "handle.stat(default)",
+      "matchesBigIntLstatIno": true,
+      "matchesBigIntLstatDev": true,
+      "identityStringEqualsBigIntForm": true
+    },
+    {
+      "label": "handle.stat(bigint)",
+      "matchesBigIntLstatIno": true,
+      "matchesBigIntLstatDev": true,
+      "identityStringEqualsBigIntForm": true
+    }
+  ],
+  "conclusions": {
+    "sameObjectAllEntriesAgree": true,
+    "defaultInoLosesPrecision": false,
+    "providerMatchesDefault": true,
+    "providerMatchesBigInt": true,
+    "inoAboveSafeInteger": false,
+    "precisionLossObserved": false
+  },
+  "scriptSha256": "af13340584f6c4ac337cd4b7142886813549ace4ea6557f5e12a35de7624a460"
+}

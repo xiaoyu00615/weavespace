@@ -1,0 +1,20 @@
+{
+  "runId": "b04-2026-12-04T04-05-57-859Z-43e79283",
+  "createdAt": "2026-12-04T04:05:59.259Z",
+  "workspace": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\ws-fsid-3qSH1K",
+  "stats": {
+    "rounds": 150,
+    "rejected": 150,
+    "moved": 0,
+    "unknown": 0,
+    "other": 0,
+    "movenWithBigintReuse": 0,
+    "movedWithNumberCollisionOnly": 0
+  },
+  "failures": [],
+  "interpretation": {
+    "destructiveMisjudgementObserved": 0,
+    "note": "moved 表示 Provider 认为替换对象仍是原对象并把用户文件搬进了回收区；按 BigInt 是否相同可区分\"文件系统复用身份\"与\"Number 精度碰撞\"。"
+  },
+  "scriptSha256": "7e1d42b898ef2f25a19d3fd8ca5e976bca1ecf52f61797655e41f9ea7f5e9164"
+}

@@ -1,0 +1,120 @@
+{
+  "runId": "b02-2026-12-04T04-00-36-148Z-e8902a17",
+  "createdAt": "2026-12-04T04:00:39.564Z",
+  "rounds": 300,
+  "workspace": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\ws-fsid-mjOa87",
+  "stats": {
+    "rounds": 300,
+    "bigintDifferent_numberDifferent": 300,
+    "bigintDifferent_numberSame": 0,
+    "bigintSame": 0,
+    "readFailure": 0,
+    "otherError": 0
+  },
+  "collisions": [],
+  "bigintReuse": [],
+  "inoSamples": [
+    {
+      "round": 0,
+      "before": {
+        "bigDev": "2398801474",
+        "bigIno": "70087269202789485",
+        "numDev": "2398801474",
+        "numIno": "70087269202789490",
+        "bigIdentity": "2398801474:70087269202789485",
+        "numIdentity": "2398801474:70087269202789490"
+      },
+      "after": {
+        "bigDev": "2398801474",
+        "bigIno": "28710447626323060",
+        "numDev": "2398801474",
+        "numIno": "28710447626323060",
+        "bigIdentity": "2398801474:28710447626323060",
+        "numIdentity": "2398801474:28710447626323060"
+      }
+    },
+    {
+      "round": 1,
+      "before": {
+        "bigDev": "2398801474",
+        "bigIno": "28710447626323060",
+        "numDev": "2398801474",
+        "numIno": "28710447626323060",
+        "bigIdentity": "2398801474:28710447626323060",
+        "numIdentity": "2398801474:28710447626323060"
+      },
+      "after": {
+        "bigDev": "2398801474",
+        "bigIno": "28991922603033716",
+        "numDev": "2398801474",
+        "numIno": "28991922603033716",
+        "bigIdentity": "2398801474:28991922603033716",
+        "numIdentity": "2398801474:28991922603033716"
+      }
+    },
+    {
+      "round": 2,
+      "before": {
+        "bigDev": "2398801474",
+        "bigIno": "28991922603033716",
+        "numDev": "2398801474",
+        "numIno": "28991922603033716",
+        "bigIdentity": "2398801474:28991922603033716",
+        "numIdentity": "2398801474:28991922603033716"
+      },
+      "after": {
+        "bigDev": "2398801474",
+        "bigIno": "29273397579744372",
+        "numDev": "2398801474",
+        "numIno": "29273397579744372",
+        "bigIdentity": "2398801474:29273397579744372",
+        "numIdentity": "2398801474:29273397579744372"
+      }
+    },
+    {
+      "round": 3,
+      "before": {
+        "bigDev": "2398801474",
+        "bigIno": "29273397579744372",
+        "numDev": "2398801474",
+        "numIno": "29273397579744372",
+        "bigIdentity": "2398801474:29273397579744372",
+        "numIdentity": "2398801474:29273397579744372"
+      },
+      "after": {
+        "bigDev": "2398801474",
+        "bigIno": "23925373022241910",
+        "numDev": "2398801474",
+        "numIno": "23925373022241910",
+        "bigIdentity": "2398801474:23925373022241910",
+        "numIdentity": "2398801474:23925373022241910"
+      }
+    },
+    {
+      "round": 4,
+      "before": {
+        "bigDev": "2398801474",
+        "bigIno": "23925373022241910",
+        "numDev": "2398801474",
+        "numIno": "23925373022241910",
+        "bigIdentity": "2398801474:23925373022241910",
+        "numIdentity": "2398801474:23925373022241910"
+      },
+      "after": {
+        "bigDev": "2398801474",
+        "bigIno": "24206847998952566",
+        "numDev": "2398801474",
+        "numIno": "24206847998952570",
+        "bigIdentity": "2398801474:24206847998952566",
+        "numIdentity": "2398801474:24206847998952570"
+      }
+    }
+  ],
+  "errors": [],
+  "interpretation": {
+    "precisionCollisionObserved": false,
+    "filesystemIdentityReuseObserved": false,
+    "note": "bigintDifferent + numberSame 才是 Provider 当前实现（number Stats 转字符串）会误判的真实样本；bigintSame 是文件系统层面的身份复用，与 number 精度无关。"
+  },
+  "scriptSha256": "8e353046f23d97c4fed46c6753532adc0c1013227caf39620155a007803fe5ad"
+}
