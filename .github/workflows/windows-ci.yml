@@ -1,0 +1,79 @@
+name: WeaveSpace Windows CI
+
+on:
+  push:
+    branches:
+      - 'wip/**'
+  pull_request:
+    branches:
+      - 'wip/fs-identity-fix-02a-r1-review-closure'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows / NTFS / Node 22
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/shell/package-lock.json
+
+      - name: Verify runner filesystem
+        shell: pwsh
+        run: |
+          $volume = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"
+          Write-Host "Runner filesystem: $($volume.FileSystem)"
+          if (-not $volume -or $volume.FileSystem -ne "NTFS") {
+            throw "This job requires an NTFS-backed Windows runner."
+          }
+
+      - name: Install root dependencies
+        run: npm ci
+
+      - name: Install Shell dependencies
+        run: npm ci --prefix apps/shell
+
+      - name: Typecheck core
+        run: npm run typecheck
+
+      - name: Typecheck applications
+        run: npm run typecheck:apps
+
+      - name: Build Shell
+        run: npm run build:shell
+
+      # tests/run-all.ts intentionally loads every suite in one process;
+      # it does not implement argv-based suite filtering.
+      - name: Run full P0 suite
+        shell: pwsh
+        run: |
+          npm run test:p0 2>&1 | Tee-Object -FilePath test-p0.log
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Upload P0 log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-p0-${{ github.run_id }}
+          path: test-p0.log
+          if-no-files-found: warn
+          retention-days: 14
