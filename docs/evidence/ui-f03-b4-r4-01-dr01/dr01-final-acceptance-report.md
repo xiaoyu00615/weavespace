@@ -366,8 +366,12 @@ R1 的第一次 `test:p0`（`logs-task3e5-r1/p0-r1-1.log.txt`）退出码 **1**�
 | 本轮改动 | Suite 138 证据尾项（C01–C04）+ 本报告 + 需求追溯矩阵 + 门禁日志与清单 |
 | 生产代码 | `apps/shell` / `apps/server` / `packages/**` / `plugins/**` **零改动** |
 
-本轮提交 SHA 与远端 SHA 见提交后的 `git log` 与最终回复（报告先于提交写就，不能自引用）；
-提交后工作区应为干净，`local == remote`。
+| 本轮提交（报告与证据） | `4b96c3dd52f59e0a215e85bd5e26c16dc5d8c013` |
+| 回填提交 | 在本提交之上的 docs-only 回填（只改本节与清单哈希，不改证据字节）；SHA 见 `git log -1` |
+| 远端 | `origin/wip/ui-f03-b4-04-01-dr01-final-acceptance`（提交后本地 = 远端） |
+
+> 报告先于提交写就，无法自引用"回填提交"的 SHA；因此这里记录**报告与证据提交**的
+> 完整 SHA，回填提交只做本行与清单哈希的补充。两者都不 amend、不 rebase。
 
 ---
 

@@ -5,7 +5,7 @@
 - 环境：Windows（Git Bash）· Node `v22.22.2` · npm `10.9.7`
 - 测试临时目录三条独立赋值：`export TEMP="C:/Users/Administrator/AppData/Local/Temp"; export TMPDIR="$TEMP"; export TMP="$TEMP"`
 - `*.log` 被 `.gitignore` 忽略：本目录日志按历史约定以 `.log.txt` 入库。
-- 本轮所有日志均为新文件，未覆盖 R1/R3A/3E-5 历史日志。
+- 本轮所有日志均为新文件，未覆盖 R1 / R3A / 3E-5 历史日志。
 
 ## 1. 套件（最终字节）
 
@@ -70,7 +70,18 @@
 | build:shell | 0 | `build-shell-final.log.txt` |
 | git diff --check（工作区） | 0 | `diff-check-worktree.log.txt` |
 | 代码+文档空白（*.ts/*.mjs/*.md） | 0 | `diff-check-code.log.txt` |
-| 暂存区全量（含原始日志） | 0（空白只来自原始 node/vite 输出，见文件内说明） | `diff-check-staged.log.txt` |
+| 暂存区全量（提交前） | 0 | `diff-check-staged.log.txt` |
+| 完整提交范围 `53f9a0a..HEAD` | **2** | `diff-check-range.log.txt` |
+| 冻结核验（`apps/shell apps/server packages plugins`） | 0 | `freeze-check-final.log.txt` |
+
+### 3.1 三个 diff 范围分开记录（C09）
+
+1. **工作区** `git diff --check`：exit 0、无输出。
+2. **代码+文档** `git diff --cached --check -- '*.ts' '*.mjs' '*.md'`：exit 0。
+3. **完整提交范围** `git diff 53f9a0a..HEAD --check`：exit 2。命中项**全部**是
+   `node --test` / `tsc` / `vite build` 的原始输出日志（trailing whitespace / EOF 空行），
+   共 134 行、67 个提示；本轮新增日志只命中 3 处（`build-shell` 1 + `typecheck*` 2）。
+   **不清洗证据字节**（清洗会改变 SHA-256），因此把该范围的非 0 结果如实保留。
 
 ## 4. 原始浏览器证据（前序轮次，未改字节）
 
@@ -90,8 +101,10 @@
 |---|---|---|
 | `build-shell-final.log.txt` | 874 | `99f2fe2848cc6552f9ae3c4b112cfc1dcd862de23cbef8ee6f8904771fa38d38` |
 | `diff-check-code.log.txt` | 16 | `74f91b36c3fa841d80746acd943d58224c227d2f9db5415aa68b0ca9e8bdca93` |
+| `diff-check-range.log.txt` | 7783 | `75f150b140b43b2ab13a64ed5a2a9d577e6f24e42a2bc7166e33bcb7aa24a026` |
 | `diff-check-staged.log.txt` | 19 | `8e5680e4d18c4179f640333f26697402c972711178c4b996df1ea4c861285ba8` |
 | `diff-check-worktree.log.txt` | 61 | `29cf90ed412777c0c3977993220e36550a18c051d0ad2ae8466b0de3eaa3b96d` |
+| `freeze-check-final.log.txt` | 216 | `3915f57f89edbc24af1a7c269cfc3275f46238bab20567e3b1232100ebab2edd` |
 | `p0-final-1.log.txt` | 573434 | `213b3f26d22d7045a132bec2f13828442c5680b9cc1c791bd5c2cf768a1c0951` |
 | `p0-final-2.log.txt` | 573421 | `06ec6aafec211a026d9b987adfc3a043a49a214065b7bf24872ac0d89aa55a87` |
 | `p0-final-3.log.txt` | 573436 | `2b78d285fd505650225789800d1e538dddb72b27acf88defd8a6b72f29adfae2` |
