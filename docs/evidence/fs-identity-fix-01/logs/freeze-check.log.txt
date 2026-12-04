@@ -16,3 +16,20 @@ $ git status --short -- packages/storage/local-provider.ts packages/storage/path
 
 $ git diff --stat -- tests/suites
 (empty = 既有断言零修改)
+
+=== 提交后复核（HEAD = cba789d）===
+$ git diff --name-status --diff-filter=MDR 2e2695b..HEAD -- packages apps plugins tests
+(empty = 既有文件零修改/零删除/零重命名)
+
+$ git diff --name-status 2e2695b..HEAD -- packages apps plugins tests
+A	packages/storage/exact-identity.ts
+A	tests/suites/139-fs-identity-exact.test.ts
+A	tests/types/exact-identity.typecheck.ts
+(以上 3 条前缀都是 A = 新增，不是修改；只看行数会误读)
+
+$ git rev-parse HEAD
+cba789daee487ec7786690271e1e29c340aff113
+
+注：此处不记 git status —— 写这条日志本身就会修改 manifest.md，
+    那一刻的工作区必然不干净，记下来只会误导。内容提交完成时的
+    clean 状态由提交时的 staged 集合与下面的回填提交共同证明。

@@ -65,7 +65,7 @@ npm run test:p0                                       # 2588 用例
 | `typecheck.log.txt` | 74 | `1fa4dea23cfa69c1a38e210692b96e0865f595f8e8192ba80974e2cb2e9319a3` |
 | `typecheck-apps.log.txt` | 272 | `c02ec54a069feafb29539bc9c6ef13782867417cbdfd4a92588ce30e2fb9a8d1` |
 | `build-shell.log.txt` | 892 | `d6b45ebbfde0b7fa059273d7020cc6160ae7476f9e9fe2c4d588c7e34e2a79fa` |
-| `freeze-check.log.txt` | 558 | `8785e6ce551ea859316aa0d084e802cea125b657118fd27d2ac504ae1be13286` |
+| `freeze-check.log.txt` | 1344 | `c74f45a78525689a2483d6de6402e4a5c4f98555933a7584d088e0cc226b16d9` |
 | `bytes-before-p0.txt` | 420 | `a7c99d763a0c6e373fd94734ba1295b4891c2fac34837c3b96cb62e13ff0286b` |
 | `bytes-after-p0.txt` | 420 | `a7c99d763a0c6e373fd94734ba1295b4891c2fac34837c3b96cb62e13ff0286b` |
 
@@ -126,16 +126,33 @@ git add -f docs/evidence/fs-identity-fix-01/logs
 | `tests/suites/` 既有套件 | 未改（新增 139 是唯一变化） |
 | 配置格式 / manifest 格式 / 项目根令牌 / DR01 | 未改 |
 
+复核方式（提交前后各一次，命令与输出见 `freeze-check.log.txt`）：
+
+```bash
+git status --short -- packages/storage/local-provider.ts packages/storage/path-safety.ts \
+    packages/storage/index.ts packages/project-registry apps plugins          # 空
+git status --short -- tests/suites                                             # 空
+git diff --name-status --diff-filter=MDR 2e2695b..HEAD -- packages apps plugins tests  # 空
+```
+
 ## 7. Git 终态
 
 | 项 | 值 |
 |---|---|
 | 分支 | `wip/fs-identity-fix-01` |
-| 内容提交 | `（见下方提交记录）` |
-| 父提交 | `2e2695b6a0428cbc7c9eba02ea712e39eb2d5a08` |
+| 内容提交 | `cba789daee487ec7786690271e1e29c340aff113` |
+| 内容提交父提交 | `2e2695b6a0428cbc7c9eba02ea712e39eb2d5a08`（= 任务书指定基线） |
+| 内容提交规模 | 20 files changed, 49764 insertions(+) |
 | `main` | `79b99e53ed218e06ece85c49af70d4cd2385ac3a`（未动） |
 | `origin/main` | `79b99e53ed218e06ece85c49af70d4cd2385ac3a`（未动） |
-| 远程分支 | 推送后 `git ls-remote --heads origin wip/fs-identity-fix-01` 与本地 HEAD 一致 |
+| 远程分支 | 推送后 `git ls-remote --heads origin wip/fs-identity-fix-01` = 本地 HEAD（`rev-list --left-right --count` = `0 0`） |
+| 范围内变更明细 `2e2695b..HEAD -- packages apps plugins tests` | **只有 3 个新增**：`packages/storage/exact-identity.ts`、`tests/suites/139-fs-identity-exact.test.ts`、`tests/types/exact-identity.typecheck.ts` |
+| `--diff-filter=MDR`（修改/删除/重命名） | **空**——既有文件零修改、零删除、零重命名 |
+
+> `git diff --name-only 2e2695b..HEAD -- packages apps plugins tests` 会返回 **3 条**，
+> 那是上面三个**新增**文件，**不是**"改动了三个既有文件"。要证明"冻结区没被动过"，
+> 必须加 `--diff-filter=MDR`（或看 `--name-status` 的 `A`/`M` 前缀）。
+> 只数行数会把"新增"误读成"修改"——这是本轮自查时实际踩到的判读陷阱。
 
 > 这里**不写死**远程 HEAD 的 SHA：本表会随提交变化，任何写死的指针在下一次 push
 > 之后立刻变成过期事实（DESIGN-01 轮踩过，见其 `manifest.md` §8）。
