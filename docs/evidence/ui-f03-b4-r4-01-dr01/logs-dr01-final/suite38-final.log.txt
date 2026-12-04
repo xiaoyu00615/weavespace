@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: IX-05 加载阶段 identity 迟到时不得写入旧 workspaceKey
+ok 1 - IX-05 加载阶段 identity 迟到时不得写入旧 workspaceKey
+  ---
+  duration_ms: 126.9163
+  type: 'test'
+  ...
+# Subtest: IX-06 项目列表迟到时不得把旧项目表写进 Demo 工作区
+ok 2 - IX-06 项目列表迟到时不得把旧项目表写进 Demo 工作区
+  ---
+  duration_ms: 64.2814
+  type: 'test'
+  ...
+# Subtest: IX-07 项目 A 的资源树迟到：不回填、不刷新状态、不继续加载项目 B
+ok 3 - IX-07 项目 A 的资源树迟到：不回填、不刷新状态、不继续加载项目 B
+  ---
+  duration_ms: 87.319
+  type: 'test'
+  ...
+# Subtest: IX-08 Legacy 资源列表迟到时不得把真实文件树塞进 Demo
+ok 4 - IX-08 Legacy 资源列表迟到时不得把真实文件树塞进 Demo
+  ---
+  duration_ms: 59.1471
+  type: 'test'
+  ...
+# Subtest: IX-09 未取消时 Multi 与 Legacy 都能完整加载
+ok 5 - IX-09 未取消时 Multi 与 Legacy 都能完整加载
+  ---
+  duration_ms: 89.6923
+  type: 'test'
+  ...
+# Subtest: IX-10 手动切到 Live 又切回 Demo：迟到结果同样不得重建旧工作区
+ok 6 - IX-10 手动切到 Live 又切回 Demo：迟到结果同样不得重建旧工作区
+  ---
+  duration_ms: 74.3506
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1094.7808

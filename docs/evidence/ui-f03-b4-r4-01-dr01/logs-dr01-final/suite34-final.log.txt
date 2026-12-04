@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: AS-05a 门禁状态迁移是显式的：hold/release/seal/adopt 各有唯一语义
+ok 1 - AS-05a 门禁状态迁移是显式的：hold/release/seal/adopt 各有唯一语义
+  ---
+  duration_ms: 1.7715
+  type: 'test'
+  ...
+# Subtest: AS-05a2 恢复途中就接管：终态才放开（不抢先落盘残缺状态）
+ok 2 - AS-05a2 恢复途中就接管：终态才放开（不抢先落盘残缺状态）
+  ---
+  duration_ms: 0.2438
+  type: 'test'
+  ...
+# Subtest: AS-01 恢复只登记了 2 个标签时，自动保存不得覆盖 8 个标签的记录
+ok 3 - AS-01 恢复只登记了 2 个标签时，自动保存不得覆盖 8 个标签的记录
+  ---
+  duration_ms: 337.1452
+  type: 'test'
+  ...
+# Subtest: AS-02 恢复期间 flush（关页面）必须被拦住，原记录一字不差
+ok 4 - AS-02 恢复期间 flush（关页面）必须被拦住，原记录一字不差
+  ---
+  duration_ms: 152.9339
+  type: 'test'
+  ...
+# Subtest: AS-03 Host 超时或恢复中断时，原快照与"未确认内容"提示都保留
+ok 5 - AS-03 Host 超时或恢复中断时，原快照与"未确认内容"提示都保留
+  ---
+  duration_ms: 68.6148
+  type: 'test'
+  ...
+# Subtest: AS-04 恢复到达终态后，新状态可以正常写入
+ok 6 - AS-04 恢复到达终态后，新状态可以正常写入
+  ---
+  duration_ms: 98.6395
+  type: 'test'
+  ...
+# Subtest: AS-05 用户接管后是"合并提交"：当前标签 + 未处理的旧标签一条都不丢
+ok 7 - AS-05 用户接管后是"合并提交"：当前标签 + 未处理的旧标签一条都不丢
+  ---
+  duration_ms: 126.9129
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1325.1286

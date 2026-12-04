@@ -1,0 +1,112 @@
+TAP version 13
+# Subtest: PC-01 快照只包含白名单字段（没有额外字段、没有运行期身份）
+ok 1 - PC-01 快照只包含白名单字段（没有额外字段、没有运行期身份）
+  ---
+  duration_ms: 15.0982
+  type: 'test'
+  ...
+# Subtest: PC-02 正文、Session/View、根路径都不得进入存储
+ok 2 - PC-02 正文、Session/View、根路径都不得进入存储
+  ---
+  duration_ms: 2.8527
+  type: 'test'
+  ...
+# Subtest: PC-03 有效 V1 快照可以完整往返解析
+ok 3 - PC-03 有效 V1 快照可以完整往返解析
+  ---
+  duration_ms: 6.348
+  type: 'test'
+  ...
+# Subtest: PC-04 版本/时间/枚举不合法时整体丢弃（不修补、不猜测）
+ok 4 - PC-04 版本/时间/枚举不合法时整体丢弃（不修补、不猜测）
+  ---
+  duration_ms: 2.2169
+  type: 'test'
+  ...
+# Subtest: PC-05 损坏的 JSON / 非对象 / 超长内容一律视为没有记录
+ok 5 - PC-05 损坏的 JSON / 非对象 / 超长内容一律视为没有记录
+  ---
+  duration_ms: 1.6891
+  type: 'test'
+  ...
+# Subtest: PC-06 存储不可用/配额满时只降级，不抛错、不影响编辑
+ok 6 - PC-06 存储不可用/配额满时只降级，不抛错、不影响编辑
+  ---
+  duration_ms: 2.8357
+  type: 'test'
+  ...
+# Subtest: PC-24 快照里手工塞入 sessionId/viewId 也不会被接受为恢复凭据
+ok 7 - PC-24 快照里手工塞入 sessionId/viewId 也不会被接受为恢复凭据
+  ---
+  duration_ms: 2.5797
+  type: 'test'
+  ...
+# Subtest: PC-01b 只接受项目内相对路径（绝对路径/盘符/.. 一律拒绝）
+ok 8 - PC-01b 只接受项目内相对路径（绝对路径/盘符/.. 一律拒绝）
+  ---
+  duration_ms: 0.6787
+  type: 'test'
+  ...
+# Subtest: PC-08a 展开状态只保留当前树里存在的目录
+ok 9 - PC-08a 展开状态只保留当前树里存在的目录
+  ---
+  duration_ms: 0.5629
+  type: 'test'
+  ...
+# Subtest: PC-06b 高频变化合并写入，flush 立即落盘（不依赖异步定时器）
+ok 10 - PC-06b 高频变化合并写入，flush 立即落盘（不依赖异步定时器）
+  ---
+  duration_ms: 1.2624
+  type: 'test'
+  ...
+# Subtest: PC-06c 快照返回 null（未连接工作区）时 autosave 不写任何东西
+ok 11 - PC-06c 快照返回 null（未连接工作区）时 autosave 不写任何东西
+  ---
+  duration_ms: 0.5576
+  type: 'test'
+  ...
+# Subtest: PC-18 有未确认内容时才挂 beforeunload 防护（且只提示，不假装保存）
+ok 12 - PC-18 有未确认内容时才挂 beforeunload 防护（且只提示，不假装保存）
+  ---
+  duration_ms: 0.3307
+  type: 'test'
+  ...
+# Subtest: PC-09a 没有工作区摘要或处于 demo 时拒绝写入记录
+ok 13 - PC-09a 没有工作区摘要或处于 demo 时拒绝写入记录
+  ---
+  duration_ms: 0.1199
+  type: 'test'
+  ...
+# Subtest: PC-09b 记录按工作区摘要隔离，读不到别的摘要的记录
+ok 14 - PC-09b 记录按工作区摘要隔离，读不到别的摘要的记录
+  ---
+  duration_ms: 1.2136
+  type: 'test'
+  ...
+# Subtest: PC-06d 门禁持有时自动保存一个字节都不写；放开后恢复写入
+ok 15 - PC-06d 门禁持有时自动保存一个字节都不写；放开后恢复写入
+  ---
+  duration_ms: 0.7551
+  type: 'test'
+  ...
+# Subtest: PC-01c 结转标签会被合并写入，但不重复、不越权、不影响窗格下标
+ok 16 - PC-01c 结转标签会被合并写入，但不重复、不越权、不影响窗格下标
+  ---
+  duration_ms: 0.5633
+  type: 'test'
+  ...
+# Subtest: PC-02b 结转条目同样走白名单：不带任何运行期身份
+ok 17 - PC-02b 结转条目同样走白名单：不带任何运行期身份
+  ---
+  duration_ms: 0.1805
+  type: 'test'
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 392.6171

@@ -1,0 +1,16 @@
+TAP version 13
+# Subtest: 05-02 连续操作链：添加 / 改名 / 多级展开 / 移除 / 再添加 / 重启
+ok 1 - 05-02 连续操作链：添加 / 改名 / 多级展开 / 移除 / 再添加 / 重启
+  ---
+  duration_ms: 897.3543
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1587.675

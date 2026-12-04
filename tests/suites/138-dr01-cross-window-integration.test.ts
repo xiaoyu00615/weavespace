@@ -541,16 +541,27 @@ test('C05-1 根不可用：UNAVAILABLE 仍是成员，标记保留（L3）', asy
     ctx.key = snap.workspaceKey ?? KEY_A;
     ctx.projects = snap.projects;
     ctx.seed([{ projectId: 'project-a', path: 'a.md' }]);
+    const oldKey = ctx.key as string;
     const before = ctx.bytes();
+    assert.ok(before.record, '前提：旧 key 上确实有一条标记记录');
     // 真实 Host：让项目根暂时不可读
     await rm(h.rootA, { recursive: true, force: true });
     const after = (await client.workspaceSnapshot()) as WorkspaceSnapshot;
     assert.equal(after.projects.find((p) => p.projectId === 'project-a')?.status, 'UNAVAILABLE');
     ctx.projects = after.projects;
     ctx.applyKey(after.workspaceKey);
-    assert.notEqual(ctx.key, before.record ? JSON.parse(before.record).workspaceKey : ctx.key);
-    // 旧 key 的记录仍在，且 UNAVAILABLE 仍是成员
-    assert.equal(JSON.parse(before.record as string).marks.length, 1);
+    assert.notEqual(ctx.key, oldKey, '根不可读改变了摘要');
+
+    /*
+     * C01（最终复审尾项）：断言必须读**存储里现在**的旧 key 记录，
+     * 不能拿 applyKey 之前抓到的那份字符串自证。这里重新从 Storage 读一遍旧 key，
+     * 与变更前逐字节比较，再解析这份**当前**记录。
+     */
+    const oldKeyNow = markBytes(ctx.storage, oldKey);
+    assert.deepEqual(oldKeyNow, before, '旧 key 的记录未被任何写入触碰（逐字节）');
+    assert.equal(JSON.parse(oldKeyNow.record as string).marks.length, 1);
+    // UNAVAILABLE 仍是成员：真实快照与本机成员集合都不裁剪
+    assert.ok(after.projects.some((p) => p.projectId === 'project-a' && p.status === 'UNAVAILABLE'));
     assert.ok(ctx.projects.some((p) => p.projectId === 'project-a'));
   });
 });
@@ -990,7 +1001,7 @@ test('D02-4 真实运行时端口：K1 历史批次不被 K2 认领（L2）', as
   assert.equal(JSON.parse(markBytes(ctx.storage, k1).record as string).marks.length, 1, 'K1 记录不动');
 });
 
-test('D03-1 held 门禁：autosave 不排定时器、flush 返回 held（L2）', async () => {
+test('D03-1 held 门禁：Writer 级拒绝写入、旧记录逐字节不变（L2·门禁级，不是 autosave）', async () => {
   const ctx = new Ctx();
   ctx.seed([{ projectId: 'project-a', path: 'a.md' }]);
   const before = ctx.bytes();
@@ -1000,7 +1011,7 @@ test('D03-1 held 门禁：autosave 不排定时器、flush 返回 held（L2）',
   assert.deepEqual(ctx.bytes(), before);
 });
 
-test('D03-2 sealed 门禁：旧记录继续被保护（L2）', async () => {
+test('D03-2 sealed 门禁：Writer 级继续保护旧记录（L2·门禁级，不是 autosave）', async () => {
   const ctx = new Ctx();
   ctx.seed([{ projectId: 'project-a', path: 'a.md' }]);
   const before = ctx.bytes();
@@ -1100,15 +1111,22 @@ test('D05-2 恢复不需要重启 Provider：同一实例即可（L2）', async 
   assert.equal(ctx.write().status, 'written');
 });
 
-test('D06-1 G 项严格布局：写不下时 V1 旧快照不被覆盖（L1）', () => {
-  // 真实 serializeWorkspaceForWrite 的守卫：形状/成员表达不了就返回 null
-  // （Suite 34/136 已覆盖；这里引用其结论并确认本轮未绕过）
-  const ctx = new Ctx();
-  ctx.seed([{ projectId: 'project-a', path: 'a.md' }]);
-  const before = ctx.bytes();
-  ctx.gate.hold();
-  ctx.write();
-  assert.deepEqual(ctx.bytes(), before);
+test('D06-1 G 项严格布局：成员关系写不下时真实序列化入口返回 null（L1）', () => {
+  /*
+   * C02（最终复审尾项）：原用例只按了门禁、没有真正走布局序列化入口。
+   * 这里改成对真实 `serializeWorkspaceForWrite` 的断言；autosave 级的组合证据由
+   * B3-1 / B3-3 承担（真实 flush + 真实存储 + 写入次数）。
+   */
+  let state = liveState();
+  state = { ...state, mode: 'live', workspaceMode: 'multi', projects: [row('project-a'), row('project-b')] };
+  state = openLiveTab(state, 'a');
+  const crowded = openLiveTab(openLiveTab(state, 'b'), 'c');
+  assert.equal(legacySnapshotGaps(crowded).membership, true, '前提：组内多标签是 V1 表达不了的成员关系');
+  assert.equal(
+    serializeWorkspaceForWrite(crowded, { workspaceKey: KEY_A, carryOver: [] }),
+    null,
+    '真实写入许可关闭：不得产出一份会覆盖有效旧快照的记录',
+  );
 });
 
 test('D06-2 标记通道独立于 V1 布局写入（L2）', async () => {
@@ -1417,7 +1435,12 @@ function useBrowserOrigin(url: string): () => void {
 /** 一个独立 Shell 实例：全部生产模块，各自一份状态与票据。 */
 class Shell {
   readonly name: string;
-  readonly client: ReturnType<typeof createLiveClient>;
+  /**
+   * 不是 readonly：A08b 要在**同一个** Shell（同一状态机 / Coordinator / SyncStore）
+   * 上做合法重连并换到另一个 Host 实例，这正是"同实例看到 revision 回退"的最小夹具。
+   * 所有端口闭包都在调用时读 `this.client`，因此替换后仍然走新 Host。
+   */
+  client: ReturnType<typeof createLiveClient>;
   readonly store: SyncStore;
   readonly gate = createWorkspaceWriteGate();
   readonly epoch = createLoadEpoch();
@@ -2231,6 +2254,48 @@ test('A08 两个真实 Host 实例之间 revision 重置 + 显式重连（L3）'
   }
 });
 
+test('A08b 同一个状态机与 Coordinator：合法重连后接受 revision 更低的真实 Host 快照（L3）', async () => {
+  /*
+   * C04（最终复审尾项）：A08 用两个 Shell 各连一个 Host，只能证明"不假设跨实例
+   * revision 单调"，不能证明"同一实例在合法重连后接受更低的真实 revision"。
+   * 这里用**同一个** Shell（同一状态机 / Coordinator / SyncStore / 门禁），
+   * 先让 Host1 的真实 revision 增大，再合法重连到 revision 从 0 开始的 Host2。
+   */
+  const high = await startHost();
+  const low = await startHost();
+  try {
+    const a = new Shell('A', high.server.url, () =>
+      high.runtime.addProject({ name: '项目 C', rootDir: high.rootC, grantSource: 'os-dialog' }),
+    );
+    await a.connect();
+    const baseRevision = a.snapshotsSeen.at(-1)?.revision ?? -1;
+    assert.ok(baseRevision >= 0, '前提：第一次连接拿到真实 revision');
+
+    // 真实变更：Host1 的 revision 必须真的变大（不是测试里手写的数字）
+    const added = await a.add();
+    assert.equal(added.kind, 'applied');
+    const newId = added.kind === 'applied' ? added.project.projectId : '';
+    const highRevision = a.snapshotsSeen.at(-1)?.revision ?? -1;
+    assert.ok(highRevision > baseRevision, `Host1 的 revision 必须真的增大（${baseRevision} → ${highRevision}）`);
+    assert.equal(a.bridge.state().kind, 'verified');
+    assert.ok(a.verifiedIds().includes(newId), `新成员 ${newId} 必须来自真实快照`);
+
+    // 合法重连：同一个 Shell 换到另一个真实 Host 实例（revision 从 0 开始）
+    a.client = createLiveClient(low.server.url);
+    const report = await a.connect();
+    const lowRevision = a.snapshotsSeen.at(-1)?.revision ?? -1;
+    assert.equal(lowRevision, 0, '新 Host 实例从 0 开始');
+    assert.ok(highRevision > lowRevision, `旧 revision 必须大于新 revision（${highRevision} > ${lowRevision}）`);
+    assert.equal(report.status, 'verified', '不得用 revision 单调性拒绝证据');
+    assert.equal(a.bridge.state().kind, 'verified');
+    assert.deepEqual(a.verifiedIds(), ['project-a', 'project-b'], '证据来自 Host2 的真实快照');
+    assert.equal(a.bridge.verifiedForWrite()?.workspaceKey, a.state().workspaceKey);
+  } finally {
+    await high.close();
+    await low.close();
+  }
+});
+
 /* ================================================================== *
  * R1 · B1–B4 真实 autosave + 恢复门禁 + G 项与标记通道的组合
  *
@@ -2504,8 +2569,16 @@ test('B3-1 组内多标签写不下：有效 V1 不被覆盖，标记按自身�
   const seeded = serializeWorkspace(state, { workspaceKey: KEY_A });
   assert.ok(seeded, '前提：单窗格单标签是 V1 可表达的');
   assert.equal(rig.layoutStore.write(seeded), 'written');
-  const recordBefore = rig.layoutBytes().record;
-  assert.ok(recordBefore);
+  /*
+   * C03（最终复审尾项）：`last` 指针必须与**写入前抓到的真实字节**比较，
+   * 不能 `layoutBytes().last === map.get(LAST_KEY)` 自己跟自己比。
+   * 同时把布局存储的写次数钉住：缺口期间一次都不能增加。
+   */
+  const layoutBefore = rig.layoutBytes();
+  assert.ok(layoutBefore.record);
+  assert.ok(layoutBefore.last, '前提：写入后 last 指针存在');
+  const layoutWritesBefore = rig.layoutStorage.writes;
+  assert.equal(layoutWritesBefore, 2, '一次布局写入 = 记录 + last 指针两处');
 
   rig.seedMarks([{ projectId: 'project-a', path: 'a.md' }]);
   const marksBefore = rig.markState();
@@ -2518,8 +2591,10 @@ test('B3-1 组内多标签写不下：有效 V1 不被覆盖，标记按自身�
   rig.tabs = [{ projectId: 'project-a', path: 'b.md', mode: 'live', dirty: true }];
 
   assert.equal(rig.autosave.flush(), 'skipped', '成员关系缺口期间不得覆盖旧快照');
-  assert.equal(rig.layoutBytes().record, recordBefore, '有效 V1 记录逐字节不变');
-  assert.equal(rig.layoutBytes().last, rig.layoutStorage.map.get(LAST_KEY) ?? null);
+  const layoutAfter = rig.layoutBytes();
+  assert.equal(layoutAfter.record, layoutBefore.record, '有效 V1 记录逐字节不变');
+  assert.equal(layoutAfter.last, layoutBefore.last, 'last 指针逐字节不变');
+  assert.equal(rig.layoutStorage.writes, layoutWritesBefore, '缺口期间布局存储写入次数没有增加');
   assert.notEqual(rig.markState().record, marksBefore.record, '标记通道独立于 V1 写入');
   assert.deepEqual(
     JSON.parse(rig.markState().record as string).marks,

@@ -1,0 +1,904 @@
+TAP version 13
+# Subtest: T3E4-A1 连接成功：一次真实快照 → verified → alive 为 trusted
+ok 1 - T3E4-A1 连接成功：一次真实快照 → verified → alive 为 trusted
+  ---
+  duration_ms: 21.584
+  type: 'test'
+  ...
+# Subtest: T3E4-A2 只有健康检查 + 项目列表不足以产生可信集合（旧登记已删除）
+ok 2 - T3E4-A2 只有健康检查 + 项目列表不足以产生可信集合（旧登记已删除）
+  ---
+  duration_ms: 0.3646
+  type: 'test'
+  ...
+# Subtest: T3E4-A3 快照失败：连接结论不变，证据停在 unknown/request-failed
+ok 3 - T3E4-A3 快照失败：连接结论不变，证据停在 unknown/request-failed
+  ---
+  duration_ms: 1.1274
+  type: 'test'
+  ...
+# Subtest: T3E4-A4 Legacy 连接：不发真实快照请求
+ok 4 - T3E4-A4 Legacy 连接：不发真实快照请求
+  ---
+  duration_ms: 0.3216
+  type: 'test'
+  ...
+# Subtest: T3E4-A5 连接被取消：不发快照，票据照样结算
+ok 5 - T3E4-A5 连接被取消：不发快照，票据照样结算
+  ---
+  duration_ms: 0.2427
+  type: 'test'
+  ...
+# Subtest: T3E4-B1 提交前失效：startPick 之前证据已经作废（不是等 APPLIED）
+ok 6 - T3E4-B1 提交前失效：startPick 之前证据已经作废（不是等 APPLIED）
+  ---
+  duration_ms: 2.1988
+  type: 'test'
+  ...
+# Subtest: T3E4-B2 列表 / 根层 / 摘要全部成功：收敛后核验并登记
+ok 7 - T3E4-B2 列表 / 根层 / 摘要全部成功：收敛后核验并登记
+  ---
+  duration_ms: 1.6848
+  type: 'test'
+  ...
+# Subtest: T3E4-B3 registered-unsynced（列表读取失败）：保持不可证
+ok 8 - T3E4-B3 registered-unsynced（列表读取失败）：保持不可证
+  ---
+  duration_ms: 0.6442
+  type: 'test'
+  ...
+# Subtest: T3E4-B4 结果未知：不核验、不重发 pick
+ok 9 - T3E4-B4 结果未知：不核验、不重发 pick
+  ---
+  duration_ms: 0.6343
+  type: 'test'
+  ...
+# Subtest: T3E4-B5 取消：一次核验恢复活性（不是重试添加）
+ok 10 - T3E4-B5 取消：一次核验恢复活性（不是重试添加）
+  ---
+  duration_ms: 2.9096
+  type: 'test'
+  ...
+# Subtest: T3E4-B6 摘要读取失败但业务返回 applied：不得误登记
+ok 11 - T3E4-B6 摘要读取失败但业务返回 applied：不得误登记
+  ---
+  duration_ms: 0.9066
+  type: 'test'
+  ...
+# Subtest: T3E4-B7 添加返回 stale（工作区已切换）：不核验、也不污染当前批次
+ok 12 - T3E4-B7 添加返回 stale（工作区已切换）：不核验、也不污染当前批次
+  ---
+  duration_ms: 0.3221
+  type: 'test'
+  ...
+# Subtest: T3E4-C1 真实 remove 之前失效（本地阻断路径不失效）
+ok 13 - T3E4-C1 真实 remove 之前失效（本地阻断路径不失效）
+  ---
+  duration_ms: 4.2921
+  type: 'test'
+  ...
+# Subtest: T3E4-C2 已确认移除 + 身份同步：核验 Host 的真实剩余集合
+ok 14 - T3E4-C2 已确认移除 + 身份同步：核验 Host 的真实剩余集合
+  ---
+  duration_ms: 1.3215
+  type: 'test'
+  ...
+# Subtest: T3E4-C3 结果未知：不伪造可信成员集合
+ok 15 - T3E4-C3 结果未知：不伪造可信成员集合
+  ---
+  duration_ms: 1.1098
+  type: 'test'
+  ...
+# Subtest: T3E4-C4 同一项目的重复确认：一次提交、一次核验
+ok 16 - T3E4-C4 同一项目的重复确认：一次提交、一次核验
+  ---
+  duration_ms: 3.9943
+  type: 'test'
+  ...
+# Subtest: T3E4-C5 身份待同步（pending）：不产生有效证据
+ok 17 - T3E4-C5 身份待同步（pending）：不产生有效证据
+  ---
+  duration_ms: 2.028
+  type: 'test'
+  ...
+# Subtest: T3E4-C6 Host 拒绝释放（blocked）：不核验、也不污染
+ok 18 - T3E4-C6 Host 拒绝释放（blocked）：不核验、也不污染
+  ---
+  duration_ms: 0.5522
+  type: 'test'
+  ...
+# Subtest: T3E4-D1 resync 成功：恢复 verified 与写入活性
+ok 19 - T3E4-D1 resync 成功：恢复 verified 与写入活性
+  ---
+  duration_ms: 2.3257
+  type: 'test'
+  ...
+# Subtest: T3E4-D2 resync 列表失败：保持 unknown
+ok 20 - T3E4-D2 resync 列表失败：保持 unknown
+  ---
+  duration_ms: 0.6326
+  type: 'test'
+  ...
+# Subtest: T3E4-D3 resync 根层部分失败：不核验（同步不完整）
+ok 21 - T3E4-D3 resync 根层部分失败：不核验（同步不完整）
+  ---
+  duration_ms: 0.4781
+  type: 'test'
+  ...
+# Subtest: T3E4-D4 摘要读取异常但 ok:true：不核验（§10 的陷阱）
+ok 22 - T3E4-D4 摘要读取异常但 ok:true：不核验（§10 的陷阱）
+  ---
+  duration_ms: 0.6043
+  type: 'test'
+  ...
+# Subtest: T3E4-D5 旧 resync 迟到完成：不核验、不改新证据
+ok 23 - T3E4-D5 旧 resync 迟到完成：不核验、不改新证据
+  ---
+  duration_ms: 1.9291
+  type: 'test'
+  ...
+# Subtest: T3E4-E1 租约阶段就作废旧证据（不等最终提交）
+ok 24 - T3E4-E1 租约阶段就作废旧证据（不等最终提交）
+  ---
+  duration_ms: 0.6261
+  type: 'test'
+  ...
+# Subtest: T3E4-E2 切到 Demo：零快照请求，理由为 demo
+ok 25 - T3E4-E2 切到 Demo：零快照请求，理由为 demo
+  ---
+  duration_ms: 1.0606
+  type: 'test'
+  ...
+# Subtest: T3E4-E3 切到 Live：加载完成后核验
+ok 26 - T3E4-E3 切到 Live：加载完成后核验
+  ---
+  duration_ms: 0.8138
+  type: 'test'
+  ...
+# Subtest: T3E4-E4 切换中止：旧证据不复活，但允许一次新核验
+ok 27 - T3E4-E4 切换中止：旧证据不复活，但允许一次新核验
+  ---
+  duration_ms: 0.8121
+  type: 'test'
+  ...
+# Subtest: T3E4-E5 模式 ABA（Live→Demo→Live 同一 key）：旧证据不得复活
+ok 28 - T3E4-E5 模式 ABA（Live→Demo→Live 同一 key）：旧证据不得复活
+  ---
+  duration_ms: 1.149
+  type: 'test'
+  ...
+# Subtest: T3E4-F1 正式 verified 进入 aliveForWrite：UNAVAILABLE 成员照收
+ok 29 - T3E4-F1 正式 verified 进入 aliveForWrite：UNAVAILABLE 成员照收
+  ---
+  duration_ms: 0.7486
+  type: 'test'
+  ...
+# Subtest: T3E4-F2 unknown：真实 writer 拒绝写入，记录与指针逐字节不变
+ok 30 - T3E4-F2 unknown：真实 writer 拒绝写入，记录与指针逐字节不变
+  ---
+  duration_ms: 7.0296
+  type: 'test'
+  ...
+# Subtest: T3E4-F3 快照失败后：标记记录与指针仍不被误删
+ok 31 - T3E4-F3 快照失败后：标记记录与指针仍不被误删
+  ---
+  duration_ms: 1.531
+  type: 'test'
+  ...
+# Subtest: T3E4-F4 V1 布局保存不被扩大拦截：证据为 null 仍可序列化
+ok 32 - T3E4-F4 V1 布局保存不被扩大拦截：证据为 null 仍可序列化
+  ---
+  duration_ms: 1.0572
+  type: 'test'
+  ...
+# Subtest: T3E4-F5 状态刷新（READY↔UNAVAILABLE，成员不变）不使证据失效；成员真变了才失效
+ok 33 - T3E4-F5 状态刷新（READY↔UNAVAILABLE，成员不变）不使证据失效；成员真变了才失效
+  ---
+  duration_ms: 0.6248
+  type: 'test'
+  ...
+# Subtest: T3E4-F6 重命名（Host 结构修订变化）：旧证据作废，随后用新 revision 重新登记
+ok 34 - T3E4-F6 重命名（Host 结构修订变化）：旧证据作废，随后用新 revision 重新登记
+  ---
+  duration_ms: 0.5752
+  type: 'test'
+  ...
+# Subtest: T3E4-G1 旧业务迟到完成（代次已推进）：不得为新工作区核验
+ok 35 - T3E4-G1 旧业务迟到完成（代次已推进）：不得为新工作区核验
+  ---
+  duration_ms: 0.232
+  type: 'test'
+  ...
+# Subtest: T3E4-G2 旧快照成功不得覆盖新证据
+ok 36 - T3E4-G2 旧快照成功不得覆盖新证据
+  ---
+  duration_ms: 0.7145
+  type: 'test'
+  ...
+# Subtest: T3E4-G3 两项成员操作重叠：先结束的那个不核验
+ok 37 - T3E4-G3 两项成员操作重叠：先结束的那个不核验
+  ---
+  duration_ms: 0.5458
+  type: 'test'
+  ...
+# Subtest: T3E4-G4 同一业务操作的重复等待者：不重复核验
+ok 38 - T3E4-G4 同一业务操作的重复等待者：不重复核验
+  ---
+  duration_ms: 0.5034
+  type: 'test'
+  ...
+# Subtest: T3E4-G5 显式失效后没有缓存回退；新核验可以恢复
+ok 39 - T3E4-G5 显式失效后没有缓存回退；新核验可以恢复
+  ---
+  duration_ms: 0.4395
+  type: 'test'
+  ...
+# Subtest: T3E4-G6 旧快照失败也不得影响新证据
+ok 40 - T3E4-G6 旧快照失败也不得影响新证据
+  ---
+  duration_ms: 0.4211
+  type: 'test'
+  ...
+# Subtest: T3E4-H1 真实 Demo 初始状态发起连接，成功进入 Live/Multi：可以核验一次
+ok 41 - T3E4-H1 真实 Demo 初始状态发起连接，成功进入 Live/Multi：可以核验一次
+  ---
+  duration_ms: 0.4512
+  type: 'test'
+  ...
+# Subtest: T3E4-H2 Live 重连：仍然正常核验
+ok 42 - T3E4-H2 Live 重连：仍然正常核验
+  ---
+  duration_ms: 0.4131
+  type: 'test'
+  ...
+# Subtest: T3E4-H3 旧连接被新连接替代：不得核验
+ok 43 - T3E4-H3 旧连接被新连接替代：不得核验
+  ---
+  duration_ms: 0.3795
+  type: 'test'
+  ...
+# Subtest: T3E4-H4 外部切模式导致的过期：即使终态是 live 也不核验
+ok 44 - T3E4-H4 外部切模式导致的过期：即使终态是 live 也不核验
+  ---
+  duration_ms: 0.161
+  type: 'test'
+  ...
+# Subtest: T3E4-H5 连接失败：不得借旁路快照伪造成功
+ok 45 - T3E4-H5 连接失败：不得借旁路快照伪造成功
+  ---
+  duration_ms: 0.1202
+  type: 'test'
+  ...
+# Subtest: T3E4-H6 外部取消条件在最终开启核验前再次核对
+ok 46 - T3E4-H6 外部取消条件在最终开启核验前再次核对
+  ---
+  duration_ms: 1.0535
+  type: 'test'
+  ...
+# Subtest: T3E4-H7 Legacy 连接（真实连线）：不发快照
+ok 47 - T3E4-H7 Legacy 连接（真实连线）：不发快照
+  ---
+  duration_ms: 0.2527
+  type: 'test'
+  ...
+# Subtest: T3E4-I1 两条真实 createResyncRunner 并发：各持各票，不串报告
+ok 48 - T3E4-I1 两条真实 createResyncRunner 并发：各持各票，不串报告
+  ---
+  duration_ms: 2.098
+  type: 'test'
+  ...
+# Subtest: T3E4-I2 复制票据（结构拷贝）不能取得结算资格
+ok 49 - T3E4-I2 复制票据（结构拷贝）不能取得结算资格
+  ---
+  duration_ms: 0.4691
+  type: 'test'
+  ...
+# Subtest: T3E4-I3 跨实例票据不能结算本实例的操作
+ok 50 - T3E4-I3 跨实例票据不能结算本实例的操作
+  ---
+  duration_ms: 0.2673
+  type: 'test'
+  ...
+# Subtest: T3E4-I4 旧操作完成不消费新操作票据
+ok 51 - T3E4-I4 旧操作完成不消费新操作票据
+  ---
+  duration_ms: 1.1787
+  type: 'test'
+  ...
+# Subtest: T3E4-I5 重复结算：同一张票第二次无效，且不影响别人
+ok 52 - T3E4-I5 重复结算：同一张票第二次无效，且不影响别人
+  ---
+  duration_ms: 0.2071
+  type: 'test'
+  ...
+# Subtest: T3E4-I6 零提交路径（没领票）不得误消费别人的票据
+ok 53 - T3E4-I6 零提交路径（没领票）不得误消费别人的票据
+  ---
+  duration_ms: 0.7389
+  type: 'test'
+  ...
+# Subtest: T3E4-I7 remove 单飞的多个等待者：只领一张票、只结算一次
+ok 54 - T3E4-I7 remove 单飞的多个等待者：只领一张票、只结算一次
+  ---
+  duration_ms: 4.923
+  type: 'test'
+  ...
+# Subtest: T3E4-J1 A 先开始、B 后开始、A 先结束：最后由 B 核验
+ok 55 - T3E4-J1 A 先开始、B 后开始、A 先结束：最后由 B 核验
+  ---
+  duration_ms: 1.4524
+  type: 'test'
+  ...
+# Subtest: T3E4-J2 A 先开始、B 后开始、B 先结束：不因启动序号丢掉 A
+ok 56 - T3E4-J2 A 先开始、B 后开始、B 先结束：不因启动序号丢掉 A
+  ---
+  duration_ms: 0.4984
+  type: 'test'
+  ...
+# Subtest: T3E4-J3 A 成功、B 失败：收敛之后仍可核验
+ok 57 - T3E4-J3 A 成功、B 失败：收敛之后仍可核验
+  ---
+  duration_ms: 0.4379
+  type: 'test'
+  ...
+# Subtest: T3E4-J4 A 失败、B 成功：同样收敛
+ok 58 - T3E4-J4 A 失败、B 成功：同样收敛
+  ---
+  duration_ms: 0.3812
+  type: 'test'
+  ...
+# Subtest: T3E4-J5 A 结果未知、B 取消：B 不得建立证据（未知结果保护）
+ok 59 - T3E4-J5 A 结果未知、B 取消：B 不得建立证据（未知结果保护）
+  ---
+  duration_ms: 0.1875
+  type: 'test'
+  ...
+# Subtest: T3E4-J6 之后新发起的显式 resync：可以清除污染并取得证据
+ok 60 - T3E4-J6 之后新发起的显式 resync：可以清除污染并取得证据
+  ---
+  duration_ms: 0.609
+  type: 'test'
+  ...
+# Subtest: T3E4-J7 在旧操作尚未收敛时就开始的 resync：不能清除污染
+ok 61 - T3E4-J7 在旧操作尚未收敛时就开始的 resync：不能清除污染
+  ---
+  duration_ms: 0.8983
+  type: 'test'
+  ...
+# Subtest: T3E4-J8 当前代次最后一个操作异常退出：不泄漏在途票据
+ok 62 - T3E4-J8 当前代次最后一个操作异常退出：不泄漏在途票据
+  ---
+  duration_ms: 0.5509
+  type: 'test'
+  ...
+# Subtest: T3E4-J9 旧代次在途不得阻塞当前代次的正常连接
+ok 63 - T3E4-J9 旧代次在途不得阻塞当前代次的正常连接
+  ---
+  duration_ms: 0.6519
+  type: 'test'
+  ...
+# Subtest: T3E4-J10 旧代次完成不得修改当前代次的活动集合
+ok 64 - T3E4-J10 旧代次完成不得修改当前代次的活动集合
+  ---
+  duration_ms: 0.7392
+  type: 'test'
+  ...
+# Subtest: T3E4-J11 同类型并发（两个真实 add）：互不消费票据
+ok 65 - T3E4-J11 同类型并发（两个真实 add）：互不消费票据
+  ---
+  duration_ms: 2.773
+  type: 'test'
+  ...
+# Subtest: T3E4-K1 Demo→Live 加载成功：核验一次
+ok 66 - T3E4-K1 Demo→Live 加载成功：核验一次
+  ---
+  duration_ms: 0.9503
+  type: 'test'
+  ...
+# Subtest: T3E4-K2 Demo→Live 列表读取失败（loadWorkspace 返回 null）：不发快照
+ok 67 - T3E4-K2 Demo→Live 列表读取失败（loadWorkspace 返回 null）：不发快照
+  ---
+  duration_ms: 0.8934
+  type: 'test'
+  ...
+# Subtest: T3E4-K3 加载被取消：不发快照
+ok 68 - T3E4-K3 加载被取消：不发快照
+  ---
+  duration_ms: 0.3586
+  type: 'test'
+  ...
+# Subtest: T3E4-K4 模式切换过程中发生新的工作区代次：旧事务不得核验
+ok 69 - T3E4-K4 模式切换过程中发生新的工作区代次：旧事务不得核验
+  ---
+  duration_ms: 0.1743
+  type: 'test'
+  ...
+# Subtest: T3E4-K5 模式中止时有其他当前业务在途：不核验
+ok 70 - T3E4-K5 模式中止时有其他当前业务在途：不核验
+  ---
+  duration_ms: 1.0689
+  type: 'test'
+  ...
+# Subtest: T3E4-K6 模式中止后重新核验恢复活性（且不恢复旧 verified）
+ok 71 - T3E4-K6 模式中止后重新核验恢复活性（且不恢复旧 verified）
+  ---
+  duration_ms: 0.622
+  type: 'test'
+  ...
+# Subtest: T3E4-K7 verifyNow 不得绕开在途业务限制
+ok 72 - T3E4-K7 verifyNow 不得绕开在途业务限制
+  ---
+  duration_ms: 0.4947
+  type: 'test'
+  ...
+# Subtest: T3E4-K8 被拒绝的模式切换（blocked）：零失效、零请求
+ok 73 - T3E4-K8 被拒绝的模式切换（blocked）：零失效、零请求
+  ---
+  duration_ms: 0.5611
+  type: 'test'
+  ...
+# Subtest: T3E4-K9 Live→Demo→Live ABA：旧证据不复活
+ok 74 - T3E4-K9 Live→Demo→Live ABA：旧证据不复活
+  ---
+  duration_ms: 2.8997
+  type: 'test'
+  ...
+# Subtest: T3E4-K10 旧模式事务迟到完成：不得用当前归属顶替原操作归属
+ok 75 - T3E4-K10 旧模式事务迟到完成：不得用当前归属顶替原操作归属
+  ---
+  duration_ms: 0.5744
+  type: 'test'
+  ...
+# Subtest: T3E4-L1 根层返回 failed（不抛异常）：rootSynced 必须为 false
+ok 76 - T3E4-L1 根层返回 failed（不抛异常）：rootSynced 必须为 false
+  ---
+  duration_ms: 0.7161
+  type: 'test'
+  ...
+# Subtest: T3E4-L2 rejected / changed / stale 都不算根层同步成功
+ok 77 - T3E4-L2 rejected / changed / stale 都不算根层同步成功
+  ---
+  duration_ms: 1.1983
+  type: 'test'
+  ...
+# Subtest: T3E4-L3 根层返回 applied：三事实齐备才核验
+ok 78 - T3E4-L3 根层返回 applied：三事实齐备才核验
+  ---
+  duration_ms: 0.825
+  type: 'test'
+  ...
+# Subtest: T3E4-L4 兼容端口返回 void：按既有语义视为成功
+ok 79 - T3E4-L4 兼容端口返回 void：按既有语义视为成功
+  ---
+  duration_ms: 0.3568
+  type: 'test'
+  ...
+# Subtest: T3E4-L5 先加载根层、后更新摘要的顺序不变
+ok 80 - T3E4-L5 先加载根层、后更新摘要的顺序不变
+  ---
+  duration_ms: 0.3046
+  type: 'test'
+  ...
+# Subtest: T3E4-M1 SET_PROJECTS 成员变化：落地时同步作废（不等下一次写入）
+ok 81 - T3E4-M1 SET_PROJECTS 成员变化：落地时同步作废（不等下一次写入）
+  ---
+  duration_ms: 1.743
+  type: 'test'
+  ...
+# Subtest: T3E4-M2 成员 A→B→A（中间没有写入）：旧证据不得自行复活
+ok 82 - T3E4-M2 成员 A→B→A（中间没有写入）：旧证据不得自行复活
+  ---
+  duration_ms: 1.1942
+  type: 'test'
+  ...
+# Subtest: T3E4-M3 摘要 K1→K2→K1（中间没有写入）：旧证据不得复活
+ok 83 - T3E4-M3 摘要 K1→K2→K1（中间没有写入）：旧证据不得复活
+  ---
+  duration_ms: 0.8643
+  type: 'test'
+  ...
+# Subtest: T3E4-M4 identityPending true→false：旧证据不得复活
+ok 84 - T3E4-M4 identityPending true→false：旧证据不得复活
+  ---
+  duration_ms: 0.6537
+  type: 'test'
+  ...
+# Subtest: T3E4-M5 排序与 READY↔UNAVAILABLE 不作废证据
+ok 85 - T3E4-M5 排序与 READY↔UNAVAILABLE 不作废证据
+  ---
+  duration_ms: 1.2623
+  type: 'test'
+  ...
+# Subtest: T3E4-M6 布局排程与标记证据相互独立（快照失败不取消合法布局保存）
+ok 86 - T3E4-M6 布局排程与标记证据相互独立（快照失败不取消合法布局保存）
+  ---
+  duration_ms: 2.6198
+  type: 'test'
+  ...
+# Subtest: T3E4-M7 证据成功登记后：项目级标记恢复写入资格
+ok 87 - T3E4-M7 证据成功登记后：项目级标记恢复写入资格
+  ---
+  duration_ms: 4.7767
+  type: 'test'
+  ...
+# Subtest: T3E4-M8 Provider 卸载后：旧结果不产生证据、不排程；重新挂载后恢复
+ok 88 - T3E4-M8 Provider 卸载后：旧结果不产生证据、不排程；重新挂载后恢复
+  ---
+  duration_ms: 1.0217
+  type: 'test'
+  ...
+# Subtest: T3E4-M9 dispose 之后的在途业务票据不得再生效
+ok 89 - T3E4-M9 dispose 之后的在途业务票据不得再生效
+  ---
+  duration_ms: 0.5865
+  type: 'test'
+  ...
+# Subtest: T3E4-M10 代次推进不解除污染：只有完整重读能清除（R3-02 契约）
+ok 90 - T3E4-M10 代次推进不解除污染：只有完整重读能清除（R3-02 契约）
+  ---
+  duration_ms: 0.4876
+  type: 'test'
+  ...
+# Subtest: T3E4-N1 阶段代次在 start 之后立即固定，外部推进会取消本次加载
+ok 91 - T3E4-N1 阶段代次在 start 之后立即固定，外部推进会取消本次加载
+  ---
+  duration_ms: 0.261
+  type: 'test'
+  ...
+# Subtest: T3E4-N2 合法阶段推进（租约 → 提交）仍然可以核验一次
+ok 92 - T3E4-N2 合法阶段推进（租约 → 提交）仍然可以核验一次
+  ---
+  duration_ms: 0.5612
+  type: 'test'
+  ...
+# Subtest: T3E4-N3 加载期间外部推进代次：不发快照、也不污染新代次
+ok 93 - T3E4-N3 加载期间外部推进代次：不发快照、也不污染新代次
+  ---
+  duration_ms: 0.4373
+  type: 'test'
+  ...
+# Subtest: T3E4-N4 旧 Demo 终态不得清除新 Live 证据
+ok 94 - T3E4-N4 旧 Demo 终态不得清除新 Live 证据
+  ---
+  duration_ms: 0.5172
+  type: 'test'
+  ...
+# Subtest: T3E4-N5 旧 Demo 终态不得改写当前可信状态
+ok 95 - T3E4-N5 旧 Demo 终态不得改写当前可信状态
+  ---
+  duration_ms: 0.1695
+  type: 'test'
+  ...
+# Subtest: T3E4-N6 旧 switch-mode 票据不阻塞新代次核验
+ok 96 - T3E4-N6 旧 switch-mode 票据不阻塞新代次核验
+  ---
+  duration_ms: 2.7168
+  type: 'test'
+  ...
+# Subtest: T3E4-N7 事务异常必须释放本次业务票据
+ok 97 - T3E4-N7 事务异常必须释放本次业务票据
+  ---
+  duration_ms: 0.6767
+  type: 'test'
+  ...
+# Subtest: T3E4-N8 旧模式票据 E 与只推进一代的新连接 E+1 不混淆（R3-01）
+ok 98 - T3E4-N8 旧模式票据 E 与只推进一代的新连接 E+1 不混淆（R3-01）
+  ---
+  duration_ms: 1.2045
+  type: 'test'
+  ...
+# Subtest: T3E4-N9 合法提交之后、加载期间仍被视为在途（R3-01）
+ok 99 - T3E4-N9 合法提交之后、加载期间仍被视为在途（R3-01）
+  ---
+  duration_ms: 0.4819
+  type: 'test'
+  ...
+# Subtest: T3E4-N10 未经阶段登记的终态不能凭 epoch+1 取得资格（R3-01）
+ok 100 - T3E4-N10 未经阶段登记的终态不能凭 epoch+1 取得资格（R3-01）
+  ---
+  duration_ms: 0.3078
+  type: 'test'
+  ...
+# Subtest: T3E4-N12 openModeSwitchStage 的 claim 钩子：把真实领取的代次交给本次事务
+ok 101 - T3E4-N12 openModeSwitchStage 的 claim 钩子：把真实领取的代次交给本次事务
+  ---
+  duration_ms: 0.2705
+  type: 'test'
+  ...
+# Subtest: T3E4-N11 claimStage 只接受"模式切换 · 发起代次 + 1 · 当前代次"
+ok 102 - T3E4-N11 claimStage 只接受"模式切换 · 发起代次 + 1 · 当前代次"
+  ---
+  duration_ms: 0.1743
+  type: 'test'
+  ...
+# Subtest: T3E4-O1 dispose→attach 之后上一生命周期的业务票据永久失效
+ok 103 - T3E4-O1 dispose→attach 之后上一生命周期的业务票据永久失效
+  ---
+  duration_ms: 5.547
+  type: 'test'
+  ...
+# Subtest: T3E4-O2 attach 之后才回来的旧快照不得登记
+ok 104 - T3E4-O2 attach 之后才回来的旧快照不得登记
+  ---
+  duration_ms: 0.6114
+  type: 'test'
+  ...
+# Subtest: T3E4-O3 attach 之后旧快照失败也不得改写状态
+ok 105 - T3E4-O3 attach 之后旧快照失败也不得改写状态
+  ---
+  duration_ms: 0.3949
+  type: 'test'
+  ...
+# Subtest: T3E4-O4 attach 之后的新业务可以正常建立证据
+ok 106 - T3E4-O4 attach 之后的新业务可以正常建立证据
+  ---
+  duration_ms: 0.3558
+  type: 'test'
+  ...
+# Subtest: T3E4-O5 已销毁的实例不接收新的有效业务操作
+ok 107 - T3E4-O5 已销毁的实例不接收新的有效业务操作
+  ---
+  duration_ms: 0.1407
+  type: 'test'
+  ...
+# Subtest: T3E4-P1 unknown 之后一次完整 resync 可以恢复活性
+ok 108 - T3E4-P1 unknown 之后一次完整 resync 可以恢复活性
+  ---
+  duration_ms: 0.8043
+  type: 'test'
+  ...
+# Subtest: T3E4-P2 列表成功、根层失败不解除污染
+ok 109 - T3E4-P2 列表成功、根层失败不解除污染
+  ---
+  duration_ms: 0.7674
+  type: 'test'
+  ...
+# Subtest: T3E4-P3 列表成功、摘要失败不解除污染
+ok 110 - T3E4-P3 列表成功、摘要失败不解除污染
+  ---
+  duration_ms: 0.1904
+  type: 'test'
+  ...
+# Subtest: T3E4-P4 被取消的重读不解除污染
+ok 111 - T3E4-P4 被取消的重读不解除污染
+  ---
+  duration_ms: 0.1562
+  type: 'test'
+  ...
+# Subtest: T3E4-P5 重读发起之后才产生的未知结果不解除污染
+ok 112 - T3E4-P5 重读发起之后才产生的未知结果不解除污染
+  ---
+  duration_ms: 0.1197
+  type: 'test'
+  ...
+# Subtest: T3E4-P6 失败重读之后，另一个零变更操作不得掩盖原污染
+ok 113 - T3E4-P6 失败重读之后，另一个零变更操作不得掩盖原污染
+  ---
+  duration_ms: 0.1706
+  type: 'test'
+  ...
+# Subtest: T3E4-P7 两个完整成功操作反向结束仍保留正常活性
+ok 114 - T3E4-P7 两个完整成功操作反向结束仍保留正常活性
+  ---
+  duration_ms: 1.1454
+  type: 'test'
+  ...
+# Subtest: T3E4-P8 Legacy 连接不清除污染（它没有读过成员集合）
+ok 115 - T3E4-P8 Legacy 连接不清除污染（它没有读过成员集合）
+  ---
+  duration_ms: 0.3205
+  type: 'test'
+  ...
+# Subtest: T3E4-P9 身份待同步时不清除污染
+ok 116 - T3E4-P9 身份待同步时不清除污染
+  ---
+  duration_ms: 0.2537
+  type: 'test'
+  ...
+# Subtest: T3E4-P10 unknown → 模式租约 → 中止：仍不可证（R3-02）
+ok 117 - T3E4-P10 unknown → 模式租约 → 中止：仍不可证（R3-02）
+  ---
+  duration_ms: 1.2366
+  type: 'test'
+  ...
+# Subtest: T3E4-P11 unknown → 连接失败：仍不可证（R3-02）
+ok 118 - T3E4-P11 unknown → 连接失败：仍不可证（R3-02）
+  ---
+  duration_ms: 0.8801
+  type: 'test'
+  ...
+# Subtest: T3E4-P12 unknown → Live 加载失败：仍不可证（R3-02）
+ok 119 - T3E4-P12 unknown → Live 加载失败：仍不可证（R3-02）
+  ---
+  duration_ms: 1.1573
+  type: 'test'
+  ...
+# Subtest: T3E4-P13 unknown → 完整连接成功：可以重新核验（R3-02）
+ok 120 - T3E4-P13 unknown → 完整连接成功：可以重新核验（R3-02）
+  ---
+  duration_ms: 0.9599
+  type: 'test'
+  ...
+# Subtest: T3E4-P14 完整重读之后，旧代次操作迟到不得再污染新工作区（R3-02）
+ok 121 - T3E4-P14 完整重读之后，旧代次操作迟到不得再污染新工作区（R3-02）
+  ---
+  duration_ms: 1.1272
+  type: 'test'
+  ...
+# Subtest: T3E4-Q1 同名重命名没有真实请求：不失效、不核验
+ok 122 - T3E4-Q1 同名重命名没有真实请求：不失效、不核验
+  ---
+  duration_ms: 0.5458
+  type: 'test'
+  ...
+# Subtest: T3E4-Q2 当前工作区真实 APPLIED：失效并重新核验
+ok 123 - T3E4-Q2 当前工作区真实 APPLIED：失效并重新核验
+  ---
+  duration_ms: 0.2433
+  type: 'test'
+  ...
+# Subtest: T3E4-Q3 旧工作区的 APPLIED 不得作废当前证据
+ok 124 - T3E4-Q3 旧工作区的 APPLIED 不得作废当前证据
+  ---
+  duration_ms: 0.2496
+  type: 'test'
+  ...
+# Subtest: T3E4-Q4 回填 stale 但 Host 已应用：仍然失效（不能丢掉所有 stale）
+ok 125 - T3E4-Q4 回填 stale 但 Host 已应用：仍然失效（不能丢掉所有 stale）
+  ---
+  duration_ms: 0.1262
+  type: 'test'
+  ...
+# Subtest: T3E4-Q5 被拒绝的重命名不失效
+ok 126 - T3E4-Q5 被拒绝的重命名不失效
+  ---
+  duration_ms: 0.0844
+  type: 'test'
+  ...
+# Subtest: T3E4-Q6 桥接层收到过期发起归属：一个字段都不改
+ok 127 - T3E4-Q6 桥接层收到过期发起归属：一个字段都不改
+  ---
+  duration_ms: 1.1437
+  type: 'test'
+  ...
+# Subtest: T3E4-Q7 当前归属的重命名：作废旧证据并立刻重验
+ok 128 - T3E4-Q7 当前归属的重命名：作废旧证据并立刻重验
+  ---
+  duration_ms: 0.5338
+  type: 'test'
+  ...
+# Subtest: T3E4-Q8 重命名跨 dispose→attach：不失效、不核验（R3-03）
+ok 129 - T3E4-Q8 重命名跨 dispose→attach：不失效、不核验（R3-03）
+  ---
+  duration_ms: 0.3947
+  type: 'test'
+  ...
+# Subtest: T3E4-Q9 新生命周期的重命名照常失效并重验（R3-03）
+ok 130 - T3E4-Q9 新生命周期的重命名照常失效并重验（R3-03）
+  ---
+  duration_ms: 0.577
+  type: 'test'
+  ...
+# Subtest: T3E4-R1 连接成功：先放开身份门禁，再排程
+ok 131 - T3E4-R1 连接成功：先放开身份门禁，再排程
+  ---
+  duration_ms: 0.2326
+  type: 'test'
+  ...
+# Subtest: T3E4-R2 没有拿到摘要：既不放开身份，也不排程
+ok 132 - T3E4-R2 没有拿到摘要：既不放开身份，也不排程
+  ---
+  duration_ms: 0.127
+  type: 'test'
+  ...
+# Subtest: T3E4-R3 连接失败 / 被取消（loaded=null）不排程
+ok 133 - T3E4-R3 连接失败 / 被取消（loaded=null）不排程
+  ---
+  duration_ms: 0.0811
+  type: 'test'
+  ...
+# Subtest: T3E4-R4 快照失败时布局排程照常（与成员证据无关）
+ok 134 - T3E4-R4 快照失败时布局排程照常（与成员证据无关）
+  ---
+  duration_ms: 0.7033
+  type: 'test'
+  ...
+# Subtest: T3E4-R5 Legacy 连接：不发快照，但布局排程照常
+ok 135 - T3E4-R5 Legacy 连接：不发快照，但布局排程照常
+  ---
+  duration_ms: 0.2458
+  type: 'test'
+  ...
+# Subtest: T3E4-R6 旧连接跨 dispose→attach：不放开身份门禁、不排程（R3-03）
+ok 136 - T3E4-R6 旧连接跨 dispose→attach：不放开身份门禁、不排程（R3-03）
+  ---
+  duration_ms: 0.1841
+  type: 'test'
+  ...
+# Subtest: T3E4-R7 新生命周期的合法连接可以独立排程
+ok 137 - T3E4-R7 新生命周期的合法连接可以独立排程
+  ---
+  duration_ms: 0.134
+  type: 'test'
+  ...
+# Subtest: T3E4-S1 Provider 不再有旧登记链，只走桥接层与正式出口
+ok 138 - T3E4-S1 Provider 不再有旧登记链，只走桥接层与正式出口
+  ---
+  duration_ms: 3.7026
+  type: 'test'
+  ...
+# Subtest: T3E4-S2 Provider 的票据由局部作用域持有（add / remove / resync / switch-mode）
+ok 139 - T3E4-S2 Provider 的票据由局部作用域持有（add / remove / resync / switch-mode）
+  ---
+  duration_ms: 1.6862
+  type: 'test'
+  ...
+# Subtest: T3E4-S3 Provider 真实读取 loadWorkspace 的返回值与阶段代次
+ok 140 - T3E4-S3 Provider 真实读取 loadWorkspace 的返回值与阶段代次
+  ---
+  duration_ms: 1.9676
+  type: 'test'
+  ...
+# Subtest: T3E4-S4 Provider 的归属复核接在同步提交上（不是 React effect）
+ok 141 - T3E4-S4 Provider 的归属复核接在同步提交上（不是 React effect）
+  ---
+  duration_ms: 1.4249
+  type: 'test'
+  ...
+# Subtest: T3E4-T1 StrictMode 顺序：第一次模拟挂载的启动安排被取消，只有第二次有效挂载启动恢复
+ok 142 - T3E4-T1 StrictMode 顺序：第一次模拟挂载的启动安排被取消，只有第二次有效挂载启动恢复
+  ---
+  duration_ms: 0.32
+  type: 'test'
+  ...
+# Subtest: T3E4-T2 取消发生在微任务执行之前：零启动（没有第二个裸连接的前提）
+ok 143 - T3E4-T2 取消发生在微任务执行之前：零启动（没有第二个裸连接的前提）
+  ---
+  duration_ms: 0.0936
+  type: 'test'
+  ...
+# Subtest: T3E4-T3 启动安排不使用毫秒延时：同一拍内即可执行
+ok 144 - T3E4-T3 启动安排不使用毫秒延时：同一拍内即可执行
+  ---
+  duration_ms: 0.0973
+  type: 'test'
+  ...
+# Subtest: T3E4-T4 Provider 只有一条完整恢复路径：没有裸 connect 补连接
+ok 145 - T3E4-T4 Provider 只有一条完整恢复路径：没有裸 connect 补连接
+  ---
+  duration_ms: 1.3399
+  type: 'test'
+  ...
+# Subtest: T3E4-T5 启动恢复仍保护门禁、历史标签与旁路快照语义
+ok 146 - T3E4-T5 启动恢复仍保护门禁、历史标签与旁路快照语义
+  ---
+  duration_ms: 2.189
+  type: 'test'
+  ...
+# Subtest: T3E4-U1 连接取消三条件：外部取消 / 代次过期 / 生命周期不再归属
+ok 147 - T3E4-U1 连接取消三条件：外部取消 / 代次过期 / 生命周期不再归属
+  ---
+  duration_ms: 0.248
+  type: 'test'
+  ...
+# Subtest: T3E4-U2 旧生命周期连接不回填归属、不放开身份门禁、不登记证据、不排程
+ok 148 - T3E4-U2 旧生命周期连接不回填归属、不放开身份门禁、不登记证据、不排程
+  ---
+  duration_ms: 0.2329
+  type: 'test'
+  ...
+# Subtest: T3E4-U3 Provider 在取消判据里读取本次连接的生命周期，Hook 依赖完整
+ok 149 - T3E4-U3 Provider 在取消判据里读取本次连接的生命周期，Hook 依赖完整
+  ---
+  duration_ms: 1.1397
+  type: 'test'
+  ...
+1..149
+# tests 149
+# suites 0
+# pass 149
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 512.7566

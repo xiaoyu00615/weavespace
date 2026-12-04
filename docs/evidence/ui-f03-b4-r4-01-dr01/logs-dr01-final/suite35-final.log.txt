@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: DR-01 hadUnsavedChanges 的标签不会被自动重开成 CLEAN 标签
+ok 1 - DR-01 hadUnsavedChanges 的标签不会被自动重开成 CLEAN 标签
+  ---
+  duration_ms: 436.953
+  type: 'test'
+  ...
+# Subtest: DR-02 提示不随恢复结束而消失：记录里仍然保留"存在未确认内容"
+ok 2 - DR-02 提示不随恢复结束而消失：记录里仍然保留"存在未确认内容"
+  ---
+  duration_ms: 166.9071
+  type: 'test'
+  ...
+# Subtest: DR-03 多次自动保存都不会抹掉提示；只有用户自己打开该文件才结束
+ok 3 - DR-03 多次自动保存都不会抹掉提示；只有用户自己打开该文件才结束
+  ---
+  duration_ms: 161.6785
+  type: 'test'
+  ...
+# Subtest: DR-04 报告与提示里不存在任何"草稿已恢复"的说法
+ok 4 - DR-04 报告与提示里不存在任何"草稿已恢复"的说法
+  ---
+  duration_ms: 155.9808
+  type: 'test'
+  ...
+# Subtest: DR-05 干净标签照常恢复；缺失文件与未确认内容都只影响自己
+ok 5 - DR-05 干净标签照常恢复；缺失文件与未确认内容都只影响自己
+  ---
+  duration_ms: 151.6424
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1612.3112

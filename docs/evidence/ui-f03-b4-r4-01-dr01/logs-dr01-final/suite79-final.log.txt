@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: R1.2-01a 两个旧 View → 恢复被接管 → 第 2 个旧 View 被回收，关标签后改名成功
+ok 1 - R1.2-01a 两个旧 View → 恢复被接管 → 第 2 个旧 View 被回收，关标签后改名成功
+  ---
+  duration_ms: 267.3576
+  type: 'test'
+  ...
+# Subtest: R1.2-01b 对照：没有回收能力时，第 2 个旧 View 会留下并拦住改名（用例有判别力）
+ok 2 - R1.2-01b 对照：没有回收能力时，第 2 个旧 View 会留下并拦住改名（用例有判别力）
+  ---
+  duration_ms: 93.1079
+  type: 'test'
+  ...
+# Subtest: R1.2-01c 不得回收其它页面的 View
+ok 3 - R1.2-01c 不得回收其它页面的 View
+  ---
+  duration_ms: 96.1119
+  type: 'test'
+  ...
+# Subtest: R1.2-01d 不得为了回收 View 而丢弃 DIRTY 草稿
+ok 4 - R1.2-01d 不得为了回收 View 而丢弃 DIRTY 草稿
+  ---
+  duration_ms: 73.3998
+  type: 'test'
+  ...
+# Subtest: R1.2-01e 接管后，未被用户打开的待恢复文件同样不得遗留旧 View
+ok 5 - R1.2-01e 接管后，未被用户打开的待恢复文件同样不得遗留旧 View
+  ---
+  duration_ms: 84.0477
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1132.2463

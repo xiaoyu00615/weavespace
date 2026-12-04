@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: E-01-01 旧身份检查在添加成功后返回 keyB：不得覆盖已确认的 keyBC
+ok 1 - E-01-01 旧身份检查在添加成功后返回 keyB：不得覆盖已确认的 keyBC
+  ---
+  duration_ms: 26.9603
+  type: 'test'
+  ...
+# Subtest: E-01-02 旧身份检查在添加成功后抛错：不得把已确认的 keyBC 置回 null
+ok 2 - E-01-02 旧身份检查在添加成功后抛错：不得把已确认的 keyBC 置回 null
+  ---
+  duration_ms: 8.2191
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 408.1205

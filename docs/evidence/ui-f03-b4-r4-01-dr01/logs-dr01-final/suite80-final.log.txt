@@ -1,0 +1,58 @@
+TAP version 13
+# Subtest: R1.3-01a open-rejected：重开失败的文件，旧 View 仍要被回收
+ok 1 - R1.3-01a open-rejected：重开失败的文件，旧 View 仍要被回收
+  ---
+  duration_ms: 252.9231
+  type: 'test'
+  ...
+# Subtest: R1.3-01b file-missing：树里没有的文件，旧 View 也回收，回来后不被阻塞
+ok 2 - R1.3-01b file-missing：树里没有的文件，旧 View 也回收，回来后不被阻塞
+  ---
+  duration_ms: 115.6405
+  type: 'test'
+  ...
+# Subtest: R1.3-01c project-unavailable：项目恢复可用后，旧 View 不得再拦住改名
+ok 3 - R1.3-01c project-unavailable：项目恢复可用后，旧 View 不得再拦住改名
+  ---
+  duration_ms: 58.6258
+  type: 'test'
+  ...
+# Subtest: R1.3-01d unsaved-changes：拒绝关闭时保留 View 与草稿，并如实报告 blocked
+ok 4 - R1.3-01d unsaved-changes：拒绝关闭时保留 View 与草稿，并如实报告 blocked
+  ---
+  duration_ms: 71.4893
+  type: 'test'
+  ...
+# Subtest: R1.3-01e 当前标签持有的新 View 不得被批量回收顺手关掉
+ok 5 - R1.3-01e 当前标签持有的新 View 不得被批量回收顺手关掉
+  ---
+  duration_ms: 53.7795
+  type: 'test'
+  ...
+# Subtest: R1.3-01f 其它页面实例的 View 不得回收，且阻塞状态可观察
+ok 6 - R1.3-01f 其它页面实例的 View 不得回收，且阻塞状态可观察
+  ---
+  duration_ms: 75.8651
+  type: 'test'
+  ...
+# Subtest: R1.3-01g 恢复被接管：pending 与 skipped 在结算前一起回收，活动 View 不动
+ok 7 - R1.3-01g 恢复被接管：pending 与 skipped 在结算前一起回收，活动 View 不动
+  ---
+  duration_ms: 67.2835
+  type: 'test'
+  ...
+# Subtest: R1.3-01h 回收失败（项目已不存在）：不得静默跳过，必须计入 failed 并进提示
+ok 8 - R1.3-01h 回收失败（项目已不存在）：不得静默跳过，必须计入 failed 并进提示
+  ---
+  duration_ms: 39.8208
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1288.7642

@@ -1,0 +1,6 @@
+# 冻结核验（相对基线 d31bf424ce8ce145fa49a12e9fc7149952ce40bd）
+$ git diff --exit-code d31bf42 -- apps/shell apps/server packages plugins
+exit=0
+
+# git status --porcelain（上述路径应为空）
+lines=0

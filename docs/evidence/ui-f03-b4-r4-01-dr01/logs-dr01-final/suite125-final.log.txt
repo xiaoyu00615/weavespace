@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: G-A 组内标签成员关系写不下时：自动保存 skipped，旧快照逐字节不变
+ok 1 - G-A 组内标签成员关系写不下时：自动保存 skipped，旧快照逐字节不变
+  ---
+  duration_ms: 8.1383
+  type: 'test'
+  ...
+# Subtest: G-B 没有旧快照时也不写入半份布局：skipped 且存储保持为空
+ok 2 - G-B 没有旧快照时也不写入半份布局：skipped 且存储保持为空
+  ---
+  duration_ms: 0.6254
+  type: 'test'
+  ...
+# Subtest: G-C 形状与成员关系都可表达时：照常写入，记录可恢复
+ok 3 - G-C 形状与成员关系都可表达时：照常写入，记录可恢复
+  ---
+  duration_ms: 2.5277
+  type: 'test'
+  ...
+# Subtest: G-D 形状写不下时：原有跳过行为不变，旧快照同样不被覆盖
+ok 4 - G-D 形状写不下时：原有跳过行为不变，旧快照同样不被覆盖
+  ---
+  duration_ms: 1.8207
+  type: 'test'
+  ...
+# Subtest: G-E 成员关系缺口不影响序列化能力：记录合法、字段白名单不变、可往返
+ok 5 - G-E 成员关系缺口不影响序列化能力：记录合法、字段白名单不变、可往返
+  ---
+  duration_ms: 2.5632
+  type: 'test'
+  ...
+# Subtest: G-F 布局快照 skipped 时，真实文档仍能保存到磁盘且 dirty 正常收敛
+ok 6 - G-F 布局快照 skipped 时，真实文档仍能保存到磁盘且 dirty 正常收敛
+  ---
+  duration_ms: 198.2374
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 704.7376

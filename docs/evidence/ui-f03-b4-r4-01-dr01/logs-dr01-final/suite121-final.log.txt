@@ -1,0 +1,70 @@
+TAP version 13
+# Subtest: R1-01 整份关闭中 Host 已 APPLIED 后被编辑打断：实例留成 pending，窗格不空
+ok 1 - R1-01 整份关闭中 Host 已 APPLIED 后被编辑打断：实例留成 pending，窗格不空
+  ---
+  duration_ms: 13.9589
+  type: 'test'
+  ...
+# Subtest: R1-02 关闭被编辑打断：不得清理编辑队列，也不得宣告关闭成功
+ok 2 - R1-02 关闭被编辑打断：不得清理编辑队列，也不得宣告关闭成功
+  ---
+  duration_ms: 2.7739
+  type: 'test'
+  ...
+# Subtest: R1-03 两格中一格已释放、另一格被拒：前者 pending，后者原样绑定
+ok 3 - R1-03 两格中一格已释放、另一格被拒：前者 pending，后者原样绑定
+  ---
+  duration_ms: 2.1524
+  type: 'test'
+  ...
+# Subtest: R1-04 Host 拒绝关闭时：实例、组、文档全部原样（绝不误删记录）
+ok 4 - R1-04 Host 拒绝关闭时：实例、组、文档全部原样（绝不误删记录）
+  ---
+  duration_ms: 0.5255
+  type: 'test'
+  ...
+# Subtest: R1-05 全部 View 释放成功：实例、组引用与文档记录最终全部清空
+ok 5 - R1-05 全部 View 释放成功：实例、组引用与文档记录最终全部清空
+  ---
+  duration_ms: 1.9251
+  type: 'test'
+  ...
+# Subtest: R1-06 中止后旧 Host View 退役：reducer 拒绝把它重新挂回实例
+ok 6 - R1-06 中止后旧 Host View 退役：reducer 拒绝把它重新挂回实例
+  ---
+  duration_ms: 2.5356
+  type: 'test'
+  ...
+# Subtest: R1-07 中止后重新绑定：新 View 挂回同一个 viewInstanceId
+ok 7 - R1-07 中止后重新绑定：新 View 挂回同一个 viewInstanceId
+  ---
+  duration_ms: 3.1295
+  type: 'test'
+  ...
+# Subtest: R1-08 中止后直接保存：生产队列与真实 Host 完成同步 + 写盘
+ok 8 - R1-08 中止后直接保存：生产队列与真实 Host 完成同步 + 写盘
+  ---
+  duration_ms: 258.9682
+  type: 'test'
+  ...
+# Subtest: R1-09 单格关闭仍然摘掉那一格：另一格与文档记录不受影响
+ok 9 - R1-09 单格关闭仍然摘掉那一格：另一格与文档记录不受影响
+  ---
+  duration_ms: 1.5293
+  type: 'test'
+  ...
+# Subtest: R1-10 关闭响应迟到、文档已关掉又重开：新实例不得被上一轮关闭误删
+ok 10 - R1-10 关闭响应迟到、文档已关掉又重开：新实例不得被上一轮关闭误删
+  ---
+  duration_ms: 1.8688
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 921.4238
