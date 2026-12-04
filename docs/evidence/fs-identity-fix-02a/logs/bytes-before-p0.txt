@@ -1,0 +1,5 @@
+3b8fc6075418e8fa082863cf31d0eccd1e8832d8b3a55a644b68f4ffd18ed1df *packages/storage/exact-identity.ts
+1919974f2836088465152d2b8f5160ddcfedf1a59be109842845eea201ca07db *packages/storage/exact-identity-reader.ts
+df4b3a506859ad732608473563228237fe8e29d89e90ae7f8fbe5e4041b2455a *packages/storage/local-provider.ts
+e1e4c64e301c443bb53e1852d355a8b4df3f28b32aa226b4902f3061b0758f0d *tests/suites/140-fs-identity-provider-reader.test.ts
+72fac15733ea9a1681500dbd0ca378cb6c9ace4f61a3dc6d0a34eaabf3651e74 *tools/fs-identity/mutations-fix02a.mjs

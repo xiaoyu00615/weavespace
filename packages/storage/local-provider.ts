@@ -60,6 +60,15 @@ import {
   type RootBoundary,
   type RootCheckpoint,
 } from './path-safety.ts';
+import {
+  identityFromStats,
+  legacyIdentityText,
+  nlinkAsNumber,
+  readHandleIdentity,
+  sameExactIdentity,
+  type IdentityReadResult,
+} from './exact-identity-reader.ts';
+import type { ExactEntryIdentity } from './exact-identity.ts';
 import { decodeUtf8Text, encodeUtf8Text, textError } from './text-safety.ts';
 import { isTrashSizeSupported } from './trash-size.ts';
 
@@ -384,31 +393,49 @@ function domainError(errorCode: string, message: string): Error {
 }
 
 /**
- * 文件系统对象身份（UX-02C-02-R1）。
+ * 文件系统对象身份（UX-02C-02-R1；FS-IDENTITY-FIX-02A 起改为无损）。
  *
  * `dev + ino` 是目录项背后的真实对象身份：同一个路径被删除后重建，即使大小、
  * 时间戳都相同，ino 也会变。排他占位据此判断"目标还是不是本次操作自己创建
  * 的那个 0 字节文件"——绝不再用 `isFile() && size === 0` 这种可被外部伪造的
  * 外观特征来认定归属。
+ *
+ * **本类型只用于内部短生命周期核验**（创建 → 核验 → 移动 之间，进程内持有）。
+ * 它不再承载字符串：过去是 `${dev}:${ino}`，而 `String(number)` 对超过 `2^53-1`
+ * 的 ino 会先舍入——两个不同的对象因此可能拼出同一个字符串，"占位仍属于我"
+ * 就会被误判（`RISK-FS-IDENTITY-01`）。
+ *
+ * 对外的 `dev:ino` 文本（`identityOf` / `entryFacts` / 回收记录 / 清单 / 标记）
+ * 本轮**保持原样**：那是协议与持久化编码，切换属于 FIX-02B。需要写盘时一律经
+ * `legacyIdentityText()` 显式降级，绝不再从本类型顺手拼字符串。
  */
-interface EntryIdentity {
-  readonly dev: string;
-  readonly ino: string;
+type EntryIdentity = ExactEntryIdentity;
+
+/**
+ * 从**已取得的 bigint Stats** 取身份；读不出可用身份时返回 `null`。
+ *
+ * 与 `identityFromStats` 的区别只有一点：这里把"失败"收敛成 `null`，因为本文件
+ * 的调用点全都按"无法证明归属"处理（fail-closed），不需要区分失败原因。
+ * 需要区分的地方（例如探测结果要报 `UNKNOWN` 还是 `REJECTED`）仍在调用点显式判断。
+ */
+function identityOfBigStats(stats: Parameters<typeof identityFromStats>[0]): EntryIdentity | null {
+  const read = identityFromStats(stats);
+  return read.ok ? read.identity : null;
 }
 
-function identityOfStats(stats: {
-  dev: number | bigint;
-  ino: number | bigint;
-}): EntryIdentity {
-  // Windows 上 ino 可能以 number 或 bigint 出现，统一按字符串比较
-  return { dev: String(stats.dev), ino: String(stats.ino) };
-}
+/** 两个精确身份是否是同一个对象标识（`null` 一律不等）。 */
+const sameEntryIdentity = sameExactIdentity;
 
-function sameEntryIdentity(
-  left: EntryIdentity | null,
-  right: EntryIdentity | null,
-): boolean {
-  return left !== null && right !== null && left.dev === right.dev && left.ino === right.ino;
+/**
+ * 把适配层的失败原因映射回**既有错误码**。
+ *
+ * 只做一件事：别让"权限不足"被折叠成"回收区不可用"。其余原因（读到但不可用、
+ * 平台不给 bigint）一律按"无法核验"处理，与旧的 fail-closed 行为一致。
+ */
+function identityFailureErrorCode(read: { readonly reason: string }): ErrorCode {
+  if (read.reason === 'permission') return 'ERR_PERMISSION_DENIED';
+  if (read.reason === 'io') return 'ERR_STORAGE_IO';
+  return 'ERR_TRASH_UNAVAILABLE';
 }
 
 /* ================================================================== */
@@ -495,8 +522,9 @@ type OwnWrite = { ok: true } | { ok: false; errorCode: ErrorCode };
 async function discardTmpFile(tmpAbs: string, identity: EntryIdentity | null): Promise<void> {
   if (identity === null) return;
   try {
-    const info = await lstat(tmpAbs);
-    if (!sameEntryIdentity(identityOfStats(info), identity)) return;
+    // 身份必须无损读：舍入后的字符串可能把外部对象认成自己的临时文件
+    const info = await lstat(tmpAbs, { bigint: true });
+    if (!sameEntryIdentity(identityOfBigStats(info), identity)) return;
     await unlink(tmpAbs);
   } catch {
     // 清不掉不影响结论：调用方本来就要报失败
@@ -513,14 +541,15 @@ async function discardTmpFile(tmpAbs: string, identity: EntryIdentity | null): P
 async function tmpFileStillOwned(absPath: string, expected: EntryIdentity): Promise<boolean> {
   let info;
   try {
-    info = await lstat(absPath);
+    info = await lstat(absPath, { bigint: true });
   } catch {
     return false;
   }
   if (info.isSymbolicLink() || isUntrustedResolution(absPath)) return false;
   if (!info.isFile()) return false;
-  if (Number(info.nlink) !== 1) return false;
-  return sameEntryIdentity(identityOfStats(info), expected);
+  const nlink = nlinkAsNumber(info);
+  if (nlink === null || nlink !== 1) return false;
+  return sameEntryIdentity(identityOfBigStats(info), expected);
 }
 
 /**
@@ -553,7 +582,9 @@ async function writeOwnFileAtomically(
   let handle: FileHandle | null = null;
   try {
     handle = await open(tmpAbs, 'wx');
-    tmpIdentity = identityOfStats(await handle.stat());
+    // 句柄身份：只证明"这个句柄绑定的对象是谁"，不证明名字仍指向它
+    const read = await readHandleIdentity(handle);
+    tmpIdentity = read.ok ? read.identity : null;
     await handle.writeFile(content, { encoding: 'utf8' });
     await handle.close();
     handle = null;
@@ -569,13 +600,19 @@ async function writeOwnFileAtomically(
 
   let current: EntryIdentity | null = null;
   try {
-    const info = await lstat(targetAbs);
+    const info = await lstat(targetAbs, { bigint: true });
     // 目标若是链接/重解析点，说明它已经不是我们写过的那个普通文件
     if (info.isSymbolicLink() || isUntrustedResolution(targetAbs)) {
       await discardTmpFile(tmpAbs, tmpIdentity);
       return { ok: false, errorCode: 'ERR_TRASH_UNAVAILABLE' };
     }
-    current = identityOfStats(info);
+    const read = identityFromStats(info);
+    if (!read.ok) {
+      // 读到目标却拿不到可用身份：无法证明"还是同一个对象"，fail-closed
+      await discardTmpFile(tmpAbs, tmpIdentity);
+      return { ok: false, errorCode: 'ERR_TRASH_UNAVAILABLE' };
+    }
+    current = read.identity;
   } catch (err) {
     if (!isMissing(err)) {
       await discardTmpFile(tmpAbs, tmpIdentity);
@@ -634,7 +671,7 @@ type MarkerRead =
 async function readPlainFileSafely(absPath: string): Promise<MarkerRead> {
   let before;
   try {
-    before = await lstat(absPath);
+    before = await lstat(absPath, { bigint: true });
   } catch (err) {
     return isMissing(err)
       ? { kind: 'missing' }
@@ -643,11 +680,17 @@ async function readPlainFileSafely(absPath: string): Promise<MarkerRead> {
   if (before.isSymbolicLink() || isUntrustedResolution(absPath) || !before.isFile()) {
     return { kind: 'unsafe', errorCode: 'ERR_TRASH_UNAVAILABLE' };
   }
-  if (Number(before.nlink) !== 1) {
+  const nlink = nlinkAsNumber(before);
+  if (nlink === null || nlink !== 1) {
     // 硬链接：内容可能完全合法，但 inode 不是我们独占的 → 不可信
     return { kind: 'unsafe', errorCode: 'ERR_TRASH_UNAVAILABLE' };
   }
-  const expected = identityOfStats(before);
+  const expectedRead = identityFromStats(before);
+  if (!expectedRead.ok) {
+    // 读到文件却拿不到可用身份：无法在打开后再比对，直接判不可信
+    return { kind: 'unsafe', errorCode: 'ERR_TRASH_UNAVAILABLE' };
+  }
+  const expected = expectedRead.identity;
 
   let handle: FileHandle;
   try {
@@ -658,8 +701,19 @@ async function readPlainFileSafely(absPath: string): Promise<MarkerRead> {
       : { kind: 'unsafe', errorCode: mapStorageError(err) as ErrorCode };
   }
   try {
-    const stats = await handle.stat();
-    if (!stats.isFile() || Number(stats.nlink) !== 1 || !sameEntryIdentity(identityOfStats(stats), expected)) {
+    const handleRead = await readHandleIdentity(handle);
+    if (!handleRead.ok) {
+      // 读不出身份 ≠ 不存在：按原因给出错误码，绝不返回 missing
+      return { kind: 'unsafe', errorCode: identityFailureErrorCode(handleRead) };
+    }
+    const handleNlink = nlinkAsNumber(handleRead.stats);
+    if (
+      !handleRead.stats.isFile() ||
+      handleNlink === null ||
+      handleNlink !== 1 ||
+      // 句柄绑定对象必须与打开前 lstat 到的**同一个**对象（这正是"读取过程中被替换"的判定）
+      !sameEntryIdentity(handleRead.identity, expected)
+    ) {
       return { kind: 'unsafe', errorCode: 'ERR_TRASH_UNAVAILABLE' };
     }
     const raw = await handle.readFile({ encoding: 'utf8' });
@@ -681,9 +735,17 @@ async function readMarkerSafely(ownerAbs: string): Promise<MarkerRead> {
   return readPlainFileSafely(join(ownerAbs, TRASH_OWNER_MARKER));
 }
 
-function markerContentOf(identity: EntryIdentity): string {
+/**
+ * 标记文件内容。`identityText` 是**既有持久化格式**的 `dev:ino` 文本，
+ * 由 `legacyIdentityText()` 从精确身份降级得到（与旧代码逐字节相同）。
+ *
+ * 参数刻意改成字符串而不是 `EntryIdentity`：这样"写盘"这件事在本文件里
+ * 只能经由一次显式降级发生，不会有人顺手把 bigint 直接插进模板串——
+ * 那会让大 ino 的标记内容从"舍入值"变成"精确值"，等于悄悄切换持久化编码。
+ */
+function markerContentOf(identityText: string): string {
   return `${JSON.stringify(
-    { magic: TRASH_OWNER_MAGIC, identity: `${identity.dev}:${identity.ino}`, createdAt: new Date().toISOString() },
+    { magic: TRASH_OWNER_MAGIC, identity: identityText, createdAt: new Date().toISOString() },
     null,
     2,
   )}\n`;
@@ -699,13 +761,18 @@ async function ensureGitignore(faults: StorageFaultHooks, ownerAbs: string): Pro
   const abs = join(ownerAbs, '.gitignore');
   let info;
   try {
-    info = await lstat(abs);
+    info = await lstat(abs, { bigint: true });
   } catch (err) {
     if (!isMissing(err)) return { ok: false, errorCode: mapStorageError(err) as ErrorCode };
     return writeOwnFileAtomically(faults, ownerAbs, '.gitignore', '*\n', null);
   }
   // 链接 / 重解析点 / 目录：不跟随、不覆盖，直接判定回收区不可用
   if (info.isSymbolicLink() || isUntrustedResolution(abs) || !info.isFile()) {
+    return { ok: false, errorCode: 'ERR_TRASH_UNAVAILABLE' };
+  }
+  const current = identityOfBigStats(info);
+  if (current === null) {
+    // 读到 .gitignore 却拿不到可用身份：无法在替换时证明"还是同一个对象"
     return { ok: false, errorCode: 'ERR_TRASH_UNAVAILABLE' };
   }
   let raw: string;
@@ -716,7 +783,7 @@ async function ensureGitignore(faults: StorageFaultHooks, ownerAbs: string): Pro
   }
   if (raw === '*\n') return { ok: true };
   // 内容是错的（被外部改过）：用同一套安全替换纠正
-  return writeOwnFileAtomically(faults, ownerAbs, '.gitignore', '*\n', identityOfStats(info));
+  return writeOwnFileAtomically(faults, ownerAbs, '.gitignore', '*\n', current);
 }
 
 /**
@@ -990,7 +1057,7 @@ async function prepareTrashRoot(
 
   let ownerStats;
   try {
-    ownerStats = await lstat(ownerAbs);
+    ownerStats = await lstat(ownerAbs, { bigint: true });
   } catch (err) {
     if (!isMissing(err)) return fail(mapStorageError(err));
     try {
@@ -999,7 +1066,7 @@ async function prepareTrashRoot(
       if (codeOf(mkErr) !== 'EEXIST') return fail(mapStorageError(mkErr));
     }
     try {
-      ownerStats = await lstat(ownerAbs);
+      ownerStats = await lstat(ownerAbs, { bigint: true });
     } catch (again) {
       return fail(mapStorageError(again));
     }
@@ -1008,7 +1075,10 @@ async function prepareTrashRoot(
   if (ownerStats.isSymbolicLink() || isUntrustedResolution(ownerAbs)) return fail('ERR_TRASH_UNAVAILABLE');
   if (!ownerStats.isDirectory()) return fail('ERR_TRASH_UNAVAILABLE');
 
-  const identity = identityOfStats(ownerStats);
+  // 精确身份用于**内部核验**；写进标记的是它的历史兼容文本（有损、与旧代码同字节）
+  const identity = identityOfBigStats(ownerStats);
+  if (identity === null) return fail('ERR_TRASH_UNAVAILABLE');
+  const identityText = legacyIdentityText(identity);
 
   // 1) 所有权标记：读时绝不跟随链接，写时只走"临时文件 + rename"（P1-02）
   const marker = await readMarkerSafely(ownerAbs);
@@ -1031,7 +1101,7 @@ async function prepareTrashRoot(
       faults,
       ownerAbs,
       TRASH_OWNER_MARKER,
-      markerContentOf(identity),
+      markerContentOf(identityText),
       null,
     );
     if (!wrote.ok) return fail(wrote.errorCode);
@@ -1046,14 +1116,14 @@ async function prepareTrashRoot(
     const row = parsed as Record<string, unknown>;
     if (row.magic !== TRASH_OWNER_MAGIC) return fail('ERR_TRASH_UNAVAILABLE');
     if (typeof row.identity !== 'string' || row.identity === '') return fail('ERR_TRASH_UNAVAILABLE');
-    if (row.identity !== `${identity.dev}:${identity.ino}`) {
+    if (row.identity !== identityText) {
       // 目录身份变化 = 项目被复制/移动过（文件也一起搬了）。更新标记，但不放弃防伪：
       // 真正被依赖的是 payload 的 dev:ino。
       const updated = await writeOwnFileAtomically(
         faults,
         ownerAbs,
         TRASH_OWNER_MARKER,
-        markerContentOf(identity),
+        markerContentOf(identityText),
         marker.identity,
       );
       if (!updated.ok) return fail(updated.errorCode);
@@ -1149,8 +1219,8 @@ async function payloadStillMatches(
 async function releaseReservation(absPath: string, reservation: EntryIdentity | null): Promise<void> {
   if (reservation === null) return;
   try {
-    const info = await lstat(absPath);
-    if (!sameEntryIdentity(identityOfStats(info), reservation)) return;
+    const info = await lstat(absPath, { bigint: true });
+    if (!sameEntryIdentity(identityOfBigStats(info), reservation)) return;
     await unlink(absPath);
   } catch {
     // 清理失败不影响结论：调用方本来就要报 REJECTED/UNKNOWN
@@ -1174,12 +1244,19 @@ async function probeReservation(absPath: string, reservation: EntryIdentity | nu
   if (reservation === null) return { status: 'missing' };
   let info;
   try {
-    info = await lstat(absPath);
+    info = await lstat(absPath, { bigint: true });
   } catch (err) {
     return isMissing(err) ? { status: 'missing' } : { status: 'failed', errorCode: mapStorageError(err) as ErrorCode };
   }
   if (info.isSymbolicLink() || isUntrustedResolution(absPath)) return { status: 'foreign' };
-  return sameEntryIdentity(identityOfStats(info), reservation) ? { status: 'owned' } : { status: 'foreign' };
+  const read = identityFromStats(info);
+  if (!read.ok) {
+    // 名字上确实有东西，但它的身份不可用：既不能说"是我的"，也不能断言"是别人的"
+    return { status: 'failed', errorCode: identityFailureErrorCode(read) };
+  }
+  const observed = read.identity;
+  // 精确比较：两个不同的 64 位 ino 不会因为 Number 舍入而被判成同一个对象
+  return sameEntryIdentity(observed, reservation) ? { status: 'owned' } : { status: 'foreign' };
 }
 
 type PlaceholderReservation =
@@ -1220,7 +1297,10 @@ async function reservePlaceholderOwned(
   let identity: EntryIdentity;
   try {
     faults.reserveFault?.('beforeStat', attempt);
-    identity = identityOfStats(await handle.stat());
+    const read = await readHandleIdentity(handle);
+    // 句柄读不到、或读到的身份不可用（零值/越界）→ 与"stat 失败"同一语义：UNKNOWN
+    if (!read.ok) throw new Error(`identity unavailable: ${read.reason}`);
+    identity = read.identity;
   } catch {
     await handle.close().catch(() => undefined);
     return { status: 'UNKNOWN' };
@@ -1623,8 +1703,13 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
       // 可能已经被别的进程换成另一个对象。
       try {
         const tempStats = await lstat(tempPath);
-        const identity = identityOfStats(tempStats);
-        committedIdentity = `${identity.dev}:${identity.ino}`;
+        /**
+         * 这里是**对外协议**（`SaveResult.identity`）与后续 `identityOf()` 的
+         * 比较基准，本轮**保持 number 口径不变**：改用精确值会让提交侧证据与
+         * `identityOf()` 返回的历史文本不再相等，等于单方面切换协议编码。
+         * 两者的切换必须在 FIX-02B 作为一个完整兼容单元一起做。
+         */
+        committedIdentity = `${String(tempStats.dev)}:${String(tempStats.ino)}`;
       } catch {
         committedIdentity = undefined;
       }
@@ -2270,8 +2355,8 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
       const reservationState = async (): Promise<'owned' | 'missing' | 'foreign'> => {
         if (reservedIdentity === null) return 'missing';
         try {
-          const info = await lstat(targetAbs);
-          return sameEntryIdentity(identityOfStats(info), reservedIdentity) ? 'owned' : 'foreign';
+          const info = await lstat(targetAbs, { bigint: true });
+          return sameEntryIdentity(identityOfBigStats(info), reservedIdentity) ? 'owned' : 'foreign';
         } catch (err) {
           return isMissing(err) ? 'missing' : 'foreign';
         }
@@ -2316,7 +2401,9 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
         let identity: EntryIdentity;
         try {
           faults.reserveFault?.('beforeStat', attempt);
-          identity = identityOfStats(await handle.stat());
+          const read = await readHandleIdentity(handle);
+          if (!read.ok) throw new Error(`identity unavailable: ${read.reason}`);
+          identity = read.identity;
         } catch {
           await handle.close().catch(() => undefined);
           return { status: 'FAILED', result: unknown() };

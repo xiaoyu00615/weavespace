@@ -1,0 +1,29 @@
+# 冻结核验（FS-IDENTITY-FIX-02A）
+# 本轮允许：新增 exact-identity-reader.ts、Suite 140、变异脚本；修改 local-provider.ts 的身份读取与内部短生命周期比较。
+# 判定标准：diff 的文件集合必须**恰好等于**获准清单。
+
+$ git diff --check
+exit=0
+
+$ git status --short
+ M packages/storage/local-provider.ts
+?? packages/storage/exact-identity-reader.ts
+?? tests/suites/140-fs-identity-provider-reader.test.ts
+?? tools/fs-identity/mutations-fix02a.mjs
+
+$ git diff --name-only -- packages apps plugins tests
+packages/storage/local-provider.ts
+
+$ 允许清单
+packages/storage/exact-identity-reader.ts
+packages/storage/local-provider.ts
+tests/suites/140-fs-identity-provider-reader.test.ts
+
+（注：exact-identity-reader.ts 与 Suite 140 是新增文件，尚未被 git 跟踪，因此不出现在 git diff 里；
+  它们会出现在 git status 的 ?? 行。上表只列"对已有文件的修改"。）
+
+$ git status --short -- packages/storage/exact-identity.ts packages/storage/path-safety.ts packages/storage/index.ts packages/project-registry apps plugins tests/suites/139-fs-identity-exact.test.ts
+(empty = 冻结区干净)
+
+$ sha256sum packages/storage/exact-identity.ts（必须 = 3b8fc607…）
+3b8fc6075418e8fa082863cf31d0eccd1e8832d8b3a55a644b68f4ffd18ed1df *packages/storage/exact-identity.ts
