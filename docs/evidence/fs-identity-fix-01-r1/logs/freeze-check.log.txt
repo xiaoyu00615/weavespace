@@ -1,0 +1,35 @@
+# 冻结区核验（R1）
+# 说明：与 FIX-01 不同，本轮**修改**了 3 个获准文件，所以"diff 非空"是预期。
+# 判定标准因此变成：diff 的文件集合必须**恰好等于**获准清单。
+
+$ git diff --check
+warning: in the working copy of 'tools/fs-identity/mutations-fix01.mjs', LF will be replaced by CRLF the next time Git touches it
+exit=0
+
+$ git diff --name-only -- packages apps plugins tests
+packages/storage/exact-identity.ts
+tests/suites/139-fs-identity-exact.test.ts
+tests/types/exact-identity.typecheck.ts
+
+$ 允许清单（本轮只允许这三个文件变化）
+packages/storage/exact-identity.ts
+tests/suites/139-fs-identity-exact.test.ts
+tests/types/exact-identity.typecheck.ts
+
+$ 集合差（应为空）
+diff-of-sets exit=0
+
+$ git diff --name-status --diff-filter=MD a0deb05 -- packages apps plugins tests（对基线的修改/删除）
+M	packages/storage/exact-identity.ts
+M	tests/suites/139-fs-identity-exact.test.ts
+M	tests/types/exact-identity.typecheck.ts
+(以上正是三个获准文件；没有任何其他文件被删或改)
+
+$ git status --short -- packages/storage/local-provider.ts packages/storage/path-safety.ts packages/storage/index.ts packages/project-registry apps plugins
+(empty = 冻结区与未获准文件干净)
+
+$ git status --short
+ M packages/storage/exact-identity.ts
+ M tests/suites/139-fs-identity-exact.test.ts
+ M tests/types/exact-identity.typecheck.ts
+ M tools/fs-identity/mutations-fix01.mjs

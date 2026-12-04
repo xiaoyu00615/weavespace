@@ -1,0 +1,7 @@
+# 指定套件逐个运行（tests/run-all.ts 不解析 argv 筛选，只能按文件单跑）
+# 每行：套件号 exit pass fail 用例数 文件名
+
+139  exit=0 tests=53 pass=53 fail=0  139-fs-identity-exact.test.ts
+86   exit=0 tests=17 pass=17 fail=0  86-s11ux02c03p1r1-visibility-fixes.test.ts
+89   exit=0 tests=6 pass=6 fail=0  89-s11ux02c03p2-trash-crash.test.ts
+103  exit=0 tests=22 pass=22 fail=0  103-s11ux02c04r1-metadata-identity-host.test.ts

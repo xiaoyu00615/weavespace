@@ -8,6 +8,10 @@
  *   再交给生产函数证明"编码没有跟着错"。**数学构造与真实文件样本分开写**，
  *   本套件不产生任何真实文件，也不冒充 INV-01 的真实文件碰撞样本。
  *
+ * R1（FS-IDENTITY-FIX-01-R1）新增 C07–C10：历史零值、匹配入口信任边界、有界解析、
+ * 完整三值判定表。旧 C01–C06 的断言**一条未改**（C06-03 的指令计数随新增类型断言
+ * 从 9 调到 11，理由写在那个用例里）。
+ *
  * 纪律：
  * - 不用 `as any` 绕过类型；运行时要传非法值的地方用 `as unknown as` 并在注释里
  *   写明"这是在模拟跨进程边界，而不是在说类型允许这样传"。
@@ -482,6 +486,336 @@ test('C05-08 三值边界：unprovable 永远不会被折叠成 mismatch', () =>
 });
 
 /* ================================================================== */
+/* C07 · 历史零值分量：安全整数范围内也不等于可用身份                    */
+/* ================================================================== */
+
+test('C07-01 历史零值分量 0:5 / 5:0 / 0:0 一律 invalid(zero-component)，raw 保留', () => {
+  for (const raw of ['0:5', '5:0', '0:0'] as const) {
+    const parsed = parseStoredIdentity(raw);
+    // 关键：0 落在安全整数区间内，但这不能让它变成"可用的历史身份"。
+    // 0 通常是"读不到"的信号，把它当成强身份比拒绝它危险得多。
+    assert.equal(parsed.kind, 'invalid', `${raw} 不得被判成 legacy-safe`);
+    if (parsed.kind !== 'invalid') return;
+    assert.equal(parsed.reason, 'zero-component', `${raw} 的原因必须是 zero-component`);
+    assert.equal(parsed.raw, raw, '原始字符串必须逐字保留');
+  }
+});
+
+test('C07-02 历史零值记录与任何当前身份比较都只能 unprovable，绝不是 mismatch', () => {
+  const currents: readonly (readonly [bigint, bigint])[] = [
+    [5n, 5n],
+    [0n, 5n],
+    [5n, 0n],
+    [0n, 0n],
+  ];
+  for (const raw of ['0:5', '5:0', '0:0'] as const) {
+    const record = parseStoredIdentity(raw);
+    for (const [dev, ino] of currents) {
+      const result = matchRecord(record, { dev, ino });
+      assert.equal(result.kind, 'unprovable', `${raw} vs ${dev}:${ino} 必须 unprovable`);
+      // "看不清"不能写成"不存在"——这条是本轮不肯让步的地方
+      assert.notEqual(result.kind, 'mismatch', `${raw} 不得被判成 mismatch`);
+      assert.notEqual(result.kind, 'match', `${raw} 更不得被当成匹配`);
+    }
+  }
+});
+
+test('C07-03 零值收紧不得影响非零 legacy-safe 的既有行为（回归锁）', () => {
+  const record = parseStoredIdentity('2398801474:12345');
+  assert.equal(record.kind, 'legacy-safe');
+  assert.deepEqual(matchRecord(record, { dev: 2398801474n, ino: 12345n }), {
+    kind: 'match',
+    source: 'legacy',
+  });
+  assert.deepEqual(matchRecord(record, { dev: 2398801474n, ino: 12346n }), {
+    kind: 'mismatch',
+    reason: 'legacy-differs',
+  });
+  // 1:1 这类最小非零值必须仍然是 legacy-safe
+  assert.equal(parseStoredIdentity('1:1').kind, 'legacy-safe');
+  // 带前缀的零仍然不是规范编码（这条行为没变）
+  const prefixedZero = parseStoredIdentity('wsid1:0:5');
+  assert.equal(prefixedZero.kind, 'invalid');
+  if (prefixedZero.kind === 'invalid') assert.equal(prefixedZero.reason, 'zero-component');
+});
+
+/* ================================================================== */
+/* C08 · 匹配入口的信任边界：分类必须能被 raw 自证                       */
+/* ================================================================== */
+
+/**
+ * 绕过类型构造一条"声称是某类、实际字段不可信"的记录。
+ *
+ * 这不是在说类型允许这样传——`ParsedIdentity` 要求 `raw` 与 bigint 字段。
+ * 这里模拟的是 **JSON.parse / 跨进程 / 旧版本数据** 这些类型系统管不到的入口：
+ * `matchRecord` 的 `record` 参数在运行时永远是 `unknown`，所以它必须自己验。
+ */
+function untrusted(value: unknown): ParsedIdentity {
+  return value as unknown as ParsedIdentity;
+}
+
+test('C08-01 手写 legacy-safe 但 dev 超出安全整数范围 → 不得 match', () => {
+  const record = untrusted({
+    kind: 'legacy-safe',
+    dev: 9007199254740993n, // 2^53+1，越界
+    ino: 5n,
+    raw: '9007199254740993:5',
+  });
+  const result = matchRecord(record, { dev: 9007199254740993n, ino: 5n });
+  assert.equal(result.kind, 'unprovable');
+  assert.notEqual(result.kind, 'match');
+});
+
+test('C08-02 手写 legacy-safe 但 ino 超出安全整数范围 → 不得 match', () => {
+  const record = untrusted({
+    kind: 'legacy-safe',
+    dev: 5n,
+    ino: 9007199254740993n,
+    raw: '5:9007199254740993',
+  });
+  const result = matchRecord(record, { dev: 5n, ino: 9007199254740993n });
+  assert.equal(result.kind, 'unprovable');
+});
+
+test('C08-03 未知 kind → 不得 match（不能靠"落到最后一个分支"兜住）', () => {
+  for (const kind of ['mystery', 'legacy', 'EXACT', '', 42, null, undefined] as const) {
+    const record = untrusted({ kind, dev: 1n, ino: 2n, raw: 'wsid1:1:2' });
+    const result = matchRecord(record, { dev: 1n, ino: 2n });
+    assert.equal(result.kind, 'unprovable', `kind=${String(kind)} 必须 unprovable`);
+  }
+});
+
+test('C08-04 分类与 raw 不一致 → 不得 match', () => {
+  const cases: readonly (readonly [unknown, string])[] = [
+    // raw 是历史值，却声称是 exact
+    [{ kind: 'exact', dev: 1n, ino: 2n, raw: '1:2' }, 'raw 是 legacy 却声称 exact'],
+    // raw 是精确编码，却声称是 legacy-safe
+    [{ kind: 'legacy-safe', dev: 1n, ino: 2n, raw: 'wsid1:1:2' }, 'raw 是 exact 却声称 legacy-safe'],
+    // raw 越界（应为 legacy-unsafe），却声称 legacy-safe
+    [
+      { kind: 'legacy-safe', dev: 1n, ino: 9007199254740993n, raw: '1:9007199254740993' },
+      'raw 是 legacy-unsafe 却声称 legacy-safe',
+    ],
+    // raw 本身就是垃圾，却声称 exact
+    [{ kind: 'exact', dev: 1n, ino: 2n, raw: 'nope' }, 'raw 不可解析却声称 exact'],
+    // raw 缺失
+    [{ kind: 'legacy-safe', dev: 1n, ino: 2n }, 'raw 缺失'],
+  ];
+  for (const [shape, label] of cases) {
+    const result = matchRecord(untrusted(shape), { dev: 1n, ino: 2n });
+    assert.equal(result.kind, 'unprovable', `${label} 必须 unprovable`);
+    assert.notEqual(result.kind, 'mismatch', `${label} 不得是 mismatch`);
+  }
+});
+
+test('C08-05 记录字段是 number 而不是 bigint → 不得 match（不做自动转换）', () => {
+  const cases: readonly unknown[] = [
+    { kind: 'legacy-safe', dev: 1, ino: 2, raw: '1:2' },
+    { kind: 'legacy-safe', dev: 1n, ino: 2, raw: '1:2' },
+    { kind: 'exact', dev: 1, ino: 2n, raw: 'wsid1:1:2' },
+    { kind: 'exact', dev: 1.0, ino: 2n, raw: 'wsid1:1:2' },
+  ];
+  for (const shape of cases) {
+    const result = matchRecord(untrusted(shape), { dev: 1n, ino: 2n });
+    assert.equal(result.kind, 'unprovable', `${JSON.stringify(shape, (_k, v) => (typeof v === 'bigint' ? String(v) : v))} 必须 unprovable`);
+  }
+});
+
+test('C08-06 记录字段缺失 / 为零 / 负数 / 超出 64 位 → 不得 match', () => {
+  const cases: readonly (readonly [unknown, string])[] = [
+    [{ kind: 'legacy-safe', ino: 2n, raw: '1:2' }, 'dev 缺失'],
+    [{ kind: 'legacy-safe', dev: 1n, raw: '1:2' }, 'ino 缺失'],
+    [{ kind: 'legacy-safe', dev: 0n, ino: 2n, raw: '1:2' }, 'dev 为 0（且与 raw 不符）'],
+    [{ kind: 'legacy-safe', dev: 1n, ino: -2n, raw: '1:2' }, 'ino 为负'],
+    [{ kind: 'legacy-safe', dev: 1n, ino: 1n << 64n, raw: '1:2' }, 'ino 超出 64 位'],
+    [{ kind: 'exact', dev: 1n << 64n, ino: 2n, raw: 'wsid1:1:2' }, 'dev 超出 64 位'],
+  ];
+  for (const [shape, label] of cases) {
+    const result = matchRecord(untrusted(shape), { dev: 1n, ino: 2n });
+    assert.equal(result.kind, 'unprovable', `${label} 必须 unprovable`);
+  }
+});
+
+test('C08-07 不可信的记录一律不得返回明确 mismatch（那是"确认不存在"的口吻）', () => {
+  const shapes: readonly unknown[] = [
+    { kind: 'bogus', dev: 1n, ino: 2n, raw: 'wsid1:1:2' },
+    { kind: 'legacy-safe', dev: 1, ino: 2, raw: '1:2' },
+    { kind: 'exact', dev: 1n, ino: 2n, raw: '1:2' },
+    { kind: 'legacy-safe', dev: 99n, ino: 99n, raw: '1:2' },
+  ];
+  // 当前身份故意"与记录字段全不相同"，最能暴露"没验证就比大小"
+  for (const shape of shapes) {
+    const result = matchRecord(untrusted(shape), { dev: 7n, ino: 9n });
+    assert.equal(result.kind, 'unprovable', '不可信记录必须是 unprovable');
+    assert.notEqual(result.kind, 'mismatch');
+  }
+});
+
+test('C08-08 正向控制：内容完全一致的记录仍须正常 match（不是"一律拒绝"）', () => {
+  // 与 C08-01..07 成对：证明上面那些拒绝来自"不自证"，而不是把路径堵死了
+  const legacy = untrusted({ kind: 'legacy-safe', dev: 1n, ino: 2n, raw: '1:2' });
+  assert.deepEqual(matchRecord(legacy, { dev: 1n, ino: 2n }), { kind: 'match', source: 'legacy' });
+  assert.deepEqual(matchRecord(legacy, { dev: 1n, ino: 3n }), {
+    kind: 'mismatch',
+    reason: 'legacy-differs',
+  });
+
+  const exact = untrusted({ kind: 'exact', dev: 1n, ino: 2n, raw: 'wsid1:1:2' });
+  assert.deepEqual(matchRecord(exact, { dev: 1n, ino: 2n }), { kind: 'match', source: 'exact' });
+
+  // 解析器自己产出的对象必须始终能通过自证（回归锁）：结果只由分类决定
+  assert.deepEqual(matchRecord(parseStoredIdentity('wsid1:1:2'), { dev: 1n, ino: 2n }), {
+    kind: 'match',
+    source: 'exact',
+  });
+  assert.deepEqual(matchRecord(parseStoredIdentity('1:2'), { dev: 1n, ino: 2n }), {
+    kind: 'match',
+    source: 'legacy',
+  });
+  assert.deepEqual(matchRecord(parseStoredIdentity('1:9007199254740993'), { dev: 1n, ino: 2n }), {
+    kind: 'unprovable',
+    reason: 'legacy-unsafe',
+  });
+  assert.deepEqual(matchRecord(parseStoredIdentity('nope'), { dev: 1n, ino: 2n }), {
+    kind: 'unprovable',
+    reason: 'invalid-record',
+  });
+});
+
+/* ================================================================== */
+/* C09 · 有界解析：先看长度，再做 BigInt 转换                           */
+/* ================================================================== */
+
+test('C09-01 20 位是上限：2^64-1 恰好 20 位且必须通过', () => {
+  assert.equal(MAX_IDENTITY_COMPONENT.toString().length, 20);
+  const parsed = parseStoredIdentity('wsid1:1:18446744073709551615');
+  assert.equal(parsed.kind, 'exact');
+  if (parsed.kind === 'exact') assert.equal(parsed.ino, MAX_IDENTITY_COMPONENT);
+});
+
+test('C09-02 21 位分量必须 invalid(out-of-range)，且绝不截断成 20 位', () => {
+  const raw = 'wsid1:1:100000000000000000000'; // 21 位
+  const parsed = parseStoredIdentity(raw);
+  assert.equal(parsed.kind, 'invalid');
+  if (parsed.kind !== 'invalid') return;
+  assert.equal(parsed.reason, 'out-of-range');
+  // 截断会得到 10000000000000000000（20 位），那是另一个值——必须没有这种事
+  assert.equal(parsed.raw, raw);
+  assert.equal('dev' in parsed, false, 'invalid 结果不得携带任何"值"');
+});
+
+test('C09-03 超长分量（10 万位）直接拒绝，不进入大整数转换', () => {
+  const huge = '9'.repeat(100_000);
+  for (const raw of [`wsid1:${huge}:1`, `wsid1:1:${huge}`, `${huge}:1`]) {
+    const parsed = parseStoredIdentity(raw);
+    assert.equal(parsed.kind, 'invalid', `长度 ${huge.length} 的分量必须被拒`);
+    if (parsed.kind === 'invalid') assert.equal(parsed.reason, 'out-of-range');
+  }
+});
+
+test('C09-04 长度闸门必须先于 BigInt 转换出现（源码顺序约束）', () => {
+  // 行为上看不出"先长度还是先 BigInt"——两者都返回 out-of-range。所以把顺序
+  // 钉在源码上：没有这道闸门时，一个 10 万位的段会让 BigInt 先分配再比较。
+  //
+  // 必须先去掉注释再找：本函数的注释里也写着 MAX_DECIMAL_DIGITS 这个词，
+  // 只按"出现过"判断的话，删掉代码行仍会因为注释命中而假绿（M10 第一次运行
+  // 就是这个结果，见 R1 报告）。
+  const source = readFileSync(MODULE_PATH, 'utf8');
+  const start = source.indexOf('function parseDecimalSegment(');
+  const end = source.indexOf('export function parseStoredIdentity(');
+  assert.ok(start >= 0 && end > start, '必须能定位到 parseDecimalSegment');
+  const body = source
+    .slice(start, end)
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^[ \t]*\/\/.*$/gm, '');
+  const lengthGate = body.indexOf('segment.length > MAX_DECIMAL_DIGITS');
+  const bigintCall = body.indexOf('BigInt(segment)');
+  assert.ok(lengthGate >= 0, 'parseDecimalSegment 内必须有长度闸门（不能只出现在注释里）');
+  assert.ok(bigintCall >= 0, '必须仍由 BigInt 完成转换');
+  assert.ok(lengthGate < bigintCall, '长度闸门必须出现在 BigInt(segment) 之前');
+});
+
+test('C09-05 错误优先级不因新增长度闸门而改变（顺序即契约）', () => {
+  // 非十进制 + 超长 → 仍报 non-decimal（字符集检查在长度之前）
+  const nonDecimal = parseStoredIdentity(`wsid1:${'z'.repeat(40)}:1`);
+  assert.equal(nonDecimal.kind, 'invalid');
+  if (nonDecimal.kind === 'invalid') assert.equal(nonDecimal.reason, 'non-decimal');
+  // 前导零 + 超长 → 仍报 leading-zero
+  const leadingZero = parseStoredIdentity(`wsid1:${'0'.repeat(40)}1:2`);
+  assert.equal(leadingZero.kind, 'invalid');
+  if (leadingZero.kind === 'invalid') assert.equal(leadingZero.reason, 'leading-zero');
+  // 符号 + 超长 → 仍报 signed
+  const signed = parseStoredIdentity(`wsid1:-${'9'.repeat(40)}:1`);
+  assert.equal(signed.kind, 'invalid');
+  if (signed.kind === 'invalid') assert.equal(signed.reason, 'signed');
+});
+
+/* ================================================================== */
+/* C10 · 完整三值判定表                                                 */
+/* ================================================================== */
+
+test('C10-01 三值判定表全覆盖：每一格都有确定答案，且 unprovable 不被折叠', () => {
+  const exactEqual = parseStoredIdentity('wsid1:1:2');
+  const exactDiff = parseStoredIdentity('wsid1:1:3');
+  const legacyEqual = parseStoredIdentity('1:2');
+  const legacyDiff = parseStoredIdentity('1:3');
+  const unsafe = parseStoredIdentity('1:9007199254740993');
+  const invalidRecord = parseStoredIdentity('nope');
+  const zeroRecord = parseStoredIdentity('0:2');
+
+  const usable = { dev: 1n, ino: 2n };
+  const unusableNumber = { dev: 1, ino: 2 } as unknown as { dev: bigint; ino: bigint };
+  const unusableZero = { dev: 0n, ino: 2n };
+
+  const table: readonly (readonly [string, ParsedIdentity, { dev: bigint; ino: bigint }, unknown])[] = [
+    ['exact 相等 / 当前可用', exactEqual, usable, { kind: 'match', source: 'exact' }],
+    ['exact 不等 / 当前可用', exactDiff, usable, { kind: 'mismatch', reason: 'exact-differs' }],
+    ['legacy-safe 相等 / 当前可用', legacyEqual, usable, { kind: 'match', source: 'legacy' }],
+    ['legacy-safe 不等 / 当前可用', legacyDiff, usable, { kind: 'mismatch', reason: 'legacy-differs' }],
+    ['legacy-unsafe / 当前可用', unsafe, usable, { kind: 'unprovable', reason: 'legacy-unsafe' }],
+    ['legacy-unsafe / 当前不可用', unsafe, unusableZero, { kind: 'unprovable', reason: 'legacy-unsafe' }],
+    ['invalid / 当前可用', invalidRecord, usable, { kind: 'unprovable', reason: 'invalid-record' }],
+    ['invalid / 当前不可用', invalidRecord, unusableZero, { kind: 'unprovable', reason: 'invalid-record' }],
+    ['零值历史记录 / 当前可用', zeroRecord, usable, { kind: 'unprovable', reason: 'invalid-record' }],
+    [
+      'exact / 当前是 number',
+      exactEqual,
+      unusableNumber,
+      { kind: 'unprovable', reason: 'current-identity-unusable' },
+    ],
+    [
+      'legacy-safe / 当前为 0',
+      legacyEqual,
+      unusableZero,
+      { kind: 'unprovable', reason: 'current-identity-unusable' },
+    ],
+  ];
+
+  for (const [label, record, current, expected] of table) {
+    assert.deepEqual(matchRecord(record, current), expected, label);
+  }
+
+  // 表里出现过的所有 kind 只有三种，且每个 unprovable 都带了 reason
+  const kinds = new Set<string>();
+  for (const [, record, current] of table) {
+    const result = matchRecord(record, current);
+    kinds.add(result.kind);
+    if (result.kind === 'unprovable') assert.equal(typeof result.reason, 'string');
+  }
+  assert.deepEqual([...kinds].sort(), ['match', 'mismatch', 'unprovable']);
+});
+
+test('C10-02 match 的语义边界：只表示同一标识，不表示连续、更不表示授权', () => {
+  // 同一个 ID 完全可能被真实复用（删除后重建），本模块对此**无可奉告**；
+  // 因此这里只钉住"返回值里没有任何授权字段"，防止后人顺手加 canDestroy。
+  const record = parseStoredIdentity('wsid1:1:2');
+  const result = matchRecord(record, { dev: 1n, ino: 2n });
+  assert.deepEqual(Object.keys(result).sort(), ['kind', 'source']);
+  assert.equal('canDestroy' in result, false);
+  assert.equal('authorized' in result, false);
+});
+
+/* ================================================================== */
 /* C06 · 类型与导出面约束                                              */
 /* ================================================================== */
 
@@ -519,7 +853,9 @@ test('C06-03 编译期保护文件仍在，且全部 expect-error 指令未被�
   // 否则删掉一半指令、只要注释还在就仍然"通过"，那就成了假绿。
   const source = readFileSync(TYPE_TEST_PATH, 'utf8');
   const directives = source.match(/^[ \t]*\/\/[ \t]*@ts-expect-error/gm) ?? [];
-  assert.equal(directives.length, 9, `expected 9 @ts-expect-error directives, found ${directives.length}`);
+  // 9 → 11：R1 为 matchRecord 的记录形状新增了两条反向断言（缺 raw / 字段是 number），
+  // 属于**新增**保护，不是把既有断言删掉凑数。原有 9 条一条未删。
+  assert.equal(directives.length, 11, `expected 11 @ts-expect-error directives, found ${directives.length}`);
   assert.ok(source.includes('encodeExactIdentity'), 'type test 必须打到真实编码入口');
   assert.ok(source.includes('assertUsableIdentity'), 'type test 必须覆盖运行时校验入口');
   assert.ok(source.includes('matchRecord'), 'type test 必须覆盖比较入口');

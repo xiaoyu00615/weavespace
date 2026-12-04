@@ -52,6 +52,18 @@ assertUsableIdentity({ dev: 1, ino: 2 });
 // @ts-expect-error 未窄化的 ParsedIdentity 不能直接当"当前身份"用（invalid 分支没有 dev/ino）
 encodeExactIdentity(parsed);
 
+/* ---------------- 反向：手写记录必须满足"可自证"的形状 ---------------- */
+
+// R1 新增。运行时由 `matchRecord` 的 verifyRecord() 兜住，这里把同一件事钉在类型上：
+// 记录必须带 raw（分类的唯一权威），且字段必须是 bigint——没有这两种形状，
+// 一个"声称是 legacy-safe"的对象在类型层面就构造不出来。
+
+// @ts-expect-error 手写 legacy-safe 记录缺少 raw：分类无法自证
+matchRecord({ kind: 'legacy-safe', dev: 1n, ino: 2n }, good);
+
+// @ts-expect-error 记录字段必须是 bigint，number 直接不成立（不做自动转换）
+matchRecord({ kind: 'legacy-safe', dev: 1, ino: 2n, raw: '1:2' }, good);
+
 /* ---------------- 反向：ParsedIdentity 必须先窄化 ---------------- */
 
 // @ts-expect-error ParsedIdentity 是联合类型，invalid 分支没有 dev

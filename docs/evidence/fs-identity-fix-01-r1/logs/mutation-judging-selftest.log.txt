@@ -1,0 +1,13 @@
+$ node tools/fs-identity/mutations-fix01.mjs --self-test
+# 只验证判定规则：喂合成结果，不改文件、不跑套件
+
+PASS  行为探针：预期用例变红 → KILLED  → got KILLED, want KILLED
+PASS  行为探针：语法/导入错误（非零退出但零断言失败）→ PROBE-ERROR  → got PROBE-ERROR, want PROBE-ERROR
+PASS  行为探针：只有无关用例变红 → SURVIVED（判别力不归本探针）  → got SURVIVED, want SURVIVED
+PASS  行为探针：spawn 失败 → PROBE-ERROR  → got PROBE-ERROR, want PROBE-ERROR
+PASS  行为探针：超时 → PROBE-ERROR  → got PROBE-ERROR, want PROBE-ERROR
+PASS  类型探针：命中类型测试文件的 TS2578 → KILLED  → got KILLED, want KILLED
+PASS  类型探针：只有无关模块的 TS2345 → SURVIVED（不得冒充成功）  → got SURVIVED, want SURVIVED
+PASS  类型探针：tsc 仍然通过 → SURVIVED  → got SURVIVED, want SURVIVED
+
+[self-test] 8/8 judging rules hold

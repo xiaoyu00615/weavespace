@@ -35,6 +35,17 @@
  *
  * 也就是说"数值是否失真"和"字符串是否失真"是两个**互不蕴含**的指标。任何
  * "用字符串相等来证明值没变"的推理都是错的。
+ *
+ * ## R1 收紧的三处边界（FS-IDENTITY-FIX-01-R1）
+ *
+ * 1. **零值分量对历史值同样不作数**。`0:5` / `5:0` / `0:0` 落在安全整数区间内，
+ *    但"没有失真"不等于"可用"——判 `invalid(zero-component)`，比较只能得到
+ *    `unprovable`。正常非零 legacy-safe 的匹配行为未变。
+ * 2. **匹配入口自证**。`matchRecord` 不再相信参数的 `kind`：它用 `raw` 重新解析，
+ *    要求分类与字段逐一吻合且字段是 bigint。手写的、跨进程来的、JSON 反序列化来的
+ *    记录一律只能得到 `unprovable`，既不会 `match`，也不会被说成"明确不匹配"。
+ * 3. **有界解析**。十进制分量先看长度（≤ 20 位）再做 `BigInt()`，避免拿一个
+ *    十万位的字符串去分配大整数。
  */
 
 /** 一个文件对象的无损身份：卷标识 + 对象标识，都是无符号 64 位整数。 */
@@ -61,6 +72,18 @@ export const MAX_IDENTITY_COMPONENT = 18446744073709551615n;
  * "number 与 bigint 的十进制写法必然一致"这个前提才成立，历史值才配当精确证据。
  */
 export const MAX_LEGACY_SAFE_COMPONENT = 9007199254740991n;
+
+/**
+ * 一个十进制分量最多允许的位数：`2^64-1` 是 20 位，21 位必然越界。
+ *
+ * 这道闸门是**先于 `BigInt()`** 的：`BigInt('9'.repeat(100000))` 在语法上是合法的，
+ * 会真的分配一个十万位的大整数再拿去比较。解析的输入来自历史配置与回收记录，
+ * 属于"别人写的字符串"，所以长度必须先卡住——**先看长度，再做转换**。
+ *
+ * 注意它**不替代**值域校验：`2^64` = `18446744073709551616` 恰好也是 20 位，
+ * 所以长度通过之后仍必须和 `MAX_IDENTITY_COMPONENT` 比一次。
+ */
+const MAX_DECIMAL_DIGITS = 20;
 
 /* ================================================================== */
 /* 错误                                                                */
@@ -207,7 +230,7 @@ export type IdentityInvalidReason =
   | 'leading-zero'
   /** 超出无符号 64 位。 */
   | 'out-of-range'
-  /** 分量为 0：不是规范编码（编码器永远不会产出它）。 */
+  /** 分量为 0：精确编码不会被产出；历史值也不作数（见 `parseStoredIdentity`）。 */
   | 'zero-component';
 
 /** 历史上哪一段越出了安全整数区间。 */
@@ -279,6 +302,8 @@ function parseDecimalSegment(
   if (HAS_SIGN_RE.test(segment)) return { ok: false, reason: 'signed' };
   if (!DIGITS_RE.test(segment)) return { ok: false, reason: 'non-decimal' };
   if (!DECIMAL_SEGMENT_RE.test(segment)) return { ok: false, reason: 'leading-zero' };
+  // 长度闸门：必须在 BigInt 转换之前（理由见 MAX_DECIMAL_DIGITS 注释）
+  if (segment.length > MAX_DECIMAL_DIGITS) return { ok: false, reason: 'out-of-range' };
   const value = BigInt(segment);
   if (value > MAX_IDENTITY_COMPONENT) return { ok: false, reason: 'out-of-range' };
   return { ok: true, value };
@@ -287,11 +312,11 @@ function parseDecimalSegment(
 /**
  * 解析一个已持久化的身份字符串。
  *
- * 三种结果对应三种**信任等级**，但本函数只负责前一半：
+ * 四种结果对应**四种信任等级**，但本函数只负责前一半：
  * - `exact`：规范精确编码，值本身无损（但"这个值是谁写的"仍需调用方自己负责）；
- * - `legacy-safe`：历史值的两段都在安全整数区间内，十进制写法可信；
+ * - `legacy-safe`：历史值的两段都在安全整数区间内**且都非零**，十进制写法可信；
  * - `legacy-unsafe`：历史值越界，**永远不会**被 `matchRecord` 判成 `match`；
- * - `invalid`：形状不合契约。
+ * - `invalid`：形状不合契约（含 `0:5` 这类零值分量）。
  *
  * 不会丢弃 `raw`：调用方要显示、要迁移、要人工判定时，原始串是唯一的凭据。
  */
@@ -321,9 +346,16 @@ export function parseStoredIdentity(raw: unknown): ParsedIdentity {
   const ino = parseDecimalSegment(segments[1]);
   if (!ino.ok) return invalid(raw, ino.reason);
 
+  // 零值分量一律不作数，**历史值与精确编码同一标准**。
+  //
+  // 对精确编码：编码器拒绝 0，所以带前缀的 0 不可能是本模块产出的规范形。
+  // 对历史值：`0` 落在安全整数区间内，但"在安全范围内"只说明这个十进制写法
+  // 没有失真，**不说明它是个可用的身份**。`dev=0` 通常是"读不到"的信号，
+  // `ino=0` 在真实文件上几乎不出现。把它当 legacy-safe 放行，等于用一个
+  // 可能是占位符的值去匹配真实对象——所以这里判 invalid，raw 原样保留。
+  if (dev.value === 0n || ino.value === 0n) return invalid(raw, 'zero-component');
+
   if (hasPrefix) {
-    // 编码器拒绝 0，因此带前缀的 0 不可能是本模块产出的规范编码
-    if (dev.value === 0n || ino.value === 0n) return invalid(raw, 'zero-component');
     return { kind: 'exact', dev: dev.value, ino: ino.value, raw };
   }
 
@@ -353,44 +385,88 @@ export type RecordMatch =
     };
 
 /**
+ * 让一条记录的**分类自证**：`kind` 必须与 `raw` 自身解析出来的分类一致，
+ * 携带的 `dev`/`ino` 必须是 bigint 且与 `raw` 解析出的值逐一相等。
+ *
+ * 为什么需要这一步：`matchRecord(record: ParsedIdentity, ...)` 的类型标注只是
+ * 调用方一侧的承诺。真正的 record 来自 `JSON.parse` 过的配置、回收记录、跨进程
+ * 消息——到了运行时它就是 `unknown`。只要有人手写一个
+ * `{ kind: 'legacy-safe', dev: <任意大数>, ino: <任意>, raw: <随便> }`，
+ * 不做自证就会直接进数值比较，把一个"越界的历史值"判成 match。
+ *
+ * 复用的是同一个 `parseStoredIdentity`，**不维护第二套分类逻辑**：分类的唯一
+ * 权威是 raw 本身，`kind` 与字段都只是对它的一次**声称**。
+ *
+ * 返回 `null` 表示这条记录实际不可信。
+ */
+function verifyRecord(record: unknown): ParsedIdentity | null {
+  if (typeof record !== 'object' || record === null) return null;
+  const view = record as {
+    readonly kind?: unknown;
+    readonly dev?: unknown;
+    readonly ino?: unknown;
+    readonly raw?: unknown;
+  };
+  const claimed = view.kind;
+  if (
+    claimed !== 'exact' &&
+    claimed !== 'legacy-safe' &&
+    claimed !== 'legacy-unsafe' &&
+    claimed !== 'invalid'
+  ) {
+    // 未知 kind 不能"落到最后一个分支"被当成 legacy-safe
+    return null;
+  }
+  const reparsed = parseStoredIdentity(view.raw);
+  // 分类必须与 raw 自证的结果一致；非法 raw 声称成可用分类同样不可信
+  if (reparsed.kind !== claimed) return null;
+  if (reparsed.kind === 'invalid') return reparsed;
+  if (typeof view.dev !== 'bigint' || typeof view.ino !== 'bigint') return null;
+  if (reparsed.dev !== view.dev || reparsed.ino !== view.ino) return null;
+  return reparsed;
+}
+
+/**
  * 比较一条**已持久化**的记录与一个**当前**身份。
  *
  * 判定表（顺序即优先级，调用方按 `kind` 分流）：
  *
  * | 记录 | 当前 | 结果 |
  * |---|---|---|
+ * | 记录不可自证（kind/raw 不一致、字段非 bigint、未知 kind） | 任意 | `unprovable('invalid-record')` |
  * | exact，数值相等 | 可用 | `match(source: 'exact')` |
  * | exact，数值不同 | 可用 | `mismatch('exact-differs')` |
  * | legacy-safe，数值相等 | 可用 | `match(source: 'legacy')` |
  * | legacy-safe，数值不同 | 可用 | `mismatch('legacy-differs')` |
  * | legacy-unsafe | 任意 | `unprovable('legacy-unsafe')` |
- * | invalid | 任意 | `unprovable('invalid-record')` |
- * | 任意 | 不可用 | `unprovable('current-identity-unusable')` |
+ * | invalid（含零值分量 `0:5`） | 任意 | `unprovable('invalid-record')` |
+ * | 任意可自证记录 | 不可用 | `unprovable('current-identity-unusable')` |
  *
- * 三条不肯让步的规则：
+ * 四条不肯让步的规则：
  *
  * 1. **`unprovable` 不是 `mismatch`**。"看不见"和"不存在"是两件事：把前者折叠成
  *    后者，会让"其实还在、只是我认不出"的记录被当成垃圾清掉。
  * 2. `legacy-unsafe` 一律 `unprovable`，**不做舍入桶推断**。即便它的十进制写法
  *    与当前值逐字相同也不返回 `match`——那个写法本身可能就是舍入的产物。
- * 3. `match` 只说明"同一个对象标识"，**不说明对象连续**（同一个 ID 可能被真实
+ * 3. 记录必须先自证。**不可信的输入只能得到 `unprovable`，永远不会得到 `match`**，
+ *    也不会得到"明确不匹配"这种更强的断言。
+ * 4. `match` 只说明"同一个对象标识"，**不说明对象连续**（同一个 ID 可能被真实
  *    复用），更不构成操作授权。
  */
 export function matchRecord(record: ParsedIdentity, current: ExactEntryIdentity): RecordMatch {
-  if (typeof record !== 'object' || record === null) {
-    return { kind: 'unprovable', reason: 'invalid-record' };
-  }
-  if (record.kind === 'invalid') return { kind: 'unprovable', reason: 'invalid-record' };
+  const verified = verifyRecord(record);
+  if (verified === null) return { kind: 'unprovable', reason: 'invalid-record' };
+  if (verified.kind === 'invalid') return { kind: 'unprovable', reason: 'invalid-record' };
   // 先按记录侧分类：unsafe 与 invalid 都无法用于任何匹配，与当前值无关
-  if (record.kind === 'legacy-unsafe') return { kind: 'unprovable', reason: 'legacy-unsafe' };
+  if (verified.kind === 'legacy-unsafe') return { kind: 'unprovable', reason: 'legacy-unsafe' };
   if (!isUsableIdentity(current)) {
     return { kind: 'unprovable', reason: 'current-identity-unusable' };
   }
 
   const view = current as unknown as { readonly dev: bigint; readonly ino: bigint };
-  const equal = record.dev === view.dev && record.ino === view.ino;
+  const equal = verified.dev === view.dev && verified.ino === view.ino;
 
-  if (record.kind === 'exact') {
+  if (verified.kind === 'exact') {
     return equal ? { kind: 'match', source: 'exact' } : { kind: 'mismatch', reason: 'exact-differs' };
   }
   return equal ? { kind: 'match', source: 'legacy' } : { kind: 'mismatch', reason: 'legacy-differs' };
