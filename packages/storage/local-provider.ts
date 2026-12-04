@@ -825,8 +825,9 @@ async function validateOpDir(opDirAbs: string, opId: string): Promise<OwnWrite> 
  * - 复制会创建新对象；跨卷 move 通常按复制+删除实现，也必须按新对象处理；
  * - 按 D-2，不能因身份变化而自动重新认领、升级或覆盖历史标记。
  *
- * 恢复路径仍独立核验每个 payload 的持久化对象身份；若复制/跨卷移动改变了 payload
- * 对象身份，恢复必须拒绝。这里不比较 marker 身份，绝不等于放宽 payload 身份核验。
+ * 恢复路径仍独立核验每个 payload 的持久化对象身份。当前比较仍用旧版有损
+ * dev:ino 文本：不相等时拒绝，文本相等不证明精确对象身份相等；不同对象可能舍入碰撞。
+ * 精确持久化身份及三值兼容匹配留待 FIX-02B；此处不比较 marker 身份。
  */
 async function verifyTrashOwnerReadOnly(
   boundary: RootBoundary,
@@ -1016,11 +1017,11 @@ async function verifyRestoreSourceReadOnly(
  * 4. `.gitignore` 每次都要核验/补写（崩在"标记已写、忽略文件未写"之间时可自愈）；
  * 5. `trash/<opId>` 必须是真目录，且内部只允许 `payload` 与自洽的 `manifest.json`。
  *
- * 目录身份（dev:ino）在首次建立标记时写入；后续只核验，不自动重写。
- * 同卷 rename 通常保留同一目录对象身份；复制会创建新对象，跨卷 move 通常表现为
- * 复制+删除，也必须按新对象处理。
- * 因此 marker 身份不一致时按 D-2 fail-closed：保留原标记及既有 payload，不自动重新认领。
- * 恢复路径不依赖这里的初始化逻辑，而是独立核验每个 payload 的持久化对象身份。
+ * 首次建立标记时写入 legacyIdentityText（旧版有损 dev:ino 文本）；后续比较文本，不自动重写。
+ * 同卷 rename 通常保留同一目录对象身份；复制、跨卷 move 通常产生新对象。
+ * 标记文本不一致时按 D-2 fail-closed：保留原标记及既有 payload，不自动重新认领。
+ * 文本相等不能排除舍入碰撞，不证明精确身份相等；FIX-02B 将处理此兼容缺口。
+ * 恢复路径不依赖此初始化逻辑，独立核验 payload 的旧版持久化身份。
  */
 async function prepareTrashRoot(
   faults: StorageFaultHooks,
@@ -1103,12 +1104,13 @@ async function prepareTrashRoot(
      *   当前根实例，而"证明不了"只能停止，不能退化成按路径继续；
      * - 已经存在的 payload 一个都不动（D-6：归属不明的对象保留并报告）。
      *
-     * 代价必须说清：**项目根被复制/移动之后，该副本的回收功能不可用**，直到有人
-     * 显式处理 `.weavespace`（本层不提供自动重新认领，那属于产品决策）。
+     * 同卷 rename 通常保留身份；复制或跨卷移动产生新对象后，若旧版身份文本不同，
+     * 回收拒绝，且本层不提供自动重新认领（须另行产品决策）。
+     * 此处比较 legacyIdentityText，文本相等并不能排除不同对象的舍入碰撞。
      *
-     * 恢复（restore）**不比较**标记里的目录身份，但它在复制后的项目里同样会失败：
-     * 逐个 payload 的 `dev:ino` 必须等于记录值，而复制出来的对象本来就是新 inode。
-     * 两条路径都以"拒绝"收场，而不是以"改写历史把它修好"收场——这正是 D-2 的选择。
+     * 恢复（restore）不比较标记里的目录身份，而核验 payload 的旧版身份文本等条件。
+     * 文本不同则拒绝；精确身份不同但旧文本碰撞仍是 FIX-02B 待处理缺口。
+     * 本轮仅保证标记文本不一致时不改写历史，不宣称全部复制场景都已安全识别。
      */
     if (row.identity !== identityText) return fail('ERR_TRASH_UNAVAILABLE');
   }
