@@ -89,3 +89,45 @@ run2/3/4 连续三次全绿。三连全绿**不**表示该风险已修复。
 | 135 / 136 / 137 | 83 / **149** / 19 | 0 | 136 = 149，与 E 组校正一致（不是 141） |
 | 10 / 26 / 39 / 54 | 4 / 19 / 29 / 54 | 0 | 恢复 / Host 隔离 / 启动参数 / 添加项目 |
 | 57 / 66 / 69 / 120 | 16 / 4 / 17 / 8 | 0 | 移除 / 持久化恢复 / 建 Host / 恢复收口 |
+
+## 6. 门禁日志字节数与 SHA-256（自动生成，不在本清单外引用）
+
+| 文件 | 字节 | SHA-256 |
+|---|---|---|
+| `build-shell-r1.log.txt` | 1308 | `610227cf780114bd300c2c40c61f81acb62c3533a991937317d66f6369ceb875` |
+| `diff-check-r1.log.txt` | 4423 | `b956e9f8f35cdc06fbd6675033b5ec1aee78427a09481d39f5f7ed95a346e05d` |
+| `freeze-check-r1.log.txt` | 0 | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `p0-r1-1.log.txt` | 573702 | `6476cab6420dba152de602aa65e7e9761338b0e86cc81a1145329060e8ef5637` |
+| `p0-r1-2.log.txt` | 572970 | `3a590275dcadccd87e7b71d741ce8c7f9519434c51085ec6909a445f60f61e5e` |
+| `p0-r1-3.log.txt` | 572981 | `4a15579993c24b80db676cdcbb112cb723780fb7e1cba4b67a6574f2b9fbb64f` |
+| `p0-r1-4.log.txt` | 573025 | `614aa76427a6d39dcc3ac95e48c76a5e2c5231e8e5440d034eb084a305762abf` |
+| `suite10-post-r1.log.txt` | 1006 | `971738fa3513bc3f3f81306ee3dc7214d2c2c63b403b5dd774693b2d42467d52` |
+| `suite120-post-r1.log.txt` | 2163 | `2e7eea546f6c819958efd432bf3976a288c53d3262f01a3fe1052f4a6004298c` |
+| `suite124-post-r1.log.txt` | 4264 | `b3924e7777c03e7a0454961966da338e6f487e32547505c13dd040a4d2b49d1a` |
+| `suite125-post-r1.log.txt` | 1538 | `d6c3ec2db84b24da5eb5025ae84ab6907977d7096065683415fe870160e1e0f3` |
+| `suite126-post-r1.log.txt` | 12307 | `f5066b412c26c31c2f737008ada454ed429c21c7e52b55c0349f1e41802ddefe` |
+| `suite127-post-r1.log.txt` | 13228 | `4a50c7e6edb53ea50d0ae2c48632ff3064d5b6a3d7a8b294de95032e601bc036` |
+| `suite128-post-r1.log.txt` | 13402 | `68b991b32823e9e4a9d9202db02d4095eaa217628cbb39f60990a3063b483f55` |
+| `suite129-post-r1.log.txt` | 7138 | `c97155b13c85376c47cdac9e4ea72da5c01cd29da40a856139b0747ae4eb7169` |
+| `suite130-post-r1.log.txt` | 6717 | `5236363382f303428c44141685e16382279f63a2567a399de0adcf1d6151347c` |
+| `suite131-post-r1.log.txt` | 3742 | `7792a9390bc18e64cf64bf189a506c1591b448e8533ec0121c2498a1bd48f537` |
+| `suite132-post-r1.log.txt` | 5229 | `4d72d73400bcdf60a8ed79351deb34d99807e8140bfc61ae084c135cafe24b73` |
+| `suite133-post-r1.log.txt` | 2603 | `45cc08de1e12f6337adc9b131962e93b3cb7874cc987f5ab69f75bc75cc547db` |
+| `suite134-post-r1.log.txt` | 9293 | `b39cc6b8a28acf2337ca25b5e550926a18f3a59d11044be95231e7b44c14bb52` |
+| `suite135-post-r1.log.txt` | 18556 | `27f02eae0df79f891a26eb00aef20de336068b94ca4b4dcc667cf395571f8828` |
+| `suite136-post-r1.log.txt` | 30597 | `bdbde47c196a6759f8702183ea50d1de3afd0c780656514e9a5acbffb9756c17` |
+| `suite137-post-r1.log.txt` | 5429 | `5fd140acb0980cbf72f30af89bdf670b7d5d36f2859ceb96ef7ef70839e09c43` |
+| `suite138-final.log.txt` | 15473 | `61e387de46223648602065a9875052bd09bcd941695257ef7878d3aff2d5ebce` |
+| `suite138-post-restore.log.txt` | 15462 | `9317d4a2c7db7fb56c309d2ed249601353d235d6304edb36f0fe47be87667f24` |
+| `suite26-post-r1.log.txt` | 3948 | `f3cd85129a83b005b43c437227a3671e43e1722342fb4aa3a00a86e0d757e380` |
+| `suite39-post-r1.log.txt` | 5722 | `5497afc548f5f8e1bd0df2dc9abec5bcc6bbb42d4fc5c7234c5e2bb55fe13b98` |
+| `suite54-post-r1.log.txt` | 12708 | `f0c255602700c73d72a4612009f7f339725214408af81633f5b49731c34c66e0` |
+| `suite57-post-r1.log.txt` | 3895 | `351d5d5f015e1d92d4420f9cb72926d10b1ff9d075ebac042abba8fe253ad7c5` |
+| `suite66-post-r1.log.txt` | 1149 | `72c337aff41d8a0cf0e756036969bece328d7fb113b7c5f05f7eb2392d2f8bd6` |
+| `suite69-post-r1.log.txt` | 3804 | `679b01f8b956836ed467e71a52e4da92da7c503cebff8271a58ec5328508ced4` |
+| `typecheck-apps-r1.log.txt` | 250 | `66e1a9d21ce1fc5f519ae0cf92a544cfac007d01656ce330a5836e61d61c88f2` |
+| `typecheck-r1.log.txt` | 57 | `a4b79a663dece9b740e5e03decaf6e750f473d7608886d2728a620dc9170240d` |
+| `mutation/M-R1-A-gate.log.txt` | 20547 | `24379ff40bfe12ff548489878ad290b305c5289866e00ac8c7d145adaff7cfdc` |
+| `mutation/M-R1-B-trim-unavailable.log.txt` | 19337 | `f0831080516f4e6a78431e0ec7ecfa80ebed5a26bd9577da648aec8db4401ee1` |
+| `mutation/M-R1-C-no-reschedule.log.txt` | 16087 | `48120ed974572d2d45bd33b9fb40d5ea4541da139f0e19937e35b6718f695c75` |
+| `mutation/M-R1-D-cross-key-claim.log.txt` | 18619 | `03615fcec3c17f0eceb1fee35f2371a2ceb1b5138b3f1433926096031db1cbd6` |
