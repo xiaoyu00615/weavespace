@@ -74,13 +74,25 @@
 
 | 文件 | 字节 | SHA-256 |
 |---|---|---|
-| `investigation-report.md` | 19820 | `51a2e864ef5f488538bae0f4ed2ba5fccb1adb4eed927251fcf83e224a36158b` |
-| `identity-consumer-matrix.md` | 12496 | `026095e2bf88156299d70a460f9e24f1dd9f99bfc4d006bde48896afac11d651` |
-| `reproduction-report.md` | 13963 | `e3b42f841a35da066659f8d1bc64afbad5382c9f4fec70b056441e9287c2347e` |
+| `investigation-report.md` | 21667 | `7420f9b210855b4b3d6b12e55e3d40556e90fa9074ec7ddf2f5d5c2d93cd05a4` |
+| `identity-consumer-matrix.md` | 13798 | `bed418c11b411628483cde537fff222799e38bbf3ec7c07fa4c9ae02eb6ac54c` |
+| `reproduction-report.md` | 16925 | `1d33d466b0b6ef092907da2db1159df61c83df639b786c7dcc2927609ab4fe42` |
 | `repair-options.md` | 10659 | `8053df2994cdb64661bab8f405a2871175faf428fe460a756b42afaa05992722` |
 
 `investigation-report.md` 的字节数在首次提交（`02383b4`）时为 17392，其 §12 回填最终 Git 状态后变为 19820；
 两份数值都是真实测量值，前者对应"未经回填"的版本。其余三份报告自首次提交后未再改动。
+
+**2026-12-04 追加勘误后（FS-IDENTITY-DESIGN-01）**：上表前三份哈希已更新为**追加勘误块之后的真实字节**。
+三份报告各自新增了一节"勘误"，原文一字未删：
+
+| 文件 | 追加的节 | 字节变化 |
+|---|---|---|
+| `investigation-report.md` | §13 勘误（C-02/03/05/09/10 + dev 语义） | 19820 → 21667 |
+| `identity-consumer-matrix.md` | 附录 · 勘误（C-01 位段写反、C-11 函数名不存在、两个同名 `identityOf`） | 12496 → 13798 |
+| `reproduction-report.md` | §7 勘误与修正实验（C-06/07/08/02/09 + 三条仍成立/一条被加强/一条被撤销） | 13963 → 16925 |
+
+`repair-options.md` 未改动（其"v2:dev:ino"建议的偏差已在 `exact-identity-contract.md` §2.3 说明，
+不回写原文）。
 
 （上表为本文件生成时的字节；若报告后续编辑，以 `git show` 为准。）
 

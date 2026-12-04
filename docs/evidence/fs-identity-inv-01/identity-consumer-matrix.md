@@ -113,3 +113,24 @@ tempPath = join(parentDir, `.ws-tmp-${process.pid}-${Date.now()}`);
 ```
 
 同一进程、同一毫秒、同一目录的两次 `writeConditional` 会得到**同一个临时路径**。当前文档保存是否可能并发到这个程度，本轮未验证（不属于身份机制），但如果成立，会以"内容互相覆盖"的形式表现为另一种"对象身份正确、内容错误"的事故。记为待验证项，不作为本轮根因。
+
+---
+
+## 附录 · 勘误（由 FS-IDENTITY-DESIGN-01 追加）
+
+原文保留。以下两条必须与原文一起读：
+
+| 编号 | 原文位置 | 问题 | 修正 |
+|---|---|---|---|
+| C-01 | §"NTFS 会复用 MFT 记录号…" | 写成"sequence 恰好是**低** 16 位" | **位段写反**。序列号是**高** 16 位，MFT 记录号是**低** 48 位（实测 `0x12_0000001c0abf` → 序列号 `0x12`=18、记录号 `0x1c0abf`=1837759；权威资料同） |
+| C-11 | §"`reclaimStaleTrash`（未展开）" | 生产代码里**没有**这个函数 | 实际对应实现是 `reconcileTrashAtBoot` + `reconcileTrashRecord`（`server.ts:1466-1531`），共三处调用：启动 `:1526`、列表 `:1931`、操作重放 `:3349` |
+
+另外补一条本轮新发现：仓库里存在**两个同名 `identityOf`**——
+
+- `packages/storage/local-provider.ts`：文件对象身份（`dev:ino`）；
+- `apps/shell/src/state/unsaved-marks.ts:219`：`JSON.stringify([projectId, path])` 的路径键。
+
+任何"统一 identity"的改造都不能按名字批量替换，否则会把 Shell 的未保存标记通道一起改掉。
+
+完整的 12 个消费者逐条判定（含获取时点、过期窗口、弱证据能否进入强资格入口）
+见 `docs/evidence/fs-identity-design-01/identity-eligibility-matrix.md`。

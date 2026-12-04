@@ -1,0 +1,349 @@
+{
+  "runId": "b08-2026-12-04T04-50-35-209Z-88ae8095",
+  "createdAt": "2026-12-04T04:50:43.113Z",
+  "workspace": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\ws-fsid-RCkx9p",
+  "layoutHypothesis": "ino = (seqHi16 << 48) | recordLo48",
+  "bulk": {
+    "sample": [
+      {
+        "i": 0,
+        "dev": "2398801474",
+        "ino": "5066549582629567",
+        "hex": "0x120000001c0abf",
+        "seqHi16": "18",
+        "recordLo48": "1837759",
+        "safeInteger": true,
+        "asNumber": "5066549582629567",
+        "numberIsExact": true
+      },
+      {
+        "i": 1,
+        "dev": "2398801474",
+        "ino": "5629499536050880",
+        "hex": "0x140000001c0ac0",
+        "seqHi16": "20",
+        "recordLo48": "1837760",
+        "safeInteger": true,
+        "asNumber": "5629499536050880",
+        "numberIsExact": true
+      },
+      {
+        "i": 2,
+        "dev": "2398801474",
+        "ino": "5066549582629569",
+        "hex": "0x120000001c0ac1",
+        "seqHi16": "18",
+        "recordLo48": "1837761",
+        "safeInteger": true,
+        "asNumber": "5066549582629569",
+        "numberIsExact": true
+      },
+      {
+        "i": 3,
+        "dev": "2398801474",
+        "ino": "5629499536050882",
+        "hex": "0x140000001c0ac2",
+        "seqHi16": "20",
+        "recordLo48": "1837762",
+        "safeInteger": true,
+        "asNumber": "5629499536050882",
+        "numberIsExact": true
+      },
+      {
+        "i": 4,
+        "dev": "2398801474",
+        "ino": "5066549582629571",
+        "hex": "0x120000001c0ac3",
+        "seqHi16": "18",
+        "recordLo48": "1837763",
+        "safeInteger": true,
+        "asNumber": "5066549582629571",
+        "numberIsExact": true
+      }
+    ],
+    "stats": {
+      "created": 2000,
+      "recordLo48": {
+        "min": "1837690",
+        "max": "1840127",
+        "distinct": 1999,
+        "duplicatedValues": 0,
+        "nonMonotonicSteps": 2
+      },
+      "seqHi16": {
+        "min": "4",
+        "max": "46",
+        "unchangedSteps": 1732
+      },
+      "recordDeltaHistogram": {
+        "1": 1969,
+        "2": 22,
+        "3": 2,
+        "4": 1,
+        "36": 1,
+        "342": 1,
+        "420": 1,
+        "-418": 1,
+        "-35": 1
+      },
+      "seqDeltaHistogram": {
+        "0": 1732,
+        "1": 95,
+        "2": 24,
+        "3": 3,
+        "-32": 1,
+        "-16": 1,
+        "-14": 1,
+        "-10": 1,
+        "-5": 1,
+        "-3": 7,
+        "-2": 27,
+        "-1": 100
+      },
+      "inoUnsafe": 2,
+      "numberInexact": 0,
+      "distinctIno": 2000,
+      "distinctNumbers": 2000
+    }
+  },
+  "recreate": {
+    "sample": [
+      {
+        "round": 1,
+        "before": {
+          "ino": "1125899908682752",
+          "hex": "0x40000001c1400",
+          "seqHi16": "4",
+          "recordLo48": "1840128",
+          "safeInteger": true,
+          "asNumber": "1125899908682752",
+          "numberIsExact": true
+        },
+        "after": {
+          "ino": "1125899908682753",
+          "hex": "0x40000001c1401",
+          "seqHi16": "4",
+          "recordLo48": "1840129",
+          "safeInteger": true,
+          "asNumber": "1125899908682753",
+          "numberIsExact": true
+        },
+        "deltaIno": "1",
+        "deltaIs2Pow48": false,
+        "recordReused": false,
+        "seqIncrementedBy1": false,
+        "fullIdentityEqual": false
+      },
+      {
+        "round": 2,
+        "before": {
+          "ino": "1125899908682753",
+          "hex": "0x40000001c1401",
+          "seqHi16": "4",
+          "recordLo48": "1840129",
+          "safeInteger": true,
+          "asNumber": "1125899908682753",
+          "numberIsExact": true
+        },
+        "after": {
+          "ino": "1125899908682754",
+          "hex": "0x40000001c1402",
+          "seqHi16": "4",
+          "recordLo48": "1840130",
+          "safeInteger": true,
+          "asNumber": "1125899908682754",
+          "numberIsExact": true
+        },
+        "deltaIno": "1",
+        "deltaIs2Pow48": false,
+        "recordReused": false,
+        "seqIncrementedBy1": false,
+        "fullIdentityEqual": false
+      },
+      {
+        "round": 3,
+        "before": {
+          "ino": "1125899908682754",
+          "hex": "0x40000001c1402",
+          "seqHi16": "4",
+          "recordLo48": "1840130",
+          "safeInteger": true,
+          "asNumber": "1125899908682754",
+          "numberIsExact": true
+        },
+        "after": {
+          "ino": "1125899908682755",
+          "hex": "0x40000001c1403",
+          "seqHi16": "4",
+          "recordLo48": "1840131",
+          "safeInteger": true,
+          "asNumber": "1125899908682755",
+          "numberIsExact": true
+        },
+        "deltaIno": "1",
+        "deltaIs2Pow48": false,
+        "recordReused": false,
+        "seqIncrementedBy1": false,
+        "fullIdentityEqual": false
+      },
+      {
+        "round": 4,
+        "before": {
+          "ino": "1125899908682755",
+          "hex": "0x40000001c1403",
+          "seqHi16": "4",
+          "recordLo48": "1840131",
+          "safeInteger": true,
+          "asNumber": "1125899908682755",
+          "numberIsExact": true
+        },
+        "after": {
+          "ino": "1125899908682756",
+          "hex": "0x40000001c1404",
+          "seqHi16": "4",
+          "recordLo48": "1840132",
+          "safeInteger": true,
+          "asNumber": "1125899908682756",
+          "numberIsExact": true
+        },
+        "deltaIno": "1",
+        "deltaIs2Pow48": false,
+        "recordReused": false,
+        "seqIncrementedBy1": false,
+        "fullIdentityEqual": false
+      },
+      {
+        "round": 5,
+        "before": {
+          "ino": "1125899908682756",
+          "hex": "0x40000001c1404",
+          "seqHi16": "4",
+          "recordLo48": "1840132",
+          "safeInteger": true,
+          "asNumber": "1125899908682756",
+          "numberIsExact": true
+        },
+        "after": {
+          "ino": "1125899908682757",
+          "hex": "0x40000001c1405",
+          "seqHi16": "4",
+          "recordLo48": "1840133",
+          "safeInteger": true,
+          "asNumber": "1125899908682757",
+          "numberIsExact": true
+        },
+        "deltaIno": "1",
+        "deltaIs2Pow48": false,
+        "recordReused": false,
+        "seqIncrementedBy1": false,
+        "fullIdentityEqual": false
+      }
+    ],
+    "tail": [
+      {
+        "round": 298,
+        "before": {
+          "ino": "1125899908683010",
+          "hex": "0x40000001c1502",
+          "seqHi16": "4",
+          "recordLo48": "1840386",
+          "safeInteger": true,
+          "asNumber": "1125899908683010",
+          "numberIsExact": true
+        },
+        "after": {
+          "ino": "1125899908683011",
+          "hex": "0x40000001c1503",
+          "seqHi16": "4",
+          "recordLo48": "1840387",
+          "safeInteger": true,
+          "asNumber": "1125899908683011",
+          "numberIsExact": true
+        },
+        "deltaIno": "1",
+        "deltaIs2Pow48": false,
+        "recordReused": false,
+        "seqIncrementedBy1": false,
+        "fullIdentityEqual": false
+      },
+      {
+        "round": 299,
+        "before": {
+          "ino": "1125899908683011",
+          "hex": "0x40000001c1503",
+          "seqHi16": "4",
+          "recordLo48": "1840387",
+          "safeInteger": true,
+          "asNumber": "1125899908683011",
+          "numberIsExact": true
+        },
+        "after": {
+          "ino": "1125899908683012",
+          "hex": "0x40000001c1504",
+          "seqHi16": "4",
+          "recordLo48": "1840388",
+          "safeInteger": true,
+          "asNumber": "1125899908683012",
+          "numberIsExact": true
+        },
+        "deltaIno": "1",
+        "deltaIs2Pow48": false,
+        "recordReused": false,
+        "seqIncrementedBy1": false,
+        "fullIdentityEqual": false
+      },
+      {
+        "round": 300,
+        "before": {
+          "ino": "1125899908683012",
+          "hex": "0x40000001c1504",
+          "seqHi16": "4",
+          "recordLo48": "1840388",
+          "safeInteger": true,
+          "asNumber": "1125899908683012",
+          "numberIsExact": true
+        },
+        "after": {
+          "ino": "1125899908683013",
+          "hex": "0x40000001c1505",
+          "seqHi16": "4",
+          "recordLo48": "1840389",
+          "safeInteger": true,
+          "asNumber": "1125899908683013",
+          "numberIsExact": true
+        },
+        "deltaIno": "1",
+        "deltaIs2Pow48": false,
+        "recordReused": false,
+        "seqIncrementedBy1": false,
+        "fullIdentityEqual": false
+      }
+    ],
+    "stats": {
+      "rounds": 300,
+      "recordReusedAll": 39,
+      "seqPlusOneAll": 41,
+      "deltaExactly2Pow48": 39,
+      "fullIdentityEverEqual": 0,
+      "distinctDeltaIno": [
+        "1",
+        "281474976710656",
+        "-562949953421311",
+        "-281474976710655",
+        "281474976710657"
+      ],
+      "firstRecordLo48": "1840128",
+      "lastRecordLo48": "1840389",
+      "firstSeqHi16": "4",
+      "lastSeqHi16": "4",
+      "seqSpaceRemaining": "65531"
+    }
+  },
+  "volume": {
+    "dev": "2398801474",
+    "devHex": "0x8eface42",
+    "fsutilSerialNumber": "unavailable: Command failed: fsutil fsinfo volumeinfo C:\\",
+    "matches": null
+  },
+  "scriptSha256": "d68aa8481187e5f0956a0ae3f0dcfc3b260d692406dbdd68e76b402370945037"
+}

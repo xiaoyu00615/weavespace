@@ -1,0 +1,307 @@
+{
+  "runId": "b05v2-2026-12-04T05-02-46-051Z-a49eb9ff",
+  "createdAt": "2026-12-04T05:03:03.058Z",
+  "normal": {
+    "iterations": 100,
+    "failures": 0,
+    "mirrorDisagreements": 0,
+    "allThreeRequestsOk": 100,
+    "recordsReallyExist": 100,
+    "noneObserved": 0,
+    "noneSources": [],
+    "verifiedOnInexactIdentity": 79,
+    "targetIdentityRounded": 79
+  },
+  "fixtureSetYRejected": {
+    "iterations": 3,
+    "failures": 3,
+    "mirrorDisagreements": 0,
+    "allThreeRequestsOk": 0,
+    "recordsReallyExist": 0,
+    "noneObserved": 3,
+    "noneSources": [
+      "candidates-empty:no-record-at-source-path"
+    ],
+    "verifiedOnInexactIdentity": 0,
+    "targetIdentityRounded": 3
+  },
+  "results": [
+    {
+      "index": 0,
+      "variant": "normal",
+      "facts": {
+        "setX": {
+          "status": 200,
+          "errorCode": null
+        },
+        "trash": {
+          "status": 200,
+          "errorCode": null
+        },
+        "setY": {
+          "status": 200,
+          "errorCode": null
+        },
+        "move": {
+          "status": 200,
+          "errorCode": null
+        },
+        "recordXExists": true,
+        "recordYExists": true,
+        "recordYCountAtSource": 1,
+        "recordXIdentity": "2398801474:28428972649614052",
+        "recordYIdentity": "2398801474:25332747905796836",
+        "yDiskBeforeMove": "2398801474:25332747905796836",
+        "recordYMatchesDiskBeforeMove": true,
+        "targetNumberIdentity": "2398801474:25332747905796836",
+        "targetBigintIdentity": "2398801474:25332747905796836",
+        "recordYIdentityEqualsTarget": true,
+        "candidateCountUnderSource": 1,
+        "candidateCountInRoot": 1,
+        "rows": [
+          {
+            "recordPath": "y.md",
+            "recordIdentity": "2398801474:25332747905796836",
+            "recordIdentityIsExact": true,
+            "to": "x.md",
+            "now": "2398801474:25332747905796836",
+            "equal": true
+          }
+        ],
+        "verifiedCount": 1,
+        "relocatedCount": 1,
+        "droppedByDedupe": 0,
+        "predictedMigration": "moved",
+        "predictedMoved": 1,
+        "actualMigration": "moved",
+        "actualMoved": 1,
+        "mirrorAgrees": true,
+        "noneSource": null,
+        "aliasListAtTarget": [
+          "X 的历史",
+          "Y 的标注"
+        ],
+        "recordCountAtTarget": 2
+      }
+    },
+    {
+      "index": 1,
+      "variant": "normal",
+      "facts": {
+        "setX": {
+          "status": 200,
+          "errorCode": null
+        },
+        "trash": {
+          "status": 200,
+          "errorCode": null
+        },
+        "setY": {
+          "status": 200,
+          "errorCode": null
+        },
+        "move": {
+          "status": 200,
+          "errorCode": null
+        },
+        "recordXExists": true,
+        "recordYExists": true,
+        "recordYCountAtSource": 1,
+        "recordXIdentity": "2398801474:28710447626324708",
+        "recordYIdentity": "2398801474:25614222882507492",
+        "yDiskBeforeMove": "2398801474:25614222882507492",
+        "recordYMatchesDiskBeforeMove": true,
+        "targetNumberIdentity": "2398801474:25614222882507492",
+        "targetBigintIdentity": "2398801474:25614222882507492",
+        "recordYIdentityEqualsTarget": true,
+        "candidateCountUnderSource": 1,
+        "candidateCountInRoot": 1,
+        "rows": [
+          {
+            "recordPath": "y.md",
+            "recordIdentity": "2398801474:25614222882507492",
+            "recordIdentityIsExact": true,
+            "to": "x.md",
+            "now": "2398801474:25614222882507492",
+            "equal": true
+          }
+        ],
+        "verifiedCount": 1,
+        "relocatedCount": 1,
+        "droppedByDedupe": 0,
+        "predictedMigration": "moved",
+        "predictedMoved": 1,
+        "actualMigration": "moved",
+        "actualMoved": 1,
+        "mirrorAgrees": true,
+        "noneSource": null,
+        "aliasListAtTarget": [
+          "X 的历史",
+          "Y 的标注"
+        ],
+        "recordCountAtTarget": 2
+      }
+    },
+    {
+      "index": 1000,
+      "variant": "setYRejected",
+      "facts": {
+        "setX": {
+          "status": 200,
+          "errorCode": null
+        },
+        "trash": {
+          "status": 200,
+          "errorCode": null
+        },
+        "setY": {
+          "status": 409,
+          "errorCode": "ERR_METADATA_TARGET_CHANGED"
+        },
+        "move": {
+          "status": 200,
+          "errorCode": null
+        },
+        "recordXExists": true,
+        "recordYExists": false,
+        "recordYCountAtSource": 0,
+        "recordXIdentity": "2398801474:43065671438568160",
+        "recordYIdentity": null,
+        "yDiskBeforeMove": "2398801474:56576470320679650",
+        "recordYMatchesDiskBeforeMove": false,
+        "targetNumberIdentity": "2398801474:56576470320679650",
+        "targetBigintIdentity": "2398801474:56576470320679651",
+        "recordYIdentityEqualsTarget": false,
+        "candidateCountUnderSource": 0,
+        "candidateCountInRoot": 0,
+        "rows": [],
+        "verifiedCount": 0,
+        "relocatedCount": 0,
+        "droppedByDedupe": 0,
+        "predictedMigration": "none",
+        "predictedMoved": 0,
+        "actualMigration": "none",
+        "actualMoved": null,
+        "mirrorAgrees": true,
+        "noneSource": "candidates-empty:no-record-at-source-path",
+        "aliasListAtTarget": [
+          "X 的历史"
+        ],
+        "recordCountAtTarget": 1
+      }
+    },
+    {
+      "index": 1001,
+      "variant": "setYRejected",
+      "facts": {
+        "setX": {
+          "status": 200,
+          "errorCode": null
+        },
+        "trash": {
+          "status": 200,
+          "errorCode": null
+        },
+        "setY": {
+          "status": 409,
+          "errorCode": "ERR_METADATA_TARGET_CHANGED"
+        },
+        "move": {
+          "status": 200,
+          "errorCode": null
+        },
+        "recordXExists": true,
+        "recordYExists": false,
+        "recordYCountAtSource": 0,
+        "recordXIdentity": "2398801474:43347146415278820",
+        "recordYIdentity": null,
+        "yDiskBeforeMove": "2398801474:56857945297390300",
+        "recordYMatchesDiskBeforeMove": false,
+        "targetNumberIdentity": "2398801474:56857945297390300",
+        "targetBigintIdentity": "2398801474:56857945297390307",
+        "recordYIdentityEqualsTarget": false,
+        "candidateCountUnderSource": 0,
+        "candidateCountInRoot": 0,
+        "rows": [],
+        "verifiedCount": 0,
+        "relocatedCount": 0,
+        "droppedByDedupe": 0,
+        "predictedMigration": "none",
+        "predictedMoved": 0,
+        "actualMigration": "none",
+        "actualMoved": null,
+        "mirrorAgrees": true,
+        "noneSource": "candidates-empty:no-record-at-source-path",
+        "aliasListAtTarget": [
+          "X 的历史"
+        ],
+        "recordCountAtTarget": 1
+      }
+    },
+    {
+      "index": 1002,
+      "variant": "setYRejected",
+      "facts": {
+        "setX": {
+          "status": 200,
+          "errorCode": null
+        },
+        "trash": {
+          "status": 200,
+          "errorCode": null
+        },
+        "setY": {
+          "status": 409,
+          "errorCode": "ERR_METADATA_TARGET_CHANGED"
+        },
+        "move": {
+          "status": 200,
+          "errorCode": null
+        },
+        "recordXExists": true,
+        "recordYExists": false,
+        "recordYCountAtSource": 0,
+        "recordXIdentity": "2398801474:43628621391989470",
+        "recordYIdentity": null,
+        "yDiskBeforeMove": "2398801474:57139420274100960",
+        "recordYMatchesDiskBeforeMove": false,
+        "targetNumberIdentity": "2398801474:57139420274100960",
+        "targetBigintIdentity": "2398801474:57139420274100963",
+        "recordYIdentityEqualsTarget": false,
+        "candidateCountUnderSource": 0,
+        "candidateCountInRoot": 0,
+        "rows": [],
+        "verifiedCount": 0,
+        "relocatedCount": 0,
+        "droppedByDedupe": 0,
+        "predictedMigration": "none",
+        "predictedMoved": 0,
+        "actualMigration": "none",
+        "actualMoved": null,
+        "mirrorAgrees": true,
+        "noneSource": "candidates-empty:no-record-at-source-path",
+        "aliasListAtTarget": [
+          "X 的历史"
+        ],
+        "recordCountAtTarget": 1
+      }
+    }
+  ],
+  "noneSourcesEnumerated": [
+    "candidates-empty:no-record-at-source-path —— 源路径根本没有记录（上游 setY 未成功）",
+    "candidates-empty:rootToken-mismatch —— 有记录但根令牌不属于本项目",
+    "verified-empty:target-missing —— 目标路径上已无对象",
+    "verified-empty:identity-mismatch —— 目标对象身份 ≠ 记录身份",
+    "dedupe-removed-all —— 已核验但四元组去重后一条不剩",
+    "unknown:response-none-but-mirror-predicts-moved —— 复算与响应不一致（需要新的可观测性）"
+  ],
+  "unverifiedSourcesInThisRun": [
+    "no-managed-store —— managedFileStore 为 null 时初始值就是 none（本实验恒有 Store，未覆盖）",
+    "'failed' 分支 —— provider 无 identityOf 或 commitMetadataRelocate 抛错（本实验未注入）"
+  ],
+  "interpretation": {
+    "scope": "normal 变体是\"未失败时的完整事实\"；setYRejected 变体是**夹具验证**，证明 B-3 分支存在，不得当作 Suite 103 历史失败的复现。",
+    "mirrorAgrees": "脚本独立复算的迁移判定与 Host 响应一致 —— 说明复算链与生产实现同构"
+  },
+  "scriptSha256": "bad9a179f9400c30aaa607fe075d3b0f8132ff1e0059f66bcfcb17335c677eec"
+}
