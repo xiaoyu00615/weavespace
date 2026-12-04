@@ -232,11 +232,52 @@ export function buildRootToken(stat: RootStatLike): string {
 
 ## 12. 最终 Git 状态
 
-见 `docs/evidence/fs-identity-inv-01/logs/manifest.md` 与本轮提交说明。要求：
+### 12.1 提交链
 
-- 分支 `wip/fs-identity-inv-01`，父提交 `5123e68`；
-- `main == origin/main == 79b99e53`，未动；
-- 生产代码零 diff；
-- 未合并、未启动修复实施、未继续 UI-F03 后续功能。
+| 项 | 值 |
+|---|---|
+| 调查分支 | `wip/fs-identity-inv-01` |
+| 基线父提交 | `5123e6840452917abfe82e6fdc700f5ab5e0519f`（`wip/ui-f03-b4-04-01-dr01-final-acceptance` 末端） |
+| 内容提交（调查全部产物） | `02383b4ba2e8ec077c7b718824919e1a38cab30c`（`02383b4`） |
+| 内容提交规模 | 30 files changed, **3857 insertions(+), 0 deletions** |
+| 已推送 | `origin/wip/fs-identity-inv-01` == `02383b4` |
+| `main` | `79b99e53ed218e06ece85c49af70d4cd2385ac3a`（未动） |
+| `origin/main` | `79b99e53ed218e06ece85c49af70d4cd2385ac3a`（与本地一致） |
+| 工作区 | `git status --porcelain` 为空 |
+
+本文件（以及 `logs/manifest.md` 的最终哈希）由**第二个 docs 提交**回填。遵守任务书"禁止 amend / rebase / merge"，
+没有把回填压进 `02383b4`，因此本节的提交 SHA 是**内容提交**的 SHA；回填提交自身的 SHA 只能用
+`git log --oneline -2 wip/fs-identity-inv-01` 读取——这是"不改写历史"的必然代价，不是缺项。
+
+### 12.2 改动范围（对基线 `5123e68` 全量 diff）
+
+```console
+$ git diff --name-status 5123e68..02383b4 | wc -l
+30
+$ git diff --name-status 5123e68..02383b4 | cut -f1 | sort -u
+A
+$ git diff --name-only 5123e68..02383b4 -- apps packages plugins tests | wc -l
+0
+```
+
+30 个新增文件全部落在 `tools/fs-identity/**`（10 个脚本）与 `docs/evidence/fs-identity-inv-01/**`
+（4 份报告 + 13 份实验 JSON + 2 份门禁日志 + `manifest.md`）；§11 的冻结表逐目录为零改动，
+上面两条命令是它的可复现证据。
+
+### 12.3 一个入库细节（如实记录）
+
+`.gitignore` 中 `logs/` 规则匹配**任意层级**的 `logs` 目录，`docs/evidence/fs-identity-inv-01/logs/**`
+（13 份 JSON、`manifest.md`、2 份 `.log.txt`）默认被忽略。按任务书要求保留 `logs/manifest.md` 原路径，
+未修改 `.gitignore`，改用 `git add -f` 强制纳入并已在提交中确认（30 个文件全部入库）。
+未修 `.gitignore` 的理由：它属于仓库级配置，改动会波及全体开发者，超出"只读调查"的边界。
+
+同时修正了 `logs/typecheck.log.txt` 末尾多余空行（57 B → 56 B），否则 `git diff --cached --check` 报
+`new blank line at EOF`(exit 2)，"`git diff --check` exit 0"这一门禁就不成立。命令行文本一字未改，
+`npm run typecheck` 结论不受影响；新哈希已同步进 `manifest.md`。
+
+### 12.4 本轮**没有**做的事
+
+未合并到 `main`；未启动任何修复实施（方案 A/B/C/D 只到设计）；未继续 UI-F03 后续功能；
+未宣称风险关闭或工程达到安全发布条件；未降低任何既有断言、未新增 skip/todo、未用延时掩盖。
 
 **最终状态：READY_FOR_GPT_INVESTIGATION_REVIEW**

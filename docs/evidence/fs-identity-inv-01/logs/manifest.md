@@ -74,10 +74,13 @@
 
 | 文件 | 字节 | SHA-256 |
 |---|---|---|
-| `investigation-report.md` | 17392 | `43f1374f110040ed0351bf0faa13beeb6a602bd70d251a2bb3290471af13fcb4` |
+| `investigation-report.md` | 19820 | `51a2e864ef5f488538bae0f4ed2ba5fccb1adb4eed927251fcf83e224a36158b` |
 | `identity-consumer-matrix.md` | 12496 | `026095e2bf88156299d70a460f9e24f1dd9f99bfc4d006bde48896afac11d651` |
 | `reproduction-report.md` | 13963 | `e3b42f841a35da066659f8d1bc64afbad5382c9f4fec70b056441e9287c2347e` |
 | `repair-options.md` | 10659 | `8053df2994cdb64661bab8f405a2871175faf428fe460a756b42afaa05992722` |
+
+`investigation-report.md` 的字节数在首次提交（`02383b4`）时为 17392，其 §12 回填最终 Git 状态后变为 19820；
+两份数值都是真实测量值，前者对应"未经回填"的版本。其余三份报告自首次提交后未再改动。
 
 （上表为本文件生成时的字节；若报告后续编辑，以 `git show` 为准。）
 
@@ -91,3 +94,18 @@
 | `git diff --stat -- apps packages plugins tests` | **空**（生产代码与既有测试零改动） | — |
 
 没有跑全量 `test:p0`：本轮是只读调查，生产代码零 diff，跑全量不会改变"是否影响既有行为"这一结论；如需以全量门禁作为发布前置，应在修复实施轮执行。
+
+## 7. 最终提交
+
+| 项 | 值 |
+|---|---|
+| 分支 | `wip/fs-identity-inv-01` |
+| 内容提交 | `02383b4ba2e8ec077c7b718824919e1a38cab30c`（30 files, +3857/-0） |
+| 基线父提交 | `5123e6840452917abfe82e6fdc700f5ab5e0519f` |
+| 推送 | `origin/wip/fs-identity-inv-01` == `02383b4` |
+| `main` / `origin/main` | 均为 `79b99e53ed218e06ece85c49af70d4cd2385ac3a`，未动 |
+| 工作区 | clean |
+
+本表与本文件 §5 的 `investigation-report.md` 哈希由**第二个 docs 提交**回填；遵守"禁止 amend/rebase/merge"，
+未压入 `02383b4`，回填提交自身 SHA 见 `git log --oneline -2 wip/fs-identity-inv-01`。
+入库时对 `logs/**` 用了 `git add -f`（`.gitignore` 的 `logs/` 规则会忽略任意层级同名目录，`.gitignore` 本身未改）。
