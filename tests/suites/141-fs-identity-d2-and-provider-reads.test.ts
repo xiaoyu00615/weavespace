@@ -31,10 +31,10 @@
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { lstatSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { lstatSync, readFileSync, readdirSync, readlinkSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
 import {
@@ -90,24 +90,60 @@ async function withProvider(fn: (ctx: Ctx) => Promise<void>): Promise<void> {
   }
 }
 
-/** 目录树指纹：相对路径 + 字节数 + 内容 SHA-256（只读，不跟随链接的语义由调用方保证）。 */
+/** 精确文件对象身份：始终由 bigint Stats 生成，禁止经 Number。 */
+function exactDevIno(absPath: string): string {
+  const info = lstatSync(absPath, { bigint: true });
+  return `${info.dev}:${info.ino}`;
+}
+
+/**
+ * 完整目录树指纹：包含根目录、每个子目录/文件的精确对象身份与元数据；
+ * 普通文件另含内容 SHA-256，符号链接记录链接自身身份与目标文本，不跟随目标。
+ *
+ * bigint Stats 避免大 dev/ino 经 Number 舍入；atime 刻意排除，因为只读遍历本身
+ * 可能改变访问时间，而 mtime/ctime、对象身份与内容足以检测本任务关注的写入/替换。
+ */
 function treeFingerprint(rootAbs: string): string {
   const rows: string[] = [];
-  const walk = (dir: string): void => {
-    for (const name of readdirSync(dir).sort()) {
-      const abs = join(dir, name);
-      const rel = relative(rootAbs, abs).replaceAll('\\', '/');
-      const st = lstatSync(abs);
-      if (st.isDirectory()) {
-        rows.push(`d ${rel}`);
-        walk(abs);
-      } else {
-        const digest = createHash('sha256').update(readFileSync(abs)).digest('hex');
-        rows.push(`f ${rel} ${st.size} ${digest}`);
+  const visit = (abs: string, rel: string): void => {
+    const info = lstatSync(abs, { bigint: true });
+    const kind = info.isDirectory()
+      ? 'd'
+      : info.isFile()
+        ? 'f'
+        : info.isSymbolicLink()
+          ? 'l'
+          : 'o';
+    const metadata = [
+      `dev=${info.dev}`,
+      `ino=${info.ino}`,
+      `mode=${info.mode}`,
+      `nlink=${info.nlink}`,
+      `size=${info.size}`,
+      `mtimeNs=${info.mtimeNs}`,
+      `ctimeNs=${info.ctimeNs}`,
+    ].join(' ');
+    if (info.isDirectory()) {
+      rows.push(`${kind} ${rel} ${metadata}`);
+      for (const name of readdirSync(abs).sort()) {
+        const child = join(abs, name);
+        const childRel = rel === '.' ? name : `${rel}/${name}`;
+        visit(child, childRel);
       }
+      return;
     }
+    if (info.isFile()) {
+      const digest = createHash('sha256').update(readFileSync(abs)).digest('hex');
+      rows.push(`${kind} ${rel} ${metadata} sha256=${digest}`);
+      return;
+    }
+    if (info.isSymbolicLink()) {
+      rows.push(`${kind} ${rel} ${metadata} target=${JSON.stringify(readlinkSync(abs))}`);
+      return;
+    }
+    rows.push(`${kind} ${rel} ${metadata}`);
   };
-  walk(rootAbs);
+  visit(rootAbs, '.');
   return rows.join('\n');
 }
 
@@ -124,15 +160,22 @@ test('T1-01 真实项目根复制：副本上回收安全停止，原标记逐�
     assert.equal(first.status, 'MOVED', `夹具前提：原根必须能回收 ${first.status}/${first.errorCode ?? '-'}`);
 
     const originalMarkerBytes = readFileSync(h.markerPath());
+    const originalMarkerIdentity = exactDevIno(h.markerPath());
     const originalPayloadBytes = readFileSync(h.payloadPath('op-orig-0001'));
 
     // 2) 真实复制整个项目根（含 .weavespace），不是伪造 marker 字符串
     const copyRoot = join(h.base, 'copy');
     await cp(h.root, copyRoot, { recursive: true });
     assert.notEqual(
-      lstatSync(join(copyRoot, TRASH_DIR)).ino,
-      lstatSync(join(h.root, TRASH_DIR)).ino,
-      '夹具前提：复制出来的目录必须是**另一个** inode',
+      exactDevIno(join(copyRoot, TRASH_DIR)),
+      exactDevIno(join(h.root, TRASH_DIR)),
+      '夹具前提：复制出来的目录必须是**另一个**精确对象身份',
+    );
+    const copiedMarkerIdentityBefore = exactDevIno(h.markerPath(copyRoot));
+    assert.notEqual(
+      copiedMarkerIdentityBefore,
+      originalMarkerIdentity,
+      '夹具前提：复制出来的 marker 必须是另一个精确文件对象',
     );
     assert.deepEqual(readFileSync(h.markerPath(copyRoot)), originalMarkerBytes, '复制本身不改标记字节');
 
@@ -149,6 +192,11 @@ test('T1-01 真实项目根复制：副本上回收安全停止，原标记逐�
       readFileSync(h.markerPath(copyRoot)),
       originalMarkerBytes,
       'D-2：原始历史 identity 必须逐字节保留（不得被改写成副本目录的身份）',
+    );
+    assert.equal(
+      exactDevIno(h.markerPath(copyRoot)),
+      copiedMarkerIdentityBefore,
+      'D-2：回收被拒后，副本 marker 的精确 dev:ino 必须与操作前完全一致',
     );
     assert.notEqual(
       lstatSync(h.markerPath(copyRoot)).ino,
