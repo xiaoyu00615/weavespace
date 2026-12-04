@@ -1,0 +1,195 @@
+{
+  "generatedAt": "2026-12-04T13:21:58.646Z",
+  "suites": [
+    "tests/suites/140-fs-identity-provider-reader.test.ts",
+    "tests/suites/141-fs-identity-d2-and-provider-reads.test.ts"
+  ],
+  "targets": {
+    "packages/storage/exact-identity-reader.ts": {
+      "sha256": "1919974f2836088465152d2b8f5160ddcfedf1a59be109842845eea201ca07db",
+      "bytes": 10977
+    },
+    "packages/storage/local-provider.ts": {
+      "sha256": "d1bfd342afed81a9e6126014186d9a10eeb4aaf4b5660c97f5333df873253038",
+      "bytes": 142152
+    }
+  },
+  "judgingRule": {
+    "behavioral": "exit !== 0 且 TAP 出现 not ok；且 expectTests 里每个前缀都命中；spawn 失败 / 超时 / 非零退出但零断言失败 → PROBE-ERROR（不计入 killed）",
+    "expectSurvive": "P05 预期存活：它检验的是\"能否发现内部比较退化为文本比较\"，真实文件系统造不出碰撞，按预期存活 = 缺口被量化；若它被咬住反而是测试增强了",
+    "exitPolicy": "任一探针未按预期 → exit 1；恢复失败或探针自身出错 → exit 2"
+  },
+  "totals": {
+    "mutations": 6,
+    "killed": 5,
+    "expectedSurvive": 1,
+    "unexpected": 0,
+    "probeErrors": 0
+  },
+  "unexpectedIds": [],
+  "probeErrorIds": [],
+  "results": [
+    {
+      "id": "P01",
+      "file": "packages/storage/exact-identity-reader.ts",
+      "suite": "tests/suites/140-fs-identity-provider-reader.test.ts",
+      "summary": "路径身份读取改回默认（number）Stats",
+      "expectTests": [
+        "E01-01"
+      ],
+      "expectSurvive": false,
+      "expectation": "KILLED",
+      "verdict": "KILLED",
+      "verdictReason": "预期用例全部变红",
+      "asExpected": true,
+      "matched": [
+        "E01-01"
+      ],
+      "exitCode": 1,
+      "durationMs": 621,
+      "failedCount": 16,
+      "failed": [
+        "E01-01 真实文件：适配层身份 === lstat({bigint:true}) === encodeExactIdentity 的来源",
+        "E01-02 目录同样能读身份，且身份是目录自身（不是其内容）",
+        "E01-03 不跟随链接：链接的身份是链接自身，不等于目标身份",
+        "E02-01 同一对象：句柄身份与路径身份完全一致",
+        "E02-02 句柄打开期间路径被替换：句柄仍指向原对象，路径指向新对象",
+        "E03 同卷 rename：对象连续时身份保持不变（内容相同不作为身份依据）",
+        "E04-01 覆盖保存用\"临时文件 + rename\"替换目录项：提交后的对象不是原来那个",
+        "E04-02 提交侧证据仍是旧编码口径（不是 wsid1），与 identityOf 逐字一致",
+        "E05-04 非身份字段的显式转换：超界返回 null，不静默截断（B05）",
+        "E06-01 前提：两个不同的 64 位整数确实会被旧 Number 表示合并成同一个值",
+        "E06-02 生产比较入口用精确身份：碰撞对判为不同对象",
+        "E06-03 真实对象的身份读取：本机 ino 量级如实记录（不据此断言平台性质）"
+      ],
+      "restoredSha256": "1919974f2836088465152d2b8f5160ddcfedf1a59be109842845eea201ca07db"
+    },
+    {
+      "id": "P01b",
+      "file": "packages/storage/exact-identity-reader.ts",
+      "suite": "tests/suites/141-fs-identity-d2-and-provider-reads.test.ts",
+      "summary": "Provider 实际路径读取（经适配层）退回默认 number Stats",
+      "expectTests": [
+        "T1-03",
+        "T2-02"
+      ],
+      "expectSurvive": false,
+      "expectation": "KILLED",
+      "verdict": "KILLED",
+      "verdictReason": "预期用例全部变红",
+      "asExpected": true,
+      "matched": [
+        "T1-03",
+        "T2-02"
+      ],
+      "exitCode": 1,
+      "durationMs": 402,
+      "failedCount": 5,
+      "failed": [
+        "T1-01 真实项目根复制：副本上回收安全停止，原标记逐字节不变",
+        "T1-02 复制后回收被拒：回收区前后状态一致且未到达写入 rename 钩子",
+        "T1-03 原位正常使用不受影响：连续两次回收都成功，标记字节始终不变",
+        "T1-04 复制后恢复同样以拒绝收场（不以\"改写历史\"收场）",
+        "T2-02 外部对象 rename 顶替占位 → 判 foreign（ERR_ENTRY_EXISTS），外部字节原样保留"
+      ],
+      "restoredSha256": "1919974f2836088465152d2b8f5160ddcfedf1a59be109842845eea201ca07db"
+    },
+    {
+      "id": "P02",
+      "file": "packages/storage/exact-identity-reader.ts",
+      "suite": "tests/suites/140-fs-identity-provider-reader.test.ts",
+      "summary": "句柄身份读取改回默认（number）Stats",
+      "expectTests": [
+        "E02-01"
+      ],
+      "expectSurvive": false,
+      "expectation": "KILLED",
+      "verdict": "KILLED",
+      "verdictReason": "预期用例全部变红",
+      "asExpected": true,
+      "matched": [
+        "E02-01"
+      ],
+      "exitCode": 1,
+      "durationMs": 695,
+      "failedCount": 5,
+      "failed": [
+        "E02-01 同一对象：句柄身份与路径身份完全一致",
+        "E02-02 句柄打开期间路径被替换：句柄仍指向原对象，路径指向新对象",
+        "E07-01 占位被同名 0 字节外部文件替换 → 拒绝，外部对象原样保留",
+        "E07-02 占位被同字节数的外部文件替换 → 拒绝，内容不变，不虚报成功",
+        "E07-03 占位被删除（名字空出）→ 重新占位一次并成功移动（精确比较不破坏正常路径）"
+      ],
+      "restoredSha256": "1919974f2836088465152d2b8f5160ddcfedf1a59be109842845eea201ca07db"
+    },
+    {
+      "id": "P03",
+      "file": "packages/storage/exact-identity-reader.ts",
+      "suite": "tests/suites/140-fs-identity-provider-reader.test.ts",
+      "summary": "内部身份比较改成 Number 比较（碰撞对将被判成同一对象）",
+      "expectTests": [
+        "E06-02"
+      ],
+      "expectSurvive": false,
+      "expectation": "KILLED",
+      "verdict": "KILLED",
+      "verdictReason": "预期用例全部变红",
+      "asExpected": true,
+      "matched": [
+        "E06-02"
+      ],
+      "exitCode": 1,
+      "durationMs": 701,
+      "failedCount": 1,
+      "failed": [
+        "E06-02 生产比较入口用精确身份：碰撞对判为不同对象"
+      ],
+      "restoredSha256": "1919974f2836088465152d2b8f5160ddcfedf1a59be109842845eea201ca07db"
+    },
+    {
+      "id": "P04",
+      "file": "packages/storage/local-provider.ts",
+      "suite": "tests/suites/140-fs-identity-provider-reader.test.ts",
+      "summary": "占位归属核验被绕过（观测到什么都判 owned）",
+      "expectTests": [
+        "E07-01",
+        "E07-02"
+      ],
+      "expectSurvive": false,
+      "expectation": "KILLED",
+      "verdict": "KILLED",
+      "verdictReason": "预期用例全部变红",
+      "asExpected": true,
+      "matched": [
+        "E07-01",
+        "E07-02"
+      ],
+      "exitCode": 1,
+      "durationMs": 641,
+      "failedCount": 2,
+      "failed": [
+        "E07-01 占位被同名 0 字节外部文件替换 → 拒绝，外部对象原样保留",
+        "E07-02 占位被同字节数的外部文件替换 → 拒绝，内容不变，不虚报成功"
+      ],
+      "restoredSha256": "d1bfd342afed81a9e6126014186d9a10eeb4aaf4b5660c97f5333df873253038"
+    },
+    {
+      "id": "P05",
+      "file": "packages/storage/local-provider.ts",
+      "suite": "tests/suites/140-fs-identity-provider-reader.test.ts",
+      "summary": "Provider 内部比较换回\"历史兼容文本\"比较（有损）",
+      "expectTests": [],
+      "expectSurvive": true,
+      "expectation": "SURVIVED",
+      "verdict": "SURVIVED",
+      "verdictReason": "套件仍然全绿",
+      "asExpected": true,
+      "matched": [],
+      "exitCode": 0,
+      "durationMs": 628,
+      "failedCount": 0,
+      "failed": [],
+      "restoredSha256": "d1bfd342afed81a9e6126014186d9a10eeb4aaf4b5660c97f5333df873253038"
+    }
+  ]
+}

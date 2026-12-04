@@ -1,0 +1,151 @@
+# 手工复现 P01b：只施加变异并跑 Suite 141，保留完整 TAP 以检查 T2-02 的**失败位置**
+# 目的：判断 T2-02 是在"占位归属核验"处失败，还是更早（身份读取/编码阶段）就失败
+$ node tests/suites/141-fs-identity-d2-and-provider-reads.test.ts
+TAP version 13
+# Subtest: T1-01 真实项目根复制：副本上回收安全停止，原标记逐字节不变
+not ok 1 - T1-01 真实项目根复制：副本上回收安全停止，原标记逐字节不变
+  ---
+  duration_ms: 35.5363
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\suites\\141-fs-identity-d2-and-provider-reads.test.ts:130:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    夹具前提：原根必须能回收 REJECTED/ERR_TRASH_UNAVAILABLE
+    + actual - expected
+
+    + 'REJECTED'
+    - 'MOVED'
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'MOVED'
+  actual: 'REJECTED'
+  operator: 'strictEqual'
+  stack: |-
+    file:///D:/Workspace/projects/weavespace/tests/suites/141-fs-identity-d2-and-provider-reads.test.ts:136:12
+    async withProvider (file:///D:/Workspace/projects/weavespace/tests/suites/141-fs-identity-d2-and-provider-reads.test.ts:78:5)
+    async TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/suites/141-fs-identity-d2-and-provider-reads.test.ts:131:3)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: T1-02 复制后回收被拒：回收区前后状态一致且未到达写入 rename 钩子
+not ok 2 - T1-02 复制后回收被拒：回收区前后状态一致且未到达写入 rename 钩子
+  ---
+  duration_ms: 22.5667
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\suites\\141-fs-identity-d2-and-provider-reads.test.ts:191:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+
+    + 'REJECTED'
+    - 'MOVED'
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'MOVED'
+  actual: 'REJECTED'
+  operator: 'strictEqual'
+  stack: |-
+    file:///D:/Workspace/projects/weavespace/tests/suites/141-fs-identity-d2-and-provider-reads.test.ts:195:12
+    async withProvider (file:///D:/Workspace/projects/weavespace/tests/suites/141-fs-identity-d2-and-provider-reads.test.ts:78:5)
+    async TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/suites/141-fs-identity-d2-and-provider-reads.test.ts:192:3)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: T1-03 原位正常使用不受影响：连续两次回收都成功，标记字节始终不变
+not ok 3 - T1-03 原位正常使用不受影响：连续两次回收都成功，标记字节始终不变
+  ---
+  duration_ms: 17.3307
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\suites\\141-fs-identity-d2-and-provider-reads.test.ts:222:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    REJECTED/ERR_TRASH_UNAVAILABLE
+    + actual - expected
+
+    + 'REJECTED'
+    - 'MOVED'
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'MOVED'
+  actual: 'REJECTED'
+  operator: 'strictEqual'
+  stack: |-
+    file:///D:/Workspace/projects/weavespace/tests/suites/141-fs-identity-d2-and-provider-reads.test.ts:227:12
+    async withProvider (file:///D:/Workspace/projects/weavespace/tests/suites/141-fs-identity-d2-and-provider-reads.test.ts:78:5)
+    async TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/suites/141-fs-identity-d2-and-provider-reads.test.ts:223:3)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: T1-04 复制后恢复同样以拒绝收场（不以"改写历史"收场）
+not ok 4 - T1-04 复制后恢复同样以拒绝收场（不以"改写历史"收场）
+  ---
+  duration_ms: 18.0845
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\suites\\141-fs-identity-d2-and-provider-reads.test.ts:242:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+
+    + 'REJECTED'
+    - 'MOVED'
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'MOVED'
+  actual: 'REJECTED'
+  operator: 'strictEqual'
+  stack: |-
+    file:///D:/Workspace/projects/weavespace/tests/suites/141-fs-identity-d2-and-provider-reads.test.ts:247:12
+    async withProvider (file:///D:/Workspace/projects/weavespace/tests/suites/141-fs-identity-d2-and-provider-reads.test.ts:78:5)
+    async TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/suites/141-fs-identity-d2-and-provider-reads.test.ts:243:3)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: T2-01 结构闸门（不是行为证明）：Provider 必须统一走 readPathIdentity
+ok 5 - T2-01 结构闸门（不是行为证明）：Provider 必须统一走 readPathIdentity
+  ---
+  duration_ms: 1.4828
+  type: 'test'
+  ...
+# Subtest: T2-02 外部对象 rename 顶替占位 → 判 foreign（ERR_ENTRY_EXISTS），外部字节原样保留
+not ok 6 - T2-02 外部对象 rename 顶替占位 → 判 foreign（ERR_ENTRY_EXISTS），外部字节原样保留
+  ---
+  duration_ms: 19.5281
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\suites\\141-fs-identity-d2-and-provider-reads.test.ts:287:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    必须由归属核验判 foreign，而不是"读不到身份"
+    + actual - expected
+
+    + 'ERR_TRASH_UNAVAILABLE'
+    - 'ERR_ENTRY_EXISTS'
+           ^
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'ERR_ENTRY_EXISTS'
+  actual: 'ERR_TRASH_UNAVAILABLE'
+  operator: 'strictEqual'
+  stack: |-
+    file:///D:/Workspace/projects/weavespace/tests/suites/141-fs-identity-d2-and-provider-reads.test.ts:304:12
+    async withProvider (file:///D:/Workspace/projects/weavespace/tests/suites/141-fs-identity-d2-and-provider-reads.test.ts:78:5)
+    async TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/suites/141-fs-identity-d2-and-provider-reads.test.ts:288:3)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 1
+# fail 5
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 122.9133
+node exit=1

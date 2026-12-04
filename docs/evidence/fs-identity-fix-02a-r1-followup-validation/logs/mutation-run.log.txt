@@ -1,0 +1,18 @@
+$ node tools/fs-identity/mutations-fix02a.mjs
+P01 KILLED      as-expected exit=1 (621ms) restore=1919974f2836…  预期用例全部变红
+    ↳ E01-01 真实文件：适配层身份 === lstat({bigint:true}) === encodeExactIdentity 的来源 | E01-02 目录同样能读身份，且身份是目录自身（不是其内容） | E01-03 不跟随链接：链接的身份是链接自身，不等于目标身份 | E02-01 同一对象：句柄身份与路径身份完全一致
+P01b KILLED      as-expected exit=1 (402ms) restore=1919974f2836…  预期用例全部变红
+    ↳ T1-01 真实项目根复制：副本上回收安全停止，原标记逐字节不变 | T1-02 复制后回收被拒：回收区前后状态一致且未到达写入 rename 钩子 | T1-03 原位正常使用不受影响：连续两次回收都成功，标记字节始终不变 | T1-04 复制后恢复同样以拒绝收场（不以"改写历史"收场）
+P02 KILLED      as-expected exit=1 (695ms) restore=1919974f2836…  预期用例全部变红
+    ↳ E02-01 同一对象：句柄身份与路径身份完全一致 | E02-02 句柄打开期间路径被替换：句柄仍指向原对象，路径指向新对象 | E07-01 占位被同名 0 字节外部文件替换 → 拒绝，外部对象原样保留 | E07-02 占位被同字节数的外部文件替换 → 拒绝，内容不变，不虚报成功
+P03 KILLED      as-expected exit=1 (701ms) restore=1919974f2836…  预期用例全部变红
+    ↳ E06-02 生产比较入口用精确身份：碰撞对判为不同对象
+P04 KILLED      as-expected exit=1 (641ms) restore=d1bfd342afed…  预期用例全部变红
+    ↳ E07-01 占位被同名 0 字节外部文件替换 → 拒绝，外部对象原样保留 | E07-02 占位被同字节数的外部文件替换 → 拒绝，内容不变，不虚报成功
+P05 SURVIVED    as-expected exit=0 (628ms) restore=d1bfd342afed…  套件仍然全绿
+
+[mutations] wrote docs/evidence/fs-identity-fix-02a-r1/logs/mutations-2026-12-04T13-21-58Z.json
+[mutations] killed 5/6, expected-survivors 1, unexpected 0
+[mutations] packages/storage/exact-identity-reader.ts sha256=1919974f2836088465152d2b8f5160ddcfedf1a59be109842845eea201ca07db
+[mutations] packages/storage/local-provider.ts sha256=d1bfd342afed81a9e6126014186d9a10eeb4aaf4b5660c97f5333df873253038
+exit=0

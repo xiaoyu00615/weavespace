@@ -1,0 +1,28 @@
+$ node probes/replace-collision-proof.mjs   # 三次
+--- run 1 ---
+{
+  "found": true,
+  "originalObjectA": {
+    "name": "s0.txt",
+    "exactBigint": "2398801474:12103424000400883",
+    "numberText": "2398801474:12103424000400884"
+  },
+  "replacementObjectB": {
+    "name": "s1.txt",
+    "exactBigint": "2398801474:12103424000400884",
+    "numberText": "2398801474:12103424000400884"
+  },
+  "exactIdentitiesDiffer": true,
+  "staleIdentityOfA": "2398801474:12103424000400884",
+  "identityOfPathAfterReplacement": "2398801474:12103424000400884",
+  "identityTextEqual": true,
+  "trashEntryStatus": "MOVED",
+  "trashEntryErrorCode": null,
+  "replacementStillAtPath": false,
+  "payloadCreated": true,
+  "payloadBytes": "x"
+}
+--- run 2 ---
+{"found":false}
+--- run 3 ---
+{"found":false}

@@ -1,0 +1,125 @@
+TAP version 13
+# Subtest: E01-01 真实文件：适配层身份 === lstat({bigint:true}) === encodeExactIdentity 的来源
+ok 1 - E01-01 真实文件：适配层身份 === lstat({bigint:true}) === encodeExactIdentity 的来源
+  ---
+  duration_ms: 35.8789
+  type: 'test'
+  ...
+# Subtest: E01-02 目录同样能读身份，且身份是目录自身（不是其内容）
+ok 2 - E01-02 目录同样能读身份，且身份是目录自身（不是其内容）
+  ---
+  duration_ms: 15.122
+  type: 'test'
+  ...
+# Subtest: E01-03 不跟随链接：链接的身份是链接自身，不等于目标身份
+ok 3 - E01-03 不跟随链接：链接的身份是链接自身，不等于目标身份
+  ---
+  duration_ms: 18.0496
+  type: 'test'
+  ...
+# Subtest: E02-01 同一对象：句柄身份与路径身份完全一致
+ok 4 - E02-01 同一对象：句柄身份与路径身份完全一致
+  ---
+  duration_ms: 14.2699
+  type: 'test'
+  ...
+# Subtest: E02-02 句柄打开期间路径被替换：句柄仍指向原对象，路径指向新对象
+ok 5 - E02-02 句柄打开期间路径被替换：句柄仍指向原对象，路径指向新对象
+  ---
+  duration_ms: 30.6109
+  type: 'test'
+  ...
+# Subtest: E03 同卷 rename：对象连续时身份保持不变（内容相同不作为身份依据）
+ok 6 - E03 同卷 rename：对象连续时身份保持不变（内容相同不作为身份依据）
+  ---
+  duration_ms: 20.2083
+  type: 'test'
+  ...
+# Subtest: E04-01 覆盖保存用"临时文件 + rename"替换目录项：提交后的对象不是原来那个
+ok 7 - E04-01 覆盖保存用"临时文件 + rename"替换目录项：提交后的对象不是原来那个
+  ---
+  duration_ms: 25.881
+  type: 'test'
+  ...
+# Subtest: E04-02 提交侧证据仍是旧编码口径（不是 wsid1），与 identityOf 逐字一致
+ok 8 - E04-02 提交侧证据仍是旧编码口径（不是 wsid1），与 identityOf 逐字一致
+  ---
+  duration_ms: 21.4183
+  type: 'test'
+  ...
+# Subtest: E05-01 不存在：只有 ENOENT/ENOTDIR 才被解释成 not-found
+ok 9 - E05-01 不存在：只有 ENOENT/ENOTDIR 才被解释成 not-found
+  ---
+  duration_ms: 15.1561
+  type: 'test'
+  ...
+# Subtest: E05-02 不可用身份：0 / 越界 / 非 bigint 一律拒绝，且不给出替代值
+ok 10 - E05-02 不可用身份：0 / 越界 / 非 bigint 一律拒绝，且不给出替代值
+  ---
+  duration_ms: 0.9035
+  type: 'test'
+  ...
+# Subtest: E05-03 IO 异常分类：权限错误绝不能被折叠成"不存在"
+ok 11 - E05-03 IO 异常分类：权限错误绝不能被折叠成"不存在"
+  ---
+  duration_ms: 0.3672
+  type: 'test'
+  ...
+# Subtest: E05-04 非身份字段的显式转换：超界返回 null，不静默截断（B05）
+ok 12 - E05-04 非身份字段的显式转换：超界返回 null，不静默截断（B05）
+  ---
+  duration_ms: 15.4069
+  type: 'test'
+  ...
+# Subtest: E06-01 前提：两个不同的 64 位整数确实会被旧 Number 表示合并成同一个值
+ok 13 - E06-01 前提：两个不同的 64 位整数确实会被旧 Number 表示合并成同一个值
+  ---
+  duration_ms: 16.7134
+  type: 'test'
+  ...
+# Subtest: E06-02 生产比较入口用精确身份：碰撞对判为不同对象
+ok 14 - E06-02 生产比较入口用精确身份：碰撞对判为不同对象
+  ---
+  duration_ms: 12.7683
+  type: 'test'
+  ...
+# Subtest: E06-03 真实对象的身份读取：本机 ino 量级如实记录（不据此断言平台性质）
+ok 15 - E06-03 真实对象的身份读取：本机 ino 量级如实记录（不据此断言平台性质）
+  ---
+  duration_ms: 11.2254
+  type: 'test'
+  ...
+# real identity ino=7036874419607073 (>2^53 ? false)
+# Subtest: E07-01 占位被同名 0 字节外部文件替换 → 拒绝，外部对象原样保留
+ok 16 - E07-01 占位被同名 0 字节外部文件替换 → 拒绝，外部对象原样保留
+  ---
+  duration_ms: 64.2918
+  type: 'test'
+  ...
+# Subtest: E07-02 占位被同字节数的外部文件替换 → 拒绝，内容不变，不虚报成功
+ok 17 - E07-02 占位被同字节数的外部文件替换 → 拒绝，内容不变，不虚报成功
+  ---
+  duration_ms: 50.6885
+  type: 'test'
+  ...
+# Subtest: E07-03 占位被删除（名字空出）→ 重新占位一次并成功移动（精确比较不破坏正常路径）
+ok 18 - E07-03 占位被删除（名字空出）→ 重新占位一次并成功移动（精确比较不破坏正常路径）
+  ---
+  duration_ms: 50.8428
+  type: 'test'
+  ...
+# Subtest: E08-01 identityOf / entryFacts 仍返回 dev:ino 文本，绝不出现 wsid1
+ok 19 - E08-01 identityOf / entryFacts 仍返回 dev:ino 文本，绝不出现 wsid1
+  ---
+  duration_ms: 14.3741
+  type: 'test'
+  ...
+1..19
+# tests 19
+# suites 0
+# pass 19
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 444.0566

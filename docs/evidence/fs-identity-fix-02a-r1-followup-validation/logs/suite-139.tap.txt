@@ -1,0 +1,328 @@
+TAP version 13
+# Subtest: C01-01 前提：2^53 与 2^53+1 是两个不同的整数，但在 Number 上相等
+ok 1 - C01-01 前提：2^53 与 2^53+1 是两个不同的整数，但在 Number 上相等
+  ---
+  duration_ms: 3.2572
+  type: 'test'
+  ...
+# Subtest: C01-02 生产编码：2^53 与 2^53+1 得到不同字符串
+ok 2 - C01-02 生产编码：2^53 与 2^53+1 得到不同字符串
+  ---
+  duration_ms: 0.7017
+  type: 'test'
+  ...
+# Subtest: C01-03 前提：NTFS 形状 seq=33 的 1837759 / 1837760 在 Number 上碰撞
+ok 3 - C01-03 前提：NTFS 形状 seq=33 的 1837759 / 1837760 在 Number 上碰撞
+  ---
+  duration_ms: 0.6216
+  type: 'test'
+  ...
+# Subtest: C01-04 生产编码：NTFS 碰撞对得到不同字符串，且都能无损解析回来
+ok 4 - C01-04 生产编码：NTFS 碰撞对得到不同字符串，且都能无损解析回来
+  ---
+  duration_ms: 1.0671
+  type: 'test'
+  ...
+# Subtest: C01-05 生产编码：dev 维度同样不能经过 Number
+ok 5 - C01-05 生产编码：dev 维度同样不能经过 Number
+  ---
+  duration_ms: 0.6201
+  type: 'test'
+  ...
+# Subtest: C02-01 字符串看起来完全一致，但 Number 表示的整数已经变了
+ok 6 - C02-01 字符串看起来完全一致，但 Number 表示的整数已经变了
+  ---
+  duration_ms: 0.1304
+  type: 'test'
+  ...
+# Subtest: C02-02 Number 表示的整数与原值完全相同，但字符串已经不是它
+ok 7 - C02-02 Number 表示的整数与原值完全相同，但字符串已经不是它
+  ---
+  duration_ms: 0.105
+  type: 'test'
+  ...
+# Subtest: C02-03 两个反例方向相反，因此两个指标必须分别统计
+ok 8 - C02-03 两个反例方向相反，因此两个指标必须分别统计
+  ---
+  duration_ms: 1.3891
+  type: 'test'
+  ...
+# Subtest: C03-01 正常身份可编码，往返一致
+ok 9 - C03-01 正常身份可编码，往返一致
+  ---
+  duration_ms: 0.4575
+  type: 'test'
+  ...
+# Subtest: C03-02 上限常量与 ECMAScript 的安全整数一致（防手抄错）
+ok 10 - C03-02 上限常量与 ECMAScript 的安全整数一致（防手抄错）
+  ---
+  duration_ms: 0.8196
+  type: 'test'
+  ...
+# Subtest: C03-03 2^64 越界必须被拒绝（不是"当成大数处理"）
+ok 11 - C03-03 2^64 越界必须被拒绝（不是"当成大数处理"）
+  ---
+  duration_ms: 1.0717
+  type: 'test'
+  ...
+# Subtest: C03-04 0 分量不具备可用资格（当前产品约束）
+ok 12 - C03-04 0 分量不具备可用资格（当前产品约束）
+  ---
+  duration_ms: 0.2406
+  type: 'test'
+  ...
+# Subtest: C03-05 负数必须被拒绝
+ok 13 - C03-05 负数必须被拒绝
+  ---
+  duration_ms: 0.1901
+  type: 'test'
+  ...
+# Subtest: C03-06 非 bigint 一律拒绝，且不做自动转换
+ok 14 - C03-06 非 bigint 一律拒绝，且不做自动转换
+  ---
+  duration_ms: 0.3548
+  type: 'test'
+  ...
+# Subtest: C03-07 空值 / 不完整对象必须被拒绝
+ok 15 - C03-07 空值 / 不完整对象必须被拒绝
+  ---
+  duration_ms: 0.2003
+  type: 'test'
+  ...
+# Subtest: C04-01 非法前缀与未知版本
+ok 16 - C04-01 非法前缀与未知版本
+  ---
+  duration_ms: 0.4116
+  type: 'test'
+  ...
+# Subtest: C04-02 前导零 / 符号 / 空白 / 科学计数法 / 非十进制
+ok 17 - C04-02 前导零 / 符号 / 空白 / 科学计数法 / 非十进制
+  ---
+  duration_ms: 0.2171
+  type: 'test'
+  ...
+# Subtest: C04-03 缺段 / 多段 / 空段
+ok 18 - C04-03 缺段 / 多段 / 空段
+  ---
+  duration_ms: 0.1295
+  type: 'test'
+  ...
+# Subtest: C04-04 过长 / 越界 / 空串 / 非字符串
+ok 19 - C04-04 过长 / 越界 / 空串 / 非字符串
+  ---
+  duration_ms: 0.1544
+  type: 'test'
+  ...
+# Subtest: C04-05 编码器不会产出 0 分量，因此带前缀的 0 不是规范编码
+ok 20 - C04-05 编码器不会产出 0 分量，因此带前缀的 0 不是规范编码
+  ---
+  duration_ms: 0.0965
+  type: 'test'
+  ...
+# Subtest: C04-06 历史值（无前缀）按安全区间分类，不做舍入桶推断
+ok 21 - C04-06 历史值（无前缀）按安全区间分类，不做舍入桶推断
+  ---
+  duration_ms: 0.2153
+  type: 'test'
+  ...
+# Subtest: C04-07 编码与解析往返一致（含随机化的大整数）
+ok 22 - C04-07 编码与解析往返一致（含随机化的大整数）
+  ---
+  duration_ms: 0.876
+  type: 'test'
+  ...
+# Subtest: C05-01 exact 记录：相等 match(source=exact)，不等 mismatch
+ok 23 - C05-01 exact 记录：相等 match(source=exact)，不等 mismatch
+  ---
+  duration_ms: 0.302
+  type: 'test'
+  ...
+# Subtest: C05-02 legacy-safe 记录：数值相等 match(source=legacy)，不等 mismatch
+ok 24 - C05-02 legacy-safe 记录：数值相等 match(source=legacy)，不等 mismatch
+  ---
+  duration_ms: 0.1056
+  type: 'test'
+  ...
+# Subtest: C05-03 legacy-unsafe（dev / ino / 两者）一律 unprovable
+ok 25 - C05-03 legacy-unsafe（dev / ino / 两者）一律 unprovable
+  ---
+  duration_ms: 0.1419
+  type: 'test'
+  ...
+# Subtest: C05-04 unsafe 值恰好可被 double 表示，也**不得**升级为 match
+ok 26 - C05-04 unsafe 值恰好可被 double 表示，也**不得**升级为 match
+  ---
+  duration_ms: 0.146
+  type: 'test'
+  ...
+# Subtest: C05-05 unsafe 值与当前精确值**逐字相同**，依然 unprovable
+ok 27 - C05-05 unsafe 值与当前精确值**逐字相同**，依然 unprovable
+  ---
+  duration_ms: 0.1
+  type: 'test'
+  ...
+# Subtest: C05-06 历史舍入值与两个不同的当前值都"看起来像"，只能 unprovable
+ok 28 - C05-06 历史舍入值与两个不同的当前值都"看起来像"，只能 unprovable
+  ---
+  duration_ms: 0.0946
+  type: 'test'
+  ...
+# Subtest: C05-07 无效记录 / 不可用的当前身份 → unprovable（不是 mismatch）
+ok 29 - C05-07 无效记录 / 不可用的当前身份 → unprovable（不是 mismatch）
+  ---
+  duration_ms: 0.2161
+  type: 'test'
+  ...
+# Subtest: C05-08 三值边界：unprovable 永远不会被折叠成 mismatch
+ok 30 - C05-08 三值边界：unprovable 永远不会被折叠成 mismatch
+  ---
+  duration_ms: 0.1316
+  type: 'test'
+  ...
+# Subtest: C07-01 历史零值分量 0:5 / 5:0 / 0:0 一律 invalid(zero-component)，raw 保留
+ok 31 - C07-01 历史零值分量 0:5 / 5:0 / 0:0 一律 invalid(zero-component)，raw 保留
+  ---
+  duration_ms: 0.0977
+  type: 'test'
+  ...
+# Subtest: C07-02 历史零值记录与任何当前身份比较都只能 unprovable，绝不是 mismatch
+ok 32 - C07-02 历史零值记录与任何当前身份比较都只能 unprovable，绝不是 mismatch
+  ---
+  duration_ms: 0.2821
+  type: 'test'
+  ...
+# Subtest: C07-03 零值收紧不得影响非零 legacy-safe 的既有行为（回归锁）
+ok 33 - C07-03 零值收紧不得影响非零 legacy-safe 的既有行为（回归锁）
+  ---
+  duration_ms: 0.4052
+  type: 'test'
+  ...
+# Subtest: C08-01 手写 legacy-safe 但 dev 超出安全整数范围 → 不得 match
+ok 34 - C08-01 手写 legacy-safe 但 dev 超出安全整数范围 → 不得 match
+  ---
+  duration_ms: 0.38
+  type: 'test'
+  ...
+# Subtest: C08-02 手写 legacy-safe 但 ino 超出安全整数范围 → 不得 match
+ok 35 - C08-02 手写 legacy-safe 但 ino 超出安全整数范围 → 不得 match
+  ---
+  duration_ms: 0.3457
+  type: 'test'
+  ...
+# Subtest: C08-03 未知 kind → 不得 match（不能靠"落到最后一个分支"兜住）
+ok 36 - C08-03 未知 kind → 不得 match（不能靠"落到最后一个分支"兜住）
+  ---
+  duration_ms: 0.446
+  type: 'test'
+  ...
+# Subtest: C08-04 分类与 raw 不一致 → 不得 match
+ok 37 - C08-04 分类与 raw 不一致 → 不得 match
+  ---
+  duration_ms: 0.4872
+  type: 'test'
+  ...
+# Subtest: C08-05 记录字段是 number 而不是 bigint → 不得 match（不做自动转换）
+ok 38 - C08-05 记录字段是 number 而不是 bigint → 不得 match（不做自动转换）
+  ---
+  duration_ms: 1.2334
+  type: 'test'
+  ...
+# Subtest: C08-06 记录字段缺失 / 为零 / 负数 / 超出 64 位 → 不得 match
+ok 39 - C08-06 记录字段缺失 / 为零 / 负数 / 超出 64 位 → 不得 match
+  ---
+  duration_ms: 0.3032
+  type: 'test'
+  ...
+# Subtest: C08-07 不可信的记录一律不得返回明确 mismatch（那是"确认不存在"的口吻）
+ok 40 - C08-07 不可信的记录一律不得返回明确 mismatch（那是"确认不存在"的口吻）
+  ---
+  duration_ms: 0.1425
+  type: 'test'
+  ...
+# Subtest: C08-08 正向控制：内容完全一致的记录仍须正常 match（不是"一律拒绝"）
+ok 41 - C08-08 正向控制：内容完全一致的记录仍须正常 match（不是"一律拒绝"）
+  ---
+  duration_ms: 0.3064
+  type: 'test'
+  ...
+# Subtest: C09-01 20 位是上限：2^64-1 恰好 20 位且必须通过
+ok 42 - C09-01 20 位是上限：2^64-1 恰好 20 位且必须通过
+  ---
+  duration_ms: 0.102
+  type: 'test'
+  ...
+# Subtest: C09-02 21 位分量必须 invalid(out-of-range)，且绝不截断成 20 位
+ok 43 - C09-02 21 位分量必须 invalid(out-of-range)，且绝不截断成 20 位
+  ---
+  duration_ms: 0.0891
+  type: 'test'
+  ...
+# Subtest: C09-03 超长分量（10 万位）直接拒绝，不进入大整数转换
+ok 44 - C09-03 超长分量（10 万位）直接拒绝，不进入大整数转换
+  ---
+  duration_ms: 0.7477
+  type: 'test'
+  ...
+# Subtest: C09-04 长度闸门必须先于 BigInt 转换出现（源码顺序约束）
+ok 45 - C09-04 长度闸门必须先于 BigInt 转换出现（源码顺序约束）
+  ---
+  duration_ms: 1.539
+  type: 'test'
+  ...
+# Subtest: C09-05 错误优先级不因新增长度闸门而改变（顺序即契约）
+ok 46 - C09-05 错误优先级不因新增长度闸门而改变（顺序即契约）
+  ---
+  duration_ms: 0.2483
+  type: 'test'
+  ...
+# Subtest: C10-01 三值判定表全覆盖：每一格都有确定答案，且 unprovable 不被折叠
+ok 47 - C10-01 三值判定表全覆盖：每一格都有确定答案，且 unprovable 不被折叠
+  ---
+  duration_ms: 0.406
+  type: 'test'
+  ...
+# Subtest: C10-02 match 的语义边界：只表示同一标识，不表示连续、更不表示授权
+ok 48 - C10-02 match 的语义边界：只表示同一标识，不表示连续、更不表示授权
+  ---
+  duration_ms: 0.1063
+  type: 'test'
+  ...
+# Subtest: C06-01 模块必须是零依赖纯函数模块（无 import、无 Number/parseInt）
+ok 49 - C06-01 模块必须是零依赖纯函数模块（无 import、无 Number/parseInt）
+  ---
+  duration_ms: 0.6999
+  type: 'test'
+  ...
+# Subtest: C06-02 不导出任何"资格/授权/升级"入口
+ok 50 - C06-02 不导出任何"资格/授权/升级"入口
+  ---
+  duration_ms: 0.1062
+  type: 'test'
+  ...
+# Subtest: C06-03 编译期保护文件仍在，且全部 expect-error 指令未被删除
+ok 51 - C06-03 编译期保护文件仍在，且全部 expect-error 指令未被删除
+  ---
+  duration_ms: 2.0801
+  type: 'test'
+  ...
+# Subtest: C06-04 match 的返回值形状固定（三值 + 来源）
+ok 52 - C06-04 match 的返回值形状固定（三值 + 来源）
+  ---
+  duration_ms: 0.1919
+  type: 'test'
+  ...
+# Subtest: C06-05 parseStoredIdentity 的四个 kind 都能被真实构造出来
+ok 53 - C06-05 parseStoredIdentity 的四个 kind 都能被真实构造出来
+  ---
+  duration_ms: 0.1217
+  type: 'test'
+  ...
+1..53
+# tests 53
+# suites 0
+# pass 53
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 65.6572

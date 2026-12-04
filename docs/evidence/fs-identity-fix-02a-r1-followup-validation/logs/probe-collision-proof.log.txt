@@ -1,0 +1,76 @@
+$ node probes/collision-proof.mjs   # 找到碰撞对后，用 Provider 公开入口验证
+--- run 1 ---
+{
+  "found": true,
+  "scanned": 5,
+  "fileA": {
+    "path": "f4.txt",
+    "exactBigint": "2398801474:11258999070268915",
+    "numberText": "2398801474:11258999070268916"
+  },
+  "fileB": {
+    "path": "f5.txt",
+    "exactBigint": "2398801474:11258999070268916",
+    "numberText": "2398801474:11258999070268916"
+  },
+  "exactIdentitiesDiffer": true,
+  "numberTextsEqual": true,
+  "identityOfA": "2398801474:11258999070268916",
+  "identityOfB": "2398801474:11258999070268916",
+  "identityTextEqual": true,
+  "trashEntryStatus": "MOVED",
+  "trashEntryErrorCode": null,
+  "fileBStillAtSourcePath": false,
+  "payloadExists": true,
+  "fileBBytesUnchanged": null
+}
+--- run 2 ---
+{
+  "found": true,
+  "scanned": 5,
+  "fileA": {
+    "path": "f4.txt",
+    "exactBigint": "2398801474:11540474046979571",
+    "numberText": "2398801474:11540474046979572"
+  },
+  "fileB": {
+    "path": "f5.txt",
+    "exactBigint": "2398801474:11540474046979572",
+    "numberText": "2398801474:11540474046979572"
+  },
+  "exactIdentitiesDiffer": true,
+  "numberTextsEqual": true,
+  "identityOfA": "2398801474:11540474046979572",
+  "identityOfB": "2398801474:11540474046979572",
+  "identityTextEqual": true,
+  "trashEntryStatus": "MOVED",
+  "trashEntryErrorCode": null,
+  "fileBStillAtSourcePath": false,
+  "payloadExists": true,
+  "fileBBytesUnchanged": null
+}
+--- run 3 ---
+{
+  "found": true,
+  "scanned": 5,
+  "fileA": {
+    "path": "f4.txt",
+    "exactBigint": "2398801474:11821949023690227",
+    "numberText": "2398801474:11821949023690228"
+  },
+  "fileB": {
+    "path": "f5.txt",
+    "exactBigint": "2398801474:11821949023690228",
+    "numberText": "2398801474:11821949023690228"
+  },
+  "exactIdentitiesDiffer": true,
+  "numberTextsEqual": true,
+  "identityOfA": "2398801474:11821949023690228",
+  "identityOfB": "2398801474:11821949023690228",
+  "identityTextEqual": true,
+  "trashEntryStatus": "MOVED",
+  "trashEntryErrorCode": null,
+  "fileBStillAtSourcePath": false,
+  "payloadExists": true,
+  "fileBBytesUnchanged": null
+}
