@@ -195,3 +195,35 @@ git status --short -- apps packages plugins tests              # 应无未跟踪
 > `logs/` 被 `.gitignore` 的 `logs/` 规则匹配（**任意层级**同名目录，`ripgrep` 也默认跳过），
 > 暂存这些文件必须 `git add -f docs/evidence/fs-identity-design-01/logs`。
 > 若漏掉 `-f`，提交里会没有日志，而工作区看起来"已 add 过"。
+
+## 8. 提交与推送状态
+
+| 项 | 值 |
+|---|---|
+| 设计分支 | `wip/fs-identity-design-01` |
+| 内容提交 | `95d64dd46e9623fb0b6c77b85804d31d33108f49` |
+| 内容提交父提交 | `1df480e0a17bd9d5614805beb9039a6d845784cf`（= 任务书指定基线） |
+| 内容提交规模 | 30 files changed, 21091 insertions(+), 3 deletions(-) |
+| 远程 HEAD | `origin/wip/fs-identity-design-01` = `95d64dd`（`git ls-remote` 已核） |
+| 本地 vs 远程 | `rev-list --left-right --count` = `0 0` |
+| `main` | `79b99e53ed218e06ece85c49af70d4cd2385ac3a` |
+| `origin/main` | `79b99e53ed218e06ece85c49af70d4cd2385ac3a`（**未动**） |
+| 冻结区 `1df480e..HEAD -- apps packages plugins tests` | **空** |
+| 工作区 | 干净（`git status --short` 为空） |
+
+**回填说明**：本 §8 是在内容提交 `95d64dd` **之后**写入的，因此回填本身产生第二个
+docs-only 提交；该提交的 SHA 不在本表内（否则会自我引用），以 `git log --oneline -2`
+为准。两次提交**都不修改任何文件内容**，第二次只改本 `manifest.md` 的 §8。
+这是 INV-01 同一套回填惯例（`1df480e` 即其回填提交），**未使用 `amend`**。
+
+## 9. 最终状态
+
+- 状态：**READY_FOR_GPT_DESIGN_REVIEW**。
+- **未关闭任何风险**：`RISK-FS-IDENTITY-01` / `RISK-FS-IDENTITY-02` 仍开放。
+  本轮是设计轮，交付的是契约、矩阵、兼容与迁移策略、平台能力边界与实施任务书；
+  真正的关闭条件是 FIX-01…FINAL 落地并通过 H01–H06 验收。
+- 未启动 `FIX-01`（需设计批准），未合并 `main`，未继续 UI-F03 后续研发。
+- 必须由产品或架构负责人批准的决策：`legacy-compatibility-and-migration.md` §7 的
+  **D-1…D-6**，以及 `implementation-plan.md` §3.7 的协议变更项（默认"不改变对外协议"）。
+  **在 D-1…D-6 获批前，不得对旧回收记录执行"自动恢复"或"自动删除"**——
+  无法证明归属的一律停在 `conflicted`，交人工判定。
