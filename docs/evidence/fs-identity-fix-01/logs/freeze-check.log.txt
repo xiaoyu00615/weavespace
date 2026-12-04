@@ -1,0 +1,18 @@
+$ git diff --check
+exit=0
+
+$ git status --short
+?? docs/evidence/fs-identity-fix-01/
+?? packages/storage/exact-identity.ts
+?? tests/suites/139-fs-identity-exact.test.ts
+?? tests/types/
+?? tools/fs-identity/mutations-fix01.mjs
+
+$ git diff --stat -- packages apps plugins tests
+(empty = 既有文件零修改)
+
+$ git status --short -- packages/storage/local-provider.ts packages/storage/path-safety.ts packages/storage/index.ts packages/project-registry apps plugins
+(empty = 冻结区干净)
+
+$ git diff --stat -- tests/suites
+(empty = 既有断言零修改)

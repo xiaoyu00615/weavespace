@@ -1,0 +1,147 @@
+{
+  "generatedAt": "2026-12-04T06:01:33.188Z",
+  "module": "packages/storage/exact-identity.ts",
+  "moduleSha256": "b2bff58859a7e2498c5f12da385870bd04251a637402da4d29721d95f4960970",
+  "moduleBytes": 18042,
+  "suite": "tests/suites/139-fs-identity-exact.test.ts",
+  "totals": {
+    "mutations": 7,
+    "behavioral": 6,
+    "behavioralKilled": 6,
+    "behavioralSurvived": 0
+  },
+  "survivedIds": [],
+  "results": [
+    {
+      "id": "M01",
+      "kind": "behavioral",
+      "summary": "encodeExactIdentity 把 ino 转成 Number 再格式化",
+      "expect": [
+        "C01-02 生产编码：2^53 与 2^53+1 得到不同字符串"
+      ],
+      "exitCode": 1,
+      "durationMs": 280,
+      "killed": true,
+      "failedCount": 5,
+      "failed": [
+        "C01-02 生产编码：2^53 与 2^53+1 得到不同字符串",
+        "C01-04 生产编码：NTFS 碰撞对得到不同字符串，且都能无损解析回来",
+        "C03-01 正常身份可编码，往返一致",
+        "C04-07 编码与解析往返一致（含随机化的大整数）",
+        "C06-01 模块必须是零依赖纯函数模块（无 import、无 Number/parseInt）"
+      ],
+      "restoredSha256": "b2bff58859a7e2498c5f12da385870bd04251a637402da4d29721d95f4960970"
+    },
+    {
+      "id": "M02",
+      "kind": "behavioral",
+      "summary": "encodeExactIdentity 把 dev 转成 Number 再格式化",
+      "expect": [
+        "C01-05 生产编码：dev 维度同样不能经过 Number"
+      ],
+      "exitCode": 1,
+      "durationMs": 204,
+      "killed": true,
+      "failedCount": 4,
+      "failed": [
+        "C01-05 生产编码：dev 维度同样不能经过 Number",
+        "C03-01 正常身份可编码，往返一致",
+        "C04-07 编码与解析往返一致（含随机化的大整数）",
+        "C06-01 模块必须是零依赖纯函数模块（无 import、无 Number/parseInt）"
+      ],
+      "restoredSha256": "b2bff58859a7e2498c5f12da385870bd04251a637402da4d29721d95f4960970"
+    },
+    {
+      "id": "M03",
+      "kind": "behavioral",
+      "summary": "legacy-unsafe 不再短路，落到数值比较（相等即 match）",
+      "expect": [
+        "C05-05 unsafe 值与当前精确值逐字相同，依然 unprovable"
+      ],
+      "exitCode": 1,
+      "durationMs": 225,
+      "killed": true,
+      "failedCount": 5,
+      "failed": [
+        "C05-03 legacy-unsafe（dev / ino / 两者）一律 unprovable",
+        "C05-04 unsafe 值恰好可被 double 表示，也**不得**升级为 match",
+        "C05-05 unsafe 值与当前精确值**逐字相同**，依然 unprovable",
+        "C05-06 历史舍入值与两个不同的当前值都\"看起来像\"，只能 unprovable",
+        "C05-08 三值边界：unprovable 永远不会被折叠成 mismatch"
+      ],
+      "restoredSha256": "b2bff58859a7e2498c5f12da385870bd04251a637402da4d29721d95f4960970"
+    },
+    {
+      "id": "M04",
+      "kind": "behavioral",
+      "summary": "把 current-identity-unusable 的 unprovable 折叠成 mismatch",
+      "expect": [
+        "C05-07 无效记录 / 不可用的当前身份 → unprovable（不是 mismatch）"
+      ],
+      "exitCode": 1,
+      "durationMs": 226,
+      "killed": true,
+      "failedCount": 1,
+      "failed": [
+        "C05-07 无效记录 / 不可用的当前身份 → unprovable（不是 mismatch）"
+      ],
+      "restoredSha256": "b2bff58859a7e2498c5f12da385870bd04251a637402da4d29721d95f4960970"
+    },
+    {
+      "id": "M05",
+      "kind": "behavioral",
+      "summary": "移除 64 位范围校验与零值校验",
+      "expect": [
+        "C03-03 2^64 越界必须被拒绝",
+        "C03-04 0 分量不具备可用资格"
+      ],
+      "exitCode": 1,
+      "durationMs": 296,
+      "killed": true,
+      "failedCount": 3,
+      "failed": [
+        "C03-03 2^64 越界必须被拒绝（不是\"当成大数处理\"）",
+        "C03-04 0 分量不具备可用资格（当前产品约束）",
+        "C05-07 无效记录 / 不可用的当前身份 → unprovable（不是 mismatch）"
+      ],
+      "restoredSha256": "b2bff58859a7e2498c5f12da385870bd04251a637402da4d29721d95f4960970"
+    },
+    {
+      "id": "M06",
+      "kind": "behavioral",
+      "summary": "允许 number 被自动转换成 bigint",
+      "expect": [
+        "C03-06 非 bigint 一律拒绝",
+        "C05-07 运行时塞进来的 number 必须是 unprovable"
+      ],
+      "exitCode": 1,
+      "durationMs": 222,
+      "killed": true,
+      "failedCount": 2,
+      "failed": [
+        "C03-06 非 bigint 一律拒绝，且不做自动转换",
+        "C05-07 无效记录 / 不可用的当前身份 → unprovable（不是 mismatch）"
+      ],
+      "restoredSha256": "b2bff58859a7e2498c5f12da385870bd04251a637402da4d29721d95f4960970"
+    },
+    {
+      "id": "M07",
+      "kind": "type-level",
+      "summary": "放宽 encodeExactIdentity 的参数类型，允许 number 进入（只应让 tsc 失败）",
+      "expect": [
+        "tsc 在 tests/types/exact-identity.typecheck.ts 报\"未使用的 @ts-expect-error\""
+      ],
+      "exitCode": 1,
+      "durationMs": 1208,
+      "killed": true,
+      "failedCount": 4,
+      "failed": [
+        "packages/storage/exact-identity.ts(176,24): error TS2345: Argument of type 'ExactEntryIdentity | { readonly dev: number | bigint; readonly ino: number | bigint; }' is not assignable to parameter of type 'ExactEntryIdentity'.",
+        "tests/types/exact-identity.typecheck.ts(31,1): error TS2578: Unused '@ts-expect-error' directive.",
+        "tests/types/exact-identity.typecheck.ts(34,1): error TS2578: Unused '@ts-expect-error' directive.",
+        "tests/types/exact-identity.typecheck.ts(37,1): error TS2578: Unused '@ts-expect-error' directive."
+      ],
+      "restoredSha256": "b2bff58859a7e2498c5f12da385870bd04251a637402da4d29721d95f4960970"
+    }
+  ]
+}
