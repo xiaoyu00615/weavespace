@@ -8,9 +8,10 @@
  * 唯一一份原始历史身份**，与 D-2「不自动升级、不覆盖、不删除原始历史身份」冲突。
  *
  * 本套件证明新行为：
- * - 真实把整个项目根复制一份（不是伪造 marker 字符串），副本上回收**安全停止**；
- * - 副本里的 `.ws-internal` **逐字节不变**、连临时文件都不留；
- * - `.weavespace` 整棵树**零写入**（用树指纹比较，而不只看标记这一个文件）；
+ * - 真实复制整个项目根（不是伪造 marker 字符串），验证该夹具的副本回收拒绝；
+ * - 副本里的 `.ws-internal` 字节及精确对象身份在操作前后保持一致；
+ * - `.weavespace` 前后树指纹相同、没有残留临时文件；写入 rename 钩子未到达；
+ *   不将前后状态相等解释为不存在任何瞬时写入，也不宣称覆盖全部旧文本碰撞场景；
  * - 已有的 payload / opId 目录原样保留（D-6：归属不明的对象保留并报告）；
  * - 原位正常使用**不受影响**（连续两次回收都成功，标记字节不变）。
  *
@@ -34,7 +35,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
 import {
@@ -90,24 +91,35 @@ async function withProvider(fn: (ctx: Ctx) => Promise<void>): Promise<void> {
   }
 }
 
-/** 目录树指纹：相对路径 + 字节数 + 内容 SHA-256（只读，不跟随链接的语义由调用方保证）。 */
+/** 精确文件对象身份：始终由 bigint Stats 生成，禁止经 Number。 */
+function exactDevIno(absPath: string): string {
+  const info = lstatSync(absPath, { bigint: true });
+  return `${info.dev}:${info.ino}`;
+}
+
+/**
+ * 根及所有普通目录/文件的前后状态指纹；不允许链接及其他特殊对象。
+ * bigint Stats 保持身份精度；排除读取本身可能改变的 atime。
+ * 前后状态相同不能证明不存在瞬时写入。
+ */
 function treeFingerprint(rootAbs: string): string {
   const rows: string[] = [];
-  const walk = (dir: string): void => {
-    for (const name of readdirSync(dir).sort()) {
-      const abs = join(dir, name);
-      const rel = relative(rootAbs, abs).replaceAll('\\', '/');
-      const st = lstatSync(abs);
-      if (st.isDirectory()) {
-        rows.push(`d ${rel}`);
-        walk(abs);
-      } else {
-        const digest = createHash('sha256').update(readFileSync(abs)).digest('hex');
-        rows.push(`f ${rel} ${st.size} ${digest}`);
+  const visit = (abs: string, rel: string): void => {
+    const info = lstatSync(abs, { bigint: true });
+    assert.ok(info.isDirectory() || info.isFile(), `夹具包含非普通对象：${rel}`);
+    const metadata = [
+      info.dev, info.ino, info.mode, info.nlink, info.size, info.mtimeNs, info.ctimeNs,
+    ].map(String);
+    if (info.isDirectory()) {
+      rows.push(JSON.stringify(['d', rel, ...metadata]));
+      for (const name of readdirSync(abs).sort()) {
+        visit(join(abs, name), rel === '.' ? name : `${rel}/${name}`);
       }
+    } else {
+      rows.push(JSON.stringify(['f', rel, ...metadata, createHash('sha256').update(readFileSync(abs)).digest('hex')]));
     }
   };
-  walk(rootAbs);
+  visit(rootAbs, '.');
   return rows.join('\n');
 }
 
@@ -124,15 +136,22 @@ test('T1-01 真实项目根复制：副本上回收安全停止，原标记逐�
     assert.equal(first.status, 'MOVED', `夹具前提：原根必须能回收 ${first.status}/${first.errorCode ?? '-'}`);
 
     const originalMarkerBytes = readFileSync(h.markerPath());
+    const originalMarkerIdentity = exactDevIno(h.markerPath());
     const originalPayloadBytes = readFileSync(h.payloadPath('op-orig-0001'));
 
     // 2) 真实复制整个项目根（含 .weavespace），不是伪造 marker 字符串
     const copyRoot = join(h.base, 'copy');
     await cp(h.root, copyRoot, { recursive: true });
     assert.notEqual(
-      lstatSync(join(copyRoot, TRASH_DIR)).ino,
-      lstatSync(join(h.root, TRASH_DIR)).ino,
-      '夹具前提：复制出来的目录必须是**另一个** inode',
+      exactDevIno(join(copyRoot, TRASH_DIR)),
+      exactDevIno(join(h.root, TRASH_DIR)),
+      '夹具前提：复制出来的目录必须是**另一个**精确对象身份',
+    );
+    const copiedMarkerIdentityBefore = exactDevIno(h.markerPath(copyRoot));
+    assert.notEqual(
+      copiedMarkerIdentityBefore,
+      originalMarkerIdentity,
+      '夹具前提：复制出来的 marker 必须是另一个精确文件对象',
     );
     assert.deepEqual(readFileSync(h.markerPath(copyRoot)), originalMarkerBytes, '复制本身不改标记字节');
 
@@ -150,9 +169,14 @@ test('T1-01 真实项目根复制：副本上回收安全停止，原标记逐�
       originalMarkerBytes,
       'D-2：原始历史 identity 必须逐字节保留（不得被改写成副本目录的身份）',
     );
+    assert.equal(
+      exactDevIno(h.markerPath(copyRoot)),
+      copiedMarkerIdentityBefore,
+      'D-2：回收被拒后，副本 marker 的精确 dev:ino 必须与操作前完全一致',
+    );
     assert.notEqual(
-      lstatSync(h.markerPath(copyRoot)).ino,
-      lstatSync(h.markerPath()).ino,
+      exactDevIno(h.markerPath(copyRoot)),
+      exactDevIno(h.markerPath()),
       '夹具对照：副本里的标记与原件是**不同** inode（内容相同是复制的产物，不是重写）',
     );
     assert.equal(readFileSync(join(copyRoot, 'b.md'), 'utf8'), '# b.md\n', '源文件不得被移动');
@@ -164,7 +188,7 @@ test('T1-01 真实项目根复制：副本上回收安全停止，原标记逐�
   });
 });
 
-test('T1-02 复制后回收失败不会改动 `.weavespace` 任一字节（树指纹比较）', async () => {
+test('T1-02 复制后回收被拒：回收区前后状态一致且未到达写入 rename 钩子', async () => {
   await withProvider(async (h) => {
     const sourceIdentity = await h.provider.identityOf!('a.md');
     assert.ok(sourceIdentity);
@@ -172,15 +196,25 @@ test('T1-02 复制后回收失败不会改动 `.weavespace` 任一字节（树�
 
     const copyRoot = join(h.base, 'copy2');
     await cp(h.root, copyRoot, { recursive: true });
-    const copyProvider = createLocalProvider({ rootDir: copyRoot, providerId: 'local:02a-r1-copy2' });
+    assert.notEqual(exactDevIno(join(copyRoot, TRASH_DIR)), exactDevIno(join(h.root, TRASH_DIR)));
+    let writeRenameCalls = 0;
+    const copyProvider = createLocalProvider({
+      rootDir: copyRoot,
+      providerId: 'local:02a-r1-copy2',
+      faults: { beforeOwnWriteRename: () => { writeRenameCalls += 1; } },
+    });
 
     const before = treeFingerprint(join(copyRoot, TRASH_DIR));
     const copySource = await copyProvider.identityOf!('b.md');
+    assert.ok(copySource);
     const res = await copyProvider.trashEntry!('op-copy-0002', 'b.md', copySource!);
     const after = treeFingerprint(join(copyRoot, TRASH_DIR));
 
     assert.equal(res.status, 'REJECTED');
-    assert.equal(before, after, '失败的尝试不得新增/删除/改写回收区里的任何文件（含临时文件）');
+    assert.equal(res.errorCode, 'ERR_TRASH_UNAVAILABLE');
+    assert.equal(before, after, '回收区操作前后可观察状态必须一致');
+    assert.equal(writeRenameCalls, 0, '不得到达内部文件写入 rename 钩子');
+    assert.equal(readFileSync(join(copyRoot, 'b.md'), 'utf8'), '# b.md\n', '源文件不得被移动');
     assert.equal(readdirSync(join(copyRoot, TRASH_DIR)).some((n) => n.startsWith('.ws-tmp-')), false);
   });
 });
@@ -220,7 +254,7 @@ test('T1-04 复制后恢复同样以拒绝收场（不以"改写历史"收场）
 
     // 恢复到**原来的路径**（副本里 a.md 已被回收，目标为空），否则会先撞上"路径不符"
     const restored = await copyProvider.restoreEntry!('op-rest-0001', 'a.md', sourceIdentity!, size);
-    // 复制出来的 payload 是**另一个 inode**，按记录身份必然对不上 → 只能拒绝
+    // 此真实复制夹具预期旧版 payload 身份文本不匹配；若碰撞则测试应暴露缺口，不宣称普遍保证。
     assert.equal(restored.status, 'REJECTED', `${restored.status}/${restored.errorCode ?? '-'}`);
     assert.equal(restored.errorCode, 'ERR_TRASH_STATE_CONFLICT');
     assert.equal(statSync(join(copyRoot, 'a.md'), { throwIfNoEntry: false }), undefined, '不得写出目标文件');
