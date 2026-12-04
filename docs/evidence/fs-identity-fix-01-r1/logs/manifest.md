@@ -131,6 +131,29 @@ git add -f docs/evidence/fs-identity-fix-01-r1/logs
 （构建器输出与 TAP 里的 `# 期望：…` 标题行自带）。已用 `sed -i 's/[[:space:]]\+$//'`
 去掉，字节数与哈希按清洗后记录。**没有**改动任何断言或输出文本，只删行尾空格。
 
+### 4.5 本表的哈希是**提交工作区字节**（LF），重新检出 `.txt` 会变
+
+本仓 `core.autocrlf=true` 且 `.gitattributes` 只把 `*.md` / `*.ts` / `*.tsx` / `*.json` /
+`*.svg` / `*.dot` 钉成 `eol=lf`，**没有** `*.txt` 规则。因此：
+
+| 文件类型 | blob（= 提交时工作区） | 重新检出后 |
+|---|---|---|
+| `.md` / `.json` / `.ts` | LF | LF，字节与哈希**不变** |
+| `.log.txt` / `.txt` | LF | **CRLF**，每行 +1 字节，字节与哈希**会变** |
+
+实测（`git checkout-index --prefix=/tmp/co/` 模拟全新检出）：
+
+```
+build-shell.log.txt   工作区 892 B  →  检出 916 B（24 行全部 CRLF）
+manifest.md           工作区 10905 B →  检出 10905 B（不变）
+mutations-…07-29-32Z.json 12024 B →  12024 B（不变）
+exact-identity.ts     22452 B →  22452 B（不变）
+```
+
+所以拿本表核对时，请先让 `.txt` 保持 LF（`git config core.autocrlf false` 后重新检出，
+或 `dos2unix docs/evidence/fs-identity-fix-01-r1/logs/*.txt`），否则**只有 `.txt` 行会报不一致**。
+这不是日志被改过，是换行转换。代码与 `.md` / `.json` 的哈希在任何平台都稳定。
+
 ---
 
 ## 5. 门禁摘要
@@ -206,8 +229,8 @@ git diff --name-status --diff-filter=MD a0deb05 -- packages apps plugins tests  
 ```
 
 > 不写死远程 HEAD 的 SHA：本表会随提交变化，任何写死的指针在下一次 push 之后就过期
-> （DESIGN-01 轮踩过）。也正因为本表不记录自身提交的 SHA，**本轮不需要"回填提交"**——
-> 一次内容提交即终态，`git log --oneline -1` 就是答案。任何情况下都不使用 `amend`。
+> （DESIGN-01 轮踩过）。因此本表**没有**"回填 SHA"的第二次提交；后续若补记说明（本轮
+> 就补了 §4.5 的换行符陷阱），一律作为**新增 docs-only 提交**，不使用 `amend`。
 
 ---
 
