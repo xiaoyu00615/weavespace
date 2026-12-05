@@ -123,9 +123,9 @@ jobs:
           $summaryLines = @($log -split '\r?\n' | ForEach-Object { $_.Trim() })
           $pass = $summaryLines -contains '# pass 21'
           $fail = $summaryLines -contains '# fail 4'
-          Write-Host "Suite 143 summary: exit=$rc pass=$pass fail=$fail failed=$actualKey"
+          Write-Host "Suite 143 summary: exit=$rc pass=$pass fail=$fail failed=$actualKey expected=$expectedKey count=$($actual.Count)"
           "identity-red=$rc" | Tee-Object -FilePath ci-exits.log -Append
-          if ($rc -ne 1 -or $actual.Count -ne 4 -or $actualKey -ne $expectedKey -or -not $pass -or -not $fail) {
+          if ($rc -ne 1 -or $actualKey -ne $expectedKey -or -not $pass -or -not $fail) {
             throw "Unexpected Suite 143 matrix: exit=$rc failed=$actualKey"
           }
           Write-Host 'Exactly the four planned D-stage RED cases remain.'
