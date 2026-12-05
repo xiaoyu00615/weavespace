@@ -17,6 +17,7 @@ import { createFakePicker } from '../../apps/server/src/folder-picker/fake-picke
 import { serializeConfig } from '../../apps/server/src/store/config.ts';
 import { createNodeStoreIo, type StoreIo } from '../../apps/server/src/store/io.ts';
 import { createLocalProvider, rootTokenOf } from '../../packages/storage/index.ts';
+import { encodeExactIdentity } from '../../packages/storage/exact-identity.ts';
 
 const PROJ = 'project-a';
 
@@ -232,7 +233,7 @@ test('P2-01q 意图已写但文件从未移动（崩溃在移动之前）：重�
     },
     {
       seed(root, storeDir) {
-        const ino = lstatSync(join(root, 'a.md'));
+        const ino = lstatSync(join(root, 'a.md'), { bigint: true });
         writeFileSync(
           join(storeDir, 'workspace.json'),
           serializeConfig({
@@ -259,7 +260,7 @@ test('P2-01q 意图已写但文件从未移动（崩溃在移动之前）：重�
                 rootToken: rootTokenOf(root),
                 originalPath: 'a.md',
                 entryKind: 'file',
-                identity: `${ino.dev}:${ino.ino}`,
+                identity: encodeExactIdentity({ dev: ino.dev, ino: ino.ino }),
                 size: 6,
                 deletedAt: '2026-11-22T00:00:00.000Z',
                 state: 'pending',
