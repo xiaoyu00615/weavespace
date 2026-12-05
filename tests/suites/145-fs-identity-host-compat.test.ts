@@ -47,3 +47,10 @@ test('unprovable candidates and opaque Provider strings never qualify', () => {
   assert.equal(findUniqueIdentityMatch([{ identity: safeS }], 'provider-token-v1'), undefined);
   assert.equal(isUsableIdentityText('provider-token-v1'), false);
 });
+
+test('legacy-safe identity used by metadata relocation matches exact Provider identity without rewriting raw key', () => {
+  const historical = { identity: safeS, label: 'metadata-row' };
+  const providerIdentity = exactS;
+  assert.equal(matchIdentityText(historical.identity, providerIdentity).kind, 'match');
+  assert.equal(historical.identity, safeS);
+});
