@@ -92,7 +92,7 @@ runMutation({
   mutantLog: 'ci-e-mut-p05-mutant.log',
 });
 
-const publicMarker = 'function recordMatches(raw: unknown, current: ExactEntryIdentity): boolean {\n  return matchRecord(parseStoredIdentity(raw), current).kind === \'match\';\n}';
+const publicMarker = "      const sourceIdentity = sourceStats.text;\n      if (!recordMatches(expectedIdentity, sourceStats.identity)) return reject('ERR_ENTRY_SOURCE_CHANGED');";
 const publicReplacement = 'function recordMatches(raw: unknown, current: ExactEntryIdentity): boolean {\n  const parsed = parseStoredIdentity(raw);\n  if (parsed.kind !== \'exact\' && parsed.kind !== \'legacy-safe\') return false;\n  return `${Number(parsed.dev)}:${Number(parsed.ino)}` === `${Number(current.dev)}:${Number(current.ino)}`;\n}';
 runMutation({
   label: 'E-MUT-02 public trashEntry recordMatches legacy fallback',
