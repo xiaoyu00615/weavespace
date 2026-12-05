@@ -1,0 +1,221 @@
+name: WeaveSpace FIX-02B-E / Fixture and mutation validation
+
+on:
+  push:
+    branches:
+      - 'wip/fs-identity-fix-02b-e-fixture-mutation'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fix-02b-e-fixture-mutation-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Windows / E compatibility matrix and isolated mutations
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout exact SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Setup pinned Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/shell/package-lock.json
+
+      - name: Establish owned canonical TEMP
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $actual = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $actual -ne $env:GITHUB_SHA) { throw 'Checkout SHA mismatch' }
+          $nodeVersion = node --version
+          if ($LASTEXITCODE -ne 0 -or $nodeVersion -ne 'v22.23.5') { throw 'Unexpected Node version' }
+          $npmVersion = npm --version
+          if ($LASTEXITCODE -ne 0) { throw 'npm unavailable' }
+          $info = node --input-type=module -e "import {realpathSync,mkdtempSync,statSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';const old=tmpdir(),native=realpathSync.native(old),owned=mkdtempSync(join(native,'ws-fix02b-e-')),s=statSync(owned,{bigint:true}),p=statSync(old,{bigint:true});if(s.dev!==p.dev)throw Error('volume changed');console.log(JSON.stringify({old,native,owned,dev:s.dev.toString(),ino:s.ino.toString(),birthtimeNs:s.birthtimeNs.toString()}))"
+          if ($LASTEXITCODE -ne 0 -or -not $info) { throw 'TEMP creation failed' }
+          $row = $info | ConvertFrom-Json
+          $owned = $row.owned
+          "WS_CI_OWNED_TEMP=$owned" >> $env:GITHUB_ENV
+          "WS_CI_OWNED_TEMP_TOKEN=$($row.dev):$($row.ino):$($row.birthtimeNs)" >> $env:GITHUB_ENV
+          "TEMP=$owned" >> $env:GITHUB_ENV
+          "TMP=$owned" >> $env:GITHUB_ENV
+          $header = [ordered]@{ sha=$actual; node=$nodeVersion; npm=$npmVersion; runner=$env:RUNNER_OS; os=[System.Environment]::OSVersion.VersionString; cwd=(Get-Location).Path; temp=$row }
+          $header | ConvertTo-Json -Depth 6 | Tee-Object -FilePath ci-environment.json
+          Get-CimInstance Win32_LogicalDisk | Select-Object DeviceID,FileSystem,DriveType | ConvertTo-Json | Tee-Object -FilePath ci-volumes.json
+
+      - name: Verify NTFS roots and junction rejection
+        run: |
+          node tools/dev/ci-environment-probe.mjs 2>&1 | Tee-Object -FilePath ci-root-controls.log
+          $rc = $LASTEXITCODE
+          "root-controls=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          if ($rc -ne 0) { exit $rc }
+          $events = @(Get-Content ci-root-controls.log | Where-Object { $_ -match '^\{' } | ForEach-Object { $_ | ConvertFrom-Json })
+          $ordinary = @($events | Where-Object { $_.event -eq 'ordinary' -and $_.inspection.status -eq 'READY' -and $_.volume.value.FileSystem -eq 'NTFS' })
+          $links = @($events | Where-Object { $_.event -eq 'link-control' -and $_.status -eq 'REJECTED' -and $_.inspection.reason -eq 'REPARSE_POINT' -and $_.link.value -eq $true })
+          if ($ordinary.Count -ne 3 -or $links.Count -ne 3) { throw 'Incomplete NTFS root/junction evidence' }
+
+      - name: Install root dependencies
+        run: |
+          npm ci 2>&1 | Tee-Object -FilePath ci-npm-root.log
+          $rc = $LASTEXITCODE
+          "npm-root=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+
+      - name: Install Shell dependencies
+        run: |
+          npm ci --prefix apps/shell 2>&1 | Tee-Object -FilePath ci-npm-shell.log
+          $rc = $LASTEXITCODE
+          "npm-shell=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+
+      - name: Typecheck core
+        run: |
+          npm run typecheck 2>&1 | Tee-Object -FilePath ci-typecheck-core.log
+          $rc = $LASTEXITCODE
+          "typecheck-core=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+
+      - name: Typecheck applications
+        run: |
+          npm run typecheck:apps 2>&1 | Tee-Object -FilePath ci-typecheck-apps.log
+          $rc = $LASTEXITCODE
+          "typecheck-apps=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+
+      - name: Run exact-identity primitives (Suite 139)
+        run: |
+          node --test --test-timeout=30000 tests/suites/139-fs-identity-exact.test.ts 2>&1 | Tee-Object -FilePath ci-suite-139.log
+          $runnerRc = $LASTEXITCODE
+          "suite139=$runnerRc" | Tee-Object -FilePath ci-exits.log -Append
+          node tools/dev/verify-fix02b-e-matrix.mjs ci-suite-139.log 58 $runnerRc 'Suite 139 exact identity'
+          $verifyRc = $LASTEXITCODE
+          "suite139-verify=$verifyRc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $verifyRc
+
+      - name: Run original Provider trash suites (90 + 93)
+        run: |
+          node --test --test-timeout=30000 tests/suites/90-s11ux02c03p2r1-trash-provider-safety.test.ts tests/suites/93-s11ux02c03p2r2-trash-provider-hardening.test.ts 2>&1 | Tee-Object -FilePath ci-suites-90-93.log
+          $runnerRc = $LASTEXITCODE
+          "provider-90-93=$runnerRc" | Tee-Object -FilePath ci-exits.log -Append
+          node tools/dev/verify-fix02b-e-matrix.mjs ci-suites-90-93.log 51 $runnerRc 'Provider suites 90 and 93'
+          $verifyRc = $LASTEXITCODE
+          "provider-90-93-verify=$verifyRc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $verifyRc
+
+      - name: Run Provider reader and root-read suites (140 + 141)
+        run: |
+          node --test --test-timeout=30000 tests/suites/140-fs-identity-provider-reader.test.ts tests/suites/141-fs-identity-d2-and-provider-reads.test.ts 2>&1 | Tee-Object -FilePath ci-suites-140-141.log
+          $runnerRc = $LASTEXITCODE
+          "provider-140-141=$runnerRc" | Tee-Object -FilePath ci-exits.log -Append
+          node tools/dev/verify-fix02b-e-matrix.mjs ci-suites-140-141.log 25 $runnerRc 'Provider suites 140 and 141'
+          $verifyRc = $LASTEXITCODE
+          "provider-140-141-verify=$verifyRc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $verifyRc
+
+      - name: Run full FIX-02B RED/GREEN matrix (Suite 143)
+        run: |
+          node --test --test-timeout=30000 tests/suites/143-fs-identity-cutover-red.test.ts 2>&1 | Tee-Object -FilePath ci-suite-143.log
+          $runnerRc = $LASTEXITCODE
+          "suite143=$runnerRc" | Tee-Object -FilePath ci-exits.log -Append
+          node tools/dev/verify-fix02b-e-matrix.mjs ci-suite-143.log 25 $runnerRc 'Suite 143 FIX-02B matrix'
+          $verifyRc = $LASTEXITCODE
+          "suite143-verify=$verifyRc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $verifyRc
+
+      - name: Run Storage compatibility suite (Suite 144)
+        run: |
+          node --test --test-timeout=30000 tests/suites/144-fs-identity-storage-compat.test.ts 2>&1 | Tee-Object -FilePath ci-suite-144.log
+          $runnerRc = $LASTEXITCODE
+          "suite144=$runnerRc" | Tee-Object -FilePath ci-exits.log -Append
+          node tools/dev/verify-fix02b-e-matrix.mjs ci-suite-144.log 14 $runnerRc 'Suite 144 Storage compatibility'
+          $verifyRc = $LASTEXITCODE
+          "suite144-verify=$verifyRc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $verifyRc
+
+      - name: Recheck Host compatibility suite (Suite 145)
+        run: |
+          node --test --test-timeout=30000 tests/suites/145-fs-identity-host-compat.test.ts 2>&1 | Tee-Object -FilePath ci-suite-145.log
+          $runnerRc = $LASTEXITCODE
+          "suite145=$runnerRc" | Tee-Object -FilePath ci-exits.log -Append
+          node tools/dev/verify-fix02b-e-matrix.mjs ci-suite-145.log 7 $runnerRc 'Suite 145 Host compatibility'
+          $verifyRc = $LASTEXITCODE
+          "suite145-verify=$verifyRc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $verifyRc
+
+      - name: Recheck Host metadata migration integration (Suite 146)
+        run: |
+          node --test --test-timeout=30000 tests/suites/146-fs-identity-host-migration.test.ts 2>&1 | Tee-Object -FilePath ci-suite-146.log
+          $runnerRc = $LASTEXITCODE
+          "suite146=$runnerRc" | Tee-Object -FilePath ci-exits.log -Append
+          node tools/dev/verify-fix02b-e-matrix.mjs ci-suite-146.log 1 $runnerRc 'Suite 146 Host migration integration'
+          $verifyRc = $LASTEXITCODE
+          "suite146-verify=$verifyRc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $verifyRc
+
+      - name: Recheck Store compatibility suite (Suite 147)
+        run: |
+          node --test --test-timeout=30000 tests/suites/147-fs-identity-store-compat.test.ts 2>&1 | Tee-Object -FilePath ci-suite-147.log
+          $runnerRc = $LASTEXITCODE
+          "suite147=$runnerRc" | Tee-Object -FilePath ci-exits.log -Append
+          node tools/dev/verify-fix02b-d-store.mjs ci-suite-147.log $runnerRc
+          $verifyRc = $LASTEXITCODE
+          "suite147-verify=$verifyRc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $verifyRc
+
+      - name: Run two isolated mutations and verify restoration
+        run: |
+          node tools/dev/run-fix02b-e-mutations.mjs 2>&1 | Tee-Object -FilePath ci-e-mutations.log
+          $rc = $LASTEXITCODE
+          "e-mutations=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+
+      - name: Final post-mutation Suite 143 verification
+        run: |
+          node --test --test-timeout=30000 tests/suites/143-fs-identity-cutover-red.test.ts 2>&1 | Tee-Object -FilePath ci-suite-143-post-mutation.log
+          $runnerRc = $LASTEXITCODE
+          "suite143-post-mutation=$runnerRc" | Tee-Object -FilePath ci-exits.log -Append
+          node tools/dev/verify-fix02b-e-matrix.mjs ci-suite-143-post-mutation.log 25 $runnerRc 'Suite 143 after mutation restoration'
+          $verifyRc = $LASTEXITCODE
+          "suite143-post-mutation-verify=$verifyRc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $verifyRc
+
+      - name: Record deferred F acceptance gates
+        run: |
+          "full-p0=NOT_RUN (reserved for FIX-02B-F)" | Tee-Object -FilePath ci-exits.log -Append
+          "workbuddy-user-ntfs=NOT_RUN (reserved for FIX-02B-F)" | Tee-Object -FilePath ci-exits.log -Append
+
+      - name: Cleanup owned TEMP
+        if: always() && !cancelled()
+        run: |
+          $p = $env:WS_CI_OWNED_TEMP
+          if (-not $p) { Write-Host 'No owned TEMP recorded'; exit 0 }
+          if ((Split-Path -Leaf $p) -notmatch '^ws-fix02b-e-[A-Za-z0-9]+$') { throw 'Unexpected owned TEMP name' }
+          node --input-type=module -e "import {lstatSync,realpathSync,rmSync} from 'node:fs';const p=process.env.WS_CI_OWNED_TEMP,s=lstatSync(p,{bigint:true}),token=[s.dev,s.ino,s.birthtimeNs].join(':');if(!s.isDirectory()||s.isSymbolicLink()||realpathSync.native(p).toLowerCase()!==p.toLowerCase()||token!==process.env.WS_CI_OWNED_TEMP_TOKEN)throw Error('Owned TEMP identity changed; refusing cleanup');rmSync(p,{recursive:true});console.log('Removed identity-verified owned TEMP: '+p)" 2>&1 | Tee-Object -FilePath ci-cleanup.log
+          $rc = $LASTEXITCODE
+          "cleanup=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+
+      - name: Upload E-stage evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fix-02b-e-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: |
+            ci-*.log
+          if-no-files-found: warn
+          retention-days: 14
