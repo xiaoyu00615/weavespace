@@ -1604,6 +1604,10 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
       if (input.identity === '' || input.expectIdentity === '') {
         throw domainError(ERROR_CODES.ERR_COMMAND_INVALID, '缺少对象身份，不能刷新资源标注');
       }
+      if (input.path === '' || !isUsableStoredIdentity(input.expectIdentity)) {
+        return { changed: false, outcome: 'skipped-conflict' as const };
+      }
+      requireExactCurrentIdentity(input.identity, '本次保存没有提供精确提交身份，不能刷新资源标注');
       // 项目已不在（撤销/移除）：记录随撤销被清理，这里同样是"没有可更新的记录"
       if (!current.projects.some((project) => project.projectId === input.projectId)) {
         return { changed: false, outcome: 'skipped-missing' as const };
@@ -1638,7 +1642,7 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
           entry.projectId === input.projectId &&
           sameEntryPath(entry.path, input.path) &&
           entry.rootToken === input.rootToken &&
-          entry.identity === input.identity,
+          matchStoredIdentity(entry.identity, input.identity).kind !== 'mismatch',
       );
       if (collision) return { changed: false, outcome: 'skipped-conflict' as const };
 
