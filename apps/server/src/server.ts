@@ -58,7 +58,7 @@ import { createFileProjectStore, type FileProjectStore, type StoreIo } from './s
 import { createHostFolderPicker, type ExecFileImpl, type FolderPicker } from './folder-picker/index.ts';
 import { createIntentRegistry, type IntentRegistry } from './project-intents.ts';
 import { createPickRegistry, type PickRegistry } from './pick-registry.ts';
-import { findUniqueIdentityMatch } from './identity-compat.ts';
+import { findUniqueIdentityMatch, matchIdentityText } from './identity-compat.ts';
 import { createSessionTokenStore, type SessionTokenStore } from './session-token.ts';
 import {
   createManagedEntry,
@@ -3020,7 +3020,7 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
                       : `${outcome.targetPath}${record.path.slice(outcome.sourcePath.length)}`;
                     const now = await handle.provider.identityOf!(to);
                     // 目标位置上没有对象、或是另一个对象：这条记录不属于本次移动
-                    if (now === null || now !== record.identity) continue;
+                    if (now === null || matchIdentityText(record.identity, now).kind !== 'match') continue;
                     verified.push({ from: record.path, to, identity: record.identity });
                   }
                   return verified;
