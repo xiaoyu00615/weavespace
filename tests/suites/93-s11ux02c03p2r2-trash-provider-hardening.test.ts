@@ -138,8 +138,8 @@ function sizeOf(path: string): number {
 
 /** 磁盘上的真实对象身份（Provider 的 `identityOf` 只接受项目内相对路径）。 */
 function diskIdentity(path: string): string {
-  const info = lstatSync(path);
-  return `${info.dev}:${info.ino}`;
+  const info = lstatSync(path, { bigint: true });
+  return `wsid1:${info.dev}:${info.ino}`;
 }
 
 /* ================================================================== */

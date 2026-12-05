@@ -126,6 +126,20 @@ jobs:
           $rc = $LASTEXITCODE
           "storage-reader-owner=$rc" | Tee-Object -FilePath ci-exits.log -Append
           exit $rc
+      - name: Storage compatibility matrix
+        if: always() && !cancelled()
+        run: |
+          node --test --test-timeout=30000 tests/suites/144-fs-identity-storage-compat.test.ts 2>&1 | Tee-Object -FilePath ci-storage-compat.log
+          $rc = $LASTEXITCODE
+          "storage-compat=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+      - name: Original Provider safety suites 90 and 93
+        if: always() && !cancelled()
+        run: |
+          node --test --test-timeout=30000 tests/suites/90-s11ux02c03p2r1-trash-provider-safety.test.ts tests/suites/93-s11ux02c03p2r2-trash-provider-hardening.test.ts 2>&1 | Tee-Object -FilePath ci-storage-original.log
+          $rc = $LASTEXITCODE
+          "storage-original=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
       - name: Run FIX-02B-A deterministic RED suite
         if: always() && !cancelled()
         run: |

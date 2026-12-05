@@ -285,8 +285,8 @@ test('R1-02e .gitignore 被符号链接替换 → 拒绝初始化，外部 senti
     writeFileSync(sentinel, bytes, 'utf8');
 
     mkdirSync(join(h.root, TRASH_DIR));
-    const owner = lstatSync(join(h.root, TRASH_DIR));
-    writeFileSync(h.markerPath(), markerJson(`${owner.dev}:${owner.ino}`), 'utf8');
+    const owner = lstatSync(join(h.root, TRASH_DIR), { bigint: true });
+    writeFileSync(h.markerPath(), markerJson(`wsid1:${owner.dev}:${owner.ino}`), 'utf8');
     await symlink(sentinel, join(h.root, TRASH_DIR, '.gitignore'), 'file');
 
     const sourceIdentity = await h.identityOf('a.md');
@@ -302,8 +302,8 @@ test('R1-02e .gitignore 被符号链接替换 → 拒绝初始化，外部 senti
 test('R1-02f 崩溃在"marker 已写、.gitignore 未写"之间：下次初始化必须补写', async () => {
   await withProvider(async (h) => {
     mkdirSync(join(h.root, TRASH_DIR));
-    const owner = lstatSync(join(h.root, TRASH_DIR));
-    writeFileSync(h.markerPath(), markerJson(`${owner.dev}:${owner.ino}`), 'utf8');
+    const owner = lstatSync(join(h.root, TRASH_DIR), { bigint: true });
+    writeFileSync(h.markerPath(), markerJson(`wsid1:${owner.dev}:${owner.ino}`), 'utf8');
     assert.equal(readdirSync(join(h.root, TRASH_DIR)).includes('.gitignore'), false, '前提：尚无 .gitignore');
 
     const sourceIdentity = await h.identityOf('a.md');

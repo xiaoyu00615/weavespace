@@ -624,7 +624,7 @@ async function writeOwnFileAtomically(
     // 其余失败一律 fail-closed：读不到身份就不能证明"还是同一个对象"。
     const read = await readPathIdentity(targetAbs);
     if (!read.ok) {
-      if (read.reason !== 'not-found') {
+      if (read.code !== 'ENOENT') {
         await discardTmpFile(tmpAbs, tmpIdentity);
         return { ok: false, errorCode: identityFailureErrorCode(read) };
       }
@@ -690,7 +690,7 @@ async function readPlainFileSafely(absPath: string): Promise<MarkerRead> {
   // 路径身份走**同一条**读取适配层（这里也顺手拿到 Stats 判类型/硬链接）
   const before = await readPathIdentity(absPath);
   if (!before.ok) {
-    return before.reason === 'not-found'
+    return before.code === 'ENOENT'
       ? { kind: 'missing' }
       : { kind: 'unsafe', errorCode: identityFailureErrorCode(before) };
   }
@@ -768,7 +768,7 @@ async function ensureGitignore(faults: StorageFaultHooks, ownerAbs: string): Pro
   const abs = join(ownerAbs, '.gitignore');
   const read = await readPathIdentity(abs);
   if (!read.ok) {
-    if (read.reason !== 'not-found') return { ok: false, errorCode: identityFailureErrorCode(read) };
+    if (read.code !== 'ENOENT') return { ok: false, errorCode: identityFailureErrorCode(read) };
     return writeOwnFileAtomically(faults, ownerAbs, '.gitignore', '*\n', null);
   }
   // 链接 / 重解析点 / 目录：不跟随、不覆盖，直接判定回收区不可用
@@ -1180,7 +1180,7 @@ async function prepareTrashRoot(
 async function objectMatchesIdentity(faults: StorageFaultHooks, absPath: string, expected: string): Promise<boolean> {
   try {
     const info = await exactStatsForIdentity(faults, absPath);
-    return recordMatches(expected, info.identity);
+    return !info.isSymbolicLink() && info.isFile() && !isUntrustedResolution(absPath) && recordMatches(expected, info.identity);
   } catch {
     return false;
   }
@@ -1244,7 +1244,7 @@ async function probeReservation(absPath: string, reservation: EntryIdentity | nu
   if (reservation === null) return { status: 'missing' };
   const read = await readPathIdentity(absPath);
   if (!read.ok) {
-    if (read.reason === 'not-found') return { status: 'missing' };
+    if (read.code === 'ENOENT') return { status: 'missing' };
     // 读不出身份 ≠ 不存在：既不能说"是我的"，也不能断言"是别人的"
     return { status: 'failed', errorCode: identityFailureErrorCode(read) };
   }
@@ -2346,7 +2346,7 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
       const reservationState = async (): Promise<'owned' | 'missing' | 'foreign'> => {
         if (reservedIdentity === null) return 'missing';
         const read = identityReadForTest(faults, targetAbs, await readPathIdentity(targetAbs));
-        if (!read.ok) return read.reason === 'not-found' ? 'missing' : 'foreign';
+        if (!read.ok) return read.code === 'ENOENT' ? 'missing' : 'foreign';
         return sameEntryIdentity(read.identity, reservedIdentity) ? 'owned' : 'foreign';
       };
 
