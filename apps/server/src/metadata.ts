@@ -26,6 +26,7 @@ import type {
   ConfigMetadataEntry,
   ResourceColor,
 } from './store/config.ts';
+import { findUniqueIdentityMatch, isUsableIdentityText, matchIdentityText } from './identity-compat.ts';
 import {
   RESOURCE_COLORS,
   isMetadataAnchor,
@@ -306,11 +307,15 @@ export async function classifyMetadataRecord(
     if (rootToken !== undefined && record.rootToken !== rootToken) return 'rebound';
     return 'active';
   }
+  if (!isUsableIdentityText(record.identity)) return 'unverified';
   if (typeof probe.identityOf !== 'function') return 'unverified';
   try {
     const now = await probe.identityOf(record.path);
     if (now === null) return 'missing';
-    return now === record.identity ? 'active' : 'rebound';
+    const comparison = matchIdentityText(record.identity, now);
+    if (comparison.kind === 'match') return 'active';
+    if (comparison.kind === 'mismatch') return 'rebound';
+    return 'unverified';
   } catch {
     return 'unverified';
   }
@@ -378,6 +383,10 @@ export async function markMetadata<T extends { readonly name: string }>(
   const { level, projectId, records, probe, rootToken } = input;
   const byPath = new Map<string, ConfigMetadataEntry[]>();
   for (const record of records) {
+    // Identity matching is scoped by the full project/root/path tuple. Raw
+    // identity strings remain untouched and continue to serve as Store keys.
+    if (record.projectId !== projectId) continue;
+    if (rootToken !== undefined && record.rootToken !== rootToken) continue;
     const key = pathKey(record.path);
     const bucket = byPath.get(key);
     if (bucket) bucket.push(record);
@@ -389,10 +398,10 @@ export async function markMetadata<T extends { readonly name: string }>(
   let stale = 0;
 
   for (const entry of entries) {
-    const path = level === '' ? entry.name : `${level}/${entry.name}`;
+    const path = level === '' ? entry.name : level + '/' + entry.name;
     const candidates = byPath.get(pathKey(path));
 
-    // 每行只查一次身份：既用于元数据核验，也用于资源锚。
+    // One Provider read feeds both the metadata comparison and resource anchor.
     let now: string | null | undefined;
     if (typeof probe.identityOf === 'function') {
       try {
@@ -401,16 +410,21 @@ export async function markMetadata<T extends { readonly name: string }>(
         now = undefined;
       }
     }
+    const usableCurrent = isUsableIdentityText(now);
     const anchor =
-      typeof now === 'string' && rootToken ? metadataAnchorOf({ projectId, path, rootToken, identity: now }) : undefined;
+      usableCurrent && rootToken
+        ? metadataAnchorOf({ projectId, path, rootToken, identity: now })
+        : undefined;
 
     let meta: MetadataDisplay | undefined;
     if (candidates && candidates.length > 0) {
-      const match = typeof now === 'string' ? candidates.find((record) => record.identity === now) : undefined;
+      const match = usableCurrent ? findUniqueIdentityMatch(candidates, now) : undefined;
       if (match) {
         applied += 1;
         meta = displayOf(match);
       } else {
+        // No provable match or more than one provable match is not a license
+        // to select the first historical record.
         stale += 1;
       }
     }
