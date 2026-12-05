@@ -120,7 +120,7 @@ jobs:
           $expected = @('A13','A15','A17','A18')
           $actualKey = ($actual | Sort-Object) -join ','
           $expectedKey = ($expected | Sort-Object) -join ','
-          $summaryLines = @($log -split '\\r?\\n' | ForEach-Object { $_.Trim() })
+          $summaryLines = @($log -split '\r?\n' | ForEach-Object { $_.Trim() })
           $pass = $summaryLines -contains '# pass 21'
           $fail = $summaryLines -contains '# fail 4'
           Write-Host "Suite 143 summary: exit=$rc pass=$pass fail=$fail failed=$actualKey"
