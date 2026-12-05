@@ -114,22 +114,12 @@ jobs:
       - name: Run full FIX-02B matrix; accept only D-stage RED
         run: |
           node --test --test-timeout=30000 tests/suites/143-fs-identity-cutover-red.test.ts 2>&1 | Tee-Object -FilePath ci-stage-matrix.log
-          $rc = $LASTEXITCODE
-          $log = Get-Content ci-stage-matrix.log -Raw
-          $actual = @([regex]::Matches($log, '(?m)^not ok \d+ - (A\d+) ') | ForEach-Object { $_.Groups[1].Value })
-          $expected = @('A13','A15','A17','A18')
-          $actualKey = ($actual | Sort-Object) -join ','
-          $expectedKey = ($expected | Sort-Object) -join ','
-          $summaryLines = @($log -split '\r?\n' | ForEach-Object { $_.Trim() })
-          $pass = $summaryLines -contains '# pass 21'
-          $fail = $summaryLines -contains '# fail 4'
-          Write-Host "Suite 143 summary: exit=$rc pass=$pass fail=$fail failed=$actualKey expected=$expectedKey count=$($actual.Count)"
-          "identity-red=$rc" | Tee-Object -FilePath ci-exits.log -Append
-          if ($rc -ne 1 -or $actualKey -ne $expectedKey -or -not $pass -or -not $fail) {
-            throw "Unexpected Suite 143 matrix: exit=$rc failed=$actualKey"
-          }
-          Write-Host 'Exactly the four planned D-stage RED cases remain.'
-
+          $runnerRc = $LASTEXITCODE
+          "identity-red=$runnerRc" | Tee-Object -FilePath ci-exits.log -Append
+          node tools/dev/verify-fix02b-c-stage.mjs ci-stage-matrix.log $runnerRc
+          $verifyRc = $LASTEXITCODE
+          "matrix-verify=$verifyRc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $verifyRc
       - name: Record deferred full P0 gate
         run: |
           "full-p0=NOT_RUN (deferred to FIX-02B-F)" | Tee-Object -FilePath ci-exits.log -Append
