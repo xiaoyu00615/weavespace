@@ -28,6 +28,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { createLocalProvider, type StorageFaultHooks, type StorageProvider } from '../../packages/storage/index.ts';
+import { encodeExactIdentity } from '../../packages/storage/exact-identity.ts';
 
 const OP = 'op-r1-prov-0001';
 /** 夹具文件 `a.md` 的字节数：恢复时必须与清单/记录三方一致（R2-Supplement / A1）。 */
@@ -95,6 +96,12 @@ function markerJson(identity: string): string {
   return `${JSON.stringify({ magic: OWNER_MAGIC, identity, createdAt: '2026-11-22T00:00:00.000Z' }, null, 2)}\n`;
 }
 
+/** Independent disk oracle: identity evidence must never pass through Number Stats. */
+function diskIdentity(path: string): string {
+  const stats = lstatSync(path, { bigint: true });
+  return encodeExactIdentity({ dev: stats.dev, ino: stats.ino });
+}
+
 /* ================================================================== */
 /* P1-01：回收 / 恢复的占位归属复核                                      */
 /* ================================================================== */
@@ -107,12 +114,10 @@ test('R1-01a 回收：占位被同名 0 字节外部文件替换 → 拒绝且�
     let foreignIno = '';
     h.onAfterReserve(() => {
       // 外部进程删掉我们的占位，并放一个**同样 0 字节**的文件占住这个名字
-      const before = lstatSync(h.payloadPath());
-      reservedIno = `${before.dev}:${before.ino}`;
+      reservedIno = diskIdentity(h.payloadPath());
       unlinkSync(h.payloadPath());
       writeFileSync(h.payloadPath(), '', 'utf8');
-      const after = lstatSync(h.payloadPath());
-      foreignIno = `${after.dev}:${after.ino}`;
+      foreignIno = diskIdentity(h.payloadPath());
     });
 
     const res = await h.provider.trashEntry!(OP, 'a.md', sourceIdentity);
@@ -124,7 +129,7 @@ test('R1-01a 回收：占位被同名 0 字节外部文件替换 → 拒绝且�
     // 两个对象大小都是 0，但身份不同 —— 外观无法区分，只有 dev+ino 能
     assert.notEqual(reservedIno, foreignIno, '外部对象必须是另一个 inode');
     assert.equal(lstatSync(h.payloadPath()).size, 0);
-    assert.equal(`${lstatSync(h.payloadPath()).dev}:${lstatSync(h.payloadPath()).ino}`, foreignIno, '外部对象必须原样保留');
+    assert.equal(diskIdentity(h.payloadPath()), foreignIno, '外部对象必须原样保留');
     assert.equal(readFileSync(h.payloadPath(), 'utf8'), '');
     assert.equal(readFileSync(join(h.root, 'a.md'), 'utf8'), '# a.md\n', '源文件不得被移走');
   });
@@ -261,7 +266,7 @@ test('R1-02d marker 目录身份不一致（项目被复制）→ 安全停止�
     mkdirSync(join(h.root, TRASH_DIR));
     const fakeMarker = markerJson('0:0');
     writeFileSync(h.markerPath(), fakeMarker, 'utf8');
-    const beforeIno = lstatSync(h.markerPath()).ino;
+    const beforeIno = diskIdentity(h.markerPath());
     const beforeBytes = readFileSync(h.markerPath());
 
     const sourceIdentity = await h.identityOf('a.md');
@@ -271,7 +276,7 @@ test('R1-02d marker 目录身份不一致（项目被复制）→ 安全停止�
     assert.equal(res.errorCode, 'ERR_TRASH_UNAVAILABLE', '无法证明归属时只能停止');
 
     assert.deepEqual(readFileSync(h.markerPath()), beforeBytes, '原始标记必须逐字节不变（不覆盖历史身份）');
-    assert.equal(lstatSync(h.markerPath()).ino, beforeIno, '不得替换标记文件（连临时文件 + rename 也不允许）');
+    assert.equal(diskIdentity(h.markerPath()), beforeIno, '不得替换标记文件（连临时文件 + rename 也不允许）');
     assert.equal(readdirSync(join(h.root, TRASH_DIR)).some((name) => name.startsWith('.ws-tmp-')), false, '不得留下临时文件');
     assert.equal(existsSync(h.payloadPath()), false, '不得创建 payload');
     assert.equal(readFileSync(join(h.root, 'a.md'), 'utf8'), '# a.md\n', '源文件不得被移动');
@@ -285,8 +290,7 @@ test('R1-02e .gitignore 被符号链接替换 → 拒绝初始化，外部 senti
     writeFileSync(sentinel, bytes, 'utf8');
 
     mkdirSync(join(h.root, TRASH_DIR));
-    const owner = lstatSync(join(h.root, TRASH_DIR), { bigint: true });
-    writeFileSync(h.markerPath(), markerJson(`wsid1:${owner.dev}:${owner.ino}`), 'utf8');
+    writeFileSync(h.markerPath(), markerJson(diskIdentity(join(h.root, TRASH_DIR))), 'utf8');
     await symlink(sentinel, join(h.root, TRASH_DIR, '.gitignore'), 'file');
 
     const sourceIdentity = await h.identityOf('a.md');
@@ -302,8 +306,7 @@ test('R1-02e .gitignore 被符号链接替换 → 拒绝初始化，外部 senti
 test('R1-02f 崩溃在"marker 已写、.gitignore 未写"之间：下次初始化必须补写', async () => {
   await withProvider(async (h) => {
     mkdirSync(join(h.root, TRASH_DIR));
-    const owner = lstatSync(join(h.root, TRASH_DIR), { bigint: true });
-    writeFileSync(h.markerPath(), markerJson(`wsid1:${owner.dev}:${owner.ino}`), 'utf8');
+    writeFileSync(h.markerPath(), markerJson(diskIdentity(join(h.root, TRASH_DIR))), 'utf8');
     assert.equal(readdirSync(join(h.root, TRASH_DIR)).includes('.gitignore'), false, '前提：尚无 .gitignore');
 
     const sourceIdentity = await h.identityOf('a.md');
