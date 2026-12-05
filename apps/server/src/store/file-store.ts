@@ -1180,20 +1180,15 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
       if (!current.projects.some((project) => project.projectId === input.projectId)) {
         return { changed: false, outcome: 'skipped-missing' as const };
       }
-      requireExactCurrentIdentity(input.identity, '本次保存没有提供精确提交身份，不能刷新隐藏记录');
-      if (!isUsableStoredIdentity(input.expectIdentity)) {
-        return { changed: false, outcome: 'skipped-conflict' as const };
-      }
-
       const existing = current.hidden.find(
         (entry) => entry.projectId === input.projectId && sameEntryPath(entry.path, input.path),
       );
       if (!existing) return { changed: false, outcome: 'skipped-missing' as const };
       // 记录已经被换成另一次隐藏（根不同 / 身份不同）：这是"另一条记录"，不得覆盖
-      if (existing.rootToken !== input.rootToken) {
+      if (existing.rootToken !== input.rootToken || existing.identity !== input.expectIdentity) {
         return { changed: false, outcome: 'skipped-conflict' as const };
       }
-      if (existing.identity !== input.expectIdentity) {
+      if (!isUsableStoredIdentity(existing.identity) || !isExactCurrentIdentity(input.identity)) {
         return { changed: false, outcome: 'skipped-conflict' as const };
       }
       const identityComparison = matchStoredIdentity(existing.identity, input.identity);
@@ -1615,11 +1610,7 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
       if (!current.projects.some((project) => project.projectId === input.projectId)) {
         return { changed: false, outcome: 'skipped-missing' as const };
       }
-      if (input.path === '' || !isUsableStoredIdentity(input.expectIdentity)) {
-        return { changed: false, outcome: 'skipped-conflict' as const };
-      }
-      requireExactCurrentIdentity(input.identity, '本次保存没有提供精确提交身份，不能刷新资源标注');
-
+      if (input.path === '') return { changed: false, outcome: 'skipped-conflict' as const };
       const existing = current.metadata.find(
         (entry) =>
           entry.projectId === input.projectId &&
@@ -1630,6 +1621,9 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
       if (!existing) {
         // 没有"这一身份"的记录：可能是别人正在清理、或是另一条历史记录，一律不动
         return { changed: false, outcome: 'skipped-missing' as const };
+      }
+      if (!isUsableStoredIdentity(existing.identity) || !isExactCurrentIdentity(input.identity)) {
+        return { changed: false, outcome: 'skipped-conflict' as const };
       }
       const identityComparison = matchStoredIdentity(existing.identity, input.identity);
       if (identityComparison.kind === 'match') return { changed: false, outcome: 'unchanged' as const };
