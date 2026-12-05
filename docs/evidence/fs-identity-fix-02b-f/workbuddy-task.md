@@ -1,0 +1,54 @@
+# FIX-02B-F · WorkBuddy 本机 Windows NTFS 验证任务书
+
+状态：READY_AFTER_HOSTED_WINDOWS_CI_PASS。此任务只在 F 阶段云端 Windows CI 已通过后执行。
+
+## 目标
+
+在用户自己的 Windows 本机执行环境，对 FIX-02B-F 云端已通过的**同一个固定 SHA**做独立验证。WorkBuddy 是本机执行/验证端；GitHub 分支、提交、CI 和版本事实仍以 GitHub 为准。
+
+## 固定目标 SHA
+
+从 F 分支成功的最终 Windows workflow run 中读取 `head_sha`，将该完整 40 位 SHA 作为 `EXPECTED_SHA`。不要用运行时的分支最新 HEAD 猜测，也不要验证另一个提交。
+
+目标分支：`wip/fs-identity-fix-02b-f-final-acceptance`。
+
+## 执行步骤
+
+1. 在 WorkBuddy 本地仓库只读检查当前状态。确认 `origin` 指向 `xiaoyu00615/weavespace`。
+2. 同步目标分支并检出成功 F workflow 的精确 SHA：
+
+   ```powershell
+   git fetch origin wip/fs-identity-fix-02b-f-final-acceptance
+   git checkout --detach EXPECTED_SHA
+   git rev-parse HEAD
+   git status --porcelain --untracked-files=all
+   ```
+
+3. HEAD 必须逐字等于 `EXPECTED_SHA`，初始 tracked/untracked 工作树必须干净。若 `.workbuddy/` 存在，只能记录为本机 ignored/non-canonical 内容；必须确认它被 Git ignore，不得把它当作源码、提交或改动。
+4. 从仓库根目录执行：
+
+   ```powershell
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/dev/verify-fix02b-f-local.ps1 -ExpectedSha EXPECTED_SHA
+   ```
+
+5. 将脚本输出的 ZIP 证据包及完整目录路径交回 ChatGPT。不要在 WorkBuddy 本地修改任何 tracked 文件，不要创建提交或推送。
+
+## 脚本执行范围
+
+- 记录 Windows 版本/Build、checkout 路径、卷文件系统、Node/npm 版本、branch/HEAD、`.workbuddy/` 忽略状态。
+- 记录 checkout 与 TEMP 的真实路径和 BigInt `dev` / `ino` / `birthtimeNs`。
+- 执行 `ci-environment-probe.mjs`，实际验证普通 NTFS 根与 junction/reparse-point 拒绝，并保留 status/reason 原始输出。
+- `npm ci`（根目录与 `apps/shell`）、core/apps typecheck、Shell build、package check。
+- 运行 16 个跨层 owner/hidden/trash/metadata/restore/FIX-02B 专项套件及完整 `npm run test:p0`，记录每个原生命令退出码和 TAP 汇总。
+- 证据写入系统 TEMP 目录，不写进仓库；脚本最后检查 tracked、staged 和 untracked 状态。
+
+## 运行纪律
+
+- 本任务只验证，不修复。任何测试失败、环境不满足 NTFS、junction 控制未观察到、SHA 不匹配或工作树不干净，都应停止并提交原始日志，不自行改代码、改断言、跳过测试或换 SHA。
+- 预期对齐云端运行时为 Node `v22.23.5` / npm `10.9.9`。本机版本若不同，脚本会明确记录 `runtimeMatchesHostedWindowsCI=false`；不得将其描述为同运行时复验。
+- 云端 Windows CI 通过不等于 WorkBuddy 本机通过；两者必须分开报告。
+- 不运行 `git pull` 合并，不切换 `main`，不创建 commit，不 push。
+
+## 回传内容
+
+提供：证据 ZIP、脚本控制台摘要、`manifest.json`、NTFS/junction probe 原始日志、focused TAP、P0 TAP、typecheck/build/package 日志、最终 Git 状态。若失败，保留失败原貌。

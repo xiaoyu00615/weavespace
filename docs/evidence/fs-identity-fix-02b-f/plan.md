@@ -46,3 +46,32 @@ Status: F_STARTED / FINAL_ACCEPTANCE_ONLY.
 - `WINDOWS_CI_PASS` means only the hosted Windows runner passed.
 - `WORKBUDDY_LOCAL_PASS` means the user's own Windows machine completed the fixed-SHA task and supplied inspectable evidence.
 - `FIX_02B_FINAL_PASS` requires both plus independent review. Never infer local success from hosted CI.
+## F0 · Evidence-driven test-fixture contract corrections (test-only)
+
+F0 may correct a stale fixture only when the existing assertion is still testing the same behavior and the fixture violates the now-frozen exact-identity input contract. No expected result, security assertion, production implementation, schema, or protocol is changed.
+
+- Suite 86 R1-03a–d: Store-only CAS tests previously passed legacy `1:100`-style strings into write APIs that now require current exact `wsid1` identities. The test inputs now use `encodeExactIdentity`; the update-only/CAS/persistence assertions are unchanged. The pure-function R1-02d historical `1:100` fixture remains legacy-safe and unchanged.
+- Suite 103 H1-B04: direct Store writes used malformed `dev:1:2` strings as current identities. The fixture now uses exact identities for the two distinct objects; the collision/no-overwrite/restart assertions are unchanged. Intentional malformed historical/client-input fixtures elsewhere in Suite 103 remain raw.
+- Suite 89 P2-01q and Suite 92 R1-06e/R1-06g/R1-06j: live disk identities were read from default Number Stats. On Windows NTFS, the resulting inode text may be legacy-unsafe, which correctly forces `conflicted` under D7 before the test reaches its intended branch. These live-object fixtures now use `lstat({ bigint: true })` plus `encodeExactIdentity`; expected `aborted`, `conflicted`, and `missing` outcomes remain unchanged.
+- Suite 82 P1-01o: a Store-only persistence-failure test passed `1:1`, so the new exact-identity guard rejected it before the injected rename failure. The fixture now supplies an exact `wsid1` identity; the original `ERR_PERSIST_FAILED` assertion and zero-memory-write assertion remain unchanged.
+
+## F-stage attempt ledger (first failures preserved)
+
+| Run | SHA | Result | Evidence |
+|---|---|---|---|
+| #1 `47535638252` | `7957052cf99d25a21421013830dcb74dc4f83cf2` | Failed before tests: TEMP probe imported `realpathSync` from `node:os` instead of `node:fs`; owned TEMP cleanup passed. | Artifact `15938863989`, 1,588 bytes, SHA256 `7ca24dc09a30a7c7cf115202bee8c752c13831f6c65cd4cd8e8e76bd47611a14` |
+| #4 `47535842330` | `edbb3cc5d0bb73a48a2285386a02910acaab9101` | Focused suites: 229 tests, 222 pass / 7 fail, zero skip/TODO. Failures were stale exact-identity fixtures described above. | Artifact `15938992753`, 22,427 bytes, SHA256 `e9814f929c412a0e769e6417698eb0564cf78c7cc84ab9d7d225a5cbd6c173f5` |
+| #5 `47536261075` | `c0be791fa39e0f19c1975f2f096b494cc8f63b02` | Intermediate fixture-adaptation attempt; focused gate failed; preserved. | Artifact `15939144559`, 22,321 bytes, SHA256 `978cbca1c8c25961b419df4b8408d68c853ee8bb4e9825175023e11b7efd2b9f` |
+| #6 `47536326953` | `7e96ed9539218d508f9b34f18ea6c5b13ade3607` | Intermediate fixture-adaptation attempt; focused gate failed; preserved. | Artifact `15939492240`, 22,062 bytes, SHA256 `01ec90075178380a1aff5c2e0aa8fcdb019815bcb1b41aa2072da145063a8b1a` |
+| #7 `47536353911` | `746a1699b7806fa75451beabca01b036a90e4672` | Intermediate fixture-adaptation attempt; focused gate failed; preserved. | Artifact `15939651572`, 21,740 bytes, SHA256 `a17726f008362dd7874fb0b6da1250141e2172f8bcb6a4f672e9169ffc815aa5` |
+| #8 `47536381134` | `7b583aa3e47a2e57aef954c1c6542276a5c0ca91` | Intermediate fixture-adaptation attempt; focused gate failed; preserved. | Artifact `15939790857`, 21,590 bytes, SHA256 `749b692f99d6e842a176fc42d26df168394ca532e498c959c863ee163b4d7499` |
+| #9 `47536405927` | `2f125ee6b00f382c413da77f8f54e52774a39f1c` | Focused cross-layer: 229/229 pass, zero skip/TODO. Full P0 loaded all 148 suites but failed one test: Suite 82 P1-01o used legacy `1:1`, so identity rejection occurred before the intended persistence-failure path. P0: 2,708 tests, 2,704 pass, 1 fail, 2 skipped, 1 TODO. | Artifact `15938669064`, 157,326 bytes, SHA256 `e075e406fd58516d91a5f66e52eb41476db5dd09550c2691193cf79bdbd1dca6` |
+
+## Repository reference correction (audit trail)
+
+During F tooling setup, two helper-only verifier files were accidentally created on the default branch because the optional `branch` argument was omitted. The `main` ref briefly advanced to `965c2d3301bf5f2b7a14e55403736a522a373a00`; it was immediately restored with a force-with-lease update requiring that exact observed head, back to frozen `79b99e53ed218e06ece85c49af70d4cd2385ac3a`. The `main` ref was re-read and verified at the frozen SHA. The two helper commits (`40fcdb9b82ff6b3b3300b5e71d8f83ad3644c4aa`, `965c2d3301bf5f2b7a14e55403736a522a373a00`) contained only F verifier scripts and are not referenced by `main`; no production code was committed to `main`. All F files are now explicitly written to the F branch.
+
+## Next F gate
+
+- Re-run focused suites and complete `npm run test:p0` on one new fixed SHA after the Suite 82 fixture correction. The P0 verifier records existing skip/TODO counts but requires zero failures/cancellations and all 148 suites loaded.
+- If cloud Windows CI is green, publish the WorkBuddy local task below and wait for the user's own Windows NTFS evidence. No final FIX-02B pass before that local result and independent review.

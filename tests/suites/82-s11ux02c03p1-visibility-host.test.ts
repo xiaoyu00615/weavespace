@@ -28,6 +28,7 @@ import { parseConfig, serializeConfig } from '../../apps/server/src/store/config
 import { createFileProjectStore, type StoreIo } from '../../apps/server/src/store/index.ts';
 import { createNodeStoreIo } from '../../apps/server/src/store/io.ts';
 import { rootTokenOf } from '../../packages/storage/path-safety.ts';
+import { encodeExactIdentity } from '../../packages/storage/exact-identity.ts';
 
 interface ApiResponse {
   status: number;
@@ -602,7 +603,7 @@ test('P1-01o 配置写入失败：抛出持久化错误，内存隐藏集合不�
             projectId: PROJ_A,
             path: 'a.md',
             rootToken: rootTokenOf(dir),
-            identity: '1:1',
+            identity: encodeExactIdentity({ dev: 1n, ino: 1n }),
             hidden: true,
           }),
         (err: { errorCode?: string }) => err.errorCode === 'ERR_PERSIST_FAILED',
