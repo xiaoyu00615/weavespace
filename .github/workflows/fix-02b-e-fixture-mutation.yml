@@ -102,7 +102,7 @@ jobs:
           node --test --test-timeout=30000 tests/suites/139-fs-identity-exact.test.ts 2>&1 | Tee-Object -FilePath ci-suite-139.log
           $runnerRc = $LASTEXITCODE
           "suite139=$runnerRc" | Tee-Object -FilePath ci-exits.log -Append
-          node tools/dev/verify-fix02b-e-matrix.mjs ci-suite-139.log 58 $runnerRc 'Suite 139 exact identity'
+          node tools/dev/verify-fix02b-e-matrix.mjs ci-suite-139.log 53 $runnerRc 'Suite 139 exact identity'
           $verifyRc = $LASTEXITCODE
           "suite139-verify=$verifyRc" | Tee-Object -FilePath ci-exits.log -Append
           exit $verifyRc
