@@ -48,9 +48,9 @@ All tests retain their assertions; no assertion was weakened or skipped.
 - Owned TEMP identity check and cleanup: PASS.
 - Evidence artifact: ID `15937451716`, 10,557 bytes, SHA256 `082a342cdcf5799c57e3d65262ca09852b022a9471cbc86d7c9e8445c22dabd4`.
 
-## E-stage follow-up (not a D blocker)
+## Out-of-scope observation (not an E-stage task)
 
-Host's current structure-move response maps every Store result with `moved === 0` to `metadataMigration: 'none'`. This also covers a non-empty candidate set for which Store conservatively blocked migration because of a destination collision or ambiguity. E should verify the user-visible response semantics and distinguish 'no metadata candidates' from 'candidate metadata retained because migration was blocked', without weakening Store's no-overwrite behavior. D intentionally does not modify Host or its consumer.
+Host's current structure-move response maps every Store result with `moved === 0` to `metadataMigration: 'none'`, including a non-empty candidate set for which Store conservatively blocked migration because of a destination collision or ambiguity. This is recorded as a separate Host/API semantics observation only. The approved E stage is limited to test-fixture/compatibility adaptation and mutation validation; it must not expand into Host/Store cross-layer implementation.
 
 ## Explicitly not claimed
 
