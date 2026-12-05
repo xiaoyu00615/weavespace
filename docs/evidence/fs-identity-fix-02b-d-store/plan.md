@@ -1,6 +1,6 @@
 # FIX-02B-D · Store historical identity compatibility cutover
 
-Status: IMPLEMENTATION_IN_PROGRESS
+Status: STORE_SCOPED_PASS
 
 - Parent baseline: c9630da13d9091a8ef943e96b07bf382ab5f3932 (C Host-scoped pass; documentation-only closeout after validated code SHA c5ab664c9a977db0416777ab3e0831797223221b)
 - Branch: wip/fs-identity-fix-02b-d-store
@@ -49,3 +49,20 @@ Status: IMPLEMENTATION_IN_PROGRESS
 - Core and application typechecks pass on Windows.
 - No Host/Provider/Store consumer changes outside this D scope, no main merge, no release.
 - Full P0 and WorkBuddy NTFS verification remain deferred to F.
+## Windows validation evidence
+
+- Workflow run: 47529338735 (run #10), conclusion: success.
+- Validated checkout SHA: 4d0688e55b5589510ea3f9a83727938947f2e24e.
+- Windows NTFS ordinary-root controls: 3/3 READY; junction controls: 3/3 REJECTED.
+- Core and application typechecks: PASS.
+- C-stage regression targets: 6/6 PASS.
+- Host identity compatibility suite: 7/7 PASS.
+- Real Host metadata-migration integration: 1/1 PASS.
+- Store historical identity compatibility suite: 12/12 PASS.
+- Full Suite 143: 25/25 PASS, zero failures, zero skips; A13, A15, A17, A18 are green without editing their original assertions.
+- Owned TEMP identity verification and cleanup: PASS.
+- Raw artifact ZIP: Artifact ID 15936013648; 10,138 bytes; SHA256 `2351079659a4eb74c5f2e1a183e24fa56851a141e9bfaad59bf1e0d9ac30bf1e`; ZIP CRC verified.
+- D9 no-downgrade operational procedure: `downgrade-safety.md`.
+- Full P0 and WorkBuddy user NTFS verification: NOT RUN; deferred to FIX-02B-F.
+
+D is a Store-scoped intermediate pass only. It is not a release approval and does not close E/F or FIX-03.
