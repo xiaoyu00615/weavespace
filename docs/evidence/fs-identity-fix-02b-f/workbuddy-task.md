@@ -52,3 +52,5 @@
 ## 回传内容
 
 提供：证据 ZIP、脚本控制台摘要、`manifest.json`、NTFS/junction probe 原始日志、focused TAP、P0 TAP、typecheck/build/package 日志、最终 Git 状态。若失败，保留失败原貌。
+
+执行前提醒：`npm ci` 会重建 `node_modules`。不要在开发服务器或其它 Node 进程仍占用该仓库依赖目录时运行；不要自行结束用户进程，若存在占用则先暂停并请求用户安排执行窗口。

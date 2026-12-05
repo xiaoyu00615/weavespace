@@ -1,6 +1,6 @@
 # FIX-02B-F · Final joint acceptance
 
-Status: F_STARTED / FINAL_ACCEPTANCE_ONLY.
+Status: F1_WINDOWS_CI_PASS / F2_WORKBUDDY_PENDING / F3_OPEN.
 
 - Parent E branch: `wip/fs-identity-fix-02b-e-fixture-mutation`.
 - Parent E HEAD: `35cf75d7e0ddb04bcac5b31a0e5b7ceefdea38f4` (E code/test SHA `966766b445912e20919cca9a3d61611777db8ad4`, followed by E plan and independent-review documents).
@@ -75,3 +75,21 @@ During F tooling setup, two helper-only verifier files were accidentally created
 
 - Re-run focused suites and complete `npm run test:p0` on one new fixed SHA after the Suite 82 fixture correction. The P0 verifier records existing skip/TODO counts but requires zero failures/cancellations and all 148 suites loaded.
 - If cloud Windows CI is green, publish the WorkBuddy local task below and wait for the user's own Windows NTFS evidence. No final FIX-02B pass before that local result and independent review.
+## F1 · Final hosted Windows result
+
+- Workflow Run #10: `47537237547`, conclusion `success`, exact checkout SHA `d2e30119c09faf15956e8f7912f7f2abdb17147e`.
+- Node `v22.23.5`; npm `10.9.9`; Windows runner.
+- NTFS ordinary roots: 3/3 READY. Real junction/reparse negative controls: 3/3 REJECTED.
+- Core typecheck, apps typecheck, Shell build, and package-boundary check: all exit 0.
+- Focused cross-layer suite: 229 tests, 229 pass, zero failures/cancellations/skips/TODOs.
+- Full `npm run test:p0`: 2,708 tests; 2,705 pass; zero failures/cancellations; 2 skipped; 1 TODO; all 148/148 suites loaded.
+- Tracked source diff: zero. Owned TEMP identity verification and cleanup: pass.
+- Evidence artifact ID `15940380250`, 156,757 bytes, SHA256 `44ee067f97cf41316ac582ae8203488c6a8c9e08bdd888997b081bed0af3faf7`.
+- This is `WINDOWS_CI_PASS` only. WorkBuddy local Windows NTFS validation has not yet run.
+
+## Current stage disposition
+
+- F1 hosted Windows CI: PASS.
+- F2 WorkBuddy local Windows NTFS validation: PENDING user execution on exact SHA `d2e30119c09faf15956e8f7912f7f2abdb17147e` using `workbuddy-task.md` and `tools/dev/verify-fix02b-f-local.ps1`.
+- F3 final closure: OPEN until the local evidence is returned and reviewed.
+- Do not describe FIX-02B as finally accepted or released before F2 and F3 pass.
