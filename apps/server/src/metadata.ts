@@ -410,15 +410,16 @@ export async function markMetadata<T extends { readonly name: string }>(
         now = undefined;
       }
     }
-    const usableCurrent = isUsableIdentityText(now);
+    const currentIdentity = isUsableIdentityText(now) ? now : undefined;
     const anchor =
-      usableCurrent && rootToken
-        ? metadataAnchorOf({ projectId, path, rootToken, identity: now })
+      currentIdentity !== undefined && rootToken
+        ? metadataAnchorOf({ projectId, path, rootToken, identity: currentIdentity })
         : undefined;
 
     let meta: MetadataDisplay | undefined;
     if (candidates && candidates.length > 0) {
-      const match = usableCurrent ? findUniqueIdentityMatch(candidates, now) : undefined;
+      const match =
+        currentIdentity !== undefined ? findUniqueIdentityMatch(candidates, currentIdentity) : undefined;
       if (match) {
         applied += 1;
         meta = displayOf(match);
