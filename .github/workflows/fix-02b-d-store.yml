@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: fix-02b-d-store-\${{ github.ref }}-\${{ github.sha }}
+  group: fix-02b-d-store-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -25,7 +25,7 @@ jobs:
       - name: Checkout exact SHA
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Setup pinned Node.js
@@ -154,7 +154,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: fix-02b-d-\${{ github.run_id }}-attempt-\${{ github.run_attempt }}
+          name: fix-02b-d-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: |
             ci-*.log
           if-no-files-found: warn
