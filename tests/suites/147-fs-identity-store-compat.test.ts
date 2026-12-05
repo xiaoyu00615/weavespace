@@ -185,3 +185,38 @@ test('D12 metadata refresh does not rewrite a matching legacy raw key to wsid1',
     assert.equal(await readFile(configPath, 'utf8'), before);
   });
 });
+test('D13 metadata refresh keeps raw-key CAS strict even when another encoding is logically equivalent', async () => {
+  await storeFixture([meta(safeS)], [], async (store, configPath) => {
+    const before = await readFile(configPath, 'utf8');
+    const result = await store.commitMetadataUpdateIdentity({
+      projectId: 'proj', path: 'a.md', rootToken: 'root-1', identity: exactT, expectIdentity: exactS,
+    });
+    assert.deepEqual(result, { changed: false, outcome: 'skipped-missing' });
+    assert.equal(store.metadataOf('proj')[0]?.identity, safeS);
+    assert.equal(await readFile(configPath, 'utf8'), before);
+  });
+});
+
+test('D14 hidden refresh keeps raw-key CAS strict even when another encoding is logically equivalent', async () => {
+  await storeFixture([], [hidden(safeS)], async (store, configPath) => {
+    const before = await readFile(configPath, 'utf8');
+    const result = await store.commitHiddenUpdate({
+      projectId: 'proj', path: 'a.md', rootToken: 'root-1', identity: exactT, expectIdentity: exactS,
+    });
+    assert.deepEqual(result, { changed: false, outcome: 'skipped-conflict' });
+    assert.equal(store.hiddenOf('proj')[0]?.identity, safeS);
+    assert.equal(await readFile(configPath, 'utf8'), before);
+  });
+});
+
+test('D15 new metadata writes reject opaque current Provider identity', async () => {
+  await storeFixture([], [], async (store, configPath) => {
+    const before = await readFile(configPath, 'utf8');
+    await assert.rejects(
+      store.commitMetadata({ projectId: 'proj', rootToken: 'root-1', path: 'a.md', identity: 'opaque-provider-token', alias: 'x' }),
+      (error) => errorCode(error) === 'ERR_ENTRY_IDENTITY_UNVERIFIED',
+    );
+    assert.equal(store.metadataOf('proj').length, 0);
+    assert.equal(await readFile(configPath, 'utf8'), before);
+  });
+});
