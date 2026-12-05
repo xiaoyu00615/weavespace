@@ -1,9 +1,9 @@
-name: WeaveSpace Windows Full Gate
+name: WeaveSpace Windows Bounded Waits / Full Gate
 
 on:
   push:
     branches:
-      - 'wip/dev-ci-02ab-full-gate'
+      - 'wip/dev-ci-02c-bounded-waits'
   workflow_dispatch:
 
 permissions:
@@ -98,6 +98,12 @@ jobs:
           npm run build:shell 2>&1 | Tee-Object -FilePath ci-build-shell.log
           $rc = $LASTEXITCODE
           "build-shell=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+      - name: Run bounded wait regression suite
+        run: |
+          node --test --test-timeout=15000 tests/suites/142-dev-ci-bounded-waits.test.ts 2>&1 | Tee-Object -FilePath ci-bounded-waits.log
+          $rc = $LASTEXITCODE
+          "bounded-waits=$rc" | Tee-Object -FilePath ci-exits.log -Append
           exit $rc
       - name: Run original full P0 gate
         run: |

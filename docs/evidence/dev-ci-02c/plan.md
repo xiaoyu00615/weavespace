@@ -1,0 +1,6 @@
+# DEV-CI-02C red-first bounded wait trial
+
+Parent 4ef6ca9e552158888cfef2596c8c1b6699718a7c; original production/test base 63ace944. Independent branch wip/dev-ci-02c-bounded-waits; no production changes, no original assertions changed in RED.
+Read-only review: bb2b846 first full run 2631 TAP / 2628 pass / 0 fail / 2 SKIP / 1 TODO, all 9 captured exits zero; artifact 15926088963. Cleanup identity, checkout credentials, forced-cancel evidence and mutable runner/action versions are review limitations.
+Inventory: all 149 tests/*.ts and suites/helper TS read with matching tree Blob SHA in 10 batches. Text screen, not semantic completeness. Prioritize 10 real open-start waits: 33(2),115(2),116(2),119(2),123(1),124(1). Other gate families (40,74,79,80,105,133,138 etc.) remain candidates, not blanket changed.
+Red adapter deliberately mirrors existing unbounded await started. Regression tests use independent outer guard, real unavailable Host project and pure deterministic gates. RED must fail with original semantics, not missing module or altered assertion. Full P0 is conditional on regression gate success; RED should not run it. Green follow-up will implement and migrate exact sites preserving original assertions, then run focused and original full P0.
