@@ -251,3 +251,43 @@ test('D17 root object clear accepts only the rootToken namespace and preserves m
     assert.deepEqual(store.metadataOf('proj').map((row) => row.identity), ['opaque-root-record']);
   });
 });
+test('D18 hidden refresh rebinds a proven different object after successful save', async () => {
+  await storeFixture([], [hidden(safeT)], async (store) => {
+    const result = await store.commitHiddenUpdate({
+      projectId: 'proj', path: 'a.md', rootToken: 'root-1', identity: exactS, expectIdentity: safeT,
+    });
+    assert.deepEqual(result, { changed: true, outcome: 'updated' });
+    assert.equal(store.hiddenOf('proj')[0]?.identity, exactS);
+  });
+});
+
+test('D19 metadata refresh rebinds a proven different object and preserves the existing record fields', async () => {
+  await storeFixture([meta(safeT)], [], async (store) => {
+    const result = await store.commitMetadataUpdateIdentity({
+      projectId: 'proj', path: 'a.md', rootToken: 'root-1', identity: exactS, expectIdentity: safeT,
+    });
+    assert.deepEqual(result, { changed: true, outcome: 'updated' });
+    const rows = store.metadataOf('proj');
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]?.identity, exactS);
+    assert.equal(rows[0]?.alias, 'history');
+    assert.deepEqual(rows[0]?.tags, ['old']);
+  });
+});
+
+test('D20 metadata edit for a proven different object creates a separate row without inheriting old fields', async () => {
+  await storeFixture([meta(safeT)], [], async (store) => {
+    const result = await store.commitMetadata({
+      projectId: 'proj', rootToken: 'root-1', path: 'a.md', identity: exactS, alias: 'new-object',
+    });
+    assert.equal(result.changed, true);
+    const rows = store.metadataOf('proj');
+    assert.equal(rows.length, 2);
+    const old = rows.find((row) => row.identity === safeT);
+    const fresh = rows.find((row) => row.identity === exactS);
+    assert.equal(old?.alias, 'history');
+    assert.deepEqual(old?.tags, ['old']);
+    assert.equal(fresh?.alias, 'new-object');
+    assert.deepEqual(fresh?.tags, []);
+  });
+});
