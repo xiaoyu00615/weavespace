@@ -139,10 +139,10 @@ export interface FileProjectStore {
    *
    * 因此这里是一个条件提交（CAS）：
    * - 记录不存在 → `skipped-missing`，**绝不创建**；
-   * - 记录的 `rootToken` 或身份不等于调用方预期的旧身份 → `skipped-conflict`
-   *   （用户取消后重新隐藏、或两次刷新交错时，新记录不受影响）；
-   * - 身份已经等于新值 → `unchanged`（不写盘、不推进序号）；
-   * - 否则原子写入新身份，`commitSeq + 1`。
+   * - `expectIdentity` 按原始 raw key 做 CAS；unsafe/invalid 旧身份返回 `skipped-conflict`；
+   * - 新身份必须是本次保存产生的精确身份；
+   * - 旧身份与新身份逻辑匹配时 `unchanged`，保留旧 raw key，不因编码升级而重写；
+   * - 只有已证明 mismatch 时才原子写入新身份，`commitSeq + 1`。
    *
    * 写盘失败抛 `ERR_PERSIST_FAILED`，内存投影保持原样。
    */
@@ -1636,6 +1636,7 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
       if (identityComparison.kind === 'unprovable') return { changed: false, outcome: 'skipped-conflict' as const };
 
       /*
+       * 旧 raw key 与新精确身份逻辑匹配时，直接返回 `unchanged`，不得只因编码不同而重写历史键。
        * 目标路径出现逻辑匹配或不可证的另一条历史记录时，不能自动重绑。
        * 保守处理：不覆盖目标记录、不删除旧记录，返回 `skipped-conflict`。
        * 不抛错：调用方是**已经成功的正文保存**，刷新冲突绝不能反过来把正文保存说成失败。
