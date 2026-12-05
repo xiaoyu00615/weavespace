@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: fix-02b-c-host-${{ github.ref }}-${{ github.sha }}
+  group: fix-02b-c-host-\${{ github.ref }}-\${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -25,7 +25,7 @@ jobs:
       - name: Checkout exact SHA
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: \${{ github.sha }}
           persist-credentials: false
 
       - name: Setup pinned Node.js
@@ -137,15 +137,7 @@ jobs:
         run: |
           $p = $env:WS_CI_OWNED_TEMP
           if (-not $p) { Write-Host 'No owned TEMP recorded'; exit 0 }
-          if ((Split-Path -Leaf $p) -notmatch '^ws-fix02b-c-[A-Za-z0-9]+        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: fix-02b-c-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: |
-            ci-*.log
-          if-no-files-found: warn
-          retention-days: 14
-) { throw 'Unexpected owned TEMP name' }
+          if ((Split-Path -Leaf $p) -notmatch '^ws-fix02b-c-[A-Za-z0-9]+$') { throw 'Unexpected owned TEMP name' }
           node --input-type=module -e "import {lstatSync,realpathSync,rmSync} from 'node:fs';const p=process.env.WS_CI_OWNED_TEMP,s=lstatSync(p,{bigint:true}),token=[s.dev,s.ino,s.birthtimeNs].join(':');if(!s.isDirectory()||s.isSymbolicLink()||realpathSync.native(p).toLowerCase()!==p.toLowerCase()||token!==process.env.WS_CI_OWNED_TEMP_TOKEN)throw Error('Owned TEMP identity changed; refusing cleanup');rmSync(p,{recursive:true});console.log('Removed identity-verified owned TEMP: '+p)" 2>&1 | Tee-Object -FilePath ci-cleanup.log
           $rc = $LASTEXITCODE
           "cleanup=$rc" | Tee-Object -FilePath ci-exits.log -Append
@@ -155,7 +147,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: fix-02b-c-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          name: fix-02b-c-\${{ github.run_id }}-attempt-\${{ github.run_attempt }}
           path: |
             ci-*.log
           if-no-files-found: warn
