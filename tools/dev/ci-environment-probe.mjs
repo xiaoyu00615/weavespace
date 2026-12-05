@@ -13,14 +13,24 @@ function safe(fn) {
 function emit(event, data) {
   console.log(JSON.stringify({ event, ...data }, (_, v) => typeof v === 'bigint' ? v.toString() : v));
 }
+const volumeCache = new Map();
 function volume(path) {
   const drive = parse(resolve(path)).root.match(/^([A-Za-z]):/);
   if (platform() !== 'win32' || !drive) return { status: 'NOT_WINDOWS_DRIVE' };
   const id = drive[1].toUpperCase() + ':';
-  return safe(() => JSON.parse(execFileSync('powershell.exe', [
-    '-NoProfile', '-NonInteractive', '-Command',
-    "Get-CimInstance Win32_LogicalDisk -Filter \"DeviceID='" + id + "'\" | Select-Object DeviceID,FileSystem,DriveType | ConvertTo-Json -Compress"
-  ], { encoding: 'utf8', timeout: 10000 }).trim()));
+  if (volumeCache.has(id)) return volumeCache.get(id);
+  let result;
+  // PowerShell startup can be slow on a cold Windows runner. Retry only the
+  // transient spawn timeout; the NTFS assertion itself remains unchanged.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    result = safe(() => JSON.parse(execFileSync('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-Command',
+      "Get-CimInstance Win32_LogicalDisk -Filter \"DeviceID='" + id + "'\" | Select-Object DeviceID,FileSystem,DriveType | ConvertTo-Json -Compress"
+    ], { encoding: 'utf8', timeout: 30000 }).trim()));
+    if (result.ok || result.code !== 'ETIMEDOUT') break;
+  }
+  volumeCache.set(id, result);
+  return result;
 }
 function facts(path) {
   const big = safe(() => {
