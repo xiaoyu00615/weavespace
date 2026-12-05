@@ -66,3 +66,12 @@ Status: STORE_SCOPED_PASS
 - Full P0 and WorkBuddy user NTFS verification: NOT RUN; deferred to FIX-02B-F.
 
 D is a Store-scoped intermediate pass only. It is not a release approval and does not close E/F or FIX-03.
+
+## Final D gate after raw-key CAS regression expansion
+
+- Workflow run: 47529776150 (run #12), conclusion: success.
+- Validated checkout SHA: 51252765c7f534cc745cd3e003a51944c8c3adf8.
+- Store historical identity suite expanded to 15/15 PASS, including raw-key CAS strictness for both metadata and hidden refresh, and rejection of opaque identities on new metadata writes.
+- Suite 143 remains 25/25 PASS, zero failures and zero skips.
+- Core/app typechecks, C-stage regressions, Host suites, real move integration, NTFS controls, and owned TEMP cleanup all PASS.
+- Raw artifact ZIP: Artifact ID 15936797535; 10,313 bytes; SHA256 `80046d2b3fd65cddd27f1fb9e9a39ac60507cf72dbcb2b9ed90958475f9dcaa1`; ZIP CRC verified.
