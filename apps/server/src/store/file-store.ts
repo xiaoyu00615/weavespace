@@ -114,9 +114,10 @@ export interface FileProjectStore {
    * 写入 / 删除一条隐藏记录（UX-02C-03-P1）。
    *
    * 语义：
-   * - `hidden: true` → 存在同路径记录时**替换身份**（幂等），否则追加；
-   * - `hidden: false` → 删除该路径的记录（不存在则 no-op）；
-   * - 内容没有变化时**不写盘、不推进 `commitSeq`**，返回 `changed: false`。
+   * - `hidden: true` → 新记录写精确身份；唯一匹配的 safe 历史记录保留原始 raw key；
+   *   unsafe/invalid 历史不可自动接管；已证明不同对象时遵循显式 hide 操作替换；
+   * - `hidden: false` → 显式删除该路径记录，不要求对象仍存在或身份可读；
+   * - 幂等时**不写盘、不推进 `commitSeq`**，返回 `changed: false`。
    *
    * 失败语义：配置写入是唯一的提交点，写不进去就抛 `ERR_PERSIST_FAILED`，
    * 内存投影保持原样 —— 绝不出现"接口说成功、重启后记录没了"。
@@ -169,9 +170,9 @@ export interface FileProjectStore {
    * - `null`（`tags` 为 `[]`）→ 清除这一项；
    * - 其它值 → 设置为该值（调用方已做过规范化与校验）。
    *
-   * 增量合并的**前置条件**是身份四元组完全一致（项目 + 路径 + 根令牌 + 对象身份）：
-   * 路径相同但对象换了，旧记录与本次写入**毫无关系**——既不能拿它的字段补齐，
-   * 也不能因为它存在而覆盖它。这正是"同名新文件不继承旧标注"的写入口保障。
+   * 增量合并的**前置条件**是完整项目/根/路径范围内恰有一条可证明的逻辑身份匹配：
+   * 匹配时保留该行原始 raw identity key；不匹配或不可证的历史行不参与字段合并，也不会被覆盖。
+   * 多条逻辑匹配候选是冲突，不选择首条、不自动合并。
    *
    * 写入后三个字段全空的记录会被**删除**，不保留空壳：
    * "没有标注"只有一种表示，否则界面与配置会出现两种等价的空状态。
@@ -198,8 +199,8 @@ export interface FileProjectStore {
    * 与 `commitMetadata` 的"清除某一项"不同：它把整条记录删掉，
    * 因此**不要求对象仍然存在**（外部删掉文件后仍要能把标注清干净）。
    *
-   * R1-01：必须给 `rootToken` 与 `identity`——同一条路径上可能还有别的对象的记录
-   * （历史身份），只按路径删除会把别人的历史一并抹掉。
+   * 必须给 `rootToken` 与当前精确身份。只删除完整范围内唯一可证明匹配的原始记录；
+   * 其它历史行保留，多条匹配或当前身份不可证时安全 no-op。根路径仍按 rootToken 比较。
    */
   commitMetadataClear(input: {
     projectId: string;
@@ -210,9 +211,9 @@ export interface FileProjectStore {
   /**
    * 清理一条路径上**已失效**的记录（幂等）。
    *
-   * `currentIdentity` 是 Host 刚刚核验出的当前对象身份（不存在时为 `null`）。
-   * 只删 `identity !== currentIdentity` 的记载：当前对象的记录不受影响，
-   * 其它路径完全不动。这是"显式清理失效记录"与"清除当前对象标注"分开的那一半。
+   * `currentIdentity` 是 Host 刚刚核验出的精确当前身份（明确不存在时为 `null`）。
+   * 只删可证明 mismatch 的历史行；明确 missing 时只删可用 exact/legacy-safe 行。
+   * unsafe/invalid 历史及不可证的当前身份均不得被折叠成 mismatch。其它路径完全不动。
    */
   commitMetadataClearStale(input: {
     projectId: string;
@@ -229,8 +230,9 @@ export interface FileProjectStore {
    * 语义：
    * - 只改 `path`，`rootToken` / `identity` 原样保留（对象没变，只是换了位置）；
    * - 不碰 `moves` 之外的任何记录——包括目标路径上另一身份的历史记录；
-   * - 同一对象在目标路径已有记录（重复）时只保留一条；
-   * - 没有任何记录受影响时 `changed: false`（不写盘）。
+   * - 目标路径存在逻辑匹配或不可证候选时，源与目标双方都保留并跳过迁移；
+   * - 不自动合并、去重或删除不同 raw key 的历史；
+   * - 没有唯一可证源记录或没有可安全迁移的记录时 `changed: false`（不写盘）。
    */
   commitMetadataRelocate(input: {
     projectId: string;
@@ -246,8 +248,9 @@ export interface FileProjectStore {
    *
    * 与 `commitHiddenUpdate` 完全同构的 **update-only CAS**：
    * - 只更新已存在的记录，绝不创建；
-   * - `expectIdentity` 是调用方读到的旧身份，用来拒绝"针对旧记录的迟到刷新"；
-   * - 项目已撤销 / 记录已不存在 / 根不同 / 身份不同 → 一律 `skipped-*`，零写入。
+   * - `expectIdentity` 是调用方读到的旧 raw key，用于原样 CAS，绝不规范化历史键；
+   * - 新身份必须是本次保存产生的精确身份；
+   * - 目标存在逻辑匹配或不可证记录 → `skipped-conflict`，双方均保留。
    */
   commitMetadataUpdateIdentity(input: {
     projectId: string;
