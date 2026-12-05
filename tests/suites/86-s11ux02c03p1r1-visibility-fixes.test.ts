@@ -468,7 +468,7 @@ test('R1-02c Provider 的提交身份可证明：正常保存等于磁盘对象�
 });
 
 test('R1-02d 判定表：只有能证明"原对象延续"才允许刷新', () => {
-  const record = { identity: exactTestIdentity(100n), rootToken: 'tok' };
+  const record = { identity: '1:100', rootToken: 'tok' };
   const decide = (input: Partial<Parameters<typeof decideHiddenRefresh>[0]>) =>
     decideHiddenRefresh({
       record,
@@ -585,8 +585,8 @@ test('R1-03b 取消隐藏后又重新隐藏：旧刷新不得覆盖新记录', a
     });
 
     assert.equal(result.outcome, 'skipped-conflict');
-    assert.equal(store.hiddenOf(PROJ_A)[0] .identity, exactTestIdentity(300n), '新记录必须原样保留');
-    assert.equal((await readConfig()).hidden[0] .identity, exactTestIdentity(300n));
+    assert.equal(store.hiddenOf(PROJ_A)[0].identity, exactTestIdentity(300n), '新记录必须原样保留');
+    assert.equal((await readConfig()).hidden[0].identity, exactTestIdentity(300n));
   });
 });
 
@@ -609,7 +609,7 @@ test('R1-03c 条件提交写盘失败：内存与磁盘保持一致，不产生�
     );
     failure.config = false;
 
-    assert.equal(store.hiddenOf(PROJ_A)[0] .identity, exactTestIdentity(100n), '内存里不得出现新身份');
+    assert.equal(store.hiddenOf(PROJ_A)[0].identity, exactTestIdentity(100n), '内存里不得出现新身份');
     assert.deepEqual(await readConfig(), before, '磁盘字节也不得变化');
   });
 });
@@ -635,7 +635,7 @@ test('R1-03d 条件提交与其它配置提交交错时不丢状态（记录集�
     const config = await readConfig();
     assert.deepEqual(
       config.hidden.map((entry) => `${entry.path}=${entry.identity}`).sort(),
-      ['a.md=1:300', 'b.md=1:200', 'c.md=1:400'],
+      [`a.md=${exactTestIdentity(300n)}`, `b.md=${exactTestIdentity(200n)}`, `c.md=${exactTestIdentity(400n)}`],
       '三次提交必须全部落盘，不得出现"后写覆盖前写"',
     );
     assert.equal(config.commitSeq, seqBefore + 4, '四次真实变更各推进一个序号');
