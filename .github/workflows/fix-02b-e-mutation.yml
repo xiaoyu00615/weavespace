@@ -97,6 +97,13 @@ jobs:
           "typecheck-apps=$rc" | Tee-Object -FilePath ci-exits.log -Append
           exit $rc
 
+      - name: Verify P0 suite auto-discovery
+        run: |
+          node tools/dev/verify-fs-identity-suite-registration.mjs 2>&1 | Tee-Object -FilePath ci-suite-registration.log
+          $rc = $LASTEXITCODE
+          "suite-registration=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+
       - name: Recheck C-stage Host RED targets
         run: |
           node --test --test-timeout=30000 '--test-name-pattern=^(A11|A12|A14|A16|A19|A21) ' tests/suites/143-fs-identity-cutover-red.test.ts 2>&1 | Tee-Object -FilePath ci-c-targets.log
@@ -179,7 +186,7 @@ jobs:
           "cleanup=$rc" | Tee-Object -FilePath ci-exits.log -Append
           exit $rc
 
-      - name: Upload D-stage evidence
+      - name: Upload E-stage evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
