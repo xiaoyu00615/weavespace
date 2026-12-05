@@ -23,6 +23,7 @@ import { createFakePicker } from '../../apps/server/src/folder-picker/fake-picke
 import { parseConfig, serializeConfig } from '../../apps/server/src/store/config.ts';
 import { CONFIG_FILE, createFileProjectStore } from '../../apps/server/src/store/index.ts';
 import { rootTokenOf } from '../../packages/storage/path-safety.ts';
+import { encodeExactIdentity } from '../../packages/storage/exact-identity.ts';
 import { withSourceAnchor, type StructureBody } from '../helpers/structure-intent.ts';
 
 interface ApiResponse {
@@ -691,6 +692,8 @@ test('H1-B03 迁移后出现同一完整四元组：只留一条，且配置仍�
 });
 
 test('H1-B04 身份再绑定撞上已有目标四元组：不写损坏配置，重启仍可加载', async () => {
+  const oldIdentity = encodeExactIdentity({ dev: 1n, ino: 2n });
+  const targetIdentity = encodeExactIdentity({ dev: 1n, ino: 3n });
   const dir = await mkdtemp(join(tmpdir(), 'ws-h1-rebind-'));
   try {
     const store = createFileProjectStore({ dir });
@@ -708,27 +711,27 @@ test('H1-B04 身份再绑定撞上已有目标四元组：不写损坏配置，�
         projectId: 'proj',
         path: 'a.md',
         rootToken: 'root-1',
-        identity: 'dev:1:2',
+        identity: oldIdentity,
         alias: '旧对象',
       });
       await store.commitMetadata({
         projectId: 'proj',
         path: 'a.md',
         rootToken: 'root-1',
-        identity: 'dev:1:3',
+        identity: targetIdentity,
         alias: '目标对象',
       });
 
       /*
-       * 保存后的再绑定：把 dev:1:2 那条换成 dev:1:3 —— 但 dev:1:3 已经有记录了。
+       * 保存后的再绑定：把 oldIdentity 那条换成 targetIdentity —— 但 dev:1:3 已经有记录了。
        * 若直接改身份，就会写出两条**同一四元组**的记录，下次加载整份配置判损坏。
        */
       const rebound = await store.commitMetadataUpdateIdentity({
         projectId: 'proj',
         path: 'a.md',
         rootToken: 'root-1',
-        identity: 'dev:1:3',
-        expectIdentity: 'dev:1:2',
+        identity: targetIdentity,
+        expectIdentity: oldIdentity,
       });
       assert.equal(rebound.changed, false, '撞上已有四元组时不得写入');
       assert.equal(rebound.outcome, 'skipped-conflict');
@@ -739,7 +742,7 @@ test('H1-B04 身份再绑定撞上已有目标四元组：不写损坏配置，�
       assert.equal(parsed?.state.metadata.length, 2, '两条记录都还在，谁也没有被静默覆盖');
       assert.deepEqual(
         parsed?.state.metadata.map((record) => `${record.identity}:${record.alias ?? ''}`).sort(),
-        ['dev:1:2:旧对象', 'dev:1:3:目标对象'],
+        [`${oldIdentity}:旧对象`, `${targetIdentity}:目标对象`],
       );
     } finally {
       store.close();
