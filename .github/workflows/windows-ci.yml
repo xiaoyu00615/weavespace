@@ -1,9 +1,9 @@
-name: WeaveSpace Windows PRE Integration / Full Gate
+name: WeaveSpace FIX-02B-A / RED evidence
 
 on:
   push:
     branches:
-      - 'wip/dev-ci-03-pre-integration'
+      - 'wip/fs-identity-fix-02b-a-red'
   workflow_dispatch:
 
 permissions:
@@ -107,6 +107,18 @@ jobs:
           $rc = $LASTEXITCODE
           "bounded-waits=$rc" | Tee-Object -FilePath ci-exits.log -Append
           exit $rc
+      - name: Independent P05 mutation (isolated subprocess, restore bytes)
+        run: |
+          node tools/fs-identity/mutation-fix02b-p05.mjs 2>&1 | Tee-Object -FilePath ci-p05.log
+          $rc = $LASTEXITCODE
+          "p05=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+      - name: Run FIX-02B-A deterministic RED suite
+        run: |
+          node --test --test-timeout=30000 tests/suites/143-fs-identity-cutover-red.test.ts 2>&1 | Tee-Object -FilePath ci-identity-red.log
+          $rc = $LASTEXITCODE
+          "identity-red=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
       - name: Run original full P0 gate
         run: |
           npm run test:p0 2>&1 | Tee-Object -FilePath ci-test-p0.log
@@ -134,7 +146,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: dev-ci-03-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          name: fix-02b-a-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: |
             ci-*.log
             ci-environment.json
