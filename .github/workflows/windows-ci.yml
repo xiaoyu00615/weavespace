@@ -1,173 +1,137 @@
-name: WeaveSpace Windows CI
+name: WeaveSpace Windows Full Gate
 
 on:
   push:
     branches:
-      - 'wip/**'
-  pull_request:
-    branches:
-      - 'wip/fs-identity-fix-02a-r1-review-closure'
+      - 'wip/dev-ci-02ab-full-gate'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: windows-ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: windows-full-gate-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
   windows:
-    if: github.ref != 'refs/heads/wip/dev-ci-01ab-diagnostics'
-    name: Windows / NTFS / Node 22
+    name: Windows / canonical TEMP / full P0
     runs-on: windows-latest
     timeout-minutes: 45
-
+    defaults:
+      run:
+        shell: pwsh
     steps:
-      - name: Checkout
+      - name: Checkout exact SHA
         uses: actions/checkout@v4
-
-      - name: Setup Node.js 22
+        with:
+          ref: ${{ github.sha }}
+      - name: Setup pinned Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: '22.23.5'
           cache: npm
           cache-dependency-path: |
             package-lock.json
             apps/shell/package-lock.json
-
-      - name: Verify runner filesystem
-        shell: pwsh
+      - name: Establish owned canonical TEMP
         run: |
-          $volume = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"
-          Write-Host "Runner filesystem: $($volume.FileSystem)"
-          if (-not $volume -or $volume.FileSystem -ne "NTFS") {
-            throw "This job requires an NTFS-backed Windows runner."
-          }
-
+          $ErrorActionPreference = 'Stop'
+          $actual = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $actual -ne $env:GITHUB_SHA) { throw 'Checkout SHA mismatch' }
+          $nodeVersion = node --version
+          if ($LASTEXITCODE -ne 0 -or $nodeVersion -ne 'v22.23.5') { throw 'Unexpected Node version' }
+          $npmVersion = npm --version
+          if ($LASTEXITCODE -ne 0) { throw 'npm unavailable' }
+          $info = node --input-type=module -e "import {realpathSync,mkdtempSync,statSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';const old=tmpdir(),native=realpathSync.native(old),owned=mkdtempSync(join(native,'ws-full-gate-')),s=statSync(owned,{bigint:true}),p=statSync(old,{bigint:true});if(s.dev!==p.dev)throw Error('volume changed');console.log(JSON.stringify({old,native,owned,dev:s.dev.toString(),ino:s.ino.toString(),birthtimeNs:s.birthtimeNs.toString()}))"
+          if ($LASTEXITCODE -ne 0 -or -not $info) { throw 'TEMP creation failed' }
+          $row = $info | ConvertFrom-Json
+          $owned = $row.owned
+          "WS_CI_OWNED_TEMP=$owned" >> $env:GITHUB_ENV
+          "TEMP=$owned" >> $env:GITHUB_ENV
+          "TMP=$owned" >> $env:GITHUB_ENV
+          $header = [ordered]@{ sha=$actual; node=$nodeVersion; npm=$npmVersion; runner=$env:RUNNER_OS; os=[System.Environment]::OSVersion.VersionString; cwd=(Get-Location).Path; temp=$row }
+          $header | ConvertTo-Json -Depth 6 | Tee-Object -FilePath ci-environment.json
+          Get-CimInstance Win32_LogicalDisk | Select-Object DeviceID,FileSystem,DriveType | ConvertTo-Json | Tee-Object -FilePath ci-volumes.json
+      - name: Root security and actual volume controls
+        run: |
+          node --input-type=module -e "import {tmpdir} from 'node:os';import {realpathSync} from 'node:fs';const p=tmpdir();console.log(JSON.stringify({actual:p,native:realpathSync.native(p),owned:process.env.WS_CI_OWNED_TEMP}));if(p!==process.env.WS_CI_OWNED_TEMP||p.toLowerCase()!==realpathSync.native(p).toLowerCase())process.exitCode=1" 2>&1 | Tee-Object -FilePath ci-temp-check.log
+          $rc = $LASTEXITCODE
+          "temp-check=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          if ($rc -ne 0) { exit $rc }
+          node tools/dev/ci-environment-probe.mjs 2>&1 | Tee-Object -FilePath ci-root-controls.log
+          $rc = $LASTEXITCODE
+          "root-controls=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          if ($rc -ne 0) { exit $rc }
+          # Require all three real junction controls and actual NTFS observations.
+          $events = @(Get-Content ci-root-controls.log | Where-Object { $_ -match '^\{' } | ForEach-Object { $_ | ConvertFrom-Json })
+          $ordinary = @($events | Where-Object { $_.event -eq 'ordinary' -and $_.inspection.status -eq 'READY' -and $_.volume.value.FileSystem -eq 'NTFS' })
+          $links = @($events | Where-Object { $_.event -eq 'link-control' -and $_.status -eq 'REJECTED' -and $_.inspection.reason -eq 'REPARSE_POINT' -and $_.link.value -eq $true })
+          if ($ordinary.Count -ne 3 -or $links.Count -ne 3) { throw 'Incomplete root/volume/junction evidence' }
+          Write-Host 'Three ordinary NTFS roots READY; three actual junctions rejected.'
       - name: Install root dependencies
-        run: npm ci
-
+        run: |
+          npm ci 2>&1 | Tee-Object -FilePath ci-npm-root.log
+          $rc = $LASTEXITCODE
+          "npm-root=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
       - name: Install Shell dependencies
-        run: npm ci --prefix apps/shell
-
+        run: |
+          npm ci --prefix apps/shell 2>&1 | Tee-Object -FilePath ci-npm-shell.log
+          $rc = $LASTEXITCODE
+          "npm-shell=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
       - name: Typecheck core
-        run: npm run typecheck
-
+        run: |
+          npm run typecheck 2>&1 | Tee-Object -FilePath ci-typecheck-core.log
+          $rc = $LASTEXITCODE
+          "typecheck-core=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
       - name: Typecheck applications
-        run: npm run typecheck:apps
-
+        run: |
+          npm run typecheck:apps 2>&1 | Tee-Object -FilePath ci-typecheck-apps.log
+          $rc = $LASTEXITCODE
+          "typecheck-apps=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
       - name: Build Shell
-        run: npm run build:shell
-
-      # tests/run-all.ts intentionally loads every suite in one process;
-      # it does not implement argv-based suite filtering.
-      - name: Run full P0 suite
-        shell: pwsh
         run: |
-          npm run test:p0 2>&1 | Tee-Object -FilePath test-p0.log
-          if ($LASTEXITCODE -ne 0) {
-            exit $LASTEXITCODE
+          npm run build:shell 2>&1 | Tee-Object -FilePath ci-build-shell.log
+          $rc = $LASTEXITCODE
+          "build-shell=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+      - name: Run original full P0 gate
+        run: |
+          npm run test:p0 2>&1 | Tee-Object -FilePath ci-test-p0.log
+          $rc = $LASTEXITCODE
+          "test-p0=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+      - name: Verify tracked sources unchanged
+        if: always() && !cancelled()
+        run: |
+          git diff --exit-code HEAD -- 2>&1 | Tee-Object -FilePath ci-tracked-diff.log
+          $rc = $LASTEXITCODE
+          "tracked-diff=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+      - name: Cleanup owned TEMP
+        if: always() && !cancelled()
+        run: |
+          $p = $env:WS_CI_OWNED_TEMP
+          if (-not $p) { Write-Host 'No owned TEMP recorded'; exit 0 }
+          if ((Split-Path -Leaf $p) -notmatch '^ws-full-gate-[A-Za-z0-9]+$') { throw 'Unexpected owned TEMP name' }
+          if (Test-Path -LiteralPath $p) {
+            $item = Get-Item -LiteralPath $p -Force
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Owned TEMP replaced by reparse point; refusing cleanup' }
+            Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction Stop
           }
-
-      - name: Upload P0 log
+          Write-Host "Removed owned TEMP: $p"
+      - name: Upload first-run evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: windows-p0-${{ github.run_id }}
-          path: test-p0.log
-          if-no-files-found: warn
-          retention-days: 14
-
-  diagnostics:
-    if: github.ref == 'refs/heads/wip/dev-ci-01ab-diagnostics'
-    name: DEV-CI-01AB diagnostic only (not P0 acceptance)
-    runs-on: windows-latest
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.23.5'
-      - name: Verify checkout and volumes
-        shell: pwsh
-        run: |
-          git rev-parse HEAD
-          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Checkout SHA mismatch' }
-          node --version
-          npm --version
-          Get-CimInstance Win32_LogicalDisk | Select-Object DeviceID, FileSystem, DriveType | Format-Table
-      - name: Root environment probe
-        shell: pwsh
-        timeout-minutes: 2
-        run: |
-          node tools/dev/ci-environment-probe.mjs 2>&1 | Tee-Object -FilePath ci-root-probe.log
-          exit $LASTEXITCODE
-      - name: Independent B2-F04 diagnostic
-        if: always() && !cancelled()
-        shell: pwsh
-        timeout-minutes: 2
-        run: |
-          node tools/dev/ci-b2-f04-diagnostic.mjs 2>&1 | Tee-Object -FilePath ci-b2-f04-diagnostic.log
-          exit $LASTEXITCODE
-      - name: Original B2-F04 (unchanged assertion, bounded diagnostic run)
-        if: always() && !cancelled()
-        shell: pwsh
-        timeout-minutes: 2
-        run: |
-          node --test --test-name-pattern=B2-F04 --test-timeout=15000 tests/suites/115-s11uif03b2-view-groups.test.ts 2>&1 | Tee-Object -FilePath ci-b2-f04-original.log
-          exit $LASTEXITCODE
-      - name: Canonical same-volume TEMP control (diagnostic only)
-        if: always() && !cancelled()
-        shell: pwsh
-        timeout-minutes: 5
-        run: |
-          $oldTemp = $env:TEMP
-          $oldTmp = $env:TMP
-          $owned = node --input-type=module -e "import {realpathSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';console.log(mkdtempSync(join(realpathSync.native(tmpdir()),'ws-ci-canonical-')))"
-          if ($LASTEXITCODE -ne 0 -or -not $owned) { throw 'Could not create canonical temporary fixture' }
-          $codes = @()
-          try {
-            Write-Host "Default TEMP: $oldTemp ; canonical owned TEMP: $owned"
-            $env:TEMP = $owned
-            $env:TMP = $owned
-            node --input-type=module -e "import {tmpdir} from 'node:os';import {realpathSync} from 'node:fs';const p=tmpdir();console.log(JSON.stringify({tmpdir:p,native:realpathSync.native(p)}));if(p.toLowerCase()!==realpathSync.native(p).toLowerCase())process.exitCode=1"
-            if ($LASTEXITCODE -ne 0) { throw 'Canonical TEMP precondition failed' }
-            node tools/dev/ci-b2-f04-diagnostic.mjs 2>&1 | Tee-Object -FilePath ci-canonical-b2-diagnostic.log
-            $codes += $LASTEXITCODE
-            Write-Host "Canonical independent diagnostic exit: $($codes[-1])"
-            node --test --test-name-pattern=B2-F04 --test-timeout=15000 tests/suites/115-s11uif03b2-view-groups.test.ts 2>&1 | Tee-Object -FilePath ci-canonical-b2-original.log
-            $codes += $LASTEXITCODE
-            Write-Host "Canonical original B2-F04 exit: $($codes[-1])"
-            $suites = @(
-              '101-s11ux02c04-metadata-host.test.ts',
-              '103-s11ux02c04r1-metadata-identity-host.test.ts',
-              '110-s11ux02c02r2-structure-intent-identity.test.ts',
-              '111-s11ux02c02r21-finalization.test.ts'
-            )
-            foreach ($suite in $suites) {
-              $prefix = $suite.Substring(0,3)
-              node --test --test-timeout=30000 "tests/suites/$suite" 2>&1 | Tee-Object -FilePath "ci-canonical-suite-$prefix.log"
-              $codes += $LASTEXITCODE
-              Write-Host "Canonical suite $prefix exit: $($codes[-1])"
-            }
-          } finally {
-            $env:TEMP = $oldTemp
-            $env:TMP = $oldTmp
-            Remove-Item -LiteralPath $owned -Recurse -Force
-          }
-          Write-Host "Canonical exit codes: $($codes -join ',')"
-          if ($codes.Count -ne 6 -or ($codes | Where-Object { $_ -ne 0 })) { exit 1 }
-          exit 0
-      - name: Upload diagnostic logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: dev-ci-01ab-${{ github.run_id }}
+          name: dev-ci-02ab-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: |
-            ci-root-probe.log
-            ci-b2-f04-diagnostic.log
-            ci-b2-f04-original.log
-            ci-canonical-*.log
+            ci-*.log
+            ci-environment.json
+            ci-volumes.json
           if-no-files-found: warn
           retention-days: 14
