@@ -107,7 +107,7 @@ jobs:
           $rc = $LASTEXITCODE
           "bounded-waits=$rc" | Tee-Object -FilePath ci-exits.log -Append
           exit $rc
-      - name: Independent P05 mutation (isolated subprocess, restore bytes)
+      - name: Independent P05 mutation (separate subprocess, restore bytes)
         run: |
           node tools/fs-identity/mutation-fix02b-p05.mjs 2>&1 | Tee-Object -FilePath ci-p05.log
           $rc = $LASTEXITCODE

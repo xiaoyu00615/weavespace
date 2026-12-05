@@ -81,6 +81,8 @@ export interface StorageFaultHooks {
    * Absent hook: all old reads and comparisons retain their original behavior.
    */
   identityReadForTest?: (absolutePath: string, actual: ExactEntryIdentity) => ExactEntryIdentity;
+  /** Test-only: model a Provider with no identity capability, not a missing object. */
+  identityUnsupportedForTest?: true;
   /** 在落盘前抛出即可模拟磁盘/IO 失败（CT-06）。 */
   beforeCommit?: () => void;
   /** 落盘成功后抛出，用于模拟"副作用已发生但确认丢失"（UNKNOWN，CT-06）。 */
@@ -1763,7 +1765,7 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
     return withIdentity({ status: 'COMMITTED' as const, contentVersion: committedVersion });
   }
 
-  return {
+  const provider: StorageProvider = {
     providerId: options.providerId ?? 'local',
     rootDir,
 
@@ -3108,6 +3110,9 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
       return { status: 'present', identity: `${info.dev}:${info.ino}`, size: info.size };
     },
   };
+  // Test-only capability absence: managed Host can exercise the real unsupported path.
+  if (faults.identityUnsupportedForTest === true) delete provider.identityOf;
+  return provider;
 }
 
 /**

@@ -272,3 +272,74 @@ test('P05 internal reservation exact comparison rejects foreign zero-byte object
     checkRejected('P05',result,'ERR_ENTRY_EXISTS',{source:original,target:external},{source:snapshot(source),target:snapshot(target)});
   });
 });
+
+/** Actual managed Host and persisted V5 state; only the constructor test hooks
+ * model absent capability or identity projection. No HTTP result substitution. */
+async function hostFixture(records:(token:string)=>readonly ConfigMetadataEntry[], faults:StorageFaultHooks,
+  fn:(h:{root:string;outside:string;post(path:string,body:unknown):Promise<{status:number;body:any}>;get(path:string):Promise<{status:number;body:any}>;config():Promise<string>})=>Promise<void>){
+  const base=await mkdtemp(join(tmpdir(),'ws-02b-host-red-'));
+  try{
+    const root=join(base,'root'),outside=join(base,'outside'),dir=join(base,'store');
+    await mkdir(root);await mkdir(outside);await mkdir(dir);
+    await writeFile(join(root,'a.md'),'AAAA');await writeFile(join(root,'b.md'),'BBBB');
+    const token=rootTokenOf(root);
+    await writeFile(join(dir,CONFIG_FILE),serializeConfig({version:5,commitSeq:0,issuedIds:['proj'],revoked:[],
+      projects:[{projectId:'proj',name:'proj',rootDir:root,canonicalRoot:root,rootToken:token,grantedAt:stamp,grantSource:'os-dialog'}],
+      hidden:[],trash:[],metadata:records(token)}));
+    const server=await createShellServer({port:0,managedStore:{dir,picker:createFakePicker([])},managedProviderFaults:faults});
+    try{
+      const auth=await fetch(server.url+'/api/session-token',{signal:AbortSignal.timeout(5000)});
+      assert.equal(auth.status,200);const {token:session}=await auth.json() as {token:string};assert.ok(session);
+      async function request(path:string,body?:unknown){
+        const response=await fetch(server.url+path,{method:body===undefined?'GET':'POST',
+          headers:{'x-ws-token':session,origin:server.url,'content-type':'application/json'},
+          ...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(5000)});
+        return {status:response.status,body:await response.json()};
+      }
+      await fn({root,outside,post:request,get:request,config:()=>readFile(join(dir,CONFIG_FILE),'utf8')});
+    } finally { await server.close(); }
+  } finally { await rm(base,{recursive:true,force:true}); }
+}
+test('A16 real Host unsupported identity must not delete metadata as missing',async()=>{
+  await hostFixture(token=>[{...meta(key(S)),rootToken:token}],{identityUnsupportedForTest:true},async h=>{
+    const tree=await h.get('/api/tree?projectId=proj');assert.equal(tree.status,200);assert.equal(tree.body.identitySupport,'unsupported');
+    const before=await h.config();assert.equal(parseConfig(before)?.state.metadata.length,1);
+    const result=await h.post('/api/metadata/clear',{projectId:'proj',path:'a.md',scope:'stale'});
+    const after=await h.config();evidence('A16',{result,before:parseConfig(before)?.state.metadata,after:parseConfig(after)?.state.metadata});
+    assert.equal(result.status,501);assert.equal(result.body.errorCode,'ERR_COMMAND_UNSUPPORTED');assert.equal(after,before);
+  });
+});
+test('A22 real Host structure anchor rejects physical replacement with colliding legacy identity',async()=>{
+  collision();
+  const mapping=new Map<string,ExactEntryIdentity>();
+  await hostFixture(()=>[],{identityReadForTest(_p,id){return mapping.get(key(id))??id;}},async h=>{
+    const a=join(h.root,'a.md'),b=join(h.root,'b.md'),park=join(h.outside,'old'),out=join(h.root,'moved.md');
+    assert.notEqual(key(actual(a)),key(actual(b)));mapping.set(key(actual(a)),A);mapping.set(key(actual(b)),B);
+    const tree=await h.get('/api/tree?projectId=proj');assert.equal(tree.status,200);const anchor=tree.body.anchors['a.md'];assert.match(anchor,/^[0-9a-f]{32}$/);
+    renameSync(a,park);renameSync(b,a);
+    const before={a:snapshot(a),park:snapshot(park),out:null};
+    const result=await h.post('/api/files/rename',{projectId:'proj',sourcePath:'a.md',name:'moved.md',sourceAnchor:anchor});
+    const after={a:snapshot(a),park:snapshot(park),out:snapshot(out)};
+    evidence('A22',{result,before,after});assert.equal(result.status,409);assert.equal(result.body.errorCode,'ERR_ENTRY_SOURCE_CHANGED');assert.deepEqual(after,before);
+  });
+});
+test('A23 positive actual Host structure move with current anchor preserves physical object',async()=>{
+  await hostFixture(()=>[],{},async h=>{
+    const a=join(h.root,'a.md'),out=join(h.root,'moved.md'),before=snapshot(a);
+    const tree=await h.get('/api/tree?projectId=proj');assert.equal(tree.status,200);const anchor=tree.body.anchors['a.md'];assert.match(anchor,/^[0-9a-f]{32}$/);
+    const result=await h.post('/api/files/rename',{projectId:'proj',sourcePath:'a.md',name:'moved.md',sourceAnchor:anchor});
+    evidence('A23',{result,before,after:snapshot(out)});assert.equal(result.status,200);assert.equal(result.body.status,'APPLIED');assert.deepEqual(snapshot(out),before);assert.equal(existsSync(a),false);
+  });
+});
+test('A24 positive safe legacy owner and manifest restore without rewriting raw bytes',async()=>{
+  await fixture(async h=>{
+    const a=join(h.root,'a.md');h.map(a,S);const original=snapshot(a);
+    const id=await h.provider.identityOf!('a.md');assert.ok(id);assert.equal((await h.provider.trashEntry!(op,'a.md',id)).status,'MOVED');
+    const owner=JSON.parse(await readFile(marker(h.root),'utf8')),m=JSON.parse(await readFile(manifest(h.root),'utf8'));
+    await writeFile(marker(h.root),JSON.stringify({...owner,identity:key(OWNER)}));await writeFile(manifest(h.root),JSON.stringify({...m,identity:key(S)}));
+    const before={owner:snapshot(marker(h.root)),manifest:snapshot(manifest(h.root))};
+    const result=await h.provider.restoreEntry!(op,'a.md',key(S),4);
+    evidence('A24',{result,before,after:{owner:snapshot(marker(h.root)),manifest:snapshot(manifest(h.root)),a:snapshot(a)}});
+    assert.equal(result.status,'MOVED');assert.deepEqual(snapshot(a),original);assert.deepEqual(snapshot(marker(h.root)),before.owner);assert.deepEqual(snapshot(manifest(h.root)),before.manifest);
+  });
+});

@@ -1,0 +1,291 @@
+2026-12-05T10:53:06.1293102Z temp-check=0
+2026-12-05T10:53:12.0200230Z root-controls=0
+2026-12-05T10:53:16.3236563Z npm-root=0
+2026-12-05T10:53:18.3288393Z npm-shell=0
+2026-12-05T10:53:19.6969048Z typecheck-core=0
+2026-12-05T10:53:21.2052677Z typecheck-apps=0
+2026-12-05T10:53:22.6978220Z build-shell=0
+2026-12-05T10:53:23.5549561Z # tests 10
+2026-12-05T10:53:23.5550555Z # pass 10
+2026-12-05T10:53:23.5550814Z # fail 0
+2026-12-05T10:53:23.5551090Z # cancelled 0
+2026-12-05T10:53:23.5551367Z # skipped 0
+2026-12-05T10:53:23.5551617Z # todo 0
+2026-12-05T10:53:23.5551942Z # duration_ms 484.5635
+2026-12-05T10:53:23.5658547Z bounded-waits=0
+2026-12-05T10:53:24.1870242Z P05-BASELINE native status=0 signal=null
+2026-12-05T10:53:24.1874184Z # IDENTITY_EVIDENCE {"label":"constructed-pair","row":{"a":"42:9007199254740992","b":"42:9007199254740993","legacy":"42:9007199254740992"}}
+2026-12-05T10:53:24.1875892Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-mqttTs\\\\root\\\\.weavespace","actual":"1289416398:1407374883859231","injected":"42:1000"}}
+2026-12-05T10:53:24.1878063Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-mqttTs\\\\root\\\\a.md","actual":"1289416398:1407374883859227","injected":"42:12345"}}
+2026-12-05T10:53:24.1879689Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-mqttTs\\\\outside\\\\foreign","actual":"1289416398:1407374883859232","injected":"42:9007199254740993"}}
+2026-12-05T10:53:24.1881357Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-mqttTs\\\\root\\\\a.md","actual":"1289416398:1407374883859227","injected":"42:12345"}}
+2026-12-05T10:53:24.1882619Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-mqttTs\\\\root\\\\a.md","actual":"1289416398:1407374883859227","injected":"42:12345"}}
+2026-12-05T10:53:24.1884152Z # IDENTITY_EVIDENCE {"label":"P05-reservation","row":{"actual":"1289416398:1407374883859233","injected":"42:9007199254740992"}}
+2026-12-05T10:53:24.1885602Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-mqttTs\\\\root\\\\moved.md","actual":"1289416398:1407374883859232","injected":"42:9007199254740993"}}
+2026-12-05T10:53:24.1888059Z # IDENTITY_EVIDENCE {"label":"P05","row":{"result":{"status":"REJECTED","errorCode":"ERR_ENTRY_EXISTS"},"before":{"source":{"id":"1289416398:1407374883859227","bytes":"41414141"},"target":{"id":"1289416398:1407374883859232","bytes":""}},"after":{"source":{"id":"1289416398:1407374883859227","bytes":"41414141"},"target":{"id":"1289416398:1407374883859232","bytes":""}}}}
+2026-12-05T10:53:24.1890304Z ok 1 - P05 internal reservation exact comparison rejects foreign zero-byte object (normal baseline green)
+2026-12-05T10:53:24.1891885Z # tests 1
+2026-12-05T10:53:24.1892225Z # pass 1
+2026-12-05T10:53:24.1895332Z # fail 0
+2026-12-05T10:53:24.1895566Z # cancelled 0
+2026-12-05T10:53:24.1895726Z # skipped 0
+2026-12-05T10:53:24.1896581Z # todo 0
+2026-12-05T10:53:24.1897215Z # duration_ms 215.7214
+2026-12-05T10:53:24.4572577Z P05-MUTANT native status=1 signal=null
+2026-12-05T10:53:24.4574757Z # IDENTITY_EVIDENCE {"label":"constructed-pair","row":{"a":"42:9007199254740992","b":"42:9007199254740993","legacy":"42:9007199254740992"}}
+2026-12-05T10:53:24.4576554Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-3BI9i0\\\\root\\\\.weavespace","actual":"1289416398:1688849860569886","injected":"42:1000"}}
+2026-12-05T10:53:24.4578169Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-3BI9i0\\\\root\\\\a.md","actual":"1289416398:1688849860569882","injected":"42:12345"}}
+2026-12-05T10:53:24.4579660Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-3BI9i0\\\\outside\\\\foreign","actual":"1289416398:1688849860569887","injected":"42:9007199254740993"}}
+2026-12-05T10:53:24.4581015Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-3BI9i0\\\\root\\\\a.md","actual":"1289416398:1688849860569882","injected":"42:12345"}}
+2026-12-05T10:53:24.4582715Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-3BI9i0\\\\root\\\\a.md","actual":"1289416398:1688849860569882","injected":"42:12345"}}
+2026-12-05T10:53:24.4583761Z # IDENTITY_EVIDENCE {"label":"P05-reservation","row":{"actual":"1289416398:1688849860569888","injected":"42:9007199254740992"}}
+2026-12-05T10:53:24.4585258Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-3BI9i0\\\\root\\\\moved.md","actual":"1289416398:1688849860569887","injected":"42:9007199254740993"}}
+2026-12-05T10:53:24.4586595Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-3BI9i0\\\\root\\\\a.md","actual":"1289416398:1688849860569882","injected":"42:12345"}}
+2026-12-05T10:53:24.4588089Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-3BI9i0\\\\root\\\\moved.md","actual":"1289416398:1688849860569887","injected":"42:9007199254740993"}}
+2026-12-05T10:53:24.4589878Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-3BI9i0\\\\root\\\\moved.md","actual":"1289416398:1688849860569882","injected":"42:12345"}}
+2026-12-05T10:53:24.4592498Z # IDENTITY_EVIDENCE {"label":"P05","row":{"result":{"status":"MOVED","sourcePath":"a.md","targetPath":"moved.md","kind":"file","contentSha256":"63c1dd951ffedf6f7fd968ad4efa39b8ed584f162f46e715114ee184f8de9201"},"before":{"source":{"id":"1289416398:1688849860569882","bytes":"41414141"},"target":{"id":"1289416398:1688849860569887","bytes":""}},"after":{"source":null,"target":{"id":"1289416398:1688849860569882","bytes":"41414141"}}}}
+2026-12-05T10:53:24.4594904Z not ok 1 - P05 internal reservation exact comparison rejects foreign zero-byte object (normal baseline green)
+2026-12-05T10:53:24.4597934Z   failureType: 'testCodeFailure'
+2026-12-05T10:53:24.4603085Z   code: 'ERR_ASSERTION'
+2026-12-05T10:53:24.4605768Z   expected: 'REJECTED'
+2026-12-05T10:53:24.4606693Z   actual: 'MOVED'
+2026-12-05T10:53:24.4618314Z # tests 1
+2026-12-05T10:53:24.4620095Z # pass 0
+2026-12-05T10:53:24.4620911Z # fail 1
+2026-12-05T10:53:24.4621700Z # cancelled 0
+2026-12-05T10:53:24.4622637Z # skipped 0
+2026-12-05T10:53:24.4623593Z # todo 0
+2026-12-05T10:53:24.4625045Z # duration_ms 217.3524
+2026-12-05T10:53:24.4627898Z P05 KILLED: actual provider outcome MOVED, expected REJECTED
+2026-12-05T10:53:24.4629086Z P05 RESTORED SHA256 6dc91692792e35c8acb05090e4d589ae314b19b9ff9d9efd3f18eb244478cd44
+2026-12-05T10:53:24.4684365Z p05=0
+2026-12-05T10:53:24.9972730Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-y4Mxp6\\\\root\\\\.weavespace","actual":"1289416398:1970324837280543","injected":"42:1000"}}
+2026-12-05T10:53:24.9974284Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-y4Mxp6\\\\root\\\\a.md","actual":"1289416398:1970324837280539","injected":"42:12345"}}
+2026-12-05T10:53:24.9985452Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-y4Mxp6\\\\root\\\\a.md","actual":"1289416398:1970324837280539","injected":"42:12345"}}
+2026-12-05T10:53:24.9995829Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-y4Mxp6\\\\root\\\\a.md","actual":"1289416398:1970324837280539","injected":"42:12345"}}
+2026-12-05T10:53:25.0002817Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-y4Mxp6\\\\root\\\\.weavespace","actual":"1289416398:1970324837280543","injected":"42:1000"}}
+2026-12-05T10:53:25.0232104Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-y4Mxp6\\\\root\\\\a.md","actual":"1289416398:1970324837280539","injected":"42:12345"}}
+2026-12-05T10:53:25.0242097Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-y4Mxp6\\\\root\\\\.weavespace\\\\trash\\\\op-red-0001\\\\payload","actual":"1289416398:1970324837280539","injected":"42:12345"}}
+2026-12-05T10:53:25.0244093Z # IDENTITY_EVIDENCE {"label":"A00-trash","row":{"status":"MOVED","identity":"42:12345","size":4}}
+2026-12-05T10:53:25.0286355Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-y4Mxp6\\\\root\\\\.weavespace\\\\trash\\\\op-red-0001\\\\payload","actual":"1289416398:1970324837280539","injected":"42:12345"}}
+2026-12-05T10:53:25.0303428Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-y4Mxp6\\\\root\\\\.weavespace\\\\trash\\\\op-red-0001\\\\payload","actual":"1289416398:1970324837280539","injected":"42:12345"}}
+2026-12-05T10:53:25.0310289Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-y4Mxp6\\\\root\\\\a.md","actual":"1289416398:1970324837280539","injected":"42:12345"}}
+2026-12-05T10:53:25.0313233Z # IDENTITY_EVIDENCE {"label":"A00-restore","row":{"status":"MOVED","identity":"42:12345","size":4}}
+2026-12-05T10:53:25.0348784Z # IDENTITY_EVIDENCE {"label":"constructed-pair","row":{"a":"42:9007199254740992","b":"42:9007199254740993","legacy":"42:9007199254740992"}}
+2026-12-05T10:53:25.0359177Z ok 1 - A00 positive real trash and restore with usable owner and object
+2026-12-05T10:53:25.0374896Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-0ycHRr\\\\root\\\\.weavespace","actual":"1289416398:2251799813991199","injected":"42:1000"}}
+2026-12-05T10:53:25.0377943Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-0ycHRr\\\\root\\\\a.md","actual":"1289416398:2251799813991195","injected":"42:9007199254740992"}}
+2026-12-05T10:53:25.0379389Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-0ycHRr\\\\root\\\\b.md","actual":"1289416398:2251799813991196","injected":"42:9007199254740993"}}
+2026-12-05T10:53:25.0384700Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-0ycHRr\\\\root\\\\a.md","actual":"1289416398:2251799813991195","injected":"42:9007199254740992"}}
+2026-12-05T10:53:25.0391842Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-0ycHRr\\\\root\\\\b.md","actual":"1289416398:2251799813991196","injected":"42:9007199254740993"}}
+2026-12-05T10:53:25.0393539Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-0ycHRr\\\\root\\\\.weavespace","actual":"1289416398:2251799813991199","injected":"42:1000"}}
+2026-12-05T10:53:25.0435253Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-0ycHRr\\\\root\\\\b.md","actual":"1289416398:2251799813991196","injected":"42:9007199254740993"}}
+2026-12-05T10:53:25.0442847Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-0ycHRr\\\\root\\\\.weavespace\\\\trash\\\\op-red-0001\\\\payload","actual":"1289416398:2251799813991196","injected":"42:9007199254740993"}}
+2026-12-05T10:53:25.0449758Z # IDENTITY_EVIDENCE {"label":"A01","row":{"result":{"status":"MOVED","identity":"42:9007199254740992","size":4},"before":{"a":{"id":"1289416398:2251799813991195","bytes":"41414141"},"b":{"id":"1289416398:2251799813991196","bytes":"42424242"},"payload":null,"marker":false},"after":{"a":{"id":"1289416398:2251799813991195","bytes":"41414141"},"b":null,"payload":{"id":"1289416398:2251799813991196","bytes":"42424242"},"marker":true}}}
+2026-12-05T10:53:25.0478773Z # IDENTITY_EVIDENCE {"label":"constructed-pair","row":{"a":"42:9007199254740992","b":"42:9007199254740993","legacy":"42:9007199254740992"}}
+2026-12-05T10:53:25.0496828Z not ok 2 - A01 public trash rejects another simultaneous object with colliding Number identity
+2026-12-05T10:53:25.0503054Z   failureType: 'testCodeFailure'
+2026-12-05T10:53:25.0512583Z   code: 'ERR_ASSERTION'
+2026-12-05T10:53:25.0513483Z   expected: 'REJECTED'
+2026-12-05T10:53:25.0514562Z   actual: 'MOVED'
+2026-12-05T10:53:25.0527757Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-6KyIlB\\\\root\\\\.weavespace","actual":"1289416398:2533274790701855","injected":"42:1000"}}
+2026-12-05T10:53:25.0530079Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-6KyIlB\\\\root\\\\a.md","actual":"1289416398:2533274790701851","injected":"42:9007199254740992"}}
+2026-12-05T10:53:25.0531530Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-6KyIlB\\\\root\\\\b.md","actual":"1289416398:2533274790701852","injected":"42:9007199254740993"}}
+2026-12-05T10:53:25.0532625Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-6KyIlB\\\\root\\\\a.md","actual":"1289416398:2533274790701851","injected":"42:9007199254740992"}}
+2026-12-05T10:53:25.0539876Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-6KyIlB\\\\root\\\\b.md","actual":"1289416398:2533274790701852","injected":"42:9007199254740993"}}
+2026-12-05T10:53:25.0562750Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-6KyIlB\\\\root\\\\b.md","actual":"1289416398:2533274790701852","injected":"42:9007199254740993"}}
+2026-12-05T10:53:25.0574206Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-6KyIlB\\\\root\\\\moved.md","actual":"1289416398:2533274790701852","injected":"42:9007199254740993"}}
+2026-12-05T10:53:25.0582005Z # IDENTITY_EVIDENCE {"label":"A02","row":{"result":{"status":"MOVED","sourcePath":"b.md","targetPath":"moved.md","kind":"file","contentSha256":"4a8d8134f29b0b7b60c126f5532bc9f5d9bb73037373cf6fb872d81f1dcefdfd"},"before":{"a":{"id":"1289416398:2533274790701851","bytes":"41414141"},"b":{"id":"1289416398:2533274790701852","bytes":"42424242"},"out":null},"after":{"a":{"id":"1289416398:2533274790701851","bytes":"41414141"},"b":null,"out":{"id":"1289416398:2533274790701852","bytes":"42424242"}}}}
+2026-12-05T10:53:25.0598865Z # IDENTITY_EVIDENCE {"label":"constructed-pair","row":{"a":"42:9007199254740992","b":"42:9007199254740993","legacy":"42:9007199254740992"}}
+2026-12-05T10:53:25.0607990Z not ok 3 - A02 public move rejects another simultaneous object with colliding Number identity
+2026-12-05T10:53:25.0612338Z   failureType: 'testCodeFailure'
+2026-12-05T10:53:25.0619690Z   code: 'ERR_ASSERTION'
+2026-12-05T10:53:25.0622259Z   expected: 'REJECTED'
+2026-12-05T10:53:25.0623275Z   actual: 'MOVED'
+2026-12-05T10:53:25.0640447Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-DbOOwS\\\\root\\\\.weavespace","actual":"1289416398:2814749767412511","injected":"42:1000"}}
+2026-12-05T10:53:25.0642482Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-DbOOwS\\\\root\\\\a.md","actual":"1289416398:2814749767412507","injected":"42:12345"}}
+2026-12-05T10:53:25.0644159Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-DbOOwS\\\\root\\\\d1","actual":"1289416398:2814749767412509","injected":"42:9007199254740992"}}
+2026-12-05T10:53:25.0645695Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-DbOOwS\\\\root\\\\d2","actual":"1289416398:2814749767412510","injected":"42:9007199254740993"}}
+2026-12-05T10:53:25.0647155Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-DbOOwS\\\\root\\\\a.md","actual":"1289416398:2814749767412507","injected":"42:12345"}}
+2026-12-05T10:53:25.0651121Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-DbOOwS\\\\root\\\\d1","actual":"1289416398:2814749767412509","injected":"42:9007199254740992"}}
+2026-12-05T10:53:25.0656438Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-DbOOwS\\\\root\\\\a.md","actual":"1289416398:2814749767412507","injected":"42:12345"}}
+2026-12-05T10:53:25.0660501Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-DbOOwS\\\\root\\\\d2","actual":"1289416398:2814749767412510","injected":"42:9007199254740993"}}
+2026-12-05T10:53:25.0670509Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-DbOOwS\\\\root\\\\d2","actual":"1289416398:2814749767412510","injected":"42:9007199254740993"}}
+2026-12-05T10:53:25.0676498Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-DbOOwS\\\\root\\\\d2","actual":"1289416398:2814749767412510","injected":"42:9007199254740993"}}
+2026-12-05T10:53:25.0681151Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-DbOOwS\\\\root\\\\a.md","actual":"1289416398:2814749767412507","injected":"42:12345"}}
+2026-12-05T10:53:25.0684084Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-DbOOwS\\\\root\\\\d2","actual":"1289416398:2814749767412510","injected":"42:9007199254740993"}}
+2026-12-05T10:53:25.0691482Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-DbOOwS\\\\root\\\\d2\\\\moved.md","actual":"1289416398:2814749767412507","injected":"42:12345"}}
+2026-12-05T10:53:25.0698153Z # IDENTITY_EVIDENCE {"label":"A03","row":{"result":{"status":"MOVED","sourcePath":"a.md","targetPath":"d2/moved.md","kind":"file","contentSha256":"63c1dd951ffedf6f7fd968ad4efa39b8ed584f162f46e715114ee184f8de9201"},"before":{"source":{"id":"1289416398:2814749767412507","bytes":"41414141"},"out":null},"after":{"source":null,"out":{"id":"1289416398:2814749767412507","bytes":"41414141"}}}}
+2026-12-05T10:53:25.0729556Z # IDENTITY_EVIDENCE {"label":"constructed-pair","row":{"a":"42:9007199254740992","b":"42:9007199254740993","legacy":"42:9007199254740992"}}
+2026-12-05T10:53:25.0739324Z not ok 4 - A03 move rejects a different target directory with colliding Number identity
+2026-12-05T10:53:25.0745184Z   failureType: 'testCodeFailure'
+2026-12-05T10:53:25.0753084Z   code: 'ERR_ASSERTION'
+2026-12-05T10:53:25.0756106Z   expected: 'REJECTED'
+2026-12-05T10:53:25.0757315Z   actual: 'MOVED'
+2026-12-05T10:53:25.0766124Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-rM2T7M\\\\root\\\\.weavespace","actual":"1289416398:3096224744123167","injected":"42:1000"}}
+2026-12-05T10:53:25.0768431Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-rM2T7M\\\\root\\\\a.md","actual":"1289416398:3096224744123163","injected":"42:9007199254740992"}}
+2026-12-05T10:53:25.0769821Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-rM2T7M\\\\root\\\\b.md","actual":"1289416398:3096224744123164","injected":"42:9007199254740993"}}
+2026-12-05T10:53:25.0770767Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-rM2T7M\\\\root\\\\a.md","actual":"1289416398:3096224744123163","injected":"42:9007199254740992"}}
+2026-12-05T10:53:25.0776835Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-rM2T7M\\\\root\\\\a.md","actual":"1289416398:3096224744123163","injected":"42:9007199254740992"}}
+2026-12-05T10:53:25.0800071Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-rM2T7M\\\\root\\\\a.md","actual":"1289416398:3096224744123164","injected":"42:9007199254740993"}}
+2026-12-05T10:53:25.0810286Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-rM2T7M\\\\root\\\\moved.md","actual":"1289416398:3096224744123164","injected":"42:9007199254740993"}}
+2026-12-05T10:53:25.0816256Z # IDENTITY_EVIDENCE {"label":"A04","row":{"result":{"status":"UNKNOWN","errorCode":"ERR_OUTCOME_UNKNOWN"},"before":{"a":{"id":"1289416398:3096224744123164","bytes":"42424242"},"park":{"id":"1289416398:3096224744123163","bytes":"41414141"},"out":null},"after":{"a":null,"park":{"id":"1289416398:3096224744123163","bytes":"41414141"},"out":{"id":"1289416398:3096224744123164","bytes":"42424242"}}}}
+2026-12-05T10:53:25.0831992Z # IDENTITY_EVIDENCE {"label":"constructed-pair","row":{"a":"42:9007199254740992","b":"42:9007199254740993","legacy":"42:9007199254740992"}}
+2026-12-05T10:53:25.0839187Z not ok 5 - A04 move last source check rejects real replacement with colliding Number identity
+2026-12-05T10:53:25.0844954Z   failureType: 'testCodeFailure'
+2026-12-05T10:53:25.0853082Z   code: 'ERR_ASSERTION'
+2026-12-05T10:53:25.0854830Z   expected: 'REJECTED'
+2026-12-05T10:53:25.0855629Z   actual: 'UNKNOWN'
+2026-12-05T10:53:25.0867932Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-6ddGmf\\\\root\\\\.weavespace","actual":"1289416398:3377699720833823","injected":"42:1000"}}
+2026-12-05T10:53:25.0869383Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-6ddGmf\\\\root\\\\a.md","actual":"1289416398:3377699720833819","injected":"42:9007199254740992"}}
+2026-12-05T10:53:25.0897835Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-6ddGmf\\\\root\\\\b.md","actual":"1289416398:3377699720833820","injected":"42:9007199254740993"}}
+2026-12-05T10:53:25.0900386Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-6ddGmf\\\\root\\\\a.md","actual":"1289416398:3377699720833819","injected":"42:9007199254740992"}}
+2026-12-05T10:53:25.0908515Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-6ddGmf\\\\root\\\\a.md","actual":"1289416398:3377699720833819","injected":"42:9007199254740992"}}
+2026-12-05T10:53:25.0916504Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-6ddGmf\\\\root\\\\.weavespace","actual":"1289416398:3377699720833823","injected":"42:1000"}}
+2026-12-05T10:53:25.0934053Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-6ddGmf\\\\root\\\\a.md","actual":"1289416398:3377699720833819","injected":"42:9007199254740992"}}
+2026-12-05T10:53:25.0944248Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-6ddGmf\\\\root\\\\.weavespace\\\\trash\\\\op-red-0001\\\\payload","actual":"1289416398:3377699720833819","injected":"42:9007199254740992"}}
+2026-12-05T10:53:25.0973500Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-6ddGmf\\\\root\\\\.weavespace\\\\trash\\\\op-red-0001\\\\payload","actual":"1289416398:3377699720833820","injected":"42:9007199254740993"}}
+2026-12-05T10:53:25.0985721Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-6ddGmf\\\\root\\\\.weavespace\\\\trash\\\\op-red-0001\\\\payload","actual":"1289416398:3377699720833820","injected":"42:9007199254740993"}}
+2026-12-05T10:53:25.0992186Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-6ddGmf\\\\root\\\\a.md","actual":"1289416398:3377699720833820","injected":"42:9007199254740993"}}
+2026-12-05T10:53:25.1004246Z # IDENTITY_EVIDENCE {"label":"A05","row":{"result":{"status":"MOVED","identity":"42:9007199254740992","size":4},"before":{"p":{"id":"1289416398:3377699720833820","bytes":"42424242"},"park":{"id":"1289416398:3377699720833819","bytes":"41414141"},"a":null,"marker":{"id":"1289416398:3377699720833824","bytes":"7b0a2020226d61676963223a2022776561766573706163652d696e7465726e616c2d74726173682d7631222c0a2020226964656e74697479223a202234323a31303030222c0a202022637265617465644174223a2022323032362d31322d30355431303a35333a32352e3038375a220a7d0a"},"manifest":{"id":"1289416398:1688849860569893","bytes":"7b0a2020226d61676963223a2022776561766573706163652d696e7465726e616c2d74726173682d7631222c0a2020226f704964223a20226f702d7265642d30303031222c0a2020226f726967696e616c50617468223a2022612e6d64222c0a202022656e7472794b696e64223a202266696c65222c0a2020226964656e74697479223a202234323a39303037313939323534373430393932222c0a20202273697a65223a20342c0a20202264656c657465644174223a2022323032362d31322d30355431303a35333a32352e3039325a220a7d0a"}},"after":{"p":null,"park":{"id":"1289416398:3377699720833819","bytes":"41414141"},"a":{"id":"1289416398:3377699720833820","bytes":"42424242"},"marker":{"id":"1289416398:3377699720833824","bytes":"7b0a2020226d61676963223a2022776561766573706163652d696e7465726e616c2d74726173682d7631222c0a2020226964656e74697479223a202234323a31303030222c0a202022637265617465644174223a2022323032362d31322d30355431303a35333a32352e3038375a220a7d0a"},"manifest":{"id":"1289416398:1688849860569893","bytes":"7b0a2020226d61676963223a2022776561766573706163652d696e7465726e616c2d74726173682d7631222c0a2020226f704964223a20226f702d7265642d30303031222c0a2020226f726967696e616c50617468223a2022612e6d64222c0a202022656e7472794b696e64223a202266696c65222c0a2020226964656e74697479223a202234323a39303037313939323534373430393932222c0a20202273697a65223a20342c0a20202264656c657465644174223a2022323032362d31322d30355431303a35333a32352e3039325a220a7d0a"}}}}
+2026-12-05T10:53:25.1025481Z # IDENTITY_EVIDENCE {"label":"constructed-pair","row":{"a":"42:9007199254740992","b":"42:9007199254740993","legacy":"42:9007199254740992"}}
+2026-12-05T10:53:25.1033954Z not ok 6 - A05 restore rejects actual replacement payload with same legacy Number text
+2026-12-05T10:53:25.1038759Z   failureType: 'testCodeFailure'
+2026-12-05T10:53:25.1046495Z   code: 'ERR_ASSERTION'
+2026-12-05T10:53:25.1048544Z   expected: 'REJECTED'
+2026-12-05T10:53:25.1049677Z   actual: 'MOVED'
+2026-12-05T10:53:25.1061597Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-MylW64\\\\root\\\\.weavespace","actual":"1289416398:3659174697544479","injected":"42:1000"}}
+2026-12-05T10:53:25.1063044Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-MylW64\\\\root\\\\a.md","actual":"1289416398:3659174697544475","injected":"42:12345"}}
+2026-12-05T10:53:25.1064445Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-MylW64\\\\root\\\\.weavespace","actual":"1289416398:3659174697544479","injected":"42:9007199254740993"}}
+2026-12-05T10:53:25.1071094Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-MylW64\\\\root\\\\a.md","actual":"1289416398:3659174697544475","injected":"42:12345"}}
+2026-12-05T10:53:25.1078116Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-MylW64\\\\root\\\\a.md","actual":"1289416398:3659174697544475","injected":"42:12345"}}
+2026-12-05T10:53:25.1080391Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-MylW64\\\\root\\\\.weavespace","actual":"1289416398:3659174697544479","injected":"42:9007199254740993"}}
+2026-12-05T10:53:25.1115576Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-MylW64\\\\root\\\\a.md","actual":"1289416398:3659174697544475","injected":"42:12345"}}
+2026-12-05T10:53:25.1123631Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-MylW64\\\\root\\\\.weavespace\\\\trash\\\\op-red-0001\\\\payload","actual":"1289416398:3659174697544475","injected":"42:12345"}}
+2026-12-05T10:53:25.1129716Z # IDENTITY_EVIDENCE {"label":"A06","row":{"result":{"status":"MOVED","identity":"42:12345","size":4},"before":{"a":{"id":"1289416398:3659174697544475","bytes":"41414141"},"marker":{"id":"1289416398:3659174697544480","bytes":"7b226d61676963223a22776561766573706163652d696e7465726e616c2d74726173682d7631222c226964656e74697479223a2234323a39303037313939323534373430393932222c22637265617465644174223a22323032362d31322d30355430303a30303a30302e3030305a227d"},"payload":null},"after":{"a":null,"marker":{"id":"1289416398:3659174697544480","bytes":"7b226d61676963223a22776561766573706163652d696e7465726e616c2d74726173682d7631222c226964656e74697479223a2234323a39303037313939323534373430393932222c22637265617465644174223a22323032362d31322d30355430303a30303a30302e3030305a227d"},"payload":{"id":"1289416398:3659174697544475","bytes":"41414141"}}}}
+2026-12-05T10:53:25.1159736Z not ok 7 - A06 unsafe legacy owner collision cannot authorize new trash
+2026-12-05T10:53:25.1165407Z   failureType: 'testCodeFailure'
+2026-12-05T10:53:25.1173572Z   code: 'ERR_ASSERTION'
+2026-12-05T10:53:25.1178308Z   expected: 'REJECTED'
+2026-12-05T10:53:25.1182658Z   actual: 'MOVED'
+2026-12-05T10:53:25.1191822Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-ET54aa\\\\root\\\\.weavespace","actual":"1289416398:3940649674255135","injected":"42:1000"}}
+2026-12-05T10:53:25.1192890Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-ET54aa\\\\root\\\\a.md","actual":"1289416398:3940649674255131","injected":"42:12345"}}
+2026-12-05T10:53:25.1197287Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-ET54aa\\\\root\\\\a.md","actual":"1289416398:3940649674255131","injected":"42:12345"}}
+2026-12-05T10:53:25.1203762Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-ET54aa\\\\root\\\\a.md","actual":"1289416398:3940649674255131","injected":"42:12345"}}
+2026-12-05T10:53:25.1206057Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-ET54aa\\\\root\\\\.weavespace","actual":"1289416398:3940649674255135","injected":"42:1000"}}
+2026-12-05T10:53:25.1261324Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-ET54aa\\\\root\\\\a.md","actual":"1289416398:3940649674255131","injected":"42:12345"}}
+2026-12-05T10:53:25.1268977Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-ET54aa\\\\root\\\\.weavespace\\\\trash\\\\op-red-0001\\\\payload","actual":"1289416398:3940649674255131","injected":"42:12345"}}
+2026-12-05T10:53:25.1297381Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-ET54aa\\\\root\\\\.weavespace\\\\trash\\\\op-red-0001\\\\payload","actual":"1289416398:3940649674255131","injected":"42:12345"}}
+2026-12-05T10:53:25.1320488Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-ET54aa\\\\root\\\\.weavespace\\\\trash\\\\op-red-0001\\\\payload","actual":"1289416398:3940649674255131","injected":"42:12345"}}
+2026-12-05T10:53:25.1326720Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-ET54aa\\\\root\\\\a.md","actual":"1289416398:3940649674255131","injected":"42:12345"}}
+2026-12-05T10:53:25.1338212Z # IDENTITY_EVIDENCE {"label":"A07","row":{"result":{"status":"MOVED","identity":"42:12345","size":4},"before":{"p":{"id":"1289416398:3940649674255131","bytes":"41414141"},"a":null,"marker":{"id":"1289416398:3940649674255136","bytes":"7b226d61676963223a22776561766573706163652d696e7465726e616c2d74726173682d7631222c226964656e74697479223a2234323a393939222c22637265617465644174223a22323032362d31322d30355431303a35333a32352e3132305a227d"},"manifest":{"id":"1289416398:2251799813991205","bytes":"7b0a2020226d61676963223a2022776561766573706163652d696e7465726e616c2d74726173682d7631222c0a2020226f704964223a20226f702d7265642d30303031222c0a2020226f726967696e616c50617468223a2022612e6d64222c0a202022656e7472794b696e64223a202266696c65222c0a2020226964656e74697479223a202234323a3132333435222c0a20202273697a65223a20342c0a20202264656c657465644174223a2022323032362d31322d30355431303a35333a32352e3132345a220a7d0a"}},"after":{"p":null,"a":{"id":"1289416398:3940649674255131","bytes":"41414141"},"marker":{"id":"1289416398:3940649674255136","bytes":"7b226d61676963223a22776561766573706163652d696e7465726e616c2d74726173682d7631222c226964656e74697479223a2234323a393939222c22637265617465644174223a22323032362d31322d30355431303a35333a32352e3132305a227d"},"manifest":{"id":"1289416398:2251799813991205","bytes":"7b0a2020226d61676963223a2022776561766573706163652d696e7465726e616c2d74726173682d7631222c0a2020226f704964223a20226f702d7265642d30303031222c0a2020226f726967696e616c50617468223a2022612e6d64222c0a202022656e7472794b696e64223a202266696c65222c0a2020226964656e74697479223a202234323a3132333435222c0a20202273697a65223a20342c0a20202264656c657465644174223a2022323032362d31322d30355431303a35333a32352e3132345a220a7d0a"}}}}
+2026-12-05T10:53:25.1357822Z # IDENTITY_EVIDENCE {"label":"constructed-pair","row":{"a":"42:9007199254740992","b":"42:9007199254740993","legacy":"42:9007199254740992"}}
+2026-12-05T10:53:25.1385442Z not ok 8 - A07 restore rejects mismatching owner despite valid payload and manifest
+2026-12-05T10:53:25.1406693Z   failureType: 'testCodeFailure'
+2026-12-05T10:53:25.1410174Z   code: 'ERR_ASSERTION'
+2026-12-05T10:53:25.1411405Z   expected: 'REJECTED'
+2026-12-05T10:53:25.1413097Z   actual: 'MOVED'
+2026-12-05T10:53:25.1425290Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-yPJBJB\\\\root\\\\.weavespace","actual":"1289416398:4222124650965791","injected":"42:1000"}}
+2026-12-05T10:53:25.1426715Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-yPJBJB\\\\root\\\\a.md","actual":"1289416398:4222124650965787","injected":"42:9007199254740992"}}
+2026-12-05T10:53:25.1428118Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-yPJBJB\\\\root\\\\a.md","actual":"1289416398:4222124650965787","injected":"42:9007199254740992"}}
+2026-12-05T10:53:25.1429498Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-yPJBJB\\\\root\\\\a.md","actual":"1289416398:4222124650965787","injected":"42:9007199254740992"}}
+2026-12-05T10:53:25.1430641Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-yPJBJB\\\\root\\\\.weavespace","actual":"1289416398:4222124650965791","injected":"42:1000"}}
+2026-12-05T10:53:25.1456377Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-yPJBJB\\\\root\\\\a.md","actual":"1289416398:4222124650965787","injected":"42:9007199254740992"}}
+2026-12-05T10:53:25.1463564Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-yPJBJB\\\\root\\\\.weavespace\\\\trash\\\\op-red-0001\\\\payload","actual":"1289416398:4222124650965787","injected":"42:9007199254740992"}}
+2026-12-05T10:53:25.1492644Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-yPJBJB\\\\root\\\\.weavespace\\\\trash\\\\op-red-0001\\\\payload","actual":"1289416398:4222124650965787","injected":"42:9007199254740992"}}
+2026-12-05T10:53:25.1504136Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-yPJBJB\\\\root\\\\.weavespace\\\\trash\\\\op-red-0001\\\\payload","actual":"1289416398:4222124650965787","injected":"42:9007199254740992"}}
+2026-12-05T10:53:25.1510001Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-yPJBJB\\\\root\\\\a.md","actual":"1289416398:4222124650965787","injected":"42:9007199254740992"}}
+2026-12-05T10:53:25.1522549Z # IDENTITY_EVIDENCE {"label":"A08","row":{"result":{"status":"MOVED","identity":"42:9007199254740992","size":4},"before":{"p":{"id":"1289416398:4222124650965787","bytes":"41414141"},"a":null,"manifest":{"id":"1289416398:2533274790701861","bytes":"7b226d61676963223a22776561766573706163652d696e7465726e616c2d74726173682d7631222c226f704964223a226f702d7265642d30303031222c226f726967696e616c50617468223a22612e6d64222c22656e7472794b696e64223a2266696c65222c226964656e74697479223a2234323a39303037313939323534373430393932222c2273697a65223a342c2264656c657465644174223a22323032362d31322d30355431303a35333a32352e3134345a227d"},"marker":{"id":"1289416398:4222124650965792","bytes":"7b0a2020226d61676963223a2022776561766573706163652d696e7465726e616c2d74726173682d7631222c0a2020226964656e74697479223a202234323a31303030222c0a202022637265617465644174223a2022323032362d31322d30355431303a35333a32352e3134305a220a7d0a"}},"after":{"p":null,"a":{"id":"1289416398:4222124650965787","bytes":"41414141"},"manifest":{"id":"1289416398:2533274790701861","bytes":"7b226d61676963223a22776561766573706163652d696e7465726e616c2d74726173682d7631222c226f704964223a226f702d7265642d30303031222c226f726967696e616c50617468223a22612e6d64222c22656e7472794b696e64223a2266696c65222c226964656e74697479223a2234323a39303037313939323534373430393932222c2273697a65223a342c2264656c657465644174223a22323032362d31322d30355431303a35333a32352e3134345a227d"},"marker":{"id":"1289416398:4222124650965792","bytes":"7b0a2020226d61676963223a2022776561766573706163652d696e7465726e616c2d74726173682d7631222c0a2020226964656e74697479223a202234323a31303030222c0a202022637265617465644174223a2022323032362d31322d30355431303a35333a32352e3134305a220a7d0a"}}}}
+2026-12-05T10:53:25.1551246Z not ok 9 - A08 equal unsafe historical record and manifest cannot authorize restore
+2026-12-05T10:53:25.1555667Z   failureType: 'testCodeFailure'
+2026-12-05T10:53:25.1562322Z   code: 'ERR_ASSERTION'
+2026-12-05T10:53:25.1563884Z   expected: 'REJECTED'
+2026-12-05T10:53:25.1564705Z   actual: 'MOVED'
+2026-12-05T10:53:25.1574842Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-UNIAL1\\\\root\\\\.weavespace","actual":"1289416398:4503599627676447","injected":"42:1000"}}
+2026-12-05T10:53:25.1677084Z # IDENTITY_EVIDENCE {"label":"A09","row":{"saved":{"status":"COMMITTED","contentVersion":"sha256:11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437","identity":"1289416398:4503599627676448"},"expected":"wsid1:1289416398:4503599627676448"}}
+2026-12-05T10:53:25.1701385Z not ok 10 - A09 save commits independently verified exact identity
+2026-12-05T10:53:25.1705864Z   failureType: 'testCodeFailure'
+2026-12-05T10:53:25.1714300Z   code: 'ERR_ASSERTION'
+2026-12-05T10:53:25.1716670Z   expected: 'wsid1:1289416398:4503599627676448'
+2026-12-05T10:53:25.1717062Z   actual: '1289416398:4503599627676448'
+2026-12-05T10:53:25.1725626Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-lmIbjK\\\\root\\\\.weavespace","actual":"1289416398:4785074604387103","injected":"42:1000"}}
+2026-12-05T10:53:25.1736841Z # IDENTITY_EVIDENCE {"label":"A10","row":{"expected":"wsid1:1289416398:4785074604387099","id":"1289416398:4785074604387099","facts":{"kind":"file","identity":"1289416398:4785074604387099","size":4,"untrusted":false}}}
+2026-12-05T10:53:25.1762886Z # IDENTITY_EVIDENCE {"label":"A12","row":{"state":"active","marked":{"entries":[{"name":"a.md","meta":{"alias":"history","tags":["old"]},"anchor":"ae7c801b278f24851c294650c2d4e5bd"}],"applied":1,"stale":0}}}
+2026-12-05T10:53:25.1769488Z not ok 11 - A10 identityOf and entryFacts produce exact identity from actual bigint Stats
+2026-12-05T10:53:25.1774586Z   failureType: 'testCodeFailure'
+2026-12-05T10:53:25.1781299Z   code: 'ERR_ASSERTION'
+2026-12-05T10:53:25.1783168Z   expected: 'wsid1:1289416398:4785074604387099'
+2026-12-05T10:53:25.1784076Z   actual: '1289416398:4785074604387099'
+2026-12-05T10:53:25.1792366Z not ok 12 - A11 unsafe same text cannot prove hidden active
+2026-12-05T10:53:25.1796959Z   failureType: 'testCodeFailure'
+2026-12-05T10:53:25.1803467Z   code: 'ERR_ASSERTION'
+2026-12-05T10:53:25.1805215Z   expected: 'unverified'
+2026-12-05T10:53:25.1806000Z   actual: 'active'
+2026-12-05T10:53:25.1812423Z not ok 13 - A12 unsafe same text cannot bind metadata or mint anchor
+2026-12-05T10:53:25.1816135Z   failureType: 'testCodeFailure'
+2026-12-05T10:53:25.1822484Z   code: 'ERR_ASSERTION'
+2026-12-05T10:53:25.1824180Z   expected: 'unverified'
+2026-12-05T10:53:25.1824942Z   actual: 'active'
+2026-12-05T10:53:25.2779485Z # IDENTITY_EVIDENCE {"label":"A13","row":[{"projectId":"proj","path":"a.md","rootToken":"root-1","identity":"42:12345","alias":"history","tags":["old"],"updatedAt":"2026-12-05T00:00:00.000Z"},{"projectId":"proj","path":"a.md","rootToken":"root-1","identity":"wsid1:42:12345","tags":[],"color":"blue","updatedAt":"2026-12-05T10:53:25.254Z"}]}
+2026-12-05T10:53:25.2792692Z # IDENTITY_EVIDENCE {"label":"A14","row":{"entries":[{"name":"a.md","meta":{"alias":"another","tags":["old"]},"anchor":"e448462dccbd2cb057ee0fac97e99bed"}],"applied":1,"stale":0}}
+2026-12-05T10:53:25.2815614Z not ok 14 - A13 unique legacy-safe metadata edit preserves raw key and existing fields
+2026-12-05T10:53:25.2820166Z   failureType: 'testCodeFailure'
+2026-12-05T10:53:25.2826298Z   code: 'ERR_ASSERTION'
+2026-12-05T10:53:25.2827902Z   expected: 1
+2026-12-05T10:53:25.2828884Z   actual: 2
+2026-12-05T10:53:25.2837016Z not ok 15 - A14 ambiguous safe/exact metadata candidates must not choose first or display either
+2026-12-05T10:53:25.2840765Z   failureType: 'testCodeFailure'
+2026-12-05T10:53:25.2969997Z   code: 'ERR_ASSERTION'
+2026-12-05T10:53:25.2971573Z   actual:
+2026-12-05T10:53:25.3521839Z # IDENTITY_EVIDENCE {"label":"A15","row":{"result":{"changed":true,"removed":3},"rows":[]}}
+2026-12-05T10:53:25.3538919Z not ok 16 - A15 explicit stale clear preserves safe matching and unsafe records, removes proven mismatch
+2026-12-05T10:53:25.3543511Z   failureType: 'testCodeFailure'
+2026-12-05T10:53:25.3548095Z   code: 'ERR_ASSERTION'
+2026-12-05T10:53:25.3549274Z   expected: 1
+2026-12-05T10:53:25.3549847Z   actual: 3
+2026-12-05T10:53:25.4493705Z # IDENTITY_EVIDENCE {"label":"A17","row":{"result":{"changed":true,"moved":0},"before":[{"projectId":"proj","path":"a.md","rootToken":"root-1","identity":"42:12345","alias":"source","tags":["old"],"updatedAt":"2026-12-05T00:00:00.000Z"},{"projectId":"proj","path":"b.md","rootToken":"root-1","identity":"42:12345","alias":"target","tags":["old"],"updatedAt":"2026-12-05T00:00:00.000Z"}],"after":[{"projectId":"proj","path":"b.md","rootToken":"root-1","identity":"42:12345","alias":"target","tags":["old"],"updatedAt":"2026-12-05T00:00:00.000Z"}]}}
+2026-12-05T10:53:25.4520404Z not ok 17 - A17 relocate raw-key collision retains source and destination history
+2026-12-05T10:53:25.4525847Z   failureType: 'testCodeFailure'
+2026-12-05T10:53:25.4541710Z   code: 'ERR_ASSERTION'
+2026-12-05T10:53:25.4543455Z   expected:
+2026-12-05T10:53:25.4555602Z   actual:
+2026-12-05T10:53:25.5088985Z # IDENTITY_EVIDENCE {"label":"A18","row":{"result":{"changed":true,"outcome":"updated"},"before":[{"projectId":"proj","path":"a.md","rootToken":"root-1","identity":"42:12345","alias":"history","tags":["old"],"updatedAt":"2026-12-05T00:00:00.000Z"},{"projectId":"proj","path":"a.md","rootToken":"root-1","identity":"42:12346","alias":"history","tags":["old"],"updatedAt":"2026-12-05T00:00:00.000Z"}],"after":[{"projectId":"proj","path":"a.md","rootToken":"root-1","identity":"42:12345","alias":"history","tags":["old"],"updatedAt":"2026-12-05T00:00:00.000Z"},{"projectId":"proj","path":"a.md","rootToken":"root-1","identity":"wsid1:42:12345","alias":"history","tags":["old"],"updatedAt":"2026-12-05T00:00:00.000Z"}]}}
+2026-12-05T10:53:25.5101305Z # IDENTITY_EVIDENCE {"label":"A19","row":{"same":{"state":"stored","action":"promote-stored","reason":"移动已完成，补记状态"},"absent":{"state":"missing","action":"mark-missing","reason":"源与回收区都没有该对象"}}}
+2026-12-05T10:53:25.5102883Z # IDENTITY_EVIDENCE {"label":"A21","row":{"action":"skip","reason":"rebound"}}
+2026-12-05T10:53:25.5108944Z # IDENTITY_EVIDENCE {"label":"constructed-pair","row":{"a":"42:9007199254740992","b":"42:9007199254740993","legacy":"42:9007199254740992"}}
+2026-12-05T10:53:25.5113960Z not ok 18 - A18 save rebind logical collision preserves both raw records
+2026-12-05T10:53:25.5121920Z   failureType: 'testCodeFailure'
+2026-12-05T10:53:25.5129486Z   code: 'ERR_ASSERTION'
+2026-12-05T10:53:25.5131531Z   expected: 'skipped-conflict'
+2026-12-05T10:53:25.5132127Z   actual: 'updated'
+2026-12-05T10:53:25.5141773Z not ok 19 - A19 unsafe nonterminal trash cannot promote or claim missing
+2026-12-05T10:53:25.5144886Z   failureType: 'testCodeFailure'
+2026-12-05T10:53:25.5156082Z   code: 'ERR_ASSERTION'
+2026-12-05T10:53:25.5157874Z   expected:
+2026-12-05T10:53:25.5161689Z   actual:
+2026-12-05T10:53:25.5175265Z not ok 20 - A21 safe historical pre-save match permits refresh only to actual exact committed identity
+2026-12-05T10:53:25.5177804Z   failureType: 'testCodeFailure'
+2026-12-05T10:53:25.5189067Z   code: 'ERR_ASSERTION'
+2026-12-05T10:53:25.5190665Z   expected:
+2026-12-05T10:53:25.5193760Z   actual:
+2026-12-05T10:53:25.5208316Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-3jWaiq\\\\root\\\\.weavespace","actual":"1289416398:5066549581097758","injected":"42:1000"}}
+2026-12-05T10:53:25.5211034Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-3jWaiq\\\\root\\\\a.md","actual":"1289416398:6473924464651034","injected":"42:12345"}}
+2026-12-05T10:53:25.5212590Z # IDENTITY_EVIDENCE {"label":"bind","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-3jWaiq\\\\outside\\\\foreign","actual":"1289416398:5066549581097759","injected":"42:9007199254740993"}}
+2026-12-05T10:53:25.5214995Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-3jWaiq\\\\root\\\\a.md","actual":"1289416398:6473924464651034","injected":"42:12345"}}
+2026-12-05T10:53:25.5216632Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-3jWaiq\\\\root\\\\a.md","actual":"1289416398:6473924464651034","injected":"42:12345"}}
+2026-12-05T10:53:25.5219070Z # IDENTITY_EVIDENCE {"label":"P05-reservation","row":{"actual":"1289416398:4785074604387104","injected":"42:9007199254740992"}}
+2026-12-05T10:53:25.5221196Z # IDENTITY_EVIDENCE {"label":"read","row":{"path":"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\ws-full-gate-rgyNMX\\\\ws-02b-red-3jWaiq\\\\root\\\\moved.md","actual":"1289416398:5066549581097759","injected":"42:9007199254740993"}}
+2026-12-05T10:53:25.5222271Z # IDENTITY_EVIDENCE {"label":"P05","row":{"result":{"status":"REJECTED","errorCode":"ERR_ENTRY_EXISTS"},"before":{"source":{"id":"1289416398:6473924464651034","bytes":"41414141"},"target":{"id":"1289416398:5066549581097759","bytes":""}},"after":{"source":{"id":"1289416398:6473924464651034","bytes":"41414141"},"target":{"id":"1289416398:5066549581097759","bytes":""}}}}
+2026-12-05T10:53:25.5232786Z ok 21 - P05 internal reservation exact comparison rejects foreign zero-byte object (normal baseline green)
+2026-12-05T10:53:25.5373370Z # tests 21
+2026-12-05T10:53:25.5375432Z # pass 2
+2026-12-05T10:53:25.5376914Z # fail 19
+2026-12-05T10:53:25.5377818Z # cancelled 0
+2026-12-05T10:53:25.5378707Z # skipped 0
+2026-12-05T10:53:25.5379293Z # todo 0
+2026-12-05T10:53:25.5380059Z # duration_ms 747.7642
+2026-12-05T10:53:25.5484454Z identity-red=1
+2026-12-05T10:53:25.9662111Z tracked-diff=0
+2026-12-05T10:53:26.4625689Z cleanup=0
+2026-12-05T10:53:27.1430330Z SHA256 digest of uploaded artifact zip is 792045ffcada5f03a6f9dd0053bb478c347549a6c3caab710480984e355593ec
+2026-12-05T10:53:27.4610110Z Artifact download URL: https://github.com/xiaoyu00615/weavespace/actions/runs/47511602962/artifacts/15928928490

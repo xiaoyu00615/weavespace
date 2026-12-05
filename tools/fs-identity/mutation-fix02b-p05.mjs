@@ -1,4 +1,4 @@
-// Independent P05: isolated checkout copy via temporary source edit, bounded child, always restore bytes.
+// Independent P05: ephemeral CI checkout via temporary source edit, bounded child, always restore bytes.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
