@@ -16,6 +16,7 @@
  * 3. 休眠组（单视图时的 secondary）保留状态但**不能获得焦点**，否则下一次打开
  *    的文档会落进一个看不见的窗格。
  */
+import { withHeldStart, withFixtureCleanup } from '../helpers/bounded-waits.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -533,7 +534,7 @@ test('B2-F04 打开请求期间用户切组：迟到响应不得把文档塞进�
   const roots = await makeRoots('ws-b2-f04-');
   const host = await startHost(roots, 'multi');
   const storage = new MemoryStorage();
-  try {
+  await withFixtureCleanup("115 B2-F04", host, roots, async () => {
     const h = makeHarness(host.url, storage);
     await h.bootLive();
     await h.opener.openNode(nodeOf('a.md', 'project-a'), 'project-a');
@@ -546,46 +547,44 @@ test('B2-F04 打开请求期间用户切组：迟到响应不得把文档塞进�
     const release = h.holdNextOpen();
     const started = h.nextOpenStarted();
     const pending = h.opener.openNode(nodeOf('docs/notes.md', 'project-a'), 'project-a');
-    await started;
+    await withHeldStart("115 B2-F04", started, pending, release, async (release) => {
 
-    // 请求在途时用户切回左组
-    h.dispatch({ type: 'FOCUS_GROUP', groupId: PRIMARY });
-    release();
-    const outcome = await pending;
-    assert.equal(outcome.ok, true, '文件本身还是要打开的');
+      // 请求在途时用户切回左组
+      h.dispatch({ type: 'FOCUS_GROUP', groupId: PRIMARY });
+      release();
+      const outcome = await pending;
+      assert.equal(outcome.ok, true, '文件本身还是要打开的');
 
-    // 迟到的响应只能后台登记：右组（发起时的组）活动文档不得被改写
-    assert.equal(
-      activeDocIn(h.state, SECONDARY),
-      'doc:project-a/a.md',
-      '迟到响应不得改写发起组的活动文档',
-    );
-    assert.equal(
-      docsIn(h.state, PRIMARY).includes('doc:project-a/docs/notes.md'),
-      false,
-      '更不得跨组把文档塞进当前组',
-    );
-    assert.ok(
-      h.state.tabs.some((item) => item.docId === 'doc:project-a/docs/notes.md'),
-      '标签仍然必须登记（不能丢）',
-    );
-    const docIds = new Set(h.state.tabs.map((item) => item.docId));
-    assert.deepEqual(
-      viewGroupProblems(h.state.viewGroups, h.state.viewInstances, docIds),
-      [],
-      '组状态不变量',
-    );
-  } finally {
-    await host.close();
-    await roots.cleanup();
-  }
+      // 迟到的响应只能后台登记：右组（发起时的组）活动文档不得被改写
+      assert.equal(
+        activeDocIn(h.state, SECONDARY),
+        'doc:project-a/a.md',
+        '迟到响应不得改写发起组的活动文档',
+      );
+      assert.equal(
+        docsIn(h.state, PRIMARY).includes('doc:project-a/docs/notes.md'),
+        false,
+        '更不得跨组把文档塞进当前组',
+      );
+      assert.ok(
+        h.state.tabs.some((item) => item.docId === 'doc:project-a/docs/notes.md'),
+        '标签仍然必须登记（不能丢）',
+      );
+      const docIds = new Set(h.state.tabs.map((item) => item.docId));
+      assert.deepEqual(
+        viewGroupProblems(h.state.viewGroups, h.state.viewInstances, docIds),
+        [],
+        '组状态不变量',
+      );
+    });
+  });
 });
 
 test('B2-F05 打开请求期间用户在同一组里切了文档：迟到响应只后台登记', async () => {
   const roots = await makeRoots('ws-b2-f05-');
   const host = await startHost(roots, 'multi');
   const storage = new MemoryStorage();
-  try {
+  await withFixtureCleanup("115 B2-F05", host, roots, async () => {
     const h = makeHarness(host.url, storage);
     await h.bootLive();
     await h.opener.openNode(nodeOf('a.md', 'project-a'), 'project-a');
@@ -593,31 +592,29 @@ test('B2-F05 打开请求期间用户在同一组里切了文档：迟到响应�
     const release = h.holdNextOpen();
     const started = h.nextOpenStarted();
     const pending = h.opener.openNode(nodeOf('docs/notes.md', 'project-a'), 'project-a');
-    await started;
+    await withHeldStart("115 B2-F05", started, pending, release, async (release) => {
 
-    // 同一组里，用户把活动文档换成别的标签
-    h.dispatch({ type: 'OPEN_TAB_BACKGROUND', tab: {
-      ...h.state.tabs[0],
-      docId: 'doc:project-a/other.md',
-      path: 'other.md',
-    } });
-    h.dispatch({ type: 'SET_PANE_TAB', pane: 'primary', docId: 'doc:project-a/other.md' });
-    release();
-    await pending;
+      // 同一组里，用户把活动文档换成别的标签
+      h.dispatch({ type: 'OPEN_TAB_BACKGROUND', tab: {
+        ...h.state.tabs[0],
+        docId: 'doc:project-a/other.md',
+        path: 'other.md',
+      } });
+      h.dispatch({ type: 'SET_PANE_TAB', pane: 'primary', docId: 'doc:project-a/other.md' });
+      release();
+      await pending;
 
-    assert.equal(
-      activeDocIn(h.state, PRIMARY),
-      'doc:project-a/other.md',
-      '用户的新选择必须保留',
-    );
-    assert.ok(
-      h.state.tabs.some((item) => item.docId === 'doc:project-a/docs/notes.md'),
-      '迟到响应仍然登记标签',
-    );
-  } finally {
-    await host.close();
-    await roots.cleanup();
-  }
+      assert.equal(
+        activeDocIn(h.state, PRIMARY),
+        'doc:project-a/other.md',
+        '用户的新选择必须保留',
+      );
+      assert.ok(
+        h.state.tabs.some((item) => item.docId === 'doc:project-a/docs/notes.md'),
+        '迟到响应仍然登记标签',
+      );
+    });
+  });
 });
 
 /* ================================================================== */

@@ -18,6 +18,7 @@
  *   真实 LocalProvider；迟到响应用可控 Promise 卡住，不靠 sleep 抢时序；
  * - 断言落在状态、结论与真的发出去的请求上，绝不靠提示文案。
  */
+import { withHeldStart, withFixtureCleanup } from '../helpers/bounded-waits.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -1003,8 +1004,9 @@ test('H14 组内多个标签：序列化仍合法，但成员关系缺口期间�
 
 test('H15 迟到的绑定响应不得抢占用户后选的标签：活动标签仍是后选那一个', async () => {
   const storage = new MemoryStorage();
-  const host = await startHost(await makeRoots('ws-b4r401-h15-'), 'legacy');
-  try {
+  const roots = await makeRoots('ws-b4r401-h15-');
+  const host = await startHost(roots, 'legacy');
+  await withFixtureCleanup("124 H15", host, roots, async () => {
     const harness = makeHarness(host.url, storage);
     await harness.bootLive();
     await harness.opener.openNode(nodeOf('a.md', null), null);
@@ -1032,33 +1034,32 @@ test('H15 迟到的绑定响应不得抢占用户后选的标签：活动标签�
     const release = harness.holdOpenAt(harness.callCount('openDocument') + 1);
     const started = harness.nextOpenStarted();
     const pendingBind = activateInstanceInGroup(activateDepsOf(harness), instanceA.viewInstanceId);
-    await started;
-    assert.equal(
-      activeInstanceIdInGroup(harness.state.viewGroups, right),
-      instanceA.viewInstanceId,
-      '点下去的那一刻先切到 a（内容本地就有）',
-    );
-    const switchBack = await activateInstanceInGroup(activateDepsOf(harness), instanceB.viewInstanceId);
-    assert.equal(switchBack.status, 'activated');
+    await withHeldStart("124 H15", started, pendingBind, release, async (release) => {
+      assert.equal(
+        activeInstanceIdInGroup(harness.state.viewGroups, right),
+        instanceA.viewInstanceId,
+        '点下去的那一刻先切到 a（内容本地就有）',
+      );
+      const switchBack = await activateInstanceInGroup(activateDepsOf(harness), instanceB.viewInstanceId);
+      assert.equal(switchBack.status, 'activated');
 
-    /* 放行迟到的绑定响应。 */
-    release();
-    const late = await pendingBind;
-    assert.equal(late.status, 'bound');
+      /* 放行迟到的绑定响应。 */
+      release();
+      const late = await pendingBind;
+      assert.equal(late.status, 'bound');
 
-    const after = harness.state;
-    assert.equal(
-      activeInstanceIdInGroup(after.viewGroups, right),
-      instanceB.viewInstanceId,
-      '迟到的响应不得把活动标签从 b 顶回 a',
-    );
-    const lateInstance = instanceFor(after.viewInstances, right, docA);
-    assert.ok(lateInstance && lateInstance.hostViewId !== null, 'View 必须有主人（不能变成孤儿）');
-    assert.equal(rowsOf(after, right).length, 2, '两个标签都在');
-    assert.equal(rowsOf(after, right).find((row) => row.active)?.docId, docB);
-  } finally {
-    await host.close();
-  }
+      const after = harness.state;
+      assert.equal(
+        activeInstanceIdInGroup(after.viewGroups, right),
+        instanceB.viewInstanceId,
+        '迟到的响应不得把活动标签从 b 顶回 a',
+      );
+      const lateInstance = instanceFor(after.viewInstances, right, docA);
+      assert.ok(lateInstance && lateInstance.hostViewId !== null, 'View 必须有主人（不能变成孤儿）');
+      assert.equal(rowsOf(after, right).length, 2, '两个标签都在');
+      assert.equal(rowsOf(after, right).find((row) => row.active)?.docId, docB);
+    });
+  });
 });
 
 /* ================================================================== */

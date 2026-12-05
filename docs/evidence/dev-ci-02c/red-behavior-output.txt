@@ -1,0 +1,41 @@
+2026-12-05T10:21:36.1079177Z [36;1m"bounded-waits=$rc" | Tee-Object -FilePath ci-exits.log -Append[0m
+2026-12-05T10:21:37.1623275Z not ok 1 - CI-W01 operation returns before started: fail with actual error and release once
+2026-12-05T10:21:37.1629036Z   error: |-
+2026-12-05T10:21:37.1632396Z     'Error: OUTER_GUARD: implementation failed to settle'
+2026-12-05T10:21:37.1637163Z   expected:
+2026-12-05T10:21:37.1638177Z   actual:
+2026-12-05T10:21:37.1641201Z   error: 'OUTER_GUARD: implementation failed to settle'
+2026-12-05T10:21:37.6608674Z not ok 2 - CI-W02 operation rejects before started: preserve original error and release once
+2026-12-05T10:21:37.6614348Z   error: |-
+2026-12-05T10:21:37.6617534Z     'Error: OUTER_GUARD: implementation failed to settle'
+2026-12-05T10:21:37.6623122Z   expected:
+2026-12-05T10:21:37.6623292Z   actual:
+2026-12-05T10:21:37.6624209Z   error: 'OUTER_GUARD: implementation failed to settle'
+2026-12-05T10:21:38.1655666Z not ok 3 - CI-W03 missing signal: bounded timeout releases and drains operation
+2026-12-05T10:21:38.1681680Z   error: |-
+2026-12-05T10:21:38.1683552Z     'Error: OUTER_GUARD: implementation failed to settle'
+2026-12-05T10:21:38.1684456Z   expected:
+2026-12-05T10:21:38.1684641Z   actual:
+2026-12-05T10:21:38.1684900Z   error: 'OUTER_GUARD: implementation failed to settle'
+2026-12-05T10:21:38.1689573Z ok 4 - CI-W04 normal signal preserves hold until explicit release
+2026-12-05T10:21:38.1691348Z not ok 5 - CI-W05 assertion after signal: release and drain without masking original failure
+2026-12-05T10:21:38.1692511Z   error: |-
+2026-12-05T10:21:38.1693983Z   expected: 1
+2026-12-05T10:21:38.1694092Z   actual: 0
+2026-12-05T10:21:38.7472070Z not ok 6 - CI-W06 real Host unavailable project: opener returns before Client signal
+2026-12-05T10:21:38.7474956Z   error: |-
+2026-12-05T10:21:38.7477236Z     'Error: OUTER_GUARD: implementation failed to settle'
+2026-12-05T10:21:38.7478980Z   expected:
+2026-12-05T10:21:38.7479321Z   actual:
+2026-12-05T10:21:38.7479577Z   error: 'OUTER_GUARD: implementation failed to settle'
+2026-12-05T10:21:38.7617457Z # tests 6
+2026-12-05T10:21:38.7618238Z # pass 1
+2026-12-05T10:21:38.7618523Z # fail 5
+2026-12-05T10:21:38.7618996Z # cancelled 0
+2026-12-05T10:21:38.7619353Z # skipped 0
+2026-12-05T10:21:38.7619730Z # todo 0
+2026-12-05T10:21:38.7620142Z # duration_ms 2353.7319
+2026-12-05T10:21:38.7727244Z bounded-waits=1
+2026-12-05T10:21:40.4239413Z SHA256 digest of uploaded artifact zip is e37189b083ed9a6b70bca8960c251827df201ec308849a498160b14f7862191f
+2026-12-05T10:21:40.7630073Z Artifact dev-ci-02ab-47508904232-attempt-1.zip successfully finalized. Artifact ID 15927892625
+2026-12-05T10:21:40.7631087Z Artifact dev-ci-02ab-47508904232-attempt-1 has been successfully uploaded! Final size is 4912 bytes. Artifact ID is 15927892625

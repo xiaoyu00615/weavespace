@@ -1,0 +1,570 @@
+{
+  "historicalJobId": 145037868583,
+  "controlledJobId": 145623959571,
+  "matchBasis": "exact TAP test name; not full-run order equivalence",
+  "historicalFailures": 80,
+  "controlledPasses": 148,
+  "matched": 80,
+  "matches": [
+    {
+      "historicalTapId": 73,
+      "name": "M-A01 设置标注名：树里出现 meta.alias，真实文件名与字节零变更",
+      "controlledMatches": [
+        1
+      ]
+    },
+    {
+      "historicalTapId": 74,
+      "name": "M-A02 幂等写入：内容没变时不写盘、不推进 commitSeq",
+      "controlledMatches": [
+        2
+      ]
+    },
+    {
+      "historicalTapId": 75,
+      "name": "M-A03 只改颜色不清掉已有的标注名与标签",
+      "controlledMatches": [
+        3
+      ]
+    },
+    {
+      "historicalTapId": 76,
+      "name": "M-A04 标注名与颜色可单独清除，其余字段保留",
+      "controlledMatches": [
+        4
+      ]
+    },
+    {
+      "historicalTapId": 77,
+      "name": "M-A05 三个字段全清后整条记录被删除（不保留空壳）",
+      "controlledMatches": [
+        5
+      ]
+    },
+    {
+      "historicalTapId": 78,
+      "name": "M-A06 标签规范化：trim、丢空、大小写不敏感去重并保留首次写法",
+      "controlledMatches": [
+        6
+      ]
+    },
+    {
+      "historicalTapId": 80,
+      "name": "M-A08 颜色只接受预设 token，任意 CSS 字符串被拒绝",
+      "controlledMatches": [
+        8
+      ]
+    },
+    {
+      "historicalTapId": 83,
+      "name": "M-A11 目标不存在 → 404，不登记看不见的标注",
+      "controlledMatches": [
+        11
+      ]
+    },
+    {
+      "historicalTapId": 85,
+      "name": "M-A13 重启 Host 后元数据仍在，且树里仍然生效",
+      "controlledMatches": [
+        13
+      ]
+    },
+    {
+      "historicalTapId": 86,
+      "name": "M-A14 从 v4 配置启动：只读兼容，写入后升到 v5 且保留旧字段",
+      "controlledMatches": [
+        14
+      ]
+    },
+    {
+      "historicalTapId": 87,
+      "name": "M-A15 v1 配置（无校验和）也能读到元数据端点，写入后成为 v5",
+      "controlledMatches": [
+        15
+      ]
+    },
+    {
+      "historicalTapId": 88,
+      "name": "M-A16 校验和覆盖元数据：手改 alias 不更新校验和 → 整份配置被判损坏",
+      "controlledMatches": [
+        16
+      ]
+    },
+    {
+      "historicalTapId": 89,
+      "name": "M-B01 跨项目隔离：A 的 same.md 与 B 的 same.md 互不影响",
+      "controlledMatches": [
+        17
+      ]
+    },
+    {
+      "historicalTapId": 90,
+      "name": "M-B02 同一项目不同目录的同名文件互不影响",
+      "controlledMatches": [
+        18
+      ]
+    },
+    {
+      "historicalTapId": 91,
+      "name": "M-B03 文件夹也能标注，且不影响子项",
+      "controlledMatches": [
+        19
+      ]
+    },
+    {
+      "historicalTapId": 92,
+      "name": "M-B04 真实改名后元数据跟随（旧路径不再显示）",
+      "controlledMatches": [
+        20
+      ]
+    },
+    {
+      "historicalTapId": 93,
+      "name": "M-B05 真实移动到其他目录后元数据跟随",
+      "controlledMatches": [
+        21
+      ]
+    },
+    {
+      "historicalTapId": 94,
+      "name": "M-B06 目录改名：子资源元数据按前缀迁移",
+      "controlledMatches": [
+        22
+      ]
+    },
+    {
+      "historicalTapId": 95,
+      "name": "M-B07 改名被拒绝（同名已存在）：元数据不动",
+      "controlledMatches": [
+        23
+      ]
+    },
+    {
+      "historicalTapId": 96,
+      "name": "M-B08 原位置被外部换成新对象：旧标注不继承（rebound）",
+      "controlledMatches": [
+        24
+      ]
+    },
+    {
+      "historicalTapId": 97,
+      "name": "M-B09 文件被外部删除：记录保留但标为 missing，不再显示",
+      "controlledMatches": [
+        25
+      ]
+    },
+    {
+      "historicalTapId": 98,
+      "name": "M-B10 项目根展示项：用项目身份标注，出现在 tree 的 projectMeta",
+      "controlledMatches": [
+        26
+      ]
+    },
+    {
+      "historicalTapId": 99,
+      "name": "M-B11 项目根标注不能借此改任何磁盘对象（文件集合与字节零变更）",
+      "controlledMatches": [
+        27
+      ]
+    },
+    {
+      "historicalTapId": 100,
+      "name": "M-C01 回收后标注不丢；同名新文件不继承；恢复后重新生效",
+      "controlledMatches": [
+        28
+      ]
+    },
+    {
+      "historicalTapId": 101,
+      "name": "M-C02 回收失败（目录）不产生任何元数据变更",
+      "controlledMatches": [
+        29
+      ]
+    },
+    {
+      "historicalTapId": 102,
+      "name": "M-C03 清除整条记录：文件不存在时也能清（不留孤儿）",
+      "controlledMatches": [
+        30
+      ]
+    },
+    {
+      "historicalTapId": 125,
+      "name": "R1-A01 同名不同身份：B 只设颜色，不继承 A 的标注名与标签，A 的记录仍在",
+      "controlledMatches": [
+        1
+      ]
+    },
+    {
+      "historicalTapId": 126,
+      "name": "R1-A02 移走 B → 恢复 A：A 拿回原标注，B 在新位置仍是自己的标注",
+      "controlledMatches": [
+        2
+      ]
+    },
+    {
+      "historicalTapId": 127,
+      "name": "R1-A03 多身份记录重启后仍按身份生效",
+      "controlledMatches": [
+        3
+      ]
+    },
+    {
+      "historicalTapId": 128,
+      "name": "R1-A04 内容保存换了 inode：标注仍然成立（身份再绑定），且不是无条件跟随",
+      "controlledMatches": [
+        4
+      ]
+    },
+    {
+      "historicalTapId": 129,
+      "name": "R1-A05 保存前对象已被替换：保存成功但标注不得绑到新对象上",
+      "controlledMatches": [
+        5
+      ]
+    },
+    {
+      "historicalTapId": 131,
+      "name": "R1-B01 旧对象已回收：同名新对象改名，旧记录不跟随",
+      "controlledMatches": [
+        7
+      ]
+    },
+    {
+      "historicalTapId": 132,
+      "name": "R1-B02 目录移动：失效的子记录不迁移，只迁移真实对象",
+      "controlledMatches": [
+        8
+      ]
+    },
+    {
+      "historicalTapId": 133,
+      "name": "R1-B03 目标路径已有另一身份的历史记录：不覆盖、不丢弃",
+      "controlledMatches": [
+        9
+      ]
+    },
+    {
+      "historicalTapId": 134,
+      "name": "R1-B04 被拒绝的改名：元数据零变更",
+      "controlledMatches": [
+        10
+      ]
+    },
+    {
+      "historicalTapId": 135,
+      "name": "H1-B01 另一个项目里\"同路径 + 同身份\"的记录，不得让本次迁移丢记录",
+      "controlledMatches": [
+        11
+      ]
+    },
+    {
+      "historicalTapId": 136,
+      "name": "H1-B02 同项目不同根令牌的记录不参与本次迁移的去重",
+      "controlledMatches": [
+        12
+      ]
+    },
+    {
+      "historicalTapId": 137,
+      "name": "H1-B03 迁移后出现同一完整四元组：只留一条，且配置仍然可解析",
+      "controlledMatches": [
+        13
+      ]
+    },
+    {
+      "historicalTapId": 139,
+      "name": "R1-C01 过期的资源锚：设置被拒绝且零写入",
+      "controlledMatches": [
+        15
+      ]
+    },
+    {
+      "historicalTapId": 140,
+      "name": "R1-C02 过期的资源锚：清除被拒绝，不删任何记录",
+      "controlledMatches": [
+        16
+      ]
+    },
+    {
+      "historicalTapId": 141,
+      "name": "R1-C03 清除当前对象不影响同路径其它身份的历史记录",
+      "controlledMatches": [
+        17
+      ]
+    },
+    {
+      "historicalTapId": 142,
+      "name": "R1-C04 scope=stale：显式清理失效记录，当前对象的记录保留",
+      "controlledMatches": [
+        18
+      ]
+    },
+    {
+      "historicalTapId": 143,
+      "name": "R1-C05 对象缺失时带锚清除：明确 409，不静默删历史",
+      "controlledMatches": [
+        19
+      ]
+    },
+    {
+      "historicalTapId": 145,
+      "name": "R1-D01 结构变更响应带真实的迁移条数",
+      "controlledMatches": [
+        21
+      ]
+    },
+    {
+      "historicalTapId": 146,
+      "name": "R1-D02 树的行与项目根都带资源锚，且换对象后锚跟着变（锚不进条目）",
+      "controlledMatches": [
+        22
+      ]
+    },
+    {
+      "historicalTapId": 311,
+      "name": "H-01 文件改名：200 APPLIED，路径变化但内容与 inode 都不变（同一个对象搬家）",
+      "controlledMatches": [
+        16
+      ]
+    },
+    {
+      "historicalTapId": 312,
+      "name": "H-02 目录改名：后代路径跟着走，内容不变，锚校验不误伤",
+      "controlledMatches": [
+        17
+      ]
+    },
+    {
+      "historicalTapId": 313,
+      "name": "H-03 大小写仅变化：带锚照样通过，磁盘上只留一个目录项",
+      "controlledMatches": [
+        18
+      ]
+    },
+    {
+      "historicalTapId": 314,
+      "name": "H-04 文件移动：源消失、目标出现、字节一致",
+      "controlledMatches": [
+        19
+      ]
+    },
+    {
+      "historicalTapId": 315,
+      "name": "H-05 标注随改名迁移到新路径，旧路径不再有它的记录",
+      "controlledMatches": [
+        20
+      ]
+    },
+    {
+      "historicalTapId": 316,
+      "name": "M-01 隐藏记录：隐藏前的锚仍可改名，旧记录变 missing 且不跟到新路径",
+      "controlledMatches": [
+        21
+      ]
+    },
+    {
+      "historicalTapId": 317,
+      "name": "M-02 对象已被外部替换：改名被拒后，旧标注既不迁移也不继承到新对象",
+      "controlledMatches": [
+        22
+      ]
+    },
+    {
+      "historicalTapId": 318,
+      "name": "I-01 缺少 sourceAnchor（未提供或空串）：400 ERR_STRUCTURE_INTENT_MISSING，磁盘零变更",
+      "controlledMatches": [
+        23
+      ]
+    },
+    {
+      "historicalTapId": 319,
+      "name": "I-02 锚形状非法（长度 / 大写 / 非 hex）：400 ERR_COMMAND_INVALID，零副作用",
+      "controlledMatches": [
+        24
+      ]
+    },
+    {
+      "historicalTapId": 320,
+      "name": "I-03 锚属于另一个文件：409 ERR_ENTRY_SOURCE_CHANGED，零副作用",
+      "controlledMatches": [
+        25
+      ]
+    },
+    {
+      "historicalTapId": 321,
+      "name": "I-04 外部删除重建同名文件：旧锚失效 → 拒绝，新对象原位且内容不变",
+      "controlledMatches": [
+        26
+      ]
+    },
+    {
+      "historicalTapId": 322,
+      "name": "I-05 源已被删除：404 ERR_RESOURCE_NOT_FOUND，不创建目标",
+      "controlledMatches": [
+        27
+      ]
+    },
+    {
+      "historicalTapId": 323,
+      "name": "I-06 Provider 无身份能力：409 ERR_ENTRY_IDENTITY_UNVERIFIED，绝不降级为无锚操作",
+      "controlledMatches": [
+        28
+      ]
+    },
+    {
+      "historicalTapId": 324,
+      "name": "I-07 占位建立后源被外部替换：rename 前复核拦下，占位清理干净",
+      "controlledMatches": [
+        29
+      ]
+    },
+    {
+      "historicalTapId": 325,
+      "name": "I-08 占位建立后源被删除：404，占位清理干净（不残留 0 字节文件）",
+      "controlledMatches": [
+        30
+      ]
+    },
+    {
+      "historicalTapId": 326,
+      "name": "I-09 大小写仅变化也必须核验源身份：锚不符时照样拒绝",
+      "controlledMatches": [
+        31
+      ]
+    },
+    {
+      "historicalTapId": 327,
+      "name": "I-10 绕开 Host 直接调 Provider：预期身份不符也拒绝（分层不互相顶替）",
+      "controlledMatches": [
+        32
+      ]
+    },
+    {
+      "historicalTapId": 328,
+      "name": "R-01 有活动编辑 View：409 ERR_STRUCTURE_SESSION_BUSY，零磁盘变更",
+      "controlledMatches": [
+        33
+      ]
+    },
+    {
+      "historicalTapId": 329,
+      "name": "R-02 跨项目：用 B 的 projectId 改 A 的相对路径，两个项目都零副作用",
+      "controlledMatches": [
+        34
+      ]
+    },
+    {
+      "historicalTapId": 330,
+      "name": "R-03 保留命名空间（回收区）：403 ERR_PATH_RESERVED，零副作用",
+      "controlledMatches": [
+        35
+      ]
+    },
+    {
+      "historicalTapId": 331,
+      "name": "R-04 客户端自述路径 / 根令牌 / 身份一律不被采信",
+      "controlledMatches": [
+        36
+      ]
+    },
+    {
+      "historicalTapId": 332,
+      "name": "R-05 改名端点不得被当成移动端点：400",
+      "controlledMatches": [
+        37
+      ]
+    },
+    {
+      "historicalTapId": 333,
+      "name": "R-06 目标已存在：409 ERR_ENTRY_EXISTS，源与目标都保持原样",
+      "controlledMatches": [
+        38
+      ]
+    },
+    {
+      "historicalTapId": 334,
+      "name": "R-07 目录移入自身后代：400 ERR_MOVE_INTO_DESCENDANT，零副作用",
+      "controlledMatches": [
+        39
+      ]
+    },
+    {
+      "historicalTapId": 335,
+      "name": "R-08 源是符号链接 / junction：拒绝且不沿链接改名",
+      "controlledMatches": [
+        40
+      ]
+    },
+    {
+      "historicalTapId": 336,
+      "name": "R-09 占位被外部对象替换：绝不删除外部对象",
+      "controlledMatches": [
+        41
+      ]
+    },
+    {
+      "historicalTapId": 337,
+      "name": "R-10 结果不确定（UNKNOWN）不自动重发：Provider 只被调用一次",
+      "controlledMatches": [
+        42
+      ]
+    },
+    {
+      "historicalTapId": 338,
+      "name": "R-11 目标父目录不存在：409/400 明确拒绝，源不动",
+      "controlledMatches": [
+        43
+      ]
+    },
+    {
+      "historicalTapId": 376,
+      "name": "H-01 移动到用户选中的目录（真实锚）→ 200，文件真的搬过去",
+      "controlledMatches": [
+        38
+      ]
+    },
+    {
+      "historicalTapId": 377,
+      "name": "H-02 目标锚指向另一个目录 → 409 ERR_ENTRY_TARGET_CHANGED，零磁盘变更",
+      "controlledMatches": [
+        39
+      ]
+    },
+    {
+      "historicalTapId": 378,
+      "name": "H-03 目标目录被删除重建后旧锚失效 → 409 ERR_ENTRY_TARGET_CHANGED，源原地不动",
+      "controlledMatches": [
+        40
+      ]
+    },
+    {
+      "historicalTapId": 379,
+      "name": "H-04 目标目录不存在 → ERR_ENTRY_PARENT_INVALID（按\"重选目标\"处理，不是\"目标变了\"）",
+      "controlledMatches": [
+        41
+      ]
+    },
+    {
+      "historicalTapId": 380,
+      "name": "H-05 移动到项目根：目标身份是根令牌摘要，错锚同样拒绝",
+      "controlledMatches": [
+        42
+      ]
+    },
+    {
+      "historicalTapId": 381,
+      "name": "H-06 改名不受目标锚影响：仍走 Host 派生目标目录",
+      "controlledMatches": [
+        43
+      ]
+    },
+    {
+      "historicalTapId": 382,
+      "name": "H-07 移动时既有标注随文件迁移（成功路径不被目标核验打断）",
+      "controlledMatches": [
+        44
+      ]
+    }
+  ]
+}

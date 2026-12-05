@@ -7,6 +7,7 @@
  *
  * 迟到响应用受控 Promise 制造，不依赖 sleep。
  */
+import { withHeldStart, withFixtureCleanup } from '../helpers/bounded-waits.ts';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -65,7 +66,7 @@ async function makeRoots(prefix: string): Promise<Roots> {
     rootB,
     rootC,
     async cleanup() {
-      await rm(base, { recursive: true, force: true }).catch(() => undefined);
+      await rm(base, { recursive: true, force: true });
     },
   };
 }
@@ -803,7 +804,7 @@ test('PC-17b Core 仍持有草稿时也不自动重开；用户手动打开才�
 test('PC-19 恢复途中切到 Demo：迟到的 live 打开结果被丢弃且 View 被释放', async () => {
   const roots = await makeRoots('ws-s11c-19-');
   const host = await startHost(roots, 'multi');
-  try {
+  await withFixtureCleanup("33 PC-19", host, roots, async () => {
     const storage = new MemoryStorage();
     const first = makeHarness(host.url, storage);
     await first.bootLive();
@@ -814,25 +815,23 @@ test('PC-19 恢复途中切到 Demo：迟到的 live 打开结果被丢弃且 Vi
     const release = second.holdNextOpen();
     const opened = second.nextOpenStarted();
     const pending = second.restore();
-    await opened;
+    await withHeldStart("33 PC-19", opened, pending, release, async (release) => {
 
-    // 用户切到 Demo（demo 不需要 Host）
-    second.setMode('demo');
-    assert.equal(second.mode(), 'demo');
+      // 用户切到 Demo（demo 不需要 Host）
+      second.setMode('demo');
+      assert.equal(second.mode(), 'demo');
 
-    release();
-    const report = await pending;
+      release();
+      const report = await pending;
 
-    assert.equal(second.state.mode, 'demo');
-    assert.equal(second.state.tabs.length, 0, 'Demo 工作区不得出现 live 标签');
-    assert.equal(report.tabsRestored, 0);
-    const lateView = second.views[0];
-    assert.ok(lateView, '前提：服务端确实创建过一个 View');
-    assert.equal(await viewAccepted(second, lateView), false, '迟到响应的 View 必须被释放');
-  } finally {
-    await host.close();
-    await roots.cleanup();
-  }
+      assert.equal(second.state.mode, 'demo');
+      assert.equal(second.state.tabs.length, 0, 'Demo 工作区不得出现 live 标签');
+      assert.equal(report.tabsRestored, 0);
+      const lateView = second.views[0];
+      assert.ok(lateView, '前提：服务端确实创建过一个 View');
+      assert.equal(await viewAccepted(second, lateView), false, '迟到响应的 View 必须被释放');
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -841,7 +840,7 @@ test('PC-19 恢复途中切到 Demo：迟到的 live 打开结果被丢弃且 Vi
 test('PC-20 恢复途中用户打开 B/a.md：恢复的标签只能后台登记', async () => {
   const roots = await makeRoots('ws-s11c-20-');
   const host = await startHost(roots, 'multi');
-  try {
+  await withFixtureCleanup("33 PC-20", host, roots, async () => {
     const storage = new MemoryStorage();
     const first = makeHarness(host.url, storage);
     await first.bootLive();
@@ -852,26 +851,24 @@ test('PC-20 恢复途中用户打开 B/a.md：恢复的标签只能后台登记'
     const release = second.holdNextOpen();
     const opened = second.nextOpenStarted();
     const pending = second.restore();
-    await opened;
+    await withHeldStart("33 PC-20", opened, pending, release, async (release) => {
 
-    // 用户在恢复途中切到项目 B 并打开 B/a.md
-    second.dispatch({ type: 'SET_ACTIVE_PROJECT', projectId: 'project-b' });
-    second.restorer.noteInteraction();
-    await second.opener.openNode(nodeOf('a.md', 'project-b'), 'project-b');
-    assert.equal(paneDocId(second), 'doc:project-b/a.md');
+      // 用户在恢复途中切到项目 B 并打开 B/a.md
+      second.dispatch({ type: 'SET_ACTIVE_PROJECT', projectId: 'project-b' });
+      second.restorer.noteInteraction();
+      await second.opener.openNode(nodeOf('a.md', 'project-b'), 'project-b');
+      assert.equal(paneDocId(second), 'doc:project-b/a.md');
 
-    release();
-    await pending;
+      release();
+      await pending;
 
-    const restored = second.state.tabs.find((tab) => tab.docId === 'doc:project-a/a.md');
-    assert.ok(restored, '恢复的标签仍然出现（后台登记）');
-    assert.equal(paneDocId(second), 'doc:project-b/a.md', '不得抢走用户当前文档');
-    assert.equal(second.state.activeProjectId, 'project-b');
-    assert.equal(second.state.tabs.length, 2);
-  } finally {
-    await host.close();
-    await roots.cleanup();
-  }
+      const restored = second.state.tabs.find((tab) => tab.docId === 'doc:project-a/a.md');
+      assert.ok(restored, '恢复的标签仍然出现（后台登记）');
+      assert.equal(paneDocId(second), 'doc:project-b/a.md', '不得抢走用户当前文档');
+      assert.equal(second.state.activeProjectId, 'project-b');
+      assert.equal(second.state.tabs.length, 2);
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------

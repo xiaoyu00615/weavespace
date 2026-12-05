@@ -1,0 +1,7 @@
+# DEV-CI-02AB — first full Windows gate
+
+Parent 36fc9d449a9236892764aa3cd5b2b60e2da6c999; unchanged production/test baseline 63ace94492329258c196def54b8c694b3e347a99. Diagnostic evidence from DEV-CI-01AB retained. Independent branch wip/dev-ci-02ab-full-gate; main/PRE/original CI/diagnostic refs frozen.
+
+Only this branch's workflow and this record change. Workflow uses pinned Node 22.23.5 (same as observed R1/R2), exact checkout, fresh same-volume native canonical temporary directory, job-level propagation via GITHUB_ENV, and unchanged root/security probe. Require 3 READY ordinary NTFS roots and 3 rejected real junctions. No production path relaxation. Verify actual process TEMP and TMP via os.tmpdir before testing. Commands are the original npm ci, npm ci --prefix apps/shell, npm run typecheck, npm run typecheck:apps, npm run build:shell, npm run test:p0. No suite filtering, no retry, no test changes. 45 minute job limit unchanged. Fail-fast dependency chain; skipped steps are NOT_RUN. Capture native exit immediately after each pipeline, retain separate logs and artifact even on failure, check tracked diff and cleanup. Workflow intentionally scoped to this experimental branch; not a general CI integration or product acceptance.
+
+Status: implementation only; actual runner verdict must come from first run. Do not confuse canonical environment control with P0 acceptance. No promise of passing identity-risk tests.

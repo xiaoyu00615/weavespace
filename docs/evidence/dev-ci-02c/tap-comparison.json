@@ -1,0 +1,51 @@
+{
+  "oldJob": 145626390996,
+  "newJob": 145640649537,
+  "originalRecords": 2631,
+  "fullRecords": 2641,
+  "focusedRecords": 10,
+  "missing": [],
+  "added": [
+    {
+      "record": "ok CI-W01 operation returns before started: fail with actual error and release once",
+      "count": 1
+    },
+    {
+      "record": "ok CI-W02 operation rejects before started: preserve original error and release once",
+      "count": 1
+    },
+    {
+      "record": "ok CI-W03 missing signal: bounded timeout releases and drains operation",
+      "count": 1
+    },
+    {
+      "record": "ok CI-W04 normal signal preserves hold until explicit release",
+      "count": 1
+    },
+    {
+      "record": "ok CI-W05 assertion after signal: release and drain without masking original failure",
+      "count": 1
+    },
+    {
+      "record": "ok CI-W06 real Host unavailable project: opener returns before Client signal",
+      "count": 1
+    },
+    {
+      "record": "ok CI-W07 operation still pending after release: report drain timeout and preserve original error",
+      "count": 1
+    },
+    {
+      "record": "ok CI-W08 cleanup orders Host close before root removal and preserves original assertion",
+      "count": 1
+    },
+    {
+      "record": "ok CI-W09 close timeout retains roots and reports original failure plus cleanup error",
+      "count": 1
+    },
+    {
+      "record": "ok CI-W10 root cleanup rejection is not swallowed",
+      "count": 1
+    }
+  ],
+  "basis": "Exact TAP outcome and name including SKIP/TODO suffix; multiset, not order equivalence"
+}

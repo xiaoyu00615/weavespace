@@ -1,0 +1,240 @@
+2026-12-05T09:23:15.7569904Z {"event":"environment","node":"v22.23.5","platform":"win32","release":"10.0.26100","cwd":"D:\\a\\weavespace\\weavespace","tmpdir":"C:\\Users\\RUNNER~1\\AppData\\Local\\Temp","runnerTemp":"D:\\a\\_temp","sha":"083e3fbf58eef1b402c3acc20167d2a90a20313c"}
+2026-12-05T09:23:18.6972660Z {"event":"ordinary","label":"default-temp","path":"C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\ws-dev-ci-01a-55DjKj\\project-a","literal":"C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\ws-dev-ci-01a-55DjKj\\project-a","realpath":{"ok":true,"value":"C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\ws-dev-ci-01a-55DjKj\\project-a"},"native":{"ok":true,"value":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-dev-ci-01a-55DjKj\\project-a"},"volume":{"ok":true,"value":{"DeviceID":"C:","FileSystem":"NTFS","DriveType":3}},"link":{"ok":true,"value":false},"stat":{"ok":true,"value":{"dev":"1289416398","ino":"844424930169593","birthtimeNs":"1796462595749784400","directory":true}},"untrusted":{"ok":true,"value":true},"rootToken":{"ok":true,"value":"1289416398:844424930169593:1796462595749784400"},"inspection":{"status":"UNAVAILABLE","reason":"REPARSE_POINT","detail":"项目根是重解析点，身份不可靠"}}
+2026-12-05T09:23:18.9956581Z {"event":"canonical-counterpart","label":"default-temp","path":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-dev-ci-01a-55DjKj\\project-a","literal":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-dev-ci-01a-55DjKj\\project-a","realpath":{"ok":true,"value":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-dev-ci-01a-55DjKj\\project-a"},"native":{"ok":true,"value":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-dev-ci-01a-55DjKj\\project-a"},"volume":{"ok":true,"value":{"DeviceID":"C:","FileSystem":"NTFS","DriveType":3}},"link":{"ok":true,"value":false},"stat":{"ok":true,"value":{"dev":"1289416398","ino":"844424930169593","birthtimeNs":"1796462595749784400","directory":true}},"untrusted":{"ok":true,"value":false},"rootToken":{"ok":true,"value":"1289416398:844424930169593:1796462595749784400"},"inspection":{"status":"READY","literalRoot":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-dev-ci-01a-55DjKj\\project-a","canonicalRoot":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-dev-ci-01a-55DjKj\\project-a","rootToken":"1289416398:844424930169593:1796462595749784400"}}
+2026-12-05T09:23:19.3198935Z {"event":"link-control","label":"default-temp","status":"REJECTED","path":"C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\ws-dev-ci-01a-55DjKj\\link","literal":"C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\ws-dev-ci-01a-55DjKj\\link","realpath":{"ok":true,"value":"C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\ws-dev-ci-01a-55DjKj\\project-a"},"native":{"ok":true,"value":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-dev-ci-01a-55DjKj\\project-a"},"volume":{"ok":true,"value":{"DeviceID":"C:","FileSystem":"NTFS","DriveType":3}},"link":{"ok":true,"value":true},"stat":{"ok":true,"value":{"dev":"1289416398","ino":"844424930169593","birthtimeNs":"1796462595749784400","directory":true}},"untrusted":{"ok":true,"value":true},"rootToken":{"ok":true,"value":"1289416398:844424930169593:1796462595749784400"},"inspection":{"status":"UNAVAILABLE","reason":"REPARSE_POINT","detail":"项目根是重解析点，身份不可靠"}}
+2026-12-05T09:23:19.6169663Z {"event":"ordinary","label":"checkout","path":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-GFNUdy\\project-a","literal":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-GFNUdy\\project-a","realpath":{"ok":true,"value":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-GFNUdy\\project-a"},"native":{"ok":true,"value":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-GFNUdy\\project-a"},"volume":{"ok":true,"value":{"DeviceID":"D:","FileSystem":"NTFS","DriveType":3}},"link":{"ok":true,"value":false},"stat":{"ok":true,"value":{"dev":"3659221157","ino":"281474976712876","birthtimeNs":"1796462599320383000","directory":true}},"untrusted":{"ok":true,"value":false},"rootToken":{"ok":true,"value":"3659221157:281474976712876:1796462599320383000"},"inspection":{"status":"READY","literalRoot":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-GFNUdy\\project-a","canonicalRoot":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-GFNUdy\\project-a","rootToken":"3659221157:281474976712876:1796462599320383000"}}
+2026-12-05T09:23:19.9131906Z {"event":"canonical-counterpart","label":"checkout","path":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-GFNUdy\\project-a","literal":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-GFNUdy\\project-a","realpath":{"ok":true,"value":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-GFNUdy\\project-a"},"native":{"ok":true,"value":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-GFNUdy\\project-a"},"volume":{"ok":true,"value":{"DeviceID":"D:","FileSystem":"NTFS","DriveType":3}},"link":{"ok":true,"value":false},"stat":{"ok":true,"value":{"dev":"3659221157","ino":"281474976712876","birthtimeNs":"1796462599320383000","directory":true}},"untrusted":{"ok":true,"value":false},"rootToken":{"ok":true,"value":"3659221157:281474976712876:1796462599320383000"},"inspection":{"status":"READY","literalRoot":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-GFNUdy\\project-a","canonicalRoot":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-GFNUdy\\project-a","rootToken":"3659221157:281474976712876:1796462599320383000"}}
+2026-12-05T09:23:20.2057415Z {"event":"link-control","label":"checkout","status":"REJECTED","path":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-GFNUdy\\link","literal":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-GFNUdy\\link","realpath":{"ok":true,"value":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-GFNUdy\\project-a"},"native":{"ok":true,"value":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-GFNUdy\\project-a"},"volume":{"ok":true,"value":{"DeviceID":"D:","FileSystem":"NTFS","DriveType":3}},"link":{"ok":true,"value":true},"stat":{"ok":true,"value":{"dev":"3659221157","ino":"281474976712876","birthtimeNs":"1796462599320383000","directory":true}},"untrusted":{"ok":true,"value":true},"rootToken":{"ok":true,"value":"3659221157:281474976712876:1796462599320383000"},"inspection":{"status":"UNAVAILABLE","reason":"REPARSE_POINT","detail":"项目根是重解析点，身份不可靠"}}
+2026-12-05T09:23:20.5060982Z {"event":"ordinary","label":"runner-temp","path":"D:\\a\\_temp\\ws-dev-ci-01a-NXP4zf\\project-a","literal":"D:\\a\\_temp\\ws-dev-ci-01a-NXP4zf\\project-a","realpath":{"ok":true,"value":"D:\\a\\_temp\\ws-dev-ci-01a-NXP4zf\\project-a"},"native":{"ok":true,"value":"D:\\a\\_temp\\ws-dev-ci-01a-NXP4zf\\project-a"},"volume":{"ok":true,"value":{"DeviceID":"D:","FileSystem":"NTFS","DriveType":3}},"link":{"ok":true,"value":false},"stat":{"ok":true,"value":{"dev":"3659221157","ino":"562949953423532","birthtimeNs":"1796462600205665600","directory":true}},"untrusted":{"ok":true,"value":false},"rootToken":{"ok":true,"value":"3659221157:562949953423532:1796462600205665600"},"inspection":{"status":"READY","literalRoot":"D:\\a\\_temp\\ws-dev-ci-01a-NXP4zf\\project-a","canonicalRoot":"D:\\a\\_temp\\ws-dev-ci-01a-NXP4zf\\project-a","rootToken":"3659221157:562949953423532:1796462600205665600"}}
+2026-12-05T09:23:20.7981171Z {"event":"canonical-counterpart","label":"runner-temp","path":"D:\\a\\_temp\\ws-dev-ci-01a-NXP4zf\\project-a","literal":"D:\\a\\_temp\\ws-dev-ci-01a-NXP4zf\\project-a","realpath":{"ok":true,"value":"D:\\a\\_temp\\ws-dev-ci-01a-NXP4zf\\project-a"},"native":{"ok":true,"value":"D:\\a\\_temp\\ws-dev-ci-01a-NXP4zf\\project-a"},"volume":{"ok":true,"value":{"DeviceID":"D:","FileSystem":"NTFS","DriveType":3}},"link":{"ok":true,"value":false},"stat":{"ok":true,"value":{"dev":"3659221157","ino":"562949953423532","birthtimeNs":"1796462600205665600","directory":true}},"untrusted":{"ok":true,"value":false},"rootToken":{"ok":true,"value":"3659221157:562949953423532:1796462600205665600"},"inspection":{"status":"READY","literalRoot":"D:\\a\\_temp\\ws-dev-ci-01a-NXP4zf\\project-a","canonicalRoot":"D:\\a\\_temp\\ws-dev-ci-01a-NXP4zf\\project-a","rootToken":"3659221157:562949953423532:1796462600205665600"}}
+2026-12-05T09:23:21.0906501Z {"event":"link-control","label":"runner-temp","status":"REJECTED","path":"D:\\a\\_temp\\ws-dev-ci-01a-NXP4zf\\link","literal":"D:\\a\\_temp\\ws-dev-ci-01a-NXP4zf\\link","realpath":{"ok":true,"value":"D:\\a\\_temp\\ws-dev-ci-01a-NXP4zf\\project-a"},"native":{"ok":true,"value":"D:\\a\\_temp\\ws-dev-ci-01a-NXP4zf\\project-a"},"volume":{"ok":true,"value":{"DeviceID":"D:","FileSystem":"NTFS","DriveType":3}},"link":{"ok":true,"value":true},"stat":{"ok":true,"value":{"dev":"3659221157","ino":"562949953423532","birthtimeNs":"1796462600205665600","directory":true}},"untrusted":{"ok":true,"value":true},"rootToken":{"ok":true,"value":"3659221157:562949953423532:1796462600205665600"},"inspection":{"status":"UNAVAILABLE","reason":"REPARSE_POINT","detail":"项目根是重解析点，身份不可靠"}}
+2026-12-05T09:23:21.0910233Z {"event":"summary","failures":1,"notObserved":0,"status":"OBSERVED_FAILURE"}
+2026-12-05T09:23:21.1366715Z ##[error]Process completed with exit code 1.
+2026-12-05T09:23:21.8767756Z {"event":"roots","stage":"makeRoots","tmpdir":"C:\\Users\\RUNNER~1\\AppData\\Local\\Temp","a":{"path":"C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\ws-b2-f04-T97uUL\\project-a","native":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-b2-f04-T97uUL\\project-a","dev":"1289416398","ino":"1125899906880248","birthtimeNs":"1796462601862459300","inspection":{"status":"UNAVAILABLE","reason":"REPARSE_POINT","detail":"项目根是重解析点，身份不可靠"}},"b":{"path":"C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\ws-b2-f04-T97uUL\\project-b","native":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-b2-f04-T97uUL\\project-b","dev":"1289416398","ino":"1970324837012220","birthtimeNs":"1796462601862459300","inspection":{"status":"UNAVAILABLE","reason":"REPARSE_POINT","detail":"项目根是重解析点，身份不可靠"}},"c":{"status":"UNAVAILABLE","reason":"MISSING","detail":"项目根不存在"}}
+2026-12-05T09:23:21.9369551Z {"event":"loaded-projects","stage":"bootLive","projects":[{"projectId":"project-a","name":"项目 A","status":"UNAVAILABLE","reason":"REPARSE_POINT"},{"projectId":"project-b","name":"项目 B","status":"UNAVAILABLE","reason":"REPARSE_POINT"},{"projectId":"project-c","name":"项目 C","status":"UNAVAILABLE","reason":"MISSING"}],"mode":"live"}
+2026-12-05T09:23:21.9371203Z {"event":"first-open-result","stage":"first-open","outcome":{"ok":false,"docId":"","errorCode":"ERR_PROJECT_UNAVAILABLE"},"openCalls":0}
+2026-12-05T09:23:21.9378400Z {"event":"focus","stage":"split-and-focus","focusedGroupId":"legacy-group:secondary"}
+2026-12-05T09:23:21.9384462Z {"event":"race-result","stage":"await-started-or-early-settle","kind":"settled-before-started","outcome":{"ok":false,"docId":"","errorCode":"ERR_PROJECT_UNAVAILABLE"},"before":0,"after":0}
+2026-12-05T09:23:21.9386923Z {"event":"early-settlement","stage":"await-started-or-early-settle","first":{"ok":false,"docId":"","errorCode":"ERR_PROJECT_UNAVAILABLE"},"observed":{"kind":"settled-before-started","outcome":{"ok":false,"docId":"","errorCode":"ERR_PROJECT_UNAVAILABLE"}}}
+2026-12-05T09:23:21.9593460Z {"event":"summary","stage":"cleanup","status":"OBSERVED_FAILURE","sha":"083e3fbf58eef1b402c3acc20167d2a90a20313c"}
+2026-12-05T09:23:22.0067145Z ##[error]Process completed with exit code 1.
+2026-12-05T09:23:37.3721523Z not ok 1 - tests\\suites\\115-s11uif03b2-view-groups.test.ts
+2026-12-05T09:23:37.3739062Z   failureType: 'testTimeoutFailure'
+2026-12-05T09:23:37.3741913Z   error: 'test timed out after 15000ms'
+2026-12-05T09:23:37.3744851Z   code: 'ERR_TEST_FAILURE'
+2026-12-05T09:23:37.3750207Z # tests 1
+2026-12-05T09:23:37.3752387Z # suites 0
+2026-12-05T09:23:37.3754318Z # pass 0
+2026-12-05T09:23:37.3756981Z # fail 0
+2026-12-05T09:23:37.3759403Z # cancelled 1
+2026-12-05T09:23:37.3761292Z # skipped 0
+2026-12-05T09:23:37.3763243Z # todo 0
+2026-12-05T09:23:37.3765650Z # duration_ms 15032.0282
+2026-12-05T09:23:37.4036253Z ##[error]Process completed with exit code 1.
+2026-12-05T09:23:37.7493720Z Default TEMP: C:\Users\RUNNER~1\AppData\Local\Temp ; canonical owned TEMP: C:\Users\runneradmin\AppData\Local\Temp\ws-ci-canonical-oWxdw2
+2026-12-05T09:23:37.7917151Z {"tmpdir":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-ci-canonical-oWxdw2","native":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-ci-canonical-oWxdw2"}
+2026-12-05T09:23:38.0509473Z {"event":"roots","stage":"makeRoots","tmpdir":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-ci-canonical-oWxdw2","a":{"path":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-ci-canonical-oWxdw2\\ws-b2-f04-fPRRy7\\project-a","native":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-ci-canonical-oWxdw2\\ws-b2-f04-fPRRy7\\project-a","dev":"1289416398","ino":"1970324837265811","birthtimeNs":"1796462618036349100","inspection":{"status":"READY","literalRoot":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-ci-canonical-oWxdw2\\ws-b2-f04-fPRRy7\\project-a","canonicalRoot":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-ci-canonical-oWxdw2\\ws-b2-f04-fPRRy7\\project-a","rootToken":"1289416398:1970324837265811:1796462618036349100"}},"b":{"path":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-ci-canonical-oWxdw2\\ws-b2-f04-fPRRy7\\project-b","native":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-ci-canonical-oWxdw2\\ws-b2-f04-fPRRy7\\project-b","dev":"1289416398","ino":"1407374883844824","birthtimeNs":"1796462618036349100","inspection":{"status":"READY","literalRoot":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-ci-canonical-oWxdw2\\ws-b2-f04-fPRRy7\\project-b","canonicalRoot":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-ci-canonical-oWxdw2\\ws-b2-f04-fPRRy7\\project-b","rootToken":"1289416398:1407374883844824:1796462618036349100"}},"c":{"status":"UNAVAILABLE","reason":"MISSING","detail":"项目根不存在"}}
+2026-12-05T09:23:38.2803804Z {"event":"loaded-projects","stage":"bootLive","projects":[{"projectId":"project-a","name":"项目 A","status":"READY"},{"projectId":"project-b","name":"项目 B","status":"READY"},{"projectId":"project-c","name":"项目 C","status":"UNAVAILABLE","reason":"MISSING"}],"mode":"live"}
+2026-12-05T09:23:38.2920874Z {"event":"first-open-result","stage":"first-open","outcome":{"ok":true,"docId":"doc:project-a/a.md","reopened":false,"dirty":false},"openCalls":1}
+2026-12-05T09:23:38.2929368Z {"event":"focus","stage":"split-and-focus","focusedGroupId":"legacy-group:secondary"}
+2026-12-05T09:23:38.2938862Z {"event":"race-result","stage":"await-started-or-early-settle","kind":"started","before":1,"after":2}
+2026-12-05T09:23:38.2978267Z {"event":"opened-after-release","stage":"release-and-settle","outcome":{"ok":true,"docId":"doc:project-a/docs/notes.md","reopened":false,"dirty":false},"focusedGroupId":"legacy-group:primary"}
+2026-12-05T09:23:38.3064612Z {"event":"summary","stage":"cleanup","status":"DIAGNOSTIC_COMPLETED","sha":"083e3fbf58eef1b402c3acc20167d2a90a20313c"}
+2026-12-05T09:23:38.3368171Z Canonical independent diagnostic exit: 0
+2026-12-05T09:23:38.7595271Z ok 1 - B2-F04 打开请求期间用户切组：迟到响应不得把文档塞进新组
+2026-12-05T09:23:38.7838379Z # tests 1
+2026-12-05T09:23:38.7840114Z # suites 0
+2026-12-05T09:23:38.7841738Z # pass 1
+2026-12-05T09:23:38.7843377Z # fail 0
+2026-12-05T09:23:38.7845635Z # cancelled 0
+2026-12-05T09:23:38.7847676Z # skipped 0
+2026-12-05T09:23:38.7849282Z # todo 0
+2026-12-05T09:23:38.7851278Z # duration_ms 403.7856
+2026-12-05T09:23:38.7918464Z Canonical original B2-F04 exit: 0
+2026-12-05T09:23:39.1724135Z ok 1 - M-A01 设置标注名：树里出现 meta.alias，真实文件名与字节零变更
+2026-12-05T09:23:39.2173877Z ok 2 - M-A02 幂等写入：内容没变时不写盘、不推进 commitSeq
+2026-12-05T09:23:39.2562971Z ok 3 - M-A03 只改颜色不清掉已有的标注名与标签
+2026-12-05T09:23:39.2971826Z ok 4 - M-A04 标注名与颜色可单独清除，其余字段保留
+2026-12-05T09:23:39.3398510Z ok 5 - M-A05 三个字段全清后整条记录被删除（不保留空壳）
+2026-12-05T09:23:39.3780918Z ok 6 - M-A06 标签规范化：trim、丢空、大小写不敏感去重并保留首次写法
+2026-12-05T09:23:39.4100238Z ok 7 - M-A07 标签上限与非法输入：明确的 400 且零写入
+2026-12-05T09:23:39.4411616Z ok 8 - M-A08 颜色只接受预设 token，任意 CSS 字符串被拒绝
+2026-12-05T09:23:39.4651104Z ok 9 - M-A09 客户端不能自述身份：rootToken / identity / updatedAt 字段一律 400
+2026-12-05T09:23:39.4897147Z ok 10 - M-A10 保留路径与越界路径不能标注
+2026-12-05T09:23:39.5134121Z ok 11 - M-A11 目标不存在 → 404，不登记看不见的标注
+2026-12-05T09:23:39.5346706Z ok 12 - M-A12 缺少令牌 / Origin / 未授权项目：分别 403 与 404
+2026-12-05T09:23:39.5699913Z ok 13 - M-A13 重启 Host 后元数据仍在，且树里仍然生效
+2026-12-05T09:23:39.5986423Z ok 14 - M-A14 从 v4 配置启动：只读兼容，写入后升到 v5 且保留旧字段
+2026-12-05T09:23:39.6261166Z ok 15 - M-A15 v1 配置（无校验和）也能读到元数据端点，写入后成为 v5
+2026-12-05T09:23:39.6742763Z ok 16 - M-A16 校验和覆盖元数据：手改 alias 不更新校验和 → 整份配置被判损坏
+2026-12-05T09:23:39.7429118Z ok 17 - M-B01 跨项目隔离：A 的 same.md 与 B 的 same.md 互不影响
+2026-12-05T09:23:39.8038035Z ok 18 - M-B02 同一项目不同目录的同名文件互不影响
+2026-12-05T09:23:39.8815121Z ok 19 - M-B03 文件夹也能标注，且不影响子项
+2026-12-05T09:23:39.9754569Z ok 20 - M-B04 真实改名后元数据跟随（旧路径不再显示）
+2026-12-05T09:23:40.0772759Z ok 21 - M-B05 真实移动到其他目录后元数据跟随
+2026-12-05T09:23:40.1951852Z ok 22 - M-B06 目录改名：子资源元数据按前缀迁移
+2026-12-05T09:23:40.2634994Z ok 23 - M-B07 改名被拒绝（同名已存在）：元数据不动
+2026-12-05T09:23:40.3168266Z ok 24 - M-B08 原位置被外部换成新对象：旧标注不继承（rebound）
+2026-12-05T09:23:40.3990173Z ok 25 - M-B09 文件被外部删除：记录保留但标为 missing，不再显示
+2026-12-05T09:23:40.4494793Z ok 26 - M-B10 项目根展示项：用项目身份标注，出现在 tree 的 projectMeta
+2026-12-05T09:23:40.5217011Z ok 27 - M-B11 项目根标注不能借此改任何磁盘对象（文件集合与字节零变更）
+2026-12-05T09:23:40.7101825Z ok 28 - M-C01 回收后标注不丢；同名新文件不继承；恢复后重新生效
+2026-12-05T09:23:40.7853126Z ok 29 - M-C02 回收失败（目录）不产生任何元数据变更
+2026-12-05T09:23:40.8631520Z ok 30 - M-C03 清除整条记录：文件不存在时也能清（不留孤儿）
+2026-12-05T09:23:40.8636734Z ok 31 - M-D01 normalizeTags：保持顺序、大小写不敏感去重、丢弃空白项
+2026-12-05T09:23:40.8642474Z ok 32 - M-D02 配置序列化往返：v5 元数据字段顺序稳定、校验和可复算
+2026-12-05T09:23:40.8646730Z ok 33 - M-D03 配置里出现空壳元数据（三字段全空）即判损坏
+2026-12-05T09:23:40.8833881Z # tests 33
+2026-12-05T09:23:40.8834809Z # suites 0
+2026-12-05T09:23:40.8835608Z # pass 33
+2026-12-05T09:23:40.8836231Z # fail 0
+2026-12-05T09:23:40.8836811Z # cancelled 0
+2026-12-05T09:23:40.8837321Z # skipped 0
+2026-12-05T09:23:40.8838213Z # todo 0
+2026-12-05T09:23:40.8838739Z # duration_ms 2041.7885
+2026-12-05T09:23:40.8918924Z Canonical suite 101 exit: 0
+2026-12-05T09:23:41.4007420Z ok 1 - R1-A01 同名不同身份：B 只设颜色，不继承 A 的标注名与标签，A 的记录仍在
+2026-12-05T09:23:41.6448806Z ok 2 - R1-A02 移走 B → 恢复 A：A 拿回原标注，B 在新位置仍是自己的标注
+2026-12-05T09:23:41.7451071Z ok 3 - R1-A03 多身份记录重启后仍按身份生效
+2026-12-05T09:23:41.8673114Z ok 4 - R1-A04 内容保存换了 inode：标注仍然成立（身份再绑定），且不是无条件跟随
+2026-12-05T09:23:41.9522767Z ok 5 - R1-A05 保存前对象已被替换：保存成功但标注不得绑到新对象上
+2026-12-05T09:23:41.9525955Z ok 6 - R1-A06 既有 v5 配置（每路径一条记录）的校验和仍可复算，不触发迁移或重写
+2026-12-05T09:23:42.0877481Z ok 7 - R1-B01 旧对象已回收：同名新对象改名，旧记录不跟随
+2026-12-05T09:23:42.2393675Z ok 8 - R1-B02 目录移动：失效的子记录不迁移，只迁移真实对象
+2026-12-05T09:23:42.4375600Z ok 9 - R1-B03 目标路径已有另一身份的历史记录：不覆盖、不丢弃
+2026-12-05T09:23:42.5247512Z ok 10 - R1-B04 被拒绝的改名：元数据零变更
+2026-12-05T09:23:42.6655276Z ok 11 - H1-B01 另一个项目里"同路径 + 同身份"的记录，不得让本次迁移丢记录
+2026-12-05T09:23:42.7367097Z ok 12 - H1-B02 同项目不同根令牌的记录不参与本次迁移的去重
+2026-12-05T09:23:42.8595912Z ok 13 - H1-B03 迁移后出现同一完整四元组：只留一条，且配置仍然可解析
+2026-12-05T09:23:42.9167217Z ok 14 - H1-B04 身份再绑定撞上已有目标四元组：不写损坏配置，重启仍可加载
+2026-12-05T09:23:42.9869105Z ok 15 - R1-C01 过期的资源锚：设置被拒绝且零写入
+2026-12-05T09:23:43.0249211Z ok 16 - R1-C02 过期的资源锚：清除被拒绝，不删任何记录
+2026-12-05T09:23:43.1256603Z ok 17 - R1-C03 清除当前对象不影响同路径其它身份的历史记录
+2026-12-05T09:23:43.2315589Z ok 18 - R1-C04 scope=stale：显式清理失效记录，当前对象的记录保留
+2026-12-05T09:23:43.3219194Z ok 19 - R1-C05 对象缺失时带锚清除：明确 409，不静默删历史
+2026-12-05T09:23:43.3592386Z ok 20 - R1-C06 资源锚形状非法 / 客户端自述身份：一律 400 且零写入
+2026-12-05T09:23:43.4805943Z ok 21 - R1-D01 结构变更响应带真实的迁移条数
+2026-12-05T09:23:43.5203182Z ok 22 - R1-D02 树的行与项目根都带资源锚，且换对象后锚跟着变（锚不进条目）
+2026-12-05T09:23:43.5354898Z # tests 22
+2026-12-05T09:23:43.5355968Z # suites 0
+2026-12-05T09:23:43.5356561Z # pass 22
+2026-12-05T09:23:43.5357509Z # fail 0
+2026-12-05T09:23:43.5358147Z # cancelled 0
+2026-12-05T09:23:43.5359006Z # skipped 0
+2026-12-05T09:23:43.5359846Z # todo 0
+2026-12-05T09:23:43.5360600Z # duration_ms 2592.0717
+2026-12-05T09:23:43.5438892Z Canonical suite 103 exit: 0
+2026-12-05T09:23:43.8442429Z ok 1 - S-01 捕获意图：有锚且已核验 → 成功，锚与票据被原样保存
+2026-12-05T09:23:43.8460236Z ok 2 - S-02 捕获意图：没有锚且身份未确认 → 拒绝（不得按路径身份继续）
+2026-12-05T09:23:43.8463814Z ok 3 - S-03 捕获意图：Provider 声明无身份能力 → 同样拒绝，不降级成路径操作
+2026-12-05T09:23:43.8475827Z ok 4 - S-04 提交前：当前锚与捕获锚一致 → 放行
+2026-12-05T09:23:43.8495055Z ok 5 - S-05 提交前：同路径换成新对象（锚变了）→ 对象已变化
+2026-12-05T09:23:43.8498581Z ok 6 - S-06 提交前：当前探测失败（unverified）→ 无法确认，不当成对象一致
+2026-12-05T09:23:43.8501333Z ok 7 - S-07 提交前：当前声明改口（unsupported）→ 身份状态已变化
+2026-12-05T09:23:43.8507527Z ok 8 - S-08 提交前：声明 supported 但已探不到对象 → 对象已变化
+2026-12-05T09:23:43.8512874Z ok 9 - S-09 会话票据：结果回来时票据已换 → 不得写进新会话
+2026-12-05T09:23:43.8517701Z ok 10 - S-10 输入期间改草稿不改变捕获的锚（预期不可自动刷新）
+2026-12-05T09:23:43.8522409Z ok 11 - S-11 提交时没有锚 → 本地拒绝，一个请求都不发
+2026-12-05T09:23:43.8525408Z ok 12 - S-12 提交前核验不通过 → 本地拒绝，一个请求都不发
+2026-12-05T09:23:43.8529137Z ok 13 - S-13 正常提交：发出的请求带着同一个锚，成功才 onApplied
+2026-12-05T09:23:43.8534295Z ok 14 - S-14 Host 拒绝（源已变化）：保留输入、只发一次、不自动重发
+2026-12-05T09:23:43.8541051Z ok 15 - S-15 移动提交同样带锚；verifySource 拿到的是源项目与源路径
+2026-12-05T09:23:43.9209225Z ok 16 - H-01 文件改名：200 APPLIED，路径变化但内容与 inode 都不变（同一个对象搬家）
+2026-12-05T09:23:43.9681751Z ok 17 - H-02 目录改名：后代路径跟着走，内容不变，锚校验不误伤
+2026-12-05T09:23:43.9934245Z ok 18 - H-03 大小写仅变化：带锚照样通过，磁盘上只留一个目录项
+2026-12-05T09:23:44.0198539Z ok 19 - H-04 文件移动：源消失、目标出现、字节一致
+2026-12-05T09:23:44.1203841Z ok 20 - H-05 标注随改名迁移到新路径，旧路径不再有它的记录
+2026-12-05T09:23:44.1883554Z ok 21 - M-01 隐藏记录：隐藏前的锚仍可改名，旧记录变 missing 且不跟到新路径
+2026-12-05T09:23:44.2495062Z ok 22 - M-02 对象已被外部替换：改名被拒后，旧标注既不迁移也不继承到新对象
+2026-12-05T09:23:44.2669588Z ok 23 - I-01 缺少 sourceAnchor（未提供或空串）：400 ERR_STRUCTURE_INTENT_MISSING，磁盘零变更
+2026-12-05T09:23:44.2858560Z ok 24 - I-02 锚形状非法（长度 / 大写 / 非 hex）：400 ERR_COMMAND_INVALID，零副作用
+2026-12-05T09:23:44.3056147Z ok 25 - I-03 锚属于另一个文件：409 ERR_ENTRY_SOURCE_CHANGED，零副作用
+2026-12-05T09:23:44.3231365Z ok 26 - I-04 外部删除重建同名文件：旧锚失效 → 拒绝，新对象原位且内容不变
+2026-12-05T09:23:44.3379616Z ok 27 - I-05 源已被删除：404 ERR_RESOURCE_NOT_FOUND，不创建目标
+2026-12-05T09:23:44.3529763Z ok 28 - I-06 Provider 无身份能力：409 ERR_ENTRY_IDENTITY_UNVERIFIED，绝不降级为无锚操作
+2026-12-05T09:23:44.3751553Z ok 29 - I-07 占位建立后源被外部替换：rename 前复核拦下，占位清理干净
+2026-12-05T09:23:44.3965393Z ok 30 - I-08 占位建立后源被删除：404，占位清理干净（不残留 0 字节文件）
+2026-12-05T09:23:44.4150692Z ok 31 - I-09 大小写仅变化也必须核验源身份：锚不符时照样拒绝
+2026-12-05T09:23:44.4377350Z ok 32 - I-10 绕开 Host 直接调 Provider：预期身份不符也拒绝（分层不互相顶替）
+2026-12-05T09:23:44.4625478Z ok 33 - R-01 有活动编辑 View：409 ERR_STRUCTURE_SESSION_BUSY，零磁盘变更
+2026-12-05T09:23:44.4829635Z ok 34 - R-02 跨项目：用 B 的 projectId 改 A 的相对路径，两个项目都零副作用
+2026-12-05T09:23:44.4980905Z ok 35 - R-03 保留命名空间（回收区）：403 ERR_PATH_RESERVED，零副作用
+2026-12-05T09:23:44.5412216Z ok 36 - R-04 客户端自述路径 / 根令牌 / 身份一律不被采信
+2026-12-05T09:23:44.5629402Z ok 37 - R-05 改名端点不得被当成移动端点：400
+2026-12-05T09:23:44.5826677Z ok 38 - R-06 目标已存在：409 ERR_ENTRY_EXISTS，源与目标都保持原样
+2026-12-05T09:23:44.6063943Z ok 39 - R-07 目录移入自身后代：400 ERR_MOVE_INTO_DESCENDANT，零副作用
+2026-12-05T09:23:44.6202148Z ok 40 - R-08 源是符号链接 / junction：拒绝且不沿链接改名
+2026-12-05T09:23:44.6412724Z ok 41 - R-09 占位被外部对象替换：绝不删除外部对象
+2026-12-05T09:23:44.6650729Z ok 42 - R-10 结果不确定（UNKNOWN）不自动重发：Provider 只被调用一次
+2026-12-05T09:23:44.6835749Z ok 43 - R-11 目标父目录不存在：409/400 明确拒绝，源不动
+2026-12-05T09:23:44.6983697Z # tests 43
+2026-12-05T09:23:44.6984610Z # suites 0
+2026-12-05T09:23:44.6985330Z # pass 43
+2026-12-05T09:23:44.6985781Z # fail 0
+2026-12-05T09:23:44.6986383Z # cancelled 0
+2026-12-05T09:23:44.6986917Z # skipped 0
+2026-12-05T09:23:44.6987397Z # todo 0
+2026-12-05T09:23:44.6988129Z # duration_ms 1102.7146
+2026-12-05T09:23:44.7064782Z Canonical suite 110 exit: 0
+2026-12-05T09:23:45.0244847Z ok 1 - W-01 世界四维：任一维不同都判为不同世界，且文案指向那一维
+2026-12-05T09:23:45.0250134Z ok 2 - W-02 Live→Demo→Live：模式回到 live，代次仍是唯一判据
+2026-12-05T09:23:45.0280749Z ok 3 - W-03 闸门：作废后 check() 恒为 true，且不回退（代次只增不减）
+2026-12-05T09:23:45.0285205Z ok 4 - W-04 世界票据刻意不含活动项目：同工作区切焦点不算换世界
+2026-12-05T09:23:45.0287988Z ok 5 - W-05 提交前核验顺序：票据 → 世界 → 源身份（三段文案不互相顶替）
+2026-12-05T09:23:45.0290805Z ok 6 - W-06 structureSessionApplies：会话已收起（null）时旧结果绝不复活它
+2026-12-05T09:23:45.0293465Z ok 7 - N-01 改名会话的票据 → 只写改名输入行，不碰移动对话框
+2026-12-05T09:23:45.0298011Z ok 8 - N-02 移动会话的票据 → 只写移动对话框
+2026-12-05T09:23:45.0309370Z ok 9 - N-03 旧会话的迟到结果 → 两个行内界面都不写（不污染新会话）
+2026-12-05T09:23:45.0345645Z ok 10 - N-04 没有会话（编辑器命令）→ 两个行内界面都不写
+2026-12-05T09:23:45.0351848Z ok 11 - P-01 A01：活动项目在提交前被切走 → 门判 active-project-changed
+2026-12-05T09:23:45.0358662Z ok 12 - P-02 A01：改的可以是**非当前项目**，不比较 session.projectId 与活动项目
+2026-12-05T09:23:45.0370131Z ok 13 - P-03 A01：切换活动项目后提交 → 关闭会话 + 提示，rename 一次都不发
+2026-12-05T09:23:45.0378455Z ok 14 - P-04 A02：APPLIED 但列表未回填且会话仍在 → 明确告知三件事后关闭
+2026-12-05T09:23:45.0382636Z ok 15 - A-01 改名请求在途切换工作区：APPLIED 落地零副作用（连层表都不作废）
+2026-12-05T09:23:45.0386922Z ok 16 - A-02 移动请求在途 Live→Demo→Live：UNKNOWN 的只读核对一次都不发
+2026-12-05T09:23:45.0390243Z ok 17 - A-03 同工作区内切活动项目：真实结构变化照常同步（不阻止）
+2026-12-05T09:23:45.0395206Z ok 18 - A-04 多段 await 之间世界变化：后续 load / 展开 / 提示全部停止
+2026-12-05T09:23:45.0399048Z ok 19 - A-05 拒绝后的源父层刷新：跨世界零请求；只有"源真的变了"才重取
+2026-12-05T09:23:45.0403630Z ok 20 - A-06 跨世界提示：说清"已改完 / 没回填 / 不会重发"
+2026-12-05T09:23:45.0407622Z ok 21 - A-07 祖先展开顺序：逐级给出，根为空
+2026-12-05T09:23:45.0413145Z ok 22 - A-08 单飞锁：并发第二次提交返回 busy，只发出一个请求（Enter 不产生重复提交）
+2026-12-05T09:23:45.0418285Z ok 23 - A-09 同一 projectId+sourcePath 的两个会话：核验与提示都按**本次提交的票据**走
+2026-12-05T09:23:45.0421485Z ok 24 - A-10 意图与请求不是同一个对象 → 本地拒绝，零请求
+2026-12-05T09:23:45.0424325Z ok 25 - A-11 移动缺目标身份 / 形状非法 → 本地拒绝，零请求（不得静默移动）
+2026-12-05T09:23:45.0427316Z ok 26 - A-12 UNKNOWN：恰好一次只读核对、只发一个请求、绝不自动重发
+2026-12-05T09:23:45.0431973Z ok 27 - A-13 拒绝（源已变化）：上报错误码且不做只读核对；票据随之带出
+2026-12-05T09:23:45.0530491Z ok 28 - F-01 源终检失败（同路径换成内容一样的新对象）→ 拒绝且零副作用
+2026-12-05T09:23:45.0652668Z ok 29 - F-02 源被换成同路径的目录 → ERR_ENTRY_SOURCE_INVALID，且不删除外部目录
+2026-12-05T09:23:45.0757357Z ok 30 - F-03 源被换成链接（junction）→ ERR_ENTRY_SOURCE_INVALID，不跟随、不删除
+2026-12-05T09:23:45.0886255Z ok 31 - F-04 rename 之后目标被换成内容相同的新对象 → UNKNOWN（绝不当 MOVED）
+2026-12-05T09:23:45.1006269Z ok 32 - F-05 目标身份读不到（rename 后目标消失）→ UNKNOWN
+2026-12-05T09:23:45.1107524Z ok 33 - F-06 大小写仅变化：目标名称正确但身份不同 → UNKNOWN
+2026-12-05T09:23:45.1187622Z ok 34 - F-07 目标目录被删除重建（同路径、新身份）→ ERR_ENTRY_TARGET_CHANGED，源原地不动
+2026-12-05T09:23:45.1289698Z ok 35 - F-08 占位阶段目标目录被整体移走 → UNKNOWN（占位去向不可证明）
+2026-12-05T09:23:45.1363101Z ok 36 - F-09 已有同名目标 → ERR_ENTRY_EXISTS，外部对象一个字节都不动
+2026-12-05T09:23:45.1482873Z ok 37 - F-10 UNKNOWN 之后没有第二次尝试：占位只建立一次、目标保持外部对象
+2026-12-05T09:23:45.2234398Z ok 38 - H-01 移动到用户选中的目录（真实锚）→ 200，文件真的搬过去
+2026-12-05T09:23:45.2503231Z ok 39 - H-02 目标锚指向另一个目录 → 409 ERR_ENTRY_TARGET_CHANGED，零磁盘变更
+2026-12-05T09:23:45.2774106Z ok 40 - H-03 目标目录被删除重建后旧锚失效 → 409 ERR_ENTRY_TARGET_CHANGED，源原地不动
+2026-12-05T09:23:45.2947228Z ok 41 - H-04 目标目录不存在 → ERR_ENTRY_PARENT_INVALID（按"重选目标"处理，不是"目标变了"）
+2026-12-05T09:23:45.3211959Z ok 42 - H-05 移动到项目根：目标身份是根令牌摘要，错锚同样拒绝
+2026-12-05T09:23:45.3409154Z ok 43 - H-06 改名不受目标锚影响：仍走 Host 派生目标目录
+2026-12-05T09:23:45.4475652Z ok 44 - H-07 移动时既有标注随文件迁移（成功路径不被目标核验打断）
+2026-12-05T09:23:45.4485353Z ok 45 - K-01 改名被拒后：提交结束、会话仍在、焦点在 body → 应该还回去
+2026-12-05T09:23:45.4494351Z ok 46 - K-02 移动被拒后 Escape 可取消：焦点已回到对话框主按钮
+2026-12-05T09:23:45.4506938Z ok 47 - K-03 Enter 不产生重复提交（与 A-08 同一把锁，这里断言"结束后可再来一次"）
+2026-12-05T09:23:45.4511956Z ok 48 - K-04 请求返回时旧会话已取消 → 不抢夺新会话的焦点
+2026-12-05T09:23:45.4515507Z ok 49 - K-05 正文编辑器里的键盘事件不被抢：焦点在别处时永不 programmatic focus
+2026-12-05T09:23:45.4637352Z # tests 49
+2026-12-05T09:23:45.4638290Z # suites 0
+2026-12-05T09:23:45.4639205Z # pass 49
+2026-12-05T09:23:45.4640060Z # fail 0
+2026-12-05T09:23:45.4640913Z # cancelled 0
+2026-12-05T09:23:45.4641623Z # skipped 0
+2026-12-05T09:23:45.4642568Z # todo 0
+2026-12-05T09:23:45.4642882Z # duration_ms 705.2324
+2026-12-05T09:23:45.4724133Z Canonical suite 111 exit: 0
+2026-12-05T09:23:45.5125568Z Canonical exit codes: 0,0,0,0,0,0
+2026-12-05T09:23:46.5551706Z SHA256 digest of uploaded artifact zip is e0edf9c074cfea23557a0345abf34469bc8895c84e1b14ac9a13c77c2692a827
+2026-12-05T09:23:46.9298079Z Artifact dev-ci-01ab-47503961984.zip successfully finalized. Artifact ID 15926201622
+2026-12-05T09:23:46.9299219Z Artifact dev-ci-01ab-47503961984 has been successfully uploaded! Final size is 13699 bytes. Artifact ID is 15926201622
