@@ -162,3 +162,26 @@ test('D10 hidden refresh cannot rebind an unprovable historical source key', asy
     assert.equal(await readFile(configPath, 'utf8'), before);
   });
 });
+test('D11 hidden refresh does not rewrite a matching legacy raw key to wsid1', async () => {
+  await storeFixture([], [hidden(safeS)], async (store, configPath) => {
+    const before = await readFile(configPath, 'utf8');
+    const result = await store.commitHiddenUpdate({
+      projectId: 'proj', path: 'a.md', rootToken: 'root-1', identity: exactS, expectIdentity: safeS,
+    });
+    assert.deepEqual(result, { changed: false, outcome: 'unchanged' });
+    assert.equal(store.hiddenOf('proj')[0]?.identity, safeS);
+    assert.equal(await readFile(configPath, 'utf8'), before);
+  });
+});
+
+test('D12 metadata refresh does not rewrite a matching legacy raw key to wsid1', async () => {
+  await storeFixture([meta(safeS)], [], async (store, configPath) => {
+    const before = await readFile(configPath, 'utf8');
+    const result = await store.commitMetadataUpdateIdentity({
+      projectId: 'proj', path: 'a.md', rootToken: 'root-1', identity: exactS, expectIdentity: safeS,
+    });
+    assert.deepEqual(result, { changed: false, outcome: 'unchanged' });
+    assert.equal(store.metadataOf('proj')[0]?.identity, safeS);
+    assert.equal(await readFile(configPath, 'utf8'), before);
+  });
+});
