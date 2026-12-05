@@ -20,9 +20,16 @@ import { createFakePicker } from '../../apps/server/src/folder-picker/fake-picke
 import { serializeConfig } from '../../apps/server/src/store/config.ts';
 import { reconcileTrash, type TrashEvidence, type TrashProbe } from '../../apps/server/src/trash.ts';
 import { rootTokenOf } from '../../packages/storage/index.ts';
+import { encodeExactIdentity } from '../../packages/storage/exact-identity.ts';
 
 const PROJ = 'project-a';
 const OP = 'op-r1-reconcile-0001';
+
+/** Independent disk identity oracle; never serialize default Number Stats as live evidence. */
+function diskIdentity(path: string): string {
+  const stats = lstatSync(path, { bigint: true });
+  return encodeExactIdentity({ dev: stats.dev, ino: stats.ino });
+}
 
 const present = (identity: string): TrashProbe => ({ state: 'present', identity });
 const missing: TrashProbe = { state: 'missing' };
@@ -225,7 +232,7 @@ test('R1-06e payload 被符号链接替换：对账判 conflicted（不是 missi
         mkdirSync(join(root, '.weavespace', 'trash', OP), { recursive: true });
         const external = join(root, '..', 'outside-target.md');
         writeFileSync(external, '# a.md\n', 'utf8');
-        const externalIdentity = `${lstatSync(external).dev}:${lstatSync(external).ino}`;
+        const externalIdentity = diskIdentity(external);
         await symlink(external, join(root, '.weavespace', 'trash', OP, 'payload'), 'file');
         // 记录身份 = 链接目标身份：旧实现会沿链接读出该身份并误判为 stored
         return { state: 'stored' as const, identity: externalIdentity };
@@ -274,7 +281,7 @@ test('R1-06g payload 的父目录被链接替换到根外：对账判 conflicted
         await symlink(externalDir, join(root, '.weavespace', 'trash', OP), 'junction');
         return {
           state: 'stored' as const,
-          identity: `${lstatSync(externalPayload).dev}:${lstatSync(externalPayload).ino}`,
+          identity: diskIdentity(externalPayload),
         };
       },
     },
@@ -350,7 +357,7 @@ test('R1-06i pending 但原位置是另一个对象：判 conflicted，不把替
         // 记录身份指向一个已不存在的对象；a.md 是后来重建的新对象
         const ghost = join(root, '..', 'ghost.md');
         writeFileSync(ghost, '# ghost\n', 'utf8');
-        const ghostIdentity = `${lstatSync(ghost).dev}:${lstatSync(ghost).ino}`;
+        const ghostIdentity = diskIdentity(ghost);
         await unlink(ghost);
         return { state: 'pending' as const, identity: ghostIdentity };
       },
@@ -369,7 +376,7 @@ test('R1-06j stored 且两端都可靠缺失：判 missing（真实丢失才报�
       async prepare(root) {
         const ghost = join(root, '..', 'ghost2.md');
         writeFileSync(ghost, '# ghost\n', 'utf8');
-        const identity = `${lstatSync(ghost).dev}:${lstatSync(ghost).ino}`;
+        const identity = diskIdentity(ghost);
         await unlink(ghost);
         await unlink(join(root, 'a.md'));
         return { state: 'stored' as const, identity };
