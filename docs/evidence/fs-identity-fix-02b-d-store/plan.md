@@ -84,5 +84,5 @@ D is a Store-scoped intermediate pass only. It is not a release approval and doe
 - Positive-operation regression coverage D18–D20 added.
 - Final Windows workflow Run #19: 47531605598, success; Store 20/20, Suite 143 25/25, Host 7/7, Host migration 1/1, C targets 6/6, core/apps typecheck PASS, NTFS controls PASS, owned TEMP cleanup PASS.
 - Final raw evidence artifact: ID 15937451716; 10,557 bytes; SHA256 `082a342cdcf5799c57e3d65262ca09852b022a9471cbc86d7c9e8445c22dabd4`.
-- E follow-up: Host currently maps a Store relocation no-op caused by collision/ambiguity to `metadataMigration: 'none'`; E must check and preserve the distinction between no candidates and blocked candidates in user-visible outcomes.
+- Separate non-stage observation: Host currently maps a Store relocation no-op caused by collision/ambiguity to `metadataMigration: 'none'`. This is not an E implementation task; E remains restricted to fixture adaptation and mutation validation.
 - D is closed only as a Store-scoped intermediate stage. Full P0, WorkBuddy user NTFS verification, and final cross-layer owner/trash/restore validation remain open for E/F.
