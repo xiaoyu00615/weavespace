@@ -1067,6 +1067,7 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
       );
 
       if (!input.hidden) {
+        // 显式取消隐藏是独立用户操作，不要求文件仍存在或身份仍可读。
         if (!existing) return { changed: false };
         const next: ConfigState = {
           version: 5,
@@ -1081,7 +1082,6 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
         try {
           writeConfigAtomic(next);
         } catch (err) {
-          // 写不进去 = 没生效：内存投影保持原样，绝不假装成功
           throw Object.assign(new Error('取消隐藏未能写入工作区配置'), {
             errorCode: ERROR_CODES.ERR_PERSIST_FAILED,
             cause: err,
@@ -1095,13 +1095,35 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
       const rootToken = input.rootToken ?? '';
       const identity = input.identity ?? '';
       if (rootToken === '' || identity === '') {
-        // 没有根令牌/对象身份就无法在下次读取时判断"还是不是同一个对象"
         throw domainError(ERROR_CODES.ERR_COMMAND_INVALID, '缺少根令牌或对象身份，不能登记隐藏记录');
       }
-      if (existing && existing.rootToken === rootToken && existing.identity === identity) {
-        // 完全相同的记录：幂等 no-op（不写盘、不推进序号）
-        return { changed: false };
+      requireExactCurrentIdentity(identity, '当前 Provider 未提供可用的精确对象身份，不能登记隐藏记录');
+
+      if (existing) {
+        // An explicit hide may replace a proven-different old object at this path,
+        // but it must not take over an unsafe/invalid historical record.
+        if (!isUsableStoredIdentity(existing.identity)) {
+          throw domainError(
+            ERROR_CODES.ERR_ENTRY_IDENTITY_UNVERIFIED,
+            '已有隐藏记录的历史身份不可证明；为保护原记录，本次隐藏未覆盖它',
+          );
+        }
+        if (existing.rootToken === rootToken) {
+          const comparison = matchStoredIdentity(existing.identity, identity);
+          if (comparison.kind === 'match') {
+            // Keep the original raw key; a safe legacy key is not rewritten just
+            // because the current Provider now emits wsid1.
+            return { changed: false };
+          }
+          if (comparison.kind === 'unprovable') {
+            throw domainError(
+              ERROR_CODES.ERR_ENTRY_IDENTITY_UNVERIFIED,
+              '已有隐藏记录无法与当前对象建立可靠关系；本次隐藏未覆盖它',
+            );
+          }
+        }
       }
+
       if (!existing && current.hidden.length >= MAX_HIDDEN_ENTRIES) {
         throw domainError(ERROR_CODES.ERR_COMMAND_INVALID, `隐藏记录已达上限（${MAX_HIDDEN_ENTRIES} 条）`);
       }
