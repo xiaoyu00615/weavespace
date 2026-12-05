@@ -1,0 +1,194 @@
+2026-12-05T09:32:31.4718387Z   "sha": "bb2b8467b3bdbb1764a6bb9a387f071c4b9c5586",
+2026-12-05T09:32:31.4718654Z   "node": "v22.23.5",
+2026-12-05T09:32:31.4718821Z   "npm": "10.9.9",
+2026-12-05T09:32:31.4719856Z     "old": "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp",
+2026-12-05T09:32:31.4720176Z     "native": "C:\\Users\\runneradmin\\AppData\\Local\\Temp",
+2026-12-05T09:32:31.4720588Z     "owned": "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-full-gate-T7WIoM",
+2026-12-05T09:32:31.4720877Z     "dev": "1289416398",
+2026-12-05T09:32:31.4721040Z     "ino": "844424930169504",
+2026-12-05T09:32:31.4721226Z     "birthtimeNs": "1796463151420125000"
+2026-12-05T09:32:31.6047432Z [36;1mWrite-Host 'Three ordinary NTFS roots READY; three actual junctions rejected.'[0m
+2026-12-05T09:32:31.9263731Z {"actual":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-full-gate-T7WIoM","native":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-full-gate-T7WIoM","owned":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-full-gate-T7WIoM"}
+2026-12-05T09:32:31.9287713Z temp-check=0
+2026-12-05T09:32:32.3137209Z {"event":"environment","node":"v22.23.5","platform":"win32","release":"10.0.26100","cwd":"D:\\a\\weavespace\\weavespace","tmpdir":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-full-gate-T7WIoM","runnerTemp":"D:\\a\\_temp","sha":"bb2b8467b3bdbb1764a6bb9a387f071c4b9c5586"}
+2026-12-05T09:32:35.2997744Z {"event":"ordinary","label":"default-temp","path":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-full-gate-T7WIoM\\ws-dev-ci-01a-80F293\\project-a","literal":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-full-gate-T7WIoM\\ws-dev-ci-01a-80F293\\project-a","realpath":{"ok":true,"value":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-full-gate-T7WIoM\\ws-dev-ci-01a-80F293\\project-a"},"native":{"ok":true,"value":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-full-gate-T7WIoM\\ws-dev-ci-01a-80F293\\project-a"},"volume":{"ok":true,"value":{"DeviceID":"C:","FileSystem":"NTFS","DriveType":3}},"link":{"ok":true,"value":false},"stat":{"ok":true,"value":{"dev":"1289416398","ino":"1970324837265813","birthtimeNs":"1796463152310642000","directory":true}},"untrusted":{"ok":true,"value":false},"rootToken":{"ok":true,"value":"1289416398:1970324837265813:1796463152310642000"},"inspection":{"status":"READY","literalRoot":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-full-gate-T7WIoM\\ws-dev-ci-01a-80F293\\project-a","canonicalRoot":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-full-gate-T7WIoM\\ws-dev-ci-01a-80F293\\project-a","rootToken":"1289416398:1970324837265813:1796463152310642000"}}
+2026-12-05T09:32:35.6254870Z {"event":"canonical-counterpart","label":"default-temp","path":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-full-gate-T7WIoM\\ws-dev-ci-01a-80F293\\project-a","literal":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-full-gate-T7WIoM\\ws-dev-ci-01a-80F293\\project-a","realpath":{"ok":true,"value":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-full-gate-T7WIoM\\ws-dev-ci-01a-80F293\\project-a"},"native":{"ok":true,"value":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-full-gate-T7WIoM\\ws-dev-ci-01a-80F293\\project-a"},"volume":{"ok":true,"value":{"DeviceID":"C:","FileSystem":"NTFS","DriveType":3}},"link":{"ok":true,"value":false},"stat":{"ok":true,"value":{"dev":"1289416398","ino":"1970324837265813","birthtimeNs":"1796463152310642000","directory":true}},"untrusted":{"ok":true,"value":false},"rootToken":{"ok":true,"value":"1289416398:1970324837265813:1796463152310642000"},"inspection":{"status":"READY","literalRoot":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-full-gate-T7WIoM\\ws-dev-ci-01a-80F293\\project-a","canonicalRoot":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-full-gate-T7WIoM\\ws-dev-ci-01a-80F293\\project-a","rootToken":"1289416398:1970324837265813:1796463152310642000"}}
+2026-12-05T09:32:35.9443658Z {"event":"link-control","label":"default-temp","status":"REJECTED","path":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-full-gate-T7WIoM\\ws-dev-ci-01a-80F293\\link","literal":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-full-gate-T7WIoM\\ws-dev-ci-01a-80F293\\link","realpath":{"ok":true,"value":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-full-gate-T7WIoM\\ws-dev-ci-01a-80F293\\project-a"},"native":{"ok":true,"value":"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ws-full-gate-T7WIoM\\ws-dev-ci-01a-80F293\\project-a"},"volume":{"ok":true,"value":{"DeviceID":"C:","FileSystem":"NTFS","DriveType":3}},"link":{"ok":true,"value":true},"stat":{"ok":true,"value":{"dev":"1289416398","ino":"1970324837265813","birthtimeNs":"1796463152310642000","directory":true}},"untrusted":{"ok":true,"value":true},"rootToken":{"ok":true,"value":"1289416398:1970324837265813:1796463152310642000"},"inspection":{"status":"UNAVAILABLE","reason":"REPARSE_POINT","detail":"项目根是重解析点，身份不可靠"}}
+2026-12-05T09:32:36.2701046Z {"event":"ordinary","label":"checkout","path":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-XgHiF4\\project-a","literal":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-XgHiF4\\project-a","realpath":{"ok":true,"value":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-XgHiF4\\project-a"},"native":{"ok":true,"value":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-XgHiF4\\project-a"},"volume":{"ok":true,"value":{"DeviceID":"D:","FileSystem":"NTFS","DriveType":3}},"link":{"ok":true,"value":false},"stat":{"ok":true,"value":{"dev":"38756476","ino":"281474976712872","birthtimeNs":"1796463155944295800","directory":true}},"untrusted":{"ok":true,"value":false},"rootToken":{"ok":true,"value":"38756476:281474976712872:1796463155944295800"},"inspection":{"status":"READY","literalRoot":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-XgHiF4\\project-a","canonicalRoot":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-XgHiF4\\project-a","rootToken":"38756476:281474976712872:1796463155944295800"}}
+2026-12-05T09:32:36.5971818Z {"event":"canonical-counterpart","label":"checkout","path":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-XgHiF4\\project-a","literal":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-XgHiF4\\project-a","realpath":{"ok":true,"value":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-XgHiF4\\project-a"},"native":{"ok":true,"value":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-XgHiF4\\project-a"},"volume":{"ok":true,"value":{"DeviceID":"D:","FileSystem":"NTFS","DriveType":3}},"link":{"ok":true,"value":false},"stat":{"ok":true,"value":{"dev":"38756476","ino":"281474976712872","birthtimeNs":"1796463155944295800","directory":true}},"untrusted":{"ok":true,"value":false},"rootToken":{"ok":true,"value":"38756476:281474976712872:1796463155944295800"},"inspection":{"status":"READY","literalRoot":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-XgHiF4\\project-a","canonicalRoot":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-XgHiF4\\project-a","rootToken":"38756476:281474976712872:1796463155944295800"}}
+2026-12-05T09:32:36.9174892Z {"event":"link-control","label":"checkout","status":"REJECTED","path":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-XgHiF4\\link","literal":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-XgHiF4\\link","realpath":{"ok":true,"value":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-XgHiF4\\project-a"},"native":{"ok":true,"value":"D:\\a\\weavespace\\weavespace\\ws-dev-ci-01a-XgHiF4\\project-a"},"volume":{"ok":true,"value":{"DeviceID":"D:","FileSystem":"NTFS","DriveType":3}},"link":{"ok":true,"value":true},"stat":{"ok":true,"value":{"dev":"38756476","ino":"281474976712872","birthtimeNs":"1796463155944295800","directory":true}},"untrusted":{"ok":true,"value":true},"rootToken":{"ok":true,"value":"38756476:281474976712872:1796463155944295800"},"inspection":{"status":"UNAVAILABLE","reason":"REPARSE_POINT","detail":"项目根是重解析点，身份不可靠"}}
+2026-12-05T09:32:37.2438745Z {"event":"ordinary","label":"runner-temp","path":"D:\\a\\_temp\\ws-dev-ci-01a-jaSgcT\\project-a","literal":"D:\\a\\_temp\\ws-dev-ci-01a-jaSgcT\\project-a","realpath":{"ok":true,"value":"D:\\a\\_temp\\ws-dev-ci-01a-jaSgcT\\project-a"},"native":{"ok":true,"value":"D:\\a\\_temp\\ws-dev-ci-01a-jaSgcT\\project-a"},"volume":{"ok":true,"value":{"DeviceID":"D:","FileSystem":"NTFS","DriveType":3}},"link":{"ok":true,"value":false},"stat":{"ok":true,"value":{"dev":"38756476","ino":"562949953423528","birthtimeNs":"1796463156916283000","directory":true}},"untrusted":{"ok":true,"value":false},"rootToken":{"ok":true,"value":"38756476:562949953423528:1796463156916283000"},"inspection":{"status":"READY","literalRoot":"D:\\a\\_temp\\ws-dev-ci-01a-jaSgcT\\project-a","canonicalRoot":"D:\\a\\_temp\\ws-dev-ci-01a-jaSgcT\\project-a","rootToken":"38756476:562949953423528:1796463156916283000"}}
+2026-12-05T09:32:37.5587454Z {"event":"canonical-counterpart","label":"runner-temp","path":"D:\\a\\_temp\\ws-dev-ci-01a-jaSgcT\\project-a","literal":"D:\\a\\_temp\\ws-dev-ci-01a-jaSgcT\\project-a","realpath":{"ok":true,"value":"D:\\a\\_temp\\ws-dev-ci-01a-jaSgcT\\project-a"},"native":{"ok":true,"value":"D:\\a\\_temp\\ws-dev-ci-01a-jaSgcT\\project-a"},"volume":{"ok":true,"value":{"DeviceID":"D:","FileSystem":"NTFS","DriveType":3}},"link":{"ok":true,"value":false},"stat":{"ok":true,"value":{"dev":"38756476","ino":"562949953423528","birthtimeNs":"1796463156916283000","directory":true}},"untrusted":{"ok":true,"value":false},"rootToken":{"ok":true,"value":"38756476:562949953423528:1796463156916283000"},"inspection":{"status":"READY","literalRoot":"D:\\a\\_temp\\ws-dev-ci-01a-jaSgcT\\project-a","canonicalRoot":"D:\\a\\_temp\\ws-dev-ci-01a-jaSgcT\\project-a","rootToken":"38756476:562949953423528:1796463156916283000"}}
+2026-12-05T09:32:37.8819191Z {"event":"link-control","label":"runner-temp","status":"REJECTED","path":"D:\\a\\_temp\\ws-dev-ci-01a-jaSgcT\\link","literal":"D:\\a\\_temp\\ws-dev-ci-01a-jaSgcT\\link","realpath":{"ok":true,"value":"D:\\a\\_temp\\ws-dev-ci-01a-jaSgcT\\project-a"},"native":{"ok":true,"value":"D:\\a\\_temp\\ws-dev-ci-01a-jaSgcT\\project-a"},"volume":{"ok":true,"value":{"DeviceID":"D:","FileSystem":"NTFS","DriveType":3}},"link":{"ok":true,"value":true},"stat":{"ok":true,"value":{"dev":"38756476","ino":"562949953423528","birthtimeNs":"1796463156916283000","directory":true}},"untrusted":{"ok":true,"value":true},"rootToken":{"ok":true,"value":"38756476:562949953423528:1796463156916283000"},"inspection":{"status":"UNAVAILABLE","reason":"REPARSE_POINT","detail":"项目根是重解析点，身份不可靠"}}
+2026-12-05T09:32:37.8822963Z {"event":"summary","failures":0,"notObserved":0,"status":"CONTROLS_PASS"}
+2026-12-05T09:32:37.8936792Z root-controls=0
+2026-12-05T09:32:37.9410575Z Three ordinary NTFS roots READY; three actual junctions rejected.
+2026-12-05T09:32:42.0318655Z npm-root=0
+2026-12-05T09:32:44.3622776Z npm-shell=0
+2026-12-05T09:32:45.8754775Z typecheck-core=0
+2026-12-05T09:32:47.8977963Z typecheck-apps=0
+2026-12-05T09:32:49.5653768Z build-shell=0
+2026-12-05T09:32:50.2916560Z [p0] runId=3144 suites=142
+2026-12-05T09:32:50.2917123Z [p0] loading 00-observability.test.ts
+2026-12-05T09:32:50.4025750Z [p0] loading 01-storage-path.test.ts
+2026-12-05T09:32:50.4060534Z [p0] loading 02-plugin-lifecycle.test.ts
+2026-12-05T09:32:50.4080502Z [p0] loading 03-plugin-crash.test.ts
+2026-12-05T09:32:50.4105792Z [p0] loading 04-session-shared.test.ts
+2026-12-05T09:32:50.4125996Z [p0] loading 05-save-commit.test.ts
+2026-12-05T09:32:50.4154239Z [p0] loading 06-save-conflict.test.ts
+2026-12-05T09:32:50.4171236Z [p0] loading 07-save-failure.test.ts
+2026-12-05T09:32:50.4192720Z [p0] loading 08-idempotency.test.ts
+2026-12-05T09:32:50.4245867Z [p0] loading 09-unauthorized.test.ts
+2026-12-05T09:32:50.4247437Z [p0] loading 10-recovery.test.ts
+2026-12-05T09:32:50.4270997Z [p0] loading 100-s11ux02c03p2r3-send-boundary.test.ts
+2026-12-05T09:32:50.4650588Z [p0] loading 101-s11ux02c04-metadata-host.test.ts
+2026-12-05T09:32:50.5378570Z [p0] loading 102-s11ux02c04-metadata-shell.test.ts
+2026-12-05T09:32:50.5474201Z [p0] loading 103-s11ux02c04r1-metadata-identity-host.test.ts
+2026-12-05T09:32:50.5517307Z [p0] loading 104-s11ux02c04r1-metadata-session-shell.test.ts
+2026-12-05T09:32:50.5593000Z [p0] loading 105-s11ux02c04r1h1-metadata-send-gate.test.ts
+2026-12-05T09:32:50.5615782Z [p0] loading 106-s11ux02c05-tree-interactions.test.ts
+2026-12-05T09:32:50.5704963Z [p0] loading 107-s11ux02c05r1-tree-hardening.test.ts
+2026-12-05T09:32:50.5741020Z [p0] loading 108-s11ux02c05r11-activation-identity.test.ts
+2026-12-05T09:32:50.5765104Z [p0] loading 109-s11ux02c05r12-identity-and-rename-ownership.test.ts
+2026-12-05T09:32:50.5953258Z [p0] loading 11-architecture.test.ts
+2026-12-05T09:32:50.5964688Z [p0] loading 110-s11ux02c02r2-structure-intent-identity.test.ts
+2026-12-05T09:32:50.6050232Z [p0] loading 111-s11ux02c02r21-finalization.test.ts
+2026-12-05T09:32:50.6133251Z [p0] loading 112-s11ux02c02r22-closure.test.ts
+2026-12-05T09:32:50.6199367Z [p0] loading 113-s11uif03a-layout-tree.test.ts
+2026-12-05T09:32:50.6289280Z [p0] loading 114-s11uif03b1-workspace-state.test.ts
+2026-12-05T09:32:50.6337776Z [p0] loading 115-s11uif03b2-view-groups.test.ts
+2026-12-05T09:32:50.6534177Z [p0] loading 116-s11uif03b3-view-instance-session.test.ts
+2026-12-05T09:32:50.6589669Z [p0] loading 117-s11uif03b3r1-view-lifecycle.test.ts
+2026-12-05T09:32:50.6648795Z [p0] loading 118-s11uif03b3r2-production-closure.test.ts
+2026-12-05T09:32:50.6721911Z [p0] loading 119-s11uif03b3r3-transaction-final.test.ts
+2026-12-05T09:32:50.6786429Z [p0] loading 12-contract.test.ts
+2026-12-05T09:32:50.6803629Z [p0] loading 120-s11uif03b3r4-recovery-closure.test.ts
+2026-12-05T09:32:50.6864355Z [p0] loading 121-s11uif03b4r1-close-abort-pending-view.test.ts
+2026-12-05T09:32:50.6916794Z [p0] loading 122-s11uif03b4r2-instance-close-arbitration.test.ts
+2026-12-05T09:32:50.7041870Z [p0] loading 123-s11uif03b4r3-recursive-workspace.test.ts
+2026-12-05T09:32:50.7113526Z [p0] loading 124-s11uif03b4r401-group-tabs.test.ts
+2026-12-05T09:32:50.7181174Z [p0] loading 125-s11uif03b4r401g-strict-guard.test.ts
+2026-12-05T09:32:50.7206082Z [p0] loading 126-dr01-unsaved-marks-storage.test.ts
+2026-12-05T09:32:50.7291827Z [p0] loading 127-dr01-unsaved-marks-write.test.ts
+2026-12-05T09:32:50.7386862Z [p0] loading 128-dr01-unsaved-mark-plan.test.ts
+2026-12-05T09:32:50.7473425Z [p0] loading 129-dr01-unsaved-mark-writer.test.ts
+2026-12-05T09:32:50.7550303Z [p0] loading 13-p0-1a.test.ts
+2026-12-05T09:32:50.7575495Z [p0] loading 130-dr01-unsaved-mark-runtime-integration.test.ts
+2026-12-05T09:32:50.7659387Z [p0] loading 131-dr01-autosave-notice.test.ts
+2026-12-05T09:32:50.7694943Z [p0] loading 132-dr01-list-projects-fail-closed.test.ts
+2026-12-05T09:32:50.7747573Z [p0] loading 133-dr01-workspace-state-endpoint.test.ts
+2026-12-05T09:32:50.7780810Z [p0] loading 134-dr01-workspace-snapshot-client.test.ts
+2026-12-05T09:32:50.7812548Z [p0] loading 135-dr01-verified-projects.test.ts
+2026-12-05T09:32:50.7887730Z [p0] loading 136-dr01-verified-projects-wiring.test.ts
+2026-12-05T09:32:50.8060840Z [p0] loading 137-dr01-sync-ownership.test.ts
+2026-12-05T09:32:50.8156867Z [p0] loading 138-dr01-cross-window-integration.test.ts
+2026-12-05T09:32:50.8301442Z [p0] loading 139-fs-identity-exact.test.ts
+2026-12-05T09:32:50.8354163Z [p0] loading 14-s4-path-security.test.ts
+2026-12-05T09:32:50.9002180Z [p0] loading 140-fs-identity-provider-reader.test.ts
+2026-12-05T09:32:50.9003370Z [p0] loading 141-fs-identity-d2-and-provider-reads.test.ts
+2026-12-05T09:32:50.9010198Z [p0] loading 15-s4r-root-identity.test.ts
+2026-12-05T09:32:50.9093216Z [p0] loading 16-s4r-stat-semantics.test.ts
+2026-12-05T09:32:51.0736877Z [p0] loading 17-s5-encoding-integrity.test.ts
+2026-12-05T09:32:51.2488496Z [p0] loading 18-s8-resource-identity.test.ts
+2026-12-05T09:32:51.2528911Z [p0] loading 19-s9a-markdown.test.ts
+2026-12-05T09:32:51.2557959Z [p0] loading 20-s9b-live-file.test.ts
+2026-12-05T09:32:51.2635306Z [p0] loading 21-s10a-capability.test.ts
+2026-12-05T09:32:51.2657305Z [p0] loading 22-s10a-hardening.test.ts
+2026-12-05T09:32:51.2680582Z [p0] loading 23-s11a-g0-root-continuity.test.ts
+2026-12-05T09:32:51.2776746Z [p0] loading 24-s11a-g0-r1-host-mapping.test.ts
+2026-12-05T09:32:51.2800125Z [p0] loading 25-s11a-g1-project-registry.test.ts
+2026-12-05T09:32:51.2874024Z [p0] loading 26-s11a-g1-host-isolation.test.ts
+2026-12-05T09:32:51.2912938Z [p0] loading 27-s11a-g1r1-command-identity.test.ts
+2026-12-05T09:32:51.2932412Z [p0] loading 28-s11a-g2-workspace-state.test.ts
+2026-12-05T09:32:51.2953356Z [p0] loading 29-s11a-g2-client-workflows.test.ts
+2026-12-05T09:32:51.2975615Z [p0] loading 30-s11a-g2r1-open-safety.test.ts
+2026-12-05T09:32:51.3005204Z [p0] loading 31-s11b-quick-file.test.ts
+2026-12-05T09:32:51.3043110Z [p0] loading 32-s11c-persistence-contract.test.ts
+2026-12-05T09:32:51.3073766Z [p0] loading 33-s11c-restore-workflows.test.ts
+2026-12-05T09:32:51.3122564Z [p0] loading 34-s11c-r1-write-gate.test.ts
+2026-12-05T09:32:51.3160785Z [p0] loading 35-s11c-r1-unsaved-contract.test.ts
+2026-12-05T09:32:51.3182044Z [p0] loading 36-s11c-r1-interaction-guard.test.ts
+2026-12-05T09:32:51.3199084Z [p0] loading 37-s11c-r1-workspace-identity.test.ts
+2026-12-05T09:32:51.3219179Z [p0] loading 38-s11c-r2-load-cancellation.test.ts
+2026-12-05T09:32:51.3239220Z [p0] loading 39-s11ux00-host-startup-args.test.ts
+2026-12-05T09:32:51.3265334Z [p0] loading 40-s11ux01a-file-refresh.test.ts
+2026-12-05T09:32:51.3317740Z [p0] loading 41-s11ux02a-r1-tree-guides.test.ts
+2026-12-05T09:32:51.3338245Z [p0] loading 42-s11ux02b01-project-runtime.test.ts
+2026-12-05T09:32:51.3389214Z [p0] loading 43-s11ux02b01r1-boundaries.test.ts
+2026-12-05T09:32:51.3435930Z [p0] loading 44-s11ux02b02-project-store.test.ts
+2026-12-05T09:32:51.3493158Z [p0] loading 45-s11ux02b02r1-store-hardening.test.ts
+2026-12-05T09:32:51.3586532Z [p0] loading 46-s11ux02b02r2-commit-evidence.test.ts
+2026-12-05T09:32:51.3626381Z [p0] loading 47-s11ux02b03-folder-picker.test.ts
+2026-12-05T09:32:51.3665719Z [p0] loading 48-s11ux02b03-picker-adapters.test.ts
+2026-12-05T09:32:51.3677482Z [p0] loading 49-s11ux02b03r1-fixes.test.ts
+2026-12-05T09:32:51.3704827Z [p0] loading 50-s11ux02btree-tree-contract.test.ts
+2026-12-05T09:32:51.3971405Z [p0] loading 51-s11ux02btree-shell-tree.test.ts
+2026-12-05T09:32:51.4000690Z [p0] loading 52-s11ux02btreer1-fixes.test.ts
+2026-12-05T09:32:51.4048975Z [p0] loading 53-s11ux02btreer2-integration.test.ts
+2026-12-05T09:32:51.4079598Z [p0] loading 54-s11ux02b04a-add-project.test.ts
+2026-12-05T09:32:51.4149747Z [p0] loading 55-s11ux02btree-tree01-firstload.test.ts
+2026-12-05T09:32:51.4166486Z [p0] loading 56-s11ux02b04b-removal-api.test.ts
+2026-12-05T09:32:51.4197666Z [p0] loading 57-s11ux02b04b-remove-orchestration.test.ts
+2026-12-05T09:32:51.4219749Z [p0] loading 58-s11ux02b04br1-identity-sync.test.ts
+2026-12-05T09:32:51.4237039Z [p0] loading 59-s11ux02b04br2-identity-window.test.ts
+2026-12-05T09:32:51.4257773Z [p0] loading 60-s11ux02b04br2-local-guard-and-singleton.test.ts
+2026-12-05T09:32:51.4274023Z [p0] loading 61-s11ux02b04br2e-final-edges.test.ts
+2026-12-05T09:32:51.4299399Z [p0] loading 62-s11ux02b05-concurrency.test.ts
+2026-12-05T09:32:51.4335290Z [p0] loading 63-s11ux02b05-project-lifecycle.test.ts
+2026-12-05T09:32:51.4355441Z [p0] loading 64-s11ux02b05-multi-project-editing.test.ts
+2026-12-05T09:32:51.4376775Z [p0] loading 65-s11ux02b05-tree-integration.test.ts
+2026-12-05T09:32:51.4406132Z [p0] loading 66-s11ux02b05-persistence-recovery.test.ts
+2026-12-05T09:32:51.4432338Z [p0] loading 67-s11ux02b05-security.test.ts
+2026-12-05T09:32:51.4455022Z [p0] loading 68-s11ux02b05e-identity-interleave.test.ts
+2026-12-05T09:32:51.4477069Z [p0] loading 69-s11ux02c01-create-host.test.ts
+2026-12-05T09:32:51.4510837Z [p0] loading 70-s11ux02c01-create-shell.test.ts
+2026-12-05T09:32:51.4537378Z [p0] loading 71-s11ux02c01r1-interaction.test.ts
+2026-12-05T09:32:51.4552011Z [p0] loading 72-s11ux02c02-structure-host.test.ts
+2026-12-05T09:32:51.4660405Z [p0] loading 73-s11ux02c02-structure-shell.test.ts
+2026-12-05T09:32:51.4662055Z [p0] loading 74-s11ux02c02r1-view-barrier-reservation.test.ts
+2026-12-05T09:32:51.4685155Z [p0] loading 75-s11ux02c02r11-page-instance.test.ts
+2026-12-05T09:32:51.4702130Z [p0] loading 76-s11ux02c02r11-shell-host-integration.test.ts
+2026-12-05T09:32:51.4736079Z [p0] loading 77-s11ux02c02r12-page-instance-storage.test.ts
+2026-12-05T09:32:51.4748316Z [p0] loading 78-s11ux02c02r12-reservation-rename.test.ts
+2026-12-05T09:32:51.4774035Z [p0] loading 79-s11ux02c02r12-restore-takeover.test.ts
+2026-12-05T09:32:51.4819024Z [p0] loading 80-s11ux02c02r13-restore-reclaim.test.ts
+2026-12-05T09:32:51.4877794Z [p0] loading 81-s11ux02c02r13-reclaim-batching.test.ts
+2026-12-05T09:32:51.4905467Z [p0] loading 82-s11ux02c03p1-visibility-host.test.ts
+2026-12-05T09:32:51.4958310Z [p0] loading 83-s11ux02c03p1-visibility-tree.test.ts
+2026-12-05T09:32:51.4989606Z [p0] loading 84-s11ux02c03p1-visibility-shell.test.ts
+2026-12-05T09:32:51.5024805Z [p0] loading 85-s11ux02c03p1-visibility-drafts.test.ts
+2026-12-05T09:32:51.5046119Z [p0] loading 86-s11ux02c03p1r1-visibility-fixes.test.ts
+2026-12-05T09:32:51.5088229Z [p0] loading 87-s11ux02c03p2-trash-host.test.ts
+2026-12-05T09:32:51.5126300Z [p0] loading 88-s11ux02c03p2-trash-guards.test.ts
+2026-12-05T09:32:51.5148778Z [p0] loading 89-s11ux02c03p2-trash-crash.test.ts
+2026-12-05T09:32:51.5174438Z [p0] loading 90-s11ux02c03p2r1-trash-provider-safety.test.ts
+2026-12-05T09:32:51.5199853Z [p0] loading 91-s11ux02c03p2r1-trash-concurrency.test.ts
+2026-12-05T09:32:51.5235740Z [p0] loading 92-s11ux02c03p2r1-trash-reconcile.test.ts
+2026-12-05T09:32:51.5352378Z [p0] loading 93-s11ux02c03p2r2-trash-provider-hardening.test.ts
+2026-12-05T09:32:51.5397703Z [p0] loading 94-s11ux02c03p2r2-trash-host-replay.test.ts
+2026-12-05T09:32:51.5422129Z [p0] loading 95-s11ux02c03p2r2-trash-ui-logic.test.ts
+2026-12-05T09:32:51.5469959Z [p0] loading 96-s11ux02c03p2r2-trash-orchestration.test.ts
+2026-12-05T09:32:51.5538993Z [p0] loading 97-s11ux02c03p2r2-trash-shell-e2e.test.ts
+2026-12-05T09:32:51.5583769Z [p0] loading 98-s11ux02c03p2r21-trash-ledger-cross-tab.test.ts
+2026-12-05T09:32:51.5609677Z [p0] loading 99-s11ux02c03p2r21r2-trash-guard.test.ts
+2026-12-05T09:32:55.6967693Z ok 520 - B2-F04 打开请求期间用户切组：迟到响应不得把文档塞进新组
+2026-12-05T09:32:58.6513069Z ok 928 - T3B-F1 R7 §4.4 步骤 0c（隔离期单调写）尚未实现，依赖 TASK-1 修改 + TASK-7 # TODO
+2026-12-05T09:33:01.5162081Z ok 1494 - S4R2-08 stat 遇到 EACCES：必须抛 ERR_PERMISSION_DENIED # SKIP NOT_RUN: 需要修改临时文件 ACL（EPERM/EACCES），未获本轮授权
+2026-12-05T09:33:14.4991725Z ok 2271 - C-04 POSIX：删除并重建同名文件后 ino 改变，身份可判别 # SKIP 仅在 POSIX 上验证 ino 语义
+2026-12-05T09:33:20.4005299Z ok 2389 - P2-01t 删除前源对象被替换：Provider 按 expectedIdentity 拒绝，替换对象毫发无损
+2026-12-05T09:33:23.1507268Z # tests 2631
+2026-12-05T09:33:23.1508554Z # pass 2628
+2026-12-05T09:33:23.1509068Z # fail 0
+2026-12-05T09:33:23.1509863Z # cancelled 0
+2026-12-05T09:33:23.1510557Z # skipped 2
+2026-12-05T09:33:23.1511239Z # todo 1
+2026-12-05T09:33:23.1511612Z # duration_ms 32757.8454
+2026-12-05T09:33:23.2085732Z test-p0=0
+2026-12-05T09:33:23.7159442Z tracked-diff=0
+2026-12-05T09:33:23.7686147Z [36;1mWrite-Host "Removed owned TEMP: $p"[0m
+2026-12-05T09:33:24.2626055Z Removed owned TEMP: C:\Users\runneradmin\AppData\Local\Temp\ws-full-gate-T7WIoM
+2026-12-05T09:33:24.4853269Z With the provided path, there will be 11 files uploaded
+2026-12-05T09:33:25.1446430Z SHA256 digest of uploaded artifact zip is 4f5a05b0a79b008d85efcec6cfb07e35f4d3442bd698c513a366c6fe49bedb80
+2026-12-05T09:33:25.5115216Z Artifact dev-ci-02ab-47504750575-attempt-1.zip successfully finalized. Artifact ID 15926088963
+2026-12-05T09:33:25.5116095Z Artifact dev-ci-02ab-47504750575-attempt-1 has been successfully uploaded! Final size is 130166 bytes. Artifact ID is 15926088963
+2026-12-05T09:33:25.5125431Z Artifact download URL: https://github.com/xiaoyu00615/weavespace/actions/runs/47504750575/artifacts/15926088963
