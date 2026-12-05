@@ -1,6 +1,6 @@
 # FIX-02B-D · Store historical identity compatibility cutover
 
-Status: STORE_SCOPED_PASS
+Status: D_CLOSED / E_READY
 
 - Parent baseline: c9630da13d9091a8ef943e96b07bf382ab5f3932 (C Host-scoped pass; documentation-only closeout after validated code SHA c5ab664c9a977db0416777ab3e0831797223221b)
 - Branch: wip/fs-identity-fix-02b-d-store
@@ -75,3 +75,14 @@ D is a Store-scoped intermediate pass only. It is not a release approval and doe
 - Suite 143 remains 25/25 PASS, zero failures and zero skips.
 - Core/app typechecks, C-stage regressions, Host suites, real move integration, NTFS controls, and owned TEMP cleanup all PASS.
 - Raw artifact ZIP: Artifact ID 15936797535; 10,313 bytes; SHA256 `80046d2b3fd65cddd27f1fb9e9a39ac60507cf72dbcb2b9ed90958475f9dcaa1`; ZIP CRC verified.
+## Independent review closeout
+
+- Review report: `independent-review.md`.
+- Final D code/CI SHA: `45e38472b798d4a64baacd27a459cdd2c856cd34`.
+- Review finding R-D-01 fixed: rootToken namespace stale-clear no longer treats malformed/opaque root metadata as mismatch; root object clear requires exact rootToken. D16/D17 added.
+- Review finding R-D-02 fixed: Store suite CI now enforces exactly 20/20, zero failures/skips/TODOs via `verify-fix02b-d-store.mjs`.
+- Positive-operation regression coverage D18–D20 added.
+- Final Windows workflow Run #19: 47531605598, success; Store 20/20, Suite 143 25/25, Host 7/7, Host migration 1/1, C targets 6/6, core/apps typecheck PASS, NTFS controls PASS, owned TEMP cleanup PASS.
+- Final raw evidence artifact: ID 15937451716; 10,557 bytes; SHA256 `082a342cdcf5799c57e3d65262ca09852b022a9471cbc86d7c9e8445c22dabd4`.
+- E follow-up: Host currently maps a Store relocation no-op caused by collision/ambiguity to `metadataMigration: 'none'`; E must check and preserve the distinction between no candidates and blocked candidates in user-visible outcomes.
+- D is closed only as a Store-scoped intermediate stage. Full P0, WorkBuddy user NTFS verification, and final cross-layer owner/trash/restore validation remain open for E/F.
