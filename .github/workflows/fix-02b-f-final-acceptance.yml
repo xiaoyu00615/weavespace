@@ -61,7 +61,7 @@ jobs:
       - name: Verify canonical TEMP, NTFS roots, and real junction negative controls
         run: |
           $ErrorActionPreference = 'Stop'
-          node --input-type=module -e "import {tmpdir,realpathSync} from 'node:os';const p=tmpdir();console.log(JSON.stringify({temp:p,owned:process.env.WS_CI_OWNED_TEMP,native:realpathSync.native(p)}));if(p!==process.env.WS_CI_OWNED_TEMP||p.toLowerCase()!==realpathSync.native(p).toLowerCase())process.exitCode=1" 2>&1 | Tee-Object -FilePath ci-temp-check.log
+          node --input-type=module -e "import {realpathSync} from 'node:fs';import {tmpdir} from 'node:os';const p=tmpdir();console.log(JSON.stringify({temp:p,owned:process.env.WS_CI_OWNED_TEMP,native:realpathSync.native(p)}));if(p!==process.env.WS_CI_OWNED_TEMP||p.toLowerCase()!==realpathSync.native(p).toLowerCase())process.exitCode=1" 2>&1 | Tee-Object -FilePath ci-temp-check.log
           $rc = $LASTEXITCODE
           "temp-check=$rc" | Tee-Object -FilePath ci-exits.log -Append
           if ($rc -ne 0) { exit $rc }
