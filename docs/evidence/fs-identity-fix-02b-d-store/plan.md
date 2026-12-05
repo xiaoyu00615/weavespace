@@ -1,0 +1,51 @@
+# FIX-02B-D · Store historical identity compatibility cutover
+
+Status: IMPLEMENTATION_IN_PROGRESS
+
+- Parent baseline: c9630da13d9091a8ef943e96b07bf382ab5f3932 (C Host-scoped pass; documentation-only closeout after validated code SHA c5ab664c9a977db0416777ab3e0831797223221b)
+- Branch: wip/fs-identity-fix-02b-d-store
+- Storage Provider implementation remains frozen at B.
+- Host C implementation remains frozen at its accepted parent; D changes Store semantics only, plus tests/evidence.
+- main remains frozen at 79b99e53ed218e06ece85c49af70d4cd2385ac3a.
+
+## Approved decisions
+
+- D7=A: unprovable historical trash/owner state is not auto-claimed; preserve marker, records, and payload. Manual re-claim is out of scope.
+- D8=A: preserve raw historical record keys; use proof-based logical identity comparison for ownership; do not auto-merge.
+- D9=A: no downgrade guarantee. Backup, stop writes, and compatibility verification; never allow known-lossy code to rewrite newer identities.
+- No schema/protocol expansion; rootToken remains a separate identity namespace.
+
+## Store scope
+
+1. commitMetadata: select exactly one logically matching historical row by full project/root/path scope; preserve its raw identity key and merge existing fields. Multiple matches are conflict, not first-match.
+2. commitMetadataClear: delete only the unique provable row for the current object; preserve unrelated history.
+3. commitMetadataClearStale: remove only proven mismatches, or usable historical identities after confirmed missing; preserve unsafe/invalid rows. Unprovable current identity is a no-op.
+4. commitMetadataRelocate: locate source by original raw key, then block relocation if destination contains a logically matching or unprovable candidate; preserve both sides and never deduplicate history.
+5. commitMetadataUpdateIdentity: retain raw-key CAS; require an exact new commit identity; block logical or unprovable target collisions.
+6. commitHidden: preserve a matching safe legacy raw key; reject unprovable old records rather than silently replacing them; explicit unhide remains independent.
+7. commitHiddenUpdate: retain raw expectIdentity CAS and reject unprovable historical source identities or non-exact new save identities.
+
+## RED targets
+
+- A13 unique legacy-safe metadata edit preserves raw key and fields.
+- A15 stale clear keeps safe match and unsafe history, removes only proven mismatch.
+- A17 relocation collision preserves source and destination history.
+- A18 save rebind logical collision preserves both raw records.
+
+## Additional regression coverage
+
+- Explicit object clear of a safe legacy record using exact current Provider identity.
+- Confirmed missing cleanup preserves unsafe/invalid historical keys.
+- Unprovable current identity cannot trigger stale cleanup.
+- Relocation collision across legacy-safe/exact encodings is blocked.
+- Hidden upsert cannot take over an unprovable historical record; matching safe raw key is retained.
+- Save rebind cannot overwrite a logically matching or unprovable target record.
+
+## Stage gate
+
+- All four D RED cases pass without changing their assertions.
+- New Store compatibility suite passes.
+- Suite 143 reaches 25/25 PASS (including all pre-existing positive/security controls).
+- Core and application typechecks pass on Windows.
+- No Host/Provider/Store consumer changes outside this D scope, no main merge, no release.
+- Full P0 and WorkBuddy NTFS verification remain deferred to F.
