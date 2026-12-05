@@ -29,6 +29,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { parseConfig, serializeConfig } from '../../apps/server/src/store/config.ts';
+import { encodeExactIdentity } from '../../packages/storage/exact-identity.ts';
 import {
   createLocalProvider,
   type RootCheckpoint,
@@ -139,7 +140,7 @@ function sizeOf(path: string): number {
 /** 磁盘上的真实对象身份（Provider 的 `identityOf` 只接受项目内相对路径）。 */
 function diskIdentity(path: string): string {
   const info = lstatSync(path, { bigint: true });
-  return `wsid1:${info.dev}:${info.ino}`;
+  return encodeExactIdentity({ dev: info.dev, ino: info.ino });
 }
 
 /* ================================================================== */
@@ -507,9 +508,9 @@ test('R2-04a 临时文件被换成另一个普通文件 → 不写标记、不�
     h.onBeforeOwnWriteRename(({ tmpAbs, targetAbs }) => {
       if (targetAbs !== h.markerPath()) return;
       fired += 1;
-      tmpInode = `${lstatSync(tmpAbs).dev}:${lstatSync(tmpAbs).ino}`;
+      tmpInode = diskIdentity(tmpAbs);
       renameSync(forged, tmpAbs);
-      forgedInode = `${lstatSync(tmpAbs).dev}:${lstatSync(tmpAbs).ino}`;
+      forgedInode = diskIdentity(tmpAbs);
     });
 
     const identity = await h.identityOf('a.md');
