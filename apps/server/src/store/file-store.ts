@@ -20,6 +20,7 @@ import { hostname } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ERROR_CODES } from '../../../../packages/contracts/index.ts';
 import { sameEntryPath } from '../../../../packages/storage/entry-name.ts';
+import { matchRecord, parseStoredIdentity } from '../../../../packages/storage/exact-identity.ts';
 import {
   BACKUP_FILE,
   CONFIG_FILE,
@@ -69,6 +70,29 @@ export interface FileStoreOptions {
  * 未知来源一律拒绝写入，避免"某种字符串"被误读成授权。
  */
 const KNOWN_GRANT_SOURCES: readonly string[] = ['os-dialog', 'unspecified'];
+/** Parse historical raw keys without normalizing or rewriting them. */
+function matchStoredIdentity(stored: unknown, current: unknown) {
+  const currentParsed = parseStoredIdentity(current);
+  if (currentParsed.kind !== 'exact' && currentParsed.kind !== 'legacy-safe') {
+    return { kind: 'unprovable' as const, reason: 'current-identity-unusable' as const };
+  }
+  return matchRecord(parseStoredIdentity(stored), { dev: currentParsed.dev, ino: currentParsed.ino });
+}
+
+function isUsableStoredIdentity(value: unknown): boolean {
+  const parsed = parseStoredIdentity(value);
+  return parsed.kind === 'exact' || parsed.kind === 'legacy-safe';
+}
+
+function isExactCurrentIdentity(value: unknown): boolean {
+  return parseStoredIdentity(value).kind === 'exact';
+}
+
+function requireExactCurrentIdentity(value: unknown, message: string): void {
+  if (!isExactCurrentIdentity(value)) {
+    throw domainError(ERROR_CODES.ERR_ENTRY_IDENTITY_UNVERIFIED, message);
+  }
+}
 
 export interface FileProjectStore {
   readonly durability: 'durable';
