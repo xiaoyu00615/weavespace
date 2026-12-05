@@ -35,9 +35,15 @@ import { createTreeLevelLoader } from '../../apps/shell/src/state/tree-load.ts';
 import { INITIAL_STATE, workspaceReducer } from '../../apps/shell/src/state/workspace-reducer.ts';
 import type { WorkspaceAction, WorkspaceState } from '../../apps/shell/src/state/types.ts';
 import { createLocalProvider, rootTokenOf } from '../../packages/storage/index.ts';
+import { encodeExactIdentity } from '../../packages/storage/exact-identity.ts';
 
 const PROJ_A = 'project-a';
 const PROJ_B = 'project-b';
+
+/** Store-only CAS fixture: model the current Provider's exact identity contract. */
+function exactTestIdentity(ino: bigint): string {
+  return encodeExactIdentity({ dev: 1n, ino });
+}
 
 interface ApiResponse {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -462,7 +468,7 @@ test('R1-02c Provider 的提交身份可证明：正常保存等于磁盘对象�
 });
 
 test('R1-02d 判定表：只有能证明"原对象延续"才允许刷新', () => {
-  const record = { identity: '1:100', rootToken: 'tok' };
+  const record = { identity: exactTestIdentity(100n), rootToken: 'tok' };
   const decide = (input: Partial<Parameters<typeof decideHiddenRefresh>[0]>) =>
     decideHiddenRefresh({
       record,
@@ -536,7 +542,7 @@ async function withStore(fn: (ctx: {
 
 test('R1-03a 保存期间用户取消隐藏：旧刷新不得重新创建记录', async () => {
   await withStore(async ({ store, readConfig }) => {
-    await store.commitHidden({ projectId: PROJ_A, path: 'a.md', rootToken: 'tok', identity: '1:100', hidden: true });
+    await store.commitHidden({ projectId: PROJ_A, path: 'a.md', rootToken: 'tok', identity: exactTestIdentity(100n), hidden: true });
     const expectIdentity = store.hiddenOf(PROJ_A)[0].identity;
     const seqBefore = (await readConfig()).commitSeq;
 
@@ -548,7 +554,7 @@ test('R1-03a 保存期间用户取消隐藏：旧刷新不得重新创建记录'
       projectId: PROJ_A,
       path: 'a.md',
       rootToken: 'tok',
-      identity: '1:200',
+      identity: exactTestIdentity(200n),
       expectIdentity,
     });
 
@@ -564,29 +570,29 @@ test('R1-03a 保存期间用户取消隐藏：旧刷新不得重新创建记录'
 
 test('R1-03b 取消隐藏后又重新隐藏：旧刷新不得覆盖新记录', async () => {
   await withStore(async ({ store, readConfig }) => {
-    await store.commitHidden({ projectId: PROJ_A, path: 'a.md', rootToken: 'tok', identity: '1:100', hidden: true });
+    await store.commitHidden({ projectId: PROJ_A, path: 'a.md', rootToken: 'tok', identity: exactTestIdentity(100n), hidden: true });
     const staleExpect = store.hiddenOf(PROJ_A)[0].identity;
 
     await store.commitHidden({ projectId: PROJ_A, path: 'a.md', hidden: false });
-    await store.commitHidden({ projectId: PROJ_A, path: 'a.md', rootToken: 'tok', identity: '1:300', hidden: true });
+    await store.commitHidden({ projectId: PROJ_A, path: 'a.md', rootToken: 'tok', identity: exactTestIdentity(300n), hidden: true });
 
     const result = await store.commitHiddenUpdate({
       projectId: PROJ_A,
       path: 'a.md',
       rootToken: 'tok',
-      identity: '1:200',
+      identity: exactTestIdentity(200n),
       expectIdentity: staleExpect,
     });
 
     assert.equal(result.outcome, 'skipped-conflict');
-    assert.equal(store.hiddenOf(PROJ_A)[0].identity, '1:300', '新记录必须原样保留');
-    assert.equal((await readConfig()).hidden[0].identity, '1:300');
+    assert.equal(store.hiddenOf(PROJ_A)[0] .identity, exactTestIdentity(300n), '新记录必须原样保留');
+    assert.equal((await readConfig()).hidden[0] .identity, exactTestIdentity(300n));
   });
 });
 
 test('R1-03c 条件提交写盘失败：内存与磁盘保持一致，不产生半更新状态', async () => {
   await withStore(async ({ store, failure, readConfig }) => {
-    await store.commitHidden({ projectId: PROJ_A, path: 'a.md', rootToken: 'tok', identity: '1:100', hidden: true });
+    await store.commitHidden({ projectId: PROJ_A, path: 'a.md', rootToken: 'tok', identity: exactTestIdentity(100n), hidden: true });
     const before = await readConfig();
 
     failure.config = true;
@@ -596,14 +602,14 @@ test('R1-03c 条件提交写盘失败：内存与磁盘保持一致，不产生�
           projectId: PROJ_A,
           path: 'a.md',
           rootToken: 'tok',
-          identity: '1:200',
-          expectIdentity: '1:100',
+          identity: exactTestIdentity(200n),
+          expectIdentity: exactTestIdentity(100n),
         }),
       (err: { errorCode?: string }) => err.errorCode === 'ERR_PERSIST_FAILED',
     );
     failure.config = false;
 
-    assert.equal(store.hiddenOf(PROJ_A)[0].identity, '1:100', '内存里不得出现新身份');
+    assert.equal(store.hiddenOf(PROJ_A)[0] .identity, exactTestIdentity(100n), '内存里不得出现新身份');
     assert.deepEqual(await readConfig(), before, '磁盘字节也不得变化');
   });
 });
@@ -611,20 +617,20 @@ test('R1-03c 条件提交写盘失败：内存与磁盘保持一致，不产生�
 test('R1-03d 条件提交与其它配置提交交错时不丢状态（记录集合按预期合并）', async () => {
   await withStore(async ({ store, readConfig }) => {
     const seqBefore = (await readConfig()).commitSeq;
-    await store.commitHidden({ projectId: PROJ_A, path: 'a.md', rootToken: 'tok', identity: '1:100', hidden: true });
-    await store.commitHidden({ projectId: PROJ_A, path: 'b.md', rootToken: 'tok', identity: '1:200', hidden: true });
+    await store.commitHidden({ projectId: PROJ_A, path: 'a.md', rootToken: 'tok', identity: exactTestIdentity(100n), hidden: true });
+    await store.commitHidden({ projectId: PROJ_A, path: 'b.md', rootToken: 'tok', identity: exactTestIdentity(200n), hidden: true });
 
     const updated = await store.commitHiddenUpdate({
       projectId: PROJ_A,
       path: 'a.md',
       rootToken: 'tok',
-      identity: '1:300',
-      expectIdentity: '1:100',
+      identity: exactTestIdentity(300n),
+      expectIdentity: exactTestIdentity(100n),
     });
     assert.equal(updated.outcome, 'updated');
 
     // 刷新之后又发生一次普通隐藏：两者都不能覆盖对方
-    await store.commitHidden({ projectId: PROJ_A, path: 'c.md', rootToken: 'tok', identity: '1:400', hidden: true });
+    await store.commitHidden({ projectId: PROJ_A, path: 'c.md', rootToken: 'tok', identity: exactTestIdentity(400n), hidden: true });
 
     const config = await readConfig();
     assert.deepEqual(
