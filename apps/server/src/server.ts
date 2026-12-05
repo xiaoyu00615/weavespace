@@ -58,6 +58,7 @@ import { createFileProjectStore, type FileProjectStore, type StoreIo } from './s
 import { createHostFolderPicker, type ExecFileImpl, type FolderPicker } from './folder-picker/index.ts';
 import { createIntentRegistry, type IntentRegistry } from './project-intents.ts';
 import { createPickRegistry, type PickRegistry } from './pick-registry.ts';
+import { findUniqueIdentityMatch } from './identity-compat.ts';
 import { createSessionTokenStore, type SessionTokenStore } from './session-token.ts';
 import {
   createManagedEntry,
@@ -1312,40 +1313,25 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
     if (!managedFileStore || !runtime) return null;
     const handle = refreshHandle(projectId);
     if (!handle) return null;
-    // 只关心**本根**、非项目根、且路径对得上的记录（同一路径可能有多条历史身份）
+    // Only records in the complete project/root/path scope are candidates.
     const candidates = managedFileStore
       .metadataOf(projectId)
       .filter((entry) => entry.rootToken === handle.rootToken && entry.path !== '' && sameEntryPath(entry.path, path));
-    if (candidates.length === 0) return null;
-
-    if (typeof handle.provider.identityOf !== 'function') {
-      return {
-        record: candidates[0]!,
-        rootToken: handle.rootToken,
-        preIdentity: null,
-        preReadFailed: false,
-        providerSupportsIdentity: false,
-      };
-    }
+    if (candidates.length === 0 || typeof handle.provider.identityOf !== 'function') return null;
 
     let preIdentity: string | null;
     try {
       preIdentity = await withDiskOp(projectId, () => handle.provider.identityOf!(path));
     } catch {
-      return {
-        record: candidates[0]!,
-        rootToken: handle.rootToken,
-        preIdentity: null,
-        preReadFailed: true,
-        providerSupportsIdentity: true,
-      };
+      return null;
     }
-    /*
-     * 优先挑"现在真的在这个路径上"的那条记录：多身份共存时，只有它就是
-     * 用户当初标注的对象，这次保存才该把它绑到新身份上。找不到就交第一条，
-     * 判定会以 `rebound` 跳过——绝不去猜。
-     */
-    const record = candidates.find((entry) => entry.identity === preIdentity) ?? candidates[0]!;
+    if (preIdentity === null) return null;
+
+    // Refresh only the single record whose stored identity is provably the
+    // current object. Zero or multiple matches are deliberately not guessed.
+    const record = findUniqueIdentityMatch(candidates, preIdentity);
+    if (!record) return null;
+
     return {
       record,
       rootToken: handle.rootToken,
@@ -2412,15 +2398,13 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
       } else if (typeof handle.provider.identityOf === 'function') {
         identity = await withDiskOp(request.projectId, () => handle.provider.identityOf!(request.path));
       } else {
-        identity = null;
-        if (request.anchor !== undefined) {
-          // 带锚就要求能核验；核验不了不能假装"对得上"
-          throw new HttpError(
-            501,
-            'ERR_COMMAND_UNSUPPORTED',
-            '该项目的存储实现不提供对象身份，无法确认要清除的是哪一个对象',
-          );
-        }
+        // Unsupported identity capability is not evidence that the path is
+        // missing. In particular, stale-clear must never erase history on this basis.
+        throw new HttpError(
+          501,
+          'ERR_COMMAND_UNSUPPORTED',
+          '该项目的存储实现不提供对象身份，无法安全核验或清除资源标注',
+        );
       }
 
       if (request.anchor !== undefined) {
