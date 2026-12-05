@@ -1,0 +1,122 @@
+name: WeaveSpace FIX-02B-C / Host stage
+
+on:
+  push:
+    branches:
+      - 'wip/fs-identity-fix-02b-c-host'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fix-02b-c-host-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Windows / Host stage matrix
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout exact SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Setup pinned Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/shell/package-lock.json
+
+      - name: Verify NTFS roots and junction rejection
+        run: |
+          node tools/dev/ci-environment-probe.mjs 2>&1 | Tee-Object -FilePath ci-root-controls.log
+          $rc = $LASTEXITCODE
+          "root-controls=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          if ($rc -ne 0) { exit $rc }
+          $events = @(Get-Content ci-root-controls.log | Where-Object { $_ -match '^\{' } | ForEach-Object { $_ | ConvertFrom-Json })
+          $ordinary = @($events | Where-Object { $_.event -eq 'ordinary' -and $_.inspection.status -eq 'READY' -and $_.volume.value.FileSystem -eq 'NTFS' })
+          $links = @($events | Where-Object { $_.event -eq 'link-control' -and $_.status -eq 'REJECTED' -and $_.link.value -eq $true })
+          if ($ordinary.Count -ne 3 -or $links.Count -ne 3) { throw 'Incomplete NTFS root/junction evidence' }
+
+      - name: Install root dependencies
+        run: |
+          npm ci 2>&1 | Tee-Object -FilePath ci-npm-root.log
+          $rc = $LASTEXITCODE
+          "npm-root=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+
+      - name: Install Shell dependencies
+        run: |
+          npm ci --prefix apps/shell 2>&1 | Tee-Object -FilePath ci-npm-shell.log
+          $rc = $LASTEXITCODE
+          "npm-shell=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+
+      - name: Typecheck core
+        run: |
+          npm run typecheck 2>&1 | Tee-Object -FilePath ci-typecheck-core.log
+          $rc = $LASTEXITCODE
+          "typecheck-core=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+
+      - name: Typecheck applications
+        run: |
+          npm run typecheck:apps 2>&1 | Tee-Object -FilePath ci-typecheck-apps.log
+          $rc = $LASTEXITCODE
+          "typecheck-apps=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+
+      - name: Run six C-stage RED cases
+        run: |
+          node --test --test-timeout=30000 '--test-name-pattern=^(A11|A12|A14|A16|A19|A21) ' tests/suites/143-fs-identity-cutover-red.test.ts 2>&1 | Tee-Object -FilePath ci-c-targets.log
+          $rc = $LASTEXITCODE
+          "c-targets=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          if ($rc -ne 0) { exit $rc }
+
+      - name: Run Host identity compatibility tests
+        run: |
+          node --test --test-timeout=30000 tests/suites/145-fs-identity-host-compat.test.ts 2>&1 | Tee-Object -FilePath ci-host-compat.log
+          $rc = $LASTEXITCODE
+          "host-compat=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+
+      - name: Run full FIX-02B matrix; accept only D-stage RED
+        run: |
+          node --test --test-timeout=30000 tests/suites/143-fs-identity-cutover-red.test.ts 2>&1 | Tee-Object -FilePath ci-stage-matrix.log
+          $rc = $LASTEXITCODE
+          $log = Get-Content ci-stage-matrix.log -Raw
+          $actual = @([regex]::Matches($log, '(?m)^not ok \d+ - (A\d+) ') | ForEach-Object { $_.Groups[1].Value })
+          $expected = @('A13','A15','A17','A18')
+          $actualKey = ($actual | Sort-Object) -join ','
+          $expectedKey = ($expected | Sort-Object) -join ','
+          $pass = $log -match '(?m)^# pass 21$'
+          $fail = $log -match '(?m)^# fail 4$'
+          "identity-red=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          if ($rc -ne 1 -or $actual.Count -ne 4 -or $actualKey -ne $expectedKey -or -not $pass -or -not $fail) {
+            throw "Unexpected Suite 143 matrix: exit=$rc failed=$actualKey"
+          }
+          Write-Host 'Exactly the four planned D-stage RED cases remain.'
+
+      - name: Record deferred full P0 gate
+        run: |
+          "full-p0=NOT_RUN (deferred to FIX-02B-F)" | Tee-Object -FilePath ci-exits.log -Append
+
+      - name: Upload C-stage evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fix-02b-c-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: |
+            ci-*.log
+          if-no-files-found: warn
+          retention-days: 14
