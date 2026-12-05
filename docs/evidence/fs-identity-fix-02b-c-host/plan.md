@@ -1,6 +1,6 @@
 # FIX-02B-C · Host exact-identity consumer cutover
 
-Status: IMPLEMENTATION_IN_PROGRESS
+Status: HOST_SCOPED_PASS
 
 - Parent baseline: 9a95717ba0dcfdbaac072de87d282d80796e1c21
 - Branch: wip/fs-identity-fix-02b-c-host
@@ -32,3 +32,19 @@ Status: IMPLEMENTATION_IN_PROGRESS
 - Full Suite 143 must show exactly four remaining D-stage RED cases (A13, A15, A17, A18), with no additional failures.
 - Typecheck core and applications must pass on Windows.
 - No main merge or release.
+
+## Windows validation evidence
+
+- Workflow run: 47527438072 (run #16), conclusion: success.
+- Validated checkout SHA: c5ab664c9a977db0416777ab3e0831797223221b.
+- Windows NTFS ordinary-root controls: 3/3 READY; junction controls: 3/3 REJECTED.
+- Core and application typechecks: PASS.
+- C-stage target RED cases: 6/6 PASS (A11, A12, A14, A16, A19, A21).
+- Host identity compatibility suite: 7/7 PASS.
+- Real Host metadata-migration integration: 1/1 PASS; safe legacy raw key remains unchanged after move.
+- Full Suite 143: 21 PASS / exactly four expected D-stage RED (A13, A15, A17, A18).
+- Owned TEMP identity verification and cleanup: PASS.
+- Raw artifact ZIP: Artifact ID 15935971135; 9,905 bytes; SHA256 `ce6b36f4adc93a8b86aed705d5ea772058312bf01a2b3f535cc9ba0ffa202563`; ZIP CRC verified.
+- Full P0 and WorkBuddy user NTFS verification: NOT RUN; deferred to FIX-02B-F.
+
+C is a Host-scoped intermediate pass only. It is not a release approval and does not close D/E/F or FIX-03.
