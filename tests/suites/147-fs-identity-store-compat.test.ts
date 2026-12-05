@@ -220,3 +220,14 @@ test('D15 new metadata writes reject opaque current Provider identity', async ()
     assert.equal(await readFile(configPath, 'utf8'), before);
   });
 });
+test('D16 new hidden records reject opaque current Provider identity', async () => {
+  await storeFixture([], [], async (store, configPath) => {
+    const before = await readFile(configPath, 'utf8');
+    await assert.rejects(
+      store.commitHidden({ projectId: 'proj', path: 'a.md', rootToken: 'root-1', identity: 'opaque-provider-token', hidden: true }),
+      (error) => errorCode(error) === 'ERR_ENTRY_IDENTITY_UNVERIFIED',
+    );
+    assert.equal(store.hiddenOf('proj').length, 0);
+    assert.equal(await readFile(configPath, 'utf8'), before);
+  });
+});
