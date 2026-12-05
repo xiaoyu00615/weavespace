@@ -1,3 +1,5 @@
+import { isUsableIdentityText, matchIdentityText } from './identity-compat.ts';
+
 /**
  * 保存成功后"是否允许刷新隐藏记录身份"的**纯判定**（UX-02C-03-P1-R1）。
  *
@@ -36,6 +38,12 @@ export type HiddenRefreshSkipReason =
   | 'pre-read-failed'
   /** 保存前路径上的对象已经不是记录里的对象（外部替换）。 */
   | 'rebound'
+  /** 历史记录或当前身份无法证明，不能将其当成匹配或替换。 */
+  | 'pre-unprovable'
+  /** Provider 没有提供可解析的提交身份。 */
+  | 'save-unprovable'
+  /** 保存后身份不可证明，不能确认提交对象仍在目标路径。 */
+  | 'post-unprovable'
   /** Provider 的保存结果没有携带提交身份，无法证明归属。 */
   | 'no-save-identity'
   /** 保存后该路径不存在（被并发删除）。 */
@@ -66,16 +74,24 @@ export function decideHiddenRefresh(input: HiddenRefreshInput): HiddenRefreshDec
   if (!input.record) return { action: 'skip', reason: 'no-record' };
   if (!input.providerSupportsIdentity) return { action: 'skip', reason: 'provider-unsupported' };
   if (input.record.rootToken !== input.rootToken) return { action: 'skip', reason: 'root-changed' };
+  if (!isUsableIdentityText(input.record.identity)) return { action: 'skip', reason: 'pre-unprovable' };
 
-  // 保存前必须是"同一个对象"，否则这次保存写的不是用户当初隐藏的东西
+  // A safe historical value may match the exact identity returned by the
+  // current Provider. Unsafe legacy text is never accepted by string equality.
   if (input.preReadFailed) return { action: 'skip', reason: 'pre-read-failed' };
   if (input.preIdentity === null) return { action: 'skip', reason: 'missing' };
-  if (input.preIdentity !== input.record.identity) return { action: 'skip', reason: 'rebound' };
+  const preMatch = matchIdentityText(input.record.identity, input.preIdentity);
+  if (preMatch.kind === 'mismatch') return { action: 'skip', reason: 'rebound' };
+  if (preMatch.kind === 'unprovable') return { action: 'skip', reason: 'pre-unprovable' };
 
-  // 没有提交侧证据 → 不得用"保存后同路径身份"顶替（那正是 R1-02 的错误）
+  // The commit-side identity must be usable evidence from this save; the
+  // post-read must independently prove that same object is still at the path.
   if (input.savedIdentity === null) return { action: 'skip', reason: 'no-save-identity' };
+  if (!isUsableIdentityText(input.savedIdentity)) return { action: 'skip', reason: 'save-unprovable' };
   if (input.postIdentity === null) return { action: 'skip', reason: 'post-missing' };
-  if (input.postIdentity !== input.savedIdentity) return { action: 'skip', reason: 'post-mismatch' };
+  const postMatch = matchIdentityText(input.savedIdentity, input.postIdentity);
+  if (postMatch.kind === 'mismatch') return { action: 'skip', reason: 'post-mismatch' };
+  if (postMatch.kind === 'unprovable') return { action: 'skip', reason: 'post-unprovable' };
 
   return { action: 'update', identity: input.postIdentity };
 }
