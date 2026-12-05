@@ -1,0 +1,10 @@
+2026-12-05T10:19:47.0434913Z temp-check=0
+2026-12-05T10:19:53.1009517Z root-controls=0
+2026-12-05T10:19:57.3016925Z npm-root=0
+2026-12-05T10:20:00.3575693Z npm-shell=0
+2026-12-05T10:20:02.2525396Z ##[error]tests/suites/142-dev-ci-bounded-waits.test.ts(102,36): error TS2339: Property 'errorCode' does not exist on type 'OpenNodeResult'.
+2026-12-05T10:20:02.3141988Z typecheck-core=1
+2026-12-05T10:20:03.1378706Z tracked-diff=0
+2026-12-05T10:20:04.4545308Z SHA256 digest of uploaded artifact zip is 429fceba9e7f2ef0d90e564454d1d50412ee687896a07401c312754dac4397e5
+2026-12-05T10:20:04.7623843Z Artifact dev-ci-02ab-47508772948-attempt-1.zip successfully finalized. Artifact ID 15927996838
+2026-12-05T10:20:04.7625287Z Artifact dev-ci-02ab-47508772948-attempt-1 has been successfully uploaded! Final size is 2977 bytes. Artifact ID is 15927996838
