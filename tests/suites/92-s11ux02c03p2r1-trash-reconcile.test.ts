@@ -20,6 +20,7 @@ import { createFakePicker } from '../../apps/server/src/folder-picker/fake-picke
 import { serializeConfig } from '../../apps/server/src/store/config.ts';
 import { reconcileTrash, type TrashEvidence, type TrashProbe } from '../../apps/server/src/trash.ts';
 import { rootTokenOf } from '../../packages/storage/index.ts';
+import { encodeExactIdentity } from '../../packages/storage/exact-identity.ts';
 
 const PROJ = 'project-a';
 const OP = 'op-r1-reconcile-0001';
@@ -350,7 +351,8 @@ test('R1-06i pending 但原位置是另一个对象：判 conflicted，不把替
         // 记录身份指向一个已不存在的对象；a.md 是后来重建的新对象
         const ghost = join(root, '..', 'ghost.md');
         writeFileSync(ghost, '# ghost\n', 'utf8');
-        const ghostIdentity = `${lstatSync(ghost).dev}:${lstatSync(ghost).ino}`;
+        const ghostStats = lstatSync(ghost, { bigint: true });
+        const ghostIdentity = encodeExactIdentity({ dev: ghostStats.dev, ino: ghostStats.ino });
         await unlink(ghost);
         return { state: 'pending' as const, identity: ghostIdentity };
       },
@@ -369,7 +371,8 @@ test('R1-06j stored 且两端都可靠缺失：判 missing（真实丢失才报�
       async prepare(root) {
         const ghost = join(root, '..', 'ghost2.md');
         writeFileSync(ghost, '# ghost\n', 'utf8');
-        const identity = `${lstatSync(ghost).dev}:${lstatSync(ghost).ino}`;
+        const ghostStats = lstatSync(ghost, { bigint: true });
+        const identity = encodeExactIdentity({ dev: ghostStats.dev, ino: ghostStats.ino });
         await unlink(ghost);
         await unlink(join(root, 'a.md'));
         return { state: 'stored' as const, identity };
