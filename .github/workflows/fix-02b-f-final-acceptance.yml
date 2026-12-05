@@ -1,0 +1,169 @@
+name: WeaveSpace FIX-02B-F / Final joint acceptance
+
+on:
+  push:
+    branches:
+      - 'wip/fs-identity-fix-02b-f-final-acceptance'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fix-02b-f-final-acceptance-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Windows / NTFS / focused cross-layer / full P0
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout exact SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Setup pinned Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/shell/package-lock.json
+
+      - name: Establish owned canonical TEMP and record environment
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $actual = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $actual -ne $env:GITHUB_SHA) { throw 'Checkout SHA mismatch' }
+          $nodeVersion = node --version
+          if ($LASTEXITCODE -ne 0 -or $nodeVersion -ne 'v22.23.5') { throw 'Unexpected Node version' }
+          $npmVersion = npm --version
+          if ($LASTEXITCODE -ne 0) { throw 'npm unavailable' }
+          $info = node --input-type=module -e "import {realpathSync,mkdtempSync,statSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';const old=tmpdir(),native=realpathSync.native(old),owned=mkdtempSync(join(native,'ws-fix02b-f-')),s=statSync(owned,{bigint:true}),p=statSync(old,{bigint:true});if(s.dev!==p.dev)throw Error('volume changed');console.log(JSON.stringify({old,native,owned,dev:s.dev.toString(),ino:s.ino.toString(),birthtimeNs:s.birthtimeNs.toString()}))"
+          if ($LASTEXITCODE -ne 0 -or -not $info) { throw 'TEMP creation failed' }
+          $row = $info | ConvertFrom-Json
+          $owned = $row.owned
+          "WS_CI_OWNED_TEMP=$owned" >> $env:GITHUB_ENV
+          "WS_CI_OWNED_TEMP_TOKEN=$($row.dev):$($row.ino):$($row.birthtimeNs)" >> $env:GITHUB_ENV
+          "TEMP=$owned" >> $env:GITHUB_ENV
+          "TMP=$owned" >> $env:GITHUB_ENV
+          $header = [ordered]@{ sha=$actual; node=$nodeVersion; npm=$npmVersion; runner=$env:RUNNER_OS; os=[System.Environment]::OSVersion.VersionString; cwd=(Get-Location).Path; temp=$row }
+          $header | ConvertTo-Json -Depth 6 | Tee-Object -FilePath ci-environment.json
+          Get-CimInstance Win32_LogicalDisk | Select-Object DeviceID,FileSystem,DriveType | ConvertTo-Json | Tee-Object -FilePath ci-volumes.json
+
+      - name: Verify canonical TEMP, NTFS roots, and real junction negative controls
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node --input-type=module -e "import {tmpdir,realpathSync} from 'node:os';const p=tmpdir();console.log(JSON.stringify({temp:p,owned:process.env.WS_CI_OWNED_TEMP,native:realpathSync.native(p)}));if(p!==process.env.WS_CI_OWNED_TEMP||p.toLowerCase()!==realpathSync.native(p).toLowerCase())process.exitCode=1" 2>&1 | Tee-Object -FilePath ci-temp-check.log
+          $rc = $LASTEXITCODE
+          "temp-check=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          if ($rc -ne 0) { exit $rc }
+          node tools/dev/ci-environment-probe.mjs 2>&1 | Tee-Object -FilePath ci-root-controls.log
+          $rc = $LASTEXITCODE
+          "root-controls=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          if ($rc -ne 0) { exit $rc }
+          $events = @(Get-Content ci-root-controls.log | Where-Object { $_ -match '^\{' } | ForEach-Object { $_ | ConvertFrom-Json })
+          $ordinary = @($events | Where-Object { $_.event -eq 'ordinary' -and $_.inspection.status -eq 'READY' -and $_.volume.value.FileSystem -eq 'NTFS' })
+          $links = @($events | Where-Object { $_.event -eq 'link-control' -and $_.status -eq 'REJECTED' -and $_.inspection.status -eq 'UNAVAILABLE' -and $_.link.value -eq $true })
+          if ($ordinary.Count -ne 3 -or $links.Count -ne 3) { throw 'Incomplete NTFS root/junction evidence' }
+          Write-Host 'Three ordinary NTFS roots READY; three actual junctions rejected.'
+
+      - name: Install root dependencies
+        run: |
+          npm ci 2>&1 | Tee-Object -FilePath ci-npm-root.log
+          $rc = $LASTEXITCODE
+          "npm-root=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+
+      - name: Install Shell dependencies
+        run: |
+          npm ci --prefix apps/shell 2>&1 | Tee-Object -FilePath ci-npm-shell.log
+          $rc = $LASTEXITCODE
+          "npm-shell=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+
+      - name: Typecheck core
+        run: |
+          npm run typecheck 2>&1 | Tee-Object -FilePath ci-typecheck-core.log
+          $rc = $LASTEXITCODE
+          "typecheck-core=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+
+      - name: Typecheck applications
+        run: |
+          npm run typecheck:apps 2>&1 | Tee-Object -FilePath ci-typecheck-apps.log
+          $rc = $LASTEXITCODE
+          "typecheck-apps=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+
+      - name: Build Shell
+        run: |
+          npm run build:shell 2>&1 | Tee-Object -FilePath ci-build-shell.log
+          $rc = $LASTEXITCODE
+          "build-shell=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+
+      - name: Check package boundaries
+        run: |
+          npm run check:package 2>&1 | Tee-Object -FilePath ci-check-package.log
+          $rc = $LASTEXITCODE
+          "check-package=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+
+      - name: Run focused cross-layer owner, trash, metadata, and restore suites
+        run: |
+          node --test --test-concurrency=1 --test-timeout=60000 tests/suites/86-s11ux02c03p1r1-visibility-fixes.test.ts tests/suites/87-s11ux02c03p2-trash-host.test.ts tests/suites/88-s11ux02c03p2-trash-guards.test.ts tests/suites/89-s11ux02c03p2-trash-crash.test.ts tests/suites/90-s11ux02c03p2r1-trash-provider-safety.test.ts tests/suites/91-s11ux02c03p2r1-trash-concurrency.test.ts tests/suites/92-s11ux02c03p2r1-trash-reconcile.test.ts tests/suites/93-s11ux02c03p2r2-trash-provider-hardening.test.ts tests/suites/103-s11ux02c04r1-metadata-identity-host.test.ts tests/suites/140-fs-identity-provider-reader.test.ts tests/suites/141-fs-identity-d2-and-provider-reads.test.ts tests/suites/143-fs-identity-cutover-red.test.ts tests/suites/144-fs-identity-storage-compat.test.ts tests/suites/145-fs-identity-host-compat.test.ts tests/suites/146-fs-identity-host-migration.test.ts tests/suites/147-fs-identity-store-compat.test.ts 2>&1 | Tee-Object -FilePath ci-focused-cross-layer.log
+          $runnerRc = $LASTEXITCODE
+          "focused-cross-layer=$runnerRc" | Tee-Object -FilePath ci-exits.log -Append
+          node tools/dev/verify-fix02b-f-focused.mjs ci-focused-cross-layer.log $runnerRc
+          $verifyRc = $LASTEXITCODE
+          "focused-cross-layer-verify=$verifyRc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $verifyRc
+
+      - name: Run original complete P0 entry point
+        run: |
+          npm run test:p0 2>&1 | Tee-Object -FilePath ci-test-p0.log
+          $runnerRc = $LASTEXITCODE
+          "test-p0=$runnerRc" | Tee-Object -FilePath ci-exits.log -Append
+          node tools/dev/verify-fix02b-f-p0.mjs ci-test-p0.log $runnerRc
+          $verifyRc = $LASTEXITCODE
+          "test-p0-verify=$verifyRc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $verifyRc
+
+      - name: Verify tracked sources unchanged
+        if: always() && !cancelled()
+        run: |
+          git diff --exit-code HEAD -- 2>&1 | Tee-Object -FilePath ci-tracked-diff.log
+          $rc = $LASTEXITCODE
+          "tracked-diff=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+
+      - name: Cleanup owned TEMP
+        if: always() && !cancelled()
+        run: |
+          $p = $env:WS_CI_OWNED_TEMP
+          if (-not $p) { Write-Host 'No owned TEMP recorded'; exit 0 }
+          if ((Split-Path -Leaf $p) -notmatch '^ws-fix02b-f-[A-Za-z0-9]+$') { throw 'Unexpected owned TEMP name' }
+          node --input-type=module -e "import {lstatSync,realpathSync,rmSync} from 'node:fs';const p=process.env.WS_CI_OWNED_TEMP,s=lstatSync(p,{bigint:true}),token=[s.dev,s.ino,s.birthtimeNs].join(':');if(!s.isDirectory()||s.isSymbolicLink()||realpathSync.native(p).toLowerCase()!==p.toLowerCase()||token!==process.env.WS_CI_OWNED_TEMP_TOKEN)throw Error('Owned TEMP identity changed; refusing cleanup');rmSync(p,{recursive:true});console.log('Removed identity-verified owned TEMP: '+p)" 2>&1 | Tee-Object -FilePath ci-cleanup.log
+          $rc = $LASTEXITCODE
+          "cleanup=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+
+      - name: Upload F acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fix-02b-f-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: |
+            ci-*.log
+            ci-environment.json
+            ci-volumes.json
+          if-no-files-found: warn
+          retention-days: 30
