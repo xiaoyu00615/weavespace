@@ -53,7 +53,7 @@ const probes = [
       before: "(entry) => matchStoredIdentity(entry.identity, input.currentIdentity).kind === 'mismatch',",
       after: "(entry) => matchStoredIdentity(entry.identity, input.currentIdentity).kind !== 'match',",
     }],
-    tests: ['tests/suites/147-fs-identity-store-compat.test.ts'],
+    tests: ['tests/suites/143-fs-identity-cutover-red.test.ts'],
     expectedFailure: 'A15 explicit stale clear preserves safe matching and unsafe records, removes proven mismatch',
   },
   {
