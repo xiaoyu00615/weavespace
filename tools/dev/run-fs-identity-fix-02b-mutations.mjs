@@ -104,6 +104,26 @@ const probes = [
     expectedFailure: 'D15 new metadata writes reject opaque current Provider identity',
   },
   {
+    name: 'Hidden refresh normalizes raw-key CAS',
+    file: 'apps/server/src/store/file-store.ts',
+    patches: [{
+      before: 'if (existing.rootToken !== input.rootToken || existing.identity !== input.expectIdentity) {',
+      after: "if (existing.rootToken !== input.rootToken || matchStoredIdentity(existing.identity, input.expectIdentity).kind !== 'match') {",
+    }],
+    tests: ['tests/suites/147-fs-identity-store-compat.test.ts'],
+    expectedFailure: 'D14 hidden refresh keeps raw-key CAS strict even when another encoding is logically equivalent',
+  },
+  {
+    name: 'Opaque current identity accepted for new hidden record',
+    file: 'apps/server/src/store/file-store.ts',
+    patches: [{
+      before: "requireExactCurrentIdentity(identity, '当前 Provider 未提供可用的精确对象身份，不能登记隐藏记录');",
+      after: '// deliberate mutation: omit exact current identity guard',
+    }],
+    tests: ['tests/suites/147-fs-identity-store-compat.test.ts'],
+    expectedFailure: 'D16 new hidden records reject opaque current Provider identity',
+  },
+  {
     name: 'Ambiguous Host metadata candidates choose first record',
     file: 'apps/server/src/identity-compat.ts',
     patches: [{ before: 'if (found !== undefined) return undefined;', after: 'if (found !== undefined) return found;' }],
