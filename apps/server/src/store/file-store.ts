@@ -1196,8 +1196,12 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
       if (existing.identity !== input.expectIdentity) {
         return { changed: false, outcome: 'skipped-conflict' as const };
       }
-      if (existing.identity === input.identity) {
+      const identityComparison = matchStoredIdentity(existing.identity, input.identity);
+      if (identityComparison.kind === 'match') {
         return { changed: false, outcome: 'unchanged' as const };
+      }
+      if (identityComparison.kind === 'unprovable') {
+        return { changed: false, outcome: 'skipped-conflict' as const };
       }
 
       const record: ConfigHiddenEntry = { ...existing, identity: input.identity };
@@ -1627,7 +1631,9 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
         // 没有"这一身份"的记录：可能是别人正在清理、或是另一条历史记录，一律不动
         return { changed: false, outcome: 'skipped-missing' as const };
       }
-      if (existing.identity === input.identity) return { changed: false, outcome: 'unchanged' as const };
+      const identityComparison = matchStoredIdentity(existing.identity, input.identity);
+      if (identityComparison.kind === 'match') return { changed: false, outcome: 'unchanged' as const };
+      if (identityComparison.kind === 'unprovable') return { changed: false, outcome: 'skipped-conflict' as const };
 
       /*
        * 目标路径出现逻辑匹配或不可证的另一条历史记录时，不能自动重绑。
