@@ -111,6 +111,12 @@ jobs:
           "host-compat=$rc" | Tee-Object -FilePath ci-exits.log -Append
           exit $rc
 
+      - name: Run Host metadata migration integration test
+        run: |
+          node --test --test-timeout=30000 tests/suites/146-fs-identity-host-migration.test.ts 2>&1 | Tee-Object -FilePath ci-host-migration.log
+          $rc = $LASTEXITCODE
+          "host-migration=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
       - name: Run full FIX-02B matrix; accept only D-stage RED
         run: |
           node --test --test-timeout=30000 tests/suites/143-fs-identity-cutover-red.test.ts 2>&1 | Tee-Object -FilePath ci-stage-matrix.log
