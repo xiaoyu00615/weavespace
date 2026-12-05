@@ -220,3 +220,34 @@ test('D15 new metadata writes reject opaque current Provider identity', async ()
     assert.equal(await readFile(configPath, 'utf8'), before);
   });
 });
+test('D16 root stale-clear never treats an opaque or malformed identity as a mismatch', async () => {
+  await storeFixture([meta('root-1', '', 'root-valid'), meta('opaque-root-record', '', 'root-unprovable')], [], async (store, configPath) => {
+    const before = await readFile(configPath, 'utf8');
+    const opaque = await store.commitMetadataClearStale({
+      projectId: 'proj', rootToken: 'root-1', path: '', currentIdentity: 'opaque-current-token',
+    });
+    assert.deepEqual(opaque, { changed: false, removed: 0 });
+    const root = await store.commitMetadataClearStale({
+      projectId: 'proj', rootToken: 'root-1', path: '', currentIdentity: 'root-1',
+    });
+    assert.deepEqual(root, { changed: false, removed: 0 });
+    assert.deepEqual(store.metadataOf('proj').map((row) => row.identity).sort(), ['opaque-root-record', 'root-1']);
+    assert.equal(await readFile(configPath, 'utf8'), before);
+  });
+});
+
+test('D17 root object clear accepts only the rootToken namespace and preserves malformed history', async () => {
+  await storeFixture([meta('root-1', '', 'root-valid'), meta('opaque-root-record', '', 'root-unprovable')], [], async (store, configPath) => {
+    const before = await readFile(configPath, 'utf8');
+    const wrongNamespace = await store.commitMetadataClear({
+      projectId: 'proj', rootToken: 'root-1', path: '', identity: 'opaque-root-record',
+    });
+    assert.deepEqual(wrongNamespace, { changed: false });
+    assert.equal(await readFile(configPath, 'utf8'), before);
+    const exactRoot = await store.commitMetadataClear({
+      projectId: 'proj', rootToken: 'root-1', path: '', identity: 'root-1',
+    });
+    assert.deepEqual(exactRoot, { changed: true });
+    assert.deepEqual(store.metadataOf('proj').map((row) => row.identity), ['opaque-root-record']);
+  });
+});
