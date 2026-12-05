@@ -24,6 +24,7 @@ import { validateEntryPath } from '../../../packages/storage/entry-name.ts';
 import type { DirEntry } from '../../../packages/storage/index.ts';
 import { sameEntryPath } from '../../../packages/storage/entry-name.ts';
 import type { ConfigHiddenEntry } from './store/config.ts';
+import { isUsableIdentityText, matchIdentityText } from './identity-compat.ts';
 
 /** 隐藏请求禁止携带的字段：任何一条都意味着客户端在自述身份或路径。 */
 export const VISIBILITY_FORBIDDEN_FIELDS = [
@@ -107,11 +108,17 @@ export async function classifyHiddenRecord(
   record: ConfigHiddenEntry,
   probe: IdentityProbe,
 ): Promise<HiddenRecordState> {
+  // An unsafe or malformed historical value cannot prove either equality or
+  // replacement, even when its decimal text happens to equal the live value.
+  if (!isUsableIdentityText(record.identity)) return 'unverified';
   if (typeof probe.identityOf !== 'function') return 'unverified';
   try {
     const now = await probe.identityOf(record.path);
     if (now === null) return 'missing';
-    return now === record.identity ? 'active' : 'rebound';
+    const comparison = matchIdentityText(record.identity, now);
+    if (comparison.kind === 'match') return 'active';
+    if (comparison.kind === 'mismatch') return 'rebound';
+    return 'unverified';
   } catch {
     return 'unverified';
   }
