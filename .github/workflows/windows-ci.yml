@@ -117,6 +117,48 @@ jobs:
         run: |
           node --test --test-name-pattern=B2-F04 --test-timeout=15000 tests/suites/115-s11uif03b2-view-groups.test.ts 2>&1 | Tee-Object -FilePath ci-b2-f04-original.log
           exit $LASTEXITCODE
+      - name: Canonical same-volume TEMP control (diagnostic only)
+        if: always() && !cancelled()
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $oldTemp = $env:TEMP
+          $oldTmp = $env:TMP
+          $owned = node --input-type=module -e "import {realpathSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';console.log(mkdtempSync(join(realpathSync.native(tmpdir()),'ws-ci-canonical-')))"
+          if ($LASTEXITCODE -ne 0 -or -not $owned) { throw 'Could not create canonical temporary fixture' }
+          $codes = @()
+          try {
+            Write-Host "Default TEMP: $oldTemp ; canonical owned TEMP: $owned"
+            $env:TEMP = $owned
+            $env:TMP = $owned
+            node --input-type=module -e "import {tmpdir} from 'node:os';import {realpathSync} from 'node:fs';const p=tmpdir();console.log(JSON.stringify({tmpdir:p,native:realpathSync.native(p)}));if(p.toLowerCase()!==realpathSync.native(p).toLowerCase())process.exitCode=1"
+            if ($LASTEXITCODE -ne 0) { throw 'Canonical TEMP precondition failed' }
+            node tools/dev/ci-b2-f04-diagnostic.mjs 2>&1 | Tee-Object -FilePath ci-canonical-b2-diagnostic.log
+            $codes += $LASTEXITCODE
+            Write-Host "Canonical independent diagnostic exit: $($codes[-1])"
+            node --test --test-name-pattern=B2-F04 --test-timeout=15000 tests/suites/115-s11uif03b2-view-groups.test.ts 2>&1 | Tee-Object -FilePath ci-canonical-b2-original.log
+            $codes += $LASTEXITCODE
+            Write-Host "Canonical original B2-F04 exit: $($codes[-1])"
+            $suites = @(
+              '101-s11ux02c04-metadata-host.test.ts',
+              '103-s11ux02c04r1-metadata-identity-host.test.ts',
+              '110-s11ux02c02r2-structure-intent-identity.test.ts',
+              '111-s11ux02c02r21-finalization.test.ts'
+            )
+            foreach ($suite in $suites) {
+              $prefix = $suite.Substring(0,3)
+              node --test --test-timeout=30000 "tests/suites/$suite" 2>&1 | Tee-Object -FilePath "ci-canonical-suite-$prefix.log"
+              $codes += $LASTEXITCODE
+              Write-Host "Canonical suite $prefix exit: $($codes[-1])"
+            }
+          } finally {
+            $env:TEMP = $oldTemp
+            $env:TMP = $oldTmp
+            Remove-Item -LiteralPath $owned -Recurse -Force
+          }
+          Write-Host "Canonical exit codes: $($codes -join ',')"
+          if ($codes.Count -ne 6 -or ($codes | Where-Object { $_ -ne 0 })) { exit 1 }
+          exit 0
       - name: Upload diagnostic logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -126,5 +168,6 @@ jobs:
             ci-root-probe.log
             ci-b2-f04-diagnostic.log
             ci-b2-f04-original.log
+            ci-canonical-*.log
           if-no-files-found: warn
           retention-days: 14
