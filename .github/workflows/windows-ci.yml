@@ -26,6 +26,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+          persist-credentials: false
       - name: Setup pinned Node.js
         uses: actions/setup-node@v4
         with:
@@ -48,6 +49,7 @@ jobs:
           $row = $info | ConvertFrom-Json
           $owned = $row.owned
           "WS_CI_OWNED_TEMP=$owned" >> $env:GITHUB_ENV
+          "WS_CI_OWNED_TEMP_TOKEN=$($row.dev):$($row.ino):$($row.birthtimeNs)" >> $env:GITHUB_ENV
           "TEMP=$owned" >> $env:GITHUB_ENV
           "TMP=$owned" >> $env:GITHUB_ENV
           $header = [ordered]@{ sha=$actual; node=$nodeVersion; npm=$npmVersion; runner=$env:RUNNER_OS; os=[System.Environment]::OSVersion.VersionString; cwd=(Get-Location).Path; temp=$row }
@@ -124,12 +126,10 @@ jobs:
           $p = $env:WS_CI_OWNED_TEMP
           if (-not $p) { Write-Host 'No owned TEMP recorded'; exit 0 }
           if ((Split-Path -Leaf $p) -notmatch '^ws-full-gate-[A-Za-z0-9]+$') { throw 'Unexpected owned TEMP name' }
-          if (Test-Path -LiteralPath $p) {
-            $item = Get-Item -LiteralPath $p -Force
-            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Owned TEMP replaced by reparse point; refusing cleanup' }
-            Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction Stop
-          }
-          Write-Host "Removed owned TEMP: $p"
+          node --input-type=module -e "import {lstatSync,realpathSync,rmSync} from 'node:fs';const p=process.env.WS_CI_OWNED_TEMP,s=lstatSync(p,{bigint:true}),token=[s.dev,s.ino,s.birthtimeNs].join(':');if(!s.isDirectory()||s.isSymbolicLink()||realpathSync.native(p).toLowerCase()!==p.toLowerCase()||token!==process.env.WS_CI_OWNED_TEMP_TOKEN)throw Error('Owned TEMP identity changed; refusing cleanup');rmSync(p,{recursive:true});console.log('Removed identity-verified owned TEMP: '+p)" 2>&1 | Tee-Object -FilePath ci-cleanup.log
+          $rc = $LASTEXITCODE
+          "cleanup=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
       - name: Upload first-run evidence
         if: always()
         uses: actions/upload-artifact@v4

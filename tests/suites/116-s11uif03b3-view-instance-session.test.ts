@@ -20,6 +20,7 @@
  * 4. 最后一个脏视图仍受 Host 的 `ERR_DOCUMENT_DIRTY` 保护；
  * 5. 迟到响应落到**发起时**的那个组，且它建的 View 必须有人认领。
  */
+import { withHeldStart, withFixtureCleanup } from '../helpers/bounded-waits.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -505,7 +506,7 @@ test('B3-D04 部分关闭失败不产生分叉：已释放的那格留成 pendin
 test('B3-E01 同一文档向两个组并发打开：两个 Host View、一条会话', async () => {
   const roots = await makeRoots('ws-b3-e01-');
   const host = await startHost(roots, 'multi');
-  try {
+  await withFixtureCleanup("116 B3-E01", host, roots, async () => {
     const h = makeHarness(host.url, new MemoryStorage());
     await h.bootLive();
     h.dispatch({ type: 'SET_LAYOUT', layout: 'vertical' });
@@ -515,32 +516,30 @@ test('B3-E01 同一文档向两个组并发打开：两个 Host View、一条会
     const first = h.opener.openNode(nodeOf('a.md', 'project-a'), 'project-a', {
       targetGroupId: PRIMARY,
     });
-    await started;
-    // 第一格还在途，用户（或恢复流程）已经在右组打开同一份文件
-    const second = h.opener.openNode(nodeOf('a.md', 'project-a'), 'project-a', {
-      targetGroupId: SECONDARY,
-    });
-    release();
-    await Promise.all([first, second]);
+    await withHeldStart("116 B3-E01", started, first, release, async (release) => {
+      // 第一格还在途，用户（或恢复流程）已经在右组打开同一份文件
+      const second = h.opener.openNode(nodeOf('a.md', 'project-a'), 'project-a', {
+        targetGroupId: SECONDARY,
+      });
+      release();
+      await Promise.all([first, second]);
 
-    const docId = 'doc:project-a/a.md';
-    assert.equal(h.state.tabs.length, 1, '同一份文档只有一条记录');
-    const instances = instancesOfDoc(h.state.viewInstances, docId);
-    assert.equal(instances.length, 2, '两个组各一格');
-    assert.equal(h.views.length, 2, 'Host 侧应当真的有两个 View');
-    assert.equal(
-      new Set(instances.map((instance) => instance.hostViewId)).size,
-      2,
-      '两个实例不得共用同一个 Host View',
-    );
-    assert.deepEqual(
-      viewInstanceProblems(h.state.viewInstances, new Set(h.state.tabs.map((item) => item.docId))),
-      [],
-    );
-  } finally {
-    await host.close();
-    await roots.cleanup();
-  }
+      const docId = 'doc:project-a/a.md';
+      assert.equal(h.state.tabs.length, 1, '同一份文档只有一条记录');
+      const instances = instancesOfDoc(h.state.viewInstances, docId);
+      assert.equal(instances.length, 2, '两个组各一格');
+      assert.equal(h.views.length, 2, 'Host 侧应当真的有两个 View');
+      assert.equal(
+        new Set(instances.map((instance) => instance.hostViewId)).size,
+        2,
+        '两个实例不得共用同一个 Host View',
+      );
+      assert.deepEqual(
+        viewInstanceProblems(h.state.viewInstances, new Set(h.state.tabs.map((item) => item.docId))),
+        [],
+      );
+    });
+  });
 });
 
 test('B3-E02 同一组重复打开仍然合并：只建一个 View、一个实例', async () => {
@@ -564,7 +563,7 @@ test('B3-E02 同一组重复打开仍然合并：只建一个 View、一个实�
 test('B3-E03 用户在请求期间切组：迟到响应落回发起组，且不抢显示', async () => {
   const roots = await makeRoots('ws-b3-e03-');
   const host = await startHost(roots, 'multi');
-  try {
+  await withFixtureCleanup("116 B3-E03", host, roots, async () => {
     const h = makeHarness(host.url, new MemoryStorage());
     await h.bootLive();
     await h.opener.openNode(nodeOf('a.md', 'project-a'), 'project-a');
@@ -577,29 +576,27 @@ test('B3-E03 用户在请求期间切组：迟到响应落回发起组，且不�
     const pending = h.opener.openNode(nodeOf('docs/notes.md', 'project-a'), 'project-a', {
       targetGroupId: SECONDARY,
     });
-    await started;
-    h.dispatch({ type: 'FOCUS_GROUP', groupId: PRIMARY });
-    release();
-    await pending;
+    await withHeldStart("116 B3-E03", started, pending, release, async (release) => {
+      h.dispatch({ type: 'FOCUS_GROUP', groupId: PRIMARY });
+      release();
+      await pending;
 
-    // 迟到的那一格仍在发起组里、且**不是**活动实例：显示没有被抢走
-    assert.equal(
-      activeInstanceIdInGroup(h.state.viewGroups, SECONDARY),
-      activeBefore,
-      '迟到响应不得改写发起组的活动实例',
-    );
-    const late = instancesOfDoc(h.state.viewInstances, 'doc:project-a/docs/notes.md');
-    assert.equal(late.length, 1, '迟到响应的 Host View 必须被记录（不能留孤儿）');
-    assert.equal(late[0].groupId, SECONDARY, '记录在发起时那一组');
-    assert.notEqual(
-      activeInstanceIdInGroup(h.state.viewGroups, SECONDARY),
-      late[0].viewInstanceId,
-      '它不能成为任何组的活动视图',
-    );
-  } finally {
-    await host.close();
-    await roots.cleanup();
-  }
+      // 迟到的那一格仍在发起组里、且**不是**活动实例：显示没有被抢走
+      assert.equal(
+        activeInstanceIdInGroup(h.state.viewGroups, SECONDARY),
+        activeBefore,
+        '迟到响应不得改写发起组的活动实例',
+      );
+      const late = instancesOfDoc(h.state.viewInstances, 'doc:project-a/docs/notes.md');
+      assert.equal(late.length, 1, '迟到响应的 Host View 必须被记录（不能留孤儿）');
+      assert.equal(late[0].groupId, SECONDARY, '记录在发起时那一组');
+      assert.notEqual(
+        activeInstanceIdInGroup(h.state.viewGroups, SECONDARY),
+        late[0].viewInstanceId,
+        '它不能成为任何组的活动视图',
+      );
+    });
+  });
 });
 
 test('B3-E04 用户编辑期间第二个视图返回旧内容：不得覆盖草稿', async () => {

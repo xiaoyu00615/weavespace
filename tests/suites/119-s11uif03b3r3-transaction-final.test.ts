@@ -11,6 +11,7 @@
  *    去模拟一个真实接口不会产生的形状；
  * 2. 断言落在**接口结论**上（状态、错误码、请求是否发出、磁盘内容），不落在提示文案。
  */
+import { withHeldStart, withFixtureCleanup } from '../helpers/bounded-waits.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -261,41 +262,39 @@ test('E02 队列同步的是旧内容（刷新期间又输入）：关闭中止�
 test('E03 首次打开请求在 Live→Demo→Live 后返回：旧响应不得写入，View 必须释放', async () => {
   const roots = await makeRoots('ws-r3-e03-');
   const host = await startHost(roots, 'multi');
-  try {
+  await withFixtureCleanup("119 E03", host, roots, async () => {
     const h = makeHarness(host.url, new MemoryStorage());
     await h.bootLive();
 
     const started = h.nextOpenStarted();
     const release = h.holdNextOpen();
     const opening = h.opener.openNode(nodeOf('a.md', 'project-a'), 'project-a');
-    await started;
+    await withHeldStart("119 E03", started, opening, release, async (release) => {
 
-    /*
-     * Live→Demo→Live：`mode` 会回到 'live'，`workspaceKey` 也可能回到原值，
-     * 只有工作区代次能证明"这已经不是刚才那一轮"。
-     */
-    h.epoch.start();
-    h.epoch.start();
-    release();
+      /*
+       * Live→Demo→Live：`mode` 会回到 'live'，`workspaceKey` 也可能回到原值，
+       * 只有工作区代次能证明"这已经不是刚才那一轮"。
+       */
+      h.epoch.start();
+      h.epoch.start();
+      release();
 
-    const result = await opening;
-    assert.equal(result.ok, false, '旧响应不得被当成打开成功');
-    assert.equal(result.errorCode, 'ERR_WORKSPACE_CHANGED');
-    assert.equal(
-      h.state.tabs.some((item) => item.docId === DOC),
-      false,
-      '不得把上一轮工作区的文档记录插进来',
-    );
+      const result = await opening;
+      assert.equal(result.ok, false, '旧响应不得被当成打开成功');
+      assert.equal(result.errorCode, 'ERR_WORKSPACE_CHANGED');
+      assert.equal(
+        h.state.tabs.some((item) => item.docId === DOC),
+        false,
+        '不得把上一轮工作区的文档记录插进来',
+      );
 
-    /* 它建出来的 View 必须按自己的身份释放：再读应当已经不在。 */
-    const created = h.views.at(-1);
-    assert.ok(created, '前提：Host 确实建了一个 View');
-    const read = await h.inner.readDocument(created.sessionId, created.viewId);
-    assert.notEqual(read.status, 'APPLIED', '迟到的 View 不能留在 Host 里');
-  } finally {
-    await host.close();
-    await roots.cleanup();
-  }
+      /* 它建出来的 View 必须按自己的身份释放：再读应当已经不在。 */
+      const created = h.views.at(-1);
+      assert.ok(created, '前提：Host 确实建了一个 View');
+      const read = await h.inner.readDocument(created.sessionId, created.viewId);
+      assert.notEqual(read.status, 'APPLIED', '迟到的 View 不能留在 Host 里');
+    });
+  });
 });
 
 /* ================================================================== */
@@ -305,7 +304,7 @@ test('E03 首次打开请求在 Live→Demo→Live 后返回：旧响应不得�
 test('E04 单飞等待方补绑被拒：调用结果必须是失败，且那一格保持 pending', async () => {
   const roots = await makeRoots('ws-r3-e04-');
   const host = await startHost(roots, 'multi');
-  try {
+  await withFixtureCleanup("119 E04", host, roots, async () => {
     const h = makeHarness(host.url, new MemoryStorage());
     await h.bootLive();
     h.dispatch({ type: 'SET_LAYOUT', layout: 'vertical' });
@@ -322,27 +321,25 @@ test('E04 单飞等待方补绑被拒：调用结果必须是失败，且那一�
     const started = h.nextOpenStarted();
     const release = h.holdNextOpen();
     const first = h.opener.openNode(nodeOf('a.md', 'project-a'), 'project-a');
-    await started;
-    /* 同一个 docId 的第二位调用方会并入在途请求，之后由它补绑第二格。 */
-    const second = h.opener.openNode(nodeOf('a.md', 'project-a'), 'project-a', {
-      targetGroupId: SECONDARY,
-    });
-    release();
+    await withHeldStart("119 E04", started, first, release, async (release) => {
+      /* 同一个 docId 的第二位调用方会并入在途请求，之后由它补绑第二格。 */
+      const second = h.opener.openNode(nodeOf('a.md', 'project-a'), 'project-a', {
+        targetGroupId: SECONDARY,
+      });
+      release();
 
-    const firstResult = await first;
-    const secondResult = await second;
-    assert.equal(firstResult.ok, true, '前提：首次打开成功');
-    assert.equal(secondResult.ok, false, '补绑失败不得被报告成打开成功');
-    assert.equal(secondResult.errorCode, 'ERR_PROJECT_UNAVAILABLE');
-    assert.equal(
-      instanceFor(h.state.viewInstances, SECONDARY, DOC)?.hostViewId ?? null,
-      null,
-      '那一格必须停在 pending，不能声称已绑定',
-    );
-  } finally {
-    await host.close();
-    await roots.cleanup();
-  }
+      const firstResult = await first;
+      const secondResult = await second;
+      assert.equal(firstResult.ok, true, '前提：首次打开成功');
+      assert.equal(secondResult.ok, false, '补绑失败不得被报告成打开成功');
+      assert.equal(secondResult.errorCode, 'ERR_PROJECT_UNAVAILABLE');
+      assert.equal(
+        instanceFor(h.state.viewInstances, SECONDARY, DOC)?.hostViewId ?? null,
+        null,
+        '那一格必须停在 pending，不能声称已绑定',
+      );
+    });
+  });
 });
 
 /* ================================================================== */

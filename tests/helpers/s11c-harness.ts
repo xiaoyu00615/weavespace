@@ -86,7 +86,7 @@ export async function makeRoots(prefix: string): Promise<Roots> {
     rootB,
     rootC,
     async cleanup() {
-      await rm(base, { recursive: true, force: true }).catch(() => undefined);
+      await rm(base, { recursive: true, force: true });
     },
   };
 }

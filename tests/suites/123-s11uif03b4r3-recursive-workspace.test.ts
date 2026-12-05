@@ -18,6 +18,7 @@
  *   迟到响应用可控 Promise 卡住，不靠 sleep 抢时序；
  * - 断言落在状态、结论与真的发出去的请求上，不靠提示文案。
  */
+import { withHeldStart, withFixtureCleanup } from '../helpers/bounded-waits.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -771,7 +772,7 @@ test('H14 无实例的文档记录：可重新激活并建立合法实例，草�
 test('H15 迟到绑定响应：不抢焦点、不重新显示休眠组，落空时按自己身份释放', async () => {
   const roots = await makeRoots('ws-b4r3-h15-');
   const host = await startHost(roots, 'multi');
-  try {
+  await withFixtureCleanup("123 H15", host, roots, async () => {
     const h = makeHarness(host.url, new MemoryStorage());
     await h.bootLive();
     await h.opener.openNode(nodeOf('a.md', 'project-a'), 'project-a');
@@ -801,37 +802,36 @@ test('H15 迟到绑定响应：不抢焦点、不重新显示休眠组，落空�
     }) as typeof h.inner.openDocument;
 
     const binding = h.viewActions.openInGroup(docId, rightGroupId);
-    await openStarted;
+    await withHeldStart("123 H15", openStarted, binding, release, async (release) => {
 
-    // 请求在途期间：用户把焦点挪回左格，并收起了右格那一格
-    h.dispatch({ type: 'FOCUS_GROUP', groupId: PRIMARY });
-    h.dispatch({ type: 'COLLAPSE_GROUP', groupId: rightGroupId });
-    assert.equal(h.state.focusedGroupId, PRIMARY);
-    assert.ok(!visibleGroupIds(h.state.layoutTree).includes(rightGroupId), '右格已成休眠组');
-    // 顺手把那一格关掉：迟到响应落地就真的无所依附了
-    await h.viewActions.closeInstance(pending.viewInstanceId);
-    assert.equal(instanceFor(h.state.viewInstances, rightGroupId, docId), null);
+      // 请求在途期间：用户把焦点挪回左格，并收起了右格那一格
+      h.dispatch({ type: 'FOCUS_GROUP', groupId: PRIMARY });
+      h.dispatch({ type: 'COLLAPSE_GROUP', groupId: rightGroupId });
+      assert.equal(h.state.focusedGroupId, PRIMARY);
+      assert.ok(!visibleGroupIds(h.state.layoutTree).includes(rightGroupId), '右格已成休眠组');
+      // 顺手把那一格关掉：迟到响应落地就真的无所依附了
+      await h.viewActions.closeInstance(pending.viewInstanceId);
+      assert.equal(instanceFor(h.state.viewInstances, rightGroupId, docId), null);
 
-    const closesBefore = h.calls.filter((call) => call.name === 'closeDocument').length;
-    release();
-    const outcome = await binding;
+      const closesBefore = h.calls.filter((call) => call.name === 'closeDocument').length;
+      release();
+      const outcome = await binding;
 
-    assert.equal(outcome.status, 'rejected', `迟到响应必须被拒绝，实际 ${outcome.status}`);
-    assert.equal(outcome.errorCode, 'ERR_CLOSE_IN_PROGRESS');
-    // 焦点没有被抢回来
-    assert.equal(h.state.focusedGroupId, PRIMARY);
-    // 休眠组没有被重新显示
-    assert.ok(!visibleGroupIds(h.state.layoutTree).includes(rightGroupId), '不得把休眠组重新塞回布局');
-    assert.equal(listPanes(h.state.layoutTree).length, 1, '布局结构不得被迟到响应改动');
-    // 那个多开出来的 Host View 必须按自己的身份释放，不能变成孤儿
-    assert.equal(
-      h.calls.filter((call) => call.name === 'closeDocument').length,
-      closesBefore + 1,
-      '落空的 Host View 必须被释放',
-    );
-  } finally {
-    await host.close();
-  }
+      assert.equal(outcome.status, 'rejected', `迟到响应必须被拒绝，实际 ${outcome.status}`);
+      assert.equal(outcome.errorCode, 'ERR_CLOSE_IN_PROGRESS');
+      // 焦点没有被抢回来
+      assert.equal(h.state.focusedGroupId, PRIMARY);
+      // 休眠组没有被重新显示
+      assert.ok(!visibleGroupIds(h.state.layoutTree).includes(rightGroupId), '不得把休眠组重新塞回布局');
+      assert.equal(listPanes(h.state.layoutTree).length, 1, '布局结构不得被迟到响应改动');
+      // 那个多开出来的 Host View 必须按自己的身份释放，不能变成孤儿
+      assert.equal(
+        h.calls.filter((call) => call.name === 'closeDocument').length,
+        closesBefore + 1,
+        '落空的 Host View 必须被释放',
+      );
+    });
+  });
 });
 
 /* ================================================================== */
