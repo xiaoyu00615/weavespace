@@ -61,14 +61,14 @@ import {
   type RootCheckpoint,
 } from './path-safety.ts';
 import {
-  legacyIdentityText,
+  sizeAsNumber,
   type IdentityReadResult,
   nlinkAsNumber,
   readHandleIdentity,
   readPathIdentity,
   sameExactIdentity,
 } from './exact-identity-reader.ts';
-import { assertUsableIdentity, type ExactEntryIdentity } from './exact-identity.ts';
+import { assertUsableIdentity, encodeExactIdentity, matchRecord, parseStoredIdentity, type ExactEntryIdentity } from './exact-identity.ts';
 import { decodeUtf8Text, encodeUtf8Text, textError } from './text-safety.ts';
 import { isTrashSizeSupported } from './trash-size.ts';
 
@@ -78,7 +78,7 @@ export { mapStorageError } from './path-safety.ts';
 export interface StorageFaultHooks {
   /** Test-only deterministic identity projection, after a successful real bigint read.
    * Never supplied by CLI/HTTP. It cannot change type, size, path, IO or operation outcome.
-   * Absent hook: all old reads and comparisons retain their original behavior.
+   * Absent hook: use the actual exact identity.
    */
   identityReadForTest?: (absolutePath: string, actual: ExactEntryIdentity) => ExactEntryIdentity;
   /** Test-only: model a Provider with no identity capability, not a missing object. */
@@ -412,9 +412,7 @@ function domainError(errorCode: string, message: string): Error {
  * 的 ino 会先舍入——两个不同的对象因此可能拼出同一个字符串，"占位仍属于我"
  * 就会被误判（`RISK-FS-IDENTITY-01`）。
  *
- * 对外的 `dev:ino` 文本（`identityOf` / `entryFacts` / 回收记录 / 清单 / 标记）
- * 本轮**保持原样**：那是协议与持久化编码，切换属于 FIX-02B。需要写盘时一律经
- * `legacyIdentityText()` 显式降级，绝不再从本类型顺手拼字符串。
+ * FIX-02B: 对外身份统一使用规范精确编码；内部仍直接比较 bigint。
  */
 type EntryIdentity = ExactEntryIdentity;
 
@@ -431,16 +429,24 @@ function identityReadForTest(
   return { ...read, identity };
 }
 
-/** Preserve the legacy Number projection for RED. Normal calls still use one
- * original lstat; injected calls additionally obtain real exact identity.
- * Type/size are always from real Stats, never from the callback.
- */
-async function legacyStatsForIdentity(faults: StorageFaultHooks, abs: string) {
-  const stats = await lstat(abs);
-  if (!faults.identityReadForTest) return stats;
+/** One real BigInt read: identity, type and size share the same observation. */
+async function exactStatsForIdentity(faults: StorageFaultHooks, abs: string) {
   const read = identityReadForTest(faults, abs, await readPathIdentity(abs));
   if (!read.ok) throw Object.assign(new Error(read.detail), { code: read.code });
-  return Object.assign(stats, { dev: Number(read.identity.dev), ino: Number(read.identity.ino) });
+  return {
+    identity: read.identity, text: encodeExactIdentity(read.identity), size: sizeAsNumber(read.stats),
+    isSymbolicLink: () => read.stats.isSymbolicLink(),
+    isDirectory: () => read.stats.isDirectory(),
+    isFile: () => read.stats.isFile(),
+  };
+}
+function recordMatches(raw: unknown, current: ExactEntryIdentity): boolean {
+  return matchRecord(parseStoredIdentity(raw), current).kind === 'match';
+}
+/** Both records must be independently provable; no raw-key rewrite. */
+function recordsMatch(left: unknown, right: unknown): boolean {
+  const parsed = parseStoredIdentity(right);
+  return (parsed.kind === 'exact' || parsed.kind === 'legacy-safe') && recordMatches(left, parsed);
 }
 
 /**
@@ -742,12 +748,7 @@ async function readMarkerSafely(ownerAbs: string): Promise<MarkerRead> {
 }
 
 /**
- * 标记文件内容。`identityText` 是**既有持久化格式**的 `dev:ino` 文本，
- * 由 `legacyIdentityText()` 从精确身份降级得到（与旧代码逐字节相同）。
- *
- * 参数刻意改成字符串而不是 `EntryIdentity`：这样"写盘"这件事在本文件里
- * 只能经由一次显式降级发生，不会有人顺手把 bigint 直接插进模板串——
- * 那会让大 ino 的标记内容从"舍入值"变成"精确值"，等于悄悄切换持久化编码。
+ * 新标记使用规范精确身份；历史 marker 只读核验，不重新编码。
  */
 function markerContentOf(identityText: string): string {
   return `${JSON.stringify(
@@ -849,17 +850,10 @@ async function validateOpDir(opDirAbs: string, opId: string): Promise<OwnWrite> 
  * 整个回收区不可用（P1-02 第 8 条）：否则一个被替换成链接的标记只会拦住删除，
  * 恢复仍会照常从可疑位置搬走对象。
  *
- * 本函数只读核验标记结构与根连续性，不写入、不初始化。这里不比较标记中的目录身份，
- * 但这**不**表示复制/移动后的目录可以自动接管原回收区：
- * - 同卷 rename 通常只是目录项移动，仍是同一个目录对象，`dev:ino` 通常保持；
- * - 复制会创建新对象；跨卷 move 通常按复制+删除实现，也必须按新对象处理；
- * - 按 D-2，不能因身份变化而自动重新认领、升级或覆盖历史标记。
- *
- * 恢复路径仍独立核验每个 payload 的持久化对象身份。当前比较仍用旧版有损
- * dev:ino 文本：不相等时拒绝，文本相等不证明精确对象身份相等；不同对象可能舍入碰撞。
- * 精确持久化身份及三值兼容匹配留待 FIX-02B；此处不比较 marker 身份。
+ * FIX-02B: 只读核验标记结构、可证目录身份及根连续性；不初始化或重写历史。
  */
 async function verifyTrashOwnerReadOnly(
+  faults: StorageFaultHooks,
   boundary: RootBoundary,
   token: string | null,
 ): Promise<OwnWrite> {
@@ -869,7 +863,7 @@ async function verifyTrashOwnerReadOnly(
 
   let info;
   try {
-    info = await lstat(ownerAbs);
+    info = await exactStatsForIdentity(faults, ownerAbs);
   } catch (err) {
     return isMissing(err)
       ? { ok: false, errorCode: 'ERR_TRASH_RECORD_NOT_FOUND' }
@@ -892,7 +886,7 @@ async function verifyTrashOwnerReadOnly(
   if (typeof parsed !== 'object' || parsed === null) return { ok: false, errorCode: 'ERR_TRASH_UNAVAILABLE' };
   const row = parsed as Record<string, unknown>;
   if (row.magic !== TRASH_OWNER_MAGIC) return { ok: false, errorCode: 'ERR_TRASH_UNAVAILABLE' };
-  if (typeof row.identity !== 'string' || row.identity === '') {
+  if (!recordMatches(row.identity, info.identity)) {
     return { ok: false, errorCode: 'ERR_TRASH_UNAVAILABLE' };
   }
   try {
@@ -1011,7 +1005,7 @@ async function verifyRestoreSourceReadOnly(
   }
   // 本阶段只回收普通文件；目录回收是明确未实现的功能，不在恢复路径上偷偷放行
   if (row.entryKind !== 'file') return { ok: false, errorCode: 'ERR_TRASH_UNAVAILABLE' };
-  if (typeof row.identity !== 'string' || row.identity !== expectedIdentity) {
+  if (!recordsMatch(row.identity, expectedIdentity)) {
     return { ok: false, errorCode: 'ERR_TRASH_STATE_CONFLICT' };
   }
   // 形状先于事实：类型/取值不合契约就是"清单不可信"，不与"和磁盘不一致"混同
@@ -1047,11 +1041,7 @@ async function verifyRestoreSourceReadOnly(
  * 4. `.gitignore` 每次都要核验/补写（崩在"标记已写、忽略文件未写"之间时可自愈）；
  * 5. `trash/<opId>` 必须是真目录，且内部只允许 `payload` 与自洽的 `manifest.json`。
  *
- * 首次建立标记时写入 legacyIdentityText（旧版有损 dev:ino 文本）；后续比较文本，不自动重写。
- * 同卷 rename 通常保留同一目录对象身份；复制、跨卷 move 通常产生新对象。
- * 标记文本不一致时按 D-2 fail-closed：保留原标记及既有 payload，不自动重新认领。
- * 文本相等不能排除舍入碰撞，不证明精确身份相等；FIX-02B 将处理此兼容缺口。
- * 恢复路径不依赖此初始化逻辑，独立核验 payload 的旧版持久化身份。
+ * FIX-02B: 新标记使用精确编码，历史安全值可逻辑匹配，unsafe/invalid 拒绝；不改写历史。
  */
 async function prepareTrashRoot(
   faults: StorageFaultHooks,
@@ -1066,7 +1056,7 @@ async function prepareTrashRoot(
 
   let ownerRead = identityReadForTest(faults, ownerAbs, await readPathIdentity(ownerAbs));
   if (!ownerRead.ok) {
-    if (ownerRead.reason !== 'not-found') return fail(identityFailureErrorCode(ownerRead));
+    if (ownerRead.code !== 'ENOENT') return fail(identityFailureErrorCode(ownerRead));
     try {
       await mkdir(ownerAbs);
     } catch (mkErr) {
@@ -1079,9 +1069,9 @@ async function prepareTrashRoot(
   if (ownerRead.stats.isSymbolicLink() || isUntrustedResolution(ownerAbs)) return fail('ERR_TRASH_UNAVAILABLE');
   if (!ownerRead.stats.isDirectory()) return fail('ERR_TRASH_UNAVAILABLE');
 
-  // 精确身份用于**内部核验**；写进标记的是它的历史兼容文本（有损、与旧代码同字节）
+  // 新标记使用精确编码；既有历史标记仅核验，不重写。
   const identity = ownerRead.identity;
-  const identityText = legacyIdentityText(identity);
+  const identityText = encodeExactIdentity(identity);
 
   // 1) 所有权标记：读时绝不跟随链接，写时只走"临时文件 + rename"（P1-02）
   const marker = await readMarkerSafely(ownerAbs);
@@ -1134,15 +1124,9 @@ async function prepareTrashRoot(
      *   当前根实例，而"证明不了"只能停止，不能退化成按路径继续；
      * - 已经存在的 payload 一个都不动（D-6：归属不明的对象保留并报告）。
      *
-     * 同卷 rename 通常保留身份；复制或跨卷移动产生新对象后，若旧版身份文本不同，
-     * 回收拒绝，且本层不提供自动重新认领（须另行产品决策）。
-     * 此处比较 legacyIdentityText，文本相等并不能排除不同对象的舍入碰撞。
-     *
-     * 恢复（restore）不比较标记里的目录身份，而核验 payload 的旧版身份文本等条件。
-     * 文本不同则拒绝；精确身份不同但旧文本碰撞仍是 FIX-02B 待处理缺口。
-     * 本轮仅保证标记文本不一致时不改写历史，不宣称全部复制场景都已安全识别。
+     * FIX-02B: 仅可证匹配放行；历史原始字节保留。
      */
-    if (row.identity !== identityText) return fail('ERR_TRASH_UNAVAILABLE');
+    if (!recordMatches(row.identity, identity)) return fail('ERR_TRASH_UNAVAILABLE');
   }
 
   // 2) `.gitignore` 每次都要核验/补写（崩在两者之间时不会永久缺失）
@@ -1195,8 +1179,8 @@ async function prepareTrashRoot(
 /** 该路径上的对象身份是否正好等于预期（不存在 / 读不出来 → false）。 */
 async function objectMatchesIdentity(faults: StorageFaultHooks, absPath: string, expected: string): Promise<boolean> {
   try {
-    const info = await legacyStatsForIdentity(faults, absPath);
-    return `${info.dev}:${info.ino}` === expected;
+    const info = await exactStatsForIdentity(faults, absPath);
+    return recordMatches(expected, info.identity);
   } catch {
     return false;
   }
@@ -1222,12 +1206,12 @@ async function payloadStillMatches(
 ): Promise<boolean> {
   let info;
   try {
-    info = await legacyStatsForIdentity(faults, absPath);
+    info = await exactStatsForIdentity(faults, absPath);
   } catch {
     return false;
   }
   if (info.isSymbolicLink() || isUntrustedResolution(absPath) || !info.isFile()) return false;
-  if (`${info.dev}:${info.ino}` !== expectedIdentity) return false;
+  if (!recordMatches(expectedIdentity, info.identity)) return false;
   return info.size === expectedSize && info.size === manifestSize;
 }
 
@@ -1713,14 +1697,9 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
       // 提交身份必须在 rename 之前取：之后临时路径就不存在了，而目标路径上
       // 可能已经被别的进程换成另一个对象。
       try {
-        const tempStats = await legacyStatsForIdentity(faults, tempPath);
-        /**
-         * 这里是**对外协议**（`SaveResult.identity`）与后续 `identityOf()` 的
-         * 比较基准，本轮**保持 number 口径不变**：改用精确值会让提交侧证据与
-         * `identityOf()` 返回的历史文本不再相等，等于单方面切换协议编码。
-         * 两者的切换必须在 FIX-02B 作为一个完整兼容单元一起做。
-         */
-        committedIdentity = `${String(tempStats.dev)}:${String(tempStats.ino)}`;
+        const tempStats = await exactStatsForIdentity(faults, tempPath);
+        // 提交前现场精确身份；不从 rename 后目标路径补造。
+        committedIdentity = tempStats.text;
       } catch {
         committedIdentity = undefined;
       }
@@ -1819,12 +1798,12 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
       assertRootContinuity(boundary, establishedToken);
       let s;
       try {
-        s = await legacyStatsForIdentity(faults, check.absolutePath);
+        s = await exactStatsForIdentity(faults, check.absolutePath);
       } catch (err) {
         if (isMissing(err)) return null;
         throw toStorageError(err);
       }
-      return `${String(s.dev)}:${String(s.ino)}`;
+      return s.text;
     },
 
     /**
@@ -1864,13 +1843,14 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
 
       let info;
       try {
-        info = await legacyStatsForIdentity(faults, abs);
+        info = await exactStatsForIdentity(faults, abs);
       } catch (err) {
         if (isMissing(err)) {
           throw Object.assign(new Error('资源不存在'), { errorCode: 'ERR_RESOURCE_NOT_FOUND' });
         }
         throw toStorageError(err);
       }
+      if (info.size === null) throw toStorageError(new Error('Entry size is not a safe integer'));
       const untrusted = isUntrustedResolution(abs);
       const kind: EntryFactKind = info.isSymbolicLink()
         ? 'link'
@@ -1881,7 +1861,7 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
             : 'other';
       return {
         kind,
-        identity: `${info.dev}:${info.ino}`,
+        identity: info.text,
         size: info.size,
         untrusted,
       };
@@ -2215,7 +2195,7 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
       let sourceIsDir: boolean;
       let sourceIdentity: string;
       try {
-        const info = await legacyStatsForIdentity(faults, sourceAbs);
+        const info = await exactStatsForIdentity(faults, sourceAbs);
         /**
          * 链接 / 重解析点先拒（结构性错误优先于"身份不符"）：
          * 沿链接改名会改到根外的对象，那是比"改错文件"更严重的事故。
@@ -2232,8 +2212,8 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
          * 放在类型判定之后、任何副作用之前：此刻拒绝能证明"零副作用"，
          * 可以放心让用户重试（刷新后重来）。
          */
-        sourceIdentity = `${info.dev}:${info.ino}`;
-        if (sourceIdentity !== expectedIdentity) return reject('ERR_ENTRY_SOURCE_CHANGED');
+        sourceIdentity = info.text;
+        if (!recordMatches(expectedIdentity, info.identity)) return reject('ERR_ENTRY_SOURCE_CHANGED');
       } catch (err) {
         if (isMissing(err)) return reject('ERR_RESOURCE_NOT_FOUND');
         return reject(mapStorageError(err) as ErrorCode);
@@ -2271,16 +2251,16 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
        * - 没有预期（改名 / 项目根）→ 用第 4 步 lstat **本次读到的实际身份**。
        * 两者都要有基准，`null` 视为"无法确认"，一律 fail-closed。
        */
-      let targetBaseline: string | null = expectedTarget;
+      let targetBaseline: string | null = null;
       /** 目标目录连续性：仍是同一个目录项、普通目录、不是链接/重解析点。 */
       const targetDirStillMatches = async (): Promise<boolean> => {
         if (targetBaseline === null) return false;
         try {
-          const info = await legacyStatsForIdentity(faults, parentAbs);
+          const info = await exactStatsForIdentity(faults, parentAbs);
           if (!info.isDirectory() || info.isSymbolicLink() || isUntrustedResolution(parentAbs)) {
             return false;
           }
-          return `${info.dev}:${info.ino}` === targetBaseline;
+          return info.text === targetBaseline;
         } catch {
           return false;
         }
@@ -2296,16 +2276,16 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
       const parentChangedCode = (): ErrorCode =>
         expectedTarget === null ? 'ERR_ENTRY_SOURCE_CHANGED' : 'ERR_ENTRY_TARGET_CHANGED';
       try {
-        const info = await legacyStatsForIdentity(faults, parentAbs);
+        const info = await exactStatsForIdentity(faults, parentAbs);
         if (!info.isDirectory() || info.isSymbolicLink() || isUntrustedResolution(parentAbs)) {
           return reject('ERR_ENTRY_PARENT_INVALID');
         }
-        const observed = `${info.dev}:${info.ino}`;
+        const observed = info.text;
         /**
          * 身份不符 → 明确的"目标变了"，**不是**"父目录非法"：
          * 用户要做的是重新选择目标，不是去检查路径合法性。
          */
-        if (expectedTarget !== null && observed !== expectedTarget) {
+        if (expectedTarget !== null && !recordMatches(expectedTarget, info.identity)) {
           return reject('ERR_ENTRY_TARGET_CHANGED');
         }
         // 没有显式预期：把**这一次**读到的身份记为基准，后续每一处都拿它比
@@ -2444,9 +2424,9 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
              */
             const names = await readdir(dirname(targetAbs));
             if (!names.includes(name)) return 'unchanged';
-            const info = await legacyStatsForIdentity(faults, targetAbs).catch(() => null);
+            const info = await exactStatsForIdentity(faults, targetAbs).catch(() => null);
             if (info === null) return 'ambiguous';
-            return `${info.dev}:${info.ino}` === expectedIdentity ? 'moved' : 'ambiguous';
+            return info.text === sourceIdentity ? 'moved' : 'ambiguous';
           }
           let sourceGone = false;
           try {
@@ -2457,7 +2437,7 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
           }
           let targetInfo;
           try {
-            targetInfo = await legacyStatsForIdentity(faults, targetAbs);
+            targetInfo = await exactStatsForIdentity(faults, targetAbs);
           } catch (err) {
             return isMissing(err) && !sourceGone ? 'unchanged' : 'ambiguous';
           }
@@ -2477,7 +2457,7 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
            * 内容一模一样的新文件，这四项全部成立，而用户的数据已经丢了。
            * 证明不了就是 UNKNOWN，绝不据外观宣布成功。
            */
-          if (`${targetInfo.dev}:${targetInfo.ino}` !== expectedIdentity) return 'ambiguous';
+          if (targetInfo.text !== sourceIdentity) return 'ambiguous';
           const after = await fingerprintOf(targetAbs, isDir).catch(() => null);
           if (before !== null && after !== null && before !== after) return 'ambiguous';
           return 'moved';
@@ -2598,7 +2578,7 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
       };
 
       try {
-        const again = await legacyStatsForIdentity(faults, sourceAbs);
+        const again = await exactStatsForIdentity(faults, sourceAbs);
         /**
          * 结构与类型优先于"身份不符"（R2.1 / C01）：
          * 沿链接改名会改到根外的对象，那是比"改错文件"更严重的事故；
@@ -2611,7 +2591,7 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
         if (sourceIsDir ? !again.isDirectory() : !again.isFile()) {
           return await rejectSourceChanged('ERR_ENTRY_SOURCE_INVALID');
         }
-        if (`${again.dev}:${again.ino}` !== expectedIdentity) {
+        if (again.text !== sourceIdentity) {
           return await rejectSourceChanged('ERR_ENTRY_SOURCE_CHANGED');
         }
       } catch (err) {
@@ -2737,7 +2717,7 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
 
       let sourceStats;
       try {
-        sourceStats = await legacyStatsForIdentity(faults, sourceAbs);
+        sourceStats = await exactStatsForIdentity(faults, sourceAbs);
       } catch (err) {
         if (isMissing(err)) return reject('ERR_RESOURCE_NOT_FOUND');
         return reject(mapStorageError(err) as ErrorCode);
@@ -2748,8 +2728,8 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
       }
       if (!sourceStats.isFile()) return reject('ERR_TRASH_KIND_UNSUPPORTED');
 
-      const sourceIdentity = `${sourceStats.dev}:${sourceStats.ino}`;
-      if (sourceIdentity !== expectedIdentity) return reject('ERR_ENTRY_SOURCE_CHANGED');
+      const sourceIdentity = sourceStats.text;
+      if (!recordMatches(expectedIdentity, sourceStats.identity)) return reject('ERR_ENTRY_SOURCE_CHANGED');
       /**
        * 字节数必须是**安全整数**（R2-Supplement-R1 / R1-02）。
        *
@@ -2757,7 +2737,7 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
        * 超过 2^53 的长度无法用 Number 精确表示，写进记录就是一条**注定恢复不了**
        * 的回收记录。宁可在零副作用阶段拒绝，也不要制造一条救不回来的垃圾记录。
        */
-      if (!isTrashSizeSupported(sourceStats.size)) {
+      if (sourceStats.size === null || !isTrashSizeSupported(sourceStats.size)) {
         return reject('ERR_TRASH_KIND_UNSUPPORTED');
       }
 
@@ -2812,8 +2792,8 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
 
       // rename 前最后一次身份核对：绝不把"占着这个路径的陌生人"搬走
       try {
-        const again = await legacyStatsForIdentity(faults, sourceAbs);
-        if (`${again.dev}:${again.ino}` !== expectedIdentity) {
+        const again = await exactStatsForIdentity(faults, sourceAbs);
+        if (again.isSymbolicLink() || isUntrustedResolution(sourceAbs) || !again.isFile() || again.text !== sourceIdentity) {
           await releaseReservation(payloadAbs, reservation);
           return reject('ERR_ENTRY_SOURCE_CHANGED');
         }
@@ -2848,7 +2828,7 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
         await rename(sourceAbs, payloadAbs);
       } catch (err) {
         // rename 可能已经生效也可能没有：只按磁盘事实判定，不猜
-        if (await objectMatchesIdentity(faults, payloadAbs, expectedIdentity)) {
+        if (await objectMatchesIdentity(faults, payloadAbs, sourceIdentity)) {
           // 落到下面的验证分支
         } else {
           await releaseReservation(payloadAbs, reservation);
@@ -2863,18 +2843,18 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
         if (isMissing(err)) sourceGone = true;
         else return unknown();
       }
-      const payloadOk = await objectMatchesIdentity(faults, payloadAbs, expectedIdentity);
-      if (!sourceGone || !payloadOk) return unknown(payloadOk ? expectedIdentity : undefined);
+      const payloadOk = await objectMatchesIdentity(faults, payloadAbs, sourceIdentity);
+      if (!sourceGone || !payloadOk) return unknown(payloadOk ? sourceIdentity : undefined);
 
       try {
         faults.atCheckpoint?.('C4');
         assertRootContinuity(boundary, establishedToken);
       } catch {
         // 副作用已发生但确认链断了：只能 UNKNOWN；配置侧会停在 pending 由对账收敛
-        return unknown(expectedIdentity);
+        return unknown(sourceIdentity);
       }
 
-      return { status: 'MOVED', identity: expectedIdentity, size: sourceStats.size };
+      return { status: 'MOVED', identity: sourceIdentity, size: sourceStats.size };
     },
 
     /**
@@ -2919,7 +2899,7 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
       if (!isPathInsideRoot(boundary.canonicalRoot, payloadAbs)) return reject('ERR_PATH_OUTSIDE_ROOT');
 
       // 回收区归属不可信 → 整体不可用（标记被换 / 父目录是链接等）
-      const owner = await verifyTrashOwnerReadOnly(boundary, establishedToken);
+      const owner = await verifyTrashOwnerReadOnly(faults, boundary, establishedToken);
       if (!owner.ok) return reject(owner.errorCode);
 
       // 只读完整性核验（R2-03）：目录白名单 + 清单与本次事务逐字段对照。
@@ -2936,7 +2916,7 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
 
       let payloadStats;
       try {
-        payloadStats = await legacyStatsForIdentity(faults, payloadAbs);
+        payloadStats = await exactStatsForIdentity(faults, payloadAbs);
       } catch (err) {
         if (isMissing(err)) return reject('ERR_TRASH_RECORD_NOT_FOUND');
         return reject(mapStorageError(err) as ErrorCode);
@@ -2944,7 +2924,7 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
       if (payloadStats.isSymbolicLink() || isUntrustedResolution(payloadAbs) || !payloadStats.isFile()) {
         return reject('ERR_TRASH_STATE_CONFLICT');
       }
-      if (`${payloadStats.dev}:${payloadStats.ino}` !== expectedIdentity) {
+      if (!recordMatches(expectedIdentity, payloadStats.identity)) {
         return reject('ERR_TRASH_STATE_CONFLICT');
       }
       /**
@@ -2956,7 +2936,7 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
        * 是不可伪造的证据。反过来只比磁盘也不行：截断/追加不改 `dev:ino`，
        * 而记录里的原始长度仍能指出"这个对象已经不是当初那个长度"。
        */
-      if (source.manifestSize !== payloadStats.size) {
+      if (payloadStats.size === null || source.manifestSize !== payloadStats.size) {
         return reject('ERR_TRASH_STATE_CONFLICT');
       }
 
@@ -3025,7 +3005,7 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
        * 仍然**不宣称**消除"这次 lstat 与 rename 之间"的竞争窗口——那需要
        * `RENAME_NOREPLACE` 之类本层拿不到的原子原语（见证据文档 §TOCTOU）。
        */
-      if (!(await payloadStillMatches(faults, payloadAbs, expectedIdentity, expectedSize, source.manifestSize))) {
+      if (!(await payloadStillMatches(faults, payloadAbs, payloadStats.text, expectedSize, source.manifestSize))) {
         await releaseReservation(targetAbs, reservation);
         return reject('ERR_TRASH_STATE_CONFLICT');
       }
@@ -3033,7 +3013,7 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
       try {
         await rename(payloadAbs, targetAbs);
       } catch (err) {
-        if (await objectMatchesIdentity(faults, targetAbs, expectedIdentity)) {
+        if (await objectMatchesIdentity(faults, targetAbs, payloadStats.text)) {
           // 落到下面的验证分支
         } else {
           await releaseReservation(targetAbs, reservation);
@@ -3048,17 +3028,17 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
         if (isMissing(err)) payloadGone = true;
         else return unknown();
       }
-      const targetOk = await objectMatchesIdentity(faults, targetAbs, expectedIdentity);
-      if (!payloadGone || !targetOk) return unknown(targetOk ? expectedIdentity : undefined);
+      const targetOk = await objectMatchesIdentity(faults, targetAbs, payloadStats.text);
+      if (!payloadGone || !targetOk) return unknown(targetOk ? payloadStats.text : undefined);
 
       try {
         faults.atCheckpoint?.('C4');
         assertRootContinuity(boundary, establishedToken);
       } catch {
-        return unknown(expectedIdentity);
+        return unknown(payloadStats.text);
       }
 
-      return { status: 'MOVED', identity: expectedIdentity, size: payloadStats.size };
+      return { status: 'MOVED', identity: payloadStats.text, size: payloadStats.size };
     },
 
     /**
@@ -3099,7 +3079,7 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
 
       let info;
       try {
-        info = await legacyStatsForIdentity(faults, payloadAbs);
+        info = await exactStatsForIdentity(faults, payloadAbs);
       } catch (err) {
         if (isMissing(err)) return { status: 'missing' };
         throw toStorageError(err);
@@ -3107,7 +3087,8 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
       if (info.isSymbolicLink() || isUntrustedResolution(payloadAbs) || !info.isFile()) {
         return { status: 'unsafe', errorCode: 'ERR_TRASH_STATE_CONFLICT' };
       }
-      return { status: 'present', identity: `${info.dev}:${info.ino}`, size: info.size };
+      if (info.size === null) return { status: 'unsafe', errorCode: 'ERR_TRASH_STATE_CONFLICT' };
+      return { status: 'present', identity: info.text, size: info.size };
     },
   };
   // Test-only capability absence: managed Host can exercise the real unsupported path.

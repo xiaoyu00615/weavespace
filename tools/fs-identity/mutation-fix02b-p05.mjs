@@ -16,7 +16,7 @@ function run(label){
 try {
  const normal=run('P05-BASELINE');
  if(normal.status!==0||!/^ok \d+ - P05 /m.test(normal.stdout))throw Error('P05 baseline not green');
- const changed=src.replace(anchor,"const sameEntryIdentity = (left: EntryIdentity | null, right: EntryIdentity | null): boolean => left !== null && right !== null && legacyIdentityText(left) === legacyIdentityText(right);");
+ const changed="import { legacyIdentityText } from './exact-identity-reader.ts';\n"+src.replace(anchor,"const sameEntryIdentity = (left: EntryIdentity | null, right: EntryIdentity | null): boolean => left !== null && right !== null && legacyIdentityText(left) === legacyIdentityText(right);");
  writeFileSync(path,changed);
  const mutant=run('P05-MUTANT');
  if(mutant.status!==1||!/^not ok \d+ - P05 /m.test(mutant.stdout)||!mutant.stdout.includes('P05 must reject wrong object')||!mutant.stdout.includes('MOVED'))throw Error('P05 SURVIVED or PROBE-ERROR');

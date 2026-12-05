@@ -254,9 +254,9 @@ test('T1-04 复制后恢复同样以拒绝收场（不以"改写历史"收场）
 
     // 恢复到**原来的路径**（副本里 a.md 已被回收，目标为空），否则会先撞上"路径不符"
     const restored = await copyProvider.restoreEntry!('op-rest-0001', 'a.md', sourceIdentity!, size);
-    // 此真实复制夹具预期旧版 payload 身份文本不匹配；若碰撞则测试应暴露缺口，不宣称普遍保证。
+    // D7: restore must reject the copied owner's identity before touching payload.
     assert.equal(restored.status, 'REJECTED', `${restored.status}/${restored.errorCode ?? '-'}`);
-    assert.equal(restored.errorCode, 'ERR_TRASH_STATE_CONFLICT');
+    assert.equal(restored.errorCode, 'ERR_TRASH_UNAVAILABLE');
     assert.equal(statSync(join(copyRoot, 'a.md'), { throwIfNoEntry: false }), undefined, '不得写出目标文件');
     assert.deepEqual(readFileSync(h.markerPath(copyRoot)), markerBytes, '恢复路径也不得重写标记');
   });

@@ -284,23 +284,23 @@ test('E04-01 覆盖保存用"临时文件 + rename"替换目录项：提交后�
   });
 });
 
-test('E04-02 提交侧证据仍是旧编码口径（不是 wsid1），与 identityOf 逐字一致', async () => {
+test('E04-02 提交侧证据使用精确 wsid1，与 identityOf 逐字一致', async () => {
   await withProvider(async (h) => {
     const saved = await h.provider.writeConditional('new.md', '# new\n', null);
     assert.equal(saved.status, 'COMMITTED');
     const committed = (saved as { identity?: string }).identity;
     assert.equal(typeof committed, 'string', '必须带 identity');
-    assert.equal(committed!.startsWith('wsid1'), false, '本轮不切换对外编码');
+    assert.equal(committed!.startsWith('wsid1:'), true);
 
-    // 与 identityOf 的读数逐字一致：两者都是"历史兼容文本"，属于同一个兼容单元
+    // 与 identityOf 的读数逐字一致：两者都是规范精确身份
     const live = await h.provider.identityOf!('new.md');
     assert.equal(committed, live);
 
-    // 而精确身份经 legacyIdentityText 降级后也正是这个串
+    // 独立 BigInt 读取的精确编码必须一致
     const exact = await readPathIdentity(join(h.root, 'new.md'));
     assert.equal(exact.ok, true);
     if (!exact.ok) return;
-    assert.equal(legacyIdentityText(exact.identity), live);
+    assert.equal(encodeExactIdentity(exact.identity), live);
   });
 });
 
@@ -548,16 +548,16 @@ test('E07-03 占位被删除（名字空出）→ 重新占位一次并成功移
 /* E08 · 对外身份出口保持旧编码（本轮不切换）                            */
 /* ================================================================== */
 
-test('E08-01 identityOf / entryFacts 仍返回 dev:ino 文本，绝不出现 wsid1', async () => {
+test('E08-01 identityOf / entryFacts 返回规范 wsid1 精确身份', async () => {
   await withProvider(async (h) => {
     const exact = await readPathIdentity(join(h.root, 'a.md'));
     assert.equal(exact.ok, true);
     if (!exact.ok) return;
 
     const text = await h.provider.identityOf!('a.md');
-    assert.equal(text, legacyIdentityText(exact.identity));
-    assert.equal(text!.startsWith('wsid1'), false);
-    assert.match(text!, /^[0-9]+:[0-9]+$/);
+    assert.equal(text, encodeExactIdentity(exact.identity));
+    assert.equal(text!.startsWith('wsid1:'), true);
+    assert.match(text!, /^wsid1:[0-9]+:[0-9]+$/);
 
     const facts = await h.provider.entryFacts!('a.md');
     assert.equal(facts.identity, text);
