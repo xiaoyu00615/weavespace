@@ -1,0 +1,151 @@
+{
+  "parent": "d9b1e202c9c978b78ff932140540f752f9e0d466",
+  "first": "49f01eb350663bb42e51196d8f5e2ce8e6ac4491",
+  "execution": "e28d44a98e0c326a4f9ba43818d2e6c070807596",
+  "run_id": 47513125499,
+  "job_id": 145652680118,
+  "exits": {
+    "temp-check": 0,
+    "root-controls": 0,
+    "npm-root": 0,
+    "npm-shell": 0,
+    "typecheck-core": 0,
+    "typecheck-apps": 0,
+    "build-shell": 0,
+    "bounded-waits": 0,
+    "p05": 0,
+    "storage-subset": 0,
+    "storage-reader-owner": 0,
+    "storage-compat": 0,
+    "storage-original": 0,
+    "identity-red": 1,
+    "tracked-diff": 0,
+    "cleanup": 0
+  },
+  "scope": {
+    "storageSubset": 13,
+    "readerOwner": 25,
+    "compatibility": 14,
+    "originalProvider": 51,
+    "scopeExecutions": 103
+  },
+  "rows": [
+    {
+      "status": "ok",
+      "name": "A00 positive real trash and restore with usable owner and object"
+    },
+    {
+      "status": "ok",
+      "name": "A01 public trash rejects another simultaneous object with colliding Number identity"
+    },
+    {
+      "status": "ok",
+      "name": "A02 public move rejects another simultaneous object with colliding Number identity"
+    },
+    {
+      "status": "ok",
+      "name": "A03 move rejects a different target directory with colliding Number identity"
+    },
+    {
+      "status": "ok",
+      "name": "A04 move last source check rejects real replacement with colliding Number identity"
+    },
+    {
+      "status": "ok",
+      "name": "A05 restore rejects actual replacement payload with same legacy Number text"
+    },
+    {
+      "status": "ok",
+      "name": "A06 unsafe legacy owner collision cannot authorize new trash"
+    },
+    {
+      "status": "ok",
+      "name": "A07 restore rejects mismatching owner despite valid payload and manifest"
+    },
+    {
+      "status": "ok",
+      "name": "A08 equal unsafe historical record and manifest cannot authorize restore"
+    },
+    {
+      "status": "ok",
+      "name": "A09 save commits independently verified exact identity"
+    },
+    {
+      "status": "ok",
+      "name": "A10 identityOf and entryFacts produce exact identity from actual bigint Stats"
+    },
+    {
+      "status": "not ok",
+      "name": "A11 unsafe same text cannot prove hidden active"
+    },
+    {
+      "status": "not ok",
+      "name": "A12 unsafe same text cannot bind metadata or mint anchor"
+    },
+    {
+      "status": "not ok",
+      "name": "A13 unique legacy-safe metadata edit preserves raw key and existing fields"
+    },
+    {
+      "status": "not ok",
+      "name": "A14 ambiguous safe/exact metadata candidates must not choose first or display either"
+    },
+    {
+      "status": "not ok",
+      "name": "A15 explicit stale clear preserves safe matching and unsafe records, removes proven mismatch"
+    },
+    {
+      "status": "not ok",
+      "name": "A17 relocate raw-key collision retains source and destination history"
+    },
+    {
+      "status": "not ok",
+      "name": "A18 save rebind logical collision preserves both raw records"
+    },
+    {
+      "status": "not ok",
+      "name": "A19 unsafe nonterminal trash cannot promote or claim missing"
+    },
+    {
+      "status": "not ok",
+      "name": "A21 safe historical pre-save match permits refresh only to actual exact committed identity"
+    },
+    {
+      "status": "ok",
+      "name": "P05 internal reservation exact comparison rejects foreign zero-byte object (normal baseline green)"
+    },
+    {
+      "status": "not ok",
+      "name": "A16 real Host unsupported identity must not delete metadata as missing"
+    },
+    {
+      "status": "ok",
+      "name": "A22 real Host structure anchor rejects physical replacement with colliding legacy identity"
+    },
+    {
+      "status": "ok",
+      "name": "A23 positive actual Host structure move with current anchor preserves physical object"
+    },
+    {
+      "status": "ok",
+      "name": "A24 positive safe legacy owner and manifest restore without rewriting raw bytes"
+    }
+  ],
+  "firstBRunRowsIdentical": true,
+  "originalASuiteUnchanged": true,
+  "p05": "KILLED",
+  "fullP0": "NOT_RUN",
+  "delta": [
+    ".github/workflows/windows-ci.yml",
+    "packages/storage/local-provider.ts",
+    "tests/suites/140-fs-identity-provider-reader.test.ts",
+    "tests/suites/141-fs-identity-d2-and-provider-reads.test.ts",
+    "tests/suites/90-s11ux02c03p2r1-trash-provider-safety.test.ts",
+    "tests/suites/93-s11ux02c03p2r2-trash-provider-hardening.test.ts",
+    "tools/fs-identity/mutation-fix02b-p05.mjs",
+    "docs/evidence/fs-identity-fix-02b-b/first-run-report.md",
+    "docs/evidence/fs-identity-fix-02b-b/first-run-selected-output.txt",
+    "docs/evidence/fs-identity-fix-02b-b/plan.md",
+    "tests/suites/144-fs-identity-storage-compat.test.ts"
+  ]
+}
