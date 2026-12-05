@@ -18,6 +18,7 @@ concurrency:
 
 jobs:
   windows:
+    if: github.ref != 'refs/heads/wip/dev-ci-01ab-diagnostics'
     name: Windows / NTFS / Node 22
     runs-on: windows-latest
     timeout-minutes: 45
@@ -75,5 +76,55 @@ jobs:
         with:
           name: windows-p0-${{ github.run_id }}
           path: test-p0.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  diagnostics:
+    if: github.ref == 'refs/heads/wip/dev-ci-01ab-diagnostics'
+    name: DEV-CI-01AB diagnostic only (not P0 acceptance)
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Verify checkout and volumes
+        shell: pwsh
+        run: |
+          git rev-parse HEAD
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Checkout SHA mismatch' }
+          node --version
+          npm --version
+          Get-CimInstance Win32_LogicalDisk | Select-Object DeviceID, FileSystem, DriveType | Format-Table
+      - name: Root environment probe
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          node tools/dev/ci-environment-probe.mjs 2>&1 | Tee-Object -FilePath ci-root-probe.log
+          exit $LASTEXITCODE
+      - name: Independent B2-F04 diagnostic
+        if: always() && !cancelled()
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          node tools/dev/ci-b2-f04-diagnostic.mjs 2>&1 | Tee-Object -FilePath ci-b2-f04-diagnostic.log
+          exit $LASTEXITCODE
+      - name: Original B2-F04 (unchanged assertion, bounded diagnostic run)
+        if: always() && !cancelled()
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          node --test --test-name-pattern=B2-F04 --test-timeout=15000 tests/suites/115-s11uif03b2-view-groups.test.ts 2>&1 | Tee-Object -FilePath ci-b2-f04-original.log
+          exit $LASTEXITCODE
+      - name: Upload diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dev-ci-01ab-${{ github.run_id }}
+          path: |
+            ci-root-probe.log
+            ci-b2-f04-diagnostic.log
+            ci-b2-f04-original.log
           if-no-files-found: warn
           retention-days: 14
