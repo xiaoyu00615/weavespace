@@ -1173,6 +1173,10 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
       if (input.identity === '' || input.expectIdentity === '') {
         throw domainError(ERROR_CODES.ERR_COMMAND_INVALID, '缺少对象身份，不能刷新隐藏记录');
       }
+      requireExactCurrentIdentity(input.identity, '本次保存没有提供精确提交身份，不能刷新隐藏记录');
+      if (!isUsableStoredIdentity(input.expectIdentity)) {
+        return { changed: false, outcome: 'skipped-conflict' as const };
+      }
       // 项目已经不在（撤销/移除）：记录在撤销时已被清理，这里同样是"没有可更新的记录"
       if (!current.projects.some((project) => project.projectId === input.projectId)) {
         return { changed: false, outcome: 'skipped-missing' as const };
