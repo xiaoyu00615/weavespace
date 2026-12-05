@@ -99,7 +99,9 @@ test('CI-W06 real Host unavailable project: opener returns before Client signal'
         async () => { assert.fail('unavailable project entered body'); }, 100)),
         /W06.*settled before started.*ERR_PROJECT_UNAVAILABLE/);
       assert.equal(h.callCount('openDocument'), 0);
-      assert.equal((await pending).errorCode, 'ERR_PROJECT_UNAVAILABLE');
+      const outcome = await pending;
+      assert.equal(outcome.ok, false);
+      if (!outcome.ok) assert.equal(outcome.errorCode, 'ERR_PROJECT_UNAVAILABLE');
     } finally { release(); }
   } finally {
     try { await host.close(); } finally { await roots.cleanup(); }
