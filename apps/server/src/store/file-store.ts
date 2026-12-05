@@ -1267,19 +1267,35 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
         throw domainError(ERROR_CODES.ERR_COMMAND_INVALID, '缺少根令牌或对象身份，不能登记资源元数据');
       }
       if (input.path === '' && input.identity !== input.rootToken) {
-        // 项目根没有 dev:ino 意义上的身份：只有根令牌能证明"还是那个根"
         throw domainError(ERROR_CODES.ERR_COMMAND_INVALID, '项目根元数据的身份必须是根令牌本身');
       }
+      if (input.path !== '') {
+        requireExactCurrentIdentity(input.identity, '当前 Provider 未提供精确对象身份，不能登记资源元数据');
+      }
 
-      const existing = current.metadata.find(
+      const scoped = current.metadata.filter(
         (entry) =>
           entry.projectId === input.projectId &&
           sameEntryPath(entry.path, input.path) &&
-          entry.rootToken === input.rootToken &&
-          entry.identity === input.identity,
+          entry.rootToken === input.rootToken,
       );
+      let existing: ConfigMetadataEntry | undefined;
+      if (input.path === '') {
+        existing = scoped.find((entry) => entry.identity === input.identity);
+      } else {
+        const matches = scoped.filter((entry) => matchStoredIdentity(entry.identity, input.identity).kind === 'match');
+        if (matches.length > 1) {
+          throw domainError(
+            ERROR_CODES.ERR_METADATA_TARGET_CHANGED,
+            '同一路径存在多条可证明属于当前对象的历史标注；为避免自动合并，本次编辑未写入',
+          );
+        }
+        existing = matches[0];
+      }
 
-      // 只有当记录真的属于**同一个对象**时才做增量合并；否则本次是一条新记录
+      // A unique logical match updates the original raw key. No match creates a
+      // separate exact record; unrelated and unprovable history is never merged.
+      const rawIdentity = existing?.identity ?? input.identity;
       const alias = input.alias === undefined ? existing?.alias : input.alias === null ? undefined : input.alias;
       const tags = input.tags === undefined ? (existing?.tags ?? []) : input.tags;
       const color =
@@ -1290,12 +1306,9 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
             : (input.color as ConfigMetadataEntry['color']);
 
       const empty = alias === undefined && tags.length === 0 && color === undefined;
-
-      // 已经什么都没有、这次也没写任何东西：幂等 no-op
       if (empty && !existing) return { changed: false, entry: null };
 
       const others = current.metadata.filter((entry) => entry !== existing);
-
       if (empty) {
         const next: ConfigState = {
           version: 5,
@@ -1328,14 +1341,13 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
         projectId: input.projectId,
         path: input.path,
         rootToken: input.rootToken,
-        identity: input.identity,
+        identity: rawIdentity,
         ...(alias !== undefined ? { alias } : {}),
         tags: [...tags],
         ...(color !== undefined ? { color } : {}),
         updatedAt: input.at ?? clock().toISOString(),
       };
 
-      // 内容与身份都没变：不写盘、不推进序号（否则每次"打开再保存"都会改配置）
       if (
         existing &&
         existing.rootToken === record.rootToken &&
