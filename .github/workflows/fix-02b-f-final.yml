@@ -55,8 +55,10 @@ jobs:
           "TEMP=$owned" >> $env:GITHUB_ENV
           "TMP=$owned" >> $env:GITHUB_ENV
           $header = [ordered]@{ sha=$actual; node=$nodeVersion; npm=$npmVersion; runner=$env:RUNNER_OS; os=[System.Environment]::OSVersion.VersionString; cwd=(Get-Location).Path; temp=$row }
-          $header | ConvertTo-Json -Depth 6 | Tee-Object -FilePath ci-environment.json
-          Get-CimInstance Win32_LogicalDisk | Select-Object DeviceID,FileSystem,DriveType | ConvertTo-Json | Tee-Object -FilePath ci-volumes.json
+          $envEvidence = Join-Path $env:RUNNER_TEMP 'ci-environment.json'
+          $volumeEvidence = Join-Path $env:RUNNER_TEMP 'ci-volumes.json'
+          $header | ConvertTo-Json -Depth 6 | Tee-Object -FilePath $envEvidence
+          Get-CimInstance Win32_LogicalDisk | Select-Object DeviceID,FileSystem,DriveType | ConvertTo-Json | Tee-Object -FilePath $volumeEvidence
 
       - name: Verify NTFS roots and junction rejection
         run: |
@@ -143,7 +145,8 @@ jobs:
             if ($verifyRc -ne 0) { $failedRuns += $i }
             "p0-run-$i=$verifyRc" | Tee-Object -FilePath ci-exits.log -Append
           }
-          $results | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 ci-p0-matrix.json
+          $matrixPath = Join-Path $env:RUNNER_TEMP 'ci-p0-matrix.json'
+          $results | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 $matrixPath
           if ($failedRuns.Count -gt 0) { throw "P0 validation failed on run(s): $($failedRuns -join ',')" }
           "p0-seven-runs=PASS" | Tee-Object -FilePath ci-exits.log -Append
 
@@ -180,6 +183,8 @@ jobs:
           name: fix-02b-f-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: |
             ci-*.log
-            ci-p0-matrix.json
+            ${{ runner.temp }}/ci-environment.json
+            ${{ runner.temp }}/ci-volumes.json
+            ${{ runner.temp }}/ci-p0-matrix.json
           if-no-files-found: warn
           retention-days: 30
