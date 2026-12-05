@@ -13,6 +13,7 @@
 import type { ErrorCode } from '../../../packages/contracts/errors.ts';
 import { validateEntryPath, isReservedPath } from '../../../packages/storage/entry-name.ts';
 import type { ConfigTrashEntry, TrashState } from './store/config.ts';
+import { isUsableIdentityText, matchIdentityText } from './identity-compat.ts';
 
 /** 删除请求禁止携带的字段：任何一条都意味着客户端在自述身份或内部路径。 */
 export const TRASH_FORBIDDEN_FIELDS = [
@@ -162,6 +163,14 @@ export function reconcileTrash(record: ConfigTrashEntry, evidence: TrashEvidence
     return { state: record.state, action: 'none', reason: '终态不再判定' };
   }
 
+  // A nonterminal historical record with an unsafe/invalid identity cannot be
+  // promoted, aborted, restored, or declared missing from path state alone.
+  if (!isUsableIdentityText(record.identity)) {
+    return { state: 'conflicted', action: 'conflict', reason: '回收记录身份不可证明，保留原始记录与回收区内容' };
+  }
+
+  const matchesRecordIdentity = (candidate: string): boolean =>
+    matchIdentityText(record.identity, candidate).kind === 'match';
   const payload = evidence.payload;
   const source = evidence.source;
 
@@ -170,17 +179,17 @@ export function reconcileTrash(record: ConfigTrashEntry, evidence: TrashEvidence
       return { state: 'conflicted', action: 'conflict', reason: '回收区无法核验或类型异常' };
     }
     if (payload.state === 'present') {
-      return payload.identity === record.identity
+      return matchesRecordIdentity(payload.identity)
         ? { state: 'stored', action: 'promote-stored', reason: '移动已完成，补记状态' }
-        : { state: 'conflicted', action: 'conflict', reason: '回收区对象身份与记录不符' };
+        : { state: 'conflicted', action: 'conflict', reason: '回收区对象身份不符或不可证明' };
     }
     if (source.state === 'failed' || source.state === 'unsafe') {
       return { state: 'conflicted', action: 'conflict', reason: '原位置无法核验或类型异常' };
     }
     if (source.state === 'present') {
-      return source.identity === record.identity
+      return matchesRecordIdentity(source.identity)
         ? { state: 'aborted', action: 'abort', reason: '移动未发生，文件仍在原处' }
-        : { state: 'conflicted', action: 'conflict', reason: '原位置对象身份与记录不符' };
+        : { state: 'conflicted', action: 'conflict', reason: '原位置对象身份不符或不可证明' };
     }
     return { state: 'missing', action: 'mark-missing', reason: '源与回收区都没有该对象' };
   }
@@ -190,18 +199,18 @@ export function reconcileTrash(record: ConfigTrashEntry, evidence: TrashEvidence
       return { state: 'conflicted', action: 'conflict', reason: '回收区无法核验或类型异常' };
     }
     if (payload.state === 'present') {
-      return payload.identity === record.identity
+      return matchesRecordIdentity(payload.identity)
         ? { state: 'stored', action: 'none', reason: '正常' }
-        : { state: 'conflicted', action: 'conflict', reason: '回收区对象被替换' };
+        : { state: 'conflicted', action: 'conflict', reason: '回收区对象被替换或身份不可证明' };
     }
     if (source.state === 'failed' || source.state === 'unsafe') {
       return { state: 'conflicted', action: 'conflict', reason: '原位置无法核验或类型异常' };
     }
     if (source.state === 'present') {
-      // 同一个对象又回到了原路径（rename 保留 inode）：说明恢复其实已经发生
-      return source.identity === record.identity
+      // Same object back at the original path means restore completed.
+      return matchesRecordIdentity(source.identity)
         ? { state: 'restored', action: 'promote-restored', reason: '对象已回到原路径，补记恢复' }
-        : { state: 'conflicted', action: 'conflict', reason: '原位置出现另一个对象' };
+        : { state: 'conflicted', action: 'conflict', reason: '原位置出现另一个对象或身份不可证明' };
     }
     return { state: 'missing', action: 'mark-missing', reason: '回收区对象已不存在' };
   }
@@ -216,9 +225,8 @@ export function reconcileTrash(record: ConfigTrashEntry, evidence: TrashEvidence
     return { state: 'conflicted', action: 'conflict', reason: '恢复两端无法核验或类型异常' };
   }
   if (payload.state === 'present') {
-    // 必须先比对身份：payload 还在原处且仍是同一个对象才叫"恢复未发生"
-    if (payload.identity !== record.identity) {
-      return { state: 'conflicted', action: 'conflict', reason: '回收区对象身份与记录不符' };
+    if (!matchesRecordIdentity(payload.identity)) {
+      return { state: 'conflicted', action: 'conflict', reason: '回收区对象身份不符或不可证明' };
     }
     if (evidence.target.state === 'missing') {
       return { state: 'stored', action: 'revert-stored', reason: '恢复未发生，可重试' };
@@ -226,9 +234,9 @@ export function reconcileTrash(record: ConfigTrashEntry, evidence: TrashEvidence
     return { state: 'conflicted', action: 'conflict', reason: '回收区与原位置同时存在对象' };
   }
   if (evidence.target.state === 'present') {
-    return evidence.target.identity === record.identity
+    return matchesRecordIdentity(evidence.target.identity)
       ? { state: 'restored', action: 'promote-restored', reason: '对象已回到原路径' }
-      : { state: 'conflicted', action: 'conflict', reason: '原位置对象身份与记录不符' };
+      : { state: 'conflicted', action: 'conflict', reason: '原位置对象身份不符或不可证明' };
   }
   return { state: 'missing', action: 'mark-missing', reason: '回收区与目标位置都没有该对象' };
 }
