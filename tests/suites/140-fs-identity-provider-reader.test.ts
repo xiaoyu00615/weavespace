@@ -9,7 +9,7 @@
  * - E01 真实路径读取：适配层 / `lstat({bigint:true})` / `encodeExactIdentity` 三方一致；
  * - E02 真实句柄读取：句柄与路径同一对象；句柄打开期间路径被替换后两者分离；
  * - E03 真实同卷移动：对象连续时身份保持；
- * - E04 真实原子替换：替换语义（新对象）与提交侧证据的旧编码口径；
+ * - E04 真实原子替换：替换语义（新对象）与提交侧精确 wsid1 证据；
  * - E05 读不到身份：不存在的四种形态 / 不可用身份 / 权限与 IO 分类，
  *       且**失败结果里没有任何身份字段**（不伪造）；
  * - E06 确定性精度碰撞：先证明旧 Number 表示确实合并，再证明精确比较能区分；
@@ -276,7 +276,7 @@ test('E04-01 覆盖保存用"临时文件 + rename"替换目录项：提交后�
     // 替换语义：目录项现在指向**新对象**（不是原 inode 的原地改写）
     assert.equal(sameExactIdentity(beforeRead.identity, afterRead.identity), false);
     // 真正的"提交侧证据"是 rename 之前对临时文件的读取；这里至少证明
-    // 提交后的目标对象与旧对象可区分，且提交结果里带的仍是对外兼容文本
+    // 提交后的目标对象与旧对象可区分，且提交结果里带规范精确身份文本
     assert.ok(
       'identity' in saved && typeof saved.identity === 'string',
       `提交结果必须带提交侧身份证据：${JSON.stringify(saved)}`,
@@ -488,8 +488,8 @@ test('E07-01 占位被同名 0 字节外部文件替换 → 拒绝，外部对�
       const path = h.payloadPath();
       unlinkSync(path);
       writeFileSync(path, '', 'utf8'); // 同样是 0 字节：外观无法区分
-      const after = lstatSync(path);
-      foreignIno = `${after.dev}:${after.ino}`;
+      const after = lstatSync(path, { bigint: true });
+      foreignIno = encodeExactIdentity({ dev: after.dev, ino: after.ino });
     });
 
     const res = await h.provider.trashEntry!(OP, 'a.md', sourceIdentity!);
@@ -498,9 +498,9 @@ test('E07-01 占位被同名 0 字节外部文件替换 → 拒绝，外部对�
     assert.equal(res.status, 'REJECTED', `必须拒绝：${JSON.stringify(res)}`);
     assert.equal(res.errorCode, 'ERR_ENTRY_EXISTS');
 
-    const kept = lstatSync(h.payloadPath());
-    assert.equal(kept.size, 0);
-    assert.equal(`${kept.dev}:${kept.ino}`, foreignIno, '外部对象必须原样保留');
+    const kept = lstatSync(h.payloadPath(), { bigint: true });
+    assert.equal(kept.size, 0n);
+    assert.equal(encodeExactIdentity({ dev: kept.dev, ino: kept.ino }), foreignIno, '外部对象必须原样保留');
     assert.equal(lstatSync(join(h.root, 'a.md')).isFile(), true, '源文件不得被移走');
   });
 });
@@ -545,7 +545,7 @@ test('E07-03 占位被删除（名字空出）→ 重新占位一次并成功移
 });
 
 /* ================================================================== */
-/* E08 · 对外身份出口保持旧编码（本轮不切换）                            */
+/* E08 · 对外身份出口使用规范 wsid1 精确身份                            */
 /* ================================================================== */
 
 test('E08-01 identityOf / entryFacts 返回规范 wsid1 精确身份', async () => {
