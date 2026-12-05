@@ -15,6 +15,7 @@ Status: IMPLEMENTATION_IN_PROGRESS
 4. Hidden refresh: accept a safe historical pre-save identity only when it proves a match to the current Provider identity; require usable save-side and post-save evidence.
 5. Trash reconciliation: nonterminal records with unsafe/invalid identity remain conflicted; do not promote, abort, restore, or mark missing.
 6. Metadata stale clear: an unsupported Provider identity capability is not evidence of absence and must return ERR_COMMAND_UNSUPPORTED without mutating Store state.
+7. Structure-move metadata migration: compare historical identity to the target Provider identity by proof, while preserving the raw historical Store key.
 
 ## Explicit exclusions
 
