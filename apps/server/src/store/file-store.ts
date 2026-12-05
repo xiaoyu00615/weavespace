@@ -1254,10 +1254,10 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
      * 记录才是这次提交的结果。这样"只改颜色"不会把别的窗口刚写的标签覆盖回旧值——
      * 因为没传的字段根本不参与写入。
      *
-     * R1-01：参与合并的"已有记录"必须**身份四元组完全一致**。路径相同但对象换了时，
-     * 那条旧记录与本次写入无关：
-     * - 不能拿它的 `alias` / `tags` 补齐（否则新文件继承了旧标注）；
-     * - 也不能因为它存在而覆盖它（否则旧对象的历史被静默销毁，恢复后标注就没了）。
+     * D8：先在完整项目/根/路径范围内寻找唯一可证明的逻辑身份匹配。
+     * - 唯一匹配时只更新该行，且保留原始 raw identity key；
+     * - mismatch 与 unprovable 历史不参与字段合并，也不被覆盖；
+     * - 多条逻辑匹配候选直接冲突，不能选择首条或自动合并。
      *
      * 全程同步：`writeConfigAtomic` 内部无 await，因此与其它配置提交之间不存在
      * "读旧值—写新值"的交错。
@@ -1630,14 +1630,9 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
       if (existing.identity === input.identity) return { changed: false, outcome: 'unchanged' as const };
 
       /*
-       * 目标四元组已经存在（H1-02）：把它改过去就会写出**两条同一四元组**的记录，
-       * 而 `parseConfig` 把重复四元组判为损坏——下次启动整份配置都读不出来。
-       *
-       * 保守处理只有一个：什么都不写，如实回报 `skipped-conflict`。
-       * - 不覆盖目标记录（那是另一个对象的标注，静默改动它比"这次没刷新"更糟）；
-       * - 不删掉旧记录（它仍是一条可能还有用的历史）；
-       * - 不抛错：调用方是**已经成功的正文保存**，这里失败绝不能反过来把保存说成失败。
-       * 结果只是这条标注暂时停在旧身份上（读取侧如实报 `rebound`），用户可重新设置。
+       * 目标路径出现逻辑匹配或不可证的另一条历史记录时，不能自动重绑。
+       * 保守处理：不覆盖目标记录、不删除旧记录，返回 `skipped-conflict`。
+       * 不抛错：调用方是**已经成功的正文保存**，刷新冲突绝不能反过来把正文保存说成失败。
        */
       const collision = current.metadata.some(
         (entry) =>
