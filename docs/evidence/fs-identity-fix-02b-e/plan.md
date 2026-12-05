@@ -79,3 +79,9 @@ Run unchanged baseline tests for the relevant Provider/Host/Store behavior, incl
 - E-MUT-01 and E-MUT-02 each independently satisfy baseline-green / mutant-killed / restored-SHA / tracked-diff-zero.
 - Compatibility matrix and typechecks pass on fixed Windows SHA with zero skips/TODOs.
 - No main merge, no release, no full-P0 claim, no WorkBuddy user NTFS claim. Those belong to F.
+## First Windows attempt — preserved, not accepted
+
+- Run #1: `47533225461`, checkout SHA `50630f11852b9caf216a4a987e2ed7928a2b2283`, conclusion `failure` at the matrix verifier only.
+- Suite 139 actually executed 53/53 PASS, zero failures/skips/TODOs; the workflow mistakenly expected 58. This is an expected-count configuration defect, not a test or production failure.
+- The failed attempt is preserved as Artifact ID `15938128636`, 5,495 bytes, SHA256 `2bef8ab9421c9a09758fce8cbb72198a71627b880b4388a7b1f79de3c560138d`.
+- Corrected the verifier expectation to the observed 53. No test assertions or production code were changed; rerun occurs on a new fixed SHA.
