@@ -1402,8 +1402,10 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
       );
       let matches: ConfigMetadataEntry[];
       if (input.path === '') {
-        // Project-root identity is the rootToken namespace, never wsid1.
-        matches = scoped.filter((entry) => entry.identity === input.identity);
+        // Root metadata is keyed by rootToken, not an entry identity. A malformed
+        // historical identity at this path is unprovable, not a stale mismatch.
+        if (input.identity !== input.rootToken) return { changed: false };
+        matches = scoped.filter((entry) => entry.identity === input.rootToken);
       } else {
         if (!isExactCurrentIdentity(input.identity)) return { changed: false };
         matches = scoped.filter((entry) => matchStoredIdentity(entry.identity, input.identity).kind === 'match');
@@ -1452,10 +1454,13 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
 
       let doomed: ConfigMetadataEntry[] = [];
       if (input.path === '') {
-        // Root records use rootToken as their identity namespace.
-        if (input.currentIdentity !== null) {
-          doomed = scoped.filter((entry) => entry.identity !== input.currentIdentity);
-        }
+        // Root records use rootToken as a separate identity namespace. The only
+        // provable current value is this rootToken; any other value (including
+        // null) is not evidence that a root record is stale. Even with a matching
+        // current rootToken, a row whose identity differs is malformed history,
+        // not a proven mismatch, so preserve it for explicit/manual resolution.
+        if (input.currentIdentity !== input.rootToken) return { changed: false, removed: 0 };
+        return { changed: false, removed: 0 };
       } else if (input.currentIdentity === null) {
         // Only an explicit, confirmed absence can stale-clear usable history.
         // Unsafe/invalid legacy keys remain untouched because their ownership
