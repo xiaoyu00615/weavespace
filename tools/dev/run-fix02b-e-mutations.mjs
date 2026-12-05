@@ -93,7 +93,7 @@ runMutation({
 });
 
 const publicMarker = "      const sourceIdentity = sourceStats.text;\n      if (!recordMatches(expectedIdentity, sourceStats.identity)) return reject('ERR_ENTRY_SOURCE_CHANGED');";
-const publicReplacement = 'function recordMatches(raw: unknown, current: ExactEntryIdentity): boolean {\n  const parsed = parseStoredIdentity(raw);\n  if (parsed.kind !== \'exact\' && parsed.kind !== \'legacy-safe\') return false;\n  return `${Number(parsed.dev)}:${Number(parsed.ino)}` === `${Number(current.dev)}:${Number(current.ino)}`;\n}';
+const publicReplacement = "      const sourceIdentity = sourceStats.text;\n      const parsedExpected = parseStoredIdentity(expectedIdentity);\n      const legacyMatch = (parsedExpected.kind === 'exact' || parsedExpected.kind === 'legacy-safe') &&\n        `${Number(parsedExpected.dev)}:${Number(parsedExpected.ino)}` === `${Number(sourceStats.identity.dev)}:${Number(sourceStats.identity.ino)}`;\n      if (!legacyMatch) return reject('ERR_ENTRY_SOURCE_CHANGED');";
 runMutation({
   label: 'E-MUT-02 public trashEntry recordMatches legacy fallback',
   marker: publicMarker,
