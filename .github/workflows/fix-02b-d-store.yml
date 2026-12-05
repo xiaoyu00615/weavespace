@@ -121,9 +121,12 @@ jobs:
       - name: Run Store historical identity compatibility suite
         run: |
           node --test --test-timeout=30000 tests/suites/147-fs-identity-store-compat.test.ts 2>&1 | Tee-Object -FilePath ci-store-compat.log
-          $rc = $LASTEXITCODE
-          "store-compat=$rc" | Tee-Object -FilePath ci-exits.log -Append
-          exit $rc
+          $runnerRc = $LASTEXITCODE
+          "store-compat=$runnerRc" | Tee-Object -FilePath ci-exits.log -Append
+          node tools/dev/verify-fix02b-d-store.mjs ci-store-compat.log $runnerRc
+          $verifyRc = $LASTEXITCODE
+          "store-verify=$verifyRc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $verifyRc
 
       - name: Run full FIX-02B suite; require all 25 green
         run: |
