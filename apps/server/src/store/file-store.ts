@@ -1392,14 +1392,23 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
     async commitMetadataClear(input) {
       assertOpen();
       assertMutationsAllowed();
-      const existing = current.metadata.find(
+      const scoped = current.metadata.filter(
         (entry) =>
           entry.projectId === input.projectId &&
           sameEntryPath(entry.path, input.path) &&
-          entry.rootToken === input.rootToken &&
-          entry.identity === input.identity,
+          entry.rootToken === input.rootToken,
       );
-      if (!existing) return { changed: false };
+      let matches: ConfigMetadataEntry[];
+      if (input.path === '') {
+        // Project-root identity is the rootToken namespace, never wsid1.
+        matches = scoped.filter((entry) => entry.identity === input.identity);
+      } else {
+        if (!isExactCurrentIdentity(input.identity)) return { changed: false };
+        matches = scoped.filter((entry) => matchStoredIdentity(entry.identity, input.identity).kind === 'match');
+      }
+      // Clear exactly one proven raw record. Ambiguity is a safe no-op.
+      if (matches.length !== 1) return { changed: false };
+      const existing = matches[0]!;
       const next: ConfigState = {
         version: 5,
         commitSeq: current.commitSeq + 1,
@@ -1432,13 +1441,33 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
     async commitMetadataClearStale(input) {
       assertOpen();
       assertMutationsAllowed();
-      const doomed = current.metadata.filter(
+      const scoped = current.metadata.filter(
         (entry) =>
           entry.projectId === input.projectId &&
           entry.rootToken === input.rootToken &&
-          sameEntryPath(entry.path, input.path) &&
-          entry.identity !== input.currentIdentity,
+          sameEntryPath(entry.path, input.path),
       );
+
+      let doomed: ConfigMetadataEntry[] = [];
+      if (input.path === '') {
+        // Root records use rootToken as their identity namespace.
+        if (input.currentIdentity !== null) {
+          doomed = scoped.filter((entry) => entry.identity !== input.currentIdentity);
+        }
+      } else if (input.currentIdentity === null) {
+        // Only an explicit, confirmed absence can stale-clear usable history.
+        // Unsafe/invalid legacy keys remain untouched because their ownership
+        // cannot be reconstructed or safely declared obsolete.
+        doomed = scoped.filter((entry) => isUsableStoredIdentity(entry.identity));
+      } else {
+        // Unsupported, opaque, unsafe, or malformed current values are not
+        // evidence that any historical row is stale.
+        if (!isExactCurrentIdentity(input.currentIdentity)) return { changed: false, removed: 0 };
+        doomed = scoped.filter(
+          (entry) => matchStoredIdentity(entry.identity, input.currentIdentity).kind === 'mismatch',
+        );
+      }
+
       if (doomed.length === 0) return { changed: false, removed: 0 };
       const drop = new Set(doomed);
       const next: ConfigState = {
