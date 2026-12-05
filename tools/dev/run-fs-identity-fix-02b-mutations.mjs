@@ -11,7 +11,7 @@ const probes = [
     file: 'packages/storage/local-provider.ts',
     patches: [{
       before: 'const sameEntryIdentity = sameExactIdentity;',
-      after: "const sameEntryIdentity = (left: EntryIdentity, right: EntryIdentity): boolean =>\\n  String(Number(left.dev)) + ':' + String(Number(left.ino)) === String(Number(right.dev)) + ':' + String(Number(right.ino));",
+      after: "const sameEntryIdentity = (left: EntryIdentity, right: EntryIdentity): boolean =>\n  String(Number(left.dev)) + ':' + String(Number(left.ino)) === String(Number(right.dev)) + ':' + String(Number(right.ino));",
     }],
     tests: ['tests/suites/143-fs-identity-cutover-red.test.ts'],
     expectedFailure: 'P05 internal reservation exact comparison rejects foreign zero-byte object',
@@ -20,7 +20,7 @@ const probes = [
     name: 'Host raw-string equality fallback',
     file: 'apps/server/src/identity-compat.ts',
     patches: [{
-      before: 'return matchRecord(parseStoredIdentity(storedIdentity), {\\n    dev: current.dev,\\n    ino: current.ino,\\n  });',
+      before: 'return matchRecord(parseStoredIdentity(storedIdentity), {\n    dev: current.dev,\n    ino: current.ino,\n  });',
       after: "return storedIdentity === currentIdentity ? { kind: 'match' } : { kind: 'mismatch' };",
     }],
     tests: ['tests/suites/145-fs-identity-host-compat.test.ts'],
@@ -37,6 +37,16 @@ const probes = [
     expectedFailure: 'D01 explicit object clear uses logical match and preserves unrelated raw history',
   },
   {
+    name: 'Confirmed missing stale clear deletes unsafe history',
+    file: 'apps/server/src/store/file-store.ts',
+    patches: [{
+      before: 'doomed = scoped.filter((entry) => isUsableStoredIdentity(entry.identity));',
+      after: 'doomed = scoped;',
+    }],
+    tests: ['tests/suites/147-fs-identity-store-compat.test.ts'],
+    expectedFailure: 'D02 confirmed missing stale-clear removes usable history but preserves unsafe and invalid keys',
+  },
+  {
     name: 'Stale clear treats unprovable as mismatch',
     file: 'apps/server/src/store/file-store.ts',
     patches: [{
@@ -44,7 +54,7 @@ const probes = [
       after: "(entry) => matchStoredIdentity(entry.identity, input.currentIdentity).kind !== 'match',",
     }],
     tests: ['tests/suites/147-fs-identity-store-compat.test.ts'],
-    expectedFailure: 'D02 confirmed missing stale-clear removes usable history but preserves unsafe and invalid keys',
+    expectedFailure: 'A15 explicit stale clear preserves safe matching and unsafe records, removes proven mismatch',
   },
   {
     name: 'Relocation ignores destination collision',
@@ -125,7 +135,7 @@ for (const probe of probes) {
   const absolute = resolve(root, probe.file);
   const original = await readFile(absolute);
   const beforeSha = digest(original);
-  let mutated = original.toString('utf8').replace(/\\r\\n/g, '\\n');
+  let mutated = original.toString('utf8').replace(/\r\n/g, '\n');
   for (const patch of probe.patches) {
     const count = mutated.split(patch.before).length - 1;
     if (count !== 1) throw new Error(probe.name + ': expected one mutation marker, found ' + count);
@@ -147,8 +157,8 @@ for (const probe of probes) {
     console.error(JSON.stringify({ name: probe.name, restoration: 'FAILED', beforeSha, afterSha }));
     throw new Error(probe.name + ': source bytes were not restored');
   }
-  const output = String(execution?.stdout ?? '') + '\\n' + String(execution?.stderr ?? '');
-  const failureLine = output.split(/\\r?\\n/).find((line) => line.startsWith('not ok ') && line.includes(probe.expectedFailure));
+  const output = String(execution?.stdout ?? '') + '\n' + String(execution?.stderr ?? '');
+  const failureLine = output.split(/\r?\n/).find((line) => line.startsWith('not ok ') && line.includes(probe.expectedFailure));
   const killed = !execution?.error && execution?.status !== 0 && Boolean(failureLine);
   const row = {
     name: probe.name, result: killed ? 'KILLED' : 'SURVIVED_OR_INVALID',
