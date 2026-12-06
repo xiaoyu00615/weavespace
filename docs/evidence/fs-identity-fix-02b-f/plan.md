@@ -1,6 +1,6 @@
 # FIX-02B-F · Final joint acceptance
 
-Status: ORIGINAL_F1_WINDOWS_CI_PASS / F2_ATTEMPT_01_BLOCKED / F2_R1_CLOUD_PASS / F2_ATTEMPT_02_BLOCKED_B5 / F2_R2_HARNESS_REPAIR / NEW_F1_PENDING / F3_OPEN.
+Status: ORIGINAL_F1_WINDOWS_CI_PASS / F2_ATTEMPT_01_BLOCKED / F2_R1_CLOUD_PASS / F2_ATTEMPT_02_BLOCKED_B5 / F2_R2_HARNESS_REPAIR / F2_R2_CLOUD_PASS / F2_R2_WORKBUDDY_PENDING / F3_OPEN.
 
 - Parent E branch: `wip/fs-identity-fix-02b-e-fixture-mutation`.
 - Parent E HEAD: `35cf75d7e0ddb04bcac5b31a0e5b7ceefdea38f4` (E code/test SHA `966766b445912e20919cca9a3d61611777db8ad4`, followed by E plan and independent-review documents).
@@ -188,3 +188,21 @@ The evidence-record update itself is documentation-only. The resulting branch HE
 - After the negative-control child exit code 17 is captured and asserted, the regression script now resets only its own `$global:LASTEXITCODE` to 0 before printing success and returning to GitHub Actions.
 - The expected child exit code remains independently asserted as 17 in the returned helper result and is not masked.
 - A new hosted Windows run on the final task/document SHA must pass this regression and all subsequent F1 gates before any WorkBuddy retry.
+
+
+## F2-R2 · Hosted Windows F1 — PASS
+
+- Workflow Run #28: `47611752833`, conclusion `success`; job `145962783470`.
+- Exact validated SHA: `05e0dd8dd5d3e7d57372cb64ef0b9f002a71671e`.
+- Windows runner: Windows Server 2022 / Windows 10.0.26100; Node `v22.23.5`; npm `10.9.9`.
+- Explicit Windows PowerShell 5.1 execution: PASS. The logger regression passed UTF-8 BOM/strict decoding/no-NUL, `Get-Content` / `ConvertFrom-Json`, merged stdout/stderr, child exit codes 0 and 17, and caller `ErrorActionPreference` restoration.
+- Canonical TEMP setup: PASS. Three ordinary NTFS roots `default-temp`, `checkout`, `runner-temp`: 3/3 READY. Three real junction controls: 3/3 REJECTED with `REPARSE_POINT`.
+- Root and Shell `npm ci`: PASS. Core/apps typecheck, Shell build, package boundary: PASS.
+- Focused cross-layer: 229/229 pass; zero failures/cancellations/skips/TODOs.
+- Full P0: 2,708 tests; 2,705 pass; zero failures/cancellations; 2 skipped; 1 TODO; all 148/148 suites loaded.
+- Tracked source diff: 0. Owned TEMP identity verification and cleanup: PASS (exit 0).
+- Evidence artifact ID `15971073025`, 156,764 bytes, SHA256 `d5c1d85b7900d16bfa313871a602ffcc624c1d93ff5755e3c228118771e9c3d3`.
+- GitHub Actions emitted a post-job npm cache reservation warning because another job was creating the same cache; this occurred after all gates, artifact upload, and cleanup, and the workflow conclusion remained `success`. It does not change the gate results.
+- This is hosted F1 PASS only. WorkBuddy local F2-R2 has not yet run on this SHA; F3 remains OPEN.
+
+The plan update itself is documentation-only. The final F2-R2 task must use the exact `head_sha` of the latest successful Windows workflow run on the final branch HEAD.
