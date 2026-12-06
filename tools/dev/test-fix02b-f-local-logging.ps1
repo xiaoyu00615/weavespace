@@ -40,8 +40,12 @@ exit 0
 
   $successLog = Join-Path $testRoot 'success.log'
   $successArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $successScript)
+  $expectedErrorActionPreference = $ErrorActionPreference
   $success = Invoke-Fix02bLoggedProcess -Name 'encoding-success' -Executable $powershellExe -ArgList $successArgs -LogPath $successLog
 
+  if ($ErrorActionPreference -ne $expectedErrorActionPreference) {
+    throw 'Logger did not restore the caller ErrorActionPreference after native stderr capture'
+  }
   if ($success.exitCode -ne 0) {
     throw "Expected child exit 0, received $($success.exitCode)"
   }
@@ -85,6 +89,9 @@ exit 17
   $failureArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $failureScript)
   $failure = Invoke-Fix02bLoggedProcess -Name 'exit-code-preservation' -Executable $powershellExe -ArgList $failureArgs -LogPath $failureLog
 
+  if ($ErrorActionPreference -ne $expectedErrorActionPreference) {
+    throw 'Logger did not restore the caller ErrorActionPreference after nonzero process capture'
+  }
   if ($failure.exitCode -ne 17) {
     throw "Native nonzero exit code was not preserved; expected=17 actual=$($failure.exitCode)"
   }
@@ -99,6 +106,7 @@ exit 17
   Write-Host 'Get-Content / ConvertFrom-Json round trip: PASS'
   Write-Host 'Merged stdout/stderr preservation: PASS'
   Write-Host 'Native exit-code preservation (0 and 17): PASS'
+  Write-Host 'Caller ErrorActionPreference restoration: PASS'
 }
 finally {
   if (Test-Path -LiteralPath $testRoot) {
