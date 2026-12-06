@@ -1,6 +1,6 @@
 # FIX-02B-F · Final joint acceptance
 
-Status: F1_WINDOWS_CI_PASS / F2_WORKBUDDY_PENDING / F3_OPEN.
+Status: ORIGINAL_F1_WINDOWS_CI_PASS / F2_ATTEMPT_01_BLOCKED / F2_R1_HARNESS_REPAIR / NEW_F1_PENDING / F3_OPEN.
 
 - Parent E branch: `wip/fs-identity-fix-02b-e-fixture-mutation`.
 - Parent E HEAD: `35cf75d7e0ddb04bcac5b31a0e5b7ceefdea38f4` (E code/test SHA `966766b445912e20919cca9a3d61611777db8ad4`, followed by E plan and independent-review documents).
@@ -93,3 +93,27 @@ During F tooling setup, two helper-only verifier files were accidentally created
 - F2 WorkBuddy local Windows NTFS validation: PENDING user execution on exact SHA `d2e30119c09faf15956e8f7912f7f2abdb17147e` using `workbuddy-task.md` and `tools/dev/verify-fix02b-f-local.ps1`.
 - F3 final closure: OPEN until the local evidence is returned and reviewed.
 - Do not describe FIX-02B as finally accepted or released before F2 and F3 pass.
+
+
+## F2 attempt 01 · WorkBuddy local result — BLOCKED (2026-12-06)
+
+- Target SHA: `d2e30119c09faf15956e8f7912f7f2abdb17147e`; WorkBuddy confirmed exact detached HEAD, clean tracked/untracked worktree, no staged changes, `main == origin/main == 79b99e53`.
+- Result: `BLOCKED`; the local script crashed at line 21 before evidenceRoot creation. No formal gate ran; `npm ci`, typechecks, build, package check, 16 focused suites, full P0, and NTFS positive/negative controls are all `NOT_RUN`.
+- B1: `git branch --show-current` returns empty output in the task-required detached state; direct `.Trim()` invocation throws `InvokeMethodOnNull`.
+- B2: the local script did not establish an owned canonical TEMP/TMP. Default TEMP resolved through an 8.3 path while `realpathSync.native` returned the long path. WorkBuddy's diagnostic A/B experiment reported Suite 103: short-path TEMP 3/22 pass and 19 fail; canonical long-path TEMP 22/22 pass. This is harness/environment normalization evidence, not a production-code failure result.
+- Local runtime: Node `v22.22.2` / npm `10.9.7`; hosted F1 runtime: Node `v22.23.5` / npm `10.9.9`. Any retry must report the mismatch; it must not claim same-runtime equivalence.
+- WorkBuddy-reported ZIP: `C:\Users\Administrator\AppData\Local\Temp\ws-fix02b-f-workbuddy-blocked-20261206T113631.zip`; 29,539 bytes; SHA256 `0b5244e8e6c81e7d126616d90e96d582c91dd022ef0c9412fd0e0264f501e067`. The archive was retained locally; raw ZIP was not attached to this review conversation at the time this record was written.
+- Final Git state reported by WorkBuddy: HEAD unchanged at target SHA, clean worktree, zero commits, zero pushes, no merge, main untouched. Repository left detached at the target SHA.
+- This attempt is a harness `BLOCKED`, not a FIX-02B production validation failure and not a local PASS.
+
+## F2-R1 · Harness-only repair
+
+- Repair branch: `wip/fs-identity-fix-02b-f2-harness-repair`.
+- Parent: `c1e899a8be0573c2b6a18f782bbbf53150a7e4b2`.
+- Scope is limited to the local verification harness, F2 task/evidence documentation, and the Windows acceptance workflow trigger. No Storage, Provider, Host, Store, Shell, schema, protocol, or production identity implementation changes are permitted.
+- B1 correction: identify detached state using `git rev-parse --abbrev-ref HEAD`, which returns `HEAD` instead of an empty branch name.
+- B2 correction: resolve the original TEMP parent through `realpathSync.native`; create owned canonical TEMP/TMP and a separate owned RUNNER_TEMP on the same volume; verify exact canonical paths and BigInt identities before running probes.
+- B3 correction: stop all subsequent gates at the first non-zero result while still preserving logs, native exit codes, final read-only Git checks, manifest, and ZIP.
+- B4 correction: set RUNNER_TEMP so the shared probe produces all three required contexts and explicitly assert 3/3 ordinary NTFS roots READY and 3/3 real junction controls REJECTED. Two controls must never be accepted as three.
+- Cleanup correction: remove only the owned TEMP/RUNNER_TEMP directories after rechecking lstat BigInt dev/ino/birthtimeNs tokens and canonical paths. Evidence directory and ZIP remain outside those owned directories.
+- The repaired branch must pass a new hosted Windows F1 workflow on its exact final SHA before a new WorkBuddy F2 task is issued. The original F2 BLOCKED attempt and its hash remain preserved above.
