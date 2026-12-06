@@ -5,6 +5,7 @@ on:
     branches:
       - 'wip/fs-identity-fix-02b-f-final-acceptance'
       - 'wip/fs-identity-fix-02b-f2-harness-repair'
+      - 'wip/fs-identity-fix-02b-f2-harness-repair-r2'
   workflow_dispatch:
 
 permissions:
@@ -59,6 +60,16 @@ jobs:
             throw 'Local WorkBuddy verifier PowerShell syntax parse failed'
           }
           Write-Host 'Local WorkBuddy verifier PowerShell syntax: PASS'
+
+      - name: Execute local logger regression under Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSVersion.Minor -ne 1) {
+            throw "Expected Windows PowerShell 5.1, got $($PSVersionTable.PSVersion)"
+          }
+          & .\tools\dev\test-fix02b-f-local-logging.ps1
+          Write-Host "Windows PowerShell 5.1 logger regression execution: PASS"
 
       - name: Establish owned canonical TEMP and record environment
         run: |
