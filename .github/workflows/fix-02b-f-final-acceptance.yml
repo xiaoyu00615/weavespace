@@ -162,7 +162,7 @@ jobs:
           exit $verifyRc
 
       - name: Run original complete P0 entry point
-        if: always() && !cancelled()
+        if: success()
         run: |
           npm run test:p0 2>&1 | Tee-Object -FilePath ci-test-p0.log
           $runnerRc = $LASTEXITCODE
