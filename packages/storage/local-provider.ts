@@ -85,6 +85,10 @@ export interface StorageFaultHooks {
   identityUnsupportedForTest?: true;
   /** 在落盘前抛出即可模拟磁盘/IO 失败（CT-06）。 */
   beforeCommit?: () => void;
+  /** FIX-03-A: test-only naming clock; absent hook preserves the existing clock. */
+  saveTempTimestampForTest?: () => number;
+  /** FIX-03-A: test-only barrier after real temporary write, before C3. */
+  afterSaveTempWriteForTest?: (info: { readonly relativePath: string; readonly tempPath: string }) => Promise<void> | void;
   /** 落盘成功后抛出，用于模拟"副作用已发生但确认丢失"（UNKNOWN，CT-06）。 */
   afterCommit?: () => void;
   /**
@@ -1687,8 +1691,11 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
         return { status: 'FAILED', errorCode: 'ERR_PATH_OUTSIDE_ROOT' };
       }
 
-      tempPath = join(parentDir, `.ws-tmp-${process.pid}-${Date.now()}`);
+      tempPath = join(parentDir, `.ws-tmp-${process.pid}-${faults.saveTempTimestampForTest?.() ?? Date.now()}`);
       await writeFile(tempPath, payload);
+      if (faults.afterSaveTempWriteForTest) {
+        await faults.afterSaveTempWriteForTest({ relativePath: path, tempPath });
+      }
 
       // C3：最终 rename 之前
       checkpoint('C3');
