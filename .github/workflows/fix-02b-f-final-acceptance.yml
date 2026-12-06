@@ -38,6 +38,19 @@ jobs:
             package-lock.json
             apps/shell/package-lock.json
 
+      - name: Parse local WorkBuddy verifier without executing it
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tokens = $null
+          $parseErrors = $null
+          $verifierPath = Join-Path (Get-Location).Path 'tools/dev/verify-fix02b-f-local.ps1'
+          [System.Management.Automation.Language.Parser]::ParseFile($verifierPath, [ref]$tokens, [ref]$parseErrors) | Out-Null
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | Format-List | Out-String | Write-Host
+            throw 'Local WorkBuddy verifier PowerShell syntax parse failed'
+          }
+          Write-Host 'Local WorkBuddy verifier PowerShell syntax: PASS'
+
       - name: Establish owned canonical TEMP and record environment
         run: |
           $ErrorActionPreference = 'Stop'
