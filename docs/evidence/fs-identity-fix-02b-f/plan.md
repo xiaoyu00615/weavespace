@@ -1,6 +1,6 @@
 # FIX-02B-F · Final joint acceptance
 
-Status: ORIGINAL_F1_WINDOWS_CI_PASS / F2_ATTEMPT_01_BLOCKED / F2_R1_HARNESS_REPAIR_CLOUD_PASS / F2_R1_WORKBUDDY_PENDING / F3_OPEN.
+Status: ORIGINAL_F1_WINDOWS_CI_PASS / F2_ATTEMPT_01_BLOCKED / F2_R1_CLOUD_PASS / F2_ATTEMPT_02_BLOCKED_B5 / F2_R2_HARNESS_REPAIR / NEW_F1_PENDING / F3_OPEN.
 
 - Parent E branch: `wip/fs-identity-fix-02b-e-fixture-mutation`.
 - Parent E HEAD: `35cf75d7e0ddb04bcac5b31a0e5b7ceefdea38f4` (E code/test SHA `966766b445912e20919cca9a3d61611777db8ad4`, followed by E plan and independent-review documents).
@@ -134,3 +134,26 @@ During F tooling setup, two helper-only verifier files were accidentally created
 - This proves the repaired F1 hosted workflow and PowerShell syntax. It does not execute the local WorkBuddy script and does not replace F2.
 
 The evidence-record update itself is documentation-only. The resulting branch HEAD must receive its own hosted F1 run; WorkBuddy F2 must use the exact `head_sha` from that latest successful run, not the preceding SHA above.
+
+
+## F2 attempt 02 · WorkBuddy local result — BLOCKED by B5 (2026-12-06)
+
+- Target SHA: `70751f82d46d5db6c4b079c6d1b6e7c995fb694f`; WorkBuddy confirmed exact detached HEAD, clean tracked/untracked worktree, frozen `main == origin/main == 79b99e53`.
+- Result: `BLOCKED` during PREFLIGHT, before any formal gate. The 14 acceptance gates are all `NOT_RUN`; no P0, focused TAP, typecheck, build, package check, or NTFS 3/3 result was produced in this attempt.
+- B5: `Invoke-LoggedStep` created each log with `Set-Content -Encoding UTF8` and then appended process output through `Tee-Object -Append`. On Windows PowerShell 5.1, Tee-Object's default append encoding is UTF-16LE, producing a mixed UTF-8-BOM/UTF-16LE file. Reading the setup log through `Get-Content` produced NUL-interleaved JSON; `ConvertFrom-Json` failed at line 212.
+- Independent evidence reported by WorkBuddy: 101-byte minimal reproduction under host `5.1.26100.9818`; script `manifest.json` failure text contained 611 NUL characters; cloud F1 workflow step was explicitly named `Parse local WorkBuddy verifier without executing it` and used `shell: pwsh`, so it had not exercised the logger under target PowerShell 5.1.
+- Local runtime: Windows 11 build 26200, NTFS C: and D:, Node `v22.22.2`, npm `10.9.7`; hosted runtime remains Node `v22.23.5` / npm `10.9.9`. Runtime parity remains false.
+- Evidence ZIP: `C:\Users\Administrator\AppData\Local\Temp\ws-f2-r1-workbuddy-blocked-20261206T124210.zip`; 18,571 bytes; SHA256 `587422b72dc897b641462bdd9a6771df44b260828947a688bfcfc9418c888423`; 20 entries. WorkBuddy reports it was provided as a downloadable artifact in its local execution context; raw ZIP was not attached to this review context.
+- Two owned temporary directories were created but not registered in `ownedDirectories` before the JSON parse exception. WorkBuddy verified their lstat identities still matched creation tokens and left them untouched rather than deleting by path alone. Final Git checks all returned 0; no commits, pushes, or merges.
+- This is a harness `BLOCKED`, not a production validation failure and not a local PASS. Preserve this attempt and ZIP hash.
+
+## F2-R2 · B5 logging repair
+
+- New repair branch: `wip/fs-identity-fix-02b-f2-harness-repair-r2`.
+- Parent SHA: `70751f82d46d5db6c4b079c6d1b6e7c995fb694f`; the R1 branch and its cloud result remain unchanged.
+- Scope: local verification harness, a small shared logging helper, a PowerShell 5.1 logger regression, WorkBuddy task instructions, and the Windows acceptance workflow. No production implementation or test assertions change.
+- B5 fix: replace mixed `Set-Content` + `Tee-Object -Append` logging with a single `System.IO.StreamWriter` per process log, using one explicit UTF-8-with-BOM encoding for header and all merged stdout/stderr lines.
+- The main verifier dot-sources `tools/dev/fix02b-f-local-logging.ps1`; all native-step logs use the shared helper.
+- New regression: `tools/dev/test-fix02b-f-local-logging.ps1`. It must run in Windows PowerShell 5.1, parse the main verifier and helper, test UTF-8 BOM and strict decoding/no NULs, re-read JSON using the same `Get-Content` / `ConvertFrom-Json` path, preserve merged stdout/stderr, and preserve native exit codes 0 and 17.
+- The GitHub Actions workflow now explicitly executes this regression using `shell: powershell` before the full F1 gates. The existing `pwsh` parse-only check is not treated as a substitute.
+- New F1 must pass on its exact final SHA before issuing another WorkBuddy F2 task. Keep F3 OPEN until the new local evidence is independently reviewed.
