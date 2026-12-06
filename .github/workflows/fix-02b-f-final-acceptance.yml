@@ -29,6 +29,15 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
+      - name: Verify fixed-SHA checkout is detached
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $actual = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $actual -ne $env:GITHUB_SHA) { throw 'Checkout SHA mismatch' }
+          $headName = git rev-parse --abbrev-ref HEAD
+          if ($LASTEXITCODE -ne 0 -or $headName -ne 'HEAD') { throw "Expected detached HEAD, got '$headName'" }
+          Write-Host "Fixed-SHA checkout detached-state: PASS ($headName)"
+
       - name: Setup pinned Node.js
         uses: actions/setup-node@v4
         with:
