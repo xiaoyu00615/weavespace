@@ -31,7 +31,7 @@
    powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/dev/test-fix02b-f-local-logging.ps1
    ```
 
-   必须看到 UTF-8、Get-Content/ConvertFrom-Json、stdout/stderr 和退出码 0/17 四项 PASS。此测试会同时使用 Windows PowerShell 5.1 解析主验收脚本与日志 helper。
+   必须看到 UTF-8、Get-Content/ConvertFrom-Json、stdout/stderr、退出码 0/17、ErrorActionPreference 恢复五项 PASS。此测试会同时使用 Windows PowerShell 5.1 解析主验收脚本与日志 helper。
 
 5. 仍在 Windows PowerShell 5.1 下执行正式脚本：
 
@@ -83,3 +83,6 @@
 - Before the formal verifier, execute `tools/dev/test-fix02b-f-local-logging.ps1` under Windows PowerShell 5.1. It must parse the main verifier/helper under 5.1, round-trip JSON through the same `Get-Content` / `ConvertFrom-Json` path, preserve merged stdout/stderr, reject NUL/mixed encoding, and preserve native exit codes 0 and 17.
 - Cloud F1 must execute this regression under an explicit GitHub Actions `shell: powershell` step (Windows PowerShell 5.1), not merely parse the script under `pwsh`.
 - No production code, storage implementation, host/store consumer, test assertion, or security boundary may be changed.
+
+
+- Logger helper temporarily sets its local `ErrorActionPreference` to `Continue` while collecting a native process, because Windows PowerShell 5.1 converts redirected native stderr into `NativeCommandError` records. It restores the caller's prior preference in `finally`; native exit code remains the authoritative gate result.
