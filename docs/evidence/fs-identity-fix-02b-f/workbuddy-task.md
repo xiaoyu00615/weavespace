@@ -31,7 +31,7 @@
    powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/dev/test-fix02b-f-local-logging.ps1
    ```
 
-   必须看到 UTF-8、Get-Content/ConvertFrom-Json、stdout/stderr、退出码 0/17、ErrorActionPreference 恢复五项 PASS。此测试会同时使用 Windows PowerShell 5.1 解析主验收脚本与日志 helper。
+   必须看到 UTF-8、Get-Content/ConvertFrom-Json、stdout/stderr、退出码 0/17、ErrorActionPreference 恢复五项 PASS，且测试脚本在断言预期的子进程退出码 17 后将自身 `$global:LASTEXITCODE` 重置为 0，避免把预期负向样本误报为测试失败。此测试会同时使用 Windows PowerShell 5.1 解析主验收脚本与日志 helper。
 
 5. 仍在 Windows PowerShell 5.1 下执行正式脚本：
 
@@ -86,3 +86,5 @@
 
 
 - Logger helper temporarily sets its local `ErrorActionPreference` to `Continue` while collecting a native process, because Windows PowerShell 5.1 converts redirected native stderr into `NativeCommandError` records. It restores the caller's prior preference in `finally`; native exit code remains the authoritative gate result.
+
+- The logger regression captures and asserts child exit code 17, then resets only the regression script's own `$global:LASTEXITCODE` to 0 before returning success to GitHub Actions. This does not change the captured child exit-code assertion.
