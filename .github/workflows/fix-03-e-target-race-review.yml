@@ -50,11 +50,13 @@ jobs:
           $rc = $LASTEXITCODE
           "target-race-native=$rc" | Add-Content fix03-e-evidence/exits.txt
           $tap = Get-Content -Raw fix03-e-evidence/target-race.tap
-          if ($rc -ne 1) { throw "Expected one deterministic assertion failure, got native exit $rc" }
-          if ($tap -notmatch '(?m)^not ok 1 - E01 stale expectedVersion must preserve a target replaced after the initial version read\r?$') { throw 'Expected E01 assertion was not the failure' }
-          if ($tap -notmatch 'external replacement must remain intact') { throw 'Expected target replacement assertion missing' }
-          if ($tap -notmatch '(?m)^# tests 1\r?$' -or $tap -notmatch '(?m)^# fail 1\r?$' -or $tap -notmatch '(?m)^# cancelled 0\r?$') { throw 'Unexpected TAP summary' }
-          if ($tap -notmatch 'FIX03_EVIDENCE') { throw 'Physical before/after evidence missing' }
+          if ($rc -ne 1) { throw "Expected two deterministic assertion failures, got native exit $rc" }
+          if (-not $tap.Contains('not ok 1 - E01 stale expectedVersion must preserve a target replaced after the initial version read')) { throw 'Expected E01 assertion was not the failure' }
+          if (-not $tap.Contains('external replacement must remain intact')) { throw 'Expected E01 replacement assertion missing' }
+          if (-not $tap.Contains('not ok 2 - E02 stale expectedVersion must preserve same-object concurrent content changes')) { throw 'Expected E02 assertion was not the failure' }
+          if (-not $tap.Contains('same-object concurrent content update must remain intact')) { throw 'Expected E02 content assertion missing' }
+          if (-not $tap.Contains('# tests 2') -or -not $tap.Contains('# fail 2') -or -not $tap.Contains('# cancelled 0')) { throw 'Unexpected TAP summary' }
+          if (-not $tap.Contains('FIX03_EVIDENCE') -or -not $tap.Contains('"label":"E02"')) { throw 'Physical before/after evidence missing' }
           'expected-red=0' | Add-Content fix03-e-evidence/exits.txt
           exit 0
       - name: Verify no production source mutation and record Git state

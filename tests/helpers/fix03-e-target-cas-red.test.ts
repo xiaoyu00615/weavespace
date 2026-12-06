@@ -1,6 +1,6 @@
 /** FIX-03-E independent characterization: expectedVersion must not be lost during temp preparation. */
 import assert from 'node:assert/strict';
-import { lstatSync, readFileSync, realpathSync, renameSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -51,6 +51,37 @@ test('E01 stale expectedVersion must preserve a target replaced after the initia
     // the expectedVersion read. Current implementation is expected to fail here.
     assert.deepEqual(actual.target,foreignBefore,'external replacement must remain intact');
     assert.deepEqual(actual.parked,original,'original target object must remain intact');
+    assert.equal(result.status,'CONFLICT','stale expectedVersion must be rejected');
+  } finally {
+    await rm(base,{recursive:true,force:true});
+  }
+});
+
+test('E02 stale expectedVersion must preserve same-object concurrent content changes',async()=>{
+  const base=await mkdtemp(join(realpathSync.native(tmpdir()),'ws-fix03-e-'));
+  const root=join(base,'root'),target=join(root,'a.md');
+  try {
+    await mkdir(root);
+    await writeFile(target,oldBody);
+    const original=snapshot(target);
+    assert.ok(original);
+    let hookCalls=0;
+    let concurrent:ReturnType<typeof snapshot>=null;
+    const faults:StorageFaultHooks={
+      afterSaveTempWriteForTest(){
+        hookCalls++;
+        writeFileSync(target,foreignBody);
+        concurrent=snapshot(target);
+      }
+    };
+    const provider=createLocalProvider({rootDir:root,faults});
+    const result=await provider.writeConditional('a.md',saveBody,contentVersionOf(oldBody));
+    const actual=snapshot(target);
+    console.log('FIX03_EVIDENCE '+JSON.stringify({label:'E02',hookCalls,original,concurrent,result,actual}));
+    assert.equal(hookCalls,1,'same-object race injection must run once');
+    assert.ok(concurrent);
+    assert.equal(concurrent.identity,original.identity,'the external writer must mutate the same object');
+    assert.deepEqual(actual,concurrent,'same-object concurrent content update must remain intact');
     assert.equal(result.status,'CONFLICT','stale expectedVersion must be rejected');
   } finally {
     await rm(base,{recursive:true,force:true});
