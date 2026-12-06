@@ -101,6 +101,11 @@ exit 17
   }
   $null = $strictUtf8.GetString($failureBytes, 3, $failureBytes.Length - 3)
 
+  # The child exit code 17 has been captured and asserted above. Reset the
+  # test process exit code so GitHub Actions does not mistake the expected
+  # negative-control child result for a failed regression script.
+  $global:LASTEXITCODE = 0
+
   Write-Host 'FIX-02B Windows PowerShell 5.1 logger regression: PASS'
   Write-Host 'UTF-8 BOM + payload encoding: PASS'
   Write-Host 'Get-Content / ConvertFrom-Json round trip: PASS'
