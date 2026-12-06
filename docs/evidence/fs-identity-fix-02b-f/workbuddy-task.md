@@ -18,7 +18,7 @@
 2. 同步目标分支并检出成功 F workflow 的精确 SHA：
 
    ```powershell
-   git fetch origin wip/fs-identity-fix-02b-f2-harness-repair
+   git fetch origin wip/fs-identity-fix-02b-f2-harness-repair-r2
    git checkout --detach EXPECTED_SHA
    git rev-parse HEAD
    git status --porcelain --untracked-files=all
@@ -67,7 +67,7 @@
 
 ## F2-R1 harness 修复后的执行约束
 
-- 本次 F2-R1 必须使用本分支成功 Windows workflow run 的精确 `head_sha`，不得继续使用首次 BLOCKED 的旧 SHA。
+- 本次 F2-R2 必须使用本分支成功 Windows workflow run 的精确 `head_sha`，不得继续使用首次 BLOCKED 的旧 SHA。
 - 脚本在 detached HEAD 下应将 `git rev-parse --abbrev-ref HEAD` 的结果记录为 `HEAD`。
 - 脚本建立的 TEMP/TMP 与 RUNNER_TEMP 均为本轮创建的规范路径；TEMP/TMP 指向同一个 owned 目录，RUNNER_TEMP 指向另一个独立 owned 目录。
 - 探针必须有三种标签：`default-temp`、`checkout`、`runner-temp`；缺少任何一组都判定为 BLOCKED，不允许将 2/2 解释为 3/3。
