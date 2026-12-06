@@ -26,6 +26,12 @@ $script:startedAt = [DateTimeOffset]::Now.ToString('o')
 $script:runId = [guid]::NewGuid().ToString('N')
 $script:expectedSha = $ExpectedSha.ToLowerInvariant()
 
+$loggingHelperPath = Join-Path $PSScriptRoot 'fix02b-f-local-logging.ps1'
+if (-not (Test-Path -LiteralPath $loggingHelperPath -PathType Leaf)) {
+  throw "Required UTF-8 logging helper missing: $loggingHelperPath"
+}
+. $loggingHelperPath
+
 function Invoke-LoggedStep {
   param(
     [Parameter(Mandatory = $true)][string]$Name,
@@ -35,18 +41,13 @@ function Invoke-LoggedStep {
   )
 
   $logPath = Join-Path $script:evidenceRoot ($Name + '.log')
-  ('COMMAND: ' + $Executable + ' ' + ($ArgList -join ' ')) |
-    Set-Content -LiteralPath $logPath -Encoding UTF8
+  $result = Invoke-Fix02bLoggedProcess -Name $Name -Executable $Executable -ArgList $ArgList -LogPath $logPath
 
-  & $Executable @ArgList 2>&1 |
-    Tee-Object -FilePath $logPath -Append |
-    Out-Host
-
-  $code = $LASTEXITCODE
+  $code = $result.exitCode
   $script:steps.Add([pscustomobject]@{
     name = $Name
     exitCode = $code
-    log = $logPath
+    log = $result.log
   })
   Write-Host ("STEP {0} EXIT {1}" -f $Name, $code)
 
