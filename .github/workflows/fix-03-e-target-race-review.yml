@@ -56,6 +56,7 @@ jobs:
           if ($tap -notmatch '(?m)^# tests 1\r?$' -or $tap -notmatch '(?m)^# fail 1\r?$' -or $tap -notmatch '(?m)^# cancelled 0\r?$') { throw 'Unexpected TAP summary' }
           if ($tap -notmatch 'FIX03_EVIDENCE') { throw 'Physical before/after evidence missing' }
           'expected-red=0' | Add-Content fix03-e-evidence/exits.txt
+          exit 0
       - name: Verify no production source mutation and record Git state
         if: always()
         run: |
