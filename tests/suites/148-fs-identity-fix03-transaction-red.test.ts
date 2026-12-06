@@ -1,6 +1,6 @@
 /** FIX-03-A. Physical save transaction RED tests; no synthetic identities. */
 import assert from 'node:assert/strict';
-import { lstatSync, readFileSync, readdirSync, renameSync, realpathSync } from 'node:fs';
+import { lstatSync, readFileSync, readdirSync, renameSync, realpathSync, mkdirSync, writeFileSync, linkSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -159,5 +159,78 @@ test('F03-A04-control own temporary file is cleaned on ordinary C3 failure', asy
     assert.equal(result.status, 'FAILED');
     assert.deepEqual(snapshot(join(root, 'a.md')), original);
     assert.deepEqual(residuals, [], 'owned temp must still be cleaned');
+  });
+});
+
+/** FIX-03-B: additional controls; the five original RED/positive cases above remain unchanged. */
+const nonceA = '11111111-1111-4111-8111-111111111111';
+const nonceB = '22222222-2222-4222-8222-222222222222';
+const timestampB = 1796550000000;
+for (const exhaust of [false, true]) {
+  test('F03-B01 exclusive creation preserves existing candidate (' + (exhaust ? 'exhausted' : 'retry') + ')', async () => {
+    await fixture(async root => {
+      const occupied = join(root, `.ws-tmp-${process.pid}-${timestampB}-${nonceA}`);
+      await writeFile(occupied, foreignText);
+      const foreign = snapshot(occupied), original = snapshot(join(root, 'a.md'));
+      const attempts: number[] = [];
+      const provider = createLocalProvider({rootDir: root, faults: {
+        saveTempTimestampForTest: () => timestampB,
+        saveTempNonceForTest(attempt) { attempts.push(attempt); return exhaust || attempt === 0 ? nonceA : nonceB; },
+      }});
+      const result = await provider.writeConditional('a.md', newA, contentVersionOf(oldA));
+      const target = snapshot(join(root, 'a.md'));
+      evidence('B01', {exhaust, attempts, foreign, occupiedAfter:snapshot(occupied), result, target});
+      assert.deepEqual(snapshot(occupied), foreign, 'occupied name must never be truncated or removed');
+      if (exhaust) {
+        assert.deepEqual(attempts, [0,1,2,3]); assert.equal(result.status, 'FAILED');
+        assert.deepEqual(target, original); assert.equal(result.identity, undefined);
+      } else {
+        assert.deepEqual(attempts, [0,1]); assert.equal(result.status, 'COMMITTED');
+        assert.equal(target?.bytes, hex(newA)); assert.equal(result.identity, target?.identity);
+      }
+      assert.deepEqual(readdirSync(root).filter(n=>n.startsWith('.ws-tmp-')), [occupied.split(/[\\/]/).at(-1)]);
+    });
+  });
+}
+for (const checkpoint of ['C2','C3'] as const) {
+  test('F03-B02 parent replacement at ' + checkpoint + ' must not write or clean foreign directory', async () => {
+    await fixture(async (root, outside) => {
+      const parent = join(root,'sub'), parked = join(outside,'old-sub');
+      await mkdir(parent); await writeFile(join(parent,'a.md'), oldA);
+      const original = snapshot(join(parent,'a.md'));
+      let hits=0, tempName:string|undefined, foreign:ReturnType<typeof snapshot> = null;
+      const provider=createLocalProvider({rootDir:root,faults:{atCheckpoint(id) {
+        if (id!==checkpoint) return;
+        hits++;
+        tempName=readdirSync(parent).find(n=>n.startsWith('.ws-tmp-'));
+        renameSync(parent,parked);mkdirSync(parent);
+        writeFileSync(join(parent,'a.md'),foreignText);
+        if(tempName) {writeFileSync(join(parent,tempName),'foreign temp');foreign=snapshot(join(parent,tempName));}
+      }}});
+      const result=await provider.writeConditional('sub/a.md',newA,contentVersionOf(oldA));
+      const actual={target:snapshot(join(parent,'a.md')),parked:snapshot(join(parked,'a.md')),newTemp:tempName?snapshot(join(parent,tempName)):null,oldTemp:tempName?snapshot(join(parked,tempName)):null};
+      evidence('B02',{checkpoint,hits,tempName,result,foreign,actual});
+      assert.equal(hits,1);assert.equal(result.status,'FAILED');assert.equal(result.identity,undefined);
+      assert.equal(actual.target?.bytes,hex(foreignText));assert.deepEqual(actual.parked,original);
+      if(checkpoint==='C3'){assert.ok(tempName && foreign);assert.deepEqual(actual.newTemp,foreign);assert.equal(actual.oldTemp?.bytes,hex(newA));}
+      else assert.deepEqual(readdirSync(parent),['a.md']);
+    });
+  });
+}
+test('F03-B03 hard-linked temporary file must not be published or cleaned as exclusively owned', async () => {
+  await fixture(async (root,outside)=>{
+    const linked=join(outside,'linked'),original=snapshot(join(root,'a.md'));
+    let temp='',hits=0;
+    const provider=createLocalProvider({rootDir:root,faults:{atCheckpoint(id) {
+      if(id!=='C3')return;hits++;
+      const names=readdirSync(root).filter(n=>n.startsWith('.ws-tmp-'));assert.equal(names.length,1);
+      temp=join(root,names[0]);linkSync(temp,linked);
+    }}});
+    const result=await provider.writeConditional('a.md',newA,contentVersionOf(oldA));
+    const actual={target:snapshot(join(root,'a.md')),temp:snapshot(temp),linked:snapshot(linked)};
+    evidence('B03',{result,hits,actual});
+    assert.equal(hits,1);assert.equal(result.status,'FAILED');assert.deepEqual(actual.target,original);
+    assert.ok(actual.temp && actual.linked);assert.deepEqual(actual.temp,actual.linked);
+    assert.equal(actual.linked.bytes,hex(newA));assert.equal(result.identity,undefined);
   });
 });

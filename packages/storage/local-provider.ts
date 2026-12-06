@@ -27,7 +27,6 @@ import {
   readFile,
   readdir,
   rename,
-  rm,
   stat,
   unlink,
   writeFile,
@@ -87,6 +86,8 @@ export interface StorageFaultHooks {
   beforeCommit?: () => void;
   /** FIX-03-A: test-only naming clock; absent hook preserves the existing clock. */
   saveTempTimestampForTest?: () => number;
+  /** FIX-03-B: bounded test-only nonce selection for exclusive-create collision tests. */
+  saveTempNonceForTest?: (attempt: number) => string;
   /** FIX-03-A: test-only barrier after real temporary write, before C3. */
   afterSaveTempWriteForTest?: (info: { readonly relativePath: string; readonly tempPath: string }) => Promise<void> | void;
   /** 落盘成功后抛出，用于模拟"副作用已发生但确认丢失"（UNKNOWN，CT-06）。 */
@@ -1650,15 +1651,28 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
     }
 
     let tempPath: string | null = null;
-    /**
-     * 提交对象的身份证据（UX-02C-03-P1-R1）：在 rename **之前**对临时文件取
-     * `lstat`。rename 之后该对象就是目标路径上的对象，因此它是唯一能证明
-     * "路径上现在这个对象是本次写入产生的"的凭据。
-     *
-     * 取不到时保持 `undefined`（调用方按"无法证明"处理），绝不用目标路径
-     * 的现有身份回填——那会把外部替换来的新对象冒充成本次写入的结果。
-     */
+    let tempIdentity: EntryIdentity | null = null;
+    let handle: FileHandle | null = null;
+    let tempScope: { parentDir: string; relativeParent: string; identity: EntryIdentity } | null = null;
     let committedIdentity: string | undefined;
+    const saveIo = (message: string) => Object.assign(new Error(message), { errorCode: 'ERR_STORAGE_IO' as const });
+    // Parent identity is captured before C2. Revalidate the fixed root, path and
+    // parent before creation, publication and cleanup; a moved directory must
+    // not turn an owned temporary name into authority over another directory.
+    const assertSaveParent = async (): Promise<void> => {
+      const scope = tempScope;
+      if (!scope) throw saveIo('Save parent not established');
+      assertRootContinuity(boundary, establishedToken);
+      const resolved = resolveInBoundary(boundary, scope.relativeParent);
+      if (!resolved.ok) throw Object.assign(new Error(resolved.detail), { errorCode: resolved.errorCode });
+      if (resolved.absolutePath !== scope.parentDir) throw saveIo('Save parent path changed');
+      const current = await readPathIdentity(scope.parentDir);
+      if (!current.ok || !current.stats.isDirectory() || current.stats.isSymbolicLink()
+          || isUntrustedResolution(scope.parentDir) || !sameEntryIdentity(current.identity, scope.identity)) {
+        throw saveIo('Save parent identity changed or unavailable');
+      }
+      assertRootContinuity(boundary, establishedToken);
+    };
     try {
       faults.beforeCommit?.();
 
@@ -1680,41 +1694,76 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
         return { status: 'FAILED', errorCode: afterMkdir.errorCode };
       }
 
-      // C2：mkdir 之后、写临时文件之前
-      checkpoint('C2');
-      assertRootContinuity(boundary, establishedToken);
-
       const absolutePath = afterMkdir.absolutePath;
       const parentDir = dirname(absolutePath);
-      // 目标父目录必须仍在授权根内（重解析点改向时不得把临时文件写到别处）
       if (!isPathInsideRoot(boundary.canonicalRoot, parentDir)) {
         return { status: 'FAILED', errorCode: 'ERR_PATH_OUTSIDE_ROOT' };
       }
+      const parentRead = await readPathIdentity(parentDir);
+      if (!parentRead.ok || !parentRead.stats.isDirectory() || parentRead.stats.isSymbolicLink()
+          || isUntrustedResolution(parentDir)) throw saveIo('Cannot establish save parent identity');
+      tempScope = { parentDir, relativeParent: dirname(afterMkdir.relativePath), identity: parentRead.identity };
 
-      tempPath = join(parentDir, `.ws-tmp-${process.pid}-${faults.saveTempTimestampForTest?.() ?? Date.now()}`);
-      await writeFile(tempPath, payload);
+      // C2: before the first temporary write.
+      checkpoint('C2');
+      await assertSaveParent();
+      const timestamp = faults.saveTempTimestampForTest?.() ?? Date.now();
+      // Random naming reduces collisions; wx is the actual non-overwrite guard.
+      // A failed open never establishes ownership and must never trigger cleanup.
+      for (let attempt = 0; attempt < 4; attempt++) {
+        await assertSaveParent();
+        const nonce = faults.saveTempNonceForTest?.(attempt) ?? randomUUID();
+        if (!/^[a-f0-9-]{36}$/i.test(nonce)) throw saveIo('Invalid save temp nonce');
+        const candidate = join(parentDir, `.ws-tmp-${process.pid}-${timestamp}-${nonce}`);
+        try {
+          handle = await open(candidate, 'wx');
+          tempPath = candidate;
+          break;
+        } catch (err) {
+          if (codeOf(err) !== 'EEXIST') throw err;
+        }
+      }
+      if (!handle || !tempPath) throw saveIo('Save temp name collision limit reached');
+      // Provenance comes from the actual exclusively opened object, not a
+      // later path observation. Never invent commit evidence from a replacement.
+      const created = await readHandleIdentity(handle);
+      if (!created.ok || !created.stats.isFile() || nlinkAsNumber(created.stats) !== 1) {
+        throw saveIo('Save temp identity unavailable');
+      }
+      tempIdentity = created.identity;
+      await assertSaveParent();
+      await handle.writeFile(payload);
+      await handle.close();
+      handle = null;
       if (faults.afterSaveTempWriteForTest) {
         await faults.afterSaveTempWriteForTest({ relativePath: path, tempPath });
       }
 
-      // C3：最终 rename 之前
       checkpoint('C3');
-      assertRootContinuity(boundary, establishedToken);
-
-      // 提交身份必须在 rename 之前取：之后临时路径就不存在了，而目标路径上
-      // 可能已经被别的进程换成另一个对象。
-      try {
-        const tempStats = await exactStatsForIdentity(faults, tempPath);
-        // 提交前现场精确身份；不从 rename 后目标路径补造。
-        committedIdentity = tempStats.text;
-      } catch {
-        committedIdentity = undefined;
-      }
-
+      await assertSaveParent();
+      const finalTarget = resolveInBoundary(boundary, path);
+      if (!finalTarget.ok) throw Object.assign(new Error(finalTarget.detail), { errorCode: finalTarget.errorCode });
+      if (finalTarget.absolutePath !== absolutePath) throw saveIo('Save target path changed');
+      if (!(await tmpFileStillOwned(tempPath, tempIdentity))) throw saveIo('Save temp ownership lost');
+      await assertSaveParent();
+      // The checks above reduce, but do not eliminate, the path check/use race.
+      committedIdentity = encodeExactIdentity(tempIdentity);
       await rename(tempPath, absolutePath);
     } catch (err) {
-      if (tempPath) await rm(tempPath, { force: true }).catch(() => {});
-      // EPERM/EACCES → 权限错误；边界漂移/根身份 → 根错误；其余 → 存储 IO
+      if (handle) await handle.close().catch(() => undefined);
+      // Before publication, failure leaves the original document uncommitted.
+      // Unknown/foreign residue is retained rather than guessed at by name.
+      if (tempPath && tempIdentity && tempScope) {
+        try {
+          await assertSaveParent();
+          if (await tmpFileStillOwned(tempPath, tempIdentity)) {
+            await assertSaveParent();
+            await unlink(tempPath);
+          }
+        } catch {
+          // Scope/identity unavailable or cleanup failed: preserve residue.
+        }
+      }
       return { status: 'FAILED', errorCode: mapStorageError(err) };
     }
 
