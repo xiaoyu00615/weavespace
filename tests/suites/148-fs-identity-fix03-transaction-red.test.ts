@@ -252,11 +252,11 @@ test('F03-E01 stale target replacement after initial version read must conflict 
     const actual = { target: snapshot(target), parked: snapshot(parked), foreign: snapshot(foreign) };
     evidence('E01', { hits, original, foreignOriginal, result, actual });
     assert.equal(hits, 1);
+    assert.deepEqual(actual.target, foreignOriginal, 'external replacement must remain intact');
+    assert.deepEqual(actual.parked, original, 'original target object must remain intact');
     assert.equal(result.status, 'CONFLICT');
     assert.equal(result.errorCode, 'ERR_DOCUMENT_VERSION_CONFLICT');
     assert.equal(result.contentVersion, contentVersionOf(foreignText));
-    assert.deepEqual(actual.target, foreignOriginal, 'external replacement must remain intact');
-    assert.deepEqual(actual.parked, original, 'original target object must remain intact');
     assert.equal(actual.foreign, null);
     assert.equal(result.identity, undefined);
     assert.deepEqual(readdirSync(root).filter(n => n.startsWith('.ws-tmp-')), [], 'owned temp must be cleaned');
