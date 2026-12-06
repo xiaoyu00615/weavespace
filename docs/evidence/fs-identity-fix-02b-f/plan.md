@@ -157,3 +157,19 @@ The evidence-record update itself is documentation-only. The resulting branch HE
 - New regression: `tools/dev/test-fix02b-f-local-logging.ps1`. It must run in Windows PowerShell 5.1, parse the main verifier and helper, test UTF-8 BOM and strict decoding/no NULs, re-read JSON using the same `Get-Content` / `ConvertFrom-Json` path, preserve merged stdout/stderr, and preserve native exit codes 0 and 17.
 - The GitHub Actions workflow now explicitly executes this regression using `shell: powershell` before the full F1 gates. The existing `pwsh` parse-only check is not treated as a substitute.
 - New F1 must pass on its exact final SHA before issuing another WorkBuddy F2 task. Keep F3 OPEN until the new local evidence is independently reviewed.
+
+
+## F2-R2 cloud regression attempt · Native stderr handling — FAILED (preserved)
+
+- Workflow Run #21: `47611423642`, exact SHA `91b625a835473998a7c98e8d43657a8aafeee20a`, job `145961745023`.
+- The explicit Windows PowerShell 5.1 regression executed. Its child process wrote the expected JSON stdout, then emitted `STDERR-ENCODING-CHECK` to stderr.
+- The helper's caller had `$ErrorActionPreference = 'Stop'`. Windows PowerShell 5.1 converted redirected native stderr into a `NativeCommandError` record and treated it as terminating, so the logger exited before completing the stdout/stderr and exit-code assertions.
+- The run correctly skipped TEMP setup, installs, typechecks, build, package, focused tests, and P0 after the regression gate failed. Tracked diff was 0; cleanup found no owned TEMP; evidence artifact `15971173301` was uploaded (156 bytes; SHA256 `48b63671eaaa4fec4be13248512845e02bed8c73efc545013d4b18a3d92ffc5a`). The tiny artifact contains only early-run logs because the preflight stopped before environment collection.
+- This failure is not an encoding regression. It exposed a second PowerShell 5.1 process-capture behavior and is retained as a separate failed attempt.
+
+## F2-R2 · Native stderr correction
+
+- The shared logger now temporarily sets its function-local `$ErrorActionPreference = 'Continue'` only while collecting the child process's merged output. It restores the caller's original preference in `finally`.
+- Native process exit code remains the authoritative gate result; a nonzero process exit is still returned to the caller and causes fail-fast unless `-AllowFailure` is explicitly used.
+- The regression now also asserts that the caller's `ErrorActionPreference` is restored after both success and nonzero child-process executions.
+- The next hosted run must prove the full Windows PowerShell 5.1 round trip before any new WorkBuddy attempt.
