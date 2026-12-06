@@ -85,15 +85,13 @@ export interface SaveResult {
   contentVersion?: string;
   durationMs?: number;
   /**
-   * 本次提交写入的**对象身份**（`dev:ino`，UX-02C-03-P1-R1）。
+   * 本次提交写入的**对象身份**（LocalProvider 当前为 wsid1 精确身份）。
    *
-   * 由 Provider 在 `rename` **之前**对临时文件取 `lstat` 得到：rename 之后它
-   * 就是目标路径上的对象。调用方据此回答一个只有写入方才能回答的问题——
-   * "现在这个路径上还是不是我刚写进去的那个对象？"
-   *
-   * 它是**写入侧证据**，不是授权凭据：缺失表示"Provider 无法证明"，调用方
-   * 必须按"无法证明"处理（跳过依赖归属判断的动作），不得用路径上的现有身份顶替。
-   * 目前只有 `LocalProvider` 提供；Demo / 测试替身不提供。
+   * LocalProvider 从排他创建的临时文件句柄取得身份，并在 rename 前复核归属。
+   * 这是提交侧证据，不是当前路径身份、授权凭据或原子连续性保证；提交后目标仍可能被替换。
+   * COMMITTED 的调用方还须独立核验当前路径；UNKNOWN 不得用于身份再绑定。
+   * 缺失表示无法证明，绝不用目标路径的现有身份顶替。
+   * 其他 Provider / 测试替身可以不提供此可选字段。
    */
   identity?: string;
 }

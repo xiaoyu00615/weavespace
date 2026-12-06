@@ -3186,7 +3186,8 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
             );
 
             if (moved.status === 'REJECTED') {
-              // 记录已经写了，但磁盘没动：把它收敛成 aborted（失败也不抛，交给对账兜底）
+              // 未确认本次 payload 移动，保留 aborted 语义；不保证原位置对象未被外部替换，
+              // 也不保证内部事务目录无残留。失败交给对账兜底。
               await managedFileStore!
                 .commitTrashState({
                   opId: request.opId,

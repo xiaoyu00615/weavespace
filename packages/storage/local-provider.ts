@@ -2745,7 +2745,17 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
       sourcePath: string,
       expectedIdentity: string,
     ): Promise<TrashOpResult> {
-      const reject = (errorCode: ErrorCode): TrashOpResult => ({ status: 'REJECTED', errorCode });
+      let manifestWritten = false;
+      const reject = (errorCode: ErrorCode): TrashOpResult => {
+        // D6: known completed manifest write, not proof of current path contents.
+        // Report the operation for manual inspection; never auto-delete residues.
+        if (manifestWritten) {
+          try {
+            console.warn(`[ws:trash-residue] opId=${opId} manifest-write-completed move-rejected reason=${errorCode}; inspect retained artifacts; no automatic cleanup`);
+          } catch { /* diagnostics must not change the operation result */ }
+        }
+        return { status: 'REJECTED', errorCode };
+      };
       const unknown = (identity?: string): TrashOpResult => ({
         status: 'UNKNOWN',
         errorCode: 'ERR_OUTCOME_UNKNOWN',
@@ -2845,6 +2855,8 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
         await releaseReservation(payloadAbs, reservation);
         return reject(codeOf(err) === 'EEXIST' ? 'ERR_ENTRY_EXISTS' : (mapStorageError(err) as ErrorCode));
       }
+
+      manifestWritten = true;
 
       // rename 前最后一次身份核对：绝不把"占着这个路径的陌生人"搬走
       try {

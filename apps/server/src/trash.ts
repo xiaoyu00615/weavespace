@@ -292,7 +292,7 @@ const STATE_NOTE: Partial<Record<TrashState, string>> = {
   restoring: '恢复未完成，正在核对',
   conflicted: '回收区或原位置的对象已被外部改动，需要人工核对',
   missing: '回收区里已找不到该文件',
-  aborted: '这次删除没有执行，文件仍在原位置',
+  aborted: '本次回收未完成；请核对原位置对象，回收区可能有保留的事务残留（不会自动清理）',
 };
 
 export function toTrashEntryDto(record: ConfigTrashEntry): TrashEntryDto {
