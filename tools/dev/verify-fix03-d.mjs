@@ -5,7 +5,7 @@ if(!['p0','focused','supplement'].includes(mode)||!path||!/^\d+$/.test(exitText?
 const log=readFileSync(path,'utf8').replace(/\u001b\[[0-9;]*m/g,'').replace(/\r/g,'');
 const one=key=>{const m=[...log.matchAll(new RegExp('^# '+key+' (\\d+)\\s*$','gm'))];if(m.length!==1)throw Error(key+': expected one TAP summary');return Number(m[0][1]);};
 const result={mode,runnerExit:Number(exitText),tests:one('tests'),pass:one('pass'),fail:one('fail'),cancelled:one('cancelled'),skipped:one('skipped'),todo:one('todo')};
-const expected=mode==='p0'?2723:mode==='focused'?244:4;
+const expected=mode==='p0'?2725:mode==='focused'?246:4;
 const exceptions=log.split('\n').filter(x=>/^(?:ok|not ok) \d+ - .* # (?:SKIP|TODO)\b/.test(x)).map(x=>x.replace(/^(?:ok|not ok) \d+ - /,''));
 let suiteMatch=true;
 if(mode==='p0'){

@@ -3,7 +3,7 @@ name: WeaveSpace FIX-03-D / Complete Windows joint acceptance
 on:
   push:
     branches:
-      - 'wip/fs-identity-fix-03-d'
+      - 'wip/fs-identity-fix-03-e1-target-cas'
   workflow_dispatch:
 
 permissions:

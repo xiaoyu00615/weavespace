@@ -234,3 +234,59 @@ test('F03-B03 hard-linked temporary file must not be published or cleaned as exc
     assert.equal(actual.linked.bytes,hex(newA));assert.equal(result.identity,undefined);
   });
 });
+
+test('F03-E01 stale target replacement after initial version read must conflict and preserve external object', async () => {
+  await fixture(async (root, outside) => {
+    const target = join(root, 'a.md'), foreign = join(outside, 'foreign.md'), parked = join(outside, 'parked.md');
+    await writeFile(foreign, foreignText);
+    const original = snapshot(target), foreignOriginal = snapshot(foreign);
+    let hits = 0;
+    const provider = createLocalProvider({ rootDir: root, faults: {
+      afterSaveTempWriteForTest() {
+        hits++;
+        renameSync(target, parked);
+        renameSync(foreign, target);
+      },
+    } });
+    const result = await provider.writeConditional('a.md', newA, contentVersionOf(oldA));
+    const actual = { target: snapshot(target), parked: snapshot(parked), foreign: snapshot(foreign) };
+    evidence('E01', { hits, original, foreignOriginal, result, actual });
+    assert.equal(hits, 1);
+    assert.equal(result.status, 'CONFLICT');
+    assert.equal(result.errorCode, 'ERR_DOCUMENT_VERSION_CONFLICT');
+    assert.equal(result.contentVersion, contentVersionOf(foreignText));
+    assert.deepEqual(actual.target, foreignOriginal, 'external replacement must remain intact');
+    assert.deepEqual(actual.parked, original, 'original target object must remain intact');
+    assert.equal(actual.foreign, null);
+    assert.equal(result.identity, undefined);
+    assert.deepEqual(readdirSync(root).filter(n => n.startsWith('.ws-tmp-')), [], 'owned temp must be cleaned');
+  });
+});
+
+test('F03-E02 same-object concurrent content update after initial version read must conflict and preserve bytes', async () => {
+  await fixture(async root => {
+    const target = join(root, 'a.md');
+    const original = snapshot(target);
+    let hits = 0;
+    let concurrent: ReturnType<typeof snapshot> = null;
+    const provider = createLocalProvider({ rootDir: root, faults: {
+      afterSaveTempWriteForTest() {
+        hits++;
+        writeFileSync(target, foreignText);
+        concurrent = snapshot(target);
+      },
+    } });
+    const result = await provider.writeConditional('a.md', newA, contentVersionOf(oldA));
+    const actual = snapshot(target);
+    evidence('E02', { hits, original, concurrent, result, actual });
+    assert.equal(hits, 1);
+    assert.ok(concurrent);
+    assert.equal(concurrent.identity, original?.identity, 'concurrent writer must mutate the same file object');
+    assert.deepEqual(actual, concurrent, 'same-object concurrent content update must remain intact');
+    assert.equal(result.status, 'CONFLICT');
+    assert.equal(result.errorCode, 'ERR_DOCUMENT_VERSION_CONFLICT');
+    assert.equal(result.contentVersion, contentVersionOf(foreignText));
+    assert.equal(result.identity, undefined);
+    assert.deepEqual(readdirSync(root).filter(n => n.startsWith('.ws-tmp-')), [], 'owned temp must be cleaned');
+  });
+});

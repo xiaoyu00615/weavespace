@@ -3,7 +3,7 @@ name: WeaveSpace FIX-03-E / Independent target-version race review
 on:
   push:
     branches:
-      - 'wip/fs-identity-fix-03-e'
+      - 'wip/fs-identity-fix-03-e1-target-cas'
     paths:
       - 'tests/helpers/fix03-e-target-cas-red.test.ts'
       - '.github/workflows/fix-03-e-target-race-review.yml'
@@ -44,21 +44,18 @@ jobs:
           $rc = $LASTEXITCODE
           "npm-ci=$rc" | Set-Content fix03-e-evidence/exits.txt
           if ($rc -ne 0) { exit $rc }
-      - name: Execute independent target-version race characterization (expected RED)
+      - name: Execute independent target-version race regressions (expected GREEN)
         run: |
           node --test --test-reporter=tap tests/helpers/fix03-e-target-cas-red.test.ts 2>&1 | Tee-Object -FilePath fix03-e-evidence/target-race.tap
           $rc = $LASTEXITCODE
           "target-race-native=$rc" | Add-Content fix03-e-evidence/exits.txt
           $tap = Get-Content -Raw fix03-e-evidence/target-race.tap
-          if ($rc -ne 1) { throw "Expected two deterministic assertion failures, got native exit $rc" }
-          if (-not $tap.Contains('not ok 1 - E01 stale expectedVersion must preserve a target replaced after the initial version read')) { throw 'Expected E01 assertion was not the failure' }
-          if (-not $tap.Contains('external replacement must remain intact')) { throw 'Expected E01 replacement assertion missing' }
-          if (-not $tap.Contains('not ok 2 - E02 stale expectedVersion must preserve same-object concurrent content changes')) { throw 'Expected E02 assertion was not the failure' }
-          if (-not $tap.Contains('same-object concurrent content update must remain intact')) { throw 'Expected E02 content assertion missing' }
-          if (-not $tap.Contains('# tests 2') -or -not $tap.Contains('# fail 2') -or -not $tap.Contains('# cancelled 0')) { throw 'Unexpected TAP summary' }
+          if ($rc -ne 0) { throw "Expected two green regression tests, got native exit $rc" }
+          if (-not $tap.Contains('ok 1 - E01 stale expectedVersion must preserve a target replaced after the initial version read')) { throw 'E01 regression did not pass' }
+          if (-not $tap.Contains('ok 2 - E02 stale expectedVersion must preserve same-object concurrent content changes')) { throw 'E02 regression did not pass' }
+          if (-not $tap.Contains('# tests 2') -or -not $tap.Contains('# pass 2') -or -not $tap.Contains('# fail 0') -or -not $tap.Contains('# cancelled 0')) { throw 'Unexpected TAP summary' }
           if (-not $tap.Contains('FIX03_EVIDENCE') -or -not $tap.Contains('"label":"E02"')) { throw 'Physical before/after evidence missing' }
-          'expected-red=0' | Add-Content fix03-e-evidence/exits.txt
-          exit 0
+          'expected-green=0' | Add-Content fix03-e-evidence/exits.txt
       - name: Verify no production source mutation and record Git state
         if: always()
         run: |

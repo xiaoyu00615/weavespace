@@ -1655,6 +1655,7 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
     let handle: FileHandle | null = null;
     let tempScope: { parentDir: string; relativeParent: string; identity: EntryIdentity } | null = null;
     let committedIdentity: string | undefined;
+    let conflictVersion: string | undefined;
     const saveIo = (message: string) => Object.assign(new Error(message), { errorCode: 'ERR_STORAGE_IO' as const });
     // Parent identity is captured before C2. Revalidate the fixed root, path and
     // parent before creation, publication and cleanup; a moved directory must
@@ -1746,6 +1747,25 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
       if (finalTarget.absolutePath !== absolutePath) throw saveIo('Save target path changed');
       if (!(await tmpFileStillOwned(tempPath, tempIdentity))) throw saveIo('Save temp ownership lost');
       await assertSaveParent();
+      // The initial expectedVersion read can become stale while the temp is being
+      // prepared. Re-read immediately before publication; otherwise rename would
+      // silently replace an external update (including an in-place same-file write).
+      const finalTargetState = await inspectExisting(absolutePath);
+      if (finalTargetState.exists && finalTargetState.textFailure) {
+        throw Object.assign(new Error(finalTargetState.textFailure.detail), {
+          errorCode: finalTargetState.textFailure.errorCode,
+        });
+      }
+      const finalVersion = finalTargetState.exists ? finalTargetState.version : null;
+      if (finalVersion !== currentVersion) {
+        conflictVersion = finalVersion ?? undefined;
+        throw Object.assign(new Error('Target content version changed while preparing save'), {
+          errorCode: 'ERR_DOCUMENT_VERSION_CONFLICT' as const,
+        });
+      }
+      await assertSaveParent();
+      if (!(await tmpFileStillOwned(tempPath, tempIdentity))) throw saveIo('Save temp ownership lost');
+      await assertSaveParent();
       // The checks above reduce, but do not eliminate, the path check/use race.
       committedIdentity = encodeExactIdentity(tempIdentity);
       await rename(tempPath, absolutePath);
@@ -1763,6 +1783,14 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
         } catch {
           // Scope/identity unavailable or cleanup failed: preserve residue.
         }
+      }
+      const taggedErrorCode = (err as { errorCode?: string } | undefined)?.errorCode;
+      if (taggedErrorCode === 'ERR_DOCUMENT_VERSION_CONFLICT') {
+        return {
+          status: 'CONFLICT',
+          errorCode: 'ERR_DOCUMENT_VERSION_CONFLICT',
+          contentVersion: conflictVersion,
+        };
       }
       return { status: 'FAILED', errorCode: mapStorageError(err) };
     }
