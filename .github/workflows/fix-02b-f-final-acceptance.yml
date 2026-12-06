@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - 'wip/fs-identity-fix-02b-f-final-acceptance'
+      - 'wip/fs-identity-fix-02b-f2-harness-repair'
   workflow_dispatch:
 
 permissions:
