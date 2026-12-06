@@ -173,3 +173,18 @@ The evidence-record update itself is documentation-only. The resulting branch HE
 - Native process exit code remains the authoritative gate result; a nonzero process exit is still returned to the caller and causes fail-fast unless `-AllowFailure` is explicitly used.
 - The regression now also asserts that the caller's `ErrorActionPreference` is restored after both success and nonzero child-process executions.
 - The next hosted run must prove the full Windows PowerShell 5.1 round trip before any new WorkBuddy attempt.
+
+
+## F2-R2 cloud regression attempt · Expected child exit-code leak — FAILED (preserved)
+
+- Workflow Run #25: `47611605659`, exact SHA `f9f8f2094e03b24c0a7b694d874314a7f6713a02`, job `145962319485`.
+- All five logger regression assertions passed under Windows PowerShell 5.1: UTF-8/BOM, `Get-Content` / `ConvertFrom-Json`, merged stdout/stderr, child exit codes 0 and 17, and restoration of caller `ErrorActionPreference`.
+- The workflow step nevertheless returned exit code 1 because the intentionally executed child process exited 17 and left that value in the test script's `$LASTEXITCODE`. GitHub's PowerShell shell propagated the final nonzero native exit code despite the regression assertions printing PASS.
+- The workflow correctly skipped all downstream acceptance gates, recorded tracked diff 0, and uploaded artifact `15971152409` (156 bytes; SHA256 `c6f2ceaa084497573169ab2d75e203228a6a4fe0ce1759273ed458b671e45962`). No TEMP was created; cleanup had nothing to remove.
+- This is a test-wrapper exit-code leak, not a logger failure. It remains recorded as a failed F1 attempt.
+
+## F2-R2 · Regression runner exit-code correction
+
+- After the negative-control child exit code 17 is captured and asserted, the regression script now resets only its own `$global:LASTEXITCODE` to 0 before printing success and returning to GitHub Actions.
+- The expected child exit code remains independently asserted as 17 in the returned helper result and is not masked.
+- A new hosted Windows run on the final task/document SHA must pass this regression and all subsequent F1 gates before any WorkBuddy retry.
