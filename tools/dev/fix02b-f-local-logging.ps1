@@ -15,9 +15,16 @@ function Invoke-Fix02bLoggedProcess {
   $writer = [System.IO.StreamWriter]::new($LogPath, $false, $encoding)
   $exitCode = 1
 
+  $previousErrorActionPreference = $ErrorActionPreference
   try {
     $writer.WriteLine('COMMAND: ' + $Executable + ' ' + ($ArgList -join ' '))
 
+    # Windows PowerShell 5.1 surfaces redirected native stderr as a
+    # NativeCommandError record. With the caller's global Stop preference,
+    # that record becomes terminating before it can be logged. Temporarily
+    # use Continue only around this native process capture; preserve the
+    # process exit code as the authoritative success/failure signal.
+    $ErrorActionPreference = 'Continue'
     & $Executable @ArgList 2>&1 | ForEach-Object {
       $line = $_.ToString()
       $writer.WriteLine($line)
@@ -29,6 +36,7 @@ function Invoke-Fix02bLoggedProcess {
     $writer.Flush()
   }
   finally {
+    $ErrorActionPreference = $previousErrorActionPreference
     $writer.Dispose()
   }
 
