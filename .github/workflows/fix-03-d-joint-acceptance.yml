@@ -18,8 +18,6 @@ jobs:
     name: Windows / NTFS / focused cross-layer / full P0
     runs-on: windows-latest
     timeout-minutes: 90
-    env:
-      NODE_OPTIONS: '--test-reporter=tap'
     defaults:
       run:
         shell: pwsh
@@ -153,7 +151,7 @@ jobs:
 
       - name: Run focused cross-layer owner, trash, metadata, and restore suites
         run: |
-          node --test --test-concurrency=1 --test-timeout=60000 tests/suites/86-s11ux02c03p1r1-visibility-fixes.test.ts tests/suites/87-s11ux02c03p2-trash-host.test.ts tests/suites/88-s11ux02c03p2-trash-guards.test.ts tests/suites/89-s11ux02c03p2-trash-crash.test.ts tests/suites/90-s11ux02c03p2r1-trash-provider-safety.test.ts tests/suites/91-s11ux02c03p2r1-trash-concurrency.test.ts tests/suites/92-s11ux02c03p2r1-trash-reconcile.test.ts tests/suites/93-s11ux02c03p2r2-trash-provider-hardening.test.ts tests/suites/103-s11ux02c04r1-metadata-identity-host.test.ts tests/suites/140-fs-identity-provider-reader.test.ts tests/suites/141-fs-identity-d2-and-provider-reads.test.ts tests/suites/143-fs-identity-cutover-red.test.ts tests/suites/144-fs-identity-storage-compat.test.ts tests/suites/145-fs-identity-host-compat.test.ts tests/suites/146-fs-identity-host-migration.test.ts tests/suites/147-fs-identity-store-compat.test.ts tests/suites/148-fs-identity-fix03-transaction-red.test.ts tests/suites/149-fs-identity-fix03-cross-layer.test.ts 2>&1 | Tee-Object -FilePath ci-focused-cross-layer.log
+          node --test --test-reporter=tap --test-concurrency=1 --test-timeout=60000 tests/suites/86-s11ux02c03p1r1-visibility-fixes.test.ts tests/suites/87-s11ux02c03p2-trash-host.test.ts tests/suites/88-s11ux02c03p2-trash-guards.test.ts tests/suites/89-s11ux02c03p2-trash-crash.test.ts tests/suites/90-s11ux02c03p2r1-trash-provider-safety.test.ts tests/suites/91-s11ux02c03p2r1-trash-concurrency.test.ts tests/suites/92-s11ux02c03p2r1-trash-reconcile.test.ts tests/suites/93-s11ux02c03p2r2-trash-provider-hardening.test.ts tests/suites/103-s11ux02c04r1-metadata-identity-host.test.ts tests/suites/140-fs-identity-provider-reader.test.ts tests/suites/141-fs-identity-d2-and-provider-reads.test.ts tests/suites/143-fs-identity-cutover-red.test.ts tests/suites/144-fs-identity-storage-compat.test.ts tests/suites/145-fs-identity-host-compat.test.ts tests/suites/146-fs-identity-host-migration.test.ts tests/suites/147-fs-identity-store-compat.test.ts tests/suites/148-fs-identity-fix03-transaction-red.test.ts tests/suites/149-fs-identity-fix03-cross-layer.test.ts 2>&1 | Tee-Object -FilePath ci-focused-cross-layer.log
           $runnerRc = $LASTEXITCODE
           "focused-cross-layer=$runnerRc" | Tee-Object -FilePath ci-exits.log -Append
           node tools/dev/verify-fix03-d.mjs focused ci-focused-cross-layer.log $runnerRc 2>&1 | Tee-Object -FilePath ci-focused-verify.log
@@ -179,6 +177,8 @@ jobs:
           exit $rc
 
       - name: Independent precision P05 mutation
+        env:
+          NODE_OPTIONS: '--test-reporter=tap'
         run: |
           node tools/fs-identity/mutation-fix02b-p05.mjs 2>&1 | Tee-Object -FilePath ci-p05-mutation.log
           $rc = $LASTEXITCODE
@@ -187,6 +187,8 @@ jobs:
 
       - name: Run original complete P0 entry point
         if: success()
+        env:
+          NODE_OPTIONS: '--test-reporter=tap'
         run: |
           npm run test:p0 2>&1 | Tee-Object -FilePath ci-test-p0.log
           $runnerRc = $LASTEXITCODE
