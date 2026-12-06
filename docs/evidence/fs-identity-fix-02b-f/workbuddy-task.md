@@ -8,9 +8,9 @@
 
 ## 固定目标 SHA
 
-从 F2-HARNESS-REPAIR 分支成功的最终 Windows workflow run 中读取 `head_sha`，将该完整 40 位 SHA 作为 `EXPECTED_SHA`。不要用运行时的分支最新 HEAD 猜测，也不要验证另一个提交。
+从 F2-HARNESS-REPAIR-R2 分支成功的最终 Windows workflow run 中读取 `head_sha`，将该完整 40 位 SHA 作为 `EXPECTED_SHA`。不要用运行时的分支最新 HEAD 猜测，也不要验证另一个提交。
 
-目标分支：`wip/fs-identity-fix-02b-f2-harness-repair`。
+目标分支：`wip/fs-identity-fix-02b-f2-harness-repair-r2`。
 
 ## 执行步骤
 
@@ -25,13 +25,21 @@
    ```
 
 3. HEAD 必须逐字等于 `EXPECTED_SHA`，初始 tracked/untracked 工作树必须干净。若 `.workbuddy/` 存在，只能记录为本机 ignored/non-canonical 内容；必须确认它被 Git ignore，不得把它当作源码、提交或改动。
-4. 从仓库根目录执行：
+4. 必须在 Windows PowerShell 5.1（`powershell.exe`，不是 `pwsh.exe`）下先执行日志编码回归：
+
+   ```powershell
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/dev/test-fix02b-f-local-logging.ps1
+   ```
+
+   必须看到 UTF-8、Get-Content/ConvertFrom-Json、stdout/stderr 和退出码 0/17 四项 PASS。此测试会同时使用 Windows PowerShell 5.1 解析主验收脚本与日志 helper。
+
+5. 仍在 Windows PowerShell 5.1 下执行正式脚本：
 
    ```powershell
    powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/dev/verify-fix02b-f-local.ps1 -ExpectedSha EXPECTED_SHA
    ```
 
-5. 将脚本输出的 ZIP 证据包及完整目录路径交回 ChatGPT。不要在 WorkBuddy 本地修改任何 tracked 文件，不要创建提交或推送。
+6. 将脚本输出的 ZIP 证据包及完整目录路径交回 ChatGPT。不要在 WorkBuddy 本地修改任何 tracked 文件，不要创建提交或推送。
 
 ## 脚本执行范围
 
@@ -65,3 +73,13 @@
 - 探针必须有三种标签：`default-temp`、`checkout`、`runner-temp`；缺少任何一组都判定为 BLOCKED，不允许将 2/2 解释为 3/3。
 - 第一个非零门禁后不得运行后续门禁，但必须保留已运行步骤的原始日志、退出码、最终 Git 状态、失败 manifest 和 ZIP。
 - owned TEMP/RUNNER_TEMP 只能在 lstat BigInt dev/ino/birthtimeNs、realpath 与创建时 token 全部一致时清理；不一致时拒绝删除并报告。
+
+
+## F2-R2 · B5 logging-encoding repair
+
+- The prior F2-R1 attempt on SHA `70751f82d46d5db6c4b079c6d1b6e7c995fb694f` is preserved as `BLOCKED`; no gates ran.
+- B5 root cause: Windows PowerShell 5.1 `Tee-Object -Append` appended UTF-16LE to a UTF-8-with-BOM log created by `Set-Content -Encoding UTF8`. The subsequent `Get-Content` / `ConvertFrom-Json` round trip failed.
+- The logger is now a shared helper `tools/dev/fix02b-f-local-logging.ps1` using one `System.IO.StreamWriter` with explicit UTF-8 BOM for the complete file. No `Tee-Object -Append` is used for native-step logs.
+- Before the formal verifier, execute `tools/dev/test-fix02b-f-local-logging.ps1` under Windows PowerShell 5.1. It must parse the main verifier/helper under 5.1, round-trip JSON through the same `Get-Content` / `ConvertFrom-Json` path, preserve merged stdout/stderr, reject NUL/mixed encoding, and preserve native exit codes 0 and 17.
+- Cloud F1 must execute this regression under an explicit GitHub Actions `shell: powershell` step (Windows PowerShell 5.1), not merely parse the script under `pwsh`.
+- No production code, storage implementation, host/store consumer, test assertion, or security boundary may be changed.
