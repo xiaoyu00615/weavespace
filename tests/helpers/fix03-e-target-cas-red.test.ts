@@ -66,16 +66,17 @@ test('E02 stale expectedVersion must preserve same-object concurrent content cha
     const original=snapshot(target);
     assert.ok(original);
     let hookCalls=0;
-    let concurrent:ReturnType<typeof snapshot>=null;
+    const concurrentSnapshots: Array<NonNullable<ReturnType<typeof snapshot>>> = [];
     const faults:StorageFaultHooks={
       afterSaveTempWriteForTest(){
         hookCalls++;
         writeFileSync(target,foreignBody);
-        concurrent=snapshot(target);
+        const captured=snapshot(target);if(captured)concurrentSnapshots.push(captured);
       }
     };
     const provider=createLocalProvider({rootDir:root,faults});
     const result=await provider.writeConditional('a.md',saveBody,contentVersionOf(oldBody));
+    const concurrent=concurrentSnapshots[0];
     const actual=snapshot(target);
     console.log('FIX03_EVIDENCE '+JSON.stringify({label:'E02',hookCalls,original,concurrent,result,actual}));
     assert.equal(hookCalls,1,'same-object race injection must run once');

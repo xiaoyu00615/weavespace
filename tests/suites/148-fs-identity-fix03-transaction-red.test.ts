@@ -268,15 +268,16 @@ test('F03-E02 same-object concurrent content update after initial version read m
     const target = join(root, 'a.md');
     const original = snapshot(target);
     let hits = 0;
-    let concurrent: ReturnType<typeof snapshot> = null;
+    const concurrentSnapshots: Array<NonNullable<ReturnType<typeof snapshot>>> = [];
     const provider = createLocalProvider({ rootDir: root, faults: {
       afterSaveTempWriteForTest() {
         hits++;
         writeFileSync(target, foreignText);
-        concurrent = snapshot(target);
+        const captured = snapshot(target); if (captured) concurrentSnapshots.push(captured);
       },
     } });
     const result = await provider.writeConditional('a.md', newA, contentVersionOf(oldA));
+    const concurrent = concurrentSnapshots[0];
     const actual = snapshot(target);
     evidence('E02', { hits, original, concurrent, result, actual });
     assert.equal(hits, 1);
