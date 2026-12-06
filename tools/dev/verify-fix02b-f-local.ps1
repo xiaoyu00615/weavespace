@@ -512,8 +512,25 @@ console.log(JSON.stringify({ removed }));
       Write-Host ("WORKBUDDY_FAILED_STEPS={0}" -f $failedCount)
     }
     catch {
-      Write-Host ("Unable to create evidence ZIP: {0}" -f $_.Exception.Message)
-      $failedCount++
+      $archiveError = $_.Exception.Message
+      $archiveLog = Join-Path $script:evidenceRoot 'evidence-zip-error.log'
+      $archiveError | Set-Content -LiteralPath $archiveLog -Encoding UTF8
+      $script:steps.Add([pscustomobject]@{
+        name = 'evidence-zip'
+        exitCode = 1
+        log = $archiveLog
+      })
+      if (-not $script:failureMessage) {
+        $script:failureMessage = "Evidence ZIP creation failed: $archiveError"
+      }
+      $manifest.status = 'VALIDATION_FAILED'
+      $manifest.failedSteps = @($script:steps | Where-Object { $_.exitCode -ne 0 }).Count
+      $manifest.failureMessage = $script:failureMessage
+      $manifest.steps = @($script:steps)
+      $manifest | ConvertTo-Json -Depth 12 |
+        Set-Content -LiteralPath (Join-Path $script:evidenceRoot 'manifest.json') -Encoding UTF8
+      Write-Host ("Unable to create evidence ZIP: {0}" -f $archiveError)
+      Write-Host ("WORKBUDDY_EVIDENCE_DIR={0}" -f $script:evidenceRoot)
     }
   } else {
     Write-Host 'No evidence directory could be created; report preflight failure and preserve repository state.'
