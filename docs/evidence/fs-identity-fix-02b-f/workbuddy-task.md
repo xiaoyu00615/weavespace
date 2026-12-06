@@ -8,9 +8,9 @@
 
 ## 固定目标 SHA
 
-从 F 分支成功的最终 Windows workflow run 中读取 `head_sha`，将该完整 40 位 SHA 作为 `EXPECTED_SHA`。不要用运行时的分支最新 HEAD 猜测，也不要验证另一个提交。
+从 F2-HARNESS-REPAIR 分支成功的最终 Windows workflow run 中读取 `head_sha`，将该完整 40 位 SHA 作为 `EXPECTED_SHA`。不要用运行时的分支最新 HEAD 猜测，也不要验证另一个提交。
 
-目标分支：`wip/fs-identity-fix-02b-f-final-acceptance`。
+目标分支：`wip/fs-identity-fix-02b-f2-harness-repair`。
 
 ## 执行步骤
 
@@ -18,7 +18,7 @@
 2. 同步目标分支并检出成功 F workflow 的精确 SHA：
 
    ```powershell
-   git fetch origin wip/fs-identity-fix-02b-f-final-acceptance
+   git fetch origin wip/fs-identity-fix-02b-f2-harness-repair
    git checkout --detach EXPECTED_SHA
    git rev-parse HEAD
    git status --porcelain --untracked-files=all
@@ -36,15 +36,16 @@
 ## 脚本执行范围
 
 - 记录 Windows 版本/Build、checkout 路径、卷文件系统、Node/npm 版本、branch/HEAD、`.workbuddy/` 忽略状态。
-- 记录 checkout 与 TEMP 的真实路径和 BigInt `dev` / `ino` / `birthtimeNs`。
-- 执行 `ci-environment-probe.mjs`，实际验证普通 NTFS 根与 junction/reparse-point 拒绝，并保留 status/reason 原始输出。
+- 记录 checkout、TEMP、TMP、RUNNER_TEMP 与证据目录的真实路径和 BigInt `dev` / `ino` / `birthtimeNs`。
+- 本机脚本必须先建立独立、同卷、规范长路径的 owned TEMP/TMP 与 RUNNER_TEMP；不能沿用 8.3 短路径。
+- 执行 `ci-environment-probe.mjs`，严格要求 `default-temp`、`checkout`、`runner-temp` 三组普通 NTFS 根全部 READY（3/3），三组真实 junction/reparse-point 全部 REJECTED（3/3）；保留原始 status/reason 与探针日志。
 - `npm ci`（根目录与 `apps/shell`）、core/apps typecheck、Shell build、package check。
 - 运行 16 个跨层 owner/hidden/trash/metadata/restore/FIX-02B 专项套件及完整 `npm run test:p0`，记录每个原生命令退出码和 TAP 汇总。
 - 证据写入系统 TEMP 目录，不写进仓库；脚本最后检查 tracked、staged 和 untracked 状态。
 
 ## 运行纪律
 
-- 本任务只验证，不修复。任何测试失败、环境不满足 NTFS、junction 控制未观察到、SHA 不匹配或工作树不干净，都应停止并提交原始日志，不自行改代码、改断言、跳过测试或换 SHA。
+- 本任务只验证，不修复。任何测试失败、环境不满足 NTFS、junction 控制未观察到、SHA 不匹配或工作树不干净，都应停止后续门禁；脚本仍必须执行只读 Git 终态检查、按 BigInt 身份核验并清理本轮 owned TEMP/RUNNER_TEMP，生成失败 manifest 与证据 ZIP。不得自行改代码、改断言、跳过测试或换 SHA。
 - 预期对齐云端运行时为 Node `v22.23.5` / npm `10.9.9`。本机版本若不同，脚本会明确记录 `runtimeMatchesHostedWindowsCI=false`；不得将其描述为同运行时复验。
 - 云端 Windows CI 通过不等于 WorkBuddy 本机通过；两者必须分开报告。
 - 不运行 `git pull` 合并，不切换 `main`，不创建 commit，不 push。
@@ -54,3 +55,13 @@
 提供：证据 ZIP、脚本控制台摘要、`manifest.json`、NTFS/junction probe 原始日志、focused TAP、P0 TAP、typecheck/build/package 日志、最终 Git 状态。若失败，保留失败原貌。
 
 执行前提醒：`npm ci` 会重建 `node_modules`。不要在开发服务器或其它 Node 进程仍占用该仓库依赖目录时运行；不要自行结束用户进程，若存在占用则先暂停并请求用户安排执行窗口。
+
+
+## F2-R1 harness 修复后的执行约束
+
+- 本次 F2-R1 必须使用本分支成功 Windows workflow run 的精确 `head_sha`，不得继续使用首次 BLOCKED 的旧 SHA。
+- 脚本在 detached HEAD 下应将 `git rev-parse --abbrev-ref HEAD` 的结果记录为 `HEAD`。
+- 脚本建立的 TEMP/TMP 与 RUNNER_TEMP 均为本轮创建的规范路径；TEMP/TMP 指向同一个 owned 目录，RUNNER_TEMP 指向另一个独立 owned 目录。
+- 探针必须有三种标签：`default-temp`、`checkout`、`runner-temp`；缺少任何一组都判定为 BLOCKED，不允许将 2/2 解释为 3/3。
+- 第一个非零门禁后不得运行后续门禁，但必须保留已运行步骤的原始日志、退出码、最终 Git 状态、失败 manifest 和 ZIP。
+- owned TEMP/RUNNER_TEMP 只能在 lstat BigInt dev/ino/birthtimeNs、realpath 与创建时 token 全部一致时清理；不一致时拒绝删除并报告。
