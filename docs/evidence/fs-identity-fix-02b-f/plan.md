@@ -1,6 +1,6 @@
 # FIX-02B-F · Final joint acceptance
 
-Status: ORIGINAL_F1_WINDOWS_CI_PASS / F2_ATTEMPT_01_BLOCKED / F2_R1_HARNESS_REPAIR / NEW_F1_PENDING / F3_OPEN.
+Status: ORIGINAL_F1_WINDOWS_CI_PASS / F2_ATTEMPT_01_BLOCKED / F2_R1_HARNESS_REPAIR_CLOUD_PASS / F2_R1_WORKBUDDY_PENDING / F3_OPEN.
 
 - Parent E branch: `wip/fs-identity-fix-02b-e-fixture-mutation`.
 - Parent E HEAD: `35cf75d7e0ddb04bcac5b31a0e5b7ceefdea38f4` (E code/test SHA `966766b445912e20919cca9a3d61611777db8ad4`, followed by E plan and independent-review documents).
@@ -117,3 +117,20 @@ During F tooling setup, two helper-only verifier files were accidentally created
 - B4 correction: set RUNNER_TEMP so the shared probe produces all three required contexts and explicitly assert 3/3 ordinary NTFS roots READY and 3/3 real junction controls REJECTED. Two controls must never be accepted as three.
 - Cleanup correction: remove only the owned TEMP/RUNNER_TEMP directories after rechecking lstat BigInt dev/ino/birthtimeNs tokens and canonical paths. Evidence directory and ZIP remain outside those owned directories.
 - The repaired branch must pass a new hosted Windows F1 workflow on its exact final SHA before a new WorkBuddy F2 task is issued. The original F2 BLOCKED attempt and its hash remain preserved above.
+
+
+## F2-R1 · Repaired harness hosted Windows F1 — PASS
+
+- Exact hosted validation SHA: `9ab10109273724a4b8701947c83b775ba1df3270`.
+- Workflow Run #15: `47607964432`, conclusion `success`, job `145950817522`.
+- Artifact: `15970745002`, 156,203 bytes, SHA256 `5dd0cea7f260db354d41443eeec3c91ad7f5940f400a3bf97e704938b0776809`.
+- Detached fixed-SHA checkout assertion: PASS; `git rev-parse --abbrev-ref HEAD` returned `HEAD`.
+- PowerShell parser validation of `tools/dev/verify-fix02b-f-local.ps1`: PASS.
+- Canonical TEMP and real NTFS/junction checks: `default-temp`, `checkout`, `runner-temp` all observed; 3/3 ordinary NTFS roots READY and 3/3 actual junction controls REJECTED.
+- Core/apps typecheck, Shell build, package check: PASS.
+- Focused cross-layer: 229/229 pass, zero failures/cancellations/skips/TODOs.
+- Full P0: 2,708 tests; 2,705 pass; zero failures/cancellations; 2 skipped; 1 TODO; all 148/148 suites loaded.
+- Tracked source diff: zero. Owned TEMP cleanup: exit 0.
+- This proves the repaired F1 hosted workflow and PowerShell syntax. It does not execute the local WorkBuddy script and does not replace F2.
+
+The evidence-record update itself is documentation-only. The resulting branch HEAD must receive its own hosted F1 run; WorkBuddy F2 must use the exact `head_sha` from that latest successful run, not the preceding SHA above.
