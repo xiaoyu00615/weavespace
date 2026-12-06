@@ -1745,8 +1745,6 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
       const finalTarget = resolveInBoundary(boundary, path);
       if (!finalTarget.ok) throw Object.assign(new Error(finalTarget.detail), { errorCode: finalTarget.errorCode });
       if (finalTarget.absolutePath !== absolutePath) throw saveIo('Save target path changed');
-      if (!(await tmpFileStillOwned(tempPath, tempIdentity))) throw saveIo('Save temp ownership lost');
-      await assertSaveParent();
       // The initial expectedVersion read can become stale while the temp is being
       // prepared. Re-read immediately before publication; otherwise rename would
       // silently replace an external update (including an in-place same-file write).
