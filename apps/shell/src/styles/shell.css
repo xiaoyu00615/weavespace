@@ -14,18 +14,20 @@
   --shadow: 0 1px 2px rgb(25 30 35 / 8%);
   --tree-line: #e4e6e9;
   --workbench-chrome: #ffffff;
-  --workbench-sidebar: #fdfdfe;
+  --workbench-sidebar: #fdfdfd;
   --workbench-paper: #ffffff;
-  --rail: #fafbfc;
-  --rail-rule: #e8e9ec;
+  --rail: #f8f8f8;
+  --rail-rule: #e9e9e9;
   --rail-muted: #515961;
   --rail-active: #303840;
-  --rail-selection: #eef0f3;
+  --rail-selection: #eeeeee;
   --mono: 'Cascadia Mono', 'Consolas', 'SFMono-Regular', monospace;
 
   /* Workbench semantic roles. Defaults preserve the original neutral appearance. */
   --ws-workbench-chrome: var(--workbench-chrome);
   --ws-workbench-editor-surface: var(--surface);
+  --ws-workbench-empty-surface: #fafafa;
+  --ws-workbench-empty-icon-surface: #f2f2f2;
   --ws-workbench-chrome-divider: var(--border);
   --ws-workbench-control-hover: var(--surface-alt);
   --ws-workbench-pane-control-hover: var(--accent-soft);
@@ -1225,7 +1227,7 @@ button {
   place-items: safe center;
   overflow: auto;
   padding: clamp(6px, 4cqi, 18px);
-  background: var(--surface-alt);
+  background: var(--ws-workbench-empty-surface);
 }
 
 .pane__empty-card {
@@ -1245,7 +1247,7 @@ button {
   height: 34px;
   margin-bottom: 3px;
   border-radius: 8px;
-  background: var(--accent-soft);
+  background: var(--ws-workbench-empty-icon-surface);
 }
 
 .pane__empty-title {
