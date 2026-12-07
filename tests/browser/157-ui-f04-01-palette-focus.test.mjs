@@ -42,6 +42,9 @@ async function key(key,shift=false) {
 async function open() {
  await ev("(()=>{const d=document.querySelector('dialog.ws-command-palette');if(d?.open)d.close()})()");
  await delay(120);
+ await send('Page.bringToFront');
+ const origin=await ev("(()=>{const t=document.getElementById('workbench-command-trigger');t.focus();return document.activeElement===t})()");
+ if(!origin)throw Error('Unable to establish explicit trigger focus before open');
  await ev("document.getElementById('workbench-command-trigger').click()");
  await delay(120);
  const s=await snapshot();
@@ -70,7 +73,9 @@ try {
  await send('Page.enable');await send('Runtime.enable');
  await send('Page.bringToFront');
  await send('Page.navigate',{url}); 
- for(let i=0;i<60;i++){if(await ev("!!document.getElementById('workbench-command-trigger')"))break;await delay(150);}
+ let mounted=false;
+ for(let i=0;i<60;i++){try{mounted=await ev("!!document.getElementById('workbench-command-trigger')")}catch{}if(mounted)break;await delay(150);}
+ if(!mounted)throw Error('Shell trigger did not mount');
  await run('F01-forward-boundary',async()=>{await open();return await step('search -> close','close');});
  await run('F02-reverse-boundary',async()=>{await open();const a=await step('search -> close (reverse)','close',true);const b=await step('close -> search (reverse wrap)','search',true);return a&&b;});
  await run('F03-repeat-cycle',async()=>{await open();let ok=true;for(const expected of ['close','search','close','search']){const one=await step('forward cycle',expected);ok=ok&&one;}return ok;});
