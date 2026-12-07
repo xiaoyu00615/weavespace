@@ -1,8 +1,0 @@
-:root[data-ws-theme="paper-slate"] {
-  --ps-editor: var(--ps-paper);
-  --ps-preview-paper: var(--ps-paper);
-  --ps-document-empty: var(--ps-empty);
-  --ps-empty-marker: var(--ps-hover);
-  --ps-document-ink: var(--ps-ink);
-  --ps-document-meta: var(--ps-muted);
-}
