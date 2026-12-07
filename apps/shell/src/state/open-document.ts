@@ -32,7 +32,7 @@ import { activeInstanceIdInGroup, visibleGroupIds } from './workspace-view-group
 import {
   hostViewIdForDoc,
   instanceFor,
-  viewInstanceIdOf,
+  allocateViewInstanceId,
 } from './workspace-view-instances.ts';
 import { releaseViewOrRecord } from './view-lifecycle.ts';
 import { workspaceReducer } from './workspace-reducer.ts';
@@ -703,7 +703,7 @@ export function createDocumentOpener(deps: OpenDocumentDeps): DocumentOpener {
           type: 'REGISTER_VIEW_INSTANCE',
           docId,
           groupId: targetGroupId,
-          viewInstanceId: viewInstanceIdOf(targetGroupId, docId),
+          viewInstanceId: allocateViewInstanceId(deps.getState().viewInstances, targetGroupId, docId),
           hostViewId: outcome.document.viewId,
           activate: !background && canActivate(focus, deps.getState()),
         } as const;
@@ -750,10 +750,10 @@ export function createDocumentOpener(deps: OpenDocumentDeps): DocumentOpener {
     );
 
     /*
-     * 视图实例的身份在**发起时**就已经确定：它是"这次打开要落进哪一格"，
-     * 而不是"响应回来时界面变成什么样"。
+     * 目标组身份在发起时就已捕获。现在登记时才分配空闲实例 ID，
+     * 避免落地到一个在等待期间被其它组占用的标识。
      */
-    const viewInstanceId = viewInstanceIdOf(targetGroupId, docId);
+    const viewInstanceId = allocateViewInstanceId(deps.getState().viewInstances, targetGroupId, docId);
     /*
      * 用户在这期间换了项目 / 窗格 / 活动实例：只后台登记，绝不改动当前显示
      * （G2-R2）。恢复流程（S11-C）则无条件走后台：它不是用户点击。
@@ -915,7 +915,7 @@ export function createDocumentOpener(deps: OpenDocumentDeps): DocumentOpener {
           type: 'REGISTER_VIEW_INSTANCE',
           docId,
           groupId,
-          viewInstanceId: instance?.viewInstanceId ?? viewInstanceIdOf(groupId, docId),
+          viewInstanceId: instance?.viewInstanceId ?? allocateViewInstanceId(deps.getState().viewInstances, groupId, docId),
           hostViewId: existing.viewId,
           activate: true,
         });

@@ -2463,3 +2463,24 @@ button {
   font-size: 12px;
   line-height: 1.55;
 }
+
+
+/* R4-02: drop affordances are transient, never workspace state. */
+.gtab__label[data-tab-drag-view] {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.workspace[data-tab-drag-active], .workspace[data-tab-drag-active] .gtab__label {
+  cursor: grabbing;
+}
+.gtabs__drop-tail {
+  flex: 1 0 1.25rem;
+  align-self: stretch;
+}
+.gtab[data-tab-drop-active], .gtabs__drop-tail[data-tab-drop-active] {
+  box-shadow: inset 3px 0 var(--accent, #75aaff);
+}
+.gtabs[data-tab-drop-active] {
+  box-shadow: inset 0 0 0 2px var(--accent, #75aaff);
+}

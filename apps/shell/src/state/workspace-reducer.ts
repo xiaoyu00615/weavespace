@@ -52,8 +52,10 @@ import {
   setGroupMode,
   visibleGroupIds,
 } from './workspace-view-groups.ts';
+import { applyGroupTabMove } from './group-tab-move.ts';
 import { legacyExpressible } from './layout-operations.ts';
 import {
+  allocateViewInstanceId,
   assignGroup,
   bindHostView,
   hostViewIdForDoc,
@@ -403,9 +405,9 @@ function withInstanceInGroup(
         );
       }
     } else {
-      const requested = target.viewInstanceId ?? viewInstanceIdOf(target.groupId, target.docId);
+      const requested = target.viewInstanceId ?? allocateViewInstanceId(instances, target.groupId, target.docId);
       const clash = instanceOf(instances, requested);
-      if (clash !== null && clash.docId !== target.docId) return null;
+      if (clash !== null) return null;
       const registered = registerInstance(instances, {
         viewInstanceId: requested,
         docId: target.docId,
@@ -908,6 +910,11 @@ function reduceWorkspace(state: WorkspaceState, action: WorkspaceAction): Worksp
         activate: action.activate !== false,
       });
       return opened ?? state;
+    }
+
+    case 'MOVE_GROUP_TAB': {
+      const next = applyGroupTabMove(state, action);
+      return next === state ? state : withDerivedUi(next);
     }
 
     case 'ACTIVATE_VIEW_INSTANCE': {

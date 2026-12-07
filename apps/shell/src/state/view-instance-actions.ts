@@ -42,7 +42,7 @@ import {
   instancesOfDoc,
   ungroupedInstanceOfDoc,
   type HostViewUsability,
-  viewInstanceIdOf,
+  allocateViewInstanceId,
 } from './workspace-view-instances.ts';
 import { workspaceReducer } from './workspace-reducer.ts';
 import type { CloseTransaction, DocArbiter } from './doc-arbiter.ts';
@@ -710,7 +710,7 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
         type: 'REGISTER_VIEW_INSTANCE',
         docId,
         groupId,
-        viewInstanceId: existing?.viewInstanceId ?? viewInstanceIdOf(groupId, docId),
+        viewInstanceId: existing?.viewInstanceId ?? allocateViewInstanceId(state.viewInstances, groupId, docId),
         hostViewId: null,
         activate: activationOf(options),
       });
@@ -728,7 +728,7 @@ export function createViewInstanceActions(deps: ViewInstanceActionsDeps): ViewIn
      * 那时把新 View 挂回那一格 = 一个已经交还给 Host 的格子上又出现了一个活 View，
      * 而关闭方已经走完收尾。
      */
-    const targetInstanceId = existing?.viewInstanceId ?? viewInstanceIdOf(groupId, docId);
+    const targetInstanceId = existing?.viewInstanceId ?? allocateViewInstanceId(state.viewInstances, groupId, docId);
     /**
      * 这次绑定原本要落进的那一格**当时存在吗**。
      *

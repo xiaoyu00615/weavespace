@@ -15,6 +15,7 @@ import {
 import type { ViewMode } from '../state/types';
 import { EditorPane, PreviewPane } from './DocumentViews';
 import { GroupTabStrip } from './GroupTabStrip';
+import { useGroupTabDrag } from './useGroupTabDrag';
 
 const MODES: ReadonlyArray<{ key: ViewMode; label: string }> = [
   { key: 'editor', label: '源码' },
@@ -330,10 +331,12 @@ function WorkspaceLayoutNode({ node, order }: { node: LayoutNode; order: readonl
 
 /** 主工作区：完全由 `layoutTree` 决定结构，窗格内容完全由视图组决定。 */
 export function SplitWorkspace() {
-  const { state } = useWorkspace();
+  const { state, getState } = useWorkspace();
+  const { moveGroupTab } = useDocumentActions();
+  const tabDrag = useGroupTabDrag(getState, moveGroupTab);
   const order = listPanes(state.layoutTree).map((pane) => pane.groupId);
   return (
-    <div className="workspace" data-panes={order.length}>
+    <div className="workspace" data-panes={order.length} {...tabDrag}>
       <WorkspaceLayoutNode node={state.layoutTree.root} order={order} />
     </div>
   );

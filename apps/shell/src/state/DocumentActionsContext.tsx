@@ -136,7 +136,8 @@ import {
 } from './structure-refresh.ts';
 import { useWorkspace, useWorkspaceSubscription } from './WorkspaceContext';
 import { visibleGroupIds } from './workspace-view-groups';
-import { instanceFor, viewInstanceIdOf } from './workspace-view-instances';
+import { allocateViewInstanceId, instanceFor, instanceOf } from './workspace-view-instances';
+import { applyGroupTabMove, type GroupTabMove } from './group-tab-move';
 import { shouldActivateOnBind } from './group-activation';
 import type { ClientMode, DocTab, ResourceNodeState, WorkspaceState } from './types';
 
@@ -197,6 +198,8 @@ export interface DocumentActions {
    *   不会抢走用户后选的那一格。
    */
   activateView(viewInstanceId: string): Promise<{ status: string; errorCode: string | null }>;
+  /** 标签拖拽，只提交布局内的实例位置；不重新打开或关闭 Host View。 */
+  moveGroupTab(move: GroupTabMove): boolean;
   /**
    * 把一份**已经打开**的文档放进当前聚焦组（「已打开文档」入口 / 重新激活）。
    *
@@ -2248,7 +2251,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
          * 钉住，而留在这个 `.tsx` 闭包里就只能靠读源码守（变异 M8 一开始就是没有
          * 用例咬住的）。
          */
-        const expectedViewInstanceId = existing?.viewInstanceId ?? viewInstanceIdOf(groupId, docId);
+        const expectedViewInstanceId = existing?.viewInstanceId ?? allocateViewInstanceId(stateRef.current.viewInstances, groupId, docId);
         const outcome = await wiring.openInGroup(docId, groupId, {
           activateWhen: () =>
             shouldActivateOnBind({
@@ -2546,6 +2549,18 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
           }
         }
         return { status: outcome.status, errorCode: outcome.errorCode };
+      },
+
+      moveGroupTab(move) {
+        const current = getState();
+        const instance = instanceOf(current.viewInstances, move.source.viewInstanceId);
+        if (instance === null || arbiter.isModeSwitching() || arbiter.isDocClosing(instance.docId) ||
+            arbiter.isInstanceClosing(instance.viewInstanceId) ||
+            (instance.hostViewId !== null && arbiter.isReleased(instance.hostViewId)) ||
+            applyGroupTabMove(current, move) === current) return false;
+        restorer.noteInteraction();
+        dispatch({ type: 'MOVE_GROUP_TAB', ...move });
+        return true;
       },
 
       /**

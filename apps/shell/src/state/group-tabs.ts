@@ -27,7 +27,7 @@ import {
   instanceFor,
   instanceOf,
   instancesOfDoc,
-  viewInstanceIdOf,
+  allocateViewInstanceId,
   type ViewInstances,
 } from './workspace-view-instances.ts';
 import type { ProjectSummary } from '../client/client-api.ts';
@@ -330,9 +330,9 @@ export async function activateDocumentInGroup(
   if (state.focusedGroupId !== groupId) deps.dispatch({ type: 'FOCUS_GROUP', groupId });
   /*
    * 期望的实例身份：与 `bindOnce` / reducer 的确定性构造保持一致
-   * （`viewInstanceIdOf(groupId, docId)`），这样迟到响应的归属判定能对上号。
+   * （会跳过已经搬去其它组的实例标识），这样迟到响应的归属判定能对上号。
    */
-  const expected = viewInstanceIdOf(groupId, docId);
+  const expected = allocateViewInstanceId(state.viewInstances, groupId, docId);
   const outcome = await deps.openInGroup(docId, groupId, {
     activateWhen: activationGate(deps, groupId, expected),
   });

@@ -38,14 +38,14 @@ export function GroupTabStrip({ groupId }: { groupId: string }) {
    */
   if (rows.length === 0) {
     return (
-      <div className="gtabs gtabs--empty" role="tablist" aria-label="本窗格标签（空）">
+      <div className="gtabs gtabs--empty" role="tablist" aria-label="本窗格标签（空）" data-tab-drop-group={groupId}>
         这一格还没有文档 · 从左侧文件树选择，或在「已打开文档」里放一份进来
       </div>
     );
   }
 
   return (
-    <div className="gtabs" role="tablist" aria-label="本窗格标签">
+    <div className="gtabs" role="tablist" aria-label="本窗格标签" data-tab-drop-group={groupId}>
       {rows.map((row) => {
         const active = row.active;
         return (
@@ -54,12 +54,16 @@ export function GroupTabStrip({ groupId }: { groupId: string }) {
             className={active ? 'gtab gtab--active' : 'gtab'}
             data-view-instance-id={row.viewInstanceId}
             data-doc-id={row.docId}
+            data-tab-drop-group={groupId}
+            data-tab-drop-before={row.viewInstanceId}
           >
             <button
               type="button"
               role="tab"
               aria-selected={active}
               className="gtab__label"
+              data-tab-drag-view={row.viewInstanceId}
+              onPointerDown={(event) => event.stopPropagation()}
               title={row.path}
               onClick={() => {
                 // 切到组内标签 = 离开 Quick File 预览（文件本身仍保留在左列）
@@ -100,6 +104,7 @@ export function GroupTabStrip({ groupId }: { groupId: string }) {
           </div>
         );
       })}
+      <span className="gtabs__drop-tail" aria-hidden="true" data-tab-drop-group={groupId} />
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import type { GroupTabMove } from './group-tab-move.ts';
 /** 工作台状态模型（S9-A / S9-B / G2）。布局与缓冲属于 UI；会话与版本以 Core 为准。 */
 import type { ProjectSummary, TrashEntryDto, TreeEntry, WorkspaceMode } from '../client/client-api.ts';
 import type { TreeLevels } from '../components/tree-model.ts';
@@ -550,6 +551,7 @@ export type WorkspaceAction =
     }
   /** 激活一个实例（它在自己的组里成为活动实例；焦点不变）。 */
   | { type: 'ACTIVATE_VIEW_INSTANCE'; viewInstanceId: string }
+  | ({ type: 'MOVE_GROUP_TAB' } & GroupTabMove)
   /**
    * 关闭**一个**视图实例：只移除这一格。
    *

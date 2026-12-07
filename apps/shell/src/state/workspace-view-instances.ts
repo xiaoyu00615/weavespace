@@ -54,6 +54,19 @@ export function viewInstanceIdOf(groupId: string | null, docId: string): string 
   return `vi:${groupId ?? 'none'}|${docId}`;
 }
 
+/**
+ * The initial ID may still be owned by a view moved out of this group. Allocate
+ * a free ID without rewriting the moved view or treating its ID as a locator.
+ */
+export function allocateViewInstanceId(instances: ViewInstances, groupId: string | null, docId: string): string {
+  const primary = viewInstanceIdOf(groupId, docId);
+  let candidate = primary;
+  for (let suffix = 1; instanceOf(instances, candidate) !== null; suffix++) {
+    candidate = `${primary}#${suffix}`;
+  }
+  return candidate;
+}
+
 export interface ViewInstanceInput {
   viewInstanceId: string;
   docId: string;
