@@ -6,6 +6,7 @@ on:
       - 'wip/ui-f04-01-command-palette'
       - 'wip/ui-f04-01-a11y-green'
       - 'wip/ui-f04-01-focus-green'
+      - 'wip/fs-create-c07-green'
   workflow_dispatch:
 
 permissions:
@@ -168,12 +169,20 @@ jobs:
           exit $rc
 
       - name: Run real Chrome browser contracts (156 and focus 157 when applicable)
-        if: github.ref == 'refs/heads/wip/ui-f04-01-a11y-green' || github.ref == 'refs/heads/wip/ui-f04-01-focus-green'
+        if: github.ref == 'refs/heads/wip/ui-f04-01-a11y-green' || github.ref == 'refs/heads/wip/ui-f04-01-focus-green' || github.ref == 'refs/heads/wip/fs-create-c07-green'
         timeout-minutes: 10
         env:
-          WS_FOCUS157: ${{ github.ref == 'refs/heads/wip/ui-f04-01-focus-green' && '1' || '0' }}
+          WS_FOCUS157: ${{ (github.ref == 'refs/heads/wip/ui-f04-01-focus-green' || github.ref == 'refs/heads/wip/fs-create-c07-green') && '1' || '0' }}
         run: |
           & .\tools\dev\run-uif04-a11y-browser.ps1
+
+      - name: Run frozen C07 Provider contract and additional safety controls
+        if: github.ref == 'refs/heads/wip/fs-create-c07-green'
+        run: |
+          node --test --test-reporter=tap tests/diagnostics/c07-create-race.test.mjs tests/diagnostics/c07-create-recheck-safety.test.mjs 2>&1 | Tee-Object -FilePath ci-c07-contract.log
+          $rc = $LASTEXITCODE
+          "c07-contract=$rc" >> ci-exits.log
+          exit $rc
 
       - name: Run original complete P0 entry point
         env:

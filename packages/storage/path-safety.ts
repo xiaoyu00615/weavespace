@@ -114,9 +114,12 @@ export function toStorageError(err: unknown): Error {
 }
 
 /** 条目存在但无法解析成真实路径（典型：悬空 junction）→ 不可验证。 */
-function isUnresolvableEntry(absPath: string): boolean {
+function isUnresolvableEntry(absPath: string, onOrdinaryEntry?: () => void): boolean {
   try {
-    lstatSync(absPath);
+    const info = lstatSync(absPath);
+    // Only a create-specific observer needs this information. The normal resolver
+    // continues to reject every entry that exists but did not resolve.
+    if (onOrdinaryEntry && !info.isSymbolicLink() && (info.isFile() || info.isDirectory())) onOrdinaryEntry();
     return true; // 条目存在却 realpath 失败 → 悬空重解析点或等价别名
   } catch (err) {
     return codeOf(err) !== 'ENOENT'; // 连 lstat 都失败（EACCES 等）→ fail closed
@@ -403,6 +406,14 @@ function isInsideRoot(rootAbs: string, candidateAbs: string): boolean {
  * 任何链接；且末段 realpath 失败不再无条件回退字面路径。
  */
 export function resolveInBoundary(boundary: RootBoundary, requestedPath: string): PathCheck {
+  return resolveInBoundaryCore(boundary, requestedPath);
+}
+
+function resolveInBoundaryCore(
+  boundary: RootBoundary,
+  requestedPath: string,
+  onOrdinaryUnresolvedLeaf?: () => void,
+): PathCheck {
   if (typeof requestedPath !== 'string' || requestedPath.length === 0) {
     return { ok: false, errorCode: 'ERR_RESOURCE_NOT_FOUND', detail: '路径为空' };
   }
@@ -446,7 +457,7 @@ export function resolveInBoundary(boundary: RootBoundary, requestedPath: string)
       const code = codeOf(err);
       if (code === 'ENOENT') {
         // 本级不存在：若其实是悬空重解析点则不可信；否则其后各级均不存在
-        if (isUnresolvableEntry(current)) {
+        if (isUnresolvableEntry(current, samePath(current, literal) ? onOrdinaryUnresolvedLeaf : undefined)) {
           return outsideRoot(`路径经过悬空重解析点: ${requestedPath}`);
         }
         break;
@@ -469,12 +480,44 @@ export function resolveInBoundary(boundary: RootBoundary, requestedPath: string)
     if (code !== 'ENOENT') {
       return outsideRoot(`无法确认目标真实路径（${code ?? 'unknown'}）: ${requestedPath}`);
     }
-    if (isUnresolvableEntry(literal)) {
+    if (isUnresolvableEntry(literal, onOrdinaryUnresolvedLeaf)) {
       return outsideRoot(`目标路径是悬空重解析点: ${requestedPath}`);
     }
     absolutePath = literal;
   }
   return { ok: true, absolutePath, relativePath: relative(rootAbs, absolutePath) };
+}
+
+/**
+ * Create-only collision classification. ENOENT followed by an ordinary leaf
+ * may mean a concurrent creator won, rather than an unresolved reparse point.
+ * Recheck the entire path once. Never return a writable path after a failed
+ * first check: only a positively confirmed ordinary collision can change the
+ * rejection code. A disappeared, redirected or unreadable entry stays rejected.
+ */
+export function resolveCreateTargetInBoundary(
+  boundary: RootBoundary,
+  requestedPath: string,
+): PathCheck | { ok: false; errorCode: 'ERR_ENTRY_EXISTS'; detail: string } {
+  let ordinaryLeafObserved = false;
+  const first = resolveInBoundaryCore(boundary, requestedPath, () => { ordinaryLeafObserved = true; });
+  if (first.ok || !ordinaryLeafObserved || first.errorCode !== 'ERR_PATH_OUTSIDE_ROOT') return first;
+
+  const fresh = resolveInBoundary(boundary, requestedPath);
+  if (!fresh.ok) return first;
+  const literal = resolve(boundary.canonicalRoot, normalize(requestedPath));
+  if (!samePath(fresh.absolutePath, literal) || !isInsideRoot(boundary.canonicalRoot, fresh.absolutePath)
+      || basename(fresh.absolutePath) !== basename(literal)) return first;
+  try {
+    const info = lstatSync(fresh.absolutePath);
+    if (info.isSymbolicLink() || (!info.isFile() && !info.isDirectory())) return first;
+    // Re-resolve after lstat; ENOENT/non-ENOENT or changed resolution is ambiguous.
+    const confirmed = realpathSync.native(fresh.absolutePath);
+    if (!samePath(confirmed, literal) || basename(confirmed) !== basename(literal)) return first;
+  } catch {
+    return first;
+  }
+  return { ok: false, errorCode: 'ERR_ENTRY_EXISTS', detail: 'Concurrent ordinary create target exists' };
 }
 
 /**

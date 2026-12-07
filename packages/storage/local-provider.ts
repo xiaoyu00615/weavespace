@@ -54,6 +54,7 @@ import {
   isUntrustedResolution,
   mapStorageError,
   resolveInBoundary,
+  resolveCreateTargetInBoundary,
   rootTokenOf,
   toStorageError,
   type RootBoundary,
@@ -2157,9 +2158,17 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
         return reject(mapStorageError(err));
       }
 
-      // 目标全路径再解析一次：逐级确认父链里没有 junction / 符号链接
-      const targetCheck = resolveInBoundary(boundary, relativePath);
-      if (!targetCheck.ok) return reject(targetCheck.errorCode);
+      // 目标全路径再解析一次：逐级确认父链里没有 junction / 符号链接。
+      // Only a positively reverified ordinary collision may be reclassified;
+      // a failed initial resolution never grants a new write path.
+      const targetCheck = resolveCreateTargetInBoundary(boundary, relativePath);
+      if (!targetCheck.ok) {
+        if (targetCheck.errorCode === 'ERR_ENTRY_EXISTS') {
+          try { assertRootContinuity(boundary, establishedToken); }
+          catch (err) { return reject(mapStorageError(err)); }
+        }
+        return reject(targetCheck.errorCode);
+      }
       if (!isPathInsideRoot(boundary.canonicalRoot, targetCheck.absolutePath)) {
         return reject('ERR_PATH_OUTSIDE_ROOT');
       }
