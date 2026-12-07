@@ -25,6 +25,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { clampProjectWidth, DEFAULT_PROJECT_WIDTH, projectSidebarBounds } from '../../apps/shell/src/layout/project-sidebar-size.ts';
 import { createDocArbiter } from '../../apps/shell/src/state/doc-arbiter.ts';
 import { closeViewInOrder, type CloseViewOutcome } from '../../apps/shell/src/state/close-view.ts';
 import {
@@ -1108,4 +1109,22 @@ test('H16 组件层：组内标签栏不读全局 tabs，× 走单实例关闭�
   assert.match(docBar, /openedDocuments/, '「已打开文档」必须读文档管理投影');
   assert.match(docBar, /closeTab\(row\.docId\)/, '整份文档关闭必须走 closeTab，且与组内 × 分开');
   assert.equal(/closeView\(/.test(docBar), false, '文档管理入口不得混用单实例关闭');
+});
+
+
+test('项目区宽度保持默认 260；窄屏与右侧面板共存时受限，小屏回到宽屏可恢复首选宽度', () => {
+  const wide = projectSidebarBounds(1360, 120, 36);
+  assert.deepEqual(wide, { min: 180, max: 560 });
+  assert.equal(clampProjectWidth(DEFAULT_PROJECT_WIDTH, wide), 260);
+  assert.equal(clampProjectWidth(30, wide), 180);
+  assert.equal(clampProjectWidth(880, wide), 560);
+
+  const docked = projectSidebarBounds(920, 120, 300);
+  assert.deepEqual(docked, { min: 180, max: 220 });
+  assert.equal(clampProjectWidth(430, docked), 220);
+  assert.equal(clampProjectWidth(430, wide), 430);
+
+  const narrow = projectSidebarBounds(720, 120, 300);
+  assert.deepEqual(narrow, { min: 135, max: 135 });
+  assert.equal(720 - 120 - 300 - clampProjectWidth(430, narrow), 165);
 });

@@ -1,3 +1,5 @@
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { clampProjectWidth, DEFAULT_PROJECT_WIDTH, projectSidebarBounds } from './project-sidebar-size';
 import { AuxPanel } from '../components/AuxPanel';
 import { ConflictBanner } from '../components/ConflictBanner';
 import { DocumentToolbar } from '../components/DocumentToolbar';
@@ -24,15 +26,43 @@ export function ShellLayout() {
   // Quick File 只接管工作区那一块；标签、队列、草稿与项目树都不受影响
   const quickVisible = isQuickFileVisible(quick.state);
 
+  const shell = useRef<HTMLDivElement>(null);
+  const sidebarId = useId();
+  const [shellWidth, setShellWidth] = useState(() => window.innerWidth);
+  const [preferredWidth, setPreferredWidth] = useState(DEFAULT_PROJECT_WIDTH);
+  const [resizing, setResizing] = useState(false);
+  const drag = useRef<{ pointerId: number; x: number; width: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const root = shell.current;
+    if (!root) return;
+    const measure = () => setShellWidth(root.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, []);
+
+  const navWidth = state.navCollapsed ? 52 : 120;
+  const auxWidth = state.auxCollapsed ? 36 : 300;
+  const bounds = projectSidebarBounds(shellWidth, navWidth, auxWidth);
+  const sidebarWidth = clampProjectWidth(preferredWidth, bounds);
   const columns = [
-    state.navCollapsed ? '52px' : '120px',
-    state.treeCollapsed ? '36px' : '260px',
+    `${navWidth}px`,
+    `${state.treeCollapsed ? 36 : sidebarWidth}px`,
     'minmax(0, 1fr)',
-    state.auxCollapsed ? '36px' : '300px',
+    `${auxWidth}px`,
   ].join(' ');
 
+  const stopResize = (pointerId: number) => {
+    if (drag.current?.pointerId !== pointerId) return;
+    drag.current = null;
+    setResizing(false);
+  };
+
   return (
-    <div className="shell" style={{ gridTemplateColumns: columns }}>
+    <div className="shell" ref={shell} data-resizing-project={resizing || undefined}
+      style={{ gridTemplateColumns: columns }}>
       <GlobalNav />
       {/*
         第二列按导航切换：插件面板 / 多项目列表（Multi） / 单项目资源树（Legacy、Demo）。
@@ -42,7 +72,7 @@ export function ShellLayout() {
         第二列上下两段：上方是项目/插件面板，下方是独立的 Quick File。
         两段的展开状态互不影响；项目树折叠时整列只有 36px，Quick File 随之隐藏。
       */}
-      <div className="side">
+      <div className="side" id={sidebarId}>
         <div className="side__tree">
           {state.navKey === 'plugins' ? (
             <PluginPanel />
@@ -56,6 +86,51 @@ export function ShellLayout() {
         </div>
         {!state.treeCollapsed && <QuickFilePanel />}
       </div>
+
+      {!state.treeCollapsed && (
+        <div
+          className="side__resize"
+          role="separator"
+          tabIndex={0}
+          aria-label="调整左侧项目区宽度"
+          aria-orientation="vertical"
+          aria-controls={sidebarId}
+          aria-valuemin={bounds.min}
+          aria-valuemax={bounds.max}
+          aria-valuenow={sidebarWidth}
+          aria-valuetext={`${sidebarWidth} 像素`}
+          title="拖动调整项目区宽度 · 双击恢复默认"
+          onPointerDown={(event) => {
+            if (!event.isPrimary || event.button !== 0 || drag.current) return;
+            event.preventDefault();
+            const handle = event.currentTarget;
+            handle.focus({ preventScroll: true });
+            handle.setPointerCapture(event.pointerId);
+            drag.current = { pointerId: event.pointerId, x: event.clientX, width: sidebarWidth };
+            setResizing(true);
+          }}
+          onPointerMove={(event) => {
+            const start = drag.current;
+            if (start?.pointerId !== event.pointerId) return;
+            setPreferredWidth(clampProjectWidth(start.width + event.clientX - start.x, bounds));
+          }}
+          onPointerUp={(event) => stopResize(event.pointerId)}
+          onPointerCancel={(event) => stopResize(event.pointerId)}
+          onLostPointerCapture={(event) => stopResize(event.pointerId)}
+          onDoubleClick={() => setPreferredWidth(DEFAULT_PROJECT_WIDTH)}
+          onKeyDown={(event) => {
+            const step = event.shiftKey ? 40 : 10;
+            const next = event.key === 'ArrowLeft' ? sidebarWidth - step
+              : event.key === 'ArrowRight' ? sidebarWidth + step
+              : event.key === 'Home' ? bounds.min
+              : event.key === 'End' ? bounds.max
+              : null;
+            if (next === null) return;
+            event.preventDefault();
+            setPreferredWidth(clampProjectWidth(next, bounds));
+          }}
+        />
+      )}
 
       <main className="main">
         <DocumentToolbar />
