@@ -39,7 +39,7 @@ export function GlobalNav() {
       <div className="nav__brand" title="织界 WeaveSpace">
         <span className="nav__mark" aria-hidden="true">
           <svg viewBox="0 0 20 20" width="20" height="20" focusable="false">
-            <path d="M5 4v12M10 4v3m0 4v5m5-12v12M3 7h4m4 0h6M3 12h4m4 0h6M7 9h6" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+            <path d="M4 6h12M4 14h12M6 4v4m0 3v5M10 4v2m0 3v7m4-12v4m0 3v5M4 10h3m5 0h4" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" />
           </svg>
         </span>
         <span className="nav__brand-name">织界</span>

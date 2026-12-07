@@ -68,39 +68,39 @@ export function PreviewPane({ docId }: { docId: string }) {
 
   return (
     <div className="preview">
-      {!viewer.ok && (
-        <div className="preview__error" role="alert">
-          <strong>没有可用的查看器</strong>
-          <div>{viewer.reason}</div>
-          <div className="preview__error-hint">
-            可在左侧「插件」中启用对应能力；文档内容与未保存修改不受影响。
+      <div className="preview__paper">
+        {!viewer.ok && (
+          <div className="preview__error" role="alert">
+            <strong>没有可用的查看器</strong>
+            <div>{viewer.reason}</div>
+            <div className="preview__error-hint">
+              可在左侧「插件」中启用对应能力；文档内容与未保存修改不受影响。
+            </div>
           </div>
-        </div>
-      )}
-      {viewer.ok && rendered && !rendered.ok && (
-        <div className="preview__error" role="alert">
-          <strong>查看器渲染失败</strong>
-          <div>
-            {rendered.errorCode}：{rendered.message}
+        )}
+        {viewer.ok && rendered && !rendered.ok && (
+          <div className="preview__error" role="alert">
+            <strong>查看器渲染失败</strong>
+            <div>
+              {rendered.errorCode}：{rendered.message}
+            </div>
+            <div className="preview__error-hint">文档内容与未保存修改不受影响。</div>
           </div>
-          <div className="preview__error-hint">文档内容与未保存修改不受影响。</div>
-        </div>
-      )}
-      {viewer.ok && rendered?.ok && (
-        <ViewerBoundary
-          // 稳定身份 key：换文档或换查看器时必须重建边界。
-          // 否则 state.message 一旦置位，切换到另一篇文档仍会显示旧错误。
-          key={`${docId}:${viewer.providerId}`}
-          providerId={viewer.providerId}
-        >
-          {rendered.node as ReactNode}
-        </ViewerBoundary>
-      )}
-      <div className="preview__footer">
-        {viewer.ok ? `查看器：${viewer.providerId}` : '查看器：无'}
-        {tab.mode === 'live'
-          ? ' · 预览由编辑缓冲实时渲染；磁盘内容以保存结果为准'
-          : ' · 预览由演示缓冲实时渲染，不读取磁盘'}
+        )}
+        {viewer.ok && rendered?.ok && (
+          <ViewerBoundary
+            // 稳定身份 key：换文档或换查看器时必须重建边界。
+            // 否则 state.message 一旦置位，切换到另一篇文档仍会显示旧错误。
+            key={`${docId}:${viewer.providerId}`}
+            providerId={viewer.providerId}
+          >
+            {rendered.node as ReactNode}
+          </ViewerBoundary>
+        )}
+      </div>
+      <div className="preview__footer" title={viewer.ok ? `查看器：${viewer.providerId}` : '查看器：无'}>
+        <span className="preview__signal" aria-hidden="true" />
+        {viewer.ok ? (tab.mode === 'live' ? '实时预览 · 未保存内容也会显示' : '演示预览 · 不读取磁盘') : '无可用查看器'}
       </div>
     </div>
   );

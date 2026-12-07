@@ -10,6 +10,7 @@ const TOOLBAR_ICONS = {
   chevron: 'm4.5 6.5 3.5 3 3.5-3',
   layout: 'M2.5 3.5h11v9h-11zM8 3.5v9',
   panel: 'M2.5 3.5h11v9h-11zM10 3.5v9',
+  project: 'M2.5 5h4l1.2 1.4h5.8v5.8H2.5zM2.5 5V3.5h4l1.4 1.3h4.2v1.6',
   save: 'M3.5 2.5h8l2 2v9h-10zM6 2.5v4h4v-4M6 13.5v-4h5v4',
 } as const;
 
@@ -131,6 +132,7 @@ export function DocumentToolbar() {
   return (
     <header className="toolbar" role="toolbar" aria-label="工作台工具栏">
       <div className="toolbar__left">
+        <span className="toolbar__context-mark"><ToolbarIcon name="project" /></span>
         <span className="toolbar__project" title={projectLabel}>{projectLabel}</span>
         <div className="toolbar__disclosure" ref={modePopover}>
           <button
@@ -169,6 +171,7 @@ export function DocumentToolbar() {
           <button
             type="button"
             className="toolbar__save"
+            data-dirty={activeTab?.dirty ? 'true' : undefined}
             disabled={!activeTab || activeTab.saving}
             title={live ? '保存到磁盘' : '演示保存：只清除未保存标记，不写磁盘'}
             aria-label={activeTab?.saving ? '保存中' : live ? '保存' : '保存（演示）'}
