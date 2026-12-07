@@ -4,14 +4,13 @@ import { AuxPanel } from '../components/AuxPanel';
 import { ConflictBanner } from '../components/ConflictBanner';
 import { DocumentToolbar } from '../components/DocumentToolbar';
 import { GlobalNav } from '../components/GlobalNav';
-import { PluginPanel } from '../components/PluginPanel';
 import { ProjectList } from '../components/ProjectList';
 import { ProjectTree } from '../components/ProjectTree';
 import { QuickFilePanel } from '../components/QuickFilePanel';
 import { QuickFilePreview } from '../components/QuickFilePreview';
 import { SplitWorkspace } from '../components/SplitWorkspace';
 import { StatusBar } from '../components/StatusBar';
-import { TrashPanel } from '../components/TrashPanel';
+import { WorkbenchSectionPage } from '../components/WorkbenchSectionPage';
 import { OpenedDocumentsBar } from '../components/OpenedDocumentsBar';
 import { isQuickFileVisible, useQuickFile } from '../state/QuickFileContext';
 import { useWorkspace } from '../state/WorkspaceContext';
@@ -47,12 +46,13 @@ export function ShellLayout() {
   const auxWidth = state.auxCollapsed ? 36 : 300;
   const bounds = projectSidebarBounds(shellWidth, navWidth, auxWidth);
   const sidebarWidth = clampProjectWidth(preferredWidth, bounds);
-  const columns = [
+  const onProjects = state.navKey === 'projects';
+  const columns = onProjects ? [
     `${navWidth}px`,
     `${state.treeCollapsed ? 36 : sidebarWidth}px`,
     'minmax(0, 1fr)',
     `${auxWidth}px`,
-  ].join(' ');
+  ].join(' ') : `${navWidth}px minmax(0, 1fr)`;
 
   const stopResize = (pointerId: number) => {
     if (drag.current?.pointerId !== pointerId) return;
@@ -64,88 +64,80 @@ export function ShellLayout() {
     <div className="shell" ref={shell} data-resizing-project={resizing || undefined}
       style={{ gridTemplateColumns: columns }}>
       <GlobalNav />
-      {/*
-        第二列按导航切换：插件面板 / 多项目列表（Multi） / 单项目资源树（Legacy、Demo）。
-        Multi 与 Legacy 共用同一列，但树的结构与展开状态完全独立。
-      */}
-      {/*
-        第二列上下两段：上方是项目/插件面板，下方是独立的 Quick File。
-        两段的展开状态互不影响；项目树折叠时整列只有 36px，Quick File 随之隐藏。
-      */}
-      <div className="side" id={sidebarId}>
-        <div className="side__tree">
-          {state.navKey === 'plugins' ? (
-            <PluginPanel />
-          ) : state.navKey === 'trash' ? (
-            <TrashPanel />
-          ) : state.workspaceMode === 'multi' && state.mode === 'live' ? (
-            <ProjectList />
-          ) : (
-            <ProjectTree />
-          )}
+      {/* Keep Project components mounted so tab, editor and Quick File state survives navigation. */}
+      <div className="project-workspace" hidden={!onProjects}>
+        <div className="side" id={sidebarId}>
+          <div className="side__tree">
+            {state.workspaceMode === 'multi' && state.mode === 'live' ? (
+              <ProjectList />
+            ) : (
+              <ProjectTree />
+            )}
+          </div>
+          {!state.treeCollapsed && <QuickFilePanel />}
         </div>
-        {!state.treeCollapsed && <QuickFilePanel />}
+
+        {!state.treeCollapsed && (
+          <div
+            className="side__resize"
+            role="separator"
+            tabIndex={0}
+            aria-label="调整左侧项目区宽度"
+            aria-orientation="vertical"
+            aria-controls={sidebarId}
+            aria-valuemin={bounds.min}
+            aria-valuemax={bounds.max}
+            aria-valuenow={sidebarWidth}
+            aria-valuetext={`${sidebarWidth} 像素`}
+            title="拖动调整项目区宽度 · 双击恢复默认"
+            onPointerDown={(event) => {
+              if (!event.isPrimary || event.button !== 0 || drag.current) return;
+              event.preventDefault();
+              const handle = event.currentTarget;
+              handle.focus({ preventScroll: true });
+              handle.setPointerCapture(event.pointerId);
+              drag.current = { pointerId: event.pointerId, x: event.clientX, width: sidebarWidth };
+              setResizing(true);
+            }}
+            onPointerMove={(event) => {
+              const start = drag.current;
+              if (start?.pointerId !== event.pointerId) return;
+              setPreferredWidth(clampProjectWidth(start.width + event.clientX - start.x, bounds));
+            }}
+            onPointerUp={(event) => stopResize(event.pointerId)}
+            onPointerCancel={(event) => stopResize(event.pointerId)}
+            onLostPointerCapture={(event) => stopResize(event.pointerId)}
+            onDoubleClick={() => setPreferredWidth(DEFAULT_PROJECT_WIDTH)}
+            onKeyDown={(event) => {
+              const step = event.shiftKey ? 40 : 10;
+              const next = event.key === 'ArrowLeft' ? sidebarWidth - step
+                : event.key === 'ArrowRight' ? sidebarWidth + step
+                : event.key === 'Home' ? bounds.min
+                : event.key === 'End' ? bounds.max
+                : null;
+              if (next === null) return;
+              event.preventDefault();
+              setPreferredWidth(clampProjectWidth(next, bounds));
+            }}
+          />
+        )}
+
+        <main className="main">
+          <DocumentToolbar />
+          {/*
+            全局编辑标签栏已经拆成每个窗格自己的 `GroupTabStrip`（R4-01）。
+            这里保留的是**文档管理**入口：它不是第二套标签栏，而是"工作区里一共
+            打开过哪些文档"的列表——休眠组里的、暂时没有视图的记录都能在这里找到。
+          */}
+          <OpenedDocumentsBar />
+          <ConflictBanner />
+          {quickVisible ? <QuickFilePreview /> : <SplitWorkspace />}
+        </main>
+
+        <AuxPanel />
+        <StatusBar />
       </div>
-
-      {!state.treeCollapsed && (
-        <div
-          className="side__resize"
-          role="separator"
-          tabIndex={0}
-          aria-label="调整左侧项目区宽度"
-          aria-orientation="vertical"
-          aria-controls={sidebarId}
-          aria-valuemin={bounds.min}
-          aria-valuemax={bounds.max}
-          aria-valuenow={sidebarWidth}
-          aria-valuetext={`${sidebarWidth} 像素`}
-          title="拖动调整项目区宽度 · 双击恢复默认"
-          onPointerDown={(event) => {
-            if (!event.isPrimary || event.button !== 0 || drag.current) return;
-            event.preventDefault();
-            const handle = event.currentTarget;
-            handle.focus({ preventScroll: true });
-            handle.setPointerCapture(event.pointerId);
-            drag.current = { pointerId: event.pointerId, x: event.clientX, width: sidebarWidth };
-            setResizing(true);
-          }}
-          onPointerMove={(event) => {
-            const start = drag.current;
-            if (start?.pointerId !== event.pointerId) return;
-            setPreferredWidth(clampProjectWidth(start.width + event.clientX - start.x, bounds));
-          }}
-          onPointerUp={(event) => stopResize(event.pointerId)}
-          onPointerCancel={(event) => stopResize(event.pointerId)}
-          onLostPointerCapture={(event) => stopResize(event.pointerId)}
-          onDoubleClick={() => setPreferredWidth(DEFAULT_PROJECT_WIDTH)}
-          onKeyDown={(event) => {
-            const step = event.shiftKey ? 40 : 10;
-            const next = event.key === 'ArrowLeft' ? sidebarWidth - step
-              : event.key === 'ArrowRight' ? sidebarWidth + step
-              : event.key === 'Home' ? bounds.min
-              : event.key === 'End' ? bounds.max
-              : null;
-            if (next === null) return;
-            event.preventDefault();
-            setPreferredWidth(clampProjectWidth(next, bounds));
-          }}
-        />
-      )}
-
-      <main className="main">
-        <DocumentToolbar />
-        {/*
-          全局编辑标签栏已经拆成每个窗格自己的 `GroupTabStrip`（R4-01）。
-          这里保留的是**文档管理**入口：它不是第二套标签栏，而是"工作区里一共
-          打开过哪些文档"的列表——休眠组里的、暂时没有视图的记录都能在这里找到。
-        */}
-        <OpenedDocumentsBar />
-        <ConflictBanner />
-        {quickVisible ? <QuickFilePreview /> : <SplitWorkspace />}
-      </main>
-
-      <AuxPanel />
-      <StatusBar />
+      {state.navKey !== 'projects' && <WorkbenchSectionPage key={state.navKey} section={state.navKey} />}
     </div>
   );
 }

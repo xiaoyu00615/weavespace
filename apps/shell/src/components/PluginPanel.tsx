@@ -5,7 +5,6 @@
  * 不实现安装、市场、热更新（明确不在本轮范围）。
  */
 import { useCapabilities } from '../capabilities/CapabilityContext';
-import { useWorkspace } from '../state/WorkspaceContext';
 
 const STATUS_LABEL: Record<string, string> = {
   REGISTERED: '未启用',
@@ -19,32 +18,19 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 export function PluginPanel() {
-  const { dispatch } = useWorkspace();
   const { registry, ready, revision, toggle, notice } = useCapabilities();
   // revision 是订阅信号：插件状态变化后重新读取注册表
   void revision;
   const plugins = ready ? registry.list() : [];
 
   return (
-    <aside className="tree" aria-label="插件与能力">
-      <header className="tree__header">
-        <div>
-          <div className="tree__project">插件与能力</div>
-          <div className="tree__meta">{ready ? `${plugins.length} 个已注册` : '初始化…'}</div>
-        </div>
-        <div className="tree__actions">
-          <button
-            type="button"
-            className="icon-button"
-            onClick={() => dispatch({ type: 'SET_NAV_KEY', key: 'projects' })}
-            title="返回项目"
-          >
-            «
-          </button>
-        </div>
-      </header>
-
-      <ul className="tree__root">
+    <section className="workbench-page__card" aria-label="已注册插件">
+      <div className="workbench-page__section-head">
+        <h2>已注册插件</h2>
+        <span role="status">{ready ? `${plugins.length} 个` : '初始化中…'}</span>
+      </div>
+      {ready && plugins.length === 0 && <p>还没有已注册的插件。</p>}
+      <ul className="workbench-page__list">
         {plugins.map((plugin) => {
           const active = plugin.status === 'ACTIVE';
           return (
@@ -84,9 +70,9 @@ export function PluginPanel() {
         })}
       </ul>
 
-      <footer className="tree__footer">
+      <footer className="workbench-page__note" role="status">
         {notice || '停用 Markdown 后，.md 会回退到通用文本查看；草稿与保存不受影响'}
       </footer>
-    </aside>
+    </section>
   );
 }

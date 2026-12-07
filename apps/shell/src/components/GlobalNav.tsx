@@ -6,8 +6,8 @@ const NAV_ITEMS: ReadonlyArray<{ key: NavKey; label: string; hint: string }> = [
   { key: 'projects', label: '项目', hint: '项目与文件树' },
   // 回收区（UX-02C-03-P2-02）：按项目隔离；数量是真实记录数，未知时不显示
   { key: 'trash', label: '回收区', hint: '已移入回收区的文件（可恢复，不会永久删除）' },
-  { key: 'plugins', label: '插件', hint: '插件中心（后续阶段）' },
-  { key: 'diagnostics', label: '诊断', hint: '运行诊断（后续阶段）' },
+  { key: 'plugins', label: '插件', hint: '查看已注册插件与能力' },
+  { key: 'diagnostics', label: '诊断', hint: '查看本机工作台的当前状态' },
 ];
 
 /** Workbench rail glyphs follow the same 16px line-icon grid as the toolbar. */
@@ -53,6 +53,7 @@ export function GlobalNav() {
             <li key={item.key}>
               <button
                 type="button"
+                id={`workbench-nav-${item.key}`}
                 className={active ? 'nav__item nav__item--active' : 'nav__item'}
                 aria-current={active ? 'page' : undefined}
                 aria-label={count === null ? item.label : `${item.label}，${count} 条回收记录`}

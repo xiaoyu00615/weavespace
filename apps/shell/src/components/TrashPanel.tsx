@@ -47,37 +47,21 @@ export function TrashPanel() {
   };
 
   return (
-    <aside className="tree trash" aria-label="回收区">
-      <header className="tree__header">
+    <section className="trash workbench-page__card" aria-label="回收记录">
+      <div className="workbench-page__section-head">
         <div>
-          <div className="tree__project">回收区</div>
-          <div className="tree__meta">
-            {projectName ? `${projectName} · ` : ''}
-            {panel.kind === 'list' ? `${panel.count} 条记录` : '按项目隔离'}
-          </div>
+          <h2>{projectName ?? '当前项目'}</h2>
+          <span>{panel.kind === 'list' ? `${panel.count} 条记录` : '按项目隔离'}</span>
         </div>
-        <div className="tree__actions">
-          <button
-            type="button"
-            className="icon-button"
-            onClick={() => void load()}
-            disabled={loading}
-            title="重新读取回收区（会先与磁盘核对）"
-            aria-label="刷新回收区"
-          >
-            ⟳
-          </button>
-          <button
-            type="button"
-            className="icon-button"
-            onClick={() => dispatch({ type: 'SET_NAV_KEY', key: 'projects' })}
-            title="返回项目"
-            aria-label="返回项目"
-          >
-            ←
-          </button>
-        </div>
-      </header>
+        <button
+          type="button"
+          className="chip"
+          onClick={() => void load()}
+          disabled={loading || panel.kind === 'unsupported'}
+          title="重新读取回收区（会先与磁盘核对）"
+          aria-label="刷新回收区"
+        >刷新</button>
+      </div>
 
       {panel.kind === 'unsupported' && (
         <p className="trash__hint" role="status">
@@ -181,6 +165,6 @@ export function TrashPanel() {
           )}
         </>
       )}
-    </aside>
+    </section>
   );
 }
