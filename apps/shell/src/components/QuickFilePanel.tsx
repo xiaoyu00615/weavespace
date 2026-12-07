@@ -85,29 +85,26 @@ export function QuickFilePanel() {
             }}
             onClick={() => inputRef.current?.click()}
           >
-            <span>拖入单个文件</span>
-            <span className="quick__drop-hint">或点击选择</span>
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+              <path d="M8 10V2.5m-3 3 3-3 3 3m-8 4v4h10v-4" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span>拖入文件或<span className="quick__drop-link">选择文件</span></span>
           </div>
 
-          <div className="quick__actions">
-            <button type="button" className="chip" onClick={() => inputRef.current?.click()}>
-              选择文件
-            </button>
-            {file && (
-              <>
-                <button
-                  type="button"
-                  className="chip"
-                  onClick={() => (visible ? quick.deactivate() : quick.activate())}
-                >
-                  {visible ? '收起预览' : '查看'}
-                </button>
-                <button type="button" className="chip" onClick={() => quick.remove()}>
-                  移除
-                </button>
-              </>
-            )}
-          </div>
+          {file && (
+            <div className="quick__actions">
+              <button
+                type="button"
+                className="chip"
+                onClick={() => (visible ? quick.deactivate() : quick.activate())}
+              >
+                {visible ? '收起预览' : '查看'}
+              </button>
+              <button type="button" className="chip" onClick={() => quick.remove()}>
+                移除
+              </button>
+            </div>
+          )}
 
           <input
             ref={inputRef}
@@ -150,8 +147,7 @@ export function QuickFilePanel() {
           )}
 
           <p className="quick__hint">
-            仅支持 {QUICK_FILE_EXTENSIONS.join(' / ')}，单文件 ≤{' '}
-            {formatQuickFileSize(QUICK_FILE_MAX_BYTES)}。内容只在本页预览，不上传、不写盘、不加入任何项目。
+            MD / TXT · ≤ {formatQuickFileSize(QUICK_FILE_MAX_BYTES)} · 仅本机预览
           </p>
         </div>
       )}

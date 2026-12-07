@@ -33,6 +33,7 @@ import {
   describeOpenedDoc,
   groupTabRows,
   openedDocuments,
+  quickOpenedDocumentView,
   type ActivateDeps,
 } from '../../apps/shell/src/state/group-tabs.ts';
 import { listPanes } from '../../apps/shell/src/state/layout-tree.ts';
@@ -1060,6 +1061,22 @@ test('H15 迟到的绑定响应不得抢占用户后选的标签：活动标签�
       assert.equal(rowsOf(after, right).find((row) => row.active)?.docId, docB);
     });
   });
+});
+
+test('快选复用可见视图：优先当前窗格，其次既有分屏；不复制或切回休眠窗格', () => {
+  const { state: empty, left, right } = twoEmptyGroups();
+  let state = openInLive(empty, right, 'fast');
+  state = apply(state, { type: 'FOCUS_GROUP', groupId: left });
+  assert.equal(quickOpenedDocumentView(state, openedDocuments(state)[0]!), viewInstanceIdOf(right, 'fast'));
+  state = openInLive(state, left, 'fast');
+  assert.equal(quickOpenedDocumentView(state, openedDocuments(state)[0]!), viewInstanceIdOf(left, 'fast'));
+  state = apply(state, { type: 'FOCUS_GROUP', groupId: right });
+  assert.equal(quickOpenedDocumentView(state, openedDocuments(state)[0]!), viewInstanceIdOf(right, 'fast'));
+
+  const dormant = apply(openInLive(empty, right, 'onlyDormant'), { type: 'COLLAPSE_GROUP', groupId: right });
+  const row = openedDocuments(dormant)[0]!;
+  assert.deepEqual(row.dormantGroups, [right]);
+  assert.equal(quickOpenedDocumentView(dormant, row), null, '没有可见视图才走既有打开动作');
 });
 
 /* ================================================================== */

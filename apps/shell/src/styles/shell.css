@@ -714,19 +714,37 @@ button {
   color: var(--accent);
 }
 
-/* ---------- 已打开文档（文档管理入口，不是第二套标签栏） ---------- */
+/* ---------- 已打开文档：一行快选 + 单独管理 ---------- */
 .docbar {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 3px 8px;
+  min-width: 0;
+  min-height: 34px;
+  gap: 6px;
+  padding: 2px 8px;
   background: var(--surface-alt);
   border-bottom: 1px solid var(--border);
-  min-height: 28px;
-  flex: 0 0 auto;
 }
 
+.docbar__caption {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 550;
+}
+.docbar__caption span { margin-inline-start: 2px; font-variant-numeric: tabular-nums; }
+.docbar__strip {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: auto hidden;
+  scrollbar-width: thin;
+  padding-block: 1px;
+}
 .docbar__hint {
   color: var(--muted);
   font-size: 11px;
@@ -734,14 +752,45 @@ button {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.docbar__file, .docbar__more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  gap: 4px;
+  height: 25px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  white-space: nowrap;
+  color: var(--muted);
+  cursor: pointer;
+}
+.docbar__file { max-width: min(195px, 100%); font-size: 11px; }
+.docbar__file svg { flex: 0 0 auto; }
+.docbar__file:hover, .docbar__more:hover, .docbar__more[aria-expanded="true"] {
+  color: var(--text);
+  background: var(--surface);
+}
+.docbar__file[aria-current="true"] {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--accent);
+  font-weight: 600;
+}
+.docbar__file:focus-visible, .docbar__more:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.docbar__filename, .docbar__origin { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.docbar__origin { color: var(--muted); max-width: 70px; font-size: 10px; font-weight: 400; }
+.docbar__more { width: 26px; font-size: 17px; line-height: 1; }
+.docmenu__intro { margin: 0; padding: 5px 8px; color: var(--muted); font-size: 11px; }
 
 .docmenu {
   position: absolute;
   top: 100%;
-  left: 8px;
+  inset-inline-end: 8px;
   z-index: 40;
-  min-width: 360px;
-  max-width: min(560px, 90vw);
+  width: min(510px, calc(100% - 16px));
   max-height: 60vh;
   overflow: auto;
   background: var(--surface);
@@ -766,6 +815,7 @@ button {
 
 .docmenu__row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   border-radius: 6px;
@@ -1656,8 +1706,7 @@ button {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 10px 6px;
-  border-bottom: 1px solid var(--border);
+  padding: 6px 8px;
 }
 
 .quick__caret {
@@ -1672,9 +1721,7 @@ button {
 .quick__title {
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--muted);
-  text-transform: uppercase;
+  color: var(--text);
   flex: 1;
 }
 
@@ -1689,19 +1736,18 @@ button {
 
 .quick__body {
   overflow: auto;
-  padding: 8px 10px 10px;
+  padding: 0 8px 8px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 5px;
 }
 
 .quick__drop {
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  padding: 10px 8px;
+  gap: 7px;
+  padding: 8px 6px;
   border: 1px dashed var(--border);
   border-radius: 8px;
   background: var(--surface-alt);
@@ -1724,10 +1770,8 @@ button {
   color: var(--accent);
 }
 
-.quick__drop-hint {
-  font-size: 11px;
-  opacity: 0.8;
-}
+.quick__drop svg { flex: 0 0 auto; }
+.quick__drop-link { color: var(--accent); font-weight: 550; margin-inline-start: 2px; }
 
 .quick__actions {
   display: flex;
@@ -1933,6 +1977,65 @@ button {
 /* 项目根行有三个右侧操作（状态 / 刷新 / 重命名），需要比 74px 更宽 */
 .tree__row--with-rename {
   padding-right: 96px;
+}
+
+.tree__header--projects {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 7px 8px 6px;
+}
+
+.tree__heading, .tree__command-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.tree__total {
+  margin-inline-end: auto;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 5px;
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 10px;
+  text-align: center;
+}
+
+.tree__section-name {
+  margin-inline-end: auto;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.tree__command-row {
+  padding-top: 5px;
+  border-top: 1px solid var(--border);
+}
+
+.tree__command-row .tree__create-actions {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.tree--projects .tree__root { padding-block-start: 5px; }
+.tree--projects .tree__root > .tree__item + .tree__item { margin-block-start: 4px; }
+.tree--projects .tree__row--with-rename:not(.tree__row--selected) { font-weight: 600; }
+.project__ready-dot {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #28836a;
+  vertical-align: middle;
+}
+@media (hover: hover) and (pointer: fine) {
+  .tree--projects .tree__row-actions button { opacity: 0; }
+  .tree--projects .tree__row-wrap:hover .tree__row-actions button,
+  .tree--projects .tree__row-wrap:focus-within .tree__row-actions button { opacity: 1; }
 }
 
 .tree__empty {

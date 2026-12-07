@@ -25,7 +25,7 @@ import { TreeToolbar } from './TreeToolbar.tsx';
 import { useTreeCommands } from './TreeCommandsContext.tsx';
 import { LevelStatus, TreeBranch } from './TreeBranch.tsx';
 import { TreeRow } from './FileTreeRow.tsx';
-import { countLoadedEntries, emptyLevels, materializeTree } from './tree-model.ts';
+import { emptyLevels, materializeTree } from './tree-model.ts';
 
 /** 单个项目根：depth 0 的一个树行 + 它自己的子层。 */
 function ProjectRoot({
@@ -121,7 +121,7 @@ function ProjectRoot({
             className={ready ? 'project__state' : 'project__state project__state--unavailable'}
             title={ready ? '可用' : `不可用${project.reason ? `：${project.reason}` : ''}`}
           >
-            {loading ? '…' : ready ? '可用' : '不可用'}
+            {loading ? '…' : ready ? <span className="project__ready-dot" role="img" aria-label="可用" /> : '不可用'}
           </span>
           {ready && (
             <button
@@ -219,9 +219,6 @@ function ProjectRoot({
                 onRetry={() => void actions.loadTreeLevel(projectId, '', false)}
                 onMore={() => void actions.loadTreeLevel(projectId, '', true)}
               />
-              <li className="tree__status tree__status--count" style={{ paddingLeft: '44px' }}>
-                已加载 {countLoadedEntries(levels)} 个条目{active ? ' · 当前项目' : ''}
-              </li>
             </ul>
           )}
         </>
@@ -255,27 +252,25 @@ export function ProjectList() {
   const ready = state.projects.filter((project) => project.status === 'READY').length;
 
   return (
-    <aside className="tree" aria-label="项目列表">
-      <header className="tree__header">
-        <div>
+    <aside className="tree tree--projects" aria-label="项目列表">
+      <header className="tree__header tree__header--projects">
+        <div className="tree__heading">
           <div className="tree__project">项目</div>
-          <div className="tree__meta">
-            {state.projects.length === 0
-              ? '正在读取项目…'
-              : `${state.projects.length} 个项目 · ${ready} 个可用`}
-          </div>
-        </div>
-        <div className="tree__actions">
-          <TreeToolbar />
+          <span className="tree__total" title={`${state.projects.length} 个项目 · ${ready} 个可用`}>
+            {state.projects.length}
+          </span>
           <AddProjectEntry />
           <button
             type="button"
-            className="icon-button"
+            className="icon-button tree__collapse"
             onClick={() => dispatch({ type: 'TOGGLE_TREE' })}
+            aria-label="折叠项目列表"
             title="折叠项目列表"
-          >
-            «
-          </button>
+          >«</button>
+        </div>
+        <div className="tree__command-row">
+          <span className="tree__section-name">文件树</span>
+          <TreeToolbar />
         </div>
       </header>
 
@@ -304,7 +299,6 @@ export function ProjectList() {
         </p>
       )}
 
-      <footer className="tree__footer">真实文件 · 独立授权 · 逐层加载</footer>
     </aside>
   );
 }

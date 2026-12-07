@@ -128,6 +128,21 @@ export interface OpenedDocRow {
   readonly hasInstance: boolean;
 }
 
+/** Fast navigation reuses a visible view; a dormant/orphan document needs the existing open action. */
+export function quickOpenedDocumentView(
+  state: WorkspaceState,
+  row: OpenedDocRow,
+): string | null {
+  const order = row.groups.includes(state.focusedGroupId)
+    ? [state.focusedGroupId, ...row.groups.filter((group) => group !== state.focusedGroupId)]
+    : row.groups;
+  for (const group of order) {
+    const existing = instanceFor(state.viewInstances, group, row.docId);
+    if (existing) return existing.viewInstanceId;
+  }
+  return null;
+}
+
 /**
  * 全部已打开文档。
  *
