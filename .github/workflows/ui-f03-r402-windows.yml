@@ -1,0 +1,75 @@
+name: WeaveSpace UI-F03 / R4-02 Windows gates
+on:
+  push:
+    branches: ['wip/ui-f03-b4-04-02-tab-move-ci']
+    paths: ['.github/workflows/ui-f03-r402-windows.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      R42_TARGET: 'f6d6eccc085ded281ba5f2ed8c0d9295dc36fa30'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.R42_TARGET }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Verify target and create owned canonical NTFS temp
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path r402-evidence | Out-Null
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -ne $env:R42_TARGET) { throw 'Wrong tested commit' }
+          if ((node --version) -ne 'v22.23.5') { throw 'Unexpected Node version' }
+          $row = node --input-type=module -e "import {mkdtempSync,realpathSync,statSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';const parent=realpathSync.native(tmpdir()),p=mkdtempSync(join(parent,'ws-r42-')),s=statSync(p,{bigint:true});console.log(JSON.stringify({p,dev:String(s.dev),ino:String(s.ino),birth:String(s.birthtimeNs)}))" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or !$row.p) { throw 'Cannot create owned temp' }
+          $drive = [IO.Path]::GetPathRoot($row.p).TrimEnd('\')
+          $d = Get-CimInstance Win32_LogicalDisk | Where-Object DeviceID -eq $drive
+          if ($d.FileSystem -ne 'NTFS') { throw "Expected NTFS, got $($d.FileSystem)" }
+          "TEMP=$($row.p)" >> $env:GITHUB_ENV
+          "TMP=$($row.p)" >> $env:GITHUB_ENV
+          "R42_OWNED_TEMP=$($row.p)" >> $env:GITHUB_ENV
+          "R42_OWNED_TOKEN=$($row.dev):$($row.ino):$($row.birth)" >> $env:GITHUB_ENV
+          [ordered]@{target=$head;harness=$env:GITHUB_SHA;filesystem=$d.FileSystem;vol=$drive;temp=$row;node=(node --version);npm=(npm --version)} | ConvertTo-Json -Depth 4 | Set-Content r402-evidence/environment.json
+      - name: Run original gates and R4-01 / R4-02 targeted tests
+        run: |
+          function Invoke-Gate([string]$name,[scriptblock]$command) {
+            & $command 2>&1 | Tee-Object "r402-evidence/$name.log"
+            $rc = $LASTEXITCODE
+            "$name=$rc" | Add-Content r402-evidence/exits.log
+            if ($rc -ne 0) { throw "$name returned native exit $rc" }
+          }
+          Invoke-Gate 'ntfs-controls' { node tools/dev/ci-environment-probe.mjs }
+          $rows = @(Get-Content r402-evidence/ntfs-controls.log | Where-Object { $_ -match '^\{' } | ForEach-Object { $_ | ConvertFrom-Json })
+          if (@($rows | Where-Object {$_.event -eq 'ordinary' -and $_.inspection.status -eq 'READY' -and $_.volume.value.FileSystem -eq 'NTFS'}).Count -ne 3 -or @($rows | Where-Object {$_.event -eq 'link-control' -and $_.status -eq 'REJECTED' -and $_.inspection.status -eq 'UNAVAILABLE' -and $_.link.value -eq $true}).Count -ne 3) { throw 'NTFS positive and junction negative controls incomplete' }
+          Invoke-Gate 'install-root' { npm ci }
+          Invoke-Gate 'install-shell' { npm --prefix apps/shell ci }
+          Invoke-Gate 'typecheck-core' { npm run typecheck }
+          Invoke-Gate 'typecheck-apps' { npm run typecheck:apps }
+          Invoke-Gate 'build-shell' { npm run build:shell }
+          Invoke-Gate 'focused' { node --test --test-reporter=tap tests/suites/124-s11uif03b4r401-group-tabs.test.ts tests/suites/151-s11uif03b4r402-tab-move.test.ts }
+          Invoke-Gate 'test-p0' { npm run test:p0 }
+          Invoke-Gate 'diff-check' { git diff --check }
+          Invoke-Gate 'tracked-diff' { git diff --exit-code HEAD }
+      - name: Clean owned temp and upload first-attempt evidence
+        if: always()
+        run: |
+          if (!$env:R42_OWNED_TEMP) { exit 0 }
+          node --input-type=module -e "import {realpathSync,statSync,rmSync} from 'node:fs';const p=process.env.R42_OWNED_TEMP,s=statSync(p,{bigint:true});if(p!==realpathSync.native(p)||[s.dev,s.ino,s.birthtimeNs].join(':')!==process.env.R42_OWNED_TOKEN)throw Error('cleanup refused: identity changed');rmSync(p,{recursive:true,force:false});" 2>&1 | Tee-Object r402-evidence/cleanup.log
+          $rc = $LASTEXITCODE
+          "cleanup=$rc" | Add-Content r402-evidence/exits.log
+          exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r402-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          path: r402-evidence/
+          if-no-files-found: warn
