@@ -22,6 +22,21 @@ const MODES: ReadonlyArray<{ key: ViewMode; label: string }> = [
   { key: 'preview', label: '预览' },
 ];
 
+const PANE_GLYPHS = {
+  right: 'M2.5 4h11v8h-11zM9.5 4v8',
+  down: 'M2.5 4h11v8h-11zM2.5 9h11',
+  collapse: 'M2.5 4h11v8h-11zM5.5 8h5',
+  empty: 'M5 2.5h4l3 3V13.5H4V2.5h1zM9 2.5v3h3M6.5 8.5h3M6.5 10.5h3',
+} as const;
+
+function PaneGlyph({ kind }: { kind: keyof typeof PANE_GLYPHS }) {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+      <path d={PANE_GLYPHS[kind]} fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 /** 键盘微调步长（与拖动同一套 25%~75% 区间）。 */
 const KEY_STEP = 0.02;
 
@@ -98,14 +113,15 @@ function GroupPane({ groupId, order }: { groupId: string; order: readonly string
           aria-label={`聚焦${label}`}
           title={tab?.path ?? '空窗格'}
         >
-          {label} · {tab?.title ?? '空'}
+          <span className="pane__indicator" aria-hidden="true" />
+          <span className="pane__label">{label}</span>
         </button>
         <div className="pane__modes" role="group" aria-label="视图模式">
           {MODES.map((item) => (
             <button
               key={item.key}
               type="button"
-              className={mode === item.key ? 'chip chip--tiny chip--active' : 'chip chip--tiny'}
+              className="pane__mode"
               aria-pressed={mode === item.key}
               onClick={() => dispatch({ type: 'SET_GROUP_MODE', groupId, mode: item.key })}
             >
@@ -116,30 +132,30 @@ function GroupPane({ groupId, order }: { groupId: string; order: readonly string
         <div className="pane__layout" role="group" aria-label="窗格布局">
           <button
             type="button"
-            className="chip chip--tiny"
+            className="pane__action"
             title="向右分屏（左右并排）"
             aria-label="向右分屏"
             onClick={() => split('horizontal')}
           >
-            向右分屏
+            <PaneGlyph kind="right" />
           </button>
           <button
             type="button"
-            className="chip chip--tiny"
+            className="pane__action"
             title="向下分屏（上下堆叠）"
             aria-label="向下分屏"
             onClick={() => split('vertical')}
           >
-            向下分屏
+            <PaneGlyph kind="down" />
           </button>
           <button
             type="button"
-            className="chip chip--tiny"
+            className="pane__action"
             title="收起这个窗格（文档与草稿都保留，可随时恢复）"
             aria-label="收起窗格"
             onClick={() => dispatch({ type: 'COLLAPSE_GROUP', groupId })}
           >
-            收起窗格
+            <PaneGlyph kind="collapse" />
           </button>
         </div>
       </header>
@@ -162,11 +178,12 @@ function GroupPane({ groupId, order }: { groupId: string; order: readonly string
             <PreviewPane docId={tab.docId} />
           )
         ) : (
-          <div className="pane__empty">
-            <p>这一格还没有文档</p>
-            <p className="pane__hint">
-              在左侧文件树中选择文件，或在「已打开文档」里把一份文档放进这一格
-            </p>
+          <div className="pane__empty" data-tab-drop-group={groupId}>
+            <div className="pane__empty-card">
+              <span className="pane__empty-icon"><PaneGlyph kind="empty" /></span>
+              <p className="pane__empty-title">空窗格</p>
+              <p className="pane__hint">拖入其他窗格的标签，或从左侧文件树打开文档。</p>
+            </div>
           </div>
         )}
       </div>

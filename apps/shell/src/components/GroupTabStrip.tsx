@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { useDocumentActions } from '../state/DocumentActionsContext';
 import { groupTabRows } from '../state/group-tabs';
 import { useQuickFile } from '../state/QuickFileContext';
@@ -32,25 +33,33 @@ export function GroupTabStrip({ groupId }: { groupId: string }) {
   const group = state.viewGroups[groupId];
   const rows = groupTabRows(group, state.viewInstances, state.tabs, state.projects);
 
-  /*
-   * 空组必须有明确空状态，而且它**不是**"加载中"：这一格真的没有文档。
-   * 用 `role="tablist"` 保持一致的可访问性结构，但没有任何 tab 子项。
-   */
-  if (rows.length === 0) {
-    return (
-      <div className="gtabs gtabs--empty" role="tablist" aria-label="本窗格标签（空）" data-tab-drop-group={groupId}>
-        这一格还没有文档 · 从左侧文件树选择，或在「已打开文档」里放一份进来
-      </div>
-    );
-  }
+  const strip = useRef<HTMLDivElement>(null);
+  const activeTab = useRef<HTMLDivElement>(null);
+  const activeId = group?.activeViewInstanceId;
+
+  // Reveal the selected tab without scrolling the editor or a sibling pane.
+  useLayoutEffect(() => {
+    const list = strip.current;
+    const tab = activeTab.current;
+    if (!list || !tab) return;
+    const outer = list.getBoundingClientRect();
+    const inner = tab.getBoundingClientRect();
+    if (inner.left < outer.left) list.scrollLeft += inner.left - outer.left;
+    else if (inner.right > outer.left + list.clientWidth) {
+      list.scrollLeft += inner.right - outer.left - list.clientWidth;
+    }
+  }, [activeId]);
+
+  if (rows.length === 0) return null;
 
   return (
-    <div className="gtabs" role="tablist" aria-label="本窗格标签" data-tab-drop-group={groupId}>
+    <div className="gtabs" ref={strip} role="tablist" aria-label="本窗格标签" data-tab-drop-group={groupId}>
       {rows.map((row) => {
         const active = row.active;
         return (
           <div
             key={row.viewInstanceId}
+            ref={active ? activeTab : undefined}
             className={active ? 'gtab gtab--active' : 'gtab'}
             data-view-instance-id={row.viewInstanceId}
             data-doc-id={row.docId}
@@ -61,6 +70,8 @@ export function GroupTabStrip({ groupId }: { groupId: string }) {
               type="button"
               role="tab"
               aria-selected={active}
+              aria-label={[row.projectLabel, row.title, row.mode === 'live' && '真实', row.dirty && '未保存',
+                row.saving && '保存中', row.pending && '绑定中'].filter(Boolean).join(' ')}
               className="gtab__label"
               data-tab-drag-view={row.viewInstanceId}
               onPointerDown={(event) => event.stopPropagation()}
@@ -79,10 +90,11 @@ Alt+Shift+←/→ 排序，↑/↓ 换窗格`}
               }}
             >
               {row.projectLabel && <span className="tab__project">{row.projectLabel}</span>}
-              {row.title}
+              <span className="gtab__title">{row.title}</span>
               {row.dirty && (
                 <span
                   className="tab__dirty"
+                  aria-hidden="true"
                   title={row.mode === 'live' ? '有未保存的真实文件修改' : '有未保存的演示修改'}
                 />
               )}

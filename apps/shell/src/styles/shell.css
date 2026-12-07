@@ -133,6 +133,7 @@ button {
 
 /* ---------- 项目树 ---------- */
 .tree {
+  container: project-sidebar / inline-size;
   grid-row: 1;
   grid-column: 2;
   display: flex;
@@ -444,53 +445,46 @@ button {
   color: var(--muted);
 }
 
-/* ---------- 组内标签（每个窗格一套，R4-01） ---------- */
-/*
- * 窄窗格（25% 宽）里标签必须**横向滚动**，而不是把窗格撑破或把 × 挤出去：
- * `min-width: 0` + `overflow-x: auto` 让它退化成一条可滚动的带子，
- * 单个标签再靠 `max-width` 截断标题。绝不换行——换行会把编辑区往下推，
- * 两格的编辑区高度就会不一致。
- */
+/* ---------- 组内标签（每个窗格一套） ---------- */
 .gtabs {
   display: flex;
   align-items: stretch;
-  gap: 2px;
-  padding: 3px 6px 0;
+  gap: 1px;
+  padding: 3px 5px 0;
   background: var(--surface-alt);
   border-bottom: 1px solid var(--border);
-  overflow-x: auto;
-  overflow-y: hidden;
-  min-height: 28px;
+  overflow: auto hidden;
+  min-height: 33px;
   min-width: 0;
   flex: 0 0 auto;
   scrollbar-width: thin;
 }
 
-.gtabs--empty {
-  align-items: center;
-  color: var(--muted);
-  font-size: 11px;
-  padding: 0 8px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .gtab {
+  --tab-fill: transparent;
   display: flex;
   align-items: center;
   flex: 0 0 auto;
   border: 1px solid transparent;
   border-bottom: 0;
-  border-radius: 6px 6px 0 0;
-  background: transparent;
-  max-width: 200px;
+  border-radius: 5px 5px 0 0;
+  background: var(--tab-fill);
+  max-width: min(240px, calc(100% - 10px));
   min-width: 0;
 }
 
+.gtab:not(.gtab--active):hover {
+  --tab-fill: var(--surface);
+}
+
 .gtab--active {
-  background: var(--surface);
+  --tab-fill: var(--surface);
   border-color: var(--border);
+  background: linear-gradient(var(--border), var(--border)) top / 100% 2px no-repeat, var(--tab-fill);
+}
+
+.pane--active .gtab--active {
+  background-image: linear-gradient(var(--accent), var(--accent));
 }
 
 .gtab__label {
@@ -499,28 +493,61 @@ button {
   gap: 5px;
   border: 0;
   background: transparent;
-  padding: 4px 6px;
-  cursor: pointer;
+  padding: 4px 6px 4px 8px;
   font-size: 12px;
-  color: inherit;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
 }
 
+.gtab__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gtab--active .gtab__title {
+  font-weight: 600;
+}
+
+.gtab .tab__mode, .gtab .tab__project {
+  margin-inline: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 58px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gtab__saving, .gtab__pending {
+  flex: 0 0 auto;
+}
+
 .gtab__close {
+  display: grid;
+  place-items: center;
   border: 0;
+  border-radius: 4px;
   background: transparent;
   color: var(--muted);
   cursor: pointer;
-  padding: 0 6px 0 0;
-  font-size: 13px;
+  width: 22px;
+  height: 22px;
+  margin-inline-end: 3px;
+  padding: 0;
+  font-size: 16px;
   flex: 0 0 auto;
 }
 
 .gtab__close:hover {
   color: var(--text);
+  background: var(--surface-alt);
+}
+
+.gtab__label:focus-visible, .gtab__close:focus-visible,
+.pane__header button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 /* 绑定状态：内容已经能看，Host View 还在路上。不是错误，因此用中性色。 */
@@ -730,59 +757,122 @@ button {
 }
 
 .pane {
+  container: workpane / inline-size;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  margin: 8px;
+  border-radius: 7px;
+  margin: 5px;
   overflow: hidden;
 }
 
 .pane--active {
-  border-color: #b9cdfb;
-  box-shadow: 0 0 0 1px var(--accent-soft) inset;
+  border-color: #9dbaf7;
 }
 
 .pane__header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
-  padding: 4px 8px;
+  padding: 3px 6px;
   border-bottom: 1px solid var(--border);
-  background: var(--surface-alt);
-  /* 窗格可以窄到 25%：控件必须换行，不能被挤出可视区（那样按钮就点不到了） */
+  background: var(--surface);
+  min-height: 33px;
   flex-wrap: wrap;
 }
 
 .pane__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   border: 0;
   background: transparent;
   cursor: pointer;
+  border-radius: 4px;
+  padding: 3px 4px;
   color: var(--muted);
-  font-size: 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  /* 窄窗格里标题先让位（省略号），而不是把右边的控件挤出去 */
+  font-size: 11px;
+  font-weight: 600;
   min-width: 0;
-  flex: 1 1 40%;
+  flex: 1 1 43px;
   text-align: left;
 }
 
-.pane__modes {
-  display: flex;
-  gap: 4px;
+.pane__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* 窗格级布局入口：向右 / 向下 / 收起 */
-.pane__layout {
+.pane__indicator {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  border-radius: 50%;
+  background: var(--border);
+}
+
+.pane--active .pane__title { color: var(--accent); }
+.pane--active .pane__indicator { background: var(--accent); }
+
+.pane__modes, .pane__layout {
   display: flex;
-  gap: 4px;
-  margin-left: auto;
+  align-items: center;
+  gap: 2px;
+}
+
+.pane__modes {
+  padding: 2px;
+  border-radius: 5px;
+  background: var(--surface-alt);
+}
+
+.pane__mode, .pane__action {
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pane__mode {
+  padding: 2px 6px;
+  font-size: 11px;
+}
+
+.pane__mode[aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.pane__action {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 25px;
+  padding: 0;
+}
+
+.pane__action:hover, .pane__title:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+@container workpane (max-width: 256px) {
+  .pane__header { gap: 2px; padding-inline: 4px; }
+  .pane__action { width: 22px; }
+  .pane__mode { padding-inline: 5px; }
+  .gtab .tab__project { display: none; }
+}
+
+@container workpane (max-width: 156px) {
+  .gtab .tab__mode { display: none; }
 }
 
 .pane__binding {
@@ -801,19 +891,52 @@ button {
 }
 
 .pane__empty {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  color: var(--muted);
-  padding: 24px;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  place-items: safe center;
+  overflow: auto;
+  padding: clamp(6px, 4cqi, 18px);
+  background: var(--surface-alt);
+}
+
+.pane__empty-card {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  max-width: 29ch;
+  width: 100%;
   text-align: center;
 }
 
+.pane__empty-icon {
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  width: 34px;
+  height: 34px;
+  margin-bottom: 3px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+}
+
+.pane__empty-title {
+  margin: 0;
+  font-weight: 600;
+}
+
 .pane__hint {
+  margin: 0;
+  color: var(--muted);
   font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.pane__empty[data-tab-drop-active="tail"] {
+  background: var(--accent-soft);
+  outline: 2px dashed var(--accent);
+  outline-offset: -4px;
 }
 
 .splitter {
@@ -1095,7 +1218,13 @@ button {
 .tree__actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
+}
+
+@container project-sidebar (max-width: 290px) {
+  .tree__header { flex-direction: column; align-items: stretch; gap: 5px; }
+  .tree__header .tree__actions > :last-child { margin-inline-start: auto; }
 }
 
 .tab__mode {
