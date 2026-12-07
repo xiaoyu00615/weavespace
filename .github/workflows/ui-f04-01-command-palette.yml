@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - 'wip/ui-f04-01-command-palette'
+      - 'wip/ui-f04-01-a11y-green'
   workflow_dispatch:
 
 permissions:
@@ -165,6 +166,12 @@ jobs:
           "palette=$rc" >> ci-exits.log
           exit $rc
 
+      - name: Run real Chrome AX contract (Browser 156)
+        if: github.ref == 'refs/heads/wip/ui-f04-01-a11y-green'
+        timeout-minutes: 10
+        run: |
+          & .\tools\dev\run-uif04-a11y-browser.ps1
+
       - name: Run original complete P0 entry point
         env:
           NODE_OPTIONS: '--test-reporter=tap'
@@ -212,5 +219,6 @@ jobs:
             ci-palette.tap
             ci-environment.json
             ci-volumes.json
+            ${{ runner.temp }}/uif04-a11y-${{ github.run_id }}-${{ github.run_attempt }}/
           if-no-files-found: error
           retention-days: 30

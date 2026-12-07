@@ -20,6 +20,8 @@
 .ws-command-palette__list button:not(:disabled):is(:hover,[data-selected]) { background: var(--ws-workbench-control-hover); border-color: var(--border); }
 .ws-command-palette__list button:disabled { color: var(--muted); cursor: default; opacity: .7; }
 .ws-command-palette__list small, .ws-command-palette__empty, .ws-command-palette__footer { color: var(--muted); font-size: 12px; }
-.ws-command-palette__empty { padding: 12px 10px; }
+.ws-command-palette__list:empty { margin-bottom: 0; }
+.ws-command-palette__empty { margin: 0; }
+.ws-command-palette__empty:not(:empty) { padding: 12px 10px; margin-bottom: 8px; }
 .ws-command-palette__footer { display: flex; gap: 10px; justify-content: space-between; }
 .ws-command-palette :is(input,button):focus-visible { outline: 2px solid var(--ws-workbench-keyboard-focus); outline-offset: -1px; }

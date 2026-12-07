@@ -17,6 +17,9 @@ export function CommandPalette({dialogRef,closeCommands,restoreFocus}:Props) {
   const [notice,setNotice]=useState('');
   const rows=searchWorkbenchCommands(listWorkbenchCommands(state),query);
   const active=rows.find(row=>row.id===activeId&&row.enabled)?.id??nextCommandId(rows,null,1);
+  // The list is always expanded while its native dialog is exposed. Keep DOM focus
+  // on the combobox; its active descendant is the same enabled command Enter uses.
+  const activeOptionId=active===null?undefined:listId+'-'+active;
   const run=(id:string)=>{
     if(!dialogRef.current?.open)return;
     const action=resolveWorkbenchAction(getState(),id);
@@ -34,7 +37,8 @@ export function CommandPalette({dialogRef,closeCommands,restoreFocus}:Props) {
           <button type="button" onClick={closeCommands} aria-label="关闭命令面板">Esc</button>
         </header>
         <input aria-label="搜索命令" placeholder="输入命令名称…" value={query} autoComplete="off"
-          aria-controls={listId}
+          role="combobox" aria-expanded="true" aria-autocomplete="list"
+          aria-controls={listId} aria-activedescendant={activeOptionId}
           onChange={event=>{setQuery(event.target.value);setActiveId(null);setNotice('');}}
           onKeyDown={event=>{
             if(event.nativeEvent.isComposing||event.nativeEvent.keyCode===229||event.defaultPrevented)return;
@@ -48,16 +52,19 @@ export function CommandPalette({dialogRef,closeCommands,restoreFocus}:Props) {
               if(!event.repeat&&active)run(active);
             }
           }}/>
-        <ul id={listId} className="ws-command-palette__list" aria-label="可用命令">
-          {rows.map(row=><li key={row.id}>
-            <button id={listId+'-'+row.id} type="button" data-command-id={row.id}
+        <ul id={listId} className="ws-command-palette__list" role="listbox" aria-label="可用命令">
+          {rows.map(row=><li key={row.id} role="presentation">
+            <button id={listId+'-'+row.id} type="button" role="option" tabIndex={-1}
+              data-command-id={row.id} aria-selected={row.id===active}
               data-selected={row.id===active||undefined} disabled={!row.enabled}
-              onFocus={()=>setActiveId(row.id)} onClick={()=>run(row.id)}>
+              onMouseDown={event=>event.preventDefault()}
+              onFocus={()=>{setActiveId(row.id);dialogRef.current?.querySelector<HTMLInputElement>('input')?.focus();}}
+              onClick={()=>run(row.id)}>
               <span>{row.label}</span>{row.reason&&<small>{row.reason}</small>}
             </button>
           </li>)}
-          {!rows.length&&<li className="ws-command-palette__empty">没有匹配的命令</li>}
         </ul>
+        <div className="ws-command-palette__empty" role="status">{!rows.length?'没有匹配的命令':''}</div>
         <div className="ws-command-palette__footer"><span>↑ ↓ 选择 · Enter 执行</span><span>仅导航和布局</span></div>
         {notice&&<p role="status">{notice}</p>}
       </div>
