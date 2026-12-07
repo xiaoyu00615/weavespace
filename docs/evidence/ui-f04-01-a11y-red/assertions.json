@@ -1,0 +1,65 @@
+{
+  "at": "2026-12-07T12:34:13.530Z",
+  "results": [
+    {
+      "id": "A01",
+      "name": "search field exposes combobox role with aria-expanded=true",
+      "ok": false,
+      "error": "input[role] must be combobox\n\nnull !== 'combobox'\n"
+    },
+    {
+      "id": "A02",
+      "name": "combobox controls a listbox that owns the command options",
+      "ok": false,
+      "error": "ul[role] must be listbox\n\nnull !== 'listbox'\n"
+    },
+    {
+      "id": "A03",
+      "name": "initial active command is exposed via aria-activedescendant and option selected state",
+      "ok": false,
+      "error": "aria-activedescendant must point at the first enabled option\n+ actual - expected\n\n+ null\n- '_r_6_-navigate.trash'\n"
+    },
+    {
+      "id": "A04",
+      "name": "ArrowDown moves the active command and updates aria-activedescendant",
+      "ok": false,
+      "error": "aria-activedescendant must follow ArrowDown (keyboard did move data-selected to navigate.plugins)\n+ actual - expected\n\n+ null\n- '_r_6_-navigate.trash'\n"
+    },
+    {
+      "id": "A05",
+      "name": "ArrowUp from the first enabled command wraps to the last enabled command",
+      "ok": false,
+      "error": "ArrowUp from first must wrap to last enabled option\n+ actual - expected\n\n+ null\n- '_r_6_-layout.context-panel'\n"
+    },
+    {
+      "id": "A06",
+      "name": "disabled command is skipped by arrow keys and exposed as disabled",
+      "ok": false,
+      "error": "AX option for disabled 打开项目 must exist"
+    },
+    {
+      "id": "A07",
+      "name": "filtering updates the active option to the first match",
+      "ok": false,
+      "error": "aria-activedescendant must point at the filtered match\n+ actual - expected\n\n+ null\n- '_r_6_-navigate.plugins'\n"
+    },
+    {
+      "id": "A08",
+      "name": "empty result is announced to assistive technology",
+      "ok": false,
+      "error": "listbox must remain present when empty\n\nnull !== 'listbox'\n"
+    },
+    {
+      "id": "A09",
+      "name": "Enter executes exactly the command exposed as active in the AX tree",
+      "ok": false,
+      "error": "there must be an active option before Enter"
+    },
+    {
+      "id": "A10",
+      "name": "reopening resets the active descendant to a live option",
+      "ok": false,
+      "error": "reopen must set aria-activedescendant"
+    }
+  ]
+}

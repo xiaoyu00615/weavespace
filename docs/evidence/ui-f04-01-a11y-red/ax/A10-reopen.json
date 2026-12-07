@@ -1,0 +1,774 @@
+{
+  "at": "2026-12-07T12:34:19.008Z",
+  "url": "http://127.0.0.1:5178/",
+  "nodes": [
+    {
+      "role": "RootWebArea",
+      "name": "织界 WeaveSpace · 工作台（S9-A 演示）",
+      "ignored": false,
+      "properties": {
+        "focusable": true,
+        "focused": true,
+        "url": "http://127.0.0.1:5178/"
+      },
+      "childIds": [
+        "622"
+      ],
+      "nodeId": "592"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [
+        "595",
+        "700",
+        "713",
+        "714",
+        "726",
+        "727",
+        "739",
+        "752",
+        "753",
+        "765",
+        "766",
+        "778",
+        "603",
+        "610"
+      ],
+      "nodeId": "622"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "595"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "700"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "713"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "714"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "726"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "727"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "739"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "752"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "753"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "765"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "766"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "778"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "603"
+    },
+    {
+      "role": "dialog",
+      "name": "命令面板",
+      "ignored": false,
+      "properties": {
+        "focusable": true,
+        "modal": true,
+        "labelledby": [
+          {
+            "backendDOMNodeId": 611,
+            "idref": "_r_5_",
+            "text": "命令面板"
+          }
+        ]
+      },
+      "childIds": [
+        "912"
+      ],
+      "nodeId": "610"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [
+        "913",
+        "612",
+        "614",
+        "941"
+      ],
+      "nodeId": "912"
+    },
+    {
+      "role": "banner",
+      "name": "",
+      "ignored": false,
+      "properties": {},
+      "childIds": [
+        "611",
+        "915"
+      ],
+      "nodeId": "913"
+    },
+    {
+      "role": "textbox",
+      "name": "搜索命令",
+      "ignored": false,
+      "properties": {
+        "invalid": "false",
+        "focusable": true,
+        "focused": true,
+        "editable": "plaintext",
+        "settable": true,
+        "multiline": false,
+        "readonly": false,
+        "required": false,
+        "controls": "_r_6_"
+      },
+      "childIds": [
+        "613",
+        "917"
+      ],
+      "nodeId": "612"
+    },
+    {
+      "role": "list",
+      "name": "可用命令",
+      "ignored": false,
+      "properties": {},
+      "childIds": [
+        "1013",
+        "1018",
+        "1021",
+        "994",
+        "1024",
+        "1027",
+        "1030"
+      ],
+      "nodeId": "614"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [
+        "942",
+        "944"
+      ],
+      "nodeId": "941"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [
+        "943"
+      ],
+      "nodeId": "942"
+    },
+    {
+      "role": "StaticText",
+      "name": "↑ ↓ 选择 · Enter 执行",
+      "ignored": false,
+      "properties": {},
+      "childIds": [
+        "-1000000430"
+      ],
+      "nodeId": "943"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [
+        "945"
+      ],
+      "nodeId": "944"
+    },
+    {
+      "role": "StaticText",
+      "name": "仅导航和布局",
+      "ignored": false,
+      "properties": {},
+      "childIds": [
+        "-1000000431"
+      ],
+      "nodeId": "945"
+    },
+    {
+      "role": "heading",
+      "name": "命令面板",
+      "ignored": false,
+      "properties": {
+        "level": 2
+      },
+      "childIds": [
+        "914"
+      ],
+      "nodeId": "611"
+    },
+    {
+      "role": "button",
+      "name": "关闭命令面板",
+      "ignored": false,
+      "properties": {
+        "invalid": "false",
+        "focusable": true
+      },
+      "childIds": [
+        "916"
+      ],
+      "nodeId": "915"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "613"
+    },
+    {
+      "role": "generic",
+      "name": "",
+      "ignored": false,
+      "properties": {
+        "editable": "plaintext"
+      },
+      "childIds": [],
+      "nodeId": "917"
+    },
+    {
+      "role": "listitem",
+      "name": "",
+      "ignored": false,
+      "properties": {
+        "level": 1
+      },
+      "childIds": [
+        "1007"
+      ],
+      "nodeId": "1013"
+    },
+    {
+      "role": "listitem",
+      "name": "",
+      "ignored": false,
+      "properties": {
+        "level": 1
+      },
+      "childIds": [
+        "1008"
+      ],
+      "nodeId": "1018"
+    },
+    {
+      "role": "listitem",
+      "name": "",
+      "ignored": false,
+      "properties": {
+        "level": 1
+      },
+      "childIds": [
+        "1009"
+      ],
+      "nodeId": "1021"
+    },
+    {
+      "role": "listitem",
+      "name": "",
+      "ignored": false,
+      "properties": {
+        "level": 1
+      },
+      "childIds": [
+        "979"
+      ],
+      "nodeId": "994"
+    },
+    {
+      "role": "listitem",
+      "name": "",
+      "ignored": false,
+      "properties": {
+        "level": 1
+      },
+      "childIds": [
+        "1010"
+      ],
+      "nodeId": "1024"
+    },
+    {
+      "role": "listitem",
+      "name": "",
+      "ignored": false,
+      "properties": {
+        "level": 1
+      },
+      "childIds": [
+        "1011"
+      ],
+      "nodeId": "1027"
+    },
+    {
+      "role": "listitem",
+      "name": "",
+      "ignored": false,
+      "properties": {
+        "level": 1
+      },
+      "childIds": [
+        "1012"
+      ],
+      "nodeId": "1030"
+    },
+    {
+      "role": "InlineTextBox",
+      "name": "↑ ↓ 选择 · Enter 执行",
+      "ignored": false,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "-1000000430"
+    },
+    {
+      "role": "InlineTextBox",
+      "name": "仅导航和布局",
+      "ignored": false,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "-1000000431"
+    },
+    {
+      "role": "StaticText",
+      "name": "命令面板",
+      "ignored": false,
+      "properties": {},
+      "childIds": [
+        "-1000000420"
+      ],
+      "nodeId": "914"
+    },
+    {
+      "role": "StaticText",
+      "name": "Esc",
+      "ignored": false,
+      "properties": {},
+      "childIds": [
+        "-1000000421"
+      ],
+      "nodeId": "916"
+    },
+    {
+      "role": "button",
+      "name": "打开项目 已在当前页面",
+      "ignored": false,
+      "properties": {
+        "disabled": true,
+        "invalid": "false"
+      },
+      "childIds": [
+        "1014",
+        "1016"
+      ],
+      "nodeId": "1007"
+    },
+    {
+      "role": "button",
+      "name": "打开回收区",
+      "ignored": false,
+      "properties": {
+        "invalid": "false",
+        "focusable": true
+      },
+      "childIds": [
+        "1019"
+      ],
+      "nodeId": "1008"
+    },
+    {
+      "role": "button",
+      "name": "打开插件管理",
+      "ignored": false,
+      "properties": {
+        "invalid": "false",
+        "focusable": true
+      },
+      "childIds": [
+        "1022"
+      ],
+      "nodeId": "1009"
+    },
+    {
+      "role": "button",
+      "name": "打开诊断",
+      "ignored": false,
+      "properties": {
+        "invalid": "false",
+        "focusable": true
+      },
+      "childIds": [
+        "995"
+      ],
+      "nodeId": "979"
+    },
+    {
+      "role": "button",
+      "name": "折叠导航栏",
+      "ignored": false,
+      "properties": {
+        "invalid": "false",
+        "focusable": true
+      },
+      "childIds": [
+        "1025"
+      ],
+      "nodeId": "1010"
+    },
+    {
+      "role": "button",
+      "name": "折叠项目区",
+      "ignored": false,
+      "properties": {
+        "invalid": "false",
+        "focusable": true
+      },
+      "childIds": [
+        "1028"
+      ],
+      "nodeId": "1011"
+    },
+    {
+      "role": "button",
+      "name": "展开辅助面板",
+      "ignored": false,
+      "properties": {
+        "invalid": "false",
+        "focusable": true
+      },
+      "childIds": [
+        "1031"
+      ],
+      "nodeId": "1012"
+    },
+    {
+      "role": "InlineTextBox",
+      "name": "命令面板",
+      "ignored": false,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "-1000000420"
+    },
+    {
+      "role": "InlineTextBox",
+      "name": "Esc",
+      "ignored": false,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "-1000000421"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [
+        "1015"
+      ],
+      "nodeId": "1014"
+    },
+    {
+      "role": "StaticText",
+      "name": "打开项目",
+      "ignored": false,
+      "properties": {},
+      "childIds": [
+        "-1000000422"
+      ],
+      "nodeId": "1015"
+    },
+    {
+      "role": "generic",
+      "name": "",
+      "ignored": false,
+      "properties": {},
+      "childIds": [
+        "1017"
+      ],
+      "nodeId": "1016"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [
+        "1020"
+      ],
+      "nodeId": "1019"
+    },
+    {
+      "role": "StaticText",
+      "name": "打开回收区",
+      "ignored": false,
+      "properties": {},
+      "childIds": [
+        "-1000000424"
+      ],
+      "nodeId": "1020"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [
+        "1023"
+      ],
+      "nodeId": "1022"
+    },
+    {
+      "role": "StaticText",
+      "name": "打开插件管理",
+      "ignored": false,
+      "properties": {},
+      "childIds": [
+        "-1000000425"
+      ],
+      "nodeId": "1023"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [
+        "996"
+      ],
+      "nodeId": "995"
+    },
+    {
+      "role": "StaticText",
+      "name": "打开诊断",
+      "ignored": false,
+      "properties": {},
+      "childIds": [
+        "-1000000426"
+      ],
+      "nodeId": "996"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [
+        "1026"
+      ],
+      "nodeId": "1025"
+    },
+    {
+      "role": "StaticText",
+      "name": "折叠导航栏",
+      "ignored": false,
+      "properties": {},
+      "childIds": [
+        "-1000000427"
+      ],
+      "nodeId": "1026"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [
+        "1029"
+      ],
+      "nodeId": "1028"
+    },
+    {
+      "role": "StaticText",
+      "name": "折叠项目区",
+      "ignored": false,
+      "properties": {},
+      "childIds": [
+        "-1000000428"
+      ],
+      "nodeId": "1029"
+    },
+    {
+      "role": "none",
+      "name": null,
+      "ignored": true,
+      "properties": {},
+      "childIds": [
+        "1032"
+      ],
+      "nodeId": "1031"
+    },
+    {
+      "role": "StaticText",
+      "name": "展开辅助面板",
+      "ignored": false,
+      "properties": {},
+      "childIds": [
+        "-1000000429"
+      ],
+      "nodeId": "1032"
+    },
+    {
+      "role": "InlineTextBox",
+      "name": "打开项目",
+      "ignored": false,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "-1000000422"
+    },
+    {
+      "role": "StaticText",
+      "name": "已在当前页面",
+      "ignored": false,
+      "properties": {},
+      "childIds": [
+        "-1000000423"
+      ],
+      "nodeId": "1017"
+    },
+    {
+      "role": "InlineTextBox",
+      "name": "打开回收区",
+      "ignored": false,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "-1000000424"
+    },
+    {
+      "role": "InlineTextBox",
+      "name": "打开插件管理",
+      "ignored": false,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "-1000000425"
+    },
+    {
+      "role": "InlineTextBox",
+      "name": "打开诊断",
+      "ignored": false,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "-1000000426"
+    },
+    {
+      "role": "InlineTextBox",
+      "name": "折叠导航栏",
+      "ignored": false,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "-1000000427"
+    },
+    {
+      "role": "InlineTextBox",
+      "name": "折叠项目区",
+      "ignored": false,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "-1000000428"
+    },
+    {
+      "role": "InlineTextBox",
+      "name": "展开辅助面板",
+      "ignored": false,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "-1000000429"
+    },
+    {
+      "role": "InlineTextBox",
+      "name": "已在当前页面",
+      "ignored": false,
+      "properties": {},
+      "childIds": [],
+      "nodeId": "-1000000423"
+    }
+  ]
+}
