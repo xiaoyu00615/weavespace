@@ -1,0 +1,65 @@
+name: WeaveSpace C07 / Provider deterministic contract
+on:
+  push:
+    branches:
+      - 'wip/fs-create-c07-red'
+      - 'wip/fs-create-c07-green'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+          cache: npm
+      - name: Establish canonical NTFS TEMP and exact checkout
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          if (git status --porcelain) { throw 'Dirty checkout' }
+          $ev=Join-Path $env:RUNNER_TEMP 'c07-contract'
+          New-Item -ItemType Directory -Path $ev | Out-Null
+          "C07_EVIDENCE=$ev" >> $env:GITHUB_ENV
+          $row=node --input-type=module -e "import{realpathSync,mkdtempSync,statSync}from'node:fs';import{tmpdir}from'node:os';import{join}from'node:path';const p=mkdtempSync(join(realpathSync.native(tmpdir()),'ws-c07-red-')),s=statSync(p,{bigint:true});console.log(JSON.stringify({p,native:realpathSync.native(p),dev:String(s.dev),ino:String(s.ino)}))"
+          if ($LASTEXITCODE -ne 0) { throw 'TEMP setup failed' }
+          $info=$row | ConvertFrom-Json
+          if ($info.p -ne $info.native) { throw 'Noncanonical TEMP' }
+          $drive=(Get-Item -LiteralPath $info.p).PSDrive.Name
+          $disk=Get-CimInstance Win32_LogicalDisk | Where-Object DeviceID -eq "$($drive):"
+          if ($disk.FileSystem -ne 'NTFS') { throw 'Expected NTFS' }
+          "TEMP=$($info.p)" >> $env:GITHUB_ENV
+          "TMP=$($info.p)" >> $env:GITHUB_ENV
+          @{sha=$env:GITHUB_SHA;node=(node --version);npm=(npm --version);os=[Environment]::OSVersion.VersionString;temp=$info;fileSystem=$disk.FileSystem} | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $ev 'environment.json')
+      - name: Install dependencies
+        run: |
+          npm ci 2>&1 | Tee-Object (Join-Path $env:C07_EVIDENCE 'npm-ci.log')
+          exit $LASTEXITCODE
+      - name: Run frozen Provider contract and preserve first native result
+        run: |
+          node --test --test-reporter=tap tests/diagnostics/c07-create-race.test.mjs 2>&1 | Tee-Object (Join-Path $env:C07_EVIDENCE 'contract.tap')
+          $rc=$LASTEXITCODE
+          "contract=$rc" | Set-Content (Join-Path $env:C07_EVIDENCE 'exits.log')
+          exit $rc
+      - name: Verify tracked source unchanged
+        if: always()
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Final SHA mismatch' }
+          git diff --exit-code HEAD --
+          exit $LASTEXITCODE
+      - name: Upload evidence even on RED
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: c07-contract-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/c07-contract/
+          if-no-files-found: error
