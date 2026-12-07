@@ -29,6 +29,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '../..');
@@ -434,8 +435,17 @@ log(`# summary: ${results.length - failed.length}/${results.length} passed, ${fa
 log(`# input-mode: ${inputMode}`);
 log(`# app: ${APP}  cdp: ${CDP}`);
 
+const gitValue = (args) => {
+  try { return execFileSync('git', args, { cwd: REPO, encoding: 'utf8' }).trim(); }
+  catch (error) { return `ERROR: ${error.message}`; }
+};
 const env = {
   task: 'UI-F04-01-A11Y-01-RED',
+  source: {
+    head: gitValue(['rev-parse', 'HEAD']),
+    branch: gitValue(['branch', '--show-current']),
+    status: gitValue(['status', '--porcelain']),
+  },
   at: started.toISOString(),
   app: APP,
   cdpPort: CDP,
