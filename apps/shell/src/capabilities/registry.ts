@@ -21,6 +21,10 @@ import plaintextManifest from '../../../../plugins/plaintext/manifest.json';
 import { createMarkdownClientModule } from '../../../../plugins/markdown/client.tsx';
 import { createPlaintextClientModule } from '../../../../plugins/plaintext/client.tsx';
 
+import summaryManifest from '../../../../plugins/workspace-summary/manifest.json';
+import { createWorkspaceSummaryClientModule } from '../../../../plugins/workspace-summary/client.tsx';
+import { collectContextPanels, type ContextPanelContribution } from './context-panels.ts';
+
 export interface ShellPluginInfo {
   pluginId: string;
   version: string;
@@ -52,6 +56,7 @@ export interface ShellCapabilityRegistry {
   setEnabled(pluginId: string, enabled: boolean): Promise<{ ok: boolean; errorCode?: string; reason?: string }>;
   /** 按扩展名解析查看器；没有可用实现时返回可识别错误，不抛。 */
   resolveViewer(extension: string): ViewerResolution;
+  contextPanels(): readonly ContextPanelContribution[];
   /** 注入「某插件是否还有未保存内容」，用于阻止会丢草稿的停用。 */
   setDirtyChecker(check: (pluginId: string) => boolean): void;
 }
@@ -74,6 +79,7 @@ interface RegistryPlugin {
 const BUILTIN_PLUGINS: readonly RegistryPlugin[] = [
   { manifest: markdownManifest as PluginManifest, module: createMarkdownClientModule(), activate: true },
   { manifest: plaintextManifest as PluginManifest, module: createPlaintextClientModule(), activate: true },
+  { manifest: summaryManifest as PluginManifest, module: createWorkspaceSummaryClientModule(), activate: true },
 ];
 
 export interface ShellCapabilityRegistryOptions {
@@ -167,6 +173,8 @@ export function createShellCapabilityRegistry(
       const result = await runtime.deactivate(pluginId);
       return result.ok ? { ok: true } : { ok: false, errorCode: result.errorCode, reason: result.reason };
     },
+
+    contextPanels: () => collectContextPanels(runtime),
 
     resolveViewer(extension) {
       const ext = extension.toLowerCase();

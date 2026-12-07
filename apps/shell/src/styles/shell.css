@@ -1493,7 +1493,25 @@ button {
 
 .aux__tabs {
   display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
   gap: 4px;
+}
+
+.aux__tabs > button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aux__header > .icon-button {
+  flex: 0 0 auto;
+}
+
+.aux__tabs > button:focus-visible, .aux__body:focus-visible {
+  outline: 2px solid var(--ws-workbench-keyboard-focus);
+  outline-offset: -2px;
 }
 
 .aux__body {

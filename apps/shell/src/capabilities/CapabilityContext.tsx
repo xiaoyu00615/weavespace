@@ -110,3 +110,9 @@ export function useViewer(extension: string): ViewerResolution {
     [resolveViewer, revision, ready, extension],
   );
 }
+
+/** Re-read the active contribution list after the existing plugin page toggles a provider. */
+export function useContextPanels() {
+  const { registry, revision, ready } = useCapabilities();
+  return useMemo(() => ready && revision > 0 ? registry.contextPanels() : [], [registry, revision, ready]);
+}

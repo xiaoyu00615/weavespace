@@ -130,6 +130,19 @@ export interface ViewerCapability {
   render(input: ViewerRenderInput): unknown;
 }
 
+/** Non-sensitive data exposed by the built-in workspace.contextPanel surface. */
+export interface ContextPanelInput {
+  readonly visiblePaneCount: number;
+}
+
+export interface ContextPanelCapability {
+  readonly id: string;
+  readonly title: string;
+  readonly apiVersion: 1;
+  readonly order: number;
+  render(input: ContextPanelInput): unknown;
+}
+
 /** 结构化日志记录（docs/09 必填字段）。 */
 export interface LogRecord {
   timestamp: string;
