@@ -1,4 +1,4 @@
-import { useId, useState, type RefObject } from 'react';
+import { useId, useRef, useState, type RefObject } from 'react';
 import { useWorkspace } from '../state/WorkspaceContext';
 import { listWorkbenchCommands, nextCommandId, resolveWorkbenchAction, searchWorkbenchCommands } from './workbench-commands';
 import './command-palette.css';
@@ -12,6 +12,8 @@ interface Props {
 export function CommandPalette({dialogRef,closeCommands,restoreFocus}:Props) {
   const {state,getState,dispatch}=useWorkspace();
   const titleId=useId(),listId=useId();
+  const closeButtonRef=useRef<HTMLButtonElement>(null);
+  const searchInputRef=useRef<HTMLInputElement>(null);
   const [query,setQuery]=useState('');
   const [activeId,setActiveId]=useState<string|null>(null);
   const [notice,setNotice]=useState('');
@@ -30,13 +32,30 @@ export function CommandPalette({dialogRef,closeCommands,restoreFocus}:Props) {
   return (
     <dialog ref={dialogRef} className="ws-command-palette" aria-modal="true" aria-labelledby={titleId}
       onClose={()=>{setQuery('');setActiveId(null);setNotice('');restoreFocus();}}
+      onKeyDown={event=>{
+        // The listbox options are not Tab stops. Native modal inertness does not
+        // prevent focus from reaching browser chrome at the two Tab boundaries.
+        if(!event.currentTarget.open||event.key!=='Tab'||event.defaultPrevented
+          ||event.ctrlKey||event.metaKey||event.altKey||event.nativeEvent.isComposing
+          ||event.nativeEvent.keyCode===229)return;
+        const first=closeButtonRef.current,last=searchInputRef.current;
+        if(!first||!last||first.disabled||last.disabled)return;
+        const focused=event.currentTarget.ownerDocument.activeElement;
+        if(event.shiftKey&&focused===first){
+          event.preventDefault();
+          last.focus();
+        }else if(!event.shiftKey&&focused===last){
+          event.preventDefault();
+          first.focus();
+        }
+      }}
       onClick={event=>{if(event.target===event.currentTarget)closeCommands();}}>
       <div className="ws-command-palette__body">
         <header className="ws-command-palette__header">
           <h2 id={titleId}>命令面板</h2>
-          <button type="button" onClick={closeCommands} aria-label="关闭命令面板">Esc</button>
+          <button ref={closeButtonRef} type="button" onClick={closeCommands} aria-label="关闭命令面板">Esc</button>
         </header>
-        <input aria-label="搜索命令" placeholder="输入命令名称…" value={query} autoComplete="off"
+        <input ref={searchInputRef} aria-label="搜索命令" placeholder="输入命令名称…" value={query} autoComplete="off"
           role="combobox" aria-expanded="true" aria-autocomplete="list"
           aria-controls={listId} aria-activedescendant={activeOptionId}
           onChange={event=>{setQuery(event.target.value);setActiveId(null);setNotice('');}}

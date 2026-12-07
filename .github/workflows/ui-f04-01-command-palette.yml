@@ -5,6 +5,7 @@ on:
     branches:
       - 'wip/ui-f04-01-command-palette'
       - 'wip/ui-f04-01-a11y-green'
+      - 'wip/ui-f04-01-focus-green'
   workflow_dispatch:
 
 permissions:
@@ -166,9 +167,11 @@ jobs:
           "palette=$rc" >> ci-exits.log
           exit $rc
 
-      - name: Run real Chrome AX contract (Browser 156)
-        if: github.ref == 'refs/heads/wip/ui-f04-01-a11y-green'
+      - name: Run real Chrome browser contracts (156 and focus 157 when applicable)
+        if: github.ref == 'refs/heads/wip/ui-f04-01-a11y-green' || github.ref == 'refs/heads/wip/ui-f04-01-focus-green'
         timeout-minutes: 10
+        env:
+          WS_FOCUS157: ${{ github.ref == 'refs/heads/wip/ui-f04-01-focus-green' && '1' || '0' }}
         run: |
           & .\tools\dev\run-uif04-a11y-browser.ps1
 
