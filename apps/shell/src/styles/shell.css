@@ -361,34 +361,157 @@ button {
 }
 
 .toolbar {
+  position: relative;
+  z-index: 41; /* Popovers sit in front of the open-documents strip. */
+  container: toolbar / inline-size;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
-  padding: 8px 12px;
+  padding: 5px 10px;
+  min-height: 39px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
-  flex-wrap: wrap;
 }
 
-.toolbar__left,
-.toolbar__right,
-.toolbar__group {
+.toolbar__left, .toolbar__right {
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-.toolbar__right {
-  margin-left: auto;
-}
+.toolbar__left { flex: 1 1 auto; min-width: 0; }
+.toolbar__right { flex: 0 0 auto; }
 
 .toolbar__project {
-  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 650;
+  letter-spacing: .01em;
 }
 
-.toolbar__ratio {
+.toolbar__disclosure { display: flex; }
+.toolbar__mode, .toolbar__icon, .toolbar__save {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 27px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.toolbar__mode, .toolbar__icon { color: var(--muted); }
+.toolbar__mode { padding-inline: 5px 3px; font-size: 11px; }
+.toolbar__mode-label { font-weight: 550; }
+.toolbar__mode-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 100%;
+  background: var(--accent);
+}
+.toolbar__mode[data-mode="demo"] .toolbar__mode-dot { background: var(--warn); }
+.toolbar__icon { position: relative; min-width: 28px; padding-inline: 5px; font-size: 12px; }
+.toolbar__icon--layout { padding-inline: 6px; }
+.toolbar__layout-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.toolbar__save {
+  padding-inline: 7px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+.toolbar__save:disabled {
+  background: transparent;
+  color: var(--muted);
+  opacity: .64;
+  cursor: default;
+}
+.toolbar__readonly { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.toolbar__mode:hover, .toolbar__icon:hover,
+.toolbar__mode[aria-expanded="true"], .toolbar__icon[aria-expanded="true"], .toolbar__icon[aria-pressed="true"] {
+  background: var(--surface-alt);
+  color: var(--text);
+}
+.toolbar__save:hover:not(:disabled) { border-color: var(--accent); }
+.toolbar button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.toolbar__popover {
+  position: absolute;
+  top: 100%;
+  width: min(290px, calc(100% - 12px));
+  padding: 5px;
+  max-height: min(350px, 60vh);
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 10px 24px rgb(24 32 44 / 16%);
+}
+.toolbar__popover--start { inset-inline-start: 6px; }
+.toolbar__popover--end { inset-inline-end: 6px; }
+.toolbar__popover-title { padding: 5px 8px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.toolbar__popover-title--section { border-top: 1px solid var(--border); margin-top: 3px; }
+.toolbar__option {
+  display: block;
+  width: 100%;
+  min-height: 28px;
+  position: relative;
+  padding: 4px 24px 4px 8px;
+  border: 0;
+  border-radius: 4px;
+  color: var(--text);
+  background: transparent;
+  text-align: start;
+  font-size: 12px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.toolbar__option:hover:not(:disabled), .toolbar__option[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.toolbar__option[aria-pressed="true"]::after {
+  content: '';
+  position: absolute;
+  inset-inline-end: 10px;
+  top: 8px;
+  width: 5px;
+  height: 9px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.toolbar__option:disabled { opacity: .62; cursor: default; }
+.toolbar__detail, .toolbar__warning {
+  margin: 1px 7px 5px;
   color: var(--muted);
   font-size: 11px;
+}
+.toolbar__warning {
+  padding: 6px 7px;
+  border-inline-start: 2px solid var(--warn);
+  background: var(--surface-alt);
+  color: var(--text);
+}
+@container toolbar (max-width: 380px) {
+  .toolbar__layout-label { display: none; }
+  .toolbar__right, .toolbar__left { gap: 3px; }
+}
+@container toolbar (max-width: 230px) {
+  .toolbar__save-label { display: none; }
 }
 
 .badge {
