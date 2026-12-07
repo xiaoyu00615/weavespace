@@ -141,9 +141,11 @@ function GroupPane({ groupId, order }: { groupId: string; order: readonly string
           className="pane__title"
           onClick={focus}
           aria-label={`聚焦${label}`}
+          aria-current={focused ? 'true' : undefined}
           title={tab?.path ?? '空窗格'}
         >
           <span aria-hidden="true">{index < 0 ? '–' : String(index + 1).padStart(2, '0')}</span>
+          <span className="pane__current-label" aria-hidden="true">当前</span>
         </button>
         <GroupTabStrip groupId={groupId} />
         {tab === null && <span className="pane__empty-rail" aria-hidden="true" />}

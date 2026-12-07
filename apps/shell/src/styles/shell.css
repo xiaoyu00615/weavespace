@@ -31,7 +31,8 @@
   --ws-workbench-chrome-divider: var(--border);
   --ws-workbench-control-hover: var(--surface-alt);
   --ws-workbench-pane-control-hover: var(--accent-soft);
-  --ws-workbench-pane-active-badge: var(--accent-soft);
+  --ws-workbench-pane-active-badge: #ededed;
+  --ws-workbench-pane-current-edge: #5e5e5e;
   --ws-workbench-tab-hover: var(--surface);
   --ws-workbench-tab-selected: var(--surface);
   --ws-workbench-tab-selected-border: var(--border);
@@ -1086,6 +1087,16 @@ button {
   overflow: hidden;
 }
 
+/* The logical current pane is independent of an individual control's :focus-visible. */
+.pane--active {
+  outline: 2px solid var(--ws-workbench-pane-current-edge);
+  outline-offset: -2px;
+}
+
+@media (forced-colors: active) {
+  .pane--active { outline-color: Highlight; }
+}
+
 .pane__header {
   position: relative;
   z-index: 1;
@@ -1100,9 +1111,11 @@ button {
 }
 
 .pane__title {
-  display: inline-grid;
-  place-items: center;
-  flex: 0 0 23px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  flex: 0 0 46px;
   height: 23px;
   border: 0;
   background: transparent;
@@ -1113,6 +1126,14 @@ button {
   font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
+.pane__current-label { visibility: hidden; white-space: nowrap; }
+.pane--active .pane__current-label { visibility: visible; }
+
+@container workpane (max-width: 220px) {
+  .pane__title { flex-basis: 23px; }
+  .pane__current-label { display: none; }
+}
+
 .pane--active .pane__title { color: var(--text); background: var(--ws-workbench-pane-active-badge); font-weight: 700; }
 .pane__title:focus-visible { outline: 2px solid var(--ws-workbench-keyboard-focus); outline-offset: 1px; }
 .pane__empty-rail { flex: 1 1 0; }
