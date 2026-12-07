@@ -2,7 +2,7 @@
 
 The independent review has created a test-only branch:
 - Branch: `wip/ui-f04-01-a11y-red-test-fix`
-- HEAD: `d74f1492482367d780f7981e1b6f3f28eb38b0d0`
+- HEAD: `e7a3f3c0c214d87935195eeeec2bb2ccce6f6f91`
 - Base RED evidence: `aa3d88bb1fe4f2bb2117975c1597083a59b8ed3d`
 - Product source baseline: `594d704731048f39209d4da6e99ed23fca6234c6`
 
@@ -13,13 +13,13 @@ Only `tests/browser/156-ui-f04-01-a11y-command-palette.test.mjs` changed on this
 1. A04 now derives the expected next enabled command from the existing `data-selected` visual state rather than the missing `aria-activedescendant`. It asserts the visual move first, then requires the ARIA/AX active item to match.
 2. A05 now positions at the first option using `data-selected`, asserts that precondition, then sends one ArrowUp and checks visual wrap, `aria-activedescendant` and AX selected option.
 3. DOM observation now selects generic `[data-command-id]` nodes rather than only buttons, and recognizes native `.disabled` or `aria-disabled="true"`. This avoids forcing the eventual GREEN implementation to use a focusable button for every listbox option.
-4. Environment output now records actual Git HEAD, branch and `git status --porcelain` from the test worktree.
+4. A06 now checks visual disabled-item skipping independently before asserting the disabled option's AX state. A07 verifies the filtered visual active item before requiring its ARIA active descendant.\n5. Environment output now records actual Git HEAD, branch and `git status --porcelain` from the test worktree.
 
 ## Workbuddy execution task
 
 Run the corrected RED suite only. Do not implement GREEN.
 
-- Use a clean separate worktree at exact HEAD `d74f1492482367d780f7981e1b6f3f28eb38b0d0`.
+- Use a clean separate worktree at exact HEAD `e7a3f3c0c214d87935195eeeec2bb2ccce6f6f91`.
 - Verify its parent/base product code is exactly `594d704731048f39209d4da6e99ed23fca6234c6`; the only difference from the published RED branch must be the test-only refinements above.
 - Run against the real Shell UI at the exact product source files from that baseline. Demo mode is acceptable for this Shell-only accessibility contract; record the mode and visible page title.
 - Use the existing isolated Chrome/Host/Shell only after confirming process ownership, correct port, browser target, foreground state and actual app origin. If unavailable, start an isolated instance; do not stop unrelated processes.
