@@ -1,25 +1,25 @@
 :root {
   color-scheme: light;
-  /* Graphite + paper. Muted controls stay quiet; jade is reserved for focus. */
-  --bg: #f1f4f1;
+  /* Neutral built-in baseline; named theme tokens are kept separate from layout. */
+  --bg: #f7f7f8;
   --surface: #ffffff;
-  --surface-alt: #f1f4f2;
-  --border: #d8e0da;
-  --text: #1e2b26;
-  --muted: #56665e;
-  --accent: #235f52;
-  --accent-soft: #dcece5;
-  --warn: #9c5915;
-  --shadow: 0 1px 2px rgb(22 42 33 / 8%);
-  --tree-line: #d3dcd5;
-  --workbench-chrome: #f5f7f5;
-  --workbench-sidebar: #f1f4f1;
-  --workbench-paper: #fbfcf9;
-  --rail: #202a26;
-  --rail-rule: #33453d;
-  --rail-muted: #acbcb3;
-  --rail-active: #b0ebd4;
-  --rail-selection: #354d43;
+  --surface-alt: #f3f4f5;
+  --border: #dedfe2;
+  --text: #242629;
+  --muted: #5e646b;
+  --accent: #3b4148;
+  --accent-soft: #eaeced;
+  --warn: #8f561d;
+  --shadow: 0 1px 2px rgb(25 30 35 / 8%);
+  --tree-line: #dadde0;
+  --workbench-chrome: #f7f7f8;
+  --workbench-sidebar: #f4f5f6;
+  --workbench-paper: #ffffff;
+  --rail: #eef0f1;
+  --rail-rule: #d8dce0;
+  --rail-muted: #515961;
+  --rail-active: #303840;
+  --rail-selection: #dfe3e6;
   --mono: 'Cascadia Mono', 'Consolas', 'SFMono-Regular', monospace;
 }
 
@@ -85,7 +85,7 @@ button {
   min-height: 38px;
   padding-inline: 4px;
   font-weight: 650;
-  color: #f1f6f3;
+  color: var(--text);
   white-space: nowrap;
 }
 
@@ -95,8 +95,9 @@ button {
   height: 30px;
   display: grid;
   place-items: center;
-  color: var(--rail);
-  background: var(--rail-active);
+  color: var(--rail-active);
+  background: var(--surface);
+  border: 1px solid var(--rail-rule);
   border-radius: 9px;
 }
 
@@ -127,8 +128,8 @@ button {
 }
 
 .nav__item:hover {
-  background: #2f3e36;
-  color: #eef5f0;
+  background: var(--surface);
+  color: var(--text);
 }
 
 .nav__item:focus-visible {
@@ -597,7 +598,7 @@ button {
 }
 
 .chip--active {
-  border-color: #b9cdfb;
+  border-color: #c5c9ce;
   background: var(--accent-soft);
   color: var(--accent);
 }
@@ -620,15 +621,14 @@ button {
 /* ---------- 组内标签（每个窗格一套） ---------- */
 .gtabs {
   display: flex;
+  align-self: stretch;
   align-items: stretch;
   gap: 1px;
-  padding: 3px 5px 0;
-  background: var(--surface-alt);
-  border-bottom: 1px solid var(--border);
+  padding: 3px 0 0;
+  background: transparent;
   overflow: auto hidden;
-  min-height: 33px;
   min-width: 0;
-  flex: 0 0 auto;
+  flex: 1 1 0;
   scrollbar-width: thin;
 }
 
@@ -991,54 +991,40 @@ button {
 }
 
 .pane__header {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 3px 8px;
+  gap: 5px;
+  padding: 0 5px;
   border-bottom: 1px solid var(--border);
   background: var(--workbench-chrome);
-  min-height: 33px;
-  flex-wrap: wrap;
+  height: 35px;
+  flex: 0 0 auto;
 }
 
 .pane__title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 23px;
+  height: 23px;
   border: 0;
   background: transparent;
   cursor: pointer;
   border-radius: 4px;
-  padding: 3px 4px;
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
-  min-width: 0;
-  flex: 1 1 43px;
-  text-align: left;
+  padding: 0;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
 }
-
-.pane__label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pane__indicator {
-  width: 6px;
-  height: 6px;
-  flex: 0 0 6px;
-  border-radius: 50%;
-  background: var(--border);
-}
-
-.pane--active .pane__header { background: #eaf1ed; }
-.pane--active .pane__title { color: var(--accent); }
-.pane--active .pane__indicator { background: var(--accent); }
+.pane--active .pane__title { color: var(--surface); background: var(--accent); font-weight: 600; }
+.pane__title:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pane__empty-rail { flex: 1 1 0; }
 
 .pane__modes, .pane__layout {
   display: flex;
   align-items: center;
+  flex: 0 0 auto;
   gap: 2px;
 }
 
@@ -1061,7 +1047,6 @@ button {
   padding: 2px 6px;
   font-size: 11px;
 }
-
 .pane__mode[aria-pressed="true"] {
   background: var(--surface);
   box-shadow: var(--shadow);
@@ -1072,25 +1057,55 @@ button {
 .pane__action {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 25px;
+  width: 23px;
+  height: 24px;
   padding: 0;
 }
 
-.pane__action:hover, .pane__title:hover {
+.pane__action:hover, .pane__mode:hover, .pane__title:not(:focus-visible):hover:not(:active) {
   color: var(--accent);
   background: var(--accent-soft);
 }
 
-@container workpane (max-width: 256px) {
-  .pane__header { gap: 2px; padding-inline: 4px; }
-  .pane__action { width: 22px; }
-  .pane__mode { padding-inline: 5px; }
-  .gtab .tab__project { display: none; }
+.pane__tools { display: none; flex: 0 0 auto; }
+.pane__tools-popup {
+  position: absolute;
+  top: 100%;
+  inset-inline-end: 4px;
+  width: min(175px, calc(100% - 8px));
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 5px 16px rgb(25 30 35 / 16%);
 }
+.pane__tools-modes { display: none; }
+.pane__tool-option {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-height: 24px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+  font-size: 12px;
+}
+.pane__tool-option:hover, .pane__tool-option[aria-pressed="true"] { background: var(--accent-soft); }
 
-@container workpane (max-width: 156px) {
-  .gtab .tab__mode { display: none; }
+@container workpane (max-width: 425px) {
+  .pane__layout { display: none; }
+  .pane__tools { display: block; }
+}
+@container workpane (max-width: 280px) {
+  .pane__modes, .gtab .tab__project { display: none; }
+  .pane__tools-modes { display: block; border-bottom: 1px solid var(--border); padding-bottom: 2px; margin-bottom: 2px; }
+}
+@container workpane (max-width: 165px) {
+  .pane__title, .gtab .tab__mode { display: none; }
 }
 
 .pane__binding {
@@ -1492,13 +1507,13 @@ button {
 
 /* ---- S9-B：真实文件模式（live）的少量状态样式；不改动整体视觉 ---- */
 .badge--live {
-  border-color: #b9cdfb;
+  border-color: #c5c9ce;
   background: var(--accent-soft);
   color: var(--accent);
 }
 
 .chip--primary {
-  border-color: #b9cdfb;
+  border-color: #c5c9ce;
   color: var(--accent);
 }
 
@@ -1530,7 +1545,7 @@ button {
 .statusbar__badge--live {
   background: var(--accent-soft);
   color: var(--accent);
-  border-color: #b9cdfb;
+  border-color: #c5c9ce;
 }
 
 /* ---- S9-B：版本冲突恢复面板（仅在 CONFLICT 时出现） ---- */
@@ -2154,7 +2169,7 @@ button {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: #28836a;
+  background: #737a83;
   vertical-align: middle;
 }
 @media (hover: hover) and (pointer: fine) {
@@ -2990,7 +3005,7 @@ button {
   cursor: grabbing;
 }
 .gtabs__drop-tail {
-  flex: 1 0 1.25rem;
+  flex: 1 0 8px;
   align-self: stretch;
 }
 .gtab[data-tab-drop-active="before"], .gtabs__drop-tail[data-tab-drop-active="tail"] {

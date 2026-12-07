@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { useDocumentActions } from '../state/DocumentActionsContext';
 import { useWorkspace } from '../state/WorkspaceContext';
@@ -25,6 +25,7 @@ const MODES: ReadonlyArray<{ key: ViewMode; label: string }> = [
 const PANE_GLYPHS = {
   right: 'M2.5 4h11v8h-11zM9.5 4v8',
   down: 'M2.5 4h11v8h-11zM2.5 9h11',
+  more: 'M4 8h.15m3.8 0h.15m3.8 0h.15',
   collapse: 'M2.5 4h11v8h-11zM5.5 8h5',
   empty: 'M5 2.5h4l3 3V13.5H4V2.5h1zM9 2.5v3h3M6.5 8.5h3M6.5 10.5h3',
 } as const;
@@ -54,6 +55,28 @@ const KEY_STEP = 0.02;
 function GroupPane({ groupId, order }: { groupId: string; order: readonly string[] }) {
   const { state, dispatch } = useWorkspace();
   const actions = useDocumentActions();
+
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const toolsRef = useRef<HTMLDivElement>(null);
+  const toolsTrigger = useRef<HTMLButtonElement>(null);
+  const toolsId = useId();
+  const closeTools = () => {
+    setToolsOpen(false);
+    toolsTrigger.current?.focus({ preventScroll: true });
+  };
+
+  useEffect(() => {
+    if (!toolsOpen) return;
+    const outside = (event: Event) => {
+      if (event.target instanceof Node && !toolsRef.current?.contains(event.target)) setToolsOpen(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+    };
+  }, [toolsOpen]);
 
   const group = state.viewGroups[groupId] ?? null;
   const activeInstanceId = group?.activeViewInstanceId ?? null;
@@ -98,6 +121,12 @@ function GroupPane({ groupId, order }: { groupId: string; order: readonly string
     [actions, dispatch, docId, groupId, state],
   );
 
+  const layoutActions = [
+    { kind: 'right', label: '向右分屏', run: () => split('horizontal') },
+    { kind: 'down', label: '向下分屏', run: () => split('vertical') },
+    { kind: 'collapse', label: '收起窗格', run: () => dispatch({ type: 'COLLAPSE_GROUP', groupId }) },
+  ] as const;
+
   return (
     <section
       className={focused ? 'pane pane--active' : 'pane'}
@@ -113,9 +142,10 @@ function GroupPane({ groupId, order }: { groupId: string; order: readonly string
           aria-label={`聚焦${label}`}
           title={tab?.path ?? '空窗格'}
         >
-          <span className="pane__indicator" aria-hidden="true" />
-          <span className="pane__label">{label}</span>
+          <span aria-hidden="true">{index < 0 ? '–' : String(index + 1).padStart(2, '0')}</span>
         </button>
+        <GroupTabStrip groupId={groupId} />
+        {tab === null && <span className="pane__empty-rail" aria-hidden="true" />}
         <div className="pane__modes" role="group" aria-label="视图模式">
           {MODES.map((item) => (
             <button
@@ -124,47 +154,64 @@ function GroupPane({ groupId, order }: { groupId: string; order: readonly string
               className="pane__mode"
               aria-pressed={mode === item.key}
               onClick={() => dispatch({ type: 'SET_GROUP_MODE', groupId, mode: item.key })}
-            >
-              {item.label}
-            </button>
+            >{item.label}</button>
           ))}
         </div>
         <div className="pane__layout" role="group" aria-label="窗格布局">
+          {layoutActions.map((item) => (
+            <button
+              key={item.kind}
+              type="button"
+              className="pane__action"
+              aria-label={item.label}
+              title={item.label}
+              onClick={item.run}
+            ><PaneGlyph kind={item.kind} /></button>
+          ))}
+        </div>
+        <div className="pane__tools" ref={toolsRef} onKeyDown={(event) => {
+          if (event.key !== 'Escape' || !toolsOpen) return;
+          event.preventDefault();
+          closeTools();
+        }}>
           <button
+            ref={toolsTrigger}
             type="button"
-            className="pane__action"
-            title="向右分屏（左右并排）"
-            aria-label="向右分屏"
-            onClick={() => split('horizontal')}
-          >
-            <PaneGlyph kind="right" />
-          </button>
-          <button
-            type="button"
-            className="pane__action"
-            title="向下分屏（上下堆叠）"
-            aria-label="向下分屏"
-            onClick={() => split('vertical')}
-          >
-            <PaneGlyph kind="down" />
-          </button>
-          <button
-            type="button"
-            className="pane__action"
-            title="收起这个窗格（文档与草稿都保留，可随时恢复）"
-            aria-label="收起窗格"
-            onClick={() => dispatch({ type: 'COLLAPSE_GROUP', groupId })}
-          >
-            <PaneGlyph kind="collapse" />
-          </button>
+            className="pane__action pane__tools-trigger"
+            aria-label="窗格工具"
+            title="窗格工具"
+            aria-expanded={toolsOpen}
+            aria-controls={toolsId}
+            onClick={() => setToolsOpen((value) => !value)}
+          ><PaneGlyph kind="more" /></button>
+          {toolsOpen && (
+            <div className="pane__tools-popup" id={toolsId} role="group" aria-label="窗格工具">
+              <div className="pane__tools-modes" role="group" aria-label="视图模式">
+                {MODES.map((item) => (
+                  <button
+                    type="button"
+                    className="pane__tool-option"
+                    key={item.key}
+                    aria-pressed={mode === item.key}
+                    onClick={() => {
+                      closeTools();
+                      dispatch({ type: 'SET_GROUP_MODE', groupId, mode: item.key });
+                    }}
+                  >{item.label}</button>
+                ))}
+              </div>
+              {layoutActions.map((item) => (
+                <button
+                  key={item.kind}
+                  type="button"
+                  className="pane__tool-option"
+                  onClick={() => { closeTools(); item.run(); }}
+                ><PaneGlyph kind={item.kind} />{item.label}</button>
+              ))}
+            </div>
+          )}
         </div>
       </header>
-      {/*
-        组内标签栏：这一格**自己的**标签集合与活动标签（R4-01 / A 项）。
-        它只读 `viewInstanceIds → ViewInstance → DocTab`，因此两个格子里的标签
-        可以完全不同；工作区的逻辑焦点仍然只有 `focusedGroupId` 一个。
-      */}
-      <GroupTabStrip groupId={groupId} />
       {pending && (
         <p className="pane__binding" role="status">
           正在为这一格绑定视图…
