@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "weavespace.theme.paper-slate",
+  "displayName": "纸白 · 雾蓝",
+  "version": "0.1.0",
+  "kind": "theme",
+  "target": "WeaveSpace CSS tokens",
+  "hostLoading": "not-registered",
+  "scope": { "attribute": "data-ws-theme", "value": "paper-slate" },
+  "entrypoints": { "stylesheet": "./theme.css", "preview": "./preview/index.html" },
+  "permissions": []
+}

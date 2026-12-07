@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN" data-ws-theme="paper-slate">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>纸白 · 雾蓝 · WeaveSpace 主题预览</title>
+  <link rel="stylesheet" href="./demo.css">
+  <link rel="stylesheet" href="../theme.css">
+  <script defer src="./demo.js"></script>
+</head>
+<body>
+  <header class="intro">
+    <div><p class="eyebrow">WEAVESPACE / THEME 01</p><h1>纸白 · 雾蓝</h1>
+    <p>正文保留纸白，工具区退到浅灰；雾蓝只标记你正在操作的位置。</p></div>
+    <div class="choices" role="group" aria-label="对照配色">
+      <button type="button" data-theme-choice="default" aria-pressed="false">原灰白</button>
+      <button type="button" data-theme-choice="paper-slate" aria-pressed="true">纸白 · 雾蓝</button>
+    </div>
+  </header>
+  <main class="workbench" aria-label="工作台配色样例">
+    <nav class="rail" aria-label="示例导航">
+      <div class="mark">织</div>
+      <div class="active" aria-current="page">项目</div><div>回收区</div><div>插件</div><div>诊断</div>
+    </nav>
+    <aside class="tree" aria-label="示例项目">
+      <h2>项目 <span>01</span></h2><p class="folder">⌄ 纪录片提案</p>
+      <p class="tree-file selected">拍摄计划.md</p><p class="tree-file">访谈提纲.md</p><p class="tree-file">参考资料</p>
+    </aside>
+    <section class="workspace" aria-label="多窗格样例">
+      <header class="toolbar"><strong>纪录片提案</strong><span>真实文件样式 · 演示不写盘</span></header>
+      <div class="documents"><span>已打开</span><span class="doc-active">拍摄计划.md</span><span>访谈提纲.md</span></div>
+      <div class="panes">
+        <section class="pane current" data-pane="1" aria-label="窗格 1">
+          <header><button class="pane-title" type="button" aria-current="true">01 <span>当前</span></button><strong>拍摄计划.md</strong><span class="mode">源码</span></header>
+          <pre class="editor" tabindex="0"># 拍摄计划
+
+## 场景 01 · 清晨的街道
+第一束光照到店铺门口。
+先留一组远景，再切进人物手部。
+
+- 记录环境声
+- 保留一段无对白镜头</pre>
+          <footer>Markdown · UTF-8</footer>
+        </section>
+        <section class="pane" data-pane="2" aria-label="窗格 2">
+          <header><button class="pane-title" type="button">02 <span>当前</span></button><strong>空窗格</strong></header>
+          <div class="empty"><span>◇</span><strong>空窗格</strong><p>从左侧项目打开文件</p></div>
+          <footer>未打开文档</footer>
+        </section>
+      </div>
+    </section>
+  </main>
+  <footer class="swatches" aria-label="主题色样"><span><i class="paper"></i>纸白</span><span><i class="side"></i>工具浅灰</span><span><i class="mist"></i>选中雾蓝</span><span><i class="edge"></i>焦点蓝灰</span></footer>
+</body>
+</html>

@@ -1,0 +1,8 @@
+:root[data-ws-theme="paper-slate"] {
+  --ps-selection: var(--ps-fog);
+  --ps-selection-ink: var(--ps-slate);
+  --ps-keyboard-ring: var(--ps-slate);
+  --ps-active-pane: var(--ps-slate);
+  --ps-hover-fill: var(--ps-hover);
+  --ps-dirty: var(--ps-warn);
+}

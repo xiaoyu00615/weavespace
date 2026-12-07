@@ -1,0 +1,8 @@
+:root[data-ws-theme="paper-slate"] {
+  --ps-canvas: var(--ps-white);
+  --ps-toolbar: var(--ps-white);
+  --ps-project-tree: var(--ps-sidebar);
+  --ps-navigation: var(--ps-rail);
+  --ps-window-frame: var(--ps-line);
+  --ps-pane-divider: var(--ps-seam);
+}
