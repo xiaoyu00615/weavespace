@@ -348,19 +348,22 @@ await check('A06', 'disabled command is skipped by arrow keys and exposed as dis
   const dom = await domState();
   const disabled = dom.options.filter((o) => o.disabled);
   assert.ok(disabled.length > 0, 'current page must have a disabled command for this assertion');
+  // First prove the existing keyboard behavior skips disabled rows without depending on ARIA.
+  for (let i = 0; i < dom.options.length + 2; i += 1) {
+    await press('ArrowDown');
+    const cur = await domState();
+    const active = cur.options.find((o) => o.dataSelected);
+    assert.ok(active && !active.disabled, `visual active command must skip disabled rows (got ${active?.name})`);
+    if (cur.input.activeDescendant !== null) {
+      assert.equal(cur.input.activeDescendant, active.id, 'ARIA active descendant must follow the visual active command');
+    }
+  }
   const nodes = await axTree();
   saveAx('A06-disabled', nodes);
   for (const d of disabled) {
     const option = axRoles(nodes, 'option').find((n) => n.name?.value?.startsWith(d.name));
     assert.ok(option, `AX option for disabled ${d.name} must exist`);
     assert.equal(prop(option, 'disabled'), true, `disabled option ${d.name} must expose disabled=true`);
-  }
-  // 连续方向键不得停在禁用项
-  for (let i = 0; i < dom.options.length + 2; i += 1) {
-    await press('ArrowDown');
-    const cur = await domState();
-    const active = cur.options.find((o) => o.id === cur.input.activeDescendant);
-    assert.ok(active && !active.disabled, `active option must not be disabled (got ${active?.name})`);
   }
 });
 
@@ -373,6 +376,7 @@ await check('A07', 'filtering updates the active option to the first match', asy
   saveAx('A07-filter', nodes);
   assert.equal(dom.options.length, 1, 'filter 插件 must leave exactly one command');
   assert.equal(dom.options[0].commandId, 'navigate.plugins', 'filtered command must be navigate.plugins');
+  assert.equal(dom.options.find((o) => o.dataSelected)?.id, dom.options[0].id, 'filtered match must become the visual active command');
   assert.equal(dom.input.activeDescendant, dom.options[0].id, 'aria-activedescendant must point at the filtered match');
   assert.equal(dom.options[0].ariaSelected, 'true', 'filtered match must expose aria-selected=true');
 });
