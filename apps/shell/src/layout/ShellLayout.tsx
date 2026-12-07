@@ -25,7 +25,7 @@ export function ShellLayout() {
   const quickVisible = isQuickFileVisible(quick.state);
 
   const columns = [
-    state.navCollapsed ? '56px' : '176px',
+    state.navCollapsed ? '52px' : '120px',
     state.treeCollapsed ? '36px' : '260px',
     'minmax(0, 1fr)',
     state.auxCollapsed ? '36px' : '300px',

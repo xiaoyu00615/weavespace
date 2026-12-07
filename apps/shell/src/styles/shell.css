@@ -45,20 +45,20 @@ button {
   overflow: hidden;
 }
 
-/* ---------- 左侧全局导航 ---------- */
+/* ---------- 左侧图标栏 ---------- */
 .nav {
   grid-row: 1;
   grid-column: 1;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 6px 6px 10px;
+  gap: 10px;
+  padding: 8px 6px;
   background: var(--surface-alt);
-  border-right: 1px solid var(--border);
+  border-inline-end: 1px solid var(--border);
   min-width: 0;
+  overflow: auto;
 }
 
-.nav__toggle,
 .tree__expand,
 .aux__expand {
   border: 1px solid var(--border);
@@ -70,66 +70,89 @@ button {
 }
 
 .nav__brand {
-  padding: 4px 2px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  color: var(--accent);
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.nav__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.nav__item {
-  width: 100%;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 8px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  cursor: pointer;
+  min-height: 38px;
+  padding-inline: 4px;
+  font-weight: 650;
   white-space: nowrap;
-  overflow: hidden;
+}
+
+.nav__mark {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 8px;
+}
+
+.nav__list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav__item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+  text-align: start;
 }
 
 .nav__item:hover {
   background: var(--surface);
+  color: var(--text);
 }
 
-.nav__item--active {
-  background: var(--surface);
-  border-color: var(--border);
-  box-shadow: var(--shadow);
+.nav__item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.nav__item--active, .nav__item--active:hover {
+  background: var(--accent-soft);
   color: var(--accent);
 }
 
-.nav__glyph {
-  width: 18px;
-  text-align: center;
-  font-weight: 600;
+.nav__item--active::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 1px;
+  background: currentColor;
 }
 
-.nav--collapsed .nav__item {
-  justify-content: center;
-  padding: 7px 0;
-}
+.nav__icon { flex: 0 0 18px; }
+.nav__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+.nav__item--active .nav__label { font-weight: 600; }
 
-.nav__footer {
+.nav__toggle {
   margin-top: auto;
-  text-align: center;
-  color: var(--muted);
-  font-size: 11px;
+  flex: 0 0 auto;
 }
+
+.nav--collapsed .nav__brand, .nav--collapsed .nav__item { justify-content: center; padding-inline: 0; }
+.nav--collapsed .nav__brand-name, .nav--collapsed .nav__label { display: none; }
 
 /* ---------- 项目树 ---------- */
 .tree {
@@ -2354,13 +2377,25 @@ button {
 
 /* 导航上的回收记录数量：只在"已知且 > 0"时出现，未知时整块不渲染 */
 .nav__count {
-  margin-left: auto;
-  padding: 0 5px;
+  margin-inline-start: auto;
+  flex: 0 0 auto;
+  padding: 0 4px;
   border-radius: 8px;
   background: var(--accent-soft);
-  color: #2a5cc4;
+  color: var(--accent);
   font-size: 10px;
   line-height: 14px;
+}
+
+.nav--collapsed .nav__count {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 0;
+  margin: 0;
+  padding-inline: 3px;
+  box-shadow: 0 0 0 1px var(--surface-alt);
+  font-size: 9px;
+  line-height: 12px;
 }
 
 .trash {
