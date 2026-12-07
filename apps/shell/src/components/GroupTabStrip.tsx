@@ -64,7 +64,9 @@ export function GroupTabStrip({ groupId }: { groupId: string }) {
               className="gtab__label"
               data-tab-drag-view={row.viewInstanceId}
               onPointerDown={(event) => event.stopPropagation()}
-              title={row.path}
+              aria-keyshortcuts="Alt+Shift+ArrowLeft Alt+Shift+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown"
+              title={`${row.path}
+Alt+Shift+←/→ 排序，↑/↓ 换窗格`}
               onClick={() => {
                 // 切到组内标签 = 离开 Quick File 预览（文件本身仍保留在左列）
                 quick.deactivate();

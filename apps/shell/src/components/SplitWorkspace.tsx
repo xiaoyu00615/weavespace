@@ -333,10 +333,11 @@ function WorkspaceLayoutNode({ node, order }: { node: LayoutNode; order: readonl
 export function SplitWorkspace() {
   const { state, getState } = useWorkspace();
   const { moveGroupTab } = useDocumentActions();
-  const tabDrag = useGroupTabDrag(getState, moveGroupTab);
+  const { handlers, announcement } = useGroupTabDrag(getState, moveGroupTab);
   const order = listPanes(state.layoutTree).map((pane) => pane.groupId);
   return (
-    <div className="workspace" data-panes={order.length} {...tabDrag}>
+    <div className="workspace" data-panes={order.length} {...handlers}>
+      <span className="gtabs__announcement" role="status" aria-atomic="true">{announcement}</span>
       <WorkspaceLayoutNode node={state.layoutTree.root} order={order} />
     </div>
   );

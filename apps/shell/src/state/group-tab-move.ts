@@ -68,3 +68,37 @@ export function applyGroupTabMove(state: WorkspaceState, move: GroupTabMove): Wo
     },
   };
 }
+
+/** Resolve the far half of a tab against group order, never against global documents. */
+export function groupTabAfterAnchor(
+  state: WorkspaceState, groupId: string, hoveredId: string,
+): string | null | undefined {
+  const group = groupOf(state.viewGroups, groupId);
+  if (group === null) return undefined;
+  const index = group.viewInstanceIds.indexOf(hoveredId);
+  return index < 0 ? undefined : (group.viewInstanceIds[index + 1] ?? null);
+}
+
+export function planGroupTabKeyMove(
+  state: WorkspaceState, source: GroupTabMove['source'], key: string,
+): GroupTabMove | null {
+  const from = groupOf(state.viewGroups, source.groupId);
+  if (from === null) return null;
+  const index = from.viewInstanceIds.indexOf(source.viewInstanceId);
+  if (index < 0) return null;
+  if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    const order = from.viewInstanceIds;
+    if (key === 'ArrowLeft' && index > 0) {
+      return { source, toGroupId: from.groupId, beforeViewInstanceId: order[index - 1] };
+    }
+    if (key === 'ArrowRight' && index + 1 < order.length) {
+      return { source, toGroupId: from.groupId, beforeViewInstanceId: order[index + 2] ?? null };
+    }
+    return null;
+  }
+  if (key !== 'ArrowUp' && key !== 'ArrowDown') return null;
+  const visible = visibleGroupIds(state.layoutTree);
+  const groupIndex = visible.indexOf(from.groupId);
+  const target = visible[groupIndex + (key === 'ArrowUp' ? -1 : 1)];
+  return groupIndex < 0 || target === undefined ? null : { source, toGroupId: target, beforeViewInstanceId: null };
+}

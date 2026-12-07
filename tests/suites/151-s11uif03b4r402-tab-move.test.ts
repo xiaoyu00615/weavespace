@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { activateDocumentInGroup } from '../../apps/shell/src/state/group-tabs.ts';
 import { MemoryStorage, makeHarness, makeRoots, nodeOf, startHost } from '../helpers/s11c-harness.ts';
+import { groupTabAfterAnchor, planGroupTabKeyMove } from '../../apps/shell/src/state/group-tab-move.ts';
 import { planSplitLayout } from '../../apps/shell/src/state/layout-operations.ts';
 import { INITIAL_STATE, workspaceReducer } from '../../apps/shell/src/state/workspace-reducer.ts';
 import { allocateViewInstanceId, instanceFor, viewInstanceIdOf, viewInstanceProblems } from '../../apps/shell/src/state/workspace-view-instances.ts';
@@ -137,4 +138,33 @@ test('R402-05 real Host: move a dirty view with zero rebinding and reopen origin
   } finally {
     await host.close();
   }
+});
+
+
+test('R402-06 keyboard commands use group order and stop at pane and tab edges', () => {
+  const {state,right}=fixture();
+  const leftFirst=move(state,'first',left,right).source;
+  const leftSecond=move(state,'second',left,right).source;
+  assert.equal(planGroupTabKeyMove(state,leftFirst,'ArrowLeft'),null);
+  assert.equal(planGroupTabKeyMove(state,leftSecond,'ArrowRight'),null);
+  assert.equal(planGroupTabKeyMove(state,leftFirst,'ArrowUp'),null);
+  const shift=planGroupTabKeyMove(state,leftFirst,'ArrowRight');
+  assert.deepEqual(shift,{source:leftFirst,toGroupId:left,beforeViewInstanceId:null});
+  assert.deepEqual(ids(workspaceReducer(state,{type:'MOVE_GROUP_TAB',...shift!}),left),['second','first']);
+  const transfer=planGroupTabKeyMove(state,leftFirst,'ArrowDown');
+  assert.deepEqual(transfer,{source:leftFirst,toGroupId:right,beforeViewInstanceId:null});
+  const after=workspaceReducer(state,{type:'MOVE_GROUP_TAB',...transfer!});
+  assert.deepEqual(ids(after,right),['third','first']);
+  assert.equal(after.tabs,state.tabs);
+});
+
+test('R402-07 trailing edge uses next group member, not global tab order or a stale anchor', () => {
+  const {state,right}=fixture();
+  const first=instanceFor(state.viewInstances,left,'first')!.viewInstanceId;
+  const second=instanceFor(state.viewInstances,left,'second')!.viewInstanceId;
+  const third=instanceFor(state.viewInstances,right,'third')!.viewInstanceId;
+  assert.equal(groupTabAfterAnchor(state,left,first),second);
+  assert.equal(groupTabAfterAnchor(state,left,second),null);
+  assert.equal(groupTabAfterAnchor(state,left,third),undefined);
+  assert.equal(groupTabAfterAnchor(state,'not-a-group',third),undefined);
 });
