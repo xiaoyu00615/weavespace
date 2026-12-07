@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useDocumentActions } from '../state/DocumentActionsContext';
 import { isQuickFileVisible, useQuickFile } from '../state/QuickFileContext';
 import { useWorkspace } from '../state/WorkspaceContext';
@@ -23,7 +23,7 @@ function ToolbarIcon({ name }: { name: keyof typeof TOOLBAR_ICONS }) {
 }
 
 /** 顶部上下文工具栏：模式切换、布局切换、保存、辅助面板开关。 */
-export function DocumentToolbar() {
+export function DocumentToolbar({ documentSwitcher }: { documentSwitcher: ReactNode }) {
   const { state, dispatch } = useWorkspace();
   const actions = useDocumentActions();
   const quick = useQuickFile();
@@ -163,6 +163,8 @@ export function DocumentToolbar() {
           </div>
         </div>
       </div>
+
+      <div className="toolbar__documents">{documentSwitcher}</div>
 
       <div className="toolbar__right">
         {quickVisible ? (

@@ -396,14 +396,23 @@ button {
   overflow: hidden;
 }
 
+.workbench-head {
+  grid-row: 1;
+  container: workbench-head / inline-size;
+  min-width: 0;
+}
+.main > .conflict { grid-row: 2; }
+.main > .workspace, .main > .quick-preview { grid-row: 3; min-height: 0; }
+
 .toolbar {
   position: relative;
-  z-index: 41; /* Popovers sit in front of the open-documents strip. */
+  z-index: 41;
   container: toolbar / inline-size;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, min(28%, 225px)) minmax(0, 1fr) auto;
+  grid-template-areas: "context documents actions";
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  column-gap: 10px;
   padding: 5px 12px;
   min-height: 43px;
   background: var(--surface);
@@ -416,8 +425,35 @@ button {
   gap: 6px;
 }
 
-.toolbar__left { flex: 1 1 auto; min-width: 0; }
-.toolbar__right { flex: 0 0 auto; }
+.toolbar__left { grid-area: context; min-width: 0; }
+.toolbar__right { grid-area: actions; justify-self: end; }
+.toolbar__documents { grid-area: documents; min-width: 0; }
+.toolbar__documents .docbar {
+  min-height: 30px;
+  padding-inline: 8px 3px;
+  border-block-end: 0;
+  border-inline-start: 1px solid var(--border);
+  background: transparent;
+}
+.toolbar__documents .docmenu {
+  /* Clamp against the whole toolbar, not the narrower document strip. */
+  inset-inline-end: 8px;
+}
+.toolbar__documents .docbar:has(.docmenu) { position: static; }
+
+@container workbench-head (max-width: 640px) {
+  .toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "context actions" "documents documents";
+    row-gap: 2px;
+    padding-bottom: 0;
+  }
+  .toolbar__documents .docbar {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--border);
+    padding-inline: 0;
+  }
+}
 
 .toolbar__project {
   min-width: 0;
