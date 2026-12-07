@@ -1,5 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { clampProjectWidth, DEFAULT_PROJECT_WIDTH, projectSidebarBounds } from './project-sidebar-size';
+import { CommandPalette } from '../commands/command-palette';
+import { useCommandPalette } from '../commands/use-command-palette';
 import { AuxPanel } from '../components/AuxPanel';
 import { ConflictBanner } from '../components/ConflictBanner';
 import { DocumentToolbar } from '../components/DocumentToolbar';
@@ -22,6 +24,7 @@ import { useWorkspace } from '../state/WorkspaceContext';
 export function ShellLayout() {
   const { state } = useWorkspace();
   const quick = useQuickFile();
+  const { dialogRef, openCommands, closeCommands, restoreFocus } = useCommandPalette();
   // Quick File 只接管工作区那一块；标签、队列、草稿与项目树都不受影响
   const quickVisible = isQuickFileVisible(quick.state);
 
@@ -63,7 +66,7 @@ export function ShellLayout() {
   return (
     <div className="shell" ref={shell} data-resizing-project={resizing || undefined}
       style={{ gridTemplateColumns: columns }}>
-      <GlobalNav />
+      <GlobalNav onOpenCommands={openCommands} />
       {/* Keep Project components mounted so tab, editor and Quick File state survives navigation. */}
       <div className="project-workspace" hidden={!onProjects}>
         <div className="side" id={sidebarId}>
@@ -138,6 +141,7 @@ export function ShellLayout() {
         <StatusBar />
       </div>
       {state.navKey !== 'projects' && <WorkbenchSectionPage key={state.navKey} section={state.navKey} />}
+      <CommandPalette dialogRef={dialogRef} closeCommands={closeCommands} restoreFocus={restoreFocus} />
     </div>
   );
 }

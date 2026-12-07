@@ -16,6 +16,7 @@ const GLYPHS = {
   trash: 'M2.8 4.5h10.4M6 4.5V2.8h4v1.7M4 4.5l.6 8.5h6.8l.6-8.5M6.7 7v3.5m2.6-3.5v3.5',
   plugins: 'M6.2 3H3v3.3a1.7 1.7 0 1 1 0 3.4V13h3.3a1.7 1.7 0 1 0 3.4 0H13V9.7a1.7 1.7 0 1 1 0-3.4V3H9.8a1.8 1.8 0 1 0-3.6 0Z',
   diagnostics: 'M1.5 8h3L6 4l3 8 1.5-4h4',
+  commands: 'M3 4h10M3 8h10M3 12h6',
   expand: 'M6 4.5 9.5 8 6 11.5',
   collapse: 'm10 4.5-3.5 3.5 3.5 3.5',
 } as const;
@@ -29,7 +30,7 @@ function RailIcon({ name }: { name: keyof typeof GLYPHS }) {
 }
 
 /** 左侧全局导航：只负责切换一级入口与折叠自身，不含业务逻辑。 */
-export function GlobalNav() {
+export function GlobalNav({ onOpenCommands }: { onOpenCommands: () => void }) {
   const { state, dispatch } = useWorkspace();
   const { badge } = useTrash();
   const collapsed = state.navCollapsed;
@@ -77,6 +78,12 @@ export function GlobalNav() {
           );
         })}
       </ul>
+
+      <button type="button" className="nav__item" id="workbench-command-trigger"
+        aria-label="命令面板" aria-haspopup="dialog" title="命令面板 · Ctrl/⌘+Shift+P" onClick={onOpenCommands}>
+        <RailIcon name="commands" />
+        <span className="nav__label" aria-hidden="true">命令面板</span>
+      </button>
 
       <button
         type="button"
