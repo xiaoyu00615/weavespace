@@ -46,6 +46,7 @@ import { draftBackupKey, editResponsePatch } from './doc-identity';
 import { createDocumentOpener, createEditEpochs, type DocumentOpener } from './open-document';
 import { createDocArbiter, type ViewUseLease } from './doc-arbiter.ts';
 import { dispatchEdit } from './edit-dispatch.ts';
+import { admitsEditSource, hostViewForEditSource, type EditSource } from './edit-source.ts';
 import { closeDocumentInTransaction, settleEditsBeforeClose } from './doc-operations.ts';
 import { createDocumentQueues, settleClosedDocument, syncDraftForSave } from './doc-queues.ts';
 import { closeViewInOrder, type CloseViewGates } from './close-view.ts';
@@ -169,9 +170,9 @@ export interface DocumentActions {
    */
   bindDocToGroup(docId: string, groupId: string): Promise<void>;
   /** 提交一次编辑：本地即时生效，live 模式下按序同步到 Core。 */
-  editDoc(docId: string, text: string): void;
+  editDoc(docId: string, text: string, source?: EditSource): void;
   /** 保存：demo 只清标记；live 先 flush 编辑再条件保存。 */
-  saveTab(docId: string): Promise<void>;
+  saveTab(docId: string, source?: EditSource): Promise<void>;
   /** 关闭标签：live 下未保存则拒绝，并关闭服务端视图。 */
   closeTab(docId: string): Promise<void>;
   /**
@@ -1540,7 +1541,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
    * 必须换一条新队列。旧的 `Map<docId, EditQueue>` 会让新文档复用上一代的队列，
    * 那条队列带着旧 sessionId 与旧生命周期，输不进去也清不掉。
    */
-  const queues = useRef(createDocumentQueues());
+  const queues = useRef(createDocumentQueues<EditSource>());
 
   /**
    * 保存锁（F02）现在由 `arbiter` 持有：它必须与"关闭已开始"共用同一份同步状态，
@@ -1602,6 +1603,12 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
       return await instanceActions.ensureHostView(docId);
     };
 
+    // Foreground actions never borrow a sibling's Host View or bind a new one implicitly.
+    const sourcedViewId = (docId: string, source: EditSource): string | null => {
+      const viewId = hostViewForEditSource(stateRef.current, docId, source);
+      return viewId !== null && instanceActions.isHostViewUsable(docId, viewId) ? viewId : null;
+    };
+
     /**
      * 一条队列的 apply：把**这一份**缓冲送到 Core。
      *
@@ -1611,7 +1618,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
      */
     const applierFor =
       (docId: string, sessionId: string, projectId: string | null, lifecycle: number) =>
-      async (text: string): Promise<void> => {
+      async (text: string, source?: EditSource): Promise<void> => {
         /*
          * 发送前的仲裁在 `edit-dispatch.ts`（纯 TS，可确定性测试）：
          *
@@ -1644,8 +1651,10 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
                 };
               },
               lifecycleNow: () => docLifecycleOf(stateRef.current, docId),
-              resolveViewId: () => resolveViewId(docId),
-              isViewUsable: (viewId) => instanceActions.isHostViewUsable(docId, viewId),
+              resolveViewId: async () => source === undefined ? resolveViewId(docId) : sourcedViewId(docId, source),
+              isViewUsable: (viewId) => source === undefined
+                ? instanceActions.isHostViewUsable(docId, viewId)
+                : sourcedViewId(docId, source) === viewId,
               beginViewUse: (viewId) => arbiter.beginViewUse(docId, viewId),
               endViewUse: (lease) => arbiter.endViewUse(lease),
               applyEdit: (targetSessionId, buffer, expected, viewId) =>
@@ -1707,13 +1716,13 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
       sessionId: string,
       projectId: string | null,
       lifecycle: number,
-    ): EditQueue => createEditQueue<unknown>(applierFor(docId, sessionId, projectId, lifecycle));
+    ): EditQueue<EditSource> => createEditQueue<unknown, EditSource>(applierFor(docId, sessionId, projectId, lifecycle));
 
     const queueFor = (
       docId: string,
       sessionId: string,
       projectId: string | null,
-    ): EditQueue => {
+    ): EditQueue<EditSource> => {
       /*
        * 队列属于**这一条**文档记录（R4 / A5）：关闭后再打开同一个文件会换生命周期，
        * `ensure` 于是另建一条队列，而不是把上一代的队列交给新文档。
@@ -2285,9 +2294,9 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         return restorer.restore();
       },
 
-      editDoc(docId: string, text: string) {
+      editDoc(docId: string, text: string, source?: EditSource) {
         const tab = tabOf(docId);
-        if (!tab) return;
+        if (!tab || (source !== undefined && !admitsEditSource(stateRef.current, docId, source, 'edit'))) return;
         // 保存期间的输入一律丢弃：Core 正在比较版本，不能让缓冲在保存途中继续变化
         if (isSaving(docId)) return;
         /*
@@ -2303,6 +2312,9 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         gate.adopt();
         dispatch({ type: 'EDIT_DOC', docId, text });
         if (tab.mode !== 'live' || !tab.sessionId) return;
+        // Remember the newest admitted origin even when a transaction postpones synchronization.
+        const queue = queueFor(docId, tab.sessionId, tab.projectId);
+        queue.rememberSource?.(source);
         /*
          * 模式切换期间**只更新缓冲、不排队列**（R3 / C 项）：排队列会去打
          * `ensureHostView`，在这个窗口里再建一个 Host View，而它马上就要被拆掉。
@@ -2319,12 +2331,13 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
          * `interruptedByEdit` 并保留草稿。
          */
         if (arbiter.isDocClosing(docId)) return;
-        queueFor(docId, tab.sessionId, tab.projectId).schedule(text);
+        if (source !== undefined && source.instance.hostViewId === null) return;
+        queue.schedule(text, source);
       },
 
-      async saveTab(docId: string) {
+      async saveTab(docId: string, source?: EditSource) {
         const tab = tabOf(docId);
-        if (!tab) return;
+        if (!tab || (source !== undefined && !admitsEditSource(stateRef.current, docId, source, 'save'))) return;
         // 用 ref 判定（而不是 tab.saving）：后者要等一次渲染才更新
         if (isSaving(docId)) {
           dispatch({ type: 'NOTICE', message: '正在保存中，请稍候' });
@@ -2396,7 +2409,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
            * 拿不到就不要发起保存——多视图模式下 `/api/save` 会整条拒绝，
            * 而"发出去失败"与"根本没发"对用户的含义完全不同。
            */
-          const saveViewId = await resolveViewId(docId);
+          const saveViewId = source === undefined ? await resolveViewId(docId) : sourcedViewId(docId, source);
           saveLease = arbiter.beginViewUse(docId, saveViewId);
           if (saveViewId === null) {
             dispatch({
@@ -2419,6 +2432,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
                   // 用**此刻**的脏标记：解析视图的那次 await 期间可能又有输入
                   dirty: tabOf(docId)?.dirty ?? tab.dirty,
                   buffer,
+                  source,
                   create: () => createQueueFor(docId, sessionId, tab.projectId, lifecycle),
                 })
               ).result,
@@ -2645,7 +2659,8 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
                   const tab = tabOf(id);
                   if (!tab || tab.mode !== 'live' || !tab.sessionId || !tab.dirty) continue;
                   const queue = queueFor(id, tab.sessionId, tab.projectId);
-                  queue.schedule(tab.buffer);
+                  if (queue.retry) queue.retry(tab.buffer);
+                  else queue.schedule(tab.buffer);
                   await queue.flush();
                 }
               },

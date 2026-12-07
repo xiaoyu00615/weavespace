@@ -17,9 +17,13 @@ export type EditFlushResult =
   | { ok: true; lastSynced: string }
   | { ok: false; error: unknown; lastSynced: string | null };
 
-export interface EditQueue {
+export interface EditQueue<Source = never> {
   /** 提交一份新缓冲（同步返回，内部串行发送）。 */
-  schedule(text: string): void;
+  schedule(text: string, source?: Source): void;
+  /** A transaction can accept local input while temporarily prohibiting sends. */
+  rememberSource?(source?: Source): void;
+  /** Retry without changing provenance unless the caller supplies a fresh source. */
+  retry?(text: string, source?: Source): void;
   /** 等待当前及排队的编辑完成，并报告最终是否同步成功。 */
   flush(): Promise<EditFlushResult>;
   /** 是否仍有在途或排队中的编辑。 */
@@ -34,9 +38,10 @@ export interface EditQueue {
  * `apply` 必须以「抛错」表达失败（业务拒绝 / 网络异常）：
  * 队列无法从返回值判断业务成败，因此要求调用方显式区分。
  */
-export function createEditQueue<T>(apply: (text: string) => Promise<T>): EditQueue {
+export function createEditQueue<T, Source = never>(apply: (text: string, source?: Source) => Promise<T>): EditQueue<Source> {
   let inflight = false;
-  let next: string | null = null;
+  let next: { text: string; source: Source | undefined } | null = null;
+  let latestSource: Source | undefined;
   let lastError: unknown = null;
   let synced: string | null = null;
   let waiters: Array<(result: EditFlushResult) => void> = [];
@@ -58,10 +63,10 @@ export function createEditQueue<T>(apply: (text: string) => Promise<T>): EditQue
     inflight = true;
     try {
       while (next !== null) {
-        const text = next;
+        const { text, source } = next;
         next = null;
         try {
-          await apply(text);
+          await apply(text, source);
           // 只有成功才推进「已同步」指针；失败保留旧值，便于调用方发现落后
           synced = text;
           lastError = null;
@@ -76,10 +81,17 @@ export function createEditQueue<T>(apply: (text: string) => Promise<T>): EditQue
     }
   };
 
-  const queue: EditQueue = {
-    schedule(text: string): void {
-      next = text;
+  const queue: EditQueue<Source> = {
+    schedule(text, source) {
+      latestSource = source;
+      next = { text, source };
       void drain();
+    },
+    rememberSource(source) {
+      latestSource = source;
+    },
+    retry(text, source) {
+      queue.schedule(text, source ?? latestSource);
     },
     pending(): boolean {
       return inflight || next !== null;
@@ -118,11 +130,12 @@ export function createEditQueue<T>(apply: (text: string) => Promise<T>): EditQue
  *
  * 重试是有界的（最多两轮），失败也仍然返回 `ok: false`：真正坏的队列还是会被挡住。
  */
-export async function flushLatest(queue: EditQueue, latest: string): Promise<EditFlushResult> {
+export async function flushLatest<Source>(queue: EditQueue<Source>, latest: string, source?: Source): Promise<EditFlushResult> {
   const first = await queue.flush();
   if (first.ok && first.lastSynced === latest) return first;
 
-  queue.schedule(latest);
+  if (queue.retry) queue.retry(latest, source);
+  else queue.schedule(latest, source);
   const second = await queue.flush();
   if (second.ok && second.lastSynced === latest) return second;
   return {

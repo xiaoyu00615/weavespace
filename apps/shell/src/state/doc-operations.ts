@@ -26,14 +26,14 @@ import { flushLatest } from '../client/edit-queue.ts';
 import type { CloseTransaction, DocArbiter } from './doc-arbiter.ts';
 import type { CloseDocOutcome } from './view-instance-actions.ts';
 
-export interface CloseDocumentDeps {
+export interface CloseDocumentDeps<Source = never> {
   arbiter: DocArbiter;
   /** 文档记录是否还在（读真实状态）。 */
   hasTab(docId: string): boolean;
   /** 事务里要带的编辑代次：期间被改过就中止。 */
   editEpochOf(docId: string): number;
   /** 该文档的编辑队列（可能没有）。必须是**真实**队列，不能是包装过的空壳。 */
-  queueOf(docId: string): EditQueue | null;
+  queueOf(docId: string): EditQueue<Source> | null;
   /** 当前草稿（`tab.buffer`）：用来核对队列同步的到底是不是用户最后看到的那份。 */
   draftOf(docId: string): string;
   closeDoc(docId: string, options: { transaction: CloseTransaction }): Promise<CloseDocOutcome>;
@@ -56,8 +56,8 @@ export type EditSyncVerdict =
   | { ok: true; lastSynced: string }
   | { ok: false; errorCode: 'ERR_EDIT_QUEUE_PENDING' | 'ERR_EDIT_UNSYNCED' };
 
-export async function settleEditsBeforeClose(
-  queue: EditQueue | null,
+export async function settleEditsBeforeClose<Source>(
+  queue: EditQueue<Source> | null,
   draftOf: () => string,
 ): Promise<EditSyncVerdict> {
   const draft = draftOf();
@@ -94,8 +94,8 @@ export async function settleEditsBeforeClose(
  * - `ERR_EDIT_QUEUE_PENDING`：编辑还没同步到 Core（`ok:false` 或抛错）；
  * - `ERR_EDIT_UNSYNCED`：队列同步成功，但同步的不是当前草稿。
  */
-export async function closeDocumentInTransaction(
-  deps: CloseDocumentDeps,
+export async function closeDocumentInTransaction<Source>(
+  deps: CloseDocumentDeps<Source>,
   docId: string,
 ): Promise<CloseDocOutcome> {
   if (!deps.hasTab(docId)) return { status: 'missing', closed: 0, errorCode: null };

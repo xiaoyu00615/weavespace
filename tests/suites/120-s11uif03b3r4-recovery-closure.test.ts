@@ -569,11 +569,11 @@ test('D06 Host 已执行 close、响应被延迟时接受的新编辑：草稿�
 
     /* 生产入口的同一件事：关闭事务期间的输入只更新缓冲，不排队列。 */
     const source = readFileSync(join(SHELL, 'DocumentActionsContext.tsx'), 'utf8');
-    const implAt = source.indexOf('editDoc(docId: string, text: string) {');
+    const implAt = source.indexOf('editDoc(docId: string, text: string, source?: EditSource) {');
     assert.ok(implAt > 0, '前提：能找到 editDoc 的实现');
     const editBody = source.slice(implAt, source.indexOf('async saveTab', implAt));
     const closingGuardAt = editBody.indexOf('arbiter.isDocClosing(docId)');
-    const queueAt = editBody.indexOf('queueFor(docId, tab.sessionId, tab.projectId).schedule(text)');
+    const queueAt = editBody.indexOf('queue.schedule(text, source)');
     assert.ok(closingGuardAt > 0, 'editDoc 必须识别关闭事务');
     assert.ok(closingGuardAt < queueAt, '关闭事务的判断必须早于排队列');
   });

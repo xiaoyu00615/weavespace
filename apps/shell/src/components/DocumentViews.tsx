@@ -4,6 +4,7 @@ import { useViewer } from '../capabilities/CapabilityContext';
 import { renderViewerSafely } from '../capabilities/safe-render';
 import { ViewerBoundary } from '../capabilities/ViewerBoundary';
 import { useWorkspace } from '../state/WorkspaceContext';
+import { captureEditSource } from '../state/edit-source';
 
 const STATUS_TEXT: Record<string, string> = {
   CLEAN: '已与磁盘一致',
@@ -16,12 +17,13 @@ const STATUS_TEXT: Record<string, string> = {
 };
 
 /** 源码编辑视图：受控 textarea。修改立即进入本地缓冲，live 模式下按序同步到 Core。 */
-export function EditorPane({ docId }: { docId: string }) {
+export function EditorPane({ docId, viewInstanceId }: { docId: string; viewInstanceId: string }) {
   const { state } = useWorkspace();
   const actions = useDocumentActions();
   const tab = state.tabs.find((item) => item.docId === docId);
   if (!tab) return <div className="pane__empty">文档未打开</div>;
 
+  const source = captureEditSource(state, docId, viewInstanceId);
   const status = STATUS_TEXT[tab.documentState] ?? tab.documentState;
   const live = tab.mode === 'live';
 
@@ -35,7 +37,9 @@ export function EditorPane({ docId }: { docId: string }) {
         disabled={tab.saving}
         aria-busy={tab.saving}
         aria-label={`${tab.title} 源码`}
-        onChange={(event) => actions.editDoc(docId, event.target.value)}
+        onChange={(event) => {
+          if (source !== null) actions.editDoc(docId, event.target.value, source);
+        }}
       />
       <div className="editor__footer">
         {tab.buffer.length} 字符 · {tab.buffer.split('\n').length} 行 · {status}

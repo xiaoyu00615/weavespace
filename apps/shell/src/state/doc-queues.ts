@@ -28,22 +28,22 @@
 import { flushLatest, type EditFlushResult, type EditQueue } from '../client/edit-queue.ts';
 
 /** 一条被登记的队列，以及它所属的文档记录代次。 */
-export interface QueueEntry {
+export interface QueueEntry<Source = never> {
   readonly lifecycle: number;
-  readonly queue: EditQueue;
+  readonly queue: EditQueue<Source>;
 }
 
-export interface DocumentQueues {
+export interface DocumentQueues<Source = never> {
   /**
    * 取（必要时创建）**属于这个生命周期**的队列。
    *
    * 已登记的是上一代就整条换掉：复用等于让旧会话的输入混进新记录。
    */
-  ensure(docId: string, lifecycle: number, create: () => EditQueue): EditQueue;
+  ensure(docId: string, lifecycle: number, create: () => EditQueue<Source>): EditQueue<Source>;
   /** 这份文档此刻登记的队列（不关心它属于哪一代；保存/刷新要用它把草稿推上去）。 */
-  get(docId: string): EditQueue | null;
+  get(docId: string): EditQueue<Source> | null;
   /** 连生命周期一起读（诊断与断言用）。 */
-  entryOf(docId: string): QueueEntry | null;
+  entryOf(docId: string): QueueEntry<Source> | null;
   /**
    * 只在条目**仍属于** `lifecycle` 时删除。
    *
@@ -58,8 +58,8 @@ export interface DocumentQueues {
   size(): number;
 }
 
-export function createDocumentQueues(): DocumentQueues {
-  const entries = new Map<string, QueueEntry>();
+export function createDocumentQueues<Source = never>(): DocumentQueues<Source> {
+  const entries = new Map<string, QueueEntry<Source>>();
   return {
     ensure(docId, lifecycle, create) {
       const existing = entries.get(docId);
@@ -106,8 +106,8 @@ export interface CloseSettlement {
   readonly forgotten: boolean;
 }
 
-export interface CloseSettlementInput {
-  queues: DocumentQueues;
+export interface CloseSettlementInput<Source = never> {
+  queues: DocumentQueues<Source>;
   docId: string;
   /** 关闭事务**开始前**这条记录的生命周期（没有记录时传 0）。 */
   lifecycleAtStart: number;
@@ -131,7 +131,7 @@ export interface CloseSettlementInput {
  * - 编辑代次：只在"记录确实没了"或"还是同一条记录"时归还。已经重开时归还，
  *   会让新记录上在途的磁盘读取失去"期间被编辑过"的证据。
  */
-export function settleClosedDocument(input: CloseSettlementInput): CloseSettlement {
+export function settleClosedDocument<Source>(input: CloseSettlementInput<Source>): CloseSettlement {
   const queueDropped = input.queues.dropIfLifecycle(input.docId, input.lifecycleAtStart);
   const current = input.lifecycleNow();
   const forgotten = current === undefined || current === input.lifecycleAtStart;
@@ -143,8 +143,8 @@ export function settleClosedDocument(input: CloseSettlementInput): CloseSettleme
 /* 保存前的同步门禁（R4.1）                                            */
 /* ------------------------------------------------------------------ */
 
-export interface SaveAdmissionInput {
-  queues: DocumentQueues;
+export interface SaveAdmissionInput<Source = never> {
+  queues: DocumentQueues<Source>;
   docId: string;
   /** 保存发起时这条记录的生命周期（新队列必须登记在它名下）。 */
   lifecycle: number;
@@ -153,14 +153,16 @@ export interface SaveAdmissionInput {
   /** 编辑器当前的完整缓冲（保存要写的就是它）。 */
   buffer: string;
   /** 建立一条属于 `lifecycle` 的新队列（生产传 Provider 的队列工厂）。 */
-  create(): EditQueue;
+  create(): EditQueue<Source>;
+  /** Explicit Save may retry in its own validated instance. */
+  source?: Source;
 }
 
-export interface SaveAdmission {
+export interface SaveAdmission<Source = never> {
   /** 真正来自 `EditQueue` 的同步结论——保存流程只认它。 */
   readonly result: EditFlushResult;
   /** 这次保存使用的队列；`null` = 干净标签且从未建过队列。 */
-  readonly queue: EditQueue | null;
+  readonly queue: EditQueue<Source> | null;
   /** 是否在**这次保存里**新建了队列（D08 的证据点）。 */
   readonly created: boolean;
 }
@@ -180,14 +182,15 @@ export interface SaveAdmission {
  * 失败（抛错 / `ok:false` / `lastSynced` 与草稿不一致）原样返回，由 `runSaveFlow`
  * 挡住 `saveDocument`——这里不编提示文案、也不判断能否保存。
  */
-export async function syncDraftForSave(input: SaveAdmissionInput): Promise<SaveAdmission> {
-  const existing = input.queues.get(input.docId);
+export async function syncDraftForSave<Source>(input: SaveAdmissionInput<Source>): Promise<SaveAdmission<Source>> {
+  const entry = input.queues.entryOf(input.docId);
+  const existing = entry?.lifecycle === input.lifecycle ? entry.queue : null;
   if (existing !== null) {
-    return { result: await flushLatest(existing, input.buffer), queue: existing, created: false };
+    return { result: await flushLatest(existing, input.buffer, input.source), queue: existing, created: false };
   }
   if (!input.dirty) {
     return { result: { ok: true, lastSynced: input.buffer }, queue: null, created: false };
   }
   const queue = input.queues.ensure(input.docId, input.lifecycle, input.create);
-  return { result: await flushLatest(queue, input.buffer), queue, created: true };
+  return { result: await flushLatest(queue, input.buffer, input.source), queue, created: true };
 }

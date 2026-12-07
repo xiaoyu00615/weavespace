@@ -1,3 +1,4 @@
+import { captureEditSource } from '../state/edit-source';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useDocumentActions } from '../state/DocumentActionsContext';
 import { isQuickFileVisible, useQuickFile } from '../state/QuickFileContext';
@@ -76,6 +77,9 @@ export function DocumentToolbar() {
   const activeDocId =
     focusedInstanceId === null ? null : (state.viewInstances[focusedInstanceId]?.docId ?? null);
   const activeTab = activeDocId === null ? null : (state.tabs.find((tab) => tab.docId === activeDocId) ?? null);
+  const saveSource = focusedInstanceId === null || activeTab === null
+    ? null
+    : captureEditSource(state, activeTab.docId, focusedInstanceId);
   const live = state.mode === 'live';
   // 多项目：标题显示当前项目；不做成项目下拉（项目列表在左侧同时可见）
   const multi = live && state.workspaceMode === 'multi';
@@ -175,7 +179,7 @@ export function DocumentToolbar() {
             disabled={!activeTab || activeTab.saving}
             title={live ? '保存到磁盘' : '演示保存：只清除未保存标记，不写磁盘'}
             aria-label={activeTab?.saving ? '保存中' : live ? '保存' : '保存（演示）'}
-            onClick={() => activeTab && void actions.saveTab(activeTab.docId)}
+            onClick={() => activeTab && saveSource && void actions.saveTab(activeTab.docId, saveSource)}
           >
             <ToolbarIcon name="save" />
             <span className="toolbar__save-label">{activeTab?.saving ? '保存中…' : live ? '保存' : '保存（演示）'}</span>

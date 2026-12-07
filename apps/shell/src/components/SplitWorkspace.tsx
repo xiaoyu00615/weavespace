@@ -53,7 +53,7 @@ const KEY_STEP = 0.02;
  * revision、dirty 只有一份，窗格只决定"用哪个 Host View 显示它"。
  */
 function GroupPane({ groupId, order }: { groupId: string; order: readonly string[] }) {
-  const { state, dispatch } = useWorkspace();
+  const { state, dispatch, getState } = useWorkspace();
   const actions = useDocumentActions();
 
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -91,9 +91,9 @@ function GroupPane({ groupId, order }: { groupId: string; order: readonly string
   const label = index < 0 ? '窗格' : `窗格 ${index + 1}`;
 
   const focus = useCallback(() => {
-    if (state.focusedGroupId === groupId) return;
+    if (getState().focusedGroupId === groupId) return;
     dispatch({ type: 'FOCUS_GROUP', groupId });
-  }, [dispatch, groupId, state.focusedGroupId]);
+  }, [dispatch, getState, groupId]);
 
   /**
    * 分屏：结构由 reducer 原子完成（树 + 新组 + 新实例），Host View 由生产动作补绑。
@@ -133,6 +133,7 @@ function GroupPane({ groupId, order }: { groupId: string; order: readonly string
       aria-label={label}
       data-group-id={groupId}
       onPointerDown={focus}
+      onFocus={focus}
     >
       <header className="pane__header">
         <button
@@ -218,9 +219,9 @@ function GroupPane({ groupId, order }: { groupId: string; order: readonly string
         </p>
       )}
       <div className="pane__body">
-        {tab !== null ? (
+        {tab !== null && instance !== null ? (
           mode === 'editor' ? (
-            <EditorPane docId={tab.docId} />
+            <EditorPane docId={tab.docId} viewInstanceId={instance.viewInstanceId} />
           ) : (
             <PreviewPane docId={tab.docId} />
           )
