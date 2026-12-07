@@ -1,0 +1,91 @@
+name: WeaveSpace DevOps pilot / reusable C07 gate
+on:
+  workflow_call:
+    inputs:
+      target_sha:
+        type: string
+        required: true
+      stage:
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      WS_PILOT_TARGET: ${{ inputs.target_sha }}
+      WS_PILOT_STAGE: ${{ inputs.stage }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha }}
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: af872c56f6abd46faea5b939ac7d5ea05a57f27e
+          path: driver
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: source/package-lock.json
+      - name: Verify pinned source and driver; establish owned NTFS TEMP
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:WS_PILOT_TARGET -ne '605e6bb69d52f6419f3498a49d27af70e635f8db'){throw 'Unexpected product target'}
+          if($env:WS_PILOT_STAGE -notin @('contract','mutation')){throw 'Unexpected stage'}
+          if((git -C source rev-parse HEAD) -ne $env:WS_PILOT_TARGET){throw 'Source SHA mismatch'}
+          if((git -C driver rev-parse HEAD) -ne 'af872c56f6abd46faea5b939ac7d5ea05a57f27e'){throw 'Driver SHA mismatch'}
+          if((git -C source status --porcelain) -or (git -C driver status --porcelain)){throw 'Dirty checkout'}
+          $ev=Join-Path $env:RUNNER_TEMP ('pilot-'+$env:WS_PILOT_STAGE)
+          New-Item -ItemType Directory -Path $ev | Out-Null
+          "C07_EVIDENCE=$ev" >> $env:GITHUB_ENV
+          $row=node --input-type=module -e "import{realpathSync,mkdtempSync,statSync}from'node:fs';import{tmpdir}from'node:os';import{join}from'node:path';const p=mkdtempSync(join(realpathSync.native(tmpdir()),'ws-devops-pilot-')),s=statSync(p,{bigint:true});console.log(JSON.stringify({p,native:realpathSync.native(p),dev:String(s.dev),ino:String(s.ino)}))"
+          if($LASTEXITCODE -ne 0){throw 'TEMP setup failed'}
+          $info=$row | ConvertFrom-Json
+          if($info.p -ne $info.native){throw 'Noncanonical TEMP'}
+          $drive=(Get-Item -LiteralPath $info.p).PSDrive.Name
+          $disk=Get-CimInstance Win32_LogicalDisk | Where-Object DeviceID -eq "$($drive):"
+          if($disk.FileSystem -ne 'NTFS'){throw 'Expected NTFS'}
+          "TEMP=$($info.p)" >> $env:GITHUB_ENV
+          "TMP=$($info.p)" >> $env:GITHUB_ENV
+          @{sha=$env:WS_PILOT_TARGET;orchestratorSha=$env:GITHUB_SHA;driver='af872c56f6abd46faea5b939ac7d5ea05a57f27e';stage=$env:WS_PILOT_STAGE;node=(node --version);npm=(npm --version);temp=$info;fileSystem=$disk.FileSystem} | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $ev 'environment.json')
+      - name: Install fixed source dependencies
+        working-directory: source
+        run: |
+          npm ci 2>&1 | Tee-Object (Join-Path $env:C07_EVIDENCE 'npm-ci.log')
+          exit $LASTEXITCODE
+      - name: Run frozen contract or isolated mutations
+        working-directory: source
+        run: |
+          if($env:WS_PILOT_STAGE -eq 'contract'){
+            node --test --test-reporter=tap tests/diagnostics/c07-create-race.test.mjs tests/diagnostics/c07-create-recheck-safety.test.mjs 2>&1 | Tee-Object (Join-Path $env:C07_EVIDENCE 'contract.tap')
+          } else {
+            node ../driver/tools/dev/verify-c07-mutations.mjs 2>&1 | Tee-Object (Join-Path $env:C07_EVIDENCE 'mutation-native.log')
+          }
+          $rc=$LASTEXITCODE
+          "$env:WS_PILOT_STAGE=$rc" | Set-Content (Join-Path $env:C07_EVIDENCE 'exits.log')
+          exit $rc
+      - name: Verify exact source restored
+        if: always()
+        working-directory: source
+        run: |
+          if((git rev-parse HEAD) -ne $env:WS_PILOT_TARGET){throw 'Final SHA mismatch'}
+          git diff --exit-code HEAD --
+          $rc=$LASTEXITCODE
+          "tracked-diff=$rc" | Add-Content (Join-Path $env:C07_EVIDENCE 'exits.log')
+          exit $rc
+      - name: Preserve evidence on both success and failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pilot-${{ inputs.stage }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pilot-${{ inputs.stage }}/
+          if-no-files-found: error

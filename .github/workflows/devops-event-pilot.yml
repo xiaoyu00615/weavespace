@@ -1,0 +1,104 @@
+name: WeaveSpace DevOps / event pipeline pilot
+on:
+  push:
+    branches:
+      - 'wip/devops-event-pilot'
+      - 'wip/devops-event-pilot-negative'
+permissions:
+  contents: read
+concurrency:
+  group: ws-devops-pilot-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  preflight:
+    name: 01 / fixed SHA and scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      target_sha: ${{ steps.pin.outputs.target_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Freeze target and verify product equality
+        id: pin
+        shell: bash
+        run: |
+          set -euo pipefail
+          target=605e6bb69d52f6419f3498a49d27af70e635f8db
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$target" HEAD
+          git diff --exit-code "$target" HEAD -- apps packages tests package.json package-lock.json
+          mkdir -p "$RUNNER_TEMP/pilot-preflight"
+          git diff --name-only "$target" HEAD > "$RUNNER_TEMP/pilot-preflight/driver-delta.txt"
+          printf '%s\n' "$target" > "$RUNNER_TEMP/pilot-preflight/product-sha.txt"
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/pilot-preflight/orchestrator-sha.txt"
+          echo "target_sha=$target" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/heads/wip/devops-event-pilot-negative ]]; then
+            echo 'INTENTIONAL_NEGATIVE_CONTROL' | tee "$RUNNER_TEMP/pilot-preflight/negative-control.txt"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-preflight-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pilot-preflight/
+          if-no-files-found: error
+  contract:
+    name: 02 / C07 contract
+    needs: preflight
+    uses: ./.github/workflows/devops-pilot-c07-stage.yml
+    with:
+      target_sha: ${{ needs.preflight.outputs.target_sha }}
+      stage: contract
+  mutation:
+    name: 03 / safety mutation
+    needs: [preflight, contract]
+    uses: ./.github/workflows/devops-pilot-c07-stage.yml
+    with:
+      target_sha: ${{ needs.preflight.outputs.target_sha }}
+      stage: mutation
+  full:
+    name: 04 / full Windows P0 and browser
+    needs: [preflight, contract, mutation]
+    uses: ./.github/workflows/devops-pilot-full.yml
+    with:
+      target_sha: ${{ needs.preflight.outputs.target_sha }}
+  archive:
+    name: 05 / machine evidence and verdict
+    needs: [preflight, contract, mutation, full]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PREFLIGHT: ${{ needs.preflight.result }}
+      CONTRACT: ${{ needs.contract.result }}
+      MUTATION: ${{ needs.mutation.result }}
+      FULL: ${{ needs.full.result }}
+      ATTEMPT: ${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pilot-*-${{ github.run_attempt }}
+          path: evidence
+      - name: Record machine verdict, never grant release
+        run: python tools/dev/devops-pilot/verify-pipeline.py evidence pipeline-verdict.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-verdict-${{ github.run_attempt }}
+          path: pipeline-verdict.json
+          if-no-files-found: error
+      - name: Publish summary
+        if: always()
+        run: |
+          if [[ -f pipeline-verdict.json ]]; then
+            echo '### Machine gate verdict (not a human release approval)' >> "$GITHUB_STEP_SUMMARY"
+            echo '~~~json' >> "$GITHUB_STEP_SUMMARY"
+            cat pipeline-verdict.json >> "$GITHUB_STEP_SUMMARY"
+            echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+          fi
