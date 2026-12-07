@@ -1,0 +1,38 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>UI-F01 · Browser style parity</title>
+<body><h1>UI-F01 · 计算样式对照</h1><pre id="result">Running…</pre><section id="frames" style="display:grid;gap:8px"></section>
+<script type="module">
+const fixture=`
+<div class="main" style="height:530px">
+  <div class="toolbar"><button class="toolbar__icon">布局</button><button class="toolbar__icon" aria-expanded="true">菜单</button></div>
+  <div class="docbar"><button class="docbar__file" aria-current="true">README.md</button><button class="docbar__file">notes.md</button></div>
+  <div class="workspace"><div class="ws-split" data-orientation="horizontal">
+    <div class="ws-split__slot ws-split__slot--first" style="flex-basis:50%"><section class="pane pane--active"><header class="pane__header"><button class="pane__title">01</button><div class="gtabs"><div class="gtab gtab--active"><button class="gtab__label">README.md</button><button class="gtab__close">×</button></div><div class="gtab"><button class="gtab__label">notes.md</button></div></div><button class="pane__mode">源码</button><button class="pane__action">分屏</button></header></section></div>
+    <div class="splitter splitter--vertical" role="separator" style="left:50%" tabindex="0"><span class="splitter__grip"></span></div>
+    <div class="ws-split__slot ws-split__slot--second"><section class="pane"><header class="pane__header"><button class="pane__title">02</button><div class="gtabs"><div class="gtab gtab--active"><button class="gtab__label">README.md</button></div></div></header></section></div>
+  </div></div>
+</div>`;
+const paths=['base.css','candidate.css'];
+const props=['backgroundColor','backgroundImage','borderBottomColor','borderTopColor','outlineColor','outlineWidth','outlineStyle','outlineOffset','boxShadow','color','display','height','width','fontSize','padding','margin'];
+async function snap(file,w){
+  const node=document.createElement('iframe');node.width=w;node.height=550;node.title=file+' '+w;
+  const ready=new Promise(resolve=>node.addEventListener('load',resolve,{once:true}));
+  node.srcdoc='<!doctype html><link rel="stylesheet" href="/__f01/'+file+'">'+fixture;
+  document.querySelector('#frames').append(node);await ready;
+  const d=node.contentDocument;
+  const els=[...d.querySelectorAll('.main,.toolbar,.toolbar button,.docbar,.docbar button,.workspace,.pane,.pane__header,.pane__title,.gtab,.gtab button,.splitter,.splitter__grip,.pane__mode,.pane__action')];
+  const computed=()=>els.map(el=>{const s=node.contentWindow.getComputedStyle(el),r=el.getBoundingClientRect();return [...props.map(p=>s[p]),r.x,r.y,r.width,r.height]});
+  const normal=computed();
+  d.querySelector('.gtab__label').focus({focusVisible:true});
+  const focus=computed();
+  d.querySelector('.splitter').focus({focusVisible:true});
+  const splitFocus=computed();
+  const indicators={tab:focus[els.indexOf(d.querySelector('.gtab__label'))][6],split:splitFocus[els.indexOf(d.querySelector('.splitter__grip'))][8]};
+  return {normal,focus,splitFocus,indicators};
+}
+const report=[];
+for(const width of [1024,720]){
+ const [before,after]=await Promise.all(paths.map(p=>snap(p,width)));
+ report.push({width,nodes:before.normal.length,slots:props.length+4,normal:JSON.stringify(before.normal)===JSON.stringify(after.normal),tabFocus:JSON.stringify(before.focus)===JSON.stringify(after.focus),splitterFocus:JSON.stringify(before.splitFocus)===JSON.stringify(after.splitFocus),indicators:after.indicators});
+}
+document.querySelector('#result').textContent=JSON.stringify(report,null,2);
+</script></body></html>
