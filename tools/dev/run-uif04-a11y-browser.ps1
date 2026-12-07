@@ -53,6 +53,12 @@ try {
   if (($report.results.Count -ne 10) -or (($report.results.id -join ',') -ne ($ids -join ',')) -or @($report.results | Where-Object { $_.ok -ne $true }).Count -ne 0) { throw 'Incomplete Browser 156 assertions' }
   if ($envReport.inputMode -ne 'cdp' -or $envReport.source.head -ne $actual -or $envReport.browser -notmatch '^Chrome/') { throw 'Browser evidence mode or SHA mismatch' }
   'browser156-evidence=0' | Tee-Object -FilePath (Join-Path $root 'ci-exits.log') -Append
+  if ($env:WS_FOCUS157 -eq '1') {
+    node tests/browser/157-ui-f04-01-palette-focus.test.mjs 2>&1 | Tee-Object -FilePath (Join-Path $ev 'browser157-native.log')
+    $rc = $LASTEXITCODE
+    "browser157-native=$rc" | Tee-Object -FilePath (Join-Path $root 'ci-exits.log') -Append
+    if ($rc -ne 0) { throw "Browser 157 failed: $rc" }
+  }
 } finally {
   try { Stop-Owned $chrome } finally { Stop-Owned $vite }
 }

@@ -1,0 +1,89 @@
+// C03 hypothesis: strict in-dialog Tab cycling, distinct from browser chrome focus.
+// Actual Shell + CDP keyboard delivery. No DOM-synthetic fallback. No production modifications.
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+const url = process.env.WS_A11Y_APP_URL;
+const port = Number(process.env.WS_A11Y_CDP_PORT);
+const dir = process.env.WS_A11Y_EVIDENCE;
+if (!url || new URL(url).hostname !== '127.0.0.1' || !Number.isInteger(port) || !dir) throw Error('Explicit isolated test environment required');
+mkdirSync(dir, { recursive: true });
+const data = { scope: 'actual Shell Demo / CDP, not hardware or Managed', head: execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(), cases: [], events: [] };
+let ws;
+const pending = new Map();
+let seq = 0;
+const delay = ms => new Promise(r => setTimeout(r,ms));
+const get = async path => {
+ const res = await fetch('http://127.0.0.1:'+port+path,{signal:AbortSignal.timeout(5000)});
+ if (!res.ok) throw Error('CDP HTTP '+res.status);
+ return res.json();
+};
+function send(method,params={}) {
+ return new Promise((resolve,reject)=>{
+  const id=++seq;
+  const timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout: '+method));},5000);
+  pending.set(id,{resolve,reject,timer});
+  ws.send(JSON.stringify({id,method,params}));
+ });
+}
+async function ev(expression) {
+ const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});
+ if(r.exceptionDetails) throw Error(r.exceptionDetails.text);
+ return r.result.value;
+}
+const snapshot=()=>ev("(()=>{const d=document.querySelector('dialog.ws-command-palette'),a=document.activeElement;return {open:!!d?.open,focus:document.hasFocus(),visibility:document.visibilityState,inside:!!d?.contains(a),active:a===d?.querySelector('input')?'search':a===d?.querySelector('header button')?'close':a?.id||a?.tagName,selected:d?.querySelector('input')?.getAttribute('aria-activedescendant'),pageTitle:document.title}})()");
+async function key(key,shift=false) {
+ const code=key==='Tab'?9:27;
+ const params={key,code:key,windowsVirtualKeyCode:code,nativeVirtualKeyCode:code,modifiers:shift?8:0};
+ await send('Input.dispatchKeyEvent',{...params,type:'rawKeyDown'});
+ await send('Input.dispatchKeyEvent',{...params,type:'keyUp'});
+ await delay(100);
+}
+async function open() {
+ await ev("(()=>{const d=document.querySelector('dialog.ws-command-palette');if(d?.open)d.close()})()");
+ await delay(120);
+ await ev("document.getElementById('workbench-command-trigger').click()");
+ await delay(120);
+ const s=await snapshot();
+ if(!s.open||!s.focus||s.visibility!=='visible'||s.active!=='search') throw Error('Opening precondition failed: '+JSON.stringify(s));
+ return s;
+}
+async function step(label,expected,shift=false){
+ const before=await snapshot();
+ await key('Tab',shift);
+ const after=await snapshot();
+ data.events.push({label,key:shift?'Shift+Tab':'Tab',expected,before,after});
+ return after.open&&after.focus&&after.inside&&after.active===expected;
+}
+async function run(id,fn){
+ try{const ok=await fn();data.cases.push({id,ok});console.log(id,ok?'PASS':'FAIL');}
+ catch(e){data.cases.push({id,ok:false,harnessError:String(e)});console.error(id,'HARNESS_ERROR',String(e));}
+}
+let exit=2;
+try {
+ const targets=(await get('/json/list')).filter(t=>t.type==='page'&&t.url===url);
+ if(targets.length!==1)throw Error('Expected one exact page target, got '+targets.length);
+ data.browser=(await get('/json/version')).Browser;
+ ws=new WebSocket(targets[0].webSocketDebuggerUrl);
+ await new Promise((resolve,reject)=>{const t=setTimeout(()=>reject(Error('CDP connect timeout')),5000);ws.onopen=()=>{clearTimeout(t);resolve()};ws.onerror=()=>{clearTimeout(t);reject(Error('CDP connect error'))}});
+ ws.onmessage=event=>{const msg=JSON.parse(event.data);const p=pending.get(msg.id);if(p){pending.delete(msg.id);clearTimeout(p.timer);msg.error?p.reject(Error(msg.error.message)):p.resolve(msg.result)}};
+ await send('Page.enable');await send('Runtime.enable');
+ await send('Page.bringToFront');
+ await send('Page.navigate',{url}); 
+ for(let i=0;i<60;i++){if(await ev("!!document.getElementById('workbench-command-trigger')"))break;await delay(150);}
+ await run('F01-forward-boundary',async()=>{await open();return await step('search -> close','close');});
+ await run('F02-reverse-boundary',async()=>{await open();const a=await step('search -> close (reverse)','close',true);const b=await step('close -> search (reverse wrap)','search',true);return a&&b;});
+ await run('F03-repeat-cycle',async()=>{await open();let ok=true;for(const expected of ['close','search','close','search']){const one=await step('forward cycle',expected);ok=ok&&one;}return ok;});
+ await run('F04-escape-restore',async()=>{await open();await key('Escape');const after=await snapshot();data.events.push({label:'Escape',after});return !after.open&&after.active==='workbench-command-trigger'&&after.focus;});
+ const screenshot=await send('Page.captureScreenshot',{format:'png'});
+ writeFileSync(join(dir,'browser157-final.png'),Buffer.from(screenshot.data,'base64'));
+ exit=data.cases.some(x=>x.harnessError)?2:data.cases.every(x=>x.ok)?0:1;
+} catch(e){data.fatal=String(e);console.error(data.fatal);}
+finally{
+ data.exit=exit;
+ writeFileSync(join(dir,'browser157-focus.json'),JSON.stringify(data,null,2)+'\n');
+ console.log(JSON.stringify(data));
+ for(const p of pending.values())clearTimeout(p.timer);
+ ws?.close();
+}
+process.exit(exit);
