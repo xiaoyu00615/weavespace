@@ -106,7 +106,7 @@ const domState = () => evaluate(`(() => {
   if (!d) return { open: false };
   const input = d.querySelector('input');
   const list = d.querySelector('ul');
-  const buttons = [...d.querySelectorAll('button[data-command-id]')];
+  const buttons = [...d.querySelectorAll('[data-command-id]')];
   return {
     open: d.open,
     input: input && {
@@ -126,7 +126,7 @@ const domState = () => evaluate(`(() => {
       ariaSelected: b.getAttribute('aria-selected'),
       ariaDisabled: b.getAttribute('aria-disabled'),
       dataSelected: b.getAttribute('data-selected'),
-      disabled: b.disabled,
+      disabled: b.disabled === true || b.getAttribute('aria-disabled') === 'true',
       name: (b.innerText || '').trim().split('\\n')[0],
     })),
     empty: d.querySelector('.ws-command-palette__empty')?.textContent ?? null,
@@ -291,18 +291,24 @@ await check('A03', 'initial active command is exposed via aria-activedescendant 
 // A04 ArrowDown 后活动命令变化
 await check('A04', 'ArrowDown moves the active command and updates aria-activedescendant', async () => {
   const before = await domState();
-  const startIndex = before.options.findIndex((o) => o.id === before.input.activeDescendant);
-  const expected = before.options.slice(startIndex + 1).find((o) => !o.disabled);
-  assert.ok(expected, 'there must be a next enabled command for this assertion');
+  // Use the existing visual active marker as the independent starting-state oracle.
+  // Do not derive the expected target from aria-activedescendant, which is the contract under test.
+  const current = before.options.find((o) => o.dataSelected);
+  assert.ok(current, 'there must be a visually active command before ArrowDown');
+  const enabled = before.options.filter((o) => !o.disabled);
+  const startIndex = enabled.findIndex((o) => o.id === current.id);
+  assert.ok(startIndex >= 0, 'visual active command must be enabled');
+  const expected = enabled[(startIndex + 1) % enabled.length];
   await press('ArrowDown');
   const after = await domState();
   const nodes = await axTree();
   saveAx('A04-arrow-down', nodes);
-  const internal = after.options.find((o) => o.dataSelected)?.commandId ?? 'none';
+  const internal = after.options.find((o) => o.dataSelected);
+  assert.equal(internal?.id, expected.id, 'ArrowDown must move the visual active command to the next enabled item');
   assert.equal(
     after.input.activeDescendant,
     expected.id,
-    `aria-activedescendant must follow ArrowDown (keyboard did move data-selected to ${internal})`,
+    `aria-activedescendant must follow ArrowDown (keyboard moved data-selected to ${internal?.commandId ?? 'none'})`,
   );
   const option = axRoles(nodes, 'option').find((n) => n.name?.value?.startsWith(expected.name));
   assert.ok(option, `AX option for ${expected.name} must exist`);
@@ -315,17 +321,25 @@ await check('A05', 'ArrowUp from the first enabled command wraps to the last ena
   const enabled = dom.options.filter((o) => !o.disabled);
   const first = enabled[0];
   const last = enabled[enabled.length - 1];
-  // 回到第一项：最多回退 options.length 次，避免依赖 aria（当前实现没有）
-  for (let i = 0; i <= dom.options.length; i += 1) {
-    if ((await domState()).input.activeDescendant === first.id) break;
+  assert.ok(first && last, 'there must be enabled commands for the wrap assertion');
+  // Position by the existing visual marker, not by aria-activedescendant under test.
+  let visualActive = dom.options.find((o) => o.dataSelected);
+  assert.ok(visualActive, 'there must be a visually active command before wrap positioning');
+  for (let i = 0; i < enabled.length && visualActive.id !== first.id; i += 1) {
     await press('ArrowUp');
+    visualActive = (await domState()).options.find((o) => o.dataSelected);
   }
+  assert.equal(visualActive?.id, first.id, 'precondition: keyboard navigation must reach the first enabled command');
   await press('ArrowUp');
   const after = await domState();
   const nodes = await axTree();
   saveAx('A05-wrap', nodes);
-  assert.equal(after.input.activeDescendant, last.id, 'ArrowUp from first must wrap to last enabled option');
-  assert.equal(after.options.find((o) => o.id === last.id)?.ariaSelected, 'true', 'wrapped option must expose aria-selected=true');
+  const wrapped = after.options.find((o) => o.dataSelected);
+  assert.equal(wrapped?.id, last.id, 'ArrowUp from first must visually wrap to the last enabled option');
+  assert.equal(after.input.activeDescendant, last.id, 'aria-activedescendant must follow the wrapped option');
+  const selected = axRoles(nodes, 'option').filter((n) => prop(n, 'selected') === true);
+  assert.equal(selected.length, 1, 'exactly one AX option must be selected after wrap');
+  assert.ok((selected[0].name?.value ?? '').startsWith(last.name), 'AX selected option must be the wrapped last option');
 });
 
 // A06 禁用命令跳过与不可用语义
