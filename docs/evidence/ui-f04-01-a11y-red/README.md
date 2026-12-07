@@ -46,8 +46,9 @@ Combobox + Listbox 模式，未混用其它模式：
 | A09 | Enter 执行的命令 = AX 识别为 selected 的命令 | AX 中不存在任何 selected option |
 | A10 | 关闭重开后活动项指向存在的项 | 重开后 activedescendant 为 `null` |
 
-**首次 RED：0/10 通过，10 项失败**（`first-red.log` 为首次原始输出，未覆盖；
-后续复跑写入 `rerun-*.log`）。
+**首次 RED：0/10 通过，10 项失败**（`first-red.log` 为首次运行输出，未被覆盖；
+后续复跑写入 `rerun-*.log`）。提交前仅去除行尾空格（1965→1937 字节）以通过
+`git diff --check`，断言文本、失败原因与顺序未改。
 
 ## 4. AX Tree 实证（`ax/A03-initial-active.json`）
 
