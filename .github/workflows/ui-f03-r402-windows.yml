@@ -13,7 +13,7 @@ jobs:
       run:
         shell: pwsh
     env:
-      R42_TARGET: 'a99845468ea64137cd2674a9f2f12beb0720ff20'
+      R42_TARGET: 'baad2466a1e89bd8eaf82ecfb9ef440cc897e84a'
     steps:
       - uses: actions/checkout@v4
         with:
