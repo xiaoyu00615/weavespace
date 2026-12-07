@@ -916,6 +916,8 @@ button {
  * 两级（slot → 子节点）都要写，因为 slot 是独立的 flex 容器。
  */
 .ws-split {
+  position: relative;
+  isolation: isolate;
   display: flex;
   min-width: 0;
   min-height: 0;
@@ -959,14 +961,7 @@ button {
   min-width: 0;
   min-height: 0;
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  margin: 5px;
   overflow: hidden;
-}
-
-.pane--active {
-  border-color: #9dbaf7;
 }
 
 .pane__header {
@@ -1135,48 +1130,60 @@ button {
   outline-offset: -4px;
 }
 
+/* The resize target overlays both panes; only its one-pixel line is painted. */
 .splitter {
-  flex: 0 0 auto;
-  background: transparent;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  position: absolute;
+  z-index: 2;
   outline: none;
+  touch-action: none;
+  user-select: none;
+  --split-line: var(--border);
 }
 
-/* 左右并排：分隔条是竖的，拖动改变宽度 */
 .splitter--vertical {
+  inset-block: 0;
+  width: 12px;
+  transform: translateX(-50%);
   cursor: col-resize;
-  width: 8px;
-  min-width: 8px;
 }
 
-/* 上下堆叠：分隔条是横的，拖动改变高度 */
 .splitter--horizontal {
+  inset-inline: 0;
+  height: 12px;
+  transform: translateY(-50%);
   cursor: row-resize;
-  height: 8px;
-  min-height: 8px;
-}
-
-.splitter:focus-visible {
-  background: var(--accent-soft);
 }
 
 .splitter__grip {
-  width: 3px;
-  height: 42px;
-  border-radius: 2px;
-  background: var(--border);
+  position: absolute;
+  background: var(--split-line);
+  pointer-events: none;
 }
 
-.splitter--horizontal .splitter__grip {
-  width: 42px;
-  height: 3px;
+.splitter--vertical > .splitter__grip {
+  inset: 0 auto 0 50%;
+  width: 1px;
 }
 
-.splitter:hover .splitter__grip,
-.splitter:focus-visible .splitter__grip {
-  background: var(--accent);
+.splitter--horizontal > .splitter__grip {
+  inset: 50% 0 auto;
+  height: 1px;
+}
+
+.splitter:hover, .splitter:focus-visible {
+  --split-line: var(--accent);
+}
+
+.splitter:focus-visible > .splitter__grip {
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* A document tab dragged to the seam still sees the pane underneath. */
+.workspace[data-tab-drag-active] .splitter { pointer-events: none; }
+
+@media (forced-colors: active) {
+  .splitter__grip { background: CanvasText; }
+  .splitter:focus-visible > .splitter__grip { forced-color-adjust: none; background: Highlight; box-shadow: 0 0 0 1px Highlight; }
 }
 
 /* ---------- 编辑与预览 ---------- */

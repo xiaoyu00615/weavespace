@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useId, useRef } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { useDocumentActions } from '../state/DocumentActionsContext';
 import { useWorkspace } from '../state/WorkspaceContext';
@@ -201,6 +201,7 @@ function GroupPane({ groupId, order }: { groupId: string; order: readonly string
 function SplitContainer({ node, order }: { node: SplitNode; order: readonly string[] }) {
   const { dispatch } = useWorkspace();
   const containerRef = useRef<HTMLDivElement>(null);
+  const primarySlotId = useId();
   /** 拖动中注册的清理函数：组件卸载时必须能解掉监听（F）。 */
   const stopRef = useRef<(() => void) | null>(null);
 
@@ -234,7 +235,7 @@ function SplitContainer({ node, order }: { node: SplitNode; order: readonly stri
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
       const container = containerRef.current;
-      if (container === null) return;
+      if (container === null || !event.isPrimary || event.button !== 0 || stopRef.current) return;
       const rect = container.getBoundingClientRect();
       const span = horizontal ? rect.width : rect.height;
       // 零尺寸容器（首帧、窗口最小化、被 display:none 隐藏）：算不出合法比例，直接不进入拖动
@@ -246,31 +247,41 @@ function SplitContainer({ node, order }: { node: SplitNode; order: readonly stri
        * `tabIndex=0` 的独立控件，按下时必须自己拿到焦点。
        */
       event.currentTarget.focus();
-      /*
-       * 一次性拖动：move 里只算"指针落在这个容器的百分之几"。
-       * 比例只作用于当前 `splitNodeId`——拖动永远不该改动兄弟或其他层级。
-       */
+      // The hit area straddles the visible line. Measure from the grab point
+      // so starting near either edge does not jump to a different ratio.
+      const start = horizontal ? event.clientX : event.clientY;
+      const pointerId = event.pointerId;
       const move = (ev: PointerEvent) => {
-        const offset = horizontal ? ev.clientX - rect.left : ev.clientY - rect.top;
-        resizeTo(offset / span);
+        if (ev.pointerId !== pointerId) return;
+        const coordinate = horizontal ? ev.clientX : ev.clientY;
+        resizeTo(node.ratio + (coordinate - start) / span);
       };
       const stop = () => {
         window.removeEventListener('pointermove', move);
-        window.removeEventListener('pointerup', stop);
-        window.removeEventListener('pointercancel', stop);
+        window.removeEventListener('pointerup', end);
+        window.removeEventListener('pointercancel', end);
+        window.removeEventListener('blur', stop);
         stopRef.current = null;
       };
+      const end = (ev: PointerEvent) => {
+        if (ev.pointerId === pointerId) stop();
+      };
       window.addEventListener('pointermove', move);
-      window.addEventListener('pointerup', stop);
-      // PointerCancel 同样要收尾：否则触摸被系统接管后监听会一直挂着
-      window.addEventListener('pointercancel', stop);
+      window.addEventListener('pointerup', end);
+      window.addEventListener('pointercancel', end);
+      window.addEventListener('blur', stop);
       stopRef.current = stop;
     },
-    [horizontal, resizeTo],
+    [horizontal, node.ratio, resizeTo],
   );
 
   const onKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      if (event.key === 'Home' || event.key === 'End') {
+        event.preventDefault();
+        resizeTo(event.key === 'Home' ? MIN_UI_SPLIT_RATIO : MAX_UI_SPLIT_RATIO);
+        return;
+      }
       const toward = horizontal
         ? event.key === 'ArrowRight'
           ? 1
@@ -292,6 +303,7 @@ function SplitContainer({ node, order }: { node: SplitNode; order: readonly stri
   return (
     <div className="ws-split" ref={containerRef} data-orientation={node.orientation}>
       <div
+        id={primarySlotId}
         className="ws-split__slot ws-split__slot--first"
         style={{ flexBasis: `${percent}%` }}
       >
@@ -300,6 +312,8 @@ function SplitContainer({ node, order }: { node: SplitNode; order: readonly stri
       <div
         className={horizontal ? 'splitter splitter--vertical' : 'splitter splitter--horizontal'}
         role="separator"
+        style={horizontal ? { left: `${percent}%` } : { top: `${percent}%` }}
+        aria-controls={primarySlotId}
         // 分隔条自身的朝向：左右并排时它是竖的，上下堆叠时它是横的
         aria-orientation={horizontal ? 'vertical' : 'horizontal'}
         aria-valuemin={MIN_UI_SPLIT_RATIO * 100}
