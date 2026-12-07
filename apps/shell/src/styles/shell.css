@@ -1,25 +1,26 @@
 :root {
   color-scheme: light;
-  /* Neutral built-in baseline; named theme tokens are kept separate from layout. */
-  --bg: #f7f7f8;
+  /* White canvas first. Neutral tint belongs to controls and selection, not entire regions. */
+  --bg: #ffffff;
   --surface: #ffffff;
-  --surface-alt: #f3f4f5;
-  --border: #dedfe2;
+  --surface-alt: #f6f7f8;
+  --border: #e8e9ec;
+  --pane-divider: #d9dce1;
   --text: #242629;
   --muted: #5e646b;
   --accent: #3b4148;
-  --accent-soft: #eaeced;
+  --accent-soft: #f0f2f4;
   --warn: #8f561d;
   --shadow: 0 1px 2px rgb(25 30 35 / 8%);
-  --tree-line: #dadde0;
-  --workbench-chrome: #f7f7f8;
-  --workbench-sidebar: #f4f5f6;
+  --tree-line: #e4e6e9;
+  --workbench-chrome: #ffffff;
+  --workbench-sidebar: #fdfdfe;
   --workbench-paper: #ffffff;
-  --rail: #eef0f1;
-  --rail-rule: #d8dce0;
+  --rail: #fafbfc;
+  --rail-rule: #e8e9ec;
   --rail-muted: #515961;
   --rail-active: #303840;
-  --rail-selection: #dfe3e6;
+  --rail-selection: #eef0f3;
   --mono: 'Cascadia Mono', 'Consolas', 'SFMono-Regular', monospace;
 }
 
@@ -478,8 +479,9 @@ button {
   font-weight: 600;
 }
 .toolbar__save[data-dirty="true"]:not(:disabled) {
-  background: var(--accent);
-  color: #fff;
+  background: var(--surface);
+  border-color: #b1b7bf;
+  color: var(--text);
 }
 .toolbar__save:disabled {
   background: transparent;
@@ -1017,7 +1019,7 @@ button {
   font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
-.pane--active .pane__title { color: var(--surface); background: var(--accent); font-weight: 600; }
+.pane--active .pane__title { color: var(--text); background: var(--accent-soft); font-weight: 700; }
 .pane__title:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .pane__empty-rail { flex: 1 1 0; }
 
@@ -1179,7 +1181,7 @@ button {
   outline: none;
   touch-action: none;
   user-select: none;
-  --split-line: var(--border);
+  --split-line: var(--pane-divider);
 }
 
 .splitter--vertical {
