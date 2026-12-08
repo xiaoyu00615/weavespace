@@ -1,0 +1,39 @@
+name: WeaveSpace UI-F04-04 / Line number contract
+on:
+  push:
+    branches:
+      - 'wip/ui-f04-04-line-numbers-red'
+      - 'wip/ui-f04-04-line-numbers-green'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Verify source and run native contract
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          node --test --test-reporter=tap tests/suites/157-ui-f04-04-line-numbers.test.ts 2>&1 | Tee-Object -FilePath line-numbers.tap
+          $rc=$LASTEXITCODE
+          "contract=$rc" | Set-Content exits.log
+          exit $rc
+      - name: Verify tracked source
+        if: always()
+        run: git diff --exit-code HEAD --
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: line-numbers-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            line-numbers.tap
+            exits.log
+          if-no-files-found: error
