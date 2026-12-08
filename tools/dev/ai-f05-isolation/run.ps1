@@ -46,7 +46,14 @@ try {
   # Explicit environment, no inherited credential variables, no network capabilities.
   $envBlock=(@("SystemRoot=$env:SystemRoot","WINDIR=$env:WINDIR","TEMP=$scratch","TMP=$scratch","USERPROFILE=$scratch","HOME=$scratch","APPDATA=$scratch","LOCALAPPDATA=$scratch","PATH=$runtime") -join [char]0)+[char]0+[char]0
   $cmd=(@($node,$probe,$scratch,$outside,$restricted,[string]$port) | ForEach-Object { '"'+$_+'"' }) -join ' '
-  $code=[AppContainerProbe]::Run($sid,$node,$cmd,$scratch,$envBlock)
+  $bootLog=Join-Path $control 'restricted-boot.log'
+  try { $code=[AppContainerProbe]::Run($sid,$node,$cmd,$scratch,$envBlock,$bootLog) }
+  finally {
+    if(Test-Path -LiteralPath $bootLog) {
+      $result.bootLogBytes=(Get-Item -LiteralPath $bootLog).Length
+      $result.bootLog=Get-Content -LiteralPath $bootLog -TotalCount 80 | Out-String
+    }
+  }
   $result.restrictedExit=$code
   Assert ($code -eq 0 -and (Test-Path $restricted)) 'Restricted process did not produce report'
   $result.restricted=Get-Content -Raw $restricted | ConvertFrom-Json
