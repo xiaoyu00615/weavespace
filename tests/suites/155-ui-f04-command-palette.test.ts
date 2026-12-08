@@ -78,6 +78,11 @@ test('F04-P08 a blocked modal consumes the palette chord without opening the pal
   assert.equal(consume!(nonShortcut, false, true, () => assert.fail('must not open')), false);
   assert.equal(prevented, 0);
 });
+test('F04-P09 global key listener consumes the chord before modal admission', () => {
+  const hook=readFileSync(new URL('../../apps/shell/src/commands/use-command-palette.ts',import.meta.url),'utf8');
+  assert.match(hook,/consumePaletteShortcut\(event,dialog\.open,blocked\(dialog\),openCommands\)/);
+});
+
 test('F04-P06 dispatched allowlisted commands retain actual workspace document and layout objects', async () => {
   const c = await commands();
   let state = INITIAL_STATE;
