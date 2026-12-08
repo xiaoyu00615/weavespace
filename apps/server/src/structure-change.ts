@@ -37,6 +37,8 @@ import {
   type StorageProvider,
 } from '../../../packages/storage/index.ts';
 
+import {observeFileMutation,type FileMutationObserver} from './file-mutation-observer.ts';
+
 export type StructureKind = 'rename' | 'move';
 
 /** 结构变更请求禁止携带的字段：任何一条都意味着客户端在自述路径或授权。 */
@@ -239,6 +241,7 @@ export function structureSessionBlockers(
 }
 
 export interface StructureChangeDeps {
+  readonly mutationObserver?: FileMutationObserver;
   readonly request: StructureChangeRequest;
   readonly provider: StorageProvider;
   /** 授权维度：托管 Multi 为 `local:<projectId>`，由 Host 的项目句柄给出。 */
@@ -417,12 +420,18 @@ export async function runManagedStructureChange(
       let result: MoveEntryResult;
       try {
         result = await deps.withStructureDiskOp(capability, () =>
-          provider.moveEntry!(
-            request.sourcePath,
-            request.targetParentDir,
-            request.targetName,
-            identity as string,
-            targetIdentity,
+          observeFileMutation(deps.mutationObserver,
+            {projectId:request.projectId,kind:'move',path:request.sourcePath,targetPath,sourceIdentity:identity as string},
+            () => provider.moveEntry!(
+              request.sourcePath,
+              request.targetParentDir,
+              request.targetName,
+              identity as string,
+              targetIdentity,
+            ),
+            moved => moved.status === 'MOVED'
+              ? {status:'confirmed',targetPath:moved.targetPath}
+              : {status:moved.status === 'REJECTED'?'rejected':'unknown'},
           ),
         );
       } catch (err) {
