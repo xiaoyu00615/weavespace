@@ -3,12 +3,17 @@ using System;
 using System.Text;
 using System.Runtime.InteropServices;
 using System.ComponentModel;
+using System.IO;
+using System.Threading.Tasks;
+using Microsoft.Win32.SafeHandles;
 public static class AppContainerProbe {
  [StructLayout(LayoutKind.Sequential)] struct SECURITY_ATTRIBUTES {
   public int nLength;public IntPtr lpSecurityDescriptor;
   [MarshalAs(UnmanagedType.Bool)]public bool bInheritHandle;
  }
  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern IntPtr CreateFile(string name,uint access,uint share,ref SECURITY_ATTRIBUTES sa,uint disposition,uint flags,IntPtr template);
+ [DllImport("kernel32.dll",SetLastError=true)] static extern bool CreatePipe(out IntPtr read,out IntPtr write,ref SECURITY_ATTRIBUTES sa,uint size);
+ [DllImport("kernel32.dll",SetLastError=true)] static extern bool SetHandleInformation(IntPtr h,uint mask,uint flags);
  [StructLayout(LayoutKind.Sequential)] struct SECURITY_CAPABILITIES {
   public IntPtr AppContainerSid, Capabilities;
   public uint CapabilityCount, Reserved;
@@ -88,7 +93,18 @@ public static class AppContainerProbe {
   return RunBounded(sidText,exe,cmd,cwd,environment,diagnosticPath,1);
  }
  public static uint RunBounded(string sidText,string exe,string cmd,string cwd,string environment,string diagnosticPath,uint maxProcesses) {
+  return RunCore(sidText,exe,cmd,cwd,environment,diagnosticPath,maxProcesses,null,null);
+ }
+ // Explicit synthetic one-request stdin, bounded stdout; no network or project access.
+ public static uint RunHostIpc(string sidText,string exe,string cmd,string cwd,string environment,string diagnosticPath,string request,string replyPath) {
+  if(request==null||Encoding.UTF8.GetByteCount(request)>4096||!request.EndsWith("\n"))throw new ArgumentException("diagnostic frame");
+  return RunCore(sidText,exe,cmd,cwd,environment,diagnosticPath,1,request,replyPath);
+ }
+ static uint RunCore(string sidText,string exe,string cmd,string cwd,string environment,string diagnosticPath,uint maxProcesses,string request,string replyPath) {
   if(maxProcesses!=1&&maxProcesses!=2)throw new ArgumentException("diagnostic job limit");
+  bool ipc=request!=null;
+  IntPtr parentIn=IntPtr.Zero,parentOut=IntPtr.Zero,childOut=IntPtr.Zero;
+  Task<string> readTask=null;Task writeTask=null;
 
   IntPtr sid=IntPtr.Zero,list=IntPtr.Zero,cap=IntPtr.Zero,env=IntPtr.Zero,job=IntPtr.Zero,output=IntPtr.Zero,input=IntPtr.Zero,handleList=IntPtr.Zero;
   PROCESS_INFORMATION pi=new PROCESS_INFORMATION();bool initialized=false,exited=false,assigned=false;
@@ -105,25 +121,60 @@ public static class AppContainerProbe {
    var sa=new SECURITY_ATTRIBUTES{nLength=Marshal.SizeOf<SECURITY_ATTRIBUTES>(),bInheritHandle=true};
    output=CreateFile(diagnosticPath,0x40000000,1,ref sa,1,0x80,IntPtr.Zero);
    Check(output!=new IntPtr(-1),"Create diagnostic output");
-   input=CreateFile("NUL",0x80000000,3,ref sa,3,0x80,IntPtr.Zero);
-   Check(input!=new IntPtr(-1),"Open diagnostic NUL");
-   handleList=Marshal.AllocHGlobal(2*IntPtr.Size);
+   if(ipc){
+    Check(CreatePipe(out input,out parentIn,ref sa,8192),"Create stdin pipe");
+    Check(SetHandleInformation(parentIn,1,0),"parent stdin noninheritable");
+    Check(CreatePipe(out parentOut,out childOut,ref sa,8192),"Create stdout pipe");
+    Check(SetHandleInformation(parentOut,1,0),"parent stdout noninheritable");
+   }else{
+    input=CreateFile("NUL",0x80000000,3,ref sa,3,0x80,IntPtr.Zero);
+    Check(input!=new IntPtr(-1),"Open diagnostic NUL");
+   }
+   int handles=ipc?3:2;
+   handleList=Marshal.AllocHGlobal(handles*IntPtr.Size);
    Marshal.WriteIntPtr(handleList,0,input);Marshal.WriteIntPtr(handleList,IntPtr.Size,output);
-   Check(UpdateProcThreadAttribute(list,0,new IntPtr(0x00020002),handleList,new IntPtr(2*IntPtr.Size),IntPtr.Zero,IntPtr.Zero),"HANDLE_LIST");
+   if(ipc)Marshal.WriteIntPtr(handleList,2*IntPtr.Size,childOut);
+   Check(UpdateProcThreadAttribute(list,0,new IntPtr(0x00020002),handleList,new IntPtr(handles*IntPtr.Size),IntPtr.Zero,IntPtr.Zero),"HANDLE_LIST");
    job=CreateJobObject(IntPtr.Zero,null);Check(job!=IntPtr.Zero,"CreateJobObject");
    var limit=new EXTENDED_LIMIT();limit.BasicLimitInformation.LimitFlags=0x2008;limit.BasicLimitInformation.ActiveProcessLimit=maxProcesses;
    Check(SetInformationJobObject(job,9,ref limit,(uint)Marshal.SizeOf(limit)),"SetInformationJobObject");
    var si=new STARTUPINFOEX();si.StartupInfo.cb=Marshal.SizeOf(si);si.lpAttributeList=list;
-   si.StartupInfo.dwFlags=0x100;si.StartupInfo.hStdInput=input;si.StartupInfo.hStdOutput=output;si.StartupInfo.hStdError=output;
+   si.StartupInfo.dwFlags=0x100;si.StartupInfo.hStdInput=input;si.StartupInfo.hStdOutput=ipc?childOut:output;si.StartupInfo.hStdError=output;
    env=Marshal.StringToHGlobalUni(environment);
    // EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW
    Check(CreateProcess(exe,new StringBuilder(cmd),IntPtr.Zero,IntPtr.Zero,true,0x08080404,env,cwd,ref si,out pi),"CreateProcess AppContainer suspended");
    VerifyToken(pi.hProcess,sid);
    Check(AssignProcessToJobObject(job,pi.hProcess),"AssignProcessToJobObject");assigned=true;
    bool member;Check(IsProcessInJob(pi.hProcess,job,out member),"IsProcessInJob");if(!member)throw new Exception("job membership missing");
+   if(ipc){
+    CloseHandle(input);input=IntPtr.Zero;CloseHandle(childOut);childOut=IntPtr.Zero;
+    var writer=new SafeFileHandle(parentIn,true);parentIn=IntPtr.Zero;
+    var reader=new SafeFileHandle(parentOut,true);parentOut=IntPtr.Zero;
+    writeTask=Task.Run(()=>{
+     using(var stream=new FileStream(writer,FileAccess.Write)){
+      byte[] data=Encoding.UTF8.GetBytes(request);stream.Write(data,0,data.Length);stream.Flush();
+     }
+    });
+    readTask=Task.Run(()=>{
+     using(var stream=new FileStream(reader,FileAccess.Read)){
+      byte[] buf=new byte[4096];using(var memory=new MemoryStream()){
+       int n;while((n=stream.Read(buf,0,buf.Length))>0){
+        if(memory.Length+n>65536)throw new Exception("IPC output limit");
+        memory.Write(buf,0,n);
+       }
+       return new UTF8Encoding(false,true).GetString(memory.ToArray());
+      }
+     }
+    });
+   }
    if(ResumeThread(pi.hThread)==0xffffffff)Check(false,"ResumeThread");
    if(WaitForSingleObject(pi.hProcess,30000)!=0)throw new Exception("sandbox process timed out");
-   exited=true;uint code;Check(GetExitCodeProcess(pi.hProcess,out code),"GetExitCodeProcess");return code;
+   exited=true;uint code;Check(GetExitCodeProcess(pi.hProcess,out code),"GetExitCodeProcess");
+   if(ipc){
+    if(!Task.WaitAll(new Task[]{writeTask,readTask},5000))throw new Exception("host IPC did not settle");
+    File.WriteAllText(replyPath,readTask.Result,new UTF8Encoding(false));
+   }
+   return code;
   }finally {
    // Preserve job accounting and prove descendant teardown, even after timeout.
    string cleanupError=null;
@@ -146,6 +197,13 @@ public static class AppContainerProbe {
     TerminateProcess(pi.hProcess,1);WaitForSingleObject(pi.hProcess,5000);
    }
    if(job!=IntPtr.Zero)CloseHandle(job);
+   if(parentIn!=IntPtr.Zero)CloseHandle(parentIn);
+   if(parentOut!=IntPtr.Zero)CloseHandle(parentOut);
+   if(childOut!=IntPtr.Zero)CloseHandle(childOut);
+   if(ipc&&readTask!=null&&writeTask!=null){
+    try{if(!Task.WaitAll(new Task[]{writeTask,readTask},5000)&&cleanupError==null)cleanupError="host pipe cleanup timeout";}
+    catch(Exception){if(cleanupError==null)cleanupError="host pipe cleanup failed";}
+   }
    if(pi.hThread!=IntPtr.Zero)CloseHandle(pi.hThread);if(pi.hProcess!=IntPtr.Zero)CloseHandle(pi.hProcess);
    if(initialized)DeleteProcThreadAttributeList(list);
    if(handleList!=IntPtr.Zero)Marshal.FreeHGlobal(handleList);
