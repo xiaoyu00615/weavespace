@@ -47,7 +47,7 @@ function unicode(text:string):boolean{
 }
 function validRef(ref:ProjectConversationRef):boolean{
  return !!ref&&typeof ref.projectId==='string'&&ref.projectId.length>0&&ref.projectId.length<=128&&
-  typeof ref.projectDataId==='string'&&/^[0-9a-f-]{36}$/.test(ref.projectDataId)&&
+  typeof ref.projectDataId==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(ref.projectDataId)&&
   typeof ref.sessionId==='string'&&/^[0-9a-f-]{36}$/.test(ref.sessionId);
 }
 function context(history:readonly SessionMessage[],current:string):readonly ModelMessage[]{
@@ -137,8 +137,8 @@ export function createProjectChatRuntime(deps:ProjectChatDeps){
     if(completedEvent)notify({version:1,type:'model',event:completedEvent});
     return {status:'completed',runId:result.runId,userRevision:user.revision,assistantRevision:assistant.revision};
    }catch{
-    notify({version:1,type:controller.signal.aborted?'turn-cancelled':'turn-failed',
-      ...(controller.signal.aborted?{}:{stage:'model',code:'unavailable'})} as ProjectChatEvent);
+    if(controller.signal.aborted)notify({version:1,type:'turn-cancelled'});
+    else notify({version:1,type:'turn-failed',stage:'model',code:'unavailable'});
     return controller.signal.aborted?{status:'cancelled'}:{status:'unavailable'};
    }finally{
     signal?.removeEventListener('abort',forward);
