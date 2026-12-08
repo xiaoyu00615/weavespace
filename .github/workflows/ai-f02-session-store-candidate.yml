@@ -1,7 +1,7 @@
-name: WeaveSpace AI-F03 / Host registration
+name: WeaveSpace AI-F03 / streaming HTTP
 on:
   push:
-    branches: [wip/ai-f03-host-registration]
+    branches: [wip/ai-f03-streaming-http]
 permissions:
   contents: read
 jobs:
@@ -38,7 +38,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ai-host-registration
+          name: ai-streaming-http
           path: |
             ai-session-build.log
             ai-credential-build.log
@@ -63,6 +63,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ai-host-registration-p0
+          name: ai-streaming-http-p0
           path: ai-p0.tap
           if-no-files-found: warn
