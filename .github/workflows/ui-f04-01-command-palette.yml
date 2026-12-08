@@ -7,6 +7,7 @@ on:
       - 'wip/ui-f04-01-a11y-green'
       - 'wip/ui-f04-01-focus-green'
       - 'wip/fs-create-c07-green'
+      - 'wip/ui-f04-01-e4-shortcut-consume'
   workflow_dispatch:
 
 permissions:
@@ -169,10 +170,11 @@ jobs:
           exit $rc
 
       - name: Run real Chrome browser contracts (156 and focus 157 when applicable)
-        if: github.ref == 'refs/heads/wip/ui-f04-01-a11y-green' || github.ref == 'refs/heads/wip/ui-f04-01-focus-green' || github.ref == 'refs/heads/wip/fs-create-c07-green'
+        if: github.ref == 'refs/heads/wip/ui-f04-01-a11y-green' || github.ref == 'refs/heads/wip/ui-f04-01-focus-green' || github.ref == 'refs/heads/wip/fs-create-c07-green' || github.ref == 'refs/heads/wip/ui-f04-01-e4-shortcut-consume'
         timeout-minutes: 10
         env:
-          WS_FOCUS157: ${{ (github.ref == 'refs/heads/wip/ui-f04-01-focus-green' || github.ref == 'refs/heads/wip/fs-create-c07-green') && '1' || '0' }}
+          WS_FOCUS157: ${{ (github.ref == 'refs/heads/wip/ui-f04-01-focus-green' || github.ref == 'refs/heads/wip/fs-create-c07-green' || github.ref == 'refs/heads/wip/ui-f04-01-e4-shortcut-consume') && '1' || '0' }}
+          WS_E4_158: ${{ github.ref == 'refs/heads/wip/ui-f04-01-e4-shortcut-consume' && '1' || '0' }}
         run: |
           & .\tools\dev\run-uif04-a11y-browser.ps1
 
