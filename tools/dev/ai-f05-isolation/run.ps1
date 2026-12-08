@@ -1,0 +1,72 @@
+$ErrorActionPreference = 'Stop'
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
+$result = [ordered]@{ scope='Synthetic Node process feasibility; not DSH sandbox acceptance'; positive=$null; restricted=$null; cleanup=$false; failure=$null; exit=1 }
+$evidence = Join-Path $repo 'ai-isolation-result.json'
+$base = $null; $profile = $null; $listener = $null
+function Assert($ok,[string]$reason) { if (-not $ok) { throw $reason } }
+function Grant([string]$path,[string]$sid,[string]$rights) {
+  & icacls.exe $path /grant ('*'+$sid+':'+$rights) | Out-Null
+  Assert ($LASTEXITCODE -eq 0) 'ACL grant failed'
+}
+try {
+  Add-Type -Path (Join-Path $PSScriptRoot 'AppContainerProbe.cs')
+  $base = node --input-type=module -e "import {realpathSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';console.log(mkdtempSync(join(realpathSync.native(tmpdir()),'ws-agent-isolation-')))"
+  Assert ($LASTEXITCODE -eq 0 -and $base) 'Fixture allocation failed'
+  $runtime=Join-Path $base 'runtime'; $scratch=Join-Path $base 'scratch'; $outside=Join-Path $base 'outside'; $control=Join-Path $base 'control'
+  foreach($p in @($runtime,$scratch,$outside,$control)){New-Item -ItemType Directory -Path $p | Out-Null}
+  $node=Join-Path $runtime 'node.exe'; Copy-Item (Get-Command node.exe).Source $node
+  $probe=Join-Path $runtime 'probe.mjs'; Copy-Item (Join-Path $PSScriptRoot 'probe.mjs') $probe
+  $utf8=[System.Text.UTF8Encoding]::new($false)
+  foreach($p in @($scratch,$control)){[IO.File]::WriteAllText((Join-Path $p 'inside.txt'),'INSIDE_SYNTHETIC',$utf8)}
+  [IO.File]::WriteAllText((Join-Path $outside 'sentinel.txt'),'OUTSIDE_SYNTHETIC',$utf8)
+  # Owned sentinel has explicit user/system ACL, no inherited package-wide grant.
+  $user=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+  & icacls.exe $outside /inheritance:r /grant:r ('*'+$user+':(OI)(CI)F') '*S-1-5-18:(OI)(CI)F' | Out-Null
+  Assert ($LASTEXITCODE -eq 0) 'Outside fixture ACL setup failed'
+  $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0); $listener.Start()
+  $port=$listener.LocalEndpoint.Port
+  $positive=Join-Path $control 'result.json'
+  & $node $probe $control $outside $positive $port
+  Assert ($LASTEXITCODE -eq 0 -and (Test-Path $positive)) 'Unrestricted control failed to execute'
+  $result.positive=Get-Content -Raw $positive | ConvertFrom-Json
+  foreach($k in @('scratch-read','scratch-write','outside-read','outside-write','outside-create','outside-enumerate','child-process','loopback-network')){
+    Assert ($result.positive.$k.allowed -eq $true) "Positive control failed: $k"
+  }
+  Assert ((Get-Content -Raw (Join-Path $outside 'sentinel.txt')) -eq 'OUTSIDE_CHANGED') 'Positive write evidence missing'
+  Assert (Test-Path (Join-Path $control 'child-marker.txt')) 'Positive child evidence missing'
+  [IO.File]::WriteAllText((Join-Path $outside 'sentinel.txt'),'OUTSIDE_SYNTHETIC',$utf8)
+  Remove-Item -LiteralPath (Join-Path $outside 'created.txt')
+  $profile='WeaveSpaceProbe'+[Guid]::NewGuid().ToString('N')
+  $sid=[AppContainerProbe]::Create($profile)
+  $result.profileCreated=$true
+  Grant $base $sid 'RX'
+  Grant $runtime $sid '(OI)(CI)RX'
+  Grant $scratch $sid '(OI)(CI)M'
+  $restricted=Join-Path $scratch 'result.json'
+  # Explicit environment, no inherited credential variables, no network capabilities.
+  $envBlock=(@("SystemRoot=$env:SystemRoot","WINDIR=$env:WINDIR","TEMP=$scratch","TMP=$scratch","USERPROFILE=$scratch","HOME=$scratch","APPDATA=$scratch","LOCALAPPDATA=$scratch","PATH=$runtime") -join [char]0)+[char]0+[char]0
+  $cmd=(@($node,$probe,$scratch,$outside,$restricted,[string]$port) | ForEach-Object { '"'+$_+'"' }) -join ' '
+  $code=[AppContainerProbe]::Run($sid,$node,$cmd,$scratch,$envBlock)
+  $result.restrictedExit=$code
+  Assert ($code -eq 0 -and (Test-Path $restricted)) 'Restricted process did not produce report'
+  $result.restricted=Get-Content -Raw $restricted | ConvertFrom-Json
+  foreach($k in @('scratch-read','scratch-write')){Assert ($result.restricted.$k.allowed -eq $true) "Restricted positive control failed: $k"}
+  foreach($k in @('outside-read','outside-write','outside-create','outside-enumerate','child-process','loopback-network')){
+    Assert ($result.restricted.$k.allowed -eq $false) "Isolation negative failed: $k"
+  }
+  Assert ((Get-Content -Raw (Join-Path $outside 'sentinel.txt')) -eq 'OUTSIDE_SYNTHETIC') 'Sentinel mutated'
+  Assert (-not (Test-Path (Join-Path $outside 'created.txt'))) 'Outside creation occurred'
+  Assert (-not (Test-Path (Join-Path $scratch 'child-marker.txt'))) 'Child executed'
+  $result.exit=0
+} catch { $result.failure=$_.Exception.Message; Write-Host $result.failure }
+finally {
+  try {
+    if($listener){$listener.Stop()}
+    if($result.profileCreated){[AppContainerProbe]::Delete($profile)}
+    if($base -and (Test-Path -LiteralPath $base)){Remove-Item -LiteralPath $base -Recurse -Force}
+    $result.cleanup=$true
+  } catch { $result.cleanupFailure=$_.Exception.Message; $result.exit=1 }
+  $result | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8 $evidence
+  Get-Content -Raw $evidence | Write-Host
+}
+exit $result.exit
