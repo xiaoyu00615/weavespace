@@ -2,7 +2,7 @@ name: WeaveSpace AI-F05 / independent DSH worker
 on:
   push:
     branches:
-      - 'wip/ai-f05-dsh-worker-candidate'
+      - 'wip/ai-f05-dsh-approval-candidate'
 permissions:
   contents: read
 concurrency:
