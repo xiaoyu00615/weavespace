@@ -31,6 +31,9 @@ import { collectBottomPanels, type BottomPanelContribution } from './bottom-pane
 import aiChatManifest from '../../../../plugins/ai-chat/manifest.json';
 import { createAiChatClientModule } from '../../../../plugins/ai-chat/client.tsx';
 import { createAiClient } from '../client/ai-client.ts';
+import dshAgentManifest from '../../../../plugins/dsh-ai/manifest.json';
+import { createDshAgentClientModule } from '../../../../plugins/dsh-ai/client.tsx';
+import { createAgentClient } from '../client/agent-client.ts';
 
 export interface ShellPluginInfo {
   pluginId: string;
@@ -113,6 +116,7 @@ export function createShellCapabilityRegistry(
   const plugins: RegistryPlugin[] = [
     ...BUILTIN_PLUGINS,
     { manifest: aiChatManifest as PluginManifest, module: createAiChatClientModule(createAiClient(options.aiAllowed)), activate: false },
+    { manifest: dshAgentManifest as PluginManifest, module: createDshAgentClientModule(createAgentClient(options.aiAllowed)), activate: false },
     ...(options.extraPlugins ?? []).map((p) => ({ ...p, activate: p.activate ?? true })),
   ];
 
