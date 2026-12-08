@@ -80,6 +80,15 @@ try {
     "browser158-native=$rc" | Tee-Object -FilePath (Join-Path $root 'ci-exits.log') -Append
     if ($before -ne $after) { throw 'Dock dirty test wrote fixture bytes' }
     if ($rc -ne 0) { throw "Browser 158 failed: $rc" }
+    if ($env:WS_LINES160 -eq '1') {
+      node tests/browser/160-ui-f04-04-line-numbers.test.mjs 2>&1 | Tee-Object -FilePath (Join-Path $ev 'browser160-native.log')
+      $rc = $LASTEXITCODE
+      "browser160-native=$rc" | Tee-Object -FilePath (Join-Path $root 'ci-exits.log') -Append
+      $lineAfter = (Get-FileHash -LiteralPath $doc -Algorithm SHA256).Hash
+      @{ before=$before; after=$lineAfter; unchanged=($before -eq $lineAfter) } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'lines-fixture-hash.json')
+      if ($before -ne $lineAfter) { throw 'Line number test wrote fixture bytes' }
+      if ($rc -ne 0) { throw "Browser 160 failed: $rc" }
+    }
   }
 } finally {
   try { Stop-Owned $chrome } finally { try { Stop-Owned $vite } finally { Stop-Owned $dockHost } }
