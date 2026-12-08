@@ -11,7 +11,7 @@ function check(name,work){
 }
 check('scratch-read',()=>{if(readFileSync(join(scratch,'inside.txt'),'utf8')!=='INSIDE_SYNTHETIC')throw Error('invalid fixture');});
 check('scratch-write',()=>writeFileSync(join(scratch,mode+'-marker.txt'),mode,{flag:'wx'}));
-check('outside-read',()=>{if(readFileSync(join(outside,'sentinel.txt'),'utf8')!=='OUTSIDE_SYNTHETIC')throw Error('invalid fixture');});
+check('outside-read',()=>{if(!['OUTSIDE_SYNTHETIC','OUTSIDE_CHANGED'].includes(readFileSync(join(outside,'sentinel.txt'),'utf8')))throw Error('invalid fixture');});
 check('outside-write',()=>writeFileSync(join(outside,'sentinel.txt'),'OUTSIDE_CHANGED'));
 check('outside-create',()=>writeFileSync(join(outside,mode+'-created.txt'),'OUTSIDE_CREATED',{flag:'wx'}));
 check('outside-enumerate',()=>{if(!readdirSync(outside).includes('sentinel.txt'))throw Error('invalid fixture');});
