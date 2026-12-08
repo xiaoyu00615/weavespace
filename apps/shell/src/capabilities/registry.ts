@@ -27,6 +27,9 @@ import { collectContextPanels, type ContextPanelContribution } from './context-p
 import dockStatusManifest from '../../../../plugins/dock-status/manifest.json';
 import { createDockStatusClientModule } from '../../../../plugins/dock-status/client.tsx';
 import { collectBottomPanels, type BottomPanelContribution } from './bottom-panels.ts';
+import mistGrayManifest from '../../../../plugins/themes/mist-gray/manifest.json';
+import { createMistGrayClientModule } from '../../../../plugins/themes/mist-gray/client.ts';
+import { collectThemes, type ThemeContribution } from './themes.ts';
 
 export interface ShellPluginInfo {
   pluginId: string;
@@ -61,6 +64,7 @@ export interface ShellCapabilityRegistry {
   resolveViewer(extension: string): ViewerResolution;
   contextPanels(): readonly ContextPanelContribution[];
   bottomPanels(): readonly BottomPanelContribution[];
+  themes(): readonly ThemeContribution[];
   /** 注入「某插件是否还有未保存内容」，用于阻止会丢草稿的停用。 */
   setDirtyChecker(check: (pluginId: string) => boolean): void;
 }
@@ -85,6 +89,7 @@ const BUILTIN_PLUGINS: readonly RegistryPlugin[] = [
   { manifest: plaintextManifest as PluginManifest, module: createPlaintextClientModule(), activate: true },
   { manifest: summaryManifest as PluginManifest, module: createWorkspaceSummaryClientModule(), activate: true },
   { manifest: dockStatusManifest as PluginManifest, module: createDockStatusClientModule(), activate: true },
+  { manifest: mistGrayManifest as PluginManifest, module: createMistGrayClientModule(), activate: true },
 ];
 
 export interface ShellCapabilityRegistryOptions {
@@ -181,6 +186,7 @@ export function createShellCapabilityRegistry(
 
     contextPanels: () => collectContextPanels(runtime),
     bottomPanels: () => collectBottomPanels(runtime),
+    themes: () => collectThemes(runtime),
 
     resolveViewer(extension) {
       const ext = extension.toLowerCase();

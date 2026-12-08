@@ -156,6 +156,16 @@ export interface BottomPanelCapability {
   render(input: BottomPanelInput): unknown;
 }
 
+/** Light-only presentation tokens; values are validated by the Shell before use. */
+export type WorkbenchThemeToken = 'chrome' | 'emptySurface' | 'emptyIconSurface' | 'controlHover' | 'paneControlHover' | 'paneActiveBadge';
+export interface WorkbenchThemeCapability {
+  readonly id: string;
+  readonly title: string;
+  readonly apiVersion: 1;
+  readonly order: number;
+  readonly tokens: Readonly<Partial<Record<WorkbenchThemeToken, string>>>;
+}
+
 /** 结构化日志记录（docs/09 必填字段）。 */
 export interface LogRecord {
   timestamp: string;

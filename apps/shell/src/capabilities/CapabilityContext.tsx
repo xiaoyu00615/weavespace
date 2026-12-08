@@ -15,6 +15,7 @@ import {
 } from 'react';
 import { createShellCapabilityRegistry, type ShellCapabilityRegistry, type ViewerResolution } from './registry';
 import { useWorkspace } from '../state/WorkspaceContext';
+import { resolveThemeKey, type ThemeContribution } from './themes';
 
 interface CapabilityContextValue {
   registry: ShellCapabilityRegistry;
@@ -26,6 +27,9 @@ interface CapabilityContextValue {
   setEnabled(pluginId: string, enabled: boolean): Promise<{ ok: boolean; errorCode?: string; reason?: string }>;
   toggle(pluginId: string, enabled: boolean): Promise<void>;
   resolveViewer(extension: string): ViewerResolution;
+  themes: readonly ThemeContribution[];
+  selectedTheme: ThemeContribution | null;
+  selectTheme(key: string | null): void;
   notice: string;
   setNotice(message: string): void;
 }
@@ -38,6 +42,14 @@ export function CapabilityProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState('');
+  const [requestedTheme, setRequestedTheme] = useState<string|null>(null);
+  const themes = useMemo(() => ready ? registry.themes() : [], [registry, ready, revision]);
+  const themeKey = resolveThemeKey(themes, requestedTheme);
+  const selectedTheme = themes.find(theme => theme.key === themeKey) ?? null;
+  // Stale/unavailable selection resets permanently to neutral; re-enable is not consent to apply.
+  useEffect(() => {
+    if (ready && requestedTheme !== themeKey) setRequestedTheme(themeKey);
+  }, [ready, requestedTheme, themeKey]);
 
   // 停用插件前判断是否仍有未保存内容：用 ref 读取最新标签状态（回调不是渲染期执行的）
   const tabsRef = useRef(state.tabs);
@@ -83,10 +95,16 @@ export function CapabilityProvider({ children }: { children: ReactNode }) {
         setNotice(enabled ? `已启用 ${pluginId}` : `已停用 ${pluginId}`);
       },
       resolveViewer: (extension) => registry.resolveViewer(extension),
+      themes,
+      selectedTheme,
+      selectTheme(key) {
+        // Recheck live registry, not a stale option from an earlier render.
+        setRequestedTheme(ready ? resolveThemeKey(registry.themes(), key) : null);
+      },
       notice,
       setNotice,
     }),
-    [registry, ready, revision, notice],
+    [registry, ready, revision, notice, themes, selectedTheme],
   );
 
   return <CapabilityContext.Provider value={value}>{children}</CapabilityContext.Provider>;

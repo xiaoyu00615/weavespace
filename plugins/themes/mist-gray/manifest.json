@@ -1,0 +1,16 @@
+{
+  "id": "weavespace.theme-mist-gray",
+  "displayName": "浅雾灰配色",
+  "version": "0.1.0",
+  "apiVersion": "0.1",
+  "fileExtensions": [],
+  "provides": [
+    "workspace.theme"
+  ],
+  "requires": [],
+  "requestedPermissions": [],
+  "activationEvents": [],
+  "entrypoints": {
+    "client": "./client.ts"
+  }
+}

@@ -17,6 +17,8 @@ import { WorkbenchSectionPage } from '../components/WorkbenchSectionPage';
 import { OpenedDocumentsBar } from '../components/OpenedDocumentsBar';
 import { isQuickFileVisible, useQuickFile } from '../state/QuickFileContext';
 import { useWorkspace } from '../state/WorkspaceContext';
+import { useCapabilities } from '../capabilities/CapabilityContext';
+import { themeStyle } from '../capabilities/themes';
 
 /**
  * 五区外壳：全局导航 | 项目树 | 主工作区（工具栏 + 标签 + 窗格） | 辅助面板。
@@ -24,6 +26,7 @@ import { useWorkspace } from '../state/WorkspaceContext';
  */
 export function ShellLayout() {
   const { state } = useWorkspace();
+  const { selectedTheme } = useCapabilities();
   const quick = useQuickFile();
   const { dialogRef, openCommands, closeCommands, restoreFocus } = useCommandPalette();
   // Quick File 只接管工作区那一块；标签、队列、草稿与项目树都不受影响
@@ -66,7 +69,7 @@ export function ShellLayout() {
 
   return (
     <div className="shell" ref={shell} data-resizing-project={resizing || undefined}
-      style={{ gridTemplateColumns: columns }}>
+      style={{ ...themeStyle(selectedTheme), gridTemplateColumns: columns }}>
       <GlobalNav onOpenCommands={openCommands} />
       {/* Keep Project components mounted so tab, editor and Quick File state survives navigation. */}
       <div className="project-workspace" hidden={!onProjects}>

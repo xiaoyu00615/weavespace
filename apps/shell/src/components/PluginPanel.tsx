@@ -5,6 +5,7 @@
  * 不实现安装、市场、热更新（明确不在本轮范围）。
  */
 import { useCapabilities } from '../capabilities/CapabilityContext';
+import { ThemeSelector } from './theme/ThemeSelector';
 
 const STATUS_LABEL: Record<string, string> = {
   REGISTERED: '未启用',
@@ -29,6 +30,7 @@ export function PluginPanel() {
         <h2>已注册插件</h2>
         <span role="status">{ready ? `${plugins.length} 个` : '初始化中…'}</span>
       </div>
+      <ThemeSelector />
       {ready && plugins.length === 0 && <p>还没有已注册的插件。</p>}
       <ul className="workbench-page__list">
         {plugins.map((plugin) => {
