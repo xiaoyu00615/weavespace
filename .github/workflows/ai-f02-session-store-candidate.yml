@@ -1,7 +1,7 @@
-name: WeaveSpace AI-F03 / streaming HTTP
+name: WeaveSpace AI-F04 / chat panel
 on:
   push:
-    branches: [wip/ai-f03-streaming-http]
+    branches: [wip/ai-f04-chat-panel]
 permissions:
   contents: read
 jobs:
@@ -32,13 +32,13 @@ jobs:
       - name: AI storage, model and conversation contracts
         shell: pwsh
         run: |
-          node --experimental-strip-types --test tests/native/ai-session-native.test.mjs tests/native/ai-session-store.test.mjs tests/native/ai-owned-session.test.mjs tests/native/ai-session-init.test.mjs tests/native/ai-session-provision.test.mjs tests/native/ai-file-lineage.test.mjs tests/native/ai-lineage-journal.test.mjs tests/native/file-mutation-observer.test.mjs tests/native/ai-lineage-consumer.test.mjs tests/native/ai-project-session-service.test.mjs tests/native/ai-model-service.test.mjs tests/native/ai-global-model-config.test.mjs tests/native/ai-project-chat-runtime.test.mjs tests/native/ai-project-chat-e2e.test.mjs tests/native/ai-host-services.test.mjs tests/native/ai-host-registration.test.mjs 2>&1 | Tee-Object -FilePath ai-session-contract.tap
+          node --experimental-strip-types --test tests/native/ai-session-native.test.mjs tests/native/ai-session-store.test.mjs tests/native/ai-owned-session.test.mjs tests/native/ai-session-init.test.mjs tests/native/ai-session-provision.test.mjs tests/native/ai-file-lineage.test.mjs tests/native/ai-lineage-journal.test.mjs tests/native/file-mutation-observer.test.mjs tests/native/ai-lineage-consumer.test.mjs tests/native/ai-project-session-service.test.mjs tests/native/ai-model-service.test.mjs tests/native/ai-global-model-config.test.mjs tests/native/ai-project-chat-runtime.test.mjs tests/native/ai-project-chat-e2e.test.mjs tests/native/ai-host-services.test.mjs tests/native/ai-host-registration.test.mjs tests/native/ai-renderer-client.test.mjs 2>&1 | Tee-Object -FilePath ai-session-contract.tap
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Preserve AI evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ai-streaming-http
+          name: ai-chat-panel
           path: |
             ai-session-build.log
             ai-credential-build.log
@@ -63,6 +63,18 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ai-streaming-http-p0
+          name: ai-chat-panel-p0
           path: ai-p0.tap
           if-no-files-found: warn
+  shell-build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - run: npm ci --ignore-scripts
+      - run: npm ci --prefix apps/shell
+      - run: npm --prefix apps/shell run typecheck
+      - run: npm run build:shell
