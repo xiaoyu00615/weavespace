@@ -368,6 +368,7 @@ export type WorkspaceAction =
   | { type: 'SET_NAV_KEY'; key: NavKey }
   | { type: 'TOGGLE_TREE' }
   | { type: 'TOGGLE_AUX' }
+  | { type: 'RESTORE_SIDE_DOCK_COLLAPSED'; collapsed: boolean }
   | { type: 'SET_AUX_TAB'; tab: AuxTab }
   | { type: 'TOGGLE_NODE'; path: string }
   | { type: 'SET_MODE'; mode: ClientMode }

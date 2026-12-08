@@ -113,5 +113,11 @@ export function createSideDockLayoutStore(port: SideDockPersistencePort) {
       return 'written';
     } catch { return 'unavailable'; }
   }
-  return {refresh,commit};
+  /** Only checks the live port; it never reads or writes Storage. */
+  function isCurrent(ticket: SideDockLayoutTicket): boolean {
+    const scope = readScope();
+    if (current && !sameScope(current.scope,scope)) current = null;
+    return current !== null && current === ticket;
+  }
+  return {refresh,commit,isCurrent,invalidate(){current=null;}};
 }

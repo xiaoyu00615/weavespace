@@ -7,11 +7,13 @@ import { SidePanelContent } from './SidePanelContent';
 import './side-dock.css';
 
 /** The host owns layout and selection; the active plugin owns its internal view. */
-export function SideDock({projectVisible,dockId}: {projectVisible:boolean;dockId:string}) {
-  const {state,dispatch}=useWorkspace();
+interface SelectionBinding {requested:string|null;select(key:string|null,explicit:boolean):boolean;}
+export function SideDock({projectVisible,dockId,selection}: {projectVisible:boolean;dockId:string;selection?:SelectionBinding}) {
+  const {state,dispatch,getState}=useWorkspace();
   const {ready}=useCapabilities();
   const panels=useSidePanels();
-  const [requested,setRequested]=useState<string|null>(null);
+  const [localRequested,setLocalRequested]=useState<string|null>(null);
+  const requested=selection?selection.requested:localRequested;
   const selected=resolveSidePanelKey(panels,requested);
   const expanded=!state.auxCollapsed;
   const id=useId();
@@ -20,8 +22,11 @@ export function SideDock({projectVisible,dockId}: {projectVisible:boolean;dockId
   const focusedOwner=useRef<string|null>(null);
   const dockRef=useRef<HTMLElement>(null);
   useEffect(()=>{
-    if(ready && requested!==selected) setRequested(selected);
-  },[ready,requested,selected]);
+    if(ready && requested!==selected) {
+      if(selection) selection.select(selected,false);
+      else setLocalRequested(selected);
+    }
+  },[ready,requested,selected,selection]);
   // Only recover focus lost from this surface, never take it from the editor or another page.
   useLayoutEffect(()=>{
     const owner=focusedOwner.current;
@@ -35,8 +40,9 @@ export function SideDock({projectVisible,dockId}: {projectVisible:boolean;dockId
     }
   },[projectVisible,expanded,panels,selected]);
   function choose(key:string){
-    setRequested(key);
-    if(!expanded)dispatch({type:'TOGGLE_AUX'});
+    if(selection){if(!selection.select(key,true))return;}
+    else setLocalRequested(key);
+    if(getState().auxCollapsed)dispatch({type:'TOGGLE_AUX'});
   }
   function onKey(event:KeyboardEvent<HTMLButtonElement>,key:string){
     if(event.defaultPrevented||event.nativeEvent.isComposing||event.nativeEvent.keyCode===229||event.ctrlKey||event.altKey||event.metaKey||event.shiftKey)return;

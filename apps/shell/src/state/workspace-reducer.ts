@@ -695,6 +695,9 @@ function reduceWorkspace(state: WorkspaceState, action: WorkspaceAction): Worksp
     case 'TOGGLE_AUX':
       return { ...state, auxCollapsed: !state.auxCollapsed };
 
+    case 'RESTORE_SIDE_DOCK_COLLAPSED':
+      return state.auxCollapsed === action.collapsed ? state : { ...state, auxCollapsed: action.collapsed };
+
     case 'SET_AUX_TAB':
       return { ...state, auxTab: action.tab, auxCollapsed: false };
 

@@ -17,6 +17,8 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
+import { createSideDockController, type SideDockController } from '../layout/side-dock-controller';
+import { createSideDockLayoutStore } from '../layout/side-dock-persistence';
 import {
   createDemoClient,
   createLiveClient,
@@ -143,6 +145,8 @@ import { shouldActivateOnBind } from './group-activation';
 import type { ClientMode, DocTab, ResourceNodeState, WorkspaceState } from './types';
 
 export interface DocumentActions {
+  /** Host visual layout controller; no document or plugin authority is exposed. */
+  sideDock: SideDockController;
   /**
    * 打开（或复用）会话节点。Multi 必须给 projectId。
    *
@@ -736,6 +740,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
    * 恢复到达终态才放开；调大节流延迟只是缩小窗口，不是修复。
    */
   const gate = useMemo(() => createWorkspaceWriteGate(), []);
+  const sideDockWake = useRef<(() => void) | null>(null);
 
   /**
    * 身份修订号（UX-02B-05-E）。
@@ -797,7 +802,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         },
         // 只有 Live 有该端点；Demo 的快照请求永远不会被发出（编排层先按模式挡掉）
         snapshot: () => liveClient.workspaceSnapshot(),
-        schedule: () => autosaveRef.current?.schedule(),
+        schedule: () => { autosaveRef.current?.schedule(); sideDockWake.current?.(); },
       }),
     [gate, liveClient, verifiedMachine],
   );
@@ -859,7 +864,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         revision: keyRevision,
         gate,
         setKey: (workspaceKey) => dispatch({ type: 'SET_WORKSPACE_KEY', workspaceKey }),
-        schedule: () => autosaveRef.current?.schedule(),
+        schedule: () => { autosaveRef.current?.schedule(); sideDockWake.current?.(); },
         // 从"待同步"回到确定身份时补一句：否则状态栏会一直挂着上一条
         // "工作区身份待同步"，与事实相反
         onIdentityRecovered: () =>
@@ -1085,6 +1090,56 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
    */
   const storage = useMemo(() => safeLocalStorage(), []);
   const store = useMemo(() => createWorkspaceStore(storage), [storage]);
+  // Only this host adapter sees the verified workspace authority. Layout code receives
+  // an ephemeral scope ticket, never a project path or a permission token.
+  const sideDock = useMemo(() => createSideDockController({
+    store: createSideDockLayoutStore({
+      storage,
+      scope: () => {
+        const current = getState();
+        if (!gate.allowsWrite() || current.mode !== 'live' || current.workspaceMode !== 'multi') return null;
+        const verified = verificationBridge.verifiedForWrite();
+        if (!verified || verified.workspaceKey !== current.workspaceKey) return null;
+        return {workspaceKey: verified.workspaceKey, epoch:loadEpoch.current.current(), identityRevision:keyRevision.current()};
+      },
+      legacyCollapsed: key => store.read(key)?.ui.auxCollapsed,
+    }),
+    identity: () => {
+      const current = getState();
+      return JSON.stringify([current.mode,current.workspaceMode,current.workspaceKey,
+        loadEpoch.current.current(),keyRevision.current(),current.projects.map(p=>p.projectId).sort()]);
+    },
+    collapsed: () => getState().auxCollapsed,
+    restoreCollapsed: collapsed => dispatch({type:'RESTORE_SIDE_DOCK_COLLAPSED',collapsed}),
+    resetUnverifiedCollapse: () => getState().mode === 'live' && getState().workspaceMode === 'multi',
+    onUnavailable: () => queueMicrotask(() => {
+      // Storage failure must not claim success or dispatch reentrantly inside a commit observer.
+      if (sideDockWake.current) dispatch({type:'NOTICE',message:'右侧布局未能保存，本次调整仅在当前页面生效'});
+    }),
+  }), [dispatch,gate,getState,keyRevision,storage,store,verificationBridge]);
+  useEffect(() => {
+    let alive = true, queued = false;
+    const wake = () => {
+      if (!alive || queued) return;
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        if (alive) sideDock.refresh();
+      });
+    };
+    sideDockWake.current = wake;
+    const unsubscribe = subscribeWorkspace((_previous,_current,action) => {
+      sideDock.observeCommit(action);
+      wake();
+    });
+    wake();
+    return () => {
+      alive = false;
+      if (sideDockWake.current === wake) sideDockWake.current = null;
+      unsubscribe();
+      sideDock.invalidate();
+    };
+  }, [sideDock,subscribeWorkspace]);
 
   /**
    * 项目移除之后的工作区摘要同步（UX-02B-04B-R1-03）。
@@ -1124,7 +1179,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
        * 不等下一次写入才发现（DR06 §9.1 / §9.2）。
        */
       if (settled === 'held') verificationBridge.reconcileIdentity();
-      if (settled === 'released') autosaveRef.current?.schedule();
+      if (settled === 'released') { autosaveRef.current?.schedule(); sideDockWake.current?.(); }
       return outcome;
     },
     [gate, identitySync, verificationBridge],
@@ -1257,7 +1312,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         loaded,
         stillCurrent: () => verificationBridge.ownsLifecycle(runLifecycle),
         releaseIdentity: () => gate.releaseIdentity(),
-        schedule: () => autosaveRef.current?.schedule(),
+        schedule: () => { autosaveRef.current?.schedule(); sideDockWake.current?.(); },
       });
       return loaded ? { workspaceKey: loaded.workspaceKey, workspaceMode: loaded.workspaceMode } : null;
     },
@@ -1348,7 +1403,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
          */
         reclaimStaleViews: (tabs) => opener.reclaimStaleViews(tabs),
         // 终态后再排一次写入：此时标签已经全部登记完，写下去的是完整状态（AS-04）
-        onSettled: () => autosaveRef.current?.schedule(),
+        onSettled: () => { autosaveRef.current?.schedule(); sideDockWake.current?.(); },
       }),
     [connectWorkspace, dispatch, gate, instanceActions, opener, store],
   );
@@ -1806,6 +1861,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
     };
 
     return {
+      sideDock,
       addProject,
 
       /**
@@ -2957,7 +3013,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         }
       },
     };
-  }, [addProject, dispatch, demoClient, gate, liveClient, opener, removeAction, restorer, store, verificationBridge, wiring]);
+  }, [addProject, dispatch, demoClient, gate, liveClient, opener, removeAction, restorer, store, verificationBridge, wiring, sideDock]);
 
   /**
    * **开发/测试专用**的窄范围调用入口（R2 / E7）。

@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { DEFAULT_PROJECT_WIDTH } from './project-sidebar-size';
 import { computeSideDockGeometry, DEFAULT_SIDE_WIDTH } from './side-dock-size';
+import { useSideDockLayout } from './use-side-dock-layout';
 import { CommandPalette } from '../commands/command-palette';
 import { useCommandPalette } from '../commands/use-command-palette';
 import { SideDock } from '../components/side-dock/SideDock';
@@ -35,7 +36,8 @@ export function ShellLayout() {
   const sidebarId = useId();
   const [shellWidth, setShellWidth] = useState(() => window.innerWidth);
   const [preferredWidth, setPreferredWidth] = useState(DEFAULT_PROJECT_WIDTH);
-  const [rightPreferred, setRightPreferred] = useState(DEFAULT_SIDE_WIDTH);
+  const sideLayout = useSideDockLayout();
+  const rightPreferred = sideLayout.snapshot.preferredWidth;
   const [priority, setPriority] = useState<'left' | 'right'>('left');
   const [resizing, setResizing] = useState(false);
   const [rightResizing, setRightResizing] = useState(false);
@@ -78,7 +80,7 @@ export function ShellLayout() {
   };
   const changeRight = (width: number) => {
     setPriority('right');
-    setRightPreferred(Math.max(geometry.rightMin, Math.min(Math.round(width), geometry.rightMax)));
+    sideLayout.resize(Math.max(geometry.rightMin, Math.min(Math.round(width), geometry.rightMax)));
   };
 
   const stopResize = (pointerId: number) => {
@@ -168,10 +170,10 @@ export function ShellLayout() {
           </div>
         </main>
 
-        <SideDock projectVisible={onProjects} dockId={rightId} />
-        {onProjects && !state.auxCollapsed && <SideDockResize dockId={rightId}
+        <SideDock projectVisible={onProjects} dockId={rightId} selection={{requested:sideLayout.snapshot.selectedKey,select:sideLayout.select}} />
+        {onProjects && !state.auxCollapsed && <SideDockResize key={sideLayout.snapshot.generation} dockId={rightId}
           width={geometry.right} min={geometry.rightMin} max={geometry.rightMax}
-          onChange={changeRight} onReset={() => { setPriority('right'); setRightPreferred(DEFAULT_SIDE_WIDTH); }}
+          onChange={changeRight} onReset={() => { setPriority('right'); sideLayout.resize(DEFAULT_SIDE_WIDTH); }}
           onResizing={setRightResizing} />}
         <StatusBar />
       </div>
