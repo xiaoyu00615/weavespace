@@ -3,6 +3,7 @@
  * Text chat uses explicit project and request admission; no Agent tools.
  */
 import {randomUUID} from 'node:crypto';
+import {currentAgentStatus} from './ai-agent-status.ts';
 import type {LocalHostExtensionRequest} from './server.ts';
 import {createHostAiServices} from './ai-services.ts';
 import {discoverProjectSessions,type IndexNativePort} from './ai-session-index.ts';
@@ -63,7 +64,7 @@ export function createAiHostExtension(deps:AiHostDeps){
 
  return Object.freeze({
   async handlePost(path:string,body:Record<string,unknown>,request:LocalHostExtensionRequest):Promise<Reply|null>{
-   if(!['/api/extensions/ai/list','/api/extensions/ai/create','/api/extensions/ai/read','/api/extensions/ai/models','/api/extensions/ai/send','/api/extensions/ai/cancel','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test'].includes(path))return null;
+   if(!['/api/extensions/ai/list','/api/extensions/ai/create','/api/extensions/ai/read','/api/extensions/ai/models','/api/extensions/ai/send','/api/extensions/ai/cancel','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test','/api/extensions/ai/agent-status'].includes(path))return null;
    if(!request.isAuthorized())return rejected();
    const projectId=body.projectId;
    if(typeof projectId!=='string'||!projectId||projectId.length>128)return invalid();
@@ -83,6 +84,7 @@ export function createAiHostExtension(deps:AiHostDeps){
    }else if(!exact(body,['projectId']))return invalid();
    if(!allowProject(projectId))return rejected();
    try{
+    if(path==='/api/extensions/ai/agent-status')return reply(200,currentAgentStatus());
     if(settings){
      const profileId=body.profileId as string;
      if(!request.isAuthorized()||!allowProject(projectId))return rejected();
