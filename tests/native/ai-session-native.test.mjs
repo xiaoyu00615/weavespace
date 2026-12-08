@@ -24,7 +24,7 @@ test('N02 relative exclusive create, flush, handle identity and no-replace publi
 test('N03 existing regular and hardlink targets cannot be replaced; staged file remains owned',()=>{
  const base=mkdtempSync(join(tmpdir(),'ws-ai-addon-'));const root=join(base,'root'),owner=join(root,'.weavespace'),outside=join(base,'outside');let rh,oh,fh;
  try{mkdirSync(root);mkdirSync(owner);writeFileSync(outside,'FOREIGN');writeFileSync(join(owner,'regular'),'FOREIGN');linkSync(outside,join(owner,'hard'));rh=native.openDirectory(root);oh=native.openChildDirectory(rh,'.weavespace');
- for(const target of ['regular','hard']){fh=native.createFile(oh,'stage-'+target+'.tmp',Buffer.from('OURS'));assert.throws(()=>native.publishNoReplace(oh,fh,target),{code:'EEXIST'});assert.equal(readFileSync(join(owner,target),'utf8'),'FOREIGN');assert.deepEqual(native.readFile(oh,'stage-'+target+'.tmp',100),Buffer.from('OURS'));native.close(fh);fh=undefined;}
+ for(const target of ['regular','hard']){fh=native.createFile(oh,'stage-'+target+'.tmp',Buffer.from('OURS'));assert.throws(()=>native.publishNoReplace(oh,fh,target),{code:'EEXIST'});assert.equal(readFileSync(join(owner,target),'utf8'),'FOREIGN');assert.equal(native.getInfo(fh).size,'4');native.close(fh);fh=undefined;assert.deepEqual(native.readFile(oh,'stage-'+target+'.tmp',100),Buffer.from('OURS'));}
  assert.equal(readFileSync(outside,'utf8'),'FOREIGN');
  }finally{if(fh)native.close(fh);if(oh)native.close(oh);if(rh)native.close(rh);rmSync(base,{recursive:true,force:true});}
 });
