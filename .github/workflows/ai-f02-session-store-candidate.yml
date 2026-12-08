@@ -1,7 +1,7 @@
-name: WeaveSpace AI-F02 / Host events candidate
+name: WeaveSpace AI-F02 / storage service candidate
 on:
   push:
-    branches: [wip/ai-f02-host-events-candidate]
+    branches: [wip/ai-f02-storage-service-candidate]
 permissions:
   contents: read
 jobs:
@@ -27,13 +27,13 @@ jobs:
       - name: Original native and session store contracts
         shell: pwsh
         run: |
-          node --experimental-strip-types --test tests/native/ai-session-native.test.mjs tests/native/ai-session-store.test.mjs tests/native/ai-owned-session.test.mjs tests/native/ai-session-init.test.mjs tests/native/ai-session-provision.test.mjs tests/native/ai-file-lineage.test.mjs tests/native/ai-lineage-journal.test.mjs tests/native/file-mutation-observer.test.mjs 2>&1 | Tee-Object -FilePath ai-session-contract.tap
+          node --experimental-strip-types --test tests/native/ai-session-native.test.mjs tests/native/ai-session-store.test.mjs tests/native/ai-owned-session.test.mjs tests/native/ai-session-init.test.mjs tests/native/ai-session-provision.test.mjs tests/native/ai-file-lineage.test.mjs tests/native/ai-lineage-journal.test.mjs tests/native/file-mutation-observer.test.mjs tests/native/ai-lineage-consumer.test.mjs 2>&1 | Tee-Object -FilePath ai-session-contract.tap
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Preserve actual evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ai-host-events-candidate
+          name: ai-storage-service-candidate
           path: |
             ai-session-build.log
             ai-session-contract.tap
