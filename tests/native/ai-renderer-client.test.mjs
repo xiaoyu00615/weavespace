@@ -15,7 +15,7 @@ async function fixture(fn,frames){
   }
   throw Error('unexpected route');
  };
- try{await fn(createAiClient(),calls);}finally{globalThis.fetch=original;}
+ try{await fn(createAiClient(()=>true),calls);}finally{globalThis.fetch=original;}
 }
 const accept={type:'accepted',requestId};
 const user={type:'event',event:{version:1,type:'message-accepted',revision:1}};
@@ -39,4 +39,8 @@ test('UI02 truncated or falsely completed stream is unconfirmed and never replay
 test('UI03 pre-aborted send makes no request',()=>fixture(async(port,calls)=>{
  const c=new AbortController();c.abort();
  assert.equal((await port.send(ref,'model','q',()=>{},c.signal)).status,'cancelled');assert.equal(calls.length,0);
+},''));
+
+test('UI04 Demo guard rejects before any real request',()=>fixture(async(_port,calls)=>{
+ const p=createAiClient(()=>false);await assert.rejects(p.projects());await assert.rejects(p.create('p'));assert.equal((await p.send(ref,'model','q',()=>{},new AbortController().signal)).status,'unavailable');assert.equal(calls.length,0);
 },''));
