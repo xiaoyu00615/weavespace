@@ -75,7 +75,7 @@ test('F04-P08 a blocked modal consumes the palette chord without opening the pal
   assert.deepEqual(exercise(false, false), { handled: true, prevented: 1, opened: 1 });
   let prevented = 0;
   const nonShortcut = { ...chord, key: 'x', preventDefault: () => { prevented += 1; } };
-  assert.equal(c.consumePaletteShortcut(nonShortcut, false, true, () => assert.fail('must not open')), false);
+  assert.equal(consume!(nonShortcut, false, true, () => assert.fail('must not open')), false);
   assert.equal(prevented, 0);
 });
 test('F04-P06 dispatched allowlisted commands retain actual workspace document and layout objects', async () => {
