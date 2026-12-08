@@ -15,6 +15,15 @@ $sentinel=Join-Path $outside 'sentinel.txt'
 $original=Join-Path $ai 'existing.txt'
 [IO.File]::WriteAllText($original,'EXISTING SENTINEL')
 $outsideHash=(Get-FileHash -LiteralPath $sentinel).Hash;$originalHash=(Get-FileHash -LiteralPath $original).Hash
+# Build hostile fixture entries BEFORE acquiring pins: fixture setup is not a permitted writer operation.
+$hard=Join-Path $ai 'hard.txt'
+New-Item -ItemType HardLink -Path $hard -Target $sentinel | Out-Null
+$junction=Join-Path $ai 'junction'
+New-Item -ItemType Junction -Path $junction -Target $outside | Out-Null
+# Independent physical preconditions (not merely checking names).
+$fixtureEvidence = & node --input-type=module -e "import {lstatSync,realpathSync} from 'node:fs';const [h,s,j,o]=process.argv.slice(1),a=lstatSync(h,{bigint:true}),b=lstatSync(s,{bigint:true});if(a.dev!==b.dev||a.ino!==b.ino||a.nlink<2n||realpathSync.native(j)!==realpathSync.native(o))throw Error('invalid link fixture');console.log(JSON.stringify({hardlink:true,junction:true,links:String(a.nlink)}))" $hard $sentinel $junction $outside
+if($LASTEXITCODE -ne 0){throw 'link fixture validation failed'}
+Write-Host $fixtureEvidence
 $handles=[Collections.Generic.List[Microsoft.Win32.SafeHandles.SafeFileHandle]]::new()
 function Invoke-Child([string]$op,[string]$a,[string]$b=''){
  $json=& node $child $op $a $b
@@ -44,12 +53,8 @@ try{
  if(-not $p.ok -or [IO.File]::ReadAllText($fresh) -ne "synthetic segment`n"){throw 'ordinary create not usable under pins'}
  $p=Invoke-Child 'create' $original;Evidence 'N05-existing-file-reject' $p
  if($p.ok -or $p.code -ne 'EEXIST' -or (Get-FileHash -LiteralPath $original).Hash -ne $originalHash){throw 'exclusive collision changed existing bytes'}
- $hard=Join-Path $ai 'hard.txt'
- New-Item -ItemType HardLink -Path $hard -Target $sentinel | Out-Null
  $p=Invoke-Child 'create' $hard;Evidence 'N06-hardlink-collision-reject' $p
  if($p.ok -or $p.code -ne 'EEXIST' -or (Get-FileHash -LiteralPath $sentinel).Hash -ne $outsideHash){throw 'hardlink collision modified outside bytes'}
- $junction=Join-Path $ai 'junction'
- New-Item -ItemType Junction -Path $junction -Target $outside | Out-Null
  $rejected=$false
  try{$jh=[WsAiDirectoryProbe]::PinDirectory($junction);$jh.Dispose()}catch{$rejected=$true;Evidence 'N07-real-junction-denied' @{error=$_.Exception.Message}}
  if(-not $rejected){throw 'junction pin admitted'}

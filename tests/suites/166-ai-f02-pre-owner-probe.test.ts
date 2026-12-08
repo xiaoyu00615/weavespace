@@ -116,6 +116,6 @@ test('O14 deterministic receipt/ignore alteration before return invalidates posi
 }));
 test('O15 ordinary file APIs still reject reserved root paths, nested user folder remains ordinary',async()=>{
  const base=await mkdtemp(join(tmpdir(),'ws-ai-reserved-'));
- try{await mkdir(join(base,'docs','.weavespace'),{recursive:true});await writeFile(join(base,'docs','.weavespace','note.md'),'NESTED USER');const provider=createLocalProvider({rootDir:base});assert.equal((await provider.read('docs/.weavespace/note.md')).content,'NESTED USER');assert.equal((await provider.createEntry!('', '.weavespace','folder')).errorCode,'ERR_PATH_RESERVED');assert.equal(existsSync(join(base,'.weavespace')),false);}
+ try{await mkdir(join(base,'docs','.weavespace'),{recursive:true});await writeFile(join(base,'docs','.weavespace','note.md'),'NESTED USER');const provider=createLocalProvider({rootDir:base});assert.equal((await provider.read('docs/.weavespace/note.md')).content,'NESTED USER');const created=await provider.createEntry!('', '.weavespace','directory');assert.equal(created.status,'REJECTED');assert.equal(created.errorCode,'ERR_PATH_RESERVED');assert.equal(existsSync(join(base,'.weavespace')),false);}
  finally{await rm(base,{recursive:true,force:true});}
 });
