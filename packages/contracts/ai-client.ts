@@ -1,0 +1,23 @@
+/** Renderer-safe port. The plugin has no transport, raw handles, or credential read API. */
+export interface AiProject {readonly projectId:string;readonly name:string}
+export interface AiConversation {readonly projectId:string;readonly projectDataId:string;readonly sessionId:string}
+export interface AiMessage {readonly role:'user'|'assistant';readonly content:string}
+export interface AiProfile {readonly id:string;readonly label:string;readonly model:string}
+export type AiTurnEvent=
+ | {readonly type:'accepted';readonly requestId:string}
+ | {readonly type:'delta';readonly text:string}
+ | {readonly type:'user-committed'}
+ | {readonly type:'assistant-committed'};
+export type AiTurnResult={readonly status:'completed'|'cancelled'|'failed'|'unavailable'|'busy'|'invalid';readonly code?:string};
+export interface AiClientPort {
+ projects():Promise<readonly AiProject[]>;
+ list(projectId:string):Promise<{readonly projectDataId:string|null;readonly sessionIds:readonly string[]}>;
+ create(projectId:string):Promise<AiConversation>;
+ read(ref:AiConversation):Promise<readonly AiMessage[]>;
+ models(projectId:string):Promise<readonly AiProfile[]>;
+ credentialStatus(projectId:string,profileId:string):Promise<boolean>;
+ setCredential(projectId:string,profileId:string,secret:string):Promise<void>;
+ clearCredential(projectId:string,profileId:string):Promise<void>;
+ testConnection(projectId:string,profileId:string):Promise<void>;
+ send(ref:AiConversation,profileId:string,content:string,emit:(event:AiTurnEvent)=>void,signal:AbortSignal):Promise<AiTurnResult>;
+}
