@@ -1,0 +1,50 @@
+name: WeaveSpace UI-F06-02 / supplementary DOM review
+on:
+  push:
+    branches:
+      - 'wip/ui-f06-02-review'
+      - 'wip/ui-f06-02-review-fix'
+permissions:
+  contents: read
+concurrency:
+  group: side-review-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  browser:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Fixed source and dependencies
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or (git rev-parse --abbrev-ref HEAD) -ne 'HEAD') {throw 'SHA mismatch'}
+          if ((node --version) -ne 'v22.23.5') {throw 'Node mismatch'}
+          npm ci --prefix apps/shell
+          exit $LASTEXITCODE
+      - name: Actual multi-provider DOM review
+        run: |
+          & .\tools\browser\run-ui-f06-02-review.ps1
+      - name: Tracked source guard
+        if: always() && !cancelled()
+        run: |
+          git diff --exit-code HEAD --
+          exit $LASTEXITCODE
+      - name: Preserve first evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: side-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/side-review-${{ github.run_id }}-${{ github.run_attempt }}/*.log
+            ${{ runner.temp }}/side-review-${{ github.run_id }}-${{ github.run_attempt }}/*.json
+            ${{ runner.temp }}/side-review-${{ github.run_id }}-${{ github.run_attempt }}/*.png
+          if-no-files-found: error
