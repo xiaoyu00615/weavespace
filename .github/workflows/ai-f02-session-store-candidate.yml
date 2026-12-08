@@ -1,7 +1,7 @@
-name: WeaveSpace AI-F02 / session store candidate
+name: WeaveSpace AI-F02 / Host owned session candidate
 on:
   push:
-    branches: [wip/ai-f02-session-store-candidate]
+    branches: [wip/ai-f02-host-owned-session-candidate]
 permissions:
   contents: read
 jobs:
@@ -17,6 +17,10 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Typecheck core
         run: npm run typecheck
+      - name: Install locked Host dependencies
+        run: npm ci --ignore-scripts --prefix apps/server
+      - name: Typecheck Host
+        run: npm --prefix apps/server run typecheck
       - name: Build pinned Node-API native backend
         shell: pwsh
         run: |
@@ -25,13 +29,13 @@ jobs:
       - name: Original native and session store contracts
         shell: pwsh
         run: |
-          node --experimental-strip-types --test tests/native/ai-session-native.test.mjs tests/native/ai-session-store.test.mjs 2>&1 | Tee-Object -FilePath ai-session-contract.tap
+          node --experimental-strip-types --test tests/native/ai-session-native.test.mjs tests/native/ai-session-store.test.mjs tests/native/ai-owned-session.test.mjs 2>&1 | Tee-Object -FilePath ai-session-contract.tap
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Preserve actual evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ai-session-store-candidate
+          name: ai-host-owned-session-candidate
           path: |
             ai-session-build.log
             ai-session-contract.tap
