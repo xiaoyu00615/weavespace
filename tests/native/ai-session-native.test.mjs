@@ -66,3 +66,27 @@ for(const suffix of ['.',' ']){
   }finally{if(h)native.close(h);rmSync(base,{recursive:true,force:true});}
  });
 }
+
+test('R04 closing ancestor token revokes token but retains chain for live child',()=>{
+ const base=mkdtempSync(join(tmpdir(),'ws-ai-addon-r4-'));const root=join(base,'root'),owner=join(root,'.weavespace');let rh,oh,fh;
+ try{mkdirSync(root);mkdirSync(owner);rh=native.openDirectory(root);oh=native.openChildDirectory(rh,'.weavespace');
+  native.close(rh);assert.throws(()=>native.getInfo(rh),{code:'ERR_HANDLE_CLOSED'});
+  assert.equal(denied(()=>renameSync(root,root+'.moved')),true);
+  fh=native.createFile(oh,'stage-r4.tmp',Buffer.from('OURS'));
+  assert.equal(native.publishNoReplace(oh,fh,'commit-r4.json'),true);native.close(fh);fh=undefined;
+  assert.deepEqual(native.readFile(oh,'commit-r4.json',100),Buffer.from('OURS'));
+  native.close(oh);oh=undefined;renameSync(root,root+'.moved');renameSync(root+'.moved',root);
+ }finally{if(fh)native.close(fh);if(oh)native.close(oh);if(rh)native.close(rh);rmSync(base,{recursive:true,force:true});}
+});
+test('R05 stage retains ancestor chain and cannot publish with reopened parent token',()=>{
+ const base=mkdtempSync(join(tmpdir(),'ws-ai-addon-r5-'));const root=join(base,'root'),owner=join(root,'.weavespace');let rh,oh,fh,other;
+ try{mkdirSync(root);mkdirSync(owner);rh=native.openDirectory(root);oh=native.openChildDirectory(rh,'.weavespace');
+  fh=native.createFile(oh,'stage-r5.tmp',Buffer.from('OURS'));native.close(oh);native.close(rh);
+  assert.equal(denied(()=>renameSync(root,root+'.moved')),true);
+  other=native.openDirectory(owner);
+  assert.throws(()=>native.publishNoReplace(other,fh,'commit-r5.json'),{code:'EINVAL'});
+  assert.equal(existsSync(join(owner,'commit-r5.json')),false);
+  assert.equal(native.discardStagedFile(fh),true);native.close(fh);fh=undefined;
+  assert.equal(existsSync(join(owner,'stage-r5.tmp')),false);
+ }finally{if(other)native.close(other);if(fh)native.close(fh);if(oh)native.close(oh);if(rh)native.close(rh);rmSync(base,{recursive:true,force:true});}
+});
