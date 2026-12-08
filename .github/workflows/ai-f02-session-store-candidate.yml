@@ -1,7 +1,7 @@
-name: WeaveSpace AI-F05 / proposal gateway contracts
+name: WeaveSpace AI-F05 / independent Agent panel
 on:
   push:
-    branches: [wip/ai-f05-dsh-mcp-pre]
+    branches: [wip/ai-f05-dsh-agent-panel]
 permissions:
   contents: read
 jobs:
@@ -38,7 +38,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ai-chat-panel
+          name: ai-agent-panel
           path: |
             ai-session-build.log
             ai-credential-build.log
@@ -70,7 +70,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ai-chat-panel-p0
+          name: ai-agent-panel-p0
           path: ai-p0.tap
           if-no-files-found: warn
   shell-build:
