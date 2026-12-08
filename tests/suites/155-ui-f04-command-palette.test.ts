@@ -56,11 +56,18 @@ test('F04-P05 shortcut refuses IME, repeat, handled events, conflicting modifier
 });
 test('F04-P08 a blocked modal consumes the palette chord without opening the palette', async () => {
   const c = await commands();
+  const consume = (c as unknown as { consumePaletteShortcut?: (
+    event: typeof chord & { preventDefault(): void },
+    paletteOpen: boolean,
+    blocked: boolean,
+    open: () => void,
+  ) => boolean }).consumePaletteShortcut;
+  assert.equal(typeof consume, 'function', 'shortcut handler must expose a testable consume contract');
   const exercise = (paletteOpen: boolean, blocked: boolean) => {
     let prevented = 0;
     let opened = 0;
     const event = { ...chord, preventDefault: () => { prevented += 1; } };
-    const handled = c.consumePaletteShortcut(event, paletteOpen, blocked, () => { opened += 1; });
+    const handled = consume!(event, paletteOpen, blocked, () => { opened += 1; });
     return { handled, prevented, opened };
   };
   assert.deepEqual(exercise(false, true), { handled: true, prevented: 1, opened: 0 });
