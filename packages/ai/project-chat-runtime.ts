@@ -102,7 +102,7 @@ export function createProjectChatRuntime(deps:ProjectChatDeps){
     let messages:readonly ModelMessage[];
     try{messages=context(recovered.messages,content);}catch{return fail('read','invalid-history');}
     if(controller.signal.aborted)return {status:'cancelled'};
-    let user:SessionStoreAppend;
+    let user:SessionRecovery|SessionStoreAppend;
     try{
      user=await deps.sessions.append(ref,{mutationId:randomUUID(),expectedHead:recovered.head,
       message:Object.freeze({role:'user',content})});
@@ -128,7 +128,7 @@ export function createProjectChatRuntime(deps:ProjectChatDeps){
     }
     if(result.status!=='completed')return fail('model',result.code??'provider');
     if(Buffer.byteLength(result.text,'utf8')>MAX_USER_BYTES||!unicode(result.text)||!result.text)return fail('model','invalid-output');
-    let assistant:SessionStoreAppend;
+    let assistant:SessionRecovery|SessionStoreAppend;
     try{
      assistant=await deps.sessions.append(ref,{mutationId:randomUUID(),expectedHead:user.digest,
       message:Object.freeze({role:'assistant',content:result.text})});
