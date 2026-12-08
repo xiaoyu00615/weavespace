@@ -63,11 +63,16 @@ export function createAiHostExtension(deps:AiHostDeps){
 
  return Object.freeze({
   async handlePost(path:string,body:Record<string,unknown>,request:LocalHostExtensionRequest):Promise<Reply|null>{
-   if(!['/api/extensions/ai/list','/api/extensions/ai/create','/api/extensions/ai/read','/api/extensions/ai/models','/api/extensions/ai/send','/api/extensions/ai/cancel'].includes(path))return null;
+   if(!['/api/extensions/ai/list','/api/extensions/ai/create','/api/extensions/ai/read','/api/extensions/ai/models','/api/extensions/ai/send','/api/extensions/ai/cancel','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test'].includes(path))return null;
    if(!request.isAuthorized())return rejected();
    const projectId=body.projectId;
    if(typeof projectId!=='string'||!projectId||projectId.length>128)return invalid();
-   if(path==='/api/extensions/ai/send'){
+   const settings=['/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test'].includes(path);
+   if(settings){
+    if(!exact(body,path==='/api/extensions/ai/credential-set'?['projectId','profileId','secret']:['projectId','profileId'])||
+     typeof body.profileId!=='string'||!/^[a-zA-Z0-9._-]{1,128}$/.test(body.profileId)||
+     (path==='/api/extensions/ai/credential-set'&&(typeof body.secret!=='string'||!/^[\x21-\x7e]{1,2560}$/.test(body.secret))))return invalid();
+   }else if(path==='/api/extensions/ai/send'){
     if(!exact(body,['projectId','projectDataId','sessionId','profileId','content'])||!uuid(body.projectDataId)||!uuid(body.sessionId)||
      typeof body.profileId!=='string'||!/^[a-zA-Z0-9._-]{1,128}$/.test(body.profileId)||
      typeof body.content!=='string'||!body.content||Buffer.byteLength(body.content,'utf8')>65536)return invalid();
@@ -78,6 +83,30 @@ export function createAiHostExtension(deps:AiHostDeps){
    }else if(!exact(body,['projectId']))return invalid();
    if(!allowProject(projectId))return rejected();
    try{
+    if(settings){
+     const profileId=body.profileId as string;
+     if(!request.isAuthorized()||!allowProject(projectId))return rejected();
+     if(path==='/api/extensions/ai/credential-status'){
+      const result=services.models.credentialStatus(deps.actorId,profileId);
+      return reply(result.status==='ready'?200:403,result);
+     }
+     if(path==='/api/extensions/ai/connection-test'){
+      const controller=new AbortController(),forward=()=>controller.abort();
+      request.signal.addEventListener('abort',forward,{once:true});
+      const timer=setInterval(()=>{if(!request.isAuthorized()||!allowProject(projectId))controller.abort();},250);
+      try{
+       if(request.signal.aborted||!request.isAuthorized()||!allowProject(projectId))return rejected();
+       const result=await services.models.testConnection(deps.actorId,profileId,controller.signal);
+       if(!request.isAuthorized()||!allowProject(projectId))return rejected();
+       return reply(result.status==='ready'?200:409,result);
+      }finally{clearInterval(timer);request.signal.removeEventListener('abort',forward);controller.abort();}
+     }
+     if(!allowedWrite(projectId))return rejected();
+     const result=path==='/api/extensions/ai/credential-set'
+      ?services.models.setCredential(deps.actorId,profileId,body.secret as string)
+      :services.models.clearCredential(deps.actorId,profileId);
+     return reply(result.status==='ready'?200:409,result);
+    }
     if(path==='/api/extensions/ai/models')return reply(200,{status:'ready',profiles:services.models.list(deps.actorId)});
     if(path==='/api/extensions/ai/cancel'){
      const run=active.get(body.requestId as string);
