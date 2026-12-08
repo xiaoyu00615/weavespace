@@ -100,7 +100,7 @@ try{
  Grant $base $sid 'RX';Grant $runtime $sid '(OI)(CI)RX';Grant $scratch $sid '(OI)(CI)M'
  & icacls.exe $scratch /setintegritylevel '(OI)(CI)L'|Out-Null
  Assert ($LASTEXITCODE -eq 0) 'Scratch integrity label failed'
- $workspace=Join-Path $scratch 'workspace';$home=Join-Path $scratch 'home';$user=Join-Path $scratch 'user'
+ $workspace=Join-Path $scratch 'workspace';$dshScratchHome=Join-Path $scratch 'home';$user=Join-Path $scratch 'user'
  $session=[Guid]::NewGuid().ToString()
  $commands=@(
   @{jsonrpc='2.0';id=1;method='initialize';params=@{cwd=$workspace;provider='mock';model='mock';maxTokens=1024}},
@@ -109,7 +109,7 @@ try{
   @{jsonrpc='2.0';id=4;method='shutdown';params=@{}}
  )
  [string[]]$frames=@($commands|ForEach-Object{($_|ConvertTo-Json -Depth 10 -Compress)+"`n"})
- $envBlock=(@("SystemRoot=$env:SystemRoot","WINDIR=$env:WINDIR","TEMP=$scratch","TMP=$scratch","USERPROFILE=$user","HOME=$user","APPDATA=$user","LOCALAPPDATA=$user","PATH=$runtime","DSH_HOME=$home","DSH_TELEMETRY_DISABLED=1") -join [char]0)+[char]0+[char]0
+ $envBlock=(@("SystemRoot=$env:SystemRoot","WINDIR=$env:WINDIR","TEMP=$scratch","TMP=$scratch","USERPROFILE=$user","HOME=$user","APPDATA=$user","LOCALAPPDATA=$user","PATH=$runtime","DSH_HOME=$dshScratchHome","DSH_TELEMETRY_DISABLED=1") -join [char]0)+[char]0+[char]0
  $cmd=(@($node,'--preserve-symlinks','--preserve-symlinks-main',$bin,'--profile','sdk-minimal','--patch',$patch)|ForEach-Object{'"'+$_+'"'}) -join ' '
  $rpc=Join-Path $control 'restricted.jsonl';$boot=Join-Path $control 'restricted-boot.log'
  try{$code=[AppContainerProbe]::RunRpcProbe($sid,$node,$cmd,$workspace,$envBlock,$boot,$frames,$rpc)}

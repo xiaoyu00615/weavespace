@@ -1,0 +1,5 @@
+# R2 — PowerShell fixture variable collision
+
+Parent 61c61e265a0fedac5c4bd2598c4cd201aa49c546. R1 run 48095105478 job 147578962588 failed after unrestricted actual DSH positive control passed (exact mock reply and turn/end, positiveExit 0). Both unchanged isolation and Host IPC controls passed. First failure: `Cannot overwrite variable HOME because it is read-only or constant.` Restricted result null; cleanup true; exit 1. Raw log: https://github.com/xiaoyu00615/weavespace/actions/runs/48095105478/job/147578962588 . Artifact 16183657533, SHA256 9a5d48cd4a4eb77a63ac1c6738848b0dc8e60b7757684bee69f518e7e3b42905 (as reported by upload log). Cumulative run 48095105414 all four jobs and required steps succeeded.
+
+PowerShell variables are case-insensitive; local $home assignment collides with automatic $HOME. Rename only the local scratch path variable and its environment-block reference; DSH_HOME value unchanged. No change to pinned DSH package, mock configuration, RPC assertions, ACL, native launcher, timeout, process/network policy or production code. R1 positive success is not restricted runtime acceptance. R2 pending actual Windows CI.

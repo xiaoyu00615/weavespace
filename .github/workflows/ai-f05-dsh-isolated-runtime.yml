@@ -1,7 +1,7 @@
 name: WeaveSpace AI-F05 / isolated DSH runtime feasibility
 on:
   push:
-    branches: [wip/ai-f05-dsh-isolated-runtime-pre, wip/ai-f05-isolated-runtime-r1]
+    branches: [wip/ai-f05-dsh-isolated-runtime-pre, wip/ai-f05-isolated-runtime-r1, wip/ai-f05-isolated-runtime-r2]
 permissions:
   contents: read
 jobs:
