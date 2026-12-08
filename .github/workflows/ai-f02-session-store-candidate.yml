@@ -17,8 +17,6 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Typecheck core
         run: npm run typecheck
-      - name: Install locked Host dependencies
-        run: npm ci --ignore-scripts --prefix apps/server
       - name: Typecheck Host
         run: npm --prefix apps/server run typecheck
       - name: Build pinned Node-API native backend
