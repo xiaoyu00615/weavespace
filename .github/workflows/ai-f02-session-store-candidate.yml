@@ -1,7 +1,7 @@
-name: WeaveSpace AI-F03 / shared model service
+name: WeaveSpace AI-F03 / global model config
 on:
   push:
-    branches: [wip/ai-f03-model-service-candidate]
+    branches: [wip/ai-f03-global-model-config]
 permissions:
   contents: read
 jobs:
@@ -24,17 +24,23 @@ jobs:
         run: |
           node tools/build-ai-session-native.mjs 2>&1 | Tee-Object -FilePath ai-session-build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build separate Windows credential vault
+        shell: pwsh
+        run: |
+          node tools/build-ai-credential-native.mjs 2>&1 | Tee-Object -FilePath ai-credential-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Original native and session store contracts
         shell: pwsh
         run: |
-          node --experimental-strip-types --test tests/native/ai-session-native.test.mjs tests/native/ai-session-store.test.mjs tests/native/ai-owned-session.test.mjs tests/native/ai-session-init.test.mjs tests/native/ai-session-provision.test.mjs tests/native/ai-file-lineage.test.mjs tests/native/ai-lineage-journal.test.mjs tests/native/file-mutation-observer.test.mjs tests/native/ai-lineage-consumer.test.mjs tests/native/ai-project-session-service.test.mjs tests/native/ai-model-service.test.mjs 2>&1 | Tee-Object -FilePath ai-session-contract.tap
+          node --experimental-strip-types --test tests/native/ai-session-native.test.mjs tests/native/ai-session-store.test.mjs tests/native/ai-owned-session.test.mjs tests/native/ai-session-init.test.mjs tests/native/ai-session-provision.test.mjs tests/native/ai-file-lineage.test.mjs tests/native/ai-lineage-journal.test.mjs tests/native/file-mutation-observer.test.mjs tests/native/ai-lineage-consumer.test.mjs tests/native/ai-project-session-service.test.mjs tests/native/ai-model-service.test.mjs tests/native/ai-global-model-config.test.mjs 2>&1 | Tee-Object -FilePath ai-session-contract.tap
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Preserve actual evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ai-model-service
+          name: ai-global-model-config
           path: |
             ai-session-build.log
+            ai-credential-build.log
             ai-session-contract.tap
           if-no-files-found: warn
