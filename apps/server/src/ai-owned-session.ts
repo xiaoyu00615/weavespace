@@ -113,12 +113,21 @@ export async function runOwnedSession(deps:OwnedSessionHostDeps,projectId:string
         const sessions=port.openChildDirectory(ai,'sessions');pins.push(sessions);
         const session=port.openChildDirectory(sessions,sessionId);pins.push(session);
         if(facts(port,sessions).token!==binding.sessionsToken||facts(port,session).token!==binding.sessionToken)throw new Error('session directory changed');
+        const sessionsBytes=port.readFile(ai,'.ws-ai-sessions',4096);
+        const sessionBytes=port.readFile(session,'.ws-ai-session',4096);
+        const expectedSessions={magic:'weavespace-ai-sessions-v1',version:1,rootToken:binding.rootToken,projectDataId:binding.projectDataId,namespaceToken:binding.namespaceToken,sessionsToken:binding.sessionsToken};
+        const expectedSession={magic:'weavespace-ai-session-v1',version:1,rootToken:binding.rootToken,projectDataId:binding.projectDataId,sessionId,ownerToken:binding.ownerToken,namespaceToken:binding.namespaceToken,sessionsToken:binding.sessionsToken,sessionToken:binding.sessionToken};
+        for(const [raw,expected] of [[sessionsBytes,expectedSessions],[sessionBytes,expectedSession]] as const){
+          const observed=record(raw,Object.keys(expected));
+          if(!Object.entries(expected).every(([k,v])=>observed[k]===v))throw Error('session receipt mismatch');
+        }
         const guard=()=>{
           try{return authorized()&&facts(port,root).token===binding.rootToken&&facts(port,owner).token===binding.ownerToken&&
             facts(port,ai).token===binding.namespaceToken&&facts(port,sessions).token===binding.sessionsToken&&
             facts(port,session).token===binding.sessionToken&&
             port.readFile(owner,'.ws-internal',4096).equals(markerBytes)&&port.readFile(owner,'.gitignore',4096).equals(ignoreBytes)&&
-            port.readFile(ai,'.ws-ai-owner',4096).equals(receiptBytes);}
+            port.readFile(ai,'.ws-ai-owner',4096).equals(receiptBytes)&&
+            port.readFile(ai,'.ws-ai-sessions',4096).equals(sessionsBytes)&&port.readFile(session,'.ws-ai-session',4096).equals(sessionBytes);}
           catch{return false;}
         };
         const context={port,parent:session,scope:{projectDataId:binding.projectDataId,sessionId},authorized:guard};
