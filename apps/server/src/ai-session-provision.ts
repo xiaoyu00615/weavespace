@@ -1,5 +1,5 @@
 /**
- * Host-only candidate. Existing verified shared owner required.
+ * Host-only candidate. Verify existing shared owner or exclusively create a fresh one.
  * No generic path input, implicit grant, adoption, migration or cleanup.
  * Persistent receipts prove continuity, never confer permission.
  */
@@ -80,7 +80,21 @@ export async function provisionOwnedSession(deps:ProvisionDeps,projectId:string,
       try{
         const root=port.openDirectory(handle.canonicalRoot),rf=pin(root);
         if(rf.token!==handle.rootToken)throw new Error('root mismatch');
-        const owner=port.openChildDirectory(root,'.weavespace'),of=pin(owner);
+        let owner:unknown,createdOwner=false;
+        try{owner=port.openChildDirectory(root,'.weavespace');}
+        catch(e){
+          // Only an explicitly admitted first initialization may establish an
+          // absent owner. EEXIST from the exclusive create is NOT adoption.
+          if(code(e)!=='ENOENT'||!writing||expectedProjectDataId!==null)throw e;
+          owner=create(root,'.weavespace');createdOwner=true;
+        }
+        const of=pin(owner);
+        if(createdOwner){
+          // No trash subtree is needed for conversation storage. Use the
+          // existing shared owner contract without overwriting any entry.
+          publish(owner,'.ws-internal',bytes({magic:'weavespace-internal-trash-v1',identity:of.encoded,createdAt:new Date().toISOString()}));
+          publish(owner,'.gitignore',Buffer.from('*\n'));
+        }
         const marker=record(read(owner,'.ws-internal'),['magic','identity','createdAt']);
         if(marker.magic!=='weavespace-internal-trash-v1'||typeof marker.createdAt!=='string'||
           new Date(marker.createdAt).toISOString()!==marker.createdAt||
