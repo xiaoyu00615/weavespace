@@ -183,3 +183,14 @@ test('T05 credential settings are write-only, restricted to known profile and pr
   assert.deepEqual(await f.post('credential-status',q),{status:200,body:{status:'ready',configured:false}});
  },deps);
 });
+
+test('T06 agent readiness is project-bound, read-only and cannot enable execution',async()=>fixture(async f=>{
+ const q={projectId:f.A.projectId};
+ const expected={version:1,engine:'dsh',state:'blocked',reason:'isolation-unverified',executionEnabled:false};
+ assert.deepEqual(await f.post('agent-status',q),{status:200,body:expected});
+ assert.equal((await f.post('agent-status',q,{token:false})).status,403);
+ assert.equal((await f.post('agent-status',{projectId:f.B.projectId})).status,403);
+ assert.equal((await f.post('agent-status',{...q,executionEnabled:true})).status,400);
+ assert.equal((await f.post('agent-run',{...q,content:'synthetic'})).status,404);
+ assert.equal(existsSync(join(f.a,'.weavespace')),false);
+}));
