@@ -37,18 +37,26 @@ export interface ModelServiceDeps {
 }
 const MAX_MESSAGES=128,MAX_INPUT=256*1024,MAX_OUTPUT=64*1024,MAX_RUNS=4;
 const id=(v:unknown):v is string=>typeof v==='string'&&/^[a-zA-Z0-9._-]{1,128}$/.test(v);
+function wellFormed(s:string):boolean{
+ for(let i=0;i<s.length;i++){
+  const c=s.charCodeAt(i);
+  if(c>=0xd800&&c<=0xdbff){const n=s.charCodeAt(++i);if(!(n>=0xdc00&&n<=0xdfff))return false;}
+  else if(c>=0xdc00&&c<=0xdfff)return false;
+ }
+ return true;
+}
 function normalize(messages:readonly ModelMessage[]):readonly ModelMessage[]{
  if(!Array.isArray(messages)||messages.length===0||messages.length>MAX_MESSAGES)throw new ModelServiceError('limit');
  let size=0;
  return Object.freeze(messages.map(m=>{
-  if(!m||!['user','assistant','system'].includes(m.role)||typeof m.content!=='string'||m.content.length===0||!m.content.isWellFormed())throw new ModelServiceError('protocol');
+  if(!m||!['user','assistant','system'].includes(m.role)||typeof m.content!=='string'||m.content.length===0||!wellFormed(m.content))throw new ModelServiceError('protocol');
   size+=Buffer.byteLength(m.content);if(size>MAX_INPUT)throw new ModelServiceError('limit');
   return Object.freeze({role:m.role,content:m.content});
  }));
 }
 function abortable<T>(promise:Promise<T>,signal:AbortSignal):Promise<T>{
  return new Promise((resolve,reject)=>{
-  if(signal.aborted){reject(new ModelServiceError('cancelled'));return;}
+  if(signal.aborted){void promise.catch(()=>{});reject(new ModelServiceError('cancelled'));return;}
   const abort=()=>{cleanup();reject(new ModelServiceError('cancelled'));};
   const cleanup=()=>signal.removeEventListener('abort',abort);
   signal.addEventListener('abort',abort,{once:true});
@@ -105,7 +113,7 @@ export function createModelService(deps:ModelServiceDeps){
      const item=await abortable(Promise.resolve(iterator.next()),controller.signal);
      check();
      if(item.done)break;
-     if(typeof item.value!=='string'||!item.value.isWellFormed())throw new ModelServiceError('protocol');
+     if(typeof item.value!=='string'||!wellFormed(item.value))throw new ModelServiceError('protocol');
      if(!item.value)continue;
      if(Buffer.byteLength(output)+Buffer.byteLength(item.value)>MAX_OUTPUT)throw new ModelServiceError('limit');
      output+=item.value;event({type:'delta',text:item.value});
