@@ -116,3 +116,9 @@ export function useContextPanels() {
   const { registry, revision, ready } = useCapabilities();
   return useMemo(() => ready && revision > 0 ? registry.contextPanels() : [], [registry, revision, ready]);
 }
+
+/** Dock contributions use the same plugin readiness/revision lifecycle as existing surfaces. */
+export function useBottomPanels() {
+  const { registry, revision, ready } = useCapabilities();
+  return useMemo(() => ready ? registry.bottomPanels() : [], [registry, revision, ready]);
+}

@@ -24,6 +24,9 @@ import { createPlaintextClientModule } from '../../../../plugins/plaintext/clien
 import summaryManifest from '../../../../plugins/workspace-summary/manifest.json';
 import { createWorkspaceSummaryClientModule } from '../../../../plugins/workspace-summary/client.tsx';
 import { collectContextPanels, type ContextPanelContribution } from './context-panels.ts';
+import dockStatusManifest from '../../../../plugins/dock-status/manifest.json';
+import { createDockStatusClientModule } from '../../../../plugins/dock-status/client.tsx';
+import { collectBottomPanels, type BottomPanelContribution } from './bottom-panels.ts';
 
 export interface ShellPluginInfo {
   pluginId: string;
@@ -57,6 +60,7 @@ export interface ShellCapabilityRegistry {
   /** 按扩展名解析查看器；没有可用实现时返回可识别错误，不抛。 */
   resolveViewer(extension: string): ViewerResolution;
   contextPanels(): readonly ContextPanelContribution[];
+  bottomPanels(): readonly BottomPanelContribution[];
   /** 注入「某插件是否还有未保存内容」，用于阻止会丢草稿的停用。 */
   setDirtyChecker(check: (pluginId: string) => boolean): void;
 }
@@ -80,6 +84,7 @@ const BUILTIN_PLUGINS: readonly RegistryPlugin[] = [
   { manifest: markdownManifest as PluginManifest, module: createMarkdownClientModule(), activate: true },
   { manifest: plaintextManifest as PluginManifest, module: createPlaintextClientModule(), activate: true },
   { manifest: summaryManifest as PluginManifest, module: createWorkspaceSummaryClientModule(), activate: true },
+  { manifest: dockStatusManifest as PluginManifest, module: createDockStatusClientModule(), activate: true },
 ];
 
 export interface ShellCapabilityRegistryOptions {
@@ -175,6 +180,7 @@ export function createShellCapabilityRegistry(
     },
 
     contextPanels: () => collectContextPanels(runtime),
+    bottomPanels: () => collectBottomPanels(runtime),
 
     resolveViewer(extension) {
       const ext = extension.toLowerCase();

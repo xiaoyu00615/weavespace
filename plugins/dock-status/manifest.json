@@ -1,0 +1,16 @@
+{
+  "id": "weavespace.dock-status",
+  "displayName": "工作区状态",
+  "version": "0.1.0",
+  "apiVersion": "0.1",
+  "fileExtensions": [],
+  "provides": [
+    "workspace.bottom-panel"
+  ],
+  "requires": [],
+  "requestedPermissions": [],
+  "activationEvents": [],
+  "entrypoints": {
+    "client": "./client.tsx"
+  }
+}

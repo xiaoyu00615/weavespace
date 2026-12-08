@@ -12,6 +12,7 @@ import { QuickFilePanel } from '../components/QuickFilePanel';
 import { QuickFilePreview } from '../components/QuickFilePreview';
 import { SplitWorkspace } from '../components/SplitWorkspace';
 import { StatusBar } from '../components/StatusBar';
+import { BottomDock } from '../components/dock/BottomDock';
 import { WorkbenchSectionPage } from '../components/WorkbenchSectionPage';
 import { OpenedDocumentsBar } from '../components/OpenedDocumentsBar';
 import { isQuickFileVisible, useQuickFile } from '../state/QuickFileContext';
@@ -133,8 +134,13 @@ export function ShellLayout() {
             打开过哪些文档"的列表——休眠组里的、暂时没有视图的记录都能在这里找到。
           */}
           <OpenedDocumentsBar />
-          <ConflictBanner />
-          {quickVisible ? <QuickFilePreview /> : <SplitWorkspace />}
+          <div className="ws-dock-workspace">
+            <ConflictBanner />
+            <div className="ws-dock-content">
+              {quickVisible ? <QuickFilePreview /> : <SplitWorkspace />}
+            </div>
+            <BottomDock projectVisible={onProjects} />
+          </div>
         </main>
 
         <AuxPanel />

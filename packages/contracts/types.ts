@@ -143,6 +143,19 @@ export interface ContextPanelCapability {
   render(input: ContextPanelInput): unknown;
 }
 
+/** Presentation-only contract for trusted built-in workspace.bottom-panel providers. */
+export interface BottomPanelInput {
+  readonly visiblePaneCount: number;
+}
+
+export interface BottomPanelCapability {
+  readonly id: string;
+  readonly title: string;
+  readonly apiVersion: 1;
+  readonly order: number;
+  render(input: BottomPanelInput): unknown;
+}
+
 /** 结构化日志记录（docs/09 必填字段）。 */
 export interface LogRecord {
   timestamp: string;
