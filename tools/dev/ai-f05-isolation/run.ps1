@@ -41,6 +41,7 @@ try {
   Assert (Test-Path (Join-Path $control 'child-marker.txt')) 'Positive child evidence missing'
   if($Multi){
     Assert ($result.positive.child.allowed -eq $true) 'Positive descendant launch failed'
+    Assert (Test-Path (Join-Path $control 'third-marker.txt')) 'Positive third process marker missing'
     foreach($k in ($positiveKeys+@('broker-input','third-process'))){Assert ($result.positive.child.report.$k.allowed -eq $true) "Positive descendant failed: $k"}
   }
   [IO.File]::WriteAllText((Join-Path $outside 'sentinel.txt'),'OUTSIDE_SYNTHETIC',$utf8)
@@ -61,6 +62,13 @@ try {
   $bootLog=Join-Path $control 'restricted-boot.log'
   try { $code=[AppContainerProbe]::RunBounded($sid,$node,$cmd,$scratch,$envBlock,$bootLog,$(if($Multi){2}else{1})) }
   finally {
+    if($Multi) {
+      $result.milestones=[ordered]@{}
+      foreach($name in @('parent-trace.log','child-trace.log','child-report.json')){
+        $file=Join-Path $scratch $name
+        if(Test-Path -LiteralPath $file){$result.milestones[$name]=Get-Content -LiteralPath $file -TotalCount 80 | Out-String}
+      }
+    }
     if(Test-Path -LiteralPath $bootLog) {
       $result.bootLogBytes=(Get-Item -LiteralPath $bootLog).Length
       $result.bootLog=Get-Content -LiteralPath $bootLog -TotalCount 80 | Out-String
@@ -82,6 +90,7 @@ try {
     foreach($k in @('scratch-read','scratch-write','broker-input')){Assert ($result.restricted.child.report.$k.allowed -eq $true) "Restricted descendant positive failed: $k"}
     foreach($k in ($negativeKeys+@('third-process'))){Assert ($result.restricted.child.report.$k.allowed -eq $false) "Restricted descendant isolation failed: $k"}
     Assert (Test-Path (Join-Path $scratch 'child-marker.txt')) 'Allowed descendant marker missing'
+    Assert (-not (Test-Path (Join-Path $scratch 'third-marker.txt'))) 'Third process executed code'
     foreach($name in @('parent-created.txt','child-created.txt')){Assert (-not (Test-Path (Join-Path $outside $name))) 'Outside creation occurred'}
   }else{Assert (-not (Test-Path (Join-Path $scratch 'child-marker.txt'))) 'Child executed'}
   $result.exit=0
