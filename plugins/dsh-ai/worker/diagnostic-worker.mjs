@@ -50,7 +50,7 @@ try{
    if(m.kind==='reopen'){
     if(!session){result('rejected','no-session');return;}
     await harness?.close();harness=new DeepSeekHarness(options);
-    await harness.resumeSession(session);result('ready');return;
+    harness=await harness.resumeSession(session);result('ready');return;
    }
    if(!harness)harness=new DeepSeekHarness(options);
    const runId=randomUUID();send({version:1,type:'started',requestId,runId});
