@@ -162,3 +162,24 @@ test('T04 failed provider returns failed turn; no assistant message persisted',a
  const events=await streamReader(res).all();assert.equal(events.at(-1).result.status,'failed');
  assert.deepEqual((await f.post('read',ref)).body.messages,[{role:'user',content:'question'}]);
 },modelConfig(async()=>new Response('private-provider-error',{status:401}))));
+
+test('T05 credential settings are write-only, restricted to known profile and project',async()=>{
+ const values=new Map();let calls=0;
+ const deps={...modelConfig(async(_u,init)=>{assert.equal(init.headers.Authorization,'Bearer synthetic-set-key');calls++;return reply();}),
+  vault:{read:k=>values.get(k)??null,write:(k,v)=>{values.set(k,v);return true;},remove:k=>{values.delete(k);return true;}}};
+ await fixture(async f=>{
+  const q={projectId:f.A.projectId,profileId:'test'};
+  assert.deepEqual(await f.post('credential-status',q),{status:200,body:{status:'ready',configured:false}});
+  assert.equal((await f.post('credential-set',{...q,secret:'synthetic-set-key'},{token:false})).status,403);
+  assert.equal((await f.post('credential-set',{...q,secret:'synthetic-set-key',endpoint:'https://foreign.example'})).status,400);
+  assert.equal((await f.post('credential-set',{...q,projectId:f.B.projectId,secret:'synthetic-set-key'})).status,403);
+  assert.equal(values.size,0);
+  const saved=await f.post('credential-set',{...q,secret:'synthetic-set-key'});
+  assert.deepEqual(saved,{status:200,body:{status:'ready'}});
+  assert.deepEqual(await f.post('credential-status',q),{status:200,body:{status:'ready',configured:true}});
+  assert.deepEqual(await f.post('connection-test',q),{status:200,body:{status:'ready'}});
+  assert.equal(calls,1);
+  assert.deepEqual(await f.post('credential-clear',q),{status:200,body:{status:'ready'}});
+  assert.deepEqual(await f.post('credential-status',q),{status:200,body:{status:'ready',configured:false}});
+ },deps);
+});
