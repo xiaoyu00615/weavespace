@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {createRequire} from 'node:module';
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,existsSync,lstatSync,linkSync,symlinkSync,renameSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+const require=createRequire(import.meta.url);
+const native=require(resolve('packages/storage/native/windows/build/Release/ai_session_native.node'));
+const denied=(fn)=>{try{fn();return false}catch(e){return ['EPERM','EACCES','EBUSY'].includes(e.code)}};
+test('N01 native root/child handles expose exact NTFS identity and pin names',()=>{
+ const base=mkdtempSync(join(tmpdir(),'ws-ai-addon-'));const root=join(base,'root'),owner=join(root,'.weavespace');let rh,oh;
+ try{mkdirSync(root);mkdirSync(owner);rh=native.openDirectory(root);oh=native.openChildDirectory(rh,'.weavespace');const r=native.getInfo(rh),s=lstatSync(root,{bigint:true});
+ assert.equal(r.isDirectory,true);assert.equal(r.isReparsePoint,false);assert.equal(r.volumeSerial,String(s.dev));assert.equal(r.fileIndex,String(s.ino));assert.equal(r.birthtimeNs,String(s.birthtimeNs));
+ assert.equal(denied(()=>renameSync(owner,owner+'.moved')),true);assert.equal(denied(()=>renameSync(root,root+'.moved')),true);
+ }finally{if(oh)native.close(oh);if(rh)native.close(rh);rmSync(base,{recursive:true,force:true});}
+});
+test('N02 relative exclusive create, flush, handle identity and no-replace publication',()=>{
+ const base=mkdtempSync(join(tmpdir(),'ws-ai-addon-'));const root=join(base,'root'),owner=join(root,'.weavespace');let rh,oh,fh;
+ try{mkdirSync(root);mkdirSync(owner);rh=native.openDirectory(root);oh=native.openChildDirectory(rh,'.weavespace');const bytes=Buffer.from('immutable session segment\\n','utf8');fh=native.createFile(oh,'stage-one.tmp',bytes);
+ const info=native.getInfo(fh);assert.equal(info.isDirectory,false);assert.equal(info.isReparsePoint,false);assert.equal(info.links,1);assert.equal(info.size,String(bytes.length));assert.throws(()=>native.createFile(oh,'stage-one.tmp',bytes),{code:'EEXIST'});
+ assert.equal(native.publishNoReplace(oh,fh,'commit-000001.json'),true);native.close(fh);fh=undefined;assert.equal(existsSync(join(owner,'stage-one.tmp')),false);assert.deepEqual(native.readFile(oh,'commit-000001.json',409600),bytes);
+ }finally{if(fh)native.close(fh);if(oh)native.close(oh);if(rh)native.close(rh);rmSync(base,{recursive:true,force:true});}
+});
+test('N03 existing regular and hardlink targets cannot be replaced; staged file remains owned',()=>{
+ const base=mkdtempSync(join(tmpdir(),'ws-ai-addon-'));const root=join(base,'root'),owner=join(root,'.weavespace'),outside=join(base,'outside');let rh,oh,fh;
+ try{mkdirSync(root);mkdirSync(owner);writeFileSync(outside,'FOREIGN');writeFileSync(join(owner,'regular'),'FOREIGN');linkSync(outside,join(owner,'hard'));rh=native.openDirectory(root);oh=native.openChildDirectory(rh,'.weavespace');
+ for(const target of ['regular','hard']){fh=native.createFile(oh,'stage-'+target+'.tmp',Buffer.from('OURS'));assert.throws(()=>native.publishNoReplace(oh,fh,target),{code:'EEXIST'});assert.equal(readFileSync(join(owner,target),'utf8'),'FOREIGN');assert.deepEqual(native.readFile(oh,'stage-'+target+'.tmp',100),Buffer.from('OURS'));native.close(fh);fh=undefined;}
+ assert.equal(readFileSync(outside,'utf8'),'FOREIGN');
+ }finally{if(fh)native.close(fh);if(oh)native.close(oh);if(rh)native.close(rh);rmSync(base,{recursive:true,force:true});}
+});
+test('N04 junctions and invalid path components fail closed',()=>{
+ const base=mkdtempSync(join(tmpdir(),'ws-ai-addon-'));const root=join(base,'root'),owner=join(root,'.weavespace'),outside=join(base,'outside');let rh,oh;
+ try{mkdirSync(root);mkdirSync(owner);mkdirSync(outside);writeFileSync(join(outside,'sentinel'),'FOREIGN');symlinkSync(outside,join(owner,'junction'),'junction');rh=native.openDirectory(root);oh=native.openChildDirectory(rh,'.weavespace');
+ assert.throws(()=>native.openChildDirectory(oh,'junction'),{code:'ERR_UNSAFE_ENTRY'});assert.throws(()=>native.openChildDirectory(oh,'..'),{code:'EINVAL'});assert.throws(()=>native.createFile(oh,'bad/name',Buffer.from('x')),{code:'EINVAL'});assert.throws(()=>native.publishNoReplace(oh,{},'../outside'),{code:'EINVAL'});assert.equal(readFileSync(join(outside,'sentinel'),'utf8'),'FOREIGN');
+ }finally{if(oh)native.close(oh);if(rh)native.close(rh);rmSync(base,{recursive:true,force:true});}
+});
+test('N05 staged file discard is handle-bound and cannot discard after publication attempt',()=>{
+ const base=mkdtempSync(join(tmpdir(),'ws-ai-addon-'));const root=join(base,'root'),owner=join(root,'.weavespace');let rh,oh,fh;
+ try{mkdirSync(root);mkdirSync(owner);rh=native.openDirectory(root);oh=native.openChildDirectory(rh,'.weavespace');fh=native.createFile(oh,'stage-discard.tmp',Buffer.from('OURS'));assert.equal(native.discardStagedFile(fh),true);native.close(fh);fh=undefined;assert.equal(existsSync(join(owner,'stage-discard.tmp')),false);
+ fh=native.createFile(oh,'stage-retain.tmp',Buffer.from('OURS'));writeFileSync(join(owner,'collision'),'FOREIGN');assert.throws(()=>native.publishNoReplace(oh,fh,'collision'),{code:'EEXIST'});assert.throws(()=>native.discardStagedFile(fh),{code:'ERR_TRANSACTION_STATE'});native.close(fh);fh=undefined;assert.equal(readFileSync(join(owner,'collision'),'utf8'),'FOREIGN');
+ }finally{if(fh)native.close(fh);if(oh)native.close(oh);if(rh)native.close(rh);rmSync(base,{recursive:true,force:true});}
+});

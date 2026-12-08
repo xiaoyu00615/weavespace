@@ -1,0 +1,48 @@
+name: WeaveSpace AI-F02 / native Node-API binding
+on:
+  push:
+    branches:
+      - 'wip/ai-f02-native-addon-red'
+permissions:
+  contents: read
+jobs:
+  windows-native:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: \${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Build pinned Node-API native backend
+        run: |
+          node tools/build-ai-session-native.mjs 2>&1 | Tee-Object -FilePath ai-native-build.log
+          $rc=$LASTEXITCODE
+          "build=$rc" | Tee-Object -FilePath ai-native-exits.log -Append
+          if($rc -ne 0){exit $rc}
+      - name: Run native binding contracts
+        run: |
+          node --test tests/native/ai-session-native.test.mjs 2>&1 | Tee-Object -FilePath ai-native-contract.tap
+          $rc=$LASTEXITCODE
+          "contract=$rc" | Tee-Object -FilePath ai-native-exits.log -Append
+          exit $rc
+      - name: Tracked source guard
+        if: always() && !cancelled()
+        run: |
+          git diff --exit-code HEAD --
+          exit $LASTEXITCODE
+      - name: Preserve native binding evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-native-binding-\${{ github.run_id }}-\${{ github.run_attempt }}
+          path: |
+            ai-native-*.log
+            ai-native-contract.tap
+          if-no-files-found: error
