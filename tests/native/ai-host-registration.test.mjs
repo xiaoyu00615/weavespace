@@ -8,6 +8,7 @@ import {randomUUID} from 'node:crypto';
 import {createShellServer} from '../../apps/server/src/server.ts';
 import {createProjectRuntime} from '../../apps/server/src/project-runtime.ts';
 import {inspectProjectRoot} from '../../packages/project-registry/index.ts';
+import {createAiHostExtension} from '../../apps/server/src/ai-host-extension.ts';
 import {readAiStartup} from '../../apps/server/src/ai-startup.ts';
 const native=createRequire(import.meta.url)(resolve('packages/storage/native/windows/build/Release/ai_session_native.node'));
 const temp=realpathSync.native(tmpdir());
@@ -16,7 +17,7 @@ function entry(projectId,rootDir){
  const r=inspectProjectRoot(rootDir);assert.equal(r.status,'READY');
  return {projectId,name:projectId,rootDir,canonicalRoot:r.canonicalRoot,rootToken:r.rootToken,grantedAt:new Date().toISOString(),grantSource:'os-dialog'};
 }
-async function fixture(fn){
+async function fixture(fn,modelDeps){
  const base=mkdtempSync(join(temp,'ws-ai-host-registration-'));let server,runtime;
  try{
   const a=join(base,'a'),b=join(base,'b');mkdirSync(a);mkdirSync(b);
@@ -26,15 +27,18 @@ async function fixture(fn){
   const config={version:1,projects:[{projectId:A.projectId,rootToken:A.rootToken}],catalog:[]};
   let token;
   async function start(raw=JSON.stringify(config)){
-   server=await createShellServer({port:0,managed:{create:deps=>(runtime=createProjectRuntime({...deps,store,grantSource:'os-dialog',allowEphemeralRevocation:true}))},createLocalExtension:readAiStartup(raw)});
+   server=await createShellServer({port:0,managed:{create:deps=>(runtime=createProjectRuntime({...deps,store,grantSource:'os-dialog',allowEphemeralRevocation:true}))},createLocalExtension:modelDeps?(deps=>createAiHostExtension({...deps,config:{native,projects:config.projects,models:modelDeps}})):readAiStartup(raw)});
    token=(await (await fetch(server.url+'/api/session-token')).json()).token;assert.ok(token);
   }
+  async function request(action,body,options={}){
+   return fetch(server.url+api+action,{method:'POST',headers:{'content-type':'application/json',...(options.token===false?{}:{'x-ws-token':options.token??token}),...(options.origin===false?{}:{origin:options.origin??server.url})},body:JSON.stringify(body),signal:options.signal});
+  }
   async function post(action,body,options={}){
-   const res=await fetch(server.url+api+action,{method:'POST',headers:{'content-type':'application/json',...(options.token===false?{}:{'x-ws-token':token}),...(options.origin===false?{}:{origin:options.origin??server.url})},body:JSON.stringify(body)});
+   const res=await request(action,body,options);
    return {status:res.status,body:await res.json()};
   }
   await start();
-  await fn({a,b,A,B,config,post,get runtime(){return runtime;},async restart(raw){await server.close();await start(raw);}});
+  await fn({a,b,A,B,config,post,request,async newToken(){return (await (await fetch(server.url+'/api/session-token')).json()).token;},get runtime(){return runtime;},async restart(raw){await server.close();await start(raw);}});
  }finally{if(server)await server.close();rmSync(base,{recursive:true,force:true});}
 }
 test('R01 native enumeration is repeatable, handle-bound and bounded',()=>{
@@ -93,3 +97,68 @@ test('R06 no startup configuration loads no native addon; invalid config rejecte
  assert.throws(()=>readAiStartup(JSON.stringify({version:1,projects:[],catalog:[],apiKey:'synthetic'}),'win32',load));
  assert.throws(()=>readAiStartup('{}','linux',load));assert.equal(loads,0);
 });
+
+const profile={id:'test',label:'Test',model:'synthetic',endpoint:'https://provider.example/v1/chat/completions'};
+function modelConfig(fetcher){
+ return {catalog:[profile],vault:{read:()=> 'synthetic-only-key',write:()=>true,remove:()=>true},canUse:()=>true,canManage:()=>true,fetcher};
+}
+const frames='data: {"choices":[{"index":0,"delta":{"content":"hello"},"finish_reason":null}]}\n\ndata: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n';
+const reply=()=>new Response(frames,{headers:{'content-type':'text/event-stream'}});
+function streamReader(response){
+ const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='',ended=false;
+ return {async next(){
+  while(!buffer.includes('\n')&&!ended){
+   const r=await reader.read();ended=r.done;buffer+=r.done?decoder.decode():decoder.decode(r.value,{stream:true});
+  }
+  if(!buffer.includes('\n'))return null;
+  const i=buffer.indexOf('\n'),line=buffer.slice(0,i);buffer=buffer.slice(i+1);return JSON.parse(line);
+ },async all(){const out=[];for(let v;(v=await this.next())!==null;)out.push(v);return out;}};
+}
+test('T01 real HTTP streams model deltas and final confirmed persisted turn',async()=>fixture(async f=>{
+ const q={projectId:f.A.projectId};const created=await f.post('create',q);assert.equal(created.status,200);
+ assert.deepEqual((await f.post('models',q)).body.profiles,[{id:'test',label:'Test',model:'synthetic'}]);
+ const res=await f.request('send',{...created.body.ref,profileId:'test',content:'question'});
+ assert.equal(res.status,200);assert.match(res.headers.get('content-type'),/application\/x-ndjson/);
+ const events=await streamReader(res).all();
+ assert.equal(events[0].type,'accepted');
+ assert.ok(events.some(x=>x.event?.event?.type==='delta'&&x.event.event.text==='hello'));
+ assert.equal(events.at(-1).result.status,'completed');
+ assert.ok(!JSON.stringify(events).includes('synthetic-only-key'));
+ await f.restart();
+ assert.deepEqual((await f.post('read',created.body.ref)).body.messages,[{role:'user',content:'question'},{role:'assistant',content:'hello'}]);
+},modelConfig(async()=>reply())));
+test('T02 invalid profile and foreign session do not invoke transport or append',async()=>{
+ let calls=0;
+ await fixture(async f=>{
+  const created=await f.post('create',{projectId:f.A.projectId}),ref=created.body.ref;
+  assert.equal((await f.post('send',{...ref,profileId:'unknown',content:'q'})).status,403);
+  assert.equal((await f.post('send',{...ref,sessionId:randomUUID(),profileId:'test',content:'q'})).status,403);
+  assert.equal((await f.post('send',{...ref,profileId:'test',content:'q',tools:[]})).status,400);
+  assert.deepEqual((await f.post('read',ref)).body.messages,[]);assert.equal(calls,0);
+ },modelConfig(async()=>{calls++;return reply();}));
+});
+test('T03 cancel is bound to originating token and conversation, preserves user only',{timeout:10000},async()=>{
+ let aborted=false;
+ await fixture(async f=>{
+  const created=await f.post('create',{projectId:f.A.projectId}),ref=created.body.ref;
+  const res=await f.request('send',{...ref,profileId:'test',content:'cancel me'}),reader=streamReader(res);
+  const first=await reader.next();assert.equal(first.type,'accepted');
+  for(let frame;(frame=await reader.next())!==null;)if(frame.event?.event?.type==='delta')break;
+  const body={...ref,requestId:first.requestId};
+  assert.equal((await f.post('cancel',body,{token:await f.newToken()})).status,403);
+  assert.equal((await f.post('cancel',{...body,sessionId:randomUUID()})).status,403);
+  assert.equal((await f.post('cancel',body)).status,200);
+  const rest=await reader.all();assert.equal(rest.at(-1).result.status,'cancelled');
+  assert.equal(aborted,true);
+  assert.deepEqual((await f.post('read',ref)).body.messages,[{role:'user',content:'cancel me'}]);
+ },modelConfig(async(_url,init)=>new Response(new ReadableStream({start(c){
+  c.enqueue(Buffer.from('data: {"choices":[{"index":0,"delta":{"content":"partial"},"finish_reason":null}]}\n\n'));
+  init.signal.addEventListener('abort',()=>{aborted=true;try{c.close();}catch{}},{once:true});
+ }}),{headers:{'content-type':'text/event-stream'}})));
+});
+test('T04 failed provider returns failed turn; no assistant message persisted',async()=>fixture(async f=>{
+ const created=await f.post('create',{projectId:f.A.projectId}),ref=created.body.ref;
+ const res=await f.request('send',{...ref,profileId:'test',content:'question'});
+ const events=await streamReader(res).all();assert.equal(events.at(-1).result.status,'failed');
+ assert.deepEqual((await f.post('read',ref)).body.messages,[{role:'user',content:'question'}]);
+},modelConfig(async()=>new Response('private-provider-error',{status:401}))));
