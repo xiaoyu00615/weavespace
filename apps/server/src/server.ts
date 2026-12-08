@@ -139,7 +139,18 @@ export interface DocumentDto {
 
 import {observeFileMutation,type FileMutationObserver,type FileMutationReceipt} from './file-mutation-observer.ts';
 
+export interface LocalHostExtension {
+  handlePost(path:string,body:Record<string,unknown>):Promise<{readonly httpStatus:number;readonly body:unknown}|null>;
+}
+export interface LocalHostExtensionDeps {
+  readonly actorId:string;
+  readonly runtime:ProjectRuntime;
+  readonly permission:PermissionService;
+  readonly isDisposed:()=>boolean;
+}
 export interface ShellServerOptions {
+  /** Optional trusted local extension, composed once by startup. */
+  readonly createLocalExtension?: (deps:LocalHostExtensionDeps)=>LocalHostExtension;
   /** Trusted internal extension seam, never supplied by an HTTP request. */
   readonly fileMutationObserver?: FileMutationObserver;
   /** Legacy：受信任的项目根，只能来自启动配置，不能来自请求。 */
@@ -1040,6 +1051,12 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
   const pickerTimeoutMs = options.managedStore?.pickerTimeoutMs ?? 120_000;
   /** 选择器任务结束时若 Host 已关闭，结果直接丢弃（不得再写 Store）。 */
   let disposed = false;
+  let localExtension:LocalHostExtension|undefined;
+  if(runtime&&options.createLocalExtension){
+    try{localExtension=options.createLocalExtension({actorId,runtime,permission,isDisposed:()=>disposed});}
+    catch{process.stderr.write('[extension] optional local extension unavailable\n');}
+  }
+
 
   /** Provider 解析：托管模式按 Runtime 现查（不再是启动时的 Map 快照）。 */
   const resolveProviderById = (providerId: string): StorageProvider | undefined =>
@@ -2697,6 +2714,15 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
     if (method === 'POST') {
       const body = await readJsonBody(req, maxBodyBytes);
       rejectTrustedFields(body, mode);
+
+      if(pathname.startsWith('/api/extensions/')){
+        requireSessionToken(req);
+        if(req.headers.origin===undefined)throw new HttpError(403,'ERR_PERMISSION_DENIED','扩展请求必须声明 Origin');
+        if(!localExtension||disposed){sendJson(res,501,{status:'unavailable'});return;}
+        const result=await localExtension.handlePost(pathname,body);
+        if(result===null){sendJson(res,404,{status:'unavailable'});return;}
+        sendJson(res,result.httpStatus,result.body);return;
+      }
 
       /**
        * 真实创建（UX-02C-01）：空文件 / 空目录。
