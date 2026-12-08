@@ -68,7 +68,7 @@ jobs:
 
       - name: Acquire every path component relative to its pinned parent and publish
         run: |
-          & .\\tools\\dev\\ai-f02-pre\\run-native-relative-chain-pre.ps1 2>&1 | Tee-Object -FilePath ci-native-relative-chain.log
+          & ./tools/dev/ai-f02-pre/run-native-relative-chain-pre.ps1 2>&1 | Tee-Object -FilePath ci-native-relative-chain.log
 
       - name: Tracked source guard
         if: always() && !cancelled()
