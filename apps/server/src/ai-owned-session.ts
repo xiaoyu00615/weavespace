@@ -74,7 +74,7 @@ export async function runOwnedSession(deps:OwnedSessionHostDeps,projectId:string
     const initial=deps.resolveBinding(projectId,sessionId,op.kind);
     if(!initial||initial.projectId!==projectId||initial.sessionId!==sessionId||!uuid(initial.projectDataId))return denied();
     const binding=Object.freeze({...initial});
-    return await deps.runtime.withDiskOp(projectId,()=>{
+    return await deps.runtime.withDiskOp<Outcome>(projectId,()=>{
       const handle=deps.runtime.assertUsable(projectId);
       const authorized=()=>{
         try{
@@ -125,14 +125,14 @@ export async function runOwnedSession(deps:OwnedSessionHostDeps,projectId:string
         if(!guard())return denied();
         operationStarted=true;
         result=op.kind==='read'?readStoredSession(context):appendStoredSession(context,op.request);
-        if(!guard())result=op.kind==='append'&&result.status==='committed'?{status:'unknown'}:denied();
+        if(!guard())result=op.kind==='append'&&(result.status==='committed'||result.status==='unknown')?{status:'unknown'}:denied();
       }catch{
         result=operationStarted&&op.kind==='append'?{status:'unknown'}:denied();
       }finally{
         for(const h of pins.reverse()){try{if(port.close(h)!==true)closeFailed=true;}catch{closeFailed=true;}}
       }
       if(closeFailed)return op.kind==='append'&&operationStarted?{status:'unknown'}:denied();
-      if(!authorized())return op.kind==='append'&&result.status==='committed'?{status:'unknown'}:denied();
+      if(!authorized())return op.kind==='append'&&(result.status==='committed'||result.status==='unknown')?{status:'unknown'}:denied();
       return result;
     });
   }catch{return denied();}
