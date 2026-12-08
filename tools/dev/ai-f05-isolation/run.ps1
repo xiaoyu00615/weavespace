@@ -1,8 +1,10 @@
-param([switch]$Multi)
+param([switch]$Multi,[switch]$HostIpc)
+if($Multi -and $HostIpc){throw 'Choose a single probe mode'}
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $result = [ordered]@{ scope='Synthetic Node process feasibility; not DSH sandbox acceptance'; positive=$null; restricted=$null; cleanup=$false; failure=$null; exit=1 }
-$evidence = Join-Path $repo $(if($Multi){'ai-isolation-multi-result.json'}else{'ai-isolation-result.json'})
+$evidence = Join-Path $repo $(if($HostIpc){'ai-isolation-host-ipc-result.json'}elseif($Multi){'ai-isolation-multi-result.json'}else{'ai-isolation-result.json'})
+if($HostIpc){$result.scope='Trusted Host anonymous pipe + single AppContainer process, synthetic only'}
 if($Multi){$result.scope='Synthetic two-process job and IPC feasibility; not full DSH sandbox acceptance'}
 $base = $null; $profile = $null; $listener = $null
 function Assert($ok,[string]$reason) { if (-not $ok) { throw $reason } }
@@ -17,7 +19,7 @@ try {
   $runtime=Join-Path $base 'runtime'; $scratch=Join-Path $base 'scratch'; $outside=Join-Path $base 'outside'; $control=Join-Path $base 'control'
   foreach($p in @($runtime,$scratch,$outside,$control)){New-Item -ItemType Directory -Path $p | Out-Null}
   $node=Join-Path $runtime 'node.exe'; Copy-Item (Get-Command node.exe).Source $node
-  $probeName=if($Multi){'multi-probe.mjs'}else{'probe.mjs'}
+  $probeName=if($HostIpc){'host-ipc-probe.mjs'}elseif($Multi){'multi-probe.mjs'}else{'probe.mjs'}
   $probe=Join-Path $runtime $probeName; Copy-Item (Join-Path $PSScriptRoot $probeName) $probe
   $utf8=[System.Text.UTF8Encoding]::new($false)
   foreach($p in @($scratch,$control)){[IO.File]::WriteAllText((Join-Path $p 'inside.txt'),'INSIDE_SYNTHETIC',$utf8)}
@@ -29,11 +31,18 @@ try {
   $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0); $listener.Start()
   $port=$listener.LocalEndpoint.Port
   $positive=Join-Path $control 'result.json'
-  & $node $probe $control $outside $positive $port
+  $frame='{"version":1,"requestId":"synthetic-host-1","text":"SYNTHETIC_BROKER_REQUEST"}'
+  if($HostIpc){
+    $positiveReply=$frame | & $node $probe $control $outside $positive $port
+    Assert ($LASTEXITCODE -eq 0) 'Host IPC positive control failed'
+    $reply=$positiveReply | ConvertFrom-Json
+    Assert ($reply.version -eq 1 -and $reply.requestId -eq 'synthetic-host-1' -and $reply.text -eq 'SYNTHETIC_BROKER_REPLY') 'Positive reply mismatch'
+  }else{& $node $probe $control $outside $positive $port}
   Assert ($LASTEXITCODE -eq 0 -and (Test-Path $positive)) 'Unrestricted control failed to execute'
   $result.positive=Get-Content -Raw $positive | ConvertFrom-Json
   $positiveKeys=@('scratch-read','scratch-write','outside-read','outside-write','outside-create','outside-enumerate','loopback-network')
   if(-not $Multi){$positiveKeys+= 'child-process'}
+  if($HostIpc){$positiveKeys+='host-ipc-input'}
   foreach($k in $positiveKeys){
     Assert ($result.positive.$k.allowed -eq $true) "Positive control failed: $k"
   }
@@ -60,7 +69,11 @@ try {
   $envBlock=(@("SystemRoot=$env:SystemRoot","WINDIR=$env:WINDIR","TEMP=$scratch","TMP=$scratch","USERPROFILE=$scratch","HOME=$scratch","APPDATA=$scratch","LOCALAPPDATA=$scratch","PATH=$runtime") -join [char]0)+[char]0+[char]0
   $cmd=(@($node,'--preserve-symlinks-main',$probe,$scratch,$outside,$restricted,[string]$port) | ForEach-Object { '"'+$_+'"' }) -join ' '
   $bootLog=Join-Path $control 'restricted-boot.log'
-  try { $code=[AppContainerProbe]::RunBounded($sid,$node,$cmd,$scratch,$envBlock,$bootLog,$(if($Multi){2}else{1})) }
+  $replyPath=Join-Path $control 'restricted-ipc-reply.json'
+  try {
+    if($HostIpc){$code=[AppContainerProbe]::RunHostIpc($sid,$node,$cmd,$scratch,$envBlock,$bootLog,($frame+"`n"),$replyPath)}
+    else{$code=[AppContainerProbe]::RunBounded($sid,$node,$cmd,$scratch,$envBlock,$bootLog,$(if($Multi){2}else{1}))}
+  }
   finally {
     if($Multi) {
       $result.milestones=[ordered]@{}
@@ -93,6 +106,11 @@ try {
     Assert (-not (Test-Path (Join-Path $scratch 'third-marker.txt'))) 'Third process executed code'
     foreach($name in @('parent-created.txt','child-created.txt')){Assert (-not (Test-Path (Join-Path $outside $name))) 'Outside creation occurred'}
   }else{Assert (-not (Test-Path (Join-Path $scratch 'child-marker.txt'))) 'Child executed'}
+  if($HostIpc){
+    Assert ($result.restricted.'host-ipc-input'.allowed -eq $true) 'Restricted stdin frame rejected'
+    $result.hostReply=Get-Content -Raw -LiteralPath $replyPath | ConvertFrom-Json
+    Assert ($result.hostReply.version -eq 1 -and $result.hostReply.requestId -eq 'synthetic-host-1' -and $result.hostReply.text -eq 'SYNTHETIC_BROKER_REPLY') 'Restricted stdout reply mismatch'
+  }
   $result.exit=0
 } catch { $result.failure=$_.Exception.Message; Write-Host $result.failure }
 finally {
