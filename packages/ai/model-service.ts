@@ -78,7 +78,7 @@ export function createModelService(deps:ModelServiceDeps){
  return Object.freeze({
   list(actorId:string){return [...profiles.values()].filter(p=>allowed(actorId,p.id)).map(p=>Object.freeze({id:p.id,label:p.label,model:p.model}));},
   cancel(actorId:string,runId:string){const r=active.get(runId);if(!r||r.actorId!==actorId)return false;r.controller.abort();return true;},
-  async run(actorId:string,profileId:string,messages:readonly ModelMessage[],emit:(event:ModelEvent)=>void,signal?:AbortSignal){
+  async run(actorId:string,profileId:string,messages:readonly ModelMessage[],emit:(event:ModelEvent)=>void,signal?:AbortSignal,permit?:()=>boolean){
    const runId=randomUUID();let sequence=0,output='',timedOut=false,registered=false;
    const controller=new AbortController();
    let timer:ReturnType<typeof setTimeout>|undefined;
@@ -91,10 +91,11 @@ export function createModelService(deps:ModelServiceDeps){
     Omit<Extract<ModelEvent,{type:'cancelled'}>,'version'|'runId'|'sequence'>)=>{
     emit(Object.freeze({version:1,runId,sequence:++sequence,...value}) as ModelEvent);
    };
+   const admitted=()=>{try{return allowed(actorId,profileId)&&(permit===undefined||permit()===true);}catch{return false;}};
    const check=()=>{if(controller.signal.aborted)throw new ModelServiceError(timedOut?'timeout':'cancelled');
-    if(!allowed(actorId,profileId))throw new ModelServiceError('permission');};
+    if(!admitted())throw new ModelServiceError('permission');};
    try{
-    if(!allowed(actorId,profileId))throw new ModelServiceError('permission');
+    if(!admitted())throw new ModelServiceError('permission');
     const profile=profiles.get(profileId);
     if(!profile)throw new ModelServiceError('configuration');
     if(active.size>=MAX_RUNS)throw new ModelServiceError('limit');
