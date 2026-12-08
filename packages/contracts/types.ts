@@ -156,6 +156,23 @@ export interface BottomPanelCapability {
   render(input: BottomPanelInput): unknown;
 }
 
+/**
+ * Generic workspace.side-panel v1 contribution for trusted built-in plugins.
+ * The opaque node may represent a complete internal view. No filesystem, model,
+ * credentials or privileged host context is conveyed by this contract.
+ */
+export interface SidePanelInput {
+  readonly visiblePaneCount: number;
+}
+
+export interface SidePanelCapability {
+  readonly id: string;
+  readonly title: string;
+  readonly apiVersion: 1;
+  readonly order: number;
+  render(input: SidePanelInput): unknown;
+}
+
 /** 结构化日志记录（docs/09 必填字段）。 */
 export interface LogRecord {
   timestamp: string;
