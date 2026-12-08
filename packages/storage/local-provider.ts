@@ -2131,6 +2131,8 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
       const nameCheck = validateEntryName(name);
       if (!nameCheck.ok) return { status: 'REJECTED', errorCode: nameCheck.errorCode };
       const relativePath = entryRelativePath(dirCheck.value, nameCheck.value);
+      // Defense in depth for ordinary creation; internal owner initialization is separate.
+      if (isReservedPath(relativePath)) return { status: 'REJECTED', errorCode: 'ERR_PATH_RESERVED' };
 
       const reject = (errorCode: ErrorCode): CreateEntryResult => ({
         status: 'REJECTED',
