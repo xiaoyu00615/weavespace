@@ -141,6 +141,7 @@ import {observeFileMutation,type FileMutationObserver,type FileMutationReceipt} 
 
 export interface LocalHostExtensionRequest {
   readonly clientKey:string;
+  readonly isAuthorized:()=>boolean;
   readonly signal:AbortSignal;
   readonly stream:(event:unknown)=>void;
 }
@@ -2741,7 +2742,7 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
         const raw=req.headers['x-ws-token'];
         const clientKey=createHash('sha256').update(Array.isArray(raw)?raw[0]??'':raw??'').digest('hex');
         try{
-          const result=await localExtension.handlePost(pathname,body,{clientKey,signal:abort.signal,stream});
+          const result=await localExtension.handlePost(pathname,body,{clientKey,isAuthorized:()=>!disposed&&!abort.signal.aborted&&tokenStore.validate(Array.isArray(raw)?raw[0]:raw),signal:abort.signal,stream});
           if(res.destroyed||res.writableEnded)return;
           if(streaming){
             if(!abort.signal.aborted)stream({type:'result',result:result?.body??{status:'unavailable'}});
