@@ -6,6 +6,7 @@
 import {provisionOwnedSession,type ProvisionDeps} from './ai-session-provision.ts';
 import {runOwnedSession} from './ai-owned-session.ts';
 import type {SessionAppendRequest} from '../../../packages/storage/ai-session-transaction.ts';
+import type {SessionStoreAppend} from '../../../packages/storage/ai-session-store.ts';
 
 export interface ProjectConversationRef{
  readonly projectId:string;
@@ -42,7 +43,13 @@ export function createProjectSessionService(deps:ProjectSessionServiceDeps){
    if(result.status!=='ready')return result;
    return {status:'ready' as const,ref:Object.freeze({projectId,projectDataId:result.binding.projectDataId,sessionId})};
   },
-  read:(ref:ProjectConversationRef)=>operate(ref,{kind:'read'}),
-  append:(ref:ProjectConversationRef,request:SessionAppendRequest)=>operate(ref,{kind:'append',request}),
+  async read(ref:ProjectConversationRef){
+   const result=await operate(ref,{kind:'read'});
+   return result.status==='committed'||result.status==='duplicate'?unavailable:result;
+  },
+  async append(ref:ProjectConversationRef,request:SessionAppendRequest):Promise<SessionStoreAppend>{
+   const result=await operate(ref,{kind:'append',request});
+   return result.status==='ready'?unavailable:result;
+  },
  });
 }
