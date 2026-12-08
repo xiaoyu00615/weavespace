@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   windows:
-    name: Windows / TypeScript / P0 RED-GREEN
+    name: Windows / full application checks / R4 P0
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:
@@ -27,23 +27,22 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - name: Verify fixed SHA and detached checkout
+      - name: Verify exact detached checkout
         run: |
           $ErrorActionPreference = 'Stop'
           $actual = git rev-parse HEAD
           if ($LASTEXITCODE -ne 0 -or $actual -ne $env:GITHUB_SHA) { throw 'Checkout SHA mismatch' }
-          $headName = git rev-parse --abbrev-ref HEAD
-          if ($LASTEXITCODE -ne 0 -or $headName -ne 'HEAD') { throw "Expected detached checkout, got '$headName'" }
+          if ((git rev-parse --abbrev-ref HEAD) -ne 'HEAD') { throw 'Expected detached checkout' }
           "sha=$actual" | Set-Content r4-environment.txt
-          "branch=$headName" | Add-Content r4-environment.txt
           "nodeExpected=v22.23.5" | Add-Content r4-environment.txt
 
-      - name: Setup pinned Node
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '22.23.5'
           cache: npm
-          cache-dependency-path: package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            apps/shell/package-lock.json
 
       - name: Record actual environment
         run: |
@@ -51,28 +50,69 @@ jobs:
           "npm=$(npm --version)" | Add-Content r4-environment.txt
           "os=$([System.Environment]::OSVersion.VersionString)" | Add-Content r4-environment.txt
 
-      - name: Install dependencies
+      - name: Install root dependencies
         run: |
-          npm ci 2>&1 | Tee-Object -FilePath r4-npm-ci.log
+          npm ci 2>&1 | Tee-Object r4-npm-root.log
           $rc = $LASTEXITCODE
-          "npm-ci=$rc" | Add-Content r4-exits.log
+          "npm-root=$rc" | Add-Content r4-exits.log
           exit $rc
 
-      - name: Typecheck
+      - name: Install Shell dependencies
         run: |
-          npm run typecheck 2>&1 | Tee-Object -FilePath r4-typecheck.log
+          npm ci --prefix apps/shell 2>&1 | Tee-Object r4-npm-shell.log
           $rc = $LASTEXITCODE
-          "typecheck=$rc" | Add-Content r4-exits.log
+          "npm-shell=$rc" | Add-Content r4-exits.log
           exit $rc
 
-      - name: Run complete P0 and preserve first native result
+      - name: Typecheck core
         run: |
-          npm run test:p0 2>&1 | Tee-Object -FilePath r4-p0.log
+          npm run typecheck 2>&1 | Tee-Object r4-typecheck-core.log
+          $rc = $LASTEXITCODE
+          "typecheck-core=$rc" | Add-Content r4-exits.log
+          exit $rc
+
+      - name: Typecheck applications
+        run: |
+          npm run typecheck:apps 2>&1 | Tee-Object r4-typecheck-apps.log
+          $rc = $LASTEXITCODE
+          "typecheck-apps=$rc" | Add-Content r4-exits.log
+          exit $rc
+
+      - name: Build Shell
+        run: |
+          npm run build:shell 2>&1 | Tee-Object r4-build-shell.log
+          $rc = $LASTEXITCODE
+          "build-shell=$rc" | Add-Content r4-exits.log
+          exit $rc
+
+      - name: Check package boundaries
+        run: |
+          npm run check:package 2>&1 | Tee-Object r4-check-package.log
+          $rc = $LASTEXITCODE
+          "check-package=$rc" | Add-Content r4-exits.log
+          exit $rc
+
+      - name: Run focused Suite 155
+        run: |
+          node --test --test-reporter=tap tests/suites/155-ui-f04-command-palette.test.ts 2>&1 | Tee-Object r4-suite155.tap
+          $rc = $LASTEXITCODE
+          "suite155=$rc" | Add-Content r4-exits.log
+          exit $rc
+
+      - name: Run complete original P0 with TAP reporter
+        env:
+          NODE_OPTIONS: '--test-reporter=tap'
+        run: |
+          npm run test:p0 2>&1 | Tee-Object r4-p0.tap
           $rc = $LASTEXITCODE
           "test-p0=$rc" | Add-Content r4-exits.log
-          exit $rc
+          if ($rc -ne 0) { exit $rc }
+          node tools/dev/verify-uif04-r4-01.mjs r4-p0.tap $rc 2>&1 | Tee-Object r4-p0-verify.log
+          $verify = $LASTEXITCODE
+          "test-p0-verify=$verify" | Add-Content r4-exits.log
+          exit $verify
 
-      - name: Verify tracked source unchanged by tests
+      - name: Verify tracked source unchanged
         if: always()
         run: |
           git diff --exit-code HEAD --
@@ -80,15 +120,21 @@ jobs:
           "tracked-diff=$rc" | Add-Content r4-exits.log
           exit $rc
 
-      - name: Upload native logs even on RED
+      - name: Upload native evidence even on RED
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ui-f04-r4-01-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ui-f04-r4-01-full-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             r4-environment.txt
-            r4-npm-ci.log
-            r4-typecheck.log
-            r4-p0.log
+            r4-npm-root.log
+            r4-npm-shell.log
+            r4-typecheck-core.log
+            r4-typecheck-apps.log
+            r4-build-shell.log
+            r4-check-package.log
+            r4-suite155.tap
+            r4-p0.tap
+            r4-p0-verify.log
             r4-exits.log
           if-no-files-found: error
