@@ -17,15 +17,15 @@ try{
  Assert-AiDenied $f.dir ($f.dir+'.parked') 'P06-held-parent-directory-rename-denied'
  Signal-AiGo $f;$ra=Get-AiResult $f a $a;$rb=Get-AiResult $f b $b;if(@(@($ra,$rb)|Where-Object {$_ -eq 0}).Count -ne 1){throw "expected one winner $ra,$rb"}
  $winner=if($ra -eq 0){'a'}else{'b'};$loser=if($ra -eq 0){'b'}else{'a'};$err=if($ra -eq 0){$rb}else{$ra};if($err -notin @(80,183)){throw "wrong collision $err"}
- Assert-AiContent $f.dest $winner;C (Join-Path $f.dir "stage-$loser.tmp") $loser;if(Test-Path (Join-Path $f.dir "stage-$winner.tmp")){throw 'winner stage remains'}
+ Assert-AiContent $f.dest $winner;Assert-AiContent (Join-Path $f.dir "stage-$loser.tmp") $loser;if(Test-Path (Join-Path $f.dir "stage-$winner.tmp")){throw 'winner stage remains'}
  Write-AiLog 'P01-two-process-relative-cas' @{a=$ra;b=$rb;winner=$winner}
- $f=F before;$p=Start-AiWorker $f before;W (Join-Path $f.control 'before.ready') $p;K $p;if(Test-Path $f.dest){throw 'pre-crash published'};C (Join-Path $f.dir 'stage-before.tmp') before;Write-AiLog 'P02-crash-before' @{committed=$false;stagePreserved=$true}
- $f=F after;$p=Start-AiWorker $f after;W (Join-Path $f.control 'after.ready') $p;G $f;$rp=Join-Path $f.control 'after.result';W $rp $p;$end=[DateTime]::UtcNow.AddSeconds(5);$v='';while([DateTime]::UtcNow -lt $end){try{$v=[IO.File]::ReadAllText($rp)}catch{};if($v -match '^\d+$'){break};Start-Sleep -Milliseconds 25};if($v -cne '0' -or $p.HasExited){throw 'not published before crash'};K $p;C $f.dest after;Write-AiLog 'P03-crash-after' @{committed=$true;sha256=(Get-FileHash $f.dest).Hash}
+ $f=F before;$p=Start-AiWorker $f before;W (Join-Path $f.control 'before.ready') $p;K $p;if(Test-Path $f.dest){throw 'pre-crash published'};Assert-AiContent (Join-Path $f.dir 'stage-before.tmp') before;Write-AiLog 'P02-crash-before' @{committed=$false;stagePreserved=$true}
+ $f=F after;$p=Start-AiWorker $f after;W (Join-Path $f.control 'after.ready') $p;G $f;$rp=Join-Path $f.control 'after.result';Wait-AiPath $rp $p;$end=[DateTime]::UtcNow.AddSeconds(5);$v='';while([DateTime]::UtcNow -lt $end){try{$v=[IO.File]::ReadAllText($rp)}catch{};if($v -match '^\d+$'){break};Start-Sleep -Milliseconds 25};if($v -cne '0' -or $p.HasExited){throw 'not published before crash'};K $p;Assert-AiContent $f.dest after;Write-AiLog 'P03-crash-after' @{committed=$true;sha256=(Get-FileHash $f.dest).Hash}
  foreach($id in @('collision','hard','junction')){$f=F $id;$sent=Join-Path $f.control sentinel;[IO.File]::WriteAllText($sent,'FOREIGN SENTINEL')
   if($id -eq 'collision'){[IO.File]::WriteAllText($f.dest,'FOREIGN SENTINEL')}
   if($id -eq 'hard'){New-Item -ItemType HardLink -Path $f.dest -Target $sent|Out-Null}
   if($id -eq 'junction'){$out=Join-Path $f.control outside;[IO.Directory]::CreateDirectory($out)|Out-Null;[IO.File]::WriteAllText((Join-Path $out sentinel),'FOREIGN SENTINEL');New-Item -ItemType Junction -Path $f.dest -Target $out|Out-Null}
-  $hash=(Get-FileHash $sent).Hash;$p=Start-AiWorker $f $id;W (Join-Path $f.control "$id.ready") $p;G $f;$rc=Get-AiResult $f $id $p;if($rc -eq 0){throw 'foreign target overwritten'};C (Join-Path $f.dir "stage-$id.tmp") $id;if((Get-FileHash $sent).Hash -ne $hash){throw 'sentinel changed'}
+  $hash=(Get-FileHash $sent).Hash;$p=Start-AiWorker $f $id;W (Join-Path $f.control "$id.ready") $p;G $f;$rc=Get-AiResult $f $id $p;if($rc -eq 0){throw 'foreign target overwritten'};Assert-AiContent (Join-Path $f.dir "stage-$id.tmp") $id;if((Get-FileHash $sent).Hash -ne $hash){throw 'sentinel changed'}
   if($id -ne 'junction' -and [IO.File]::ReadAllText($f.dest) -cne 'FOREIGN SENTINEL'){throw 'foreign destination changed'}
   if($id -eq 'junction' -and [IO.File]::ReadAllText((Join-Path $out sentinel)) -cne 'FOREIGN SENTINEL'){throw 'junction target changed'}
   Write-AiLog "P04-$id-relative-collision" @{error=$rc;preserved=$true}
