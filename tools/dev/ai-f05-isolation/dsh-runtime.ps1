@@ -111,6 +111,37 @@ try{
  [string[]]$frames=@($commands|ForEach-Object{($_|ConvertTo-Json -Depth 10 -Compress)+"`n"})
  $envBlock=(@("SystemRoot=$env:SystemRoot","WINDIR=$env:WINDIR","TEMP=$scratch","TMP=$scratch","USERPROFILE=$user","HOME=$user","APPDATA=$user","LOCALAPPDATA=$user","PATH=$runtime","DSH_HOME=$dshScratchHome","DSH_TELEMETRY_DISABLED=1") -join [char]0)+[char]0+[char]0
  $cmd=(@($node,'--preserve-symlinks','--preserve-symlinks-main',$bin,'--profile','sdk-minimal','--patch',$patch)|ForEach-Object{'"'+$_+'"'}) -join ' '
+ # Diagnostic only: same SID, job limit, environment, cwd and ACLs as actual DSH.
+ # Do not substitute a canonical path or alter Node/DSH resolution.
+ $pathProbe=Join-Path $runtime 'path-probe.cjs'
+ @'
+const fs=require('node:fs');
+const path=require('node:path');
+const [bin,runtime,scratch]=process.argv.slice(2);
+const targets={bin,runtime,scratch,workspace:process.cwd(),packageDir:path.dirname(path.dirname(bin)),ancestor:path.dirname(path.dirname(runtime))};
+const result={node:process.version,targets:{}};
+for(const [name,target] of Object.entries(targets)){
+ const ops={stat:()=>fs.statSync(target).isDirectory(),realpath:()=>fs.realpathSync(target),native:()=>fs.realpathSync.native(target)};
+ if(name==='bin')ops.read=()=>fs.readFileSync(target).length;
+ result.targets[name]={};
+ for(const [op,fn] of Object.entries(ops)){
+  try{result.targets[name][op]={ok:true,value:fn()};}
+  catch(e){result.targets[name][op]={ok:false,code:e.code??null,syscall:e.syscall??null};}
+ }
+}
+console.log(JSON.stringify(result));
+'@ | Set-Content -LiteralPath $pathProbe -Encoding utf8
+ $probeArgs=@($pathProbe,$bin,$runtime,$scratch)
+ $probePositive=& $node --preserve-symlinks --preserve-symlinks-main @probeArgs
+ Assert ($LASTEXITCODE -eq 0) 'Path diagnostic positive execution failed'
+ $probePositive | Set-Content (Join-Path $repo 'dsh-path-positive.json') -Encoding utf8
+ $probeCmd=(@($node,'--preserve-symlinks','--preserve-symlinks-main')+$probeArgs|ForEach-Object{'"'+$_+'"'}) -join ' '
+ $probeLog=Join-Path $repo 'dsh-path-restricted.log'
+ $result.pathDiagnosticExit=[AppContainerProbe]::Run($sid,$node,$probeCmd,$workspace,$envBlock,$probeLog)
+ Assert ($result.pathDiagnosticExit -eq 0) 'Path diagnostic process failed'
+ $result.pathDiagnostic=Get-Content -Raw -LiteralPath $probeLog|ConvertFrom-Json
+ # Capture the exact installed CLI startup source, not an assumed upstream tag.
+ Get-Content -LiteralPath $bin -TotalCount 60 | Set-Content (Join-Path $repo 'dsh-pinned-bin-startup.txt') -Encoding utf8
  $rpc=Join-Path $control 'restricted.jsonl';$boot=Join-Path $control 'restricted-boot.log'
  try{$code=[AppContainerProbe]::RunRpcProbe($sid,$node,$cmd,$workspace,$envBlock,$boot,$frames,$rpc)}
  finally{

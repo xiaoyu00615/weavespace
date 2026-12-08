@@ -1,7 +1,7 @@
 name: WeaveSpace AI-F05 / isolated DSH runtime feasibility
 on:
   push:
-    branches: [wip/ai-f05-dsh-isolated-runtime-pre, wip/ai-f05-isolated-runtime-r1, wip/ai-f05-isolated-runtime-r2]
+    branches: [wip/ai-f05-dsh-isolated-runtime-pre, wip/ai-f05-isolated-runtime-r1, wip/ai-f05-isolated-runtime-r2, wip/ai-f05-isolated-runtime-r3]
 permissions:
   contents: read
 jobs:
@@ -43,4 +43,7 @@ jobs:
             dsh-isolation-effective.patch.yml
             dsh-isolation-positive.stdout.log
             dsh-isolation-positive.stderr.log
+            dsh-path-positive.json
+            dsh-path-restricted.log
+            dsh-pinned-bin-startup.txt
           if-no-files-found: error
