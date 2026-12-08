@@ -1,0 +1,152 @@
+// Actual Shell Demo + isolated real legacy Host fixture and Chrome CDP. No save or native picker.
+import assert from 'node:assert/strict';
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+const url=process.env.WS_A11Y_APP_URL,port=Number(process.env.WS_A11Y_CDP_PORT),dir=process.env.WS_A11Y_EVIDENCE;
+if(!url||new URL(url).hostname!=='127.0.0.1'||!Number.isInteger(port)||!dir)throw Error('Explicit isolated environment required');
+mkdirSync(dir,{recursive:true});
+const report={scope:'actual Shell + managed Multi Host with isolated project roots; test-only picker, no native picker or hardware',head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cases:[],snapshots:[],requests:[],responses:[]};
+let ws,seq=0,exit=2;
+const pending=new Map();
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+const http=async path=>{const r=await fetch('http://127.0.0.1:'+port+path,{signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error('CDP HTTP '+r.status);return r.json()};
+function send(method,params={}){
+ return new Promise((resolve,reject)=>{const id=++seq;const timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout '+method));},5000);pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({id,method,params}));});
+}
+async function ev(expression){const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
+async function wait(expr){for(let i=0;i<60;i++){try{if(await ev(expr))return;}catch{}await delay(100);}throw Error('Precondition timed out: '+expr);}
+async function click(sel){const ok=await ev('(()=>{const x=document.querySelector('+JSON.stringify(sel)+');if(!x||!x.getClientRects().length)return false;x.click();return true})()');assert.equal(ok,true,'visible click target '+sel);}
+async function shot(name){const r=await send('Page.captureScreenshot',{format:'png'});writeFileSync(join(dir,'browser166-'+name+'.png'),Buffer.from(r.data,'base64'));}
+async function snapshot(label){
+ const s=await ev(`(()=>{const q=s=>document.querySelector(s),rect=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right}};
+ const dock=q('.ws-side-dock'),toggle=q('.ws-side-dock__toggle'),ed=q('.editor__area');
+ const tabs=[...document.querySelectorAll('.ws-side-dock [role=tab]')];
+ return {nav:q('.nav__item[aria-current=page]')?.id,dock:!!dock,expanded:toggle?.getAttribute('aria-expanded')??null,
+ tabs:tabs.map(t=>({id:t.id,controls:t.getAttribute('aria-controls'),label:t.getAttribute('aria-label')||t.textContent,selected:t.getAttribute('aria-selected'),tabIndex:t.tabIndex})),
+ selected:tabs.filter(t=>t.getAttribute('aria-selected')==='true').map(t=>t.getAttribute('aria-label')||t.textContent),
+ validAria:tabs.every(t=>{const p=document.getElementById(t.getAttribute('aria-controls'));return p&&p.getAttribute('aria-labelledby')===t.id}),
+ summary:!!q('.ws-summary-panel'),panelText:q('.ws-summary-panel')?.textContent??null,
+ editor:ed?.value??null,dirty:!!q('.statusbar__dirty'),footer:q('.editor__footer')?.innerText??null,mode:q('.toolbar__mode')?.dataset.mode??null,
+ groups:[...document.querySelectorAll('.pane[data-group-id]')].map(x=>x.getAttribute('data-group-id')),
+ dockRect:rect(dock),mainRect:rect(q('.main')),leftRect:rect(q('.side')),width:innerWidth,scrollWidth:document.documentElement.scrollWidth};
+ })()`);
+ report.snapshots.push({label,...s});return s;
+}
+async function test(id,fn){try{await fn();report.cases.push({id,ok:true});console.log(id,'PASS');}catch(e){report.cases.push({id,ok:false,error:String(e)});console.error(id,'FAIL',String(e));}}
+try{
+ const targets=(await http('/json/list')).filter(t=>t.type==='page'&&t.url===url);
+ if(targets.length!==1)throw Error('Expected exact unique page target');
+ report.browser=(await http('/json/version')).Browser;
+ ws=new WebSocket(targets[0].webSocketDebuggerUrl);
+ await new Promise((res,rej)=>{const t=setTimeout(()=>rej(Error('CDP connect timeout')),5000);ws.onopen=()=>{clearTimeout(t);res()};ws.onerror=()=>{clearTimeout(t);rej(Error('CDP error'))}});
+ let blockSnapshot=false;
+ ws.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result)}
+  if(m.method==='Fetch.requestPaused'){
+    const requestId=m.params.requestId;
+    const path=new URL(m.params.request.url).pathname;
+    void send(blockSnapshot&&path==='/api/workspace/state'?'Fetch.failRequest':'Fetch.continueRequest',blockSnapshot&&path==='/api/workspace/state'?{requestId,errorReason:'Failed'}:{requestId}).catch(e=>console.error('interception',String(e)));
+  }
+  if(m.method==='Network.requestWillBeSent'){const q=m.params.request;const path=new URL(q.url).pathname;if(path.startsWith('/api/'))report.requests.push({id:m.params.requestId,method:q.method,path});}
+  if(m.method==='Network.responseReceived'){const q=m.params.response;const path=new URL(q.url).pathname;if(path.startsWith('/api/'))report.responses.push({id:m.params.requestId,path,status:q.status});}
+ };
+ await send('Runtime.enable');await send('Page.enable');await send('Network.enable');await send('Page.bringToFront');await send('Page.navigate',{url});
+ const managed=await(await fetch('http://127.0.0.1:5177/api/workspace/state')).json();
+ assert.equal(managed.status,'APPLIED');assert.equal(managed.workspaceMode,'multi');assert.equal(managed.projects.length,2);assert.equal(managed.mutating,false);
+ const A=managed.workspaceKey;assert.match(A,/^[a-f0-9]{64}$/);
+ const foreign=A==='a'.repeat(64)?'b'.repeat(64):'a'.repeat(64);
+ const prefix='ws:side-dock:v1:',oldPrefix='ws:workspace:v1:record:',owner='weavespace.workspace-summary:pane-summary';
+ const raw=k=>ev("localStorage.getItem("+JSON.stringify(prefix+k)+")");
+ const set=(k,v)=>ev("localStorage.setItem("+JSON.stringify(k)+","+JSON.stringify(v)+")");
+ const rec=(k,w,c)=>JSON.stringify({version:1,workspaceKey:k,selectedKey:owner,preferredWidth:w,collapsed:c});
+ const width=()=>ev("Math.round(document.querySelector('.ws-side-dock').getBoundingClientRect().width)");
+ const expanded=()=>ev("document.querySelector('.ws-side-dock__toggle')?.getAttribute('aria-expanded')");
+ const live=key=>"window.__wsLifecycle?.()?.mode==='live'&&window.__wsLifecycle?.()?.workspaceKey==="+JSON.stringify(key);
+ const waitWidth=w=>wait("Math.round(document.querySelector('.ws-side-dock')?.getBoundingClientRect().width) === "+w);
+ const setV1=async(k,collapsed)=>{
+   const savedAt=new Date().toISOString();
+   const record={version:1,workspaceKey:k,savedAt,ui:{navCollapsed:false,navKey:'projects',treeCollapsed:false,auxCollapsed:collapsed,auxTab:'ai',layout:'single',splitRatio:50,focusedPane:'primary'},activeProjectId:'project-a',expandedByProject:{'project-a':{}},tabs:[],panes:{primary:{tabIndex:null,mode:'editor'},secondary:{tabIndex:null,mode:'preview'}}};
+   const bytes=JSON.stringify(record);
+   await set(oldPrefix+k,bytes);await set('ws:workspace:v1:last',JSON.stringify({version:1,workspaceKey:k,savedAt}));
+   return bytes;
+ };
+ async function reload(){await send('Page.reload',{ignoreCache:true});await wait("!!document.querySelector('.toolbar__mode')&&!!window.__wsLifecycle");}
+ async function key(k,code){await send('Input.dispatchKeyEvent',{type:'keyDown',key:k,code:k,windowsVirtualKeyCode:code});await send('Input.dispatchKeyEvent',{type:'keyUp',key:k,code:k,windowsVirtualKeyCode:code});}
+ async function clickText(selector,substring){
+   assert.equal(await ev("(()=>{const e=[...document.querySelectorAll("+JSON.stringify(selector)+")].find(e=>e.textContent.includes("+JSON.stringify(substring)+")&&!e.disabled);if(!e)return false;e.click();return true})()"),true);
+ }
+ await wait("!!document.querySelector('.toolbar__mode')");
+ await test('M01-demo-no-persistence',async()=>{
+   await click('.ws-side-dock__toggle');await wait("!!document.querySelector('.ws-summary-panel')");
+   await ev("document.querySelector('.ws-side-dock__resize').focus()");await key('ArrowLeft',37);
+   assert.equal(await ev("Object.keys(localStorage).filter(k=>k.startsWith('ws:side-dock:v1:')).length"),0);
+ });
+ const aInitial=rec(A,430,false),fInitial=rec(foreign,610,true);
+ let foreignV1;
+ await test('M02-mismatched-V1-boot-only-exact-side-record',async()=>{
+   // Navigate from Demo with seeded, legal but foreign V1. The actual Host owns A.
+   await set(prefix+A,aInitial);await set(prefix+foreign,fInitial);foreignV1=await setV1(foreign,true);
+   await reload();await wait(live(A));await waitWidth(430);await wait("!!document.querySelector('.ws-summary-panel')");
+   await delay(600);
+   assert.equal(await raw(A),aInitial);assert.equal(await raw(foreign),fInitial);
+   assert.equal(await ev("localStorage.getItem("+JSON.stringify(oldPrefix+foreign)+")"),foreignV1);
+   assert.ok(report.responses.some(q=>q.path==='/api/workspace/state'&&q.status===200));
+   await shot('verified-A');
+ });
+ let savedA;
+ await test('M03-explicit-width-collapse-select-and-reload',async()=>{
+   await waitWidth(430);
+   await ev("document.querySelector('.ws-side-dock__resize').focus()");await key('ArrowLeft',37);
+   await waitWidth(440);await wait("JSON.parse(localStorage.getItem("+JSON.stringify(prefix+A)+"))?.preferredWidth===440");
+   await click('.toolbar__icon[aria-label="辅助面板"]');await wait("document.querySelector('.ws-side-dock__toggle')?.getAttribute('aria-expanded')==='false'");
+   assert.equal(JSON.parse(await raw(A)).collapsed,true);
+   await click('.ws-side-dock [role=tab][aria-label="窗格概览"]');await waitWidth(440);
+   savedA=await raw(A);assert.deepEqual(JSON.parse(savedA),JSON.parse(rec(A,440,false)));
+   await delay(600);await reload();await wait(live(A));await waitWidth(440);
+   assert.equal(await raw(A),savedA);
+ });
+ let B;
+ await test('M04-real-add-project-with-verification-denied-no-cross-write',async()=>{
+   assert.ok(savedA,'M03 required');blockSnapshot=true;
+   await send('Fetch.enable',{patterns:[{urlPattern:'*api/workspace/state*',requestStage:'Request'}]});
+   await click('.tree__add');await wait("!!document.querySelector('[data-add-project]')");
+   await clickText('[data-add-project] button','继续选择文件夹');
+   for(let i=0;i<100;i++){if(await ev("document.querySelector('[data-add-project]')?.getAttribute('data-add-project')==='done'"))break;await delay(200);}
+   assert.equal(await ev("document.querySelector('[data-add-project]')?.getAttribute('data-add-project')"),'done');
+   await clickText('[data-add-project] button','好的');
+   const after=await(await fetch('http://127.0.0.1:5177/api/workspace/state')).json();
+   assert.equal(after.projects.length,3);B=after.workspaceKey;assert.notEqual(B,A);await wait(live(B));
+   await delay(600);
+   if(await expanded()==='false')await click('.ws-side-dock__toggle');
+   await wait("!!document.querySelector('.ws-side-dock__resize')");
+   await ev("document.querySelector('.ws-side-dock__resize').focus()");await key('ArrowLeft',37);
+   assert.equal(await raw(B),null,'unverified workspace must not persist');
+   assert.equal(await raw(A),savedA);assert.equal(await raw(foreign),fInitial);
+   blockSnapshot=false;await send('Fetch.disable');
+ });
+ await test('M05-new-verified-workspace-hydrates-its-own-layout',async()=>{
+   assert.ok(B,'M04 required');blockSnapshot=false;await send('Fetch.disable');
+   const bInitial=rec(B,380,false);await set(prefix+B,bInitial);await setV1(B,true);
+   await reload();await wait(live(B));await waitWidth(380);await delay(600);
+   assert.equal(await raw(B),bInitial);assert.equal(await raw(A),savedA);assert.equal(await raw(foreign),fInitial);
+   await shot('verified-B');
+ });
+ await test('M06-dirty-document-layout-operations-no-save',async()=>{
+   assert.ok(B,'M04 required');await wait(live(B));
+   assert.equal(await ev("(()=>{const e=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent==='README.md');if(!e)return false;e.closest('.tree__row').click();return true})()"),true);
+   await wait("!!document.querySelector('.editor__area')");
+   await ev("(()=>{const e=document.querySelector('.editor__area');e.focus();e.setSelectionRange(e.value.length,e.value.length)})()");
+   await send('Input.insertText',{text:'\nSIDE_MULTI_DIRTY'});
+   await wait("document.querySelector('.editor__area')?.value.includes('SIDE_MULTI_DIRTY')&&!!document.querySelector('.statusbar__dirty')");
+   for(let i=0;i<60&&!report.responses.some(q=>q.path==='/api/edit'&&q.status===200);i++)await delay(100);
+   assert.ok(report.responses.some(q=>q.path==='/api/edit'&&q.status===200));
+   const before=await snapshot('dirty');
+   await click('.ws-side-dock__toggle');await click('.ws-side-dock__toggle');
+   const after=await snapshot('dirty-after');assert.equal(after.editor,before.editor);assert.equal(after.dirty,true);assert.deepEqual(after.groups,before.groups);
+   assert.equal(report.requests.filter(q=>q.path==='/api/save').length,0);
+   assert.equal(await raw(A),savedA);assert.equal(await raw(foreign),fInitial);
+ });
+ exit=report.cases.length===6&&report.cases.every(x=>x.ok)?0:1;
+}catch(e){report.fatal=String(e);console.error(report.fatal);}
+finally{report.exit=exit;writeFileSync(join(dir,'browser166-layout.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit,fatal:report.fatal}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
+process.exit(exit);
