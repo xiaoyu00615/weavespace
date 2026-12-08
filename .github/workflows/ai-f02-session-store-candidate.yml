@@ -1,7 +1,7 @@
-name: WeaveSpace AI-F02 / project session service
+name: WeaveSpace AI-F03 / shared model service
 on:
   push:
-    branches: [wip/ai-f02-project-session-service]
+    branches: [wip/ai-f03-model-service-candidate]
 permissions:
   contents: read
 jobs:
@@ -27,13 +27,13 @@ jobs:
       - name: Original native and session store contracts
         shell: pwsh
         run: |
-          node --experimental-strip-types --test tests/native/ai-session-native.test.mjs tests/native/ai-session-store.test.mjs tests/native/ai-owned-session.test.mjs tests/native/ai-session-init.test.mjs tests/native/ai-session-provision.test.mjs tests/native/ai-file-lineage.test.mjs tests/native/ai-lineage-journal.test.mjs tests/native/file-mutation-observer.test.mjs tests/native/ai-lineage-consumer.test.mjs tests/native/ai-project-session-service.test.mjs 2>&1 | Tee-Object -FilePath ai-session-contract.tap
+          node --experimental-strip-types --test tests/native/ai-session-native.test.mjs tests/native/ai-session-store.test.mjs tests/native/ai-owned-session.test.mjs tests/native/ai-session-init.test.mjs tests/native/ai-session-provision.test.mjs tests/native/ai-file-lineage.test.mjs tests/native/ai-lineage-journal.test.mjs tests/native/file-mutation-observer.test.mjs tests/native/ai-lineage-consumer.test.mjs tests/native/ai-project-session-service.test.mjs tests/native/ai-model-service.test.mjs 2>&1 | Tee-Object -FilePath ai-session-contract.tap
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Preserve actual evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ai-project-session-service
+          name: ai-model-service
           path: |
             ai-session-build.log
             ai-session-contract.tap
