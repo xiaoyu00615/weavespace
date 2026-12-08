@@ -20,6 +20,10 @@ import { isApiVersionSupported, validateManifest, type ManifestViolation } from 
 export interface PluginModule {
   activate?: () => void | Promise<void>;
   deactivate?: () => void | Promise<void>;
+  /** Owner-local synchronous admission: return true only when no work/draft/approval is pending.
+   * No legacy force override; absent guard preserves the pre-existing module contract.
+   */
+  canDeactivate?: () => boolean;
   /**
    * 能力实现：能力名（不含版本后缀）→ 实现对象。
    * 只有被 `manifest.provides` 声明的能力才会被解析出来；未声明的实现被忽略。
@@ -91,7 +95,14 @@ export const DEFAULT_CORE_DEPENDENCIES: readonly string[] = Object.freeze([
   'weavespace.command',
 ]);
 
+/** Immutable, minimal lifecycle invalidation; never a mutable PluginRecord. */
+export interface PluginLifecycleEvent {
+  readonly pluginId: string;
+  readonly status: PluginStatus;
+}
+
 export interface PluginRuntime {
+  subscribeLifecycle(listener: (event: PluginLifecycleEvent) => void): () => void;
   register(manifest: PluginManifest, module?: PluginModule): RegisterResult;
   activate(pluginId: string): Promise<PluginRecord | undefined>;
   deactivate(pluginId: string, options?: { force?: boolean }): Promise<DeactivateResult>;
@@ -130,6 +141,33 @@ export function createPluginRuntime(options: PluginRuntimeOptions = {}): PluginR
   const coreCapabilities = new Set(options.coreCapabilities ?? DEFAULT_CORE_DEPENDENCIES);
   const records = new Map<string, PluginRecord>();
   const modules = new Map<string, PluginModule>();
+  const lifecycleListeners = new Set<(event: PluginLifecycleEvent) => void>();
+  function publishLifecycle(record: PluginRecord): void {
+    const event = Object.freeze({pluginId: record.pluginId, status: record.status});
+    // An observer cannot veto the operation or suppress delivery to other observers.
+    for (const listener of [...lifecycleListeners]) {
+      try { listener(event); } catch { /* notification is not an admission gate */ }
+    }
+  }
+
+  function ownerAllowsDeactivation(pluginId: string): boolean {
+    try {
+      const module = modules.get(pluginId);
+      const guard = module?.canDeactivate;
+      if (guard === undefined) return true;
+      if (typeof guard !== 'function') return false;
+      const result: unknown = guard.call(module);
+      if (result === true) return true;
+      // A malformed async guard is denied synchronously. Consume a rejected promise
+      // rather than letting an unsupported return value become an unhandled rejection.
+      if (typeof result === 'object' && result !== null || typeof result === 'function') {
+        void Promise.resolve(result).catch(() => undefined);
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
   /** 注册时保留清单，供依赖校验使用（record 只保留诊断所需字段）。 */
   const manifests = new Map<string, PluginManifest>();
   /** 能力名 → pluginId（按注册顺序）。 */
@@ -247,6 +285,10 @@ export function createPluginRuntime(options: PluginRuntimeOptions = {}): PluginR
   }
 
   return {
+    subscribeLifecycle(listener) {
+      lifecycleListeners.add(listener);
+      return () => { lifecycleListeners.delete(listener); };
+    },
     register(manifest: PluginManifest, module?: PluginModule): RegisterResult {
       const violations = validateManifest(manifest);
       if (violations.length > 0) {
@@ -275,6 +317,7 @@ export function createPluginRuntime(options: PluginRuntimeOptions = {}): PluginR
             capabilities: [],
           };
           records.set(manifest.id, record);
+          publishLifecycle(record);
           return { ok: false, record, errorCode: 'ERR_CAPABILITY_INCOMPATIBLE' };
         }
       }
@@ -295,6 +338,7 @@ export function createPluginRuntime(options: PluginRuntimeOptions = {}): PluginR
           capabilities: [],
         };
         records.set(manifest.id, record);
+        publishLifecycle(record);
         return { ok: false, record, errorCode: 'ERR_PLUGIN_INCOMPATIBLE' };
       }
 
@@ -316,6 +360,7 @@ export function createPluginRuntime(options: PluginRuntimeOptions = {}): PluginR
         extensions: record.fileExtensions,
         capabilities: record.capabilities,
       });
+      publishLifecycle(record);
       return { ok: true, record };
     },
 
@@ -344,10 +389,12 @@ export function createPluginRuntime(options: PluginRuntimeOptions = {}): PluginR
             errorCode: 'ERR_PLUGIN_DEPENDENCY_MISSING',
             missing,
           });
+          publishLifecycle(record);
           return record;
         }
 
         record.status = 'ACTIVATING';
+        publishLifecycle(record);
         const startedAt = Date.now();
         try {
           await modules.get(pluginId)?.activate?.();
@@ -369,6 +416,7 @@ export function createPluginRuntime(options: PluginRuntimeOptions = {}): PluginR
             message: record.lastErrorMessage,
           });
         }
+        publishLifecycle(record);
         return record;
       });
 
@@ -405,7 +453,17 @@ export function createPluginRuntime(options: PluginRuntimeOptions = {}): PluginR
             reason: '插件仍有未保存内容，拒绝卸载（docs/06）',
           };
         }
+        if (!ownerAllowsDeactivation(pluginId)) {
+          log('PLUGIN_DEACTIVATE_BLOCKED', record, { errorCode: 'ERR_PLUGIN_DEACTIVATE_BLOCKED' });
+          return {
+            ok: false,
+            status: record.status,
+            errorCode: 'ERR_PLUGIN_DEACTIVATE_BLOCKED',
+            reason: '插件仍有进行中的任务、未保存内容或待确认操作，暂不能停用',
+          };
+        }
         record.status = 'DEACTIVATING';
+        publishLifecycle(record);
         try {
           await modules.get(pluginId)?.deactivate?.();
           record.status = 'INACTIVE';
@@ -417,6 +475,7 @@ export function createPluginRuntime(options: PluginRuntimeOptions = {}): PluginR
           record.lastErrorMessage = (err as Error).message;
           log('PLUGIN_DEACTIVATE_FAILED', record, { errorCode: 'ERR_PLUGIN_CRASHED' });
         }
+        publishLifecycle(record);
         return { ok: record.status === 'INACTIVE', status: record.status };
       });
     },

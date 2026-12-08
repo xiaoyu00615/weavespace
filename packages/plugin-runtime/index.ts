@@ -8,6 +8,7 @@ export {
   DEFAULT_CORE_DEPENDENCIES,
   type CapabilityResolution,
   type DeactivateResult,
+  type PluginLifecycleEvent,
   type PluginModule,
   type PluginRecord,
   type PluginRuntime,
