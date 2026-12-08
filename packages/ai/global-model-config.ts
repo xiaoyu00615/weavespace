@@ -78,8 +78,8 @@ export function createGlobalModelConfig(deps:GlobalModelDeps){
    }catch{return {status:'unavailable'} as const;}
   },
   cancel:(actor:string,runId:string)=>service.cancel(actor,runId),
-  run(actor:string,p:string,messages:readonly ModelMessage[],emit:(event:ModelEvent)=>void,signal?:AbortSignal){
-   return service.run(actor,p,messages,emit,signal);
+  run(actor:string,p:string,messages:readonly ModelMessage[],emit:(event:ModelEvent)=>void,signal?:AbortSignal,permit?:()=>boolean){
+   return service.run(actor,p,messages,emit,signal,permit);
   },
   async testConnection(actor:string,p:string,signal?:AbortSignal){
    if(!manage(actor,p)||!use(actor,p))return {status:'denied'} as const;
