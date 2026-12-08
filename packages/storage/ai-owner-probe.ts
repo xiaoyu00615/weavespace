@@ -35,7 +35,8 @@ type Directory = { path:string; identity:ExactEntryIdentity; birthtimeNs:bigint 
 type FileEvidence = { identity:ExactEntryIdentity; birthtimeNs:bigint; raw:string; bytes:Buffer };
 type Observation = { result:Positive; owner?:Directory; ai?:Directory; marker?:FileEvidence; ignore?:FileEvidence; receipt?:FileEvidence };
 class ProbeFailure extends Error {
-  constructor(readonly status:'unsafe'|'unavailable'){super(status);}
+  readonly status:'unsafe'|'unavailable';
+  constructor(status:'unsafe'|'unavailable'){super(status);this.status=status;}
 }
 const unsafe = ():never => {throw new ProbeFailure('unsafe');};
 const unavailable = ():never => {throw new ProbeFailure('unavailable');};
