@@ -28,6 +28,9 @@ import { collectSidePanels, type SidePanelContribution } from './side-panels.ts'
 import dockStatusManifest from '../../../../plugins/dock-status/manifest.json';
 import { createDockStatusClientModule } from '../../../../plugins/dock-status/client.tsx';
 import { collectBottomPanels, type BottomPanelContribution } from './bottom-panels.ts';
+import aiChatManifest from '../../../../plugins/ai-chat/manifest.json';
+import { createAiChatClientModule } from '../../../../plugins/ai-chat/client.tsx';
+import { createAiClient } from '../client/ai-client.ts';
 
 export interface ShellPluginInfo {
   pluginId: string;
@@ -83,6 +86,7 @@ interface RegistryPlugin {
 }
 
 const BUILTIN_PLUGINS: readonly RegistryPlugin[] = [
+  { manifest: aiChatManifest as PluginManifest, module: createAiChatClientModule(createAiClient()), activate: false },
   { manifest: markdownManifest as PluginManifest, module: createMarkdownClientModule(), activate: true },
   { manifest: plaintextManifest as PluginManifest, module: createPlaintextClientModule(), activate: true },
   { manifest: summaryManifest as PluginManifest, module: createWorkspaceSummaryClientModule(), activate: true },
