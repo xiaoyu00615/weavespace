@@ -1,0 +1,2 @@
+# AI-F02 native Node-API binding PRE
+Parent e8925006181d3cd67b0ae0c8f7be304252bc0a0f. First workflow attempt 48044365853 did not reach compilation: checkout ref contained a literal leading backslash before the GitHub expression, producing invalid refspec. This is a workflow interpolation error; build and native contracts were NOT RUN. Correct checkout to the explicit branch ref and use a static artifact name. No source or runtime behavior conclusion from this attempt.
