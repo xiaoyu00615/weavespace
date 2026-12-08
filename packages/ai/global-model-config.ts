@@ -56,7 +56,7 @@ export function createGlobalModelConfig(deps:GlobalModelDeps){
  const service=createModelService({profiles,adapters,credential:async id=>deps.vault.read(id),allow:use,timeoutMs:deps.timeoutMs});
  function set(actor:string,p:string,secret:string){
   if(!manage(actor,p))return {status:'denied'} as const;
-  if(typeof secret!=='string'||!/^[-!-~]{1,2560}$/.test(secret)||!/^[\x21-\x7e]+$/.test(secret))return {status:'invalid'} as const;
+  if(typeof secret!=='string'||!/^[\x21-\x7e]{1,2560}$/.test(secret))return {status:'invalid'} as const;
   try{
    if(!deps.vault.write(targets.get(p)!,secret))return {status:'unavailable'} as const;
    generation.set(p,(generation.get(p)??0)+1);return {status:'ready'} as const;
