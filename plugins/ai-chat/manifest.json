@@ -1,0 +1,16 @@
+{
+  "id": "weavespace.ai-chat",
+  "displayName": "AI 对话",
+  "version": "0.1.0",
+  "apiVersion": "0.1",
+  "fileExtensions": [],
+  "provides": [
+    "workspace.side-panel"
+  ],
+  "requires": [],
+  "requestedPermissions": [],
+  "activationEvents": [],
+  "entrypoints": {
+    "client": "./client.tsx"
+  }
+}
