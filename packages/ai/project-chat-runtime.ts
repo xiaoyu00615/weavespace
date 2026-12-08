@@ -14,7 +14,7 @@ import type {SessionStoreAppend} from '../storage/ai-session-store.ts';
 import type {ModelEvent,ModelMessage,ModelFailure} from './model-service.ts';
 
 export interface ProjectConversationStore {
- read(ref:ProjectConversationRef):Promise<SessionRecovery|{readonly status:'unavailable'|'invalid'|'conflict'}>;
+ read(ref:ProjectConversationRef):Promise<SessionRecovery|{readonly status:'unavailable'|'invalid'|'conflict'|'unknown'}>;
  append(ref:ProjectConversationRef,request:SessionAppendRequest):Promise<SessionStoreAppend>;
 }
 export type ModelRunResult=
