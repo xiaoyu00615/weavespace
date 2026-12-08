@@ -1,0 +1,2 @@
+# Follow-up RED
+Parent 7d19e2d9a0487ad5328ebb8beb2f9849c01e95dd. F01 consecutive owner removal without intervening focus, F02 outside focus preserved, F03 navigation mid-left-pointer capture, F04 project collapse mid-capture. Actual runtime fixture then actual Demo Shell, no file access or AI. No production edits. Frozen prior 163 unchanged. New full GREEN job reuses full gates and original 158/2777 P0 verifier. If fixture selector or setup fails, diagnose before claiming RED. No main merge.
