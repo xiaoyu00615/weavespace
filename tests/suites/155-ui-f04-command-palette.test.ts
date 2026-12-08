@@ -54,6 +54,23 @@ test('F04-P05 shortcut refuses IME, repeat, handled events, conflicting modifier
   }
   assert.equal(c.acceptsPaletteShortcut(chord, true), false);
 });
+test('F04-P08 a blocked modal consumes the palette chord without opening the palette', async () => {
+  const c = await commands();
+  const exercise = (paletteOpen: boolean, blocked: boolean) => {
+    let prevented = 0;
+    let opened = 0;
+    const event = { ...chord, preventDefault: () => { prevented += 1; } };
+    const handled = c.consumePaletteShortcut(event, paletteOpen, blocked, () => { opened += 1; });
+    return { handled, prevented, opened };
+  };
+  assert.deepEqual(exercise(false, true), { handled: true, prevented: 1, opened: 0 });
+  assert.deepEqual(exercise(true, false), { handled: true, prevented: 1, opened: 0 });
+  assert.deepEqual(exercise(false, false), { handled: true, prevented: 1, opened: 1 });
+  let prevented = 0;
+  const nonShortcut = { ...chord, key: 'x', preventDefault: () => { prevented += 1; } };
+  assert.equal(c.consumePaletteShortcut(nonShortcut, false, true, () => assert.fail('must not open')), false);
+  assert.equal(prevented, 0);
+});
 test('F04-P06 dispatched allowlisted commands retain actual workspace document and layout objects', async () => {
   const c = await commands();
   let state = INITIAL_STATE;
