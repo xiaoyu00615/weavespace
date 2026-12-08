@@ -4,6 +4,11 @@ using System.Text;
 using System.Runtime.InteropServices;
 using System.ComponentModel;
 public static class AppContainerProbe {
+ [StructLayout(LayoutKind.Sequential)] struct SECURITY_ATTRIBUTES {
+  public int nLength;public IntPtr lpSecurityDescriptor;
+  [MarshalAs(UnmanagedType.Bool)]public bool bInheritHandle;
+ }
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern IntPtr CreateFile(string name,uint access,uint share,ref SECURITY_ATTRIBUTES sa,uint disposition,uint flags,IntPtr template);
  [StructLayout(LayoutKind.Sequential)] struct SECURITY_CAPABILITIES {
   public IntPtr AppContainerSid, Capabilities;
   public uint CapabilityCount, Reserved;
@@ -73,24 +78,35 @@ public static class AppContainerProbe {
    if(!EqualSid(Marshal.ReadIntPtr(buf),expected))throw new Exception("AppContainer SID mismatch");
   }finally {if(buf!=IntPtr.Zero)Marshal.FreeHGlobal(buf);if(token!=IntPtr.Zero)CloseHandle(token);}
  }
- public static uint Run(string sidText,string exe,string cmd,string cwd,string environment) {
-  IntPtr sid=IntPtr.Zero,list=IntPtr.Zero,cap=IntPtr.Zero,env=IntPtr.Zero,job=IntPtr.Zero;
+ public static uint Run(string sidText,string exe,string cmd,string cwd,string environment,string diagnosticPath) {
+  IntPtr sid=IntPtr.Zero,list=IntPtr.Zero,cap=IntPtr.Zero,env=IntPtr.Zero,job=IntPtr.Zero,output=IntPtr.Zero,input=IntPtr.Zero,handleList=IntPtr.Zero;
   PROCESS_INFORMATION pi=new PROCESS_INFORMATION();bool initialized=false,exited=false;
   try {
    Check(ConvertStringSidToSid(sidText,out sid),"ConvertStringSidToSid");
-   IntPtr bytes=IntPtr.Zero;InitializeProcThreadAttributeList(IntPtr.Zero,1,0,ref bytes);
+   IntPtr bytes=IntPtr.Zero;InitializeProcThreadAttributeList(IntPtr.Zero,2,0,ref bytes);
    if(bytes.ToInt64()<=0||bytes.ToInt64()>1048576)throw new Exception("attribute list size invalid");
-   list=Marshal.AllocHGlobal(bytes);Check(InitializeProcThreadAttributeList(list,1,0,ref bytes),"InitializeProcThreadAttributeList");initialized=true;
+   list=Marshal.AllocHGlobal(bytes);Check(InitializeProcThreadAttributeList(list,2,0,ref bytes),"InitializeProcThreadAttributeList");initialized=true;
    var sc=new SECURITY_CAPABILITIES{AppContainerSid=sid,Capabilities=IntPtr.Zero,CapabilityCount=0,Reserved=0};
    cap=Marshal.AllocHGlobal(Marshal.SizeOf(sc));Marshal.StructureToPtr(sc,cap,false);
    Check(UpdateProcThreadAttribute(list,0,new IntPtr(0x00020009),cap,new IntPtr(Marshal.SizeOf(sc)),IntPtr.Zero,IntPtr.Zero),"SECURITY_CAPABILITIES");
+   // Explicitly inherit only disposable diagnostic output and NUL input.
+   // Never inherit Host handles, pipes, credentials or access to real files.
+   var sa=new SECURITY_ATTRIBUTES{nLength=Marshal.SizeOf<SECURITY_ATTRIBUTES>(),bInheritHandle=true};
+   output=CreateFile(diagnosticPath,0x40000000,1,ref sa,1,0x80,IntPtr.Zero);
+   Check(output!=new IntPtr(-1),"Create diagnostic output");
+   input=CreateFile("NUL",0x80000000,3,ref sa,3,0x80,IntPtr.Zero);
+   Check(input!=new IntPtr(-1),"Open diagnostic NUL");
+   handleList=Marshal.AllocHGlobal(2*IntPtr.Size);
+   Marshal.WriteIntPtr(handleList,0,input);Marshal.WriteIntPtr(handleList,IntPtr.Size,output);
+   Check(UpdateProcThreadAttribute(list,0,new IntPtr(0x00020002),handleList,new IntPtr(2*IntPtr.Size),IntPtr.Zero,IntPtr.Zero),"HANDLE_LIST");
    job=CreateJobObject(IntPtr.Zero,null);Check(job!=IntPtr.Zero,"CreateJobObject");
    var limit=new EXTENDED_LIMIT();limit.BasicLimitInformation.LimitFlags=0x2008;limit.BasicLimitInformation.ActiveProcessLimit=1;
    Check(SetInformationJobObject(job,9,ref limit,(uint)Marshal.SizeOf(limit)),"SetInformationJobObject");
    var si=new STARTUPINFOEX();si.StartupInfo.cb=Marshal.SizeOf(si);si.lpAttributeList=list;
+   si.StartupInfo.dwFlags=0x100;si.StartupInfo.hStdInput=input;si.StartupInfo.hStdOutput=output;si.StartupInfo.hStdError=output;
    env=Marshal.StringToHGlobalUni(environment);
    // EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW
-   Check(CreateProcess(exe,new StringBuilder(cmd),IntPtr.Zero,IntPtr.Zero,false,0x08080404,env,cwd,ref si,out pi),"CreateProcess AppContainer suspended");
+   Check(CreateProcess(exe,new StringBuilder(cmd),IntPtr.Zero,IntPtr.Zero,true,0x08080404,env,cwd,ref si,out pi),"CreateProcess AppContainer suspended");
    VerifyToken(pi.hProcess,sid);
    Check(AssignProcessToJobObject(job,pi.hProcess),"AssignProcessToJobObject");
    bool member;Check(IsProcessInJob(pi.hProcess,job,out member),"IsProcessInJob");if(!member)throw new Exception("job membership missing");
@@ -102,6 +118,9 @@ public static class AppContainerProbe {
    if(job!=IntPtr.Zero)CloseHandle(job);
    if(pi.hThread!=IntPtr.Zero)CloseHandle(pi.hThread);if(pi.hProcess!=IntPtr.Zero)CloseHandle(pi.hProcess);
    if(initialized)DeleteProcThreadAttributeList(list);
+   if(handleList!=IntPtr.Zero)Marshal.FreeHGlobal(handleList);
+   if(output!=IntPtr.Zero&&output!=new IntPtr(-1))CloseHandle(output);
+   if(input!=IntPtr.Zero&&input!=new IntPtr(-1))CloseHandle(input);
    if(list!=IntPtr.Zero)Marshal.FreeHGlobal(list);if(cap!=IntPtr.Zero)Marshal.FreeHGlobal(cap);
    if(env!=IntPtr.Zero)Marshal.FreeHGlobal(env);if(sid!=IntPtr.Zero)LocalFree(sid);
   }
