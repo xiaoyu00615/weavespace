@@ -137,7 +137,11 @@ export interface DocumentDto {
   stale?: { reason: string; since: string };
 }
 
+import {observeFileMutation,type FileMutationObserver,type FileMutationReceipt} from './file-mutation-observer.ts';
+
 export interface ShellServerOptions {
+  /** Trusted internal extension seam, never supplied by an HTTP request. */
+  readonly fileMutationObserver?: FileMutationObserver;
   /** Legacy：受信任的项目根，只能来自启动配置，不能来自请求。 */
   rootDir?: string;
   /** Multi：已校验的工作区配置（与 workspacePath 二选一）。 */
@@ -2927,6 +2931,7 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
         assertPathNotReserved(entryRelativePath(request.targetParentDir, request.targetName));
         const handle = requireProjectHandle(request.projectId);
         const outcome = await runManagedStructureChange({
+          mutationObserver: options.fileMutationObserver,
           request,
           provider: handle.provider,
           providerId: handle.providerId,
@@ -3182,7 +3187,13 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
             }
 
             const moved = await runtime.withStructureDiskOp(capability, () =>
-              provider.trashEntry!(request.opId, request.path, facts.identity!),
+              observeFileMutation(options.fileMutationObserver,
+                {projectId:request.projectId,kind:'detach',path:request.path,sourceIdentity:facts.identity!},
+                () => provider.trashEntry!(request.opId, request.path, facts.identity!),
+                result => result.status === 'MOVED'
+                  ? {status:'confirmed'}
+                  : {status:result.status === 'REJECTED'?'rejected':'unknown'},
+              ),
             );
 
             if (moved.status === 'REJECTED') {
@@ -3999,8 +4010,8 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
           }
         }
 
-        const outcome = await withDiskOp(saveIdentity?.projectId, () =>
-          bus.dispatch(
+        const outcome = await withDiskOp(saveIdentity?.projectId, () => {
+          const work = () => bus.dispatch(
             {
               commandId: nextCommandId(),
               type: 'document.save',
@@ -4011,8 +4022,20 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
               },
             },
             { actorId },
-          ),
-        );
+          );
+          if (!runtime || !saveIdentity?.projectId || !options.fileMutationObserver) return work();
+          return observeFileMutation(options.fileMutationObserver,
+            {projectId:saveIdentity.projectId,kind:'save',path:saveIdentity.path},
+            work,
+            (result):FileMutationReceipt => {
+              if(result.status !== 'APPLIED') return {status:'unknown'};
+              const committed = result.result as {identity?:unknown}|undefined;
+              return typeof committed?.identity === 'string'
+                ? {status:'confirmed',committedIdentity:committed.identity}
+                : {status:'unknown'};
+            },
+          );
+        });
         // 项目不可用 → 立刻把该项目会话标记为 STALE，阻止后续磁盘访问（草稿保留）
         if (
           saveIdentity?.projectId &&
