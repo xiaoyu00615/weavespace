@@ -1,8 +1,10 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { clampProjectWidth, DEFAULT_PROJECT_WIDTH, projectSidebarBounds } from './project-sidebar-size';
+import { DEFAULT_PROJECT_WIDTH } from './project-sidebar-size';
+import { computeSideDockGeometry, DEFAULT_SIDE_WIDTH } from './side-dock-size';
 import { CommandPalette } from '../commands/command-palette';
 import { useCommandPalette } from '../commands/use-command-palette';
-import { AuxPanel } from '../components/AuxPanel';
+import { SideDock } from '../components/side-dock/SideDock';
+import { SideDockResize } from '../components/side-dock/SideDockResize';
 import { ConflictBanner } from '../components/ConflictBanner';
 import { DocumentToolbar } from '../components/DocumentToolbar';
 import { GlobalNav } from '../components/GlobalNav';
@@ -33,7 +35,11 @@ export function ShellLayout() {
   const sidebarId = useId();
   const [shellWidth, setShellWidth] = useState(() => window.innerWidth);
   const [preferredWidth, setPreferredWidth] = useState(DEFAULT_PROJECT_WIDTH);
+  const [rightPreferred, setRightPreferred] = useState(DEFAULT_SIDE_WIDTH);
+  const [priority, setPriority] = useState<'left' | 'right'>('left');
   const [resizing, setResizing] = useState(false);
+  const [rightResizing, setRightResizing] = useState(false);
+  const rightId = useId();
   const drag = useRef<{ pointerId: number; x: number; width: number } | null>(null);
 
   useLayoutEffect(() => {
@@ -46,17 +52,26 @@ export function ShellLayout() {
     return () => observer.disconnect();
   }, []);
 
-  const navWidth = state.navCollapsed ? 52 : 120;
-  const auxWidth = state.auxCollapsed ? 36 : 300;
-  const bounds = projectSidebarBounds(shellWidth, navWidth, auxWidth);
-  const sidebarWidth = clampProjectWidth(preferredWidth, bounds);
   const onProjects = state.navKey === 'projects';
-  const columns = onProjects ? [
-    `${navWidth}px`,
-    `${state.treeCollapsed ? 36 : sidebarWidth}px`,
-    'minmax(0, 1fr)',
-    `${auxWidth}px`,
-  ].join(' ') : `${navWidth}px minmax(0, 1fr)`;
+  const geometry = computeSideDockGeometry({
+    shellWidth, navWidth: state.navCollapsed ? 52 : 120,
+    leftPreferred: preferredWidth, rightPreferred,
+    leftCollapsed: state.treeCollapsed, rightCollapsed: state.auxCollapsed,
+    projectVisible: onProjects, priority,
+  });
+  const sidebarWidth = geometry.left;
+  const bounds = { min: geometry.leftMin, max: geometry.leftMax };
+  const columns = onProjects
+    ? [geometry.nav + 'px', geometry.left + 'px', 'minmax(0, 1fr)', geometry.right + 'px'].join(' ')
+    : geometry.nav + 'px minmax(0, 1fr)';
+  const changeLeft = (width: number) => {
+    setPriority('left');
+    setPreferredWidth(Math.max(bounds.min, Math.min(Math.round(width), bounds.max)));
+  };
+  const changeRight = (width: number) => {
+    setPriority('right');
+    setRightPreferred(Math.max(geometry.rightMin, Math.min(Math.round(width), geometry.rightMax)));
+  };
 
   const stopResize = (pointerId: number) => {
     if (drag.current?.pointerId !== pointerId) return;
@@ -65,7 +80,7 @@ export function ShellLayout() {
   };
 
   return (
-    <div className="shell" ref={shell} data-resizing-project={resizing || undefined}
+    <div className="shell" ref={shell} data-resizing-project={resizing || undefined} data-resizing-side={rightResizing || undefined}
       style={{ gridTemplateColumns: columns }}>
       <GlobalNav onOpenCommands={openCommands} />
       {/* Keep Project components mounted so tab, editor and Quick File state survives navigation. */}
@@ -81,7 +96,7 @@ export function ShellLayout() {
           {!state.treeCollapsed && <QuickFilePanel />}
         </div>
 
-        {!state.treeCollapsed && (
+        {onProjects && !state.treeCollapsed && (
           <div
             className="side__resize"
             role="separator"
@@ -101,18 +116,20 @@ export function ShellLayout() {
               handle.focus({ preventScroll: true });
               handle.setPointerCapture(event.pointerId);
               drag.current = { pointerId: event.pointerId, x: event.clientX, width: sidebarWidth };
+              setPriority('left');
               setResizing(true);
             }}
             onPointerMove={(event) => {
               const start = drag.current;
               if (start?.pointerId !== event.pointerId) return;
-              setPreferredWidth(clampProjectWidth(start.width + event.clientX - start.x, bounds));
+              changeLeft(start.width + event.clientX - start.x);
             }}
             onPointerUp={(event) => stopResize(event.pointerId)}
             onPointerCancel={(event) => stopResize(event.pointerId)}
             onLostPointerCapture={(event) => stopResize(event.pointerId)}
-            onDoubleClick={() => setPreferredWidth(DEFAULT_PROJECT_WIDTH)}
+            onDoubleClick={() => { setPriority('left'); setPreferredWidth(DEFAULT_PROJECT_WIDTH); }}
             onKeyDown={(event) => {
+              if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
               const step = event.shiftKey ? 40 : 10;
               const next = event.key === 'ArrowLeft' ? sidebarWidth - step
                 : event.key === 'ArrowRight' ? sidebarWidth + step
@@ -121,7 +138,7 @@ export function ShellLayout() {
                 : null;
               if (next === null) return;
               event.preventDefault();
-              setPreferredWidth(clampProjectWidth(next, bounds));
+              changeLeft(next);
             }}
           />
         )}
@@ -143,7 +160,11 @@ export function ShellLayout() {
           </div>
         </main>
 
-        <AuxPanel />
+        <SideDock projectVisible={onProjects} dockId={rightId} />
+        {onProjects && !state.auxCollapsed && <SideDockResize dockId={rightId}
+          width={geometry.right} min={geometry.rightMin} max={geometry.rightMax}
+          onChange={changeRight} onReset={() => { setPriority('right'); setRightPreferred(DEFAULT_SIDE_WIDTH); }}
+          onResizing={setRightResizing} />}
         <StatusBar />
       </div>
       {state.navKey !== 'projects' && <WorkbenchSectionPage key={state.navKey} section={state.navKey} />}

@@ -60,12 +60,16 @@ test('F02-04 panel input strips surplus state; sync renderer exceptions do not e
 });
 
 test('F02-05 Shell uses capability composition and wraps mounts in the pane-local boundary', () => {
-  assert.ok(code('apps/shell/src/capabilities/registry.ts').includes('collectContextPanels'));
-  const aux = code('apps/shell/src/components/AuxPanel.tsx');
-  assert.ok(aux.includes('useContextPanels') && aux.includes('ContextPanelContent'));
+  const registry = code('apps/shell/src/capabilities/registry.ts');
+  assert.ok(registry.includes('collectContextPanels') && registry.includes('collectSidePanels'));
+  const host = code('apps/shell/src/components/side-dock/SideDock.tsx');
+  assert.ok(host.includes('useSidePanels') && host.includes('SidePanelContent'));
+  assert.match(code('apps/shell/src/layout/ShellLayout.tsx'), /<SideDock\b/);
   assert.ok(code('apps/shell/src/components/ContextPanelContent.tsx').includes('ContextPanelBoundary'));
+  assert.ok(code('apps/shell/src/components/side-dock/SidePanelContent.tsx').includes('SidePanelBoundary'));
   const descriptor = JSON.parse(code('plugins/workspace-summary/manifest.json'));
+  assert.equal(descriptor.id, 'weavespace.workspace-summary');
   assert.deepEqual(descriptor.requestedPermissions, []);
   assert.deepEqual(descriptor.fileExtensions, []);
-  assert.deepEqual(descriptor.provides, ['workspace.context-panel']);
+  assert.deepEqual(descriptor.provides, ['workspace.side-panel']);
 });

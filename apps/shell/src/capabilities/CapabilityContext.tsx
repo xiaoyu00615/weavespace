@@ -122,3 +122,9 @@ export function useBottomPanels() {
   const { registry, revision, ready } = useCapabilities();
   return useMemo(() => ready ? registry.bottomPanels() : [], [registry, revision, ready]);
 }
+
+/** Active owner-bound contributions, refreshed with plugin readiness and revision. */
+export function useSidePanels() {
+  const { registry, revision, ready } = useCapabilities();
+  return useMemo(() => ready ? registry.sidePanels() : [], [registry, revision, ready]);
+}

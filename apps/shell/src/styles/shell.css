@@ -1488,60 +1488,6 @@ button {
 }
 
 /* ---------- 辅助面板 ---------- */
-.aux {
-  grid-row: 1;
-  grid-column: 4;
-  display: flex;
-  flex-direction: column;
-  background: var(--surface);
-  border-left: 1px solid var(--border);
-  min-width: 0;
-  overflow: hidden;
-}
-
-.aux--collapsed {
-  align-items: center;
-  gap: 12px;
-  padding: 6px 0;
-}
-
-.aux__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 8px;
-  border-bottom: 1px solid var(--border);
-}
-
-.aux__tabs {
-  display: flex;
-  flex-wrap: wrap;
-  min-width: 0;
-  gap: 4px;
-}
-
-.aux__tabs > button {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.aux__header > .icon-button {
-  flex: 0 0 auto;
-}
-
-.aux__tabs > button:focus-visible, .aux__body:focus-visible {
-  outline: 2px solid var(--ws-workbench-keyboard-focus);
-  outline-offset: -2px;
-}
-
-.aux__body {
-  padding: 12px;
-  overflow: auto;
-}
-
 .aux__title {
   font-size: 13px;
   margin: 0 0 8px;
@@ -1634,11 +1580,7 @@ button {
 }
 
 /* ---------- 窄屏回退 ---------- */
-@media (max-width: 1180px) {
-  .shell {
-    grid-template-columns: 56px 200px minmax(0, 1fr) 36px !important;
-  }
-}
+/* Narrow widths are computed by the shared Shell geometry, not CSS overrides. */
 
 /* ---- S9-B：真实文件模式（live）的少量状态样式；不改动整体视觉 ---- */
 .badge--live {

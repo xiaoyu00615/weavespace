@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "apiVersion": "0.1",
   "fileExtensions": [],
-  "provides": ["workspace.context-panel"],
+  "provides": ["workspace.side-panel"],
   "requires": [],
   "requestedPermissions": [],
   "activationEvents": [],
