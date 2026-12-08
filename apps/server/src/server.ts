@@ -139,8 +139,13 @@ export interface DocumentDto {
 
 import {observeFileMutation,type FileMutationObserver,type FileMutationReceipt} from './file-mutation-observer.ts';
 
+export interface LocalHostExtensionRequest {
+  readonly clientKey:string;
+  readonly signal:AbortSignal;
+  readonly stream:(event:unknown)=>void;
+}
 export interface LocalHostExtension {
-  handlePost(path:string,body:Record<string,unknown>):Promise<{readonly httpStatus:number;readonly body:unknown}|null>;
+  handlePost(path:string,body:Record<string,unknown>,request:LocalHostExtensionRequest):Promise<{readonly httpStatus:number;readonly body:unknown}|null>;
 }
 export interface LocalHostExtensionDeps {
   readonly actorId:string;
@@ -2719,9 +2724,34 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
         requireSessionToken(req);
         if(req.headers.origin===undefined)throw new HttpError(403,'ERR_PERMISSION_DENIED','扩展请求必须声明 Origin');
         if(!localExtension||disposed){sendJson(res,501,{status:'unavailable'});return;}
-        const result=await localExtension.handlePost(pathname,body);
-        if(result===null){sendJson(res,404,{status:'unavailable'});return;}
-        sendJson(res,result.httpStatus,result.body);return;
+        const abort=new AbortController();
+        const disconnected=()=>abort.abort();
+        res.once('close',disconnected);
+        let streaming=false;
+        const stream=(event:unknown)=>{
+          if(abort.signal.aborted||disposed||res.destroyed||res.writableEnded)throw Error('extension disconnected');
+          const frame=JSON.stringify(event)+'\n';
+          if(Buffer.byteLength(frame)>512*1024||res.writableLength>256*1024){abort.abort();throw Error('extension backpressure');}
+          if(!streaming){
+            streaming=true;
+            res.writeHead(200,{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
+          }
+          res.write(frame);
+        };
+        const raw=req.headers['x-ws-token'];
+        const clientKey=createHash('sha256').update(Array.isArray(raw)?raw[0]??'':raw??'').digest('hex');
+        try{
+          const result=await localExtension.handlePost(pathname,body,{clientKey,signal:abort.signal,stream});
+          if(res.destroyed||res.writableEnded)return;
+          if(streaming){
+            if(!abort.signal.aborted)stream({type:'result',result:result?.body??{status:'unavailable'}});
+            res.end();return;
+          }
+          if(result===null){sendJson(res,404,{status:'unavailable'});return;}
+          sendJson(res,result.httpStatus,result.body);return;
+        }finally{
+          res.removeListener('close',disconnected);abort.abort();
+        }
       }
 
       /**
