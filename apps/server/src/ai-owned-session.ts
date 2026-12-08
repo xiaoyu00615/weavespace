@@ -46,7 +46,7 @@ type Outcome = SessionRecovery|SessionStoreAppend;
 const uuid=(v:unknown):v is string=>typeof v==='string'&&v.length===36&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(v);
 const denied=():Outcome=>({status:'unavailable'});
 const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
-function facts(port:OwnedSessionNativePort,h:unknown){
+export function facts(port:OwnedSessionNativePort,h:unknown){
   const info=port.getInfo(h);
   if(!info.isDirectory||info.isReparsePoint)throw new Error('unsafe directory');
   for(const value of [info.volumeSerial,info.fileIndex,info.birthtimeNs]){
@@ -55,7 +55,7 @@ function facts(port:OwnedSessionNativePort,h:unknown){
   const id={dev:BigInt(info.volumeSerial),ino:BigInt(info.fileIndex)};
   return {id,encoded:encodeExactIdentity(id),token:info.volumeSerial+':'+info.fileIndex+':'+info.birthtimeNs};
 }
-function record(bytes:Buffer,keys:string[]):Record<string,unknown>{
+export function record(bytes:Buffer,keys:string[]):Record<string,unknown>{
   if(!Buffer.isBuffer(bytes)||bytes.length===0||bytes.length>4096)throw new Error('unsafe marker size');
   const value:unknown=JSON.parse(decoder.decode(bytes));
   if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==keys.length||
