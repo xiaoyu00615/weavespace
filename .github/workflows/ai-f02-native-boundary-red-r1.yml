@@ -1,7 +1,7 @@
-name: WeaveSpace AI-F02 / native boundary RED R1
+name: WeaveSpace AI-F02 / native boundary GREEN candidate R1
 on:
   push:
-    branches: [wip/ai-f02-native-boundary-red-r1]
+    branches: [wip/ai-f02-native-boundary-green-r1]
 permissions:
   contents: read
 jobs:
@@ -27,7 +27,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ai-native-boundary-red-r1
+          name: ai-native-boundary-green-r1
           path: |
             ai-native-r1-build.log
             ai-native-r1-contract.tap
