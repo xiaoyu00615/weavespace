@@ -14,46 +14,49 @@ async function token():Promise<string>{
 async function request(action:string,body:object,t:string,signal?:AbortSignal){
  return fetch(base+action,{method:'POST',headers:{'content-type':'application/json','x-ws-token':t},body:JSON.stringify(body),signal,cache:'no-store'});
 }
-async function json(action:string,body:object){
- const r=await request(action,body,await token()),b=object(await r.json());
- if(!r.ok||b.status!=='ready')throw Error(r.status===403?'AI 未授权或项目不可用':r.status===501?'AI Host 未启用':'操作未确认，请刷新历史后核对');
- return b;
-}
 function refOf(v:unknown,projectId:string):AiConversation{
  const b=object(v);
  if(b.projectId!==projectId||!uuid(b.projectDataId)||!uuid(b.sessionId))throw Error('会话身份异常');
  return {projectId,projectDataId:b.projectDataId,sessionId:b.sessionId};
 }
 const terminal=new Set(['completed','cancelled','failed','unavailable','busy','invalid']);
-export function createAiClient():AiClientPort{
+export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
  const live=createLiveClient();
+ const ensure=()=>{if(!allowed())throw Error('AI 仅在真实托管模式可用');};
+ const guardedJson=async(action:string,body:object)=>{
+  ensure();const t=await token();ensure();
+  const response=await request(action,body,t);ensure();
+  const b=object(await response.json());ensure();
+  if(!response.ok||b.status!=='ready')throw Error(response.status===403?'AI 未授权或项目不可用':response.status===501?'AI Host 未启用':'操作未确认，请刷新历史后核对');
+  return b;
+ };
  return {
-  async projects(){return (await live.listProjects()).filter(p=>p.status==='READY').map(p=>({projectId:p.projectId,name:p.name}));},
+  async projects(){ensure();const projects=await live.listProjects();ensure();return projects.filter(p=>p.status==='READY').map(p=>({projectId:p.projectId,name:p.name}));},
   async list(projectId){
-   const b=await json('list',{projectId});
+   const b=await guardedJson('list',{projectId});
    if(!(b.projectDataId===null||uuid(b.projectDataId))||!Array.isArray(b.sessionIds)||!b.sessionIds.every(uuid)||b.sessionIds.length>256)throw Error('会话索引异常');
    return {projectDataId:b.projectDataId,sessionIds:b.sessionIds};
   },
-  async create(projectId){return refOf((await json('create',{projectId})).ref,projectId);},
+  async create(projectId){return refOf((await guardedJson('create',{projectId})).ref,projectId);},
   async read(ref){
-   const b=await json('read',ref);
+   const b=await guardedJson('read',ref);
    if(!Array.isArray(b.messages)||b.messages.length>512)throw Error('历史记录异常');
    return b.messages.map((v):AiMessage=>{const m=object(v);if((m.role!=='user'&&m.role!=='assistant')||typeof m.content!=='string')throw Error('消息格式异常');return {role:m.role,content:m.content};});
   },
   async models(projectId){
-   const b=await json('models',{projectId});
+   const b=await guardedJson('models',{projectId});
    if(!Array.isArray(b.profiles)||b.profiles.length>32)throw Error('模型列表异常');
    return b.profiles.map((v):AiProfile=>{const p=object(v);if(typeof p.id!=='string'||typeof p.label!=='string'||typeof p.model!=='string')throw Error('模型格式异常');return {id:p.id,label:p.label,model:p.model};});
   },
-  async credentialStatus(projectId,profileId){const b=await json('credential-status',{projectId,profileId});if(typeof b.configured!=='boolean')throw Error('凭据状态异常');return b.configured;},
-  async setCredential(projectId,profileId,secret){await json('credential-set',{projectId,profileId,secret});},
-  async clearCredential(projectId,profileId){await json('credential-clear',{projectId,profileId});},
-  async testConnection(projectId,profileId){await json('connection-test',{projectId,profileId});},
+  async credentialStatus(projectId,profileId){const b=await guardedJson('credential-status',{projectId,profileId});if(typeof b.configured!=='boolean')throw Error('凭据状态异常');return b.configured;},
+  async setCredential(projectId,profileId,secret){await guardedJson('credential-set',{projectId,profileId,secret});},
+  async clearCredential(projectId,profileId){await guardedJson('credential-clear',{projectId,profileId});},
+  async testConnection(projectId,profileId){await guardedJson('connection-test',{projectId,profileId});},
   async send(ref,profileId,content,emit,signal){
    let reader:ReadableStreamDefaultReader<Uint8Array>|undefined;
    try{
     if(signal.aborted)return {status:'cancelled'};
-    const t=await token();if(signal.aborted)return {status:'cancelled'};
+    ensure();const t=await token();ensure();if(signal.aborted)return {status:'cancelled'};
     const r=await request('send',{...ref,profileId,content},t,signal);
     if(!r.ok||!r.body||!r.headers.get('content-type')?.startsWith('application/x-ndjson'))return {status:'unavailable'};
     reader=r.body.getReader();
@@ -61,7 +64,7 @@ export function createAiClient():AiClientPort{
     let committed=false,userCommitted=false;
     const event=(e:AiTurnEvent)=>emit(e);
     while(true){
-     const part=await reader.read();
+     ensure();const part=await reader.read();ensure();
      if(part.done){buffer+=decoder.decode();break;}
      total+=part.value.byteLength;if(total>4*1024*1024)throw Error('stream limit');
      buffer+=decoder.decode(part.value,{stream:true});
