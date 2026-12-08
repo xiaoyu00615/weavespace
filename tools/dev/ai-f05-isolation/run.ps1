@@ -42,10 +42,13 @@ try {
   Grant $base $sid 'RX'
   Grant $runtime $sid '(OI)(CI)RX'
   Grant $scratch $sid '(OI)(CI)M'
+  # Only the disposable scratch gets a low integrity label. Never modify ancestor/project ACLs.
+  & icacls.exe $scratch /setintegritylevel '(OI)(CI)L' | Out-Null
+  Assert ($LASTEXITCODE -eq 0) 'Scratch integrity label failed'
   $restricted=Join-Path $scratch 'result.json'
   # Explicit environment, no inherited credential variables, no network capabilities.
   $envBlock=(@("SystemRoot=$env:SystemRoot","WINDIR=$env:WINDIR","TEMP=$scratch","TMP=$scratch","USERPROFILE=$scratch","HOME=$scratch","APPDATA=$scratch","LOCALAPPDATA=$scratch","PATH=$runtime") -join [char]0)+[char]0+[char]0
-  $cmd=(@($node,$probe,$scratch,$outside,$restricted,[string]$port) | ForEach-Object { '"'+$_+'"' }) -join ' '
+  $cmd=(@($node,'--preserve-symlinks-main',$probe,$scratch,$outside,$restricted,[string]$port) | ForEach-Object { '"'+$_+'"' }) -join ' '
   $bootLog=Join-Path $control 'restricted-boot.log'
   try { $code=[AppContainerProbe]::Run($sid,$node,$cmd,$scratch,$envBlock,$bootLog) }
   finally {
