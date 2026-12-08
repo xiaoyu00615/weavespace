@@ -1,0 +1,16 @@
+# Probe-only overlay, never deploy as a production security boundary.
+- id: tool-fs
+  disabled: true
+- id: persistent-bash
+  disabled: true
+- id: persistent-pwsh
+  disabled: true
+- id: terminal-bash
+  disabled: true
+- id: terminal-pwsh
+  disabled: true
+- id: pty
+  disabled: true
+- id: sandbox-policy
+  config:
+    mode: read-only
