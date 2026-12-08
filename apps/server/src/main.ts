@@ -15,6 +15,7 @@
  */
 import { resolve } from 'node:path';
 import { createShellServer } from './server.ts';
+import {readAiStartup} from './ai-startup.ts';
 import { StartupArgsError, parseStartup, type StartupArgs } from './startup-args.ts';
 
 let args: StartupArgs;
@@ -30,9 +31,15 @@ try {
   process.exit(2);
 }
 
+let createLocalExtension:ReturnType<typeof readAiStartup>;
+try{
+  if(args.mode==='managed')createLocalExtension=readAiStartup(process.env.WS_AI_HOST_CONFIG);
+}catch{
+  process.stderr.write('[extension] AI startup configuration unavailable; base workspace remains enabled\n');
+}
 const server =
   args.mode === 'managed'
-    ? await createShellServer({ managedStore: { dir: resolve(args.storeDir) }, port: args.port })
+    ? await createShellServer({ managedStore: { dir: resolve(args.storeDir) }, port: args.port, ...(createLocalExtension?{createLocalExtension}:{}) })
     : args.mode === 'multi'
       ? await createShellServer({ workspacePath: resolve(args.workspacePath), port: args.port })
       : await createShellServer({ rootDir: resolve(args.rootDir), port: args.port });
