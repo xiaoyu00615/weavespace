@@ -53,6 +53,14 @@ export function ShellLayout() {
   }, []);
 
   const onProjects = state.navKey === 'projects';
+  // A removed separator may never receive lostpointercapture. Clear the parent-owned
+  // drag transaction on hide/collapse, before the browser can paint stale resize state.
+  useLayoutEffect(() => {
+    if (!onProjects || state.treeCollapsed) {
+      drag.current = null;
+      setResizing(false);
+    }
+  }, [onProjects, state.treeCollapsed]);
   const geometry = computeSideDockGeometry({
     shellWidth, navWidth: state.navCollapsed ? 52 : 120,
     leftPreferred: preferredWidth, rightPreferred,

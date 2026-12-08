@@ -216,6 +216,16 @@ jobs:
         run: |
           & .\tools\dev\run-uif04-a11y-browser.ps1
 
+      - name: Re-run unchanged actual Side Dock browser 162
+        env:
+          WS_SIDE162_LIVE: '1'
+        run: |
+          & .\tools\browser\run-ui-f06-02-side-dock-test.ps1
+
+      - name: Re-run unchanged multi-provider browser 163
+        run: |
+          & .\tools\browser\run-ui-f06-02-review.ps1
+
       - name: Run frozen C07 Provider contract and additional safety controls
         run: |
           node --test --test-reporter=tap tests/diagnostics/c07-create-race.test.mjs tests/diagnostics/c07-create-recheck-safety.test.mjs 2>&1 | Tee-Object -FilePath ci-c07-contract.log
@@ -272,5 +282,9 @@ jobs:
             ci-environment.json
             ci-volumes.json
             ${{ runner.temp }}/uif04-a11y-${{ github.run_id }}-${{ github.run_attempt }}/
+            ${{ runner.temp }}/uif06-side-${{ github.run_id }}-${{ github.run_attempt }}/
+            ${{ runner.temp }}/side-review-${{ github.run_id }}-${{ github.run_attempt }}/*.log
+            ${{ runner.temp }}/side-review-${{ github.run_id }}-${{ github.run_attempt }}/*.json
+            ${{ runner.temp }}/side-review-${{ github.run_id }}-${{ github.run_attempt }}/*.png
           if-no-files-found: error
           retention-days: 30

@@ -27,10 +27,11 @@ export function SideDock({projectVisible,dockId}: {projectVisible:boolean;dockId
     const owner=focusedOwner.current;
     if(!projectVisible){focusedOwner.current=null;return;}
     if(owner && (!expanded || !panels.some(p=>p.key===owner) || owner!==selected)){
+      // Clear the old owner BEFORE focus(), whose synchronous onFocus records the new owner.
+      focusedOwner.current=null;
       if(document.activeElement===document.body || dockRef.current?.contains(document.activeElement)){
         (expanded && selected ? buttons.current.get(selected) : toggle.current)?.focus({preventScroll:true});
       }
-      focusedOwner.current=null;
     }
   },[projectVisible,expanded,panels,selected]);
   function choose(key:string){
