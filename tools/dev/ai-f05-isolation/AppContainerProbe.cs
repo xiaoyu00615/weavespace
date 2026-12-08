@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.ComponentModel;
 using System.IO;
 using System.Threading.Tasks;
+using System.Text.Json;
 using Microsoft.Win32.SafeHandles;
 public static class AppContainerProbe {
  [StructLayout(LayoutKind.Sequential)] struct SECURITY_ATTRIBUTES {
@@ -93,14 +94,59 @@ public static class AppContainerProbe {
   return RunBounded(sidText,exe,cmd,cwd,environment,diagnosticPath,1);
  }
  public static uint RunBounded(string sidText,string exe,string cmd,string cwd,string environment,string diagnosticPath,uint maxProcesses) {
-  return RunCore(sidText,exe,cmd,cwd,environment,diagnosticPath,maxProcesses,null,null);
+  return RunCore(sidText,exe,cmd,cwd,environment,diagnosticPath,maxProcesses,null,null,null);
  }
  // Explicit synthetic one-request stdin, bounded stdout; no network or project access.
  public static uint RunHostIpc(string sidText,string exe,string cmd,string cwd,string environment,string diagnosticPath,string request,string replyPath) {
   if(request==null||Encoding.UTF8.GetByteCount(request)>4096||!request.EndsWith("\n"))throw new ArgumentException("diagnostic frame");
-  return RunCore(sidText,exe,cmd,cwd,environment,diagnosticPath,1,request,replyPath);
+  return RunCore(sidText,exe,cmd,cwd,environment,diagnosticPath,1,request,replyPath,null);
  }
- static uint RunCore(string sidText,string exe,string cmd,string cwd,string environment,string diagnosticPath,uint maxProcesses,string request,string replyPath) {
+ // Diagnostic transcript: fixed trusted requests; wait for exact response before sending next.
+ public static uint RunRpcProbe(string sidText,string exe,string cmd,string cwd,string environment,string diagnosticPath,string[] frames,string replyPath) {
+  if(frames==null||frames.Length<1||frames.Length>8)throw new ArgumentException("diagnostic sequence limit");
+  foreach(string frame in frames)if(frame==null||Encoding.UTF8.GetByteCount(frame)>4096||!frame.EndsWith("\n"))throw new ArgumentException("diagnostic frame");
+  return RunCore(sidText,exe,cmd,cwd,environment,diagnosticPath,1,"",replyPath,frames);
+ }
+ static string ExchangeRpc(SafeFileHandle writer,SafeFileHandle reader,string[] frames,string replyPath) {
+  var utf8=new UTF8Encoding(false,true);
+  int bytes=0,lines=0;
+  using(var input=new FileStream(writer,FileAccess.Write))
+  using(var output=new FileStream(reader,FileAccess.Read))
+  using(var log=new StreamWriter(replyPath,false,utf8)){
+   log.AutoFlush=true;
+   for(int i=0;i<frames.Length;i++){
+    byte[] data=utf8.GetBytes(frames[i]);input.Write(data,0,data.Length);input.Flush();
+    while(true){
+     using(var line=new MemoryStream()){
+      int b;
+      while((b=output.ReadByte())!=-1&&b!=10){
+       if(++bytes>1048576||line.Length>=131072)throw new Exception("RPC output limit");
+       line.WriteByte((byte)b);
+      }
+      if(b==-1)throw new Exception("RPC ended before response "+(i+1));
+      if(++lines>1024)throw new Exception("RPC frame count limit");
+      string text=utf8.GetString(line.ToArray());log.WriteLine(text);
+      using(var doc=JsonDocument.Parse(text)){
+       var root=doc.RootElement;
+       JsonElement version,id,method,result,error;
+       if(root.ValueKind!=JsonValueKind.Object||!root.TryGetProperty("jsonrpc",out version)||version.GetString()!="2.0")throw new Exception("RPC version");
+       if(root.TryGetProperty("method",out method)){
+        if(root.TryGetProperty("id",out id))throw new Exception("runtime requested ungranted host action");
+        continue;
+       }
+       if(!root.TryGetProperty("id",out id)||id.ValueKind!=JsonValueKind.Number||id.GetInt32()!=i+1)throw new Exception("unexpected RPC response id");
+       if(root.TryGetProperty("error",out error))throw new Exception("RPC rejected at step "+(i+1));
+       if(!root.TryGetProperty("result",out result))throw new Exception("RPC result missing");
+       break;
+      }
+     }
+    }
+   }
+   // Keep stdin open through shutdown response; close after accepted shutdown.
+   return "scripted-rpc-complete";
+  }
+ }
+ static uint RunCore(string sidText,string exe,string cmd,string cwd,string environment,string diagnosticPath,uint maxProcesses,string request,string replyPath,string[] frames) {
   if(maxProcesses!=1&&maxProcesses!=2)throw new ArgumentException("diagnostic job limit");
   bool ipc=request!=null;
   IntPtr parentIn=IntPtr.Zero,parentOut=IntPtr.Zero,childOut=IntPtr.Zero;
@@ -150,6 +196,10 @@ public static class AppContainerProbe {
     CloseHandle(input);input=IntPtr.Zero;CloseHandle(childOut);childOut=IntPtr.Zero;
     var writer=new SafeFileHandle(parentIn,true);parentIn=IntPtr.Zero;
     var reader=new SafeFileHandle(parentOut,true);parentOut=IntPtr.Zero;
+    if(frames!=null){
+     writeTask=Task.CompletedTask;
+     readTask=Task.Run(()=>ExchangeRpc(writer,reader,frames,replyPath));
+    }else{
     writeTask=Task.Run(()=>{
      using(var stream=new FileStream(writer,FileAccess.Write)){
       byte[] data=Encoding.UTF8.GetBytes(request);stream.Write(data,0,data.Length);stream.Flush();
@@ -166,13 +216,14 @@ public static class AppContainerProbe {
       }
      }
     });
+    }
    }
    if(ResumeThread(pi.hThread)==0xffffffff)Check(false,"ResumeThread");
-   if(WaitForSingleObject(pi.hProcess,30000)!=0)throw new Exception("sandbox process timed out");
+   if(WaitForSingleObject(pi.hProcess,frames==null?30000u:90000u)!=0)throw new Exception("sandbox process timed out");
    exited=true;uint code;Check(GetExitCodeProcess(pi.hProcess,out code),"GetExitCodeProcess");
    if(ipc){
     if(!Task.WaitAll(new Task[]{writeTask,readTask},5000))throw new Exception("host IPC did not settle");
-    File.WriteAllText(replyPath,readTask.Result,new UTF8Encoding(false));
+    if(frames==null)File.WriteAllText(replyPath,readTask.Result,new UTF8Encoding(false));
    }
    return code;
   }finally {
