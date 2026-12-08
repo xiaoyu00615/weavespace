@@ -79,6 +79,11 @@ public static class AppContainerProbe {
   }finally {if(buf!=IntPtr.Zero)Marshal.FreeHGlobal(buf);if(token!=IntPtr.Zero)CloseHandle(token);}
  }
  public static uint Run(string sidText,string exe,string cmd,string cwd,string environment,string diagnosticPath) {
+  return RunBounded(sidText,exe,cmd,cwd,environment,diagnosticPath,1);
+ }
+ public static uint RunBounded(string sidText,string exe,string cmd,string cwd,string environment,string diagnosticPath,uint maxProcesses) {
+  if(maxProcesses!=1&&maxProcesses!=2)throw new ArgumentException("diagnostic job limit");
+
   IntPtr sid=IntPtr.Zero,list=IntPtr.Zero,cap=IntPtr.Zero,env=IntPtr.Zero,job=IntPtr.Zero,output=IntPtr.Zero,input=IntPtr.Zero,handleList=IntPtr.Zero;
   PROCESS_INFORMATION pi=new PROCESS_INFORMATION();bool initialized=false,exited=false;
   try {
@@ -100,7 +105,7 @@ public static class AppContainerProbe {
    Marshal.WriteIntPtr(handleList,0,input);Marshal.WriteIntPtr(handleList,IntPtr.Size,output);
    Check(UpdateProcThreadAttribute(list,0,new IntPtr(0x00020002),handleList,new IntPtr(2*IntPtr.Size),IntPtr.Zero,IntPtr.Zero),"HANDLE_LIST");
    job=CreateJobObject(IntPtr.Zero,null);Check(job!=IntPtr.Zero,"CreateJobObject");
-   var limit=new EXTENDED_LIMIT();limit.BasicLimitInformation.LimitFlags=0x2008;limit.BasicLimitInformation.ActiveProcessLimit=1;
+   var limit=new EXTENDED_LIMIT();limit.BasicLimitInformation.LimitFlags=0x2008;limit.BasicLimitInformation.ActiveProcessLimit=maxProcesses;
    Check(SetInformationJobObject(job,9,ref limit,(uint)Marshal.SizeOf(limit)),"SetInformationJobObject");
    var si=new STARTUPINFOEX();si.StartupInfo.cb=Marshal.SizeOf(si);si.lpAttributeList=list;
    si.StartupInfo.dwFlags=0x100;si.StartupInfo.hStdInput=input;si.StartupInfo.hStdOutput=output;si.StartupInfo.hStdError=output;
