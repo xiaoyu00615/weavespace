@@ -47,31 +47,9 @@ jobs:
       - name: Assert the intended P08 failure and preserve baseline tests
         run: |
           $tap = Get-Content r4-red-suite155.tap -Raw
-          if ($tap -notmatch '(?m)^not ok 6 - F04-P08 a blocked modal consumes the palette chord without opening the palette\\r? { throw 'Expected P08 RED was not observed' }
-          if ($tap -notmatch '(?m)^# tests 8\\r?$' -or $tap -notmatch '(?m)^# pass 7\\r?$' -or $tap -notmatch '(?m)^# fail 1\\r?$') { throw 'Unexpected targeted RED counts' }
-          if ((Get-Content r4-red-exits.log -Raw) -notmatch 'suite155=1\\r?') { throw 'Native RED exit not preserved' }
-          'expected-red=P08; tests=8; pass=7; fail=1' | Add-Content r4-red-exits.log
-      - name: Verify tracked source unchanged
-        if: always()
-        run: |
-          git diff --exit-code HEAD --
-          $rc = $LASTEXITCODE
-          "tracked-diff=$rc" | Add-Content r4-red-exits.log
-          exit $rc
-      - name: Upload RED evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ui-f04-r4-01-red-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            r4-red-install.log
-            r4-red-typecheck.log
-            r4-red-suite155.tap
-            r4-red-exits.log
-          if-no-files-found: error
-) { throw 'Expected P08 RED was not observed' }
-          if ($tap -notmatch '(?m)^# tests 8\\r?$' -or $tap -notmatch '(?m)^# pass 7\\r?$' -or $tap -notmatch '(?m)^# fail 1\\r?$') { throw 'Unexpected targeted RED counts' }
-          if ((Get-Content r4-red-exits.log -Raw) -notmatch 'suite155=1\\r?') { throw 'Native RED exit not preserved' }
+          if (-not $tap.Contains('not ok 6 - F04-P08 a blocked modal consumes the palette chord without opening the palette')) { throw 'Expected P08 RED was not observed' }
+          if (-not $tap.Contains('# tests 8') -or -not $tap.Contains('# pass 7') -or -not $tap.Contains('# fail 1')) { throw 'Unexpected targeted RED counts' }
+          if (-not (Get-Content r4-red-exits.log -Raw).Contains('suite155=1')) { throw 'Native RED exit not preserved' }
           'expected-red=P08; tests=8; pass=7; fail=1' | Add-Content r4-red-exits.log
       - name: Verify tracked source unchanged
         if: always()
