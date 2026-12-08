@@ -42,7 +42,13 @@ export function nextCommandId(rows: readonly WorkbenchCommand[],current: string|
   const index=enabled.findIndex(row=>row.id===current);
   return enabled[index<0?(delta===1?0:enabled.length-1):(index+delta+enabled.length)%enabled.length].id;
 }
-export function acceptsPaletteShortcut(event: PaletteKey, blocked: boolean): boolean {
-  return !blocked&&!event.defaultPrevented&&!event.repeat&&!event.isComposing&&event.keyCode!==229
+export type PaletteShortcutDisposition = 'ignore' | 'consume' | 'open';
+export function classifyPaletteShortcut(event: PaletteKey, canOpen: boolean): PaletteShortcutDisposition {
+  const chord=!event.defaultPrevented&&!event.repeat&&!event.isComposing&&event.keyCode!==229
     &&!event.altKey&&event.shiftKey&&event.ctrlKey!==event.metaKey&&event.key.toLowerCase()==='p';
+  if(!chord)return 'ignore';
+  return canOpen?'open':'consume';
+}
+export function acceptsPaletteShortcut(event: PaletteKey, blocked: boolean): boolean {
+  return classifyPaletteShortcut(event,!blocked)==='open';
 }

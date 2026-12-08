@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { acceptsPaletteShortcut } from './workbench-commands';
+import { classifyPaletteShortcut } from './workbench-commands';
 
 function visible(node: Element | null): node is HTMLElement {
   return node instanceof HTMLElement && node.isConnected && node.getClientRects().length>0
@@ -39,9 +39,13 @@ export function useCommandPalette() {
   useEffect(()=>{
     const onKey=(event: KeyboardEvent)=>{
       const dialog=dialogRef.current;
-      if(!dialog||dialog.open||!acceptsPaletteShortcut(event,blocked(dialog)))return;
+      if(!dialog)return;
+      // Consume the application chord even when another modal owns the UI.
+      // Otherwise the browser handles Ctrl+Shift+P (e.g. opening Print Preview).
+      const disposition=classifyPaletteShortcut(event,!dialog.open&&!blocked(dialog));
+      if(disposition==='ignore')return;
       event.preventDefault();
-      openCommands();
+      if(disposition==='open')openCommands();
     };
     window.addEventListener('keydown',onKey);
     return ()=>{

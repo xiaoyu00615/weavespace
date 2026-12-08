@@ -53,6 +53,11 @@ test('F04-P05 shortcut refuses IME, repeat, handled events, conflicting modifier
     assert.equal(c.acceptsPaletteShortcut({...chord,...patch}, false), false);
   }
   assert.equal(c.acceptsPaletteShortcut(chord, true), false);
+  assert.equal(c.classifyPaletteShortcut(chord, true), 'open');
+  assert.equal(c.classifyPaletteShortcut(chord, false), 'consume');
+  for (const patch of [{isComposing:true},{keyCode:229},{repeat:true},{defaultPrevented:true},{altKey:true},{shiftKey:false},{key:'s'}]) {
+    assert.equal(c.classifyPaletteShortcut({...chord,...patch}, true), 'ignore');
+  }
 });
 test('F04-P06 dispatched allowlisted commands retain actual workspace document and layout objects', async () => {
   const c = await commands();
