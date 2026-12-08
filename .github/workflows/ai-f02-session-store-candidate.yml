@@ -1,7 +1,7 @@
-name: WeaveSpace AI-F04 / chat panel
+name: WeaveSpace AI-F04 / managed chat browser
 on:
   push:
-    branches: [wip/ai-f04-chat-panel]
+    branches: [wip/ai-f04-chat-browser-acceptance]
 permissions:
   contents: read
 jobs:
@@ -46,7 +46,7 @@ jobs:
           if-no-files-found: warn
   p0-regression:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -54,6 +54,13 @@ jobs:
           node-version: '22.23.5'
       - name: Install locked core dependencies
         run: npm ci --ignore-scripts
+      - name: Establish canonical owned Windows TEMP
+        shell: pwsh
+        run: |
+          $owned = node --input-type=module -e "import {realpathSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';console.log(mkdtempSync(join(realpathSync.native(tmpdir()),'ws-ai-p0-')))"
+          if ($LASTEXITCODE -ne 0 -or -not $owned) { throw 'TEMP setup failed' }
+          "TEMP=$owned" >> $env:GITHUB_ENV
+          "TMP=$owned" >> $env:GITHUB_ENV
       - name: Full P0 regression suite
         shell: pwsh
         run: |
@@ -78,3 +85,34 @@ jobs:
       - run: npm ci --prefix apps/shell
       - run: npm --prefix apps/shell run typecheck
       - run: npm run build:shell
+  managed-browser:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - run: npm ci --ignore-scripts
+      - run: npm ci --prefix apps/shell
+      - name: Establish canonical fixture root
+        shell: pwsh
+        run: |
+          $owned = node --input-type=module -e "import {realpathSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';console.log(mkdtempSync(join(realpathSync.native(tmpdir()),'ws-ai-browser-')))"
+          if ($LASTEXITCODE -ne 0 -or -not $owned) { throw 'TEMP setup failed' }
+          "WS_CI_OWNED_TEMP=$owned" >> $env:GITHUB_ENV
+          "TEMP=$owned" >> $env:GITHUB_ENV
+          "TMP=$owned" >> $env:GITHUB_ENV
+      - name: Build native AI backend
+        run: node tools/build-ai-session-native.mjs
+      - name: Real managed Chrome AI chat acceptance
+        shell: pwsh
+        run: |
+          & .\tools\browser\run-ai-chat-managed.ps1
+      - name: Preserve screenshots and browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-managed-browser
+          path: ${{ runner.temp }}/ai-chat-managed-${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: warn
