@@ -1,7 +1,7 @@
-name: WeaveSpace AI-F02 / session initialization primitive candidate
+name: WeaveSpace AI-F02 / session binding candidate
 on:
   push:
-    branches: [wip/ai-f02-session-init-candidate]
+    branches: [wip/ai-f02-session-binding-candidate]
 permissions:
   contents: read
 jobs:
@@ -27,13 +27,13 @@ jobs:
       - name: Original native and session store contracts
         shell: pwsh
         run: |
-          node --experimental-strip-types --test tests/native/ai-session-native.test.mjs tests/native/ai-session-store.test.mjs tests/native/ai-owned-session.test.mjs tests/native/ai-session-init.test.mjs 2>&1 | Tee-Object -FilePath ai-session-contract.tap
+          node --experimental-strip-types --test tests/native/ai-session-native.test.mjs tests/native/ai-session-store.test.mjs tests/native/ai-owned-session.test.mjs tests/native/ai-session-init.test.mjs tests/native/ai-session-provision.test.mjs 2>&1 | Tee-Object -FilePath ai-session-contract.tap
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Preserve actual evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ai-session-init-candidate
+          name: ai-session-binding-candidate
           path: |
             ai-session-build.log
             ai-session-contract.tap
