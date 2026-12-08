@@ -21,11 +21,11 @@ const options={profile:'sdk-minimal',patches:[patch],dshHome:home,processCwd:wor
 const send=(v)=>{if(process.connected)process.send(v);};
 const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const id=v=>typeof v==='string'&&/^[a-zA-Z0-9._-]{1,128}$/.test(v);
-let harness=null,session=null,busy=false,closing=false,poisoned=false;
+let harness=null,boundSession=null,session=null,busy=false,closing=false,poisoned=false;
 const used=new Set();
 async function shutdown(){
  if(closing)return;closing=true;
- try{await harness?.close();}finally{harness=null;if(process.connected)process.disconnect();}
+ try{await harness?.close();}finally{harness=null;boundSession=null;if(process.connected)process.disconnect();}
 }
 process.on('disconnect',()=>{void shutdown().then(()=>process.exit(0),()=>process.exit(1));});
 try{
@@ -45,16 +45,16 @@ try{
   if(m.kind!=='run'&&!exact(m,['version','kind','requestId'])){result('rejected','protocol');return;}
   used.add(requestId);busy=true;
   try{
-   if(m.kind==='close'){await harness?.close();harness=null;result('closed');closing=true;process.disconnect();return;}
+   if(m.kind==='close'){await harness?.close();harness=null;boundSession=null;result('closed');closing=true;process.disconnect();return;}
    if(poisoned){result('rejected','worker-unavailable');return;}
    if(m.kind==='reopen'){
     if(!session){result('rejected','no-session');return;}
-    await harness?.close();harness=new DeepSeekHarness(options);
-    harness=await harness.resumeSession(session);result('ready');return;
+    await harness?.close();boundSession=null;harness=new DeepSeekHarness(options);
+    boundSession=await harness.resumeSession(session);result('ready');return;
    }
    if(!harness)harness=new DeepSeekHarness(options);
    const runId=randomUUID();send({version:1,type:'started',requestId,runId});
-   const turn=await harness.run(m.text);
+   const turn=await (boundSession??harness).run(m.text);
    if(typeof turn.sessionId!=='string'||!turn.sessionId||session&&session!==turn.sessionId||
       typeof turn.finalResponse!=='string'||!turn.finalResponse||Buffer.byteLength(turn.finalResponse)>65536||
       !turn.events.some(e=>e.type==='turn/end'))throw Error('unconfirmed SDK turn');
