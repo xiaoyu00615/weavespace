@@ -49,14 +49,26 @@ try{
  Assert (Test-Path -LiteralPath $bin) 'Pinned built CLI missing'
  $patch=Join-Path $runtime 'restricted.patch.yml'
  Copy-Item (Join-Path $repo 'plugins/dsh-ai/worker/restricted-diagnostic.patch.yml') $patch
- @'
+ # The mock package is installed beside the pinned CLI, not in either disposable
+ # DSH profile. Bind the verified installed entry explicitly; bare names are
+ # resolved from the profile's package scope and may not see this sibling.
+ # No profile-local install, symlink, extra ACL, network or process permission.
+ Push-Location $runtime
+ try{
+  $mockEntry=& $node --input-type=module -e "import assert from 'node:assert/strict';import {pathToFileURL} from 'node:url';import {join} from 'node:path';const entry=import.meta.resolve('@deepseek-ai/dsh-llm-mock');assert.equal(entry,pathToFileURL(join(process.cwd(),'node_modules','@deepseek-ai','dsh-llm-mock','lib','index.js')).href);console.log(entry)"
+  Assert ($LASTEXITCODE -eq 0 -and $mockEntry -is [string] -and $mockEntry.StartsWith('file:')) 'Pinned mock entry resolution failed'
+ }finally{Pop-Location}
+ $result.mockEntry=$mockEntry
+ $mockName=ConvertTo-Json -InputObject $mockEntry -Compress
+ @"
 
 - insert:
     - id: ws-synthetic-mock
-      name: '@deepseek-ai/dsh-llm-mock'
+      name: $mockName
       config:
         reply: WS_SYNTHETIC_ISOLATED_RUNTIME_REPLY
-'@ | Add-Content -LiteralPath $patch -Encoding utf8
+"@ | Add-Content -LiteralPath $patch -Encoding utf8
+ Copy-Item -LiteralPath $patch (Join-Path $repo 'dsh-isolation-effective.patch.yml')
  # Prepare both ordinary and isolated scratch trees. No real project directories.
  foreach($root in @($control,$scratch)){foreach($n in @('workspace','home','user')){New-Item -ItemType Directory -Path (Join-Path $root $n)|Out-Null}}
  $positiveFile=Join-Path $runtime 'positive.mjs'
@@ -75,8 +87,13 @@ try{
  console.log(JSON.stringify({reply:run.finalResponse,turnEnd:true}));
 }finally{await harness.close();}
 '@|Set-Content -LiteralPath $positiveFile -Encoding utf8
- $positiveOut=& $node $positiveFile $control $patch
- Assert ($LASTEXITCODE -eq 0) 'Unrestricted DSH positive control failed'
+ $positiveErr=Join-Path $repo 'dsh-isolation-positive.stderr.log'
+ $positiveOut=& $node $positiveFile $control $patch 2> $positiveErr
+ $positiveExit=$LASTEXITCODE
+ $result.positiveExit=$positiveExit
+ $positiveOut | Set-Content (Join-Path $repo 'dsh-isolation-positive.stdout.log') -Encoding utf8
+ if(Test-Path -LiteralPath $positiveErr){Get-Content -LiteralPath $positiveErr | Write-Host}
+ Assert ($positiveExit -eq 0) 'Unrestricted DSH positive control failed'
  $result.positive=($positiveOut|Select-Object -Last 1)|ConvertFrom-Json
  $profile='WeaveSpaceDsh'+[Guid]::NewGuid().ToString('N')
  $sid=[AppContainerProbe]::Create($profile);$result.profileCreated=$true
