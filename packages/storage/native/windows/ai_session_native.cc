@@ -3,6 +3,7 @@
 #include <node_api.h>
 #include <windows.h>
 #include <cstdint>
+#include <cstddef>
 #include <cstring>
 #include <memory>
 #include <stdexcept>
@@ -142,5 +143,41 @@ static napi_value ReadFileRel(napi_env e,napi_callback_info i){try{auto a=Args(e
 static napi_value GetInfo(napi_env e,napi_callback_info i){try{auto a=Args(e,i,1);auto*h=Handle(e,a[0]);auto x=Info(h->h);int64_t ns=((int64_t)Ft(x.ftCreationTime)-116444736000000000LL)*100LL;napi_value o,v;napi_create_object(e,&o);napi_get_boolean(e,IsDir(x),&v);napi_set_named_property(e,o,"isDirectory",v);napi_get_boolean(e,IsRp(x),&v);napi_set_named_property(e,o,"isReparsePoint",v);napi_create_uint32(e,x.nNumberOfLinks,&v);napi_set_named_property(e,o,"links",v);auto put=[&](const char*k,const std::string&s){napi_value z;napi_create_string_utf8(e,s.c_str(),s.size(),&z);napi_set_named_property(e,o,k,z);};put("size",U(Size(x)));put("volumeSerial",U(x.dwVolumeSerialNumber));put("fileIndex",U(Index(x)));put("birthtimeNs",std::to_string(ns));return o;}catch(const E&x){Throw(e,x.code.c_str(),x.what());return nullptr;}catch(...){Throw(e,"ERR_NATIVE","unexpected native error");return nullptr;}}
 static napi_value Discard(napi_env e,napi_callback_info i){try{auto a=Args(e,i,1);auto*h=Handle(e,a[0]);if(h->dir||h->attempted||h->published||h->discarded)throw E("ERR_TRANSACTION_STATE","only a never-published stage may be discarded");auto x=Info(h->h);FileFacts(h->h,Size(x),true);FILE_DISPOSITION_INFO di{};di.DeleteFile=TRUE;if(!SetFileInformationByHandle(h->h,FileDispositionInfo,&di,sizeof(di)))throw E(Code(GetLastError()),"discard by handle failed");h->discarded=true;napi_value v;napi_get_boolean(e,true,&v);return v;}catch(const E&x){Throw(e,x.code.c_str(),x.what());return nullptr;}catch(...){Throw(e,"ERR_NATIVE","unexpected native error");return nullptr;}}
 static napi_value Close(napi_env e,napi_callback_info i){try{auto a=Args(e,i,1);napi_valuetype t;if(napi_typeof(e,a[0],&t)!=napi_ok||t!=napi_external)throw E("EINVAL","native handle required");H*h=nullptr;napi_get_value_external(e,a[0],(void**)&h);if(!h)throw E("EINVAL","invalid handle");if(!h->closed&&h->h!=INVALID_HANDLE_VALUE){if(h->pin.use_count()==1){if(!CloseHandle(h->h))throw E(Code(GetLastError()),"CloseHandle failed");h->pin->h=INVALID_HANDLE_VALUE;}h->closed=true;h->h=INVALID_HANDLE_VALUE;h->pin.reset();}napi_value v;napi_get_boolean(e,true,&v);return v;}catch(const E&x){Throw(e,x.code.c_str(),x.what());return nullptr;}catch(...){Throw(e,"ERR_NATIVE","unexpected native error");return nullptr;}}
-static napi_value Init(napi_env e,napi_value exports){napi_property_descriptor p[]={{"openDirectory",0,OpenDir,0,0,0,napi_default,0},{"openChildDirectory",0,OpenChild,0,0,0,napi_default,0},{"createDirectory",0,CreateDirRel,0,0,0,napi_default,0},{"createFile",0,CreateFileRel,0,0,0,napi_default,0},{"publishNoReplace",0,Publish,0,0,0,napi_default,0},{"readFile",0,ReadFileRel,0,0,0,napi_default,0},{"getInfo",0,GetInfo,0,0,0,napi_default,0},{"discardStagedFile",0,Discard,0,0,0,napi_default,0},{"close",0,Close,0,0,0,napi_default,0}};napi_define_properties(e,exports,sizeof(p)/sizeof(p[0]),p);return exports;}
+// Enumerate only the supplied pinned directory, with bounded memory and entries.
+static napi_value ListNames(napi_env e,napi_callback_info i){
+  try{
+    auto a=Args(e,i,1);auto*p=Handle(e,a[0]);if(!p->dir)throw E("EINVAL","directory required");
+    DirFacts(p->h);
+    std::vector<uint64_t> buf(8192);
+    napi_value out;if(napi_create_array(e,&out)!=napi_ok)throw E("ERR_NAPI","array allocation failed");
+    uint32_t count=0;bool first=true;
+    for(unsigned batch=0;batch<1024;batch++){
+      auto cls=first?FileIdBothDirectoryRestartInfo:FileIdBothDirectoryInfo;first=false;
+      if(!GetFileInformationByHandleEx(p->h,cls,buf.data(),static_cast<DWORD>(buf.size()*sizeof(uint64_t)))){
+        DWORD er=GetLastError();if(er==ERROR_NO_MORE_FILES){DirFacts(p->h);return out;}
+        throw E(Code(er),"directory enumeration failed");
+      }
+      auto* base=reinterpret_cast<unsigned char*>(buf.data());size_t cap=buf.size()*sizeof(uint64_t),offset=0;
+      while(true){
+        if(offset>cap||cap-offset<offsetof(FILE_ID_BOTH_DIR_INFO,FileName))throw E("ERR_STORAGE_IO","invalid directory record");
+        auto* row=reinterpret_cast<FILE_ID_BOTH_DIR_INFO*>(base+offset);
+        const size_t header=offsetof(FILE_ID_BOTH_DIR_INFO,FileName);
+        const size_t len=row->FileNameLength;
+        if(!len||len%sizeof(wchar_t)||len>cap-offset-header||len>512)throw E("ERR_STORAGE_IO","invalid directory name");
+        std::wstring name(row->FileName,len/sizeof(wchar_t));
+        if(name!=L"."&&name!=L".."){
+          if(count>=256)throw E("ERR_SIZE_LIMIT","directory entry limit");
+          napi_value value;
+          if(napi_create_string_utf16(e,reinterpret_cast<const char16_t*>(name.data()),name.size(),&value)!=napi_ok||
+             napi_set_element(e,out,count++,value)!=napi_ok)throw E("ERR_NAPI","directory entry allocation failed");
+        }
+        if(!row->NextEntryOffset)break;
+        if(row->NextEntryOffset<header+len||row->NextEntryOffset>cap-offset||row->NextEntryOffset%alignof(FILE_ID_BOTH_DIR_INFO))throw E("ERR_STORAGE_IO","invalid directory record offset");
+        offset+=row->NextEntryOffset;
+      }
+    }
+    throw E("ERR_SIZE_LIMIT","directory enumeration limit");
+  }catch(const E&x){Throw(e,x.code.c_str(),x.what());return nullptr;}catch(...){Throw(e,"ERR_NATIVE","unexpected native error");return nullptr;}
+}
+static napi_value Init(napi_env e,napi_value exports){napi_property_descriptor p[]={{"openDirectory",0,OpenDir,0,0,0,napi_default,0},{"openChildDirectory",0,OpenChild,0,0,0,napi_default,0},{"createDirectory",0,CreateDirRel,0,0,0,napi_default,0},{"createFile",0,CreateFileRel,0,0,0,napi_default,0},{"publishNoReplace",0,Publish,0,0,0,napi_default,0},{"readFile",0,ReadFileRel,0,0,0,napi_default,0},{"getInfo",0,GetInfo,0,0,0,napi_default,0},{"listNames",0,ListNames,0,0,0,napi_default,0},{"discardStagedFile",0,Discard,0,0,0,napi_default,0},{"close",0,Close,0,0,0,napi_default,0}};napi_define_properties(e,exports,sizeof(p)/sizeof(p[0]),p);return exports;}
 NAPI_MODULE(NODE_GYP_MODULE_NAME,Init)
