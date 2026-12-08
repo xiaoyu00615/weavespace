@@ -1,7 +1,7 @@
 name: WeaveSpace AI-F05 / Windows isolation feasibility
 on:
   push:
-    branches: [wip/ai-f05-windows-isolation-pre]
+    branches: [wip/ai-f05-isolation-diagnostics-r1]
 permissions:
   contents: read
 jobs:
