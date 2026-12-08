@@ -94,7 +94,26 @@ try{
   assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true);
   await shot('narrow');await send('Emulation.clearDeviceMetricsOverride');
  });
- exit=report.cases.length===4&&report.cases.every(x=>x.ok)?0:1;
+ await test('B05-independent-agent-panel-reads-blocked-host-state',async()=>{
+  const agent='.ws-dsh-agent';
+  const rail='.ws-side-dock [aria-label="DSH Agent"]';
+  const toggle='[data-plugin="weavespace.dsh-ai"]';
+  assert.equal(await ev(exists(rail)),false);
+  await click('#workbench-nav-plugins');await wait(exists(toggle));await click(toggle);
+  await wait('document.querySelector('+JSON.stringify(toggle)+')?.dataset.active==="true"');
+  await click('#workbench-nav-projects');await wait(exists(rail));await click(rail);
+  await wait(text(agent,'执行隔离尚未通过'));
+  assert.equal(await ev('document.querySelector('+JSON.stringify(agent)+')?.dataset.execution'),'blocked');
+  assert.equal(await ev('document.querySelector('+JSON.stringify(agent)+')?.querySelector("textarea")===null'),true);
+  assert.ok(report.responses.some(q=>q.path==='/api/extensions/ai/agent-status'&&q.status===200));
+  await shot('agent-blocked');
+  await click('.ws-side-dock [aria-label="AI 对话"]');await wait(text('.ws-ai-chat__history','验收回复'));
+  await click('#workbench-nav-plugins');await wait(exists(toggle));await click(toggle);
+  await wait('document.querySelector('+JSON.stringify(toggle)+')?.dataset.active==="false"');
+  await click('#workbench-nav-projects');await wait('!document.querySelector('+JSON.stringify(rail)+')');
+  await openPanel();await wait(text('.ws-ai-chat__history','验收回复'));
+ });
+ exit=report.cases.length===5&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'ai-chat-browser.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);
