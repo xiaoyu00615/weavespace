@@ -20,6 +20,7 @@ $env:WS_A11Y_EVIDENCE = $ev
 $env:WS_API_TARGET = 'http://127.0.0.1:5177'
 $vite = $null
 $chrome = $null
+$dockHost = $null
 function Wait-Ready([scriptblock]$check, [System.Diagnostics.Process]$process, [string]$label) {
   for ($i=0; $i -lt 60; $i++) {
     if ($process.HasExited) { throw "$label process exited: $($process.ExitCode)" }
@@ -60,11 +61,26 @@ try {
     if ($rc -ne 0) { throw "Browser 157 failed: $rc" }
   }
   if ($env:WS_DOCK158 -eq '1') {
+    # Only the disposable CI runner's canonical owned TEMP is used. No picker, grants or Store.
+    if (Get-NetTCPConnection -LocalPort 5177 -State Listen -ErrorAction SilentlyContinue) { throw 'Unexpected listener on 5177' }
+    $fixture = Join-Path $env:WS_CI_OWNED_TEMP 'dock158-fixture'
+    if (Test-Path -LiteralPath $fixture) { throw 'Dock fixture already exists' }
+    New-Item -ItemType Directory -Path $fixture | Out-Null
+    $doc = Join-Path $fixture 'dock-fixture.md'
+    Set-Content -LiteralPath $doc -Value '# Dock owned fixture' -Encoding utf8NoBOM
+    $before = (Get-FileHash -LiteralPath $doc -Algorithm SHA256).Hash
+    $dockHost = Start-Process -FilePath $nodePath -ArgumentList @('apps/server/src/main.ts',('"' + $fixture + '"'),'5177') -WorkingDirectory $root -RedirectStandardOutput (Join-Path $ev 'dock-host.stdout.log') -RedirectStandardError (Join-Path $ev 'dock-host.stderr.log') -PassThru
+    Wait-Ready { (Invoke-WebRequest -Uri 'http://127.0.0.1:5177/api/health' -TimeoutSec 2).StatusCode -eq 200 } $dockHost 'Dock isolated legacy Host'
+    @{ scope='legacy Host / owned NTFS fixture / no picker'; root=$fixture; pid=$dockHost.Id; port=5177; sha=$actual } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'dock-host-context.json')
+    $env:WS_DOCK158_LIVE = '1'
     node tests/browser/158-ui-f04-02-dock.test.mjs 2>&1 | Tee-Object -FilePath (Join-Path $ev 'browser158-native.log')
     $rc = $LASTEXITCODE
+    $after = (Get-FileHash -LiteralPath $doc -Algorithm SHA256).Hash
+    @{ before=$before; after=$after; unchanged=($before -eq $after) } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'dock-fixture-hash.json')
     "browser158-native=$rc" | Tee-Object -FilePath (Join-Path $root 'ci-exits.log') -Append
+    if ($before -ne $after) { throw 'Dock dirty test wrote fixture bytes' }
     if ($rc -ne 0) { throw "Browser 158 failed: $rc" }
   }
 } finally {
-  try { Stop-Owned $chrome } finally { Stop-Owned $vite }
+  try { Stop-Owned $chrome } finally { try { Stop-Owned $vite } finally { Stop-Owned $dockHost } }
 }
