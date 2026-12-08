@@ -1,0 +1,54 @@
+name: WeaveSpace UI-F06-03A / lifecycle contract
+on:
+  push:
+    branches:
+      - 'wip/ui-f06-03a-lifecycle-red'
+      - 'wip/ui-f06-03a-lifecycle-green'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Native frozen lifecycle contract
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or (git rev-parse --abbrev-ref HEAD) -ne 'HEAD') { throw 'SHA mismatch' }
+          if ((node --version) -ne 'v22.23.5') { throw 'Node mismatch' }
+          $PSNativeCommandUseErrorActionPreference = $false
+          node --test --test-reporter=tap tests/suites/163-ui-f06-03a-lifecycle.test.ts 2>&1 | Tee-Object lifecycle.tap
+          $rc=$LASTEXITCODE
+          "lifecycle=$rc" | Set-Content lifecycle-exits.log
+          exit $rc
+      - name: Unchanged lifecycle and panel controls
+        if: always() && !cancelled()
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          node --test --test-reporter=tap tests/suites/02-plugin-lifecycle.test.ts tests/suites/03-plugin-crash.test.ts tests/suites/153-ui-f02-context-panel.test.ts tests/suites/155-ui-f04-command-palette.test.ts tests/suites/156-ui-f04-02-bottom-panel.test.ts tests/suites/161-ui-f06-01-side-panel-contract.test.ts tests/suites/162-ui-f06-02-side-dock-cutover.test.ts 2>&1 | Tee-Object lifecycle-controls.tap
+          $rc=$LASTEXITCODE
+          "controls=$rc" | Add-Content lifecycle-exits.log
+          exit $rc
+      - name: Tracked source guard
+        if: always() && !cancelled()
+        run: |
+          git diff --exit-code HEAD --
+          exit $LASTEXITCODE
+      - name: Preserve first evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lifecycle-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            lifecycle*.tap
+            lifecycle-exits.log
+          if-no-files-found: error
