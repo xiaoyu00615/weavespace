@@ -4,7 +4,11 @@
  * filesystem handles, project paths or actor identities.
  */
 import {randomUUID} from 'node:crypto';
-import type {ProjectConversationRef} from '../../apps/server/src/ai-project-session-service.ts';
+export interface ProjectConversationRef {
+ readonly projectId:string;
+ readonly projectDataId:string;
+ readonly sessionId:string;
+}
 import type {SessionAppendRequest,SessionMessage,SessionRecovery} from '../storage/ai-session-transaction.ts';
 import type {SessionStoreAppend} from '../storage/ai-session-store.ts';
 import type {ModelEvent,ModelMessage,ModelFailure} from './model-service.ts';
