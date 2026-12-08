@@ -44,6 +44,12 @@ public static class AppContainerProbe {
  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool CreateProcess(string application,StringBuilder cmd,IntPtr pa,IntPtr ta,bool inherit,uint flags,IntPtr env,string cwd,ref STARTUPINFOEX si,out PROCESS_INFORMATION pi);
  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern IntPtr CreateJobObject(IntPtr attrs,string name);
  [DllImport("kernel32.dll",SetLastError=true)] static extern bool SetInformationJobObject(IntPtr job,int info,ref EXTENDED_LIMIT limit,uint size);
+ [StructLayout(LayoutKind.Sequential)] struct BASIC_ACCOUNTING {
+  public long TotalUserTime,TotalKernelTime,ThisPeriodTotalUserTime,ThisPeriodTotalKernelTime;
+  public uint TotalPageFaultCount,TotalProcesses,ActiveProcesses,TotalTerminatedProcesses;
+ }
+ [DllImport("kernel32.dll",SetLastError=true)] static extern bool QueryInformationJobObject(IntPtr job,int info,out BASIC_ACCOUNTING data,uint size,out uint returned);
+ [DllImport("kernel32.dll",SetLastError=true)] static extern bool TerminateJobObject(IntPtr job,uint code);
  [DllImport("kernel32.dll",SetLastError=true)] static extern bool AssignProcessToJobObject(IntPtr job,IntPtr process);
  [DllImport("kernel32.dll",SetLastError=true)] static extern bool IsProcessInJob(IntPtr process,IntPtr job,out bool result);
  [DllImport("advapi32.dll",SetLastError=true)] static extern bool OpenProcessToken(IntPtr process,uint access,out IntPtr token);
@@ -85,7 +91,7 @@ public static class AppContainerProbe {
   if(maxProcesses!=1&&maxProcesses!=2)throw new ArgumentException("diagnostic job limit");
 
   IntPtr sid=IntPtr.Zero,list=IntPtr.Zero,cap=IntPtr.Zero,env=IntPtr.Zero,job=IntPtr.Zero,output=IntPtr.Zero,input=IntPtr.Zero,handleList=IntPtr.Zero;
-  PROCESS_INFORMATION pi=new PROCESS_INFORMATION();bool initialized=false,exited=false;
+  PROCESS_INFORMATION pi=new PROCESS_INFORMATION();bool initialized=false,exited=false,assigned=false;
   try {
    Check(ConvertStringSidToSid(sidText,out sid),"ConvertStringSidToSid");
    IntPtr bytes=IntPtr.Zero;InitializeProcThreadAttributeList(IntPtr.Zero,2,0,ref bytes);
@@ -113,13 +119,32 @@ public static class AppContainerProbe {
    // EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW
    Check(CreateProcess(exe,new StringBuilder(cmd),IntPtr.Zero,IntPtr.Zero,true,0x08080404,env,cwd,ref si,out pi),"CreateProcess AppContainer suspended");
    VerifyToken(pi.hProcess,sid);
-   Check(AssignProcessToJobObject(job,pi.hProcess),"AssignProcessToJobObject");
+   Check(AssignProcessToJobObject(job,pi.hProcess),"AssignProcessToJobObject");assigned=true;
    bool member;Check(IsProcessInJob(pi.hProcess,job,out member),"IsProcessInJob");if(!member)throw new Exception("job membership missing");
    if(ResumeThread(pi.hThread)==0xffffffff)Check(false,"ResumeThread");
    if(WaitForSingleObject(pi.hProcess,30000)!=0)throw new Exception("sandbox process timed out");
    exited=true;uint code;Check(GetExitCodeProcess(pi.hProcess,out code),"GetExitCodeProcess");return code;
   }finally {
-   if(pi.hProcess!=IntPtr.Zero&&!exited){TerminateProcess(pi.hProcess,1);WaitForSingleObject(pi.hProcess,5000);}
+   // Preserve job accounting and prove descendant teardown, even after timeout.
+   string cleanupError=null;
+   if(assigned){
+    BASIC_ACCOUNTING data;uint returned;
+    try{
+     Check(QueryInformationJobObject(job,1,out data,(uint)Marshal.SizeOf<BASIC_ACCOUNTING>(),out returned),"Query job before teardown");
+     Console.WriteLine("JOB_BEFORE_TEARDOWN total="+data.TotalProcesses+" active="+data.ActiveProcesses);
+     if(data.ActiveProcesses!=0)Check(TerminateJobObject(job,1),"TerminateJobObject");
+     var watch=System.Diagnostics.Stopwatch.StartNew();
+     do{
+      Check(QueryInformationJobObject(job,1,out data,(uint)Marshal.SizeOf<BASIC_ACCOUNTING>(),out returned),"Query job after teardown");
+      if(data.ActiveProcesses==0)break;
+      System.Threading.Thread.Sleep(50);
+     }while(watch.ElapsedMilliseconds<5000);
+     Console.WriteLine("JOB_AFTER_TEARDOWN active="+data.ActiveProcesses);
+     if(data.ActiveProcesses!=0)throw new Exception("job descendants not reaped");
+    }catch(Exception e){cleanupError=e.Message;}
+   }else if(pi.hProcess!=IntPtr.Zero&&!exited){
+    TerminateProcess(pi.hProcess,1);WaitForSingleObject(pi.hProcess,5000);
+   }
    if(job!=IntPtr.Zero)CloseHandle(job);
    if(pi.hThread!=IntPtr.Zero)CloseHandle(pi.hThread);if(pi.hProcess!=IntPtr.Zero)CloseHandle(pi.hProcess);
    if(initialized)DeleteProcThreadAttributeList(list);
@@ -128,6 +153,7 @@ public static class AppContainerProbe {
    if(input!=IntPtr.Zero&&input!=new IntPtr(-1))CloseHandle(input);
    if(list!=IntPtr.Zero)Marshal.FreeHGlobal(list);if(cap!=IntPtr.Zero)Marshal.FreeHGlobal(cap);
    if(env!=IntPtr.Zero)Marshal.FreeHGlobal(env);if(sid!=IntPtr.Zero)LocalFree(sid);
+   if(cleanupError!=null)throw new Exception(cleanupError);
   }
  }
 }
