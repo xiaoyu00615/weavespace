@@ -74,7 +74,7 @@ export function SideDock({projectVisible,dockId,selection}: {projectVisible:bool
       {panels.map(p=><div key={p.key} className="ws-side-dock__panel" role="tabpanel" id={id+'-panel-'+p.key}
         aria-labelledby={id+'-tab-'+p.key} hidden={!expanded||p.key!==selected} tabIndex={expanded&&p.key===selected?0:-1}
         onFocusCapture={()=>{focusedOwner.current=p.key;}}>
-        {expanded&&p.key===selected&&<SidePanelContent panel={p} visiblePaneCount={listPanes(state.layoutTree).length}/>}
+        {expanded&&p.key===selected&&<SidePanelContent key={state.mode+':'+state.workspaceMode} panel={p} visiblePaneCount={listPanes(state.layoutTree).length}/>}
       </div>)}
       {expanded&&selected===null&&<div className="ws-side-dock__empty">
         <p>{ready?'暂无可用插件面板':'正在加载插件…'}</p>
