@@ -33,8 +33,8 @@ interface CapabilityContextValue {
 const CapabilityContext = createContext<CapabilityContextValue | null>(null);
 
 export function CapabilityProvider({ children }: { children: ReactNode }) {
-  const { state } = useWorkspace();
-  const [registry] = useState(() => createShellCapabilityRegistry());
+  const { state, getState } = useWorkspace();
+  const [registry] = useState(() => createShellCapabilityRegistry({aiAllowed:()=>{const s=getState();return s.mode==='live'&&s.workspaceMode==='multi';}}));
   const [ready, setReady] = useState(false);
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState('');
