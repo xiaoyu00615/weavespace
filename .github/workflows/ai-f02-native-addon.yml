@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: \${{ github.sha }}
+          ref: 'wip/ai-f02-native-addon-red'
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -41,7 +41,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ai-native-binding-\${{ github.run_id }}-\${{ github.run_attempt }}
+          name: ai-native-binding
           path: |
             ai-native-*.log
             ai-native-contract.tap
