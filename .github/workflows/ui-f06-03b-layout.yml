@@ -86,19 +86,7 @@ jobs:
         run: |
           $p = $env:WS_CI_OWNED_TEMP
           if (-not $p) { Write-Host 'No owned TEMP recorded'; exit 0 }
-          if ((Split-Path -Leaf $p) -notmatch '^ws-uif04-palette-[A-Za-z0-9]+
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: layout-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            layout*.tap
-            layout-exits.log
-            ci-*.log
-            ci-environment.json
-            ci-volumes.json
-          if-no-files-found: error
-) { throw 'Unexpected owned TEMP name' }
+          if ((Split-Path -Leaf $p) -notmatch '^ws-uif04-palette-[A-Za-z0-9]+$') { throw 'Unexpected owned TEMP name' }
           node --input-type=module -e "import {lstatSync,realpathSync,rmSync} from 'node:fs';const p=process.env.WS_CI_OWNED_TEMP,s=lstatSync(p,{bigint:true}),token=[s.dev,s.ino,s.birthtimeNs].join(':');if(!s.isDirectory()||s.isSymbolicLink()||realpathSync.native(p).toLowerCase()!==p.toLowerCase()||token!==process.env.WS_CI_OWNED_TEMP_TOKEN)throw Error('Owned TEMP identity changed; refusing cleanup');rmSync(p,{recursive:true});console.log('Removed identity-verified owned TEMP: '+p)" 2>&1 | Tee-Object -FilePath ci-cleanup.log
           $rc = $LASTEXITCODE
           "cleanup=$rc" | Tee-Object -FilePath ci-exits.log -Append
@@ -112,4 +100,7 @@ jobs:
           path: |
             layout*.tap
             layout-exits.log
+            ci-*.log
+            ci-environment.json
+            ci-volumes.json
           if-no-files-found: error
