@@ -1,0 +1,129 @@
+/**
+ * Host-side shared text model contract. No workspace or tool privileges.
+ * Providers and credentials are registered by trusted Host composition.
+ */
+import {randomUUID} from 'node:crypto';
+export interface ModelMessage {
+ readonly role:'user'|'assistant'|'system';
+ readonly content:string;
+}
+export interface ModelProfile {
+ readonly id:string;
+ readonly label:string;
+ readonly model:string;
+ readonly adapterId:string;
+ readonly credentialId:string;
+}
+export type ModelFailure='configuration'|'permission'|'network'|'provider'|'protocol'|'limit'|'timeout'|'cancelled';
+export class ModelServiceError extends Error {
+ readonly code:ModelFailure;
+ constructor(code:ModelFailure){super(code);this.code=code;}
+}
+export interface ModelAdapter {
+ stream(input:{model:string;messages:readonly ModelMessage[];credential:string;signal:AbortSignal}):AsyncIterable<string>;
+}
+export type ModelEvent =
+ | {readonly version:1;readonly runId:string;readonly sequence:number;readonly type:'started'}
+ | {readonly version:1;readonly runId:string;readonly sequence:number;readonly type:'delta';readonly text:string}
+ | {readonly version:1;readonly runId:string;readonly sequence:number;readonly type:'completed'}
+ | {readonly version:1;readonly runId:string;readonly sequence:number;readonly type:'failed';readonly code:ModelFailure}
+ | {readonly version:1;readonly runId:string;readonly sequence:number;readonly type:'cancelled'};
+export interface ModelServiceDeps {
+ readonly profiles:readonly ModelProfile[];
+ readonly adapters:ReadonlyMap<string,ModelAdapter>;
+ readonly credential:(id:string)=>Promise<string|null>;
+ readonly allow:(actorId:string,profileId:string)=>boolean;
+ readonly timeoutMs?:number;
+}
+const MAX_MESSAGES=128,MAX_INPUT=256*1024,MAX_OUTPUT=64*1024,MAX_RUNS=4;
+const id=(v:unknown):v is string=>typeof v==='string'&&/^[a-zA-Z0-9._-]{1,128}$/.test(v);
+function normalize(messages:readonly ModelMessage[]):readonly ModelMessage[]{
+ if(!Array.isArray(messages)||messages.length===0||messages.length>MAX_MESSAGES)throw new ModelServiceError('limit');
+ let size=0;
+ return Object.freeze(messages.map(m=>{
+  if(!m||!['user','assistant','system'].includes(m.role)||typeof m.content!=='string'||m.content.length===0||!m.content.isWellFormed())throw new ModelServiceError('protocol');
+  size+=Buffer.byteLength(m.content);if(size>MAX_INPUT)throw new ModelServiceError('limit');
+  return Object.freeze({role:m.role,content:m.content});
+ }));
+}
+function abortable<T>(promise:Promise<T>,signal:AbortSignal):Promise<T>{
+ return new Promise((resolve,reject)=>{
+  if(signal.aborted){reject(new ModelServiceError('cancelled'));return;}
+  const abort=()=>{cleanup();reject(new ModelServiceError('cancelled'));};
+  const cleanup=()=>signal.removeEventListener('abort',abort);
+  signal.addEventListener('abort',abort,{once:true});
+  promise.then(v=>{cleanup();resolve(v);},e=>{cleanup();reject(e);});
+ });
+}
+export function createModelService(deps:ModelServiceDeps){
+ const profiles=new Map<string,ModelProfile>();
+ const adapters=new Map(deps.adapters);
+ for(const p of deps.profiles){
+  if(!id(p.id)||!id(p.adapterId)||!id(p.credentialId)||typeof p.model!=='string'||!p.model||p.model.length>256||
+     typeof p.label!=='string'||!p.label||p.label.length>128||profiles.has(p.id)||!adapters.has(p.adapterId))throw new ModelServiceError('configuration');
+  profiles.set(p.id,Object.freeze({...p}));
+ }
+ const timeout=deps.timeoutMs??120000;
+ if(!Number.isSafeInteger(timeout)||timeout<1||timeout>300000)throw new ModelServiceError('configuration');
+ const active=new Map<string,{actorId:string;controller:AbortController}>();
+ const allowed=(a:string,p:string)=>{try{return id(a)&&deps.allow(a,p)===true;}catch{return false;}};
+ return Object.freeze({
+  list(actorId:string){return [...profiles.values()].filter(p=>allowed(actorId,p.id)).map(p=>Object.freeze({id:p.id,label:p.label,model:p.model}));},
+  cancel(actorId:string,runId:string){const r=active.get(runId);if(!r||r.actorId!==actorId)return false;r.controller.abort();return true;},
+  async run(actorId:string,profileId:string,messages:readonly ModelMessage[],emit:(event:ModelEvent)=>void,signal?:AbortSignal){
+   const runId=randomUUID();let sequence=0,output='',timedOut=false,registered=false;
+   const controller=new AbortController();
+   let timer:ReturnType<typeof setTimeout>|undefined;
+   let iterator:AsyncIterator<string>|undefined;
+   const forward=()=>controller.abort();
+   const event=(value:Omit<Extract<ModelEvent,{type:'started'}>,'version'|'runId'|'sequence'>|
+    Omit<Extract<ModelEvent,{type:'delta'}>,'version'|'runId'|'sequence'>|
+    Omit<Extract<ModelEvent,{type:'completed'}>,'version'|'runId'|'sequence'>|
+    Omit<Extract<ModelEvent,{type:'failed'}>,'version'|'runId'|'sequence'>|
+    Omit<Extract<ModelEvent,{type:'cancelled'}>,'version'|'runId'|'sequence'>)=>{
+    emit(Object.freeze({version:1,runId,sequence:++sequence,...value}) as ModelEvent);
+   };
+   const check=()=>{if(controller.signal.aborted)throw new ModelServiceError(timedOut?'timeout':'cancelled');
+    if(!allowed(actorId,profileId))throw new ModelServiceError('permission');};
+   try{
+    if(!allowed(actorId,profileId))throw new ModelServiceError('permission');
+    const profile=profiles.get(profileId);
+    if(!profile)throw new ModelServiceError('configuration');
+    if(active.size>=MAX_RUNS)throw new ModelServiceError('limit');
+    const normalized=normalize(messages);
+    if(signal?.aborted)controller.abort();
+    signal?.addEventListener('abort',forward,{once:true});
+    active.set(runId,{actorId,controller});registered=true;
+    timer=setTimeout(()=>{timedOut=true;controller.abort();},timeout);
+    event({type:'started'});check();
+    const secret=await abortable(Promise.resolve().then(()=>deps.credential(profile.credentialId)),controller.signal);
+    check();
+    if(typeof secret!=='string'||!secret||secret.length>8192||/[\r\n\0]/.test(secret))throw new ModelServiceError('configuration');
+    iterator=adapters.get(profile.adapterId)!.stream({model:profile.model,messages:normalized,credential:secret,signal:controller.signal})[Symbol.asyncIterator]();
+    while(true){
+     check();
+     const item=await abortable(Promise.resolve(iterator.next()),controller.signal);
+     check();
+     if(item.done)break;
+     if(typeof item.value!=='string'||!item.value.isWellFormed())throw new ModelServiceError('protocol');
+     if(!item.value)continue;
+     if(Buffer.byteLength(output)+Buffer.byteLength(item.value)>MAX_OUTPUT)throw new ModelServiceError('limit');
+     output+=item.value;event({type:'delta',text:item.value});
+    }
+    check();
+    event({type:'completed'});
+    return Object.freeze({status:'completed' as const,runId,text:output});
+   }catch(e){
+    const code:ModelFailure=timedOut?'timeout':controller.signal.aborted?'cancelled':e instanceof ModelServiceError?e.code:'provider';
+    try{event(code==='cancelled'?{type:'cancelled'}:{type:'failed',code});}catch{/* no retry on disconnected consumer */}
+    return Object.freeze({status:code==='cancelled'?'cancelled' as const:'failed' as const,runId,code});
+   }finally{
+    if(timer!==undefined)clearTimeout(timer);
+    controller.abort();
+    signal?.removeEventListener('abort',forward);
+    if(registered)active.delete(runId);
+    if(iterator?.return){try{void Promise.resolve(iterator.return()).catch(()=>{});}catch{/* best effort transport cleanup */}}
+   }
+  }
+ });
+}
