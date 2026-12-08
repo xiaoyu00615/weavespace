@@ -86,7 +86,6 @@ interface RegistryPlugin {
 }
 
 const BUILTIN_PLUGINS: readonly RegistryPlugin[] = [
-  { manifest: aiChatManifest as PluginManifest, module: createAiChatClientModule(createAiClient()), activate: false },
   { manifest: markdownManifest as PluginManifest, module: createMarkdownClientModule(), activate: true },
   { manifest: plaintextManifest as PluginManifest, module: createPlaintextClientModule(), activate: true },
   { manifest: summaryManifest as PluginManifest, module: createWorkspaceSummaryClientModule(), activate: true },
@@ -94,6 +93,8 @@ const BUILTIN_PLUGINS: readonly RegistryPlugin[] = [
 ];
 
 export interface ShellCapabilityRegistryOptions {
+  /** Trusted host mode check; no real AI requests in Demo or legacy mode. */
+  aiAllowed?: () => boolean;
   /** 追加插件（测试用替代实现）；排在内置插件之后，只在回退时生效。 */
   extraPlugins?: readonly { manifest: PluginManifest; module: PluginModule; activate?: boolean }[];
   /** 初始就停用的插件 id（用于验证回退路径）。 */
@@ -111,6 +112,7 @@ export function createShellCapabilityRegistry(
 
   const plugins: RegistryPlugin[] = [
     ...BUILTIN_PLUGINS,
+    { manifest: aiChatManifest as PluginManifest, module: createAiChatClientModule(createAiClient(options.aiAllowed)), activate: false },
     ...(options.extraPlugins ?? []).map((p) => ({ ...p, activate: p.activate ?? true })),
   ];
 
