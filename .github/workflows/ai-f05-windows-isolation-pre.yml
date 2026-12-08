@@ -17,10 +17,16 @@ jobs:
         shell: pwsh
         run: |
           & .\tools\dev\ai-f05-isolation\run.ps1
+      - name: Bounded two-process job and descendant IPC
+        shell: pwsh
+        run: |
+          & .\tools\dev\ai-f05-isolation\run.ps1 -Multi
       - name: Preserve first positive and negative control evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ai-f05-windows-isolation-pre
-          path: ai-isolation-result.json
+          path: |
+            ai-isolation-result.json
+            ai-isolation-multi-result.json
           if-no-files-found: error
