@@ -40,3 +40,29 @@ test('N05 staged file discard is handle-bound and cannot discard after publicati
  fh=native.createFile(oh,'stage-retain.tmp',Buffer.from('OURS'));writeFileSync(join(owner,'collision'),'FOREIGN');assert.throws(()=>native.publishNoReplace(oh,fh,'collision'),{code:'EEXIST'});assert.throws(()=>native.discardStagedFile(fh),{code:'ERR_TRANSACTION_STATE'});native.close(fh);fh=undefined;assert.equal(readFileSync(join(owner,'collision'),'utf8'),'FOREIGN');
  }finally{if(fh)native.close(fh);if(oh)native.close(oh);if(rh)native.close(rh);rmSync(base,{recursive:true,force:true});}
 });
+
+/** RED: production boundary must reject intermediate reparse traversal, not only the leaf. */
+test('R01 absolute acquisition rejects an actual intermediate junction',()=>{
+ const base=mkdtempSync(join(tmpdir(),'ws-ai-addon-r1-'));const outside=join(base,'outside'),alias=join(base,'alias'),child=join(outside,'child');let h;
+ try{mkdirSync(outside);mkdirSync(child);writeFileSync(join(child,'sentinel'),'FOREIGN');symlinkSync(outside,alias,'junction');
+ assert.equal(lstatSync(alias).isSymbolicLink(),true);
+ assert.throws(()=>{h=native.openDirectory(join(alias,'child'));},{code:'ERR_UNSAFE_ENTRY'});
+ assert.equal(readFileSync(join(child,'sentinel'),'utf8'),'FOREIGN');
+ }finally{if(h)native.close(h);rmSync(base,{recursive:true,force:true});}
+});
+/** Reject ambiguous Win32 spellings before any I/O, even for absent names. */
+for(const suffix of ['.',' ']){
+ test('R02 relative directory rejects trailing '+JSON.stringify(suffix),()=>{
+  const base=mkdtempSync(join(tmpdir(),'ws-ai-addon-r2-'));let h,child;
+  try{mkdirSync(join(base,'ordinary'));h=native.openDirectory(base);
+  assert.throws(()=>{child=native.openChildDirectory(h,'ordinary'+suffix);},{code:'EINVAL'});
+  }finally{if(child)native.close(child);if(h)native.close(h);rmSync(base,{recursive:true,force:true});}
+ });
+ test('R03 relative read rejects trailing '+JSON.stringify(suffix),()=>{
+  const base=mkdtempSync(join(tmpdir(),'ws-ai-addon-r3-'));let h;
+  try{writeFileSync(join(base,'ordinary'),'FOREIGN');h=native.openDirectory(base);
+  assert.throws(()=>native.readFile(h,'ordinary'+suffix,100),{code:'EINVAL'});
+  assert.equal(readFileSync(join(base,'ordinary'),'utf8'),'FOREIGN');
+  }finally{if(h)native.close(h);rmSync(base,{recursive:true,force:true});}
+ });
+}
