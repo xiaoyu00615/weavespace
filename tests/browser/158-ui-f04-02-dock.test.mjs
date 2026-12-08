@@ -1,0 +1,48 @@
+// Actual Shell Demo and real Chrome CDP. Programmatic web UI actions, no real Host writes or native picker.
+import assert from 'node:assert/strict';
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+const url=process.env.WS_A11Y_APP_URL,port=Number(process.env.WS_A11Y_CDP_PORT),dir=process.env.WS_A11Y_EVIDENCE;
+if(!url||new URL(url).hostname!=='127.0.0.1'||!Number.isInteger(port)||!dir)throw Error('Explicit isolated environment required');
+mkdirSync(dir,{recursive:true});
+const report={scope:'actual Shell Demo / Chrome CDP; DOM button clicks + CDP text input; not Managed or hardware',head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cases:[],snapshots:[]};
+let ws,seq=0,exit=2;
+const pending=new Map();
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+const http=async path=>{const r=await fetch('http://127.0.0.1:'+port+path,{signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error('CDP HTTP '+r.status);return r.json()};
+function send(method,params={}){
+ return new Promise((resolve,reject)=>{const id=++seq;const timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout '+method));},5000);pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({id,method,params}));});
+}
+async function ev(expression){const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
+async function wait(expr){for(let i=0;i<60;i++){try{if(await ev(expr))return;}catch{}await delay(100);}throw Error('Precondition timed out: '+expr);}
+async function click(sel){const ok=await ev('(()=>{const x=document.querySelector('+JSON.stringify(sel)+');if(!x||!x.getClientRects().length)return false;x.click();return true})()');assert.equal(ok,true,'visible click target '+sel);}
+async function shot(name){const r=await send('Page.captureScreenshot',{format:'png'});writeFileSync(join(dir,'browser158-'+name+'.png'),Buffer.from(r.data,'base64'));}
+async function snapshot(label){
+ const s=await ev(`(()=>{const q=s=>document.querySelector(s),rect=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,bottom:r.bottom}};
+ const d=q('.ws-dock'),t=q('.ws-dock__toggle'),ed=q('.editor__area'),p=q('.dock-status-panel');
+ return {nav:q('.nav__item[aria-current=page]')?.id,dock:!!d,expanded:t?.getAttribute('aria-expanded')??null,body:!!p,status:p?.innerText??null,selected:[...document.querySelectorAll('.ws-dock [role=tab][aria-selected=true]')].map(x=>x.textContent),panelCount:document.querySelectorAll('.ws-dock [role=tabpanel]:not([hidden])').length,
+ editor:ed?.value??null,footer:q('.editor__footer')?.innerText??null,groups:[...document.querySelectorAll('.pane[data-group-id]')].map(x=>x.getAttribute('data-group-id')),editorRect:rect(ed),workspaceRect:rect(q('.ws-dock-content')),dockRect:rect(d),mainRect:rect(q('.main')),viewport:{w:innerWidth,h:innerHeight},scrollWidth:document.documentElement.scrollWidth};
+ })()`);
+ report.snapshots.push({label,...s});return s;
+}
+async function test(id,fn){try{await fn();report.cases.push({id,ok:true});console.log(id,'PASS');}catch(e){report.cases.push({id,ok:false,error:String(e)});console.error(id,'FAIL',String(e));}}
+try{
+ const targets=(await http('/json/list')).filter(t=>t.type==='page'&&t.url===url);
+ if(targets.length!==1)throw Error('Expected exact unique page target');
+ report.browser=(await http('/json/version')).Browser;
+ ws=new WebSocket(targets[0].webSocketDebuggerUrl);
+ await new Promise((res,rej)=>{const t=setTimeout(()=>rej(Error('CDP connect timeout')),5000);ws.onopen=()=>{clearTimeout(t);res()};ws.onerror=()=>{clearTimeout(t);rej(Error('CDP error'))}});
+ ws.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result)}};
+ await send('Runtime.enable');await send('Page.enable');await send('Page.bringToFront');await send('Page.navigate',{url});
+ await wait("!!document.querySelector('.ws-dock__toggle')");
+ await test('D01-collapsed-default',async()=>{const s=await snapshot('initial');assert.equal(s.expanded,'false');assert.equal(s.body,false);assert.ok(s.dockRect.h>0&&s.workspaceRect.h>0);});
+ await test('D02-provider-content-and-collapse',async()=>{await click('.ws-dock__toggle');await wait("!!document.querySelector('.dock-status-panel')");const s=await snapshot('expanded');assert.equal(s.expanded,'true');assert.match(s.status,/可见窗格/);assert.deepEqual(s.selected,['工作区状态']);assert.equal(s.panelCount,1);assert.ok(s.workspaceRect.bottom<=s.dockRect.y+1);await shot('expanded');await click('.ws-dock__toggle');await wait("!document.querySelector('.dock-status-panel')");assert.equal((await snapshot('collapsed')).expanded,'false');});
+ // Open an actual built-in Demo document via the production tree and edit in its real textarea.
+ await test('D03-dirty-buffer-and-layout-continuity',async()=>{const opened=await ev("(()=>{const x=[...document.querySelectorAll('.tree__name')].find(x=>x.textContent==='第01场_巷口.md');if(!x)return false;x.closest('.tree__row').click();return true})()");assert.equal(opened,true);await wait("!!document.querySelector('.editor__area')");await ev("(()=>{const e=document.querySelector('.editor__area');e.focus();e.setSelectionRange(e.value.length,e.value.length)})()");await send('Input.insertText',{text:'\\nDOCK_VALIDATION_DIRTY'});await wait("document.querySelector('.editor__area')?.value.includes('DOCK_VALIDATION_DIRTY')");const before=await snapshot('dirty-before');assert.match(before.footer,/未保存/);await click('.ws-dock__toggle');await wait("!!document.querySelector('.dock-status-panel')");const after=await snapshot('dirty-expanded');assert.equal(after.editor,before.editor);assert.deepEqual(after.groups,before.groups);assert.equal(after.footer,before.footer);assert.ok(after.workspaceRect.bottom<=after.dockRect.y+1);});
+ await test('D04-independent-pages-and-plugin-lifecycle',async()=>{const before=await snapshot('before-navigation');await click('#workbench-nav-plugins');await wait("!!document.querySelector('[data-plugin=\"weavespace.dock-status\"]')");assert.equal((await snapshot('plugin-page')).dock,false);await click('[data-plugin="weavespace.dock-status"]');await wait("document.querySelector('[data-plugin=\"weavespace.dock-status\"]')?.dataset.active==='false'");await click('#workbench-nav-projects');await wait("!document.querySelector('.ws-dock')");const off=await snapshot('disabled');assert.equal(off.dock,false);assert.equal(off.editor,before.editor);assert.deepEqual(off.groups,before.groups);await click('#workbench-nav-plugins');await wait("!!document.querySelector('[data-plugin=\"weavespace.dock-status\"]')");await click('[data-plugin="weavespace.dock-status"]');await wait("document.querySelector('[data-plugin=\"weavespace.dock-status\"]')?.dataset.active==='true'");await click('#workbench-nav-projects');await wait("!!document.querySelector('.ws-dock__toggle')");const on=await snapshot('reenabled');assert.equal(on.expanded,'false');assert.equal(on.editor,before.editor);assert.deepEqual(on.groups,before.groups);});
+ await test('D05-narrow-layout',async()=>{await send('Emulation.setDeviceMetricsOverride',{width:700,height:820,deviceScaleFactor:1,mobile:false});await delay(150);await click('.ws-dock__toggle');await wait("!!document.querySelector('.dock-status-panel')");const s=await snapshot('narrow');assert.ok(s.workspaceRect.w>0&&s.workspaceRect.h>0&&s.dockRect.h>0);assert.ok(s.dockRect.bottom<=s.mainRect.bottom+1);assert.ok(s.workspaceRect.bottom<=s.dockRect.y+1);await shot('narrow');});
+ exit=report.cases.length===5&&report.cases.every(x=>x.ok)?0:1;
+}catch(e){report.fatal=String(e);console.error(report.fatal);}
+finally{report.exit=exit;writeFileSync(join(dir,'browser158-dock.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
+process.exit(exit);

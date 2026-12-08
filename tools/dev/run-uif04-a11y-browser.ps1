@@ -59,6 +59,12 @@ try {
     "browser157-native=$rc" | Tee-Object -FilePath (Join-Path $root 'ci-exits.log') -Append
     if ($rc -ne 0) { throw "Browser 157 failed: $rc" }
   }
+  if ($env:WS_DOCK158 -eq '1') {
+    node tests/browser/158-ui-f04-02-dock.test.mjs 2>&1 | Tee-Object -FilePath (Join-Path $ev 'browser158-native.log')
+    $rc = $LASTEXITCODE
+    "browser158-native=$rc" | Tee-Object -FilePath (Join-Path $root 'ci-exits.log') -Append
+    if ($rc -ne 0) { throw "Browser 158 failed: $rc" }
+  }
 } finally {
   try { Stop-Owned $chrome } finally { Stop-Owned $vite }
 }
