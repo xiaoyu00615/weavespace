@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {execFileSync} from 'node:child_process';
-import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,existsSync,realpathSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,existsSync,realpathSync,unlinkSync} from 'node:fs';
 import {join,basename} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createReleaseManager,outsideInstall,assertStagePath} from '../../tools/release/manager.mjs';
@@ -14,7 +14,7 @@ function fixture(fn){
  git('init','-b','release/stable');git('config','user.email','test@example.invalid');git('config','user.name','Release test');
  function commit(body){writeFileSync(join(source,'app.txt'),body);git('add','app.txt');git('commit','-m',body);return git('rev-parse','HEAD');}
  const first=commit('first');let builds=0,fail=false;
- const manager=createReleaseManager({root,remote:source,build:cwd=>{builds++;if(fail)throw Error('build failed');writeFileSync(join(cwd,'artifact.txt'),'ready');}});
+ const manager=createReleaseManager({root,remote:source,build:cwd=>{builds++;if(fail)throw Error('build failed');writeFileSync(join(cwd,'artifact.txt'),'ready');},verify:cwd=>{if(!existsSync(join(cwd,'artifact.txt')))throw Error('Missing release output');}});
  try{fn({root,data,source,git,commit,first,manager,get builds(){return builds;},fail(){fail=true;},recover(){fail=false;}});}
  finally{assert.equal(readFileSync(join(data,'sentinel'),'utf8'),'do not touch');rmSync(base,{recursive:true,force:true});}
 }
@@ -89,3 +89,17 @@ test('REL06 preview never follows stable branch',()=>fixture(f=>{
   assert.doesNotThrow(()=>assertStagePath(join(tmpdir(),'ws'),'linux'));
   assert.throws(()=>assertStagePath(join(tmpdir(),'x'.repeat(120),'versions','0000000000000000'),'win32'),/path too long/);
  });
+
+test('REL09 missing prepared output refuses launch and rollback without moving pointer',()=>fixture(f=>{
+ f.manager.init('stable');f.manager.update(f.first);
+ let launched=f.manager.beginLaunch();const old=launched.cwd;launched.unlock();
+ const second=f.commit('second');f.manager.update(second);
+ unlinkSync(join(old,'artifact.txt'));
+ assert.throws(()=>f.manager.rollback(),/Missing release output/);
+ assert.equal(f.manager.status().current,second);
+ launched=f.manager.beginLaunch();unlinkSync(join(launched.cwd,'artifact.txt'));launched.unlock();
+ assert.throws(()=>f.manager.beginLaunch(),/Missing release output/);
+ assert.throws(()=>f.manager.update(second),/Missing release output/);
+ assert.equal(f.manager.status().current,second);
+ assert.equal(existsSync(join(f.root,'operation.lock')),false);
+}));

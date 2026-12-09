@@ -64,12 +64,18 @@ export function buildRelease(cwd){
   const r=spawnSync(process.execPath,args,{cwd,env,stdio:'inherit',windowsHide:true});
   if(r.error||r.status!==0)throw Error('Release preparation failed: '+args.slice(-2).join(' '));
  }
- for(const file of ['apps/shell/dist/index.html','packages/storage/native/windows/build/Release/ai_session_native.node','packages/ai/native/windows/build/Release/ai_credential_vault.node']){
-  if(!lstatSync(join(cwd,file)).isFile())throw Error('Missing release output: '+file);
+ verifyRelease(cwd);
+}
+
+export function verifyRelease(cwd){
+ for(const file of ['apps/shell/dist/index.html','apps/shell/node_modules/vite/bin/vite.js','packages/storage/native/windows/build/Release/ai_session_native.node','packages/ai/native/windows/build/Release/ai_credential_vault.node']){
+  const path=join(cwd,file);let s;
+  try{s=lstatSync(path);}catch{throw Error('Missing release output: '+file);}
+  if(!s.isFile()||s.isSymbolicLink()||s.size===0||!same(resolve(path),realpathSync.native(path)))throw Error('Invalid release output: '+file);
  }
 }
 
-export function createReleaseManager({root,remote=UPSTREAM,build=buildRelease}){
+export function createReleaseManager({root,remote=UPSTREAM,build=buildRelease,verify=build===buildRelease?verifyRelease:()=>{}}){
  const install=resolve(root),statePath=join(install,'state.json'),mirror=join(install,'repo.git'),versions=join(install,'versions'),lock=join(install,'operation.lock');
  function bare(args){return git(['--git-dir='+mirror,...args],install);}
  function load(){
@@ -125,7 +131,7 @@ export function createReleaseManager({root,remote=UPSTREAM,build=buildRelease}){
   try{
    const s=load();
    if(remoteHead(s)!==approvedSha)throw Error('Channel head changed; check again before approving');
-   if(s.active){versionPath(s.active);if(s.active.sha===approvedSha)return {status:'unchanged',sha:approvedSha};}
+   if(s.active){const active=versionPath(s.active);if(s.active.sha===approvedSha){verify(active);return {status:'unchanged',sha:approvedSha};}}
    bare(['fetch','--no-tags','--no-recurse-submodules','origin',CHANNELS[s.channel]]);
    if(bare(['rev-parse','FETCH_HEAD'])!==approvedSha)throw Error('Channel head changed during fetch');
    if(s.active){
@@ -139,7 +145,7 @@ export function createReleaseManager({root,remote=UPSTREAM,build=buildRelease}){
    bare(['worktree','add','--detach',cwd,approvedSha]);
    versionPath(entry);
    build(cwd);
-   versionPath(entry);
+   verify(versionPath(entry));
    // Commit only after build and identity verification. The previous slot is not modified.
    save({...s,active:entry,previous:s.active});
    return {status:'updated',sha:approvedSha,previous:s.active?.sha??null};
@@ -150,14 +156,14 @@ export function createReleaseManager({root,remote=UPSTREAM,build=buildRelease}){
   try{
    const s=load();
    if(!s.previous)throw Error('No previous prepared version');
-   versionPath(s.previous);
+   verify(versionPath(s.previous));
    save({...s,active:s.previous,previous:s.active});
    return {status:'rolled-back',sha:s.previous.sha};
   }finally{unlock();}
  }
  function beginLaunch(){
   const unlock=acquire();
-  try{const s=load();return {cwd:versionPath(s.active),sha:s.active.sha,unlock};}
+  try{const s=load(),cwd=versionPath(s.active);verify(cwd);return {cwd,sha:s.active.sha,unlock};}
   catch(e){unlock();throw e;}
  }
  return Object.freeze({init,status,check,update,rollback,beginLaunch});
