@@ -6,6 +6,9 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { createHarness, writeProjectFile } from '../helpers.ts';
 
 import type { WorkspaceMode } from '../../apps/shell/src/client/client-api.ts';
 import type { ClientMode, DocTab, WorkspaceAction, WorkspaceState } from '../../apps/shell/src/state/types.ts';
@@ -22,6 +25,12 @@ import { createWorkspaceRestorer } from '../../apps/shell/src/state/workspace-re
 import { createWorkspaceWriteGate } from '../../apps/shell/src/state/workspace-write-gate.ts';
 import {
   digestOf,
+  MARKS_LAST_KEY,
+  MARKS_MOVING_KEY,
+  MARKS_MOVING_CORRUPT_KEY,
+  readMoving,
+  readQuarantine,
+  repairJournal,
   readUnsavedMarks,
   unsavedMarkKey,
   type UnsavedMark,
@@ -888,4 +897,167 @@ test('T3C-R1D1 marks 先写成功、V1 配额失败：旧快照与 LAST_KEY 逐�
   const quotaAt = storage.order.indexOf(`quota:${storageKeyFor(K)}`);
   assert.ok(marksAt >= 0, '标记记录必须真的写过');
   assert.ok(quotaAt > marksAt, `marks-before-snapshot 顺序必须保持：${storage.order.join(' → ')}`);
+});
+
+
+// REL-FINAL-04C: preserve the frozen D4 all-refusal contract until the full
+// R7 0c + migration/recovery protocol is implemented and independently reviewed.
+function isolationFixture() {
+  const storage = new MemStorage();
+  const old = [m(null, 'old.md')];
+  const key = unsavedMarkKey(K)!;
+  storage.map.set(key, JSON.stringify({
+    version: 1, workspaceKey: K, savedAt: NOW, marks: old, carry: [],
+    degraded: false, commit: { txn: null, digest: digestOf(old, [], false) },
+  }));
+  storage.map.set(MARKS_LAST_KEY, JSON.stringify({
+    version: 1, workspaceKey: K, savedAt: NOW, digest: digestOf(old, [], false),
+    mode: 'legacy', projects: [],
+  }));
+  const broken = '{"entries":';
+  storage.map.set(MARKS_MOVING_KEY, broken);
+  let replacements = 0;
+  const port = createMarkRuntimePort({
+    hintBatches: () => [],
+    unclaimedBatch: () => ({ workspaceKey: null, tabs: [] }),
+    pendingBatch: () => ({ workspaceKey: null, tabs: [] }),
+    adoptedCarry: () => [],
+    replaceMarkState: () => { replacements += 1; },
+  }, livePort(K));
+  const write = () => writeMarksIfAllowed(
+    stateFor([tab('new.md', { dirty: true })]), port,
+    { storage, alive: { kind: 'unknown', reason: 'incomplete' } },
+  );
+  return { storage, key, broken, write, replacements: () => replacements };
+}
+
+test('Q04C-01 actual corrupt journal blocks production writer without any mark/pointer/log mutation', () => {
+  const f = isolationFixture();
+  assert.equal(readMoving(f.storage).kind, 'invalid');
+  assert.equal(readQuarantine(f.storage).kind, 'unset');
+  const before = new Map(f.storage.map);
+  const report = f.write();
+  assert.equal(report.status, 'guarded');
+  assert.equal(report.replaced, false);
+  assert.equal(f.replacements(), 0);
+  assert.equal(f.storage.writes, 0);
+  assert.equal(f.storage.removes, 0);
+  assert.deepEqual(f.storage.map, before);
+  assert.deepEqual(readUnsavedMarks(f.storage, K).marks, [m(null, 'old.md')]);
+});
+
+test('Q04C-02 real repair primitive retains raw damage, rebuilds journal but never silently lifts quarantine', () => {
+  const f = isolationFixture();
+  const oldRecord = f.storage.map.get(f.key);
+  const oldPointer = f.storage.map.get(MARKS_LAST_KEY);
+  assert.deepEqual(repairJournal(f.storage, f.broken), { ok: true, quarantined: true });
+  assert.equal(readQuarantine(f.storage).kind, 'present');
+  assert.equal(f.storage.map.get(MARKS_MOVING_CORRUPT_KEY), f.broken);
+  const moving = readMoving(f.storage);
+  assert.equal(moving.kind, 'present');
+  if (moving.kind === 'present') assert.deepEqual(moving.entries, []);
+  assert.equal(f.storage.map.get(f.key), oldRecord);
+  assert.equal(f.storage.map.get(MARKS_LAST_KEY), oldPointer);
+  const before = new Map(f.storage.map), writes = f.storage.writes, removes = f.storage.removes;
+  assert.equal(f.write().status, 'guarded');
+  assert.deepEqual(f.storage.map, before);
+  assert.equal(f.storage.writes, writes);
+  assert.equal(f.storage.removes, removes);
+  assert.equal(f.replacements(), 0);
+  assert.equal(repairJournal(f.storage, f.broken).ok, false, 'cannot replay stale damage against rebuilt log');
+  assert.deepEqual(f.storage.map, before);
+});
+
+test('Q04C-03 actual autosave executes guarded mark path even when V1 cannot be written; visible notice and old bytes preserved', () => {
+  const f = isolationFixture();
+  assert.deepEqual(repairJournal(f.storage, f.broken), { ok: true, quarantined: true });
+  seedSnapshot(f.storage, snapshotOf(K, [hintTab('old.md')]));
+  const before = new Map(f.storage.map), writes = f.storage.writes, removes = f.storage.removes;
+  const gate = createNoticeGate();
+  const clock = makeClock();
+  const notices: string[] = [];
+  let markCalls = 0;
+  const autosave = createWorkspaceAutosave({
+    store: createWorkspaceStore(f.storage),
+    // Explicitly represents the existing strict V1 non-writable outcome.
+    snapshot: () => null,
+    marks: () => {
+      markCalls += 1;
+      const report = f.write();
+      assert.equal(report.status, 'guarded');
+      const text = gate.take(K, report);
+      if (text !== null) notices.push(text);
+    },
+    setTimer: clock.setTimer, clearTimer: clock.clearTimer,
+  });
+  autosave.schedule(); clock.run();
+  assert.equal(autosave.flush(), 'skipped');
+  assert.equal(markCalls, 2);
+  assert.equal(notices.length, 1, 'same-key same-status dedup remains intact');
+  assert.match(notices[0], /未保存提示可能不完整/);
+  assert.match(notices[0], /请先保存正文/);
+  assert.equal(MISLEADING.test(notices[0]), false);
+  assert.deepEqual(f.storage.map, before);
+  assert.equal(f.storage.writes, writes);
+  assert.equal(f.storage.removes, removes);
+  assert.equal(f.replacements(), 0);
+  assert.equal(createWorkspaceStore(f.storage).readLast()?.tabs[0].hadUnsavedChanges, true);
+});
+
+test('Q04C-04 valid V1 save and subsequent read remain independent of quarantined marks', () => {
+  const f = isolationFixture();
+  assert.deepEqual(repairJournal(f.storage, f.broken), { ok: true, quarantined: true });
+  const before = new Map(f.storage.map);
+  const state = stateFor([tab('new.md', { dirty: true })]);
+  const snap = serializeWorkspace(state, { workspaceKey: K });
+  assert.ok(snap);
+  assert.equal(snap!.tabs[0].hadUnsavedChanges, true);
+  let status = '';
+  const autosave = createWorkspaceAutosave({
+    store: createWorkspaceStore(f.storage),
+    snapshot: () => snap,
+    marks: () => { status = f.write().status; },
+  });
+  assert.equal(autosave.flush(), 'written');
+  assert.equal(status, 'guarded');
+  for (const [key, raw] of before) assert.equal(f.storage.map.get(key), raw);
+  assert.equal(createWorkspaceStore(f.storage).readLast()?.tabs[0].hadUnsavedChanges, true);
+  assert.equal(f.replacements(), 0);
+});
+
+test('Q04C-05 real document service disk commit works with guarded marker storage; no claim of draft recovery', async () => {
+  const f = isolationFixture();
+  assert.deepEqual(repairJournal(f.storage, f.broken), { ok: true, quarantined: true });
+  const before = new Map(f.storage.map);
+  const h = await createHarness();
+  try {
+    await writeProjectFile(h.root, 'new.md', 'original\n');
+    const opened = await h.document.openSession({ resourceId: 'q04c-doc', path: 'new.md', provider: h.provider });
+    h.document.applyEdit(opened.sessionId, 'confirmed new text\n');
+    assert.equal(f.write().status, 'guarded');
+    const result = await h.document.save(opened.sessionId, (b) => b);
+    assert.equal(result.status, 'COMMITTED');
+    assert.equal(await readFile(join(h.root, 'new.md'), 'utf8'), 'confirmed new text\n');
+    assert.equal(h.document.getSession(opened.sessionId)?.dirty, false);
+    assert.deepEqual(f.storage.map, before);
+  } finally { await h.cleanup(); }
+});
+
+test('Q04C-06 healthy fresh storage still writes, and same-key V1 reader does not invent independent mark recovery', () => {
+  const f = isolationFixture();
+  // A separate healthy storage is a control, not a production quarantine-clear operation.
+  const healthy = new MemStorage();
+  const report = writeMarksIfAllowed(stateFor([tab('new.md', { dirty: true })]),
+    createMarkRuntimePort({
+      hintBatches: () => [], unclaimedBatch: () => ({ workspaceKey: null, tabs: [] }),
+      pendingBatch: () => ({ workspaceKey: null, tabs: [] }),
+      adoptedCarry: () => [], replaceMarkState: () => undefined,
+    }, livePort(K)), { storage: healthy, alive: { kind: 'unknown', reason: 'incomplete' } });
+  assert.equal(report.status, 'written');
+  assert.deepEqual(readUnsavedMarks(healthy, K).marks, [m(null, 'new.md')]);
+  // Current V1 reader consumes V1 snapshots only; this evidence explicitly
+  // records the missing integration, not a completed restoration guarantee.
+  seedSnapshot(f.storage, snapshotOf(K, []));
+  assert.deepEqual(createWorkspaceStore(f.storage).readLast()?.tabs, []);
+  assert.deepEqual(readUnsavedMarks(f.storage, K).marks, [m(null, 'old.md')]);
 });
