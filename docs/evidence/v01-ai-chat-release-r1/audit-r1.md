@@ -175,3 +175,19 @@ https://github.com/xiaoyu00615/weavespace/actions/runs/48260835069
 | shell-build | PASS |
 
 真实 provider smoke test 仍未执行，F-01 保持发布阻断。
+
+
+## 9. P0 skipped / TODO 项逐项解释
+
+从 Windows P0 原始日志核对，2 skipped + 1 todo 不是隐藏失败：
+
+1. **S4R2-08 — SKIP**：EACCES / ACL 拒绝路径测试需要修改临时文件 ACL。本轮没有获得系统权限变更授权，因此按任务约束未执行。它仍是一个未实测的 Windows 权限边界，不应宣称已验证。
+2. **C-04 — SKIP**：POSIX inode 删除并重建语义探针，仅在 POSIX 平台执行；Windows runner 上跳过符合测试设计。
+3. **T3B-F1 — TODO**：DR01 R7 §4.4 步骤 0c 的“隔离期单调写”尚未实现，依赖 TASK-1 修改与 TASK-7。当前 moving:corrupt 隔离状态下继续采用 fail-closed，拒绝所有记录写入；没有为满足 TODO 而放宽写入保护。
+
+影响判断：
+- C-04 不构成 Windows 首版缺陷。
+- S4R2-08 是尚未完成的权限拒绝实测；后续可在明确授权下单独验证，不得私自改 ACL。
+- T3B-F1 是异常隔离状态下的增强能力缺口。当前行为是保守拒写，不是静默放行；需在 DR01 后续任务中决定是否实现，不得在首版收尾时偷偷改变策略。
+
+因此 P0 的正确表述仍是：2823 pass、0 fail、2 skipped、1 todo；不是 2826/2826 全通过。
