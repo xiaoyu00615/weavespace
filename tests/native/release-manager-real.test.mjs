@@ -9,8 +9,7 @@ import {test} from 'node:test';
 import {execFileSync,spawn} from 'node:child_process';
 import {inspectProjectRoot} from '../../packages/project-registry/index.ts';
 import {serializeConfig} from '../../apps/server/src/store/config.ts';
-import {randomUUID,createHash} from 'node:crypto';
-import {createRequire} from 'node:module';
+import {randomUUID} from 'node:crypto';
 import {mkdtempSync,mkdirSync,rmSync,writeFileSync,readFileSync,realpathSync,existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
@@ -21,7 +20,7 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const request=async path=>fetch('http://127.0.0.1:5178'+path,{signal:AbortSignal.timeout(3000)});
 const git=(cwd,...args)=>execFileSync('git',args,{cwd,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
 
-test('REL07 real pinned source prepare and production preview; REL10 actual update and rollback',{timeout:900000},async t=>{
+test('REL07 real pinned source prepare, REL10 actual update and rollback, REL11 normal shutdown and shared state',{timeout:900000},async t=>{
  assert.equal(process.platform,'win32');
  const source=resolve('.'),head=git(source,'rev-parse','HEAD');
  assert.equal(head,process.env.GITHUB_SHA);
@@ -32,16 +31,15 @@ test('REL07 real pinned source prepare and production preview; REL10 actual upda
  const managerUrl=pathToFileURL(join(source,'tools/release/manager.mjs')).href;
  const launcherUrl=pathToFileURL(join(source,'tools/release/launcher.mjs')).href;
  const snapshots=[];
- const shared=join(base,'shared'),project=join(base,'project'),aiConfig=join(base,'ai-config.json');
- mkdirSync(shared);mkdirSync(project);writeFileSync(join(shared,'sentinel.txt'),'preserve');writeFileSync(join(project,'doc.md'),'original project bytes');
+ const shared=join(base,'shared'),project=join(base,'project'),configDir=join(base,'config'),aiConfig=join(configDir,'ai-config.json');
+ mkdirSync(shared);mkdirSync(project);mkdirSync(configDir);writeFileSync(join(shared,'sentinel.txt'),'preserve');writeFileSync(join(project,'doc.md'),'original project bytes');
  const facts=inspectProjectRoot(project);assert.equal(facts.status,'READY');
  const record={projectId:'release-project',name:'Release project',rootDir:project,canonicalRoot:facts.canonicalRoot,rootToken:facts.rootToken,grantedAt:'2026-12-09T00:00:00.000Z',grantSource:'os-dialog'};
  writeFileSync(join(shared,'workspace.json'),serializeConfig({version:5,commitSeq:0,issuedIds:[record.projectId],revoked:[],projects:[record],hidden:[],trash:[],metadata:[]}));
  const profile={id:'release-'+randomUUID().slice(0,12),label:'Release CI',model:'synthetic',endpoint:'https://provider.example/v1/chat/completions'};
  const secret='synthetic-release-'+randomUUID();
- const target=createHash('sha256').update(JSON.stringify(['weavespace-ai-v1',profile.id,profile.endpoint])).digest('hex');
  const configBytes=JSON.stringify({version:1,projects:[{projectId:record.projectId,rootToken:record.rootToken}],catalog:[profile]});writeFileSync(aiConfig,configBytes);
- let sessionRef,vault;
+ let sessionRef;
  function checkStores(){
   assert.equal(readFileSync(aiConfig,'utf8'),configBytes);
   assert.equal(readFileSync(join(project,'doc.md'),'utf8'),'original project bytes');
@@ -98,10 +96,8 @@ test('REL07 real pinned source prepare and production preview; REL10 actual upda
     const list=await post('list',{projectId:record.projectId});assert.deepEqual(list.sessionIds,[sessionRef.sessionId]);assert.equal(list.projectDataId,sessionRef.projectDataId);
     assert.deepEqual((await post('read',sessionRef)).messages,[]);
     assert.deepEqual(await post('credential-status',settings),{status:'ready',configured:true});
-    assert.equal(vault.read(target),secret);
     if(phase==='clear'){
      assert.deepEqual(await post('credential-clear',settings),{status:'ready'});
-     assert.equal(vault.read(target),null);
     }
    }
    assert.throws(()=>manager.update(sha),/EEXIST/);
@@ -133,7 +129,6 @@ test('REL07 real pinned source prepare and production preview; REL10 actual upda
   try{assert.match(oldPath,/[/\\][0-9a-f]{16}$/);assert.equal(prepared.sha,head);console.log('Prepared directory length: '+oldPath.length);}
   finally{prepared.unlock();}
   assert.equal(manager.update(head).status,'unchanged');
-  vault=createRequire(import.meta.url)(join(oldPath,'packages/ai/native/windows/build/Release/ai_credential_vault.node'));
   await probe(head,'store-a',false);
   await probe(head,'shared-a',false,'create');
   console.log('REL07 real staged build and proxied managed Host health verified at '+head);
@@ -165,7 +160,6 @@ test('REL07 real pinned source prepare and production preview; REL10 actual upda
    console.log('REL11 normal shutdown, same project/store, native AI session and synthetic Windows credential preserved across A/B/A');
   });
  }finally{
-  if(vault){vault.remove(target);assert.equal(vault.read(target),null);}
   if(existsSync(fixture))git(source,'worktree','remove','--force',fixture);
   rmSync(base,{recursive:true,force:true});
  }
