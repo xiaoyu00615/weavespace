@@ -1,7 +1,7 @@
 name: WeaveSpace REL-FINAL-03A security RED
 on:
   push:
-    branches: [wip/rel-final-03a-updater-security-red, wip/rel-final-03b-updater-security-fix, wip/rel-final-03b2-publisher-gate, wip/rel-final-04a-publisher-execution]
+    branches: [wip/rel-final-03a-updater-security-red, wip/rel-final-03b-updater-security-fix, wip/rel-final-03b2-publisher-gate, wip/rel-final-04a-publisher-execution, wip/rel-final-04b-windows-acl]
 permissions:
   contents: read
   actions: read
@@ -32,6 +32,17 @@ jobs:
           $rc = $LASTEXITCODE
           "red_exit=$rc" | Add-Content security-exits.log
           exit $rc
+      - name: Run real Windows ACL denial contracts
+        if: startsWith(github.ref_name, 'wip/rel-final-04b') || startsWith(github.ref_name, 'wip/rel-final-04c') || startsWith(github.ref_name, 'wip/rel-final-04d')
+        env:
+          WS_RUN_ACL_FIXTURE: '1'
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          node --experimental-strip-types --test tests/native/release-windows-acl.test.mjs 2>&1 | Tee-Object windows-acl.tap
+          $rc = $LASTEXITCODE
+          "windows_acl_exit=$rc" | Set-Content windows-acl-exit.log
+          exit $rc
       - name: Verify tracked source unchanged
         if: always()
         shell: pwsh
@@ -48,6 +59,8 @@ jobs:
             security-control.tap
             security-red.tap
             security-exits.log
+            windows-acl.tap
+            windows-acl-exit.log
           if-no-files-found: error
 
   windows-publisher-gate:

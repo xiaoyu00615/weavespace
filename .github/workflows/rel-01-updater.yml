@@ -1,7 +1,7 @@
 name: WeaveSpace REL-01 updater contracts
 on:
   push:
-    branches: [wip/rel-01-versioned-updater, wip/rel-final-02-unified-candidate, wip/rel-final-03b-updater-security-fix, wip/rel-final-03b2-publisher-gate, wip/rel-final-04a-publisher-execution]
+    branches: [wip/rel-01-versioned-updater, wip/rel-final-02-unified-candidate, wip/rel-final-03b-updater-security-fix, wip/rel-final-03b2-publisher-gate, wip/rel-final-04a-publisher-execution, wip/rel-final-04b-windows-acl]
 permissions:
   contents: read
 jobs:
