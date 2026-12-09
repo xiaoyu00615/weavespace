@@ -26,7 +26,13 @@ test('PLUGIN-META-01 内置插件清单提供中文名称与用户可读简介',
     assert.ok(manifest.displayName?.trim(), path + ' 显示名称不能为空');
     assert.equal(typeof manifest.description, 'string', path + ' 必须提供简介');
     assert.ok(manifest.description?.trim(), path + ' 简介不能为空');
-    assert.ok(Array.from(manifest.description ?? '').some((character) => {\n      const codePoint = character.codePointAt(0) ?? 0;\n      return codePoint >= 0x3400 && codePoint <= 0x9fff;\n    }), path + ' 简介应包含中文');
+    assert.ok(
+      Array.from(manifest.description ?? '').some((character) => {
+        const codePoint = character.codePointAt(0) ?? 0;
+        return codePoint >= 0x3400 && codePoint <= 0x9fff;
+      }),
+      path + ' 简介应包含中文',
+    );
     assert.ok(Array.from(manifest.description ?? '').length <= 180, path + ' 简介不得超过 180 个字符');
   }
 });
