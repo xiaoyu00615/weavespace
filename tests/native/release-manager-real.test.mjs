@@ -164,3 +164,24 @@ test('REL07 real pinned source prepare, REL10 actual update and rollback, REL11 
   rmSync(base,{recursive:true,force:true});
  }
 });
+
+test('REL13 production GitHub HTTPS preview channel resolves and fetches exact pinned commit',{timeout:180000},()=>{
+ const base=mkdtempSync(join(realpathSync.native(tmpdir()),'wr-upstream-')),root=join(base,'app');
+ const manager=createReleaseManager({root,build:()=>{}});
+ try{
+  manager.init('preview');
+  const checked=manager.check();
+  assert.equal(checked.channel,'preview');
+  assert.match(checked.latest,/^[0-9a-f]{40}$/);
+  const result=manager.update(checked.latest);
+  assert.equal(result.sha,checked.latest);
+  assert.equal(manager.status().current,checked.latest);
+  assert.equal(manager.check().updateAvailable,false);
+  const prepared=manager.beginLaunch();
+  try{
+   assert.equal(prepared.sha,checked.latest);
+   assert.equal(git(prepared.cwd,'rev-parse','HEAD'),checked.latest);
+   console.log('REL13 production HTTPS upstream and preview ref verified: '+checked.latest);
+  }finally{prepared.unlock();}
+ }finally{rmSync(base,{recursive:true,force:true});}
+});
