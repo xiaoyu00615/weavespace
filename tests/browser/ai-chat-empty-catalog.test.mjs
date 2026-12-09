@@ -50,7 +50,14 @@ try{
   if(m.method==='Network.requestWillBeSent'){const q=m.params.request,path=new URL(q.url).pathname;if(path.startsWith('/api/extensions/ai/'))report.requests.push({method:q.method,path});}
  };
  await send('Runtime.enable');await send('Page.enable');await send('Network.enable');await send('Page.bringToFront');await send('Page.navigate',{url});
- await wait("document.querySelector('.toolbar__mode')?.dataset.mode==='live'");
+ await wait("!!document.querySelector('.toolbar__mode')");
+ const initialMode=await ev("document.querySelector('.toolbar__mode')?.dataset.mode");
+ if(initialMode==='demo'){
+  await click('.toolbar__mode[data-mode="demo"]');
+  await wait('!!document.querySelector(\\'.toolbar__popover[aria-label="模式"]:not([hidden])\\')');
+  await click('.toolbar__popover[aria-label="模式"] button:first-of-type');
+  await wait("document.querySelector('.toolbar__mode')?.dataset.mode==='live'");
+ }else assert.equal(initialMode,'live','empty-catalog test requires live Host mode');
  await test('C01-empty-catalog-guidance-is-visible',async()=>{
   await togglePlugin('weavespace.ai-chat',true);
   await openPanel();
