@@ -2,7 +2,7 @@
 
 **日期：** 2026-12-09  
 **审计类型：** GitHub 只读代码审计 + 历史 CI 原始日志核验  
-**状态：** BLOCKED_FOR_RELEASE（截至 R1.5：自动化与 Windows 原生凭据链路已通过；真实供应商联调和 main.ts 进程级生产启动仍未验收）  
+**状态：** BLOCKED_FOR_RELEASE（截至 R1.6：自动化、Windows 原生凭据与 main.ts 进程级合成对话链路已通过；真实供应商联调仍未验收）  
 **生产代码变更：** 本轮没有修改生产代码。
 
 ## 1. 固定基线
@@ -315,22 +315,58 @@ https://github.com/xiaoyu00615/weavespace/actions/runs/48282586199
 **当前状态仍为 BLOCKED_FOR_RELEASE。** 研发与合成环境自动化门禁通过，不等于真实模型首版已可交付。
 
 已通过：
-- Windows AI 专项 131/131。
+- Windows AI 专项 133/133。
 - P0：2823 pass、0 fail、2 skipped、1 todo；跳过项与 TODO 的含义见 §9。
 - Windows 原生会话后端和 Credential Manager 构建。
 - R09 实际 Windows Credential Manager + managed Host + 合成 Provider 组合。
+- R10/R11 独立 `main.ts` 进程启动；R11 在同一进程内完成原生凭据读取、合成 Provider 连接测试、普通对话流式输出和会话持久化。
 - Chrome B01–B05 5/5。
 - Shell 类型检查与生产构建。
 - 项目 AI allowlist 完整授权凭据及当前根身份复核。
 - DSH Agent 保持默认不激活；Host 状态固定 blocked，executionEnabled=false；无可用的 Agent 执行路由。DSH 面板即使被手动启用也只会显示阻断状态，不代表执行能力开放。
 
+已关闭：
+- **F-04 main.ts 进程级合成启动验收**：R10/R11 已在独立 Windows 子进程中启动真实 `main.ts`，通过真实 FileProjectStore、原生 Windows 凭据保险库、AI Host 配置与项目 allowlist 完成合成模型对话。该证据不替代真实供应商验收。
+
 仍未关闭：
-1. **F-01 真实供应商联调（发布阻断）**：需要用户在本机 managed Host 中选择实际供应商配置，并在 AI Chat 设置界面输入自己的 API Key；不得把密钥发到聊天、写入 Git、配置 JSON 或日志。必须验证真实连接、流式对话、取消、超时、供应商错误和会话持久化。
-2. **F-04 main.ts 进程级启动验收**：现有 R07/R09 覆盖启动解析/装配与真实 Host 组合，但尚未在独立子进程中以最终启动脚本完成完整生产启动链路。真实 provider 联调时一并核验，或先补一项不含真实密钥的进程级合成启动测试。
-3. **F-02 静态 allowlist 的更新成本**：当前首版采用明确的关闭 Host → 重新生成 → 重启流程。动态更新不在本轮范围，不得绕过项目授权。
-4. **P0 保留项**：2 skipped、1 todo 按 §9 记录，不得写成全部用例通过。
+1. **F-01 真实供应商联调（唯一当前发布阻断）**：需要用户在本机 managed Host 中选择实际供应商配置，并在 AI Chat 设置界面输入自己的 API Key；不得把密钥发到聊天、写入 Git、配置 JSON 或日志。必须验证真实连接、流式对话、取消、超时、供应商错误和会话持久化。
+2. **F-02 静态 allowlist 的更新成本**：当前首版采用明确的关闭 Host → 重新生成 → 重启流程。动态更新不在本轮范围，不得绕过项目授权。
+3. **P0 保留项**：2 skipped、1 todo 按 §9 记录，不得写成全部用例通过。
 
 发布裁决：
 - 不合并 main，不打正式发布标签。
 - 不开放 DSH Agent 执行。
-- 在真实供应商和最终生产启动验收完成前，只能称为“自动化验收通过的发布候选”，不能称为已交付首版。
+- 在真实供应商 smoke test 完成前，只能称为“自动化验收通过的发布候选”，不能称为已交付首版。
+
+
+## 15. R1.6 main.ts 进程级原生凭据与合成对话验收
+
+提交：`74355ab099ece3e71a503d5b52758a50337bb350`  
+GitHub Actions run：48285319186  
+https://github.com/xiaoyu00615/weavespace/actions/runs/48285319186
+
+新增 R11：`main.ts process performs native-vault chat through a synthetic provider`。
+
+验收过程：
+1. 创建真实文件系统 workspace-store，写入完整的 `os-dialog` 授权记录和当前根身份。
+2. 通过独立 Node 子进程执行 `apps/server/src/main.ts --workspace-store <dir> 0`，并从可信启动环境变量加载 AI Host 配置。
+3. 主进程加载真实 Windows 原生会话模块与 Credential Manager 模块。
+4. 测试进程预置随机合成凭据到 Windows Credential Manager；主进程通过正式 Host API 读取凭据状态。
+5. 通过仅在测试子进程预加载的 fetch shim 拦截 `provider.example`，返回合成 SSE；不访问外部模型服务。
+6. 在同一个 main.ts 进程中完成 connection-test、创建会话、普通对话流式输出、读取持久化记录、清除凭据。
+7. 核对两次模型请求的 Authorization 与预置合成凭据一致；API 响应、事件与会话记录均不包含密钥；清除后由父测试进程确认 Credential Manager 条目不存在。
+
+证据边界：
+- 这是实际 main.ts 进程、实际 Windows 凭据保险库和实际文件 Store 的端到端合成 Provider 验收。
+- Provider 响应由测试 shim 提供；没有调用真实供应商，没有使用用户真实 API Key。
+- 因此 R1.6 关闭 F-04 的进程级合成启动缺口，但不关闭 F-01 真实供应商发布门禁。
+
+同一固定 SHA 的 CI：
+| Job | 结果 |
+|---|---|
+| windows-ai | PASS：133/133，0 fail；包含 R10、R11 |
+| p0-regression | PASS：2826 tests，2823 pass、0 fail、2 skipped、1 todo |
+| managed-browser | PASS：B01–B05 5/5 |
+| shell-build | PASS |
+
+最终仍不合并 main；只有用户授权的真实供应商 smoke test 完成后，才进入首版发布审查。
