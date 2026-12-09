@@ -25,7 +25,7 @@ function fixture(fn){
     {projectId:'project-d',name:'D',rootDir:c,canonicalRoot:ic.canonicalRoot,rootToken:'1:2:3',grantedAt,grantSource:'os-dialog'},
     {projectId:'project-e',name:'E',rootDir:c,canonicalRoot:c+'-stale',rootToken:ic.rootToken,grantedAt,grantSource:'os-dialog'},
    ],hidden:[],trash:[],metadata:[]};
-  writeFileSync(join(store,CONFIG_FILE),serializeConfig(state),'utf8');fn(store);
+  writeFileSync(join(store,CONFIG_FILE),serializeConfig(state),'utf8');fn(store,{ia,ib,ic});
  }finally{rmSync(store,{recursive:true,force:true});}
 }
 test('CFG01 project inspection exposes only eligible IDs and never paths or root tokens',()=>fixture(store=>{
@@ -40,14 +40,14 @@ test('CFG01 project inspection exposes only eligible IDs and never paths or root
  assert.equal(JSON.stringify(result).includes('1:2:3'),false);
  assert.equal(JSON.stringify(result).includes('rootDir'),false);
 }));
-test('CFG02 explicit project selection creates a minimal Host allowlist',()=>fixture(store=>{
+test('CFG02 explicit project selection creates a minimal Host allowlist',()=>fixture((store,{ia})=>{
  const result=buildAiHostConfig({storeDir:store,projectIds:['project-a'],catalog});
- assert.deepEqual(result,{version:1,projects:[{projectId:'project-a',rootToken:'1:2:3'}],catalog});
+ assert.deepEqual(result,{version:1,projects:[{projectId:'project-a',rootToken:ia.rootToken}],catalog});
  assert.equal(JSON.stringify(result).includes('rootDir'),false);
 }));
-test('CFG03 --all is explicit and includes only OS-dialog projects with exact root identity',()=>fixture(store=>{
+test('CFG03 --all is explicit and includes only OS-dialog projects with exact root identity',()=>fixture((store,{ia})=>{
  const result=buildAiHostConfig({storeDir:store,all:true,catalog});
- assert.deepEqual(result.projects,[{projectId:'project-a',rootToken:'1:2:3'}]);
+ assert.deepEqual(result.projects,[{projectId:'project-a',rootToken:ia.rootToken}]);
 }));
 test('CFG04 implicit all, untrusted project, missing root identity and duplicate IDs are rejected',()=>fixture(store=>{
  assert.throws(()=>buildAiHostConfig({storeDir:store,catalog}),/显式/);

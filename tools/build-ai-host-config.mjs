@@ -82,7 +82,7 @@ function usage(){return [
  '  node --experimental-strip-types tools/build-ai-host-config.mjs --store <dir> --catalog <file> --project-id <id> [--project-id <id>...]',
  '  node --experimental-strip-types tools/build-ai-host-config.mjs --store <dir> --catalog <file> --all',
  '选项：--output <file>（默认写入 store/ai-host-config.json）、--overwrite、--help',
- '--all 只包含 grantSource=os-dialog 且 rootToken 可验证的项目；不会自动包含其它项目。',
+ '--all 只包含 grantSource=os-dialog、完整授权凭据齐备且当前磁盘根身份与授权记录一致的项目；不会自动包含其它项目。',
  ].join('\n');}
 function parseArgs(argv){
  const out={projectIds:[],all:false,list:false,overwrite:false};
