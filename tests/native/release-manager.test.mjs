@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {execFileSync} from 'node:child_process';
-import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,existsSync,realpathSync,unlinkSync} from 'node:fs';
+import {execFileSync,spawn} from 'node:child_process';
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,existsSync,realpathSync,unlinkSync,copyFileSync} from 'node:fs';
 import {join,basename} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createReleaseManager,outsideInstall,assertStagePath} from '../../tools/release/manager.mjs';
@@ -118,3 +118,31 @@ test('REL12 untracked source injection refuses launch and update',()=>fixture(f=
  try{assert.equal(recovered.sha,f.first);}
  finally{recovered.unlock();}
 }));
+
+test('REL14 Windows double-click command opens the configured menu and exits cleanly',{timeout:20000},async()=>{
+ assert.equal(process.platform,'win32');
+ const base=mkdtempSync(join(realpathSync.native(tmpdir()),'ws-desktop-'));
+ const root=join(base,'app'),store=join(base,'workspace'),control=join(base,'control');
+ mkdirSync(store);mkdirSync(control);
+ const manager=createReleaseManager({root});
+ manager.init('preview');
+ for(const file of ['desktop.mjs','manager.mjs','launcher.mjs','host-entry.mjs','WeaveSpace.cmd']){
+  copyFileSync(join(process.cwd(),'tools/release',file),join(control,file));
+ }
+ writeFileSync(join(control,'local-install.json'),JSON.stringify({root,store},null,2)+'\\n');
+ const child=spawn('cmd.exe',['/d','/c',join(control,'WeaveSpace.cmd')],{stdio:['pipe','pipe','pipe'],windowsHide:true});
+ let output='',errors='';
+ child.stdout.setEncoding('utf8');child.stdout.on('data',v=>output+=v);
+ child.stderr.setEncoding('utf8');child.stderr.on('data',v=>errors+=v);
+ try{
+  child.stdin.end('0\\n');
+  const code=await new Promise(resolve=>child.once('close',resolve));
+  assert.equal(code,0,errors);
+  assert.match(output,/WeaveSpace \\| preview/);
+  assert.match(output,/1\\. Start current version/);
+  assert.match(output,/0\\. Exit/);
+ }finally{
+  if(child.exitCode===null&&child.signalCode===null)child.kill();
+  rmSync(base,{recursive:true,force:true});
+ }
+});
