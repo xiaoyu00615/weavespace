@@ -1,0 +1,139 @@
+# V01 AI Chat 首版交付审计 R1
+
+**日期：** 2026-12-09  
+**审计类型：** GitHub 只读代码审计 + 历史 CI 原始日志核验  
+**状态：** BLOCKED_FOR_RELEASE（不是研发失败；真实模型联调和启动配置尚未验收）  
+**生产代码变更：** 本轮没有修改生产代码。
+
+## 1. 固定基线
+
+| 项目 | 值 |
+|---|---|
+| 仓库 | xiaoyu00615/weavespace |
+| 审计父分支 | wip/ai-f05-model-broker-candidate |
+| 审计父 SHA | 02ab61f067838209bf5872d66342c8c1d9921df0 |
+| main | 79b99e53ed218e06ece85c49af70d4cd2385ac3a |
+| main 与父 SHA 比较 | 612 commits ahead / 0 behind / 300 changed files |
+| DSH 状态 | blocked / isolation-unverified / executionEnabled=false |
+
+本轮在固定父 SHA 上建立独立分支 wip/v01-ai-chat-release-r1。没有合并、移动或修改 main。
+
+wip/ui-f04-v01-integration-ci 的提交 3151893808db38c1cfc4cc9d2626547860bb24b0 是另一条独立验证线；其 tree 不包含 plugins/ai-chat、packages/ai 或 AI Host 文件，不能单独作为包含普通 AI Chat 的首版基线。
+
+## 2. 已核验的 CI 证据
+
+GitHub Actions run：  
+https://github.com/xiaoyu00615/weavespace/actions/runs/48092326398
+
+固定 SHA：02ab61f067838209bf5872d66342c8c1d9921df0
+
+| Job | 原始结果 | 解释 |
+|---|---|---|
+| windows-ai | PASS | AI 专项 119/119；Windows 原生会话后端和凭据保险库构建成功 |
+| p0-regression | PASS | 2826 tests：2823 pass、0 fail、2 skipped、1 todo |
+| managed-browser | PASS | 真实 Chrome 5/5，但使用合成模型响应和内存模拟 vault |
+| shell-build | PASS | Shell 类型检查与生产构建通过 |
+
+Shell 构建有一项非阻断警告：主 JS chunk 约 676 kB，超过 Vite 默认 500 kB 提示阈值。
+
+**证据边界：** managed-browser 测试文件明确声明 synthetic upstream/vault、no real provider。测试夹具使用 provider.example、固定合成响应和 Map 凭据库。因此 5/5 证明浏览器—Host—会话—插件集成，不证明真实模型供应商连接成功。
+
+## 3. 关键审计发现
+
+### F-01 — 真实模型服务尚未验收（发布阻断）
+
+证据位置：
+- apps/server/src/main.ts
+- apps/server/src/ai-startup.ts
+- packages/ai/global-model-config.ts
+- tools/browser/ai-chat-managed-host.mjs
+- tests/browser/ai-chat-managed.test.mjs
+
+实际行为：
+1. 只有 --workspace-store managed 模式才调用 readAiStartup(process.env.WS_AI_HOST_CONFIG)。
+2. 模型目录（label、model、endpoint）来自可信 Host 启动配置；Chat 面板只提供 API Key 保存/删除/连接测试。
+3. 缺少或无法解析 WS_AI_HOST_CONFIG 时，Host 会记录可选扩展不可用并继续启动基础工作台。
+4. 当前浏览器验收没有访问真实供应商。
+
+结论：代码有真实 Chat Completions adapter 和 Windows 凭据保险库，但尚无真实 provider 的首版验收证据，也没有在当前 README 中给出完整可操作的 Host 配置说明。
+
+### F-02 — 项目 AI allowlist 是启动时静态快照（发布前需明确）
+
+证据位置：
+- apps/server/src/ai-startup.ts
+- apps/server/src/ai-host-extension.ts
+
+AiHostConfig.projects 在 Host 启动时传入；扩展创建时构造固定 roots Map。后续每次 AI 请求都要求项目 ID 存在于这个 Map，且当前 runtime rootToken 与配置一致。
+
+结论：运行期新添加的项目不会自动进入 AI allowlist。除非外部启动配置生成器同步更新并重启 Host，否则新项目的 AI Chat 会被拒绝。不能擅自删除该 allowlist，因为它是独立于项目磁盘授权的额外准入边界。
+
+需要产品/安全决策：新项目是否应默认可使用普通 AI Chat，还是必须单独授权后更新 allowlist。
+
+### F-03 — UI 可用条件与 Host 装配条件不完全一致
+
+证据位置：
+- apps/shell/src/capabilities/CapabilityContext.tsx
+- apps/server/src/main.ts
+- apps/server/src/ai-startup.ts
+
+Renderer 的 AI guard 是 live + multi；Host 的 AI extension 则只在 managed 模式装配。若 static multi 模式也可被 Shell 使用，插件可能被允许启用，但 Host AI API 不存在（501）。
+
+结论：需要明确首版是否只支持 managed 模式；若是，应统一 UI 与 Host 的模式门禁，避免出现“插件能启用但服务不可用”。
+
+### F-04 — 完整启动路径未被端到端覆盖
+
+当前测试分别覆盖：
+- 原生 Windows 凭据保险库 roundtrip；
+- 模型服务和 SSE adapter；
+- Host API、项目会话及模拟 provider；
+- 浏览器与模拟 Host。
+
+但浏览器夹具直接调用 createAiHostExtension 并注入 Map vault / fake fetcher，没有通过 main.ts → readAiStartup → 原生 CredentialVault → 真实 provider 完整链路。
+
+结论：需要新增有效启动配置测试和一轮真实 provider smoke test；不得把现有分层测试拼接描述成完整生产启动验收。
+
+### F-05 — 插件默认状态与 DSH 边界
+
+证据位置：
+- apps/shell/src/capabilities/registry.ts
+- apps/server/src/ai-agent-status.ts
+- plugins/dsh-ai/panels/agent-panel.tsx
+
+AI Chat 和 DSH Agent 均注册为默认不自动激活。DSH 状态固定为 blocked，执行权限为 false，没有 Worker 启动路径。用户可以手动启用 DSH 面板查看阻断状态，但这不等于 Agent 可执行。
+
+结论：符合“首版不开放 DSH 执行”的底线。首版继续保持该状态；不推进 DSH R07，不修改隔离策略。
+
+### F-06 — 交付记录和产品范围文档存在漂移
+
+仓库早期 README 仍描述 F0 架构提案；docs/01_产品范围与场景.md 仍将 AI 文件操作列入 V0.2+。这与当前已确认的首版范围（核心工作台 + 普通 AI 对话，DSH 关闭）不一致。
+
+结论：代码验收完成后应更新产品范围、启动说明和首版限制，不应在本轮提前改写历史架构决策。
+
+## 4. 本轮判定
+
+- 核心 AI 服务实现：已有。
+- AI 专项自动化：通过。
+- P0 自动化：通过，但保留 2 skipped / 1 todo。
+- Windows 浏览器集成：通过，限合成 provider。
+- 真实 provider：未验收。
+- 生产 Host 启动配置：缺少可复现的用户配置/项目 allowlist 生成说明。
+- DSH 执行：关闭。
+
+因此本轮状态为 **BLOCKED_FOR_RELEASE**，不能标记为 V0.1 已可交付。
+
+## 5. 下一阶段执行顺序
+
+1. V01-AI-R1.1 配置契约：确认首版使用的 OpenAI-compatible provider、endpoint/model 配置方式，以及新项目 AI allowlist 的授权策略。
+2. V01-AI-R1.2 启动配置落地：为 managed Host 提供安全、可复现的配置/项目 allowlist 生成流程；不得把密钥写入 JSON、日志或 Git。
+3. V01-AI-R1.3 真实联调：在用户授权的测试凭据下，验证真实连接、流式输出、取消、超时、错误处理和会话持久化；只记录脱敏证据。
+4. V01-AI-R1.4 同 SHA 回归：AI 119 项、P0、Windows 原生构建、Shell build、真实 Chrome、真实 provider smoke test 在同一固定 SHA 完成。
+5. V01-AI-R1.5 独立审查：审计最终 Diff、项目 allowlist、凭据边界、插件生命周期和 DSH blocked 状态。
+6. 发布候选：只有上述门禁全关后才请用户体验；不自动合并 main、不自动发布。
+
+## 6. 本轮未做的事
+
+- 没有修改生产代码。
+- 没有改变 AI/DSH 安全策略。
+- 没有安装 sbx 或修改 Windows 系统功能。
+- 没有合并任何分支。
+- 没有把 synthetic provider 测试称为真实模型验收。
