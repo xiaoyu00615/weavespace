@@ -18,7 +18,7 @@ function loader(calls:string[]){
   throw Error('unexpected native module');
  };
 }
-function missing(){const e=Object.assign(new Error('missing'),{code:'ENOENT'});throw e;}
+function missing():never{const e=Object.assign(new Error('missing'),{code:'ENOENT'});throw e;}
 
 test('AI startup config is loaded only from <managed-store>/ai-host.json',()=>{
  const calls:string[]=[];let statPath='',readPath='';
