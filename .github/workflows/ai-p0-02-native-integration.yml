@@ -1,0 +1,97 @@
+name: WeaveSpace AI-P0-02 / native integration and full P0 regression
+on:
+  push:
+    branches:
+      - 'wip/ai-p0-02-native-integration'
+permissions:
+  contents: read
+concurrency:
+  group: ai-p0-02-native-integration-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout exact SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify fixed SHA
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Checkout SHA mismatch' }
+          if ((git rev-parse --abbrev-ref HEAD) -ne 'HEAD') { throw 'Expected detached checkout' }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/shell/package-lock.json
+      - name: Establish owned canonical TEMP
+        run: |
+          $info = node --input-type=module -e "import {realpathSync,mkdtempSync,statSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';const old=tmpdir(),native=realpathSync.native(old),owned=mkdtempSync(join(native,'ws-ai-p0-02-')),s=statSync(owned,{bigint:true}),p=statSync(old,{bigint:true});if(s.dev!==p.dev)throw Error('volume changed');console.log(JSON.stringify({owned,dev:s.dev.toString(),ino:s.ino.toString(),birthtimeNs:s.birthtimeNs.toString()}))"
+          if ($LASTEXITCODE -ne 0 -or -not $info) { throw 'TEMP setup failed' }
+          $row=$info | ConvertFrom-Json
+          "WS_CI_OWNED_TEMP=$($row.owned)" >> $env:GITHUB_ENV
+          "WS_CI_OWNED_TEMP_TOKEN=$($row.dev):$($row.ino):$($row.birthtimeNs)" >> $env:GITHUB_ENV
+          "TEMP=$($row.owned)" >> $env:GITHUB_ENV
+          "TMP=$($row.owned)" >> $env:GITHUB_ENV
+      - name: Install locked dependencies
+        run: |
+          npm ci --ignore-scripts 2>&1 | Tee-Object -FilePath ai-p0-02-root-install.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --prefix apps/shell 2>&1 | Tee-Object -FilePath ai-p0-02-shell-install.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build both AI native addons
+        run: |
+          npm run build:ai-native 2>&1 | Tee-Object -FilePath ai-p0-02-native-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Typecheck core and applications
+        run: |
+          npm run typecheck 2>&1 | Tee-Object -FilePath ai-p0-02-typecheck-core.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run typecheck:apps 2>&1 | Tee-Object -FilePath ai-p0-02-typecheck-apps.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build Shell and check package boundaries
+        run: |
+          npm run build:shell 2>&1 | Tee-Object -FilePath ai-p0-02-build-shell.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run check:package 2>&1 | Tee-Object -FilePath ai-p0-02-package-check.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run all AI native integration tests
+        run: |
+          $tests = @(Get-ChildItem -LiteralPath tests/native -Filter 'ai-*.test.mjs' | Sort-Object Name | ForEach-Object { $_.FullName })
+          if ($tests.Count -ne 20) { throw "Expected 20 AI native tests; discovered $($tests.Count)" }
+          $tests | ForEach-Object { Write-Host $_ }
+          node --test --test-concurrency=1 $tests 2>&1 | Tee-Object -FilePath ai-p0-02-native-tests.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run complete P0 regression suite
+        run: |
+          npm run test:p0 2>&1 | Tee-Object -FilePath ai-p0-02-p0-regression.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify tracked source unchanged
+        if: always()
+        run: |
+          git diff --exit-code HEAD --
+          if ($LASTEXITCODE -ne 0) { throw 'Tracked source changed during CI' }
+      - name: Cleanup identity-verified TEMP
+        if: always()
+        run: |
+          $p=$env:WS_CI_OWNED_TEMP
+          if (-not $p) { Write-Host 'No owned TEMP recorded'; exit 0 }
+          node --input-type=module -e "import {lstatSync,realpathSync,rmSync} from 'node:fs';const p=process.env.WS_CI_OWNED_TEMP,s=lstatSync(p,{bigint:true}),token=[s.dev,s.ino,s.birthtimeNs].join(':');if(!s.isDirectory()||s.isSymbolicLink()||realpathSync.native(p).toLowerCase()!==p.toLowerCase()||token!==process.env.WS_CI_OWNED_TEMP_TOKEN)throw Error('Owned TEMP identity changed; refusing cleanup');rmSync(p,{recursive:true});console.log('Removed identity-verified TEMP')"
+          if ($LASTEXITCODE -ne 0) { throw 'TEMP cleanup failed' }
+      - name: Preserve P0-02 regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-p0-02-native-integration-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ai-p0-02-*.log
+          if-no-files-found: error
+          retention-days: 30
