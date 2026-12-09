@@ -156,3 +156,22 @@ https://github.com/xiaoyu00615/weavespace/actions/runs/48260002085
 本轮构建依赖安装报告 0 vulnerabilities。仍有非阻断工具链警告：MSVC /std:c++20 被覆盖为 /std:c++17、NOMINMAX 重定义，以及 Vite 主 chunk 超过 500 kB。需在后续维护任务评估，不得将警告描述为测试失败。
 
 **本轮复验仍不改变 F-01 的结论：** B01–B05 使用同一合成 Host/provider fixture，不包含真实 provider API 调用。因此 CI 全绿只确认自动化集成基线稳定，不能关闭真实模型联调门禁。
+
+
+## 8. R1.1 启动配置正向测试
+
+后续审计提交：e3158720f64a6f5436a70efd5bd9f02eaae1a5f3  
+新增测试：R07 valid managed startup config loads native backends and composes the Host extension。  
+该测试验证有效的受信任启动配置能加载两个原生后端并组合 Host extension；它是配置装配单元测试，不是实际供应商 API 测试。
+
+GitHub Actions run：48260835069  
+https://github.com/xiaoyu00615/weavespace/actions/runs/48260835069
+
+| Job | 结果 |
+|---|---|
+| windows-ai | PASS：120/120，0 fail |
+| p0-regression | PASS：2823 pass、0 fail、2 skipped、1 todo |
+| managed-browser | PASS：B01–B05 5/5 |
+| shell-build | PASS |
+
+真实 provider smoke test 仍未执行，F-01 保持发布阻断。
