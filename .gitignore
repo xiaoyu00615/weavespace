@@ -44,3 +44,6 @@ ai-host-config.json
 
 # Local AI model catalog; keep only the example in Git
 /config/ai-model-catalog.json
+
+# Local release controller configuration (paths only, never credentials)
+local-install.json

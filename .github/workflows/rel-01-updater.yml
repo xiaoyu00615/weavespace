@@ -22,7 +22,7 @@ jobs:
       - name: Release manager syntax and Git fixture tests
         shell: pwsh
         run: |
-          foreach ($f in @('manager','launcher','weavespace')) {
+          foreach ($f in @('manager','launcher','weavespace','desktop')) {
             node --check "tools/release/$f.mjs"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
@@ -34,4 +34,28 @@ jobs:
         with:
           name: release-contract
           path: release-contract.tap
+          if-no-files-found: warn
+
+  windows-real-prepare:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Actual pinned application prepare and production launch
+        shell: pwsh
+        run: |
+          node --experimental-strip-types --test tests/native/release-manager-real.test.mjs 2>&1 | Tee-Object release-real.tap
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Preserve real preparation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-real
+          path: release-real.tap
           if-no-files-found: warn

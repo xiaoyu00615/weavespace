@@ -21,7 +21,7 @@ function start(args,cwd,env){
  });
  return state;
 }
-export async function launch({manager,root,store,aiConfig}){
+export async function launch({manager,root,store,aiConfig,openBrowser=false}){
  if(process.platform!=='win32')throw Error('V0.1 launcher requires Windows');
  const data=outsideInstall(root,store);
  const env={...process.env};delete env.WS_AI_HOST_CONFIG;delete env.NODE_OPTIONS;
@@ -48,7 +48,20 @@ export async function launch({manager,root,store,aiConfig}){
    }catch{}
    await delay(150);
   }
-  if(ready)console.log('WeaveSpace '+release.sha+' READY: http://127.0.0.1:5178/');
+  if(ready){
+   console.log('WeaveSpace '+release.sha+' READY: http://127.0.0.1:5178/');
+   if(aiConfig){
+    try{
+     const r=await fetch('http://127.0.0.1:5178/api/extensions/ai/availability',{signal:AbortSignal.timeout(2000)});
+     if(!r.ok||(await r.json()).available!==true)console.error('AI configuration not confirmed; core workspace is available.');
+    }catch{console.error('AI configuration not confirmed; core workspace is available.');}
+   }
+   if(openBrowser){
+    const browser=spawn('powershell.exe',['-NoProfile','-NonInteractive','-Command',"Start-Process 'http://127.0.0.1:5178/'"],{env:shellEnv,stdio:'ignore',windowsHide:true});
+    browser.on('error',()=>console.error('Open http://127.0.0.1:5178/ in your browser.'));
+    browser.unref();
+   }
+  }
   else console.error('Startup not confirmed. If Host remains open, close it with Ctrl+C in this console.');
   if(ready){
    const ended=await Promise.race([host.done.then(()=> 'host'),shell.done.then(()=> 'shell')]);
