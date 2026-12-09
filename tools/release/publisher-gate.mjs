@@ -27,12 +27,18 @@ function exact(o,keys){return !!o&&typeof o==='object'&&!Array.isArray(o)&&Objec
 const id=x=>Number.isSafeInteger(x)&&x>0;
 const validSha=x=>typeof x==='string'&&SHA.test(x);
 function sameRepo(r){return r?.id===REPO_ID&&r?.full_name===REPOSITORY;}
-function validateRequest(a){
- requireThat(exact(a,['version','repository','candidateSha','candidateBranch','target','runs','review','ownerApproval']),'Invalid approval record');
+function validateEvidence(a){
+ requireThat(exact(a,['version','repository','candidateSha','candidateBranch','target','runs']),'Invalid evidence request');
  requireThat(a.version===1&&a.repository===REPOSITORY&&validSha(a.candidateSha)&&typeof a.candidateBranch==='string'&&BRANCH.test(a.candidateBranch),'Invalid candidate identity');
  requireThat(a.target==='release/stable'||a.target==='wip/v01-ai-chat-release-r1','Invalid release target');
  requireThat(exact(a.runs,Object.keys(POLICIES))&&Object.values(a.runs).every(id)&&new Set(Object.values(a.runs)).size===3,'Invalid required run IDs');
- for(const [kind,record] of [['review',a.review],['ownerApproval',a.ownerApproval]]){
+ return a;
+}
+function validateRequest(a){
+ requireThat(exact(a,['version','repository','candidateSha','candidateBranch','target','runs','review','ownerApproval']),'Invalid approval record');
+ const {review,ownerApproval,...evidence}=a;
+ validateEvidence(evidence);
+ for(const [kind,record] of [['review',review],['ownerApproval',ownerApproval]]){
   requireThat(exact(record,['sha','decision','reference'])&&record.sha===a.candidateSha&&record.decision==='approved'&&typeof record.reference==='string'&&record.reference.trim().length>0&&record.reference.length<=512,'Missing or mismatched '+kind);
  }
  // References are provenance supplied by the trusted publisher, not proof of identity.
@@ -56,7 +62,7 @@ function verifyRun(run,a,key){
  requireThat(run.head_sha===a.candidateSha&&run.head_branch===a.candidateBranch&&run.event==='push','Wrong run identity: '+key);
  requireThat(run.run_attempt===1&&run.status==='completed'&&run.conclusion==='success','Run not first-attempt success: '+key);
 }
-function verifyJobs(page,a,key){
+function verifyJobs(page,a,key,requireExecutionEvidence){
  const expected=POLICIES[key].jobs;
  requireThat(Array.isArray(page?.jobs)&&page.total_count===expected.length&&page.jobs.length===expected.length,'Incomplete job set: '+key);
  const names=new Set(),ids=new Set();
@@ -75,9 +81,10 @@ function verifyJobs(page,a,key){
    'windows-ai':['AI storage, model and conversation contracts'],
    'managed-browser':['Managed Chrome AI chat acceptance (synthetic provider fixture)'],
    'workbench-contracts':['Run frozen C07 Provider contract and additional safety controls'],
-   'shell-build':[],
+   'shell-build':['Run npm run build:shell'],
   };
-  const mandatory=requiredSteps[j.name]??['Run unchanged workbench browser acceptance'];
+  const mandatory=[...(requiredSteps[j.name]??['Run unchanged workbench browser acceptance'])];
+  if(requireExecutionEvidence&&j.name==='windows-publisher-gate')mandatory.push('Run isolated publisher execution contracts','Verify real GitHub evidence without approval');
   for(const name of mandatory)requireThat(j.steps.some(s=>s.name===name&&s.status==='completed'&&s.conclusion==='success'),'Required step not successful: '+name);
   names.add(j.name);ids.add(j.id);
  }
@@ -87,8 +94,9 @@ async function getHead(read,branch){
  requireThat(v?.ref==='refs/heads/'+branch&&v.object?.type==='commit'&&validSha(v.object.sha),'Invalid ref evidence');
  return v.object.sha;
 }
-export async function authorizePromotion(approval,{read=githubReader()}={}){
- const a=validateRequest(approval);
+// Evidence alone is not approval. This path never creates an admission.
+export async function verifyPromotionEvidence(evidence,{read=githubReader(),requireExecutionEvidence=false}={}){
+ const a=validateEvidence(structuredClone(evidence));
  // Snapshot exact branch and target head. A future writer must re-run this
  // immediately before any ref write, then use expected-old non-force update.
  requireThat(await getHead(read,a.candidateBranch)===a.candidateSha,'Candidate branch moved');
@@ -100,11 +108,17 @@ export async function authorizePromotion(approval,{read=githubReader()}={}){
  for(const key of Object.keys(POLICIES)){
   const run=await read('/actions/runs/'+a.runs[key]);
   verifyRun(run,a,key);
-  verifyJobs(await read('/actions/runs/'+a.runs[key]+'/attempts/1/jobs?per_page=100'),a,key);
+  verifyJobs(await read('/actions/runs/'+a.runs[key]+'/attempts/1/jobs?per_page=100'),a,key,requireExecutionEvidence);
  }
  requireThat(await getHead(read,a.candidateBranch)===a.candidateSha,'Candidate branch moved during verification');
  requireThat(await getHead(read,a.target)===targetHead,'Target moved during verification');
- return Object.freeze({status:'ADMITTED_FOR_REVIEWED_PROMOTION',repository:REPOSITORY,sha:a.candidateSha,branch:a.candidateBranch,target:a.target,expectedTargetHead:targetHead,runs:{...a.runs},writesPerformed:0});
+ return Object.freeze({status:'EVIDENCE_VERIFIED_NOT_APPROVAL',repository:REPOSITORY,sha:a.candidateSha,branch:a.candidateBranch,target:a.target,expectedTargetHead:targetHead,runs:Object.freeze({...a.runs}),writesPerformed:0});
+}
+export async function authorizePromotion(approval,{read=githubReader(),requireExecutionEvidence=false}={}){
+ const a=validateRequest(structuredClone(approval));
+ const {review,ownerApproval,...evidence}=a;
+ const verified=await verifyPromotionEvidence(evidence,{read,requireExecutionEvidence});
+ return Object.freeze({...verified,status:'ADMITTED_FOR_REVIEWED_PROMOTION'});
 }
 async function main(){
  const args=process.argv.slice(2);

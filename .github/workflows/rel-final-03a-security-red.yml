@@ -1,9 +1,10 @@
 name: WeaveSpace REL-FINAL-03A security RED
 on:
   push:
-    branches: [wip/rel-final-03a-updater-security-red, wip/rel-final-03b-updater-security-fix, wip/rel-final-03b2-publisher-gate]
+    branches: [wip/rel-final-03a-updater-security-red, wip/rel-final-03b-updater-security-fix, wip/rel-final-03b2-publisher-gate, wip/rel-final-04a-publisher-execution]
 permissions:
   contents: read
+  actions: read
 jobs:
   windows-security-red:
     runs-on: windows-latest
@@ -50,7 +51,7 @@ jobs:
           if-no-files-found: error
 
   windows-publisher-gate:
-    if: github.ref_name == 'wip/rel-final-03b2-publisher-gate'
+    if: startsWith(github.ref_name, 'wip/rel-final-04') || github.ref_name == 'wip/rel-final-03b2-publisher-gate'
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
@@ -71,6 +72,26 @@ jobs:
           $rc = $LASTEXITCODE
           "publisher_gate_exit=$rc" | Set-Content publisher-gate-exit.log
           exit $rc
+      - name: Run isolated publisher execution contracts
+        if: startsWith(github.ref_name, 'wip/rel-final-04')
+        shell: pwsh
+        run: |
+          node --check tools/release/publisher-executor.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test tests/native/release-publisher-executor.test.mjs 2>&1 | Tee-Object publisher-executor.tap
+          $rc = $LASTEXITCODE
+          "publisher_executor_exit=$rc" | Set-Content publisher-executor-exit.log
+          exit $rc
+      - name: Verify real GitHub evidence without approval
+        if: startsWith(github.ref_name, 'wip/rel-final-04')
+        env:
+          WS_PUBLISHER_READ_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          node tools/release/publisher-evidence-live.mjs 2>&1 | Tee-Object publisher-live.log
+          $rc = $LASTEXITCODE
+          "publisher_live_exit=$rc" | Set-Content publisher-live-exit.log
+          exit $rc
       - name: Preserve publisher gate evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -79,4 +100,8 @@ jobs:
           path: |
             publisher-gate.tap
             publisher-gate-exit.log
+            publisher-executor.tap
+            publisher-executor-exit.log
+            publisher-live.log
+            publisher-live-exit.log
           if-no-files-found: error
