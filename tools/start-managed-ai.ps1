@@ -17,6 +17,18 @@ else { foreach ($id in $ProjectId) { $builderArgs += @('--project-id', $id) } }
 & node @builderArgs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 # API Key 不在此配置文件中；用户在 AI Chat 设置界面输入后由 Windows Credential Manager 保存。
-$env:WS_AI_HOST_CONFIG = Get-Content -LiteralPath $config -Raw
-& npm --prefix apps/server run start -- --workspace-store $store $Port
-exit $LASTEXITCODE
+$hadPreviousAiConfig = Test-Path Env:WS_AI_HOST_CONFIG
+$previousAiConfig = $env:WS_AI_HOST_CONFIG
+$serverExitCode = 0
+try {
+  $env:WS_AI_HOST_CONFIG = Get-Content -LiteralPath $config -Raw
+  & npm --prefix apps/server run start -- --workspace-store $store $Port
+  $serverExitCode = $LASTEXITCODE
+} finally {
+  if ($hadPreviousAiConfig) {
+    $env:WS_AI_HOST_CONFIG = $previousAiConfig
+  } else {
+    Remove-Item Env:WS_AI_HOST_CONFIG -ErrorAction SilentlyContinue
+  }
+}
+exit $serverExitCode

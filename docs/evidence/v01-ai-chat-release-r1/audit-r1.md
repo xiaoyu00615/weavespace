@@ -40,34 +40,45 @@ Shell 构建有一项非阻断警告：主 JS chunk 约 676 kB，超过 Vite 默
 
 ## 3. 关键审计发现
 
-### F-01 — 真实模型服务尚未验收（发布阻断）
+### F-01 — 真实模型服务尚未验收（发布阻断；配置引导已补齐）
 
 证据位置：
 - apps/server/src/main.ts
 - apps/server/src/ai-startup.ts
 - packages/ai/global-model-config.ts
-- tools/browser/ai-chat-managed-host.mjs
-- tests/browser/ai-chat-managed.test.mjs
+- tools/build-ai-host-config.mjs
+- tools/start-managed-ai.ps1
+- docs/08_AI Chat 配置与启动.md
 
 实际行为：
 1. 只有 --workspace-store managed 模式才调用 readAiStartup(process.env.WS_AI_HOST_CONFIG)。
 2. 模型目录（label、model、endpoint）来自可信 Host 启动配置；Chat 面板只提供 API Key 保存/删除/连接测试。
 3. 缺少或无法解析 WS_AI_HOST_CONFIG 时，Host 会记录可选扩展不可用并继续启动基础工作台。
-4. 当前浏览器验收没有访问真实供应商。
+4. 本轮已新增配置生成器和 PowerShell 启动脚本：从经过 checksum 校验的 workspace.json 读取项目身份，生成最小 Host 配置，并在当前 Host 进程中设置 WS_AI_HOST_CONFIG。
+5. API Key 仍由用户在 Chat 设置界面输入，保存到 Windows Credential Manager；不进入模型目录或生成配置。
+6. 当前浏览器验收没有访问真实供应商。
 
-结论：代码有真实 Chat Completions adapter 和 Windows 凭据保险库，但尚无真实 provider 的首版验收证据，也没有在当前 README 中给出完整可操作的 Host 配置说明。
+结论：Host 配置生成与启动引导已补齐；真实 provider smoke test 仍未执行。F-01 仍是发布阻断，直到用户授权的真实 API Key 在实际 Windows Host 中成功连接、流式对话并完成错误/取消验证。
 
-### F-02 — 项目 AI allowlist 是启动时静态快照（发布前需明确）
+### F-02 — 项目 AI allowlist 是启动时静态快照（已提供安全的显式更新工具；动态授权仍待决策）
 
 证据位置：
 - apps/server/src/ai-startup.ts
 - apps/server/src/ai-host-extension.ts
+- apps/server/src/project-runtime.ts
+- apps/server/src/server.ts
+- tools/build-ai-host-config.mjs
 
-AiHostConfig.projects 在 Host 启动时传入；扩展创建时构造固定 roots Map。后续每次 AI 请求都要求项目 ID 存在于这个 Map，且当前 runtime rootToken 与配置一致。
+AiHostConfig.projects 在 Host 启动时传入；扩展创建时构造固定 roots Map。项目添加路径通过本机目录选择器，Runtime 以 grantSource=os-dialog 持久化项目身份；AI 扩展仍单独要求静态名单中的 projectId/rootToken 匹配。
 
-结论：运行期新添加的项目不会自动进入 AI allowlist。除非外部启动配置生成器同步更新并重启 Host，否则新项目的 AI Chat 会被拒绝。不能擅自删除该 allowlist，因为它是独立于项目磁盘授权的额外准入边界。
+本轮新增配置生成器：
+- 必须明确传入一个或多个 --project-id，或显式传 --all；不默认授权全部。
+- 只选择 grantSource=os-dialog 且有精确 rootToken 的项目。
+- 读取前校验 workspace.json checksum；Host 锁存在时拒绝生成。
+- 配置只包含 projectId/rootToken 和模型目录，不含项目路径或 API Key。
+- 新项目加入后，当前版本需关闭 Host、重新生成配置并重启，才会进入 AI allowlist。
 
-需要产品/安全决策：新项目是否应默认可使用普通 AI Chat，还是必须单独授权后更新 allowlist。
+结论：首版已有可操作的显式授权/更新流程；自动动态授权尚未实现。不删除静态 allowlist，也不把文件夹访问授权等同于 AI 数据传输授权。
 
 ### F-03 — UI 可用条件与 Host 装配条件不一致（已修复）
 
@@ -226,3 +237,25 @@ https://github.com/xiaoyu00615/weavespace/actions/runs/48270397506
 | shell-build | PASS | 类型检查与生产构建通过 |
 
 本次修复关闭 F-03，但 F-01 真实供应商联调与 F-02 项目动态授权策略仍未关闭。浏览器测试仍使用 synthetic provider，不能作为真实模型验收证据。
+
+
+## 11. R1.3 AI Host 配置生成与启动引导
+
+提交：91582d42d4f821acb0523a8c31a8d1d741e57dcd  
+GitHub Actions run：48273156635  
+https://github.com/xiaoyu00615/weavespace/actions/runs/48273156635
+
+新增：
+- tools/build-ai-host-config.mjs：验证 workspace.json checksum、Host lock、项目来源与精确 rootToken；必须显式选择项目。
+- tools/start-managed-ai.ps1：生成配置、在当前进程设置 WS_AI_HOST_CONFIG、以 managed workspace-store 启动 Host，并在退出后恢复原环境变量。
+- config/ai-model-catalog.example.json：不含凭据的模型目录模板。
+- docs/08_AI Chat 配置与启动.md：首版本机配置、项目选择、模型设置和限制说明。
+- tests/native/ai-host-config-builder.test.mjs：CFG01–CFG07。
+
+验证结果：
+- windows-ai：130/130，0 fail，0 skipped，0 todo；CFG01–CFG07 全部通过。
+- p0-regression：2826 tests，2823 pass、0 fail、2 skipped、1 todo。
+- managed-browser：B01–B05 5/5，exit 0。
+- shell-build：PASS。
+
+证据边界：该轮证明配置生成器输出可被可信 Host startup parser 接受，不证明实际 main.ts 进程已在用户机器加载真实 provider。真实供应商联调仍未完成。
