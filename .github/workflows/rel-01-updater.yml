@@ -22,7 +22,7 @@ jobs:
       - name: Release manager syntax and Git fixture tests
         shell: pwsh
         run: |
-          foreach ($f in @('manager','launcher','weavespace','desktop')) {
+          foreach ($f in @('manager','launcher','host-entry','weavespace','desktop')) {
             node --check "tools/release/$f.mjs"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
