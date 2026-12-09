@@ -17,17 +17,21 @@ const same=(a,b)=>a.toLowerCase()===b.toLowerCase();
 const original=Buffer.from('REL-FINAL-04B disposable original\n','utf8');
 const psPrefix=String.raw`
 $ErrorActionPreference='Stop'
+$ProgressPreference='SilentlyContinue'
+if ($PSVersionTable.PSEdition -ne 'Core' -or $PSVersionTable.PSVersion.Major -lt 7) { throw 'PowerShell 7 required' }
 $p=$env:WS_ACL_FIXTURE_FILE
 $root=$env:WS_ACL_FIXTURE_ROOT
 if ([IO.Path]::GetFileName($p) -ne 'doc.md' -or [IO.Path]::GetDirectoryName($p) -ne $root) { throw 'Not an owned fixture file' }
-if ((Get-Item -LiteralPath $p -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Fixture link refused' }
+if ([IO.File]::GetAttributes($p) -band [IO.FileAttributes]::ReparsePoint) { throw 'Fixture link refused' }
 $section=[System.Security.AccessControl.AccessControlSections]::Access
-$acl=Get-Acl -LiteralPath $p
+$info=[IO.FileInfo]::new($p)
+# Use the Windows .NET file-system ACL API, not PowerShell module autoload.
+$acl=[IO.FileSystemAclExtensions]::GetAccessControl($info,$section)
 `;
 function powershell(root,file,body,sddl=''){
  // No interpolated path or external script. Only fixed scripts receive the owned fixture.
  assert.equal(dirname(file),root);assert.equal(basename(file),'doc.md');
- const result=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(psPrefix+'\n'+body,'utf16le').toString('base64')],{
+ const result=spawnSync('pwsh.exe',['-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(psPrefix+'\n'+body,'utf16le').toString('base64')],{
   env:{...process.env,WS_ACL_FIXTURE_ROOT:root,WS_ACL_FIXTURE_FILE:file,WS_ACL_ORIGINAL_DACL:sddl},
   encoding:'utf8',windowsHide:true,timeout:15000,maxBuffer:1024*1024
  });
@@ -40,8 +44,8 @@ $sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User
 $rights=[System.Security.AccessControl.FileSystemRights]::ReadData
 $rule=[System.Security.AccessControl.FileSystemAccessRule]::new($sid,$rights,[System.Security.AccessControl.AccessControlType]::Deny)
 $acl.AddAccessRule($rule)
-Set-Acl -LiteralPath $p -AclObject $acl
-$actual=Get-Acl -LiteralPath $p
+[IO.FileSystemAclExtensions]::SetAccessControl($info,$acl)
+$actual=[IO.FileSystemAclExtensions]::GetAccessControl($info,$section)
 $denies=@($actual.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier]) | Where-Object {
  $_.IdentityReference.Value -eq $sid.Value -and $_.AccessControlType -eq 'Deny' -and ($_.FileSystemRights -band $rights) -eq $rights
 })
@@ -50,8 +54,8 @@ if($denies.Count -eq 0){throw 'Explicit ReadData deny not present'}
 `);
 const restore=(root,file,sddl)=>powershell(root,file,String.raw`
 $acl.SetSecurityDescriptorSddlForm($env:WS_ACL_ORIGINAL_DACL,$section)
-Set-Acl -LiteralPath $p -AclObject $acl
-(Get-Acl -LiteralPath $p).GetSecurityDescriptorSddlForm($section)
+[IO.FileSystemAclExtensions]::SetAccessControl($info,$acl)
+([IO.FileSystemAclExtensions]::GetAccessControl($info,$section)).GetSecurityDescriptorSddlForm($section)
 `,sddl);
 const permissionError=e=>e?.errorCode==='ERR_PERMISSION_DENIED';
 const osPermission=e=>e?.code==='EACCES'||e?.code==='EPERM';
