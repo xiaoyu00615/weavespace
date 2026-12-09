@@ -2073,6 +2073,23 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
       return;
     }
 
+    /**
+     * AI 扩展可用性探测（只读）。
+     *
+     * 项目注册能力不等于 AI 扩展已装配：托管 Host 也可能因缺少或无效的
+     * WS_AI_HOST_CONFIG 而只启动核心工作台。Renderer 必须以此端点确认扩展
+     * 确实存在，不能仅凭 live + multi 推断 AI API 可用。
+     *
+     * 只暴露一个布尔能力事实，不返回配置、项目名单、模型地址或凭据。
+     */
+    if (method === 'GET' && pathname === '/api/extensions/ai/availability') {
+      sendJson(res, 200, {
+        status: 'APPLIED',
+        available: localExtension !== undefined && !disposed,
+      });
+      return;
+    }
+
     // Multi 专用：项目列表只给 Summary（不含 rootDir / canonicalRoot / rootToken）
     if (method === 'GET' && pathname === '/api/projects') {
       const authority = runtime ?? registry;

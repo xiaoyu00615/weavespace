@@ -26,9 +26,19 @@ async function fixture(fn,modelDeps){
   const store={durability:'memory',load:()=>[A,B],async commitAdd(){throw Error('unexpected');},async commitRename(){throw Error('unexpected');},async commitRevoke(){}};
   const config={version:1,projects:[{projectId:A.projectId,rootToken:A.rootToken}],catalog:[]};
   let token;
+  const managed={create:deps=>(runtime=createProjectRuntime({...deps,store,grantSource:'os-dialog',allowEphemeralRevocation:true}))};
   async function start(raw=JSON.stringify(config)){
-   server=await createShellServer({port:0,managed:{create:deps=>(runtime=createProjectRuntime({...deps,store,grantSource:'os-dialog',allowEphemeralRevocation:true}))},createLocalExtension:modelDeps?(deps=>createAiHostExtension({...deps,config:{native,projects:config.projects,models:modelDeps}})):readAiStartup(raw)});
+   server=await createShellServer({port:0,managed,createLocalExtension:modelDeps?(deps=>createAiHostExtension({...deps,config:{native,projects:config.projects,models:modelDeps}})):readAiStartup(raw)});
    token=(await (await fetch(server.url+'/api/session-token')).json()).token;assert.ok(token);
+  }
+  async function restartWithoutAi(){
+   await server.close();
+   server=await createShellServer({port:0,managed});
+   token=(await (await fetch(server.url+'/api/session-token')).json()).token;assert.ok(token);
+  }
+  async function availability(){
+   const response=await fetch(server.url+'/api/extensions/ai/availability');
+   return {status:response.status,body:await response.json()};
   }
   async function request(action,body,options={}){
    return fetch(server.url+api+action,{method:'POST',headers:{'content-type':'application/json',...(options.token===false?{}:{'x-ws-token':options.token??token}),...(options.origin===false?{}:{origin:options.origin??server.url})},body:JSON.stringify(body),signal:options.signal});
@@ -38,7 +48,7 @@ async function fixture(fn,modelDeps){
    return {status:res.status,body:await res.json()};
   }
   await start();
-  await fn({a,b,A,B,config,post,request,async newToken(){return (await (await fetch(server.url+'/api/session-token')).json()).token;},get runtime(){return runtime;},async restart(raw){await server.close();await start(raw);}});
+  await fn({a,b,A,B,config,post,request,availability,restartWithoutAi,async newToken(){return (await (await fetch(server.url+'/api/session-token')).json()).token;},get runtime(){return runtime;},async restart(raw){await server.close();await start(raw);}});
  }finally{if(server)await server.close();rmSync(base,{recursive:true,force:true});}
 }
 test('R01 native enumeration is repeatable, handle-bound and bounded',()=>{
@@ -219,3 +229,9 @@ test('R07 valid managed startup config loads native backends and composes the Ho
  });
  assert.equal(typeof extension.handlePost,'function');
 });
+
+test('R08 AI availability endpoint reflects actual extension composition and fails closed',async()=>fixture(async f=>{
+ assert.deepEqual(await f.availability(),{status:200,body:{status:'APPLIED',available:true}});
+ await f.restartWithoutAi();
+ assert.deepEqual(await f.availability(),{status:200,body:{status:'APPLIED',available:false}});
+}));

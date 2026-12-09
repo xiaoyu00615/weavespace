@@ -1,5 +1,5 @@
 import type {AiClientPort,AiConversation,AiMessage,AiProfile,AiTurnResult,AiTurnEvent} from '../../../../packages/contracts/ai-client.ts';
-import {createLiveClient} from './client-api.ts';
+import {createLiveClient,probeAiHostAvailability} from './client-api.ts';
 const base='/api/extensions/ai/';
 const object=(v:unknown):Record<string,unknown>=>{
  if(!v||typeof v!=='object'||Array.isArray(v))throw Error('响应格式异常');
@@ -23,15 +23,20 @@ const terminal=new Set(['completed','cancelled','failed','unavailable','busy','i
 export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
  const live=createLiveClient();
  const ensure=()=>{if(!allowed())throw Error('AI 仅在真实托管模式可用');};
+ const ensureHost=async()=>{
+  ensure();
+  if(!await probeAiHostAvailability())throw Error('AI Host 扩展未启用');
+  ensure();
+ };
  const guardedJson=async(action:string,body:object)=>{
-  ensure();const t=await token();ensure();
+  await ensureHost();const t=await token();ensure();
   const response=await request(action,body,t);ensure();
   const b=object(await response.json());ensure();
   if(!response.ok||b.status!=='ready')throw Error(response.status===403?'AI 未授权或项目不可用':response.status===501?'AI Host 未启用':'操作未确认，请刷新历史后核对');
   return b;
  };
  return {
-  async projects(){ensure();const projects=await live.listProjects();ensure();return projects.filter(p=>p.status==='READY').map(p=>({projectId:p.projectId,name:p.name}));},
+  async projects(){await ensureHost();const projects=await live.listProjects();ensure();return projects.filter(p=>p.status==='READY').map(p=>({projectId:p.projectId,name:p.name}));},
   async list(projectId){
    const b=await guardedJson('list',{projectId});
    if(!(b.projectDataId===null||uuid(b.projectDataId))||!Array.isArray(b.sessionIds)||!b.sessionIds.every(uuid)||b.sessionIds.length>256)throw Error('会话索引异常');
@@ -56,7 +61,7 @@ export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
    let reader:ReadableStreamDefaultReader<Uint8Array>|undefined;
    try{
     if(signal.aborted)return {status:'cancelled'};
-    ensure();const t=await token();ensure();if(signal.aborted)return {status:'cancelled'};
+    await ensureHost();const t=await token();ensure();if(signal.aborted)return {status:'cancelled'};
     const r=await request('send',{...ref,profileId,content},t,signal);
     if(!r.ok||!r.body||!r.headers.get('content-type')?.startsWith('application/x-ndjson'))return {status:'unavailable'};
     reader=r.body.getReader();

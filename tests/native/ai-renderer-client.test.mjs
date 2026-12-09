@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {randomUUID} from 'node:crypto';
 import {createAiClient} from '../../apps/shell/src/client/ai-client.ts';
+import {createAgentClient} from '../../apps/shell/src/client/agent-client.ts';
 const ref={projectId:'p',projectDataId:randomUUID(),sessionId:randomUUID()};
 const requestId=randomUUID();
-async function fixture(fn,frames){
+async function fixture(fn,frames,availability=true){
  const original=globalThis.fetch,calls=[];
  globalThis.fetch=async(url,init)=>{
   calls.push({url,init});
+  if(url==='/api/extensions/ai/availability')return Response.json({status:'APPLIED',available:availability});
   if(url==='/api/session-token')return Response.json({token:'synthetic'});
   if(url==='/api/extensions/ai/send'){
    const bytes=new TextEncoder().encode(frames);
@@ -26,13 +28,15 @@ const wire=(...f)=>f.map(v=>JSON.stringify(v)+'\n').join('');
 test('UI01 renderer client decodes fragmented UTF-8 and requires committed completion',()=>fixture(async(port,calls)=>{
  const events=[];const r=await port.send(ref,'model','question',e=>events.push(e),new AbortController().signal);
  assert.equal(r.status,'completed');assert.deepEqual(events.map(e=>e.type),['accepted','user-committed','delta','assistant-committed']);
- assert.equal(events[2].text,'你好');assert.equal(calls.length,2);assert.equal(calls[1].init.headers['x-ws-token'],'synthetic');
+ assert.equal(events[2].text,'你好');assert.equal(calls.length,3);
+ assert.equal(calls[0].url,'/api/extensions/ai/availability');
+ assert.equal(calls[2].init.headers['x-ws-token'],'synthetic');
 },wire(accept,user,delta,assistant,done)));
 test('UI02 truncated or falsely completed stream is unconfirmed and never replayed',async()=>{
  for(const frames of [wire(accept,user,delta),wire(accept,user,delta,done)]){
   await fixture(async(port,calls)=>{
    const r=await port.send(ref,'model','q',()=>{},new AbortController().signal);
-   assert.equal(r.status,'unavailable');assert.equal(calls.length,2);
+   assert.equal(r.status,'unavailable');assert.equal(calls.length,3);
   },frames);
  }
 });
@@ -44,3 +48,26 @@ test('UI03 pre-aborted send makes no request',()=>fixture(async(port,calls)=>{
 test('UI04 Demo guard rejects before any real request',()=>fixture(async(_port,calls)=>{
  const p=createAiClient(()=>false);await assert.rejects(p.projects());await assert.rejects(p.create('p'));assert.equal((await p.send(ref,'model','q',()=>{},new AbortController().signal)).status,'unavailable');assert.equal(calls.length,0);
 },''));
+
+test('UI05 missing AI Host extension blocks requests before session token or AI POST',()=>fixture(async(port,calls)=>{
+ await assert.rejects(port.projects());
+ await assert.rejects(port.create('p'));
+ assert.equal((await port.send(ref,'model','q',()=>{},new AbortController().signal)).status,'unavailable');
+ assert.equal(calls.length,3);
+ assert.ok(calls.every(c=>c.url==='/api/extensions/ai/availability'));
+},'',false));
+
+test('UI06 Agent client does not call the AI extension when Host reports it unavailable',async()=>{
+ const original=globalThis.fetch,calls=[];
+ globalThis.fetch=async(url,init)=>{
+  calls.push({url,init});
+  if(url==='/api/extensions/ai/availability')return Response.json({status:'APPLIED',available:false});
+  throw Error('unexpected route '+url);
+ };
+ try{
+  const port=createAgentClient(()=>true),signal=new AbortController().signal;
+  await assert.rejects(port.projects(signal));
+  await assert.rejects(port.status('p',signal));
+  assert.ok(calls.length===2&&calls.every(c=>c.url==='/api/extensions/ai/availability'));
+ }finally{globalThis.fetch=original;}
+});

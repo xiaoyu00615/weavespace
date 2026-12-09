@@ -1202,6 +1202,22 @@ async function request(
   return { httpStatus: res.status, body, jsonOk, raw };
 }
 
+/**
+ * 查询 Host 是否真正装配了普通 AI 扩展。
+ *
+ * 与 registrationSupport() 不同：托管项目 Runtime 存在并不代表
+ * WS_AI_HOST_CONFIG 已成功加载。未知/旧 Host/网络失败一律返回 false。
+ */
+export async function probeAiHostAvailability(baseUrl = ''): Promise<boolean> {
+  try {
+    const { httpStatus, body } = await request(baseUrl, '/api/extensions/ai/availability');
+    return httpStatus === 200 && body.status === 'APPLIED' &&
+      (body as { available?: unknown }).available === true;
+  } catch {
+    return false;
+  }
+}
+
 const TRASH_STATES = ['pending', 'stored', 'restoring', 'restored', 'aborted', 'conflicted', 'missing'] as const;
 
 /**

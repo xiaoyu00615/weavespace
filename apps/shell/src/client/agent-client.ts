@@ -1,5 +1,5 @@
 import type {AgentClientPort,AgentStatus} from '../../../../packages/contracts/agent-client.ts';
-import {createLiveClient} from './client-api.ts';
+import {createLiveClient,probeAiHostAvailability} from './client-api.ts';
 function record(value:unknown):Record<string,unknown>{
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Agent 响应异常');
  return value as Record<string,unknown>;
@@ -9,13 +9,18 @@ export function createAgentClient(allowed:()=>boolean=()=>false):AgentClientPort
  function ensure(signal:AbortSignal){
   if(signal.aborted||!allowed())throw Error('Agent 仅在真实托管模式可用');
  }
+ async function ensureHost(signal:AbortSignal){
+  ensure(signal);
+  if(!await probeAiHostAvailability())throw Error('Agent Host 扩展未启用');
+  ensure(signal);
+ }
  return Object.freeze({
   async projects(signal:AbortSignal){
-   ensure(signal);const list=await live.listProjects();ensure(signal);
+   await ensureHost(signal);const list=await live.listProjects();ensure(signal);
    return list.filter(p=>p.status==='READY').map(p=>({projectId:p.projectId,name:p.name}));
   },
   async status(projectId:string,signal:AbortSignal):Promise<AgentStatus>{
-   ensure(signal);
+   await ensureHost(signal);
    if(typeof projectId!=='string'||!projectId||projectId.length>128)throw Error('项目身份异常');
    const t=await fetch('/api/session-token',{signal,cache:'no-store'});
    const b=record(await t.json());ensure(signal);
