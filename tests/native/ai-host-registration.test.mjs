@@ -357,7 +357,7 @@ test('R11 main.ts process performs native-vault chat through a synthetic provide
   " appendFileSync(callFile,JSON.stringify({authorization:new Headers(init.headers).get('Authorization'),body:JSON.parse(init.body)})+'\\n');",
   " return new Response(frames,{headers:{'content-type':'text/event-stream'}});",
   "};",
- ].join('\\n');
+ ].join('\n');
  writeFileSync(shimFile,shimSource,'utf8');
  const raw=JSON.stringify({version:1,projects:[{projectId,rootToken:record.rootToken}],catalog:[profile]});
  assert.equal(vault.write(target,secret),true);
@@ -401,7 +401,7 @@ test('R11 main.ts process performs native-vault chat through a synthetic provide
   assert.equal(events.at(-1).result.status,'completed');
   const read=await post('read',created.body.ref);
   assert.deepEqual(read.body.messages,[{role:'user',content:'main process native vault chat'},{role:'assistant',content:'hello'}]);
-  const calls=readFileSync(callFile,'utf8').trim().split(/\\r?\\n/).map(line=>JSON.parse(line));
+  const calls=readFileSync(callFile,'utf8').trim().split(/\r?\n/).map(line=>JSON.parse(line));
   assert.equal(calls.length,2);
   assert.ok(calls.every(call=>call.authorization==='Bearer '+secret));
   assert.equal(JSON.stringify({settings,events,read}).includes(secret),false);
