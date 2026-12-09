@@ -194,3 +194,28 @@ test('T06 agent readiness is project-bound, read-only and cannot enable executio
  assert.equal((await f.post('agent-run',{...q,content:'synthetic'})).status,404);
  assert.equal(existsSync(join(f.a,'.weavespace')),false);
 }));
+
+
+test('R07 valid managed startup config loads native backends and composes the Host extension',()=>{
+ const loaded=[];
+ const native={listNames(){return [];},openDirectory(){return {}; }};
+ const vault={read(){return null;},write(){return true;},remove(){return true;}};
+ const raw=JSON.stringify({
+  version:1,
+  projects:[{projectId:'project-a',rootToken:'1:2:3'}],
+  catalog:[{id:'chat',label:'Chat',model:'test-model',endpoint:'https://provider.example/v1/chat/completions'}],
+ });
+ const create=readAiStartup(raw,'win32',path=>{
+  loaded.push(path);
+  return path.includes('ai_session_native.node')?native:vault;
+ });
+ assert.equal(typeof create,'function');
+ assert.equal(loaded.length,2);
+ const extension=create({
+  actorId:'host',
+  runtime:{assertUsable(){throw Error('not invoked');},withDiskOp:async(_id,work)=>work()},
+  permission:{authorize(){return {allowed:false};}},
+  isDisposed:()=>false,
+ });
+ assert.equal(typeof extension.handlePost,'function');
+});
