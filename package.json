@@ -12,7 +12,9 @@
     "build:shell": "npm --prefix apps/shell run build",
     "start:server": "npm --prefix apps/server run start",
     "typecheck:apps": "npm --prefix apps/shell run typecheck && npm --prefix apps/server run typecheck",
-    "build:ai-native": "node tools/build-ai-session-native.mjs"
+    "build:ai-session-native": "node tools/build-ai-session-native.mjs",
+    "build:ai-credential-native": "node tools/build-ai-credential-native.mjs",
+    "build:ai-native": "npm run build:ai-session-native && npm run build:ai-credential-native"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
