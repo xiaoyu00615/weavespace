@@ -44,6 +44,10 @@ jobs:
           $rc = $LASTEXITCODE
           "contract=$rc" | Set-Content ai-p0-01b-exits.log
           exit $rc
+      - name: AI Host config setup CLI contracts
+        run: |
+          node --test --test-reporter=tap tests/native/ai-host-config-cli.test.mjs 2>&1 | Tee-Object -FilePath ai-p0-01b-cli.tap
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Typecheck core
         run: |
           npm run typecheck 2>&1 | Tee-Object -FilePath ai-p0-01b-typecheck-core.log

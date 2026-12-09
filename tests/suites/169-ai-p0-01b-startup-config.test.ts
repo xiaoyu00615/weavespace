@@ -56,7 +56,7 @@ test('oversized, malformed and secret-bearing startup config fail before native 
  for(const value of [
   {size:65537,raw:config},
   {size:10,raw:'{'},
-  {size:10,raw:JSON.stringify({version:1,projects:[],catalog:[],apiKey:'must-not-be-stored'})},
+  {size:10,raw:JSON.stringify({version:1,projects:[],catalog:[{id:'bad',label:'Bad',model:'m',endpoint:'https://example.com/v1/chat/completions',apiKey:'must-not-be-stored'}]})},
  ]){
   let reads=0;const calls:string[]=[];
   const fs={lstat(){return {size:value.size,isFile:()=>true,isSymbolicLink:()=>false};},readFile(){reads++;return value.raw;}};

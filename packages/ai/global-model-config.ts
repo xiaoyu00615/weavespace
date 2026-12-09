@@ -18,15 +18,15 @@ export interface GlobalModelDeps {
  readonly fetcher?:typeof fetch;
  readonly timeoutMs?:number;
 }
-type Profile={id:string;label:string;model:string;endpoint:string};
+export interface ModelCatalogProfile {readonly id:string;readonly label:string;readonly model:string;readonly endpoint:string}
 const invalid=()=>new ModelServiceError('configuration');
-function parseCatalog(raw:unknown):readonly Profile[]{
+export function validateModelCatalog(raw:unknown):readonly ModelCatalogProfile[]{
  if(!Array.isArray(raw)||raw.length>32)throw invalid();
  const seen=new Set<string>();
  return Object.freeze(raw.map(v=>{
   if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).length!==4||
     !['id','label','model','endpoint'].every(k=>Object.hasOwn(v,k)))throw invalid();
-  const p=v as Profile;
+  const p=v as ModelCatalogProfile;
   if(typeof p.id!=='string'||!/^[a-zA-Z0-9._-]{1,128}$/.test(p.id)||seen.has(p.id)||
     typeof p.label!=='string'||!p.label||p.label.length>128||
     typeof p.model!=='string'||!p.model||p.model.length>256||
@@ -37,7 +37,7 @@ function parseCatalog(raw:unknown):readonly Profile[]{
  }));
 }
 export function createGlobalModelConfig(deps:GlobalModelDeps){
- const catalog=parseCatalog(deps.catalog);
+ const catalog=validateModelCatalog(deps.catalog);
  const targets=new Map<string,string>(),adapters=new Map<string,ModelAdapter>(),profiles:ModelProfile[]=[];
  for(const p of catalog){
   const target=createHash('sha256').update(JSON.stringify(['weavespace-ai-v1',p.id,p.endpoint])).digest('hex');

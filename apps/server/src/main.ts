@@ -15,7 +15,7 @@
  */
 import { resolve } from 'node:path';
 import { createShellServer } from './server.ts';
-import {readAiStartup} from './ai-startup.ts';
+import {readAiStartupFile} from './ai-startup.ts';
 import { StartupArgsError, parseStartup, type StartupArgs } from './startup-args.ts';
 
 let args: StartupArgs;
@@ -31,9 +31,12 @@ try {
   process.exit(2);
 }
 
-let createLocalExtension:ReturnType<typeof readAiStartup>;
+let createLocalExtension:ReturnType<typeof readAiStartupFile>;
 try{
-  if(args.mode==='managed')createLocalExtension=readAiStartup(process.env.WS_AI_HOST_CONFIG);
+  if(args.mode==='managed'){
+    createLocalExtension=readAiStartupFile(resolve(args.storeDir));
+    if(!createLocalExtension)process.stderr.write('[extension] AI config not found; AI Chat remains disabled until ai-host.json is configured\\n');
+  }
 }catch{
   process.stderr.write('[extension] AI startup configuration unavailable; base workspace remains enabled\n');
 }
