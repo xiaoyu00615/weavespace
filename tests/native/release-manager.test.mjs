@@ -103,3 +103,16 @@ test('REL09 missing prepared output refuses launch and rollback without moving p
  assert.equal(f.manager.status().current,second);
  assert.equal(existsSync(join(f.root,'operation.lock')),false);
 }));
+
+test('REL12 untracked source injection refuses launch and update',()=>fixture(f=>{
+ f.manager.init('stable');f.manager.update(f.first);
+ const active=f.manager.beginLaunch(),injected=join(active.cwd,'injected-runtime.mjs');
+ writeFileSync(injected,'export const injected = true;');
+ active.unlock();
+ assert.throws(()=>f.manager.beginLaunch(),/source has changed/);
+ assert.throws(()=>f.manager.update(f.first),/source has changed/);
+ unlinkSync(injected);
+ const recovered=f.manager.beginLaunch();
+ try{assert.equal(recovered.sha,f.first);}
+ finally{recovered.unlock();}
+}));

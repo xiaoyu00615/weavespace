@@ -106,7 +106,7 @@ export function createReleaseManager({root,remote=UPSTREAM,build=buildRelease,ve
   if(!e||!validEntry(e))throw Error('No prepared version');
   const cwd=directory(join(versions,e.slot));
   if(git(['rev-parse','HEAD'],cwd)!==e.sha||!same(resolve(git(['rev-parse','--show-toplevel'],cwd)),cwd))throw Error('Version identity mismatch');
-  if(git(['status','--porcelain','--untracked-files=no'],cwd)!=='')throw Error('Prepared tracked source has changed');
+  if(git(['status','--porcelain','--untracked-files=all'],cwd)!=='')throw Error('Prepared tracked source has changed');
   return cwd;
  }
  function init(channel){
