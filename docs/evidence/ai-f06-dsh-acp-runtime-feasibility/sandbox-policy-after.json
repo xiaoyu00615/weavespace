@@ -1,0 +1,25 @@
+{
+  "artifact": "sandbox-policy-after.json",
+  "status": "NOT_PRODUCED",
+  "statusDetail": "No sandbox-level rule was added during this round, therefore there is nothing to remove and no policy state to compare. Because no rule was created, the 'cleanup' requirement is satisfied vacuously; this file records that fact explicitly rather than fabricating a before/after diff.",
+  "generatedAtUtc": "2026-12-09T02:26:00Z",
+  "sandboxScope": {
+    "sandboxName": "weavespace-dsh-f06",
+    "exists": false,
+    "temporaryAllowRulesAdded": 0,
+    "temporaryAllowRulesRemoved": 0,
+    "globalPolicyModified": false,
+    "hostGatewayTestPerformed": false
+  },
+  "hostNetworkPostureObserved": {
+    "firewallProfiles": {
+      "domain": "OFF",
+      "private": "OFF",
+      "public": "OFF"
+    },
+    "unchangedComparedToBefore": true
+  },
+  "phaseSixStatus": "NOT_EXECUTED",
+  "phaseSixReason": "Requires a running sandbox in order to test a localhost port via host.docker.internal. No sandbox exists.",
+  "residualRisk": "The Host Gateway allow-list mechanism remains unproven on this platform. Nothing in this round demonstrates that a per-sandbox localhost rule can be scoped to a single port, nor that unrelated host services stay unreachable."
+}

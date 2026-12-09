@@ -1,0 +1,106 @@
+# Git baseline verification — AI-F06-DSH-ACP-RUNTIME-FEASIBILITY
+
+Captured during Phase 1. Repository: `D:/Workspace/projects/weavespace` (the single sanctioned
+development directory; no new worktree or clone was created for this task).
+
+## Timeline
+
+The branch was created before this file existed, so the before/after sequence below is
+reconstructed from `git reflog` (authoritative, timestamped by Git) plus the observations that
+were captured live in the session at the time. Values that were not observed are not invented.
+
+| Stage | Fact | Source |
+|---|---|---|
+| T0 — pre-branch inspection | HEAD = `aa3d88bb1fe4f2bb2117975c1597083a59b8ed3d`, branch `wip/ui-f04-01-a11y-red`, `git status --porcelain` = 0 entries, `git stash list` empty | live probe |
+| T1 — `git fetch origin --prune` | exit 0; 20 new remote branches materialised, including `origin/wip/ai-f05-isolated-runtime-r5-decision` | live probe |
+| T2 — fixed SHA check | `git cat-file -t 8403e5a4…` → `commit` | live probe |
+| T3 — target branch check | `git rev-parse --verify wip/ai-f06-dsh-acp-runtime-feasibility` → `fatal: Needed a single revision` (branch did not exist) | live probe |
+| T4 — branch creation | `branch: Created from 8403e5a4f1dae0e21e4815e344697fc2088c7d9a` at `2026-12-09 10:16:39 +0800` | `git reflog show` |
+
+```
+$ git reflog show wip/ai-f06-dsh-acp-runtime-feasibility --date=iso
+8403e5a wip/ai-f06-dsh-acp-runtime-feasibility@{2026-12-09 10:16:39 +0800}: branch: Created from 8403e5a4f1dae0e21e4815e344697fc2088c7d9a
+
+$ git reflog --date=iso -n 2
+8403e5a HEAD@{2026-12-09 10:16:39 +0800}: checkout: moving from wip/ui-f04-01-a11y-red to wip/ai-f06-dsh-acp-runtime-feasibility
+aa3d88b HEAD@{2026-12-07 20:35:30 +0800}: commit: docs(evidence): note log whitespace normalization for a11y RED
+```
+
+## Current state (verified at capture time)
+
+```
+$ git branch --show-current
+wip/ai-f06-dsh-acp-runtime-feasibility
+
+$ git rev-parse HEAD
+8403e5a4f1dae0e21e4815e344697fc2088c7d9a
+
+$ git rev-parse HEAD^
+416f6e71d1d9a732778b46b7eb120aad99bd96da
+
+$ git log -1 --format='%H %ad %s' --date=iso HEAD
+8403e5a4f1dae0e21e4815e344697fc2088c7d9a 2026-12-09 08:18:02 +0800 docs(ai): freeze R4 failure and record isolated runtime architecture decision
+```
+
+- HEAD equals the mandated R5 SHA exactly.
+- `HEAD^` equals the R4 parent `416f6e71…` recorded in the R5 decision document, confirming the
+  new branch sits directly on the frozen R5 commit and on nothing else.
+- `origin/wip/ai-f05-isolated-runtime-r5-decision` = `8403e5a4f1dae0e21e4815e344697fc2088c7d9a`,
+  so the local fixed SHA matches the remote branch tip.
+
+## main untouched
+
+```
+$ git rev-parse main
+79b99e53ed218e06ece85c49af70d4cd2385ac3a
+$ git rev-parse origin/main
+79b99e53ed218e06ece85c49af70d4cd2385ac3a
+```
+
+Both equal the SHA fixed by the task. `main` was not merged, rebased or committed to.
+
+## Prior working branch preserved
+
+```
+$ git rev-parse wip/ui-f04-01-a11y-red
+aa3d88bb1fe4f2bb2117975c1597083a59b8ed3d
+$ git rev-parse origin/wip/ui-f04-01-a11y-red
+aa3d88bb1fe4f2bb2117975c1597083a59b8ed3d
+```
+
+The branch that was checked out before this task is intact and still in sync with its remote;
+switching to the new branch neither rewrote nor dropped it.
+
+## No stashing, no overlapping work
+
+`git stash list` was empty before the switch and remains empty. No user modification was stashed,
+discarded or overwritten. The only untracked files in the tree at capture time are this task's own
+evidence files under `docs/evidence/ai-f06-dsh-acp-runtime-feasibility/`.
+
+```
+$ git status --porcelain=v1 -uall
+?? docs/evidence/ai-f06-dsh-acp-runtime-feasibility/environment.txt
+?? docs/evidence/ai-f06-dsh-acp-runtime-feasibility/git-baseline.txt
+?? docs/evidence/ai-f06-dsh-acp-runtime-feasibility/network-egress.txt
+?? docs/evidence/ai-f06-dsh-acp-runtime-feasibility/sbx-diagnose.txt
+?? docs/evidence/ai-f06-dsh-acp-runtime-feasibility/sbx-version.txt
+```
+
+## Worktrees present on this machine (read-only observation)
+
+```
+$ git worktree list
+D:/Workspace/projects/weavespace                              8403e5a [wip/ai-f06-dsh-acp-runtime-feasibility]
+D:/Workspace/validation/ui-f04-01-20261207/product            594d704 (detached HEAD)
+D:/Workspace/validation/ui-f04-01-a11y-reval-20261207/product e7a3f3c (detached HEAD)
+D:/Workspace/validation/ui-f04-01-managed-r2-20261207/product 9970170 (detached HEAD)
+D:/Workspace/validation/ui-f04-01-r3-20261207/product         605e6bb (detached HEAD)
+D:/Workspace/validation/v01-20261208/product                  e19eb90 (detached HEAD)
+```
+
+All additional worktrees are frozen validation checkouts from earlier acceptance rounds. None was
+created, modified or reused by this task.
+
+## Verdict
+
+Baseline is consistent. Phase 1 gate: **PASS**.

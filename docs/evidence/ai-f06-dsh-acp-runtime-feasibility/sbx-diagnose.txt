@@ -1,0 +1,42 @@
+﻿# sbx-diagnose.txt - captured at UTC 2026-12-09T02:24:19Z
+#
+# STATUS: 'sbx diagnose' COULD NOT BE RUN. The sbx CLI is not installed (exit 127, see sbx-version.txt).
+# This file therefore contains SUBSTITUTE read-only diagnostics collected from Windows.
+# They are NOT equivalent to 'sbx diagnose' and must not be cited as its output.
+
+## 1. Documented hard prerequisite for local sbx sandboxes: Windows Hypervisor Platform
+HypervisorPlatform=Disabled
+Microsoft-Hyper-V-Hypervisor=Enabled
+VirtualMachinePlatform=Enabled
+Verdict=HypervisorPlatform is Disabled. Enabling it needs elevated PowerShell plus a reboot,
+which this task explicitly forbids without separate authorisation.
+
+## 2. Hypervisor boot configuration (read-only)
+bcdedit_hypervisorlaunchtype=hypervisorlaunchtype    Auto
+
+## 3. Sandbox / container related services (Get-Service; sc.exe is blocked by host policy)
+service[com.docker.service]=Status=Stopped StartType=Manual
+service[docker]=NOT_INSTALLED
+service[Sandboxd]=NOT_INSTALLED
+service[vmcompute]=Status=Running StartType=Manual
+service[HvHost]=Status=Running StartType=Manual
+service[WslService]=Status=Running StartType=Automatic
+
+## 4. Docker engine reachability (legacy Docker Desktop path)
+docker_info=failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine; check if the path is correct and if the daemon is running: open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified. (exit=1)
+docker_sandbox_ls=new SDK client: health check: docker daemon not ready: error during connect: Head "http://%2F%2F.%2Fpipe%2FdockerDesktopLinuxEngine/_ping": open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified. (exit=1)
+
+## 5. Any process or listener that looks like a sandbox runtime
+process[sbx]=NOT_RUNNING
+listeners_5177_5178_9260=<no listener on 5177/5178/9260>
+
+## 6. Reboot-pending flags (a WHP enable would only take effect after a reboot)
+CBS_RebootPending=True
+WU_RebootRequired=False
+
+## 7. Bare-metal CPU virtualisation support
+Name=11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz
+VT-x_firmware_enabled_reported=False
+HypervisorPresent=True
+Interpretation=HypervisorPresent=True means VT-x is already in use by Hyper-V on this host,
+so the CPU does support hardware virtualisation; the missing piece is the WHP API surface.

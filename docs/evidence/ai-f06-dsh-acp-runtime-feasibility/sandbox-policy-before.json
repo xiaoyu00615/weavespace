@@ -1,0 +1,32 @@
+{
+  "artifact": "sandbox-policy-before.json",
+  "status": "NOT_PRODUCED",
+  "statusDetail": "Sandbox-level network policy is owned by the sbx runtime. Because sbx is not installed and no sandbox was created, no sandbox policy exists to snapshot. Nothing in this file is quoted from 'sbx policy ls'; it only records the host network posture that was observed read-only, so a later phase can diff against it.",
+  "generatedAtUtc": "2026-12-09T02:26:00Z",
+  "sandboxScope": {
+    "sandboxName": "weavespace-dsh-f06",
+    "exists": false,
+    "policySnapshotAvailable": false,
+    "globalPolicyModified": false
+  },
+  "hostNetworkPostureObserved": {
+    "firewallProfiles": {
+      "domain": "OFF",
+      "private": "OFF",
+      "public": "OFF"
+    },
+    "proxyEnvironmentVariablesPresent": ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "NO_PROXY"],
+    "proxyValuesRecorded": false,
+    "proxyValuesRedactionReason": "proxy URLs can embed credentials; only variable presence is recorded",
+    "egressToDshOrigin": "reachable but intermittent; see network-egress.txt (5/5 success in one burst, two CONNECT 502 failures earlier in the session)"
+  },
+  "intendedAllowListIfAuthorised": [
+    "github.com:443",
+    "codeload.github.com:443",
+    "objects.githubusercontent.com:443",
+    "registry.npmjs.org:443",
+    "nodejs.org:443 (only if a Node download is genuinely required)"
+  ],
+  "wildcardRulesUsed": false,
+  "interpretation": "The host firewall being off is a pre-existing host condition, not a change made by this task. Isolation in the target architecture must come from the sandbox microVM boundary, not from this host firewall."
+}

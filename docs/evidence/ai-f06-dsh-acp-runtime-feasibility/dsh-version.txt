@@ -1,0 +1,65 @@
+# dsh-version.txt — pinned DSH baseline
+
+Two blocks: what the task pins, and what was actually observed on this host. The DSH source was
+never checked out and DSH was never executed, because the sandbox could not be created.
+
+## A. Declared by the task (authoritative pins, not verified by execution)
+
+```
+dsh_repository         = https://github.com/deepseek-ai/deepseek-harness
+dsh_version            = 0.2.3-alpha.4
+dsh_sha                = da0d9842537f4ce472691d53ad9467eaa5a0b0a8
+acp_package            = @deepseek-ai/dsh-acp
+acp_sdk                = @agentclientprotocol/sdk@1.4.0
+official_launch_command= pnpm dsh --profile acp
+node_requirement       = ^24.22.3 || >=26.13.1
+node_preferred         = 24.22.3
+```
+
+## B. Observed on this host
+
+```
+$ git ls-remote https://github.com/deepseek-ai/deepseek-harness HEAD
+da0d9842537f4ce472691d53ad9467eaa5a0b0a8	HEAD
+```
+
+Run 6 times across the session; 5 consecutive successes are recorded verbatim in
+`network-egress.txt`. The pinned SHA is therefore real, currently resolvable, and identical to the
+repository HEAD at the time of this round. That is the only DSH fact this round can legitimately
+claim: the pin is valid, the source was never fetched, and nothing was executed.
+
+Two earlier attempts failed with:
+
+```
+fatal: unable to access 'https://github.com/deepseek-ai/deepseek-harness/':
+CONNECT tunnel failed, response 502
+```
+
+Those failures are recorded as observed, not as a blocker: the immediately following burst
+succeeded 5/5 through the same proxy. The practical consequence for a later phase is that the
+egress path is intermittent and a sandbox fetch may need retries — retries are acceptable for a
+fetch, and must not be mistaken for a test re-run.
+
+## C. Node version check
+
+```
+host_node_version = v22.23.4
+host_satisfies_dsh_requirement = false   (^24.22.3 || >=26.13.1)
+```
+
+The host Node version does not satisfy the DSH requirement. This is expected and not a defect: in
+the target architecture DSH runs inside the sandbox VM with its own Node, so the host toolchain is
+irrelevant to DSH itself. It matters only as a reminder that DSH must not be run on the host, which
+this round did not do.
+
+## D. Verification status
+
+| Check | Status |
+|---|---|
+| Git HEAD equals pinned SHA (inside sandbox) | NOT EXECUTED — no sandbox |
+| clean worktree at pinned SHA | NOT EXECUTED — no sandbox |
+| package.json version equals 0.2.3-alpha.4 | NOT EXECUTED — source never fetched |
+| Node version inside sandbox satisfies requirement | NOT EXECUTED — no sandbox |
+| pnpm version matches packageManager field | NOT EXECUTED — no sandbox |
+| `pnpm install --frozen-lockfile` | NOT EXECUTED — would violate the no-install-outside-sandbox rule |
+| `pnpm dsh --profile acp` starts | NOT EXECUTED — no sandbox |

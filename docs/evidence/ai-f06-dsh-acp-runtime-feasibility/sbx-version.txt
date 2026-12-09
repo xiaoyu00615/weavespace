@@ -1,0 +1,141 @@
+# sbx runtime version probe — captured 2026-12-09T02:22:20Z
+# Result: the Docker Sandboxes CLI (sbx) is NOT installed on this host.
+# Every exit code below is the real process exit code.
+
+$ command -v sbx
+exit=1
+
+$ sbx version
+C:\Users\Administrator\.workbuddy\binaries\PortableGit\versions\1.3.0\bin\bash.exe: line 12: sbx: command not found
+exit=127
+
+$ sbx diagnose
+C:\Users\Administrator\.workbuddy\binaries\PortableGit\versions\1.3.0\bin\bash.exe: line 12: sbx: command not found
+exit=127
+
+$ sbx ls
+C:\Users\Administrator\.workbuddy\binaries\PortableGit\versions\1.3.0\bin\bash.exe: line 12: sbx: command not found
+exit=127
+
+$ sbx policy ls --wide
+C:\Users\Administrator\.workbuddy\binaries\PortableGit\versions\1.3.0\bin\bash.exe: line 12: sbx: command not found
+exit=127
+
+$ sbx create --help
+C:\Users\Administrator\.workbuddy\binaries\PortableGit\versions\1.3.0\bin\bash.exe: line 12: sbx: command not found
+exit=127
+
+$ sbx exec --help
+C:\Users\Administrator\.workbuddy\binaries\PortableGit\versions\1.3.0\bin\bash.exe: line 12: sbx: command not found
+exit=127
+
+# --- What IS installed: the legacy 'docker sandbox' plugin bundled with Docker Desktop ---
+$ docker --version
+Docker version 29.0.1, build eedd969
+exit=0
+
+$ docker sandbox version
+github.com/docker/sandboxes/cli-plugin v0.6.0 6e5a0050c0891d260905b7771493674060636b07
+exit=0
+
+$ docker sandbox --help
+Usage:  docker sandbox [OPTIONS] COMMAND
+
+Local sandbox environments for AI agents, using Docker.
+
+Options:
+  -D, --debug   Enable debug logging
+
+Commands:
+  inspect     Display detailed information on one or more sandboxes
+  ls          List sandboxes
+  rm          Remove one or more sandboxes
+  run         Run an AI agent inside a sandbox
+  version     Show sandboxd version information
+
+Run 'docker sandbox COMMAND --help' for more information on a command.
+exit=0
+
+$ docker sandbox create --help
+Usage:  docker sandbox [OPTIONS] COMMAND
+
+Local sandbox environments for AI agents, using Docker.
+
+Options:
+  -D, --debug   Enable debug logging
+
+Commands:
+  inspect     Display detailed information on one or more sandboxes
+  ls          List sandboxes
+  rm          Remove one or more sandboxes
+  run         Run an AI agent inside a sandbox
+  version     Show sandboxd version information
+
+Run 'docker sandbox COMMAND --help' for more information on a command.
+exit=0
+
+$ docker sandbox exec --help
+Usage:  docker sandbox [OPTIONS] COMMAND
+
+Local sandbox environments for AI agents, using Docker.
+
+Options:
+  -D, --debug   Enable debug logging
+
+Commands:
+  inspect     Display detailed information on one or more sandboxes
+  ls          List sandboxes
+  rm          Remove one or more sandboxes
+  run         Run an AI agent inside a sandbox
+  version     Show sandboxd version information
+
+Run 'docker sandbox COMMAND --help' for more information on a command.
+exit=0
+
+$ docker sandbox policy ls --wide
+unknown flag: --wide
+
+Usage:  docker sandbox
+
+Run 'docker sandbox --help' for more information
+exit=125
+
+$ docker sandbox ls
+new SDK client: health check: docker daemon not ready: error during connect: Head "http://%2F%2F.%2Fpipe%2FdockerDesktopLinuxEngine/_ping": open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.
+exit=1
+
+# --- Only execution surface this legacy plugin offers (agent must be claude or gemini, workspace is mounted) ---
+$ docker sandbox run --help
+Usage:  docker sandbox run [options] <agent> [agent-options]
+
+Run an AI agent inside a sandbox with access to a host workspace.
+
+The agent argument must be one of: claude, gemini.
+Agent-specific options can be passed after the agent name.
+If no workspace is specified via the "--workspace" option, the current working directory is used.
+The workspace is exposed inside the sandbox at the same path as on the host.
+
+Options:
+      --credentials string    Credentials source (host, sandbox, or none)
+                              (default "sandbox")
+  -D, --debug                 Enable debug logging
+  -d, --detached              Create sandbox without running agent
+                              interactively
+  -e, --env strings           Set environment variables (format: KEY=VALUE)
+      --mount-docker-socket   Mount the host's Docker socket into the sandbox
+      --name string           Name for the sandbox
+  -q, --quiet                 Suppress verbose output
+  -t, --template string       Container image to use for the sandbox
+                              (default: agent-specific image)
+  -v, --volume strings        Bind mount a volume or host file or
+                              directory into the sandbox (format:
+                              hostpath:sandboxpath[:readonly|:ro])
+  -w, --workspace string      Workspace path (default ".")
+exit=0
+
+# --- Installability check only; NOTHING was installed ---
+$ winget search Docker.sbx
+Name             Id         Version Source
+-------------------------------------------
+Docker Sandboxes Docker.sbx 0.55.2  winget
+exit=0

@@ -1,0 +1,43 @@
+{
+  "artifact": "sandbox-inspect.json",
+  "status": "NOT_PRODUCED",
+  "statusDetail": "No sandbox exists, so there is nothing for 'sbx inspect' to report. This file records that absence plus the read-only host facts that were actually observed. No sbx output is reproduced or paraphrased here.",
+  "generatedAtUtc": "2026-12-09T02:26:00Z",
+  "sandbox": {
+    "requestedName": "weavespace-dsh-f06",
+    "created": false,
+    "creationCommandAttempted": false,
+    "creationCommandBlockedBy": "sbx CLI is not installed on the host (exit 127); installing it is explicitly forbidden without separate authorisation"
+  },
+  "inspectFieldsThatCouldNotBeCollected": [
+    "sandbox identity (id / name / image)",
+    "virtual machine runtime state",
+    "host mount list",
+    "shared directories",
+    "shared credentials",
+    "network policy",
+    "published ports"
+  ],
+  "isolationAssertions": {
+    "hostProjectDirectoryMounted": "NOT_APPLICABLE_NO_SANDBOX",
+    "hostUserProfileMounted": "NOT_APPLICABLE_NO_SANDBOX",
+    "sharedSkillsMounted": "NOT_APPLICABLE_NO_SANDBOX",
+    "persistentHostVolumeMounted": "NOT_APPLICABLE_NO_SANDBOX",
+    "publishedPorts": "NOT_APPLICABLE_NO_SANDBOX",
+    "unauthorisedMcpServerConnected": "NOT_APPLICABLE_NO_SANDBOX",
+    "apiKeyPassedIntoSandbox": "NOT_APPLICABLE_NO_SANDBOX",
+    "cloudModeUsed": false
+  },
+  "hostObservationInstead": {
+    "hypervisorPlatform": "Disabled",
+    "hyperVAll": "Enabled",
+    "virtualMachinePlatform": "Enabled",
+    "hypervisorPresent": true,
+    "legacyDockerSandboxPluginVersion": "github.com/docker/sandboxes/cli-plugin v0.6.0 6e5a0050c0891d260905b7771493674060636b07",
+    "legacyPluginCommandSurface": ["inspect", "ls", "rm", "run", "version"],
+    "legacyPluginRunConstraint": "agent must be one of claude|gemini and a host workspace is mounted; there is no mountless shell mode and no exec/policy subcommand",
+    "dockerDaemonReachable": false,
+    "note": "The legacy plugin is a deprecated Docker Desktop entry point, not the sbx product this task specifies. It cannot satisfy any Phase 3 requirement even if the daemon were started."
+  },
+  "authoritativeEvidence": ["sbx-version.txt", "sbx-diagnose.txt", "environment.txt"]
+}

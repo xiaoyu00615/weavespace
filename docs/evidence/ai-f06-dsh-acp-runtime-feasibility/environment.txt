@@ -1,0 +1,68 @@
+﻿# AI-F06 environment probe (read-only). Captured at UTC 2026-12-09T02:20:48Z
+# Host=DESKTOP-RD7D8L3 User=Administrator Elevated=True
+
+## Operating system
+Caption=Microsoft Windows 11 专业版
+Version=10.0.26200
+BuildNumber=26200
+OSArchitecture=64-bit
+TotalVisibleMemoryMB=7915
+FreePhysicalMemoryMB=342
+
+## Disk free space (VM images and pnpm store live here)
+C: free=12.1GB total=130.7GB
+D: free=77.3GB total=345GB
+
+## CPU
+Name=11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz
+Cores=4 Logical=8 MaxClockMHz=2419
+VirtualizationFirmwareEnabled=False
+VMMonitorModeExtensions=False
+SecondLevelAddressTranslationExtensions=False
+ComputerSystem.HypervisorPresent=True
+# Note: under an already-running hypervisor WMI commonly reports the three fields above as
+# False; HypervisorPresent=True is the authoritative signal that VT-x is active in this session.
+
+## Windows optional features
+HypervisorPlatform=Disabled
+Microsoft-Hyper-V-All=Enabled
+Microsoft-Hyper-V-Hypervisor=Enabled
+Microsoft-Hyper-V-Services=Enabled
+VirtualMachinePlatform=Enabled
+Containers=Disabled
+Microsoft-Windows-Subsystem-Linux=Enabled
+
+## Host toolchain
+node=v22.23.4 (exit=0)
+npm=10.9.9 (exit=0)
+pnpm=11.20.0 (exit=0)
+git=git version 2.53.0.windows.2 (exit=0)
+docker=Docker version 29.0.1, build eedd969 (exit=0)
+winget=v1.29.380 (exit=0)
+
+## Docker Desktop / legacy docker sandbox plugin
+DockerDesktopProcess=NOT_RUNNING
+DockerContextList=NAME              DESCRIPTION                               DOCKER ENDPOINT                             ERROR | default           Current DOCKER_HOST based configuration   npipe:////./pipe/docker_engine               | desktop-linux *   Docker Desktop                            npipe:////./pipe/dockerDesktopLinuxEngine (exit=0)
+DockerDaemonServerVersion=failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine; check if the path is correct and if the daemon is running: open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified. (exit=1)
+DockerSandboxPluginVersion=github.com/docker/sandboxes/cli-plugin v0.6.0 6e5a0050c0891d260905b7771493674060636b07 (exit=0)
+DockerSandboxList=new SDK client: health check: docker daemon not ready: error during connect: Head "http://%2F%2F.%2Fpipe%2FdockerDesktopLinuxEngine/_ping": open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified. (exit=1)
+
+## WSL
+wsl_list=SKIPPED_BY_POLICY (wsl.exe blocked by host program blacklist; sbx does not require WSL)
+
+## Host firewall profiles (context only; isolation must come from the sandbox VM)
+Domain Profile Settings:
+----------------------------------------------------------------------
+State                                 OFF
+
+Private Profile Settings:
+----------------------------------------------------------------------
+State                                 OFF
+
+Public Profile Settings:
+----------------------------------------------------------------------
+State                                 OFF
+Ok.
+
+## Egress probes from host (read-only)
+git_ls_remote_dsh_HEAD=fatal: unable to access 'https://github.com/deepseek-ai/deepseek-harness/': CONNECT tunnel failed, response 502 (exit=128)

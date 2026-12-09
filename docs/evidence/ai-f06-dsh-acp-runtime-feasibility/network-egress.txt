@@ -1,0 +1,22 @@
+# Network egress probe from Windows host to DSH origin (read-only, no artefacts written).
+# Purpose: distinguish a hard block from an intermittent proxy failure, because the
+# sandbox phase would need the same egress path to fetch the pinned DSH source.
+# Each attempt: git ls-remote https://github.com/deepseek-ai/deepseek-harness HEAD
+
+attempt=1 utc=2026-12-09T02:21:37Z exit=0
+  da0d9842537f4ce472691d53ad9467eaa5a0b0a8	HEAD
+attempt=2 utc=2026-12-09T02:21:39Z exit=0
+  da0d9842537f4ce472691d53ad9467eaa5a0b0a8	HEAD
+attempt=3 utc=2026-12-09T02:21:40Z exit=0
+  da0d9842537f4ce472691d53ad9467eaa5a0b0a8	HEAD
+attempt=4 utc=2026-12-09T02:21:41Z exit=0
+  da0d9842537f4ce472691d53ad9467eaa5a0b0a8	HEAD
+attempt=5 utc=2026-12-09T02:21:42Z exit=0
+  da0d9842537f4ce472691d53ad9467eaa5a0b0a8	HEAD
+
+# Proxy environment visible to this shell (names only, values redacted):
+HTTPS_PROXY=<redacted>
+HTTP_PROXY=<redacted>
+NO_PROXY=<redacted>
+http_proxy=<redacted>
+https_proxy=<redacted>
