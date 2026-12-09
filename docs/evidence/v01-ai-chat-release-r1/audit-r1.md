@@ -69,16 +69,18 @@ AiHostConfig.projects 在 Host 启动时传入；扩展创建时构造固定 roo
 
 需要产品/安全决策：新项目是否应默认可使用普通 AI Chat，还是必须单独授权后更新 allowlist。
 
-### F-03 — UI 可用条件与 Host 装配条件不完全一致
+### F-03 — UI 可用条件与 Host 装配条件不一致（已修复）
 
-证据位置：
-- apps/shell/src/capabilities/CapabilityContext.tsx
-- apps/server/src/main.ts
-- apps/server/src/ai-startup.ts
+原问题：Renderer 仅凭 live + multi 放行 AI 客户端，但 Host 只有在 managed 模式且 `WS_AI_HOST_CONFIG` 成功装配时才有 AI 扩展。静态 Multi 或缺失/无效启动配置时，AI API 实际返回 501。
 
-Renderer 的 AI guard 是 live + multi；Host 的 AI extension 则只在 managed 模式装配。若 static multi 模式也可被 Shell 使用，插件可能被允许启用，但 Host AI API 不存在（501）。
+本轮修复：
+- Host 新增只读 `GET /api/extensions/ai/availability`，只报告本机 AI 扩展是否真正装配，不返回项目名单、模型配置或凭据。
+- AI Chat 与 DSH 状态客户端在发起会话、模型、凭据或 Agent 状态请求前，先探测该端点；未装配、旧 Host、网络失败均 fail-closed，不再向不存在的扩展发送 POST。
+- Demo 的既有行为不变：AI 插件仍可用于展示，但不会发送 AI 请求。
 
-结论：需要明确首版是否只支持 managed 模式；若是，应统一 UI 与 Host 的模式门禁，避免出现“插件能启用但服务不可用”。
+验证：R08 覆盖扩展已装配 / 未装配两态；UI05/UI06 覆盖扩展不可用时不请求 Session Token 或 AI POST。
+
+结论：**F-03 已关闭**。这不改变 F-02 的项目 AI allowlist，也不代表真实模型供应商已验收。
 
 ### F-04 — 完整启动路径未被端到端覆盖
 
@@ -198,3 +200,29 @@ https://github.com/xiaoyu00615/weavespace/actions/runs/48260835069
 - T3B-F1 是异常隔离状态下的增强能力缺口。当前行为是保守拒写，不是静默放行；需在 DR01 后续任务中决定是否实现，不得在首版收尾时偷偷改变策略。
 
 因此 P0 的正确表述仍是：2823 pass、0 fail、2 skipped、1 todo；不是 2826/2826 全通过。
+
+
+## 10. R1.2 Host 扩展可用性门禁修复与复验
+
+提交：cee4ce5862ca33927d02ad9ca957499b4555b2bd  
+GitHub Actions run：48270397506  
+https://github.com/xiaoyu00615/weavespace/actions/runs/48270397506
+
+新增实现：
+- Host `/api/extensions/ai/availability`：报告真实扩展装配状态。
+- Renderer AI Chat / Agent client：扩展不可用时，在任何 AI API POST 前 fail-closed。
+- 原 Demo 禁止真实 AI 请求的行为保持不变。
+
+新增测试：
+- R08：Host 扩展装配时返回 available=true；不装配时返回 false。
+- UI05：AI Host 不可用时，不请求 session-token、不发送 AI POST。
+- UI06：Agent Host 不可用时，不发送 agent-status POST。
+
+| Job | 结果 | 原始证据 |
+|---|---|---|
+| windows-ai | PASS | 123/123，0 fail；包含 R08、UI05、UI06 |
+| p0-regression | PASS | 2826 tests：2823 pass、0 fail、2 skipped、1 todo |
+| managed-browser | PASS | B01–B05 5/5，exit 0 |
+| shell-build | PASS | 类型检查与生产构建通过 |
+
+本次修复关闭 F-03，但 F-01 真实供应商联调与 F-02 项目动态授权策略仍未关闭。浏览器测试仍使用 synthetic provider，不能作为真实模型验收证据。
