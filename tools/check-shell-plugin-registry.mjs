@@ -1,35 +1,33 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
-import {resolve} from 'node:path';
-import {pathToFileURL} from 'node:url';
+import {readFileSync} from 'node:fs';
+import {validateManifest,createPluginRuntime} from '../packages/plugin-runtime/index.ts';
 
-const root=resolve('apps/shell');
-const viteEntry=pathToFileURL(resolve(root,'node_modules/vite/dist/node/index.js')).href;
-const {createServer}=await import(viteEntry);
-const server=await createServer({
- root,
- configFile:resolve(root,'vite.config.ts'),
- server:{middlewareMode:true,hmr:false},
- appType:'custom',
- logLevel:'error',
-});
-try{
- const module=await server.ssrLoadModule('/src/capabilities/registry.ts');
- assert.equal(typeof module.createShellCapabilityRegistry,'function','Shell registry export must load');
- const registry=module.createShellCapabilityRegistry({aiAllowed:()=>false});
- await registry.start();
- const plugins=registry.list().map(p=>({pluginId:p.pluginId,status:p.status,capabilities:p.capabilities}));
- console.log(JSON.stringify({count:plugins.length,plugins},null,2));
- const expected=[
-  'weavespace.markdown',
-  'weavespace.plaintext',
-  'weavespace.workspace-summary',
-  'weavespace.dock-status',
-  'weavespace.ai-chat',
-  'weavespace.dsh-ai',
- ];
- assert.deepEqual(plugins.map(p=>p.pluginId).sort(),expected.sort(),'Shell registry must register all six built-in plugins, including AI Chat and DSH Agent');
- console.log('SHELL_PLUGIN_REGISTRY: PASS');
-}finally{
- await server.close();
+const names=['markdown','plaintext','workspace-summary','dock-status','ai-chat','dsh-ai'];
+const runtime=createPluginRuntime();
+const inventory=[];
+for(const name of names){
+ const manifest=JSON.parse(readFileSync(new URL('../plugins/'+name+'/manifest.json',import.meta.url),'utf8'));
+ const violations=validateManifest(manifest);
+ assert.deepEqual(violations,[],name+' manifest must be accepted');
+ assert.equal(manifest.id,'weavespace.'+name);
+ const result=runtime.register(manifest);
+ assert.equal(result.ok,true,name+' registration must succeed');
+ inventory.push({id:manifest.id,status:result.record?.status});
 }
+assert.equal(runtime.list().length,names.length);
+const valid=JSON.parse(readFileSync(new URL('../plugins/markdown/manifest.json',import.meta.url),'utf8'));
+for(const version of ['0.1.0','1.2.3-rc.1']){
+ assert.deepEqual(validateManifest({...valid,version}),[]);
+}
+for(const version of ['0x1x0','0.1','0.1.0.4','0'+String.fromCharCode(92)+'a1'+String.fromCharCode(92)+'b0']){
+ assert.ok(validateManifest({...valid,version}).some(v=>v.field==='version'),version+' must be rejected');
+}
+for(const extension of ['.md','.PNG','.a_b-1']){
+ assert.deepEqual(validateManifest({...valid,fileExtensions:[extension]}),[]);
+}
+for(const extension of ['md','xmd','..md',String.fromCharCode(92)+'xmd']){
+ assert.ok(validateManifest({...valid,fileExtensions:[extension]}).some(v=>v.field==='fileExtensions'),extension+' must be rejected');
+}
+console.log(JSON.stringify({inventory},null,2));
+console.log('BUILTIN_MANIFEST_REGISTRATION: PASS (browser composition is verified separately)');

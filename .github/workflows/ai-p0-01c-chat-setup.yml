@@ -67,7 +67,7 @@ jobs:
         run: |
           npm run check:package 2>&1 | Tee-Object -FilePath ai-p0-01c-package-check.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Verify Shell plugin registry composition
+      - name: Verify built-in manifest validation and runtime registration
         run: |
           node tools/check-shell-plugin-registry.mjs 2>&1 | Tee-Object -FilePath ai-p0-01c-plugin-registry.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
