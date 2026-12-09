@@ -1,0 +1,74 @@
+name: WeaveSpace V1 local launcher
+on:
+  push:
+    branches:
+      - 'wip/v1-windows-local-launcher'
+permissions:
+  contents: read
+concurrency:
+  group: v1-local-launcher-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout exact SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify fixed SHA
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Checkout SHA mismatch' }
+          if ((git rev-parse --abbrev-ref HEAD) -ne 'HEAD') { throw 'Expected detached checkout' }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/shell/package-lock.json
+      - name: Install locked dependencies
+        run: |
+          npm ci --ignore-scripts 2>&1 | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP 'v1-root-install.log')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --prefix apps/shell 2>&1 | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP 'v1-shell-install.log')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build AI native modules
+        run: |
+          npm run build:ai-native 2>&1 | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP 'v1-ai-native-build.log')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Typecheck and build
+        run: |
+          npm run typecheck 2>&1 | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP 'v1-typecheck-core.log')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run typecheck:apps 2>&1 | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP 'v1-typecheck-apps.log')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build:shell 2>&1 | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP 'v1-shell-build.log')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Exercise real Host + Shell launcher
+        run: |
+          $store = Join-Path $env:RUNNER_TEMP 'weavespace-v1-launcher-store'
+          $logs = Join-Path $env:RUNNER_TEMP 'weavespace-v1-launcher-logs'
+          New-Item -ItemType Directory -Path $store -Force | Out-Null
+          pwsh -NoProfile -ExecutionPolicy Bypass -File tools/run-local.ps1 -WorkspaceStore $store -NoBrowser -SmokeTest -LogDirectory $logs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify tracked source unchanged
+        if: always()
+        run: |
+          git diff --exit-code HEAD --
+          if ($LASTEXITCODE -ne 0) { throw 'Tracked source changed during launcher smoke test' }
+      - name: Preserve launcher evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v1-local-launcher-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/v1-*.log
+            ${{ runner.temp }}/weavespace-v1-launcher-logs/*.log
+          if-no-files-found: warn
+          retention-days: 30
