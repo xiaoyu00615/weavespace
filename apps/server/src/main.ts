@@ -57,7 +57,10 @@ process.stdout.write(
           `[s9b] 浏览器请访问 http://127.0.0.1:5178（Vite 会把 /api 代理到本服务）\n`,
 );
 
+let shuttingDown = false;
 const shutdown = async (signal: string): Promise<void> => {
+  if (shuttingDown) return;
+  shuttingDown = true;
   process.stdout.write(`[s9b] ${signal} 收到，正在关闭...\n`);
   await server.close();
   process.exit(0);
