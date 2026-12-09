@@ -61,7 +61,7 @@ try{
  await test('C01-empty-catalog-guidance-is-visible',async()=>{
   await togglePlugin('weavespace.ai-chat',true);
   await openPanel();
-  await wait("document.querySelector('.ws-ai-chat__setup[data-context=\\"chat\\"]')?.textContent.includes('尚未配置模型')");
+  await wait("document.querySelector('.ws-ai-chat__setup[data-context=chat]')?.textContent.includes('尚未配置模型')");
   assert.equal(await ev('document.querySelectorAll(".ws-ai-chat__scope select")[1]?.disabled'),true);
   assert.equal(await ev('document.querySelectorAll(".ws-ai-chat__scope select")[1]?.options.length'),1);
   assert.equal(await ev('document.querySelector(".ws-ai-chat__sessions button")?.disabled'),true);
@@ -71,10 +71,10 @@ try{
  });
  await test('C02-settings-explains-next-step-without-secret-input',async()=>{
   await clickText(panel+' button','设置');
-  await wait("document.querySelector('.ws-ai-chat__setup[data-context=\\"settings\\"]')?.textContent.includes('尚未配置模型')");
+  await wait("document.querySelector('.ws-ai-chat__setup[data-context=settings]')?.textContent.includes('尚未配置模型')");
   assert.equal(await ev('!!document.querySelector(".ws-ai-chat input[type=password]")'),false);
-  assert.equal(await ev('document.querySelector(".ws-ai-chat__setup[data-context=\\"settings\\"]")?.getAttribute("role")'),'status');
-  assert.equal(await ev('document.querySelector(".ws-ai-chat__setup[data-context=\\"settings\\"]")?.textContent.includes("npm run configure:ai")'),true);
+  assert.equal(await ev('document.querySelector(".ws-ai-chat__setup[data-context=settings]")?.getAttribute("role")'),'status');
+  assert.equal(await ev('document.querySelector(".ws-ai-chat__setup[data-context=settings]")?.textContent.includes("npm run configure:ai")'),true);
   await shot('empty-catalog-settings');
  });
  const forbidden=report.requests.filter(x=>['/api/extensions/ai/create','/api/extensions/ai/send','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/connection-test'].includes(x.path));
