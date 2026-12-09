@@ -38,3 +38,6 @@ Thumbs.db
 .idea/
 
 # Preserve portable project descriptors (do NOT blanket-ignore .wcanvas or .wproject)
+
+# Generated local AI Host allowlist (contains project root identity tokens)
+ai-host-config.json
