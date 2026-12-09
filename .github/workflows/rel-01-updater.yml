@@ -1,0 +1,37 @@
+name: WeaveSpace REL-01 updater contracts
+on:
+  push:
+    branches: [wip/rel-01-versioned-updater]
+permissions:
+  contents: read
+jobs:
+  windows-release:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Verify fixed SHA
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+      - name: Release manager syntax and Git fixture tests
+        shell: pwsh
+        run: |
+          foreach ($f in @('manager','launcher','weavespace')) {
+            node --check "tools/release/$f.mjs"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          node --test tests/native/release-manager.test.mjs 2>&1 | Tee-Object release-contract.tap
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Preserve results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-contract
+          path: release-contract.tap
+          if-no-files-found: warn
