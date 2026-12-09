@@ -15,6 +15,28 @@ async function ev(expression){const r=await send('Runtime.evaluate',{expression,
 async function wait(expression){for(let i=0;i<120;i++){try{if(await ev(expression))return;}catch{}await delay(100);}throw Error('Precondition timed out: '+expression);}
 async function click(sel){const ok=await ev('(()=>{const x=document.querySelector('+JSON.stringify(sel)+');if(!x||!x.getClientRects().length)return false;x.click();return true})()');assert.equal(ok,true,'visible click target '+sel);}
 async function clickText(sel,value){const ok=await ev('(()=>{const x=[...document.querySelectorAll('+JSON.stringify(sel)+')].find(e=>e.textContent.includes('+JSON.stringify(value)+')&&!e.disabled&&e.getClientRects().length);if(!x)return false;x.click();return true})()');assert.equal(ok,true,'click '+value);}
+async function openPluginManager(){
+ await click('#workbench-nav-plugins');
+ await wait('document.querySelector("#workbench-nav-plugins")?.getAttribute("aria-current")==="page"');
+ await wait('!!document.querySelector(".plugin-manager__list")');
+}
+async function togglePlugin(pluginId,on){
+ await openPluginManager();
+ const row='.plugin-manager__item[data-plugin="'+pluginId+'"]';
+ const action='.plugin-manager__action[data-plugin="'+pluginId+'"]';
+ await wait('!!document.querySelector('+JSON.stringify(row)+')');
+ await click(row);await wait('!!document.querySelector('+JSON.stringify(action)+')');
+ const actual=await ev('document.querySelector('+JSON.stringify(action)+')?.dataset.active');
+ if(actual!==String(on))await click(action);
+ await wait('document.querySelector('+JSON.stringify(action)+')?.dataset.active==='+JSON.stringify(String(on)));
+}
+async function openPanel(){
+ await click('#workbench-nav-projects');
+ await wait('document.querySelector("#workbench-nav-projects")?.getAttribute("aria-current")==="page"');
+ await wait('!!document.querySelector(".ws-side-dock [aria-label=\"AI 对话\"]")');
+ await click('.ws-side-dock [aria-label="AI 对话"]');
+ await wait('!!document.querySelector(".ws-ai-chat")');
+}
 async function shot(name){const r=await send('Page.captureScreenshot',{format:'png'});writeFileSync(join(dir,'ai-chat-'+name+'.png'),Buffer.from(r.data,'base64'));}
 async function test(id,fn){try{await fn();report.cases.push({id,ok:true});console.log(id,'PASS');}catch(e){report.cases.push({id,ok:false,error:String(e)});console.error(id,'FAIL',String(e));}}
 const panel='.ws-ai-chat';
@@ -29,15 +51,15 @@ try{
  };
  await send('Runtime.enable');await send('Page.enable');await send('Network.enable');await send('Page.bringToFront');await send('Page.navigate',{url});
  await wait("document.querySelector('.toolbar__mode')?.dataset.mode==='demo'");
+ await wait('document.querySelector("#workbench-nav-projects")?.getAttribute("aria-current")==="page"');
  await test('C01-empty-catalog-guidance-is-visible',async()=>{
-  await click('#workbench-nav-plugins');
-  await wait('!!document.querySelector(\'[data-plugin="weavespace.ai-chat"]\')');
-  if(await ev('document.querySelector(\'[data-plugin="weavespace.ai-chat"]\').dataset.active')!=='true')await click('[data-plugin="weavespace.ai-chat"]');
-  await wait('document.querySelector(\'[data-plugin="weavespace.ai-chat"]\')?.dataset.active==="true"');
+  await togglePlugin('weavespace.ai-chat',true);
+  await click('#workbench-nav-projects');
+  await wait('document.querySelector("#workbench-nav-projects")?.getAttribute("aria-current")==="page"');
   await click('.toolbar__mode[data-mode="demo"]');
   await wait('!!document.querySelector(\'.toolbar__popover[aria-label="模式"]:not([hidden])\')');
   await click('.toolbar__popover[aria-label="模式"] button:first-of-type');
-  await wait("window.__wsLifecycle?.()?.mode==='live' && window.__wsLifecycle?.()?.workspaceKey");
+  await wait("document.querySelector('.toolbar__mode')?.dataset.mode==='live'");
   await click('#workbench-nav-projects');
   await wait('!!document.querySelector(\'.ws-side-dock [aria-label="AI 对话"]\')');
   await click('.ws-side-dock [aria-label="AI 对话"]');

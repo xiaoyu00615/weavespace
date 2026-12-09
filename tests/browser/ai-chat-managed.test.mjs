@@ -30,16 +30,25 @@ async function fill(sel,value){
  await ev('document.querySelector('+JSON.stringify(sel)+').focus()');
  await send('Input.insertText',{text:value});
 }
+async function openPluginManager(){
+ await click('#workbench-nav-plugins');
+ await wait('document.querySelector("#workbench-nav-plugins")?.getAttribute("aria-current")==="page"');
+ await wait(exists('.plugin-manager__list'));
+}
 async function openPanel(){
- await click('#workbench-nav-projects');await wait(exists('.ws-side-dock [aria-label="AI 对话"]'));
+ await click('#workbench-nav-projects');
+ await wait('document.querySelector("#workbench-nav-projects")?.getAttribute("aria-current")==="page"');
+ await wait(exists('.ws-side-dock [aria-label="AI 对话"]'));
  await click('.ws-side-dock [aria-label="AI 对话"]');await wait(exists(panel));
 }
-async function togglePlugin(on){
- await click('#workbench-nav-plugins');
- await wait(exists('[data-plugin="weavespace.ai-chat"]'));
- const actual=await ev('document.querySelector(\'[data-plugin="weavespace.ai-chat"]\').dataset.active');
- if(actual!==String(on))await click('[data-plugin="weavespace.ai-chat"]');
- await wait('document.querySelector(\'[data-plugin="weavespace.ai-chat"]\')?.dataset.active==='+JSON.stringify(String(on)));
+async function togglePlugin(pluginId,on){
+ await openPluginManager();
+ const row='.plugin-manager__item[data-plugin="'+pluginId+'"]';
+ const action='.plugin-manager__action[data-plugin="'+pluginId+'"]';
+ await wait(exists(row));await click(row);await wait(exists(action));
+ const actual=await ev('document.querySelector('+JSON.stringify(action)+')?.dataset.active');
+ if(actual!==String(on))await click(action);
+ await wait('document.querySelector('+JSON.stringify(action)+')?.dataset.active==='+JSON.stringify(String(on)));
 }
 try{
  const targets=(await http('/json/list')).filter(t=>t.type==='page'&&t.url===url);
@@ -53,9 +62,10 @@ try{
  };
  await send('Runtime.enable');await send('Page.enable');await send('Network.enable');await send('Page.bringToFront');await send('Page.navigate',{url});
  await wait("document.querySelector('.toolbar__mode')?.dataset.mode==='demo'");
+ await wait('document.querySelector("#workbench-nav-projects")?.getAttribute("aria-current")==="page"');
  await test('B01-default-disabled-and-Demo-no-AI-requests',async()=>{
   assert.equal(await ev(exists('.ws-side-dock [aria-label="AI 对话"]')),false);
-  await togglePlugin(true);await openPanel();await wait(text(panel,'无法连接'));
+  await togglePlugin('weavespace.ai-chat',true);await openPanel();await wait(text(panel,'无法连接'));
   assert.equal(report.requests.filter(q=>q.path.startsWith('/api/extensions/ai/')).length,0);
   assert.equal(await ev('document.querySelector(".ws-ai-chat__scope select").options.length'),1);
   await shot('demo-disabled');
@@ -64,7 +74,7 @@ try{
   await click('.toolbar__mode[data-mode="demo"]');
   await wait(exists('.toolbar__popover[aria-label=模式]:not([hidden])'));
   await click('.toolbar__popover[aria-label="模式"] button:first-of-type');
-  await wait("window.__wsLifecycle?.()?.mode==='live' && window.__wsLifecycle?.()?.workspaceKey");
+  await wait("document.querySelector('.toolbar__mode')?.dataset.mode==='live'");
   await openPanel();
   await wait("document.querySelector('.ws-ai-chat__scope select')?.value==='project-a' && document.querySelectorAll('.ws-ai-chat__scope select')[1]?.value==='browser-test'");
   await clickText(panel+' button','设置');
@@ -86,9 +96,9 @@ try{
   assert.equal(await ev('document.querySelector(".ws-ai-chat__history").textContent.includes("浏览器验收问题")'),true);
  });
  await test('B04-disable-reenable-preserves-session-and-layout',async()=>{
-  await togglePlugin(false);await click('#workbench-nav-projects');
+  await togglePlugin('weavespace.ai-chat',false);await click('#workbench-nav-projects');await wait('document.querySelector("#workbench-nav-projects")?.getAttribute("aria-current")==="page"');
   await wait("!document.querySelector('.ws-side-dock [aria-label=\"AI 对话\"]')");
-  await togglePlugin(true);await openPanel();await wait(text('.ws-ai-chat__history','验收回复'));
+  await togglePlugin('weavespace.ai-chat',true);await openPanel();await wait(text('.ws-ai-chat__history','验收回复'));
   await send('Emulation.setDeviceMetricsOverride',{width:900,height:820,deviceScaleFactor:1,mobile:false});
   await delay(200);
   assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true);
@@ -99,8 +109,7 @@ try{
   const rail='.ws-side-dock [aria-label="DSH Agent"]';
   const toggle='[data-plugin="weavespace.dsh-ai"]';
   assert.equal(await ev(exists(rail)),false);
-  await click('#workbench-nav-plugins');await wait(exists(toggle));await click(toggle);
-  await wait('document.querySelector('+JSON.stringify(toggle)+')?.dataset.active==="true"');
+  await togglePlugin('weavespace.dsh-ai',true);
   await click('#workbench-nav-projects');await wait(exists(rail));await click(rail);
   await wait(text(agent,'执行隔离尚未通过'));
   assert.equal(await ev('document.querySelector('+JSON.stringify(agent)+')?.dataset.execution'),'blocked');
@@ -108,8 +117,7 @@ try{
   assert.ok(report.responses.some(q=>q.path==='/api/extensions/ai/agent-status'&&q.status===200));
   await shot('agent-blocked');
   await click('.ws-side-dock [aria-label="AI 对话"]');await wait(text('.ws-ai-chat__history','验收回复'));
-  await click('#workbench-nav-plugins');await wait(exists(toggle));await click(toggle);
-  await wait('document.querySelector('+JSON.stringify(toggle)+')?.dataset.active==="false"');
+  await togglePlugin('weavespace.dsh-ai',false);
   await click('#workbench-nav-projects');await wait('!document.querySelector('+JSON.stringify(rail)+')');
   await openPanel();await wait(text('.ws-ai-chat__history','验收回复'));
  });
