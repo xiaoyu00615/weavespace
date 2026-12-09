@@ -2,7 +2,7 @@
 
 **日期：** 2026-12-09  
 **审计类型：** GitHub 只读代码审计 + 历史 CI 原始日志核验  
-**状态：** BLOCKED_FOR_RELEASE（不是研发失败；真实模型联调和启动配置尚未验收）  
+**状态：** BLOCKED_FOR_RELEASE（截至 R1.5：自动化与 Windows 原生凭据链路已通过；真实供应商联调和 main.ts 进程级生产启动仍未验收）  
 **生产代码变更：** 本轮没有修改生产代码。
 
 ## 1. 固定基线
@@ -259,3 +259,78 @@ https://github.com/xiaoyu00615/weavespace/actions/runs/48273156635
 - shell-build：PASS。
 
 证据边界：该轮证明配置生成器输出可被可信 Host startup parser 接受，不证明实际 main.ts 进程已在用户机器加载真实 provider。真实供应商联调仍未完成。
+
+
+## 12. R1.4 项目授权凭据与当前根身份复核
+
+相关提交：
+- `f62bf87d2273bc4ffd1dd640f044d55f5fd27512`：配置生成器加入完整授权凭据与当前根身份核验。
+- `5bf3a6d7fd6550505615af373d5121994ce0d177`：将测试项目根放到可信 Runner 工作区，避免临时目录重解析路径造成假阴性。
+- `26c6ae8a2ffda08711a0d6f8cf0cbc4a7249d404`：测试期望改为实际文件系统生成的根令牌，不再使用固定假值。
+
+修复内容：
+1. 项目必须具有 `grantSource=os-dialog`、`grantedAt`、`canonicalRoot`、`rootToken` 四项完整授权证据。
+2. 配置生成时重新检查当前目录；当前 canonical root 和 rootToken 必须与持久化授权记录逐字匹配。
+3. 根目录被替换、移动、重解析或无法访问时，不进入 AI allowlist。
+4. `--all` 仍是显式选择，不会把未授权项目自动纳入；命令帮助文案已同步完整条件。
+
+复验过程保留：
+- run 48278156754：首次失败 7 项，原因是 Windows Runner 临时目录路径经过重解析检查，测试夹具不符合可信根条件；未放宽生产检查。
+- run 48278766058：夹具路径修正后剩余 2 项失败，原因是测试仍断言旧固定 rootToken；未改生产身份规则。
+- run 48281467067：最终通过，Windows AI 130/130，P0 2823 pass / 0 fail / 2 skipped / 1 todo，Chrome B01–B05 5/5，Shell 构建通过。
+
+结论：配置生成器与 Host 项目准入的授权条件已对齐。F-02 的静态 allowlist 更新方式仍保留：新增项目后需要关闭 Host、重新生成配置并重启；本轮没有引入动态授权或扩大权限。
+
+## 13. R1.5 Windows 原生凭据保险库与真实 Host 组合测试
+
+提交：`43a34fbe0014e6e80bf4228129d6a0d8eea455f9`  
+GitHub Actions run：48282586199  
+https://github.com/xiaoyu00615/weavespace/actions/runs/48282586199
+
+新增 R09：`managed Host uses the real Windows credential vault with a synthetic provider`。
+
+验证路径：
+1. 使用正式 `readAiStartup` 加载实际 Windows 原生会话后端和 Credential Manager 插件。
+2. 通过 `createShellServer` 创建 managed Host，并装配正式 AI Host Extension。
+3. 通过 Host API 写入、读取并删除随机合成凭据。
+4. 连接测试和普通对话均经过模型服务、SSE adapter；请求头确认携带预期测试密钥。
+5. 对话完成后重新读取会话，确认用户消息与助手回复已持久化。
+6. 检查 API 响应、事件与会话内容没有泄露密钥；测试结束后确认 Credential Manager 中对应条目已删除。
+
+边界：
+- Provider 使用测试注入的合成响应，不访问真实模型供应商。
+- 该测试覆盖真实 Windows 凭据保险库与 managed Host 组合，但没有启动独立的 `main.ts` 生产进程。
+- 因此它补强了 F-04 的 Host 组合证据，但不关闭完整进程级启动验收，也不关闭 F-01 真实 provider 门禁。
+
+同一固定 SHA 的 CI 结果：
+| Job | 结果 |
+|---|---|
+| windows-ai | PASS：131/131，0 fail；含 R09 |
+| p0-regression | PASS：2826 tests，2823 pass、0 fail、2 skipped、1 todo |
+| managed-browser | PASS：B01–B05 5/5 |
+| shell-build | PASS |
+
+## 14. 当前首版发布门禁（覆盖此前阶段性结论）
+
+**当前状态仍为 BLOCKED_FOR_RELEASE。** 研发与合成环境自动化门禁通过，不等于真实模型首版已可交付。
+
+已通过：
+- Windows AI 专项 131/131。
+- P0：2823 pass、0 fail、2 skipped、1 todo；跳过项与 TODO 的含义见 §9。
+- Windows 原生会话后端和 Credential Manager 构建。
+- R09 实际 Windows Credential Manager + managed Host + 合成 Provider 组合。
+- Chrome B01–B05 5/5。
+- Shell 类型检查与生产构建。
+- 项目 AI allowlist 完整授权凭据及当前根身份复核。
+- DSH Agent 保持默认不激活；Host 状态固定 blocked，executionEnabled=false；无可用的 Agent 执行路由。DSH 面板即使被手动启用也只会显示阻断状态，不代表执行能力开放。
+
+仍未关闭：
+1. **F-01 真实供应商联调（发布阻断）**：需要用户在本机 managed Host 中选择实际供应商配置，并在 AI Chat 设置界面输入自己的 API Key；不得把密钥发到聊天、写入 Git、配置 JSON 或日志。必须验证真实连接、流式对话、取消、超时、供应商错误和会话持久化。
+2. **F-04 main.ts 进程级启动验收**：现有 R07/R09 覆盖启动解析/装配与真实 Host 组合，但尚未在独立子进程中以最终启动脚本完成完整生产启动链路。真实 provider 联调时一并核验，或先补一项不含真实密钥的进程级合成启动测试。
+3. **F-02 静态 allowlist 的更新成本**：当前首版采用明确的关闭 Host → 重新生成 → 重启流程。动态更新不在本轮范围，不得绕过项目授权。
+4. **P0 保留项**：2 skipped、1 todo 按 §9 记录，不得写成全部用例通过。
+
+发布裁决：
+- 不合并 main，不打正式发布标签。
+- 不开放 DSH Agent 执行。
+- 在真实供应商和最终生产启动验收完成前，只能称为“自动化验收通过的发布候选”，不能称为已交付首版。
