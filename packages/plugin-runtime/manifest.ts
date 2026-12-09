@@ -11,8 +11,8 @@ export interface ManifestViolation {
 }
 
 const ID_RE = /^[a-z][a-z0-9.-]{2,100}$/;
-const VERSION_RE = /^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$/;
-const EXT_RE = /^\.[A-Za-z0-9_-]{1,16}$/;
+const VERSION_RE = /^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[A-Za-z0-9.-]+)?$/;
+const EXT_RE = /^\\.[A-Za-z0-9_-]{1,16}$/;
 
 /** P0 支持的 SDK API 版本（与文件格式版本无关，见 docs/03 第 6 条）。 */
 export const SUPPORTED_API_VERSIONS = ['0.1'] as const;
@@ -32,6 +32,14 @@ export function validateManifest(manifest: unknown): ManifestViolation[] {
   }
   if (typeof m.apiVersion !== 'string' || m.apiVersion.length === 0) {
     v.push({ field: 'apiVersion', reason: '必填' });
+  }
+  if (m.displayName !== undefined &&
+      (typeof m.displayName !== 'string' || m.displayName.trim().length === 0 || Array.from(m.displayName).length > 64)) {
+    v.push({ field: 'displayName', reason: '可选中文显示名，长度为 1–64 个字符' });
+  }
+  if (m.description !== undefined &&
+      (typeof m.description !== 'string' || m.description.trim().length === 0 || Array.from(m.description).length > 180)) {
+    v.push({ field: 'description', reason: '可选用户简介，长度为 1–180 个字符' });
   }
   if (!Array.isArray(m.fileExtensions) || m.fileExtensions.some((e) => typeof e !== 'string' || !EXT_RE.test(e))) {
     v.push({ field: 'fileExtensions', reason: '扩展名数组，形如 .md' });

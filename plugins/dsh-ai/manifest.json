@@ -1,6 +1,7 @@
 {
   "id": "weavespace.dsh-ai",
-  "displayName": "DSH Agent",
+  "displayName": "DSH 智能代理",
+  "description": "提供 DSH Agent 任务面板入口；Agent 执行能力仍受独立运行时安全门禁控制，尚未开放。",
   "version": "0.1.0",
   "apiVersion": "0.1",
   "fileExtensions": [],
