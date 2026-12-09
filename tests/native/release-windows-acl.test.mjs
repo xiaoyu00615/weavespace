@@ -57,6 +57,27 @@ $acl.SetSecurityDescriptorSddlForm($env:WS_ACL_ORIGINAL_DACL,$section)
 [IO.FileSystemAclExtensions]::SetAccessControl($info,$acl)
 ([IO.FileSystemAclExtensions]::GetAccessControl($info,$section)).GetSecurityDescriptorSddlForm($section)
 `,sddl);
+// New files can begin with inherited ACEs but without the auto-inherited
+// descriptor control flag. Windows may canonicalize that flag on the first
+// DACL write. Establish an actual, stable on-disk fixture baseline BEFORE
+// the denial test; never normalize/ignore any difference during restoration.
+const prepareBaseline=(root,file)=>powershell(root,file,String.raw`
+$before=$acl.GetSecurityDescriptorSddlForm($section)
+$acl.SetSecurityDescriptorSddlForm($before,$section)
+[IO.FileSystemAclExtensions]::SetAccessControl($info,$acl)
+$after=([IO.FileSystemAclExtensions]::GetAccessControl($info,$section)).GetSecurityDescriptorSddlForm($section)
+$b=[System.Security.AccessControl.RawSecurityDescriptor]::new($before)
+$a=[System.Security.AccessControl.RawSecurityDescriptor]::new($after)
+$bb=[byte[]]::new($b.DiscretionaryAcl.BinaryLength)
+$ab=[byte[]]::new($a.DiscretionaryAcl.BinaryLength)
+$b.DiscretionaryAcl.GetBinaryForm($bb,0)
+$a.DiscretionaryAcl.GetBinaryForm($ab,0)
+if([Convert]::ToBase64String($bb) -cne [Convert]::ToBase64String($ab)){throw 'Fixture baseline changed DACL entries'}
+$delta=([int]$b.ControlFlags -bxor [int]$a.ControlFlags)
+$allowed=[int][System.Security.AccessControl.ControlFlags]::DiscretionaryAclAutoInherited
+if($delta -ne 0 -and $delta -ne $allowed){throw 'Unexpected fixture baseline control flag change'}
+$after
+`);
 const permissionError=e=>e?.errorCode==='ERR_PERMISSION_DENIED';
 const osPermission=e=>e?.code==='EACCES'||e?.code==='EPERM';
 test('ACL-01–08 actual Windows ReadData denial, Provider mapping, preservation and cleanup',{timeout:90000},async()=>{
@@ -71,6 +92,12 @@ test('ACL-01–08 actual Windows ReadData denial, Provider mapping, preservation
  try{
   await writeFile(file,original,{flag:'wx'});
   assert.ok(lstatSync(file).isFile()&&!lstatSync(file).isSymbolicLink()&&same(realpathSync.native(file),file));
+  // Preparation is confined to the just-created file, before ACL-01.
+  const baseline=prepareBaseline(root,file);
+  assert.equal(snapshot(root,file),baseline,'prepared on-disk DACL baseline');
+  assert.equal(restore(root,file,baseline),baseline,'baseline must round-trip exactly before denial');
+  assert.equal(snapshot(root,file),baseline,'baseline readback stable');
+  console.log('ACL_BASELINE_ROUNDTRIP_VERIFIED');
   const provider=createLocalProvider({rootDir:root});
   const initial=await provider.stat('doc.md');
   assert.equal(initial.exists,true);assert.equal(initial.contentVersion,'sha256:'+digest(original));
@@ -79,6 +106,7 @@ test('ACL-01–08 actual Windows ReadData denial, Provider mapping, preservation
   console.log('ACL-01 PASS initial bytes, version and missing-file control');
   saved=snapshot(root,file);
   assert.ok(saved.startsWith('D:'),'original DACL SDDL captured');
+  assert.equal(saved,baseline,'capture actual stable pre-denial DACL');
   changed=true; // Restore even if application/verification of the deny rule fails.
   assert.equal(deny(root,file),'READ_DATA_DENY_VERIFIED');
   assert.notEqual(snapshot(root,file),saved,'DACL actually changed');
