@@ -129,18 +129,18 @@ test('REL14 Windows double-click command opens the configured menu and exits cle
  for(const file of ['desktop.mjs','manager.mjs','launcher.mjs','host-entry.mjs','WeaveSpace.cmd']){
   copyFileSync(join(process.cwd(),'tools/release',file),join(control,file));
  }
- writeFileSync(join(control,'local-install.json'),JSON.stringify({root,store},null,2)+'\\n');
+ writeFileSync(join(control,'local-install.json'),JSON.stringify({root,store},null,2)+'\n');
  const child=spawn('cmd.exe',['/d','/c',join(control,'WeaveSpace.cmd')],{stdio:['pipe','pipe','pipe'],windowsHide:true});
  let output='',errors='';
  child.stdout.setEncoding('utf8');child.stdout.on('data',v=>output+=v);
  child.stderr.setEncoding('utf8');child.stderr.on('data',v=>errors+=v);
  try{
-  child.stdin.end('0\\n');
+  child.stdin.end('0\n');
   const code=await new Promise(resolve=>child.once('close',resolve));
   assert.equal(code,0,errors);
-  assert.match(output,/WeaveSpace \\| preview/);
-  assert.match(output,/1\\. Start current version/);
-  assert.match(output,/0\\. Exit/);
+  assert.match(output,/WeaveSpace \| preview/);
+  assert.match(output,/1\. Start current version/);
+  assert.match(output,/0\. Exit/);
  }finally{
   if(child.exitCode===null&&child.signalCode===null)child.kill();
   rmSync(base,{recursive:true,force:true});
