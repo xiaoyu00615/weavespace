@@ -270,9 +270,9 @@ test('C-13 二级菜单与真实已激活能力注册表一致（首版三项）
     ['.md', '.markdown', '.txt'],
     '没有第二份会漂移的硬编码扩展名清单',
   );
-  assert.equal(items[0].label, 'Markdown (.md)');
-  assert.equal(items[1].label, 'Markdown (.markdown)');
-  assert.equal(items[2].label, '纯文本 (.txt)');
+  assert.equal(items[0].label, 'Markdown 文档 (.md)');
+  assert.equal(items[1].label, 'Markdown 文档 (.markdown)');
+  assert.equal(items[2].label, '纯文本查看器 (.txt)');
 });
 
 test('C-13b 插件停用 / 查看能力不可用 / 注册表未就绪：不再列为"已支持"', async () => {
