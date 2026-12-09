@@ -41,3 +41,6 @@ Thumbs.db
 
 # Generated local AI Host allowlist (contains project root identity tokens)
 ai-host-config.json
+
+# Local AI model catalog; keep only the example in Git
+/config/ai-model-catalog.json

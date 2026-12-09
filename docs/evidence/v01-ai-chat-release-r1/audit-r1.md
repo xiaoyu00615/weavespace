@@ -370,3 +370,13 @@ https://github.com/xiaoyu00615/weavespace/actions/runs/48285319186
 | shell-build | PASS |
 
 最终仍不合并 main；只有用户授权的真实供应商 smoke test 完成后，才进入首版发布审查。
+
+## 16. 首版供应商接入决策（2026-12-09）
+
+用户确认首版使用其他兼容 OpenAI API 的服务，即供应商中立的 OpenAI-compatible Chat Completions 接口。不是固定选择 OpenAI 或 DeepSeek；实际供应商的 endpoint 与 model ID 尚未指定。
+
+保持现有可信 Host 模型目录及 Windows Credential Manager 边界，不扩大项目授权，不修改协议解析器，不接线 DSH Worker。V0.1 只承诺当前适配器明确支持的文本 SSE 子集，不能承诺所有兼容接口、推理模型或 Responses API 可用。
+
+上一轮审计文档提交 da2c09e00ea97b150b7940bf387c3b37a697da86 的 CI（48285982221）四项 Job 全部通过。当前文档补充真实供应商 REAL-01–07 验收矩阵，并将本机模型目录加入 Git 忽略规则。
+
+F-01 继续 BLOCKED：需在用户指定的真实 endpoint/model、用户本机凭据及实际 Windows Host 上执行真实验收；不把合成证据替代真实供应商结果。main 未合并，DSH 执行仍关闭。
