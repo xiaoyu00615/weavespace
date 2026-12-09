@@ -4,6 +4,7 @@ on:
     branches:
       - wip/v01-ai-chat-release-r1
       - wip/rel-01-versioned-updater
+      - wip/rel-final-02-unified-candidate
   pull_request:
     branches: [wip/ai-f05-model-broker-candidate]
 permissions:

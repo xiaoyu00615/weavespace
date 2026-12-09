@@ -1,7 +1,7 @@
 name: WeaveSpace REL-01 updater contracts
 on:
   push:
-    branches: [wip/rel-01-versioned-updater]
+    branches: [wip/rel-01-versioned-updater, wip/rel-final-02-unified-candidate]
 permissions:
   contents: read
 jobs:
