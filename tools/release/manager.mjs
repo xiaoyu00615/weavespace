@@ -10,7 +10,12 @@ import {dirname,join,resolve,relative,isAbsolute} from 'node:path';
 export const UPSTREAM='https://github.com/xiaoyu00615/weavespace.git';
 export const CHANNELS=Object.freeze({stable:'refs/heads/release/stable',preview:'refs/heads/wip/v01-ai-chat-release-r1'});
 const SHA=/^[0-9a-f]{40}$/;
-const SLOT=/^[0-9a-f]{40}-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const SLOT=/^[0-9a-f]{16}$/;
+// Keep MSBuild intermediates below the legacy Windows path limit.
+const MAX_WINDOWS_STAGE_PATH=100;
+export function assertStagePath(cwd,platform=process.platform){
+ if(platform==='win32'&&resolve(cwd).length>MAX_WINDOWS_STAGE_PATH)throw Error('Installation path too long for native build; choose a short root such as D:\\WS-App');
+}
 const same=(a,b)=>process.platform==='win32'?a.toLowerCase()===b.toLowerCase():a===b;
 function directory(path){
  const p=resolve(path),s=lstatSync(p);
@@ -29,7 +34,7 @@ function readRegular(path){
  return readFileSync(path,'utf8');
 }
 function exact(value,keys){return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===keys.length&&keys.every(k=>Object.hasOwn(value,k));}
-function validEntry(e){return e===null||exact(e,['sha','slot'])&&typeof e.sha==='string'&&SHA.test(e.sha)&&typeof e.slot==='string'&&SLOT.test(e.slot)&&e.slot.startsWith(e.sha+'-');}
+function validEntry(e){return e===null||exact(e,['sha','slot'])&&typeof e.sha==='string'&&SHA.test(e.sha)&&typeof e.slot==='string'&&SLOT.test(e.slot);}
 function validateState(s){
  if(!exact(s,['version','channel','active','previous'])||s.version!==1||!Object.hasOwn(CHANNELS,s.channel)||!validEntry(s.active)||!validEntry(s.previous)||(!s.active&&s.previous)||s.active&&s.previous&&s.active.slot===s.previous.slot)throw Error('Invalid release state');
  return s;
@@ -100,6 +105,7 @@ export function createReleaseManager({root,remote=UPSTREAM,build=buildRelease}){
  }
  function init(channel){
   if(!Object.hasOwn(CHANNELS,channel))throw Error('Select stable or preview');
+  assertStagePath(join(versions,'0000000000000000'));
   if(!existsSync(install))mkdirSync(install,{recursive:true});
   directory(install);
   if(readdirSync(install).length!==0)throw Error('Installation directory must be empty');
@@ -126,8 +132,10 @@ export function createReleaseManager({root,remote=UPSTREAM,build=buildRelease}){
     try{bare(['merge-base','--is-ancestor',s.active.sha,approvedSha]);}
     catch{throw Error('Non-fast-forward update refused; use a separately reviewed release');}
    }
-   const entry={sha:approvedSha,slot:approvedSha+'-'+randomUUID()};
+   const entry={sha:approvedSha,slot:randomUUID().replaceAll('-','').slice(0,16)};
    const cwd=join(versions,entry.slot);
+   assertStagePath(cwd);
+   if(existsSync(cwd))throw Error('Version slot already exists; retry without overwriting it');
    bare(['worktree','add','--detach',cwd,approvedSha]);
    versionPath(entry);
    build(cwd);

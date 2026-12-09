@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {execFileSync} from 'node:child_process';
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,existsSync,realpathSync} from 'node:fs';
-import {join} from 'node:path';
+import {join,basename} from 'node:path';
 import {tmpdir} from 'node:os';
-import {createReleaseManager,outsideInstall} from '../../tools/release/manager.mjs';
+import {createReleaseManager,outsideInstall,assertStagePath} from '../../tools/release/manager.mjs';
 
 function fixture(fn){
  const base=mkdtempSync(join(realpathSync.native(tmpdir()),'ws-release-'));
@@ -24,7 +24,8 @@ test('REL01 first install, unchanged check, incremental update and rollback',()=
  assert.deepEqual(f.manager.check(),{channel:'stable',current:null,previous:null,latest:f.first,updateAvailable:true});
  assert.equal(f.manager.update(f.first).status,'updated');
  assert.equal(f.manager.update(f.first).status,'unchanged');assert.equal(f.builds,1);
- let launch=f.manager.beginLaunch(),old=launch.cwd;launch.unlock();
+ let launch=f.manager.beginLaunch(),old=launch.cwd;
+ assert.match(basename(old),/^[0-9a-f]{16}$/);assert.equal(launch.sha,f.first);launch.unlock();
  const second=f.commit('second');
  assert.equal(f.manager.update(second).status,'updated');
  assert.equal(readFileSync(join(old,'app.txt'),'utf8'),'first');
@@ -83,3 +84,8 @@ test('REL06 preview never follows stable branch',()=>fixture(f=>{
  assert.equal(f.manager.update(f.first).sha,f.first);
  assert.equal(f.manager.status().channel,'preview');
 }));
+
+ test('REL08 stage path budget rejects deep Windows installs before build',()=>{
+  assert.doesNotThrow(()=>assertStagePath(join(tmpdir(),'ws'),'linux'));
+  assert.throws(()=>assertStagePath(join(tmpdir(),'x'.repeat(120),'versions','0000000000000000'),'win32'),/path too long/);
+ });

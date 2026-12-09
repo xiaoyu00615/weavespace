@@ -27,6 +27,9 @@ test('REL07 real pinned source prepare and production preview against disposable
  try{
   manager.init('stable');assert.equal(manager.check().latest,head);
   assert.equal(manager.update(head).sha,head);
+  const prepared=manager.beginLaunch();
+  try{assert.match(prepared.cwd,/[/\\][0-9a-f]{16}$/);assert.equal(prepared.sha,head);console.log('Prepared directory length: '+prepared.cwd.length);}
+  finally{prepared.unlock();}
   assert.equal(manager.update(head).status,'unchanged');
   const managerUrl=pathToFileURL(join(source,'tools/release/manager.mjs')).href;
   const launcherUrl=pathToFileURL(join(source,'tools/release/launcher.mjs')).href;
