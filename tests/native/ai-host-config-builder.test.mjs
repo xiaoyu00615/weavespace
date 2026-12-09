@@ -10,12 +10,12 @@ import {readAiStartup} from '../../apps/server/src/ai-startup.ts';
 import {inspectProjectRoot} from '../../packages/project-registry/root-status.ts';
 const catalog=[{id:'primary',label:'Primary',model:'test-model',endpoint:'https://provider.example/v1/chat/completions'}];
 function fixture(fn){
- const store=mkdtempSync(join(tmpdir(),'ws-ai-config-builder-'));
+ const store=mkdtempSync(join(process.cwd(),'.ws-ai-config-builder-'));
  try{
   const a=join(store,'project-a'),b=join(store,'project-b'),c=join(store,'project-c');
   mkdirSync(a);mkdirSync(b);mkdirSync(c);
   const ia=inspectProjectRoot(a),ib=inspectProjectRoot(b),ic=inspectProjectRoot(c);
-  assert.equal(ia.status,'READY');assert.equal(ib.status,'READY');assert.equal(ic.status,'READY');
+  assert.equal(ia.status,'READY',JSON.stringify(ia));assert.equal(ib.status,'READY',JSON.stringify(ib));assert.equal(ic.status,'READY',JSON.stringify(ic));
   const grantedAt='2026-12-09T00:00:00.000Z';
   const state={version:5,commitSeq:0,issuedIds:['project-a','project-b','project-c','project-d','project-e'],revoked:[],
    projects:[
