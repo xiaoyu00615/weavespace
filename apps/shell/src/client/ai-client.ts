@@ -36,7 +36,15 @@ export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
   return b;
  };
  return {
-  async projects(){await ensureHost();const projects=await live.listProjects();ensure();return projects.filter(p=>p.status==='READY').map(p=>({projectId:p.projectId,name:p.name}));},
+  async projects(){
+   const b=await guardedJson('projects',{});
+   if(!Array.isArray(b.projectIds)||b.projectIds.length>128||
+      !b.projectIds.every(id=>typeof id==='string'&&id.length>0&&id.length<=128)||
+      new Set(b.projectIds).size!==b.projectIds.length)throw Error('AI 项目授权列表异常');
+   const permitted=new Set(b.projectIds as string[]);
+   const projects=await live.listProjects();ensure();
+   return projects.filter(p=>p.status==='READY'&&permitted.has(p.projectId)).map(p=>({projectId:p.projectId,name:p.name}));
+  },
   async list(projectId){
    const b=await guardedJson('list',{projectId});
    if(!(b.projectDataId===null||uuid(b.projectDataId))||!Array.isArray(b.sessionIds)||!b.sessionIds.every(uuid)||b.sessionIds.length>256)throw Error('会话索引异常');

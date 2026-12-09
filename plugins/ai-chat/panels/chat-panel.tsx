@@ -4,6 +4,7 @@ import './chat-panel.css';
 
 export function ChatPanel({port}:{port:AiClientPort}){
  const [projects,setProjects]=useState<readonly AiProject[]>([]);
+ const [projectStatus,setProjectStatus]=useState<'loading'|'ready'|'error'>('loading');
  const [project,setProject]=useState('');
  const [dataId,setDataId]=useState<string|null>(null);
  const [ids,setIds]=useState<readonly string[]>([]);
@@ -26,7 +27,8 @@ export function ChatPanel({port}:{port:AiClientPort}){
  scope.current={project,session,profile};
  useEffect(()=>{
   live.current=true;let current=true;
-  void port.projects().then(p=>{if(current){setProjects(p);setProject(old=>p.some(x=>x.projectId===old)?old:p[0]?.projectId??'');}}).catch(()=>{if(current)setNotice('无法连接本机 Host。请检查托管模式及 AI 启动配置。');});
+  setProjectStatus('loading');setProjects([]);setProject('');
+  void port.projects().then(p=>{if(current){setProjects(p);setProject(old=>p.some(x=>x.projectId===old)?old:p[0]?.projectId??'');setProjectStatus('ready');}}).catch(()=>{if(current){setProjects([]);setProject('');setProjectStatus('error');}});
   return()=>{current=false;live.current=false;active.current?.abort();};
  },[port]);
  useEffect(()=>{
@@ -107,9 +109,11 @@ export function ChatPanel({port}:{port:AiClientPort}){
  return <section className="ws-ai-chat" aria-label="AI 对话">
   <header className="ws-ai-chat__header"><h2>AI 对话</h2><button type="button" aria-pressed={settings} disabled={locked} onClick={()=>setSettings(v=>!v)}>{settings?'返回':'设置'}</button></header>
   <div className="ws-ai-chat__scope">
-   <label>项目<select value={project} disabled={locked} onChange={e=>setProject(e.target.value)}><option value="">选择项目</option>{projects.map(p=><option key={p.projectId} value={p.projectId}>{p.name}</option>)}</select></label>
+   <label>项目<select value={project} disabled={locked} onChange={e=>setProject(e.target.value)}><option value="">{projectStatus==='loading'?'正在读取授权项目…':projectStatus==='error'?'授权列表不可用':projects.length===0?'暂无已授权项目':'选择项目'}</option>{projects.map(p=><option key={p.projectId} value={p.projectId}>{p.name}</option>)}</select></label>
    <label>模型<select value={profile} disabled={locked} onChange={e=>setProfile(e.target.value)}><option value="">选择模型</option>{profiles.map(p=><option key={p.id} value={p.id}>{p.label} · {p.model}</option>)}</select></label>
   </div>
+  {projectStatus==='error'&&<p className="ws-ai-chat__notice" role="status">无法确认 AI 项目授权列表，请检查 Host 配置后重新打开面板。</p>}
+  {projectStatus==='ready'&&projects.length===0&&<p className="ws-ai-chat__notice" role="status">暂无已授权的 AI 项目。请在本机启动配置中明确选择项目后重启 Host。</p>}
   {settings?<div className="ws-ai-chat__settings">
    <h3>模型凭据</h3><p>模型地址与名称由 Host 启动配置提供。凭据保存于 Windows 系统凭据管理器。</p>
    <p>API Key：{configured===null?'未确认':configured?'已配置':'未配置'}</p>

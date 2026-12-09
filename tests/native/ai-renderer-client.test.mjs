@@ -71,3 +71,43 @@ test('UI06 Agent client does not call the AI extension when Host reports it unav
   assert.ok(calls.length===2&&calls.every(c=>c.url==='/api/extensions/ai/availability'));
  }finally{globalThis.fetch=original;}
 });
+
+
+test('UI07 AI project selector intersects confirmed Host admission and READY projects',async()=>{
+ const original=globalThis.fetch,calls=[];
+ globalThis.fetch=async(url,init)=>{
+  calls.push({url:String(url),init});
+  if(url==='/api/extensions/ai/availability')return Response.json({status:'APPLIED',available:true});
+  if(url==='/api/session-token')return Response.json({token:'synthetic'});
+  if(url==='/api/extensions/ai/projects')return Response.json({status:'ready',projectIds:['allowed','offline','not-listed']});
+  if(String(url)==='/api/projects')return Response.json({status:'APPLIED',projects:[
+   {projectId:'unapproved',name:'Unapproved',status:'READY'},
+   {projectId:'allowed',name:'Allowed',status:'READY'},
+   {projectId:'offline',name:'Offline',status:'UNAVAILABLE'}
+  ]});
+  throw Error('unexpected route '+url);
+ };
+ try{
+  assert.deepEqual(await createAiClient(()=>true).projects(),[{projectId:'allowed',name:'Allowed'}]);
+  const admission=calls.find(c=>c.url==='/api/extensions/ai/projects');
+  assert.equal(admission.init.headers['x-ws-token'],'synthetic');
+  assert.equal(admission.init.body,'{}');
+ }finally{globalThis.fetch=original;}
+});
+test('UI08 malformed or unavailable AI admission never falls back to all workspace projects',async()=>{
+ const original=globalThis.fetch;
+ try{
+  for(const body of [{status:'ready',projectIds:['allowed','allowed']},{status:'ready',projectIds:[42]},{status:'unavailable'}]){
+   let workspaceCalls=0;
+   globalThis.fetch=async(url)=>{
+    if(url==='/api/extensions/ai/availability')return Response.json({status:'APPLIED',available:true});
+    if(url==='/api/session-token')return Response.json({token:'synthetic'});
+    if(url==='/api/extensions/ai/projects')return Response.json(body);
+    if(String(url)==='/api/projects')workspaceCalls++;
+    throw Error('unexpected route '+url);
+   };
+   await assert.rejects(createAiClient(()=>true).projects());
+   assert.equal(workspaceCalls,0);
+  }
+ }finally{globalThis.fetch=original;}
+});

@@ -106,7 +106,7 @@ API Key 由独立 Windows 原生凭据库保存。ai-host-config.json 和模型�
 
 ## 6. 项目授权更新规则
 
-当前 AI 项目 allowlist 是 Host 启动时的快照：
+当前 AI 项目 allowlist 是 Host 启动时的快照。AI Chat 仅展示通过 Host 当前授权检查且处于 READY 状态的项目；普通工作台仍展示原有项目列表。授权列表读取失败时不会退回到全部项目：
 
 - 新添加项目后，先关闭 Host，再重新运行启动脚本并明确选择新项目。
 - 项目被移除、根身份变化或项目不再可用时，Host 的 Runtime 身份校验仍会拒绝旧身份。

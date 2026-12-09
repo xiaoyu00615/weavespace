@@ -418,3 +418,18 @@ test('R11 main.ts process performs native-vault chat through a synthetic provide
   rmSync(base,{recursive:true,force:true});
  }
 });
+
+
+test('R12 AI project enumeration uses current grant and never returns root identity',async()=>fixture(async f=>{
+ for(const opts of [{token:false},{origin:false},{origin:'https://other.example'}])assert.equal((await f.post('projects',{},opts)).status,403);
+ assert.equal((await f.post('projects',{projectId:f.B.projectId})).status,400);
+ assert.deepEqual(await f.post('projects',{}),{status:200,body:{status:'ready',projectIds:[f.A.projectId]}});
+ assert.equal(existsSync(join(f.a,'.weavespace')),false);
+ assert.equal(existsSync(join(f.b,'.weavespace')),false);
+ assert.equal((await f.post('list',{projectId:f.B.projectId})).status,403);
+ await f.restart(JSON.stringify({...f.config,projects:[{projectId:f.A.projectId,rootToken:'1:2:3'}]}));
+ assert.deepEqual(await f.post('projects',{}),{status:200,body:{status:'ready',projectIds:[]}});
+ assert.equal((await f.post('list',{projectId:f.A.projectId})).status,403);
+ await f.restartWithoutAi();
+ assert.equal((await f.post('projects',{})).status,501);
+}));
