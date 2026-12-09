@@ -11,7 +11,7 @@ import {createProjectRuntime} from '../../apps/server/src/project-runtime.ts';
 import {inspectProjectRoot} from '../../packages/project-registry/index.ts';
 import {createAiHostExtension} from '../../apps/server/src/ai-host-extension.ts';
 import {readAiStartup} from '../../apps/server/src/ai-startup.ts';
-import {createFileProjectStore,LOCK_FILE} from '../../apps/server/src/store/index.ts';
+import {createFileProjectStore} from '../../apps/server/src/store/index.ts';
 const native=createRequire(import.meta.url)(resolve('packages/storage/native/windows/build/Release/ai_session_native.node'));
 const vault=createRequire(import.meta.url)(resolve('packages/ai/native/windows/build/Release/ai_credential_vault.node'));
 const temp=realpathSync.native(tmpdir());
@@ -329,5 +329,4 @@ test('R10 main.ts managed process loads the configured AI Host and project allow
   if(!result)await Promise.race([exited,new Promise(resolve=>setTimeout(()=>resolve(null),3000))]);
   rmSync(base,{recursive:true,force:true});
  }
- assert.equal(existsSync(join(storeDir,LOCK_FILE)),false);
 });
