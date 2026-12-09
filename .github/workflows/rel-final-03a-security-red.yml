@@ -1,7 +1,7 @@
 name: WeaveSpace REL-FINAL-03A security RED
 on:
   push:
-    branches: [wip/rel-final-03a-updater-security-red, wip/rel-final-03b-updater-security-fix]
+    branches: [wip/rel-final-03a-updater-security-red, wip/rel-final-03b-updater-security-fix, wip/rel-final-03b2-publisher-gate]
 permissions:
   contents: read
 jobs:
@@ -47,4 +47,36 @@ jobs:
             security-control.tap
             security-red.tap
             security-exits.log
+          if-no-files-found: error
+
+  windows-publisher-gate:
+    if: github.ref_name == 'wip/rel-final-03b2-publisher-gate'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Run publisher gate contracts
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          node --check tools/release/publisher-gate.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test tests/native/release-publisher-gate.test.mjs 2>&1 | Tee-Object publisher-gate.tap
+          $rc = $LASTEXITCODE
+          "publisher_gate_exit=$rc" | Set-Content publisher-gate-exit.log
+          exit $rc
+      - name: Preserve publisher gate evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-publisher-gate
+          path: |
+            publisher-gate.tap
+            publisher-gate-exit.log
           if-no-files-found: error
