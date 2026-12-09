@@ -33,7 +33,7 @@ async function togglePlugin(pluginId,on){
 async function openPanel(){
  await click('#workbench-nav-projects');
  await wait('document.querySelector("#workbench-nav-projects")?.getAttribute("aria-current")==="page"');
- await wait('!!document.querySelector(".ws-side-dock [aria-label=\\"AI 对话\\"]")');
+ await wait('Array.from(document.querySelectorAll(".ws-side-dock button")).some(x=>x.getAttribute("aria-label")==="AI 对话")');
  await click('.ws-side-dock [aria-label="AI 对话"]');
  await wait('!!document.querySelector(".ws-ai-chat")');
 }
