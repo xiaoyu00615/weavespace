@@ -1,7 +1,7 @@
 name: WeaveSpace AI-F05 / model broker candidate
 on:
   push:
-    branches: [wip/ai-f05-model-broker-candidate, wip/ai-f05-isolated-runtime-r1, wip/ai-f05-isolated-runtime-r2]
+    branches: [wip/ai-f05-model-broker-candidate, wip/ai-f05-isolated-runtime-r1, wip/ai-f05-isolated-runtime-r2, wip/ai-f05-isolated-runtime-r4]
 permissions:
   contents: read
 jobs:

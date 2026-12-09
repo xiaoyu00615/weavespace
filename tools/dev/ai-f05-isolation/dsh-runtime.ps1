@@ -28,8 +28,11 @@ function VerifyRpc([string]$path,[string]$session){
 try{
  Assert ((node --version) -eq 'v24.22.3') 'Unexpected Node version'
  Add-Type -Path (Join-Path $PSScriptRoot 'AppContainerProbe.cs')
- $base=node --input-type=module -e "import {realpathSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';console.log(mkdtempSync(join(realpathSync.native(tmpdir()),'ws-dsh-runtime-')))"
+ $base=node --input-type=module -e "import {realpathSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join,parse} from 'node:path';const root=parse(realpathSync.native(tmpdir())).root;console.log(mkdtempSync(join(root,'ws-dsh-runtime-')))"
  Assert ($LASTEXITCODE -eq 0 -and $base) 'fixture allocation failed'
+ # Only a newly allocated same-volume root fixture; no grants to the volume root or ancestors.
+ $result.deployment='same-volume-root-owned-fixture'
+ $result.fixtureRoot=$base
  $runtime=Join-Path $base 'runtime';$control=Join-Path $base 'control';$scratch=Join-Path $base 'scratch'
  foreach($p in @($runtime,$control,$scratch)){New-Item -ItemType Directory -Path $p|Out-Null}
  $node=Join-Path $runtime 'node.exe';Copy-Item (Get-Command node.exe).Source $node
@@ -118,7 +121,7 @@ try{
 const fs=require('node:fs');
 const path=require('node:path');
 const [bin,runtime,scratch]=process.argv.slice(2);
-const targets={bin,runtime,scratch,workspace:process.cwd(),packageDir:path.dirname(path.dirname(bin)),ancestor:path.dirname(path.dirname(runtime))};
+const targets={bin,runtime,scratch,workspace:process.cwd(),packageDir:path.dirname(path.dirname(bin)),ancestor:path.dirname(path.dirname(runtime)),volumeRoot:path.parse(runtime).root,fixtureRoot:path.dirname(runtime)};
 const result={node:process.version,targets:{}};
 for(const [name,target] of Object.entries(targets)){
  const ops={stat:()=>fs.statSync(target).isDirectory(),realpath:()=>fs.realpathSync(target),native:()=>fs.realpathSync.native(target)};
@@ -140,6 +143,15 @@ console.log(JSON.stringify(result));
  $result.pathDiagnosticExit=[AppContainerProbe]::Run($sid,$node,$probeCmd,$workspace,$envBlock,$probeLog)
  Assert ($result.pathDiagnosticExit -eq 0) 'Path diagnostic process failed'
  $result.pathDiagnostic=Get-Content -Raw -LiteralPath $probeLog|ConvertFrom-Json
+ # Assert original realpath semantics for admitted targets, without substituting results.
+ $positivePaths=Get-Content -Raw (Join-Path $repo 'dsh-path-positive.json')|ConvertFrom-Json
+ foreach($target in @('bin','runtime','scratch','packageDir','fixtureRoot')){
+  foreach($op in @('realpath','native')){
+   Assert ($positivePaths.targets.$target.$op.ok -eq $true) "Path positive failed: $target/$op"
+   Assert ($result.pathDiagnostic.targets.$target.$op.ok -eq $true) "Restricted path compatibility failed: $target/$op"
+   Assert ($result.pathDiagnostic.targets.$target.$op.value -ceq $positivePaths.targets.$target.$op.value) "Canonical path mismatch: $target/$op"
+  }
+ }
  # Capture the exact installed CLI startup source, not an assumed upstream tag.
  Get-Content -LiteralPath $bin -TotalCount 60 | Set-Content (Join-Path $repo 'dsh-pinned-bin-startup.txt') -Encoding utf8
  $rpc=Join-Path $control 'restricted.jsonl';$boot=Join-Path $control 'restricted-boot.log'

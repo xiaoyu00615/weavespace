@@ -1,13 +1,13 @@
 name: WeaveSpace AI-F05 / isolated DSH runtime feasibility
 on:
   push:
-    branches: [wip/ai-f05-dsh-isolated-runtime-pre, wip/ai-f05-isolated-runtime-r1, wip/ai-f05-isolated-runtime-r2, wip/ai-f05-isolated-runtime-r3]
+    branches: [wip/ai-f05-dsh-isolated-runtime-pre, wip/ai-f05-isolated-runtime-r1, wip/ai-f05-isolated-runtime-r2, wip/ai-f05-isolated-runtime-r3, wip/ai-f05-isolated-runtime-r4]
 permissions:
   contents: read
 jobs:
   windows-runtime:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,6 +24,14 @@ jobs:
         shell: pwsh
         run: |
           & .\tools\dev\ai-f05-isolation\run.ps1 -HostIpc
+      - name: Same-volume root deployment single-process positive and negative controls
+        shell: pwsh
+        run: |
+          & .\tools\dev\ai-f05-isolation\run.ps1 -VolumeRoot
+      - name: Same-volume root deployment trusted Host IPC controls
+        shell: pwsh
+        run: |
+          & .\tools\dev\ai-f05-isolation\run.ps1 -VolumeRoot -HostIpc
       - name: Actual pinned DSH runtime with offline mock adapter
         shell: pwsh
         run: |
@@ -36,6 +44,8 @@ jobs:
           path: |
             ai-isolation-result.json
             ai-isolation-host-ipc-result.json
+            ai-isolation-volume-root-result.json
+            ai-isolation-volume-root-host-ipc-result.json
             dsh-isolation-result.json
             dsh-isolation-rpc.jsonl
             dsh-isolation-package-lock.json

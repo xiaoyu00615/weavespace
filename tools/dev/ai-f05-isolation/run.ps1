@@ -1,9 +1,9 @@
-param([switch]$Multi,[switch]$HostIpc)
+param([switch]$Multi,[switch]$HostIpc,[switch]$VolumeRoot)
 if($Multi -and $HostIpc){throw 'Choose a single probe mode'}
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $result = [ordered]@{ scope='Synthetic Node process feasibility; not DSH sandbox acceptance'; positive=$null; restricted=$null; cleanup=$false; failure=$null; exit=1 }
-$evidence = Join-Path $repo $(if($HostIpc){'ai-isolation-host-ipc-result.json'}elseif($Multi){'ai-isolation-multi-result.json'}else{'ai-isolation-result.json'})
+$evidence = Join-Path $repo $(if($VolumeRoot -and $HostIpc){'ai-isolation-volume-root-host-ipc-result.json'}elseif($VolumeRoot){'ai-isolation-volume-root-result.json'}elseif($HostIpc){'ai-isolation-host-ipc-result.json'}elseif($Multi){'ai-isolation-multi-result.json'}else{'ai-isolation-result.json'})
 if($HostIpc){$result.scope='Trusted Host anonymous pipe + single AppContainer process, synthetic only'}
 if($Multi){$result.scope='Synthetic two-process job and IPC feasibility; not full DSH sandbox acceptance'}
 $base = $null; $profile = $null; $listener = $null
@@ -14,7 +14,12 @@ function Grant([string]$path,[string]$sid,[string]$rights) {
 }
 try {
   Add-Type -Path (Join-Path $PSScriptRoot 'AppContainerProbe.cs')
+  if($VolumeRoot){
+    $result.deployment='same-volume-root-owned-fixture'
+    $base = node --input-type=module -e "import {realpathSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join,parse} from 'node:path';const root=parse(realpathSync.native(tmpdir())).root;console.log(mkdtempSync(join(root,'ws-agent-isolation-')))"
+  }else{
   $base = node --input-type=module -e "import {realpathSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';console.log(mkdtempSync(join(realpathSync.native(tmpdir()),'ws-agent-isolation-')))"
+  }
   Assert ($LASTEXITCODE -eq 0 -and $base) 'Fixture allocation failed'
   $runtime=Join-Path $base 'runtime'; $scratch=Join-Path $base 'scratch'; $outside=Join-Path $base 'outside'; $control=Join-Path $base 'control'
   foreach($p in @($runtime,$scratch,$outside,$control)){New-Item -ItemType Directory -Path $p | Out-Null}
