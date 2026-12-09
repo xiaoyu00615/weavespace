@@ -14,7 +14,7 @@ function send(method,params={}){return new Promise((resolve,reject)=>{const id=+
 async function ev(expression){const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
 async function wait(expression){for(let i=0;i<120;i++){try{if(await ev(expression))return;}catch{}await delay(100);}throw Error('Precondition timed out: '+expression);}
 async function click(sel){const ok=await ev('(()=>{const x=document.querySelector('+JSON.stringify(sel)+');if(!x||!x.getClientRects().length)return false;x.click();return true})()');assert.equal(ok,true,'visible click target '+sel);}
-async function clickText(sel,value){const ok=await ev('(()=>{const x=[...document.querySelectorAll('+JSON.stringify(sel)+')].find(e=>e.textContent.includes('+JSON.stringify(value)+')&&!e.disabled&&e.getClientRects().length);if(!x)return false;x.click();return true})()');assert.equal(ok,true,'click '+value);}
+async function clickText(sel,value){const ok=await ev('(()=>{const x=[...document.querySelectorAll('+JSON.stringify(sel)+')].find(e=>e.textContent.includes('+JSON.stringify(value)+' )&&!e.disabled&&e.getClientRects().length);if(!x)return false;x.click();return true})()');assert.equal(ok,true,'click '+value);}
 async function openPluginManager(){
  await click('#workbench-nav-plugins');
  await wait('document.querySelector("#workbench-nav-plugins")?.getAttribute("aria-current")==="page"');
@@ -33,7 +33,7 @@ async function togglePlugin(pluginId,on){
 async function openPanel(){
  await click('#workbench-nav-projects');
  await wait('document.querySelector("#workbench-nav-projects")?.getAttribute("aria-current")==="page"');
- await wait('!!document.querySelector(".ws-side-dock [aria-label=\"AI 对话\"]")');
+ await wait('!!document.querySelector(".ws-side-dock [aria-label=\\"AI 对话\\"]")');
  await click('.ws-side-dock [aria-label="AI 对话"]');
  await wait('!!document.querySelector(".ws-ai-chat")');
 }
@@ -50,32 +50,28 @@ try{
   if(m.method==='Network.requestWillBeSent'){const q=m.params.request,path=new URL(q.url).pathname;if(path.startsWith('/api/extensions/ai/'))report.requests.push({method:q.method,path});}
  };
  await send('Runtime.enable');await send('Page.enable');await send('Network.enable');await send('Page.bringToFront');await send('Page.navigate',{url});
- await wait("document.querySelector('.toolbar__mode')?.dataset.mode==='demo'");
- await wait('document.querySelector("#workbench-nav-projects")?.getAttribute("aria-current")==="page"');
+ await wait("document.querySelector('.toolbar__mode')?.dataset.mode==='live'");
  await test('C01-empty-catalog-guidance-is-visible',async()=>{
   await togglePlugin('weavespace.ai-chat',true);
-  await click('#workbench-nav-projects');
-  await wait('document.querySelector("#workbench-nav-projects")?.getAttribute("aria-current")==="page"');
-  await click('.toolbar__mode[data-mode="demo"]');
-  await wait('!!document.querySelector(\'.toolbar__popover[aria-label="模式"]:not([hidden])\')');
-  await click('.toolbar__popover[aria-label="模式"] button:first-of-type');
-  await wait("document.querySelector('.toolbar__mode')?.dataset.mode==='live'");
-  await click('#workbench-nav-projects');
-  await wait('!!document.querySelector(\'.ws-side-dock [aria-label="AI 对话"]\')');
-  await click('.ws-side-dock [aria-label="AI 对话"]');
-  await wait('!!document.querySelector('+JSON.stringify(panel)+')');
-  await wait("document.querySelector('.ws-ai-chat__setup')?.textContent.includes('尚未配置模型')");
+  await openPanel();
+  await wait("document.querySelector('.ws-ai-chat__setup[data-context=\\"chat\\"]')?.textContent.includes('尚未配置模型')");
   assert.equal(await ev('document.querySelectorAll(".ws-ai-chat__scope select")[1]?.disabled'),true);
   assert.equal(await ev('document.querySelectorAll(".ws-ai-chat__scope select")[1]?.options.length'),1);
+  assert.equal(await ev('document.querySelector(".ws-ai-chat__sessions button")?.disabled'),true);
+  assert.equal(await ev('document.querySelector(".ws-ai-chat textarea")?.disabled'),true);
+  assert.equal(await ev('[...document.querySelectorAll(".ws-ai-chat button")].find(x=>x.textContent.includes("发送"))?.disabled'),true);
   await shot('empty-catalog-chat');
  });
  await test('C02-settings-explains-next-step-without-secret-input',async()=>{
   await clickText(panel+' button','设置');
-  await wait("document.querySelector('.ws-ai-chat__setup')?.textContent.includes('尚未配置模型')");
+  await wait("document.querySelector('.ws-ai-chat__setup[data-context=\\"settings\\"]')?.textContent.includes('尚未配置模型')");
   assert.equal(await ev('!!document.querySelector(".ws-ai-chat input[type=password]")'),false);
-  assert.equal(await ev('document.querySelector(".ws-ai-chat__setup")?.getAttribute("role")'),'status');
+  assert.equal(await ev('document.querySelector(".ws-ai-chat__setup[data-context=\\"settings\\"]")?.getAttribute("role")'),'status');
+  assert.equal(await ev('document.querySelector(".ws-ai-chat__setup[data-context=\\"settings\\"]")?.textContent.includes("npm run configure:ai")'),true);
   await shot('empty-catalog-settings');
  });
+ const forbidden=report.requests.filter(x=>['/api/extensions/ai/create','/api/extensions/ai/send','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/connection-test'].includes(x.path));
+ assert.deepEqual(forbidden,[],'empty catalog must not create sessions, send prompts, or touch credentials');
  exit=report.cases.length===2&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{
