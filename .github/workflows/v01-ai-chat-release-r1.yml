@@ -1,7 +1,9 @@
 name: WeaveSpace V01 AI Chat Release R1
 on:
   push:
-    branches: [wip/v01-ai-chat-release-r1]
+    branches:
+      - wip/v01-ai-chat-release-r1
+      - wip/rel-01-versioned-updater
   pull_request:
     branches: [wip/ai-f05-model-broker-candidate]
 permissions:
