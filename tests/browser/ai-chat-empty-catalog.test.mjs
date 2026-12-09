@@ -54,7 +54,7 @@ try{
  const initialMode=await ev("document.querySelector('.toolbar__mode')?.dataset.mode");
  if(initialMode==='demo'){
   await click('.toolbar__mode[data-mode="demo"]');
-  await wait('!!document.querySelector(\\'.toolbar__popover[aria-label="模式"]:not([hidden])\\')');
+  await wait('Array.from(document.querySelectorAll(".toolbar__popover")).some(x=>x.getAttribute("aria-label")==="模式"&&!x.hidden)');
   await click('.toolbar__popover[aria-label="模式"] button:first-of-type');
   await wait("document.querySelector('.toolbar__mode')?.dataset.mode==='live'");
  }else assert.equal(initialMode,'live','empty-catalog test requires live Host mode');
