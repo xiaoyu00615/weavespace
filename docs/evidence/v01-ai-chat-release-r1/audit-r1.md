@@ -137,3 +137,22 @@ AI Chat 和 DSH Agent 均注册为默认不自动激活。DSH 状态固定为 bl
 - 没有安装 sbx 或修改 Windows 系统功能。
 - 没有合并任何分支。
 - 没有把 synthetic provider 测试称为真实模型验收。
+
+
+## 7. R1 独立分支复验结果
+
+审计分支提交：73b2164b1cb3bd9ac85b08079299d4a89440cfcc  
+工作流：WeaveSpace V01 AI Chat Release R1  
+GitHub Actions run：48260002085  
+https://github.com/xiaoyu00615/weavespace/actions/runs/48260002085
+
+| Job | 结果 | 原始证据 |
+|---|---|---|
+| windows-ai | PASS | AI 专项 119/119，0 fail |
+| p0-regression | PASS | 2826 tests：2823 pass、0 fail、2 skipped、1 todo |
+| managed-browser | PASS | B01–B05 全部通过，exit 0 |
+| shell-build | PASS | Shell typecheck 和 Vite build 成功 |
+
+本轮构建依赖安装报告 0 vulnerabilities。仍有非阻断工具链警告：MSVC /std:c++20 被覆盖为 /std:c++17、NOMINMAX 重定义，以及 Vite 主 chunk 超过 500 kB。需在后续维护任务评估，不得将警告描述为测试失败。
+
+**本轮复验仍不改变 F-01 的结论：** B01–B05 使用同一合成 Host/provider fixture，不包含真实 provider API 调用。因此 CI 全绿只确认自动化集成基线稳定，不能关闭真实模型联调门禁。
