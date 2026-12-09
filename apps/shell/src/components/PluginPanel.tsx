@@ -229,7 +229,7 @@ export function PluginPanel() {
             <header className="plugin-manager__detail-header">
               <PluginGlyph plugin={selected} />
               <div className="plugin-manager__detail-heading">
-                <span className="plugin-manager__eyebrow">PLUGIN DETAILS</span>
+                <span className="plugin-manager__eyebrow">插件详情</span>
                 <h2>{selected.displayName ?? selected.pluginId}</h2>
                 <p>{selected.description ?? '该插件尚未提供中文简介。'}</p>
               </div>
