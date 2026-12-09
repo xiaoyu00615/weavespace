@@ -35,7 +35,7 @@ test('AI startup config is loaded only from <managed-store>/ai-host.json',()=>{
 
 test('missing AI config keeps base Host available and does not load native addons',()=>{
  let reads=0;const calls:string[]=[];
- const fs={lstat(){missing();},readFile(){reads++;throw Error('must not read');}};
+ const fs={lstat(){return missing();},readFile(){reads++;throw Error('must not read');}};
  assert.equal(readAiStartupFile(store,'win32',loader(calls),fs),undefined);
  assert.equal(reads,0);assert.equal(calls.length,0);
 });
