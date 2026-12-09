@@ -20,7 +20,7 @@ test('AI Host setup CLI lists projects without paths and safely merges non-secre
   });
   writeFileSync(join(store,'workspace.json'),workspace,'utf8');
   const script=resolve('tools/configure-ai-host.mjs');
-  const run=(args:string[])=>spawnSync(process.execPath,[script,...args],{encoding:'utf8',windowsHide:true});
+  const run=(args)=>spawnSync(process.execPath,[script,...args],{encoding:'utf8',windowsHide:true});
   const list=run(['--store',store,'--list-projects']);
   assert.equal(list.status,0,list.stderr);
   assert.match(list.stdout,/project-a/);

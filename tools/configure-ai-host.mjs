@@ -12,7 +12,7 @@ const USAGE=[
  '添加/更新一个模型配置并明确授权一个项目:',
  '  npm run configure:ai -- --store <workspace-store> --project <project-id> --profile-id <id> --label <name> --model <model> --endpoint <https-url>',
  '说明: 不接受 API Key 参数；API Key 在 AI Chat 设置中写入 Windows Credential Manager。',
-].join('\\n');
+].join('\n');
 
 function parseArgs(argv){
  const values=new Map();let listProjects=false,help=false;
@@ -56,7 +56,7 @@ function readExisting(path){
 }
 function main(){
  const {values,listProjects,help}=parseArgs(process.argv.slice(2));
- if(help){process.stdout.write(USAGE+'\\n');return;}
+ if(help){process.stdout.write(USAGE+'\n');return;}
  const storeRaw=values.get('--store');
  if(!storeRaw)throw Error('--store is required');
  if(listProjects&&values.size!==1)throw Error('--list-projects cannot be combined with profile options');
@@ -70,7 +70,7 @@ function main(){
  if(!parsed)throw Error('workspace.json is invalid or unavailable');
  const projects=parsed.state.projects;
  if(listProjects){
-  process.stdout.write(JSON.stringify(projects.map(p=>({projectId:p.projectId,name:p.name})),null,2)+'\\n');
+  process.stdout.write(JSON.stringify(projects.map(p=>({projectId:p.projectId,name:p.name})),null,2)+'\n');
   return;
  }
  for(const key of ['--project','--profile-id','--label','--model','--endpoint'])if(!values.has(key))throw Error(key+' is required');
@@ -92,13 +92,13 @@ function main(){
  const nextCatalog=[...existing.catalog.filter(p=>p.id!==profile.id),profile]
   .sort((a,b)=>a.id.localeCompare(b.id));
  const next=parseAiStartupConfig(JSON.stringify({version:1,projects:nextProjects,catalog:nextCatalog}));
- atomicWrite(configPath,storeDir,JSON.stringify(next,null,2)+'\\n');
- process.stdout.write('AI Host config saved.\\n');
- process.stdout.write('Enabled project: '+projectId+'\\n');
- process.stdout.write('Configured model profile: '+profile.id+' ('+profile.label+')\\n');
- process.stdout.write('Restart Host. Enter the API key in AI Chat > Settings; it is stored in Windows Credential Manager.\\n');
+ atomicWrite(configPath,storeDir,JSON.stringify(next,null,2)+'\n');
+ process.stdout.write('AI Host config saved.\n');
+ process.stdout.write('Enabled project: '+projectId+'\n');
+ process.stdout.write('Configured model profile: '+profile.id+' ('+profile.label+')\n');
+ process.stdout.write('Restart Host. Enter the API key in AI Chat > Settings; it is stored in Windows Credential Manager.\n');
 }
 try{main();}catch(err){
- process.stderr.write('[ai-config] '+(err instanceof Error?err.message:'configuration failed')+'\\n');
+ process.stderr.write('[ai-config] '+(err instanceof Error?err.message:'configuration failed')+'\n');
  process.exitCode=1;
 }

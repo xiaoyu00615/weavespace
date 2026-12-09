@@ -35,7 +35,7 @@ let createLocalExtension:ReturnType<typeof readAiStartupFile>;
 try{
   if(args.mode==='managed'){
     createLocalExtension=readAiStartupFile(resolve(args.storeDir));
-    if(!createLocalExtension)process.stderr.write('[extension] AI config not found; AI Chat remains disabled until ai-host.json is configured\\n');
+    if(!createLocalExtension)process.stderr.write('[extension] AI config not found; AI Chat remains disabled until ai-host.json is configured\n');
   }
 }catch{
   process.stderr.write('[extension] AI startup configuration unavailable; base workspace remains enabled\n');
