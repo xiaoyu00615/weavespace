@@ -3,6 +3,7 @@ import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseConfig} from '../apps/server/src/store/config.ts';
 import {CONFIG_FILE,LOCK_FILE} from '../apps/server/src/store/io.ts';
+import {inspectProjectRoot} from '../packages/project-registry/root-status.ts';
 const ROOT_TOKEN_RE=/^\d+:\d+:\d+$/;
 const ID_RE=/^[a-zA-Z0-9._-]{1,128}$/;
 function readStore(storeDir){
@@ -14,11 +15,24 @@ function readStore(storeDir){
  if(!parsed)throw Error('workspace.json 校验失败；拒绝从损坏或不完整的项目配置生成 AI 授权。');
  return {dir,state:parsed.state};
 }
+function projectEligibilityReason(project){
+ if(project.grantSource!=='os-dialog')return 'grant-source-not-os-dialog';
+ if(typeof project.grantedAt!=='string'||project.grantedAt===''||
+    typeof project.canonicalRoot!=='string'||project.canonicalRoot===''||
+    typeof project.rootToken!=='string'||!ROOT_TOKEN_RE.test(project.rootToken))
+  return 'grant-proof-incomplete';
+ let current;
+ try{current=inspectProjectRoot(project.rootDir);}catch{return 'root-unavailable';}
+ if(current.status!=='READY')return 'root-unavailable';
+ if(current.canonicalRoot!==project.canonicalRoot)return 'canonical-root-mismatch';
+ if(current.rootToken!==project.rootToken)return 'root-token-mismatch';
+ return undefined;
+}
 export function inspectAiProjects(storeDir){
  const {state}=readStore(storeDir),eligible=[],skipped=[];
  for(const p of state.projects){
-  if(p.grantSource!=='os-dialog'){skipped.push({projectId:p.projectId,name:p.name,reason:'grant-source-not-os-dialog'});continue;}
-  if(typeof p.rootToken!=='string'||!ROOT_TOKEN_RE.test(p.rootToken)){skipped.push({projectId:p.projectId,name:p.name,reason:'exact-root-token-unavailable'});continue;}
+  const reason=projectEligibilityReason(p);
+  if(reason){skipped.push({projectId:p.projectId,name:p.name,reason});continue;}
   eligible.push({projectId:p.projectId,name:p.name});
  }
  return {eligible,skipped};
@@ -41,7 +55,7 @@ export function buildAiHostConfig({storeDir,projectIds=[],all=false,catalog}){
  if(all&&projectIds.length)throw Error('--all 与 --project-id 不能同时使用。');
  if(!all&&(!Array.isArray(projectIds)||projectIds.length===0))throw Error('必须显式提供 --project-id，或显式使用 --all。');
  const {state}=readStore(storeDir),eligible=new Map();
- for(const p of state.projects)if(p.grantSource==='os-dialog'&&typeof p.rootToken==='string'&&ROOT_TOKEN_RE.test(p.rootToken))eligible.set(p.projectId,p);
+ for(const p of state.projects)if(!projectEligibilityReason(p))eligible.set(p.projectId,p);
  let selected;
  if(all)selected=[...eligible.values()];
  else{

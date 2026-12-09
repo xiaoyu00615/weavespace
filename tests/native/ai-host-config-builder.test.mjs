@@ -7,17 +7,23 @@ import {serializeConfig} from '../../apps/server/src/store/config.ts';
 import {CONFIG_FILE,LOCK_FILE} from '../../apps/server/src/store/io.ts';
 import {buildAiHostConfig,inspectAiProjects,writeAiHostConfig} from '../../tools/build-ai-host-config.mjs';
 import {readAiStartup} from '../../apps/server/src/ai-startup.ts';
+import {inspectProjectRoot} from '../../packages/project-registry/root-status.ts';
 const catalog=[{id:'primary',label:'Primary',model:'test-model',endpoint:'https://provider.example/v1/chat/completions'}];
 function fixture(fn){
  const store=mkdtempSync(join(tmpdir(),'ws-ai-config-builder-'));
  try{
   const a=join(store,'project-a'),b=join(store,'project-b'),c=join(store,'project-c');
   mkdirSync(a);mkdirSync(b);mkdirSync(c);
-  const state={version:5,commitSeq:0,issuedIds:['project-a','project-b','project-c'],revoked:[],
+  const ia=inspectProjectRoot(a),ib=inspectProjectRoot(b),ic=inspectProjectRoot(c);
+  assert.equal(ia.status,'READY');assert.equal(ib.status,'READY');assert.equal(ic.status,'READY');
+  const grantedAt='2026-12-09T00:00:00.000Z';
+  const state={version:5,commitSeq:0,issuedIds:['project-a','project-b','project-c','project-d','project-e'],revoked:[],
    projects:[
-    {projectId:'project-a',name:'A',rootDir:a,rootToken:'1:2:3',grantSource:'os-dialog'},
-    {projectId:'project-b',name:'B',rootDir:b,rootToken:'4:5:6',grantSource:'unspecified'},
+    {projectId:'project-a',name:'A',rootDir:a,canonicalRoot:ia.canonicalRoot,rootToken:ia.rootToken,grantedAt,grantSource:'os-dialog'},
+    {projectId:'project-b',name:'B',rootDir:b,canonicalRoot:ib.canonicalRoot,rootToken:ib.rootToken,grantedAt,grantSource:'unspecified'},
     {projectId:'project-c',name:'C',rootDir:c,grantSource:'os-dialog'},
+    {projectId:'project-d',name:'D',rootDir:c,canonicalRoot:ic.canonicalRoot,rootToken:'1:2:3',grantedAt,grantSource:'os-dialog'},
+    {projectId:'project-e',name:'E',rootDir:c,canonicalRoot:c+'-stale',rootToken:ic.rootToken,grantedAt,grantSource:'os-dialog'},
    ],hidden:[],trash:[],metadata:[]};
   writeFileSync(join(store,CONFIG_FILE),serializeConfig(state),'utf8');fn(store);
  }finally{rmSync(store,{recursive:true,force:true});}
@@ -27,7 +33,9 @@ test('CFG01 project inspection exposes only eligible IDs and never paths or root
  assert.deepEqual(result.eligible,[{projectId:'project-a',name:'A'}]);
  assert.deepEqual(result.skipped.map(x=>({projectId:x.projectId,reason:x.reason})),[
   {projectId:'project-b',reason:'grant-source-not-os-dialog'},
-  {projectId:'project-c',reason:'exact-root-token-unavailable'},
+  {projectId:'project-c',reason:'grant-proof-incomplete'},
+  {projectId:'project-d',reason:'root-token-mismatch'},
+  {projectId:'project-e',reason:'canonical-root-mismatch'},
  ]);
  assert.equal(JSON.stringify(result).includes('1:2:3'),false);
  assert.equal(JSON.stringify(result).includes('rootDir'),false);
@@ -44,7 +52,9 @@ test('CFG03 --all is explicit and includes only OS-dialog projects with exact ro
 test('CFG04 implicit all, untrusted project, missing root identity and duplicate IDs are rejected',()=>fixture(store=>{
  assert.throws(()=>buildAiHostConfig({storeDir:store,catalog}),/显式/);
  assert.throws(()=>buildAiHostConfig({storeDir:store,projectIds:['project-b'],catalog}),/本机目录选择器/);
- assert.throws(()=>buildAiHostConfig({storeDir:store,projectIds:['project-c'],catalog}),/精确根身份/);
+ assert.throws(()=>buildAiHostConfig({storeDir:store,projectIds:['project-c'],catalog}),/本机目录选择器|不存在/);
+ assert.throws(()=>buildAiHostConfig({storeDir:store,projectIds:['project-d'],catalog}),/本机目录选择器|不存在/);
+ assert.throws(()=>buildAiHostConfig({storeDir:store,projectIds:['project-e'],catalog}),/本机目录选择器|不存在/);
  assert.throws(()=>buildAiHostConfig({storeDir:store,projectIds:['project-a','project-a'],catalog}),/重复/);
  assert.throws(()=>buildAiHostConfig({storeDir:store,projectIds:['project-a'],all:true,catalog}),/不能同时/);
 }));

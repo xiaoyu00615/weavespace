@@ -18,7 +18,7 @@
 
 输出只包含项目 ID、显示名和不符合条件的原因，不输出本机路径或 rootToken。
 
-只有 grantSource=os-dialog 且存在精确根身份的项目可被选入。其它项目不会被静默放行。
+只有 grantSource=os-dialog、grantedAt/canonicalRoot/rootToken 完整，且当前磁盘根身份与持久化身份逐字匹配的项目可被选入。根目录被移动、替换或授权证据不完整时会被跳过。其它项目不会被静默放行。
 
 ## 3. 配置模型目录
 
