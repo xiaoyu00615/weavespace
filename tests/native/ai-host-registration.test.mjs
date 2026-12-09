@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
 import {test} from 'node:test';
 import {createRequire} from 'node:module';
 import {mkdtempSync,realpathSync,rmSync,mkdirSync,writeFileSync,readdirSync,existsSync,symlinkSync} from 'node:fs';
@@ -10,6 +11,7 @@ import {createProjectRuntime} from '../../apps/server/src/project-runtime.ts';
 import {inspectProjectRoot} from '../../packages/project-registry/index.ts';
 import {createAiHostExtension} from '../../apps/server/src/ai-host-extension.ts';
 import {readAiStartup} from '../../apps/server/src/ai-startup.ts';
+import {createFileProjectStore,LOCK_FILE} from '../../apps/server/src/store/index.ts';
 const native=createRequire(import.meta.url)(resolve('packages/storage/native/windows/build/Release/ai_session_native.node'));
 const vault=createRequire(import.meta.url)(resolve('packages/ai/native/windows/build/Release/ai_credential_vault.node'));
 const temp=realpathSync.native(tmpdir());
@@ -275,4 +277,57 @@ test('R09 managed Host uses the real Windows credential vault with a synthetic p
   assert.equal(vault.remove(target),true);
   assert.equal(vault.read(target),null);
  }
+});
+
+test('R10 main.ts managed process loads the configured AI Host and project allowlist',{timeout:20000},async()=>{
+ const base=mkdtempSync(join(temp,'ws-ai-main-process-'));
+ const projectRoot=join(base,'project'),storeDir=join(base,'store');
+ mkdirSync(projectRoot);
+ const projectId='proc-'+randomUUID().replaceAll('-','').slice(0,16);
+ const record=entry(projectId,projectRoot);
+ const seed=createFileProjectStore({dir:storeDir});
+ try{await seed.commitAdd({...record,opId:'op-'+randomUUID()});}
+ finally{seed.close();}
+ const profile={id:'proc-'+randomUUID().slice(0,12),label:'Process startup test',model:'synthetic-model',endpoint:'https://provider.example/v1/chat/completions'};
+ const raw=JSON.stringify({version:1,projects:[{projectId,rootToken:record.rootToken}],catalog:[profile]});
+ const child=spawn(process.execPath,['--experimental-strip-types','apps/server/src/main.ts','--workspace-store',storeDir,'0'],{
+  cwd:process.cwd(),env:{...process.env,WS_AI_HOST_CONFIG:raw},stdio:['ignore','pipe','pipe'],windowsHide:true,
+ });
+ let stdout='',stderr='',spawnError;
+ child.stdout.setEncoding('utf8');child.stdout.on('data',chunk=>{stdout+=chunk;});
+ child.stderr.setEncoding('utf8');child.stderr.on('data',chunk=>{stderr+=chunk;});
+ child.on('error',error=>{spawnError=error;});
+ const exited=new Promise(resolve=>child.once('close',(code,signal)=>resolve({code,signal})));
+ try{
+  const deadline=Date.now()+12000;let url;
+  while(Date.now()<deadline){
+   if(spawnError)throw spawnError;
+   const match=stdout.match(/\[g1\]\s+live api\s+(http:\/\/(?:127\.0\.0\.1|\[::1\]):\d+)/);
+   if(match){url=match[1];break;}
+   if(child.exitCode!==null||child.signalCode!==null)throw Error('main.ts exited before listening; stdout='+stdout+' stderr='+stderr);
+   await new Promise(resolve=>setTimeout(resolve,25));
+  }
+  assert.ok(url,'main.ts did not announce a listening URL; stdout='+stdout+' stderr='+stderr);
+  const tokenResponse=await fetch(url+'/api/session-token',{signal:AbortSignal.timeout(3000)});
+  assert.equal(tokenResponse.status,200);
+  const tokenBody=await tokenResponse.json();assert.equal(typeof tokenBody.token,'string');
+  const availabilityResponse=await fetch(url+'/api/extensions/ai/availability',{signal:AbortSignal.timeout(3000)});
+  assert.deepEqual(await availabilityResponse.json(),{status:'APPLIED',available:true});
+  const headers={'content-type':'application/json','x-ws-token':tokenBody.token,origin:url};
+  const modelsResponse=await fetch(url+'/api/extensions/ai/models',{method:'POST',headers,body:JSON.stringify({projectId}),signal:AbortSignal.timeout(3000)});
+  assert.equal(modelsResponse.status,200);
+  const models=await modelsResponse.json();
+  assert.deepEqual(models,{status:'ready',profiles:[{id:profile.id,label:profile.label,model:profile.model}]});
+  const listResponse=await fetch(url+'/api/extensions/ai/list',{method:'POST',headers,body:JSON.stringify({projectId}),signal:AbortSignal.timeout(3000)});
+  assert.equal(listResponse.status,200);
+  assert.deepEqual(await listResponse.json(),{status:'ready',projectDataId:null,sessionIds:[]});
+  assert.equal(existsSync(join(projectRoot,'.weavespace')),false);
+ }finally{
+  if(child.exitCode===null&&child.signalCode===null)child.kill('SIGTERM');
+  let result=await Promise.race([exited,new Promise(resolve=>setTimeout(()=>resolve(null),4000))]);
+  if(!result&&child.exitCode===null&&child.signalCode===null)child.kill('SIGKILL');
+  if(!result)await Promise.race([exited,new Promise(resolve=>setTimeout(()=>resolve(null),3000))]);
+  rmSync(base,{recursive:true,force:true});
+ }
+ assert.equal(existsSync(join(storeDir,LOCK_FILE)),false);
 });
