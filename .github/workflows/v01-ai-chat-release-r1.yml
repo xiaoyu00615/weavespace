@@ -107,7 +107,7 @@ jobs:
           "TMP=$owned" >> $env:GITHUB_ENV
       - name: Build native AI backend
         run: node tools/build-ai-session-native.mjs
-      - name: Real managed Chrome AI chat acceptance
+      - name: Managed Chrome AI chat acceptance (synthetic provider fixture)
         shell: pwsh
         run: |
           & .\tools\browser\run-ai-chat-managed.ps1
