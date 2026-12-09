@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 const url=process.env.WS_A11Y_APP_URL,port=Number(process.env.WS_A11Y_CDP_PORT),dir=process.env.WS_A11Y_EVIDENCE;
 if(!url||new URL(url).hostname!=='127.0.0.1'||!Number.isInteger(port)||!dir)throw Error('Explicit isolated environment required');
 mkdirSync(dir,{recursive:true});
-const report={scope:'actual Shell + managed Host + native session storage; synthetic upstream/vault, no real provider',head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cases:[],snapshots:[],requests:[],responses:[]};
+const report={scope:'actual Shell + managed Host + native session storage; synthetic upstream/vault, no real provider',head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cases:[],snapshots:[],requests:[],responses:[],diagnostics:[]};
 let ws,seq=0,exit=2;
 const pending=new Map();
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
@@ -43,9 +43,12 @@ async function openPanel(){
 }
 async function togglePlugin(pluginId,on){
  await openPluginManager();
+ const inventory=await ev('JSON.stringify({count:document.querySelector(".plugin-manager__count")?.textContent,rows:[...document.querySelectorAll(".plugin-manager__item")].map(x=>({id:x.dataset.plugin,title:x.textContent.trim()})),detail:document.querySelector(".plugin-manager__detail")?.textContent.trim().slice(0,240)})');
+ report.diagnostics.push({stage:'plugin-manager-inventory',pluginId,inventory:JSON.parse(inventory)});
  const row='.plugin-manager__item[data-plugin="'+pluginId+'"]';
  const action='.plugin-manager__action[data-plugin="'+pluginId+'"]';
- await wait(exists(row));await click(row);await wait(exists(action));
+ if(!(await ev(exists(row)))){await shot('plugin-manager-inventory');throw Error('Plugin not registered in visible PluginPanel: '+pluginId+'; inventory='+inventory);}
+ await click(row);await wait(exists(action));
  const actual=await ev('document.querySelector('+JSON.stringify(action)+')?.dataset.active');
  if(actual!==String(on))await click(action);
  await wait('document.querySelector('+JSON.stringify(action)+')?.dataset.active==='+JSON.stringify(String(on)));
