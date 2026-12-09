@@ -1,0 +1,77 @@
+name: WeaveSpace AI-P0-01B / trusted startup config
+on:
+  push:
+    branches:
+      - 'wip/ai-p0-01b-host-config'
+permissions:
+  contents: read
+concurrency:
+  group: ai-p0-01b-host-config-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout exact SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify fixed SHA
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Checkout SHA mismatch' }
+          if ((git rev-parse --abbrev-ref HEAD) -ne 'HEAD') { throw 'Expected detached checkout' }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/shell/package-lock.json
+      - name: Install locked dependencies
+        run: |
+          npm ci 2>&1 | Tee-Object -FilePath ai-p0-01b-root-install.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --prefix apps/shell 2>&1 | Tee-Object -FilePath ai-p0-01b-shell-install.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: AI startup config contract
+        run: |
+          node --test --test-reporter=tap tests/suites/169-ai-p0-01b-startup-config.test.ts 2>&1 | Tee-Object -FilePath ai-p0-01b-contract.tap
+          $rc = $LASTEXITCODE
+          "contract=$rc" | Set-Content ai-p0-01b-exits.log
+          exit $rc
+      - name: Typecheck core
+        run: |
+          npm run typecheck 2>&1 | Tee-Object -FilePath ai-p0-01b-typecheck-core.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Typecheck applications
+        run: |
+          npm run typecheck:apps 2>&1 | Tee-Object -FilePath ai-p0-01b-typecheck-apps.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build Shell
+        run: |
+          npm run build:shell 2>&1 | Tee-Object -FilePath ai-p0-01b-build-shell.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check package boundaries
+        run: |
+          npm run check:package 2>&1 | Tee-Object -FilePath ai-p0-01b-package-check.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify tracked source unchanged
+        if: always()
+        run: |
+          git diff --exit-code HEAD --
+          if ($LASTEXITCODE -ne 0) { throw 'Tracked source changed during CI' }
+      - name: Preserve P0-01B evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-p0-01b-startup-config-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ai-p0-01b-*.log
+            ai-p0-01b-*.tap
+          if-no-files-found: error
+          retention-days: 30
