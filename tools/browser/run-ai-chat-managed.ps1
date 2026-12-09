@@ -57,6 +57,21 @@ try {
   "ai-chat-browser-native=$rc" | Tee-Object -FilePath (Join-Path $root 'ci-exits.log') -Append
   if ($before -ne $after) { throw 'Managed fixture file changed' }
   if ($rc -ne 0) { throw "AI chat browser failed: $rc" }
+  Stop-Owned $dockHost
+  $dockHost = $null
+  $emptyFixture = Join-Path $env:WS_CI_OWNED_TEMP 'ai-chat-empty-catalog-fixture'
+  if (Test-Path -LiteralPath $emptyFixture) { throw 'Empty-catalog fixture already exists' }
+  $dockHost = Start-Process -FilePath $nodePath -ArgumentList @('tools/browser/ai-chat-managed-host.mjs','--port','5177','--base',('"' + $emptyFixture + '"'),'--empty-catalog') -WorkingDirectory $root -RedirectStandardOutput (Join-Path $ev 'empty-catalog-host.stdout.log') -RedirectStandardError (Join-Path $ev 'empty-catalog-host.stderr.log') -PassThru
+  Wait-Ready { $s=Invoke-RestMethod -Uri 'http://127.0.0.1:5177/api/workspace/state' -TimeoutSec 2; $s.status -eq 'APPLIED' -and $s.projects.Count -eq 2 -and $s.workspaceMode -eq 'multi' } $dockHost 'Empty-catalog Host'
+  $emptyDoc = Join-Path $emptyFixture 'project-a/README.md'
+  $emptyBefore = (Get-FileHash -LiteralPath $emptyDoc -Algorithm SHA256).Hash
+  node tests/browser/ai-chat-empty-catalog.test.mjs 2>&1 | Tee-Object -FilePath (Join-Path $ev 'ai-chat-empty-catalog-native.log')
+  $emptyRc = $LASTEXITCODE
+  $emptyAfter = (Get-FileHash -LiteralPath $emptyDoc -Algorithm SHA256).Hash
+  @{ before=$emptyBefore; after=$emptyAfter; unchanged=($emptyBefore -eq $emptyAfter) } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'empty-catalog-fixture-hash.json')
+  "ai-chat-empty-catalog-native=$emptyRc" | Tee-Object -FilePath (Join-Path $root 'ci-exits.log') -Append
+  if ($emptyBefore -ne $emptyAfter) { throw 'Empty-catalog fixture file changed' }
+  if ($emptyRc -ne 0) { throw "AI empty-catalog browser failed: $emptyRc" }
 } finally {
   try { Stop-Owned $chrome } finally { try { Stop-Owned $vite } finally { Stop-Owned $dockHost } }
 }

@@ -87,8 +87,9 @@ const picker = createFakePicker([{ status: 'picked', folder: { absolutePath: roo
 
 const native=createRequire(import.meta.url)(resolve('packages/storage/native/windows/build/Release/ai_session_native.node'));
 const keys=new Map();
+const emptyCatalog=process.argv.includes('--empty-catalog');
 const profile={id:'browser-test',label:'Browser test',model:'synthetic',endpoint:'https://provider.example/v1/chat/completions'};
-const models={catalog:[profile],vault:{read:k=>keys.get(k)??null,write:(k,v)=>{keys.set(k,v);return true;},remove:k=>{keys.delete(k);return true;}},canUse:()=>true,canManage:()=>true,
+const models={catalog:emptyCatalog?[]:[profile],vault:{read:k=>keys.get(k)??null,write:(k,v)=>{keys.set(k,v);return true;},remove:k=>{keys.delete(k);return true;}},canUse:()=>true,canManage:()=>true,
  fetcher:async(_url,init)=>{
   if(init.headers.Authorization!=='Bearer synthetic-browser-key')return new Response('denied',{status:401});
   const text='data: {"choices":[{"index":0,"delta":{"content":"验收回复"},"finish_reason":null}]}\n\ndata: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n';
