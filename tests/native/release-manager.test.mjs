@@ -13,7 +13,7 @@ function fixture(fn){
  function git(...args){return execFileSync('git',args,{cwd:source,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();}
  git('init','-b','release/stable');git('config','user.email','test@example.invalid');git('config','user.name','Release test');
  // The fake builder's artifact is intentionally ignored, like real dist/node_modules/native outputs.
- writeFileSync(join(source,'.gitignore'),'artifact.txt\\n');git('add','.gitignore');git('commit','-m','ignore generated fixture artifact');
+ writeFileSync(join(source,'.gitignore'),'artifact.txt\n');git('add','.gitignore');git('commit','-m','ignore generated fixture artifact');
  function commit(body){writeFileSync(join(source,'app.txt'),body);git('add','app.txt');git('commit','-m',body);return git('rev-parse','HEAD');}
  const first=commit('first');let builds=0,fail=false;
  const manager=createReleaseManager({root,remote:source,build:cwd=>{builds++;if(fail)throw Error('build failed');writeFileSync(join(cwd,'artifact.txt'),'ready');},verify:cwd=>{if(!existsSync(join(cwd,'artifact.txt')))throw Error('Missing release output');}});
