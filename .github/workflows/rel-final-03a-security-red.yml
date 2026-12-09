@@ -1,0 +1,50 @@
+name: WeaveSpace REL-FINAL-03A security RED
+on:
+  push:
+    branches: [wip/rel-final-03a-updater-security-red]
+permissions:
+  contents: read
+jobs:
+  windows-security-red:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Verify fixed SHA and run independent security controls
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          node --experimental-strip-types --test --test-name-pattern=CONTROL tests/native/release-manager-security-red.test.mjs 2>&1 | Tee-Object security-control.tap
+          $rc = $LASTEXITCODE
+          "control_exit=$rc" | Set-Content security-exits.log
+          if ($rc -ne 0) { exit $rc }
+      - name: Run frozen RED expectations and preserve actual exit
+        shell: pwsh
+        run: |
+          node --experimental-strip-types --test --test-name-pattern=RED tests/native/release-manager-security-red.test.mjs 2>&1 | Tee-Object security-red.tap
+          $rc = $LASTEXITCODE
+          "red_exit=$rc" | Add-Content security-exits.log
+          exit $rc
+      - name: Verify tracked source unchanged
+        if: always()
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA changed' }
+          git diff --exit-code HEAD --
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Preserve raw results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-security-red
+          path: |
+            security-control.tap
+            security-red.tap
+            security-exits.log
+          if-no-files-found: error
