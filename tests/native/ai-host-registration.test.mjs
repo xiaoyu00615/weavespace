@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {test} from 'node:test';
 import {createRequire} from 'node:module';
-import {mkdtempSync,realpathSync,rmSync,mkdirSync,writeFileSync,readdirSync,existsSync,symlinkSync} from 'node:fs';
+import {mkdtempSync,realpathSync,rmSync,mkdirSync,writeFileSync,readFileSync,readdirSync,existsSync,symlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {randomUUID,createHash} from 'node:crypto';
 import {createShellServer} from '../../apps/server/src/server.ts';
 import {createProjectRuntime} from '../../apps/server/src/project-runtime.ts';
@@ -327,6 +328,93 @@ test('R10 main.ts managed process loads the configured AI Host and project allow
   let result=await Promise.race([exited,new Promise(resolve=>setTimeout(()=>resolve(null),4000))]);
   if(!result&&child.exitCode===null&&child.signalCode===null)child.kill('SIGKILL');
   if(!result)await Promise.race([exited,new Promise(resolve=>setTimeout(()=>resolve(null),3000))]);
+  rmSync(base,{recursive:true,force:true});
+ }
+});
+
+test('R11 main.ts process performs native-vault chat through a synthetic provider',{timeout:30000},async()=>{
+ const base=mkdtempSync(join(temp,'ws-ai-main-provider-'));
+ const projectRoot=join(base,'project'),storeDir=join(base,'store');
+ mkdirSync(projectRoot);
+ const projectId='proc-'+randomUUID().replaceAll('-','').slice(0,16);
+ const record=entry(projectId,projectRoot);
+ const seed=createFileProjectStore({dir:storeDir});
+ try{await seed.commitAdd({...record,opId:'op-'+randomUUID()});}
+ finally{seed.close();}
+ const profile={id:'proc-'+randomUUID().slice(0,12),label:'Main process test',model:'synthetic-model',endpoint:'https://provider.example/v1/chat/completions'};
+ const secret='synthetic-main-vault-'+randomUUID();
+ const target=createHash('sha256').update(JSON.stringify(['weavespace-ai-v1',profile.id,profile.endpoint])).digest('hex');
+ const callFile=join(base,'provider-calls.jsonl'),shimFile=join(base,'provider-shim.mjs');
+ const shimSource=[
+  "import {appendFileSync} from 'node:fs';",
+  `const endpoint=${JSON.stringify(profile.endpoint)};`,
+  `const callFile=${JSON.stringify(callFile)};`,
+  `const frames=${JSON.stringify(frames)};`,
+  "const originalFetch=globalThis.fetch;",
+  "globalThis.fetch=async(input,init={})=>{",
+  " const url=typeof input==='string'?input:input instanceof URL?input.href:input.url;",
+  " if(url!==endpoint)return originalFetch(input,init);",
+  " appendFileSync(callFile,JSON.stringify({authorization:new Headers(init.headers).get('Authorization'),body:JSON.parse(init.body)})+'\\n');",
+  " return new Response(frames,{headers:{'content-type':'text/event-stream'}});",
+  "};",
+ ].join('\\n');
+ writeFileSync(shimFile,shimSource,'utf8');
+ const raw=JSON.stringify({version:1,projects:[{projectId,rootToken:record.rootToken}],catalog:[profile]});
+ assert.equal(vault.write(target,secret),true);
+ const child=spawn(process.execPath,['--experimental-strip-types','--import',pathToFileURL(shimFile).href,
+  'apps/server/src/main.ts','--workspace-store',storeDir,'0'],{
+  cwd:process.cwd(),env:{...process.env,WS_AI_HOST_CONFIG:raw},stdio:['ignore','pipe','pipe'],windowsHide:true,
+ });
+ let stdout='',stderr='',spawnError;
+ child.stdout.setEncoding('utf8');child.stdout.on('data',chunk=>{stdout+=chunk;});
+ child.stderr.setEncoding('utf8');child.stderr.on('data',chunk=>{stderr+=chunk;});
+ child.on('error',error=>{spawnError=error;});
+ const exited=new Promise(resolve=>child.once('close',(code,signal)=>resolve({code,signal})));
+ try{
+  const deadline=Date.now()+12000;let url;
+  while(Date.now()<deadline){
+   if(spawnError)throw spawnError;
+   const match=stdout.match(/\[g1\]\s+live api\s+(http:\/\/(?:127\.0\.0\.1|\[::1\]):\d+)/);
+   if(match){url=match[1];break;}
+   if(child.exitCode!==null||child.signalCode!==null)throw Error('main.ts exited before listening; stdout='+stdout+' stderr='+stderr);
+   await new Promise(resolve=>setTimeout(resolve,25));
+  }
+  assert.ok(url,'main.ts did not announce a listening URL; stdout='+stdout+' stderr='+stderr);
+  const tokenResponse=await fetch(url+'/api/session-token',{signal:AbortSignal.timeout(5000)});
+  assert.equal(tokenResponse.status,200);
+  const tokenBody=await tokenResponse.json();
+  const headers={'content-type':'application/json','x-ws-token':tokenBody.token,origin:url};
+  const post=async(path,body)=>{
+   const response=await fetch(url+'/api/extensions/ai/'+path,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(5000)});
+   return {status:response.status,body:await response.json()};
+  };
+  assert.deepEqual(await (await fetch(url+'/api/extensions/ai/availability')).json(),{status:'APPLIED',available:true});
+  const settings={projectId,profileId:profile.id};
+  assert.deepEqual(await post('credential-status',settings),{status:200,body:{status:'ready',configured:true}});
+  assert.deepEqual(await post('connection-test',settings),{status:200,body:{status:'ready'}});
+  const created=await post('create',{projectId});assert.equal(created.status,200);
+  const response=await fetch(url+'/api/extensions/ai/send',{method:'POST',headers,
+   body:JSON.stringify({...created.body.ref,profileId:profile.id,content:'main process native vault chat'}),
+   signal:AbortSignal.timeout(8000)});
+  assert.equal(response.status,200);
+  const events=await streamReader(response).all();
+  assert.equal(events.at(-1).result.status,'completed');
+  const read=await post('read',created.body.ref);
+  assert.deepEqual(read.body.messages,[{role:'user',content:'main process native vault chat'},{role:'assistant',content:'hello'}]);
+  const calls=readFileSync(callFile,'utf8').trim().split(/\\r?\\n/).map(line=>JSON.parse(line));
+  assert.equal(calls.length,2);
+  assert.ok(calls.every(call=>call.authorization==='Bearer '+secret));
+  assert.equal(JSON.stringify({settings,events,read}).includes(secret),false);
+  assert.deepEqual(await post('credential-clear',settings),{status:200,body:{status:'ready'}});
+  assert.deepEqual(await post('credential-status',settings),{status:200,body:{status:'ready',configured:false}});
+  assert.equal(vault.read(target),null);
+ }finally{
+  if(child.exitCode===null&&child.signalCode===null)child.kill('SIGTERM');
+  let result=await Promise.race([exited,new Promise(resolve=>setTimeout(()=>resolve(null),4000))]);
+  if(!result&&child.exitCode===null&&child.signalCode===null)child.kill('SIGKILL');
+  if(!result)await Promise.race([exited,new Promise(resolve=>setTimeout(()=>resolve(null),3000))]);
+  assert.equal(vault.remove(target),true);
+  assert.equal(vault.read(target),null);
   rmSync(base,{recursive:true,force:true});
  }
 });
