@@ -1,7 +1,7 @@
 name: WeaveSpace REL-FINAL-03A security RED
 on:
   push:
-    branches: [wip/rel-final-03a-updater-security-red]
+    branches: [wip/rel-final-03a-updater-security-red, wip/rel-final-03b-updater-security-fix]
 permissions:
   contents: read
 jobs:

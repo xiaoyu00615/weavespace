@@ -3,7 +3,7 @@
  * The CLI has a fixed upstream; a local upstream/build may be injected only by tests.
  */
 import {execFileSync,spawnSync} from 'node:child_process';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 import {existsSync,lstatSync,realpathSync,mkdirSync,readdirSync,readFileSync,writeFileSync,renameSync,unlinkSync} from 'node:fs';
 import {dirname,join,resolve,relative,isAbsolute} from 'node:path';
 
@@ -41,9 +41,12 @@ function validateState(s){
 }
 function git(args,cwd){
  const env={...process.env};
- // Do not inherit a caller's working-tree/index override.
- for(const k of ['GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE','GIT_COMMON_DIR','GIT_OBJECT_DIRECTORY','GIT_ALTERNATE_OBJECT_DIRECTORIES','GIT_CONFIG_COUNT','GIT_CONFIG_PARAMETERS'])delete env[k];
- return execFileSync('git',args,{cwd,env,encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:180000,maxBuffer:8*1024*1024,windowsHide:true}).trim();
+ // The release mirror is controlled locally, not by ambient Git config.
+ for(const k of Object.keys(env))if(k.toUpperCase().startsWith('GIT_'))delete env[k];
+ env.GIT_CONFIG_NOSYSTEM='1';
+ env.GIT_CONFIG_GLOBAL='/dev/null';
+ env.GIT_TERMINAL_PROMPT='0';
+ return execFileSync('git',['--no-replace-objects','-c','core.hooksPath=/dev/null','-c','core.fsmonitor=false','-c','http.sslVerify=true',...args],{cwd,env,encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:180000,maxBuffer:8*1024*1024,windowsHide:true}).trim();
 }
 export function npmCli(){
  const p=join(dirname(process.execPath),'node_modules','npm','bin','npm-cli.js');
@@ -75,13 +78,63 @@ export function verifyRelease(cwd){
  }
 }
 
+// Hash the prepared executable/runtime trees, not user assets or unrelated caches.
+// Record a deterministic digest outside the worktree, under the trusted control root.
+const RUNTIME_ROOTS=[
+ 'node_modules','apps/shell/node_modules','apps/shell/dist',
+ 'packages/storage/native/windows/build/Release','packages/ai/native/windows/build/Release',
+];
+function runtimeDigest(cwd){
+ const hash=createHash('sha256');
+ let files=0;
+ function walk(rel,optional=false){
+  const path=join(cwd,rel);
+  let s;
+  try{s=lstatSync(path);}catch(e){
+   if(optional&&e.code==='ENOENT'){hash.update(JSON.stringify(['absent',rel])+'\n');return;}
+   throw e;
+  }
+  if(s.isSymbolicLink()||!same(resolve(path),realpathSync.native(path)))throw Error('Invalid runtime path: '+rel);
+  if(s.isDirectory()){
+   for(const name of readdirSync(path).sort())walk(rel+'/'+name);
+   return;
+  }
+  if(!s.isFile())throw Error('Invalid runtime file: '+rel);
+  const content=readFileSync(path);
+  hash.update(JSON.stringify(['file',rel,content.length,createHash('sha256').update(content).digest('hex')])+'\n');
+  files++;
+ }
+ for(const rel of RUNTIME_ROOTS)walk(rel,true);
+ return {files,digest:hash.digest('hex')};
+}
 export function createReleaseManager({root,remote=UPSTREAM,build=buildRelease,verify=build===buildRelease?verifyRelease:()=>{}}){
  const install=resolve(root),statePath=join(install,'state.json'),mirror=join(install,'repo.git'),versions=join(install,'versions'),lock=join(install,'operation.lock');
  function bare(args){return git(['--git-dir='+mirror,...args],install);}
+ function mirrorConfig(){
+  const config=join(mirror,'config');
+  readRegular(config);
+  const allowed=new Set(['core.repositoryformatversion','core.filemode','core.bare','core.symlinks','core.ignorecase','core.logallrefupdates','core.precomposeunicode','remote.origin.url','remote.origin.fetch']);
+  const keys=git(['config','--file',config,'--no-includes','--name-only','--list'],install).split(/\r?\n/).filter(Boolean);
+  if(keys.some(k=>!allowed.has(k))||keys.filter(k=>k==='remote.origin.url').length!==1)throw Error('Unexpected release Git configuration');
+  if(git(['config','--file',config,'--no-includes','--get','remote.origin.url'],install)!==remote)throw Error('Unexpected upstream');
+ }
+ function integrityPath(entry){return join(install,'integrity-'+entry.slot+'.json');}
+ function seal(entry,cwd){
+  const record={version:1,sha:entry.sha,slot:entry.slot,...runtimeDigest(cwd)};
+  writeFileSync(integrityPath(entry),JSON.stringify(record)+'\n',{flag:'wx',mode:0o600});
+ }
+ function verifyPrepared(entry,cwd){
+  verify(cwd);
+  const record=JSON.parse(readRegular(integrityPath(entry)));
+  if(!exact(record,['version','sha','slot','files','digest'])||record.version!==1||record.sha!==entry.sha||record.slot!==entry.slot||
+     !Number.isSafeInteger(record.files)||record.files<0||typeof record.digest!=='string'||!/^[0-9a-f]{64}$/.test(record.digest))throw Error('Invalid release integrity record');
+  const actual=runtimeDigest(cwd);
+  if(record.files!==actual.files||record.digest!==actual.digest)throw Error('Release runtime integrity mismatch');
+ }
  function load(){
   directory(install);directory(mirror);directory(versions);
+  mirrorConfig();
   const s=validateState(JSON.parse(readRegular(statePath)));
-  if(bare(['config','--get','remote.origin.url'])!==remote)throw Error('Unexpected upstream');
   return s;
  }
  function acquire(){
@@ -97,7 +150,7 @@ export function createReleaseManager({root,remote=UPSTREAM,build=buildRelease,ve
   renameSync(tmp,statePath);
  }
  function remoteHead(s){
-  const ref=CHANNELS[s.channel],raw=git(['ls-remote','--exit-code','--refs',remote,ref],install);
+  const ref=CHANNELS[s.channel],raw=bare(['ls-remote','--exit-code','--refs',remote,ref]);
   const [sha,name,...extra]=raw.split(/\s+/);
   if(!SHA.test(sha)||name!==ref||extra.length)throw Error('Channel has no unambiguous published head');
   return sha;
@@ -131,7 +184,7 @@ export function createReleaseManager({root,remote=UPSTREAM,build=buildRelease,ve
   try{
    const s=load();
    if(remoteHead(s)!==approvedSha)throw Error('Channel head changed; check again before approving');
-   if(s.active){const active=versionPath(s.active);if(s.active.sha===approvedSha){verify(active);return {status:'unchanged',sha:approvedSha};}}
+   if(s.active){const active=versionPath(s.active);if(s.active.sha===approvedSha){verifyPrepared(s.active,active);return {status:'unchanged',sha:approvedSha};}}
    bare(['fetch','--no-tags','--no-recurse-submodules','origin',CHANNELS[s.channel]]);
    if(bare(['rev-parse','FETCH_HEAD'])!==approvedSha)throw Error('Channel head changed during fetch');
    if(s.active){
@@ -145,7 +198,10 @@ export function createReleaseManager({root,remote=UPSTREAM,build=buildRelease,ve
    bare(['worktree','add','--detach',cwd,approvedSha]);
    versionPath(entry);
    build(cwd);
-   verify(versionPath(entry));
+   const prepared=versionPath(entry);
+   verify(prepared);
+   seal(entry,prepared);
+   verifyPrepared(entry,prepared);
    // Commit only after build and identity verification. The previous slot is not modified.
    save({...s,active:entry,previous:s.active});
    return {status:'updated',sha:approvedSha,previous:s.active?.sha??null};
@@ -156,14 +212,14 @@ export function createReleaseManager({root,remote=UPSTREAM,build=buildRelease,ve
   try{
    const s=load();
    if(!s.previous)throw Error('No previous prepared version');
-   verify(versionPath(s.previous));
+   verifyPrepared(s.previous,versionPath(s.previous));
    save({...s,active:s.previous,previous:s.active});
    return {status:'rolled-back',sha:s.previous.sha};
   }finally{unlock();}
  }
  function beginLaunch(){
   const unlock=acquire();
-  try{const s=load(),cwd=versionPath(s.active);verify(cwd);return {cwd,sha:s.active.sha,unlock};}
+  try{const s=load(),cwd=versionPath(s.active);verifyPrepared(s.active,cwd);return {cwd,sha:s.active.sha,unlock};}
   catch(e){unlock();throw e;}
  }
  return Object.freeze({init,status,check,update,rollback,beginLaunch});
