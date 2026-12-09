@@ -4,20 +4,21 @@ import {createRequire} from 'node:module';
 import {mkdtempSync,realpathSync,rmSync,mkdirSync,writeFileSync,readdirSync,existsSync,symlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 import {createShellServer} from '../../apps/server/src/server.ts';
 import {createProjectRuntime} from '../../apps/server/src/project-runtime.ts';
 import {inspectProjectRoot} from '../../packages/project-registry/index.ts';
 import {createAiHostExtension} from '../../apps/server/src/ai-host-extension.ts';
 import {readAiStartup} from '../../apps/server/src/ai-startup.ts';
 const native=createRequire(import.meta.url)(resolve('packages/storage/native/windows/build/Release/ai_session_native.node'));
+const vault=createRequire(import.meta.url)(resolve('packages/ai/native/windows/build/Release/ai_credential_vault.node'));
 const temp=realpathSync.native(tmpdir());
 const api='/api/extensions/ai/';
 function entry(projectId,rootDir){
  const r=inspectProjectRoot(rootDir);assert.equal(r.status,'READY');
  return {projectId,name:projectId,rootDir,canonicalRoot:r.canonicalRoot,rootToken:r.rootToken,grantedAt:new Date().toISOString(),grantSource:'os-dialog'};
 }
-async function fixture(fn,modelDeps){
+async function fixture(fn,modelDeps,hostFetcher){
  const base=mkdtempSync(join(temp,'ws-ai-host-registration-'));let server,runtime;
  try{
   const a=join(base,'a'),b=join(base,'b');mkdirSync(a);mkdirSync(b);
@@ -28,7 +29,11 @@ async function fixture(fn,modelDeps){
   let token;
   const managed={create:deps=>(runtime=createProjectRuntime({...deps,store,grantSource:'os-dialog',allowEphemeralRevocation:true}))};
   async function start(raw=JSON.stringify(config)){
-   server=await createShellServer({port:0,managed,createLocalExtension:modelDeps?(deps=>createAiHostExtension({...deps,config:{native,projects:config.projects,models:modelDeps}})):readAiStartup(raw)});
+   const createLocalExtension=modelDeps?(deps=>createAiHostExtension({...deps,config:{native,projects:config.projects,models:modelDeps}})):readAiStartup(raw);
+   const previousFetch=globalThis.fetch;
+   if(hostFetcher)globalThis.fetch=hostFetcher;
+   try{server=await createShellServer({port:0,managed,createLocalExtension});}
+   finally{if(hostFetcher)globalThis.fetch=previousFetch;}
    token=(await (await fetch(server.url+'/api/session-token')).json()).token;assert.ok(token);
   }
   async function restartWithoutAi(){
@@ -235,3 +240,39 @@ test('R08 AI availability endpoint reflects actual extension composition and fai
  await f.restartWithoutAi();
  assert.deepEqual(await f.availability(),{status:200,body:{status:'APPLIED',available:false}});
 }));
+
+test('R09 managed Host uses the real Windows credential vault with a synthetic provider',async()=>{
+ const profile={id:randomUUID(),label:'Native vault test',model:'synthetic-model',endpoint:'https://provider.example/v1/chat/completions'};
+ const secret='synthetic-native-vault-'+randomUUID();
+ const target=createHash('sha256').update(JSON.stringify(['weavespace-ai-v1',profile.id,profile.endpoint])).digest('hex');
+ const providerCalls=[];
+ const providerFetch=async(url,init)=>{
+  providerCalls.push({url:String(url),authorization:new Headers(init.headers).get('Authorization'),body:JSON.parse(init.body)});
+  return new Response(frames,{headers:{'content-type':'text/event-stream'}});
+ };
+ try{
+  await fixture(async f=>{
+   const raw=JSON.stringify({version:1,projects:[{projectId:f.A.projectId,rootToken:f.A.rootToken}],catalog:[profile]});
+   await f.restart(raw);
+   const settings={projectId:f.A.projectId,profileId:profile.id};
+   assert.deepEqual(await f.post('credential-set',{...settings,secret}),{status:200,body:{status:'ready'}});
+   assert.deepEqual(await f.post('credential-status',settings),{status:200,body:{status:'ready',configured:true}});
+   assert.deepEqual(await f.post('connection-test',settings),{status:200,body:{status:'ready'}});
+   assert.equal(providerCalls.length,1);
+   assert.equal(providerCalls[0].authorization,'Bearer '+secret);
+   const created=await f.post('create',{projectId:f.A.projectId});assert.equal(created.status,200);
+   const response=await f.request('send',{...created.body.ref,profileId:profile.id,content:'native vault roundtrip'});
+   assert.equal(response.status,200);
+   const events=await streamReader(response).all();
+   assert.equal(events.at(-1).result.status,'completed');
+   assert.equal(providerCalls.length,2);
+   assert.equal(providerCalls[1].authorization,'Bearer '+secret);
+   const read=await f.post('read',created.body.ref);
+   assert.deepEqual(read.body.messages,[{role:'user',content:'native vault roundtrip'},{role:'assistant',content:'hello'}]);
+   assert.equal(JSON.stringify({settings,events,read}).includes(secret),false);
+  },undefined,providerFetch);
+ }finally{
+  assert.equal(vault.remove(target),true);
+  assert.equal(vault.read(target),null);
+ }
+});
