@@ -94,7 +94,7 @@ const models={catalog:[profile],vault:{read:k=>keys.get(k)??null,write:(k,v)=>{k
   const text='data: {"choices":[{"index":0,"delta":{"content":"验收回复"},"finish_reason":null}]}\n\ndata: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n';
   return new Response(text,{headers:{'content-type':'text/event-stream'}});
  }};
-const server = await createShellServer({port,managedStore:{dir:storeDir,picker},createLocalExtension:deps=>createAiHostExtension({...deps,config:{native,projects:projects.map(p=>({projectId:p.projectId,rootToken:p.rootToken})),models}})});
+const server = await createShellServer({port,managedStore:{dir:storeDir,picker},createLocalExtension:deps=>createAiHostExtension({...deps,config:{native,projects:projects.filter(p=>p.projectId==='project-a').map(p=>({projectId:p.projectId,rootToken:p.rootToken})),models}})});
 
 const health = await (await fetch(`${server.url}/api/health`)).json();
 const snapshotResponse = await fetch(`${server.url}/api/workspace/state`);

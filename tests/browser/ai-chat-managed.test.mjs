@@ -55,8 +55,9 @@ try{
  await wait("document.querySelector('.toolbar__mode')?.dataset.mode==='demo'");
  await test('B01-default-disabled-and-Demo-no-AI-requests',async()=>{
   assert.equal(await ev(exists('.ws-side-dock [aria-label="AI 对话"]')),false);
-  await togglePlugin(true);await openPanel();await wait(text(panel,'无法连接'));
+  await togglePlugin(true);await openPanel();await wait(text(panel,'无法确认 AI 项目授权列表'));
   assert.equal(report.requests.filter(q=>q.path.startsWith('/api/extensions/ai/')).length,0);
+  assert.equal(report.requests.filter(q=>q.path==='/api/session-token').length,0);
   assert.equal(await ev('document.querySelector(".ws-ai-chat__scope select").options.length'),1);
   await shot('demo-disabled');
  });
@@ -67,6 +68,9 @@ try{
   await wait("window.__wsLifecycle?.()?.mode==='live' && window.__wsLifecycle?.()?.workspaceKey");
   await openPanel();
   await wait("document.querySelector('.ws-ai-chat__scope select')?.value==='project-a' && document.querySelectorAll('.ws-ai-chat__scope select')[1]?.value==='browser-test'");
+  assert.deepEqual(await ev("Array.from(document.querySelector('.ws-ai-chat__scope select').options,o=>o.value)"),['','project-a']);
+  const workspace=await ev("fetch('/api/projects').then(r=>r.json())");
+  assert.ok(workspace.projects.some(p=>p.projectId==='project-b'&&p.status==='READY'),'unapproved project remains in core workspace');
   await clickText(panel+' button','设置');
   await wait(text(panel,'未配置'));
   await fill(panel+' input[type=password]','synthetic-browser-key');

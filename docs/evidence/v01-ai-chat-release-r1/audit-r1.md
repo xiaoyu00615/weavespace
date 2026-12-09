@@ -380,3 +380,15 @@ https://github.com/xiaoyu00615/weavespace/actions/runs/48285319186
 上一轮审计文档提交 da2c09e00ea97b150b7940bf387c3b37a697da86 的 CI（48285982221）四项 Job 全部通过。当前文档补充真实供应商 REAL-01–07 验收矩阵，并将本机模型目录加入 Git 忽略规则。
 
 F-01 继续 BLOCKED：需在用户指定的真实 endpoint/model、用户本机凭据及实际 Windows Host 上执行真实验收；不把合成证据替代真实供应商结果。main 未合并，DSH 执行仍关闭。
+
+## 17. V01 全量验收（真实供应商留待本机）
+
+用户确认先完成无真实 API Key 的全部自动化回归；真实供应商 REAL-01–07 留待本人回家，在本机输入 API Key 后进行。
+
+首次 R1.8 验收 f7da300c9d56d6b355266a29d93e3135c6bb3c83，run 48290943278：AI 136/136，P0 2823 pass / 0 fail / 2 skipped / 1 todo，Shell PASS，Chrome B01 FAIL、B02–B05 PASS。B01 等待旧提示“无法连接”超时；保留首次原始证据，不把该轮标为全绿。
+
+本轮同步 B01 新授权错误文案，保留 Demo 零 AI 请求、空项目选择器断言，并增加零 session-token 请求断言。真实 Chrome 夹具只授权 project-a，B02 同时检查未获 AI 授权的 project-b 仍在核心工作台而不在 AI 选择器。
+
+在同一发布工作流加入此前冻结的工作台 Chrome 156/157/158/162/163/164/165/166（六个隔离 Windows Job，fail-fast=false），并纳入 Windows 根身份/NTFS junction 负对照、PowerShell 5.1 logger、包边界、命令面板/Dock 契约、C07 诊断。保留原有 AI、P0、构建和 AI Chrome Job，不减少门禁。结果需以新 SHA 对应 CI 原始日志为准；提交时未执行完毕。
+
+不涉及 DSH 执行，不使用真实供应商或密钥，不合并 main。
