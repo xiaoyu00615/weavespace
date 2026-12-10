@@ -62,6 +62,7 @@ import type { KeyedBatch } from './unsaved-mark-plan.ts';
 export interface MarkMemorySnapshot {
   hints: readonly UnsavedMark[];
   adoptedCarry: readonly UnsavedMark[];
+  retiredHistorical?: readonly UnsavedMark[];
 }
 
 export type RestoreSkipReason =
@@ -208,6 +209,7 @@ export interface WorkspaceRestorer {
   pendingBatch(): KeyedBatch<PersistedTab>;
   /** 某个工作区已认领但未落盘的 carry（TASK-3C）。 */
   adoptedCarry(workspaceKey: string): readonly UnsavedMark[];
+  knownPersistedMarks(workspaceKey: string): readonly UnsavedMark[];
   /**
    * 原子替换某个工作区的内存状态（TASK-3C）：先构造完整快照，再一次性提交。
    * 输入非法时抛异常且**不修改**任何状态；只影响该 key 的批次。
@@ -464,6 +466,8 @@ export function createWorkspaceRestorer(deps: RestoreDeps): WorkspaceRestorer {
   let sourceKey: string | null = null;
   /** 每个工作区一份 `{hints, adoptedCarry}`，整体替换，绝不半更新。 */
   const markMemory = new Map<string, { hints: UnsavedMark[]; adoptedCarry: UnsavedMark[] }>();
+  // Per-page, per-key provenance; never label V1-only hints as durable before a verified write.
+  const persistedBaseline = new Map<string, UnsavedMark[]>();
 
   const isCurrent = (token: number): boolean => epoch === token;
 
@@ -498,6 +502,7 @@ export function createWorkspaceRestorer(deps: RestoreDeps): WorkspaceRestorer {
     // Keep every validated identity until the existing writer retention planner
     // can account for it. No pruning, migration, or storage write here.
     markMemory.set(key, { hints: visible, adoptedCarry: carry });
+    persistedBaseline.set(key, distinct([...read.marks, ...read.carry]));
     return { hints: visible, adoptedCarry: carry,
       notice: read.degraded || read.marks.some(item => !eligible(item))
         ? '部分未保存标记暂未展示；正文未持久化' : '' };
@@ -1069,12 +1074,28 @@ export function createWorkspaceRestorer(deps: RestoreDeps): WorkspaceRestorer {
       const memory = markMemory.get(workspaceKey);
       return memory ? memory.adoptedCarry.map((item) => ({ ...item })) : [];
     },
+    knownPersistedMarks(workspaceKey) {
+      return (persistedBaseline.get(workspaceKey) ?? []).map(mark => ({ ...mark }));
+    },
     replaceMarkState(workspaceKey: string, next: MarkMemorySnapshot) {
       if (!isWorkspaceKey(workspaceKey)) throw new Error('mark memory: invalid workspace key');
       // 先完整构造（任一身份非法都会在这里抛），再一次性提交
       const hintsNext = normalizeMarks(next.hints);
       const carryNext = normalizeMarks(next.adoptedCarry);
+      const retired = new Set(normalizeMarks(next.retiredHistorical ?? []).map(identityOf));
+      const durable = distinct([...hintsNext, ...carryNext]);
+      // Retire only old metadata flags, never file bodies or layout identities.
+      // This is reached only after a verified record write, never on a refused plan.
+      const keep = (mark: UnsavedMark) => !retired.has(identityOf(mark));
+      const clear = (tab: PersistedTab) => keep(tab) ? tab : { ...tab, hadUnsavedChanges: false };
+      const nextHints = sourceKey === workspaceKey ? hints.filter(keep) : hints;
+      const nextPending = sourceKey === workspaceKey ? pending.map(clear) : pending;
+      const nextUnclaimed = sourceKey === workspaceKey ? unclaimed.map(clear) : unclaimed;
       markMemory.set(workspaceKey, { hints: hintsNext, adoptedCarry: carryNext });
+      persistedBaseline.set(workspaceKey, durable);
+      hints = nextHints;
+      pending = nextPending;
+      unclaimed = nextUnclaimed;
     },
     forgetConsumedMark(workspaceKey, mark) {
       if (!isWorkspaceKey(workspaceKey)) return;

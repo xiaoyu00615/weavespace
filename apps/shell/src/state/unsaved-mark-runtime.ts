@@ -31,6 +31,7 @@ export interface MarkBatchSource {
   pendingBatch(): KeyedBatch<PersistedTab>;
   /** 已认领但未落盘的 carry（按工作区）。 */
   adoptedCarry(workspaceKey: string): readonly UnsavedMark[];
+  knownPersistedMarks?(workspaceKey: string): readonly UnsavedMark[];
   /** 原子替换某个工作区的两份内存状态。 */
   replaceMarkState(workspaceKey: string, next: MarkStateSnapshot): void;
 }
@@ -52,6 +53,10 @@ export function createMarkRuntimePort(
     adoptedCarry: () => {
       const key = currentKey();
       return key === null ? [] : source.adoptedCarry(key);
+    },
+    knownPersistedMarks: () => {
+      const key = currentKey();
+      return isWorkspaceKey(key) ? source.knownPersistedMarks?.(key) ?? [] : [];
     },
     replaceMarkState: (next) => {
       const key = currentKey();

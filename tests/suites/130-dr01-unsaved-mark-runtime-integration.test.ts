@@ -1287,3 +1287,76 @@ test('MR2-06 final mark consumption clears only own record and own pointer; fore
     assert.equal(s.map.get(unsavedMarkKey(K2)!),other);
   }
 });
+
+
+// REL-FINAL-04C-R3-FIX: replay the real two-page RED through production
+// restorer/writer/consumer with one shared storage, retaining independent origins.
+test('MR3F-01 confirmed foreign-page consumption is not replayed from old durable hints; V1-only hints remain',async()=>{
+  const h=makeRestorer({snapshot:snapshotOf(K,[hintTab('v1-only.md')]),independentMarks:true,
+    connect:async()=>({workspaceKey:K,workspaceMode:'legacy'})});
+  seedMarkPointer(h.storage,K,[m(null,'old.md'),m(null,'keep.md')],[m('p','old-carry.md')]);
+  await h.restorer.restore();
+  assert.equal(consumeConfirmedMark(h.storage,captureMarkReceipt(h.storage,K),m(null,'old.md')),true);
+  assert.equal(consumeConfirmedMark(h.storage,captureMarkReceipt(h.storage,K),m('p','old-carry.md')),true);
+  const result=writeMarksIfAllowed(stateFor([tab('new.md',{dirty:true})]),createMarkRuntimePort(h.restorer,livePort(K)),{
+    storage:h.storage,alive:{kind:'unknown',reason:'incomplete'},retainStoredMarks:true,
+  });
+  assert.equal(result.status,'written');
+  assert.deepEqual(readUnsavedMarks(h.storage,K).marks.map(x=>x.path).sort(),['keep.md','new.md','v1-only.md']);
+  assert.deepEqual(readUnsavedMarks(h.storage,K).carry,[]);
+  assert.deepEqual(h.restorer.unsavedHints().map(x=>x.path).sort(),['keep.md','new.md','v1-only.md']);
+});
+test('MR3F-02 actual current dirty identity is independent evidence, even after foreign consumption',async()=>{
+  const h=makeRestorer({snapshot:snapshotOf(K,[]),independentMarks:true,
+    connect:async()=>({workspaceKey:K,workspaceMode:'legacy'})});
+  seedMarkPointer(h.storage,K,[m(null,'again.md'),m(null,'keep.md')]);
+  await h.restorer.restore();
+  assert.equal(consumeConfirmedMark(h.storage,captureMarkReceipt(h.storage,K),m(null,'again.md')),true);
+  const result=writeMarksIfAllowed(stateFor([tab('again.md',{dirty:true})]),createMarkRuntimePort(h.restorer,livePort(K)),{
+    storage:h.storage,alive:{kind:'unknown',reason:'incomplete'},retainStoredMarks:true,
+  });
+  assert.equal(result.status,'written');
+  assert.deepEqual(readUnsavedMarks(h.storage,K).marks.map(x=>x.path).sort(),['again.md','keep.md']);
+});
+test('MR3F-03 invalid or quarantined newer storage never retires historical hints or mutates bytes',async()=>{
+  for(const variant of ['invalid','quarantine'] as const){
+    const h=makeRestorer({snapshot:snapshotOf(K,[]),independentMarks:true,
+      connect:async()=>({workspaceKey:K,workspaceMode:'legacy'})});
+    seedMarkPointer(h.storage,K,[m(null,'old.md'),m(null,'keep.md')]);await h.restorer.restore();
+    if(variant==='invalid')h.storage.map.set(unsavedMarkKey(K)!,'bad');
+    else {seedIndependent(h.storage,K,[m(null,'keep.md')]);h.storage.map.set(MARKS_MOVING_CORRUPT_KEY,'bad');}
+    const before=new Map(h.storage.map),memory=h.restorer.unsavedHints(),baseline=h.restorer.knownPersistedMarks(K);
+    const result=writeMarksIfAllowed(stateFor([]),createMarkRuntimePort(h.restorer,livePort(K)),{
+      storage:h.storage,alive:{kind:'unknown',reason:'incomplete'},retainStoredMarks:true,
+    });
+    assert.equal(result.status,variant==='invalid'?'unreadable':'guarded');
+    assert.equal(result.replaced,false);assert.deepEqual(h.storage.map,before);
+    assert.deepEqual(h.restorer.unsavedHints(),memory);assert.deepEqual(h.restorer.knownPersistedMarks(K),baseline);
+  }
+});
+test('MR3F-04 ambiguous full-record disappearance retains old metadata, never assumes confirmed consumption',async()=>{
+  const h=makeRestorer({snapshot:snapshotOf(K,[]),independentMarks:true,
+    connect:async()=>({workspaceKey:K,workspaceMode:'legacy'})});
+  seedMarkPointer(h.storage,K,[m(null,'old.md')]);await h.restorer.restore();
+  h.storage.map.delete(unsavedMarkKey(K)!);
+  const result=writeMarksIfAllowed(stateFor([]),createMarkRuntimePort(h.restorer,livePort(K)),{
+    storage:h.storage,alive:{kind:'unknown',reason:'incomplete'},retainStoredMarks:true,
+  });
+  assert.equal(result.status,'written');assert.deepEqual(readUnsavedMarks(h.storage,K).marks,[m(null,'old.md')]);
+});
+test('MR3F-05 failed write does not retire previously durable memory; next successful write converges',async()=>{
+  const h=makeRestorer({snapshot:snapshotOf(K,[]),independentMarks:true,
+    connect:async()=>({workspaceKey:K,workspaceMode:'legacy'})});
+  seedMarkPointer(h.storage,K,[m(null,'old.md'),m(null,'keep.md')]);await h.restorer.restore();
+  assert.equal(consumeConfirmedMark(h.storage,captureMarkReceipt(h.storage,K),m(null,'old.md')),true);
+  h.storage.throwQuota.add(unsavedMarkKey(K)!);
+  const run=()=>writeMarksIfAllowed(stateFor([tab('new.md',{dirty:true})]),createMarkRuntimePort(h.restorer,livePort(K)),{
+    storage:h.storage,alive:{kind:'unknown',reason:'incomplete'},retainStoredMarks:true,
+  });
+  const failed=run();assert.equal(failed.status,'quota');assert.equal(failed.replaced,false);
+  assert.ok(h.restorer.unsavedHints().some(t=>t.path==='old.md'));
+  h.storage.throwQuota.clear();
+  assert.equal(run().status,'written');
+  assert.deepEqual(readUnsavedMarks(h.storage,K).marks.map(t=>t.path).sort(),['keep.md','new.md']);
+  assert.ok(!h.restorer.unsavedHints().some(t=>t.path==='old.md'));
+});

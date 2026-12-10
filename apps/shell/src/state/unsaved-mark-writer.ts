@@ -24,6 +24,7 @@ import {
   readUnsavedMarks,
   writeMarksForAutosave,
   unsavedMarkKey,
+  identityOf,
   type MarksWriteReason,
   type RecordWriteResult,
   type UnsavedMark,
@@ -63,10 +64,12 @@ export interface MarkWriterState {
 export interface MarkStateSnapshot {
   hints: readonly UnsavedMark[];
   adoptedCarry: readonly UnsavedMark[];
+  /** Previously durable identities missing from a newer validated record. */
+  retiredHistorical?: readonly UnsavedMark[];
 }
 
 /** 端口失败阶段（诊断用；写入报告里可观测）。 */
-export type MarkWriterPortStage = 'hints' | 'unclaimed' | 'pending' | 'adopted-carry';
+export type MarkWriterPortStage = 'hints' | 'unclaimed' | 'pending' | 'adopted-carry' | 'persisted-baseline';
 
 /**
  * 运行时端口。`MarkHintPort` 直接用 TASK-2 的定义（`KeyedBatch` 身份契约），
@@ -78,6 +81,8 @@ export type MarkWriterPortStage = 'hints' | 'unclaimed' | 'pending' | 'adopted-c
 export interface MarkWriterPort extends MarkHintPort {
   /** 已认领、尚未落盘的 carry（只读快照）。 */
   adoptedCarry(): readonly UnsavedMark[];
+  /** Same-key identities this page has actually observed in a valid record. */
+  knownPersistedMarks?(): readonly UnsavedMark[];
   /**
    * 用**落盘结果**原子替换内存提示与暂存 carry（写入失败时不得调用）。
    * 实现方必须先完成全部准备，再做一次性提交；抛异常表示"两份都没换"。
@@ -278,21 +283,35 @@ export function writeMarksIfAllowed(
   //    端口抛异常 = 来源未知，**不是"没有标记"**：零写入 + 零内存更新，并带阶段上报。
   let sources: MarkSources;
   let adoptedCarry: readonly UnsavedMark[];
+  let known: readonly UnsavedMark[] = [];
   try {
     sources = collectMarkSources(state, guardedPort(port));
     adoptedCarry = guardPort('adopted-carry', () => port.adoptedCarry());
+    if (options.retainStoredMarks && port.knownPersistedMarks) {
+      known = guardPort('persisted-baseline', () => port.knownPersistedMarks!());
+    }
   } catch (err) {
     const stage = err instanceof PortFailure ? err.stage : null;
     return portFailed(stage, stored.corrupt);
   }
 
+  // A prior validated same-key identity that disappeared from a *present*
+  // newer record must not be replayed from historical memory. A fresh dirty
+  // tab is independent evidence and always wins. Missing whole record is
+  // ambiguous (e.g. storage eviction), so retain history in that case.
+  const onDisk = new Set([...stored.marks, ...stored.carry].map(identityOf));
+  const dirtyIds = new Set(sources.dirty.map(identityOf));
+  const retired = options.retainStoredMarks && stored.kind === 'present'
+    ? known.filter(mark => !onDisk.has(identityOf(mark)) && !dirtyIds.has(identityOf(mark))) : [];
+  const retiredIds = new Set(retired.map(identityOf));
+  const keep = (mark: UnsavedMark) => !retiredIds.has(identityOf(mark));
   // ⑤ 规划：alive 是显式依赖（不接受"从 projects.length 推断"）
   const plan = planMarkSet({
     dirty: sources.dirty,
     historical: options.retainStoredMarks && stored.kind === 'present'
-      ? [...sources.historical, ...stored.marks] : sources.historical,
+      ? [...sources.historical.filter(keep), ...stored.marks] : sources.historical,
     storedCarry,
-    adoptedCarry,
+    adoptedCarry: adoptedCarry.filter(keep),
     mode: state.workspaceMode,
     alive: options.alive,
   });
@@ -360,7 +379,9 @@ export function writeMarksIfAllowed(
 
   // ⑨ 写入即真相：只有记录**已验证成功**才收敛内存，且两份状态**一次原子提交**
   try {
-    port.replaceMarkState({ hints: fitted.marks, adoptedCarry: fitted.carry });
+    port.replaceMarkState({ hints: fitted.marks, adoptedCarry: fitted.carry,
+      ...(retired.length > 0 ? { retiredHistorical: retired } : {}),
+    });
   } catch {
     /*
      * 收敛失败**不回滚已落盘的记录**：磁盘记录已经过读回验证，是权威事实；
