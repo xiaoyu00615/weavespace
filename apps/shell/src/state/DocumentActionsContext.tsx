@@ -1560,7 +1560,10 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
       const current = getState();
       return {
         mode: current.mode,
+        workspaceMode: current.workspaceMode,
         workspaceKey: current.workspaceKey,
+        projectIds: current.projects.map((project) => project.projectId),
+        projectStatuses: current.projects.map((project) => ({ projectId: project.projectId, status: project.status })),
         focusedGroupId: current.focusedGroupId,
         layout: current.layoutTree.root.type,
         /* 递归布局复验（E9）需要看到**真实**的树与组，而不是 DOM 的间接推断。 */
