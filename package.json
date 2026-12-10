@@ -1,9 +1,9 @@
 {
   "name": "weavespace",
   "private": true,
-  "version": "0.0.0-p0",
+  "version": "0.1.0-rc.1",
   "type": "module",
-  "description": "WeaveSpace P0 technical probe workspace (no functional release)",
+  "description": "WeaveSpace V0.1 release candidate: a local-first modular project and file workspace",
   "scripts": {
     "test:p0": "node tests/run-all.ts",
     "typecheck": "tsc -p tsconfig.json",

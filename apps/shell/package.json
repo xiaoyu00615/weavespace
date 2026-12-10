@@ -1,9 +1,9 @@
 {
   "name": "weavespace-shell",
   "private": true,
-  "version": "0.0.0-s9b",
+  "version": "0.1.0-rc.1",
   "type": "module",
-  "description": "WeaveSpace 工作台 Shell（S9-A 布局 + S9-B 真实文件模式）",
+  "description": "WeaveSpace V0.1 Shell: modular project workspace UI",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

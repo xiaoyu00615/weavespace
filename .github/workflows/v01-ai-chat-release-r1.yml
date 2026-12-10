@@ -16,6 +16,8 @@ on:
       - wip/rel-final-04d-final-candidate
       - wip/rel-final-04d-security-review
       - wip/rel-final-04d-r2-unified-candidate
+      - release/v0.1-mainline-docs
+      - main
   pull_request:
     branches: [wip/ai-f05-model-broker-candidate]
 permissions:

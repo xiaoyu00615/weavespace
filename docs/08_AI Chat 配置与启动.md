@@ -1,3 +1,5 @@
+> **当前版本：V0.1.0-rc.1。** 本指南是普通 AI Chat 的操作说明；真实供应商 API Key、SSE、多轮会话与错误场景仍须用户在本机完成 REAL-01—07。合成 Provider CI 不替代真实供应商验收。DSH 保持关闭。
+
 # V0.1 普通 AI Chat：本机配置与启动
 
 本指南只配置普通文本 AI Chat，不启用 DSH Agent，不开放文件读取、工具调用或 Agent 执行。
