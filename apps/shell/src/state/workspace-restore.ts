@@ -52,7 +52,7 @@ import {
   type StorageLike,
 } from './workspace-persistence.ts';
 import type { WorkspaceWriteGate } from './workspace-write-gate.ts';
-import { identityOf, readUnsavedMarks, type UnsavedMark } from './unsaved-marks.ts';
+import { identityOf, readPointer, readUnsavedMarks, type UnsavedMark } from './unsaved-marks.ts';
 import type { KeyedBatch } from './unsaved-mark-plan.ts';
 
 /**
@@ -126,6 +126,8 @@ export interface RestoreDeps {
   store: WorkspaceStore;
   /** Independent metadata, read only after a current Host identity is confirmed. */
   marksStorage?: StorageLike | null;
+  /** No-V1 startup: strictly read-only Host identity, never connectLive. */
+  probeIdentity?(): Promise<ConnectedWorkspace | null>;
   /**
    * 写入闸门（AS-01…AS-05）。恢复期间必须挡住自动保存，
    * 否则残缺陷状态会覆盖完整记录。缺省时不做任何拦截（仅测试夹具可省略）。
@@ -211,6 +213,8 @@ export interface WorkspaceRestorer {
    * 输入非法时抛异常且**不修改**任何状态；只影响该 key 的批次。
    */
   replaceMarkState(workspaceKey: string, next: MarkMemorySnapshot): void;
+  /** Called only after an independently verified consumption write. */
+  forgetConsumedMark(workspaceKey: string, mark: UnsavedMark): void;
   /**
    * 恢复是否**仍在进行**（UX-02C-02-R1.2）。
    *
@@ -474,7 +478,7 @@ export function createWorkspaceRestorer(deps: RestoreDeps): WorkspaceRestorer {
       return true;
     }).map(item => ({ ...item }));
   };
-  function seedOwnMarks(connected: ConnectedWorkspace) {
+  function seedOwnMarks(connected: ConnectedWorkspace, probeOnly = false) {
     const key = connected.workspaceKey;
     const empty = { hints: [] as UnsavedMark[], adoptedCarry: [] as UnsavedMark[], notice: '' };
     if (deps.marksStorage === undefined || !isWorkspaceKey(key)) return empty;
@@ -486,7 +490,7 @@ export function createWorkspaceRestorer(deps: RestoreDeps): WorkspaceRestorer {
     const projects = new Set(deps.getState().projects.map(p => p.projectId));
     const eligible = (item: UnsavedMark) => connected.workspaceMode === 'legacy'
       ? item.projectId === null
-      : item.projectId !== null && projects.has(item.projectId);
+      : item.projectId !== null && (probeOnly || projects.has(item.projectId));
     const visible = distinct(read.marks.filter(eligible));
     const visibleIds = new Set(visible.map(identityOf));
     const carry = distinct([...read.carry, ...read.marks.filter(item => !eligible(item))])
@@ -841,7 +845,25 @@ export function createWorkspaceRestorer(deps: RestoreDeps): WorkspaceRestorer {
     const snapshot = deps.store.readLast();
     if (!snapshot) {
       const empty = emptyReport({ reason: 'no-snapshot' });
-      return { ...empty, notice: '' };
+      // Pointer is only a hint to probe; it never supplies workspace identity.
+      // No layout, mode switch, file request, gate transition or autosave.
+      if (!deps.probeIdentity || deps.marksStorage === undefined) return { ...empty, notice: '' };
+      const pointer = readPointer(deps.marksStorage);
+      if (pointer.kind !== 'present') return { ...empty, notice: '' };
+      const token = epoch, mode = deps.getMode();
+      let connected: ConnectedWorkspace | null = null;
+      try { connected = await deps.probeIdentity(); } catch { /* no verified identity */ }
+      if (!isCurrent(token) || deps.getMode() !== mode || !connected
+          || connected.workspaceKey !== pointer.workspaceKey) return { ...empty, notice: '' };
+      const current = readPointer(deps.marksStorage);
+      if (current.kind !== 'present' || current.raw !== pointer.raw) return { ...empty, notice: '' };
+      const seed = seedOwnMarks(connected, true);
+      sourceKey = connected.workspaceKey;
+      const text = seed.hints.length > 0
+        ? `${seed.hints.length} 个文件曾有未保存修改（正文未持久化，未自动恢复）` : '';
+      const notice = [text, seed.notice].filter(Boolean).join('；');
+      if (notice) deps.dispatch({ type: 'NOTICE', message: notice });
+      return { ...empty, notice };
     }
 
     /*
@@ -1053,6 +1075,22 @@ export function createWorkspaceRestorer(deps: RestoreDeps): WorkspaceRestorer {
       const hintsNext = normalizeMarks(next.hints);
       const carryNext = normalizeMarks(next.adoptedCarry);
       markMemory.set(workspaceKey, { hints: hintsNext, adoptedCarry: carryNext });
+    },
+    forgetConsumedMark(workspaceKey, mark) {
+      if (!isWorkspaceKey(workspaceKey)) return;
+      const id = identityOf(mark);
+      const keep = (item: UnsavedMark) => identityOf(item) !== id;
+      const memory = markMemory.get(workspaceKey);
+      if (memory) markMemory.set(workspaceKey, {
+        hints: memory.hints.filter(keep), adoptedCarry: memory.adoptedCarry.filter(keep),
+      });
+      if (sourceKey === workspaceKey) {
+        hints = hints.filter(keep);
+        // Preserve layout/pending identities; only the confirmed dirty hint is consumed.
+        const clear = (tab: PersistedTab) => keep(tab) ? tab : { ...tab, hadUnsavedChanges: false };
+        unclaimed = unclaimed.map(clear);
+        pending = pending.map(clear);
+      }
     },
     isRestoring() {
       return restoring;

@@ -23,6 +23,7 @@ import { isWorkspaceKey, type StorageLike } from './workspace-persistence.ts';
 import {
   readUnsavedMarks,
   writeMarksForAutosave,
+  unsavedMarkKey,
   type MarksWriteReason,
   type RecordWriteResult,
   type UnsavedMark,
@@ -93,6 +94,8 @@ export interface MarkWriterOptions {
   alive: AliveProjects;
   /** 指针里的项目 id 只作诊断（R7 §4.4 PointerMeta），缺省为空。 */
   pointerProjects?: readonly string[];
+  /** Production retention: do not erase unadopted disk marks on first write/reconnect. */
+  retainStoredMarks?: boolean;
 }
 
 /**
@@ -261,6 +264,14 @@ export function writeMarksIfAllowed(
       pointer: 'none', pointerWrites: 0, corrupt: stored.corrupt, plan: null,
     });
   }
+  if (options.retainStoredMarks && (stored.kind === 'invalid'
+      || (stored.kind === 'present' && stored.commit?.txn !== null))) {
+    const status = stored.kind === 'invalid' ? 'unreadable' : 'guarded';
+    return refused({
+      status, reason: status, counts: emptyCounts(), record: null,
+      pointer: 'none', pointerWrites: 0, corrupt: stored.corrupt, plan: null,
+    });
+  }
   const storedCarry = stored.kind === 'present' ? stored.carry : [];
 
   // ④ 来源：身份契约全部由 TASK-2 的 KeyedBatch 判定，这里不补造 key。
@@ -278,7 +289,8 @@ export function writeMarksIfAllowed(
   // ⑤ 规划：alive 是显式依赖（不接受"从 projects.length 推断"）
   const plan = planMarkSet({
     dirty: sources.dirty,
-    historical: sources.historical,
+    historical: options.retainStoredMarks && stored.kind === 'present'
+      ? [...sources.historical, ...stored.marks] : sources.historical,
     storedCarry,
     adoptedCarry,
     mode: state.workspaceMode,
@@ -304,8 +316,28 @@ export function writeMarksIfAllowed(
   }
 
   // ⑧ 存储写入：普通自动保存 txn=null；记录 / 指针 / 读回语义完全交给 TASK-1
+  // A last-moment same-key raw check catches observable interleaving; localStorage
+  // is not a cross-window CAS. Keep old data rather than overwrite a changed read.
+  const originalStorage = options.storage;
+  const recordKey = unsavedMarkKey(workspaceKey);
+  const verifyOriginal = () => {
+    if (recordKey === null || originalStorage?.getItem(recordKey) !== stored.raw) {
+      throw new Error('mark record changed before write');
+    }
+  };
+  const guardedStorage = options.retainStoredMarks && originalStorage ? {
+    getItem: (key: string) => originalStorage.getItem(key),
+    setItem: (key: string, value: string) => {
+      if (key === recordKey) verifyOriginal();
+      originalStorage.setItem(key, value);
+    },
+    removeItem: (key: string) => {
+      if (key === recordKey) verifyOriginal();
+      originalStorage.removeItem(key);
+    },
+  } : originalStorage;
   const result = writeMarksForAutosave(
-    options.storage,
+    guardedStorage,
     workspaceKey,
     converted.payload,
     { mode: state.workspaceMode, projects: [...(options.pointerProjects ?? [])] },

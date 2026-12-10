@@ -6,6 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { captureMarkReceipt, consumeConfirmedMark } from '../../apps/shell/src/state/unsaved-mark-consumption.ts';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHarness, writeProjectFile } from '../helpers.ts';
@@ -267,6 +268,8 @@ interface RestoreHarness {
 function makeRestorer(opts: {
   snapshot?: PersistedWorkspaceV1;
   independentMarks?: boolean;
+  probeIdentity?: () => Promise<{workspaceKey: string | null; workspaceMode: WorkspaceMode} | null>;
+  initialMode?: ClientMode;
   reclaim?: (tabs: readonly PersistedTab[]) => Promise<{ closed: number; blocked: number; failed: number }>;
   connect?: () => Promise<{ workspaceKey: string | null; workspaceMode: WorkspaceMode } | null>;
   /** 恢复前 state 里已有的项目（决定 `resolveRestorableNode` 能否合成候选节点）。 */
@@ -281,7 +284,7 @@ function makeRestorer(opts: {
 }): RestoreHarness {
   let state: WorkspaceState = {
     ...INITIAL_STATE,
-    mode: 'live',
+    mode: opts.initialMode ?? 'live',
     workspaceMode: 'multi',
     workspaceKey: opts.currentKey === undefined ? INITIAL_STATE.workspaceKey : opts.currentKey,
     projects: opts.projects ?? [],
@@ -293,10 +296,11 @@ function makeRestorer(opts: {
   const gate = createWorkspaceWriteGate();
   const restorer = createWorkspaceRestorer({
     getState: () => state,
-    getMode: () => 'live',
+    getMode: () => state.mode,
     dispatch,
     store: createWorkspaceStore(storage),
     ...(opts.independentMarks ? { marksStorage: storage } : {}),
+    probeIdentity: opts.probeIdentity,
     reclaimStaleViews: opts.reclaim,
     gate,
     connectLive: async () => (opts.connect ? opts.connect() : { workspaceKey: K, workspaceMode: 'multi' }),
@@ -1172,4 +1176,114 @@ test('MR1-05 mark-only seed remains in memory under actual quarantine and cannot
   assert.equal(write.status,'guarded');
   assert.equal(write.replaced,false);
   assert.deepEqual(h.storage.map,before);
+});
+
+
+// REL-FINAL-04C-R2: no-V1 boot and conservative confirmed consumption.
+function seedMarkPointer(storage: MemStorage, key: string, marks: UnsavedMark[], carry: UnsavedMark[] = []) {
+  seedIndependent(storage,key,marks,carry);
+  storage.map.set(MARKS_LAST_KEY,JSON.stringify({
+    version:1,workspaceKey:key,savedAt:NOW,digest:digestOf(marks,carry,false),mode:'legacy',projects:[],
+  }));
+}
+test('MR2-01 no V1, pointer plus current Host key: read-only notice, no connect or open, retain Demo',async()=>{
+  let probes=0,connects=0,opens=0;
+  const h=makeRestorer({independentMarks:true,initialMode:'demo',
+    probeIdentity:async()=>{probes++;return {workspaceKey:K,workspaceMode:'legacy'};},
+    connect:async()=>{connects++;return null;},
+    open:async()=>{opens++;return {ok:false};}});
+  seedMarkPointer(h.storage,K,[m(null,'only.md')],[m('p','carry.md')]);
+  const before=new Map(h.storage.map);
+  const report=await h.restorer.restore();
+  assert.equal(report.status,'empty');
+  assert.equal(report.reason,'no-snapshot');
+  assert.match(report.notice,/1 个文件曾有未保存修改/);
+  assert.match(report.notice,/正文未持久化/);
+  assert.equal(h.state().mode,'demo');
+  assert.equal(probes,1);assert.equal(connects,0);assert.equal(opens,0);
+  assert.deepEqual(h.restorer.hintBatches(),[{workspaceKey:K,tabs:[hintTab('only.md')]}]);
+  assert.deepEqual(h.restorer.adoptedCarry(K),[m('p','carry.md')]);
+  assert.deepEqual(h.storage.map,before);assert.equal(h.storage.writes,0);assert.equal(h.storage.removes,0);
+});
+test('MR2-02 no pointer, wrong key, or changed pointer: never adopt foreign data',async()=>{
+  for(const variant of ['absent','mismatch','changed'] as const){
+    let probes=0;
+    let h: RestoreHarness;
+    h=makeRestorer({independentMarks:true,initialMode:'demo',probeIdentity:async()=>{
+      probes++;
+      if(variant==='changed')h.storage.map.delete(MARKS_LAST_KEY);
+      return {workspaceKey:variant==='mismatch'?K2:K,workspaceMode:'legacy'};
+    }});
+    seedMarkPointer(h.storage,K,[m(null,'foreign.md')]);
+    if(variant==='absent')h.storage.map.delete(MARKS_LAST_KEY);
+    const report=await h.restorer.restore();
+    assert.equal(report.notice,'');
+    assert.equal(probes,variant==='absent'?0:1);
+    assert.deepEqual(h.restorer.hintBatches(),[]);
+    assert.equal(h.storage.writes,0);assert.equal(h.storage.removes,0);
+  }
+});
+test('MR2-03 first production writer retains unadopted disk marks and foreign workspace bytes',()=>{
+  const f=isolationFixture();
+  f.storage.map.delete(MARKS_MOVING_KEY);
+  seedIndependent(f.storage,K2,[m(null,'foreign.md')]);
+  const foreign=f.storage.map.get(unsavedMarkKey(K2)!);
+  const port=createMarkRuntimePort({
+    hintBatches:()=>[],unclaimedBatch:()=>({workspaceKey:null,tabs:[]}),pendingBatch:()=>({workspaceKey:null,tabs:[]}),
+    adoptedCarry:()=>[],replaceMarkState:()=>undefined,
+  },livePort(K));
+  const result=writeMarksIfAllowed(stateFor([tab('new.md',{dirty:true})]),port,{
+    storage:f.storage,alive:{kind:'unknown',reason:'incomplete'},retainStoredMarks:true,
+  });
+  assert.equal(result.status,'written');
+  assert.deepEqual(readUnsavedMarks(f.storage,K).marks.map(x=>x.path).sort(),['new.md','old.md']);
+  assert.equal(f.storage.map.get(unsavedMarkKey(K2)!),foreign);
+});
+test('MR2-04 consume exact identity only, keep same path other project and carry; no resurrection on next production write',async()=>{
+  const h=makeRestorer({snapshot:snapshotOf(K,[]),independentMarks:true,
+    connect:async()=>({workspaceKey:K,workspaceMode:'legacy'})});
+  seedMarkPointer(h.storage,K,[m(null,'same.md'),m(null,'remain.md')],[m('p','same.md')]);
+  await h.restorer.restore();
+  const receipt=captureMarkReceipt(h.storage,K);
+  assert.ok(receipt);
+  assert.equal(consumeConfirmedMark(h.storage,receipt,m(null,'same.md')),true);
+  h.restorer.forgetConsumedMark(K,m(null,'same.md'));
+  assert.deepEqual(readUnsavedMarks(h.storage,K).marks,[m(null,'remain.md')]);
+  assert.deepEqual(readUnsavedMarks(h.storage,K).carry,[m('p','same.md')]);
+  assert.deepEqual(h.restorer.unsavedHints().map(t=>t.path),['remain.md']);
+  const next=writeMarksIfAllowed(stateFor([]),createMarkRuntimePort(h.restorer,livePort(K)),{
+    storage:h.storage,alive:{kind:'unknown',reason:'incomplete'},retainStoredMarks:true,
+  });
+  assert.equal(next.status,'written');
+  assert.deepEqual(readUnsavedMarks(h.storage,K).marks,[m(null,'remain.md')]);
+});
+test('MR2-05 quarantine, active migration, stale receipt, and txn-owned record refuse all consumption writes',()=>{
+  for(const variant of ['quarantine','moving','stale','txn'] as const){
+    const s=new MemStorage();seedMarkPointer(s,K,[m(null,'a.md')]);
+    const receipt=captureMarkReceipt(s,K);
+    if(variant==='quarantine')s.map.set(MARKS_MOVING_CORRUPT_KEY,'bad');
+    if(variant==='moving')s.map.set(MARKS_MOVING_KEY,JSON.stringify({version:1,savedAt:NOW,entries:[
+      {txn:'t9',kind:'move',from:K,to:K2,ts:NOW,digest:digestOf([],[],false),attempts:0,phase:'planned',degraded:false}
+    ]}));
+    if(variant==='stale')seedIndependent(s,K,[m(null,'a.md'),m(null,'new.md')]);
+    if(variant==='txn'){
+      const raw=JSON.parse(s.map.get(unsavedMarkKey(K)!)!);raw.commit.txn='t9';
+      s.map.set(unsavedMarkKey(K)!,JSON.stringify(raw));
+      assert.equal(captureMarkReceipt(s,K),null);
+    }
+    const before=new Map(s.map);
+    assert.equal(consumeConfirmedMark(s,receipt,m(null,'a.md')),false);
+    assert.deepEqual(s.map,before);assert.equal(s.writes,0);assert.equal(s.removes,0);
+  }
+});
+test('MR2-06 final mark consumption clears only own record and own pointer; foreign pointer remains',()=>{
+  for(const foreign of [false,true]){
+    const s=new MemStorage();seedMarkPointer(s,K,[m(null,'last.md')]);
+    if(foreign)seedMarkPointer(s,K2,[m(null,'other.md')]);
+    const pointer=s.map.get(MARKS_LAST_KEY),other=s.map.get(unsavedMarkKey(K2)!);
+    assert.equal(consumeConfirmedMark(s,captureMarkReceipt(s,K),m(null,'last.md')),true);
+    assert.equal(readUnsavedMarks(s,K).kind,'absent');
+    assert.equal(s.map.get(MARKS_LAST_KEY),foreign?pointer:undefined);
+    assert.equal(s.map.get(unsavedMarkKey(K2)!),other);
+  }
 });

@@ -102,6 +102,8 @@ import {
 import { createWorkspaceRestorer, type RestoreReport, type WorkspaceRestorer } from './workspace-restore';
 import { createWorkspaceWriteGate } from './workspace-write-gate';
 import { writeMarksIfAllowed } from './unsaved-mark-writer';
+import { readPointer } from './unsaved-marks';
+import { captureMarkReceipt, consumeConfirmedMark } from './unsaved-mark-consumption';
 import { createWriteNoticeCoordinator } from './autosave-notice';
 import {
   aliveForWrite,
@@ -1387,6 +1389,13 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         dispatch,
         store,
         marksStorage: storage,
+        probeIdentity: async () => {
+          const epoch = loadEpoch.current.current(), revision = keyRevision.current();
+          const lifecycle = verificationBridge.lifecycleToken();
+          const result = await liveClient.workspaceIdentity().catch(() => null);
+          return loadEpoch.current.current() === epoch && keyRevision.current() === revision
+            && verificationBridge.ownsLifecycle(lifecycle) ? result : null;
+        },
         gate,
         connectLive: connectWorkspace,
         // 恢复流程是唯一允许回收"本页面上一轮旧 View"的入口（UX-02C-02-R1.1）：
@@ -1406,7 +1415,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         // 终态后再排一次写入：此时标签已经全部登记完，写下去的是完整状态（AS-04）
         onSettled: () => { autosaveRef.current?.schedule(); sideDockWake.current?.(); },
       }),
-    [connectWorkspace, dispatch, gate, instanceActions, opener, storage, store],
+    [connectWorkspace, dispatch, gate, instanceActions, opener, storage, store, liveClient, verificationBridge],
   );
   // opener 通过 ref 读"恢复是否在进行"，因此这里必须在渲染期把它指到当前实例
   restorerRef.current = restorer;
@@ -1455,6 +1464,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
             markPort,
             {
               storage,
+              retainStoredMarks: true,
               alive: aliveForWrite({
                 mode: current.mode,
                 workspaceMode: current.workspaceMode,
@@ -1491,7 +1501,10 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
             workspaceKey: stateRef.current.workspaceKey,
             // 结转：未处理的未确认内容提示 + 恢复被中断时还没重建的标签。
             // 少了这一步，下一次自动保存就会把它们静默抹掉（DR-03 / AS-05）。
-            carryOver: [...restorer.unsavedHints(), ...restorer.pendingTabs()],
+            carryOver: [
+              ...restorer.hintBatches().filter(batch => batch.workspaceKey === stateRef.current.workspaceKey).flatMap(batch => batch.tabs),
+              ...(restorer.pendingBatch().workspaceKey === stateRef.current.workspaceKey ? restorer.pendingTabs() : []),
+            ],
           }),
       }),
     [dispatch, gate, markPort, marksNoticeGate, restorer, storage, store, verificationBridge, writeNotice],
@@ -1521,14 +1534,14 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
     const cancelBootStart = scheduleBootRestore(() => {
       if (bootStarted.current) return;
       bootStarted.current = true;
-      if (!store.readLast()) return;
+      if (!store.readLast() && readPointer(storage).kind !== 'present') return;
       void restorer.restore();
     });
     return () => {
       cancelBootStart();
       verificationBridge.dispose();
     };
-  }, [restorer, store, verificationBridge]);
+  }, [restorer, storage, store, verificationBridge]);
 
   /**
    * **只读诊断快照**（仅开发/测试构建，R3 / F 项）。
@@ -1616,6 +1629,30 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
   const actions = useMemo<DocumentActions>(() => {
     const tabOf = (docId: string): DocTab | undefined =>
       stateRef.current.tabs.find((tab) => tab.docId === docId);
+
+    const markTicket = () => ({
+      receipt: captureMarkReceipt(storage, stateRef.current.mode === 'live' ? stateRef.current.workspaceKey : null),
+      epoch: loadEpoch.current.current(), revision: keyRevision.current(),
+      lifecycle: verificationBridge.lifecycleToken(),
+    });
+    const consumeIfCurrent = (ticket: ReturnType<typeof markTicket>, docId: string) => {
+      const state = getState(), tab = state.tabs.find(t => t.docId === docId);
+      if (!ticket.receipt || state.mode !== 'live' || !tab || tab.mode !== 'live'
+          || tab.dirty || tab.saving || tab.documentState !== 'CLEAN' || !tab.sessionId
+          || state.workspaceKey !== ticket.receipt.workspaceKey
+          || loadEpoch.current.current() !== ticket.epoch || keyRevision.current() !== ticket.revision
+          || !verificationBridge.ownsLifecycle(ticket.lifecycle) || !gate.allowsWrite()
+          || gate.identityPending() || restorer.isRestoring()) return;
+      const mark = { projectId: tab.projectId, path: tab.path };
+      // Failure is deliberately conservative: preserve historical hints; never
+      // convert a successful document operation into a failed save.
+      try {
+        if (consumeConfirmedMark(storage, ticket.receipt, mark)) {
+          restorer.forgetConsumedMark(ticket.receipt.workspaceKey, mark);
+          autosaveRef.current?.schedule();
+        }
+      } catch { /* metadata cleanup is not the document operation */ }
+    };
 
     /**
      * 组内标签激活的装配（R4-01）。
@@ -2286,7 +2323,9 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         gate.adopt();
         // 打开/刷新/并发/模式切换的全部时序处理都在 open-document.ts：
         // 这里只转发，避免把异步归属判定散落在组件里（G2-R1）。
-        await opener.openNode(node, projectId, options);
+        const ticket = markTicket();
+        const outcome = await opener.openNode(node, projectId, options);
+        if (outcome.ok && !outcome.reopened && outcome.dirty === false) consumeIfCurrent(ticket, outcome.docId);
       },
 
       /**
@@ -2421,6 +2460,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
           dispatch({ type: 'NOTICE', message: '该文档正在执行其它操作，暂时不能保存（草稿已保留）' });
           return;
         }
+        const ticket = markTicket();
         dispatch({ type: 'TAB_PATCH', docId, patch: { saving: true } });
 
         /**
@@ -2518,6 +2558,8 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
             // 这里**从不**用保存响应覆盖 buffer，因此缺失 content 不会清空草稿。
             notice: result.notice,
           });
+          if (result.status === 'COMMITTED' && result.dirty === false && result.document?.dirty === false
+              && result.contentVersion && docLifecycleOf(getState(), docId) === lifecycle) consumeIfCurrent(ticket, docId);
         } catch {
           // 兜底：任何未预期异常都必须收敛为 UNKNOWN，且保留草稿（绝不留下永久 SAVING）
           dispatch({
@@ -3014,7 +3056,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         }
       },
     };
-  }, [addProject, dispatch, demoClient, gate, liveClient, opener, removeAction, restorer, store, verificationBridge, wiring, sideDock]);
+  }, [addProject, dispatch, demoClient, gate, liveClient, opener, removeAction, restorer, storage, store, verificationBridge, wiring, sideDock]);
 
   /**
    * **开发/测试专用**的窄范围调用入口（R2 / E7）。

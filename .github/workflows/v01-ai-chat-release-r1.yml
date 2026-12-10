@@ -11,6 +11,7 @@ on:
       - wip/rel-final-04b-windows-acl
       - wip/rel-final-04c-mark-quarantine-audit
       - wip/rel-final-04c-r1-mark-startup
+      - wip/rel-final-04c-r2-mark-lifecycle
   pull_request:
     branches: [wip/ai-f05-model-broker-candidate]
 permissions:
