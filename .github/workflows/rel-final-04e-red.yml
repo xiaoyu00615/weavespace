@@ -1,0 +1,52 @@
+name: WeaveSpace REL-FINAL-04E isolated storage RED
+on:
+  push:
+    branches: [wip/rel-final-04e-red]
+permissions:
+  contents: read
+jobs:
+  windows-04e-red:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Verify fixed SHA and execute refusal controls
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          node --experimental-strip-types --test --test-name-pattern=CONTROL tests/native/rel-final-04e-isolation-red.test.mjs 2>&1 | Tee-Object 04e-control.tap
+          $rc = $LASTEXITCODE
+          "control_exit=$rc" | Set-Content 04e-exits.log
+          exit $rc
+      - name: Execute frozen RED positive and failure expectations
+        if: always()
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          node --experimental-strip-types --test --test-name-pattern=RED tests/native/rel-final-04e-isolation-red.test.mjs 2>&1 | Tee-Object 04e-red.tap
+          $rc = $LASTEXITCODE
+          "red_exit=$rc" | Add-Content 04e-exits.log
+          exit $rc
+      - name: Verify tracked source unchanged
+        if: always()
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA changed' }
+          git diff --exit-code HEAD --
+          exit $LASTEXITCODE
+      - name: Preserve raw RED evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rel-final-04e-red
+          path: |
+            04e-control.tap
+            04e-red.tap
+            04e-exits.log
+          if-no-files-found: error
