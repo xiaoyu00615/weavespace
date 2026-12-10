@@ -17,6 +17,7 @@ on:
       - wip/rel-final-04d-security-review
       - wip/rel-final-04d-r2-unified-candidate
       - wip/rel-final-04e-a-storage-monotone
+      - wip/rel-final-04e-b1-green
   pull_request:
     branches: [wip/ai-f05-model-broker-candidate]
 permissions:
@@ -227,7 +228,7 @@ jobs:
           & $env:WS_RELEASE_BROWSER_SCRIPT
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Run real browser unsaved marker recovery
-        if: matrix.suite == 'managed-layout-166' && (startsWith(github.ref_name, 'wip/rel-final-04c-r3') || startsWith(github.ref_name, 'wip/rel-final-04d') || github.ref_name == 'wip/rel-final-04e-a-storage-monotone')
+        if: matrix.suite == 'managed-layout-166' && (startsWith(github.ref_name, 'wip/rel-final-04c-r3') || startsWith(github.ref_name, 'wip/rel-final-04d') || github.ref_name == 'wip/rel-final-04e-a-storage-monotone' || github.ref_name == 'wip/rel-final-04e-b1-green')
         run: |
           & tools/browser/run-release-mark-recovery.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

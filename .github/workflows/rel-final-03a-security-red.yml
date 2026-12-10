@@ -1,7 +1,7 @@
 name: WeaveSpace REL-FINAL-03A security RED
 on:
   push:
-    branches: [wip/rel-final-03a-updater-security-red, wip/rel-final-03b-updater-security-fix, wip/rel-final-03b2-publisher-gate, wip/rel-final-04a-publisher-execution, wip/rel-final-04b-windows-acl, wip/rel-final-04c-mark-quarantine-audit, wip/rel-final-04c-r1-mark-startup, wip/rel-final-04c-r2-mark-lifecycle, wip/rel-final-04c-r3-browser-recovery, wip/rel-final-04d-final-candidate, wip/rel-final-04d-security-review, wip/rel-final-04d-r2-unified-candidate, wip/rel-final-04e-a-storage-monotone]
+    branches: [wip/rel-final-03a-updater-security-red, wip/rel-final-03b-updater-security-fix, wip/rel-final-03b2-publisher-gate, wip/rel-final-04a-publisher-execution, wip/rel-final-04b-windows-acl, wip/rel-final-04c-mark-quarantine-audit, wip/rel-final-04c-r1-mark-startup, wip/rel-final-04c-r2-mark-lifecycle, wip/rel-final-04c-r3-browser-recovery, wip/rel-final-04d-final-candidate, wip/rel-final-04d-security-review, wip/rel-final-04d-r2-unified-candidate, wip/rel-final-04e-a-storage-monotone, wip/rel-final-04e-b1-green]
 permissions:
   contents: read
   actions: read
@@ -33,7 +33,7 @@ jobs:
           "red_exit=$rc" | Add-Content security-exits.log
           exit $rc
       - name: Run real Windows ACL denial contracts
-        if: startsWith(github.ref_name, 'wip/rel-final-04b') || startsWith(github.ref_name, 'wip/rel-final-04c') || startsWith(github.ref_name, 'wip/rel-final-04d') || github.ref_name == 'wip/rel-final-04e-a-storage-monotone'
+        if: startsWith(github.ref_name, 'wip/rel-final-04b') || startsWith(github.ref_name, 'wip/rel-final-04c') || startsWith(github.ref_name, 'wip/rel-final-04d') || github.ref_name == 'wip/rel-final-04e-a-storage-monotone' || github.ref_name == 'wip/rel-final-04e-b1-green'
         env:
           WS_RUN_ACL_FIXTURE: '1'
         shell: pwsh
