@@ -49,9 +49,10 @@ import {
   type PersistedTab,
   type PersistedWorkspaceV1,
   type WorkspaceStore,
+  type StorageLike,
 } from './workspace-persistence.ts';
 import type { WorkspaceWriteGate } from './workspace-write-gate.ts';
-import type { UnsavedMark } from './unsaved-marks.ts';
+import { identityOf, readUnsavedMarks, type UnsavedMark } from './unsaved-marks.ts';
 import type { KeyedBatch } from './unsaved-mark-plan.ts';
 
 /**
@@ -123,6 +124,8 @@ export interface RestoreDeps {
   getMode(): ClientMode;
   dispatch(action: WorkspaceAction): void;
   store: WorkspaceStore;
+  /** Independent metadata, read only after a current Host identity is confirmed. */
+  marksStorage?: StorageLike | null;
   /**
    * 写入闸门（AS-01…AS-05）。恢复期间必须挡住自动保存，
    * 否则残缺陷状态会覆盖完整记录。缺省时不做任何拦截（仅测试夹具可省略）。
@@ -459,6 +462,46 @@ export function createWorkspaceRestorer(deps: RestoreDeps): WorkspaceRestorer {
   const markMemory = new Map<string, { hints: UnsavedMark[]; adoptedCarry: UnsavedMark[] }>();
 
   const isCurrent = (token: number): boolean => epoch === token;
+
+  // Same-key seed only. Neither the global pointer nor an old V1 key is an
+  // authority to claim another workspace. Carry is retained but not displayed.
+  const distinct = (items: readonly UnsavedMark[]): UnsavedMark[] => {
+    const seen = new Set<string>();
+    return items.filter(item => {
+      const id = identityOf(item);
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    }).map(item => ({ ...item }));
+  };
+  function seedOwnMarks(connected: ConnectedWorkspace) {
+    const key = connected.workspaceKey;
+    const empty = { hints: [] as UnsavedMark[], adoptedCarry: [] as UnsavedMark[], notice: '' };
+    if (deps.marksStorage === undefined || !isWorkspaceKey(key)) return empty;
+    const read = readUnsavedMarks(deps.marksStorage, key);
+    if (read.kind === 'absent') return empty;
+    if (read.kind !== 'present') return {
+      ...empty, notice: '独立未保存标记无法确认，恢复提示可能不完整；正文未持久化',
+    };
+    const projects = new Set(deps.getState().projects.map(p => p.projectId));
+    const eligible = (item: UnsavedMark) => connected.workspaceMode === 'legacy'
+      ? item.projectId === null
+      : item.projectId !== null && projects.has(item.projectId);
+    const visible = distinct(read.marks.filter(eligible));
+    const visibleIds = new Set(visible.map(identityOf));
+    const carry = distinct([...read.carry, ...read.marks.filter(item => !eligible(item))])
+      .filter(item => !visibleIds.has(identityOf(item)));
+    // Keep every validated identity until the existing writer retention planner
+    // can account for it. No pruning, migration, or storage write here.
+    markMemory.set(key, { hints: visible, adoptedCarry: carry });
+    return { hints: visible, adoptedCarry: carry,
+      notice: read.degraded || read.marks.some(item => !eligible(item))
+        ? '部分未保存标记暂未展示；正文未持久化' : '' };
+  }
+
+  function withSeedNotice(text: string, extra: string): string {
+    return extra ? text + '；' + extra : text;
+  }
 
   /**
    * 回收本页面遗留的 View（UX-02C-02-R1.2 / R1.3）。
@@ -858,6 +901,7 @@ export function createWorkspaceRestorer(deps: RestoreDeps): WorkspaceRestorer {
       connected.workspaceKey !== null && connected.workspaceKey === snapshot.workspaceKey;
     applyUi(snapshot, matched ? expandedFromState(snapshot) : null, baseline, token);
 
+    const seed = seedOwnMarks(connected);
     if (!matched) {
       // fail-closed：文件标签一律不恢复，只保留界面
       const uiOnly = emptyReport({
@@ -866,12 +910,28 @@ export function createWorkspaceRestorer(deps: RestoreDeps): WorkspaceRestorer {
         uiRestored: true,
         tabsRequested: snapshot.tabs.length,
       });
-      const next = { ...uiOnly, notice: buildNotice(uiOnly) };
+      const ownNotice = seed.hints.length > 0
+        ? `当前工作区另有 ${seed.hints.length} 个文件曾有未保存修改（正文未持久化，未自动恢复）` : '';
+      const next = { ...uiOnly, notice: withSeedNotice(withSeedNotice(buildNotice(uiOnly), ownNotice), seed.notice) };
       deps.dispatch({ type: 'NOTICE', message: next.notice });
       return settle(next, 'release');
     }
 
-    const result = await restoreTabs(snapshot, token);
+    // Preserve original indices for panes. Independent marks only turn clean
+    // flags into conservative hints, never into new file-open authority.
+    const originalIds = new Set(snapshot.tabs.map(tab => identityOf(toMark(tab))));
+    const seedIds = new Set(seed.hints.map(identityOf));
+    const effective: PersistedWorkspaceV1 = {
+      ...snapshot,
+      tabs: [
+        ...snapshot.tabs.map(tab => seedIds.has(identityOf(toMark(tab))) ? { ...tab, hadUnsavedChanges: true } : tab),
+        ...seed.hints.filter(mark => !originalIds.has(identityOf(mark))).map(toTab),
+      ],
+    };
+    unclaimed = effective.tabs.slice();
+    const result = await restoreTabs(effective, token);
+    // A mark-only identity was never a V1 tab; do not reclaim its Host View.
+    const abandoned = result.abandoned.filter(tab => originalIds.has(identityOf(toMark(tab))));
     hints = result.hints;
     pending = result.pending;
     /*
@@ -880,7 +940,7 @@ export function createWorkspaceRestorer(deps: RestoreDeps): WorkspaceRestorer {
      * 内存状态以快照 key 播种，后续由 Writer 的原子收敛替换。
      */
     unclaimed = [];
-    markMemory.set(snapshot.workspaceKey, { hints: hints.map(toMark), adoptedCarry: [] });
+    markMemory.set(snapshot.workspaceKey, { hints: distinct([...seed.hints, ...hints.map(toMark)]), adoptedCarry: seed.adoptedCarry });
 
     if (result.interrupted || !isCurrent(token) || deps.getMode() !== 'live') {
       /**
@@ -888,19 +948,19 @@ export function createWorkspaceRestorer(deps: RestoreDeps): WorkspaceRestorer {
        * 旧 View 在这里一次性回收（刚被用户接管打开的那个由打开路径自己回收，
        * 且它的新 View 在 keep 列表里）。
        */
-      const reclaim = await reclaimAbandoned(result.abandoned);
+      const reclaim = await reclaimAbandoned(abandoned);
       const interrupted = emptyReport({
         status: 'interrupted',
         reason: 'superseded',
         workspaceKeyMatched: true,
         uiRestored: true,
-        tabsRequested: snapshot.tabs.length,
+        tabsRequested: effective.tabs.length,
         tabsRestored: result.restored.length,
         draftsPending: result.draftsPending,
         skipped: result.skipped,
         reclaim,
       });
-      const next = { ...interrupted, notice: buildNotice(interrupted) };
+      const next = { ...interrupted, notice: withSeedNotice(buildNotice(interrupted), seed.notice) };
       deps.dispatch({ type: 'NOTICE', message: next.notice });
       return settle(next, 'seal');
     }
@@ -917,20 +977,20 @@ export function createWorkspaceRestorer(deps: RestoreDeps): WorkspaceRestorer {
      * 放在 applyPanes 之后、报告落地之前：界面照旧在同一拍落定（不因为清理
      * 遗留会话而延后），而提示里一定带上 `blocked` / `failed` 的真实数字。
      */
-    const reclaim = await reclaimAbandoned(result.abandoned);
+    const reclaim = await reclaimAbandoned(abandoned);
 
     const restoredReport = emptyReport({
       status: 'restored',
       reason: null,
       workspaceKeyMatched: true,
       uiRestored: true,
-      tabsRequested: snapshot.tabs.length,
+      tabsRequested: effective.tabs.length,
       tabsRestored: result.restored.length,
       draftsPending: result.draftsPending,
       skipped: result.skipped,
       reclaim,
     });
-    const next = { ...restoredReport, notice: buildNotice(restoredReport) };
+    const next = { ...restoredReport, notice: withSeedNotice(buildNotice(restoredReport), seed.notice) };
     deps.dispatch({ type: 'NOTICE', message: next.notice });
     return settle(next, 'release');
   }

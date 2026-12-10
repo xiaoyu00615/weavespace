@@ -1386,6 +1386,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         getMode: () => modeRef.current,
         dispatch,
         store,
+        marksStorage: storage,
         gate,
         connectLive: connectWorkspace,
         // 恢复流程是唯一允许回收"本页面上一轮旧 View"的入口（UX-02C-02-R1.1）：
@@ -1405,7 +1406,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         // 终态后再排一次写入：此时标签已经全部登记完，写下去的是完整状态（AS-04）
         onSettled: () => { autosaveRef.current?.schedule(); sideDockWake.current?.(); },
       }),
-    [connectWorkspace, dispatch, gate, instanceActions, opener, store],
+    [connectWorkspace, dispatch, gate, instanceActions, opener, storage, store],
   );
   // opener 通过 ref 读"恢复是否在进行"，因此这里必须在渲染期把它指到当前实例
   restorerRef.current = restorer;

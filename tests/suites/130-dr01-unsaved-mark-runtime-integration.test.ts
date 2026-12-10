@@ -266,6 +266,8 @@ interface RestoreHarness {
 
 function makeRestorer(opts: {
   snapshot?: PersistedWorkspaceV1;
+  independentMarks?: boolean;
+  reclaim?: (tabs: readonly PersistedTab[]) => Promise<{ closed: number; blocked: number; failed: number }>;
   connect?: () => Promise<{ workspaceKey: string | null; workspaceMode: WorkspaceMode } | null>;
   /** 恢复前 state 里已有的项目（决定 `resolveRestorableNode` 能否合成候选节点）。 */
   projects?: WorkspaceState['projects'];
@@ -294,6 +296,8 @@ function makeRestorer(opts: {
     getMode: () => 'live',
     dispatch,
     store: createWorkspaceStore(storage),
+    ...(opts.independentMarks ? { marksStorage: storage } : {}),
+    reclaimStaleViews: opts.reclaim,
     gate,
     connectLive: async () => (opts.connect ? opts.connect() : { workspaceKey: K, workspaceMode: 'multi' }),
     openInBackground: async (node, projectId) => {
@@ -1060,4 +1064,112 @@ test('Q04C-06 healthy fresh storage still writes, and same-key V1 reader does no
   seedSnapshot(f.storage, snapshotOf(K, []));
   assert.deepEqual(createWorkspaceStore(f.storage).readLast()?.tabs, []);
   assert.deepEqual(readUnsavedMarks(f.storage, K).marks, [m(null, 'old.md')]);
+});
+
+
+// REL-FINAL-04C-R1: real restorer + same-key mark storage. Keep old Q04C-06
+// V1 reader boundary assertion: readLast is still a V1-only metadata reader.
+function seedIndependent(storage: MemStorage, key: string, marks: UnsavedMark[], carry: UnsavedMark[] = [], degraded = false) {
+  storage.map.set(unsavedMarkKey(key)!, JSON.stringify({
+    version: 1, workspaceKey: key, savedAt: NOW, marks, carry, degraded,
+    commit: { txn: null, digest: digestOf(marks, carry, degraded) },
+  }));
+}
+
+test('MR1-01 same-key restore merges old clean flag and marker-only hints without opening or reclaiming marker-only files', async () => {
+  const opened: string[] = [], reclaimed: string[] = [];
+  const h = makeRestorer({
+    snapshot: snapshotOf(K, [liveTab('stale-clean.md'), hintTab('v1-dirty.md')]),
+    independentMarks: true,
+    connect: async () => ({ workspaceKey: K, workspaceMode: 'legacy' }),
+    open: async node => { opened.push(node.path ?? node.id); return { ok: false }; },
+    reclaim: async tabs => { reclaimed.push(...tabs.map(t => t.path)); return { closed: 0, blocked: 0, failed: 0 }; },
+  });
+  seedIndependent(h.storage, K, [m(null, 'stale-clean.md'), m(null, 'new-only.md'), m(null, 'new-only.md')], [m('other', 'carry.md')]);
+  const before = new Map(h.storage.map);
+  const report = await h.restorer.restore();
+  assert.equal(report.status, 'restored');
+  assert.equal(report.tabsRequested, 3);
+  assert.equal(report.draftsPending, 3);
+  assert.equal(report.tabsRestored, 0);
+  assert.deepEqual(opened, []);
+  assert.deepEqual(reclaimed.sort(), ['stale-clean.md', 'v1-dirty.md']);
+  assert.deepEqual(h.restorer.unsavedHints().map(t => t.path).sort(), ['new-only.md', 'stale-clean.md', 'v1-dirty.md']);
+  assert.deepEqual(h.restorer.adoptedCarry(K), [m('other', 'carry.md')]);
+  assert.match(report.notice, /正文未持久化/);
+  assert.deepEqual(h.storage.map, before);
+  assert.equal(h.storage.writes, 0);
+  assert.equal(h.storage.removes, 0);
+  const next = writeMarksIfAllowed(stateFor([]), createMarkRuntimePort(h.restorer, livePort(K)), {
+    storage: h.storage, alive: { kind: 'unknown', reason: 'incomplete' },
+  });
+  assert.equal(next.status, 'written');
+  assert.deepEqual(readUnsavedMarks(h.storage, K).marks.map(x=>x.path).sort(), ['new-only.md','stale-clean.md','v1-dirty.md']);
+  assert.deepEqual(readUnsavedMarks(h.storage, K).carry, [m('other','carry.md')]);
+});
+
+test('MR1-02 mismatched V1 adopts current Host key only, does not merge or open old files', async () => {
+  let opens = 0;
+  const h = makeRestorer({
+    snapshot: snapshotOf(K, [hintTab('old-v1.md')]), independentMarks: true,
+    connect: async () => ({ workspaceKey: K2, workspaceMode: 'legacy' }),
+    open: async () => { opens += 1; return { ok: false }; },
+  });
+  seedIndependent(h.storage, K, [m(null,'old-mark.md')]);
+  seedIndependent(h.storage, K2, [m(null,'current-mark.md')]);
+  const before = new Map(h.storage.map);
+  const report = await h.restorer.restore();
+  assert.equal(report.reason,'workspace-mismatch');
+  assert.equal(report.draftsPending,0);
+  assert.equal(opens,0);
+  assert.match(report.notice,/当前工作区另有 1 个文件/);
+  assert.deepEqual(h.restorer.hintBatches(), [{workspaceKey:K2,tabs:[hintTab('current-mark.md')]}]);
+  assert.equal(h.restorer.unclaimedBatch().workspaceKey,K);
+  assert.deepEqual(h.storage.map,before);
+  const next=writeMarksIfAllowed(stateFor([],{key:K2}),createMarkRuntimePort(h.restorer,livePort(K2)),{
+    storage:h.storage,alive:{kind:'unknown',reason:'incomplete'},
+  });
+  assert.equal(next.status,'written');
+  assert.deepEqual(readUnsavedMarks(h.storage,K2).marks,[m(null,'current-mark.md')]);
+  assert.equal(h.storage.map.get(unsavedMarkKey(K)!),before.get(unsavedMarkKey(K)!));
+});
+
+test('MR1-03 wrong-key/corrupt mark record cannot suppress existing V1 dirty warning or inject hints', async () => {
+  const h=makeRestorer({snapshot:snapshotOf(K,[hintTab('known.md')]),independentMarks:true,
+    connect:async()=>({workspaceKey:K,workspaceMode:'legacy'})});
+  seedIndependent(h.storage,K2,[m(null,'foreign.md')]);
+  h.storage.map.set(unsavedMarkKey(K)!,h.storage.map.get(unsavedMarkKey(K2)!)!);
+  const before=new Map(h.storage.map);
+  const report=await h.restorer.restore();
+  assert.equal(report.draftsPending,1);
+  assert.deepEqual(h.restorer.unsavedHints().map(t=>t.path),['known.md']);
+  assert.match(report.notice,/独立未保存标记无法确认/);
+  assert.deepEqual(h.storage.map,before);
+});
+
+test('MR1-04 unavailable Host does not claim independent marks or use pointer as identity', async () => {
+  const h=makeRestorer({snapshot:snapshotOf(K,[]),independentMarks:true,connect:async()=>null});
+  seedIndependent(h.storage,K,[m(null,'not-confirmed.md')]);
+  const before=new Map(h.storage.map);
+  const report=await h.restorer.restore();
+  assert.equal(report.reason,'host-unavailable');
+  assert.deepEqual(h.restorer.hintBatches(),[]);
+  assert.deepEqual(h.storage.map,before);
+});
+
+test('MR1-05 mark-only seed remains in memory under actual quarantine and cannot change existing storage', async () => {
+  const h=makeRestorer({snapshot:snapshotOf(K,[]),independentMarks:true,
+    connect:async()=>({workspaceKey:K,workspaceMode:'legacy'})});
+  seedIndependent(h.storage,K,[m(null,'guarded.md')]);
+  h.storage.map.set(MARKS_MOVING_CORRUPT_KEY,'{"broken":');
+  const before=new Map(h.storage.map);
+  const report=await h.restorer.restore();
+  assert.equal(report.draftsPending,1);
+  assert.deepEqual(h.restorer.unsavedHints().map(t=>t.path),['guarded.md']);
+  const write=writeMarksIfAllowed(stateFor([]),createMarkRuntimePort(h.restorer,livePort(K)),{
+    storage:h.storage,alive:{kind:'unknown',reason:'incomplete'},
+  });
+  assert.equal(write.status,'guarded');
+  assert.equal(write.replaced,false);
+  assert.deepEqual(h.storage.map,before);
 });
