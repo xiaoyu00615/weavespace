@@ -108,6 +108,14 @@ try{
   await delay(700);frozen=await A.raw(recordKey);
   await A.open('notes.md',notesText);
   await A.wait("Object.values(window.__wsLifecycle().groups).some(g=>g.viewInstanceIds.length>1)",'actual membership gap');
+  await A.capture('pre-edit-write-readiness');
+  let readySamples=0;
+  await A.until(async()=>{
+   const r=await A.ev('window.__wsLifecycle().writeReadiness');
+   if(r?.ready){readySamples++;return readySamples>=3;}
+   readySamples=0;return false;
+  },'verified Multi workspace, open write gate, and settled restorer before typing');
+  await A.capture('verified-writer-ready');
   await A.type(editA);
   await A.until(()=>has(A,'notes.md'),'actual independent mark');
   await delay(700);

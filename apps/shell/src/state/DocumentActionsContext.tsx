@@ -1567,6 +1567,25 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         tree: current.layoutTree,
         groups: current.viewGroups,
         notice: current.notice,
+        // Dev-only read-only diagnosis for real browser acceptance: distinguish
+        // a delayed autosave from a deliberately held recovery/identity gate.
+        writeReadiness: (() => {
+          const verification = verificationBridge.state();
+          const pendingOperations = verificationBridge.pendingOperations();
+          const gateAllowsWrite = gate.allowsWrite();
+          const restoring = restorer.isRestoring();
+          const identityPending = gate.identityPending();
+          return {
+            gate: gate.state(), gateAllowsWrite, identityPending, restoring,
+            verification: verification.kind,
+            verificationReason: verification.kind === 'unknown' ? verification.reason : null,
+            pendingOperations, tainted: verificationBridge.tainted(),
+            ready: current.mode === 'live' && current.workspaceMode === 'multi'
+              && current.workspaceKey !== null && gateAllowsWrite && !identityPending
+              && !restoring && verification.kind === 'verified'
+              && pendingOperations === 0 && !verificationBridge.tainted(),
+          };
+        })(),
         tabs: current.tabs.map((item) => ({
           docId: item.docId,
           dirty: item.dirty,
