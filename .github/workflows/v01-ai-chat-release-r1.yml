@@ -12,6 +12,7 @@ on:
       - wip/rel-final-04c-mark-quarantine-audit
       - wip/rel-final-04c-r1-mark-startup
       - wip/rel-final-04c-r2-mark-lifecycle
+      - wip/rel-final-04c-r3-browser-recovery
   pull_request:
     branches: [wip/ai-f05-model-broker-candidate]
 permissions:
@@ -221,6 +222,11 @@ jobs:
         run: |
           & $env:WS_RELEASE_BROWSER_SCRIPT
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run real browser unsaved marker recovery
+        if: matrix.suite == 'managed-layout-166' && (startsWith(github.ref_name, 'wip/rel-final-04c-r3') || startsWith(github.ref_name, 'wip/rel-final-04d'))
+        run: |
+          & tools/browser/run-release-mark-recovery.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify tracked sources unchanged
         if: always() && !cancelled()
         run: |
@@ -255,6 +261,9 @@ jobs:
             ${{ runner.temp }}/${{ matrix.evidence }}-${{ github.run_id }}-${{ github.run_attempt }}/*.log
             ${{ runner.temp }}/${{ matrix.evidence }}-${{ github.run_id }}-${{ github.run_attempt }}/*.json
             ${{ runner.temp }}/${{ matrix.evidence }}-${{ github.run_id }}-${{ github.run_attempt }}/*.png
+            ${{ runner.temp }}/mark-recovery-${{ github.run_id }}-${{ github.run_attempt }}/*.log
+            ${{ runner.temp }}/mark-recovery-${{ github.run_id }}-${{ github.run_attempt }}/*.json
+            ${{ runner.temp }}/mark-recovery-${{ github.run_id }}-${{ github.run_attempt }}/*.png
           if-no-files-found: error
 
   workbench-contracts:
