@@ -60,3 +60,24 @@
 4. 仍维持 RELEASE HOLD。0c、TASK-7、并发 CAS、远端 writer、branch protection、真实批准及真实用户 API key 验收未闭合前，不创建发布候选 tag，不推进 preview/stable，不修改 main，不开启 DSH。
 
 本文件是独立审计结论，不降低任何旧断言，不把历史 skip/todo 改成通过。
+
+
+## 6. REL-FINAL-04D-R1 实际验证结果
+
+R1 固定 SHA `b0738c56b276d1c24b94ebe94d5fc66b04f6030e` 三套 CI 首轮均 SUCCESS：Full Run `48446684481`、Updater Run `48446684483`、Security Run `48446684534`。所有 Job 均 completed/success。
+
+- P0：2848 tests / 2845 pass / 0 fail / 2 skip / 1 todo；MR3F-01—05 属于 P0 且全通过。
+- Workbench Chrome Suite 167：MR3-01—06 全部 PASS，`browser167-native=0`；真实 Chrome 158、真实 Shell、真实 Managed Multi Host、两个独立 CDP target。Artifact `16355215526` 已下载并检查，`pre-edit-write-readiness` 与 `verified-writer-ready` 两次采样均显示 gate=open、identityPending=false、restoring=false、verification=verified、pendingOperations=0、tainted=false、ready=true；实际编辑后写入 unsaved record 和 pointer。
+- Security：PG01—27 27/27；PE01—12 12/12；ACL-01—08 全通过，包含真实 EPERM、DACL 原样恢复、文件字节不变及清理确认。
+- AI：windows-ai 136/136；managed-browser 通过；shell-build 成功；两端 typecheck 成功。
+- Updater：windows-release 10/10；windows-real-prepare 3/3，REL10 两版本构建、激活、回滚和外部存储保留通过。
+
+首轮 04D SHA `12468b0be5ed851a2830ba5731f2911251a65bfa` 的真实浏览器失败 Run `48445123653` / Job `148806622050` / Artifact `16354047914` 保留为首次失败。它只执行到 MR3-01；V1 实际写入、独立 mark 尚未写入，属于浏览器夹具未等待 write gate / verified membership 的同步缺口。R1 在 DEV-only 只读诊断中记录真实 gate 与核验状态，测试增加连续三次 readiness 采样，原 MR3-01—06 断言未改。R1 随后真实 Chrome 六项全部通过。
+
+## 7. 04D 结论与冻结边界
+
+04D 最终状态定义为 **REVIEW-BASELINE-FROZEN / RELEASE-HOLD**，不是发布批准。R1 固定 SHA 的代码与三套 CI、真实 Chrome、ACL、发布门禁证据可作为安全复审基线；本报告的最终文档提交仍须由它自己的三套 CI 绑定确认。冻结只固定独立审计分支，不创建 tag，不创建 preview/stable，不合并 main，不触发生产发布。
+
+即使本 SHA 三套 CI 全绿，以下未完成项仍然阻止正式首版发布批准：0c 单调写 TODO、TASK-7 身份迁移与跨重启消费恢复、同一 workspace 多窗口无 CAS、全记录消失的消费歧义、V1 旧 dirty 兼容提示、publisher target policy 与设计不一致、生产远端原子 writer 缺失、仓库保护无法核实、当前候选真实 owner/reviewer 批准缺失，以及本机真实用户 API key 验收未完成。不得把它们记为已通过。
+
+下一步建议：04E 专项关闭 0c / TASK-7 与消费 tombstone / 并发写契约；04F 单独解决发布目标策略、真实 GitHub 原子写入器和仓库保护证明；随后做本机安装与真实 API key 用户验收。DSH 继续关闭。
