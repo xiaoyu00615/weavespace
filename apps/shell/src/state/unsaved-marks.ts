@@ -664,12 +664,14 @@ export interface RecordWriteOptions {
   verify?: boolean;
   /** 迁移的空集合证据：true 时保留空记录。 */
   keepEmpty?: boolean;
+  /** 04E-A isolated capability only; never supplied by production autosave. */
+  quarantinePolicy?: 'monotone-record-only';
 }
 
 export type MarksWriteReason =
   | 'unavailable' | 'unreadable' | 'quota' | 'too-many' | 'too-large'
   | 'capacity' | 'verify-failed' | 'delete-unconfirmed'
-  | 'guarded' | 'transaction-conflict';
+  | 'guarded' | 'guarded-monotone' | 'transaction-conflict';
 
 export interface RecordWriteIntent {
   encoded: string;
@@ -678,6 +680,8 @@ export interface RecordWriteIntent {
   needWrite: boolean;
   refused: MarksWriteReason | null;
   record: PersistedMarksV1;
+  /** Transient recheck evidence, never persisted or a CAS token. */
+  quarantineProof?: { recordRaw: string; sampleRaw: string; journalRaw: string };
 }
 
 export type RecordWriteResult =
@@ -757,7 +761,7 @@ export function planRecordWrite(
   storage: StorageLike | null,
   workspaceKey: string,
   payload: MarksPayload,
-  options: { txn?: string | null; keepEmpty?: boolean } = {},
+  options: Pick<RecordWriteOptions, 'txn' | 'keepEmpty' | 'quarantinePolicy'> = {},
 ): RecordWriteIntent {
   const txn = options.txn ?? null;
   const key = unsavedMarkKey(workspaceKey);
@@ -785,8 +789,32 @@ export function planRecordWrite(
   if (prev.kind === 'unavailable') return fail('unavailable');
   if (prev.kind === 'invalid' && !prev.writable) return fail('unreadable');
   const guard = readGuardSnapshot(storage);
-  if (!snapshotHealthy(guard)) return fail('guarded');
-  if (snapshotConflict(guard, workspaceKey, txn)) return fail('transaction-conflict');
+  let quarantineProof: RecordWriteIntent['quarantineProof'];
+  if (options.quarantinePolicy !== undefined) {
+    // A caller flag is not evidence. Only an existing, validated ordinary
+    // record and a repairable preserved sample plus an empty rebuilt journal
+    // qualify. Do not repair, claim, migrate, delete, or touch the pointer.
+    if (options.quarantinePolicy !== 'monotone-record-only'
+        || guard.quarantine.kind !== 'present'
+        || guard.moving.kind !== 'present' || guard.moving.entries.length !== 0
+        || prev.kind !== 'present' || prev.raw === null || prev.commit?.txn !== null) {
+      return fail('guarded');
+    }
+    const sample = readMoving(snapshotStorage({ [MARKS_MOVING_KEY]: guard.quarantine.raw }));
+    if (sample.kind !== 'invalid' || !REPAIRABLE_REASONS.includes(sample.reason)) {
+      return fail('guarded');
+    }
+    const nextIds = new Set([...payload.marks, ...payload.carry].map(identityOf));
+    if (txn !== null || options.keepEmpty === true || nextIds.size === 0
+        || payload.degraded !== prev.degraded
+        || ![...prev.marks, ...prev.carry].every(mark => nextIds.has(identityOf(mark)))) {
+      return fail('guarded-monotone');
+    }
+    quarantineProof = { recordRaw: prev.raw, sampleRaw: guard.quarantine.raw, journalRaw: guard.moving.raw };
+  } else {
+    if (!snapshotHealthy(guard)) return fail('guarded');
+    if (snapshotConflict(guard, workspaceKey, txn)) return fail('transaction-conflict');
+  }
 
   const built = buildRecord(workspaceKey, {
     marks: payload.marks, carry: payload.carry, presentationDegraded: payload.degraded,
@@ -809,6 +837,7 @@ export function planRecordWrite(
   return {
     encoded: built.encoded, digest: built.digest, removal, needWrite,
     refused: null, record: built.record,
+    ...(quarantineProof ? { quarantineProof } : {}),
   };
 }
 
@@ -820,12 +849,27 @@ export function writeMarksRecord(
   options: RecordWriteOptions = {},
 ): RecordWriteResult {
   const txn = options.txn ?? null;
-  const intent = planRecordWrite(storage, workspaceKey, payload, { txn, keepEmpty: options.keepEmpty });
+  const intent = planRecordWrite(storage, workspaceKey, payload, { txn, keepEmpty: options.keepEmpty, quarantinePolicy: options.quarantinePolicy });
   const failure = (reason: MarksWriteReason, wroteRecord: boolean, removed: boolean, digest: string | null): RecordWriteResult =>
     ({ ok: false, reason, wroteRecord, removed, digest });
   if (intent.refused !== null) return failure(intent.refused, false, false, null);
   const key = unsavedMarkKey(workspaceKey);
   if (key === null) return failure('unreadable', false, false, null);
+
+  // Recheck observable changes immediately before committing. The three
+  // localStorage reads plus setItem are NOT an atomic multi-key transaction.
+  const proof = intent.quarantineProof;
+  const matchesProof = (recordRaw: string): boolean => {
+    if (!proof || !storage) return false;
+    try {
+      return storage.getItem(MARKS_MOVING_CORRUPT_KEY) === proof.sampleRaw
+        && storage.getItem(MARKS_MOVING_KEY) === proof.journalRaw
+        && storage.getItem(key) === recordRaw;
+    } catch { return false; }
+  };
+  if (proof && (intent.removal || !matchesProof(proof.recordRaw))) {
+    return failure('guarded', false, false, null);
+  }
 
   if (intent.removal) {
     if (intent.needWrite) {
@@ -862,7 +906,8 @@ export function writeMarksRecord(
   const after = readUnsavedMarks(storage, workspaceKey);
   if (after.kind !== 'present'
       || after.commit?.digest !== intent.digest
-      || after.commit?.txn !== txn) {
+      || after.commit?.txn !== txn
+      || (proof !== undefined && (after.raw !== intent.encoded || !matchesProof(intent.encoded)))) {
     return failure('verify-failed', wroteRecord, false, intent.digest);
   }
   return { ok: true, digest: intent.digest, wroteRecord, removed: false, verified: true };
@@ -964,6 +1009,14 @@ export function writeMarksForAutosave(
   meta?: PointerMeta,
   options: RecordWriteOptions = {},
 ): AutosaveWriteResult {
+  // 04E-A is intentionally record-only. Do not route the opt-in through
+  // autosave's pointer machinery before the full runtime contract is reviewed.
+  if (options.quarantinePolicy !== undefined) {
+    return {
+      record: { ok: false, reason: 'guarded', wroteRecord: false, removed: false, digest: null },
+      pointer: 'untouched', pointerWrites: 0,
+    };
+  }
   const counted = countedPointerStorage(storage);
   const target = counted.storage;
   const pointerBefore = readPointer(target);

@@ -1,7 +1,7 @@
 name: WeaveSpace REL-FINAL-04E isolated storage RED
 on:
   push:
-    branches: [wip/rel-final-04e-red]
+    branches: [wip/rel-final-04e-red, wip/rel-final-04e-a-storage-monotone]
 permissions:
   contents: read
 jobs:
@@ -33,6 +33,14 @@ jobs:
           $rc = $LASTEXITCODE
           "red_exit=$rc" | Add-Content 04e-exits.log
           exit $rc
+      - name: Execute 04E-A additional safety controls
+        if: github.ref_name == 'wip/rel-final-04e-a-storage-monotone'
+        shell: pwsh
+        run: |
+          node --experimental-strip-types --test tests/native/rel-final-04e-a-storage-monotone.test.mjs 2>&1 | Tee-Object 04e-a-controls.tap
+          $rc = $LASTEXITCODE
+          "a_controls_exit=$rc" | Add-Content 04e-exits.log
+          exit $rc
       - name: Verify tracked source unchanged
         if: always()
         shell: pwsh
@@ -49,4 +57,5 @@ jobs:
             04e-control.tap
             04e-red.tap
             04e-exits.log
+            04e-a-controls.tap
           if-no-files-found: error
