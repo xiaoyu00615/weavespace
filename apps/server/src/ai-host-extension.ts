@@ -1,0 +1,177 @@
+/**
+ * AI feature registration for a trusted local Host. No generic file API.
+ * Text chat uses explicit project and request admission; no Agent tools.
+ */
+import {randomUUID} from 'node:crypto';
+import {currentAgentStatus} from './ai-agent-status.ts';
+import type {LocalHostExtensionRequest} from './server.ts';
+import {createHostAiServices} from './ai-services.ts';
+import {discoverProjectSessions,type IndexNativePort} from './ai-session-index.ts';
+import type {ProjectSessionServiceDeps} from './ai-project-session-service.ts';
+import type {GlobalModelDeps} from '../../../packages/ai/global-model-config.ts';
+
+export interface AiHostConfig {
+ readonly native:ProjectSessionServiceDeps['native']&IndexNativePort;
+ readonly models:GlobalModelDeps;
+ /** Supplied only by trusted startup config. Never inferred from HTTP input. */
+ readonly projects:readonly {readonly projectId:string;readonly rootToken:string}[];
+}
+export interface AiHostDeps {
+ readonly actorId:string;
+ readonly runtime:ProjectSessionServiceDeps['runtime'];
+ readonly permission:ProjectSessionServiceDeps['permission'];
+ readonly config:AiHostConfig;
+ readonly isDisposed:()=>boolean;
+}
+type Reply={readonly httpStatus:number;readonly body:unknown};
+const reply=(httpStatus:number,body:unknown):Reply=>({httpStatus,body});
+const rejected=()=>reply(403,{status:'unavailable'});
+const invalid=()=>reply(400,{status:'invalid'});
+const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(v);
+function exact(body:Record<string,unknown>,keys:readonly string[]):boolean{
+ return Object.keys(body).length===keys.length&&keys.every(k=>Object.hasOwn(body,k));
+}
+export function createAiHostExtension(deps:AiHostDeps){
+ const roots=new Map<string,string>();
+ for(const p of deps.config.projects){
+  if(typeof p.projectId!=='string'||!p.projectId||p.projectId.length>128||roots.has(p.projectId)||
+   typeof p.rootToken!=='string'||!/^\d+:\d+:\d+$/.test(p.rootToken))throw Error('invalid AI project config');
+  roots.set(p.projectId,p.rootToken);
+ }
+ const allowProject=(projectId:string)=>{
+  try{
+   if(deps.isDisposed()||!roots.has(projectId))return false;
+   const handle=deps.runtime.assertUsable(projectId);
+   return handle.rootToken===roots.get(projectId)&&deps.permission.authorize({actorId:deps.actorId,
+    action:'read',resourcePath:'',providerId:handle.providerId}).allowed===true;
+  }catch{return false;}
+ };
+ const services=createHostAiServices({actorId:deps.actorId,sessions:{
+  runtime:deps.runtime,permission:deps.permission,actorId:deps.actorId,native:deps.config.native,
+  allow:(projectId,_sessionId,_op)=>allowProject(projectId),
+ },models:deps.config.models});
+ const index=(projectId:string)=>discoverProjectSessions({runtime:deps.runtime,permission:deps.permission,
+  actorId:deps.actorId,native:deps.config.native,allowProject},projectId);
+ const creation=new Set<string>();
+ const active=new Map<string,{clientKey:string;projectId:string;projectDataId:string;sessionId:string;controller:AbortController}>();
+ const allowedWrite=(projectId:string)=>{
+  try{
+   if(!allowProject(projectId))return false;
+   const h=deps.runtime.assertUsable(projectId);
+   return deps.permission.authorize({actorId:deps.actorId,action:'write',resourcePath:'',providerId:h.providerId}).allowed===true;
+  }catch{return false;}
+ };
+
+ return Object.freeze({
+  async handlePost(path:string,body:Record<string,unknown>,request:LocalHostExtensionRequest):Promise<Reply|null>{
+   if(!['/api/extensions/ai/projects','/api/extensions/ai/list','/api/extensions/ai/create','/api/extensions/ai/read','/api/extensions/ai/models','/api/extensions/ai/send','/api/extensions/ai/cancel','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test','/api/extensions/ai/agent-status'].includes(path))return null;
+   if(!request.isAuthorized())return rejected();
+   // Enumeration is read-only, uses the same current admission check as every
+   // AI operation, and returns IDs only (never root paths or identity tokens).
+   if(path==='/api/extensions/ai/projects'){
+    if(!exact(body,[]))return invalid();
+    const projectIds=[...roots.keys()].filter(allowProject);
+    if(!request.isAuthorized()||deps.isDisposed())return rejected();
+    return reply(200,{status:'ready',projectIds});
+   }
+   const projectId=body.projectId;
+   if(typeof projectId!=='string'||!projectId||projectId.length>128)return invalid();
+   const settings=['/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test'].includes(path);
+   if(settings){
+    if(!exact(body,path==='/api/extensions/ai/credential-set'?['projectId','profileId','secret']:['projectId','profileId'])||
+     typeof body.profileId!=='string'||!/^[a-zA-Z0-9._-]{1,128}$/.test(body.profileId)||
+     (path==='/api/extensions/ai/credential-set'&&(typeof body.secret!=='string'||!/^[\x21-\x7e]{1,2560}$/.test(body.secret))))return invalid();
+   }else if(path==='/api/extensions/ai/send'){
+    if(!exact(body,['projectId','projectDataId','sessionId','profileId','content'])||!uuid(body.projectDataId)||!uuid(body.sessionId)||
+     typeof body.profileId!=='string'||!/^[a-zA-Z0-9._-]{1,128}$/.test(body.profileId)||
+     typeof body.content!=='string'||!body.content||Buffer.byteLength(body.content,'utf8')>65536)return invalid();
+   }else if(path==='/api/extensions/ai/cancel'){
+    if(!exact(body,['projectId','projectDataId','sessionId','requestId'])||!uuid(body.projectDataId)||!uuid(body.sessionId)||!uuid(body.requestId))return invalid();
+   }else if(path==='/api/extensions/ai/read'){
+    if(!exact(body,['projectId','projectDataId','sessionId'])||!uuid(body.projectDataId)||!uuid(body.sessionId))return invalid();
+   }else if(!exact(body,['projectId']))return invalid();
+   if(!allowProject(projectId))return rejected();
+   try{
+    if(path==='/api/extensions/ai/agent-status')return reply(200,currentAgentStatus());
+    if(settings){
+     const profileId=body.profileId as string;
+     if(!request.isAuthorized()||!allowProject(projectId))return rejected();
+     if(path==='/api/extensions/ai/credential-status'){
+      const result=services.models.credentialStatus(deps.actorId,profileId);
+      return reply(result.status==='ready'?200:403,result);
+     }
+     if(path==='/api/extensions/ai/connection-test'){
+      const controller=new AbortController(),forward=()=>controller.abort();
+      request.signal.addEventListener('abort',forward,{once:true});
+      const timer=setInterval(()=>{if(!request.isAuthorized()||!allowProject(projectId))controller.abort();},250);
+      try{
+       if(request.signal.aborted||!request.isAuthorized()||!allowProject(projectId))return rejected();
+       const result=await services.models.testConnection(deps.actorId,profileId,controller.signal);
+       if(!request.isAuthorized()||!allowProject(projectId))return rejected();
+       return reply(result.status==='ready'?200:409,result);
+      }finally{clearInterval(timer);request.signal.removeEventListener('abort',forward);controller.abort();}
+     }
+     if(!allowedWrite(projectId))return rejected();
+     const result=path==='/api/extensions/ai/credential-set'
+      ?services.models.setCredential(deps.actorId,profileId,body.secret as string)
+      :services.models.clearCredential(deps.actorId,profileId);
+     return reply(result.status==='ready'?200:409,result);
+    }
+    if(path==='/api/extensions/ai/models')return reply(200,{status:'ready',profiles:services.models.list(deps.actorId)});
+    if(path==='/api/extensions/ai/cancel'){
+     const run=active.get(body.requestId as string);
+     if(!run||run.clientKey!==request.clientKey||run.projectId!==projectId||
+      run.projectDataId!==body.projectDataId||run.sessionId!==body.sessionId)return rejected();
+     run.controller.abort();return reply(200,{status:'cancelled'});
+    }
+    if(path==='/api/extensions/ai/send'){
+     const ref={projectId,projectDataId:body.projectDataId as string,sessionId:body.sessionId as string};
+     const profileId=body.profileId as string,content=body.content as string;
+     const permit=()=>request.isAuthorized()&&allowedWrite(projectId);
+     if(!permit()||!services.models.list(deps.actorId).some(p=>p.id===profileId))return rejected();
+     const found=await index(projectId);
+     if(found.status!=='ready'||found.projectDataId!==ref.projectDataId||!found.sessionIds.includes(ref.sessionId)||!permit())return rejected();
+     if(active.size>=4||[...active.values()].some(r=>r.projectId===projectId&&r.sessionId===ref.sessionId))return reply(409,{status:'busy'});
+     const controller=new AbortController(),requestId=randomUUID();
+     const forward=()=>controller.abort();
+     request.signal.addEventListener('abort',forward,{once:true});
+     if(request.signal.aborted)controller.abort();
+     active.set(requestId,{...ref,clientKey:request.clientKey,controller});
+     const timer=setInterval(()=>{if(!permit())controller.abort();},250);
+     try{
+      if(!permit()||controller.signal.aborted)return rejected();
+      request.stream({type:'accepted',requestId});
+      const result=await services.chat.send(ref,profileId,content,event=>{
+       if(!permit()){controller.abort();throw Error('run authorization revoked');}
+       if(!controller.signal.aborted||event.type==='turn-cancelled')request.stream({type:'event',event});
+      },controller.signal);
+      if(!permit())return rejected();
+      return reply(200,result);
+     }finally{
+      clearInterval(timer);request.signal.removeEventListener('abort',forward);controller.abort();active.delete(requestId);
+     }
+    }
+    if(path==='/api/extensions/ai/create'){
+     if(creation.has(projectId))return reply(409,{status:'conflict'});
+     creation.add(projectId);
+     try{
+      const list=await index(projectId);
+      if(list.status!=='ready')return rejected();
+      if(list.sessionIds.length>=256)return reply(409,{status:'conflict'});
+      const result=await services.sessions.create(projectId,randomUUID(),list.projectDataId);
+      if(!allowProject(projectId))return rejected();
+      return reply(result.status==='ready'?200:result.status==='unknown'?202:409,result);
+     }finally{creation.delete(projectId);}
+    }
+    const list=await index(projectId);
+    if(list.status!=='ready'||!allowProject(projectId))return rejected();
+    if(path==='/api/extensions/ai/list')return reply(200,list);
+    const projectDataId=body.projectDataId as string,sessionId=body.sessionId as string;
+    if(list.projectDataId!==projectDataId||!list.sessionIds.includes(sessionId))return rejected();
+    const result=await services.sessions.read({projectId,projectDataId,sessionId});
+    if(!allowProject(projectId))return rejected();
+    return result.status==='ready'?reply(200,result):rejected();
+   }catch{return rejected();}
+  },
+ });
+}

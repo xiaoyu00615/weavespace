@@ -1,0 +1,116 @@
+name: WeaveSpace FIX-03-C / Cross-layer save and trash contract
+on:
+  push:
+    branches:
+      - 'wip/fs-identity-fix-03-c'
+    paths:
+      - 'packages/storage/local-provider.ts'
+      - 'packages/contracts/types.ts'
+      - 'apps/server/src/trash.ts'
+      - 'apps/server/src/server.ts'
+      - 'tests/suites/149-fs-identity-fix03-cross-layer.test.ts'
+      - '.github/workflows/fix-03-c-contract.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fix03-c-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  windows-contract:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Establish fixed SHA and owned canonical NTFS TEMP
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          $branch = git rev-parse --abbrev-ref HEAD
+          if ($LASTEXITCODE -ne 0 -or $branch -ne 'HEAD') { throw 'Expected detached checkout' }
+          $node = node --version
+          if ($LASTEXITCODE -ne 0 -or $node -ne 'v22.23.5') { throw 'Node mismatch' }
+          $npm = npm --version
+          if ($LASTEXITCODE -ne 0) { throw 'npm missing' }
+          New-Item -ItemType Directory -Path fix03-c-evidence | Out-Null
+          $envInfo = node --input-type=module -e "import{realpathSync,mkdtempSync,lstatSync}from'node:fs';import{tmpdir}from'node:os';import{join}from'node:path';const parent=realpathSync.native(tmpdir()),p=mkdtempSync(join(parent,'ws-fix03-c-')),s=lstatSync(p,{bigint:true});if(!s.isDirectory()||s.isSymbolicLink()||s.dev===0n||s.ino===0n)throw Error('invalid owned TEMP');console.log(JSON.stringify({parent,path:p,token:[s.dev,s.ino,s.birthtimeNs].join(':')}))"
+          if ($LASTEXITCODE -ne 0) { throw 'TEMP setup failed' }
+          $row = $envInfo | ConvertFrom-Json
+          "FIX03_TEMP=$($row.path)" >> $env:GITHUB_ENV
+          "FIX03_TEMP_TOKEN=$($row.token)" >> $env:GITHUB_ENV
+          "TEMP=$($row.path)" >> $env:GITHUB_ENV
+          "TMP=$($row.path)" >> $env:GITHUB_ENV
+          $drive = [IO.Path]::GetPathRoot($row.path).TrimEnd('\')
+          $volume = Get-CimInstance Win32_LogicalDisk | Where-Object DeviceID -eq $drive
+          [ordered]@{sha=$head;node=$node;npm=$npm;os=[Environment]::OSVersion.VersionString;temp=$row;filesystem=$volume.FileSystem} | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 fix03-c-evidence/environment.json
+          if ($volume.FileSystem -ne 'NTFS') { throw 'Expected NTFS TEMP' }
+          'environment=0' | Set-Content fix03-c-evidence/exits.txt
+      - name: Install root dependencies
+        run: |
+          npm ci 2>&1 | Tee-Object -FilePath fix03-c-evidence/npm-ci.log
+          $rc=$LASTEXITCODE
+          "npm-ci=$rc" >> fix03-c-evidence/exits.txt
+          if ($rc -ne 0) { exit $rc }
+      - name: Core typecheck
+        run: |
+          npm run typecheck 2>&1 | Tee-Object -FilePath fix03-c-evidence/typecheck.log
+          $rc=$LASTEXITCODE
+          "typecheck=$rc" >> fix03-c-evidence/exits.txt
+          if ($rc -ne 0) { exit $rc }
+      - name: Cross-layer HTTP and Store verification
+        run: |
+          node --test-reporter=tap tests/suites/149-fs-identity-fix03-cross-layer.test.ts 2>&1 | Tee-Object -FilePath fix03-c-evidence/cross-layer.tap
+          $rc=$LASTEXITCODE
+          "cross-layer=$rc" >> fix03-c-evidence/exits.txt
+          if ($rc -ne 0) { exit $rc }
+      - name: Verify D6 diagnostic present in actual cross-layer trace
+        run: |
+          $matches = @(Select-String -Path fix03-c-evidence/cross-layer.tap -SimpleMatch '[ws:trash-residue] opId=op-fix03-c-residue manifest-write-completed move-rejected reason=ERR_ENTRY_SOURCE_CHANGED')
+          if ($matches.Count -ne 1) { throw 'Expected one scoped D6 diagnostic, no replay duplicate' }
+          $matches.Line | Set-Content -Encoding utf8 fix03-c-evidence/residue-diagnostic.txt
+          'residue-diagnostic=0' >> fix03-c-evidence/exits.txt
+      - name: Existing save and transaction regressions
+        run: |
+          $suites = Get-ChildItem tests/suites/*.test.ts | Where-Object { $_.Name -match '^(05|06|07|82|86|89|91|92|93|101|103|143|144|145|146|147|148)-' } | Sort-Object Name
+          if ($suites.Count -ne 17) { throw 'Expected seventeen existing suites' }
+          $failed = 0
+          foreach ($suite in $suites) {
+            node --test-reporter=tap $suite.FullName 2>&1 | Tee-Object -FilePath ("fix03-c-evidence/" + $suite.BaseName + ".tap")
+            $rc=$LASTEXITCODE
+            "$($suite.BaseName)=$rc" >> fix03-c-evidence/exits.txt
+            if ($rc -ne 0) { $failed=1; break }
+          }
+          exit $failed
+      - name: Verify tracked bytes and clean owned TEMP
+        if: always()
+        run: |
+          $ErrorActionPreference = 'Continue'
+          if (-not (Test-Path fix03-c-evidence)) { New-Item -ItemType Directory -Path fix03-c-evidence | Out-Null }
+          git rev-parse HEAD | Set-Content fix03-c-evidence/final-head.txt
+          git diff --exit-code HEAD -- 2>&1 | Set-Content fix03-c-evidence/tracked-diff.txt
+          $gitExit=$LASTEXITCODE
+          "git-diff=$gitExit" >> fix03-c-evidence/exits.txt
+          if ($env:FIX03_TEMP) {
+            node --input-type=module -e "import{lstatSync,rmSync,realpathSync}from'node:fs';const p=process.env.FIX03_TEMP,s=lstatSync(p,{bigint:true});if(!s.isDirectory()||s.isSymbolicLink()||realpathSync.native(p).toLowerCase()!==p.toLowerCase()||[s.dev,s.ino,s.birthtimeNs].join(':')!==process.env.FIX03_TEMP_TOKEN)throw Error('cleanup identity mismatch');rmSync(p,{recursive:true,force:false});console.log('owned TEMP cleaned')" 2>&1 | Tee-Object -FilePath fix03-c-evidence/cleanup.log
+            $cleanupExit=$LASTEXITCODE
+            "cleanup=$cleanupExit" >> fix03-c-evidence/exits.txt
+            if ($cleanupExit -ne 0) { exit $cleanupExit }
+          }
+          if ($gitExit -ne 0) { exit $gitExit }
+      - name: Preserve raw evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fix03-c-contract-${{ github.sha }}
+          path: fix03-c-evidence/
+          if-no-files-found: error

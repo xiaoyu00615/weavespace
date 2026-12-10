@@ -1,0 +1,460 @@
+TAP version 13
+# Subtest: T1B-A1 planRecordWrite 合法计划且零写入
+ok 1 - T1B-A1 planRecordWrite 合法计划且零写入
+  ---
+  duration_ms: 6.732
+  type: 'test'
+  ...
+# Subtest: T1B-A2 非法 workspaceKey / 路径 / txn 被规划拒绝
+ok 2 - T1B-A2 非法 workspaceKey / 路径 / txn 被规划拒绝
+  ---
+  duration_ms: 0.579
+  type: 'test'
+  ...
+# Subtest: T1B-A3 容量超限被规划拒绝
+ok 3 - T1B-A3 容量超限被规划拒绝
+  ---
+  duration_ms: 13.8151
+  type: 'test'
+  ...
+# Subtest: T1B-A4 候选记录必须通过读取侧结构校验
+ok 4 - T1B-A4 候选记录必须通过读取侧结构校验
+  ---
+  duration_ms: 0.435
+  type: 'test'
+  ...
+# Subtest: T1B-A5 retention 丢失触发 capacity 拒写
+ok 5 - T1B-A5 retention 丢失触发 capacity 拒写
+  ---
+  duration_ms: 0.3956
+  type: 'test'
+  ...
+# Subtest: T1B-A6 200 条脏标签不被 MAX_MARKS 截断
+ok 6 - T1B-A6 200 条脏标签不被 MAX_MARKS 截断
+  ---
+  duration_ms: 5.1166
+  type: 'test'
+  ...
+# Subtest: T1B-B1 正常写入并读回
+ok 7 - T1B-B1 正常写入并读回
+  ---
+  duration_ms: 1.8861
+  type: 'test'
+  ...
+# Subtest: T1B-B2 同字节幂等跳过实际写入
+ok 8 - T1B-B2 同字节幂等跳过实际写入
+  ---
+  duration_ms: 1.3786
+  type: 'test'
+  ...
+# Subtest: T1B-B3 同内容不同 txn 写入新提交身份
+ok 9 - T1B-B3 同内容不同 txn 写入新提交身份
+  ---
+  duration_ms: 1.7223
+  type: 'test'
+  ...
+# Subtest: T1B-B4 setItem 抛异常返回失败
+ok 10 - T1B-B4 setItem 抛异常返回失败
+  ---
+  duration_ms: 1.243
+  type: 'test'
+  ...
+# Subtest: T1B-B4b setItem 抛 QuotaExceededError → quota，且旧记录逐字节不变
+ok 11 - T1B-B4b setItem 抛 QuotaExceededError → quota，且旧记录逐字节不变
+  ---
+  duration_ms: 0.9244
+  type: 'test'
+  ...
+# Subtest: T1B-B4c 普通异常仍是 unavailable（与 quota 互不串味）
+ok 12 - T1B-B4c 普通异常仍是 unavailable（与 quota 互不串味）
+  ---
+  duration_ms: 0.5135
+  type: 'test'
+  ...
+# Subtest: T1B-B5 setItem 静默失败 → verify-failed 且不得声称字节未变
+ok 13 - T1B-B5 setItem 静默失败 → verify-failed 且不得声称字节未变
+  ---
+  duration_ms: 0.4046
+  type: 'test'
+  ...
+# Subtest: T1B-B6 写后读回抛异常 → verify-failed
+ok 14 - T1B-B6 写后读回抛异常 → verify-failed
+  ---
+  duration_ms: 0.3935
+  type: 'test'
+  ...
+# Subtest: T1B-B7 写后内容被覆盖 → verify-failed
+ok 15 - T1B-B7 写后内容被覆盖 → verify-failed
+  ---
+  duration_ms: 0.5557
+  type: 'test'
+  ...
+# Subtest: T1B-B8 200 条 marks 写入成功
+ok 16 - T1B-B8 200 条 marks 写入成功
+  ---
+  duration_ms: 7.5724
+  type: 'test'
+  ...
+# Subtest: T1B-B9 空集合删除与 keepEmpty 证据
+ok 17 - T1B-B9 空集合删除与 keepEmpty 证据
+  ---
+  duration_ms: 1.3067
+  type: 'test'
+  ...
+# Subtest: T1B-B10 记录写入不修改指针与日志键
+ok 18 - T1B-B10 记录写入不修改指针与日志键
+  ---
+  duration_ms: 0.6236
+  type: 'test'
+  ...
+# Subtest: T1B-C1 正常指针写入并读回
+ok 19 - T1B-C1 正常指针写入并读回
+  ---
+  duration_ms: 0.6826
+  type: 'test'
+  ...
+# Subtest: T1B-C2 目标不存在 / digest 不匹配时拒绝写指针
+ok 20 - T1B-C2 目标不存在 / digest 不匹配时拒绝写指针
+  ---
+  duration_ms: 0.3738
+  type: 'test'
+  ...
+# Subtest: T1B-C3 指针静默写入失败 / 读回失败返回 false
+ok 21 - T1B-C3 指针静默写入失败 / 读回失败返回 false
+  ---
+  duration_ms: 0.4126
+  type: 'test'
+  ...
+# Subtest: T1B-C4 清理自己的指针并读回
+ok 22 - T1B-C4 清理自己的指针并读回
+  ---
+  duration_ms: 0.3706
+  type: 'test'
+  ...
+# Subtest: T1B-C5 不清理其他工作区的指针；记录不可读也不推断
+ok 23 - T1B-C5 不清理其他工作区的指针；记录不可读也不推断
+  ---
+  duration_ms: 0.2597
+  type: 'test'
+  ...
+# Subtest: T1B-C6 未知版本指针不可覆盖不可删除
+ok 24 - T1B-C6 未知版本指针不可覆盖不可删除
+  ---
+  duration_ms: 0.9064
+  type: 'test'
+  ...
+# Subtest: T1B-C7 pointerNeedsRepair 三态且无副作用
+ok 25 - T1B-C7 pointerNeedsRepair 三态且无副作用
+  ---
+  duration_ms: 0.9092
+  type: 'test'
+  ...
+# Subtest: T1B-D1 内容不变且指针正确 → 零写入
+ok 26 - T1B-D1 内容不变且指针正确 → 零写入
+  ---
+  duration_ms: 1.2298
+  type: 'test'
+  ...
+# Subtest: T1B-D2 内容变化且指针正确 → 更新指针
+ok 27 - T1B-D2 内容变化且指针正确 → 更新指针
+  ---
+  duration_ms: 0.7783
+  type: 'test'
+  ...
+# Subtest: T1B-D3 指针过期时先写记录，再按新 digest 修复
+ok 28 - T1B-D3 指针过期时先写记录，再按新 digest 修复
+  ---
+  duration_ms: 0.6704
+  type: 'test'
+  ...
+# Subtest: T1B-D4 指针指向其他 key，非空计划可更新
+ok 29 - T1B-D4 指针指向其他 key，非空计划可更新
+  ---
+  duration_ms: 0.5931
+  type: 'test'
+  ...
+# Subtest: T1B-D5 空计划 + 指针指向其他 key → 零指针写入
+ok 30 - T1B-D5 空计划 + 指针指向其他 key → 零指针写入
+  ---
+  duration_ms: 0.4459
+  type: 'test'
+  ...
+# Subtest: T1B-D6 记录不存在 + 悬空指针 + 空计划 → 清除指针
+ok 31 - T1B-D6 记录不存在 + 悬空指针 + 空计划 → 清除指针
+  ---
+  duration_ms: 0.2425
+  type: 'test'
+  ...
+# Subtest: T1B-D7 指针写失败时保留已验证的新记录
+ok 32 - T1B-D7 指针写失败时保留已验证的新记录
+  ---
+  duration_ms: 0.7577
+  type: 'test'
+  ...
+# Subtest: T1B-D8 记录写失败 → 指针零写入（不预修复）
+ok 33 - T1B-D8 记录写失败 → 指针零写入（不预修复）
+  ---
+  duration_ms: 0.4353
+  type: 'test'
+  ...
+# Subtest: T1B-D9 指针读取失败 → 零写入
+ok 34 - T1B-D9 指针读取失败 → 零写入
+  ---
+  duration_ms: 0.1698
+  type: 'test'
+  ...
+# Subtest: T1B-E1 新事务登记与读回
+ok 35 - T1B-E1 新事务登记与读回
+  ---
+  duration_ms: 0.7097
+  type: 'test'
+  ...
+# Subtest: T1B-E2 同 txn 重试只更新计划字段
+ok 36 - T1B-E2 同 txn 重试只更新计划字段
+  ---
+  duration_ms: 0.3917
+  type: 'test'
+  ...
+# Subtest: T1B-E3 已完成历史与新周期共存
+ok 37 - T1B-E3 已完成历史与新周期共存
+  ---
+  duration_ms: 0.4468
+  type: 'test'
+  ...
+# Subtest: T1B-E4 同一 txn 不得修改 from / to / kind
+ok 38 - T1B-E4 同一 txn 不得修改 from / to / kind
+  ---
+  duration_ms: 0.9341
+  type: 'test'
+  ...
+# Subtest: T1B-E5 日志满且无安全空间时拒写
+ok 39 - T1B-E5 日志满且无安全空间时拒写
+  ---
+  duration_ms: 2.3847
+  type: 'test'
+  ...
+# Subtest: T1B-E6 pruneDoneTombstones 保留最近 12 条全局预算
+ok 40 - T1B-E6 pruneDoneTombstones 保留最近 12 条全局预算
+  ---
+  duration_ms: 21.2536
+  type: 'test'
+  ...
+# Subtest: T1B-E7 blocked 与待办事务不被淘汰
+ok 41 - T1B-E7 blocked 与待办事务不被淘汰
+  ---
+  duration_ms: 0.5359
+  type: 'test'
+  ...
+# Subtest: T1B-E8 日志写后读回不符返回 false
+ok 42 - T1B-E8 日志写后读回不符返回 false
+  ---
+  duration_ms: 0.3821
+  type: 'test'
+  ...
+# Subtest: T1B-E9 已完成事务不可重新当作新事务
+ok 43 - T1B-E9 已完成事务不可重新当作新事务
+  ---
+  duration_ms: 0.2065
+  type: 'test'
+  ...
+# Subtest: T1B-E10 日志 setItem 抛异常返回 false
+ok 44 - T1B-E10 日志 setItem 抛异常返回 false
+  ---
+  duration_ms: 0.3275
+  type: 'test'
+  ...
+# Subtest: T1B-F1 旁置成功并逐字节读回
+ok 45 - T1B-F1 旁置成功并逐字节读回
+  ---
+  duration_ms: 0.1996
+  type: 'test'
+  ...
+# Subtest: T1B-F2 旁置写失败 / 读失败返回明确失败
+ok 46 - T1B-F2 旁置写失败 / 读失败返回明确失败
+  ---
+  duration_ms: 0.134
+  type: 'test'
+  ...
+# Subtest: T1B-F3 重建读回失败返回 verify-failed
+ok 47 - T1B-F3 重建读回失败返回 verify-failed
+  ---
+  duration_ms: 0.3145
+  type: 'test'
+  ...
+# Subtest: T1B-F4 已有相同旁置原文幂等；不同原文冲突且不重建
+ok 48 - T1B-F4 已有相同旁置原文幂等；不同原文冲突且不重建
+  ---
+  duration_ms: 0.2591
+  type: 'test'
+  ...
+# Subtest: T1B-F5 repairJournal 成功后新建实例仍识别隔离
+ok 49 - T1B-F5 repairJournal 成功后新建实例仍识别隔离
+  ---
+  duration_ms: 0.2348
+  type: 'test'
+  ...
+# Subtest: T1B-F6 隔离状态读取失败 → repairJournal 零写入
+ok 50 - T1B-F6 隔离状态读取失败 → repairJournal 零写入
+  ---
+  duration_ms: 1.3136
+  type: 'test'
+  ...
+# Subtest: T1B-F7 隔离期禁止普通记录写入、指针修改与删除
+ok 51 - T1B-F7 隔离期禁止普通记录写入、指针修改与删除
+  ---
+  duration_ms: 0.552
+  type: 'test'
+  ...
+# Subtest: T1B-F9 隔离状态读取不可知 → 普通写入零写入
+ok 52 - T1B-F9 隔离状态读取不可知 → 普通写入零写入
+  ---
+  duration_ms: 0.2284
+  type: 'test'
+  ...
+# Subtest: T1B-F8 空日志不自动解除隔离
+ok 53 - T1B-F8 空日志不自动解除隔离
+  ---
+  duration_ms: 0.2874
+  type: 'test'
+  ...
+# Subtest: T1B-G1 当前 key 是未完成事务来源 → 拒写
+ok 54 - T1B-G1 当前 key 是未完成事务来源 → 拒写
+  ---
+  duration_ms: 0.332
+  type: 'test'
+  ...
+# Subtest: T1B-G2 当前 key 是未完成事务目标且无匹配 txn → 拒写
+ok 55 - T1B-G2 当前 key 是未完成事务目标且无匹配 txn → 拒写
+  ---
+  duration_ms: 0.3385
+  type: 'test'
+  ...
+# Subtest: T1B-G3 匹配事务的目标写入被允许且不删除来源
+ok 56 - T1B-G3 匹配事务的目标写入被允许且不删除来源
+  ---
+  duration_ms: 0.2779
+  type: 'test'
+  ...
+# Subtest: T1B-G4 deleteUnsavedMarks 必须具备预期证据并读回
+ok 57 - T1B-G4 deleteUnsavedMarks 必须具备预期证据并读回
+  ---
+  duration_ms: 0.536
+  type: 'test'
+  ...
+# Subtest: R1-01-1 日志第二次读取失败时不得放行来源冲突
+ok 58 - R1-01-1 日志第二次读取失败时不得放行来源冲突
+  ---
+  duration_ms: 0.8618
+  type: 'test'
+  ...
+# Subtest: R1-01-2 首次日志读取失败 → 拒写且零副作用
+ok 59 - R1-01-2 首次日志读取失败 → 拒写且零副作用
+  ---
+  duration_ms: 0.4323
+  type: 'test'
+  ...
+# Subtest: R1-01-3 invalid 日志不得解释为无事务冲突
+ok 60 - R1-01-3 invalid 日志不得解释为无事务冲突
+  ---
+  duration_ms: 0.3186
+  type: 'test'
+  ...
+# Subtest: R1-02-1 absent / present / version / unavailable 日志均不得修复
+ok 61 - R1-02-1 absent / present / version / unavailable 日志均不得修复
+  ---
+  duration_ms: 0.3625
+  type: 'test'
+  ...
+# Subtest: R1-02-2 传入原文与当前损坏日志不一致 → 拒绝修复
+ok 62 - R1-02-2 传入原文与当前损坏日志不一致 → 拒绝修复
+  ---
+  duration_ms: 0.1978
+  type: 'test'
+  ...
+# Subtest: R1-02-3 无旁置样本时禁止直接重建
+ok 63 - R1-02-3 无旁置样本时禁止直接重建
+  ---
+  duration_ms: 0.1417
+  type: 'test'
+  ...
+# Subtest: R1-02-4 重建写入异常与读回失败返回真实阶段
+ok 64 - R1-02-4 重建写入异常与读回失败返回真实阶段
+  ---
+  duration_ms: 0.3809
+  type: 'test'
+  ...
+# Subtest: R1-02-5 旁置样本写后读回不一致 → 不得重建
+ok 65 - R1-02-5 旁置样本写后读回不一致 → 不得重建
+  ---
+  duration_ms: 0.3245
+  type: 'test'
+  ...
+# Subtest: R1-03-1 隔离期超过 12 条 done 仍零写入
+ok 66 - R1-03-1 隔离期超过 12 条 done 仍零写入
+  ---
+  duration_ms: 0.4739
+  type: 'test'
+  ...
+# Subtest: R1-03-2 隔离状态读取失败时裁剪零写入
+ok 67 - R1-03-2 隔离状态读取失败时裁剪零写入
+  ---
+  duration_ms: 0.5798
+  type: 'test'
+  ...
+# Subtest: R1-03-3 同数量不同内容的合法日志替换不得返回裁剪成功
+ok 68 - R1-03-3 同数量不同内容的合法日志替换不得返回裁剪成功
+  ---
+  duration_ms: 1.2469
+  type: 'test'
+  ...
+# Subtest: R1-03-4 superseded 优先于 done 被淘汰
+ok 69 - R1-03-4 superseded 优先于 done 被淘汰
+  ---
+  duration_ms: 1.1395
+  type: 'test'
+  ...
+# Subtest: R1-04-1 removeItem 抛异常 / 静默失败分别返回失败
+ok 70 - R1-04-1 removeItem 抛异常 / 静默失败分别返回失败
+  ---
+  duration_ms: 0.4826
+  type: 'test'
+  ...
+# Subtest: R1-04-2 可写 invalid 空集合执行真实删除；不可写 invalid 继续拒绝
+ok 71 - R1-04-2 可写 invalid 空集合执行真实删除；不可写 invalid 继续拒绝
+  ---
+  duration_ms: 0.4801
+  type: 'test'
+  ...
+# Subtest: R1-04-3 自己的指针清除失败 → pointer:failed；下一轮恢复
+ok 72 - R1-04-3 自己的指针清除失败 → pointer:failed；下一轮恢复
+  ---
+  duration_ms: 0.5239
+  type: 'test'
+  ...
+# Subtest: R1-04-5 指针清除后读回失败 → pointer:failed
+ok 73 - R1-04-5 指针清除后读回失败 → pointer:failed
+  ---
+  duration_ms: 0.4593
+  type: 'test'
+  ...
+# Subtest: R1-04-4 指针指向其他工作区时不得触碰
+ok 74 - R1-04-4 指针指向其他工作区时不得触碰
+  ---
+  duration_ms: 0.3601
+  type: 'test'
+  ...
+# Subtest: T1B-H1 所有写入不修改 V1 记录键、LAST_KEY 与无关键
+ok 75 - T1B-H1 所有写入不修改 V1 记录键、LAST_KEY 与无关键
+  ---
+  duration_ms: 0.5115
+  type: 'test'
+  ...
+1..75
+# tests 75
+# suites 0
+# pass 75
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 474.4529

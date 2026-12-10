@@ -1,0 +1,29 @@
+M-B4A   BITTEN  fail=5 pass=5
+        - R1-01 整份关闭中 Host 已 APPLIED 后被编辑打断：实例留成 pending，窗格不空
+        - R1-03 两格中一格已释放、另一格被拒：前者 pending，后者原样绑定
+        - R1-06 中止后旧 Host View 退役：reducer 拒绝把它重新挂回实例
+        - R1-07 中止后重新绑定：新 View 挂回同一个 viewInstanceId
+        - R1-08 中止后直接保存：生产队列与真实 Host 完成同步 + 写盘
+        restored=true
+M-B4B   BITTEN  fail=2 pass=8
+        - R1-01 整份关闭中 Host 已 APPLIED 后被编辑打断：实例留成 pending，窗格不空
+        - R1-06 中止后旧 Host View 退役：reducer 拒绝把它重新挂回实例
+        restored=true
+M-B4C   BITTEN  fail=3 pass=7
+        - R1-01 整份关闭中 Host 已 APPLIED 后被编辑打断：实例留成 pending，窗格不空
+        - R1-03 两格中一格已释放、另一格被拒：前者 pending，后者原样绑定
+        - R1-08 中止后直接保存：生产队列与真实 Host 完成同步 + 写盘
+        restored=true
+M-B4D   BITTEN  fail=1 pass=9
+        - R1-05 全部 View 释放成功：实例、组引用与文档记录最终全部清空
+        restored=true
+M-B4E   BITTEN  fail=2 pass=8
+        - R1-03 两格中一格已释放、另一格被拒：前者 pending，后者原样绑定
+        - R1-04 Host 拒绝关闭时：实例、组、文档全部原样（绝不误删记录）
+        restored=true
+M-B4F   BITTEN  fail=1 pass=9
+        - R1-10 关闭响应迟到、文档已关掉又重开：新实例不得被上一轮关闭误删
+        restored=true
+
+=== 汇总 ===
+6/6 个变异被咬住；全部还原 = true

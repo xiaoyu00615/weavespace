@@ -1,0 +1,32 @@
+# local-provider.ts：8461332 → 6cc54c0 是否"仅注释变化"
+
+# 方法：把两个版本各放进一棵可编译的 storage 源码树，用 tsc --removeComments 编译，
+#       再逐字节比较生成的 local-provider.js。注释被剥离后仍有任何可执行语句差异，
+#       产物就必然不同。
+
+$ mkdir -p $TMP/emit-base $TMP/emit-head
+$ git archive 8461332 packages/storage | tar -x -C $TMP/emit-base
+$ cp -r packages/storage $TMP/emit-head/packages/
+$ git show 8461332:packages/storage/local-provider.ts > $TMP/emit-base/packages/storage/local-provider.ts
+$ cp packages/storage/local-provider.ts $TMP/emit-head/packages/storage/local-provider.ts
+$ (两组各用同一份 tsconfig.json：target ES2022 / module NodeNext / removeComments true)
+$ node node_modules/typescript/bin/tsc -p tsconfig.json   # 在 emit-base 与 emit-head 各执行一次
+
+$ cmp emit-base/out/packages/storage/local-provider.js emit-head/out/packages/storage/local-provider.js
+IDENTICAL_AFTER_COMMENT_REMOVAL
+
+$ sha256sum emit-base/out/.../local-provider.js emit-head/out/.../local-provider.js
+2c46105d723791183d4419926ab4b1be6dce484e07f4bae81bc51d7fa53da522 *emit-base/out/packages/storage/local-provider.js
+2c46105d723791183d4419926ab4b1be6dce484e07f4bae81bc51d7fa53da522 *emit-head/out/packages/storage/local-provider.js
+
+$ wc -c emit-base/out/.../local-provider.js emit-head/out/.../local-provider.js
+ 82520 emit-base/out/packages/storage/local-provider.js
+ 82520 emit-head/out/packages/storage/local-provider.js
+165040 total
+
+# 两个源文件的字节数（差异全部来自注释文本）
+$ wc -c 基线源 目标源
+142152 head / 141200 base（本机实际）
+
+# 附：TypeScript 版本
+Version 7.0.2

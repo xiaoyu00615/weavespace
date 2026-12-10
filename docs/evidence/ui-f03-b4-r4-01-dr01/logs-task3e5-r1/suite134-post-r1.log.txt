@@ -1,0 +1,244 @@
+TAP version 13
+# Subtest: T3E2-T01 Multi 正常快照：READY / UNAVAILABLE / 带 reason 三种条目原样可取
+ok 1 - T3E2-T01 Multi 正常快照：READY / UNAVAILABLE / 带 reason 三种条目原样可取
+  ---
+  duration_ms: 28.0776
+  type: 'test'
+  ...
+# Subtest: T3E2-T02 空 projects 数组合法：返回空集合，且不因此清掉身份摘要
+ok 2 - T3E2-T02 空 projects 数组合法：返回空集合，且不因此清掉身份摘要
+  ---
+  duration_ms: 0.7289
+  type: 'test'
+  ...
+# Subtest: T3E2-T03 只提取四个允许字段：顶层与条目级的未知字段都不透传
+ok 3 - T3E2-T03 只提取四个允许字段：顶层与条目级的未知字段都不透传
+  ---
+  duration_ms: 0.7771
+  type: 'test'
+  ...
+# Subtest: T3E2-T04 workspaceKey 为 null：原样保留，不构造"空工作区身份"
+ok 4 - T3E2-T04 workspaceKey 为 null：原样保留，不构造"空工作区身份"
+  ---
+  duration_ms: 0.5345
+  type: 'test'
+  ...
+# Subtest: T3E2-T05 mutating 为 true：原样保留，且不自动重试（只发一次请求）
+ok 5 - T3E2-T05 mutating 为 true：原样保留，且不自动重试（只发一次请求）
+  ---
+  duration_ms: 0.9133
+  type: 'test'
+  ...
+# Subtest: T3E2-T06 revision 为 0 合法（不是"缺失"的同义词）
+ok 6 - T3E2-T06 revision 为 0 合法（不是"缺失"的同义词）
+  ---
+  duration_ms: 0.7001
+  type: 'test'
+  ...
+# Subtest: T3E2-T07 404 抛 http-status，不返回空集合也不返回 UNSUPPORTED
+ok 7 - T3E2-T07 404 抛 http-status，不返回空集合也不返回 UNSUPPORTED
+  ---
+  duration_ms: 0.9837
+  type: 'test'
+  ...
+# Subtest: T3E2-T08 5xx（500 / 502 / 503）全部抛 http-status
+ok 8 - T3E2-T08 5xx（500 / 502 / 503）全部抛 http-status
+  ---
+  duration_ms: 2.9461
+  type: 'test'
+  ...
+# Subtest: T3E2-T09 200 但响应体不是 JSON：抛 not-json
+ok 9 - T3E2-T09 200 但响应体不是 JSON：抛 not-json
+  ---
+  duration_ms: 0.5645
+  type: 'test'
+  ...
+# Subtest: T3E2-T10 非 APPLIED（REJECTED）：抛 not-applied，绝不返回 projects: []
+ok 10 - T3E2-T10 非 APPLIED（REJECTED）：抛 not-applied，绝不返回 projects: []
+  ---
+  duration_ms: 0.6259
+  type: 'test'
+  ...
+# Subtest: T3E2-T11 workspaceMode 不是 multi：抛 workspace-mode
+ok 11 - T3E2-T11 workspaceMode 不是 multi：抛 workspace-mode
+  ---
+  duration_ms: 1.2124
+  type: 'test'
+  ...
+# Subtest: T3E2-T12 revision 非法：负数 / 小数 / 字符串 / 缺失 / 超出安全整数 全部抛 revision
+ok 12 - T3E2-T12 revision 非法：负数 / 小数 / 字符串 / 缺失 / 超出安全整数 全部抛 revision
+  ---
+  duration_ms: 1.3101
+  type: 'test'
+  ...
+# Subtest: T3E2-T13 mutating 非 boolean：抛 mutating（"true" 字符串不算）
+ok 13 - T3E2-T13 mutating 非 boolean：抛 mutating（"true" 字符串不算）
+  ---
+  duration_ms: 1.1429
+  type: 'test'
+  ...
+# Subtest: T3E2-T14 workspaceKey 格式错误：大写 / 长度不符 / 非十六进制 / 非字符串 全部抛 workspace-key
+ok 14 - T3E2-T14 workspaceKey 格式错误：大写 / 长度不符 / 非十六进制 / 非字符串 全部抛 workspace-key
+  ---
+  duration_ms: 4.3372
+  type: 'test'
+  ...
+# Subtest: T3E2-T15 projects 缺失 / 非数组：抛 projects
+ok 15 - T3E2-T15 projects 缺失 / 非数组：抛 projects
+  ---
+  duration_ms: 1.6522
+  type: 'test'
+  ...
+# Subtest: T3E2-T16 重复 projectId：抛 duplicate-project-id（成员集合必须是集合）
+ok 16 - T3E2-T16 重复 projectId：抛 duplicate-project-id（成员集合必须是集合）
+  ---
+  duration_ms: 0.7065
+  type: 'test'
+  ...
+# Subtest: T3E2-T17 条目结构不合法：空 projectId / 空 name / 未知 status / reason 非字符串 / 条目非对象
+ok 17 - T3E2-T17 条目结构不合法：空 projectId / 空 name / 未知 status / reason 非字符串 / 条目非对象
+  ---
+  duration_ms: 2.1018
+  type: 'test'
+  ...
+# Subtest: T3E2-T18 响应体不是对象（数组 / null / 字符串）：抛 body-shape
+ok 18 - T3E2-T18 响应体不是对象（数组 / null / 字符串）：抛 body-shape
+  ---
+  duration_ms: 1.3871
+  type: 'test'
+  ...
+# Subtest: T3E2-T19 Demo 返回 UNSUPPORTED/demo，且不发起任何网络请求
+ok 19 - T3E2-T19 Demo 返回 UNSUPPORTED/demo，且不发起任何网络请求
+  ---
+  duration_ms: 0.5894
+  type: 'test'
+  ...
+# Subtest: T3E2-T20 Demo 不伪造快照字段（没有 projects / workspaceKey / revision）
+ok 20 - T3E2-T20 Demo 不伪造快照字段（没有 projects / workspaceKey / revision）
+  ---
+  duration_ms: 0.4436
+  type: 'test'
+  ...
+# Subtest: T3E2-T21 只请求 /api/workspace/state：不碰 /api/health 与 /api/projects
+ok 21 - T3E2-T21 只请求 /api/workspace/state：不碰 /api/health 与 /api/projects
+  ---
+  duration_ms: 0.6293
+  type: 'test'
+  ...
+# Subtest: T3E2-T22 404：listProjects 抛 ProjectListError，workspaceIdentity 仍读 /api/health
+ok 22 - T3E2-T22 404：listProjects 抛 ProjectListError，workspaceIdentity 仍读 /api/health
+  ---
+  duration_ms: 1.3014
+  type: 'test'
+  ...
+# Subtest: T3E2-T23 workspaceIdentity 的 null 语义未变：缺少摘要字段仍返回 null（只改了注释）
+ok 23 - T3E2-T23 workspaceIdentity 的 null 语义未变：缺少摘要字段仍返回 null（只改了注释）
+  ---
+  duration_ms: 0.373
+  type: 'test'
+  ...
+# Subtest: T3E2-R1-01 DR01：HTTP 200 + JSON null → 抛 ProjectListError（httpStatus 200 / errorCode null）
+ok 24 - T3E2-R1-01 DR01：HTTP 200 + JSON null → 抛 ProjectListError（httpStatus 200 / errorCode null）
+  ---
+  duration_ms: 0.271
+  type: 'test'
+  ...
+# Subtest: T3E2-R1-02 DR01：HTTP 200 + JSON null 时 workspaceSnapshot 抛 body-shape
+ok 25 - T3E2-R1-02 DR01：HTTP 200 + JSON null 时 workspaceSnapshot 抛 body-shape
+  ---
+  duration_ms: 2.1502
+  type: 'test'
+  ...
+# Subtest: T3E2-R1-03 DR01 基线对照：合法对象与合法空列表仍成功，其余一律拒绝
+ok 26 - T3E2-R1-03 DR01 基线对照：合法对象与合法空列表仍成功，其余一律拒绝
+  ---
+  duration_ms: 2.8318
+  type: 'test'
+  ...
+# Subtest: T3E2-R1-04 DR01 基线对照：workspaceIdentity 在 JSON null / 非 JSON 下行为不变
+ok 27 - T3E2-R1-04 DR01 基线对照：workspaceIdentity 在 JSON null / 非 JSON 下行为不变
+  ---
+  duration_ms: 1.415
+  type: 'test'
+  ...
+# Subtest: T3E2-R1-05 DR02：revision 为 {toString:null} 抛 revision（不得抛 TypeError）
+ok 28 - T3E2-R1-05 DR02：revision 为 {toString:null} 抛 revision（不得抛 TypeError）
+  ---
+  duration_ms: 0.3452
+  type: 'test'
+  ...
+# Subtest: T3E2-R1-06 DR02：revision 为 {toString:{}, valueOf:null} 抛 revision
+ok 29 - T3E2-R1-06 DR02：revision 为 {toString:{}, valueOf:null} 抛 revision
+  ---
+  duration_ms: 0.263
+  type: 'test'
+  ...
+# Subtest: T3E2-R1-07 DR02：revision 为包含非法对象的数组，抛 revision
+ok 30 - T3E2-R1-07 DR02：revision 为包含非法对象的数组，抛 revision
+  ---
+  duration_ms: 0.2498
+  type: 'test'
+  ...
+# Subtest: T3E2-INT-G1 200 合法：listProjects / workspaceSnapshot / workspaceIdentity 三条路径同时成立
+ok 31 - T3E2-INT-G1 200 合法：listProjects / workspaceSnapshot / workspaceIdentity 三条路径同时成立
+  ---
+  duration_ms: 0.727
+  type: 'test'
+  ...
+# Subtest: T3E2-INT-G2 404：listProjects 抛 ProjectListError，快照抛 http-status，identity 仍只读 /api/health
+ok 32 - T3E2-INT-G2 404：listProjects 抛 ProjectListError，快照抛 http-status，identity 仍只读 /api/health
+  ---
+  duration_ms: 0.492
+  type: 'test'
+  ...
+# Subtest: T3E2-INT-G3 502 + HTML：两条读取都拒绝，且分类各按自己的契约
+ok 33 - T3E2-INT-G3 502 + HTML：两条读取都拒绝，且分类各按自己的契约
+  ---
+  duration_ms: 0.4986
+  type: 'test'
+  ...
+# Subtest: T3E2-INT-G4 200 + JSON null：listProjects 抛 ProjectListError，快照抛 body-shape
+ok 34 - T3E2-INT-G4 200 + JSON null：listProjects 抛 ProjectListError，快照抛 body-shape
+  ---
+  duration_ms: 0.4776
+  type: 'test'
+  ...
+# Subtest: T3E2-INT-G5 200 非 JSON：listProjects 拒绝，快照抛 not-json
+ok 35 - T3E2-INT-G5 200 非 JSON：listProjects 拒绝，快照抛 not-json
+  ---
+  duration_ms: 0.5815
+  type: 'test'
+  ...
+# Subtest: T3E2-INT-G6 200 但条目非法：两套解析器都拒绝，且都不做"过滤坏条目"
+ok 36 - T3E2-INT-G6 200 但条目非法：两套解析器都拒绝，且都不做"过滤坏条目"
+  ---
+  duration_ms: 0.3928
+  type: 'test'
+  ...
+# Subtest: T3E2-INT-G7 合法空列表：listProjects 返回 []，快照保留 Host 原始身份字段
+ok 37 - T3E2-INT-G7 合法空列表：listProjects 返回 []，快照保留 Host 原始身份字段
+  ---
+  duration_ms: 0.4069
+  type: 'test'
+  ...
+# Subtest: T3E2-INT-G8 网络失败：两条读取都抛原生异常，不得被包装成业务错误或 []
+ok 38 - T3E2-INT-G8 网络失败：两条读取都抛原生异常，不得被包装成业务错误或 []
+  ---
+  duration_ms: 0.2793
+  type: 'test'
+  ...
+# Subtest: T3E2-INT-G9 key=null / mutating=true：协议层原样保留，不改写成"稳定空工作区"
+ok 39 - T3E2-INT-G9 key=null / mutating=true：协议层原样保留，不改写成"稳定空工作区"
+  ---
+  duration_ms: 0.484
+  type: 'test'
+  ...
+1..39
+# tests 39
+# suites 0
+# pass 39
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 291.3157

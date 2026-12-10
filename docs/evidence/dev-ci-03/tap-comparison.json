@@ -1,0 +1,65 @@
+{
+  "baselineSource": "PRE archived Workbuddy run2, target 6cc54c061f9e086325e728cd13f0c2e70a7452bb",
+  "baselineBlob": "0790d9e6502d7340963ba34b9a27b704d49f7875",
+  "newJob": 145642570648,
+  "baselineRecords": 2631,
+  "fullRecords": 2641,
+  "focusedRecords": 10,
+  "missing": [],
+  "added": [
+    {
+      "record": "ok CI-W01 operation returns before started: fail with actual error and release once",
+      "count": 1
+    },
+    {
+      "record": "ok CI-W02 operation rejects before started: preserve original error and release once",
+      "count": 1
+    },
+    {
+      "record": "ok CI-W03 missing signal: bounded timeout releases and drains operation",
+      "count": 1
+    },
+    {
+      "record": "ok CI-W04 normal signal preserves hold until explicit release",
+      "count": 1
+    },
+    {
+      "record": "ok CI-W05 assertion after signal: release and drain without masking original failure",
+      "count": 1
+    },
+    {
+      "record": "ok CI-W06 real Host unavailable project: opener returns before Client signal",
+      "count": 1
+    },
+    {
+      "record": "ok CI-W07 operation still pending after release: report drain timeout and preserve original error",
+      "count": 1
+    },
+    {
+      "record": "ok CI-W08 cleanup orders Host close before root removal and preserves original assertion",
+      "count": 1
+    },
+    {
+      "record": "ok CI-W09 close timeout retains roots and reports original failure plus cleanup error",
+      "count": 1
+    },
+    {
+      "record": "ok CI-W10 root cleanup rejection is not swallowed",
+      "count": 1
+    }
+  ],
+  "basis": "Exact TAP name and outcome including SKIP/TODO suffix, multiset not order equivalence",
+  "exits": {
+    "temp-check": 0,
+    "root-controls": 0,
+    "npm-root": 0,
+    "npm-shell": 0,
+    "typecheck-core": 0,
+    "typecheck-apps": 0,
+    "build-shell": 0,
+    "bounded-waits": 0,
+    "test-p0": 0,
+    "tracked-diff": 0,
+    "cleanup": 0
+  }
+}

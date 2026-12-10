@@ -1,0 +1,26 @@
+M-R1A   BITTEN  fail=3 pass=19 restored=true
+        - F01 向第二组打开已存在的文档：真的获得第二个 Host View（共享同一会话）
+        - F12 关闭第一格后，第二格仍可编辑、保存、读取与刷新
+        - F17 页面恢复回收：两格的 View 都被保留，且身份保护不回归
+M-R1B   BITTEN  fail=1 pass=21 restored=true
+        - F03 同一目标组并发绑定：只建一个 View，没有孤儿
+M-R2    BITTEN  fail=2 pass=20 restored=true
+        - F07 响应的 sessionId 与发起时会话不一致：拒绝并释放
+        - F15 释放失败必须留下可追踪的待清理记录
+M-R3    BITTEN  fail=1 pass=21 restored=true
+        - F06 关闭后重新打开同一文档：旧响应不得绑到新实例（生命周期身份）
+M-R4    BITTEN  fail=1 pass=21 restored=true
+        - F10 关闭单实例期间身份被替换：旧响应不得删除新实例
+M-R5    BITTEN  fail=1 pass=21 restored=true
+        - F09 整份文档关闭期间又发起第二视图打开：明确拒绝，不产生孤岛
+M-R6    BITTEN  fail=1 pass=21 restored=true
+        - F13 已关闭的 Host View 不得通过兼容字段重新进入实例表
+M-R8    BITTEN  fail=1 pass=21 restored=true
+        - F21 dispatch 要等提交才可见（useReducer 语义）时，新 View 不得被误释放
+M-R9    BITTEN  fail=1 pass=21 restored=true
+        - F22 dispatch 要等提交才可见（useReducer 语义）时，关闭整份文档不得重复关同一个 View
+M-R7    BITTEN  fail=1 pass=21 restored=true
+        - F15 释放失败必须留下可追踪的待清理记录
+
+=== 汇总 ===
+10/10 个变异被咬住；全部还原 = true

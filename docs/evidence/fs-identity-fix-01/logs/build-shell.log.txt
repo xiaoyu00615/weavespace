@@ -1,0 +1,24 @@
+
+> weavespace@0.0.0-p0 build:shell
+> npm --prefix apps/shell run build
+
+
+> weavespace-shell@0.0.0-s9b build
+> vite build
+
+[36mvite v8.3.8 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 131 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.44 kB │ gzip:   0.33 kB
+dist/assets/index-BKDg7xEN.css   29.47 kB │ gzip:   5.90 kB
+dist/assets/index-Dxu9OAU3.js   611.80 kB │ gzip: 183.08 kB
+
+[32m✓ built in 1.39s[39m
+[33m[plugin builtin:vite-reporter]
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+build:shell exit=0

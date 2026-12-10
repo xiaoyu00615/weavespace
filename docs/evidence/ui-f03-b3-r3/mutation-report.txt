@@ -1,0 +1,24 @@
+M-R3A   BITTEN  fail=2 pass=10 restored=true
+        - E01 真实 EditQueue 返回 ok:false：关闭必须中止，且一个 Host close 都不发
+        - E02 队列同步的是旧内容（刷新期间又输入）：关闭中止且不删文档记录
+M-R3B   BITTEN  fail=1 pass=11 restored=true
+        - E03 首次打开请求在 Live→Demo→Live 后返回：旧响应不得写入，View 必须释放
+M-R3C   BITTEN  fail=3 pass=9 restored=true
+        - E05 切换租约已立、SET_MODE 尚未执行：新打开必须被明确拒绝且不发请求
+        - E06 切换期间被编辑：事务中止，草稿保留、已归还的视图摘成 pending
+        - E07 保存锁获取失败：保存与重载都不得发起请求
+M-R3D   BITTEN  fail=1 pass=11 restored=true
+        - E07 保存锁获取失败：保存与重载都不得发起请求
+M-R3E   BITTEN  fail=1 pass=11 restored=true
+        - E08 两个入口派发 Action：状态不丢失、不回退，权威只有一个
+M-R3F   BITTEN  fail=1 pass=11 restored=true
+        - E04 单飞等待方补绑被拒：调用结果必须是失败，且那一格保持 pending
+M-R3G   BITTEN  fail=1 pass=11 restored=true
+        - E06 切换期间被编辑：事务中止，草稿保留、已归还的视图摘成 pending
+M-R3H   BITTEN  fail=1 pass=11 restored=true
+        - E06 切换期间被编辑：事务中止，草稿保留、已归还的视图摘成 pending
+M-R3I   BITTEN  fail=1 pass=11 restored=true
+        - E11 切换时 Host 拒绝释放视图：中止切换，草稿与实例都保留
+
+=== 汇总 ===
+9/9 个变异被咬住；全部还原 = true

@@ -1,0 +1,37 @@
+# 基线副本（git archive 2bb0177）全量运行证据
+# 目录：/tmp/ws-base（仓库外临时目录，无任何本轮改动）
+
+===== baseline run1 =====
+# tests 2401
+# pass 2397
+# fail 1
+# cancelled 0
+# skipped 2
+# todo 1
+not-ok-lines: 1
+--- 失败块（若有）---
+# Subtest: R1-B04 被拒绝的改名：元数据零变更
+not ok 133 - R1-B03 目标路径已有另一身份的历史记录：不覆盖、不丢弃
+
+===== baseline run2 =====
+# tests 2401
+# pass 2398
+# fail 0
+# cancelled 0
+# skipped 2
+# todo 1
+not-ok-lines: 0
+--- 失败块（若有）---
+
+===== baseline run3 =====
+# tests 2401
+# pass 2397
+# fail 1
+# cancelled 0
+# skipped 2
+# todo 1
+not-ok-lines: 1
+--- 失败块（若有）---
+# Subtest: R1-02d 判定表：只有能证明"原对象延续"才允许刷新
+not ok 2131 - R1-02c Provider 的提交身份可证明：正常保存等于磁盘对象，提交后被替换则不等
+

@@ -1,0 +1,82 @@
+TAP version 13
+# Subtest: E01 真实 EditQueue 返回 ok:false：关闭必须中止，且一个 Host close 都不发
+ok 1 - E01 真实 EditQueue 返回 ok:false：关闭必须中止，且一个 Host close 都不发
+  ---
+  duration_ms: 6.269
+  type: 'test'
+  ...
+# Subtest: E02 队列同步的是旧内容（刷新期间又输入）：关闭中止且不删文档记录
+ok 2 - E02 队列同步的是旧内容（刷新期间又输入）：关闭中止且不删文档记录
+  ---
+  duration_ms: 7.8099
+  type: 'test'
+  ...
+# Subtest: E03 首次打开请求在 Live→Demo→Live 后返回：旧响应不得写入，View 必须释放
+ok 3 - E03 首次打开请求在 Live→Demo→Live 后返回：旧响应不得写入，View 必须释放
+  ---
+  duration_ms: 219.5741
+  type: 'test'
+  ...
+# Subtest: E04 单飞等待方补绑被拒：调用结果必须是失败，且那一格保持 pending
+ok 4 - E04 单飞等待方补绑被拒：调用结果必须是失败，且那一格保持 pending
+  ---
+  duration_ms: 101.0362
+  type: 'test'
+  ...
+# Subtest: E05 切换租约已立、SET_MODE 尚未执行：新打开必须被明确拒绝且不发请求
+ok 5 - E05 切换租约已立、SET_MODE 尚未执行：新打开必须被明确拒绝且不发请求
+  ---
+  duration_ms: 96.5831
+  type: 'test'
+  ...
+# Subtest: E06 切换期间被编辑：事务中止，草稿保留、已归还的视图摘成 pending
+ok 6 - E06 切换期间被编辑：事务中止，草稿保留、已归还的视图摘成 pending
+  ---
+  duration_ms: 3.9186
+  type: 'test'
+  ...
+# Subtest: E07 保存锁获取失败：保存与重载都不得发起请求
+ok 7 - E07 保存锁获取失败：保存与重载都不得发起请求
+  ---
+  duration_ms: 3.4462
+  type: 'test'
+  ...
+# Subtest: E08 两个入口派发 Action：状态不丢失、不回退，权威只有一个
+ok 8 - E08 两个入口派发 Action：状态不丢失、不回退，权威只有一个
+  ---
+  duration_ms: 7.4866
+  type: 'test'
+  ...
+# Subtest: E09 关闭在途时输入：草稿保留，可重新绑定、同步并保存
+ok 9 - E09 关闭在途时输入：草稿保留，可重新绑定、同步并保存
+  ---
+  duration_ms: 115.7889
+  type: 'test'
+  ...
+# Subtest: E10 关闭失败后：文档仍在，草稿可编辑保存，修好后重试关闭成功
+ok 10 - E10 关闭失败后：文档仍在，草稿可编辑保存，修好后重试关闭成功
+  ---
+  duration_ms: 90.1853
+  type: 'test'
+  ...
+# Subtest: E11 切换时 Host 拒绝释放视图：中止切换，草稿与实例都保留
+ok 11 - E11 切换时 Host 拒绝释放视图：中止切换，草稿与实例都保留
+  ---
+  duration_ms: 0.7015
+  type: 'test'
+  ...
+# Subtest: E12 队列结论的三种失败形状：抛错 / ok:false / 内容不一致
+ok 12 - E12 队列结论的三种失败形状：抛错 / ok:false / 内容不一致
+  ---
+  duration_ms: 0.6304
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1221.4705

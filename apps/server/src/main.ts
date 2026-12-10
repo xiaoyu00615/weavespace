@@ -1,0 +1,69 @@
+/**
+ * localhost 服务启动入口（S9-B / G1 / UX-00 / UX-02B-03）。
+ *
+ * 三种互斥模式：
+ *   Legacy：`node apps/server/src/main.ts <项目根目录> [端口]`
+ *   Multi ：`node apps/server/src/main.ts --workspace <workspace.json> [端口]`
+ *   托管   ：`node apps/server/src/main.ts --workspace-store <dir> [端口]`
+ *
+ * 项目根 / 工作区配置只能由启动参数（可信配置）给出；服务不接受请求里指定的目录。
+ * 托管模式下运行期添加项目也**不接受**请求路径：目录只能由 Host 内部的本机
+ * 选择器（Windows 系统对话框 / 交互式终端）给出，浏览器只发起意图。
+ *
+ * 参数解析本身在 `startup-args.ts`：那是纯函数，可被测试直接 import；
+ * 本文件只负责「解析 → 建服务 → 打日志 → 信号关闭」。
+ */
+import { resolve } from 'node:path';
+import { createShellServer } from './server.ts';
+import {readAiStartup} from './ai-startup.ts';
+import { StartupArgsError, parseStartup, type StartupArgs } from './startup-args.ts';
+
+let args: StartupArgs;
+try {
+  args = parseStartup(process.argv.slice(2), process.env);
+} catch (err) {
+  // 参数错误一律 exit 2：既区分「参数写错」与「没给目标」，也不把堆栈刷给用户
+  const message =
+    err instanceof StartupArgsError
+      ? err.message
+      : `启动参数解析失败: ${(err as Error).message}`;
+  process.stderr.write(`${message}\n`);
+  process.exit(2);
+}
+
+let createLocalExtension:ReturnType<typeof readAiStartup>;
+try{
+  if(args.mode==='managed')createLocalExtension=readAiStartup(process.env.WS_AI_HOST_CONFIG);
+}catch{
+  process.stderr.write('[extension] AI startup configuration unavailable; base workspace remains enabled\n');
+}
+const server =
+  args.mode === 'managed'
+    ? await createShellServer({ managedStore: { dir: resolve(args.storeDir) }, port: args.port, ...(createLocalExtension?{createLocalExtension}:{}) })
+    : args.mode === 'multi'
+      ? await createShellServer({ workspacePath: resolve(args.workspacePath), port: args.port })
+      : await createShellServer({ rootDir: resolve(args.rootDir), port: args.port });
+
+// Multi 日志不打印任何项目根，避免把本机路径写进可分享的运行日志
+process.stdout.write(
+  args.mode === 'managed'
+    ? `[g1] live api  ${server.url}  mode=multi  store=${args.storeDir}\n` +
+        `[g1] 浏览器请访问 http://127.0.0.1:5178（Vite 会把 /api 代理到本服务）\n` +
+        `[g1] 添加项目会弹出本机目录选择器；目录永远不会经由网页传入\n`
+    : args.mode === 'multi'
+      ? `[g1] live api  ${server.url}  mode=multi  workspace=${args.workspacePath}\n` +
+          `[g1] 浏览器请访问 http://127.0.0.1:5178（Vite 会把 /api 代理到本服务）\n`
+      : `[s9b] live api  ${server.url}  root=${server.rootDir}  actor=${server.actorId}\n` +
+          `[s9b] 浏览器请访问 http://127.0.0.1:5178（Vite 会把 /api 代理到本服务）\n`,
+);
+
+let shuttingDown = false;
+const shutdown = async (signal: string): Promise<void> => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  process.stdout.write(`[s9b] ${signal} 收到，正在关闭...\n`);
+  await server.close();
+  process.exit(0);
+};
+process.on('SIGINT', () => void shutdown('SIGINT'));
+process.on('SIGTERM', () => void shutdown('SIGTERM'));

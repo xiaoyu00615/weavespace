@@ -1,0 +1,16 @@
+[RED]   P1 R3-01 旧模式票据不得因"代次恰好相邻"继续占用当前活动集合
+         pendingOperations=1、新连接被挡成 operation-pending
+[RED]   P2 R3-01 未经真实阶段登记的终态不得借 epoch+1 取得资格
+         旧事务按 terminal.epoch=6 取得了核验资格（report=verified）
+[RED]   P3 R3-02 代次推进本身不得解除未知结果保护
+         epoch 5→6 之后污染被隐式清除
+[RED]   P4 R3-02 模式租约中止后仍处在原工作区，污染必须保留
+         中止之后污染消失
+[RED]   P5 R3-03 上一生命周期的重命名 APPLIED 不得作废当前证据、不得开启新快照
+         旧回调取得了资格（snapshot=有，state=verified，report=verified）
+[RED]   P6 R3-03 旧连接回调整不得放开身份门禁或替新实例排程
+         旧回调照常执行（release=1、schedule=1）——接口无法表达生命周期资格
+[RED]   P7 R3-04 同步提交观察者不得在通知期间重新提交（否则顺序分叉）
+         通知顺序=A:first,A:second,B:second,B:first；applied=2、React 应用=2
+
+合计：7 条探针，7 条 RED（缺陷复现），0 条 GREEN

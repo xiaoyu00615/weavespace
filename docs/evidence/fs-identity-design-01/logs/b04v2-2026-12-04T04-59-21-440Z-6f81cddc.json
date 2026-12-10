@@ -1,0 +1,25 @@
+{
+  "runId": "b04v2-2026-12-04T04-59-21-440Z-6f81cddc",
+  "createdAt": "2026-12-04T04:59:22.513Z",
+  "workspace": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\ws-fsid-PVYl66",
+  "rounds": 150,
+  "stats": {
+    "rounds": 150,
+    "correctlyRejected": 150,
+    "rejectedOtherReason": 0,
+    "moved": 0,
+    "unknown": 0,
+    "other": 0,
+    "movedWithFilesystemReuse": 0,
+    "movedWithNumberCollisionOnly": 0,
+    "movedUnclassified": 0
+  },
+  "anomalies": [],
+  "interpretation": {
+    "correctlyRejected": "REJECTED + ERR_ENTRY_SOURCE_CHANGED + 替换对象仍在 + 正文逐字节未变 + 回收区无 payload，五条同时成立",
+    "rejectedOtherReason": "被拒绝，但不是\"识别出源对象已变化\"——不得计入正确识别",
+    "moved": "破坏性误判：把替换对象搬进了回收区",
+    "nonConclusion": "correctlyRejected 只证明\"这次没有被破坏\"，不证明身份机制能区分编号复用（见 B08）。"
+  },
+  "scriptSha256": "301be4b1fdac5f776eed1266c260b604f62c4a4103d2355ee3d1245a1faf4b56"
+}

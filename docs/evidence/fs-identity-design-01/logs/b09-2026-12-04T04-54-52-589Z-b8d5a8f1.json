@@ -1,0 +1,102 @@
+{
+  "runId": "b09-2026-12-04T04-54-52-589Z-b8d5a8f1",
+  "createdAt": "2026-12-04T04:55:16.312Z",
+  "workspace": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\ws-fsid-m44Jwi",
+  "metricDefinitions": {
+    "valueDistorted": "BigInt(Number(ino)) !== ino —— 数值本身失真",
+    "stringDistorted": "String(Number(ino)) !== String(ino) —— 持久化身份字符串失真",
+    "unsafe": "ino > Number.MAX_SAFE_INTEGER"
+  },
+  "real": {
+    "files": 8000,
+    "unsafe": 3,
+    "valueDistorted": 1,
+    "stringDistorted": 1,
+    "metricsDiverge": 0,
+    "collisionGroups": 0,
+    "distinctNumbers": 8000,
+    "maxIno": "10977524093561683",
+    "maxInoHex": "0x270000001c2b53",
+    "sampleDistorted": [
+      {
+        "i": 7109,
+        "ino": "10977524093561683",
+        "asNumber": "10977524093561684",
+        "valueDistorted": true,
+        "stringDistorted": true,
+        "valueDelta": "1"
+      }
+    ],
+    "sampleExactButUnsafe": [
+      {
+        "i": 90,
+        "ino": "10414574140132126",
+        "asNumber": "10414574140132126",
+        "valueDistorted": false,
+        "stringDistorted": false,
+        "valueDelta": "0"
+      },
+      {
+        "i": 4970,
+        "ino": "9570149210006260",
+        "asNumber": "9570149210006260",
+        "valueDistorted": false,
+        "stringDistorted": false,
+        "valueDelta": "0"
+      }
+    ]
+  },
+  "constructions": [
+    {
+      "name": "经典安全整数边界：2^53 vs 2^53+1",
+      "exactA": "9007199254740992",
+      "exactB": "9007199254740993",
+      "numberA": "9007199254740992",
+      "numberB": "9007199254740992",
+      "numberEqual": true,
+      "stringEqual": true,
+      "exactDiffer": true,
+      "ulp": "2",
+      "realistic": false
+    },
+    {
+      "name": "NTFS 形状：同序列号 + 相邻记录号（seq=33）",
+      "exactA": "9288674233289406",
+      "exactB": "9288674233289407",
+      "numberA": "9288674233289406",
+      "numberB": "9288674233289408",
+      "numberEqual": false,
+      "stringEqual": false,
+      "exactDiffer": true,
+      "ulp": "2",
+      "realistic": true,
+      "note": "seq=33 时 33<<48 ≈ 9.29e15 > 2^53，ulp=2；记录号相邻的两个对象因此落进同一个 double。"
+    },
+    {
+      "name": "NTFS 形状：同序列号 + 相邻记录号（seq=4，安全区间）",
+      "exactA": "1125899908682752",
+      "exactB": "1125899908682753",
+      "numberA": "1125899908682752",
+      "numberB": "1125899908682753",
+      "numberEqual": false,
+      "stringEqual": false,
+      "exactDiffer": true,
+      "ulp": "1",
+      "realistic": true,
+      "note": "seq=4 时 ino ≈ 1.13e15 < 2^53，ulp=1，相邻记录号仍可区分——碰撞不是\"必然\"，取决于数量级。"
+    },
+    {
+      "name": "由实测最大 ino 推出的记录号合并宽度",
+      "observedMax": "10977524093561683",
+      "ulp": "2",
+      "recordsPerBucket": "2",
+      "realistic": true,
+      "note": "若两个对象的序列号相同、记录号相差小于 ulp，则 Number 身份必然相同。本卷实测最大 ino 的 ulp 即为可合并的记录号个数。"
+    }
+  ],
+  "equivalenceObservation": {
+    "metricsDiverge": 0,
+    "explanation": "对整数取值的 double，Number.prototype.toString 给出的是该 double 精确整数值的十进制，因此 String(Number(x)) === BigInt(Number(x)).toString()；两个指标在本样本范围内理论等价。仍分别统计，是因为它们回答的是两个不同问题（数值是否被改写 / 落盘字符串是否被改写），且一旦身份字符串将来改为拼接或编码（前缀、基数），两者会分离。"
+  },
+  "scriptSha256": "6b76c7639efc75fc600df7db78277118d62b8c3961f3d983f2f2c42e35bc1563"
+}

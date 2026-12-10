@@ -1,0 +1,106 @@
+name: WeaveSpace AI-F02-PRE / owner read-only contract
+on:
+  push:
+    branches:
+      - 'wip/ai-f02-pre-owner-red'
+      - 'wip/ai-f02-pre-owner-green'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Establish owned canonical TEMP and record environment
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $actual = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $actual -ne $env:GITHUB_SHA) { throw 'Checkout SHA mismatch' }
+          $nodeVersion = node --version
+          if ($LASTEXITCODE -ne 0 -or $nodeVersion -ne 'v22.23.5') { throw 'Unexpected Node version' }
+          $npmVersion = npm --version
+          if ($LASTEXITCODE -ne 0) { throw 'npm unavailable' }
+          $info = node --input-type=module -e "import {realpathSync,mkdtempSync,statSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';const old=tmpdir(),native=realpathSync.native(old),owned=mkdtempSync(join(native,'ws-uif04-palette-')),s=statSync(owned,{bigint:true}),p=statSync(old,{bigint:true});if(s.dev!==p.dev)throw Error('volume changed');console.log(JSON.stringify({old,native,owned,dev:s.dev.toString(),ino:s.ino.toString(),birthtimeNs:s.birthtimeNs.toString()}))"
+          if ($LASTEXITCODE -ne 0 -or -not $info) { throw 'TEMP creation failed' }
+          $row = $info | ConvertFrom-Json
+          $owned = $row.owned
+          "WS_CI_OWNED_TEMP=$owned" >> $env:GITHUB_ENV
+          "WS_CI_OWNED_TEMP_TOKEN=$($row.dev):$($row.ino):$($row.birthtimeNs)" >> $env:GITHUB_ENV
+          "TEMP=$owned" >> $env:GITHUB_ENV
+          "TMP=$owned" >> $env:GITHUB_ENV
+          $header = [ordered]@{ sha=$actual; node=$nodeVersion; npm=$npmVersion; runner=$env:RUNNER_OS; os=[System.Environment]::OSVersion.VersionString; cwd=(Get-Location).Path; temp=$row }
+          $header | ConvertTo-Json -Depth 6 | Tee-Object -FilePath ci-environment.json
+          Get-CimInstance Win32_LogicalDisk | Select-Object DeviceID,FileSystem,DriveType | ConvertTo-Json | Tee-Object -FilePath ci-volumes.json
+
+      - name: Verify canonical TEMP, NTFS roots, and real junction negative controls
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node --input-type=module -e "import {realpathSync} from 'node:fs';import {tmpdir} from 'node:os';const p=tmpdir();console.log(JSON.stringify({temp:p,owned:process.env.WS_CI_OWNED_TEMP,native:realpathSync.native(p)}));if(p!==process.env.WS_CI_OWNED_TEMP||p.toLowerCase()!==realpathSync.native(p).toLowerCase())process.exitCode=1" 2>&1 | Tee-Object -FilePath ci-temp-check.log
+          $rc = $LASTEXITCODE
+          "temp-check=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          if ($rc -ne 0) { exit $rc }
+          node tools/dev/ci-environment-probe.mjs 2>&1 | Tee-Object -FilePath ci-root-controls.log
+          $rc = $LASTEXITCODE
+          "root-controls=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          if ($rc -ne 0) { exit $rc }
+          $events = @(Get-Content ci-root-controls.log | Where-Object { $_ -match '^\{' } | ForEach-Object { $_ | ConvertFrom-Json })
+          $ordinary = @($events | Where-Object { $_.event -eq 'ordinary' -and $_.inspection.status -eq 'READY' -and $_.volume.value.FileSystem -eq 'NTFS' })
+          $links = @($events | Where-Object { $_.event -eq 'link-control' -and $_.status -eq 'REJECTED' -and $_.inspection.status -eq 'UNAVAILABLE' -and $_.link.value -eq $true })
+          if ($ordinary.Count -ne 3 -or $links.Count -ne 3) { throw 'Incomplete NTFS root/junction evidence' }
+          Write-Host 'Three ordinary NTFS roots READY; three actual junctions rejected.'
+
+      - name: Native frozen owner probe contract
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or (git rev-parse --abbrev-ref HEAD) -ne 'HEAD') { throw 'SHA mismatch' }
+          if ((node --version) -ne 'v22.23.5') { throw 'Node mismatch' }
+          $PSNativeCommandUseErrorActionPreference = $false
+          node --test --test-reporter=tap tests/suites/166-ai-f02-pre-owner-probe.test.ts 2>&1 | Tee-Object owner.tap
+          $rc=$LASTEXITCODE
+          "owner=$rc" | Set-Content owner-exits.log
+          exit $rc
+      - name: Unchanged trash and exact identity controls
+        if: always() && !cancelled()
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          node --test --test-reporter=tap tests/suites/01-storage-path.test.ts tests/suites/14-s4-path-security.test.ts tests/suites/15-s4r-root-identity.test.ts tests/suites/23-s11a-g0-root-continuity.test.ts tests/suites/90-s11ux02c03p2r1-trash-provider-safety.test.ts tests/suites/93-s11ux02c03p2r2-trash-provider-hardening.test.ts tests/suites/139-fs-identity-exact.test.ts tests/suites/141-fs-identity-d2-and-provider-reads.test.ts tests/suites/144-fs-identity-storage-compat.test.ts 2>&1 | Tee-Object owner-controls.tap
+          $rc=$LASTEXITCODE
+          "controls=$rc" | Add-Content owner-exits.log
+          exit $rc
+      - name: Tracked source guard
+        if: always() && !cancelled()
+        run: |
+          git diff --exit-code HEAD --
+          exit $LASTEXITCODE
+      - name: Cleanup owned TEMP
+        if: always() && !cancelled()
+        run: |
+          $p = $env:WS_CI_OWNED_TEMP
+          if (-not $p) { Write-Host 'No owned TEMP recorded'; exit 0 }
+          if ((Split-Path -Leaf $p) -notmatch '^ws-uif04-palette-[A-Za-z0-9]+$') { throw 'Unexpected owned TEMP name' }
+          node --input-type=module -e "import {lstatSync,realpathSync,rmSync} from 'node:fs';const p=process.env.WS_CI_OWNED_TEMP,s=lstatSync(p,{bigint:true}),token=[s.dev,s.ino,s.birthtimeNs].join(':');if(!s.isDirectory()||s.isSymbolicLink()||realpathSync.native(p).toLowerCase()!==p.toLowerCase()||token!==process.env.WS_CI_OWNED_TEMP_TOKEN)throw Error('Owned TEMP identity changed; refusing cleanup');rmSync(p,{recursive:true});console.log('Removed identity-verified owned TEMP: '+p)" 2>&1 | Tee-Object -FilePath ci-cleanup.log
+          $rc = $LASTEXITCODE
+          "cleanup=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+
+      - name: Preserve first evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-owner-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            owner*.tap
+            owner-exits.log
+            ci-*.log
+            ci-environment.json
+            ci-volumes.json
+          if-no-files-found: error

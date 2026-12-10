@@ -1,0 +1,120 @@
+name: WeaveSpace REL-FINAL-03A security RED
+on:
+  push:
+    branches: [wip/rel-final-03a-updater-security-red, wip/rel-final-03b-updater-security-fix, wip/rel-final-03b2-publisher-gate, wip/rel-final-04a-publisher-execution, wip/rel-final-04b-windows-acl, wip/rel-final-04c-mark-quarantine-audit, wip/rel-final-04c-r1-mark-startup, wip/rel-final-04c-r2-mark-lifecycle, wip/rel-final-04c-r3-browser-recovery, wip/rel-final-04d-final-candidate, wip/rel-final-04d-security-review, wip/rel-final-04d-r2-unified-candidate, release/v0.1-mainline-docs, main]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows-security-red:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Verify fixed SHA and run independent security controls
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          node --experimental-strip-types --test --test-name-pattern=CONTROL tests/native/release-manager-security-red.test.mjs 2>&1 | Tee-Object security-control.tap
+          $rc = $LASTEXITCODE
+          "control_exit=$rc" | Set-Content security-exits.log
+          if ($rc -ne 0) { exit $rc }
+      - name: Run frozen RED expectations and preserve actual exit
+        shell: pwsh
+        run: |
+          node --experimental-strip-types --test --test-name-pattern=RED tests/native/release-manager-security-red.test.mjs 2>&1 | Tee-Object security-red.tap
+          $rc = $LASTEXITCODE
+          "red_exit=$rc" | Add-Content security-exits.log
+          exit $rc
+      - name: Run real Windows ACL denial contracts
+        if: startsWith(github.ref_name, 'wip/rel-final-04b') || startsWith(github.ref_name, 'wip/rel-final-04c') || startsWith(github.ref_name, 'wip/rel-final-04d') || github.ref_name == 'release/v0.1-mainline-docs' || github.ref_name == 'main'
+        env:
+          WS_RUN_ACL_FIXTURE: '1'
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          node --experimental-strip-types --test tests/native/release-windows-acl.test.mjs 2>&1 | Tee-Object windows-acl.tap
+          $rc = $LASTEXITCODE
+          "windows_acl_exit=$rc" | Set-Content windows-acl-exit.log
+          exit $rc
+      - name: Verify tracked source unchanged
+        if: always()
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA changed' }
+          git diff --exit-code HEAD --
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Preserve raw results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-security-red
+          path: |
+            security-control.tap
+            security-red.tap
+            security-exits.log
+            windows-acl.tap
+            windows-acl-exit.log
+          if-no-files-found: error
+
+  windows-publisher-gate:
+    if: startsWith(github.ref_name, 'wip/rel-final-04') || github.ref_name == 'wip/rel-final-03b2-publisher-gate' || github.ref_name == 'release/v0.1-mainline-docs' || github.ref_name == 'main'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Run publisher gate contracts
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          node --check tools/release/publisher-gate.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test tests/native/release-publisher-gate.test.mjs 2>&1 | Tee-Object publisher-gate.tap
+          $rc = $LASTEXITCODE
+          "publisher_gate_exit=$rc" | Set-Content publisher-gate-exit.log
+          exit $rc
+      - name: Run isolated publisher execution contracts
+        if: startsWith(github.ref_name, 'wip/rel-final-04') || github.ref_name == 'release/v0.1-mainline-docs' || github.ref_name == 'main'
+        shell: pwsh
+        run: |
+          node --check tools/release/publisher-executor.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test tests/native/release-publisher-executor.test.mjs 2>&1 | Tee-Object publisher-executor.tap
+          $rc = $LASTEXITCODE
+          "publisher_executor_exit=$rc" | Set-Content publisher-executor-exit.log
+          exit $rc
+      - name: Verify real GitHub evidence without approval
+        if: startsWith(github.ref_name, 'wip/rel-final-04') || github.ref_name == 'release/v0.1-mainline-docs' || github.ref_name == 'main'
+        env:
+          WS_PUBLISHER_READ_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          node tools/release/publisher-evidence-live.mjs 2>&1 | Tee-Object publisher-live.log
+          $rc = $LASTEXITCODE
+          "publisher_live_exit=$rc" | Set-Content publisher-live-exit.log
+          exit $rc
+      - name: Preserve publisher gate evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-publisher-gate
+          path: |
+            publisher-gate.tap
+            publisher-gate-exit.log
+            publisher-executor.tap
+            publisher-executor-exit.log
+            publisher-live.log
+            publisher-live-exit.log
+          if-no-files-found: error

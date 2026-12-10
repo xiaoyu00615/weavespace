@@ -1,0 +1,20 @@
+.ws-ai-chat{display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0;height:100%;padding:12px;box-sizing:border-box;color:var(--text);font-size:12px}
+.ws-ai-chat__header,.ws-ai-chat__actions,.ws-ai-chat__sessions{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.ws-ai-chat h2,.ws-ai-chat h3{font-size:13px;font-weight:600;margin:0}
+.ws-ai-chat__scope{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.ws-ai-chat label{display:flex;flex-direction:column;gap:5px;min-width:0;color:var(--muted)}
+.ws-ai-chat__sessions label{flex:1;min-width:0}
+.ws-ai-chat button,.ws-ai-chat select,.ws-ai-chat input,.ws-ai-chat textarea{font:inherit;color:var(--text);background:transparent;border:1px solid var(--border);border-radius:5px;padding:7px 9px;box-sizing:border-box;min-width:0}
+.ws-ai-chat select,.ws-ai-chat input,.ws-ai-chat textarea{width:100%;max-width:100%}
+.ws-ai-chat button{cursor:pointer;white-space:nowrap}
+.ws-ai-chat button:disabled,.ws-ai-chat select:disabled,.ws-ai-chat textarea:disabled{opacity:.45;cursor:default}
+.ws-ai-chat button:focus-visible,.ws-ai-chat select:focus-visible,.ws-ai-chat input:focus-visible,.ws-ai-chat textarea:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.ws-ai-chat__history{flex:1;min-height:100px;overflow:auto;display:flex;flex-direction:column;gap:12px;padding-block:8px;border-block:1px solid var(--border)}
+.ws-ai-chat__message{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;padding:9px;border:1px solid var(--border);border-radius:6px}
+.ws-ai-chat__message strong{display:block;font-size:11px;color:var(--muted);margin-bottom:4px}
+.ws-ai-chat__message--user{margin-left:16px}
+.ws-ai-chat__message--assistant{margin-right:16px}
+.ws-ai-chat__empty,.ws-ai-chat__notice,.ws-ai-chat__settings p,.ws-ai-chat__actions span{color:var(--muted);line-height:1.5;margin:0;overflow-wrap:anywhere}
+.ws-ai-chat__composer,.ws-ai-chat__settings{display:flex;flex-direction:column;gap:8px}
+.ws-ai-chat textarea{resize:vertical;min-height:64px;max-height:180px}
+.ws-ai-chat__settings .ws-ai-chat__actions{justify-content:flex-start;flex-wrap:wrap}

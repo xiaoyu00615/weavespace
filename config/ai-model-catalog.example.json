@@ -1,0 +1,8 @@
+[
+  {
+    "id": "primary",
+    "label": "Primary model",
+    "model": "replace-with-provider-model-id",
+    "endpoint": "https://your-provider.example/v1/chat/completions"
+  }
+]

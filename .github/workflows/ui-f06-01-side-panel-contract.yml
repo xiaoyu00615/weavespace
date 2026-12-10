@@ -1,0 +1,74 @@
+name: WeaveSpace UI-F06-01 / Side panel contract
+on:
+  push:
+    branches:
+      - 'wip/ui-f06-01-side-panel-red'
+      - 'wip/ui-f06-01-side-panel-green'
+permissions:
+  contents: read
+concurrency:
+  group: side-panel-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  contract:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Verify exact detached SHA and runtime
+        id: verify
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          if ((git rev-parse --abbrev-ref HEAD) -ne 'HEAD') { throw 'Expected detached HEAD' }
+          if ((node --version) -ne 'v22.23.5') { throw 'Unexpected Node version' }
+          "sha=$(git rev-parse HEAD)" | Set-Content side-panel-environment.txt
+          "node=$(node --version)" | Add-Content side-panel-environment.txt
+      - name: Native new side panel suite
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          node --test --test-reporter=tap tests/suites/161-ui-f06-01-side-panel-contract.test.ts 2>&1 | Tee-Object -FilePath side-panel-contract.tap
+          $rc = $LASTEXITCODE
+          "side-panel=$rc" | Add-Content side-panel-exits.log
+          exit $rc
+      - name: Native unchanged legacy context panel positive control
+        if: ${{ !cancelled() && steps.verify.outcome == 'success' }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          node --test --test-reporter=tap tests/suites/153-ui-f02-context-panel.test.ts 2>&1 | Tee-Object -FilePath side-panel-legacy.tap
+          $rc = $LASTEXITCODE
+          "legacy153=$rc" | Add-Content side-panel-exits.log
+          exit $rc
+      - name: Native unchanged bottom Dock positive control
+        if: ${{ !cancelled() && steps.verify.outcome == 'success' }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          node --test --test-reporter=tap tests/suites/156-ui-f04-02-bottom-panel.test.ts 2>&1 | Tee-Object -FilePath side-panel-bottom.tap
+          $rc = $LASTEXITCODE
+          "bottom156=$rc" | Add-Content side-panel-exits.log
+          exit $rc
+      - name: Verify tracked files unchanged
+        if: ${{ !cancelled() && steps.verify.outcome == 'success' }}
+        run: |
+          git diff --exit-code HEAD --
+          exit $LASTEXITCODE
+      - name: Preserve original evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: side-panel-contract-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            side-panel-environment.txt
+            side-panel-exits.log
+            side-panel-contract.tap
+            side-panel-legacy.tap
+            side-panel-bottom.tap
+          if-no-files-found: error

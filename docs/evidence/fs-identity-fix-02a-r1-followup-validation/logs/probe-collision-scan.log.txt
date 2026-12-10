@@ -1,0 +1,20 @@
+$ node probes/collision-scan.mjs   # 2400 个真实文件，检查 number 口径身份是否跨路径重复
+{
+  "filesCreated": 2400,
+  "zeroIdentity": 0,
+  "bigintZeroIdentitySampled": 0,
+  "duplicateIdentityAcrossPaths": 2,
+  "samples": [
+    {
+      "key": "2398801474:10977524093558260",
+      "prev": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\collide-RY2Fn0\\d0\\f2.txt",
+      "now": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\collide-RY2Fn0\\d0\\f3.txt"
+    },
+    {
+      "key": "2398801474:10414574140136956",
+      "prev": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\collide-RY2Fn0\\d0\\f10.txt",
+      "now": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\collide-RY2Fn0\\d0\\f12.txt"
+    }
+  ],
+  "distinctIdentities": 2398
+}

@@ -1,0 +1,143 @@
+{
+  "run": "ui-f03-b3-r2",
+  "at": "2026-11-29T17:30:04.438Z",
+  "checks": {
+    "E-01 fixture 就绪": true,
+    "S1-01 恢复后仍是双窗格": true,
+    "S1-02 恢复后两格都有内容（同一份文档）": true,
+    "S1-03 关闭时两个 View 各释放一次（证明恢复真的建了两个）": true,
+    "S1-04 两次 close 属于同一个 Session": true,
+    "S2-01 用户接管后窗格仍是用户选的那份文档": true,
+    "S2-02 迟到 View 的去处是明确的（释放或绑定，不留悬空）": true,
+    "S5-01 关闭全部 View 的请求都成功": true,
+    "S5-02 用同一个 viewId 再关一次被 Host 拒绝（说明它已经不在 Host 里）": true,
+    "S4-01 模式确实切到了演示": true,
+    "S4-02 切模式后要么请求被取消、要么 View 被释放（不留无人认领的视图）": true
+  },
+  "detail": {
+    "S1-01 恢复后仍是双窗格": {
+      "restoredPanes": 2
+    },
+    "S1-03 关闭时两个 View 各释放一次（证明恢复真的建了两个）": [
+      {
+        "sessionId": "session-1",
+        "viewId": "view-2"
+      },
+      {
+        "sessionId": "session-1",
+        "viewId": "view-3"
+      }
+    ],
+    "S1-04 两次 close 属于同一个 Session": {
+      "targets": [
+        {
+          "sessionId": "session-1",
+          "viewId": "view-2"
+        },
+        {
+          "sessionId": "session-1",
+          "viewId": "view-3"
+        }
+      ],
+      "statuses": [
+        "APPLIED",
+        "APPLIED"
+      ]
+    },
+    "S2-01 用户接管后窗格仍是用户选的那份文档": {
+      "s2Title": "右 · other.md"
+    },
+    "S2-02 迟到 View 的去处是明确的（释放或绑定，不留悬空）": {
+      "lateViewId": "view-6",
+      "closesAfterTakeover": [],
+      "s2Title": "右 · other.md"
+    },
+    "S5-01 关闭全部 View 的请求都成功": [
+      "APPLIED"
+    ],
+    "S5-02 用同一个 viewId 再关一次被 Host 拒绝（说明它已经不在 Host 里）": {
+      "status": 403,
+      "body": "{\"status\":\"REJECTED\",\"errorCode\":\"ERR_PERMISSION_DENIED\",\"message\":\"viewId 与 sessionId 不匹配\"}"
+    },
+    "S4-01 模式确实切到了演示": "演示模式",
+    "S4-02 切模式后要么请求被取消、要么 View 被释放（不留无人认领的视图）": {
+      "lateViewId": "view-7",
+      "s4Closes": [
+        "view-7",
+        "view-6"
+      ]
+    }
+  },
+  "facts": {
+    "restoreOpens": [
+      {
+        "status": "APPLIED",
+        "sessionId": "session-1",
+        "viewId": "view-2"
+      },
+      {
+        "status": "APPLIED",
+        "sessionId": "session-1",
+        "viewId": "view-3"
+      }
+    ],
+    "s1OpenPost": [
+      {
+        "status": 200,
+        "req": "{\"projectId\":\"proj-a\",\"path\":\"note.md\",\"clientInstanceId\":\"09b060f6-8007-47e0-8f57-d1c31eee541c\",\"reclaimPrevious\":true}"
+      },
+      {
+        "status": 200,
+        "req": "{\"projectId\":\"proj-a\",\"path\":\"note.md\",\"clientInstanceId\":\"09b060f6-8007-47e0-8f57-d1c31eee541c\"}"
+      }
+    ],
+    "s1Body": "‹\n织界\n项\n项目\n收\n回收区\n插\n插件\n诊\n诊断\nS9-A 演示\n项目\n1 个项目 · 1 个可用\n＋\n▣\n↻\n◌\n添加项目\n«\n▾\n项目A\n可用\n↻\n✎\n🗑\nnote.md\nother.md\n已加载 2 个条目 · 当前项目\n真实文件 · 独立授权 · 逐层加载\n▾\nQUICK FILE\n只读\n拖入单个文件\n或点击选择\n选择文件\n\n仅支持 .md / .markdown / .txt，单文件 ≤ 2.0 MiB。内容只在本页预览，不上传、不写盘、不加入任何项目。\n\n项目A\n真实文件\n演示\n真实文件\n单视图\n左右分屏\n50% / 50%\n保存\n辅助面板\n项目A\nnote.md\n真实\n×\n左",
+    "s1CloseTargets": [
+      {
+        "sessionId": "session-1",
+        "viewId": "view-2"
+      },
+      {
+        "sessionId": "session-1",
+        "viewId": "view-3"
+      }
+    ],
+    "s2HeldOpen": "http://127.0.0.1:5472/api/open",
+    "s2Facts": {
+      "closesAfterTakeover": [],
+      "lateViewId": "view-6"
+    },
+    "s2Disposition": "bound-not-shown",
+    "s5Closes": [
+      "APPLIED"
+    ],
+    "s5ClosedTargets": {
+      "closedViewIds": [
+        "view-5"
+      ],
+      "closedSessionId": "session-1"
+    },
+    "s5Reclose": {
+      "status": 403
+    },
+    "s4HeldOpen": "http://127.0.0.1:5472/api/open",
+    "s4Facts": {
+      "modeText": "演示模式",
+      "lateViewId": "view-7",
+      "s4Closes": [
+        "view-7",
+        "view-6"
+      ],
+      "continued": false
+    }
+  },
+  "skipped": [
+    "S3",
+    "S6"
+  ],
+  "summary": {
+    "total": 11,
+    "passed": 11,
+    "failed": []
+  }
+}

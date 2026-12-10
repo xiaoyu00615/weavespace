@@ -1,0 +1,21 @@
+# 全量 P0：7 次实际运行（同一份最终字节，未做任何源码修改）
+# run   exit  tests pass fail cancelled skipped todo  duration_ms  失败用例
+run1    1    2631 2626   2        0       2    1     73252.6  R1-B03 / P2-01t
+run2    0    2631 2628   0        0       2    1     72764.7  —
+run3    0    2631 2628   0        0       2    1     69786.6  —
+run4    1    2631 2627   1        0       2    1     70822.5  P2-01t
+run5    0    2631 2628   0        0       2    1     72667.4  —
+run6    0    2631 2628   0        0       2    1     71458.0  —
+run7    0    2631 2628   0        0       2    1     81329.2  —
+
+# 说明：上表 exit 是每次 npm run test:p0 的**实际进程退出码**，在运行时随即记录；
+#       计数取自各 run 的完整 TAP（p0-run*.log.txt）。
+#       run1 是任务的**第一次**全量运行，按要求先保存证据、未做任何规避；
+#       随后 run2/run3 通过，run4 再次失败（同一用例），run5–run7 通过。
+
+# 失败用例明细（原始 TAP 片段）
+--- run1
+not ok 133 - R1-B03 目标路径已有另一身份的历史记录：不覆盖、不丢弃
+not ok 2389 - P2-01t 删除前源对象被替换：Provider 按 expectedIdentity 拒绝，替换对象毫发无损
+--- run4
+not ok 2389 - P2-01t 删除前源对象被替换：Provider 按 expectedIdentity 拒绝，替换对象毫发无损

@@ -1,0 +1,29 @@
+M1 BITTEN  (期望 H01)  failed=5  restore=byte-identical
+     - H01 组内标签集合与顺序只来自 viewInstanceIds：两个组互不共享
+     - H02 三格、四格里每组各有自己的活动标签，焦点仍只有 focusedGroupId 一个
+     - H08 同一份文档在两个组各有一个 Host View：关一格不影响另一格与共享记录
+     - H11 关掉组内最后一个标签：窗格保留为空，不得把别的组的文档带进来
+M2 BITTEN  (期望 H03)  failed=6  restore=byte-identical
+     - H01 组内标签集合与顺序只来自 viewInstanceIds：两个组互不共享
+     - H02 三格、四格里每组各有自己的活动标签，焦点仍只有 focusedGroupId 一个
+     - H03 切换标签只改本组活动实例；其他组的活动实例与实例集合一个字节都不动
+     - H11 关掉组内最后一个标签：窗格保留为空，不得把别的组的文档带进来
+M3 BITTEN  (期望 H06 / H08)  failed=2  restore=byte-identical
+     - H06 关闭非活动标签：只摘掉那一格，本组活动标签与其他标签原样保留
+     - H08 同一份文档在两个组各有一个 Host View：关一格不影响另一格与共享记录
+M4 BITTEN  (期望 H10)  failed=1  restore=byte-identical
+     - H10 Host 不可达时关闭失败：实例、绑定身份与标签全部原样保留
+M5 BITTEN  (期望 H07)  failed=1  restore=byte-identical
+     - H07 关闭活动标签：按本组相邻顺序选下一个（先右邻、再左邻），越界才置空
+M6 BITTEN  (期望 H12)  failed=2  restore=byte-identical
+     - H12 没有视图的文档记录：保留在「已打开文档」里，可重新激活并真的保存到磁盘
+     - H14 组内多个标签：识别为 V1 不可表达，如实披露但不吞掉文档记录与布局
+M7 BITTEN  (期望 H14)  failed=1  restore=byte-identical
+     - H14 组内多个标签：识别为 V1 不可表达，如实披露但不吞掉文档记录与布局
+M8 BITTEN  (期望 H12)  failed=1  restore=byte-identical
+     - H12 没有视图的文档记录：保留在「已打开文档」里，可重新激活并真的保存到磁盘
+M9 BITTEN  (期望 H02 / H13)  failed=2  restore=byte-identical
+     - H01 组内标签集合与顺序只来自 viewInstanceIds：两个组互不共享
+     - H15 迟到的绑定响应不得抢占用户后选的标签：活动标签仍是后选那一个
+
+=== 变异汇总 === BITTEN=9 SURVIVED=0 BROKEN=0 restored=all byte-identical

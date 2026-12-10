@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: R2-01-01 移除后身份 pending：400ms 到点与 pagehide flush 都写不出旧摘要记录
+ok 1 - R2-01-01 移除后身份 pending：400ms 到点与 pagehide flush 都写不出旧摘要记录
+  ---
+  duration_ms: 4.3614
+  type: 'test'
+  ...
+# Subtest: R2-01-02 健康检查完成后：写入的是新摘要，且旧摘要记录被清掉
+ok 2 - R2-01-02 健康检查完成后：写入的是新摘要，且旧摘要记录被清掉
+  ---
+  duration_ms: 4.1117
+  type: 'test'
+  ...
+# Subtest: R2-01-03 健康检查失败：摘要置空并保持待同步，flush 与到点都不写
+ok 3 - R2-01-03 健康检查失败：摘要置空并保持待同步，flush 与到点都不写
+  ---
+  duration_ms: 0.7705
+  type: 'test'
+  ...
+# Subtest: R2-01-04 身份探测迟到（切换工作区）：不恢复旧身份、不写任何记录
+ok 4 - R2-01-04 身份探测迟到（切换工作区）：不恢复旧身份、不写任何记录
+  ---
+  duration_ms: 1.3431
+  type: 'test'
+  ...
+# Subtest: R2-01-05 切到 Demo 后：即使门禁被放开，也不会写出旧身份的记录
+ok 5 - R2-01-05 切到 Demo 后：即使门禁被放开，也不会写出旧身份的记录
+  ---
+  duration_ms: 1.6687
+  type: 'test'
+  ...
+# Subtest: R2-01-06 移除被拒（abort）时不合上门禁：正常自动保存不受影响
+ok 6 - R2-01-06 移除被拒（abort）时不合上门禁：正常自动保存不受影响
+  ---
+  duration_ms: 0.5927
+  type: 'test'
+  ...
+# Subtest: R2-01-07 恢复门禁与身份门禁互不影响：各自放行才允许写入
+ok 7 - R2-01-07 恢复门禁与身份门禁互不影响：各自放行才允许写入
+  ---
+  duration_ms: 0.6912
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 364.3425

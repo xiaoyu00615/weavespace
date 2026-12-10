@@ -1,0 +1,77 @@
+name: WeaveSpace AI-F05 / independent DSH worker
+on:
+  push:
+    branches:
+      - 'wip/ai-f05-dsh-mcp-pre'
+permissions:
+  contents: read
+concurrency:
+  group: dsh-worker-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - name: Record exact independent runtime and package metadata
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          if ((git rev-parse --abbrev-ref HEAD) -ne 'HEAD') { throw 'Expected detached checkout' }
+          if ((node --version) -ne 'v24.22.3') { throw 'Unexpected independent Node version' }
+          $root = Join-Path $env:RUNNER_TEMP "ws-dsh-pre-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          if (Test-Path -LiteralPath $root) { throw 'Probe directory exists' }
+          New-Item -ItemType Directory -Path $root | Out-Null
+          "WS_DSH_PROBE=$root" >> $env:GITHUB_ENV
+          @{ head=(git rev-parse HEAD); node=(node --version); npm=(npm --version); upstream='da0d9842537f4ce472691d53ad9467eaa5a0b0a8'; package='0.2.3-alpha.4'; root=$root } | ConvertTo-Json | Set-Content dsh-pre-environment.json
+          npm view '@deepseek-ai/dsh-sdk-client@0.2.3-alpha.4' version dist.integrity dist.tarball --json --registry=https://registry.npmjs.org 2>&1 | Tee-Object dsh-sdk-metadata.log
+          $rc=$LASTEXITCODE
+          "sdk-metadata=$rc" | Set-Content dsh-pre-exits.log
+          if ($rc -ne 0) { exit $rc }
+          npm view '@deepseek-ai/dsh@0.2.3-alpha.4' version dist.integrity dist.tarball --json --registry=https://registry.npmjs.org 2>&1 | Tee-Object dsh-cli-metadata.log
+          $rc=$LASTEXITCODE
+          "cli-metadata=$rc" | Add-Content dsh-pre-exits.log
+          exit $rc
+      - name: Install exact SDK and CLI into independent disposable directory
+        run: |
+          $repo=(Get-Location).Path
+          Copy-Item plugins/dsh-ai/worker/diagnostic-worker.mjs,plugins/dsh-ai/worker/diagnostic-worker.test.mjs,plugins/dsh-ai/worker/restricted-diagnostic.patch.yml $env:WS_DSH_PROBE
+          Set-Location $env:WS_DSH_PROBE
+          '{"name":"weavespace-dsh-keyless-probe","private":true,"type":"module"}' | Set-Content package.json -Encoding utf8NoBOM
+          npm install --ignore-scripts --save-exact --no-audit --no-fund --registry=https://registry.npmjs.org '@deepseek-ai/dsh-sdk-client@0.2.3-alpha.4' '@deepseek-ai/dsh@0.2.3-alpha.4' 2>&1 | Tee-Object (Join-Path $repo 'dsh-pre-install.log')
+          $rc=$LASTEXITCODE
+          "install=$rc" | Add-Content (Join-Path $repo 'dsh-pre-exits.log')
+          if (Test-Path package-lock.json) { Copy-Item package-lock.json (Join-Path $repo 'dsh-probe-package-lock.json') }
+          exit $rc
+      - name: Actual SDK process with local mock model only
+        timeout-minutes: 5
+        run: |
+          $repo=(Get-Location).Path
+          Set-Location $env:WS_DSH_PROBE
+          node diagnostic-worker.test.mjs $env:WS_DSH_PROBE 2>&1 | Tee-Object (Join-Path $repo 'dsh-pre-native.log')
+          $rc=$LASTEXITCODE
+          "probe=$rc" | Add-Content (Join-Path $repo 'dsh-pre-exits.log')
+          if (Test-Path dsh-worker-result.json) { Copy-Item dsh-worker-result.json (Join-Path $repo 'dsh-pre-result.json') }
+          exit $rc
+      - name: Verify tracked source unchanged
+        if: always() && !cancelled()
+        run: git diff --exit-code HEAD --
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ai-f01-pre-dsh-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dsh-pre-*.json
+            dsh-pre-*.log
+            dsh-*-metadata.log
+            dsh-probe-package-lock.json
+          if-no-files-found: error

@@ -1,0 +1,600 @@
+{
+  "runId": "C3-probe3",
+  "scenario": "C3",
+  "startedAt": "2026-12-04T01:16:57.204Z",
+  "browserWsUrl": "ws://127.0.0.1:9400/devtools/browser/3f988e55-00a4-4cf8-8f67-84af1a0b922d",
+  "host": {
+    "url": "http://127.0.0.1:5177",
+    "workspaceKey": "7f46deedbfd47466ff595791fcd014c6d448422d94564b630cea7cdbdae15a6f",
+    "snapshotStatus": 200,
+    "projects": [
+      {
+        "projectId": "project-a",
+        "status": "READY"
+      },
+      {
+        "projectId": "project-b",
+        "status": "READY"
+      }
+    ]
+  },
+  "roots": {},
+  "seed": {
+    "seededKeys": [
+      "ws:workspace:v1:record:7f46deedbfd47466ff595791fcd014c6d448422d94564b630cea7cdbdae15a6f",
+      "ws:workspace:v1:last",
+      "ws:workspace:v1:unsaved:7f46deedbfd47466ff595791fcd014c6d448422d94564b630cea7cdbdae15a6f",
+      "ws:workspace:v1:unsaved:last"
+    ]
+  },
+  "restore": {
+    "dom": {
+      "hasEditor": false,
+      "hasPreview": false,
+      "paneEmpty": true,
+      "textareaCount": 0,
+      "labels": [],
+      "body": "‹\n织界\n项\n项目\n收\n回收区\n插\n插件\n诊\n诊断\nS9-A 演示\n项目\n2 个项目 · 2 个可用\n＋\n▣\n↻\n◌\n添加项目\n«\n▾\n项目 A\n可用\n↻\n✎\n🗑\nnotes.md\nREADME.md\n已加载 2 个条目 · 当前项目\n▾\n项目 B\n可用\n↻\n✎\n🗑\ndoc.md\n已加载 1 个条目\n真实文件 · 独立授权 · 逐层加载\n▾\nQUICK FILE\n只读\n拖入单个文件\n或点击选择\n选择文件\n\n仅支持 .md / .markdown / .txt，单文件 ≤ 2.0 MiB。内容只在本页预览，不上传、不写盘、不加入任何项目。\n\n项目 A\n真实文件\n演示\n真实文件\n单视图\n左右分屏\n保存\n辅助面板\n已打开文档（1）\n每份文档的关闭请用组内标签上的 ×；这里可关闭整份文档\n窗格 1 · 空\n源码\n预览\n向右分屏\n向下分屏\n收起窗格\n这一格还没有文档 · 从左侧文件树选择，或在「已打开文档」里放一份进来\n\n这一格还没有文档\n\n在左侧文件树中选择文件，或在「已打开文档」里把一份文档放进这一格\n\nAI\n任务\n诊断\n»\nAI 辅助（预留位置）\n后续由 Core 的命令通道接入，UI 只提交受控命令。\n当前阶段不接入任何模型，也不会外发内容。\n\nS9-A 阶段：结构就位，数据未接入。\n\n真实文件 · 保存会写盘\n已恢复 1/2 个文件标签；1 个未能恢复；1 个标签有未保存内容，未自动恢复（正文未持久化）\n项目 A\n无活动文档\n—\n—\n单视图"
+    },
+    "projection": {
+      "mode": "live",
+      "workspaceKey": "7f46deedbfd47466ff595791fcd014c6d448422d94564b630cea7cdbdae15a6f",
+      "tabs": [
+        {
+          "docId": "doc:project-a/notes.md",
+          "dirty": false
+        }
+      ]
+    },
+    "snapshotCalls": [
+      {
+        "status": 200,
+        "bytes": 291,
+        "body": {
+          "status": "APPLIED",
+          "workspaceMode": "multi",
+          "revision": 0,
+          "mutating": false,
+          "workspaceKey": "7f46deedbfd47466ff595791fcd014c6d448422d94564b630cea7cdbdae15a6f",
+          "projects": [
+            {
+              "projectId": "project-a",
+              "name": "项目 A",
+              "status": "READY"
+            },
+            {
+              "projectId": "project-b",
+              "name": "项目 B",
+              "status": "READY"
+            }
+          ]
+        }
+      }
+    ],
+    "hostSnapshot": {
+      "status": 200,
+      "workspaceKey": "7f46deedbfd47466ff595791fcd014c6d448422d94564b630cea7cdbdae15a6f",
+      "mutating": false,
+      "revision": 0,
+      "projects": [
+        {
+          "projectId": "project-a",
+          "status": "READY",
+          "name": "项目 A"
+        },
+        {
+          "projectId": "project-b",
+          "status": "READY",
+          "name": "项目 B"
+        }
+      ]
+    },
+    "marks": {
+      "present": true,
+      "bytes": 265,
+      "marks": [
+        {
+          "projectId": "project-a",
+          "path": "README.md"
+        }
+      ],
+      "carry": [],
+      "degraded": false,
+      "savedAt": "2026-12-04T01:17:03.095Z"
+    },
+    "layout": {
+      "present": true,
+      "bytes": 655,
+      "tabs": [
+        {
+          "projectId": "project-a",
+          "path": "notes.md",
+          "dirty": false
+        },
+        {
+          "projectId": "project-a",
+          "path": "README.md",
+          "dirty": true
+        }
+      ]
+    },
+    "identities": [
+      "project-a::README.md"
+    ]
+  },
+  "typing": {
+    "opened": {
+      "already": false,
+      "clicked": "notes.md",
+      "editorAfterClick": true
+    },
+    "focused": true,
+    "tail": "\nC2 真实写入\n# A / notes\n"
+  },
+  "afterTyping": {
+    "marks": {
+      "present": true,
+      "bytes": 309,
+      "marks": [
+        {
+          "projectId": "project-a",
+          "path": "notes.md"
+        },
+        {
+          "projectId": "project-a",
+          "path": "README.md"
+        }
+      ],
+      "carry": [],
+      "degraded": false,
+      "savedAt": "2026-12-04T01:17:04.729Z"
+    },
+    "identities": [
+      "project-a::README.md",
+      "project-a::notes.md"
+    ],
+    "pageWrites": [
+      {
+        "t": 1487,
+        "key": "ws:workspace:v1:unsaved:7f46deedbfd47466ff595791fcd014c6d448422d94564b630cea7cdbdae15a6f",
+        "bytes": 265
+      },
+      {
+        "t": 1487,
+        "key": "ws:workspace:v1:unsaved:last",
+        "bytes": 189
+      },
+      {
+        "t": 3122,
+        "key": "ws:workspace:v1:unsaved:7f46deedbfd47466ff595791fcd014c6d448422d94564b630cea7cdbdae15a6f",
+        "bytes": 309
+      },
+      {
+        "t": 3122,
+        "key": "ws:workspace:v1:unsaved:last",
+        "bytes": 189
+      }
+    ],
+    "layoutWrites": [
+      {
+        "t": 1488,
+        "key": "ws:workspace:v1:record:7f46deedbfd47466ff595791fcd014c6d448422d94564b630cea7cdbdae15a6f",
+        "bytes": 655
+      },
+      {
+        "t": 3122,
+        "key": "ws:workspace:v1:record:7f46deedbfd47466ff595791fcd014c6d448422d94564b630cea7cdbdae15a6f",
+        "bytes": 651
+      }
+    ],
+    "projectionTabs": [
+      {
+        "docId": "doc:project-a/notes.md",
+        "dirty": true
+      }
+    ],
+    "hostSnapshot": {
+      "status": 200,
+      "workspaceKey": "7f46deedbfd47466ff595791fcd014c6d448422d94564b630cea7cdbdae15a6f",
+      "mutating": false,
+      "revision": 0,
+      "projects": [
+        {
+          "projectId": "project-a",
+          "status": "READY",
+          "name": "项目 A"
+        },
+        {
+          "projectId": "project-b",
+          "status": "READY",
+          "name": "项目 B"
+        }
+      ]
+    }
+  },
+  "failureRecovery": {
+    "beforeFailure": {
+      "identities": [
+        "project-a::README.md",
+        "project-a::notes.md"
+      ],
+      "marksBytes": 309,
+      "key": "7f46deedbfd47466ff595791fcd014c6d448422d94564b630cea7cdbdae15a6f"
+    },
+    "whileFailing": {
+      "add": {
+        "opened": true,
+        "confirm": "confirmed",
+        "done": true,
+        "panel": {
+          "phase": "done",
+          "title": "已添加「project-c」",
+          "leads": [
+            "项目已登记，左侧目录树正在读取它的根目录；不需要重启。"
+          ],
+          "buttons": [
+            "好的"
+          ]
+        },
+        "dismissed": "dismissed"
+      },
+      "snapshotTrail": [
+        {
+          "at": 951,
+          "status": 200,
+          "error": null,
+          "workspaceKey": "7f46deedbfd47466ff595791fcd014c6d448422d94564b630cea7cdbdae15a6f",
+          "projects": [
+            {
+              "projectId": "project-a",
+              "status": "READY"
+            },
+            {
+              "projectId": "project-b",
+              "status": "READY"
+            }
+          ]
+        },
+        {
+          "at": 4656,
+          "status": null,
+          "error": "Failed to fetch",
+          "workspaceKey": null,
+          "projects": null
+        }
+      ],
+      "lifecycle": {
+        "mode": "live",
+        "workspaceKey": "264023761bfc125c1297223c7536de41fbc19319f0c223ad53fd4cfd802b387c",
+        "notice": "已恢复 1/2 个文件标签；1 个未能恢复；1 个标签有未保存内容，未自动恢复（正文未持久化）"
+      },
+      "currentKey": "264023761bfc125c1297223c7536de41fbc19319f0c223ad53fd4cfd802b387c",
+      "keyChanged": true,
+      "oldKeyMarksUnchanged": true,
+      "oldKeyLayoutUnchanged": true,
+      "newKeys": [
+        "264023761bfc125c1297223c7536de41fbc19319f0c223ad53fd4cfd802b387c"
+      ],
+      "marksWrites": [
+        {
+          "t": 1487,
+          "key": "ws:workspace:v1:unsaved:7f46deedbfd47466ff595791fcd014c6d448422d94564b630cea7cdbdae15a6f",
+          "bytes": 265
+        },
+        {
+          "t": 1487,
+          "key": "ws:workspace:v1:unsaved:last",
+          "bytes": 189
+        },
+        {
+          "t": 3122,
+          "key": "ws:workspace:v1:unsaved:7f46deedbfd47466ff595791fcd014c6d448422d94564b630cea7cdbdae15a6f",
+          "bytes": 309
+        },
+        {
+          "t": 3122,
+          "key": "ws:workspace:v1:unsaved:last",
+          "bytes": 189
+        }
+      ],
+      "hostSnapshot": {
+        "status": 200,
+        "workspaceKey": "264023761bfc125c1297223c7536de41fbc19319f0c223ad53fd4cfd802b387c",
+        "mutating": false,
+        "revision": 1,
+        "projects": [
+          {
+            "projectId": "project-a",
+            "status": "READY",
+            "name": "项目 A"
+          },
+          {
+            "projectId": "project-b",
+            "status": "READY",
+            "name": "项目 B"
+          },
+          {
+            "projectId": "project-c",
+            "status": "READY",
+            "name": "project-c"
+          }
+        ]
+      }
+    },
+    "protection": {
+      "opened": {
+        "clicked": "doc.md",
+        "editor": true
+      },
+      "typing": {
+        "opened": {
+          "already": true
+        },
+        "focused": true,
+        "tail": "# B / doc\n\nC3 核验失败期间的写入需求\n"
+      },
+      "oldKeyMarksUnchanged": true,
+      "oldKeyLayoutUnchanged": true,
+      "currentKeyMarksPresent": false,
+      "currentKeyLayoutPresent": true,
+      "marksWrites": [
+        {
+          "t": 1487,
+          "key": "ws:workspace:v1:unsaved:7f46deedbfd47466ff595791fcd014c6d448422d94564b630cea7cdbdae15a6f",
+          "bytes": 265
+        },
+        {
+          "t": 1487,
+          "key": "ws:workspace:v1:unsaved:last",
+          "bytes": 189
+        },
+        {
+          "t": 3122,
+          "key": "ws:workspace:v1:unsaved:7f46deedbfd47466ff595791fcd014c6d448422d94564b630cea7cdbdae15a6f",
+          "bytes": 309
+        },
+        {
+          "t": 3122,
+          "key": "ws:workspace:v1:unsaved:last",
+          "bytes": 189
+        }
+      ],
+      "layoutWrites": [
+        {
+          "t": 1488,
+          "key": "ws:workspace:v1:record:7f46deedbfd47466ff595791fcd014c6d448422d94564b630cea7cdbdae15a6f",
+          "bytes": 655
+        },
+        {
+          "t": 3122,
+          "key": "ws:workspace:v1:record:7f46deedbfd47466ff595791fcd014c6d448422d94564b630cea7cdbdae15a6f",
+          "bytes": 651
+        },
+        {
+          "t": 5145,
+          "key": "ws:workspace:v1:record:264023761bfc125c1297223c7536de41fbc19319f0c223ad53fd4cfd802b387c",
+          "bytes": 666
+        }
+      ],
+      "marksIdentitiesOldKey": [
+        "project-a::README.md",
+        "project-a::notes.md"
+      ],
+      "lifecycle": {
+        "mode": "live",
+        "workspaceKey": "264023761bfc125c1297223c7536de41fbc19319f0c223ad53fd4cfd802b387c",
+        "notice": "正在打开 doc.md …",
+        "tabs": [
+          {
+            "docId": "doc:project-a/notes.md",
+            "dirty": true
+          },
+          {
+            "docId": "doc:project-b/doc.md",
+            "dirty": true
+          }
+        ]
+      }
+    },
+    "afterRecovery": {
+      "add": {
+        "opened": true,
+        "confirm": "confirmed",
+        "done": true,
+        "panel": {
+          "phase": "done",
+          "title": "没有添加这个文件夹",
+          "leads": [
+            "这个文件夹已经在项目列表里了"
+          ],
+          "buttons": [
+            "好的"
+          ]
+        },
+        "dismissed": "dismissed"
+      },
+      "snapshotTrail": [
+        {
+          "at": 951,
+          "status": 200,
+          "error": null,
+          "workspaceKey": "7f46deedbfd47466ff595791fcd014c6d448422d94564b630cea7cdbdae15a6f",
+          "projects": [
+            {
+              "projectId": "project-a",
+              "status": "READY"
+            },
+            {
+              "projectId": "project-b",
+              "status": "READY"
+            }
+          ]
+        },
+        {
+          "at": 4656,
+          "status": null,
+          "error": "Failed to fetch",
+          "workspaceKey": null,
+          "projects": null
+        },
+        {
+          "at": 8462,
+          "status": 200,
+          "error": null,
+          "workspaceKey": "264023761bfc125c1297223c7536de41fbc19319f0c223ad53fd4cfd802b387c",
+          "projects": [
+            {
+              "projectId": "project-a",
+              "status": "READY"
+            },
+            {
+              "projectId": "project-b",
+              "status": "READY"
+            },
+            {
+              "projectId": "project-c",
+              "status": "READY"
+            }
+          ]
+        }
+      ],
+      "lifecycle": {
+        "mode": "live",
+        "workspaceKey": "264023761bfc125c1297223c7536de41fbc19319f0c223ad53fd4cfd802b387c",
+        "notice": "正在打开 doc.md …"
+      },
+      "marksIdentities": [
+        "project-a::notes.md",
+        "project-b::doc.md"
+      ],
+      "hostSnapshot": {
+        "status": 200,
+        "workspaceKey": "264023761bfc125c1297223c7536de41fbc19319f0c223ad53fd4cfd802b387c",
+        "mutating": false,
+        "revision": 1,
+        "projects": [
+          {
+            "projectId": "project-a",
+            "status": "READY",
+            "name": "项目 A"
+          },
+          {
+            "projectId": "project-b",
+            "status": "READY",
+            "name": "项目 B"
+          },
+          {
+            "projectId": "project-c",
+            "status": "READY",
+            "name": "project-c"
+          }
+        ]
+      }
+    },
+    "afterWrite": {
+      "opened": {
+        "clicked": "doc.md",
+        "editor": true
+      },
+      "typing": {
+        "opened": {
+          "already": true
+        },
+        "focused": true,
+        "tail": "oc\n\nC3 核验失败期间的写入需求\n\nC3 恢复后的合法写入\n"
+      },
+      "writeKey": "264023761bfc125c1297223c7536de41fbc19319f0c223ad53fd4cfd802b387c",
+      "marksIdentities": [
+        "project-a::notes.md",
+        "project-b::doc.md"
+      ],
+      "marksRaw": "{\"version\":1,\"workspaceKey\":\"264023761bfc125c1297223c7536de41fbc19319f0c223ad53fd4cfd802b387c\",\"savedAt\":\"2026-12-04T01:17:10.482Z\",\"marks\":[{\"projectId\":\"project-a\",\"path\":\"notes.md\"},{\"projectId\":\"project-b\",\"path\":\"doc.md\"}],\"carry\":[],\"degraded\":false,\"commit\":{\"txn\":null,\"digest\":\"0a695639b166dc57\"}}",
+      "marksChangedVsRecovery": false,
+      "marksWrites": [
+        {
+          "t": 1487,
+          "key": "ws:workspace:v1:unsaved:7f46deedbfd47466ff595791fcd014c6d448422d94564b630cea7cdbdae15a6f",
+          "bytes": 265
+        },
+        {
+          "t": 1487,
+          "key": "ws:workspace:v1:unsaved:last",
+          "bytes": 189
+        },
+        {
+          "t": 3122,
+          "key": "ws:workspace:v1:unsaved:7f46deedbfd47466ff595791fcd014c6d448422d94564b630cea7cdbdae15a6f",
+          "bytes": 309
+        },
+        {
+          "t": 3122,
+          "key": "ws:workspace:v1:unsaved:last",
+          "bytes": 189
+        },
+        {
+          "t": 8875,
+          "key": "ws:workspace:v1:unsaved:264023761bfc125c1297223c7536de41fbc19319f0c223ad53fd4cfd802b387c",
+          "bytes": 306
+        },
+        {
+          "t": 8875,
+          "key": "ws:workspace:v1:unsaved:last",
+          "bytes": 189
+        }
+      ],
+      "marks": {
+        "present": true,
+        "bytes": 306,
+        "marks": [
+          {
+            "projectId": "project-a",
+            "path": "notes.md"
+          },
+          {
+            "projectId": "project-b",
+            "path": "doc.md"
+          }
+        ],
+        "carry": [],
+        "degraded": false,
+        "savedAt": "2026-12-04T01:17:10.482Z"
+      },
+      "layoutTabs": [
+        {
+          "projectId": "project-a",
+          "path": "notes.md",
+          "dirty": true
+        },
+        {
+          "projectId": "project-a",
+          "path": "README.md",
+          "dirty": true
+        }
+      ],
+      "hostSnapshot": {
+        "status": 200,
+        "workspaceKey": "264023761bfc125c1297223c7536de41fbc19319f0c223ad53fd4cfd802b387c",
+        "mutating": false,
+        "revision": 1,
+        "projects": [
+          {
+            "projectId": "project-a",
+            "status": "READY",
+            "name": "项目 A"
+          },
+          {
+            "projectId": "project-b",
+            "status": "READY",
+            "name": "项目 B"
+          },
+          {
+            "projectId": "project-c",
+            "status": "READY",
+            "name": "project-c"
+          }
+        ]
+      }
+    },
+    "note": "同一浏览器实例、页面未刷新、浏览器未重启。显式恢复入口是真实用户动作：再次尝试添加同一目录 → Host 明确零变更（重复根）→ 生产规则对这一路径做一次重新核验。本版本 UI 没有独立的「重新读取工作区」按钮；在有未保存修改时，模式往返会被生产规则阻止（本轮已实录该 notice）。"
+  }
+}

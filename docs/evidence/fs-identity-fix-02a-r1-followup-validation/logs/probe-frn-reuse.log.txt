@@ -1,0 +1,20 @@
+$ node probes/frn-reuse.mjs   # 2000 次删除+重建，统计 ino 差值分布
+{
+  "iterations": 2000,
+  "fullIdentityEqual": 0,
+  "recordLo48Equal": 1999,
+  "recordEqualButSeqDiffers": 1999,
+  "deltaHistogram": {
+    "281474976710656": 1999,
+    "-265993852991572032": 1
+  }
+}
+
+$ node probes/replace-probe.mjs 300   # 复现 Suite 89 P2-01t，300 轮
+{
+  "iterations": 300,
+  "identityTextEqual": 0,
+  "moved": 0,
+  "nullIdentity": 0,
+  "samples": []
+}

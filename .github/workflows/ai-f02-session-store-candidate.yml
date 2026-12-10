@@ -1,0 +1,118 @@
+name: WeaveSpace AI-F05 / model broker candidate
+on:
+  push:
+    branches: [wip/ai-f05-model-broker-candidate]
+permissions:
+  contents: read
+jobs:
+  windows-ai:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Install locked core dependencies
+        run: npm ci --ignore-scripts
+      - name: Typecheck core
+        run: npm run typecheck
+      - name: Typecheck Host
+        run: npm --prefix apps/server run typecheck
+      - name: Build pinned Node-API native backend
+        shell: pwsh
+        run: |
+          node tools/build-ai-session-native.mjs 2>&1 | Tee-Object -FilePath ai-session-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build separate Windows credential vault
+        shell: pwsh
+        run: |
+          node tools/build-ai-credential-native.mjs 2>&1 | Tee-Object -FilePath ai-credential-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: AI storage, model and conversation contracts
+        shell: pwsh
+        run: |
+          node --experimental-strip-types --test tests/native/ai-session-native.test.mjs tests/native/ai-session-store.test.mjs tests/native/ai-owned-session.test.mjs tests/native/ai-session-init.test.mjs tests/native/ai-session-provision.test.mjs tests/native/ai-file-lineage.test.mjs tests/native/ai-lineage-journal.test.mjs tests/native/file-mutation-observer.test.mjs tests/native/ai-lineage-consumer.test.mjs tests/native/ai-project-session-service.test.mjs tests/native/ai-model-service.test.mjs tests/native/ai-global-model-config.test.mjs tests/native/ai-project-chat-runtime.test.mjs tests/native/ai-project-chat-e2e.test.mjs tests/native/ai-host-services.test.mjs tests/native/ai-host-registration.test.mjs tests/native/ai-renderer-client.test.mjs tests/native/ai-tool-approval.test.mjs tests/native/ai-agent-proposal-port.test.mjs tests/native/ai-agent-model-port.test.mjs 2>&1 | Tee-Object -FilePath ai-session-contract.tap
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Preserve AI evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-agent-panel
+          path: |
+            ai-session-build.log
+            ai-credential-build.log
+            ai-session-contract.tap
+          if-no-files-found: warn
+  p0-regression:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Install locked core dependencies
+        run: npm ci --ignore-scripts
+      - name: Establish canonical owned Windows TEMP
+        shell: pwsh
+        run: |
+          $owned = node --input-type=module -e "import {realpathSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';console.log(mkdtempSync(join(realpathSync.native(tmpdir()),'ws-ai-p0-')))"
+          if ($LASTEXITCODE -ne 0 -or -not $owned) { throw 'TEMP setup failed' }
+          "TEMP=$owned" >> $env:GITHUB_ENV
+          "TMP=$owned" >> $env:GITHUB_ENV
+      - name: Full P0 regression suite
+        shell: pwsh
+        run: |
+          npm run test:p0 2>&1 | Tee-Object -FilePath ai-p0.tap
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Preserve P0 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-agent-panel-p0
+          path: ai-p0.tap
+          if-no-files-found: warn
+  shell-build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - run: npm ci --ignore-scripts
+      - run: npm ci --prefix apps/shell
+      - run: npm --prefix apps/shell run typecheck
+      - run: npm run build:shell
+  managed-browser:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - run: npm ci --ignore-scripts
+      - run: npm ci --prefix apps/shell
+      - name: Establish canonical fixture root
+        shell: pwsh
+        run: |
+          $owned = node --input-type=module -e "import {realpathSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';console.log(mkdtempSync(join(realpathSync.native(tmpdir()),'ws-ai-browser-')))"
+          if ($LASTEXITCODE -ne 0 -or -not $owned) { throw 'TEMP setup failed' }
+          "WS_CI_OWNED_TEMP=$owned" >> $env:GITHUB_ENV
+          "TEMP=$owned" >> $env:GITHUB_ENV
+          "TMP=$owned" >> $env:GITHUB_ENV
+      - name: Build native AI backend
+        run: node tools/build-ai-session-native.mjs
+      - name: Real managed Chrome AI chat acceptance
+        shell: pwsh
+        run: |
+          & .\tools\browser\run-ai-chat-managed.ps1
+      - name: Preserve screenshots and browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-managed-browser
+          path: ${{ runner.temp }}/ai-chat-managed-${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: warn

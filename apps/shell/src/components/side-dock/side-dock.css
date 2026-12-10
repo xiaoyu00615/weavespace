@@ -1,0 +1,16 @@
+.ws-side-dock{grid-row:1;grid-column:4;display:flex;flex-direction:row-reverse;min-width:0;min-height:0;overflow:hidden;background:var(--surface);border-left:1px solid var(--border)}
+.ws-side-dock__rail{width:36px;max-width:100%;flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:4px;border-left:1px solid var(--border);overflow:hidden}
+.ws-side-dock[data-expanded=false] .ws-side-dock__rail{border-left:0}
+.ws-side-dock__toggle,.ws-side-dock__tabs>button{width:30px;height:30px;flex:0 0 auto;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:var(--muted);cursor:pointer}
+.ws-side-dock__tabs{display:flex;flex-direction:column;gap:4px;overflow-y:auto;overflow-x:hidden;min-height:0}
+.ws-side-dock__tabs>button[aria-selected=true]{background:var(--accent-soft);color:var(--text)}
+.ws-side-dock__toggle:hover,.ws-side-dock__tabs>button:hover{background:var(--accent-soft)}
+.ws-side-dock button:focus-visible,.ws-side-dock__panel:focus-visible,.ws-side-dock__resize:focus-visible{outline:2px solid var(--ws-workbench-keyboard-focus);outline-offset:-2px}
+.ws-side-dock__body{min-width:0;min-height:0;flex:1;display:flex;flex-direction:column;overflow:hidden}
+.ws-side-dock__panel{min-width:0;min-height:0;flex:1;display:flex;flex-direction:column;overflow:auto}
+.ws-side-dock__body[hidden],.ws-side-dock__panel[hidden]{display:none}
+.ws-side-dock__empty,.ws-side-dock__message{padding:12px;color:var(--muted);font-size:12px}
+.ws-side-dock__resize{grid-row:1;grid-column:4;position:relative;z-index:42;justify-self:start;width:12px;transform:translateX(-50%);cursor:col-resize;touch-action:none;user-select:none;outline:none}
+.ws-side-dock__resize::after{content:'';position:absolute;inset:0 5px;pointer-events:none}
+.ws-side-dock__resize:hover::after,.ws-side-dock__resize:focus-visible::after,.shell[data-resizing-side] .ws-side-dock__resize::after{background:var(--accent)}
+.shell[data-resizing-side]{cursor:col-resize;user-select:none}

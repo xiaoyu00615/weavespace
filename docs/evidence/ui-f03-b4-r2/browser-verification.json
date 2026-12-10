@@ -1,0 +1,699 @@
+{
+  "run": "ui-f03-b4-r2",
+  "at": "2026-11-30T03:22:26.533Z",
+  "checks": {
+    "E5-00 fixture 就绪（三份真实文件）": true,
+    "E5-01 前置：源码视图可用": true,
+    "E5-02 前置：单视图、干净、零编辑请求": true,
+    "E5-03 两个实例各自真实绑定，共享同一 sessionId、viewId 不同": true,
+    "E5-04 前置：两格都有编辑器（右格真的可用）": true,
+    "E5-05 Host 已经真的关掉左格（响应体 APPLIED），Shell 还没收到": true,
+    "E5-06 输入被接受并真的同步（一条 /api/edit，带**右格** viewId，APPLIED）": true,
+    "E5-07 这次编辑没有使用正在释放的左格 View": true,
+    "E5-08 左格实例已删除、右格实例保留并仍有 Host View": true,
+    "E5-09 共享会话与草稿不受影响（同一个 sessionId、文本还在）": true,
+    "E5-10 /api/save 返回 COMMITTED，且用的是右格 View": true,
+    "E5-11 磁盘文本与最新草稿一致": true,
+    "E5-12 没有 orphanViews，生命周期报告无问题": true,
+    "E6-01 前置：源码视图可用": true,
+    "E6-02 前置：全新干净文件、单实例、零编辑请求（因此没有任何队列）": true,
+    "E6-03 Host 已经真的关掉那个 View（APPLIED），Shell 还没收到": true,
+    "E6-04 输入被接受，且没有用旧 View 发编辑": true,
+    "E6-05 关闭中止：文档记录保留、草稿完整": true,
+    "E6-06 可恢复实例保留（pending），原窗格仍显示文档且保存按钮可用": true,
+    "E6-07 保存自动建立队列并真的发出一条编辑（新 viewId、APPLIED）": true,
+    "E6-08 新 Host View 真实绑定（open +1，且不是旧 View）": true,
+    "E6-09 /api/save 用同一个新 View 且返回 COMMITTED": true,
+    "E6-10 磁盘文本与缓冲一致，且旧 View 没有参与编辑或保存": true,
+    "E7-01 前置：源码视图可用": true,
+    "E7-02 前置：单视图、干净": true,
+    "E7-03 关闭真的失败（一条 /api/close 且是 500，不重发）": true,
+    "E7-04 失败不摘实例：原实例仍持有原来的 Host View，文档记录还在": true,
+    "E7-05 失败后继续编辑：仍用原 View，且 APPLIED": true,
+    "E7-06 保存成功（COMMITTED，用原 View，磁盘与缓冲一致）": true,
+    "E7-07 故障解除后重新关闭成功（close APPLIED），实例与记录都清理": true
+  },
+  "detail": {
+    "E5-00 fixture 就绪（三份真实文件）": null,
+    "E5-02 前置：单视图、干净、零编辑请求": {
+      "leftView": "view-1",
+      "edits": 0
+    },
+    "E5-03 两个实例各自真实绑定，共享同一 sessionId、viewId 不同": {
+      "list": [
+        {
+          "id": "vi:legacy-group:primary|doc:proj-a/note.md",
+          "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/note.md",
+          "docId": "doc:proj-a/note.md",
+          "groupId": "legacy-group:primary",
+          "hostViewId": "view-1"
+        },
+        {
+          "id": "vi:legacy-group:secondary|doc:proj-a/note.md",
+          "viewInstanceId": "vi:legacy-group:secondary|doc:proj-a/note.md",
+          "docId": "doc:proj-a/note.md",
+          "groupId": "legacy-group:secondary",
+          "hostViewId": "view-2"
+        }
+      ],
+      "tab": {
+        "docId": "doc:proj-a/note.md",
+        "dirty": false,
+        "buffer": "# note\n\nB4-R2 复验用文件（只此一行）。\n",
+        "sessionId": "session-1",
+        "documentState": "CLEAN"
+      }
+    },
+    "E5-04 前置：两格都有编辑器（右格真的可用）": {
+      "editors": 2,
+      "boundSecond": true
+    },
+    "E5-05 Host 已经真的关掉左格（响应体 APPLIED），Shell 还没收到": {
+      "status": 200,
+      "body": {
+        "status": "APPLIED"
+      },
+      "received": 0
+    },
+    "E5-06 输入被接受并真的同步（一条 /api/edit，带**右格** viewId，APPLIED）": {
+      "edits": [
+        {
+          "viewId": "view-2",
+          "status": 200,
+          "result": "APPLIED"
+        }
+      ],
+      "rightView": "view-2"
+    },
+    "E5-07 这次编辑没有使用正在释放的左格 View": {
+      "edits": [
+        {
+          "viewId": "view-2",
+          "status": 200,
+          "result": "APPLIED"
+        }
+      ],
+      "leftView": "view-1"
+    },
+    "E5-08 左格实例已删除、右格实例保留并仍有 Host View": [
+      {
+        "id": "vi:legacy-group:secondary|doc:proj-a/note.md",
+        "viewInstanceId": "vi:legacy-group:secondary|doc:proj-a/note.md",
+        "docId": "doc:proj-a/note.md",
+        "groupId": "legacy-group:secondary",
+        "hostViewId": "view-2"
+      }
+    ],
+    "E5-09 共享会话与草稿不受影响（同一个 sessionId、文本还在）": {
+      "docId": "doc:proj-a/note.md",
+      "dirty": true,
+      "buffer": "# note\nE5 左格关闭途中在右格输入\n\n\nB4-R2 复验用文件（只此一行）。\n",
+      "sessionId": "session-1",
+      "documentState": "EDITING_DIRTY"
+    },
+    "E5-10 /api/save 返回 COMMITTED，且用的是右格 View": {
+      "response": {
+        "status": "COMMITTED",
+        "contentVersion": "sha256:d8b680e4d534050402d101b2611b807aeb2e48c8119506dbee2d85a8ceb4e82b",
+        "hiddenRefresh": "none",
+        "document": {
+          "sessionId": "session-1",
+          "viewId": "view-2",
+          "resourceId": "doc:proj-a/note.md",
+          "path": "note.md",
+          "content": "# note\nE5 左格关闭途中在右格输入\n\n\nB4-R2 复验用文件（只此一行）。\n",
+          "baseVersion": "sha256:d8b680e4d534050402d101b2611b807aeb2e48c8119506dbee2d85a8ceb4e82b",
+          "revision": 1,
+          "dirty": false,
+          "documentState": "CLEAN",
+          "projectId": "proj-a"
+        }
+      },
+      "saveViewId": "view-2",
+      "rightView": "view-2"
+    },
+    "E5-11 磁盘文本与最新草稿一致": {
+      "buffer": "# note\nE5 左格关闭途中在右格输入\n\n\nB4-R2 复验用文件（只此一行）。\n",
+      "fileText": "# note\nE5 左格关闭途中在右格输入\n\n\nB4-R2 复验用文件（只此一行）。\n"
+    },
+    "E5-12 没有 orphanViews，生命周期报告无问题": {
+      "orphans": [],
+      "report": {
+        "problems": [],
+        "pending": []
+      }
+    },
+    "E6-02 前置：全新干净文件、单实例、零编辑请求（因此没有任何队列）": {
+      "tab": {
+        "docId": "doc:proj-a/fresh.md",
+        "dirty": false,
+        "buffer": "# fresh\n\nB4-R2 E6 的干净文件。\n",
+        "sessionId": "session-2",
+        "documentState": "CLEAN"
+      },
+      "views": [
+        {
+          "id": "vi:legacy-group:primary|doc:proj-a/fresh.md",
+          "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/fresh.md",
+          "docId": "doc:proj-a/fresh.md",
+          "groupId": "legacy-group:primary",
+          "hostViewId": "view-3"
+        }
+      ]
+    },
+    "E6-03 Host 已经真的关掉那个 View（APPLIED），Shell 还没收到": {
+      "status": 200,
+      "body": {
+        "status": "APPLIED"
+      },
+      "received": 0
+    },
+    "E6-04 输入被接受，且没有用旧 View 发编辑": {
+      "buffer": "# fresh\n\nB4-R2 E6 的干净文件。\n\nE6 关闭途中第一次输入\n",
+      "edits": 0
+    },
+    "E6-05 关闭中止：文档记录保留、草稿完整": [
+      {
+        "docId": "doc:proj-a/note.md",
+        "dirty": false,
+        "buffer": "# note\nE5 左格关闭途中在右格输入\n\n\nB4-R2 复验用文件（只此一行）。\n",
+        "sessionId": "session-1",
+        "documentState": "CLEAN"
+      },
+      {
+        "docId": "doc:proj-a/fresh.md",
+        "dirty": true,
+        "buffer": "# fresh\n\nB4-R2 E6 的干净文件。\n\nE6 关闭途中第一次输入\n",
+        "sessionId": "session-2",
+        "documentState": "EDITING_DIRTY"
+      }
+    ],
+    "E6-06 可恢复实例保留（pending），原窗格仍显示文档且保存按钮可用": {
+      "survivor": {
+        "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/fresh.md",
+        "docId": "doc:proj-a/fresh.md",
+        "groupId": "legacy-group:primary",
+        "hostViewId": null
+      },
+      "pane": {
+        "panes": [
+          {
+            "title": "左 · fresh.md",
+            "empty": false,
+            "editor": true
+          }
+        ],
+        "saveDisabled": false
+      }
+    },
+    "E6-07 保存自动建立队列并真的发出一条编辑（新 viewId、APPLIED）": {
+      "edits": [
+        {
+          "viewId": "view-4",
+          "status": 200,
+          "result": "APPLIED"
+        }
+      ],
+      "oldView": "view-3"
+    },
+    "E6-08 新 Host View 真实绑定（open +1，且不是旧 View）": {
+      "opens": 1,
+      "final": {
+        "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/fresh.md",
+        "docId": "doc:proj-a/fresh.md",
+        "groupId": "legacy-group:primary",
+        "hostViewId": "view-4"
+      },
+      "oldView": "view-3"
+    },
+    "E6-09 /api/save 用同一个新 View 且返回 COMMITTED": {
+      "response": {
+        "status": "COMMITTED",
+        "contentVersion": "sha256:c0d9cb38d9a4c00de62ba76a7cee4d39ab5b8a44cbdd56951a2e99f5a2821804",
+        "hiddenRefresh": "none",
+        "document": {
+          "sessionId": "session-2",
+          "viewId": "view-4",
+          "resourceId": "doc:proj-a/fresh.md",
+          "path": "fresh.md",
+          "content": "# fresh\n\nB4-R2 E6 的干净文件。\n\nE6 关闭途中第一次输入\n",
+          "baseVersion": "sha256:c0d9cb38d9a4c00de62ba76a7cee4d39ab5b8a44cbdd56951a2e99f5a2821804",
+          "revision": 1,
+          "dirty": false,
+          "documentState": "CLEAN",
+          "projectId": "proj-a"
+        }
+      },
+      "saveViewId": "view-4",
+      "final": {
+        "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/fresh.md",
+        "docId": "doc:proj-a/fresh.md",
+        "groupId": "legacy-group:primary",
+        "hostViewId": "view-4"
+      }
+    },
+    "E6-10 磁盘文本与缓冲一致，且旧 View 没有参与编辑或保存": {
+      "buffer": "# fresh\n\nB4-R2 E6 的干净文件。\n\nE6 关闭途中第一次输入\n",
+      "file6": "# fresh\n\nB4-R2 E6 的干净文件。\n\nE6 关闭途中第一次输入\n",
+      "saveViewId": "view-4"
+    },
+    "E7-02 前置：单视图、干净": {
+      "tab": {
+        "docId": "doc:proj-a/failing.md",
+        "dirty": false,
+        "buffer": "# failing\n\nB4-R2 E7 的失败注入文件。\n",
+        "sessionId": "session-3",
+        "documentState": "CLEAN"
+      },
+      "view": {
+        "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/failing.md",
+        "docId": "doc:proj-a/failing.md",
+        "groupId": "legacy-group:primary",
+        "hostViewId": "view-5"
+      }
+    },
+    "E7-03 关闭真的失败（一条 /api/close 且是 500，不重发）": {
+      "hits": 1,
+      "calls": [
+        500
+      ]
+    },
+    "E7-04 失败不摘实例：原实例仍持有原来的 Host View，文档记录还在": {
+      "survivor": {
+        "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/failing.md",
+        "docId": "doc:proj-a/failing.md",
+        "groupId": "legacy-group:primary",
+        "hostViewId": "view-5"
+      },
+      "expected": "view-5"
+    },
+    "E7-05 失败后继续编辑：仍用原 View，且 APPLIED": {
+      "edits": [
+        {
+          "viewId": "view-5",
+          "status": 200,
+          "result": "APPLIED"
+        }
+      ],
+      "view": "view-5"
+    },
+    "E7-06 保存成功（COMMITTED，用原 View，磁盘与缓冲一致）": {
+      "response": {
+        "status": "COMMITTED",
+        "contentVersion": "sha256:5e44f4c05258773aad358fe93fde2d91be27270560096d8af6ea2fcdcc39a58f",
+        "hiddenRefresh": "none",
+        "document": {
+          "sessionId": "session-3",
+          "viewId": "view-5",
+          "resourceId": "doc:proj-a/failing.md",
+          "path": "failing.md",
+          "content": "# failing\n\nB4-R2 E7 的失败注入文件。\n\nE7 关闭失败之后继续写\n",
+          "baseVersion": "sha256:5e44f4c05258773aad358fe93fde2d91be27270560096d8af6ea2fcdcc39a58f",
+          "revision": 1,
+          "dirty": false,
+          "documentState": "CLEAN",
+          "projectId": "proj-a"
+        }
+      },
+      "saveViewId": "view-5",
+      "buffer": "# failing\n\nB4-R2 E7 的失败注入文件。\n\nE7 关闭失败之后继续写\n",
+      "file7": "# failing\n\nB4-R2 E7 的失败注入文件。\n\nE7 关闭失败之后继续写\n"
+    },
+    "E7-07 故障解除后重新关闭成功（close APPLIED），实例与记录都清理": {
+      "close": {
+        "status": "APPLIED"
+      },
+      "tabs": [
+        {
+          "docId": "doc:proj-a/note.md",
+          "dirty": false,
+          "buffer": "# note\nE5 左格关闭途中在右格输入\n\n\nB4-R2 复验用文件（只此一行）。\n",
+          "sessionId": "session-1",
+          "documentState": "CLEAN"
+        },
+        {
+          "docId": "doc:proj-a/fresh.md",
+          "dirty": false,
+          "buffer": "# fresh\n\nB4-R2 E6 的干净文件。\n\nE6 关闭途中第一次输入\n",
+          "sessionId": "session-2",
+          "documentState": "CLEAN"
+        }
+      ],
+      "instances": {
+        "vi:legacy-group:secondary|doc:proj-a/note.md": {
+          "viewInstanceId": "vi:legacy-group:secondary|doc:proj-a/note.md",
+          "docId": "doc:proj-a/note.md",
+          "groupId": "legacy-group:secondary",
+          "hostViewId": "view-2"
+        },
+        "vi:legacy-group:primary|doc:proj-a/fresh.md": {
+          "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/fresh.md",
+          "docId": "doc:proj-a/fresh.md",
+          "groupId": "legacy-group:primary",
+          "hostViewId": "view-4"
+        }
+      }
+    }
+  },
+  "facts": {
+    "e5Opened": {
+      "docId": "doc:proj-a/note.md",
+      "sessionId": "session-1",
+      "leftView": "view-1",
+      "dirty": false
+    },
+    "e5Split": {
+      "instances": {
+        "vi:legacy-group:primary|doc:proj-a/note.md": {
+          "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/note.md",
+          "docId": "doc:proj-a/note.md",
+          "groupId": "legacy-group:primary",
+          "hostViewId": "view-1"
+        },
+        "vi:legacy-group:secondary|doc:proj-a/note.md": {
+          "viewInstanceId": "vi:legacy-group:secondary|doc:proj-a/note.md",
+          "docId": "doc:proj-a/note.md",
+          "groupId": "legacy-group:secondary",
+          "hostViewId": null
+        }
+      },
+      "layout": "split"
+    },
+    "e5TwoViews": {
+      "boundSecond": true,
+      "list": [
+        {
+          "id": "vi:legacy-group:primary|doc:proj-a/note.md",
+          "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/note.md",
+          "docId": "doc:proj-a/note.md",
+          "groupId": "legacy-group:primary",
+          "hostViewId": "view-1"
+        },
+        {
+          "id": "vi:legacy-group:secondary|doc:proj-a/note.md",
+          "viewInstanceId": "vi:legacy-group:secondary|doc:proj-a/note.md",
+          "docId": "doc:proj-a/note.md",
+          "groupId": "legacy-group:secondary",
+          "hostViewId": "view-2"
+        }
+      ],
+      "sessionId": "session-1"
+    },
+    "e5Held": {
+      "requestId": "interception-job-1.0",
+      "networkId": "8724.130",
+      "viewId": "view-1",
+      "status": 200,
+      "body": {
+        "status": "APPLIED"
+      },
+      "closePromise": {}
+    },
+    "e5Editors": [
+      {
+        "i": 0,
+        "x": 693,
+        "y": 140.5,
+        "w": 496
+      },
+      {
+        "i": 1,
+        "x": 1211,
+        "y": 140.5,
+        "w": 488
+      }
+    ],
+    "e5Typed": {
+      "edits": [
+        {
+          "viewId": "view-2",
+          "status": 200,
+          "result": "APPLIED"
+        }
+      ],
+      "buffer": "# note\nE5 左格关闭途中在右格输入\n\n\nB4-R2 复验用文件（只此一行）。\n",
+      "dirty": true
+    },
+    "e5AfterClose": {
+      "remaining": [
+        {
+          "id": "vi:legacy-group:secondary|doc:proj-a/note.md",
+          "viewInstanceId": "vi:legacy-group:secondary|doc:proj-a/note.md",
+          "docId": "doc:proj-a/note.md",
+          "groupId": "legacy-group:secondary",
+          "hostViewId": "view-2"
+        }
+      ],
+      "panes": {
+        "panes": [
+          {
+            "title": null,
+            "empty": true,
+            "editor": false
+          },
+          {
+            "title": "右 · note.md",
+            "empty": false,
+            "editor": true
+          }
+        ],
+        "saveDisabled": false
+      },
+      "tabs": [
+        {
+          "docId": "doc:proj-a/note.md",
+          "dirty": true,
+          "buffer": "# note\nE5 左格关闭途中在右格输入\n\n\nB4-R2 复验用文件（只此一行）。\n",
+          "sessionId": "session-1",
+          "documentState": "EDITING_DIRTY"
+        }
+      ]
+    },
+    "e5Save": {
+      "save": {
+        "status": 200,
+        "result": "COMMITTED",
+        "viewId": "view-2"
+      },
+      "edits": [],
+      "dirty": false,
+      "buffer": "# note\nE5 左格关闭途中在右格输入\n\n\nB4-R2 复验用文件（只此一行）。\n",
+      "fileText": "# note\nE5 左格关闭途中在右格输入\n\n\nB4-R2 复验用文件（只此一行）。\n"
+    },
+    "e6Opened": {
+      "tab": {
+        "docId": "doc:proj-a/fresh.md",
+        "dirty": false,
+        "buffer": "# fresh\n\nB4-R2 E6 的干净文件。\n",
+        "sessionId": "session-2",
+        "documentState": "CLEAN"
+      },
+      "views": [
+        {
+          "id": "vi:legacy-group:primary|doc:proj-a/fresh.md",
+          "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/fresh.md",
+          "docId": "doc:proj-a/fresh.md",
+          "groupId": "legacy-group:primary",
+          "hostViewId": "view-3"
+        }
+      ],
+      "edits": 0
+    },
+    "e6Held": {
+      "requestId": "interception-job-4.0",
+      "networkId": "8724.134",
+      "viewId": "view-3",
+      "status": 200,
+      "body": {
+        "status": "APPLIED"
+      }
+    },
+    "e6Typed": {
+      "buffer": "# fresh\n\nB4-R2 E6 的干净文件。\n\nE6 关闭途中第一次输入\n",
+      "dirty": true,
+      "edits": 0
+    },
+    "e6AfterAbort": {
+      "tab": {
+        "docId": "doc:proj-a/note.md",
+        "dirty": false,
+        "buffer": "# note\nE5 左格关闭途中在右格输入\n\n\nB4-R2 复验用文件（只此一行）。\n",
+        "sessionId": "session-1",
+        "documentState": "CLEAN"
+      },
+      "survivor": {
+        "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/fresh.md",
+        "docId": "doc:proj-a/fresh.md",
+        "groupId": "legacy-group:primary",
+        "hostViewId": null
+      },
+      "pane": {
+        "panes": [
+          {
+            "title": "左 · fresh.md",
+            "empty": false,
+            "editor": true
+          }
+        ],
+        "saveDisabled": false
+      }
+    },
+    "e6Save": {
+      "edits": [
+        {
+          "viewId": "view-4",
+          "status": 200,
+          "result": "APPLIED"
+        }
+      ],
+      "opens": 1,
+      "save": {
+        "status": 200,
+        "result": "COMMITTED",
+        "viewId": "view-4"
+      },
+      "final": {
+        "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/fresh.md",
+        "docId": "doc:proj-a/fresh.md",
+        "groupId": "legacy-group:primary",
+        "hostViewId": "view-4"
+      },
+      "dirty": false,
+      "buffer": "# fresh\n\nB4-R2 E6 的干净文件。\n\nE6 关闭途中第一次输入\n",
+      "file6": "# fresh\n\nB4-R2 E6 的干净文件。\n\nE6 关闭途中第一次输入\n"
+    },
+    "e7Opened": {
+      "tab": {
+        "docId": "doc:proj-a/failing.md",
+        "dirty": false,
+        "buffer": "# failing\n\nB4-R2 E7 的失败注入文件。\n",
+        "sessionId": "session-3",
+        "documentState": "CLEAN"
+      },
+      "view": {
+        "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/failing.md",
+        "docId": "doc:proj-a/failing.md",
+        "groupId": "legacy-group:primary",
+        "hostViewId": "view-5"
+      }
+    },
+    "e7Failed": {
+      "hits": 1,
+      "closeStatuses": [
+        500
+      ],
+      "survivor": {
+        "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/failing.md",
+        "docId": "doc:proj-a/failing.md",
+        "groupId": "legacy-group:primary",
+        "hostViewId": "view-5"
+      },
+      "tabs": [
+        {
+          "docId": "doc:proj-a/note.md",
+          "dirty": false,
+          "buffer": "# note\nE5 左格关闭途中在右格输入\n\n\nB4-R2 复验用文件（只此一行）。\n",
+          "sessionId": "session-1",
+          "documentState": "CLEAN"
+        },
+        {
+          "docId": "doc:proj-a/fresh.md",
+          "dirty": false,
+          "buffer": "# fresh\n\nB4-R2 E6 的干净文件。\n\nE6 关闭途中第一次输入\n",
+          "sessionId": "session-2",
+          "documentState": "CLEAN"
+        },
+        {
+          "docId": "doc:proj-a/failing.md",
+          "dirty": false,
+          "buffer": "# failing\n\nB4-R2 E7 的失败注入文件。\n",
+          "sessionId": "session-3",
+          "documentState": "CLEAN"
+        }
+      ]
+    },
+    "e7Edited": {
+      "edits": [
+        {
+          "viewId": "view-5",
+          "status": 200,
+          "result": "APPLIED"
+        }
+      ]
+    },
+    "e7Saved": {
+      "save": {
+        "status": 200,
+        "result": "COMMITTED",
+        "viewId": "view-5"
+      },
+      "buffer": "# failing\n\nB4-R2 E7 的失败注入文件。\n\nE7 关闭失败之后继续写\n",
+      "file7": "# failing\n\nB4-R2 E7 的失败注入文件。\n\nE7 关闭失败之后继续写\n"
+    },
+    "e7Reclosed": {
+      "close": {
+        "status": 200,
+        "body": {
+          "status": "APPLIED"
+        }
+      },
+      "state": {
+        "mode": "live",
+        "workspaceKey": "2a67c123a205b87f3362dffd1409f0a5db2dbe8c239f320a14b24c14911a8297",
+        "focusedGroupId": "legacy-group:primary",
+        "layout": "pane",
+        "tabs": [
+          {
+            "docId": "doc:proj-a/note.md",
+            "dirty": false,
+            "buffer": "# note\nE5 左格关闭途中在右格输入\n\n\nB4-R2 复验用文件（只此一行）。\n",
+            "sessionId": "session-1",
+            "documentState": "CLEAN"
+          },
+          {
+            "docId": "doc:proj-a/fresh.md",
+            "dirty": false,
+            "buffer": "# fresh\n\nB4-R2 E6 的干净文件。\n\nE6 关闭途中第一次输入\n",
+            "sessionId": "session-2",
+            "documentState": "CLEAN"
+          }
+        ],
+        "viewInstances": {
+          "vi:legacy-group:secondary|doc:proj-a/note.md": {
+            "viewInstanceId": "vi:legacy-group:secondary|doc:proj-a/note.md",
+            "docId": "doc:proj-a/note.md",
+            "groupId": "legacy-group:secondary",
+            "hostViewId": "view-2"
+          },
+          "vi:legacy-group:primary|doc:proj-a/fresh.md": {
+            "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/fresh.md",
+            "docId": "doc:proj-a/fresh.md",
+            "groupId": "legacy-group:primary",
+            "hostViewId": "view-4"
+          }
+        },
+        "orphanViews": [],
+        "retiredViewIds": [
+          "view-1",
+          "view-3",
+          "view-5"
+        ],
+        "report": {
+          "problems": [],
+          "pending": []
+        }
+      }
+    }
+  },
+  "skipped": [],
+  "screenshots": [
+    "01-e5-after-save.png",
+    "02-e6-after-save.png",
+    "03-e7-after-reclose.png"
+  ],
+  "summary": {
+    "total": 30,
+    "passed": 30,
+    "failed": 0
+  }
+}

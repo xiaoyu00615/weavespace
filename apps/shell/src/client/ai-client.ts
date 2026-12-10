@@ -1,0 +1,117 @@
+import type {AiClientPort,AiConversation,AiMessage,AiProfile,AiTurnResult,AiTurnEvent} from '../../../../packages/contracts/ai-client.ts';
+import {createLiveClient,probeAiHostAvailability} from './client-api.ts';
+const base='/api/extensions/ai/';
+const object=(v:unknown):Record<string,unknown>=>{
+ if(!v||typeof v!=='object'||Array.isArray(v))throw Error('响应格式异常');
+ return v as Record<string,unknown>;
+};
+const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(v);
+async function token():Promise<string>{
+ const r=await fetch('/api/session-token',{cache:'no-store'}),b=object(await r.json());
+ if(!r.ok||typeof b.token!=='string'||!b.token)throw Error('Host 未就绪');
+ return b.token;
+}
+async function request(action:string,body:object,t:string,signal?:AbortSignal){
+ return fetch(base+action,{method:'POST',headers:{'content-type':'application/json','x-ws-token':t},body:JSON.stringify(body),signal,cache:'no-store'});
+}
+function refOf(v:unknown,projectId:string):AiConversation{
+ const b=object(v);
+ if(b.projectId!==projectId||!uuid(b.projectDataId)||!uuid(b.sessionId))throw Error('会话身份异常');
+ return {projectId,projectDataId:b.projectDataId,sessionId:b.sessionId};
+}
+const terminal=new Set(['completed','cancelled','failed','unavailable','busy','invalid']);
+export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
+ const live=createLiveClient();
+ const ensure=()=>{if(!allowed())throw Error('AI 仅在真实托管模式可用');};
+ const ensureHost=async()=>{
+  ensure();
+  if(!await probeAiHostAvailability())throw Error('AI Host 扩展未启用');
+  ensure();
+ };
+ const guardedJson=async(action:string,body:object)=>{
+  await ensureHost();const t=await token();ensure();
+  const response=await request(action,body,t);ensure();
+  const b=object(await response.json());ensure();
+  if(!response.ok||b.status!=='ready')throw Error(response.status===403?'AI 未授权或项目不可用':response.status===501?'AI Host 未启用':'操作未确认，请刷新历史后核对');
+  return b;
+ };
+ return {
+  async projects(){
+   const b=await guardedJson('projects',{});
+   if(!Array.isArray(b.projectIds)||b.projectIds.length>128||
+      !b.projectIds.every(id=>typeof id==='string'&&id.length>0&&id.length<=128)||
+      new Set(b.projectIds).size!==b.projectIds.length)throw Error('AI 项目授权列表异常');
+   const permitted=new Set(b.projectIds as string[]);
+   const projects=await live.listProjects();ensure();
+   return projects.filter(p=>p.status==='READY'&&permitted.has(p.projectId)).map(p=>({projectId:p.projectId,name:p.name}));
+  },
+  async list(projectId){
+   const b=await guardedJson('list',{projectId});
+   if(!(b.projectDataId===null||uuid(b.projectDataId))||!Array.isArray(b.sessionIds)||!b.sessionIds.every(uuid)||b.sessionIds.length>256)throw Error('会话索引异常');
+   return {projectDataId:b.projectDataId,sessionIds:b.sessionIds};
+  },
+  async create(projectId){return refOf((await guardedJson('create',{projectId})).ref,projectId);},
+  async read(ref){
+   const b=await guardedJson('read',ref);
+   if(!Array.isArray(b.messages)||b.messages.length>512)throw Error('历史记录异常');
+   return b.messages.map((v):AiMessage=>{const m=object(v);if((m.role!=='user'&&m.role!=='assistant')||typeof m.content!=='string')throw Error('消息格式异常');return {role:m.role,content:m.content};});
+  },
+  async models(projectId){
+   const b=await guardedJson('models',{projectId});
+   if(!Array.isArray(b.profiles)||b.profiles.length>32)throw Error('模型列表异常');
+   return b.profiles.map((v):AiProfile=>{const p=object(v);if(typeof p.id!=='string'||typeof p.label!=='string'||typeof p.model!=='string')throw Error('模型格式异常');return {id:p.id,label:p.label,model:p.model};});
+  },
+  async credentialStatus(projectId,profileId){const b=await guardedJson('credential-status',{projectId,profileId});if(typeof b.configured!=='boolean')throw Error('凭据状态异常');return b.configured;},
+  async setCredential(projectId,profileId,secret){await guardedJson('credential-set',{projectId,profileId,secret});},
+  async clearCredential(projectId,profileId){await guardedJson('credential-clear',{projectId,profileId});},
+  async testConnection(projectId,profileId){await guardedJson('connection-test',{projectId,profileId});},
+  async send(ref,profileId,content,emit,signal){
+   let reader:ReadableStreamDefaultReader<Uint8Array>|undefined;
+   try{
+    if(signal.aborted)return {status:'cancelled'};
+    await ensureHost();const t=await token();ensure();if(signal.aborted)return {status:'cancelled'};
+    const r=await request('send',{...ref,profileId,content},t,signal);
+    if(!r.ok||!r.body||!r.headers.get('content-type')?.startsWith('application/x-ndjson'))return {status:'unavailable'};
+    reader=r.body.getReader();
+    const decoder=new TextDecoder('utf-8',{fatal:true});let buffer='',total=0,requestId:string|null=null,result:AiTurnResult|null=null;
+    let committed=false,userCommitted=false;
+    const event=(e:AiTurnEvent)=>emit(e);
+    while(true){
+     ensure();const part=await reader.read();ensure();
+     if(part.done){buffer+=decoder.decode();break;}
+     total+=part.value.byteLength;if(total>4*1024*1024)throw Error('stream limit');
+     buffer+=decoder.decode(part.value,{stream:true});
+     let i:number;
+     while((i=buffer.indexOf('\n'))>=0){
+      const line=buffer.slice(0,i);buffer=buffer.slice(i+1);
+      if(!line||line.length>512*1024||result)throw Error('stream protocol');
+      const f=object(JSON.parse(line));
+      if(f.type==='accepted'&&!requestId&&uuid(f.requestId)){requestId=f.requestId;event({type:'accepted',requestId});continue;}
+      if(!requestId)throw Error('stream admission');
+      if(f.type==='result'){
+       const z=object(f.result);
+       if(typeof z.status!=='string'||!terminal.has(z.status)||z.status==='completed'&&!committed)throw Error('stream completion');
+       result={status:z.status as AiTurnResult['status']};continue;
+      }
+      if(f.type!=='event')throw Error('stream event');
+      const v=object(f.event);
+      if(v.version!==1)throw Error('stream version');
+      if(v.type==='message-accepted'){if(userCommitted)throw Error('duplicate user');userCommitted=true;event({type:'user-committed'});}
+      else if(v.type==='assistant-committed'){if(!userCommitted||committed)throw Error('invalid commit');committed=true;event({type:'assistant-committed'});}
+      else if(v.type==='model'){
+       const model=object(v.event);
+       if(model.type==='delta'){
+        if(!userCommitted||committed||typeof model.text!=='string')throw Error('invalid delta');
+        event({type:'delta',text:model.text});
+       }
+      }
+     }
+     if(buffer.length>512*1024)throw Error('frame limit');
+    }
+    if(buffer||!result)throw Error('incomplete stream');
+    return result;
+   }catch{return {status:signal.aborted?'cancelled':'unavailable'};}
+   finally{try{await reader?.cancel();}catch{/* disconnect is the cancellation signal */}reader?.releaseLock();}
+  },
+ };
+}

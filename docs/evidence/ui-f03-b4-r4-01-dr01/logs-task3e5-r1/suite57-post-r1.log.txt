@@ -1,0 +1,106 @@
+TAP version 13
+# Subtest: PB-06-01 APPLIED：opId 提交前落定、只发一次 remove、命中即移除
+ok 1 - PB-06-01 APPLIED：opId 提交前落定、只发一次 remove、命中即移除
+  ---
+  duration_ms: 2.5324
+  type: 'test'
+  ...
+# Subtest: PB-01-01 ABORTED：返回 blocked + blockedBy，且不清缓存
+ok 2 - PB-01-01 ABORTED：返回 blocked + blockedBy，且不清缓存
+  ---
+  duration_ms: 0.305
+  type: 'test'
+  ...
+# Subtest: PB-06-02 超时(REJECTED) → 按 opId 查证据命中 revoked：判为已移除（不重发 remove）
+ok 3 - PB-06-02 超时(REJECTED) → 按 opId 查证据命中 revoked：判为已移除（不重发 remove）
+  ---
+  duration_ms: 4.0046
+  type: 'test'
+  ...
+# Subtest: PB-06-03 超时 → 查询 unknown：只读刷新列表 + 提示人工核对，且不自动重试
+ok 4 - PB-06-03 超时 → 查询 unknown：只读刷新列表 + 提示人工核对，且不自动重试
+  ---
+  duration_ms: 7.025
+  type: 'test'
+  ...
+# Subtest: PB-06-04 查询端点本身失败 → 仍不重试 remove，刷新列表后 unknown
+ok 5 - PB-06-04 查询端点本身失败 → 仍不重试 remove，刷新列表后 unknown
+  ---
+  duration_ms: 33.1058
+  type: 'test'
+  ...
+# Subtest: PB-05-03 501 → unsupported（Demo/静态/Legacy），不发查询也不刷新
+ok 6 - PB-05-03 501 → unsupported（Demo/静态/Legacy），不发查询也不刷新
+  ---
+  duration_ms: 0.3267
+  type: 'test'
+  ...
+# Subtest: 迟到（提交期间 epoch 变）→ 结果不回填、不清缓存
+ok 7 - 迟到（提交期间 epoch 变）→ 结果不回填、不清缓存
+  ---
+  duration_ms: 0.2308
+  type: 'test'
+  ...
+# Subtest: Demo 模式直接 unsupported（不触碰端口）
+ok 8 - Demo 模式直接 unsupported（不触碰端口）
+  ---
+  duration_ms: 0.1337
+  type: 'test'
+  ...
+# Subtest: removalPrecheck 透传端口（只读）
+ok 9 - removalPrecheck 透传端口（只读）
+  ---
+  duration_ms: 0.4178
+  type: 'test'
+  ...
+# Subtest: R1-01-01 remove 端口 reject（断线 / Abort）→ 收敛为 unknown：一次 op 查询 + 一次只读刷新，绝不重发
+ok 10 - R1-01-01 remove 端口 reject（断线 / Abort）→ 收敛为 unknown：一次 op 查询 + 一次只读刷新，绝不重发
+  ---
+  duration_ms: 13.6456
+  type: 'test'
+  ...
+# Subtest: R1-01-02 remove 端口 reject，但 op 证据命中本次 opId → 判为已移除
+ok 11 - R1-01-02 remove 端口 reject，但 op 证据命中本次 opId → 判为已移除
+  ---
+  duration_ms: 1.0967
+  type: 'test'
+  ...
+# Subtest: R1-01-03 同一项目的重复确认不得并发发出多个 remove（共享同一次提交）
+ok 12 - R1-01-03 同一项目的重复确认不得并发发出多个 remove（共享同一次提交）
+  ---
+  duration_ms: 0.2561
+  type: 'test'
+  ...
+# Subtest: R1-01-04 查询端点自身 reject → 仍返回 unknown（不抛出、不重发 remove）
+ok 13 - R1-01-04 查询端点自身 reject → 仍返回 unknown（不抛出、不重发 remove）
+  ---
+  duration_ms: 13.6714
+  type: 'test'
+  ...
+# Subtest: R1-02-05 op 证据属于另一个项目 → 不得认领为"本项目已移除"
+ok 14 - R1-02-05 op 证据属于另一个项目 → 不得认领为"本项目已移除"
+  ---
+  duration_ms: 15.5507
+  type: 'test'
+  ...
+# Subtest: R1-03-07 PROJECT_REMOVED 收掉被移除项目的标签，其它项目的标签/草稿原样保留
+ok 15 - R1-03-07 PROJECT_REMOVED 收掉被移除项目的标签，其它项目的标签/草稿原样保留
+  ---
+  duration_ms: 2.9287
+  type: 'test'
+  ...
+# Subtest: PROJECT_REMOVED 只清被移除项目：其它项目树/展开/选中引用不变，活动项目回退
+ok 16 - PROJECT_REMOVED 只清被移除项目：其它项目树/展开/选中引用不变，活动项目回退
+  ---
+  duration_ms: 0.2253
+  type: 'test'
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 301.3395

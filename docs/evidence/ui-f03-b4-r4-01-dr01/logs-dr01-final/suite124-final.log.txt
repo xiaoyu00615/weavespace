@@ -1,0 +1,106 @@
+TAP version 13
+# Subtest: H01 组内标签集合与顺序只来自 viewInstanceIds：两个组互不共享
+ok 1 - H01 组内标签集合与顺序只来自 viewInstanceIds：两个组互不共享
+  ---
+  duration_ms: 6.8695
+  type: 'test'
+  ...
+# Subtest: H02 三格、四格里每组各有自己的活动标签，焦点仍只有 focusedGroupId 一个
+ok 2 - H02 三格、四格里每组各有自己的活动标签，焦点仍只有 focusedGroupId 一个
+  ---
+  duration_ms: 1.3876
+  type: 'test'
+  ...
+# Subtest: H03 切换标签只改本组活动实例；其他组的活动实例与实例集合一个字节都不动
+ok 3 - H03 切换标签只改本组活动实例；其他组的活动实例与实例集合一个字节都不动
+  ---
+  duration_ms: 1.4492
+  type: 'test'
+  ...
+# Subtest: H04 已绑定的标签重复激活不重复打开 Host View（真实 Host 计数）
+ok 4 - H04 已绑定的标签重复激活不重复打开 Host View（真实 Host 计数）
+  ---
+  duration_ms: 189.487
+  type: 'test'
+  ...
+# Subtest: H05 pending 标签由生产动作补绑：恰好一次 open，绑定身份与另一格不同
+ok 5 - H05 pending 标签由生产动作补绑：恰好一次 open，绑定身份与另一格不同
+  ---
+  duration_ms: 99.0517
+  type: 'test'
+  ...
+# Subtest: H06 关闭非活动标签：只摘掉那一格，本组活动标签与其他标签原样保留
+ok 6 - H06 关闭非活动标签：只摘掉那一格，本组活动标签与其他标签原样保留
+  ---
+  duration_ms: 3.4128
+  type: 'test'
+  ...
+# Subtest: H07 关闭活动标签：按本组相邻顺序选下一个（先右邻、再左邻），越界才置空
+ok 7 - H07 关闭活动标签：按本组相邻顺序选下一个（先右邻、再左邻），越界才置空
+  ---
+  duration_ms: 2.7513
+  type: 'test'
+  ...
+# Subtest: H08 同一份文档在两个组各有一个 Host View：关一格不影响另一格与共享记录
+ok 8 - H08 同一份文档在两个组各有一个 Host View：关一格不影响另一格与共享记录
+  ---
+  duration_ms: 130.4893
+  type: 'test'
+  ...
+# Subtest: H09 最后一个实例有未保存草稿：明确拒绝，零请求，草稿与标签都在
+ok 9 - H09 最后一个实例有未保存草稿：明确拒绝，零请求，草稿与标签都在
+  ---
+  duration_ms: 0.7203
+  type: 'test'
+  ...
+# Subtest: H10 Host 不可达时关闭失败：实例、绑定身份与标签全部原样保留
+ok 10 - H10 Host 不可达时关闭失败：实例、绑定身份与标签全部原样保留
+  ---
+  duration_ms: 90.4277
+  type: 'test'
+  ...
+# Subtest: H11 关掉组内最后一个标签：窗格保留为空，不得把别的组的文档带进来
+ok 11 - H11 关掉组内最后一个标签：窗格保留为空，不得把别的组的文档带进来
+  ---
+  duration_ms: 2.7229
+  type: 'test'
+  ...
+# Subtest: H12 没有视图的文档记录：保留在「已打开文档」里，可重新激活并真的保存到磁盘
+ok 12 - H12 没有视图的文档记录：保留在「已打开文档」里，可重新激活并真的保存到磁盘
+  ---
+  duration_ms: 164.8146
+  type: 'test'
+  ...
+# Subtest: H13 同一份文档的两个标签共享 buffer / dirty / 会话：一组只剩一条记录
+ok 13 - H13 同一份文档的两个标签共享 buffer / dirty / 会话：一组只剩一条记录
+  ---
+  duration_ms: 0.8801
+  type: 'test'
+  ...
+# Subtest: H14 组内多个标签：序列化仍合法，但成员关系缺口期间不得覆盖旧快照
+ok 14 - H14 组内多个标签：序列化仍合法，但成员关系缺口期间不得覆盖旧快照
+  ---
+  duration_ms: 4.6223
+  type: 'test'
+  ...
+# Subtest: H15 迟到的绑定响应不得抢占用户后选的标签：活动标签仍是后选那一个
+ok 15 - H15 迟到的绑定响应不得抢占用户后选的标签：活动标签仍是后选那一个
+  ---
+  duration_ms: 92.4683
+  type: 'test'
+  ...
+# Subtest: H16 组件层：组内标签栏不读全局 tabs，× 走单实例关闭，外壳不再渲染全局标签栏
+ok 16 - H16 组件层：组内标签栏不读全局 tabs，× 走单实例关闭，外壳不再渲染全局标签栏
+  ---
+  duration_ms: 15.4705
+  type: 'test'
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1465.3201

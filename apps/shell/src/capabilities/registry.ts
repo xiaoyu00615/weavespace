@@ -1,0 +1,213 @@
+/**
+ * Shell 能力注册表（S10-A）——**组合根**。
+ *
+ * 这是 Shell 唯一 import 具体插件模块的地方：把插件（manifest + 模块）交给
+ * `packages/plugin-runtime` 的注册表，之后所有组件只按**能力名**取实现
+ * （`file.viewer`），不 import 任何插件的解析/渲染代码。
+ *
+ * 边界：
+ * - 权限、存储、条件保存仍由 Core 的 CommandBus / PermissionService 强制，插件拿不到这些入口；
+ * - 停用某个插件只影响「用什么渲染」，不影响文件树、会话、草稿与保存链路；
+ * - 注册顺序即优先级：Markdown 先注册，通用文本作为回退。
+ */
+import {
+  createPluginRuntime,
+  type PluginModule,
+  type PluginRuntime,
+} from '../../../../packages/plugin-runtime/index.ts';
+import type { PluginManifest, PluginStatus, ViewerCapability } from '../../../../packages/contracts/types.ts';
+import markdownManifest from '../../../../plugins/markdown/manifest.json';
+import plaintextManifest from '../../../../plugins/plaintext/manifest.json';
+import { createMarkdownClientModule } from '../../../../plugins/markdown/client.tsx';
+import { createPlaintextClientModule } from '../../../../plugins/plaintext/client.tsx';
+
+import summaryManifest from '../../../../plugins/workspace-summary/manifest.json';
+import { createWorkspaceSummaryClientModule } from '../../../../plugins/workspace-summary/client.tsx';
+import { collectContextPanels, type ContextPanelContribution } from './context-panels.ts';
+import { collectSidePanels, type SidePanelContribution } from './side-panels.ts';
+import dockStatusManifest from '../../../../plugins/dock-status/manifest.json';
+import { createDockStatusClientModule } from '../../../../plugins/dock-status/client.tsx';
+import { collectBottomPanels, type BottomPanelContribution } from './bottom-panels.ts';
+import aiChatManifest from '../../../../plugins/ai-chat/manifest.json';
+import { createAiChatClientModule } from '../../../../plugins/ai-chat/client.tsx';
+import { createAiClient } from '../client/ai-client.ts';
+import dshAgentManifest from '../../../../plugins/dsh-ai/manifest.json';
+import { createDshAgentClientModule } from '../../../../plugins/dsh-ai/client.tsx';
+import { createAgentClient } from '../client/agent-client.ts';
+
+export interface ShellPluginInfo {
+  pluginId: string;
+  version: string;
+  status: PluginStatus;
+  capabilities: string[];
+  fileExtensions: string[];
+  /** 清单里的显示名；缺省时由调用方按插件 id 兜底，不硬编码扩展名清单。 */
+  displayName?: string;
+  errorCode?: string;
+  errorMessage?: string;
+}
+
+export type ViewerResolution =
+  | { ok: true; providerId: string; viewer: ViewerCapability }
+  | { ok: false; errorCode: string; reason: string };
+
+export interface ShellCapabilityRegistry {
+  readonly runtime: PluginRuntime;
+  /**
+   * 显式启动已登记插件（S10-A-R2）。
+   *
+   * 构造注册表**只登记、不启动**；启动由宿主在受控时机调用一次。
+   * 重复调用返回同一个 Promise：StrictMode 重放 effect 不会重复激活插件。
+   */
+  start(): Promise<void>;
+  list(): ShellPluginInfo[];
+  isActive(pluginId: string): boolean;
+  /** 启用/停用某个插件（停用只影响它提供的能力）。 */
+  setEnabled(pluginId: string, enabled: boolean): Promise<{ ok: boolean; errorCode?: string; reason?: string }>;
+  /** 按扩展名解析查看器；没有可用实现时返回可识别错误，不抛。 */
+  resolveViewer(extension: string): ViewerResolution;
+  contextPanels(): readonly ContextPanelContribution[];
+  sidePanels(): readonly SidePanelContribution[];
+  bottomPanels(): readonly BottomPanelContribution[];
+  /** 注入「某插件是否还有未保存内容」，用于阻止会丢草稿的停用。 */
+  setDirtyChecker(check: (pluginId: string) => boolean): void;
+}
+
+/** 小写扩展名（含点）；没有扩展名时返回空串。 */
+export function extensionOf(pathOrName: string): string {
+  const base = pathOrName.replace(/\\/g, '/').split('/').pop() ?? pathOrName;
+  const dot = base.lastIndexOf('.');
+  return dot <= 0 ? '' : base.slice(dot).toLowerCase();
+}
+
+const VIEWER_CAPABILITY = 'file.viewer';
+
+interface RegistryPlugin {
+  manifest: PluginManifest;
+  module: PluginModule;
+  activate: boolean;
+}
+
+const BUILTIN_PLUGINS: readonly RegistryPlugin[] = [
+  { manifest: markdownManifest as PluginManifest, module: createMarkdownClientModule(), activate: true },
+  { manifest: plaintextManifest as PluginManifest, module: createPlaintextClientModule(), activate: true },
+  { manifest: summaryManifest as PluginManifest, module: createWorkspaceSummaryClientModule(), activate: true },
+  { manifest: dockStatusManifest as PluginManifest, module: createDockStatusClientModule(), activate: true },
+];
+
+export interface ShellCapabilityRegistryOptions {
+  /** Trusted host mode check; no real AI requests in Demo or legacy mode. */
+  aiAllowed?: () => boolean;
+  /** 追加插件（测试用替代实现）；排在内置插件之后，只在回退时生效。 */
+  extraPlugins?: readonly { manifest: PluginManifest; module: PluginModule; activate?: boolean }[];
+  /** 初始就停用的插件 id（用于验证回退路径）。 */
+  disabled?: readonly string[];
+}
+
+export function createShellCapabilityRegistry(
+  options: ShellCapabilityRegistryOptions = {},
+): ShellCapabilityRegistry {
+  let dirtyChecker: (pluginId: string) => boolean = () => false;
+
+  const runtime = createPluginRuntime({
+    hasDirtyState: (pluginId) => dirtyChecker(pluginId),
+  });
+
+  const plugins: RegistryPlugin[] = [
+    ...BUILTIN_PLUGINS,
+    { manifest: aiChatManifest as PluginManifest, module: createAiChatClientModule(createAiClient(options.aiAllowed)), activate: false },
+    { manifest: dshAgentManifest as PluginManifest, module: createDshAgentClientModule(createAgentClient(options.aiAllowed)), activate: false },
+    ...(options.extraPlugins ?? []).map((p) => ({ ...p, activate: p.activate ?? true })),
+  ];
+
+  const disabled = new Set(options.disabled ?? []);
+  /** 清单显示名：菜单只从注册表读，不另建一份会漂移的扩展名表。 */
+  const displayNameOf = (pluginId: string): string | undefined =>
+    plugins.find((plugin) => plugin.manifest.id === pluginId)?.manifest.displayName;
+  /** 需要自动启用的插件（构造阶段只登记名单，不触发任何插件代码）。 */
+  const autoStart: string[] = [];
+
+  for (const plugin of plugins) {
+    const registered = runtime.register(plugin.manifest, plugin.module);
+    if (!registered.ok && registered.errorCode) {
+      // 注册失败不阻断宿主：记录在 record 上（status=BLOCKED_DEPENDENCY），
+      // 宿主按能力解析时会得到 ERR_CAPABILITY_MISSING，而不是崩溃。
+      continue;
+    }
+    if (plugin.activate && !disabled.has(plugin.manifest.id)) {
+      autoStart.push(plugin.manifest.id);
+    }
+  }
+
+  /** 启动结果只计算一次；StrictMode 重放时复用同一个 Promise。 */
+  let startPromise: Promise<void> | null = null;
+
+  return {
+    runtime,
+    start() {
+      if (!startPromise) {
+        startPromise = Promise.all(autoStart.map((id) => runtime.activate(id))).then(
+          () => undefined,
+        );
+      }
+      return startPromise;
+    },
+
+    list() {
+      return runtime.list().map((record) => ({
+        pluginId: record.pluginId,
+        version: record.version,
+        status: record.status,
+        capabilities: [...record.capabilities],
+        fileExtensions: [...record.fileExtensions],
+        ...(displayNameOf(record.pluginId) ? { displayName: displayNameOf(record.pluginId) } : {}),
+        errorCode: record.lastErrorCode,
+        errorMessage: record.lastErrorMessage,
+      }));
+    },
+
+    isActive(pluginId) {
+      return runtime.status(pluginId)?.status === 'ACTIVE';
+    },
+
+    async setEnabled(pluginId, enabled) {
+      const record = runtime.status(pluginId);
+      if (!record) {
+        return { ok: false, errorCode: 'ERR_PLUGIN_NOT_REGISTERED', reason: '插件未注册' };
+      }
+      if (enabled) {
+        if (record.status === 'ACTIVE') return { ok: true };
+        const activated = await runtime.activate(pluginId);
+        if (activated?.status !== 'ACTIVE') {
+          return {
+            ok: false,
+            errorCode: activated?.lastErrorCode ?? 'ERR_PLUGIN_CRASHED',
+            reason: activated?.lastErrorMessage ?? '激活失败',
+          };
+        }
+        return { ok: true };
+      }
+      const result = await runtime.deactivate(pluginId);
+      return result.ok ? { ok: true } : { ok: false, errorCode: result.errorCode, reason: result.reason };
+    },
+
+    contextPanels: () => collectContextPanels(runtime),
+    sidePanels: () => collectSidePanels(runtime),
+    bottomPanels: () => collectBottomPanels(runtime),
+
+    resolveViewer(extension) {
+      const ext = extension.toLowerCase();
+      const resolved = runtime.resolveCapability<ViewerCapability>(VIEWER_CAPABILITY, {
+        extension: ext,
+      });
+      if (!resolved.ok) {
+        return { ok: false, errorCode: resolved.errorCode, reason: resolved.reason };
+      }
+      return { ok: true, providerId: resolved.provider.pluginId, viewer: resolved.value };
+    },
+
+    setDirtyChecker(check) {
+      dirtyChecker = check;
+    },
+  };
+}

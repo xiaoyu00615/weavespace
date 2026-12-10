@@ -1,0 +1,99 @@
+{
+  "runId": "b07-2026-12-04T04-12-55-276Z-6a5b6688",
+  "createdAt": "2026-12-04T04:12:58.517Z",
+  "workspace": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\ws-fsid-EpNFMN",
+  "groups": [
+    {
+      "concurrency": 1,
+      "rounds": 200,
+      "durationMs": 1351,
+      "cycles": 200,
+      "identitiesSeen": 200,
+      "duplicateIdentitiesAmongLiveFiles": 0,
+      "recreateJudgedSameObject": 0,
+      "samples": [
+        {
+          "name": "f0",
+          "before": "2398801474:33214047253695056",
+          "after": "2398801474:166070236261124690",
+          "same": false
+        },
+        {
+          "name": "f1",
+          "before": "2398801474:99360666780699219",
+          "after": "2398801474:42502721485146708",
+          "same": false
+        },
+        {
+          "name": "f2",
+          "before": "2398801474:12666373953817173",
+          "after": "2398801474:5910974512761430",
+          "same": false
+        }
+      ]
+    },
+    {
+      "concurrency": 4,
+      "rounds": 200,
+      "durationMs": 543,
+      "cycles": 200,
+      "identitiesSeen": 200,
+      "duplicateIdentitiesAmongLiveFiles": 0,
+      "recreateJudgedSameObject": 0,
+      "samples": [
+        {
+          "name": "f0",
+          "before": "2398801474:3377699722365930",
+          "after": "2398801474:3659174699076586",
+          "same": false
+        },
+        {
+          "name": "f1",
+          "before": "2398801474:3377699722365934",
+          "after": "2398801474:3659174699076590",
+          "same": false
+        },
+        {
+          "name": "f2",
+          "before": "2398801474:3377699722365933",
+          "after": "2398801474:3659174699076589",
+          "same": false
+        }
+      ]
+    },
+    {
+      "concurrency": 16,
+      "rounds": 400,
+      "durationMs": 1339,
+      "cycles": 400,
+      "identitiesSeen": 400,
+      "duplicateIdentitiesAmongLiveFiles": 0,
+      "recreateJudgedSameObject": 0,
+      "samples": [
+        {
+          "name": "f0",
+          "before": "2398801474:2814749768944844",
+          "after": "2398801474:3096224745655500",
+          "same": false
+        },
+        {
+          "name": "f1",
+          "before": "2398801474:2814749768944846",
+          "after": "2398801474:3096224745655503",
+          "same": false
+        },
+        {
+          "name": "f2",
+          "before": "2398801474:2814749768944847",
+          "after": "2398801474:3096224745655502",
+          "same": false
+        }
+      ]
+    }
+  ],
+  "interpretation": {
+    "concurrencyNecessary": "串行组未出现；并发组出现与否只能说明并发是放大因素，不能倒推因果",
+    "note": "本实验只检验\"并发是否改变身份分配\"，不检验生产代码里的事务级并发语义（那属于另一层）。"
+  },
+  "scriptSha256": "e6123b1502b50d538ebb1d7d11db3d6b4f9c7d90e7f7b02bd8d4e7e1c1c2cc70"
+}

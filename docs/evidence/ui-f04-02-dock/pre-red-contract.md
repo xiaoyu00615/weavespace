@@ -1,0 +1,14 @@
+# UI-F04-02 Dock PRE / RED
+
+Owner approved parallel development while R4 native human gates are pending. Parent 605e6bb69d52f6419f3498a49d27af70e635f8db is the last full-Windows-tested product. R4 fix branch remains separate; integrate only after both independent reviews. Main stays 79b99e53. No actual user workspace or picker.
+
+Sources: docs/10_工作区UI与分屏.md:30–32 (slot ownership, cardinality, priority, scope, cleanup); docs/evidence/ui-f04-command-palette-pre/handoff-and-scope.md §3 (generic bottom-panel, no terminal/AI); packages/contracts/types.ts:134–143; apps/shell/src/capabilities/context-panels.ts; registry.ts and CapabilityContext.tsx; ShellLayout.tsx project-workspace remains mounted and hidden on independent pages. Existing runtime grammar is lowercase/hyphen, hence canonical name workspace.bottom-panel (not camelCase docs candidate).
+
+Frozen minimal scope:
+- Separate typed BottomPanelCapability v1. One descriptor per ACTIVE declared owner, exact owner resolution (no fallback borrowing), stable owner:local-id, order ascending then key, max four, title <=32, ID <=48, order -100..100.
+- Input frozen allowlist visiblePaneCount only. No paths, buffers, sessions, direct Host, OS, CommandBus, filesystem, network or permissions provided. Same-process trusted built-ins, NOT a sandbox.
+- Generic Dock in central project work area above status bar, no duplicate Dock on other destinations. Default collapsed. No active provider = no Dock chrome. Collapse/tab switch/navigation away unmounts the rendered view; selection and collapsed preference are session-local, not V1 persistence. Disabling selected provider discards stale key and falls back to first valid provider; re-enabling does not force selection. Plugin effects must clean up on unmount; actual background process lifetime is separate future contract. Error boundary per view.
+- One separate read-only dock-status plugin, no terminal backend or command execution. Fourth registered plugin is intentional; do not edit original assertions. Neutral token-scoped CSS; no global palette/theme changes. Only registry imports implementation. Minimal Shell wiring plus new module folder.
+- No command palette modifications, no reducer, Host/Store, autosave, identity, document session or layout-tree mutation. No main merge, release, or R4 waiver.
+
+RED suite 156 F04D-01..07 must fail because the feature is absent on unchanged product bytes. Native log retained. GREEN will implement the contract; full authoritative Windows environment and P0 plus real-browser checks are separate mandatory gates before integration. Browser must prove collapse/expand, actual tab/provider lifecycle, no hidden Dock on independent pages, dirty document continuity, viewport clipping, ARIA, fault containment; use disposable fixture only. Do not count static test as browser evidence.

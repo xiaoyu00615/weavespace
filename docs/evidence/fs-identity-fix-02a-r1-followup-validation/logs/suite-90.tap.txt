@@ -1,0 +1,112 @@
+TAP version 13
+# Subtest: R1-01a 回收：占位被同名 0 字节外部文件替换 → 拒绝且绝不覆盖外部对象
+ok 1 - R1-01a 回收：占位被同名 0 字节外部文件替换 → 拒绝且绝不覆盖外部对象
+  ---
+  duration_ms: 95.2809
+  type: 'test'
+  ...
+# Subtest: R1-01b 回收：占位被删除（名字空出）→ 重新排他占位一次并成功移动
+ok 2 - R1-01b 回收：占位被删除（名字空出）→ 重新排他占位一次并成功移动
+  ---
+  duration_ms: 62.9357
+  type: 'test'
+  ...
+# Subtest: R1-01c 恢复：目标占位被同名 0 字节外部文件替换 → 拒绝且外部文件字节不变
+ok 3 - R1-01c 恢复：目标占位被同名 0 字节外部文件替换 → 拒绝且外部文件字节不变
+  ---
+  duration_ms: 75.0585
+  type: 'test'
+  ...
+# Subtest: R1-01d 恢复：目标占位被删除 → 重新占位并成功恢复
+ok 4 - R1-01d 恢复：目标占位被删除 → 重新占位并成功恢复
+  ---
+  duration_ms: 92.4125
+  type: 'test'
+  ...
+# Subtest: R1-02a marker 被符号链接替换（内容伪装成合法标记）→ 回收区不可用，外部 sentinel 一字节不变
+ok 5 - R1-02a marker 被符号链接替换（内容伪装成合法标记）→ 回收区不可用，外部 sentinel 一字节不变
+  ---
+  duration_ms: 32.625
+  type: 'test'
+  ...
+# Subtest: R1-02b marker 被硬链接替换（内容合法但 inode 外部共享）→ 拒绝，外部文件不变
+ok 6 - R1-02b marker 被硬链接替换（内容合法但 inode 外部共享）→ 拒绝，外部文件不变
+  ---
+  duration_ms: 32.5098
+  type: 'test'
+  ...
+# Subtest: R1-02c marker 被目录替换 → 回收区不可用（不是"标记缺失"）
+ok 7 - R1-02c marker 被目录替换 → 回收区不可用（不是"标记缺失"）
+  ---
+  duration_ms: 34.6318
+  type: 'test'
+  ...
+# Subtest: R1-02d marker 目录身份不一致（项目被复制）→ 安全停止，标记逐字节不变（D-2）
+ok 8 - R1-02d marker 目录身份不一致（项目被复制）→ 安全停止，标记逐字节不变（D-2）
+  ---
+  duration_ms: 51.9434
+  type: 'test'
+  ...
+# Subtest: R1-02e .gitignore 被符号链接替换 → 拒绝初始化，外部 sentinel 不变
+ok 9 - R1-02e .gitignore 被符号链接替换 → 拒绝初始化，外部 sentinel 不变
+  ---
+  duration_ms: 47.5916
+  type: 'test'
+  ...
+# Subtest: R1-02f 崩溃在"marker 已写、.gitignore 未写"之间：下次初始化必须补写
+ok 10 - R1-02f 崩溃在"marker 已写、.gitignore 未写"之间：下次初始化必须补写
+  ---
+  duration_ms: 68.147
+  type: 'test'
+  ...
+# Subtest: R1-05a opId 目录里存在陌生文件 → 拒绝，陌生文件与源文件都不变
+ok 11 - R1-05a opId 目录里存在陌生文件 → 拒绝，陌生文件与源文件都不变
+  ---
+  duration_ms: 48.9506
+  type: 'test'
+  ...
+# Subtest: R1-05b manifest 的 opId 与目录不匹配 → 拒绝（不把别人的清单当自己的）
+ok 12 - R1-05b manifest 的 opId 与目录不匹配 → 拒绝（不把别人的清单当自己的）
+  ---
+  duration_ms: 30.6846
+  type: 'test'
+  ...
+# Subtest: R1-05c opId 目录被符号链接替换到根外 → 拒绝，外部目录不被写入
+ok 13 - R1-05c opId 目录被符号链接替换到根外 → 拒绝，外部目录不被写入
+  ---
+  duration_ms: 23.1984
+  type: 'test'
+  ...
+# Subtest: R1-05d payload 位置被目录占据 → 拒绝，目录不被删除
+ok 14 - R1-05d payload 位置被目录占据 → 拒绝，目录不被删除
+  ---
+  duration_ms: 29.3089
+  type: 'test'
+  ...
+# Subtest: R1-06a trashPayloadFacts 区分 present / missing / unsafe
+ok 15 - R1-06a trashPayloadFacts 区分 present / missing / unsafe
+  ---
+  duration_ms: 71.6971
+  type: 'test'
+  ...
+# Subtest: R1-06b payload 的父目录被符号链接替换到根外：unsafe，不得沿链接读出外部对象
+ok 16 - R1-06b payload 的父目录被符号链接替换到根外：unsafe，不得沿链接读出外部对象
+  ---
+  duration_ms: 79.344
+  type: 'test'
+  ...
+# Subtest: R1-02g 标记被链接替换后，恢复同样必须拒绝（回收区整体不可用）
+ok 17 - R1-02g 标记被链接替换后，恢复同样必须拒绝（回收区整体不可用）
+  ---
+  duration_ms: 63.2243
+  type: 'test'
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 949.3882

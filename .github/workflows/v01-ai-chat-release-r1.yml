@@ -1,0 +1,417 @@
+name: WeaveSpace V01 AI Chat Release R1
+on:
+  push:
+    branches:
+      - wip/v01-ai-chat-release-r1
+      - wip/rel-01-versioned-updater
+      - wip/rel-final-02-unified-candidate
+      - wip/rel-final-03b-updater-security-fix
+      - wip/rel-final-03b2-publisher-gate
+      - wip/rel-final-04a-publisher-execution
+      - wip/rel-final-04b-windows-acl
+      - wip/rel-final-04c-mark-quarantine-audit
+      - wip/rel-final-04c-r1-mark-startup
+      - wip/rel-final-04c-r2-mark-lifecycle
+      - wip/rel-final-04c-r3-browser-recovery
+      - wip/rel-final-04d-final-candidate
+      - wip/rel-final-04d-security-review
+      - wip/rel-final-04d-r2-unified-candidate
+      - release/v0.1-mainline-docs
+      - main
+  pull_request:
+    branches: [wip/ai-f05-model-broker-candidate]
+permissions:
+  contents: read
+jobs:
+  windows-ai:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Install locked core dependencies
+        run: npm ci --ignore-scripts
+      - name: Typecheck core
+        run: npm run typecheck
+      - name: Typecheck Host
+        run: npm --prefix apps/server run typecheck
+      - name: Validate managed AI launcher PowerShell syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path tools/start-managed-ai.ps1).Path, [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_.Message }
+            exit 1
+          }
+      - name: Build pinned Node-API native backend
+        shell: pwsh
+        run: |
+          node tools/build-ai-session-native.mjs 2>&1 | Tee-Object -FilePath ai-session-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build separate Windows credential vault
+        shell: pwsh
+        run: |
+          node tools/build-ai-credential-native.mjs 2>&1 | Tee-Object -FilePath ai-credential-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: AI storage, model and conversation contracts
+        shell: pwsh
+        run: |
+          node --experimental-strip-types --test tests/native/ai-session-native.test.mjs tests/native/ai-session-store.test.mjs tests/native/ai-owned-session.test.mjs tests/native/ai-session-init.test.mjs tests/native/ai-session-provision.test.mjs tests/native/ai-file-lineage.test.mjs tests/native/ai-lineage-journal.test.mjs tests/native/file-mutation-observer.test.mjs tests/native/ai-lineage-consumer.test.mjs tests/native/ai-project-session-service.test.mjs tests/native/ai-model-service.test.mjs tests/native/ai-global-model-config.test.mjs tests/native/ai-project-chat-runtime.test.mjs tests/native/ai-project-chat-e2e.test.mjs tests/native/ai-host-services.test.mjs tests/native/ai-host-registration.test.mjs tests/native/ai-renderer-client.test.mjs tests/native/ai-tool-approval.test.mjs tests/native/ai-agent-proposal-port.test.mjs tests/native/ai-agent-model-port.test.mjs tests/native/ai-host-config-builder.test.mjs 2>&1 | Tee-Object -FilePath ai-session-contract.tap
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Preserve AI evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-agent-panel
+          path: |
+            ai-session-build.log
+            ai-credential-build.log
+            ai-session-contract.tap
+          if-no-files-found: warn
+  p0-regression:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Install locked core dependencies
+        run: npm ci --ignore-scripts
+      - name: Establish canonical owned Windows TEMP
+        shell: pwsh
+        run: |
+          $owned = node --input-type=module -e "import {realpathSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';console.log(mkdtempSync(join(realpathSync.native(tmpdir()),'ws-ai-p0-')))"
+          if ($LASTEXITCODE -ne 0 -or -not $owned) { throw 'TEMP setup failed' }
+          "TEMP=$owned" >> $env:GITHUB_ENV
+          "TMP=$owned" >> $env:GITHUB_ENV
+      - name: Full P0 regression suite
+        shell: pwsh
+        run: |
+          npm run test:p0 2>&1 | Tee-Object -FilePath ai-p0.tap
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Preserve P0 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-agent-panel-p0
+          path: ai-p0.tap
+          if-no-files-found: warn
+  shell-build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - run: npm ci --ignore-scripts
+      - run: npm ci --prefix apps/shell
+      - run: npm --prefix apps/shell run typecheck
+      - run: npm run build:shell
+  managed-browser:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - run: npm ci --ignore-scripts
+      - run: npm ci --prefix apps/shell
+      - name: Establish canonical fixture root
+        shell: pwsh
+        run: |
+          $owned = node --input-type=module -e "import {realpathSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';console.log(mkdtempSync(join(realpathSync.native(tmpdir()),'ws-ai-browser-')))"
+          if ($LASTEXITCODE -ne 0 -or -not $owned) { throw 'TEMP setup failed' }
+          "WS_CI_OWNED_TEMP=$owned" >> $env:GITHUB_ENV
+          "TEMP=$owned" >> $env:GITHUB_ENV
+          "TMP=$owned" >> $env:GITHUB_ENV
+      - name: Build native AI backend
+        run: node tools/build-ai-session-native.mjs
+      - name: Managed Chrome AI chat acceptance (synthetic provider fixture)
+        shell: pwsh
+        run: |
+          & .\tools\browser\run-ai-chat-managed.ps1
+      - name: Preserve screenshots and browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-managed-browser
+          path: ${{ runner.temp }}/ai-chat-managed-${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: warn
+
+  workbench-browser:
+    name: Workbench Chrome / ${{ matrix.suite }}
+    runs-on: windows-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: palette-dock-156-158
+            script: tools/dev/run-uif04-a11y-browser.ps1
+            evidence: uif04-a11y
+          - suite: side-dock-162
+            script: tools/browser/run-ui-f06-02-side-dock-test.ps1
+            evidence: uif06-side
+          - suite: side-review-163
+            script: tools/browser/run-ui-f06-02-review.ps1
+            evidence: side-review
+          - suite: side-followup-164
+            script: tools/browser/run-ui-f06-02-review-followup.ps1
+            evidence: side-followup
+          - suite: plugin-lifecycle-165
+            script: tools/browser/run-ui-f06-03a-lifecycle.ps1
+            evidence: lifecycle-browser
+          - suite: managed-layout-166
+            script: tools/browser/run-ui-f06-03b-layout-managed.ps1
+            evidence: uif06-layout-managed
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout exact SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify fixed-SHA checkout is detached
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $actual = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $actual -ne $env:GITHUB_SHA) { throw 'Checkout SHA mismatch' }
+          $headName = git rev-parse --abbrev-ref HEAD
+          if ($LASTEXITCODE -ne 0 -or $headName -ne 'HEAD') { throw "Expected detached HEAD, got '$headName'" }
+          Write-Host "Fixed-SHA checkout detached-state: PASS ($headName)"
+      - name: Setup pinned Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/shell/package-lock.json
+      - name: Establish owned canonical TEMP and record environment
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $actual = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $actual -ne $env:GITHUB_SHA) { throw 'Checkout SHA mismatch' }
+          $nodeVersion = node --version
+          if ($LASTEXITCODE -ne 0 -or $nodeVersion -ne 'v22.23.5') { throw 'Unexpected Node version' }
+          $npmVersion = npm --version
+          if ($LASTEXITCODE -ne 0) { throw 'npm unavailable' }
+          $info = node --input-type=module -e "import {realpathSync,mkdtempSync,statSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';const old=tmpdir(),native=realpathSync.native(old),owned=mkdtempSync(join(native,'ws-uif04-palette-')),s=statSync(owned,{bigint:true}),p=statSync(old,{bigint:true});if(s.dev!==p.dev)throw Error('volume changed');console.log(JSON.stringify({old,native,owned,dev:s.dev.toString(),ino:s.ino.toString(),birthtimeNs:s.birthtimeNs.toString()}))"
+          if ($LASTEXITCODE -ne 0 -or -not $info) { throw 'TEMP creation failed' }
+          $row = $info | ConvertFrom-Json
+          $owned = $row.owned
+          "WS_CI_OWNED_TEMP=$owned" >> $env:GITHUB_ENV
+          "WS_CI_OWNED_TEMP_TOKEN=$($row.dev):$($row.ino):$($row.birthtimeNs)" >> $env:GITHUB_ENV
+          "TEMP=$owned" >> $env:GITHUB_ENV
+          "TMP=$owned" >> $env:GITHUB_ENV
+          $header = [ordered]@{ sha=$actual; node=$nodeVersion; npm=$npmVersion; runner=$env:RUNNER_OS; os=[System.Environment]::OSVersion.VersionString; cwd=(Get-Location).Path; temp=$row }
+          $header | ConvertTo-Json -Depth 6 | Tee-Object -FilePath ci-environment.json
+          Get-CimInstance Win32_LogicalDisk | Select-Object DeviceID,FileSystem,DriveType | ConvertTo-Json | Tee-Object -FilePath ci-volumes.json
+      - run: npm ci --ignore-scripts
+      - run: npm ci --prefix apps/shell
+      - name: Run unchanged workbench browser acceptance
+        env:
+          WS_FOCUS157: '1'
+          WS_DOCK158: '1'
+          WS_SIDE162_LIVE: '1'
+          WS_RELEASE_BROWSER_SCRIPT: ${{ matrix.script }}
+        run: |
+          & $env:WS_RELEASE_BROWSER_SCRIPT
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run real browser unsaved marker recovery
+        if: matrix.suite == 'managed-layout-166' && (startsWith(github.ref_name, 'wip/rel-final-04c-r3') || startsWith(github.ref_name, 'wip/rel-final-04d') || github.ref_name == 'release/v0.1-mainline-docs' || github.ref_name == 'main')
+        run: |
+          & tools/browser/run-release-mark-recovery.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify tracked sources unchanged
+        if: always() && !cancelled()
+        run: |
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -ne $env:GITHUB_SHA) { throw 'Final HEAD mismatch' }
+          "final-head=$head" | Set-Content -Encoding utf8 ci-final-git.log
+          $diff = git diff --exit-code HEAD -- 2>&1
+          $rc = $LASTEXITCODE
+          if ($rc -eq 0) { 'TRACKED_DIFF_EMPTY exit=0' | Set-Content -Encoding utf8 ci-tracked-diff.log }
+          else { $diff | Set-Content -Encoding utf8 ci-tracked-diff.log }
+          "tracked-diff=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+      - name: Cleanup owned TEMP
+        if: always() && !cancelled()
+        run: |
+          $p = $env:WS_CI_OWNED_TEMP
+          if (-not $p) { Write-Host 'No owned TEMP recorded'; exit 0 }
+          if ((Split-Path -Leaf $p) -notmatch '^ws-uif04-palette-[A-Za-z0-9]+$') { throw 'Unexpected owned TEMP name' }
+          node --input-type=module -e "import {lstatSync,realpathSync,rmSync} from 'node:fs';const p=process.env.WS_CI_OWNED_TEMP,s=lstatSync(p,{bigint:true}),token=[s.dev,s.ino,s.birthtimeNs].join(':');if(!s.isDirectory()||s.isSymbolicLink()||realpathSync.native(p).toLowerCase()!==p.toLowerCase()||token!==process.env.WS_CI_OWNED_TEMP_TOKEN)throw Error('Owned TEMP identity changed; refusing cleanup');rmSync(p,{recursive:true});console.log('Removed identity-verified owned TEMP: '+p)" 2>&1 | Tee-Object -FilePath ci-cleanup.log
+          $rc = $LASTEXITCODE
+          "cleanup=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+      - name: Preserve workbench browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: workbench-${{ matrix.suite }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ci-*.log
+            ci-environment.json
+            ci-volumes.json
+            ${{ runner.temp }}/${{ matrix.evidence }}-${{ github.run_id }}-${{ github.run_attempt }}/*.log
+            ${{ runner.temp }}/${{ matrix.evidence }}-${{ github.run_id }}-${{ github.run_attempt }}/*.json
+            ${{ runner.temp }}/${{ matrix.evidence }}-${{ github.run_id }}-${{ github.run_attempt }}/*.png
+            ${{ runner.temp }}/mark-recovery-${{ github.run_id }}-${{ github.run_attempt }}/*.log
+            ${{ runner.temp }}/mark-recovery-${{ github.run_id }}-${{ github.run_attempt }}/*.json
+            ${{ runner.temp }}/mark-recovery-${{ github.run_id }}-${{ github.run_attempt }}/*.png
+          if-no-files-found: error
+
+  workbench-contracts:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout exact SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify fixed-SHA checkout is detached
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $actual = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $actual -ne $env:GITHUB_SHA) { throw 'Checkout SHA mismatch' }
+          $headName = git rev-parse --abbrev-ref HEAD
+          if ($LASTEXITCODE -ne 0 -or $headName -ne 'HEAD') { throw "Expected detached HEAD, got '$headName'" }
+          Write-Host "Fixed-SHA checkout detached-state: PASS ($headName)"
+      - name: Setup pinned Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/shell/package-lock.json
+      - name: Parse local WorkBuddy verifier without executing it
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tokens = $null
+          $parseErrors = $null
+          $verifierPath = Join-Path (Get-Location).Path 'tools/dev/verify-fix02b-f-local.ps1'
+          [System.Management.Automation.Language.Parser]::ParseFile($verifierPath, [ref]$tokens, [ref]$parseErrors) | Out-Null
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | Format-List | Out-String | Write-Host
+            throw 'Local WorkBuddy verifier PowerShell syntax parse failed'
+          }
+          Write-Host 'Local WorkBuddy verifier PowerShell syntax: PASS'
+      - name: Execute local logger regression under Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSVersion.Minor -ne 1) {
+            throw "Expected Windows PowerShell 5.1, got $($PSVersionTable.PSVersion)"
+          }
+          & .\tools\dev\test-fix02b-f-local-logging.ps1
+          Write-Host "Windows PowerShell 5.1 logger regression execution: PASS"
+      - name: Establish owned canonical TEMP and record environment
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $actual = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $actual -ne $env:GITHUB_SHA) { throw 'Checkout SHA mismatch' }
+          $nodeVersion = node --version
+          if ($LASTEXITCODE -ne 0 -or $nodeVersion -ne 'v22.23.5') { throw 'Unexpected Node version' }
+          $npmVersion = npm --version
+          if ($LASTEXITCODE -ne 0) { throw 'npm unavailable' }
+          $info = node --input-type=module -e "import {realpathSync,mkdtempSync,statSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';const old=tmpdir(),native=realpathSync.native(old),owned=mkdtempSync(join(native,'ws-uif04-palette-')),s=statSync(owned,{bigint:true}),p=statSync(old,{bigint:true});if(s.dev!==p.dev)throw Error('volume changed');console.log(JSON.stringify({old,native,owned,dev:s.dev.toString(),ino:s.ino.toString(),birthtimeNs:s.birthtimeNs.toString()}))"
+          if ($LASTEXITCODE -ne 0 -or -not $info) { throw 'TEMP creation failed' }
+          $row = $info | ConvertFrom-Json
+          $owned = $row.owned
+          "WS_CI_OWNED_TEMP=$owned" >> $env:GITHUB_ENV
+          "WS_CI_OWNED_TEMP_TOKEN=$($row.dev):$($row.ino):$($row.birthtimeNs)" >> $env:GITHUB_ENV
+          "TEMP=$owned" >> $env:GITHUB_ENV
+          "TMP=$owned" >> $env:GITHUB_ENV
+          $header = [ordered]@{ sha=$actual; node=$nodeVersion; npm=$npmVersion; runner=$env:RUNNER_OS; os=[System.Environment]::OSVersion.VersionString; cwd=(Get-Location).Path; temp=$row }
+          $header | ConvertTo-Json -Depth 6 | Tee-Object -FilePath ci-environment.json
+          Get-CimInstance Win32_LogicalDisk | Select-Object DeviceID,FileSystem,DriveType | ConvertTo-Json | Tee-Object -FilePath ci-volumes.json
+      - name: Verify canonical TEMP, NTFS roots, and real junction negative controls
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node --input-type=module -e "import {realpathSync} from 'node:fs';import {tmpdir} from 'node:os';const p=tmpdir();console.log(JSON.stringify({temp:p,owned:process.env.WS_CI_OWNED_TEMP,native:realpathSync.native(p)}));if(p!==process.env.WS_CI_OWNED_TEMP||p.toLowerCase()!==realpathSync.native(p).toLowerCase())process.exitCode=1" 2>&1 | Tee-Object -FilePath ci-temp-check.log
+          $rc = $LASTEXITCODE
+          "temp-check=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          if ($rc -ne 0) { exit $rc }
+          node tools/dev/ci-environment-probe.mjs 2>&1 | Tee-Object -FilePath ci-root-controls.log
+          $rc = $LASTEXITCODE
+          "root-controls=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          if ($rc -ne 0) { exit $rc }
+          $events = @(Get-Content ci-root-controls.log | Where-Object { $_ -match '^\{' } | ForEach-Object { $_ | ConvertFrom-Json })
+          $ordinary = @($events | Where-Object { $_.event -eq 'ordinary' -and $_.inspection.status -eq 'READY' -and $_.volume.value.FileSystem -eq 'NTFS' })
+          $links = @($events | Where-Object { $_.event -eq 'link-control' -and $_.status -eq 'REJECTED' -and $_.inspection.status -eq 'UNAVAILABLE' -and $_.link.value -eq $true })
+          if ($ordinary.Count -ne 3 -or $links.Count -ne 3) { throw 'Incomplete NTFS root/junction evidence' }
+          Write-Host 'Three ordinary NTFS roots READY; three actual junctions rejected.'
+      - run: npm ci --ignore-scripts
+      - run: npm ci --prefix apps/shell
+      - name: Check package boundaries
+        run: |
+          npm run check:package 2>&1 | Tee-Object -FilePath ci-check-package.log
+          $rc = $LASTEXITCODE
+          "check-package=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+      - name: Run command palette regression suite
+        run: |
+          node --test --test-reporter=tap tests/suites/155-ui-f04-command-palette.test.ts 2>&1 | Tee-Object -FilePath ci-palette.tap
+          $rc = $LASTEXITCODE
+          "palette=$rc" >> ci-exits.log
+          exit $rc
+      - name: Run Dock contract suite
+        run: |
+          node --test --test-reporter=tap tests/suites/156-ui-f04-02-bottom-panel.test.ts 2>&1 | Tee-Object -FilePath ci-dock-contract.tap
+          $rc = $LASTEXITCODE
+          "dock-contract=$rc" >> ci-exits.log
+          exit $rc
+      - name: Run frozen C07 Provider contract and additional safety controls
+        run: |
+          node --test --test-reporter=tap tests/diagnostics/c07-create-race.test.mjs tests/diagnostics/c07-create-recheck-safety.test.mjs 2>&1 | Tee-Object -FilePath ci-c07-contract.log
+          $rc = $LASTEXITCODE
+          "c07-contract=$rc" >> ci-exits.log
+          exit $rc
+      - name: Verify tracked sources unchanged
+        if: always() && !cancelled()
+        run: |
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -ne $env:GITHUB_SHA) { throw 'Final HEAD mismatch' }
+          "final-head=$head" | Set-Content -Encoding utf8 ci-final-git.log
+          $diff = git diff --exit-code HEAD -- 2>&1
+          $rc = $LASTEXITCODE
+          if ($rc -eq 0) { 'TRACKED_DIFF_EMPTY exit=0' | Set-Content -Encoding utf8 ci-tracked-diff.log }
+          else { $diff | Set-Content -Encoding utf8 ci-tracked-diff.log }
+          "tracked-diff=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+      - name: Cleanup owned TEMP
+        if: always() && !cancelled()
+        run: |
+          $p = $env:WS_CI_OWNED_TEMP
+          if (-not $p) { Write-Host 'No owned TEMP recorded'; exit 0 }
+          if ((Split-Path -Leaf $p) -notmatch '^ws-uif04-palette-[A-Za-z0-9]+$') { throw 'Unexpected owned TEMP name' }
+          node --input-type=module -e "import {lstatSync,realpathSync,rmSync} from 'node:fs';const p=process.env.WS_CI_OWNED_TEMP,s=lstatSync(p,{bigint:true}),token=[s.dev,s.ino,s.birthtimeNs].join(':');if(!s.isDirectory()||s.isSymbolicLink()||realpathSync.native(p).toLowerCase()!==p.toLowerCase()||token!==process.env.WS_CI_OWNED_TEMP_TOKEN)throw Error('Owned TEMP identity changed; refusing cleanup');rmSync(p,{recursive:true});console.log('Removed identity-verified owned TEMP: '+p)" 2>&1 | Tee-Object -FilePath ci-cleanup.log
+          $rc = $LASTEXITCODE
+          "cleanup=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+      - name: Preserve workbench contract evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: workbench-contracts-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ci-*.log
+            ci-*.tap
+            ci-environment.json
+            ci-volumes.json
+          if-no-files-found: error

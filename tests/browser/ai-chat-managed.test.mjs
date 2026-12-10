@@ -1,0 +1,123 @@
+// Actual Shell Demo + isolated real legacy Host fixture and Chrome CDP. No save or native picker.
+import assert from 'node:assert/strict';
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+const url=process.env.WS_A11Y_APP_URL,port=Number(process.env.WS_A11Y_CDP_PORT),dir=process.env.WS_A11Y_EVIDENCE;
+if(!url||new URL(url).hostname!=='127.0.0.1'||!Number.isInteger(port)||!dir)throw Error('Explicit isolated environment required');
+mkdirSync(dir,{recursive:true});
+const report={scope:'actual Shell + managed Host + native session storage; synthetic upstream/vault, no real provider',head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cases:[],snapshots:[],requests:[],responses:[]};
+let ws,seq=0,exit=2;
+const pending=new Map();
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+const http=async path=>{const r=await fetch('http://127.0.0.1:'+port+path,{signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error('CDP HTTP '+r.status);return r.json()};
+function send(method,params={}){
+ return new Promise((resolve,reject)=>{const id=++seq;const timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout '+method));},5000);pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({id,method,params}));});
+}
+async function ev(expression){const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
+async function wait(expr){for(let i=0;i<120;i++){try{if(await ev(expr))return;}catch{}await delay(100);}throw Error('Precondition timed out: '+expr);}
+async function click(sel){const ok=await ev('(()=>{const x=document.querySelector('+JSON.stringify(sel)+');if(!x||!x.getClientRects().length)return false;x.click();return true})()');assert.equal(ok,true,'visible click target '+sel);}
+async function shot(name){const r=await send('Page.captureScreenshot',{format:'png'});writeFileSync(join(dir,'ai-chat-'+name+'.png'),Buffer.from(r.data,'base64'));}
+
+async function test(id,fn){try{await fn();report.cases.push({id,ok:true});console.log(id,'PASS');}catch(e){report.cases.push({id,ok:false,error:String(e)});console.error(id,'FAIL',String(e));}}
+const panel='.ws-ai-chat';
+const text=(sel,substring)=>'document.querySelector('+JSON.stringify(sel)+')?.textContent.includes('+JSON.stringify(substring)+')';
+const exists=sel=>'!!document.querySelector('+JSON.stringify(sel)+')';
+async function clickText(sel,value){
+ assert.equal(await ev('(()=>{const e=[...document.querySelectorAll('+JSON.stringify(sel)+')].find(e=>e.textContent.includes('+JSON.stringify(value)+')&&!e.disabled&&e.getClientRects().length);if(!e)return false;e.click();return true})()'),true,'click '+value);
+}
+async function fill(sel,value){
+ await ev('document.querySelector('+JSON.stringify(sel)+').focus()');
+ await send('Input.insertText',{text:value});
+}
+async function openPanel(){
+ await click('#workbench-nav-projects');await wait(exists('.ws-side-dock [aria-label="AI 对话"]'));
+ await click('.ws-side-dock [aria-label="AI 对话"]');await wait(exists(panel));
+}
+async function togglePlugin(on){
+ await click('#workbench-nav-plugins');
+ await wait(exists('[data-plugin="weavespace.ai-chat"]'));
+ const actual=await ev('document.querySelector(\'[data-plugin="weavespace.ai-chat"]\').dataset.active');
+ if(actual!==String(on))await click('[data-plugin="weavespace.ai-chat"]');
+ await wait('document.querySelector(\'[data-plugin="weavespace.ai-chat"]\')?.dataset.active==='+JSON.stringify(String(on)));
+}
+try{
+ const targets=(await http('/json/list')).filter(t=>t.type==='page'&&t.url===url);
+ if(targets.length!==1)throw Error('Expected exact unique page target');
+ report.browser=(await http('/json/version')).Browser;
+ ws=new WebSocket(targets[0].webSocketDebuggerUrl);
+ await new Promise((res,rej)=>{const t=setTimeout(()=>rej(Error('CDP connect timeout')),5000);ws.onopen=()=>{clearTimeout(t);res()};ws.onerror=()=>{clearTimeout(t);rej(Error('CDP error'))}});
+ ws.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result)}
+  if(m.method==='Network.requestWillBeSent'){const q=m.params.request;const path=new URL(q.url).pathname;if(path.startsWith('/api/'))report.requests.push({id:m.params.requestId,method:q.method,path});}
+  if(m.method==='Network.responseReceived'){const q=m.params.response;const path=new URL(q.url).pathname;if(path.startsWith('/api/'))report.responses.push({id:m.params.requestId,path,status:q.status});}
+ };
+ await send('Runtime.enable');await send('Page.enable');await send('Network.enable');await send('Page.bringToFront');await send('Page.navigate',{url});
+ await wait("document.querySelector('.toolbar__mode')?.dataset.mode==='demo'");
+ await test('B01-default-disabled-and-Demo-no-AI-requests',async()=>{
+  assert.equal(await ev(exists('.ws-side-dock [aria-label="AI 对话"]')),false);
+  await togglePlugin(true);await openPanel();await wait(text(panel,'无法确认 AI 项目授权列表'));
+  assert.equal(report.requests.filter(q=>q.path.startsWith('/api/extensions/ai/')).length,0);
+  assert.equal(report.requests.filter(q=>q.path==='/api/session-token').length,0);
+  assert.equal(await ev('document.querySelector(".ws-ai-chat__scope select").options.length'),1);
+  await shot('demo-disabled');
+ });
+ await test('B02-managed-mode-and-model-settings',async()=>{
+  await click('.toolbar__mode[data-mode="demo"]');
+  await wait(exists('.toolbar__popover[aria-label=模式]:not([hidden])'));
+  await click('.toolbar__popover[aria-label="模式"] button:first-of-type');
+  await wait("window.__wsLifecycle?.()?.mode==='live' && window.__wsLifecycle?.()?.workspaceKey");
+  await openPanel();
+  await wait("document.querySelector('.ws-ai-chat__scope select')?.value==='project-a' && document.querySelectorAll('.ws-ai-chat__scope select')[1]?.value==='browser-test'");
+  assert.deepEqual(await ev("Array.from(document.querySelector('.ws-ai-chat__scope select').options,o=>o.value)"),['','project-a']);
+  const workspace=await ev("fetch('/api/projects').then(r=>r.json())");
+  assert.ok(workspace.projects.some(p=>p.projectId==='project-b'&&p.status==='READY'),'unapproved project remains in core workspace');
+  await clickText(panel+' button','设置');
+  await wait(text(panel,'未配置'));
+  await fill(panel+' input[type=password]','synthetic-browser-key');
+  await clickText(panel+' button','保存密钥');await wait(text(panel,'密钥已保存'));
+  assert.equal(await ev('document.querySelector(".ws-ai-chat input").value'),'');
+  await clickText(panel+' button','测试连接');await wait(text(panel,'模型连接测试通过'));
+  await shot('settings');
+  await clickText(panel+' button','返回');
+ });
+ await test('B03-new-session-and-confirmed-response',async()=>{
+  await clickText(panel+' button','新建');await wait("!!document.querySelector('.ws-ai-chat__sessions select')?.value && !document.querySelector('.ws-ai-chat textarea')?.disabled");
+  await fill(panel+' textarea','浏览器验收问题');
+  await clickText(panel+' button','发送');
+  await wait(text('.ws-ai-chat__history','验收回复'));
+  await wait("document.querySelector('.ws-ai-chat textarea')?.value==='' && !document.querySelector('.ws-ai-chat textarea')?.disabled && !document.querySelector('.ws-ai-chat__message--assistant strong')?.textContent.includes('生成中')");
+  await shot('chat');
+  assert.equal(await ev('document.querySelector(".ws-ai-chat__history").textContent.includes("浏览器验收问题")'),true);
+ });
+ await test('B04-disable-reenable-preserves-session-and-layout',async()=>{
+  await togglePlugin(false);await click('#workbench-nav-projects');
+  await wait("!document.querySelector('.ws-side-dock [aria-label=\"AI 对话\"]')");
+  await togglePlugin(true);await openPanel();await wait(text('.ws-ai-chat__history','验收回复'));
+  await send('Emulation.setDeviceMetricsOverride',{width:900,height:820,deviceScaleFactor:1,mobile:false});
+  await delay(200);
+  assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true);
+  await shot('narrow');await send('Emulation.clearDeviceMetricsOverride');
+ });
+ await test('B05-independent-agent-panel-reads-blocked-host-state',async()=>{
+  const agent='.ws-dsh-agent';
+  const rail='.ws-side-dock [aria-label="DSH Agent"]';
+  const toggle='[data-plugin="weavespace.dsh-ai"]';
+  assert.equal(await ev(exists(rail)),false);
+  await click('#workbench-nav-plugins');await wait(exists(toggle));await click(toggle);
+  await wait('document.querySelector('+JSON.stringify(toggle)+')?.dataset.active==="true"');
+  await click('#workbench-nav-projects');await wait(exists(rail));await click(rail);
+  await wait(text(agent,'执行隔离尚未通过'));
+  assert.equal(await ev('document.querySelector('+JSON.stringify(agent)+')?.dataset.execution'),'blocked');
+  assert.equal(await ev('document.querySelector('+JSON.stringify(agent)+')?.querySelector("textarea")===null'),true);
+  assert.ok(report.responses.some(q=>q.path==='/api/extensions/ai/agent-status'&&q.status===200));
+  await shot('agent-blocked');
+  await click('.ws-side-dock [aria-label="AI 对话"]');await wait(text('.ws-ai-chat__history','验收回复'));
+  await click('#workbench-nav-plugins');await wait(exists(toggle));await click(toggle);
+  await wait('document.querySelector('+JSON.stringify(toggle)+')?.dataset.active==="false"');
+  await click('#workbench-nav-projects');await wait('!document.querySelector('+JSON.stringify(rail)+')');
+  await openPanel();await wait(text('.ws-ai-chat__history','验收回复'));
+ });
+ exit=report.cases.length===5&&report.cases.every(x=>x.ok)?0:1;
+}catch(e){report.fatal=String(e);console.error(report.fatal);}
+finally{report.exit=exit;writeFileSync(join(dir,'ai-chat-browser.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
+process.exit(exit);

@@ -1,0 +1,6 @@
+c7e8a5a0ef6fd7cb33194ba332cac9fcd41b45cc170259e98d7388c81514020a *apps/shell/src/state/sync-store.ts
+1323370a8ea07b8447f5fd750275da816e08718dbc750ef976dfc29cfff53117 *apps/shell/src/state/WorkspaceContext.tsx
+bc14ca5e878cbdc988ee0961fcf993588ee81dad93e179050e6cf61c9886a292 *apps/shell/src/state/verified-projects-coordinator.ts
+43f62cd5cc562c6df6a5cc7d09945672e0cec23734663cbc7265b1e14442833e *apps/shell/src/state/verified-projects-sync.ts
+f1ee0c895acf135a3ce6a80561328f86f4e783ced049d3181a3d04c39a816076 *apps/shell/src/state/DocumentActionsContext.tsx
+b9c0284c3283566da64120f4733bda6bae4e9cdf6dca34d2669362552a4fda37 *apps/shell/src/state/verified-projects.ts

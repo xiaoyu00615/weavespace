@@ -1,0 +1,382 @@
+TAP version 13
+# Subtest: T2-A1 同格两份脏 → 两条，顺序 = state.tabs 顺序（T4）
+ok 1 - T2-A1 同格两份脏 → 两条，顺序 = state.tabs 顺序（T4）
+  ---
+  duration_ms: 3.9543
+  type: 'test'
+  ...
+# Subtest: T2-A2 同一文档的多个视图只生成一条（按身份去重，不看 viewInstanceId）
+ok 2 - T2-A2 同一文档的多个视图只生成一条（按身份去重，不看 viewInstanceId）
+  ---
+  duration_ms: 0.336
+  type: 'test'
+  ...
+# Subtest: T2-A3 Demo 标签不参与（脏 demo、demo unclaimed、demo pending）
+ok 3 - T2-A3 Demo 标签不参与（脏 demo、demo unclaimed、demo pending）
+  ---
+  duration_ms: 0.229
+  type: 'test'
+  ...
+# Subtest: T2-A4 hints 顺序稳定且排在 dirty 之后
+ok 4 - T2-A4 hints 顺序稳定且排在 dirty 之后
+  ---
+  duration_ms: 0.247
+  type: 'test'
+  ...
+# Subtest: T2-A5 unclaimed 只认本 key；其他工作区的批次一律不进
+ok 5 - T2-A5 unclaimed 只认本 key；其他工作区的批次一律不进
+  ---
+  duration_ms: 0.4638
+  type: 'test'
+  ...
+# Subtest: T2-A6 pending 必须 hadUnsavedChanges===true；pending 不等于 dirty（T37）
+ok 6 - T2-A6 pending 必须 hadUnsavedChanges===true；pending 不等于 dirty（T37）
+  ---
+  duration_ms: 0.2891
+  type: 'test'
+  ...
+# Subtest: T2-A7 workspaceKey 为 null / 非法时不得认领旧批次（null === null 陷阱）
+ok 7 - T2-A7 workspaceKey 为 null / 非法时不得认领旧批次（null === null 陷阱）
+  ---
+  duration_ms: 0.8163
+  type: 'test'
+  ...
+# Subtest: T2-A8 收集阶段不截断：300 条脏标签如实收集
+ok 8 - T2-A8 收集阶段不截断：300 条脏标签如实收集
+  ---
+  duration_ms: 0.8182
+  type: 'test'
+  ...
+# Subtest: T2-B1 Legacy：null 可展示，项目条目进 mismatch（T44）
+ok 9 - T2-B1 Legacy：null 可展示，项目条目进 mismatch（T44）
+  ---
+  duration_ms: 0.8472
+  type: 'test'
+  ...
+# Subtest: T2-B2 Multi：项目条目可展示，null 进 mismatch —— Multi 里不得出现 null（T44）
+ok 10 - T2-B2 Multi：项目条目可展示，null 进 mismatch —— Multi 里不得出现 null（T44）
+  ---
+  duration_ms: 0.5206
+  type: 'test'
+  ...
+# Subtest: T2-B3 项目不在可信成员集合中 → drop（只有可信集合才允许这样判）
+ok 11 - T2-B3 项目不在可信成员集合中 → drop（只有可信集合才允许这样判）
+  ---
+  duration_ms: 0.1805
+  type: 'test'
+  ...
+# Subtest: T2-B4 项目成员未知 → deferred，既不展示也不判为已移除（T44 收紧）
+ok 12 - T2-B4 项目成员未知 → deferred，既不展示也不判为已移除（T44 收紧）
+  ---
+  duration_ms: 0.1281
+  type: 'test'
+  ...
+# Subtest: T2-B5 非法路径与非法身份一律 drop（策略排除，不算丢失）
+ok 13 - T2-B5 非法路径与非法身份一律 drop（策略排除，不算丢失）
+  ---
+  duration_ms: 0.1379
+  type: 'test'
+  ...
+# Subtest: T2-B6 可信但为空的项目集合 → 项目条目确实是"已移除"
+ok 14 - T2-B6 可信但为空的项目集合 → 项目条目确实是"已移除"
+  ---
+  duration_ms: 0.0848
+  type: 'test'
+  ...
+# Subtest: T2-C1 histBudget = min(MAX_HINTS, max(0, MAX_MARKS - dirty))（T52）
+ok 15 - T2-C1 histBudget = min(MAX_HINTS, max(0, MAX_MARKS - dirty))（T52）
+  ---
+  duration_ms: 13.5856
+  type: 'test'
+  ...
+# Subtest: T2-C2 MAX_MARKS 是历史预算，不是脏标签天花板：200 脏 → 200 条全保留
+ok 16 - T2-C2 MAX_MARKS 是历史预算，不是脏标签天花板：200 脏 → 200 条全保留
+  ---
+  duration_ms: 0.7643
+  type: 'test'
+  ...
+# Subtest: T2-C3 dirty 与 historical 同身份 → 只算一条，retained 不虚增（T52 / M72）
+ok 17 - T2-C3 dirty 与 historical 同身份 → 只算一条，retained 不虚增（T52 / M72）
+  ---
+  duration_ms: 0.2174
+  type: 'test'
+  ...
+# Subtest: T2-C4 carry 回流：重新符合当前模式的条目回到 marks（R4-04 闭环）
+ok 18 - T2-C4 carry 回流：重新符合当前模式的条目回到 marks（R4-04 闭环）
+  ---
+  duration_ms: 0.1951
+  type: 'test'
+  ...
+# Subtest: T2-C5 marks 与 carry 互斥（同一身份不得两处都在）
+ok 19 - T2-C5 marks 与 carry 互斥（同一身份不得两处都在）
+  ---
+  duration_ms: 0.155
+  type: 'test'
+  ...
+# Subtest: T2-C6 八行预算表：marks / carry / lost 逐行核对（T52 / T61）
+ok 20 - T2-C6 八行预算表：marks / carry / lost 逐行核对（T52 / T61）
+  ---
+  duration_ms: 5.6064
+  type: 'test'
+  ...
+# Subtest: T2-C7 行 7 / 行 8：整次拒写，记录、指针、日志逐字节不变（T61）
+ok 21 - T2-C7 行 7 / 行 8：整次拒写，记录、指针、日志逐字节不变（T61）
+  ---
+  duration_ms: 3.3953
+  type: 'test'
+  ...
+# Subtest: T2-C8 512 / 513 条边界：512 可写，513 → too-many
+ok 22 - T2-C8 512 / 513 条边界：512 可写，513 → too-many
+  ---
+  duration_ms: 30.3232
+  type: 'test'
+  ...
+# Subtest: T2-C9 carry 超限不得产生部分写入（notRetained > 0 → 0 次 setItem）
+ok 23 - T2-C9 carry 超限不得产生部分写入（notRetained > 0 → 0 次 setItem）
+  ---
+  duration_ms: 0.733
+  type: 'test'
+  ...
+# Subtest: T2-C10 carry-only 计划仍须写盘：记录存在、marks 为空、carry 保留（T48 / T51 计划侧）
+ok 24 - T2-C10 carry-only 计划仍须写盘：记录存在、marks 为空、carry 保留（T48 / T51 计划侧）
+  ---
+  duration_ms: 0.6432
+  type: 'test'
+  ...
+# Subtest: T2-D1 fitToBudget 先把历史尾部移入 carry（尾部优先），并重算 retention
+ok 25 - T2-D1 fitToBudget 先把历史尾部移入 carry（尾部优先），并重算 retention
+  ---
+  duration_ms: 1.3821
+  type: 'test'
+  ...
+# Subtest: T2-D2 收缩绝不裁脏标签
+ok 26 - T2-D2 收缩绝不裁脏标签
+  ---
+  duration_ms: 59.3699
+  type: 'test'
+  ...
+# Subtest: T2-D3 只有 carry 也装不下时才从 carry 尾部丢弃
+ok 27 - T2-D3 只有 carry 也装不下时才从 carry 尾部丢弃
+  ---
+  duration_ms: 130.4616
+  type: 'test'
+  ...
+# Subtest: T2-D4 收缩丢条 → 真实写入接口 capacity 拒写，setItem 0 次（T86 ②）
+ok 28 - T2-D4 收缩丢条 → 真实写入接口 capacity 拒写，setItem 0 次（T86 ②）
+  ---
+  duration_ms: 149.405
+  type: 'test'
+  ...
+# Subtest: T2-D5 仅脏标签本身超限 → too-large（不得报成 capacity）
+ok 29 - T2-D5 仅脏标签本身超限 → too-large（不得报成 capacity）
+  ---
+  duration_ms: 184.7859
+  type: 'test'
+  ...
+# Subtest: T2-D6 不得把收缩前的 complete:true 带入收缩后的结果（T86 ① / M66）
+ok 30 - T2-D6 不得把收缩前的 complete:true 带入收缩后的结果（T86 ① / M66）
+  ---
+  duration_ms: 116.7203
+  type: 'test'
+  ...
+# Subtest: T2-D7 presentationDegraded 与 counts 在收缩后重算
+ok 31 - T2-D7 presentationDegraded 与 counts 在收缩后重算
+  ---
+  duration_ms: 0.8366
+  type: 'test'
+  ...
+# Subtest: T2-D8 从 carry 回流的条目不参与收缩（R7 §4.3 约束 1）
+ok 32 - T2-D8 从 carry 回流的条目不参与收缩（R7 §4.3 约束 1）
+  ---
+  duration_ms: 0.9455
+  type: 'test'
+  ...
+# Subtest: T2-D9 measureMarksLength 与真实写入的字节长度一致
+ok 33 - T2-D9 measureMarksLength 与真实写入的字节长度一致
+  ---
+  duration_ms: 0.8376
+  type: 'test'
+  ...
+# Subtest: T2-E1 唯一身份数 = retained + droppedByPolicy + lost
+ok 34 - T2-E1 唯一身份数 = retained + droppedByPolicy + lost
+  ---
+  duration_ms: 0.5139
+  type: 'test'
+  ...
+# Subtest: T2-E2 重复身份不虚增 retained
+ok 35 - T2-E2 重复身份不虚增 retained
+  ---
+  duration_ms: 0.2757
+  type: 'test'
+  ...
+# Subtest: T2-E3 策略排除与真实缺失分开统计（T61 第二段）
+ok 36 - T2-E3 策略排除与真实缺失分开统计（T61 第二段）
+  ---
+  duration_ms: 1.0766
+  type: 'test'
+  ...
+# Subtest: T2-E4 retentionInput 不进入持久化记录
+ok 37 - T2-E4 retentionInput 不进入持久化记录
+  ---
+  duration_ms: 0.6044
+  type: 'test'
+  ...
+# Subtest: T2-E5 身份不足以安全规划时必须拒写，不得生成可执行的空计划
+ok 38 - T2-E5 身份不足以安全规划时必须拒写，不得生成可执行的空计划
+  ---
+  duration_ms: 0.2412
+  type: 'test'
+  ...
+# Subtest: T2-E6 accountRetention 可独立使用，且按唯一身份计数
+ok 39 - T2-E6 accountRetention 可独立使用，且按唯一身份计数
+  ---
+  duration_ms: 0.1193
+  type: 'test'
+  ...
+# Subtest: T2-F1 既有条目只升级 hadUnsavedChanges，顺序与 tabIndex 不变
+ok 40 - T2-F1 既有条目只升级 hadUnsavedChanges，顺序与 tabIndex 不变
+  ---
+  duration_ms: 0.3929
+  type: 'test'
+  ...
+# Subtest: T2-F2 MAX_TABS 之内追加新条目
+ok 41 - T2-F2 MAX_TABS 之内追加新条目
+  ---
+  duration_ms: 0.1442
+  type: 'test'
+  ...
+# Subtest: T2-F3 超出 MAX_TABS 的条目进 overflow，不丢弃（T28）
+ok 42 - T2-F3 超出 MAX_TABS 的条目进 overflow，不丢弃（T28）
+  ---
+  duration_ms: 0.3299
+  type: 'test'
+  ...
+# Subtest: T2-F4 不修改输入快照对象
+ok 43 - T2-F4 不修改输入快照对象
+  ---
+  duration_ms: 0.1104
+  type: 'test'
+  ...
+# Subtest: T2-F5 Demo 条目不得被当成 Live 条目升级
+ok 44 - T2-F5 Demo 条目不得被当成 Live 条目升级
+  ---
+  duration_ms: 0.1648
+  type: 'test'
+  ...
+# Subtest: T2-F6 carry 不参与合并：只接 marks（输入里给了 carry 也不会进快照）
+ok 45 - T2-F6 carry 不参与合并：只接 marks（输入里给了 carry 也不会进快照）
+  ---
+  duration_ms: 0.3965
+  type: 'test'
+  ...
+# Subtest: R1-01-A 24 dirty + 120 historical（前 24 条与 dirty 重复）→ 唯一 120 条全部展示
+ok 46 - R1-01-A 24 dirty + 120 historical（前 24 条与 dirty 重复）→ 唯一 120 条全部展示
+  ---
+  duration_ms: 0.5254
+  type: 'test'
+  ...
+# Subtest: R1-01-B 24 dirty + 145 historical（前 24 条与 dirty 重复）→ 120 marks + 25 carry，可真实写入
+ok 47 - R1-01-B 24 dirty + 145 historical（前 24 条与 dirty 重复）→ 120 marks + 25 carry，可真实写入
+  ---
+  duration_ms: 5.8239
+  type: 'test'
+  ...
+# Subtest: R1-01-C dirty 与 storedCarry / adoptedCarry 重复时不得挤占历史预算
+ok 48 - R1-01-C dirty 与 storedCarry / adoptedCarry 重复时不得挤占历史预算
+  ---
+  duration_ms: 0.6046
+  type: 'test'
+  ...
+# Subtest: R1-02-A hints 必须绑定来源身份：只收集绑定本 key 的批次
+ok 49 - R1-02-A hints 必须绑定来源身份：只收集绑定本 key 的批次
+  ---
+  duration_ms: 0.1976
+  type: 'test'
+  ...
+# Subtest: R1-02-B pending 有独立身份：unclaimed 批次终结后仍可收集自己的 pending
+ok 50 - R1-02-B pending 有独立身份：unclaimed 批次终结后仍可收集自己的 pending
+  ---
+  duration_ms: 0.1125
+  type: 'test'
+  ...
+# Subtest: R1-02-C pending 不得借用 unclaimed 的身份
+ok 51 - R1-02-C pending 不得借用 unclaimed 的身份
+  ---
+  duration_ms: 0.1293
+  type: 'test'
+  ...
+# Subtest: R1-02-D 同一身份跨多个合法来源只计算一次
+ok 52 - R1-02-D 同一身份跨多个合法来源只计算一次
+  ---
+  duration_ms: 0.1347
+  type: 'test'
+  ...
+# Subtest: R1-02-E pending 仍必须 hadUnsavedChanges === true（独立身份不放宽字段判据）
+ok 53 - R1-02-E pending 仍必须 hadUnsavedChanges === true（独立身份不放宽字段判据）
+  ---
+  duration_ms: 0.0884
+  type: 'test'
+  ...
+# Subtest: R1-03-A 非法模式 + 零候选：不得删除既有记录
+ok 54 - R1-03-A 非法模式 + 零候选：不得删除既有记录
+  ---
+  duration_ms: 0.234
+  type: 'test'
+  ...
+# Subtest: R1-03-B 非法模式 + carry-only：retentionInput 完整且不得删除既有记录
+ok 55 - R1-03-B 非法模式 + carry-only：retentionInput 完整且不得删除既有记录
+  ---
+  duration_ms: 0.1984
+  type: 'test'
+  ...
+# Subtest: R1-03-C 合法空计划仍按 TASK-1 契约删除空记录（与拒绝严格区分）
+ok 56 - R1-03-C 合法空计划仍按 TASK-1 契约删除空记录（与拒绝严格区分）
+  ---
+  duration_ms: 0.3097
+  type: 'test'
+  ...
+# Subtest: R1-03-D 拒绝计划不产生任何写入：alive-unknown + 空集合同样不可写
+ok 57 - R1-03-D 拒绝计划不产生任何写入：alive-unknown + 空集合同样不可写
+  ---
+  duration_ms: 0.1527
+  type: 'test'
+  ...
+# Subtest: R1-04-A 200 dirty + 120 historical：收缩前后计数按唯一身份稳定
+ok 58 - R1-04-A 200 dirty + 120 historical：收缩前后计数按唯一身份稳定
+  ---
+  duration_ms: 1.3323
+  type: 'test'
+  ...
+# Subtest: R1-04-B 移入 carry 后又被移除的条目仍计入 historicalOverflow
+ok 59 - R1-04-B 移入 carry 后又被移除的条目仍计入 historicalOverflow
+  ---
+  duration_ms: 1.2918
+  type: 'test'
+  ...
+# Subtest: R1-04-C 无需收缩的计划经 fitToBudget 后统计完全不变
+ok 60 - R1-04-C 无需收缩的计划经 fitToBudget 后统计完全不变
+  ---
+  duration_ms: 0.6039
+  type: 'test'
+  ...
+# Subtest: R1-04-D 重复调用 fitToBudget 计数稳定（含真实收缩）
+ok 61 - R1-04-D 重复调用 fitToBudget 计数稳定（含真实收缩）
+  ---
+  duration_ms: 0.9751
+  type: 'test'
+  ...
+# Subtest: R1-04-E measureMarksLength 的 degraded 长度口径：false 比 true 长 1 个字符
+ok 62 - R1-04-E measureMarksLength 的 degraded 长度口径：false 比 true 长 1 个字符
+  ---
+  duration_ms: 0.247
+  type: 'test'
+  ...
+1..62
+# tests 62
+# suites 0
+# pass 62
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 987.4847

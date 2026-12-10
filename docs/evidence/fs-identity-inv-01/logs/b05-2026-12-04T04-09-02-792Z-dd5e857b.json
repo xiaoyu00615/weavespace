@@ -1,0 +1,79 @@
+{
+  "runId": "b05-2026-12-04T04-09-02-792Z-dd5e857b",
+  "createdAt": "2026-12-04T04:09:07.972Z",
+  "iterations": 30,
+  "failures": 0,
+  "results": [
+    {
+      "index": 0,
+      "anchorXPresent": true,
+      "anchorYPresent": true,
+      "setXStatus": 200,
+      "setYStatus": 200,
+      "trashStatus": 200,
+      "moveStatus": 200,
+      "metadataMigration": "moved",
+      "metadataMoved": 1,
+      "recordXIdentity": "2398801474:12947848930527814",
+      "recordYIdentity": "2398801474:14073748837370440",
+      "yIdentityBeforeSet": "2398801474:14073748837370440",
+      "yIdentityAfterMoveOnDisk": "2398801474:14073748837370440",
+      "yIdentityAfterMoveOnDiskBigint": "2398801474:14073748837370439",
+      "recordYEqualsDiskAfterMove": true,
+      "aliasesAtX": [
+        "X 的历史",
+        "Y 的标注"
+      ],
+      "recordCountAtX": 2
+    },
+    {
+      "index": 1,
+      "anchorXPresent": true,
+      "anchorYPresent": true,
+      "setXStatus": 200,
+      "setYStatus": 200,
+      "trashStatus": 200,
+      "moveStatus": 200,
+      "metadataMigration": "moved",
+      "metadataMoved": 1,
+      "recordXIdentity": "2398801474:13229323907238470",
+      "recordYIdentity": "2398801474:14355223814081096",
+      "yIdentityBeforeSet": "2398801474:14355223814081096",
+      "yIdentityAfterMoveOnDisk": "2398801474:14355223814081096",
+      "yIdentityAfterMoveOnDiskBigint": "2398801474:14355223814081095",
+      "recordYEqualsDiskAfterMove": true,
+      "aliasesAtX": [
+        "X 的历史",
+        "Y 的标注"
+      ],
+      "recordCountAtX": 2
+    },
+    {
+      "index": 2,
+      "anchorXPresent": true,
+      "anchorYPresent": true,
+      "setXStatus": 200,
+      "setYStatus": 200,
+      "trashStatus": 200,
+      "moveStatus": 200,
+      "metadataMigration": "moved",
+      "metadataMoved": 1,
+      "recordXIdentity": "2398801474:13510798883949126",
+      "recordYIdentity": "2398801474:14636698790791752",
+      "yIdentityBeforeSet": "2398801474:14636698790791752",
+      "yIdentityAfterMoveOnDisk": "2398801474:14636698790791752",
+      "yIdentityAfterMoveOnDiskBigint": "2398801474:14636698790791751",
+      "recordYEqualsDiskAfterMove": true,
+      "aliasesAtX": [
+        "X 的历史",
+        "Y 的标注"
+      ],
+      "recordCountAtX": 2
+    }
+  ],
+  "interpretation": {
+    "reproduced": false,
+    "note": "本轮未复现；仍保留全部中间身份值，证明在未失败时各比较确实成立。"
+  },
+  "scriptSha256": "a0a08207ad5c45bb14cefc935428d81d19dcfd996c3a72e8e78cea6f62b40c9f"
+}

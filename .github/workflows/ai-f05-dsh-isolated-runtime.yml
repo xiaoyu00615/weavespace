@@ -1,0 +1,43 @@
+name: WeaveSpace AI-F05 / isolated DSH runtime feasibility
+on:
+  push:
+    branches: [wip/ai-f05-dsh-isolated-runtime-pre]
+permissions:
+  contents: read
+jobs:
+  windows-runtime:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - name: Unchanged single-process isolation
+        shell: pwsh
+        run: |
+          & .\tools\dev\ai-f05-isolation\run.ps1
+      - name: Unchanged trusted Host IPC
+        shell: pwsh
+        run: |
+          & .\tools\dev\ai-f05-isolation\run.ps1 -HostIpc
+      - name: Actual pinned DSH runtime with offline mock adapter
+        shell: pwsh
+        run: |
+          & .\tools\dev\ai-f05-isolation\dsh-runtime.ps1
+      - name: Preserve first run and RPC evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-f05-isolated-dsh-runtime
+          path: |
+            ai-isolation-result.json
+            ai-isolation-host-ipc-result.json
+            dsh-isolation-result.json
+            dsh-isolation-rpc.jsonl
+            dsh-isolation-package-lock.json
+            dsh-isolation-install.log
+          if-no-files-found: error

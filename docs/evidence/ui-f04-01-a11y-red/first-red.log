@@ -1,0 +1,67 @@
+# UI-F04-01-A11Y-01-RED @ 2026-12-07T12:33:37.395Z
+# app=http://127.0.0.1:5178/ cdp=9225 node=v22.23.4 browser=Chrome/158.0.8127.108
+# input-mode=cdp
+
+not ok A01 - search field exposes combobox role with aria-expanded=true
+  ---
+  message: input[role] must be combobox
+
+  null !== 'combobox'
+
+not ok A02 - combobox controls a listbox that owns the command options
+  ---
+  message: ul[role] must be listbox
+
+  null !== 'listbox'
+
+not ok A03 - initial active command is exposed via aria-activedescendant and option selected state
+  ---
+  message: aria-activedescendant must point at the first enabled option
+  + actual - expected
+
+  + null
+  - '_r_6_-navigate.trash'
+
+not ok A04 - ArrowDown moves the active command and updates aria-activedescendant
+  ---
+  message: aria-activedescendant must follow ArrowDown
+  + actual - expected
+
+  + null
+  - '_r_6_-navigate.trash'
+
+not ok A05 - ArrowUp from the first enabled command wraps to the last enabled command
+  ---
+  message: ArrowUp from first must wrap to last enabled option
+  + actual - expected
+
+  + null
+  - '_r_6_-layout.context-panel'
+
+not ok A06 - disabled command is skipped by arrow keys and exposed as disabled
+  ---
+  message: AX option for disabled 打开项目 must exist
+not ok A07 - filtering updates the active option to the first match
+  ---
+  message: aria-activedescendant must point at the filtered match
+  + actual - expected
+
+  + null
+  - '_r_6_-navigate.plugins'
+
+not ok A08 - empty result is announced to assistive technology
+  ---
+  message: listbox must remain present when empty
+
+  null !== 'listbox'
+
+not ok A09 - Enter executes exactly the command exposed as active in the AX tree
+  ---
+  message: there must be an active option before Enter
+not ok A10 - reopening resets the active descendant to a live option
+  ---
+  message: reopen must set aria-activedescendant
+
+# summary: 0/10 passed, 10 failed
+# input-mode: cdp
+# app: http://127.0.0.1:5178/  cdp: 9225

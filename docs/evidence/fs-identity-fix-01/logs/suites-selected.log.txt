@@ -1,0 +1,20 @@
+# 每行：套件号 exit pass fail 文件名（最终字节）
+139  exit=0 pass=35 fail=0  139-fs-identity-exact.test.ts
+86   exit=0 pass=17 fail=0  86-s11ux02c03p1r1-visibility-fixes.test.ts
+89   exit=0 pass=6 fail=0  89-s11ux02c03p2-trash-crash.test.ts
+103  exit=0 pass=22 fail=0  103-s11ux02c04r1-metadata-identity-host.test.ts
+124  exit=0 pass=16 fail=0  124-s11uif03b4r401-group-tabs.test.ts
+125  exit=0 pass=6 fail=0  125-s11uif03b4r401g-strict-guard.test.ts
+126  exit=0 pass=70 fail=0  126-dr01-unsaved-marks-storage.test.ts
+127  exit=0 pass=75 fail=0  127-dr01-unsaved-marks-write.test.ts
+128  exit=0 pass=62 fail=0  128-dr01-unsaved-mark-plan.test.ts
+129  exit=0 pass=32 fail=0  129-dr01-unsaved-mark-writer.test.ts
+130  exit=0 pass=31 fail=0  130-dr01-unsaved-mark-runtime-integration.test.ts
+131  exit=0 pass=16 fail=0  131-dr01-autosave-notice.test.ts
+132  exit=0 pass=23 fail=0  132-dr01-list-projects-fail-closed.test.ts
+133  exit=0 pass=10 fail=0  133-dr01-workspace-state-endpoint.test.ts
+134  exit=0 pass=39 fail=0  134-dr01-workspace-snapshot-client.test.ts
+135  exit=0 pass=83 fail=0  135-dr01-verified-projects.test.ts
+136  exit=0 pass=149 fail=0  136-dr01-verified-projects-wiring.test.ts
+137  exit=0 pass=19 fail=0  137-dr01-sync-ownership.test.ts
+138  exit=0 pass=77 fail=0  138-dr01-cross-window-integration.test.ts

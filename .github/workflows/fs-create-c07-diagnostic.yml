@@ -1,0 +1,100 @@
+name: WeaveSpace C07 / isolated concurrency diagnosis
+on:
+  push:
+    branches:
+      - 'wip/fs-create-c07-diagnostic'
+permissions:
+  contents: read
+jobs:
+  paired:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: before-focus
+            sha: 99701709c7b022e2e6b65ee04a553e815e333c4a
+          - label: after-focus
+            sha: bb5a7fb1ab2c9cf0f5dfa8fdf2668cd6c5cee11e
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: driver
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.sha }}
+          path: source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: source/package-lock.json
+      - name: Verify exact source and canonical NTFS TEMP
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sha = '${{ matrix.sha }}'
+          if ((git -C source rev-parse HEAD) -ne $sha) { throw 'Source SHA mismatch' }
+          if (git -C source status --porcelain) { throw 'Source tree not clean' }
+          $ev = Join-Path $env:RUNNER_TEMP 'c07-evidence'
+          New-Item -ItemType Directory -Path $ev | Out-Null
+          "C07_EVIDENCE=$ev" >> $env:GITHUB_ENV
+          $row = node --input-type=module -e "import{realpathSync,mkdtempSync,statSync}from'node:fs';import{tmpdir}from'node:os';import{join}from'node:path';const old=tmpdir(),p=mkdtempSync(join(realpathSync.native(old),'ws-c07-')),s=statSync(p,{bigint:true});console.log(JSON.stringify({old,p,native:realpathSync.native(p),dev:String(s.dev),ino:String(s.ino)}))"
+          if ($LASTEXITCODE -ne 0) { throw 'TEMP setup failed' }
+          $info = $row | ConvertFrom-Json
+          if ($info.p -ne $info.native) { throw 'Noncanonical TEMP' }
+          $drive = (Get-Item -LiteralPath $info.p).PSDrive.Name
+          $disk = Get-CimInstance Win32_LogicalDisk | Where-Object DeviceID -eq "$($drive):"
+          if ($disk.FileSystem -ne 'NTFS') { throw 'Expected NTFS' }
+          "TEMP=$($info.p)" >> $env:GITHUB_ENV
+          "TMP=$($info.p)" >> $env:GITHUB_ENV
+          @{source=$sha;driver=$env:GITHUB_SHA;node=(node --version);npm=(npm --version);os=[Environment]::OSVersion.VersionString;temp=$info;fileSystem=$disk.FileSystem} | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $ev 'environment.json')
+      - name: Install exact source dependencies
+        working-directory: source
+        run: |
+          npm ci 2>&1 | Tee-Object (Join-Path $env:C07_EVIDENCE 'npm-ci.log')
+          exit $LASTEXITCODE
+      - name: Execute native interleaving probe against untouched source
+        run: |
+          node driver/tools/dev/diagnose-c07-realpath-race.mjs source '${{ matrix.sha }}' 2>&1 | Tee-Object (Join-Path $env:C07_EVIDENCE 'controlled-interleaving.log')
+          $rc=$LASTEXITCODE
+          "controlled-interleaving=$rc" | Set-Content (Join-Path $env:C07_EVIDENCE 'exits.log')
+          exit $rc
+      - name: Run unchanged C07 repeatedly, retain every native result
+        working-directory: source
+        run: |
+          $ErrorActionPreference='Stop'
+          $rows=@()
+          for($i=1;$i -le 30;$i++){
+            $file=Join-Path $env:C07_EVIDENCE ('c07-{0:D2}.tap' -f $i)
+            node --test --test-reporter=tap --test-name-pattern '^C-07 两次并发创建同名文件' tests/suites/69-s11ux02c01-create-host.test.ts 2>&1 | Tee-Object -FilePath $file
+            $rc=$LASTEXITCODE
+            $raw=Get-Content -Raw $file
+            $valid=$raw -match '(?m)^# tests 1\r?$' -and $raw -match '(?m)^# (pass|fail) 1\r?$' -and $raw -match 'C-07 两次并发创建同名文件'
+            $rows+=@{iteration=$i;exit=$rc;valid=$valid;outsideRoot=($raw -match 'ERR_PATH_OUTSIDE_ROOT');entryExists=($raw -match 'ERR_ENTRY_EXISTS')}
+            $rows | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $env:C07_EVIDENCE 'iterations.json')
+            if(-not $valid){throw "Harness invalid at iteration $i"}
+          }
+          $failed=@($rows|Where-Object exit -ne 0)
+          Write-Host "DIAGNOSTIC: failures=$($failed.Count)/30; zero failures does NOT close the original P0 failure"
+          if($failed.Count -gt 0){exit 1}
+      - name: Verify tracked source unchanged
+        if: always()
+        working-directory: source
+        run: |
+          if ((git rev-parse HEAD) -ne '${{ matrix.sha }}') { throw 'Final SHA mismatch' }
+          git diff --exit-code HEAD --
+          exit $LASTEXITCODE
+      - name: Upload all evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: c07-${{ matrix.label }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/c07-evidence/
+          if-no-files-found: error

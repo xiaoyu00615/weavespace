@@ -1,0 +1,70 @@
+# UI-F06-02 real Chrome CDP, actual Shell and disposable isolated legacy Host.
+# Browser 156 remains byte-for-byte frozen; no physical keyboard/IME or Managed Multi claim.
+$ErrorActionPreference = 'Stop'
+$root = (Get-Location).Path
+$actual = git rev-parse HEAD
+if ($LASTEXITCODE -ne 0 -or $actual -ne $env:GITHUB_SHA) { throw 'Fixed SHA mismatch' }
+$ev = Join-Path $env:RUNNER_TEMP "uif06-side-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+if (Test-Path -LiteralPath $ev) { throw 'Evidence directory already exists' }
+New-Item -ItemType Directory -Path $ev | Out-Null
+$profile = Join-Path $env:WS_CI_OWNED_TEMP 'side-chrome-profile'
+$chromePath = @(
+  (Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),
+  (Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe')
+) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if (-not $chromePath) { throw 'Chrome executable not found on Windows runner' }
+$nodePath = (Get-Command node -ErrorAction Stop).Source
+$env:WS_A11Y_APP_URL = 'http://127.0.0.1:5178/'
+$env:WS_A11Y_CDP_PORT = '9225'
+$env:WS_A11Y_EVIDENCE = $ev
+$env:WS_API_TARGET = 'http://127.0.0.1:5177'
+$vite = $null
+$chrome = $null
+$dockHost = $null
+function Wait-Ready([scriptblock]$check, [System.Diagnostics.Process]$process, [string]$label) {
+  for ($i=0; $i -lt 60; $i++) {
+    if ($process.HasExited) { throw "$label process exited: $($process.ExitCode)" }
+    try { if (& $check) { return } } catch { }
+    Start-Sleep -Seconds 1
+  }
+  throw "$label startup timed out"
+}
+function Stop-Owned([System.Diagnostics.Process]$process) {
+  if ($null -ne $process -and -not $process.HasExited) {
+    & taskkill.exe /PID $process.Id /T /F 2>&1 | Out-Host
+    if (-not $process.WaitForExit(15000)) { throw "Owned process did not exit: $($process.Id)" }
+  }
+}
+try {
+  foreach ($port in @(5178,9225)) {
+    if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) { throw "Unexpected listener on $port" }
+  }
+  $vite = Start-Process -FilePath $nodePath -ArgumentList @('node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5178','--strictPort') -WorkingDirectory (Join-Path $root 'apps/shell') -RedirectStandardOutput (Join-Path $ev 'shell.stdout.log') -RedirectStandardError (Join-Path $ev 'shell.stderr.log') -PassThru
+  Wait-Ready { (Invoke-WebRequest -Uri $env:WS_A11Y_APP_URL -TimeoutSec 2).StatusCode -eq 200 } $vite 'Shell'
+  $chrome = Start-Process -FilePath $chromePath -ArgumentList @('--headless=new','--no-first-run','--no-default-browser-check','--disable-background-networking','--remote-debugging-address=127.0.0.1','--remote-debugging-port=9225',('--user-data-dir="' + $profile + '"'),'--window-size=1280,900',$env:WS_A11Y_APP_URL) -RedirectStandardOutput (Join-Path $ev 'chrome.stdout.log') -RedirectStandardError (Join-Path $ev 'chrome.stderr.log') -PassThru
+  Wait-Ready { @((Invoke-RestMethod -Uri 'http://127.0.0.1:9225/json/list' -TimeoutSec 2) | Where-Object { $_.type -eq 'page' -and $_.url -eq $env:WS_A11Y_APP_URL }).Count -eq 1 } $chrome 'Chrome CDP'
+  @{ sha=$actual; scope='real Shell Demo / headless Chrome CDP'; chrome=$chromePath; shellPid=$vite.Id; chromePid=$chrome.Id } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'ci-browser-context.json')
+  if ($env:WS_SIDE162_LIVE -eq '1') {
+    # Only the disposable CI runner's canonical owned TEMP is used. No picker, grants or Store.
+    if (Get-NetTCPConnection -LocalPort 5177 -State Listen -ErrorAction SilentlyContinue) { throw 'Unexpected listener on 5177' }
+    $fixture = Join-Path $env:WS_CI_OWNED_TEMP 'side162-fixture'
+    if (Test-Path -LiteralPath $fixture) { throw 'Dock fixture already exists' }
+    New-Item -ItemType Directory -Path $fixture | Out-Null
+    $doc = Join-Path $fixture 'dock-fixture.md'
+    Set-Content -LiteralPath $doc -Value '# Dock owned fixture' -Encoding utf8NoBOM
+    $before = (Get-FileHash -LiteralPath $doc -Algorithm SHA256).Hash
+    $dockHost = Start-Process -FilePath $nodePath -ArgumentList @('apps/server/src/main.ts',('"' + $fixture + '"'),'5177') -WorkingDirectory $root -RedirectStandardOutput (Join-Path $ev 'dock-host.stdout.log') -RedirectStandardError (Join-Path $ev 'dock-host.stderr.log') -PassThru
+    Wait-Ready { (Invoke-WebRequest -Uri 'http://127.0.0.1:5177/api/health' -TimeoutSec 2).StatusCode -eq 200 } $dockHost 'Dock isolated legacy Host'
+    @{ scope='legacy Host / owned NTFS fixture / no picker'; root=$fixture; pid=$dockHost.Id; port=5177; sha=$actual } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'dock-host-context.json')
+    $env:WS_SIDE162_LIVE = '1'
+    node tests/browser/162-ui-f06-02-side-dock.test.mjs 2>&1 | Tee-Object -FilePath (Join-Path $ev 'browser162-native.log')
+    $rc = $LASTEXITCODE
+    $after = (Get-FileHash -LiteralPath $doc -Algorithm SHA256).Hash
+    @{ before=$before; after=$after; unchanged=($before -eq $after) } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'dock-fixture-hash.json')
+    "browser162-native=$rc" | Tee-Object -FilePath (Join-Path $root 'ci-exits.log') -Append
+    if ($before -ne $after) { throw 'Dock dirty test wrote fixture bytes' }
+    if ($rc -ne 0) { throw "Browser 162 failed: $rc" }
+  }
+} finally {
+  try { Stop-Owned $chrome } finally { try { Stop-Owned $vite } finally { Stop-Owned $dockHost } }
+}

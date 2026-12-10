@@ -1,0 +1,29 @@
+M8	SURVIVED	目标用例仍然通过	restore=OK
+M18	BITTEN	AssertionError [ERR_ASSERTION]: 新证据必须保持	restore=OK
+M21	BITTEN	AssertionError [ERR_ASSERTION]: 布局排程不得依赖可信成员核验成功	restore=OK
+M22	BITTEN	AssertionError [ERR_ASSERTION]: ABA 之后旧证据不得复活	restore=OK
+M23	BITTEN	AssertionError [ERR_ASSERTION]: 在途票据必须一起作废	restore=OK
+M24	BITTEN	AssertionError [ERR_ASSERTION]: 不得跟着当前代次走	restore=OK
+M25	BITTEN	AssertionError [ERR_ASSERTION]: 迟到的旧终态一个字段都不许改	restore=OK
+M26	BITTEN	AssertionError [ERR_ASSERTION]: 超出合法阶段范围的模式票据不再计入在途	restore=OK
+M27	BITTEN	AssertionError [ERR_ASSERTION]: 不得发快照	restore=OK
+M28	SURVIVED	目标用例仍然通过	restore=OK
+M29	BITTEN	AssertionError [ERR_ASSERTION]: 取消检查之前不得清除污染	restore=OK
+M30	BITTEN	AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:	restore=OK
+M28b	BITTEN	AssertionError [ERR_ASSERTION]: 没补齐根层就没有看见完整结构	restore=OK
+M31	BITTEN	AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:	restore=OK
+
+| M8 | 结算未成功时保留旧注册证据（纵深防御复核） | SURVIVED | 目标用例仍然通过 | OK |
+| M18 | 模式终态不再按本次操作归属判定（switch-mode 恒成立） | BITTEN | AssertionError [ERR_ASSERTION]: 新证据必须保持 | OK |
+| M21 | 移除 keyApplier 的布局排程（复核是否触达连接排程） | BITTEN | AssertionError [ERR_ASSERTION]: 布局排程不得依赖可信成员核验成功 | OK |
+| M22 | 删除权威同步订阅接线，退回 React effect | BITTEN | AssertionError [ERR_ASSERTION]: ABA 之后旧证据不得复活 | OK |
+| M23 | 只复核已登记证据，不作废在途核验票据 | BITTEN | AssertionError [ERR_ASSERTION]: 在途票据必须一起作废 | OK |
+| M24 | 模式加载 finish 时重新读取当前 epoch | BITTEN | AssertionError [ERR_ASSERTION]: 不得跟着当前代次走 | OK |
+| M25 | 旧 Demo 终态无条件 invalidate（判归属之前就改状态） | BITTEN | AssertionError [ERR_ASSERTION]: 迟到的旧终态一个字段都不许改 | OK |
+| M26 | 旧 switch-mode 票据跨代参与 pending | BITTEN | AssertionError [ERR_ASSERTION]: 超出合法阶段范围的模式票据不再计入在途 | OK |
+| M27 | attach 后重新接受上一生命周期的票据 | BITTEN | AssertionError [ERR_ASSERTION]: 不得发快照 | OK |
+| M28 | 部分 resync 成功即可清除污染 | SURVIVED | 目标用例仍然通过 | OK |
+| M29 | 取消检查之前先解除污染 | BITTEN | AssertionError [ERR_ASSERTION]: 取消检查之前不得清除污染 | OK |
+| M30 | 重命名只检查 APPLIED（不看真实请求与归属） | BITTEN | AssertionError [ERR_ASSERTION]: Expected values to be strictly equal: | OK |
+| M28b | 同时拆掉污染保护的两道闸（verify 早退 + 完整重读）——保护链验证 | BITTEN | AssertionError [ERR_ASSERTION]: 没补齐根层就没有看见完整结构 | OK |
+| M31 | 移除真实连接的独立布局排程 | BITTEN | AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal: | OK |

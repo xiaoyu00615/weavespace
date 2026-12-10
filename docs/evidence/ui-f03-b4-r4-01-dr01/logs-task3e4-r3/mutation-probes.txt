@@ -1,0 +1,35 @@
+M32	BITTEN	AssertionError [ERR_ASSERTION]: E+1 不相邻即归属：旧事务从未登记第 6 代	restore=OK
+M33	BITTEN	AssertionError [ERR_ASSERTION]: 中止终态在污染未消除时不得建立证据	restore=OK
+M34	BITTEN	AssertionError [ERR_ASSERTION]: 上一生命周期的 APPLIED 不得开启新快照	restore=OK
+M35	BITTEN	AssertionError [ERR_ASSERTION]: 旧实例既不放开身份门禁，也不替新实例排程	restore=OK
+M36	BITTEN	AssertionError [ERR_ASSERTION]: 重入必须被拒绝	restore=OK
+M18	BITTEN	AssertionError [ERR_ASSERTION]: 新证据必须保持	restore=OK
+M23	BITTEN	AssertionError [ERR_ASSERTION]: 在途票据必须一起作废	restore=OK
+M24	BITTEN	AssertionError [ERR_ASSERTION]: 不得跟着当前代次走	restore=OK
+M25	BITTEN	AssertionError [ERR_ASSERTION]: 迟到的旧终态一个字段都不许改	restore=OK
+M26	BITTEN	AssertionError [ERR_ASSERTION]: 超出合法阶段范围的模式票据不再计入在途	restore=OK
+M27	BITTEN	AssertionError [ERR_ASSERTION]: 不得发快照	restore=OK
+M28	SURVIVED	目标用例仍然通过	restore=OK
+M29	BITTEN	AssertionError [ERR_ASSERTION]: 取消检查之前不得清除污染	restore=OK
+M30	BITTEN	AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:	restore=OK
+M31	BITTEN	AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:	restore=OK
+M28b	BITTEN	AssertionError [ERR_ASSERTION]: 没补齐根层就没有看见完整结构	restore=OK
+M8	SURVIVED	目标用例仍然通过	restore=OK
+
+| M32 | 恢复 epoch+1 推断模式阶段归属 | BITTEN | AssertionError [ERR_ASSERTION]: E+1 不相邻即归属：旧事务从未登记第 6 代 | OK |
+| M33 | 代次变化即解除未知结果保护 | BITTEN | AssertionError [ERR_ASSERTION]: 中止终态在污染未消除时不得建立证据 | OK |
+| M34 | 重命名不检查生命周期代数 | BITTEN | AssertionError [ERR_ASSERTION]: 上一生命周期的 APPLIED 不得开启新快照 | OK |
+| M35 | 旧连接仍可放开身份门禁并排程 | BITTEN | AssertionError [ERR_ASSERTION]: 旧实例既不放开身份门禁，也不替新实例排程 | OK |
+| M36 | 允许破坏提交顺序的同步重入 | BITTEN | AssertionError [ERR_ASSERTION]: 重入必须被拒绝 | OK |
+| M18 | 模式终态不再按本次操作归属判定（switch-mode 恒成立） | BITTEN | AssertionError [ERR_ASSERTION]: 新证据必须保持 | OK |
+| M23 | 只复核已登记证据，不作废在途核验票据 | BITTEN | AssertionError [ERR_ASSERTION]: 在途票据必须一起作废 | OK |
+| M24 | 模式加载 finish 时重新读取当前 epoch | BITTEN | AssertionError [ERR_ASSERTION]: 不得跟着当前代次走 | OK |
+| M25 | 旧 Demo 终态无条件 invalidate（判归属之前就改状态） | BITTEN | AssertionError [ERR_ASSERTION]: 迟到的旧终态一个字段都不许改 | OK |
+| M26 | 旧 switch-mode 票据跨代参与 pending | BITTEN | AssertionError [ERR_ASSERTION]: 超出合法阶段范围的模式票据不再计入在途 | OK |
+| M27 | attach 后重新接受上一生命周期的票据 | BITTEN | AssertionError [ERR_ASSERTION]: 不得发快照 | OK |
+| M28 | 部分 resync 成功即可清除污染（保护链复核） | SURVIVED | 目标用例仍然通过 | OK |
+| M29 | 取消检查之前先解除污染 | BITTEN | AssertionError [ERR_ASSERTION]: 取消检查之前不得清除污染 | OK |
+| M30 | 重命名只检查 APPLIED（不看真实请求、归属与生命周期） | BITTEN | AssertionError [ERR_ASSERTION]: Expected values to be strictly equal: | OK |
+| M31 | 移除真实连接的独立布局排程 | BITTEN | AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal: | OK |
+| M28b | 同时拆掉污染保护的两道闸（verify 早退 + 完整重读）——保护链验证 | BITTEN | AssertionError [ERR_ASSERTION]: 没补齐根层就没有看见完整结构 | OK |
+| M8 | 结算未成功时保留旧注册证据（纵深防御复核） | SURVIVED | 目标用例仍然通过 | OK |

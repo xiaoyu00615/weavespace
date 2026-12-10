@@ -1,0 +1,136 @@
+TAP version 13
+# Subtest: PC-07 布局、分屏比例、查看模式与当前项目都按记录恢复
+ok 1 - PC-07 布局、分屏比例、查看模式与当前项目都按记录恢复
+  ---
+  duration_ms: 229.3338
+  type: 'test'
+  ...
+# Subtest: PC-08 各项目的展开状态独立恢复，且只保留真实存在的目录
+ok 2 - PC-08 各项目的展开状态独立恢复，且只保留真实存在的目录
+  ---
+  duration_ms: 69.3879
+  type: 'test'
+  ...
+# Subtest: PC-09 换了工作区（项目组合不同）时只恢复界面，不发任何文件请求
+ok 3 - PC-09 换了工作区（项目组合不同）时只恢复界面，不发任何文件请求
+  ---
+  duration_ms: 109.7928
+  type: 'test'
+  ...
+# Subtest: PC-10 同一个项目 id 但根目录被替换：摘要变化，拒绝静默恢复
+ok 4 - PC-10 同一个项目 id 但根目录被替换：摘要变化，拒绝静默恢复
+  ---
+  duration_ms: 93.6142
+  type: 'test'
+  ...
+# Subtest: PC-11 Host 重启后身份仍匹配，标签用新的 Session/View 重建
+ok 5 - PC-11 Host 重启后身份仍匹配，标签用新的 Session/View 重建
+  ---
+  duration_ms: 81.5288
+  type: 'test'
+  ...
+# Subtest: PC-11b 恢复过程只调用 open/list，不调用 edit/save/reload
+ok 6 - PC-11b 恢复过程只调用 open/list，不调用 edit/save/reload
+  ---
+  duration_ms: 72.454
+  type: 'test'
+  ...
+# Subtest: PC-12 Legacy 工作区（无项目身份）也能恢复标签
+ok 7 - PC-12 Legacy 工作区（无项目身份）也能恢复标签
+  ---
+  duration_ms: 46.3575
+  type: 'test'
+  ...
+# Subtest: PC-13 A/a.md 与 B/a.md 恢复成两个互不影响文档
+ok 8 - PC-13 A/a.md 与 B/a.md 恢复成两个互不影响文档
+  ---
+  duration_ms: 82.6744
+  type: 'test'
+  ...
+# Subtest: PC-14 记录指向 UNAVAILABLE 项目时不读盘、不建会话、不创建文件
+ok 9 - PC-14 记录指向 UNAVAILABLE 项目时不读盘、不建会话、不创建文件
+  ---
+  duration_ms: 56.1992
+  type: 'test'
+  ...
+# Subtest: PC-15/16 文件不存在只跳过它，其他文件照常恢复且不新建文件
+ok 10 - PC-15/16 文件不存在只跳过它，其他文件照常恢复且不新建文件
+  ---
+  duration_ms: 68.1239
+  type: 'test'
+  ...
+# Subtest: PC-17 只有 hadUnsavedChanges 标记时不得宣称草稿已恢复
+ok 11 - PC-17 只有 hadUnsavedChanges 标记时不得宣称草稿已恢复
+  ---
+  duration_ms: 82.6728
+  type: 'test'
+  ...
+# Subtest: PC-17b Core 仍持有草稿时也不自动重开；用户手动打开才拿到草稿
+ok 12 - PC-17b Core 仍持有草稿时也不自动重开；用户手动打开才拿到草稿
+  ---
+  duration_ms: 75.7286
+  type: 'test'
+  ...
+# Subtest: PC-19 恢复途中切到 Demo：迟到的 live 打开结果被丢弃且 View 被释放
+ok 13 - PC-19 恢复途中切到 Demo：迟到的 live 打开结果被丢弃且 View 被释放
+  ---
+  duration_ms: 81.1261
+  type: 'test'
+  ...
+# Subtest: PC-20 恢复途中用户打开 B/a.md：恢复的标签只能后台登记
+ok 14 - PC-20 恢复途中用户打开 B/a.md：恢复的标签只能后台登记
+  ---
+  duration_ms: 63.5942
+  type: 'test'
+  ...
+# Subtest: PC-21 重复调用 restore 只执行一次，同一文档只有一个 View
+ok 15 - PC-21 重复调用 restore 只执行一次，同一文档只有一个 View
+  ---
+  duration_ms: 72.7082
+  type: 'test'
+  ...
+# Subtest: PC-22 存储里只有工作区记录，没有任何 Quick File / 草稿数据
+ok 16 - PC-22 存储里只有工作区记录，没有任何 Quick File / 草稿数据
+  ---
+  duration_ms: 63.8405
+  type: 'test'
+  ...
+# Subtest: PC-23 Host 不在线时仅恢复界面，不发出任何文件请求
+ok 17 - PC-23 Host 不在线时仅恢复界面，不发出任何文件请求
+  ---
+  duration_ms: 44.3372
+  type: 'test'
+  ...
+# Subtest: PC-07b 没有任何记录时恢复流程什么都不做
+ok 18 - PC-07b 没有任何记录时恢复流程什么都不做
+  ---
+  duration_ms: 22.889
+  type: 'test'
+  ...
+# Subtest: PC-08b 旧快照里的项目已不存在时，它的展开状态被整体丢弃
+ok 19 - PC-08b 旧快照里的项目已不存在时，它的展开状态被整体丢弃
+  ---
+  duration_ms: 54.1464
+  type: 'test'
+  ...
+# Subtest: PC-11c 恢复出来的内容就是磁盘内容（不是快照里的旧内容）
+ok 20 - PC-11c 恢复出来的内容就是磁盘内容（不是快照里的旧内容）
+  ---
+  duration_ms: 67.6326
+  type: 'test'
+  ...
+# Subtest: PC-23b /api/health 非 200 时按"Host 不可用"降级，而不是当成旧版服务端
+ok 21 - PC-23b /api/health 非 200 时按"Host 不可用"降级，而不是当成旧版服务端
+  ---
+  duration_ms: 50.3827
+  type: 'test'
+  ...
+1..21
+# tests 21
+# suites 0
+# pass 21
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2106.4838

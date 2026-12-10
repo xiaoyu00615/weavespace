@@ -1,0 +1,106 @@
+name: WeaveSpace FIX-03-A / Supplemental characterization
+on:
+  push:
+    branches:
+      - 'wip/fs-identity-fix-03-a'
+    paths:
+      - 'tests/helpers/fix03-supplement.ts'
+      - '.github/workflows/fix-03-a-supplement.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fix03-a-supplement-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  windows-supplement:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Establish fixed SHA and owned canonical NTFS TEMP
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          $branch = git rev-parse --abbrev-ref HEAD
+          if ($LASTEXITCODE -ne 0 -or $branch -ne 'HEAD') { throw 'Expected detached checkout' }
+          $node = node --version
+          if ($LASTEXITCODE -ne 0 -or $node -ne 'v22.23.5') { throw 'Node mismatch' }
+          $npm = npm --version
+          if ($LASTEXITCODE -ne 0) { throw 'npm missing' }
+          New-Item -ItemType Directory -Path fix03-supplement-evidence | Out-Null
+          $envInfo = node --input-type=module -e "import{realpathSync,mkdtempSync,lstatSync}from'node:fs';import{tmpdir}from'node:os';import{join}from'node:path';const parent=realpathSync.native(tmpdir()),p=mkdtempSync(join(parent,'ws-fix03-a-')),s=lstatSync(p,{bigint:true});if(!s.isDirectory()||s.isSymbolicLink()||s.dev===0n||s.ino===0n)throw Error('invalid owned TEMP');console.log(JSON.stringify({parent,path:p,token:[s.dev,s.ino,s.birthtimeNs].join(':')}))"
+          if ($LASTEXITCODE -ne 0) { throw 'TEMP setup failed' }
+          $row = $envInfo | ConvertFrom-Json
+          "FIX03_TEMP=$($row.path)" >> $env:GITHUB_ENV
+          "FIX03_TEMP_TOKEN=$($row.token)" >> $env:GITHUB_ENV
+          "TEMP=$($row.path)" >> $env:GITHUB_ENV
+          "TMP=$($row.path)" >> $env:GITHUB_ENV
+          $drive = [IO.Path]::GetPathRoot($row.path).TrimEnd('\')
+          $volume = Get-CimInstance Win32_LogicalDisk | Where-Object DeviceID -eq $drive
+          [ordered]@{sha=$head;node=$node;npm=$npm;os=[Environment]::OSVersion.VersionString;temp=$row;filesystem=$volume.FileSystem} | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 fix03-supplement-evidence/environment.json
+          if ($volume.FileSystem -ne 'NTFS') { throw 'Expected NTFS TEMP' }
+          'environment=0' | Set-Content fix03-supplement-evidence/exits.txt
+      - name: Install root dependencies
+        run: |
+          npm ci 2>&1 | Tee-Object -FilePath fix03-supplement-evidence/npm-ci.log
+          $rc=$LASTEXITCODE
+          "npm-ci=$rc" >> fix03-supplement-evidence/exits.txt
+          if ($rc -ne 0) { exit $rc }
+      - name: Core typecheck
+        run: |
+          npm run typecheck 2>&1 | Tee-Object -FilePath fix03-supplement-evidence/typecheck.log
+          $rc=$LASTEXITCODE
+          "typecheck=$rc" >> fix03-supplement-evidence/exits.txt
+          if ($rc -ne 0) { exit $rc }
+      - name: Supplemental physical characterization
+        run: |
+          node --test-reporter=tap tests/helpers/fix03-supplement.ts 2>&1 | Tee-Object -FilePath fix03-supplement-evidence/characterization.tap
+          $rc=$LASTEXITCODE
+          "characterization=$rc" >> fix03-supplement-evidence/exits.txt
+          if ($rc -ne 0) { exit $rc }
+      - name: Existing transaction regressions (no primary RED rerun)
+        run: |
+          $suites = Get-ChildItem tests/suites/*.test.ts | Where-Object { $_.Name -match '^(78|86|89|91|92|93|144)-' } | Sort-Object Name
+          if ($suites.Count -ne 7) { throw 'Expected seven existing suites' }
+          $failed = 0
+          foreach ($suite in $suites) {
+            node --test-reporter=tap $suite.FullName 2>&1 | Tee-Object -FilePath ("fix03-supplement-evidence/" + $suite.BaseName + ".tap")
+            $rc=$LASTEXITCODE
+            "$($suite.BaseName)=$rc" >> fix03-supplement-evidence/exits.txt
+            if ($rc -ne 0) { $failed=1; break }
+          }
+          exit $failed
+      - name: Verify tracked bytes and clean owned TEMP
+        if: always()
+        run: |
+          $ErrorActionPreference = 'Continue'
+          if (-not (Test-Path fix03-supplement-evidence)) { New-Item -ItemType Directory -Path fix03-supplement-evidence | Out-Null }
+          git rev-parse HEAD | Set-Content fix03-supplement-evidence/final-head.txt
+          git diff --exit-code HEAD -- 2>&1 | Set-Content fix03-supplement-evidence/tracked-diff.txt
+          $gitExit=$LASTEXITCODE
+          "git-diff=$gitExit" >> fix03-supplement-evidence/exits.txt
+          if ($env:FIX03_TEMP) {
+            node --input-type=module -e "import{lstatSync,rmSync,realpathSync}from'node:fs';const p=process.env.FIX03_TEMP,s=lstatSync(p,{bigint:true});if(!s.isDirectory()||s.isSymbolicLink()||realpathSync.native(p).toLowerCase()!==p.toLowerCase()||[s.dev,s.ino,s.birthtimeNs].join(':')!==process.env.FIX03_TEMP_TOKEN)throw Error('cleanup identity mismatch');rmSync(p,{recursive:true,force:false});console.log('owned TEMP cleaned')" 2>&1 | Tee-Object -FilePath fix03-supplement-evidence/cleanup.log
+            $cleanupExit=$LASTEXITCODE
+            "cleanup=$cleanupExit" >> fix03-supplement-evidence/exits.txt
+            if ($cleanupExit -ne 0) { exit $cleanupExit }
+          }
+          if ($gitExit -ne 0) { exit $gitExit }
+      - name: Preserve raw evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fix03-a-supplement-${{ github.sha }}
+          path: fix03-supplement-evidence/
+          if-no-files-found: error

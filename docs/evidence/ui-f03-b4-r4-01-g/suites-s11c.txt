@@ -1,0 +1,490 @@
+TAP version 13
+# Subtest: B3-A01 同一 resource 两次 open：同一 Session、两个 View、共享 dirty 与 revision
+ok 1 - B3-A01 同一 resource 两次 open：同一 Session、两个 View、共享 dirty 与 revision
+  ---
+  duration_ms: 358.4902
+  type: 'test'
+  ...
+# Subtest: B3-A02 关闭一个视图：另一个继续有效，草稿不丢
+ok 2 - B3-A02 关闭一个视图：另一个继续有效，草稿不丢
+  ---
+  duration_ms: 83.6571
+  type: 'test'
+  ...
+# Subtest: B3-A03 最后一个脏视图仍被 Host 拒绝关闭（DATA-002）
+ok 3 - B3-A03 最后一个脏视图仍被 Host 拒绝关闭（DATA-002）
+  ---
+  duration_ms: 55.1126
+  type: 'test'
+  ...
+# Subtest: B3-B01 打开文档：一条文档记录 + 一个实例，实例带上 Host View
+ok 4 - B3-B01 打开文档：一条文档记录 + 一个实例，实例带上 Host View
+  ---
+  duration_ms: 8.5267
+  type: 'test'
+  ...
+# Subtest: B3-B02 同一文档可以有两个实例，各有自己的 Host View，文档记录仍只有一条
+ok 5 - B3-B02 同一文档可以有两个实例，各有自己的 Host View，文档记录仍只有一条
+  ---
+  duration_ms: 3.0516
+  type: 'test'
+  ...
+# Subtest: B3-B03 一个实例最多属于一个组：收养不复制、也不从别的组抢
+ok 6 - B3-B03 一个实例最多属于一个组：收养不复制、也不从别的组抢
+  ---
+  duration_ms: 1.5809
+  type: 'test'
+  ...
+# Subtest: B3-B04 组的活动实例必须属于该组；关闭活动实例后组内自动改选
+ok 7 - B3-B04 组的活动实例必须属于该组；关闭活动实例后组内自动改选
+  ---
+  duration_ms: 2.2845
+  type: 'test'
+  ...
+# Subtest: B3-B05 不会出现悬空 hostViewId：同一 viewId 只能挂一个实例
+ok 8 - B3-B05 不会出现悬空 hostViewId：同一 viewId 只能挂一个实例
+  ---
+  duration_ms: 1.7391
+  type: 'test'
+  ...
+# Subtest: B3-C01 编辑只改文档记录：两个实例看到的仍是同一份草稿
+ok 9 - B3-C01 编辑只改文档记录：两个实例看到的仍是同一份草稿
+  ---
+  duration_ms: 1.8233
+  type: 'test'
+  ...
+# Subtest: B3-C02 保存结论只落在文档记录上，不新建第二份会话状态
+ok 10 - B3-C02 保存结论只落在文档记录上，不新建第二份会话状态
+  ---
+  duration_ms: 1.708
+  type: 'test'
+  ...
+# Subtest: B3-C03 文档级操作取的 Host View 必须属于这份文档
+ok 11 - B3-C03 文档级操作取的 Host View 必须属于这份文档
+  ---
+  duration_ms: 1.8951
+  type: 'test'
+  ...
+# Subtest: B3-D01 关闭一格不关闭另一格：Host 只收到一个 close
+ok 12 - B3-D01 关闭一格不关闭另一格：Host 只收到一个 close
+  ---
+  duration_ms: 3.5673
+  type: 'test'
+  ...
+# Subtest: B3-D02 关闭全部干净实例后，文档记录随之清理
+ok 13 - B3-D02 关闭全部干净实例后，文档记录随之清理
+  ---
+  duration_ms: 2.5951
+  type: 'test'
+  ...
+# Subtest: B3-D03 最后一个脏视图被拒绝：Shell 状态一个字段都不许变
+ok 14 - B3-D03 最后一个脏视图被拒绝：Shell 状态一个字段都不许变
+  ---
+  duration_ms: 0.5787
+  type: 'test'
+  ...
+# Subtest: B3-D04 部分关闭失败不产生分叉：已释放的那格留成 pending，被拒的那格原样保留
+ok 15 - B3-D04 部分关闭失败不产生分叉：已释放的那格留成 pending，被拒的那格原样保留
+  ---
+  duration_ms: 1.0234
+  type: 'test'
+  ...
+# Subtest: B3-E01 同一文档向两个组并发打开：两个 Host View、一条会话
+ok 16 - B3-E01 同一文档向两个组并发打开：两个 Host View、一条会话
+  ---
+  duration_ms: 994.8926
+  type: 'test'
+  ...
+# Subtest: B3-E02 同一组重复打开仍然合并：只建一个 View、一个实例
+ok 17 - B3-E02 同一组重复打开仍然合并：只建一个 View、一个实例
+  ---
+  duration_ms: 305.7528
+  type: 'test'
+  ...
+# Subtest: B3-E03 用户在请求期间切组：迟到响应落回发起组，且不抢显示
+ok 18 - B3-E03 用户在请求期间切组：迟到响应落回发起组，且不抢显示
+  ---
+  duration_ms: 305.2329
+  type: 'test'
+  ...
+# Subtest: B3-E04 用户编辑期间第二个视图返回旧内容：不得覆盖草稿
+ok 19 - B3-E04 用户编辑期间第二个视图返回旧内容：不得覆盖草稿
+  ---
+  duration_ms: 3.6825
+  type: 'test'
+  ...
+# Subtest: B3-F01 V1 单视图恢复：一条记录一个实例，休眠的 secondary 也从记录里回来
+ok 20 - B3-F01 V1 单视图恢复：一条记录一个实例，休眠的 secondary 也从记录里回来
+  ---
+  duration_ms: 380.1908
+  type: 'test'
+  ...
+# Subtest: B3-F02 V1 双视图恢复（不同文档）：两格各有自己的 Host View
+ok 21 - B3-F02 V1 双视图恢复（不同文档）：两格各有自己的 Host View
+  ---
+  duration_ms: 301.6894
+  type: 'test'
+  ...
+# Subtest: B3-F03 两个 Pane 指向同一 docId：两个不同 Host View、一个 DocumentSession
+ok 22 - B3-F03 两个 Pane 指向同一 docId：两个不同 Host View、一个 DocumentSession
+  ---
+  duration_ms: 244.1795
+  type: 'test'
+  ...
+# Subtest: B3-G01 布局树仍然合法且不含任何文档身份
+ok 23 - B3-G01 布局树仍然合法且不含任何文档身份
+  ---
+  duration_ms: 2.0457
+  type: 'test'
+  ...
+# Subtest: B3-G02 连续迁移：组、实例、文档三者始终自洽
+ok 24 - B3-G02 连续迁移：组、实例、文档三者始终自洽
+  ---
+  duration_ms: 4.7288
+  type: 'test'
+  ...
+# Subtest: B3-G03 移除项目只影响该项目的实例，其他项目的视图原样保留
+ok 25 - B3-G03 移除项目只影响该项目的实例，其他项目的视图原样保留
+  ---
+  duration_ms: 1.8378
+  type: 'test'
+  ...
+# Subtest: B3-G04 遗留 View 回收必须保留**全部**实例的 Host View
+ok 26 - B3-G04 遗留 View 回收必须保留**全部**实例的 Host View
+  ---
+  duration_ms: 184.4849
+  type: 'test'
+  ...
+# Subtest: PC-01 快照只包含白名单字段（没有额外字段、没有运行期身份）
+ok 27 - PC-01 快照只包含白名单字段（没有额外字段、没有运行期身份）
+  ---
+  duration_ms: 25.431
+  type: 'test'
+  ...
+# Subtest: PC-02 正文、Session/View、根路径都不得进入存储
+ok 28 - PC-02 正文、Session/View、根路径都不得进入存储
+  ---
+  duration_ms: 6.4478
+  type: 'test'
+  ...
+# Subtest: PC-03 有效 V1 快照可以完整往返解析
+ok 29 - PC-03 有效 V1 快照可以完整往返解析
+  ---
+  duration_ms: 110.3725
+  type: 'test'
+  ...
+# Subtest: PC-04 版本/时间/枚举不合法时整体丢弃（不修补、不猜测）
+ok 30 - PC-04 版本/时间/枚举不合法时整体丢弃（不修补、不猜测）
+  ---
+  duration_ms: 6.7028
+  type: 'test'
+  ...
+# Subtest: PC-05 损坏的 JSON / 非对象 / 超长内容一律视为没有记录
+ok 31 - PC-05 损坏的 JSON / 非对象 / 超长内容一律视为没有记录
+  ---
+  duration_ms: 1.7007
+  type: 'test'
+  ...
+# Subtest: PC-06 存储不可用/配额满时只降级，不抛错、不影响编辑
+ok 32 - PC-06 存储不可用/配额满时只降级，不抛错、不影响编辑
+  ---
+  duration_ms: 5.0265
+  type: 'test'
+  ...
+# Subtest: PC-24 快照里手工塞入 sessionId/viewId 也不会被接受为恢复凭据
+ok 33 - PC-24 快照里手工塞入 sessionId/viewId 也不会被接受为恢复凭据
+  ---
+  duration_ms: 2.5044
+  type: 'test'
+  ...
+# Subtest: PC-01b 只接受项目内相对路径（绝对路径/盘符/.. 一律拒绝）
+ok 34 - PC-01b 只接受项目内相对路径（绝对路径/盘符/.. 一律拒绝）
+  ---
+  duration_ms: 4.713
+  type: 'test'
+  ...
+# Subtest: PC-08a 展开状态只保留当前树里存在的目录
+ok 35 - PC-08a 展开状态只保留当前树里存在的目录
+  ---
+  duration_ms: 1.195
+  type: 'test'
+  ...
+# Subtest: PC-06b 高频变化合并写入，flush 立即落盘（不依赖异步定时器）
+ok 36 - PC-06b 高频变化合并写入，flush 立即落盘（不依赖异步定时器）
+  ---
+  duration_ms: 2.3114
+  type: 'test'
+  ...
+# Subtest: PC-06c 快照返回 null（未连接工作区）时 autosave 不写任何东西
+ok 37 - PC-06c 快照返回 null（未连接工作区）时 autosave 不写任何东西
+  ---
+  duration_ms: 0.8466
+  type: 'test'
+  ...
+# Subtest: PC-18 有未确认内容时才挂 beforeunload 防护（且只提示，不假装保存）
+ok 38 - PC-18 有未确认内容时才挂 beforeunload 防护（且只提示，不假装保存）
+  ---
+  duration_ms: 0.7559
+  type: 'test'
+  ...
+# Subtest: PC-09a 没有工作区摘要或处于 demo 时拒绝写入记录
+ok 39 - PC-09a 没有工作区摘要或处于 demo 时拒绝写入记录
+  ---
+  duration_ms: 0.3316
+  type: 'test'
+  ...
+# Subtest: PC-09b 记录按工作区摘要隔离，读不到别的摘要的记录
+ok 40 - PC-09b 记录按工作区摘要隔离，读不到别的摘要的记录
+  ---
+  duration_ms: 1.1113
+  type: 'test'
+  ...
+# Subtest: PC-06d 门禁持有时自动保存一个字节都不写；放开后恢复写入
+ok 41 - PC-06d 门禁持有时自动保存一个字节都不写；放开后恢复写入
+  ---
+  duration_ms: 3.5142
+  type: 'test'
+  ...
+# Subtest: PC-01c 结转标签会被合并写入，但不重复、不越权、不影响窗格下标
+ok 42 - PC-01c 结转标签会被合并写入，但不重复、不越权、不影响窗格下标
+  ---
+  duration_ms: 6.4424
+  type: 'test'
+  ...
+# Subtest: PC-02b 结转条目同样走白名单：不带任何运行期身份
+ok 43 - PC-02b 结转条目同样走白名单：不带任何运行期身份
+  ---
+  duration_ms: 0.7711
+  type: 'test'
+  ...
+# Subtest: PC-07 布局、分屏比例、查看模式与当前项目都按记录恢复
+ok 44 - PC-07 布局、分屏比例、查看模式与当前项目都按记录恢复
+  ---
+  duration_ms: 1301.5582
+  type: 'test'
+  ...
+# Subtest: PC-08 各项目的展开状态独立恢复，且只保留真实存在的目录
+ok 45 - PC-08 各项目的展开状态独立恢复，且只保留真实存在的目录
+  ---
+  duration_ms: 282.5869
+  type: 'test'
+  ...
+# Subtest: PC-09 换了工作区（项目组合不同）时只恢复界面，不发任何文件请求
+ok 46 - PC-09 换了工作区（项目组合不同）时只恢复界面，不发任何文件请求
+  ---
+  duration_ms: 484.3316
+  type: 'test'
+  ...
+# Subtest: PC-10 同一个项目 id 但根目录被替换：摘要变化，拒绝静默恢复
+ok 47 - PC-10 同一个项目 id 但根目录被替换：摘要变化，拒绝静默恢复
+  ---
+  duration_ms: 331.7871
+  type: 'test'
+  ...
+# Subtest: PC-11 Host 重启后身份仍匹配，标签用新的 Session/View 重建
+ok 48 - PC-11 Host 重启后身份仍匹配，标签用新的 Session/View 重建
+  ---
+  duration_ms: 213.5738
+  type: 'test'
+  ...
+# Subtest: PC-11b 恢复过程只调用 open/list，不调用 edit/save/reload
+ok 49 - PC-11b 恢复过程只调用 open/list，不调用 edit/save/reload
+  ---
+  duration_ms: 193.0373
+  type: 'test'
+  ...
+# Subtest: PC-12 Legacy 工作区（无项目身份）也能恢复标签
+ok 50 - PC-12 Legacy 工作区（无项目身份）也能恢复标签
+  ---
+  duration_ms: 136.6717
+  type: 'test'
+  ...
+# Subtest: PC-13 A/a.md 与 B/a.md 恢复成两个互不影响文档
+ok 51 - PC-13 A/a.md 与 B/a.md 恢复成两个互不影响文档
+  ---
+  duration_ms: 142.1119
+  type: 'test'
+  ...
+# Subtest: PC-14 记录指向 UNAVAILABLE 项目时不读盘、不建会话、不创建文件
+ok 52 - PC-14 记录指向 UNAVAILABLE 项目时不读盘、不建会话、不创建文件
+  ---
+  duration_ms: 93.7655
+  type: 'test'
+  ...
+# Subtest: PC-15/16 文件不存在只跳过它，其他文件照常恢复且不新建文件
+ok 53 - PC-15/16 文件不存在只跳过它，其他文件照常恢复且不新建文件
+  ---
+  duration_ms: 93.663
+  type: 'test'
+  ...
+# Subtest: PC-17 只有 hadUnsavedChanges 标记时不得宣称草稿已恢复
+ok 54 - PC-17 只有 hadUnsavedChanges 标记时不得宣称草稿已恢复
+  ---
+  duration_ms: 91.69
+  type: 'test'
+  ...
+# Subtest: PC-17b Core 仍持有草稿时也不自动重开；用户手动打开才拿到草稿
+ok 55 - PC-17b Core 仍持有草稿时也不自动重开；用户手动打开才拿到草稿
+  ---
+  duration_ms: 82.6522
+  type: 'test'
+  ...
+# Subtest: PC-19 恢复途中切到 Demo：迟到的 live 打开结果被丢弃且 View 被释放
+ok 56 - PC-19 恢复途中切到 Demo：迟到的 live 打开结果被丢弃且 View 被释放
+  ---
+  duration_ms: 80.7847
+  type: 'test'
+  ...
+# Subtest: PC-20 恢复途中用户打开 B/a.md：恢复的标签只能后台登记
+ok 57 - PC-20 恢复途中用户打开 B/a.md：恢复的标签只能后台登记
+  ---
+  duration_ms: 73.9537
+  type: 'test'
+  ...
+# Subtest: PC-21 重复调用 restore 只执行一次，同一文档只有一个 View
+ok 58 - PC-21 重复调用 restore 只执行一次，同一文档只有一个 View
+  ---
+  duration_ms: 81.7743
+  type: 'test'
+  ...
+# Subtest: PC-22 存储里只有工作区记录，没有任何 Quick File / 草稿数据
+ok 59 - PC-22 存储里只有工作区记录，没有任何 Quick File / 草稿数据
+  ---
+  duration_ms: 70.409
+  type: 'test'
+  ...
+# Subtest: PC-23 Host 不在线时仅恢复界面，不发出任何文件请求
+ok 60 - PC-23 Host 不在线时仅恢复界面，不发出任何文件请求
+  ---
+  duration_ms: 66.1416
+  type: 'test'
+  ...
+# Subtest: PC-07b 没有任何记录时恢复流程什么都不做
+ok 61 - PC-07b 没有任何记录时恢复流程什么都不做
+  ---
+  duration_ms: 30.1547
+  type: 'test'
+  ...
+# Subtest: PC-08b 旧快照里的项目已不存在时，它的展开状态被整体丢弃
+ok 62 - PC-08b 旧快照里的项目已不存在时，它的展开状态被整体丢弃
+  ---
+  duration_ms: 61.7884
+  type: 'test'
+  ...
+# Subtest: PC-11c 恢复出来的内容就是磁盘内容（不是快照里的旧内容）
+ok 63 - PC-11c 恢复出来的内容就是磁盘内容（不是快照里的旧内容）
+  ---
+  duration_ms: 75.2908
+  type: 'test'
+  ...
+# Subtest: PC-23b /api/health 非 200 时按"Host 不可用"降级，而不是当成旧版服务端
+ok 64 - PC-23b /api/health 非 200 时按"Host 不可用"降级，而不是当成旧版服务端
+  ---
+  duration_ms: 60.7555
+  type: 'test'
+  ...
+# Subtest: AS-05a 门禁状态迁移是显式的：hold/release/seal/adopt 各有唯一语义
+ok 65 - AS-05a 门禁状态迁移是显式的：hold/release/seal/adopt 各有唯一语义
+  ---
+  duration_ms: 2.3998
+  type: 'test'
+  ...
+# Subtest: AS-05a2 恢复途中就接管：终态才放开（不抢先落盘残缺状态）
+ok 66 - AS-05a2 恢复途中就接管：终态才放开（不抢先落盘残缺状态）
+  ---
+  duration_ms: 0.4224
+  type: 'test'
+  ...
+# Subtest: AS-01 恢复只登记了 2 个标签时，自动保存不得覆盖 8 个标签的记录
+ok 67 - AS-01 恢复只登记了 2 个标签时，自动保存不得覆盖 8 个标签的记录
+  ---
+  duration_ms: 1657.587
+  type: 'test'
+  ...
+# Subtest: AS-02 恢复期间 flush（关页面）必须被拦住，原记录一字不差
+ok 68 - AS-02 恢复期间 flush（关页面）必须被拦住，原记录一字不差
+  ---
+  duration_ms: 596.0823
+  type: 'test'
+  ...
+# Subtest: AS-03 Host 超时或恢复中断时，原快照与"未确认内容"提示都保留
+ok 69 - AS-03 Host 超时或恢复中断时，原快照与"未确认内容"提示都保留
+  ---
+  duration_ms: 228.4418
+  type: 'test'
+  ...
+# Subtest: AS-04 恢复到达终态后，新状态可以正常写入
+ok 70 - AS-04 恢复到达终态后，新状态可以正常写入
+  ---
+  duration_ms: 237.6574
+  type: 'test'
+  ...
+# Subtest: AS-05 用户接管后是"合并提交"：当前标签 + 未处理的旧标签一条都不丢
+ok 71 - AS-05 用户接管后是"合并提交"：当前标签 + 未处理的旧标签一条都不丢
+  ---
+  duration_ms: 220.3623
+  type: 'test'
+  ...
+# Subtest: DR-01 hadUnsavedChanges 的标签不会被自动重开成 CLEAN 标签
+ok 72 - DR-01 hadUnsavedChanges 的标签不会被自动重开成 CLEAN 标签
+  ---
+  duration_ms: 1434.3289
+  type: 'test'
+  ...
+# Subtest: DR-02 提示不随恢复结束而消失：记录里仍然保留"存在未确认内容"
+ok 73 - DR-02 提示不随恢复结束而消失：记录里仍然保留"存在未确认内容"
+  ---
+  duration_ms: 333.7217
+  type: 'test'
+  ...
+# Subtest: DR-03 多次自动保存都不会抹掉提示；只有用户自己打开该文件才结束
+ok 74 - DR-03 多次自动保存都不会抹掉提示；只有用户自己打开该文件才结束
+  ---
+  duration_ms: 412.2066
+  type: 'test'
+  ...
+# Subtest: DR-04 报告与提示里不存在任何"草稿已恢复"的说法
+ok 75 - DR-04 报告与提示里不存在任何"草稿已恢复"的说法
+  ---
+  duration_ms: 348.2
+  type: 'test'
+  ...
+# Subtest: DR-05 干净标签照常恢复；缺失文件与未确认内容都只影响自己
+ok 76 - DR-05 干净标签照常恢复；缺失文件与未确认内容都只影响自己
+  ---
+  duration_ms: 252.2772
+  type: 'test'
+  ...
+# Subtest: IX-01 连接 Host 期间用户改了分屏比例，迟到恢复不得改回
+ok 77 - IX-01 连接 Host 期间用户改了分屏比例，迟到恢复不得改回
+  ---
+  duration_ms: 1232.6519
+  type: 'test'
+  ...
+# Subtest: IX-02 恢复途中用户切了焦点窗格，恢复结束不得改回旧焦点
+ok 78 - IX-02 恢复途中用户切了焦点窗格，恢复结束不得改回旧焦点
+  ---
+  duration_ms: 471.2692
+  type: 'test'
+  ...
+# Subtest: IX-03 连接期间切到 Demo：迟到的 Host 结果不得把界面拉回 live
+ok 79 - IX-03 连接期间切到 Demo：迟到的 Host 结果不得把界面拉回 live
+  ---
+  duration_ms: 218.9503
+  type: 'test'
+  ...
+# Subtest: IX-04 全程无交互时，布局、比例、焦点、窗格都按记录恢复
+ok 80 - IX-04 全程无交互时，布局、比例、焦点、窗格都按记录恢复
+  ---
+  duration_ms: 296.5587
+  type: 'test'
+  ...
+1..80
+# tests 80
+# suites 0
+# pass 80
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5474.2946

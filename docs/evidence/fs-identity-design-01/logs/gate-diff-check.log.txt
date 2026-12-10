@@ -1,0 +1,8 @@
+$ git diff --check
+exit=0
+
+$ git diff --stat -- apps packages plugins tests
+(以上为空 = 生产代码冻结)
+
+$ git status --short -- apps packages plugins tests
+(以上为空 = 无新增/删除)

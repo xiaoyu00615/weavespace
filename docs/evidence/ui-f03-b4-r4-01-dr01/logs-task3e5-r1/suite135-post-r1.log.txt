@@ -1,0 +1,508 @@
+TAP version 13
+# Subtest: T3E3-A1 初始状态是 absent（未核验），不是 unknown 也不是可信空集
+ok 1 - T3E3-A1 初始状态是 absent（未核验），不是 unknown 也不是可信空集
+  ---
+  duration_ms: 3.1793
+  type: 'test'
+  ...
+# Subtest: T3E3-A2 beginVerification 立即清掉旧 verified 并转 unknown/loading
+ok 2 - T3E3-A2 beginVerification 立即清掉旧 verified 并转 unknown/loading
+  ---
+  duration_ms: 0.9317
+  type: 'test'
+  ...
+# Subtest: T3E3-A3 合法快照登记 verified：key / ids / revision 全部来自同一次快照
+ok 3 - T3E3-A3 合法快照登记 verified：key / ids / revision 全部来自同一次快照
+  ---
+  duration_ms: 0.2665
+  type: 'test'
+  ...
+# Subtest: T3E3-A4 state() 每次返回新对象（不允许调用方持有内部状态）
+ok 4 - T3E3-A4 state() 每次返回新对象（不允许调用方持有内部状态）
+  ---
+  duration_ms: 0.2001
+  type: 'test'
+  ...
+# Subtest: T3E3-B1 空工作区（key null + 空列表）→ identity-null，绝不登记可信空集
+ok 5 - T3E3-B1 空工作区（key null + 空列表）→ identity-null，绝不登记可信空集
+  ---
+  duration_ms: 0.3018
+  type: 'test'
+  ...
+# Subtest: T3E3-B2 key 为 null 但列表非空 → identity-null（两种都不能当证据）
+ok 6 - T3E3-B2 key 为 null 但列表非空 → identity-null（两种都不能当证据）
+  ---
+  duration_ms: 0.2143
+  type: 'test'
+  ...
+# Subtest: T3E3-B3 有效摘要 + 空列表 → inconsistent-snapshot（Host 不可能给出这种组合）
+ok 7 - T3E3-B3 有效摘要 + 空列表 → inconsistent-snapshot（Host 不可能给出这种组合）
+  ---
+  duration_ms: 0.249
+  type: 'test'
+  ...
+# Subtest: T3E3-B4 mutating=true → unknown/mutating，并作废旧 verified
+ok 8 - T3E3-B4 mutating=true → unknown/mutating，并作废旧 verified
+  ---
+  duration_ms: 0.2538
+  type: 'test'
+  ...
+# Subtest: T3E3-B5 非法 revision（负数 / 小数 / 字符串）→ invalid-shape
+ok 9 - T3E3-B5 非法 revision（负数 / 小数 / 字符串）→ invalid-shape
+  ---
+  duration_ms: 0.5255
+  type: 'test'
+  ...
+# Subtest: T3E3-B6 快照 key 与当前客户端 key 不同 → workspace-changed
+ok 10 - T3E3-B6 快照 key 与当前客户端 key 不同 → workspace-changed
+  ---
+  duration_ms: 0.3824
+  type: 'test'
+  ...
+# Subtest: T3E3-C1 成员集合比较忽略顺序
+ok 11 - T3E3-C1 成员集合比较忽略顺序
+  ---
+  duration_ms: 0.2223
+  type: 'test'
+  ...
+# Subtest: T3E3-C2 快照里 projectId 重复 → invalid-shape（重复不是"多一个成员"）
+ok 12 - T3E3-C2 快照里 projectId 重复 → invalid-shape（重复不是"多一个成员"）
+  ---
+  duration_ms: 0.1234
+  type: 'test'
+  ...
+# Subtest: T3E3-C3 快照缺项 → membership-mismatch（不是"项目已移除"）
+ok 13 - T3E3-C3 快照缺项 → membership-mismatch（不是"项目已移除"）
+  ---
+  duration_ms: 0.0974
+  type: 'test'
+  ...
+# Subtest: T3E3-C4 快照多项 → membership-mismatch
+ok 14 - T3E3-C4 快照多项 → membership-mismatch
+  ---
+  duration_ms: 0.0922
+  type: 'test'
+  ...
+# Subtest: T3E3-C5 UNAVAILABLE 项目照收为成员（不按资源树可读性过滤）
+ok 15 - T3E3-C5 UNAVAILABLE 项目照收为成员（不按资源树可读性过滤）
+  ---
+  duration_ms: 0.118
+  type: 'test'
+  ...
+# Subtest: T3E3-C6 非法 projectId（大写 / 空串 / 非字符串）→ invalid-shape
+ok 16 - T3E3-C6 非法 projectId（大写 / 空串 / 非字符串）→ invalid-shape
+  ---
+  duration_ms: 0.148
+  type: 'test'
+  ...
+# Subtest: T3E3-D1 Demo 结论（UNSUPPORTED）→ unknown/demo
+ok 17 - T3E3-D1 Demo 结论（UNSUPPORTED）→ unknown/demo
+  ---
+  duration_ms: 0.0883
+  type: 'test'
+  ...
+# Subtest: T3E3-D2 Legacy 工作区 → unknown/legacy（成员集合在 Legacy 下没有意义）
+ok 18 - T3E3-D2 Legacy 工作区 → unknown/legacy（成员集合在 Legacy 下没有意义）
+  ---
+  duration_ms: 0.096
+  type: 'test'
+  ...
+# Subtest: T3E3-D3 身份待同步 → unknown/identity-pending（快照再漂亮也不算证据）
+ok 19 - T3E3-D3 身份待同步 → unknown/identity-pending（快照再漂亮也不算证据）
+  ---
+  duration_ms: 0.0812
+  type: 'test'
+  ...
+# Subtest: T3E3-D4 请求在途时 key 变了 → workspace-changed（不把旧工作区的成员集合登记给新工作区）
+ok 20 - T3E3-D4 请求在途时 key 变了 → workspace-changed（不把旧工作区的成员集合登记给新工作区）
+  ---
+  duration_ms: 0.0995
+  type: 'test'
+  ...
+# Subtest: T3E3-D5 请求在途时客户端项目列表变了 → membership-mismatch
+ok 21 - T3E3-D5 请求在途时客户端项目列表变了 → membership-mismatch
+  ---
+  duration_ms: 0.0843
+  type: 'test'
+  ...
+# Subtest: T3E3-E1 A 开始 → B 开始 → B 成功 → A 失败：最终保持 B 的 verified
+ok 22 - T3E3-E1 A 开始 → B 开始 → B 成功 → A 失败：最终保持 B 的 verified
+  ---
+  duration_ms: 0.1567
+  type: 'test'
+  ...
+# Subtest: T3E3-E2 A 迟到成功同样不得覆盖 B 的结果
+ok 23 - T3E3-E2 A 迟到成功同样不得覆盖 B 的结果
+  ---
+  duration_ms: 0.1058
+  type: 'test'
+  ...
+# Subtest: T3E3-E3 票据只能结算一次：重复结算被忽略且不覆盖已产生状态
+ok 24 - T3E3-E3 票据只能结算一次：重复结算被忽略且不覆盖已产生状态
+  ---
+  duration_ms: 0.0904
+  type: 'test'
+  ...
+# Subtest: T3E3-E4 当前请求失败 → unknown，并清掉旧 verified
+ok 25 - T3E3-E4 当前请求失败 → unknown，并清掉旧 verified
+  ---
+  duration_ms: 0.1427
+  type: 'test'
+  ...
+# Subtest: T3E3-F1 Live K1 → Demo → Live K1：旧票据不得把结果写回
+ok 26 - T3E3-F1 Live K1 → Demo → Live K1：旧票据不得把结果写回
+  ---
+  duration_ms: 0.1007
+  type: 'test'
+  ...
+# Subtest: T3E3-F2 K1 → K2 → K1：字符串相同但身份修订号已推进，旧票据失效
+ok 27 - T3E3-F2 K1 → K2 → K1：字符串相同但身份修订号已推进，旧票据失效
+  ---
+  duration_ms: 0.0879
+  type: 'test'
+  ...
+# Subtest: T3E3-F3 被新 begin 取代后，即使归属完全回到原值也不能写入
+ok 28 - T3E3-F3 被新 begin 取代后，即使归属完全回到原值也不能写入
+  ---
+  duration_ms: 0.127
+  type: 'test'
+  ...
+# Subtest: T3E3-G1 Host revision 相同但 key 变了 → 不登记（key 才是身份）
+ok 29 - T3E3-G1 Host revision 相同但 key 变了 → 不登记（key 才是身份）
+  ---
+  duration_ms: 0.0957
+  type: 'test'
+  ...
+# Subtest: T3E3-G2 key 相同、revision 变了 → 新证据有效，并记录新 revision
+ok 30 - T3E3-G2 key 相同、revision 变了 → 新证据有效，并记录新 revision
+  ---
+  duration_ms: 0.0887
+  type: 'test'
+  ...
+# Subtest: T3E3-G3 Host 重连后 revision 从更小的值开始：不把旧 revision 当永久下限
+ok 31 - T3E3-G3 Host 重连后 revision 从更小的值开始：不把旧 revision 当永久下限
+  ---
+  duration_ms: 0.1028
+  type: 'test'
+  ...
+# Subtest: T3E3-G4 观察到 Host revision 变化时，旧证据必须显式作废（不会自己"续命"）
+ok 32 - T3E3-G4 观察到 Host revision 变化时，旧证据必须显式作废（不会自己"续命"）
+  ---
+  duration_ms: 0.0877
+  type: 'test'
+  ...
+# Subtest: T3E3-H1 HTTP 404 → host-unsupported（不能据此断定 Host 是 Legacy）
+ok 33 - T3E3-H1 HTTP 404 → host-unsupported（不能据此断定 Host 是 Legacy）
+  ---
+  duration_ms: 0.1511
+  type: 'test'
+  ...
+# Subtest: T3E3-H2 500 / 502 / 503 → request-failed
+ok 34 - T3E3-H2 500 / 502 / 503 → request-failed
+  ---
+  duration_ms: 0.233
+  type: 'test'
+  ...
+# Subtest: T3E3-H3 网络异常 / 超时 / 未知抛出 → request-failed
+ok 35 - T3E3-H3 网络异常 / 超时 / 未知抛出 → request-failed
+  ---
+  duration_ms: 0.208
+  type: 'test'
+  ...
+# Subtest: T3E3-H4 200 但非 JSON → invalid-shape
+ok 36 - T3E3-H4 200 但非 JSON → invalid-shape
+  ---
+  duration_ms: 0.1055
+  type: 'test'
+  ...
+# Subtest: T3E3-H5 200 但结构 / 字段非法 → invalid-shape
+ok 37 - T3E3-H5 200 但结构 / 字段非法 → invalid-shape
+  ---
+  duration_ms: 0.2404
+  type: 'test'
+  ...
+# Subtest: T3E3-H6 当前有效核验的失败必须清掉旧 verified
+ok 38 - T3E3-H6 当前有效核验的失败必须清掉旧 verified
+  ---
+  duration_ms: 0.1101
+  type: 'test'
+  ...
+# Subtest: T3E3-I1 invalidate 清除 verified 并使在途票据无权结算
+ok 39 - T3E3-I1 invalidate 清除 verified 并使在途票据无权结算
+  ---
+  duration_ms: 0.103
+  type: 'test'
+  ...
+# Subtest: T3E3-I2 失效后即使客户端回到完全相同的 key 与项目列表，旧证据也不复活
+ok 40 - T3E3-I2 失效后即使客户端回到完全相同的 key 与项目列表，旧证据也不复活
+  ---
+  duration_ms: 0.0921
+  type: 'test'
+  ...
+# Subtest: T3E3-I3 失效理由原样保留（结构化，不做文案映射）
+ok 41 - T3E3-I3 失效理由原样保留（结构化，不做文案映射）
+  ---
+  duration_ms: 0.1186
+  type: 'test'
+  ...
+# Subtest: T3E3-J1 unknown 经正式出口不能生成 trusted 成员集合
+ok 42 - T3E3-J1 unknown 经正式出口不能生成 trusted 成员集合
+  ---
+  duration_ms: 0.1464
+  type: 'test'
+  ...
+# Subtest: T3E3-J2 合法 verified 经正式出口得到 trusted，且 UNAVAILABLE 项目仍在 ids 里
+ok 43 - T3E3-J2 合法 verified 经正式出口得到 trusted，且 UNAVAILABLE 项目仍在 ids 里
+  ---
+  duration_ms: 1.0252
+  type: 'test'
+  ...
+# Subtest: T3E3-J3 证据失效后正式出口不再导出 verified（alive 退回 unknown）
+ok 44 - T3E3-J3 证据失效后正式出口不再导出 verified（alive 退回 unknown）
+  ---
+  duration_ms: 0.146
+  type: 'test'
+  ...
+# Subtest: T3E3-J4 正式出口的 null 条件逐个成立（每个条件一台独立实例）
+ok 45 - T3E3-J4 正式出口的 null 条件逐个成立（每个条件一台独立实例）
+  ---
+  duration_ms: 0.1722
+  type: 'test'
+  ...
+# Subtest: T3E3-J5 计划层：trusted 下成员标记 eligible，unknown 下进 deferred（不是 drop）
+ok 46 - T3E3-J5 计划层：trusted 下成员标记 eligible，unknown 下进 deferred（不是 drop）
+  ---
+  duration_ms: 0.4554
+  type: 'test'
+  ...
+# Subtest: T3E3-J6 破坏性空集合防护：有效 key + 空列表被拒，计划层不会生成可执行空计划
+ok 47 - T3E3-J6 破坏性空集合防护：有效 key + 空列表被拒，计划层不会生成可执行空计划
+  ---
+  duration_ms: 0.9798
+  type: 'test'
+  ...
+# Subtest: T3E3-J7 不可证成员集合：真实 writer 拒绝规划，记录与指针逐字节不变、零删除
+ok 48 - T3E3-J7 不可证成员集合：真实 writer 拒绝规划，记录与指针逐字节不变、零删除
+  ---
+  duration_ms: 5.0045
+  type: 'test'
+  ...
+# Subtest: T3E3-K1 导出的 ids 是冻结副本：改不动，也污染不到内部证据
+ok 49 - T3E3-K1 导出的 ids 是冻结副本：改不动，也污染不到内部证据
+  ---
+  duration_ms: 2.6162
+  type: 'test'
+  ...
+# Subtest: T3E3-K2 票据按值捕获归属：宿主原地改数组不会改写已发出的票据
+ok 50 - T3E3-K2 票据按值捕获归属：宿主原地改数组不会改写已发出的票据
+  ---
+  duration_ms: 0.1636
+  type: 'test'
+  ...
+# Subtest: T3E3-K3 正式出口返回冻结副本：改它不影响下一次导出
+ok 51 - T3E3-K3 正式出口返回冻结副本：改它不影响下一次导出
+  ---
+  duration_ms: 0.1481
+  type: 'test'
+  ...
+# Subtest: T3E3-L1 unknown 之后的新一次合法核验可以恢复 verified
+ok 52 - T3E3-L1 unknown 之后的新一次合法核验可以恢复 verified
+  ---
+  duration_ms: 0.1383
+  type: 'test'
+  ...
+# Subtest: T3E3-L2 恢复后的证据是新证据：旧票据仍然无权写回
+ok 53 - T3E3-L2 恢复后的证据是新证据：旧票据仍然无权写回
+  ---
+  duration_ms: 0.1178
+  type: 'test'
+  ...
+# Subtest: T3E3-M1 全部 unknown 理由都可达，且没有多余分类
+ok 54 - T3E3-M1 全部 unknown 理由都可达，且没有多余分类
+  ---
+  duration_ms: 0.4187
+  type: 'test'
+  ...
+# Subtest: T3E3-N1 可信集合包含历史项目：它们的标记不得被判成 removed
+ok 55 - T3E3-N1 可信集合包含历史项目：它们的标记不得被判成 removed
+  ---
+  duration_ms: 0.2159
+  type: 'test'
+  ...
+# Subtest: T3E3-N2 项目为 UNAVAILABLE 时，它的历史标记仍按存在处理
+ok 56 - T3E3-N2 项目为 UNAVAILABLE 时，它的历史标记仍按存在处理
+  ---
+  duration_ms: 0.1278
+  type: 'test'
+  ...
+# Subtest: T3E3-O1 legacy 工作区在任何状态下都不导出 VerifiedProjects
+ok 57 - T3E3-O1 legacy 工作区在任何状态下都不导出 VerifiedProjects
+  ---
+  duration_ms: 0.0893
+  type: 'test'
+  ...
+# Subtest: T3E3-O2 正式出口的产物只含 workspaceKey 与 ids（不泄漏其它字段）
+ok 58 - T3E3-O2 正式出口的产物只含 workspaceKey 与 ids（不泄漏其它字段）
+  ---
+  duration_ms: 0.0894
+  type: 'test'
+  ...
+# Subtest: T3E3-O3 模块不再导出纯转换函数（没有第二条可信通道）
+ok 59 - T3E3-O3 模块不再导出纯转换函数（没有第二条可信通道）
+  ---
+  duration_ms: 0.0759
+  type: 'test'
+  ...
+# Subtest: T3E3-P1 跨实例：A 的票据在 B 上无效，B 保持 loading，B 自己的票据可正常结算
+ok 60 - T3E3-P1 跨实例：A 的票据在 B 上无效，B 保持 loading，B 自己的票据可正常结算
+  ---
+  duration_ms: 0.1311
+  type: 'test'
+  ...
+# Subtest: T3E3-P2 跨实例迟到失败：A 的失败票据不得改动 B 的状态
+ok 61 - T3E3-P2 跨实例迟到失败：A 的失败票据不得改动 B 的状态
+  ---
+  duration_ms: 0.1127
+  type: 'test'
+  ...
+# Subtest: T3E3-P3 复制票据字段得到的新对象无效（身份是对象，不是字段）
+ok 62 - T3E3-P3 复制票据字段得到的新对象无效（身份是对象，不是字段）
+  ---
+  duration_ms: 0.1079
+  type: 'test'
+  ...
+# Subtest: T3E3-P4 伪造编号无效；篡改票据字段被运行时拒绝
+ok 63 - T3E3-P4 伪造编号无效；篡改票据字段被运行时拒绝
+  ---
+  duration_ms: 0.8082
+  type: 'test'
+  ...
+# Subtest: T3E3-Q1 篡改票据归属的每个字段都被拒绝，且不影响结算使用的历史归属
+ok 64 - T3E3-Q1 篡改票据归属的每个字段都被拒绝，且不影响结算使用的历史归属
+  ---
+  duration_ms: 0.3039
+  type: 'test'
+  ...
+# Subtest: T3E3-Q2 用"改过归属的外部副本"不能把过期请求重新变成有效请求
+ok 65 - T3E3-Q2 用"改过归属的外部副本"不能把过期请求重新变成有效请求
+  ---
+  duration_ms: 0.1165
+  type: 'test'
+  ...
+# Subtest: T3E3-Q3 票据归属是独立副本：替换宿主对象不影响已发出的票据
+ok 66 - T3E3-Q3 票据归属是独立副本：替换宿主对象不影响已发出的票据
+  ---
+  duration_ms: 0.0833
+  type: 'test'
+  ...
+# Subtest: T3E3-R1 verified 后 loadEpoch 变化 → 出口返回 null 并当场作废；回到旧代次也不复活
+ok 67 - T3E3-R1 verified 后 loadEpoch 变化 → 出口返回 null 并当场作废；回到旧代次也不复活
+  ---
+  duration_ms: 0.1004
+  type: 'test'
+  ...
+# Subtest: T3E3-R2 verified 后 identityRevision 变化 → null 并作废；回到旧修订号不复活
+ok 68 - T3E3-R2 verified 后 identityRevision 变化 → null 并作废；回到旧修订号不复活
+  ---
+  duration_ms: 0.0877
+  type: 'test'
+  ...
+# Subtest: T3E3-R3 观察到 K1 → K2 → K1：回到 K1 仍是 unknown
+ok 69 - T3E3-R3 观察到 K1 → K2 → K1：回到 K1 仍是 unknown
+  ---
+  duration_ms: 0.0925
+  type: 'test'
+  ...
+# Subtest: T3E3-R4 观察到成员集合变化后恢复原集合：仍是 unknown
+ok 70 - T3E3-R4 观察到成员集合变化后恢复原集合：仍是 unknown
+  ---
+  duration_ms: 0.0848
+  type: 'test'
+  ...
+# Subtest: T3E3-R5 identityPending true→false：证据已作废，必须重新核验才能写
+ok 71 - T3E3-R5 identityPending true→false：证据已作废，必须重新核验才能写
+  ---
+  duration_ms: 0.0934
+  type: 'test'
+  ...
+# Subtest: T3E3-R6 Demo / Legacy 切换后恢复 Live / Multi：仍是 unknown
+ok 72 - T3E3-R6 Demo / Legacy 切换后恢复 Live / Multi：仍是 unknown
+  ---
+  duration_ms: 0.103
+  type: 'test'
+  ...
+# Subtest: T3E3-R7 新核验成功后恢复正常写入资格，且旧状态副本进不了写入链
+ok 73 - T3E3-R7 新核验成功后恢复正常写入资格，且旧状态副本进不了写入链
+  ---
+  duration_ms: 0.1261
+  type: 'test'
+  ...
+# Subtest: T3E3-S1 顺序无关：[A,B] vs [B,A] 成立
+ok 74 - T3E3-S1 顺序无关：[A,B] vs [B,A] 成立
+  ---
+  duration_ms: 0.0941
+  type: 'test'
+  ...
+# Subtest: T3E3-S2 客户端重复成员：[A,A] vs [A,B] 不成立
+ok 75 - T3E3-S2 客户端重复成员：[A,A] vs [A,B] 不成立
+  ---
+  duration_ms: 0.0827
+  type: 'test'
+  ...
+# Subtest: T3E3-S3 快照重复成员：[A,B] vs [A,A] 不成立（重复不是"多一个"）
+ok 76 - T3E3-S3 快照重复成员：[A,B] vs [A,A] 不成立（重复不是"多一个"）
+  ---
+  duration_ms: 0.0834
+  type: 'test'
+  ...
+# Subtest: T3E3-S4 双侧都重复：[A,A] vs [A,A] 不成立（不做去重修补）
+ok 77 - T3E3-S4 双侧都重复：[A,A] vs [A,A] 不成立（不做去重修补）
+  ---
+  duration_ms: 0.0786
+  type: 'test'
+  ...
+# Subtest: T3E3-S5 集合不等：[A,B] vs [A,C] 不成立
+ok 78 - T3E3-S5 集合不等：[A,B] vs [A,C] 不成立
+  ---
+  duration_ms: 0.084
+  type: 'test'
+  ...
+# Subtest: T3E3-S6 正式出口也拒绝重复成员（不是只在结算时查）
+ok 79 - T3E3-S6 正式出口也拒绝重复成员（不是只在结算时查）
+  ---
+  duration_ms: 0.0794
+  type: 'test'
+  ...
+# Subtest: T3E3-T1 宽松旧式 key（16 位，isWorkspaceKey 通过）不得登记为新证据
+ok 80 - T3E3-T1 宽松旧式 key（16 位，isWorkspaceKey 通过）不得登记为新证据
+  ---
+  duration_ms: 0.0844
+  type: 'test'
+  ...
+# Subtest: T3E3-T2 非十六进制 / 大写 / 非字符串摘要都不得登记
+ok 81 - T3E3-T2 非十六进制 / 大写 / 非字符串摘要都不得登记
+  ---
+  duration_ms: 0.1813
+  type: 'test'
+  ...
+# Subtest: T3E3-T3 发起时 identityPending=true，途中解除也不得成为证据
+ok 82 - T3E3-T3 发起时 identityPending=true，途中解除也不得成为证据
+  ---
+  duration_ms: 0.0984
+  type: 'test'
+  ...
+# Subtest: T3E3-T4 发起时 pending 且请求失败：仍是 unknown（不被当成"降级成功"）
+ok 83 - T3E3-T4 发起时 pending 且请求失败：仍是 unknown（不被当成"降级成功"）
+  ---
+  duration_ms: 0.0928
+  type: 'test'
+  ...
+1..83
+# tests 83
+# suites 0
+# pass 83
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 320.8934

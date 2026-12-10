@@ -1,0 +1,26 @@
+# 冻结核验（FS-IDENTITY-FIX-02A-R1-FOLLOWUP-VALIDATION）
+# 基线：8461332（原始 FOLLOWUP 基线）；目标：6cc54c0
+
+$ git diff --check
+exit=0
+
+$ git status --short
+
+$ git diff --name-status 8461332..6cc54c0
+A	docs/evidence/fs-identity-fix-02a-r1-followup/closure-addendum.md
+A	docs/evidence/fs-identity-fix-02a-r1-followup/execution-report.md
+M	packages/storage/local-provider.ts
+M	tests/suites/141-fs-identity-d2-and-provider-reads.test.ts
+
+$ git diff --name-status 8461332..6cc54c0 -- apps plugins packages/project-registry docs/evidence/fs-identity-inv-01 docs/evidence/fs-identity-design-01 docs/evidence/fs-identity-fix-02a docs/evidence/fs-identity-fix-02a-r1
+(空 = Host/Shell/插件/根令牌/历史证据目录零改动)
+
+$ sha256sum packages/storage/exact-identity.ts packages/storage/exact-identity-reader.ts
+3b8fc6075418e8fa082863cf31d0eccd1e8832d8b3a55a644b68f4ffd18ed1df *packages/storage/exact-identity.ts
+1919974f2836088465152d2b8f5160ddcfedf1a59be109842845eea201ca07db *packages/storage/exact-identity-reader.ts
+(期望 exact-identity.ts = 3b8fc607…；reader = 1919974f…)
+
+$ git diff 8461332..6cc54c0 --stat -- packages/storage/local-provider.ts tests/suites/141-fs-identity-d2-and-provider-reads.test.ts
+ packages/storage/local-provider.ts                 | 32 +++++---
+ .../141-fs-identity-d2-and-provider-reads.test.ts  | 86 +++++++++++++++-------
+ 2 files changed, 81 insertions(+), 37 deletions(-)

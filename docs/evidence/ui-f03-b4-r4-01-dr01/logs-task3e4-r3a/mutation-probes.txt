@@ -1,0 +1,9 @@
+M37	BITTEN	AssertionError [ERR_ASSERTION]: 被清理的挂载世代不得启动任何恢复	restore=OK
+M38	BITTEN	AssertionError [ERR_ASSERTION]: 取消必须让尚未开始的启动彻底失效，而不是稍后照跑	restore=OK
+M39	BITTEN	AssertionError [ERR_ASSERTION]: 安排本身不得同步执行（要留给 cleanup 取消第一次模拟挂载）	restore=OK
+M40	BITTEN	AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:	restore=OK
+
+| M37 | 取消标记失效：被 cleanup 取消的旧世代仍会启动恢复 | BITTEN | AssertionError [ERR_ASSERTION]: 被清理的挂载世代不得启动任何恢复 | OK |
+| M38 | 取消标记失效：第二次 cancel 之后仍会启动 | BITTEN | AssertionError [ERR_ASSERTION]: 取消必须让尚未开始的启动彻底失效，而不是稍后照跑 | OK |
+| M39 | 启动安排同步执行（给 StrictMode 第一次模拟挂载制造竞争） | BITTEN | AssertionError [ERR_ASSERTION]: 安排本身不得同步执行（要留给 cleanup 取消第一次模拟挂载） | OK |
+| M40 | 恢复重新叠加裸 connectWorkspace 补连接 | BITTEN | AssertionError [ERR_ASSERTION]: Expected values to be strictly equal: | OK |

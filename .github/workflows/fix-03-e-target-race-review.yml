@@ -1,0 +1,80 @@
+name: WeaveSpace FIX-03-E / Independent target-version race review
+# Review-only characterization; production files remain frozen.
+on:
+  push:
+    branches:
+      - 'wip/fs-identity-fix-03-e1-target-cas'
+    paths:
+      - 'tests/helpers/fix03-e-target-cas-red.test.ts'
+      - '.github/workflows/fix-03-e-target-race-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fix03-e-target-race-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  windows-target-race:
+    name: Windows / NTFS / target expectedVersion race
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Verify fixed SHA and install dependencies
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -ne $env:GITHUB_SHA) { throw 'Fixed SHA mismatch' }
+          $node = node --version
+          if ($LASTEXITCODE -ne 0 -or $node -ne 'v22.23.5') { throw 'Node mismatch' }
+          $npm = npm --version
+          if ($LASTEXITCODE -ne 0 -or $npm -ne '10.9.9') { throw 'npm mismatch' }
+          New-Item -ItemType Directory -Path fix03-e-evidence | Out-Null
+          [ordered]@{sha=$head;node=$node;npm=$npm;os=[Environment]::OSVersion.VersionString;temp=[IO.Path]::GetTempPath()} | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 fix03-e-evidence/environment.json
+          npm ci 2>&1 | Tee-Object -FilePath fix03-e-evidence/npm-ci.log
+          $rc = $LASTEXITCODE
+          "npm-ci=$rc" | Set-Content fix03-e-evidence/exits.txt
+          if ($rc -ne 0) { exit $rc }
+      - name: Execute independent target-version race regressions (expected GREEN)
+        run: |
+          node --test --test-reporter=tap tests/helpers/fix03-e-target-cas-red.test.ts 2>&1 | Tee-Object -FilePath fix03-e-evidence/target-race.tap
+          $rc = $LASTEXITCODE
+          "target-race-native=$rc" | Add-Content fix03-e-evidence/exits.txt
+          $tap = Get-Content -Raw fix03-e-evidence/target-race.tap
+          if ($rc -ne 0) { throw "Expected two green regression tests, got native exit $rc" }
+          if (-not $tap.Contains('ok 1 - E01 stale expectedVersion must preserve a target replaced after the initial version read')) { throw 'E01 regression did not pass' }
+          if (-not $tap.Contains('ok 2 - E02 stale expectedVersion must preserve same-object concurrent content changes')) { throw 'E02 regression did not pass' }
+          if (-not $tap.Contains('# tests 2') -or -not $tap.Contains('# pass 2') -or -not $tap.Contains('# fail 0') -or -not $tap.Contains('# cancelled 0')) { throw 'Unexpected TAP summary' }
+          if (-not $tap.Contains('FIX03_EVIDENCE') -or -not $tap.Contains('"label":"E02"')) { throw 'Physical before/after evidence missing' }
+          'expected-green=0' | Add-Content fix03-e-evidence/exits.txt
+      - name: Verify no production source mutation and record Git state
+        if: always()
+        run: |
+          $ErrorActionPreference = 'Continue'
+          git diff --exit-code HEAD -- packages/storage/local-provider.ts packages/contracts/types.ts apps/server/src/server.ts apps/server/src/trash.ts 2>&1 | Set-Content fix03-e-evidence/production-diff.log
+          $rc = $LASTEXITCODE
+          "production-diff=$rc" | Add-Content fix03-e-evidence/exits.txt
+          if ($rc -ne 0) { exit $rc }
+          git rev-parse HEAD | Set-Content fix03-e-evidence/final-head.txt
+          $status = @(git status --porcelain --untracked-files=all)
+          $status | Set-Content fix03-e-evidence/git-status.txt
+          $unexpected = @($status | Where-Object { $_ -notmatch '^\?\? fix03-e-evidence/' })
+          if ($unexpected.Count -ne 0) { throw ('Unexpected worktree changes: ' + ($unexpected -join '; ')) }
+          'git-status=0 (only expected evidence directory untracked)' | Add-Content fix03-e-evidence/exits.txt
+      - name: Upload E characterization evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fix03-e-target-race-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: fix03-e-evidence/**
+          if-no-files-found: error
+          retention-days: 30

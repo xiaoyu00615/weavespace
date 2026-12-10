@@ -1,0 +1,32 @@
+{
+  "runId": "b03v2-2026-12-04T04-59-17-765Z-2b3779dd",
+  "createdAt": "2026-12-04T04:59:21.007Z",
+  "workspace": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\ws-fsid-DZcS9P",
+  "rounds": 150,
+  "stats": {
+    "rounds": 150,
+    "normalNotCommitted": 0,
+    "normalIdentityMissing": 0,
+    "replacedNotCommitted": 0,
+    "replacedIdentityMissing": 0,
+    "eligibleRounds": 150,
+    "normalEvidenceMatchesDisk": 150,
+    "normalEvidenceMismatchDisk": 0,
+    "evidenceStringExact": 150,
+    "evidenceStringRounded": 0,
+    "replacementDetected": 150,
+    "replacementBlind": 0,
+    "blindBecauseFilesystemReuse": 0,
+    "blindBecauseNumberCollision": 0,
+    "blindUnclassified": 0
+  },
+  "anomalies": [],
+  "interpretation": {
+    "eligibleRounds": "同时满足\"两次写入都 COMMITTED 且都带 identity\"的轮次",
+    "replacementDetected": "提交证据 ≠ 替换后磁盘身份（正确识别替换）",
+    "replacementBlind": "提交证据 = 替换后磁盘身份（真正的问题，才可称\"精度/复用导致误判\"）",
+    "classificationRule": "仅当 replacementBlind 且两只对象的精确 ino 可读时分类：ino 相同 → 文件系统复用；ino 不同 → Number 精度碰撞",
+    "nonConclusion": "normalNotCommitted / normalIdentityMissing / replacedNotCommitted / replacedIdentityMissing 不是任何一方的证据，它们只说明该轮不可判定。v1 把它们误算成\"正确识别\"。"
+  },
+  "scriptSha256": "f3ff5819cb150511e3e7bae5f490376f1f36b316db2fd5c16b7e50814189ceed"
+}

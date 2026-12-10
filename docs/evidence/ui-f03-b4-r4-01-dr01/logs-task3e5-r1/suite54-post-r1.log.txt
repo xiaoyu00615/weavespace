@@ -1,0 +1,334 @@
+TAP version 13
+# Subtest: PA-04-01 缺失 acknowledgeScope → 400，且选择器一次都没被调用
+ok 1 - PA-04-01 缺失 acknowledgeScope → 400，且选择器一次都没被调用
+  ---
+  duration_ms: 116.8784
+  type: 'test'
+  ...
+# Subtest: PA-04-02 acknowledgeScope 取值不对（含空串 / true / 近似值）→ 400，不弹窗
+ok 2 - PA-04-02 acknowledgeScope 取值不对（含空串 / true / 近似值）→ 400，不弹窗
+  ---
+  duration_ms: 74.5985
+  type: 'test'
+  ...
+# Subtest: PA-04-03 校验顺序：先 400 再谈意图（已用 intent 缺 ack 仍是 400 而非 410）
+ok 3 - PA-04-03 校验顺序：先 400 再谈意图（已用 intent 缺 ack 仍是 400 而非 410）
+  ---
+  duration_ms: 41.1167
+  type: 'test'
+  ...
+# Subtest: PA-04-04 坏 ack 不占用单飞状态：紧接着的合法请求仍是 202 而不是 409
+ok 4 - PA-04-04 坏 ack 不占用单飞状态：紧接着的合法请求仍是 202 而不是 409
+  ---
+  duration_ms: 57.6213
+  type: 'test'
+  ...
+# Subtest: PA-07-01 选择成功 → 项目 READY、根层可读，响应不含绝对路径
+ok 5 - PA-07-01 选择成功 → 项目 READY、根层可读，响应不含绝对路径
+  ---
+  duration_ms: 63.0187
+  type: 'test'
+  ...
+# Subtest: PA-05-01 系统对话框取消 → CANCELLED，项目数不变
+ok 6 - PA-05-01 系统对话框取消 → CANCELLED，项目数不变
+  ---
+  duration_ms: 31.4861
+  type: 'test'
+  ...
+# Subtest: PA-06-01 选择器不可用 → REJECTED 501，零副作用
+ok 7 - PA-06-01 选择器不可用 → REJECTED 501，零副作用
+  ---
+  duration_ms: 40.651
+  type: 'test'
+  ...
+# Subtest: PA-08-01 重命名只改显示名：projectId / 树 / 磁盘目录名不变
+ok 8 - PA-08-01 重命名只改显示名：projectId / 树 / 磁盘目录名不变
+  ---
+  duration_ms: 81.1331
+  type: 'test'
+  ...
+# Subtest: PA-09-01 名称空白 / 超长 / 含控制字符 → 400，名称保持原样
+ok 9 - PA-09-01 名称空白 / 超长 / 含控制字符 → 400，名称保持原样
+  ---
+  duration_ms: 65.6212
+  type: 'test'
+  ...
+# Subtest: PA-09-02 不存在的项目 → 404；缺 projectId / name 非字符串 → 400
+ok 10 - PA-09-02 不存在的项目 → 404；缺 projectId / name 非字符串 → 400
+  ---
+  duration_ms: 56.2958
+  type: 'test'
+  ...
+# Subtest: PA-09-03 重命名端点需要 T1 令牌（无令牌 → 403）
+ok 11 - PA-09-03 重命名端点需要 T1 令牌（无令牌 → 403）
+  ---
+  duration_ms: 57.9961
+  type: 'test'
+  ...
+# Subtest: PA-03-01 能力探测：托管 / 静态 Multi / Legacy 三种答案
+ok 12 - PA-03-01 能力探测：托管 / 静态 Multi / Legacy 三种答案
+  ---
+  duration_ms: 46.7089
+  type: 'test'
+  ...
+# Subtest: PA-09-04 Legacy 与静态 Multi 的 rename 仍 501（不出现半实现）
+ok 13 - PA-09-04 Legacy 与静态 Multi 的 rename 仍 501（不出现半实现）
+  ---
+  duration_ms: 15.8283
+  type: 'test'
+  ...
+# Subtest: PA-01-01 打开信任模态不发出任何请求
+ok 14 - PA-01-01 打开信任模态不发出任何请求
+  ---
+  duration_ms: 0.6823
+  type: 'test'
+  ...
+# Subtest: PA-02-01 取消模态：零请求、零副作用
+ok 15 - PA-02-01 取消模态：零请求、零副作用
+  ---
+  duration_ms: 0.1753
+  type: 'test'
+  ...
+# Subtest: PA-03-02 确认后顺序：bootstrap → startPick（带 acknowledgeScope），再轮询
+ok 16 - PA-03-02 确认后顺序：bootstrap → startPick（带 acknowledgeScope），再轮询
+  ---
+  duration_ms: 0.5779
+  type: 'test'
+  ...
+# Subtest: PA-01-02 重复确认不会弹第二个选择器（单飞）
+ok 17 - PA-01-02 重复确认不会弹第二个选择器（单飞）
+  ---
+  duration_ms: 0.1941
+  type: 'test'
+  ...
+# Subtest: PA-05-02 选择器取消：结果只报一次，不自动重试
+ok 18 - PA-05-02 选择器取消：结果只报一次，不自动重试
+  ---
+  duration_ms: 0.2046
+  type: 'test'
+  ...
+# Subtest: PA-06-02 选择器不可用 → rejected，且不回落任何文本路径注册
+ok 19 - PA-06-02 选择器不可用 → rejected，且不回落任何文本路径注册
+  ---
+  duration_ms: 0.2309
+  type: 'test'
+  ...
+# Subtest: PA-07-02 APPLIED → 重取项目表 + 加载新项目根层 + 刷新工作区摘要
+ok 20 - PA-07-02 APPLIED → 重取项目表 + 加载新项目根层 + 刷新工作区摘要
+  ---
+  duration_ms: 0.5089
+  type: 'test'
+  ...
+# Subtest: PA-07-03 工作区在等待期间变化（代次失效）→ 迟到结果一律丢弃
+ok 21 - PA-07-03 工作区在等待期间变化（代次失效）→ 迟到结果一律丢弃
+  ---
+  duration_ms: 0.1579
+  type: 'test'
+  ...
+# Subtest: PA-06-03 Host 不发意图（降级）→ 直接 unsupported，且不发 pick 请求
+ok 22 - PA-06-03 Host 不发意图（降级）→ 直接 unsupported，且不发 pick 请求
+  ---
+  duration_ms: 0.1534
+  type: 'test'
+  ...
+# Subtest: PA-03-03 非托管模式下点确认直接给说明，不发任何请求
+ok 23 - PA-03-03 非托管模式下点确认直接给说明，不发任何请求
+  ---
+  duration_ms: 0.1823
+  type: 'test'
+  ...
+# Subtest: PA-09-05 名称校验与 Host 同规则（trim / 64 字 / 控制字符）
+ok 24 - PA-09-05 名称校验与 Host 同规则（trim / 64 字 / 控制字符）
+  ---
+  duration_ms: 0.1553
+  type: 'test'
+  ...
+# Subtest: PA-10-01 SET_PROJECTS 只更新项目表：其它项目的层表与展开状态原样保留
+ok 25 - PA-10-01 SET_PROJECTS 只更新项目表：其它项目的层表与展开状态原样保留
+  ---
+  duration_ms: 1.6619
+  type: 'test'
+  ...
+# Subtest: PA-10-02 分页合并按目录追加，不会把别的项目拖进来
+ok 26 - PA-10-02 分页合并按目录追加，不会把别的项目拖进来
+  ---
+  duration_ms: 0.1357
+  type: 'test'
+  ...
+# Subtest: PA-03-04 真实客户端：bootstrap → startPick → queryPick 落成 READY 项目，且不带任何路径字段
+ok 27 - PA-03-04 真实客户端：bootstrap → startPick → queryPick 落成 READY 项目，且不带任何路径字段
+  ---
+  duration_ms: 61.908
+  type: 'test'
+  ...
+# Subtest: PA-06-04 真实客户端：非托管 Host 的能力探测不得报 managed
+ok 28 - PA-06-04 真实客户端：非托管 Host 的能力探测不得报 managed
+  ---
+  duration_ms: 20.8084
+  type: 'test'
+  ...
+# Subtest: PA-08-02 真实客户端重命名：只改显示名，磁盘目录名与 projectId 不变
+ok 29 - PA-08-02 真实客户端重命名：只改显示名，磁盘目录名与 projectId 不变
+  ---
+  duration_ms: 358.7027
+  type: 'test'
+  ...
+# Subtest: PA-09-06 真实客户端重命名：空名被 Host 拒绝，名称保持原样
+ok 30 - PA-09-06 真实客户端重命名：空名被 Host 拒绝，名称保持原样
+  ---
+  duration_ms: 57.1467
+  type: 'test'
+  ...
+# Subtest: PA-10-03 PROJECT_RENAMED 只替换那一行：层表、当前项目与其它项目原样保留
+ok 31 - PA-10-03 PROJECT_RENAMED 只替换那一行：层表、当前项目与其它项目原样保留
+  ---
+  duration_ms: 0.3743
+  type: 'test'
+  ...
+# Subtest: PA-05-03 系统窗口仍打开时轮询必须是 PENDING（Host 返回 202，不是错误）
+ok 32 - PA-05-03 系统窗口仍打开时轮询必须是 PENDING（Host 返回 202，不是错误）
+  ---
+  duration_ms: 39.0166
+  type: 'test'
+  ...
+# Subtest: PA-11-01 披露同时覆盖浏览范围、读取与保存、执行边界、可撤销
+ok 33 - PA-11-01 披露同时覆盖浏览范围、读取与保存、执行边界、可撤销
+  ---
+  duration_ms: 0.4221
+  type: 'test'
+  ...
+# Subtest: PA-01-03 能力探测：同一身份并发只发一个请求，身份变化后重新问，演示模式不发请求
+ok 34 - PA-01-03 能力探测：同一身份并发只发一个请求，身份变化后重新问，演示模式不发请求
+  ---
+  duration_ms: 0.5303
+  type: 'test'
+  ...
+# Subtest: PA-07-04 Host 已 APPLIED 但项目表读取失败 → registered-unsynced，不是"添加失败"
+ok 35 - PA-07-04 Host 已 APPLIED 但项目表读取失败 → registered-unsynced，不是"添加失败"
+  ---
+  duration_ms: 0.2889
+  type: 'test'
+  ...
+# Subtest: PA-07-05 Host 已 APPLIED 但根层加载失败 → registered-unsynced，项目行仍可见
+ok 36 - PA-07-05 Host 已 APPLIED 但根层加载失败 → registered-unsynced，项目行仍可见
+  ---
+  duration_ms: 0.2748
+  type: 'test'
+  ...
+# Subtest: PA-05-04 轮询中断 → unknown：不宣称"没添加"，也不自动重试
+ok 37 - PA-05-04 轮询中断 → unknown：不宣称"没添加"，也不自动重试
+  ---
+  duration_ms: 0.1585
+  type: 'test'
+  ...
+# Subtest: PA-05-05 等待超时 → unknown（不是 failed），且不重发 pick
+ok 38 - PA-05-05 等待超时 → unknown（不是 failed），且不重发 pick
+  ---
+  duration_ms: 0.1561
+  type: 'test'
+  ...
+# Subtest: PA-07-06 结果未知时只读核对能补齐界面：resync 不重发 pick
+ok 39 - PA-07-06 结果未知时只读核对能补齐界面：resync 不重发 pick
+  ---
+  duration_ms: 0.2765
+  type: 'test'
+  ...
+# Subtest: PA-07-07 本次提交使工作区摘要更新属于合法转移：onWorkspaceKey 同步更新身份后仍判 applied
+ok 40 - PA-07-07 本次提交使工作区摘要更新属于合法转移：onWorkspaceKey 同步更新身份后仍判 applied
+  ---
+  duration_ms: 0.1924
+  type: 'test'
+  ...
+# Subtest: PA-07-08 外部代次变化（切模式/重连/换工作区）仍阻止旧响应回填，本次提交不会
+ok 41 - PA-07-08 外部代次变化（切模式/重连/换工作区）仍阻止旧响应回填，本次提交不会
+  ---
+  duration_ms: 0.1517
+  type: 'test'
+  ...
+# Subtest: PA-12-01 onProjects 抛异常 → registered-unsynced，模态收敛且可以重新开始
+ok 42 - PA-12-01 onProjects 抛异常 → registered-unsynced，模态收敛且可以重新开始
+  ---
+  duration_ms: 0.164
+  type: 'test'
+  ...
+# Subtest: PA-12-02 loadRoot 抛异常 → registered-unsynced，busy 释放
+ok 43 - PA-12-02 loadRoot 抛异常 → registered-unsynced，busy 释放
+  ---
+  duration_ms: 0.1382
+  type: 'test'
+  ...
+# Subtest: PA-12-03 onWorkspaceKey 抛异常 → 仍算 applied（列表与树已同步），busy 释放
+ok 44 - PA-12-03 onWorkspaceKey 抛异常 → 仍算 applied（列表与树已同步），busy 释放
+  ---
+  duration_ms: 0.1452
+  type: 'test'
+  ...
+# Subtest: PA-12-04 等待函数抛异常 → unknown，不重发 pick，busy 释放
+ok 45 - PA-12-04 等待函数抛异常 → unknown，不重发 pick，busy 释放
+  ---
+  duration_ms: 0.1417
+  type: 'test'
+  ...
+# Subtest: PA-12-05 编排层自身抛出 → confirm 收敛为 unknown，且不会停在 picking
+ok 46 - PA-12-05 编排层自身抛出 → confirm 收敛为 unknown，且不会停在 picking
+  ---
+  duration_ms: 0.1535
+  type: 'test'
+  ...
+# Subtest: R2-01-01 正常恢复：项目表 + 缺失根层 + 摘要全部同步，已加载的不重读
+ok 47 - R2-01-01 正常恢复：项目表 + 缺失根层 + 摘要全部同步，已加载的不重读
+  ---
+  duration_ms: 0.622
+  type: 'test'
+  ...
+# Subtest: R2-01-02 等待期间切到 Demo：不得回填任何结果
+ok 48 - R2-01-02 等待期间切到 Demo：不得回填任何结果
+  ---
+  duration_ms: 0.1782
+  type: 'test'
+  ...
+# Subtest: R2-01-03 等待期间切到 Demo 再切回 Live（真实切换会推进代次）：旧结果不得回填
+ok 49 - R2-01-03 等待期间切到 Demo 再切回 Live（真实切换会推进代次）：旧结果不得回填
+  ---
+  duration_ms: 0.1894
+  type: 'test'
+  ...
+# Subtest: R2-01-04 等待期间切换工作区（代次失效，mode 仍是 live）：不得回填
+ok 50 - R2-01-04 等待期间切换工作区（代次失效，mode 仍是 live）：不得回填
+  ---
+  duration_ms: 0.129
+  type: 'test'
+  ...
+# Subtest: R2-01-05 指定 projectId：只补那一个根层，其它缺失项目不动
+ok 51 - R2-01-05 指定 projectId：只补那一个根层，其它缺失项目不动
+  ---
+  duration_ms: 0.155
+  type: 'test'
+  ...
+# Subtest: R2-01-06 未指定 projectId 且读取失败：保持 ok:false，不把失败当"已添加"
+ok 52 - R2-01-06 未指定 projectId 且读取失败：保持 ok:false，不把失败当"已添加"
+  ---
+  duration_ms: 0.1581
+  type: 'test'
+  ...
+# Subtest: R2-01-07 根层被拒绝/失败时不得谎报"已重新读取项目列表"（TREE-01 要求 8）
+ok 53 - R2-01-07 根层被拒绝/失败时不得谎报"已重新读取项目列表"（TREE-01 要求 8）
+  ---
+  duration_ms: 0.1424
+  type: 'test'
+  ...
+# Subtest: R2-01-08 根层 failed 同样不被当成成功（防止把异常当加载完成）
+ok 54 - R2-01-08 根层 failed 同样不被当成成功（防止把异常当加载完成）
+  ---
+  duration_ms: 0.1106
+  type: 'test'
+  ...
+1..54
+# tests 54
+# suites 0
+# pass 54
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1692.1137

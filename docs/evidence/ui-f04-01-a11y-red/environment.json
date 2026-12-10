@@ -1,0 +1,14 @@
+{
+  "task": "UI-F04-01-A11Y-01-RED",
+  "at": "2026-12-07T12:34:13.530Z",
+  "app": "http://127.0.0.1:5178/",
+  "cdpPort": 9225,
+  "inputMode": "cdp",
+  "node": "v22.23.4",
+  "target": {
+    "id": "306B8E62E2608EDBE29740AB754739B9",
+    "title": "织界 WeaveSpace · 工作台（S9-A 演示）",
+    "url": "http://127.0.0.1:5178/"
+  },
+  "browser": "Chrome/158.0.8127.108"
+}

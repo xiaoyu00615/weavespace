@@ -1,0 +1,148 @@
+TAP version 13
+# Subtest: T3E6-A1 200 + APPLIED + 项目数组 → 原样返回（顺序与字段不变）
+ok 1 - T3E6-A1 200 + APPLIED + 项目数组 → 原样返回（顺序与字段不变）
+  ---
+  duration_ms: 47.2912
+  type: 'test'
+  ...
+# Subtest: T3E6-A2 200 + APPLIED + 空数组 → 合法空列表，返回 []
+ok 2 - T3E6-A2 200 + APPLIED + 空数组 → 合法空列表，返回 []
+  ---
+  duration_ms: 12.7483
+  type: 'test'
+  ...
+# Subtest: T3E6-A3 404 → 抛错（不得当成"没有项目"）
+ok 3 - T3E6-A3 404 → 抛错（不得当成"没有项目"）
+  ---
+  duration_ms: 8.4285
+  type: 'test'
+  ...
+# Subtest: T3E6-A4 500 + 错误 JSON → 抛错
+ok 4 - T3E6-A4 500 + 错误 JSON → 抛错
+  ---
+  duration_ms: 12.474
+  type: 'test'
+  ...
+# Subtest: T3E6-A5 502 + HTML（JSON 解析失败）→ 抛错
+ok 5 - T3E6-A5 502 + HTML（JSON 解析失败）→ 抛错
+  ---
+  duration_ms: 11.7668
+  type: 'test'
+  ...
+# Subtest: T3E6-A6 200 但响应体不是 JSON → 抛错
+ok 6 - T3E6-A6 200 但响应体不是 JSON → 抛错
+  ---
+  duration_ms: 15.1939
+  type: 'test'
+  ...
+# Subtest: T3E6-A7 200 + APPLIED 但缺少 projects 字段 → 抛错
+ok 7 - T3E6-A7 200 + APPLIED 但缺少 projects 字段 → 抛错
+  ---
+  duration_ms: 7.9943
+  type: 'test'
+  ...
+# Subtest: T3E6-A8 200 + APPLIED 但 projects 不是数组 → 抛错
+ok 8 - T3E6-A8 200 + APPLIED 但 projects 不是数组 → 抛错
+  ---
+  duration_ms: 7.4698
+  type: 'test'
+  ...
+# Subtest: T3E6-A9 200 + APPLIED 但条目结构非法 → 抛错
+ok 9 - T3E6-A9 200 + APPLIED 但条目结构非法 → 抛错
+  ---
+  duration_ms: 31.6433
+  type: 'test'
+  ...
+# Subtest: T3E6-A10 status 不是 APPLIED（200 REJECTED）→ 抛错
+ok 10 - T3E6-A10 status 不是 APPLIED（200 REJECTED）→ 抛错
+  ---
+  duration_ms: 7.4527
+  type: 'test'
+  ...
+# Subtest: T3E6-A11 网络断开（连接被拒）→ 抛错，不返回 []
+ok 11 - T3E6-A11 网络断开（连接被拒）→ 抛错，不返回 []
+  ---
+  duration_ms: 5.5053
+  type: 'test'
+  ...
+# Subtest: T3E6-A12 错误信息不得携带 Host 原始 message（可能含本机绝对路径）
+ok 12 - T3E6-A12 错误信息不得携带 Host 原始 message（可能含本机绝对路径）
+  ---
+  duration_ms: 5.5091
+  type: 'test'
+  ...
+# Subtest: T3E6-A13 200 + JSON null → 抛 ProjectListError（httpStatus 200 / errorCode null）
+ok 13 - T3E6-A13 200 + JSON null → 抛 ProjectListError（httpStatus 200 / errorCode null）
+  ---
+  duration_ms: 5.5863
+  type: 'test'
+  ...
+# Subtest: T3E6-A14 500 + JSON null → 抛 ProjectListError（httpStatus 500 / errorCode null）
+ok 14 - T3E6-A14 500 + JSON null → 抛 ProjectListError（httpStatus 500 / errorCode null）
+  ---
+  duration_ms: 9.4324
+  type: 'test'
+  ...
+# Subtest: T3E6-B1 /api/health 正常但 /api/projects 502：loadWorkspace 收敛为 null
+ok 15 - T3E6-B1 /api/health 正常但 /api/projects 502：loadWorkspace 收敛为 null
+  ---
+  duration_ms: 12.5236
+  type: 'test'
+  ...
+# Subtest: T3E6-B1b 失败时派发的动作里没有"成功的空项目表"（SET_PROJECTS []）
+ok 16 - T3E6-B1b 失败时派发的动作里没有"成功的空项目表"（SET_PROJECTS []）
+  ---
+  duration_ms: 11.894
+  type: 'test'
+  ...
+# Subtest: T3E6-B2 合法空列表：仍然派发 SET_PROJECTS []，加载成功（不得被误伤）
+ok 17 - T3E6-B2 合法空列表：仍然派发 SET_PROJECTS []，加载成功（不得被误伤）
+  ---
+  duration_ms: 14.0516
+  type: 'test'
+  ...
+# Subtest: T3E6-B3 失败链路不碰标记存储：记录、指针、日志逐字节不变，且拒绝写入
+ok 18 - T3E6-B3 失败链路不碰标记存储：记录、指针、日志逐字节不变，且拒绝写入
+  ---
+  duration_ms: 20.8969
+  type: 'test'
+  ...
+# Subtest: T3E6-B4 对照：若把失败登记成"可信空集"，项目级标记会被 drop 掉（这就是必须抛错的原因）
+ok 19 - T3E6-B4 对照：若把失败登记成"可信空集"，项目级标记会被 drop 掉（这就是必须抛错的原因）
+  ---
+  duration_ms: 2.2928
+  type: 'test'
+  ...
+# Subtest: T3E6-B5 成功列表下 alive 仍为 trusted，标记按正常路径保留（证明修复没有过度收紧）
+ok 20 - T3E6-B5 成功列表下 alive 仍为 trusted，标记按正常路径保留（证明修复没有过度收紧）
+  ---
+  duration_ms: 2.9425
+  type: 'test'
+  ...
+# Subtest: T3E6-C1 resync：列表刷新失败 → ok:false，且不回填任何项目表
+ok 21 - T3E6-C1 resync：列表刷新失败 → ok:false，且不回填任何项目表
+  ---
+  duration_ms: 1.3464
+  type: 'test'
+  ...
+# Subtest: T3E6-C2 添加：Host 已 APPLIED 但列表刷新失败 → registered-unsynced（不是失败、也不是成功）
+ok 22 - T3E6-C2 添加：Host 已 APPLIED 但列表刷新失败 → registered-unsynced（不是失败、也不是成功）
+  ---
+  duration_ms: 1.5118
+  type: 'test'
+  ...
+# Subtest: T3E6-C3 移除：结果未知且列表刷新失败 → unknown（不得解释成已移除）
+ok 23 - T3E6-C3 移除：结果未知且列表刷新失败 → unknown（不得解释成已移除）
+  ---
+  duration_ms: 0.9495
+  type: 'test'
+  ...
+1..23
+# tests 23
+# suites 0
+# pass 23
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 551.0522

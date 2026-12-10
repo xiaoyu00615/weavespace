@@ -1,54 +1,69 @@
-# 织界 WeaveSpace — F0 完整工程启动包 v0.2
+# 织界 WeaveSpace
 
-> **名称：织界（WeaveSpace） · 仓库：`weavespace` · 状态：F0 架构提案 / 待正式审查与签收；尚未编写、编译或验证业务系统。** 生成日：2026-11-10（Asia/Taipei）。
-> **产品定位**：本地优先、文件驱动、模块化插件、分屏工作台、AI 可操作，未来支持局域网和远程存储。
+**产品版本：V0.1.0-rc.1（首版候选）**  
+**产品形态：本地优先、插件化的项目与文件工作台，内置可选的普通 AI 对话。**  
+**状态：V0.1 主线收敛中；尚未完成用户本机验收、真实供应商 API 验收及正式发布批准。**
 
-**GitHub 仓库描述建议：** WeaveSpace — A modular, AI-ready workspace for exploring, editing, visualizing, and connecting files across projects. Extensible through plugins, with local-first design and remote collaboration.
+WeaveSpace 把多个本地项目、文件编辑、工作区布局和插件面板放在同一个工作台中。核心工作台不依赖 AI 才能使用；文件访问与写入由本机 Host、项目授权和存储层管理，Shell 负责呈现与交互。
 
-## 首次落地从这里开始
+## V0.1 已纳入的产品范围
 
-1. 阅读 [`START_HERE_首次落地.md`](START_HERE_首次落地.md) 和 [`docs/00_基线状态与裁决.md`](docs/00_基线状态与裁决.md)。
-2. 打开 `diagrams/01_系统全景.png` 和 `diagrams/05_工程路线.png` 看架构和阶段路径。
-3. 在自己的 Windows 电脑建立空目录 `D:\Workspace\projects\weavespace`，把**本工程包文件夹内**所有文件复制进去（**不是**把 zip 文件整体当作 Git 源代码提交）。
-4. 阅读 `docs/13_GitHub双电脑配置.md`，先本地 Git 初始化，再建立 GitHub **空私有仓库**并添加 `origin`。不要混入 Work Relay 或 Local Agent Hub 的代码。
-5. 先执行 F0 架构审查与 P0 验证；目前不应视为可运行产品。
+- 多项目管理、项目目录树、单文件 Quick File。
+- 文档打开、标签切换、分屏、编辑、保存、冲突提示与回收区工作流。
+- 工作区布局保存与恢复；灰白基础主题。
+- 插件管理、格式查看器、右侧 Side Dock 与底部 Dock 插槽。
+- 独立的普通 AI Chat 插件：用户主动输入文本的多轮对话，项目会话隔离保存。
+- Windows 本地托管 Host、原生凭据存储和固定 SHA 版本准备/更新/回滚机制。
 
-## 目录导航（每份资料仅负责一种问题）
+## V0.1 明确不包含
 
-| 文档 | 解决的问题 |
+- DSH Agent 执行：DSH 插件保持独立、关闭，`executionEnabled=false`。
+- AI 自动读取项目文件、选区、文件夹、索引或附件。
+- AI 文件编辑、工具调用、Shell 执行、MCP 执行或 Agent loop。
+- 默认开启 LAN、远程访问或云存储 Provider。
+- 对第三方插件提供强进程沙箱。当前插件运行隔离等级必须以实际实现为准，不能把同进程错误边界称为沙箱。
+
+## 当前验收状态
+
+| 项目 | 状态 |
 |---|---|
-| [`docs/00_基线状态与裁决.md`](docs/00_基线状态与裁决.md) | 哪些已形成共识、哪些只是候选、哪些尚未决定？ |
-| [`docs/01_产品范围与场景.md`](docs/01_产品范围与场景.md) | 第一版做什么，不做什么？ |
-| [`docs/02_总体架构.md`](docs/02_总体架构.md) | 层次、方向、信任边界和完整数据流是什么？ |
-| [`docs/03_模块职责与接口清单.md`](docs/03_模块职责与接口清单.md) | 各模块由谁负责，如何调用？ |
-| [`docs/04_核心数据契约.md`](docs/04_核心数据契约.md) | Resource、Document、Command、Event 的不变量是什么？ |
-| [`docs/05_插件SDK与生命周期.md`](docs/05_插件SDK与生命周期.md) | 如何添加一种格式或一种能力而不改 Core？ |
-| [`docs/06_文件编辑保存与恢复.md`](docs/06_文件编辑保存与恢复.md) | 如何处理分屏、并发、冲突、崩溃、写入？ |
-| [`docs/07_AI上下文与外部控制.md`](docs/07_AI上下文与外部控制.md) | 如何让内置及外部 AI 安全操作局部 / 单文件 / 全项目？ |
-| [`docs/08_存储网络与权限.md`](docs/08_存储网络与权限.md) | GitHub、云盘、LAN 与 ACL 如何预留？ |
-| [`docs/09_日志监控诊断规范.md`](docs/09_日志监控诊断规范.md) | 如何用时间戳、日志、Trace、故障现场排障？ |
-| [`docs/10_工作区UI与分屏.md`](docs/10_工作区UI与分屏.md) | 用户草图、布局管理、视图插槽如何设计？ |
-| [`docs/11_工程阶段时间线.md`](docs/11_工程阶段时间线.md) | 按什么依赖顺序研发、何时验收？ |
-| [`docs/12_工程硬约束与验收.md`](docs/12_工程硬约束与验收.md) | 不可破坏的工程约束和验收门槛？ |
-| [`docs/13_GitHub双电脑配置.md`](docs/13_GitHub双电脑配置.md) | Git 身份、SSH、初始化和切换设备？ |
-| [`docs/14_测试策略与故障注入.md`](docs/14_测试策略与故障注入.md) | 如何证明核心边界有效？ |
-| [`docs/15_架构审查与剩余风险.md`](docs/15_架构审查与剩余风险.md) | 有哪些遗漏、重复建设与未验证假设？ |
-| [`docs/16_决策记录_ADR.md`](docs/16_决策记录_ADR.md) | 哪些决策可以追溯、改变时如何管理？ |
-| [`docs/17_首轮开发任务交接.md`](docs/17_首轮开发任务交接.md) | 交给 DSH / WorkBuddy / GPT 开始研发的任务单 |
+| 冻结候选自动化 CI | 通过：3 套 workflow、15/15 Job |
+| P0 回归 | 2845 通过、0 失败、2 跳过、1 TODO |
+| AI 专项 | 136/136 |
+| 更新器契约与真实构建/回滚 | 10/10 + 3/3 |
+| 安全控制、Windows ACL、发布门禁 | 通过对应 CI；详见证据索引 |
+| 用户 Windows 本机安装与体验 | 待执行 |
+| 真实供应商 API Key 与对话 | 待执行 |
+| 正式远端发布与批准 | HOLD |
 
-## 配套物料
+自动化通过不等于用户电脑安装通过，也不等于真实供应商联调通过。固定 SHA、运行编号、跳过项与 TODO 见 [V0.1 验收证据索引](docs/43_V0.1_验收证据与风险清单.md)。
 
-- `diagrams/*.dot`：完整可编辑架构图 Graphviz 源码；`*.svg`、`*.png` 为可直接查看的导出。
-- `references/user-ui-wireframe.png`：用户提供的原始 UI 草图，仅供设计参考（是否上传公开仓库由用户决定）。
-- `contracts/schemas/*.json`：**提案级**的 JSON Schema，不是运行时 SDK 的最终承诺。
-- `examples/*.json`：示意数据；无真实密钥或项目文件。
-- `tools/check_package.py`：仅使用 Python 标准库的文件、JSON 与参考检查脚本。
-- `.gitignore` / `.editorconfig` / `.gitattributes`：跨设备基础文件配置。
+## 仓库路径
 
-## 重要说明
+建议的 Windows 开发目录：`D:\Workspace\projects\weavespace`（可自定义）。该路径是本地示例，不是固定安装目录。
 
-1. 本工程包是**架构启动资料**，不是已经实现的完整软件。`P0` 原型验收前不得声称数据安全与隔离能力已经实现。
-2. 文件格式、接口名、扩展名（如 `.wcanvas`）属于候选。冻结前需做技术探针和冲突检查。
-3. 不默认授权 AI 或插件读取整个硬盘；不默认开启 LAN；不默认向任何外部模型上传原文件。
-4. 对已有 Work Relay / Local Agent Hub 项目无修改、无合并或代码依赖。
-5. 工程包不包含商业许可文本；公开仓库前需单独确定开源许可及所含参考图的再发布许可。
+## 从这里开始
+
+- [文档总索引](docs/README.md)
+- [V0.1 产品基线与状态](docs/00_基线状态与裁决.md)
+- [Windows 本地启动与更新](docs/09_本地启动与版本更新.md)
+- [普通 AI Chat 配置](docs/08_AI%20Chat%20配置与启动.md)
+- [研发协作手册](docs/41_研发协作与任务交接手册.md)
+- [后续版本路线图](docs/42_后续版本路线图.md)
+- [本机验收任务 Issue #6](https://github.com/xiaoyu00615/weavespace/issues/6)
+
+## 仓库结构
+
+- `apps/shell`：React/Vite 工作台界面。
+- `apps/server`：本机 Host、项目授权、资源与会话服务。
+- `packages`：contracts、command、permission、storage、document、plugin-runtime、project-registry、AI 与 observability 等基础模块。
+- `plugins`：markdown、plaintext、image-viewer、ai-chat、dsh-ai、workspace-summary、dock-status 等插件。
+- `tools/release`：独立版本准备、启动、更新与回滚控制面。
+- `tests`：契约、单元、集成、真实浏览器与 Windows 专项测试。
+- `docs/evidence`：历史原始证据与验收归档。
+
+## 研发基线
+
+V0.1 代码基线：`a46ce0754e751e0ba5707832e03a463e627c5538`（`wip/rel-final-04d-r2-unified-candidate`）。主线整理从该固定候选开始，保留其 673 个祖先提交，不重写历史。后续 04E 存储/迁移增强分支不属于本次 V0.1 候选，不自动并入。
+
+**正式发布保持 HOLD。** 不要把 `preview` / `stable` 通道、Git tag 或远端发布引用指向本候选，除非完成本机验收、真实 API 验收、最终审查并获得明确发布批准。

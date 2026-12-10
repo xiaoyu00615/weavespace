@@ -1,0 +1,28 @@
+# UI-F03-B4-R2 变异报告（套件 122）
+
+M-B4R2A  BITTEN  fail=2 pass=13
+        - R2-01 关闭左格期间，可用 View 选择自动避开正在释放的那个
+        - R2-02 Host 已关掉左格但响应未返回时，编辑只走右格 View
+        restored=true
+M-B4R2B  BITTEN  fail=1 pass=14
+        - R2-04 选择之后发送之前 View 进入关闭：改选右格，不用失效身份
+        restored=true
+M-B4R2C  BITTEN  fail=1 pass=14
+        - R2-03 编辑在飞时关闭同一格：close 必须等编辑结束再发
+        restored=true
+M-B4R2D  BITTEN  fail=1 pass=14
+        - R2-07 单格关闭最后一格被输入打断：不撤记录、不丢草稿、实例留成 pending
+        restored=true
+M-B4R2E  BITTEN  fail=1 pass=14
+        - R2-08 保存持有锁时关闭被拒绝，且一个 close 请求都不发
+        restored=true
+M-B4R2F  BITTEN  fail=2 pass=13
+        - R2-06 最后一格有未同步草稿：关闭被 Host 拒绝，文档与草稿都在
+        - R2-10 最后一次关闭被 Host 拒绝后：原实例可用，继续编辑并保存成功
+        restored=true
+M-B4R2G  BITTEN  fail=1 pass=14
+        - R2-11a 迟到绑定不得挂回正在关闭的实例
+        restored=true
+
+=== 汇总 ===
+7/7 个变异被咬住；全部还原 = true

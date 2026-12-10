@@ -1,0 +1,461 @@
+{
+  "pre": "6ca5feea425e8902765b4c694bb194015819a97c",
+  "source": "4834a55971cbeab246a69ce53382aaf70b66772f",
+  "historicalComparison": "63ace94492329258c196def54b8c694b3e347a99",
+  "preBlobs": 1422,
+  "sourceBlobs": 1397,
+  "comparisonBlobs": 1376,
+  "preSourceDifferences": 78,
+  "sourceDelta": [
+    {
+      "path": ".github/workflows/windows-ci.yml",
+      "old": "a5919f516245d38c13736fa7a02942881abead57",
+      "pre": null,
+      "source": "30606bb032b74e2a2cb0b8fd9cfcab9a8fb9cb84",
+      "action": "ADD_WORKFLOW_WITH_BRANCH_AND_LABEL_ONLY"
+    },
+    {
+      "path": "docs/evidence/dev-ci-01ab/diagnostic-plan.md",
+      "old": null,
+      "pre": null,
+      "source": "a22f43e1efb170cd135828c1432d351fb1ac38e9",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "docs/evidence/dev-ci-01ab/historical-80-control-match.json",
+      "old": null,
+      "pre": null,
+      "source": "51e163622e6072ffe507632f51fac8273fa79e85",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "docs/evidence/dev-ci-01ab/r1-observed-evidence.md",
+      "old": null,
+      "pre": null,
+      "source": "b74c7fba75b3d9d797bcfd9527612bf573f302bd",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "docs/evidence/dev-ci-01ab/r1-selected-job-output.txt",
+      "old": null,
+      "pre": null,
+      "source": "94a7808cef887d91a25278a863b843ef6a3ac599",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "docs/evidence/dev-ci-01ab/r2-final-evidence.md",
+      "old": null,
+      "pre": null,
+      "source": "4cee521641ca6452f9be0153b56e0f9c8a6211e8",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "docs/evidence/dev-ci-01ab/r2-selected-job-output.txt",
+      "old": null,
+      "pre": null,
+      "source": "703d5bfe55c31716eb8d260f25571e97fbcf04d8",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "docs/evidence/dev-ci-02ab/first-run-report.md",
+      "old": null,
+      "pre": null,
+      "source": "77fb2623cbd1adbb2d7da8b8d6661ad214544465",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "docs/evidence/dev-ci-02ab/first-run-selected-job-output.txt",
+      "old": null,
+      "pre": null,
+      "source": "553ec8d07da4603ce274137667e665c48f81f9b8",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "docs/evidence/dev-ci-02ab/plan.md",
+      "old": null,
+      "pre": null,
+      "source": "73834d75d0400aa955f3174bcd999e8c012ecbd6",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "docs/evidence/dev-ci-02c/final-report.md",
+      "old": null,
+      "pre": null,
+      "source": "3e193a2c28355c0e2072acba61211b9034f5ee03",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "docs/evidence/dev-ci-02c/first-compile-failure-output.txt",
+      "old": null,
+      "pre": null,
+      "source": "09735996b0d0c820e2ad5b070f98bdaee4041078",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "docs/evidence/dev-ci-02c/green-selected-job-output.txt",
+      "old": null,
+      "pre": null,
+      "source": "6cf449b03f44bb3dbc936bbc119f6551a6aa5a46",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "docs/evidence/dev-ci-02c/implementation.md",
+      "old": null,
+      "pre": null,
+      "source": "f047435c268c091aebf7112135ddf355af3194f0",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "docs/evidence/dev-ci-02c/plan.md",
+      "old": null,
+      "pre": null,
+      "source": "9691ce8d6be53d10cae031fdc1fd226163d2e4d1",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "docs/evidence/dev-ci-02c/red-behavior-output.txt",
+      "old": null,
+      "pre": null,
+      "source": "a0d655fec895ea2a52d5538a06c7e0172d83227e",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "docs/evidence/dev-ci-02c/red-first-attempt.md",
+      "old": null,
+      "pre": null,
+      "source": "e120da6ba636f8e746c1b5a95391ad903fe718f1",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "docs/evidence/dev-ci-02c/tap-comparison.json",
+      "old": null,
+      "pre": null,
+      "source": "7fb81a37ae2e698ffbaf9a510aefb206893fa0f0",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "tests/helpers/bounded-waits.ts",
+      "old": null,
+      "pre": null,
+      "source": "9834f0261082e160786f946a425f8b782ba98d84",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "tests/helpers/s11c-harness.ts",
+      "old": "6b271b087084b21ad694e50696a29dedc60fd8db",
+      "pre": "6b271b087084b21ad694e50696a29dedc60fd8db",
+      "source": "249accb16c853d755e4afea5052cca8325527965",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "tests/suites/115-s11uif03b2-view-groups.test.ts",
+      "old": "14174ade40fc57b07f88bea034877104c5fe1dfb",
+      "pre": "14174ade40fc57b07f88bea034877104c5fe1dfb",
+      "source": "c419b77738a48cd5f7ae4d6c6af524ace4a8972f",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "tests/suites/116-s11uif03b3-view-instance-session.test.ts",
+      "old": "106a32f06d88352da0189b40c01f4d97db42a123",
+      "pre": "106a32f06d88352da0189b40c01f4d97db42a123",
+      "source": "6aab15272fc2ea4fe2235111965f6602e5cf2616",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "tests/suites/119-s11uif03b3r3-transaction-final.test.ts",
+      "old": "619de5c81131989f91ecd2098ee8569803e38c8d",
+      "pre": "619de5c81131989f91ecd2098ee8569803e38c8d",
+      "source": "e778068408cf68a238417d42b505dfba2cbfe1b8",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "tests/suites/123-s11uif03b4r3-recursive-workspace.test.ts",
+      "old": "53c3c5e7eaeb857eb751837f558959a8ad84e015",
+      "pre": "53c3c5e7eaeb857eb751837f558959a8ad84e015",
+      "source": "c7221e2c14d0a7ace27a77507e444078c7d7293b",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "tests/suites/124-s11uif03b4r401-group-tabs.test.ts",
+      "old": "1795286a2cdd0d97d017d86ee164bd54f2d4d0c9",
+      "pre": "1795286a2cdd0d97d017d86ee164bd54f2d4d0c9",
+      "source": "112e88313c12f1a9e7aac6c9b4998b19c4b1d516",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "tests/suites/142-dev-ci-bounded-waits.test.ts",
+      "old": null,
+      "pre": null,
+      "source": "38ef38e5e818933dc3bab1313aa23fd16887c362",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "tests/suites/33-s11c-restore-workflows.test.ts",
+      "old": "996da75e6300b765dc16ef82829e502acde091b4",
+      "pre": "996da75e6300b765dc16ef82829e502acde091b4",
+      "source": "c1a9ecd4d841666c337ea023fb29b25d9c4148f6",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "tools/dev/ci-b2-f04-diagnostic.mjs",
+      "old": null,
+      "pre": null,
+      "source": "c087d4c9d4972d02be572cf71c003cb6e83f9cba",
+      "action": "EXACT_BLOB_COPY"
+    },
+    {
+      "path": "tools/dev/ci-environment-probe.mjs",
+      "old": null,
+      "pre": null,
+      "source": "b7a133b1960af70f57ed21050f4eb141d1fcde11",
+      "action": "EXACT_BLOB_COPY"
+    }
+  ],
+  "excludedDifferences": [
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/environment.md",
+      "pre": "b7e3edca3dc56fef0dfa7a0604aca6bad0fe3f63",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/evidence-manifest.sha256",
+      "pre": "25dd14317eb85ae59853b0e89c07a77b307b3377",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/historical-errata.md",
+      "pre": "3ebaf6655c70849d2b1b6a1c8a74b295363e0805",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/build-shell.log.txt",
+      "pre": "e1b44e39513601a44f26a13be7513a435c60a9d9",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/bytes-after-p0.txt",
+      "pre": "2e1d1debf21ede6b7bac98e897b488faf6c95168",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/bytes-before-p0.txt",
+      "pre": "2e1d1debf21ede6b7bac98e897b488faf6c95168",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/comment-only-proof.log.txt",
+      "pre": "5e8bf0ca543039dae83be08166bcde897f299daf",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/freeze-check.log.txt",
+      "pre": "66b2d86085d8a12a6e812e039a34db3356582935",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/manifest.md",
+      "pre": "4ca0bfa63d5b6ee979df1dac5d4b045f23a21e8d",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/mutation-pre-sha.txt",
+      "pre": "ffccf0ff1e213603fdd7145890a5fa5b505e3e03",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/mutation-run.log.txt",
+      "pre": "b3732601c0a88a022bcf5e2c1fd7aeff76dc7741",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/mutation-selftest-dryrun.log.txt",
+      "pre": "c3665bd76b04a544ba7adb667cb65a4577dacd42",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/mutations-2026-12-04T13-21-58Z.json",
+      "pre": "6e2845033ae0a07e0710a20b378806cba79a9a79",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/p0-run1.log.txt",
+      "pre": "1d0ca4d53336ce7891698545c89ff5ef2bf771f5",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/p0-run2.log.txt",
+      "pre": "0790d9e6502d7340963ba34b9a27b704d49f7875",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/p0-run3.log.txt",
+      "pre": "40ec212eb3eafb0530728353f14debda084350dc",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/p0-run4.log.txt",
+      "pre": "a5ea695fd097023a7ab39b212d30b2159a8d1e55",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/p0-run5.log.txt",
+      "pre": "c100a1ef1b05e62703f708b25f8cc01f5f47b691",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/p0-run6.log.txt",
+      "pre": "c834a9f915cf30626e28d519f76a7b9eb529d1b4",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/p0-run7.log.txt",
+      "pre": "8650c49a426b28d28d25d0e91366fefac75435c8",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/p0-summary.log.txt",
+      "pre": "4f25beaa679b9e9ba90dd42ae466093266a64359",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/p01b-manual-tap.txt",
+      "pre": "b5ca3aa8d52e96642d9ee973eb4cc845343ddf6a",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/probe-collision-proof.log.txt",
+      "pre": "bb347d497e5c71d799747b82200834d5c233a69d",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/probe-collision-scan.log.txt",
+      "pre": "b926932b13ab181d1bef0e69d9ab4061e4f1980b",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/probe-frn-reuse.log.txt",
+      "pre": "e2837d96348f4d07eb9850d433e544486c10d7c9",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/probe-replace-collision.log.txt",
+      "pre": "911dccd47cb2a90221b2a043de1091a3f8201ecd",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/probes/collision-proof.mjs",
+      "pre": "c3a4ae55be23032defed3cbdddcdbfa066222cbd",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/probes/collision-scan.mjs",
+      "pre": "65d87159b7686fd78e5c678ce04ca271a03f40b2",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/probes/frn-reuse.mjs",
+      "pre": "bb5208da31f280621a58ce82ff32b5a29ba38ab0",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/probes/replace-collision-proof.mjs",
+      "pre": "d1b6764c564d05ea0c7e4cfec624d29f7a9a06ca",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/probes/replace-probe.mjs",
+      "pre": "407a2a8ac3fd5520e573b199cf36f9080b558ae7",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/suite-139.tap.txt",
+      "pre": "bb65109d647b3b9c2ce136a735e40ec3297d09a5",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/suite-140.tap.txt",
+      "pre": "456226c917e34d2f3951d560da18abf256424520",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/suite-141.tap.txt",
+      "pre": "b5ef8fb5316d2d9fdde4ba2f1eeac1eb34a00096",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/suite-90.tap.txt",
+      "pre": "0b43df2a809c1a53487f1fc8a0e4fb0f40f9c08e",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/typecheck-apps.log.txt",
+      "pre": "2aeef92aee84090e550ed451c79947f3e1a01cfd",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/logs/typecheck.log.txt",
+      "pre": "84e9073e0b7a0f7d9a95a05aa64c264989ced7a8",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/mutation-review.md",
+      "pre": "db1199d83df0e6cd66487fa88e041ccf4751d1eb",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/scope-verification.md",
+      "pre": "c877aae308f07b7aea98d32d9d7ece9bee786c3d",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup-validation/validation-report.md",
+      "pre": "7d86fd6f5ffa565384e10c66533cede21263f543",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup/closure-addendum.md",
+      "pre": "772f0d2697c8e6819ecf505ad073adeb139bb828",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02a-r1-followup/execution-report.md",
+      "pre": "d602c639aa9889fe3e8e9b98c78f739bd81a66c5",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02b-pre/approved-decisions-and-store-contract.md",
+      "pre": "908585712bab6bad17e613e7f99b21db74f2c10c",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02b-pre/remote-inventory-trial.md",
+      "pre": "6cb477d7e5b1395ef9c20ba63d0a20170663fd01",
+      "source": null
+    },
+    {
+      "path": "docs/evidence/fs-identity-fix-02b-pre/review-and-cutover-gate.md",
+      "pre": "0c08d4e023d82f84df0185a05176c775ce5f5007",
+      "source": null
+    },
+    {
+      "path": "packages/storage/local-provider.ts",
+      "pre": "2e281921bfc6ad27c4ce02970b9bd8d793dc591e",
+      "source": "3d5090a72987c3d8874079dfea8366b2cff67a72"
+    },
+    {
+      "path": "tests/suites/141-fs-identity-d2-and-provider-reads.test.ts",
+      "pre": "a5d93abc20ba90c4f402a74a1bd15339cbc2460f",
+      "source": "78bc06756e16f4bf95a128b6fb3f4cfb36524d6d"
+    },
+    {
+      "path": "tools/dev/source-inventory.mjs",
+      "pre": "4337d3c01b6aadbe9f184dff6be09c9a342d2faf",
+      "source": null
+    },
+    {
+      "path": "tools/dev/source-inventory.test.mjs",
+      "pre": "e450dd737da66d222ab1edb34e79e1f78e1404f4",
+      "source": null
+    }
+  ]
+}

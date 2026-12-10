@@ -1,0 +1,145 @@
+{
+  "runId": "D2b-probe1",
+  "scenario": "D2b",
+  "startedAt": "2026-12-04T01:37:08.813Z",
+  "browserWsUrl": "ws://127.0.0.1:9400/devtools/browser/aa1c6fb1-114f-4411-8ef8-63fc7bb699e9",
+  "host": {
+    "url": "http://127.0.0.1:5177",
+    "workspaceKey": "efae3f88cecbfaa5237c84d5c73cca51f7793003459079896e8d0331666cdfbb",
+    "snapshotStatus": 200,
+    "projects": [
+      {
+        "projectId": "project-a",
+        "status": "READY"
+      },
+      {
+        "projectId": "project-b",
+        "status": "READY"
+      }
+    ]
+  },
+  "roots": {
+    "project-a": "C:/Users/Administrator/AppData/Local/Temp/ws-3e5-r1-host-d2b/project-a",
+    "project-b": "C:/Users/Administrator/AppData/Local/Temp/ws-3e5-r1-host-d2b/project-b",
+    "project-c": "C:/Users/Administrator/AppData/Local/Temp/ws-3e5-r1-host-d2b/project-c"
+  },
+  "pages": {
+    "B": {
+      "targetId": "A58130ADDC99EAB69F6C88D628D357AC",
+      "url": "about:blank"
+    },
+    "A": {
+      "targetId": "B5AF63C9E05116F9280D39A6E8DA7DC0",
+      "url": "http://127.0.0.1:5178/"
+    }
+  },
+  "rootMoved": {
+    "from": "C:/Users/Administrator/AppData/Local/Temp/ws-3e5-r1-host-d2b/project-a",
+    "to": "C:/Users/Administrator/AppData/Local/Temp/ws-3e5-r1-host-d2b/project-a__moved"
+  },
+  "d2": {
+    "kind": "unavailable",
+    "hostWhileUnavailable": {
+      "status": 200,
+      "workspaceKey": "e8f269888cca7bb33d9daf0fb9fa7f16d1a76ccc36dc32eb45f00ee66028061b",
+      "mutating": false,
+      "revision": 0,
+      "projects": [
+        {
+          "projectId": "project-a",
+          "status": "UNAVAILABLE",
+          "name": "项目 A"
+        },
+        {
+          "projectId": "project-b",
+          "status": "READY",
+          "name": "项目 B"
+        }
+      ]
+    },
+    "bAfter": {
+      "snapshot": {
+        "callCount": 2,
+        "statuses": [
+          200,
+          200
+        ],
+        "lastProjects": [
+          {
+            "projectId": "project-a",
+            "status": "UNAVAILABLE"
+          },
+          {
+            "projectId": "project-b",
+            "status": "READY"
+          }
+        ],
+        "lastWorkspaceKey": "e8f269888cca7bb33d9daf0fb9fa7f16d1a76ccc36dc32eb45f00ee66028061b"
+      },
+      "lifecycle": {
+        "mode": "live",
+        "workspaceKey": "e8f269888cca7bb33d9daf0fb9fa7f16d1a76ccc36dc32eb45f00ee66028061b",
+        "notice": "已加载 1 个项目（1 个不可用）"
+      },
+      "seededKey": "efae3f88cecbfaa5237c84d5c73cca51f7793003459079896e8d0331666cdfbb",
+      "currentKey": "e8f269888cca7bb33d9daf0fb9fa7f16d1a76ccc36dc32eb45f00ee66028061b",
+      "records": {
+        "efae3f88cecbfaa5237c84d5c73cca51f7793003459079896e8d0331666cdfbb": {
+          "marksIdentities": [
+            "project-a::README.md"
+          ],
+          "marksBytes": 265,
+          "layoutTabs": [
+            {
+              "projectId": "project-a",
+              "path": "notes.md",
+              "dirty": false
+            },
+            {
+              "projectId": "project-a",
+              "path": "README.md",
+              "dirty": true
+            }
+          ],
+          "layoutBytes": 655
+        },
+        "e8f269888cca7bb33d9daf0fb9fa7f16d1a76ccc36dc32eb45f00ee66028061b": {
+          "marksIdentities": [],
+          "marksBytes": null,
+          "layoutTabs": [
+            {
+              "projectId": "project-a",
+              "path": "README.md",
+              "dirty": true
+            }
+          ],
+          "layoutBytes": 556
+        }
+      },
+      "pageWrites": [],
+      "stillMentionsUnavailable": {
+        "ids": [],
+        "kept": []
+      }
+    }
+  },
+  "rootRestored": "C:/Users/Administrator/AppData/Local/Temp/ws-3e5-r1-host-d2b/project-a",
+  "hostAfterRestore": {
+    "status": 200,
+    "workspaceKey": "e8f269888cca7bb33d9daf0fb9fa7f16d1a76ccc36dc32eb45f00ee66028061b",
+    "mutating": false,
+    "revision": 0,
+    "projects": [
+      {
+        "projectId": "project-a",
+        "status": "UNAVAILABLE",
+        "name": "项目 A"
+      },
+      {
+        "projectId": "project-b",
+        "status": "READY",
+        "name": "项目 B"
+      }
+    ]
+  }
+}

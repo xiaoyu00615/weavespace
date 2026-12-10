@@ -1,0 +1,51 @@
+name: WeaveSpace AI-F02-PRE / fixed-source ownership inventory
+on:
+  push:
+    branches: ['wip/ai-f02-pre-project-storage']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4b68cd26af17bda999df8fed44b4ba6f8b5afa26
+          persist-credentials: false
+      - name: Read-only tracked ownership inventory
+        run: |
+          $ErrorActionPreference='Stop'
+          $PSNativeCommandUseErrorActionPreference=$false
+          if ((git rev-parse HEAD) -ne '4b68cd26af17bda999df8fed44b4ba6f8b5afa26') {throw 'fixed base mismatch'}
+          $out=Join-Path $env:RUNNER_TEMP 'ai-f02-pre-inventory'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $scope=@('apps/server/src','apps/shell/src','packages','plugins','tests/suites')
+          $files=@(git ls-files -- $scope | Where-Object {$_ -match '\.(ts|tsx|js|mjs|json)$'})
+          $files | Set-Content (Join-Path $out 'tracked-source.txt')
+          $patterns=[ordered]@{
+            reserved='isReservedPath|assertPathNotReserved|RESERVED_ROOT_SEGMENT|\.weavespace|\.ws-internal|prepareTrashRoot|readPlainFileSafely|writeOwnFileAtomically|ensureGitignore'
+            authority='withDiskOp|withStructureDiskOp|withStructureChange|assertUsable|assertGlobalDiskTrust|permission\.(check|assert|grant|revoke)|rootToken|grantSource|REVOKE_UNKNOWN'
+            identity='identityOf|readPathIdentity|readHandleIdentity|matchRecord|assertRootContinuity|isUntrustedResolution|metadataAnchorOf|contentVersion|moveEntry|restoreEntry'
+          }
+          foreach($name in $patterns.Keys){
+            $lines=@(git grep -n -I -E $patterns[$name] -- $files)
+            if($LASTEXITCODE -ne 0 -or $lines.Count -eq 0){throw "inventory failed: $name"}
+            $lines | Set-Content (Join-Path $out "$name.txt")
+            $count=@($lines | ForEach-Object {($_ -split ':',2)[0]} | Sort-Object -Unique).Count
+            Write-Host "inventory $name files=$count matches=$($lines.Count)"
+          }
+          "base=$(git rev-parse HEAD) tracked=$($files.Count)" | Tee-Object -FilePath (Join-Path $out 'summary.txt')
+          Get-ChildItem $out -File | Get-FileHash -Algorithm SHA256 | ConvertTo-Json | Tee-Object -FilePath (Join-Path $out 'hashes.json')
+          git diff --exit-code HEAD --
+          exit $LASTEXITCODE
+      - name: Preserve source inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-f02-pre-inventory-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ai-f02-pre-inventory/
+          if-no-files-found: error

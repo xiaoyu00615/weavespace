@@ -1,0 +1,7 @@
+# UI-F04-01-A11Y-01 GREEN candidate
+
+Parent corrected RED: `e7a3f3c0c214d87935195eeeec2bb2ccce6f6f91`. Product baseline: `594d704731048f39209d4da6e99ed23fca6234c6`. Revalidation report supplied by user: 10/10 expected RED, A04–A07 independent visual behavior passed, Suite 155 7/7. Local raw attachments not accessible to reviewer; report-level evidence, not independently re-hashed.
+
+Scope: command-palette.tsx and local CSS only; frozen Browser 156, Suite 155, workbench catalog, reducer, hook, Host, Store, Core, Storage, plugins and baseline Tokens unchanged. Retain native button activation and disabled guard with allowed option role and tabindex=-1, presentational list wrappers, pointer focus suppression, active descendant from same active ID as Enter. Status region outside listbox is persistently mounted; no match has no active descendant. Native dialog controls visibility, so list is always expanded while the combobox is exposed. Preserve grey appearance.
+
+CI: extend original Windows workflow with branch-scoped actual Shell + headless Chrome CDP gate, preserving canonical TEMP/NTFS, typechecks, build, package, original P0 and historical exception verifier. No claim of physical keyboard, live managed mode, real IME or screen-reader speech. Workbuddy must still independently verify final SHA with visible Chrome, live Static Multi B05 regression and Managed Multi remaining gates. Do not merge main, close F04 or start Dock. Keep original safety incident and FS-IDENTITY-FINAL gates open.

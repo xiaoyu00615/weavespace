@@ -1,0 +1,318 @@
+{
+  "generatedAt": "2026-12-04T07:29:32.090Z",
+  "module": "packages/storage/exact-identity.ts",
+  "moduleSha256": "3b8fc6075418e8fa082863cf31d0eccd1e8832d8b3a55a644b68f4ffd18ed1df",
+  "moduleBytes": 22452,
+  "suite": "tests/suites/139-fs-identity-exact.test.ts",
+  "typeTest": "tests/types/exact-identity.typecheck.ts",
+  "judgingRule": {
+    "behavioral": "exit !== 0 且 TAP 出现 not ok；且 expectTests 里每个前缀都命中；spawn 失败 / 超时 / 非零退出但零断言失败 → PROBE-ERROR（不计入 killed）",
+    "typeLevel": "exit !== 0 且 tsc 诊断中必须出现 expectTypeErrors.file 的 expectTypeErrors.code（TS2578）；只有无关错误 → 判未咬住",
+    "exitPolicy": "任一探针非 KILLED → 脚本 exit 1；恢复失败或探针自身出错 → exit 2"
+  },
+  "totals": {
+    "mutations": 10,
+    "behavioral": 9,
+    "behavioralKilled": 9,
+    "typeLevel": 1,
+    "typeLevelKilled": 1,
+    "killed": 10,
+    "survived": 0,
+    "probeErrors": 0
+  },
+  "survivedIds": [],
+  "probeErrorIds": [],
+  "results": [
+    {
+      "id": "M01",
+      "kind": "behavioral",
+      "summary": "encodeExactIdentity 把 ino 转成 Number 再格式化",
+      "expectTests": [
+        "C01-02"
+      ],
+      "expectTypeErrors": null,
+      "verdict": "KILLED",
+      "verdictReason": "预期用例全部变红",
+      "matched": [
+        "C01-02"
+      ],
+      "exitCode": 1,
+      "durationMs": 295,
+      "killed": true,
+      "failedCount": 5,
+      "failed": [
+        "C01-02 生产编码：2^53 与 2^53+1 得到不同字符串",
+        "C01-04 生产编码：NTFS 碰撞对得到不同字符串，且都能无损解析回来",
+        "C03-01 正常身份可编码，往返一致",
+        "C04-07 编码与解析往返一致（含随机化的大整数）",
+        "C06-01 模块必须是零依赖纯函数模块（无 import、无 Number/parseInt）"
+      ],
+      "diagnostics": [],
+      "restoredSha256": "3b8fc6075418e8fa082863cf31d0eccd1e8832d8b3a55a644b68f4ffd18ed1df"
+    },
+    {
+      "id": "M02",
+      "kind": "behavioral",
+      "summary": "encodeExactIdentity 把 dev 转成 Number 再格式化",
+      "expectTests": [
+        "C01-05"
+      ],
+      "expectTypeErrors": null,
+      "verdict": "KILLED",
+      "verdictReason": "预期用例全部变红",
+      "matched": [
+        "C01-05"
+      ],
+      "exitCode": 1,
+      "durationMs": 266,
+      "killed": true,
+      "failedCount": 4,
+      "failed": [
+        "C01-05 生产编码：dev 维度同样不能经过 Number",
+        "C03-01 正常身份可编码，往返一致",
+        "C04-07 编码与解析往返一致（含随机化的大整数）",
+        "C06-01 模块必须是零依赖纯函数模块（无 import、无 Number/parseInt）"
+      ],
+      "diagnostics": [],
+      "restoredSha256": "3b8fc6075418e8fa082863cf31d0eccd1e8832d8b3a55a644b68f4ffd18ed1df"
+    },
+    {
+      "id": "M03",
+      "kind": "behavioral",
+      "summary": "legacy-unsafe 不再短路，落到数值比较（相等即 match）",
+      "expectTests": [
+        "C05-05"
+      ],
+      "expectTypeErrors": null,
+      "verdict": "KILLED",
+      "verdictReason": "预期用例全部变红",
+      "matched": [
+        "C05-05"
+      ],
+      "exitCode": 1,
+      "durationMs": 252,
+      "killed": true,
+      "failedCount": 7,
+      "failed": [
+        "C05-03 legacy-unsafe（dev / ino / 两者）一律 unprovable",
+        "C05-04 unsafe 值恰好可被 double 表示，也**不得**升级为 match",
+        "C05-05 unsafe 值与当前精确值**逐字相同**，依然 unprovable",
+        "C05-06 历史舍入值与两个不同的当前值都\"看起来像\"，只能 unprovable",
+        "C05-08 三值边界：unprovable 永远不会被折叠成 mismatch",
+        "C08-08 正向控制：内容完全一致的记录仍须正常 match（不是\"一律拒绝\"）",
+        "C10-01 三值判定表全覆盖：每一格都有确定答案，且 unprovable 不被折叠"
+      ],
+      "diagnostics": [],
+      "restoredSha256": "3b8fc6075418e8fa082863cf31d0eccd1e8832d8b3a55a644b68f4ffd18ed1df"
+    },
+    {
+      "id": "M04",
+      "kind": "behavioral",
+      "summary": "把 current-identity-unusable 的 unprovable 折叠成 mismatch",
+      "expectTests": [
+        "C05-07"
+      ],
+      "expectTypeErrors": null,
+      "verdict": "KILLED",
+      "verdictReason": "预期用例全部变红",
+      "matched": [
+        "C05-07"
+      ],
+      "exitCode": 1,
+      "durationMs": 250,
+      "killed": true,
+      "failedCount": 2,
+      "failed": [
+        "C05-07 无效记录 / 不可用的当前身份 → unprovable（不是 mismatch）",
+        "C10-01 三值判定表全覆盖：每一格都有确定答案，且 unprovable 不被折叠"
+      ],
+      "diagnostics": [],
+      "restoredSha256": "3b8fc6075418e8fa082863cf31d0eccd1e8832d8b3a55a644b68f4ffd18ed1df"
+    },
+    {
+      "id": "M05",
+      "kind": "behavioral",
+      "summary": "移除 64 位范围校验与零值校验",
+      "expectTests": [
+        "C03-03",
+        "C03-04"
+      ],
+      "expectTypeErrors": null,
+      "verdict": "KILLED",
+      "verdictReason": "预期用例全部变红",
+      "matched": [
+        "C03-03",
+        "C03-04"
+      ],
+      "exitCode": 1,
+      "durationMs": 249,
+      "killed": true,
+      "failedCount": 4,
+      "failed": [
+        "C03-03 2^64 越界必须被拒绝（不是\"当成大数处理\"）",
+        "C03-04 0 分量不具备可用资格（当前产品约束）",
+        "C05-07 无效记录 / 不可用的当前身份 → unprovable（不是 mismatch）",
+        "C10-01 三值判定表全覆盖：每一格都有确定答案，且 unprovable 不被折叠"
+      ],
+      "diagnostics": [],
+      "restoredSha256": "3b8fc6075418e8fa082863cf31d0eccd1e8832d8b3a55a644b68f4ffd18ed1df"
+    },
+    {
+      "id": "M06",
+      "kind": "behavioral",
+      "summary": "允许 number 被自动转换成 bigint",
+      "expectTests": [
+        "C03-06"
+      ],
+      "expectTypeErrors": null,
+      "verdict": "KILLED",
+      "verdictReason": "预期用例全部变红",
+      "matched": [
+        "C03-06"
+      ],
+      "exitCode": 1,
+      "durationMs": 252,
+      "killed": true,
+      "failedCount": 3,
+      "failed": [
+        "C03-06 非 bigint 一律拒绝，且不做自动转换",
+        "C05-07 无效记录 / 不可用的当前身份 → unprovable（不是 mismatch）",
+        "C10-01 三值判定表全覆盖：每一格都有确定答案，且 unprovable 不被折叠"
+      ],
+      "diagnostics": [],
+      "restoredSha256": "3b8fc6075418e8fa082863cf31d0eccd1e8832d8b3a55a644b68f4ffd18ed1df"
+    },
+    {
+      "id": "M07",
+      "kind": "type-level",
+      "summary": "放宽 encodeExactIdentity 的参数类型，允许 number 进入（只应让 tsc 在类型测试上报 TS2578）",
+      "expectTests": null,
+      "expectTypeErrors": {
+        "file": "tests/types/exact-identity.typecheck.ts",
+        "code": "TS2578"
+      },
+      "verdict": "KILLED",
+      "verdictReason": "命中预期的 TS2578@tests/types/exact-identity.typecheck.ts（3 条）",
+      "matched": [
+        "TS2578@tests/types/exact-identity.typecheck.ts:31",
+        "TS2578@tests/types/exact-identity.typecheck.ts:34",
+        "TS2578@tests/types/exact-identity.typecheck.ts:37"
+      ],
+      "exitCode": 1,
+      "durationMs": 1106,
+      "killed": true,
+      "failedCount": 0,
+      "failed": [],
+      "diagnostics": [
+        {
+          "file": "packages/storage/exact-identity.ts",
+          "code": "TS2345",
+          "message": "Argument of type 'ExactEntryIdentity | { readonly dev: number | bigint; readonly ino: number | bigint; }' is not assignable to parameter of type 'ExactEntryIdentity'.",
+          "line": 199,
+          "raw": "packages/storage/exact-identity.ts(199,24): error TS2345: Argument of type 'ExactEntryIdentity | { readonly dev: number | bigint; readonly ino: number | bigint; }' is not assignable to parameter of type 'ExactEntryIdentity'."
+        },
+        {
+          "file": "tests/types/exact-identity.typecheck.ts",
+          "code": "TS2578",
+          "message": "Unused '@ts-expect-error' directive.",
+          "line": 31,
+          "raw": "tests/types/exact-identity.typecheck.ts(31,1): error TS2578: Unused '@ts-expect-error' directive."
+        },
+        {
+          "file": "tests/types/exact-identity.typecheck.ts",
+          "code": "TS2578",
+          "message": "Unused '@ts-expect-error' directive.",
+          "line": 34,
+          "raw": "tests/types/exact-identity.typecheck.ts(34,1): error TS2578: Unused '@ts-expect-error' directive."
+        },
+        {
+          "file": "tests/types/exact-identity.typecheck.ts",
+          "code": "TS2578",
+          "message": "Unused '@ts-expect-error' directive.",
+          "line": 37,
+          "raw": "tests/types/exact-identity.typecheck.ts(37,1): error TS2578: Unused '@ts-expect-error' directive."
+        }
+      ],
+      "restoredSha256": "3b8fc6075418e8fa082863cf31d0eccd1e8832d8b3a55a644b68f4ffd18ed1df"
+    },
+    {
+      "id": "M08",
+      "kind": "behavioral",
+      "summary": "不再拒绝历史零值分量（0:5 退化为 legacy-safe，可进入数值比较）",
+      "expectTests": [
+        "C07-01"
+      ],
+      "expectTypeErrors": null,
+      "verdict": "KILLED",
+      "verdictReason": "预期用例全部变红",
+      "matched": [
+        "C07-01"
+      ],
+      "exitCode": 1,
+      "durationMs": 294,
+      "killed": true,
+      "failedCount": 5,
+      "failed": [
+        "C04-05 编码器不会产出 0 分量，因此带前缀的 0 不是规范编码",
+        "C07-01 历史零值分量 0:5 / 5:0 / 0:0 一律 invalid(zero-component)，raw 保留",
+        "C07-02 历史零值记录与任何当前身份比较都只能 unprovable，绝不是 mismatch",
+        "C07-03 零值收紧不得影响非零 legacy-safe 的既有行为（回归锁）",
+        "C10-01 三值判定表全覆盖：每一格都有确定答案，且 unprovable 不被折叠"
+      ],
+      "diagnostics": [],
+      "restoredSha256": "3b8fc6075418e8fa082863cf31d0eccd1e8832d8b3a55a644b68f4ffd18ed1df"
+    },
+    {
+      "id": "M09",
+      "kind": "behavioral",
+      "summary": "跳过匹配入口的分类自证（不再用 raw 复核 kind 与字段）",
+      "expectTests": [
+        "C08-01"
+      ],
+      "expectTypeErrors": null,
+      "verdict": "KILLED",
+      "verdictReason": "预期用例全部变红",
+      "matched": [
+        "C08-01"
+      ],
+      "exitCode": 1,
+      "durationMs": 258,
+      "killed": true,
+      "failedCount": 7,
+      "failed": [
+        "C08-01 手写 legacy-safe 但 dev 超出安全整数范围 → 不得 match",
+        "C08-02 手写 legacy-safe 但 ino 超出安全整数范围 → 不得 match",
+        "C08-03 未知 kind → 不得 match（不能靠\"落到最后一个分支\"兜住）",
+        "C08-04 分类与 raw 不一致 → 不得 match",
+        "C08-05 记录字段是 number 而不是 bigint → 不得 match（不做自动转换）",
+        "C08-06 记录字段缺失 / 为零 / 负数 / 超出 64 位 → 不得 match",
+        "C08-07 不可信的记录一律不得返回明确 mismatch（那是\"确认不存在\"的口吻）"
+      ],
+      "diagnostics": [],
+      "restoredSha256": "3b8fc6075418e8fa082863cf31d0eccd1e8832d8b3a55a644b68f4ffd18ed1df"
+    },
+    {
+      "id": "M10",
+      "kind": "behavioral",
+      "summary": "移除 BigInt 之前的分量长度闸门",
+      "expectTests": [
+        "C09-04"
+      ],
+      "expectTypeErrors": null,
+      "verdict": "KILLED",
+      "verdictReason": "预期用例全部变红",
+      "matched": [
+        "C09-04"
+      ],
+      "exitCode": 1,
+      "durationMs": 301,
+      "killed": true,
+      "failedCount": 1,
+      "failed": [
+        "C09-04 长度闸门必须先于 BigInt 转换出现（源码顺序约束）"
+      ],
+      "diagnostics": [],
+      "restoredSha256": "3b8fc6075418e8fa082863cf31d0eccd1e8832d8b3a55a644b68f4ffd18ed1df"
+    }
+  ]
+}

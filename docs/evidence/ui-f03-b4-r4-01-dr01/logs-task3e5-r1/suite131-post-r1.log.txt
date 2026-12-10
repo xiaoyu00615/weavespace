@@ -1,0 +1,106 @@
+TAP version 13
+# Subtest: T3D-A1 定时写入的真实结果被回传（定时器与 flush 各一次）
+ok 1 - T3D-A1 定时写入的真实结果被回传（定时器与 flush 各一次）
+  ---
+  duration_ms: 1.7346
+  type: 'test'
+  ...
+# Subtest: T3D-A2 门禁拦截：不排定时器，flush 回传 held 且零写入
+ok 2 - T3D-A2 门禁拦截：不排定时器，flush 回传 held 且零写入
+  ---
+  duration_ms: 0.4181
+  type: 'test'
+  ...
+# Subtest: T3D-A3 布局写不下（skipped）：结果照实回传，标记仍已执行
+ok 3 - T3D-A3 布局写不下（skipped）：结果照实回传，标记仍已执行
+  ---
+  duration_ms: 0.2204
+  type: 'test'
+  ...
+# Subtest: T3D-A4 onOutcome 抛异常：写入结果与 V1 写入都不受影响
+ok 4 - T3D-A4 onOutcome 抛异常：写入结果与 V1 写入都不受影响
+  ---
+  duration_ms: 0.1688
+  type: 'test'
+  ...
+# Subtest: T3D-A5 真实 store 的配额失败原样回传
+ok 5 - T3D-A5 真实 store 的配额失败原样回传
+  ---
+  duration_ms: 0.3844
+  type: 'test'
+  ...
+# Subtest: T3D-B1 quota / unavailable 有文案，且只说布局不提正文
+ok 6 - T3D-B1 quota / unavailable 有文案，且只说布局不提正文
+  ---
+  duration_ms: 0.2856
+  type: 'test'
+  ...
+# Subtest: T3D-B2 按 key + 状态去重；换 key 可以再提示；written 后同因失败重新提示
+ok 7 - T3D-B2 按 key + 状态去重；换 key 可以再提示；written 后同因失败重新提示
+  ---
+  duration_ms: 0.2357
+  type: 'test'
+  ...
+# Subtest: T3D-B3 skipped / held 既不提示也不清掉失败记账
+ok 8 - T3D-B3 skipped / held 既不提示也不清掉失败记账
+  ---
+  duration_ms: 0.1125
+  type: 'test'
+  ...
+# Subtest: T3D-B4 标记通道刚提示过：布局提示让位，且不记账（下次仍会提示）
+ok 9 - T3D-B4 标记通道刚提示过：布局提示让位，且不记账（下次仍会提示）
+  ---
+  duration_ms: 0.356
+  type: 'test'
+  ...
+# Subtest: T3D-B5 协调器：beginWrite / recordMarksNotice / settle 的一次性语义
+ok 10 - T3D-B5 协调器：beginWrite / recordMarksNotice / settle 的一次性语义
+  ---
+  duration_ms: 0.4138
+  type: 'test'
+  ...
+# Subtest: T3D-C1 同一次写入双失败：只派发标记通道的提示，布局提示不覆盖它
+ok 11 - T3D-C1 同一次写入双失败：只派发标记通道的提示，布局提示不覆盖它
+  ---
+  duration_ms: 5.0752
+  type: 'test'
+  ...
+# Subtest: T3D-C2 下一次写入（标记已安静）：布局配额提示补上，不被永久吞掉
+ok 12 - T3D-C2 下一次写入（标记已安静）：布局配额提示补上，不被永久吞掉
+  ---
+  duration_ms: 1.6904
+  type: 'test'
+  ...
+# Subtest: T3D-C3 布局写成功、标记失败：只派发标记提示，不产生布局提示
+ok 13 - T3D-C3 布局写成功、标记失败：只派发标记提示，不产生布局提示
+  ---
+  duration_ms: 0.4423
+  type: 'test'
+  ...
+# Subtest: T3D-C4 record 键写入失败：旧 record 与 LAST_KEY 逐字节不变
+ok 14 - T3D-C4 record 键写入失败：旧 record 与 LAST_KEY 逐字节不变
+  ---
+  duration_ms: 0.7207
+  type: 'test'
+  ...
+# Subtest: T3D-C5 LAST_KEY 配额失败：record 已更新、指针不变、readLast 仍指向原工作区
+ok 15 - T3D-C5 LAST_KEY 配额失败：record 已更新、指针不变、readLast 仍指向原工作区
+  ---
+  duration_ms: 0.4021
+  type: 'test'
+  ...
+# Subtest: T3D-C6 LAST_KEY 仍指向当前工作区：readLast 读到新 record，旧 savedAt 不参与选择
+ok 16 - T3D-C6 LAST_KEY 仍指向当前工作区：readLast 读到新 record，旧 savedAt 不参与选择
+  ---
+  duration_ms: 0.2674
+  type: 'test'
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 257.6762

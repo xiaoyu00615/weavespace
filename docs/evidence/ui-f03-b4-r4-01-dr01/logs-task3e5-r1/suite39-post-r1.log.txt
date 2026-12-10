@@ -1,0 +1,184 @@
+TAP version 13
+# Subtest: U-01 Legacy 只给项目根：进入 legacy，端口取默认值
+ok 1 - U-01 Legacy 只给项目根：进入 legacy，端口取默认值
+  ---
+  duration_ms: 1.3909
+  type: 'test'
+  ...
+# Subtest: U-02 Legacy 给项目根与端口
+ok 2 - U-02 Legacy 给项目根与端口
+  ---
+  duration_ms: 0.2269
+  type: 'test'
+  ...
+# Subtest: U-03 Multi 只给 --workspace、不带端口：必须进入 multi 并使用默认端口（修复目标）
+ok 3 - U-03 Multi 只给 --workspace、不带端口：必须进入 multi 并使用默认端口（修复目标）
+  ---
+  duration_ms: 0.1279
+  type: 'test'
+  ...
+# Subtest: U-04 Multi 给 --workspace 与端口
+ok 4 - U-04 Multi 给 --workspace 与端口
+  ---
+  duration_ms: 0.1561
+  type: 'test'
+  ...
+# Subtest: U-05 Multi 使用 --workspace=<file> 等价写法（不带端口）
+ok 5 - U-05 Multi 使用 --workspace=<file> 等价写法（不带端口）
+  ---
+  duration_ms: 0.1906
+  type: 'test'
+  ...
+# Subtest: U-06 Multi 使用 --workspace=<file> 并带端口
+ok 6 - U-06 Multi 使用 --workspace=<file> 并带端口
+  ---
+  duration_ms: 0.1937
+  type: 'test'
+  ...
+# Subtest: U-07 Multi 允许端口写在 --workspace 之前
+ok 7 - U-07 Multi 允许端口写在 --workspace 之前
+  ---
+  duration_ms: 0.1148
+  type: 'test'
+  ...
+# Subtest: U-08 端口优先级：命令行 > WS_PORT > 默认
+ok 8 - U-08 端口优先级：命令行 > WS_PORT > 默认
+  ---
+  duration_ms: 0.1935
+  type: 'test'
+  ...
+# Subtest: U-09 端口 0 合法（交给系统分配临时端口）
+ok 9 - U-09 端口 0 合法（交给系统分配临时端口）
+  ---
+  duration_ms: 0.305
+  type: 'test'
+  ...
+# Subtest: I-01 既无项目根也无 --workspace：报无目标并附带用法
+ok 10 - I-01 既无项目根也无 --workspace：报无目标并附带用法
+  ---
+  duration_ms: 0.5163
+  type: 'test'
+  ...
+# Subtest: I-02 --workspace 后没有值：明确报缺值，而不是退化成通用用法
+ok 11 - I-02 --workspace 后没有值：明确报缺值，而不是退化成通用用法
+  ---
+  duration_ms: 0.1733
+  type: 'test'
+  ...
+# Subtest: I-03 --workspace 后是空字符串或纯空白：报缺值
+ok 12 - I-03 --workspace 后是空字符串或纯空白：报缺值
+  ---
+  duration_ms: 0.1125
+  type: 'test'
+  ...
+# Subtest: I-04 --workspace= 后为空：报缺值
+ok 13 - I-04 --workspace= 后为空：报缺值
+  ---
+  duration_ms: 0.0801
+  type: 'test'
+  ...
+# Subtest: I-05 --workspace 的值是另一个选项：按缺值拒绝（不把选项当路径）
+ok 14 - I-05 --workspace 的值是另一个选项：按缺值拒绝（不把选项当路径）
+  ---
+  duration_ms: 0.0736
+  type: 'test'
+  ...
+# Subtest: I-06 同时给项目根与 --workspace：报模式冲突，且不得把根当端口
+ok 15 - I-06 同时给项目根与 --workspace：报模式冲突，且不得把根当端口
+  ---
+  duration_ms: 0.0766
+  type: 'test'
+  ...
+# Subtest: I-07 重复指定 --workspace：报冲突（不静默取最后一个）
+ok 16 - I-07 重复指定 --workspace：报冲突（不静默取最后一个）
+  ---
+  duration_ms: 0.0962
+  type: 'test'
+  ...
+# Subtest: I-08 Multi 多给一个位置参数：报模式冲突
+ok 17 - I-08 Multi 多给一个位置参数：报模式冲突
+  ---
+  duration_ms: 0.0779
+  type: 'test'
+  ...
+# Subtest: I-09 端口不是数字：报端口非法
+ok 18 - I-09 端口不是数字：报端口非法
+  ---
+  duration_ms: 0.1152
+  type: 'test'
+  ...
+# Subtest: I-10 端口越界：报端口非法
+ok 19 - I-10 端口越界：报端口非法
+  ---
+  duration_ms: 0.1368
+  type: 'test'
+  ...
+# Subtest: I-11 WS_PORT 本身非法：报端口非法
+ok 20 - I-11 WS_PORT 本身非法：报端口非法
+  ---
+  duration_ms: 0.0987
+  type: 'test'
+  ...
+# Subtest: I-12 未知选项：报未知选项，不把它当成项目根
+ok 21 - I-12 未知选项：报未知选项，不把它当成项目根
+  ---
+  duration_ms: 0.0863
+  type: 'test'
+  ...
+# Subtest: I-13 错误对象带稳定 code 与可读文案
+ok 22 - I-13 错误对象带稳定 code 与可读文案
+  ---
+  duration_ms: 0.0954
+  type: 'test'
+  ...
+# Subtest: R1-01 Legacy 项目根 + 端口 + 一个多余参数：必须拒绝
+ok 23 - R1-01 Legacy 项目根 + 端口 + 一个多余参数：必须拒绝
+  ---
+  duration_ms: 0.0807
+  type: 'test'
+  ...
+# Subtest: R1-02 Legacy 项目根 + 两个多余参数：必须拒绝
+ok 24 - R1-02 Legacy 项目根 + 两个多余参数：必须拒绝
+  ---
+  duration_ms: 0.0755
+  type: 'test'
+  ...
+# Subtest: R1-03 Legacy 多余参数即使是数字也要拒绝（不能只靠端口校验兜底）
+ok 25 - R1-03 Legacy 多余参数即使是数字也要拒绝（不能只靠端口校验兜底）
+  ---
+  duration_ms: 0.0995
+  type: 'test'
+  ...
+# Subtest: R1-04 多余参数的拒绝先于端口校验：结构错误优先报告
+ok 26 - R1-04 多余参数的拒绝先于端口校验：结构错误优先报告
+  ---
+  duration_ms: 0.0984
+  type: 'test'
+  ...
+# Subtest: R1-05 Legacy 原有合法形式继续通过：无端口 / 带端口
+ok 27 - R1-05 Legacy 原有合法形式继续通过：无端口 / 带端口
+  ---
+  duration_ms: 0.1381
+  type: 'test'
+  ...
+# Subtest: R1-06 Multi 原有数量限制继续通过：一个位置参数=端口，两个即冲突
+ok 28 - R1-06 Multi 原有数量限制继续通过：一个位置参数=端口，两个即冲突
+  ---
+  duration_ms: 0.1649
+  type: 'test'
+  ...
+# Subtest: R1-07 多余位置参数的文案指出数量与被拒的第一个多余值
+ok 29 - R1-07 多余位置参数的文案指出数量与被拒的第一个多余值
+  ---
+  duration_ms: 0.1842
+  type: 'test'
+  ...
+1..29
+# tests 29
+# suites 0
+# pass 29
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 206.8343

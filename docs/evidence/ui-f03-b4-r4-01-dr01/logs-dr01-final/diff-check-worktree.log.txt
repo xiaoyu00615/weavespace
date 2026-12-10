@@ -1,0 +1,2 @@
+worktree exit=0
+(工作区：相对 HEAD 的已跟踪文件)

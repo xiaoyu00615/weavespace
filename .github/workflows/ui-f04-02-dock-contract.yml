@@ -1,0 +1,53 @@
+name: WeaveSpace UI-F04-02 / Dock contract
+on:
+  push:
+    branches:
+      - 'wip/ui-f04-02-dock-red'
+      - 'wip/ui-f04-02-dock-green'
+permissions:
+  contents: read
+concurrency:
+  group: dock-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  contract:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Verify fixed SHA
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          if ((git rev-parse --abbrev-ref HEAD) -ne 'HEAD') { throw 'Expected detached HEAD' }
+          "sha=$(git rev-parse HEAD)" | Set-Content dock-environment.txt
+          "node=$(node --version)" | Add-Content dock-environment.txt
+      - name: Native Dock suite
+        run: |
+          node --test --test-reporter=tap tests/suites/156-ui-f04-02-bottom-panel.test.ts 2>&1 | Tee-Object -FilePath dock-contract.tap
+          $rc = $LASTEXITCODE
+          "dock-contract=$rc" | Set-Content dock-exits.log
+          exit $rc
+      - name: Tracked tree unchanged
+        if: always()
+        run: |
+          git diff --exit-code HEAD --
+          exit $LASTEXITCODE
+      - name: Preserve original evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dock-contract-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dock-environment.txt
+            dock-contract.tap
+            dock-exits.log
+          if-no-files-found: error

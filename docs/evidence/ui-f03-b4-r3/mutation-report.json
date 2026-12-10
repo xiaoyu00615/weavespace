@@ -1,0 +1,247 @@
+[
+  {
+    "id": "M1",
+    "desc": "递归渲染第二个子节点复制第一个（只剩一格可见）",
+    "edits": [
+      {
+        "file": "apps/shell/src/components/SplitWorkspace.tsx",
+        "from": "        <WorkspaceLayoutNode node={node.children[1]} order={order} />",
+        "to": "        <WorkspaceLayoutNode node={node.children[0]} order={order} />"
+      }
+    ],
+    "pass": 21,
+    "fail": 1,
+    "failed": [
+      "H16 组件层守卫：结构由 layoutTree 递归决定，活动文档只来自焦点组"
+    ],
+    "restored": true
+  },
+  {
+    "id": "M2",
+    "desc": "调比例固定用根的 splitNodeId（内层拖动会改外层）",
+    "edits": [
+      {
+        "file": "apps/shell/src/state/workspace-reducer.ts",
+        "from": "        splitNodeId: action.splitNodeId,",
+        "to": "        splitNodeId: state.layoutTree.root.type === 'split' ? state.layoutTree.root.nodeId : action.splitNodeId,"
+      }
+    ],
+    "pass": 21,
+    "fail": 1,
+    "failed": [
+      "H04 调整内层比例：外层与兄弟节点保持原引用，比例互不串动"
+    ],
+    "restored": true
+  },
+  {
+    "id": "M3",
+    "desc": "分割时不给新组登记（有窗格、没有组）",
+    "edits": [
+      {
+        "file": "apps/shell/src/state/workspace-reducer.ts",
+        "from": "  const viewGroups = setGroupMode(\n    ensureGroups(state.viewGroups, [action.groupId, action.newGroupId]),\n    action.newGroupId,\n    mode,\n  );",
+        "to": "  const viewGroups = state.viewGroups;"
+      }
+    ],
+    "pass": 8,
+    "fail": 14,
+    "failed": [
+      "H01 单窗格分割为双窗格：原窗格身份不变，新组与新 PaneNode 同时出现",
+      "H02 嵌套分割：三窗格与四窗格都是同一种递归结构，不是固定模板",
+      "H03 新组与 PaneNode 原子创建：身份重复时整体拒绝，不留半更新",
+      "H04 调整内层比例：外层与兄弟节点保持原引用，比例互不串动",
+      "H05 收起指定窗格：兄弟提升到父位置，被收起的组变成休眠组（内容全部保留）",
+      "H07 休眠组恢复：组身份与实例原样回来，不复制实例、不重复打开",
+      "H08 收起与恢复窗格不产生多余的 Host close/open（真实 Host）",
+      "H09 焦点始终指向真实可见组：休眠组拿不到焦点，收起焦点组后自动收敛",
+      "H10 第三、第四组的活动文档各自独立：每格只认自己的活动实例",
+      "H13 非 V1 可表达布局：拒绝写入有损快照，原有有效快照不被覆盖",
+      "H18 Live 分割：新组的实例必须是 pending，绝不抄源组的 Host View",
+      "H19 单窗格只剩 secondary：两个槽不得是同一个组，恢复后不产生重复实例",
+      "H21 单视图 + 同文档休眠组：关联与展示模式必须保住，真实 View 不得复用",
+      "H22 三个以上窗格（含空窗格）必须判不可表达，绝不按单窗格写出有损快照"
+    ],
+    "restored": true
+  },
+  {
+    "id": "M4",
+    "desc": "收起窗格时抹掉该组实例（等于释放 Host View）",
+    "edits": [
+      {
+        "file": "apps/shell/src/state/workspace-reducer.ts",
+        "from": "    case 'COLLAPSE_GROUP': {\n      const merged = mergePane(state.layoutTree, { groupId: action.groupId });\n      if (!merged.ok) return state;\n",
+        "to": "    case 'COLLAPSE_GROUP': {\n      const merged = mergePane(state.layoutTree, { groupId: action.groupId });\n      if (!merged.ok) return state;\n      /* MUTATED: 收起时把该组实例抹掉，等于释放 Host View */\n      state = {\n        ...state,\n        viewInstances: Object.fromEntries(\n          Object.entries(state.viewInstances).filter(([, item]) => item.groupId !== action.groupId),\n        ),\n      };\n"
+      }
+    ],
+    "pass": 18,
+    "fail": 4,
+    "failed": [
+      "H05 收起指定窗格：兄弟提升到父位置，被收起的组变成休眠组（内容全部保留）",
+      "H07 休眠组恢复：组身份与实例原样回来，不复制实例、不重复打开",
+      "H08 收起与恢复窗格不产生多余的 Host close/open（真实 Host）",
+      "H21 单视图 + 同文档休眠组：关联与展示模式必须保住，真实 View 不得复用"
+    ],
+    "restored": true
+  },
+  {
+    "id": "M5",
+    "desc": "活动文档改回读 panes.primary 投影（第三格保存成 primary 的文档）",
+    "edits": [
+      {
+        "file": "apps/shell/src/components/DocumentToolbar.tsx",
+        "from": "  const activeDocId =\n    focusedInstanceId === null ? null : (state.viewInstances[focusedInstanceId]?.docId ?? null);",
+        "to": "  const activeDocId = state.panes.primary.docId;"
+      }
+    ],
+    "pass": 21,
+    "fail": 1,
+    "failed": [
+      "H16 组件层守卫：结构由 layoutTree 递归决定，活动文档只来自焦点组"
+    ],
+    "restored": true
+  },
+  {
+    "id": "M6",
+    "desc": "新实例抄源组的 hostViewId（两个实例共用一个 View）",
+    "edits": [
+      {
+        "file": "apps/shell/src/state/workspace-reducer.ts",
+        "from": "      docId: anchor.docId,\n      groupId: action.newGroupId,\n      hostViewId: null,",
+        "to": "      docId: anchor.docId,\n      groupId: action.newGroupId,\n      hostViewId: anchor.hostViewId,"
+      }
+    ],
+    "pass": 22,
+    "fail": 0,
+    "failed": [],
+    "restored": true
+  },
+  {
+    "id": "M7",
+    "desc": "不可表达布局照旧写入 V1 快照（有损覆盖）",
+    "edits": [
+      {
+        "file": "apps/shell/src/state/workspace-persistence.ts",
+        "from": "  const slots = planLegacySlots(state);\n  if (!slots) return null;",
+        "to": "  const slots = planLegacySlots(state) ?? { primaryGroupId: '', secondaryGroupId: null, layout: state.layout, splitPercent: state.splitRatio };"
+      }
+    ],
+    "pass": 19,
+    "fail": 3,
+    "failed": [
+      "H13 非 V1 可表达布局：拒绝写入有损快照，原有有效快照不被覆盖",
+      "H19 单窗格只剩 secondary：两个槽不得是同一个组，恢复后不产生重复实例",
+      "H22 三个以上窗格（含空窗格）必须判不可表达，绝不按单窗格写出有损快照"
+    ],
+    "restored": true
+  },
+  {
+    "id": "M8",
+    "desc": "迟到绑定一律激活（抢回焦点、重新显示休眠组）",
+    "edits": [
+      {
+        "file": "apps/shell/src/state/group-activation.ts",
+        "from": "  return group.activeViewInstanceId === request.expectedViewInstanceId;",
+        "to": "  return true; /* MUTATED */"
+      }
+    ],
+    "pass": 21,
+    "fail": 1,
+    "failed": [
+      "H17 绑定响应回来时该不该激活：五个分支都按\"响应回来那一刻\"求值"
+    ],
+    "restored": true
+  },
+  {
+    "id": "M9",
+    "desc": "分割不看窗格上限",
+    "edits": [
+      {
+        "file": "apps/shell/src/state/workspace-reducer.ts",
+        "from": "  if (layoutPaneCount(state.layoutTree) >= MAX_LAYOUT_PANES) return state;\n  if (state.viewGroups[action.newGroupId] !== undefined) return state;",
+        "to": "  if (state.viewGroups[action.newGroupId] !== undefined) return state;"
+      }
+    ],
+    "pass": 22,
+    "fail": 0,
+    "failed": [],
+    "restored": true
+  },
+  {
+    "id": "M10",
+    "desc": "恢复休眠组时重新分配组身份（实例与组脱钩）",
+    "edits": [
+      {
+        "file": "apps/shell/src/state/workspace-reducer.ts",
+        "from": "    newGroupId: action.groupId,",
+        "to": "    newGroupId: `${action.groupId}:restored`,"
+      }
+    ],
+    "pass": 21,
+    "fail": 1,
+    "failed": [
+      "H07 休眠组恢复：组身份与实例原样回来，不复制实例、不重复打开"
+    ],
+    "restored": true
+  },
+  {
+    "id": "M11",
+    "desc": "两层同时失效：新实例抄源组 View，且占用检查放行（真的共用一个 View）",
+    "edits": [
+      {
+        "file": "apps/shell/src/state/workspace-reducer.ts",
+        "from": "      docId: anchor.docId,\n      groupId: action.newGroupId,\n      hostViewId: null,",
+        "to": "      docId: anchor.docId,\n      groupId: action.newGroupId,\n      hostViewId: anchor.hostViewId,"
+      },
+      {
+        "file": "apps/shell/src/state/workspace-reducer.ts",
+        "from": "  return hostViewIdTaken(instances, candidate, exceptViewInstanceId) ? null : candidate;",
+        "to": "  return candidate; /* MUTATED */"
+      }
+    ],
+    "pass": 16,
+    "fail": 6,
+    "failed": [
+      "H01 单窗格分割为双窗格：原窗格身份不变，新组与新 PaneNode 同时出现",
+      "H08 收起与恢复窗格不产生多余的 Host close/open（真实 Host）",
+      "H11 同一文档在多个窗格：Host View 各自独立，DocumentSession 共享唯一一份",
+      "H15 迟到绑定响应：不抢焦点、不重新显示休眠组，落空时按自己身份释放",
+      "H18 Live 分割：新组的实例必须是 pending，绝不抄源组的 Host View",
+      "H21 单视图 + 同文档休眠组：关联与展示模式必须保住，真实 View 不得复用"
+    ],
+    "restored": true
+  },
+  {
+    "id": "M12",
+    "desc": "去掉窗格数量守卫：三/四格掉进单格分支（写出有损快照）",
+    "edits": [
+      {
+        "file": "apps/shell/src/state/layout-operations.ts",
+        "from": "  if (panes.length !== 1 && panes.length !== 2) return null;",
+        "to": "  if (panes.length === 0) return null;"
+      }
+    ],
+    "pass": 21,
+    "fail": 1,
+    "failed": [
+      "H22 三个以上窗格（含空窗格）必须判不可表达，绝不按单窗格写出有损快照"
+    ],
+    "restored": true
+  },
+  {
+    "id": "M13",
+    "desc": "恢复侧加回推断式过滤：单视图两槽同文档就丢掉第二槽",
+    "edits": [
+      {
+        "file": "apps/shell/src/state/workspace-restore.ts",
+        "from": "    if (\n      secondaryDocId !== null &&\n      deps.getState().panes.secondary.docId === baseline.panes.secondary\n    ) {",
+        "to": "    if (\n      secondaryDocId !== null &&\n      !(snapshot.ui.layout !== 'vertical' && secondaryDocId === primaryDocId) &&\n      deps.getState().panes.secondary.docId === baseline.panes.secondary\n    ) {"
+      }
+    ],
+    "pass": 21,
+    "fail": 1,
+    "failed": [
+      "H21 单视图 + 同文档休眠组：关联与展示模式必须保住，真实 View 不得复用"
+    ],
+    "restored": true
+  }
+]

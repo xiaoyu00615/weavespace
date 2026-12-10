@@ -1,0 +1,17 @@
+M41	BITTEN	AssertionError [ERR_ASSERTION]: 取消必须核对本次连接发出时的生命周期代数	restore=OK
+M42	BITTEN	AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:	restore=OK
+M43	BITTEN	AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:	restore=OK
+M44	BITTEN	AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:	restore=OK
+M45	SURVIVED	目标用例仍然通过	restore=OK
+M46	BITTEN	AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:	restore=OK
+M47	HANG	用例被取消，不算判别力	restore=OK
+M48	BITTEN	AssertionError [ERR_ASSERTION]: 缺口期间必须返回 skipped，不能伪装成功	restore=OK
+
+| M41 | 连接取消缺少生命周期检查 | BITTEN | AssertionError [ERR_ASSERTION]: 取消必须核对本次连接发出时的生命周期代数 | OK |
+| M42 | 快照失败后保留上一次 verified | BITTEN | AssertionError [ERR_ASSERTION]: Expected values to be strictly equal: | OK |
+| M43 | mutating 快照允许建立证据 | BITTEN | AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal: | OK |
+| M44 | UNAVAILABLE 被当作已移除 | BITTEN | AssertionError [ERR_ASSERTION]: Expected values to be strictly equal: | OK |
+| M45 | 历史来源 key 被当前 key 替代 | SURVIVED | 目标用例仍然通过 | OK |
+| M46 | 有效摘要 + 空列表被登记为可信空集 | BITTEN | AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal: | OK |
+| M47 | 旧业务结果重新取得核验资格 | HANG | 用例被取消，不算判别力 | OK |
+| M48 | G 项严格保护被绕过 | BITTEN | AssertionError [ERR_ASSERTION]: 缺口期间必须返回 skipped，不能伪装成功 | OK |

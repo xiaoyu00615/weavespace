@@ -1,0 +1,339 @@
+{
+  "runId": "E01-run1",
+  "scenario": "E01",
+  "startedAt": "2026-12-03T19:07:18.566Z",
+  "elapsedMs": 2510,
+  "seededKey": "45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89",
+  "options": {
+    "delayMs": 0,
+    "delayUrl": "api/health",
+    "failSnapshot": false,
+    "takeover": false,
+    "twoPages": false,
+    "noMarks": false
+  },
+  "takeoverResult": null,
+  "counts": {
+    "health": 2,
+    "snapshot": 1,
+    "open": 2
+  },
+  "fetchLog": [
+    {
+      "t": 608,
+      "method": "GET",
+      "url": "/api/health"
+    },
+    {
+      "t": 641,
+      "method": "GET",
+      "url": "/api/health"
+    },
+    {
+      "t": 660,
+      "method": "GET",
+      "url": "/api/projects/registration"
+    },
+    {
+      "t": 665,
+      "method": "GET",
+      "url": "/api/projects"
+    },
+    {
+      "t": 695,
+      "method": "GET",
+      "url": "/api/projects/registration"
+    },
+    {
+      "t": 710,
+      "method": "GET",
+      "url": "/api/tree?projectId=proj-a"
+    },
+    {
+      "t": 751,
+      "method": "GET",
+      "url": "/api/session-token"
+    },
+    {
+      "t": 775,
+      "method": "GET",
+      "url": "/api/projects"
+    },
+    {
+      "t": 775,
+      "method": "GET",
+      "url": "/api/trash?projectId=proj-a"
+    },
+    {
+      "t": 800,
+      "method": "GET",
+      "url": "/api/tree?projectId=proj-b"
+    },
+    {
+      "t": 817,
+      "method": "GET",
+      "url": "/api/projects"
+    },
+    {
+      "t": 839,
+      "method": "GET",
+      "url": "/api/workspace/state"
+    },
+    {
+      "t": 907,
+      "method": "POST",
+      "url": "/api/open"
+    },
+    {
+      "t": 942,
+      "method": "POST",
+      "url": "/api/open"
+    }
+  ],
+  "network": [
+    {
+      "at": 4908,
+      "url": "/api/health",
+      "method": "GET"
+    },
+    {
+      "at": 4937,
+      "url": "/api/health",
+      "method": "GET"
+    },
+    {
+      "at": 4957,
+      "url": "/api/projects/registration",
+      "method": "GET"
+    },
+    {
+      "at": 4965,
+      "url": "/api/projects",
+      "method": "GET"
+    },
+    {
+      "at": 4999,
+      "url": "/api/projects/registration",
+      "method": "GET"
+    },
+    {
+      "at": 5005,
+      "url": "/api/tree?projectId=proj-a",
+      "method": "GET"
+    },
+    {
+      "at": 5051,
+      "url": "/api/session-token",
+      "method": "GET"
+    },
+    {
+      "at": 5070,
+      "url": "/api/projects",
+      "method": "GET"
+    },
+    {
+      "at": 5070,
+      "url": "/api/trash?projectId=proj-a",
+      "method": "GET"
+    },
+    {
+      "at": 5097,
+      "url": "/api/tree?projectId=proj-b",
+      "method": "GET"
+    },
+    {
+      "at": 5114,
+      "url": "/api/projects",
+      "method": "GET"
+    },
+    {
+      "at": 5139,
+      "url": "/api/workspace/state",
+      "method": "GET"
+    },
+    {
+      "at": 5208,
+      "url": "/api/open",
+      "method": "POST"
+    },
+    {
+      "at": 5241,
+      "url": "/api/open",
+      "method": "POST"
+    }
+  ],
+  "responses": [
+    {
+      "at": 4933,
+      "url": "/api/health",
+      "status": 200
+    },
+    {
+      "at": 4953,
+      "url": "/api/health",
+      "status": 200
+    },
+    {
+      "at": 4987,
+      "url": "/api/projects/registration",
+      "status": 200
+    },
+    {
+      "at": 4989,
+      "url": "/api/projects",
+      "status": 200
+    },
+    {
+      "at": 5006,
+      "url": "/api/projects/registration",
+      "status": 200
+    },
+    {
+      "at": 5066,
+      "url": "/api/tree?projectId=proj-a",
+      "status": 200
+    },
+    {
+      "at": 5067,
+      "url": "/api/session-token",
+      "status": 200
+    },
+    {
+      "at": 5088,
+      "url": "/api/projects",
+      "status": 200
+    },
+    {
+      "at": 5088,
+      "url": "/api/trash?projectId=proj-a",
+      "status": 501
+    },
+    {
+      "at": 5108,
+      "url": "/api/tree?projectId=proj-b",
+      "status": 200
+    },
+    {
+      "at": 5128,
+      "url": "/api/projects",
+      "status": 200
+    },
+    {
+      "at": 5154,
+      "url": "/api/workspace/state",
+      "status": 404
+    },
+    {
+      "at": 5234,
+      "url": "/api/open",
+      "status": 200
+    },
+    {
+      "at": 5271,
+      "url": "/api/open",
+      "status": 200
+    }
+  ],
+  "projection": {
+    "mode": "live",
+    "workspaceKey": "45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89",
+    "focusedGroupId": "legacy-group:primary",
+    "layout": "pane",
+    "tree": {
+      "version": 1,
+      "root": {
+        "type": "pane",
+        "nodeId": "legacy-pane:primary",
+        "groupId": "legacy-group:primary"
+      }
+    },
+    "groups": {
+      "legacy-group:primary": {
+        "groupId": "legacy-group:primary",
+        "viewInstanceIds": [
+          "vi:none|doc:proj-a/README.md"
+        ],
+        "activeViewInstanceId": "vi:none|doc:proj-a/README.md",
+        "mode": "editor"
+      },
+      "legacy-group:secondary": {
+        "groupId": "legacy-group:secondary",
+        "viewInstanceIds": [],
+        "activeViewInstanceId": null,
+        "mode": "preview"
+      }
+    },
+    "notice": "已恢复 2/2 个文件标签",
+    "tabs": [
+      {
+        "docId": "doc:proj-a/README.md",
+        "dirty": false,
+        "buffer": "# 项目A 说明\n\n用于 StrictMode 启动恢复验证。\n",
+        "sessionId": "session-1",
+        "documentState": "CLEAN"
+      },
+      {
+        "docId": "doc:proj-a/notes.md",
+        "dirty": false,
+        "buffer": "# 笔记\n\n第二个可恢复标签。\n",
+        "sessionId": "session-2",
+        "documentState": "CLEAN"
+      }
+    ],
+    "viewInstances": {
+      "vi:none|doc:proj-a/README.md": {
+        "viewInstanceId": "vi:none|doc:proj-a/README.md",
+        "docId": "doc:proj-a/README.md",
+        "groupId": "legacy-group:primary",
+        "hostViewId": "view-1"
+      },
+      "vi:none|doc:proj-a/notes.md": {
+        "viewInstanceId": "vi:none|doc:proj-a/notes.md",
+        "docId": "doc:proj-a/notes.md",
+        "groupId": null,
+        "hostViewId": "view-2"
+      }
+    },
+    "orphanViews": [],
+    "retiredViewIds": [],
+    "report": {
+      "problems": [],
+      "pending": []
+    }
+  },
+  "dom": {
+    "tabs": [
+      "项目AREADME.md真实",
+      "AI",
+      "任务",
+      "诊断"
+    ],
+    "labels": [
+      "项目AREADME.md真实"
+    ],
+    "body": "‹\n织界\n项\n项目\n收\n回收区\n插\n插件\n诊\n诊断\nS9-A 演示\n项目\n2 个项目 · 2 个可用\n＋\n▣\n↻\n◌\n添加项目\n«\n▾\n项目A\n可用\n↻\n✎\n🗑\nnotes.md\nREADME.md\n已加载 2 个条目 · 当前项目\n▾\n项目B\n可用\n↻\n✎\n🗑\ndoc.md\n已加载 1 个条目\n真实文件 · 独立授权 · 逐层加载\n▾\nQUICK FILE\n只读\n拖入单个文件\n或点击选择\n选择文件\n\n仅支持 .md / .markdown / .txt，单文件 ≤ 2.0 MiB。内容只在本页预览，不上传、不写盘、不加入任何项目。\n\n项目A\n真实文件\n演示\n真实文件\n单视图\n左右分屏\n保存\n辅助面板\n已打开文档（2）\n每份文档的关闭请用组内标签上的 ×；这里可关闭整份文档\n窗格 1 · README.md\n源码\n预览\n向右分屏\n向下分屏\n收起窗格\n项目A\nREADME.md\n真实\n×\n32 字符 · 4 行 · 已与磁盘一致\nAI\n任务\n诊断\n»\nAI 辅助（预留位置）\n后续由 Core 的命令通道接入，UI 只提交受控命令。\n当前阶段不接入任何模型，也不会外发内容。\n\nS9-A 阶段：结构就位，数据未接入。\n\n真实文件 · 保存会写盘\n已恢复 2/2 个文件标签\n项目A\n项目A / README.md\n32 字符\n已保存\nsession-1 · rev 0\n单视图"
+  },
+  "storage": {
+    "ws:workspace:v1:unsaved:last": {
+      "bytes": 206,
+      "value": "{\"version\":1,\"workspaceKey\":\"45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89\",\"savedAt\":\"2026-12-03T19:07:22.804Z\",\"digest\":\"dd0ebc7bea1bcb43\",\"mode\":\"multi\",\"projects\":[\"proj-a\",\"proj-b\"]}"
+    },
+    "ws:workspace:v1:record:45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89": {
+      "bytes": 626,
+      "value": "{\"version\":1,\"workspaceKey\":\"45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89\",\"savedAt\":\"2026-12-03T19:07:24.323Z\",\"ui\":{\"navCollapsed\":false,\"navKey\":\"projects\",\"treeCollapsed\":false,\"auxCollapsed\":false,\"auxTab\":\"ai\",\"layout\":\"single\",\"splitRatio\":50,\"focusedPane\":\"primary\"},\"activeProjectId\":\"proj-a\",\"expandedByProject\":{\"proj-a\":{}},\"tabs\":[{\"projectId\":\"proj-a\",\"path\":\"README.md\",\"mode\":\"live\",\"hadUnsavedChanges\":false},{\"projectId\":\"proj-a\",\"path\":\"notes.md\",\"mode\":\"live\",\"hadUnsavedChanges\":false}],\"panes\":{\"primary\":{\"tabIndex\":0,\"mode\":\"editor\"},\"secondary\":{\"tabIndex\":null,\"mode\":\"preview\"}}}"
+    },
+    "ws:workspace:v1:last": {
+      "bytes": 132,
+      "value": "{\"version\":1,\"workspaceKey\":\"45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89\",\"savedAt\":\"2026-12-03T19:07:24.323Z\"}"
+    },
+    "ws:workspace:v1:unsaved:45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89": {
+      "bytes": 341,
+      "value": "{\"version\":1,\"workspaceKey\":\"45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89\",\"savedAt\":\"2026-12-03T19:07:22.803Z\",\"marks\":[{\"projectId\":\"proj-a\",\"path\":\"README.md\"},{\"projectId\":\"proj-a\",\"path\":\"notes.md\"}],\"carry\":[{\"projectId\":\"proj-b\",\"path\":\"doc.md\"}],\"degraded\":false,\"commit\":{\"txn\":null,\"digest\":\"dd0ebc7bea1bcb43\"}}"
+    }
+  },
+  "marksProtection": {
+    "seededBytes": 341,
+    "observedBytes": 341,
+    "identical": true
+  }
+}

@@ -1,0 +1,118 @@
+# Synthetic only. Installs only in a newly created disposable runtime directory.
+$ErrorActionPreference='Stop'
+$repo=(Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
+$result=[ordered]@{scope='actual DSH runtime + fixed mock adapter; no live model, real project, MCP or production executor';head=(git rev-parse HEAD);positive=$null;restricted=$null;failure=$null;cleanup=$false;exit=1}
+$base=$null;$profile=$null;$rpc=$null
+function Assert($value,[string]$why){if(-not $value){throw $why}}
+function Grant([string]$p,[string]$sid,[string]$rights){
+ & icacls.exe $p /grant ('*'+$sid+':'+$rights) | Out-Null
+ Assert ($LASTEXITCODE -eq 0) 'fixture ACL grant failed'
+}
+function VerifyRpc([string]$path,[string]$session){
+ $frames=@(Get-Content -LiteralPath $path | ForEach-Object{ConvertFrom-Json $_ -Depth 100})
+ $responses=@($frames|Where-Object{$null -ne $_.id -and $null -eq $_.method})
+ Assert ($responses.Count -eq 4) 'expected four RPC responses'
+ for($i=0;$i -lt 4;$i++){Assert ($responses[$i].id -eq ($i+1) -and $null -eq $responses[$i].error) "RPC response $i failed"}
+ Assert ($responses[0].result.serverInfo.name -eq 'deepseek-harness-sdk-runtime') 'unexpected runtime identity'
+ $messageId=$responses[1].result.messageId
+ Assert ($messageId -is [string] -and $messageId.Length -gt 0) 'durable message receipt missing'
+ $events=@($frames|Where-Object{$_.method -eq 'session.event' -and $_.params.sessionId -eq $session}|ForEach-Object{$_.params.event})
+ Assert (@($events|Where-Object{$_.type -eq 'agent/inbox/spliced' -and @($_.data.inserted|Where-Object{$_.id -eq $messageId}).Count -gt 0}).Count -gt 0) 'inbox receipt missing'
+ $assistant=@($events|Where-Object{$_.type -eq 'assistant/message'})
+ Assert ($assistant.Count -gt 0) 'assistant event missing'
+ $text=(@($assistant[-1].data.message.content|Where-Object{$_.type -eq 'text'}|ForEach-Object{$_.text}) -join '')
+ Assert ($text -eq 'WS_SYNTHETIC_ISOLATED_RUNTIME_REPLY') 'mock response mismatch'
+ Assert (@($events|Where-Object{$_.type -eq 'turn/end'}).Count -gt 0) 'turn end missing'
+ return @{runtime=$responses[0].result.serverInfo.name;responseCount=$responses.Count;events=$events.Count;assistant=$text;inboxConfirmed=$true;turnEnd=$true}
+}
+try{
+ Assert ((node --version) -eq 'v24.22.3') 'Unexpected Node version'
+ Add-Type -Path (Join-Path $PSScriptRoot 'AppContainerProbe.cs')
+ $base=node --input-type=module -e "import {realpathSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';console.log(mkdtempSync(join(realpathSync.native(tmpdir()),'ws-dsh-runtime-')))"
+ Assert ($LASTEXITCODE -eq 0 -and $base) 'fixture allocation failed'
+ $runtime=Join-Path $base 'runtime';$control=Join-Path $base 'control';$scratch=Join-Path $base 'scratch'
+ foreach($p in @($runtime,$control,$scratch)){New-Item -ItemType Directory -Path $p|Out-Null}
+ $node=Join-Path $runtime 'node.exe';Copy-Item (Get-Command node.exe).Source $node
+ $utf8=[Text.UTF8Encoding]::new($false)
+ [IO.File]::WriteAllText((Join-Path $runtime 'package.json'),'{"name":"ws-dsh-runtime-probe","private":true,"type":"module"}',$utf8)
+ Push-Location $runtime
+ try{
+  npm install --ignore-scripts --save-exact --no-audit --no-fund --registry=https://registry.npmjs.org '@deepseek-ai/dsh@0.2.3-alpha.4' '@deepseek-ai/dsh-sdk-client@0.2.3-alpha.4' '@deepseek-ai/dsh-llm-mock@0.2.3-alpha.4' 2>&1|Tee-Object (Join-Path $repo 'dsh-isolation-install.log')
+  Assert ($LASTEXITCODE -eq 0) 'Pinned package install failed'
+  Copy-Item package-lock.json (Join-Path $repo 'dsh-isolation-package-lock.json')
+ }finally{Pop-Location}
+ foreach($package in @('dsh','dsh-sdk-client','dsh-llm-mock')){
+  $manifest=Get-Content -Raw (Join-Path $runtime "node_modules/@deepseek-ai/$package/package.json")|ConvertFrom-Json
+  Assert ($manifest.version -eq '0.2.3-alpha.4') "package mismatch $package"
+ }
+ $bin=Join-Path $runtime 'node_modules/@deepseek-ai/dsh/lib/bin.js'
+ Assert (Test-Path -LiteralPath $bin) 'Pinned built CLI missing'
+ $patch=Join-Path $runtime 'restricted.patch.yml'
+ Copy-Item (Join-Path $repo 'plugins/dsh-ai/worker/restricted-diagnostic.patch.yml') $patch
+ @'
+
+- insert:
+    - id: ws-synthetic-mock
+      name: '@deepseek-ai/dsh-llm-mock'
+      config:
+        reply: WS_SYNTHETIC_ISOLATED_RUNTIME_REPLY
+'@ | Add-Content -LiteralPath $patch -Encoding utf8
+ # Prepare both ordinary and isolated scratch trees. No real project directories.
+ foreach($root in @($control,$scratch)){foreach($n in @('workspace','home','user')){New-Item -ItemType Directory -Path (Join-Path $root $n)|Out-Null}}
+ $positiveFile=Join-Path $runtime 'positive.mjs'
+ @'
+import assert from 'node:assert/strict';
+import {DeepSeekHarness} from '@deepseek-ai/dsh-sdk-client';
+import {join} from 'node:path';
+const [root,patch]=process.argv.slice(2);
+const env=Object.fromEntries(['SystemRoot','SYSTEMROOT','WINDIR','PATH','Path','TEMP','TMP','COMSPEC','PATHEXT'].filter(k=>process.env[k]!==undefined).map(k=>[k,process.env[k]]));
+Object.assign(env,{HOME:join(root,'user'),USERPROFILE:join(root,'user'),APPDATA:join(root,'user'),LOCALAPPDATA:join(root,'user'),DSH_TELEMETRY_DISABLED:'1'});
+const harness=new DeepSeekHarness({profile:'sdk-minimal',patches:[patch],dshHome:join(root,'home'),processCwd:join(root,'workspace'),cwd:join(root,'workspace'),env,provider:'mock',model:'mock',maxTokens:1024,initializeTimeoutMs:30000,requestTimeoutMs:30000,shutdownTimeoutMs:5000});
+try{
+ const run=await harness.run('WS_SYNTHETIC_RUNTIME_PROMPT');
+ assert.equal(run.finalResponse,'WS_SYNTHETIC_ISOLATED_RUNTIME_REPLY');
+ assert.ok(run.events.some(e=>e.type==='turn/end'));
+ console.log(JSON.stringify({reply:run.finalResponse,turnEnd:true}));
+}finally{await harness.close();}
+'@|Set-Content -LiteralPath $positiveFile -Encoding utf8
+ $positiveOut=& $node $positiveFile $control $patch
+ Assert ($LASTEXITCODE -eq 0) 'Unrestricted DSH positive control failed'
+ $result.positive=($positiveOut|Select-Object -Last 1)|ConvertFrom-Json
+ $profile='WeaveSpaceDsh'+[Guid]::NewGuid().ToString('N')
+ $sid=[AppContainerProbe]::Create($profile);$result.profileCreated=$true
+ Grant $base $sid 'RX';Grant $runtime $sid '(OI)(CI)RX';Grant $scratch $sid '(OI)(CI)M'
+ & icacls.exe $scratch /setintegritylevel '(OI)(CI)L'|Out-Null
+ Assert ($LASTEXITCODE -eq 0) 'Scratch integrity label failed'
+ $workspace=Join-Path $scratch 'workspace';$home=Join-Path $scratch 'home';$user=Join-Path $scratch 'user'
+ $session=[Guid]::NewGuid().ToString()
+ $commands=@(
+  @{jsonrpc='2.0';id=1;method='initialize';params=@{cwd=$workspace;provider='mock';model='mock';maxTokens=1024}},
+  @{jsonrpc='2.0';id=2;method='session/prompt';params=@{sessionId=$session;contentBlocks=@(@{type='text';text='WS_SYNTHETIC_RUNTIME_PROMPT'});timeZone='UTC'}},
+  @{jsonrpc='2.0';id=3;method='session/wait';params=@{sessionId=$session}},
+  @{jsonrpc='2.0';id=4;method='shutdown';params=@{}}
+ )
+ [string[]]$frames=@($commands|ForEach-Object{($_|ConvertTo-Json -Depth 10 -Compress)+"`n"})
+ $envBlock=(@("SystemRoot=$env:SystemRoot","WINDIR=$env:WINDIR","TEMP=$scratch","TMP=$scratch","USERPROFILE=$user","HOME=$user","APPDATA=$user","LOCALAPPDATA=$user","PATH=$runtime","DSH_HOME=$home","DSH_TELEMETRY_DISABLED=1") -join [char]0)+[char]0+[char]0
+ $cmd=(@($node,'--preserve-symlinks','--preserve-symlinks-main',$bin,'--profile','sdk-minimal','--patch',$patch)|ForEach-Object{'"'+$_+'"'}) -join ' '
+ $rpc=Join-Path $control 'restricted.jsonl';$boot=Join-Path $control 'restricted-boot.log'
+ try{$code=[AppContainerProbe]::RunRpcProbe($sid,$node,$cmd,$workspace,$envBlock,$boot,$frames,$rpc)}
+ finally{
+  if(Test-Path -LiteralPath $rpc){Copy-Item $rpc (Join-Path $repo 'dsh-isolation-rpc.jsonl')}
+  if(Test-Path -LiteralPath $boot){$result.bootLog=Get-Content -LiteralPath $boot -TotalCount 100|Out-String}
+ }
+ $result.restrictedExit=$code
+ Assert ($code -eq 0) 'Restricted runtime did not close cleanly'
+ $result.restricted=VerifyRpc $rpc $session
+ Assert (@(Get-ChildItem -LiteralPath $workspace -Force).Count -eq 0) 'Synthetic workspace changed'
+ $result.exit=0
+}catch{$result.failure=$_.Exception.Message;Write-Host $result.failure}
+finally{
+ try{
+  if($result.profileCreated){[AppContainerProbe]::Delete($profile)}
+  if($base -and (Test-Path -LiteralPath $base)){Remove-Item -LiteralPath $base -Recurse -Force}
+  $result.cleanup=$true
+ }catch{$result.cleanupFailure=$_.Exception.Message;$result.exit=1}
+ $result|ConvertTo-Json -Depth 12|Set-Content (Join-Path $repo 'dsh-isolation-result.json') -Encoding utf8
+ $result|ConvertTo-Json -Depth 12|Write-Host
+}
+exit $result.exit

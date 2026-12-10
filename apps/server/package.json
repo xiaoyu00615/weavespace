@@ -1,0 +1,11 @@
+{
+  "name": "weavespace-server",
+  "private": true,
+  "version": "0.1.0-rc.1",
+  "type": "module",
+  "description": "WeaveSpace V0.1 local Host and project/resource API",
+  "scripts": {
+    "start": "node src/main.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

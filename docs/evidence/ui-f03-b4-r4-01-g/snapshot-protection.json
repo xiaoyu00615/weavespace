@@ -1,0 +1,41 @@
+{
+  "at": "2026-12-01T03:20:04.509Z",
+  "state": {
+    "tabs": [
+      "a.md",
+      "b.md",
+      "c.md"
+    ],
+    "groupInstances": 3
+  },
+  "predicate": {
+    "isLegacySnapshotWritable": false
+  },
+  "serializationAbility": {
+    "producesV1": true,
+    "tabsInRecord": 3
+  },
+  "flush": {
+    "first": "skipped",
+    "second": "skipped"
+  },
+  "record": {
+    "before": {
+      "sha256": "7326586decfb21ba41dec54aaf433d2124271b62f30d698aff0ec44493ff86fc",
+      "bytes": 478,
+      "sample": "{\"version\":1,\"workspaceKey\":\"ws-b4r401g-fixture-key\",\"savedAt\":\"2026-12-01T03:20:04.502Z\",\"ui\":{\"navCollapsed\":false,\"navKey\":\"projects\",\"treeCollapsed\":false,\""
+    },
+    "after": {
+      "sha256": "7326586decfb21ba41dec54aaf433d2124271b62f30d698aff0ec44493ff86fc",
+      "bytes": 478,
+      "sample": "{\"version\":1,\"workspaceKey\":\"ws-b4r401g-fixture-key\",\"savedAt\":\"2026-12-01T03:20:04.502Z\",\"ui\":{\"navCollapsed\":false,\"navKey\":\"projects\",\"treeCollapsed\":false,\""
+    },
+    "identical": true,
+    "shaEqual": true
+  },
+  "pointer": {
+    "before": "{\"version\":1,\"workspaceKey\":\"ws-b4r401g-fixture-key\",\"savedAt\":\"2026-12-01T03:20:04.502Z\"}",
+    "after": "{\"version\":1,\"workspaceKey\":\"ws-b4r401g-fixture-key\",\"savedAt\":\"2026-12-01T03:20:04.502Z\"}",
+    "identical": true
+  }
+}

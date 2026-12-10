@@ -1,0 +1,88 @@
+{
+  "runId": "b06-2026-12-04T04-12-54-840Z-2a3566d0",
+  "createdAt": "2026-12-04T04:12:54.896Z",
+  "workspace": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\ws-fsid-a8iMdl",
+  "results": [
+    {
+      "scenario": "baseline",
+      "before": "2398801474:70368744179501647",
+      "after": "2398801474:70368744179501647",
+      "same": true,
+      "note": "同一对象连续两次读取"
+    },
+    {
+      "scenario": "in-place-content-write",
+      "before": "2398801474:70368744179501647",
+      "after": "2398801474:70368744179501647",
+      "same": true,
+      "note": "writeFile 覆盖同一路径（非原子替换）"
+    },
+    {
+      "scenario": "same-dir-rename",
+      "before": "2398801474:70368744179501647",
+      "after": "2398801474:70368744179501647",
+      "same": true,
+      "note": "同目录改名"
+    },
+    {
+      "scenario": "cross-dir-move-same-volume",
+      "before": "2398801474:70368744179501647",
+      "after": "2398801474:70368744179501647",
+      "same": true,
+      "note": "同卷跨目录移动"
+    },
+    {
+      "scenario": "delete-then-recreate",
+      "before": "2398801474:165507286307703378",
+      "after": "2398801474:165788761284414034",
+      "same": false,
+      "note": "删除后同名重建"
+    },
+    {
+      "scenario": "tmp-file-atomic-replace",
+      "targetBefore": "2398801474:98797716827277907",
+      "tempIdentity": "2398801474:42221246508436052",
+      "targetAfter": "2398801474:42221246508436052",
+      "targetNowEqualsTemp": true,
+      "targetChanged": true,
+      "note": "writeConditional 的提交路径：目标身份 = 临时文件身份，且与旧对象不同"
+    },
+    {
+      "scenario": "hard-link",
+      "first": "2398801474:99079191803988563",
+      "second": "2398801474:99079191803988563",
+      "same": true,
+      "note": "同一对象的两个目录项：身份相同是正确语义，不是碰撞"
+    },
+    {
+      "scenario": "symlink",
+      "linkLstat": "2398801474:5629499536050774",
+      "linkStat": "2398801474:12384898977106517",
+      "targetIdentity": "2398801474:12384898977106517",
+      "lstatFollows": false,
+      "statFollows": true,
+      "note": "Provider 用 lstat：链接节点与目标必须是两个不同身份"
+    },
+    {
+      "scenario": "rename-while-handle-open",
+      "before": "2398801474:7318349396314711",
+      "after": "2398801474:7318349396314711",
+      "same": true,
+      "note": "Windows 允许在句柄打开时 rename；身份不变"
+    },
+    {
+      "scenario": "reservation-replaced-externally",
+      "reservationIdentity": "2398801474:5629499536050776",
+      "currentIdentity": "2398801474:5910974512761432",
+      "same": false,
+      "note": "exclusive 占位被删除后重建：身份必须不同，否则会误删外部对象"
+    }
+  ],
+  "summary": {
+    "identityStableOnRename": true,
+    "identityChangesOnRecreate": true,
+    "atomicReplaceTransfersIdentity": true,
+    "hardLinkSharesIdentity": true
+  },
+  "scriptSha256": "48a04d303870cc8f6d6d792b9abc6ba7a2a792c7c87154b851e4a77f53f3d78e"
+}

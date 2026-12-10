@@ -1,0 +1,406 @@
+{
+  "run": "ui-f03-b3-r3",
+  "at": "2026-11-29T18:34:31.664Z",
+  "checks": {
+    "E-01 fixture 就绪": true,
+    "E-02 开发构建暴露只读诊断入口（生产构建里被常量折叠）": true,
+    "F4-01 有活动 View 时改名被 Host 挡下（blockedBy 含 ACTIVE_VIEWS）": true,
+    "F1-01 迟到的 View 有且只有一种确定去处（释放 / 合法归属 / 待清理）": true,
+    "F1-02 用户接管后至少一个窗格显示用户选的那份文档，且迟到结果没顶掉它": true,
+    "F1-03 已释放的迟到 View 再关一次得到 403（Host 里确实没有了）": true,
+    "F1-04 生命周期不变量自洽（无重复 View / 无悬空待清理）": true,
+    "F2-00 前置：确实有一个可编辑的源码视图": true,
+    "F2-00b 按住 close 之后编辑器仍可用": true,
+    "F2-01 关闭在途时输入被接受（缓冲里能看到）": true,
+    "F2-02 已接受的编辑未丢失（文档记录还在，且缓冲完整）": true,
+    "F2-03 关闭结论是真实的（Host 拒绝，或界面因新输入中止）": true,
+    "F2-04 草稿最终保存成功（Host COMMITTED 且标签转为干净）": true,
+    "F3-01 关闭请求失败后文档仍在（标签没消失）": true,
+    "F3-02 失败后真实保存成功": true,
+    "F3-03 故障解除后重试关闭成功（Host APPLIED 且标签与实例都清空）": true,
+    "F4-02 全部 View 关闭后改名通过（Host 不再报 ACTIVE_VIEWS）": true,
+    "F4-03 改回原名成功（夹具可重复使用）": true
+  },
+  "detail": {
+    "F4-01 有活动 View 时改名被 Host 挡下（blockedBy 含 ACTIVE_VIEWS）": {
+      "status": 409,
+      "body": {
+        "status": "REJECTED",
+        "errorCode": "ERR_STRUCTURE_SESSION_BUSY",
+        "message": "该文件（或目录内文件）仍有打开的编辑标签、未保存草稿或结果未明的保存；请先处理后再操作",
+        "blockedBy": [
+          "ACTIVE_VIEWS"
+        ],
+        "projectId": "proj-a",
+        "sourcePath": "note.md"
+      }
+    },
+    "F1-01 迟到的 View 有且只有一种确定去处（释放 / 合法归属 / 待清理）": {
+      "lateViewId": "view-4",
+      "f1Released": true,
+      "f1Owned": false,
+      "f1Orphan": false
+    },
+    "F1-02 用户接管后至少一个窗格显示用户选的那份文档，且迟到结果没顶掉它": [
+      "左 · note.md",
+      "右 · other.md"
+    ],
+    "F1-03 已释放的迟到 View 再关一次得到 403（Host 里确实没有了）": {
+      "status": 403,
+      "body": {
+        "status": "REJECTED",
+        "errorCode": "ERR_PERMISSION_DENIED",
+        "message": "viewId 与 sessionId 不匹配"
+      }
+    },
+    "F1-04 生命周期不变量自洽（无重复 View / 无悬空待清理）": {
+      "problems": [],
+      "pending": []
+    },
+    "F2-01 关闭在途时输入被接受（缓冲里能看到）": "# note\n\nB3-R3 复验用文件。\n\n关闭途中敲进去的一行\n",
+    "F2-02 已接受的编辑未丢失（文档记录还在，且缓冲完整）": [
+      {
+        "docId": "doc:proj-a/note.md",
+        "dirty": true,
+        "buffer": "# note\n\nB3-R3 复验用文件。\n\n关闭途中敲进去的一行\n",
+        "sessionId": "session-1",
+        "documentState": "EDITING_DIRTY"
+      }
+    ],
+    "F2-03 关闭结论是真实的（Host 拒绝，或界面因新输入中止）": {
+      "response": {
+        "status": "REJECTED",
+        "errorCode": "ERR_DOCUMENT_DIRTY",
+        "message": "存在未保存修改，拒绝关闭最后一个视图（DATA-002）",
+        "document": {
+          "sessionId": "session-1",
+          "viewId": "view-2",
+          "resourceId": "doc:proj-a/note.md",
+          "path": "note.md",
+          "content": "# note\n\nB3-R3 复验用文件。\n\n关闭途中敲进去的一行\n",
+          "baseVersion": "sha256:1f920956fe70e01dd18a01fc07c37b9cd840ba21d18b34d8f9018a9cfa5cd6fa",
+          "revision": 1,
+          "dirty": true,
+          "documentState": "EDITING_DIRTY",
+          "projectId": "proj-a"
+        }
+      }
+    },
+    "F2-04 草稿最终保存成功（Host COMMITTED 且标签转为干净）": {
+      "response": {
+        "status": "COMMITTED",
+        "contentVersion": "sha256:05b121ae4cf76f4081e71e8bc309beecc5b3fd80b1b047a283d71c493d57be04",
+        "hiddenRefresh": "none",
+        "document": {
+          "sessionId": "session-1",
+          "viewId": "view-2",
+          "resourceId": "doc:proj-a/note.md",
+          "path": "note.md",
+          "content": "# note\n\nB3-R3 复验用文件。\n\n关闭途中敲进去的一行\n",
+          "baseVersion": "sha256:05b121ae4cf76f4081e71e8bc309beecc5b3fd80b1b047a283d71c493d57be04",
+          "revision": 1,
+          "dirty": false,
+          "documentState": "CLEAN",
+          "projectId": "proj-a"
+        }
+      },
+      "dirty": false
+    },
+    "F3-01 关闭请求失败后文档仍在（标签没消失）": [
+      {
+        "docId": "doc:proj-a/note.md",
+        "dirty": false,
+        "buffer": "# note\n\nB3-R3 复验用文件。\n\n关闭途中敲进去的一行\n",
+        "sessionId": "session-1",
+        "documentState": "CLEAN"
+      }
+    ],
+    "F3-02 失败后真实保存成功": {
+      "status": "COMMITTED",
+      "contentVersion": "sha256:6a4ca112d8914c68c1cdbd24fa7f03e01dfa0c3da2cb33dc079a51d0e4cbca19",
+      "hiddenRefresh": "none",
+      "document": {
+        "sessionId": "session-1",
+        "viewId": "view-2",
+        "resourceId": "doc:proj-a/note.md",
+        "path": "note.md",
+        "content": "# note\n\nB3-R3 复验用文件。\n\n关闭途中敲进去的一行\n\n关闭失败后继续写\n",
+        "baseVersion": "sha256:6a4ca112d8914c68c1cdbd24fa7f03e01dfa0c3da2cb33dc079a51d0e4cbca19",
+        "revision": 2,
+        "dirty": false,
+        "documentState": "CLEAN",
+        "projectId": "proj-a"
+      }
+    },
+    "F3-03 故障解除后重试关闭成功（Host APPLIED 且标签与实例都清空）": {
+      "calls": [
+        {
+          "status": 200,
+          "body": {
+            "status": "APPLIED"
+          }
+        }
+      ],
+      "tabs": []
+    },
+    "F4-02 全部 View 关闭后改名通过（Host 不再报 ACTIVE_VIEWS）": {
+      "status": 200,
+      "body": {
+        "status": "APPLIED",
+        "projectId": "proj-a",
+        "kind": "rename",
+        "sourcePath": "note.md",
+        "targetPath": "note-renamed.md",
+        "targetParentDir": "",
+        "targetName": "note-renamed.md",
+        "entryKind": "file",
+        "contentSha256": "6a4ca112d8914c68c1cdbd24fa7f03e01dfa0c3da2cb33dc079a51d0e4cbca19",
+        "metadataMigration": "none"
+      }
+    },
+    "F4-03 改回原名成功（夹具可重复使用）": {
+      "status": 200,
+      "body": {
+        "status": "APPLIED",
+        "projectId": "proj-a",
+        "kind": "rename",
+        "sourcePath": "note-renamed.md",
+        "targetPath": "note.md",
+        "targetParentDir": "",
+        "targetName": "note.md",
+        "entryKind": "file",
+        "contentSha256": "6a4ca112d8914c68c1cdbd24fa7f03e01dfa0c3da2cb33dc079a51d0e4cbca19",
+        "metadataMigration": "none"
+      }
+    }
+  },
+  "facts": {
+    "f4aState": {
+      "instances": {
+        "vi:legacy-group:primary|doc:proj-a/note.md": {
+          "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/note.md",
+          "docId": "doc:proj-a/note.md",
+          "groupId": "legacy-group:primary",
+          "hostViewId": "view-1"
+        }
+      }
+    },
+    "f4aAnchor": "126356a1d77529e3527742dbe6a6d67e",
+    "f4aRename": {
+      "status": 409,
+      "blockedBy": [
+        "ACTIVE_VIEWS"
+      ]
+    },
+    "f1HeldOpen": {
+      "url": "http://127.0.0.1:5482/api/open",
+      "opens": 2
+    },
+    "f1Facts": {
+      "heldOpenStatus": 200,
+      "heldOpenResult": "APPLIED",
+      "continued": true,
+      "lateViewId": "view-4",
+      "lateSessionId": "session-1",
+      "closes": [
+        {
+          "viewId": "view-4",
+          "status": 200,
+          "result": "APPLIED"
+        }
+      ],
+      "orphans": [],
+      "ownedInstances": [],
+      "panes": 2,
+      "title": "左 · note.md"
+    },
+    "f1PaneTitles": [
+      "左 · note.md",
+      "右 · other.md"
+    ],
+    "f1CloseAgain": {
+      "status": 403,
+      "body": {
+        "status": "REJECTED",
+        "errorCode": "ERR_PERMISSION_DENIED",
+        "message": "viewId 与 sessionId 不匹配"
+      }
+    },
+    "f2Before": {
+      "tabs": [
+        {
+          "docId": "doc:proj-a/note.md",
+          "dirty": false
+        }
+      ],
+      "instances": {
+        "vi:none|doc:proj-a/note.md": {
+          "viewInstanceId": "vi:none|doc:proj-a/note.md",
+          "docId": "doc:proj-a/note.md",
+          "groupId": "legacy-group:primary",
+          "hostViewId": "view-2"
+        }
+      }
+    },
+    "f2TargetViewId": "view-2",
+    "f2HeldClose": {
+      "requestId": "interception-job-121.0",
+      "networkId": "17984.257",
+      "url": "http://127.0.0.1:5482/api/close",
+      "viewId": "view-2",
+      "fuzzy": false
+    },
+    "f2PausedLog": [
+      {
+        "url": "http://127.0.0.1:5482/api/close",
+        "hasPostData": true,
+        "viewId": "view-2"
+      }
+    ],
+    "f2AfterClickState": {
+      "mode": "live",
+      "workspaceKey": "132570d3d654279fdcbb86bb034c27229fd264b70ab529313017794bbc8a2a8b",
+      "focusedGroupId": "legacy-group:secondary",
+      "layout": "split",
+      "tabs": [
+        {
+          "docId": "doc:proj-a/note.md",
+          "dirty": false,
+          "buffer": "# note\n\nB3-R3 复验用文件。\n",
+          "sessionId": "session-1",
+          "documentState": "CLEAN"
+        }
+      ],
+      "viewInstances": {
+        "vi:none|doc:proj-a/note.md": {
+          "viewInstanceId": "vi:none|doc:proj-a/note.md",
+          "docId": "doc:proj-a/note.md",
+          "groupId": "legacy-group:primary",
+          "hostViewId": "view-2"
+        }
+      },
+      "orphanViews": [],
+      "retiredViewIds": [
+        "view-3"
+      ],
+      "report": {
+        "problems": [],
+        "pending": []
+      }
+    },
+    "f2CloseCalls": [
+      {
+        "post": {
+          "sessionId": "session-1",
+          "viewId": "view-2"
+        },
+        "status": null,
+        "body": null
+      }
+    ],
+    "f2DomAfterCloseClick": {
+      "panes": [
+        {
+          "title": "左 · note.md",
+          "modes": [
+            "源码",
+            "预览"
+          ],
+          "empty": false,
+          "editor": true,
+          "preview": false
+        },
+        {
+          "title": null,
+          "modes": [],
+          "empty": true,
+          "editor": false,
+          "preview": false
+        }
+      ],
+      "tabs": [
+        "项目A\nnote.md\n真实\n×"
+      ],
+      "text": "‹\n织界\n项\n项目\n收\n回收区\n插\n插件\n诊\n诊断\nS9-A 演示\n项目\n1 个项目 · 1 个可用\n＋\n▣\n↻\n◌\n添加项目\n«\n▾\n项目A\n可用\n↻\n✎\n🗑\nnote.md\nother.md\n已加载 2 个条目 · 当前项目\n真实文件 · 独立授权 · 逐层加载\n▾\nQUICK FILE\n只读\n拖入单个文件\n或点击选择\n选择文件\n\n仅支持 .md / .markdown / .txt，单文件 ≤ 2.0 MiB。内容只在本页预览，不上传、不写盘、不加入任何项目。\n\n项目"
+    },
+    "f2During": {
+      "buffer": "# note\n\nB3-R3 复验用文件。\n\n关闭途中敲进去的一行\n",
+      "dirty": true
+    },
+    "f2Close": {
+      "status": 409,
+      "result": "REJECTED",
+      "errorCode": "ERR_DOCUMENT_DIRTY"
+    },
+    "f2After": {
+      "tabs": [
+        {
+          "docId": "doc:proj-a/note.md",
+          "dirty": true,
+          "buffer": "# note\n\nB3-R3 复验用文件。\n\n关闭途中敲进去的一行\n",
+          "sessionId": "session-1",
+          "documentState": "EDITING_DIRTY"
+        }
+      ],
+      "instances": {
+        "vi:none|doc:proj-a/note.md": {
+          "viewInstanceId": "vi:none|doc:proj-a/note.md",
+          "docId": "doc:proj-a/note.md",
+          "groupId": "legacy-group:primary",
+          "hostViewId": "view-2"
+        }
+      }
+    },
+    "f2Save": {
+      "status": 200,
+      "result": "COMMITTED",
+      "dirty": false
+    },
+    "f3AfterFail": {
+      "tabs": [
+        "doc:proj-a/note.md"
+      ],
+      "closeCalls": 1
+    },
+    "f3Save": {
+      "status": 200,
+      "result": "COMMITTED"
+    },
+    "f3Retry": {
+      "calls": [
+        {
+          "status": 200,
+          "body": {
+            "status": "APPLIED"
+          }
+        }
+      ],
+      "tabs": []
+    },
+    "f4bState": {
+      "instances": {},
+      "orphans": []
+    },
+    "f4bRename": {
+      "status": 200,
+      "body": {
+        "status": "APPLIED",
+        "projectId": "proj-a",
+        "kind": "rename",
+        "sourcePath": "note.md",
+        "targetPath": "note-renamed.md",
+        "targetParentDir": "",
+        "targetName": "note-renamed.md",
+        "entryKind": "file",
+        "contentSha256": "6a4ca112d8914c68c1cdbd24fa7f03e01dfa0c3da2cb33dc079a51d0e4cbca19",
+        "metadataMigration": "none"
+      }
+    }
+  },
+  "skipped": [],
+  "summary": {
+    "total": 18,
+    "passed": 18,
+    "failed": 0
+  }
+}

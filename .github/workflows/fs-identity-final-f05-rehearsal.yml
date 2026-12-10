@@ -1,0 +1,71 @@
+name: WeaveSpace FS-IDENTITY-FINAL / F-05 rehearsal
+on:
+  push:
+    branches: ['wip/fs-identity-final-f05-rehearsal']
+permissions:
+  contents: read
+jobs:
+  rehearse:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Verify fixed sources and establish NTFS evidence
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path f05-evidence | Out-Null
+          $evidence = (Resolve-Path f05-evidence).Path
+          $actual = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $actual -ne $env:GITHUB_SHA) { throw 'Harness SHA mismatch' }
+          if ((node --version) -ne 'v22.23.5') { throw 'Node mismatch' }
+          $temp = node -e "process.stdout.write(require('fs').realpathSync.native(require('os').tmpdir()))"
+          if ($LASTEXITCODE -ne 0) { throw 'TEMP canonicalization failed' }
+          $drive = [IO.Path]::GetPathRoot($temp).TrimEnd('\')
+          $disk = Get-CimInstance Win32_LogicalDisk | Where-Object DeviceID -eq $drive
+          if ($disk.FileSystem -ne 'NTFS') { throw "TEMP must be on NTFS; got $($disk.FileSystem)" }
+          $old = '5123e6840452917abfe82e6fdc700f5ab5e0519f'
+          $new = '1a6542800cf2900fa0f32b42b3e156c47523f1db'
+          $oldDir = Join-Path $env:RUNNER_TEMP 'ws-f05-old'
+          $newDir = Join-Path $env:RUNNER_TEMP 'ws-f05-candidate'
+          [ordered]@{ harness=$actual; old=$old; candidate=$new; temp=$temp; volume=$drive; filesystem=$disk.FileSystem; node=(node --version); npm=(npm --version) } | ConvertTo-Json | Tee-Object "$evidence/environment.json"
+          "WS_F05_EVIDENCE=$evidence" >> $env:GITHUB_ENV
+          "WS_F05_OLD=$oldDir" >> $env:GITHUB_ENV
+          "WS_F05_CANDIDATE=$newDir" >> $env:GITHUB_ENV
+          "TEMP=$temp" >> $env:GITHUB_ENV
+          "TMP=$temp" >> $env:GITHUB_ENV
+          git worktree add --detach $oldDir $old
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git worktree add --detach $newDir $new
+          exit $LASTEXITCODE
+      - name: Install dependencies independently
+        run: |
+          foreach ($phase in @('old','candidate')) {
+            $dir = if ($phase -eq 'old') { $env:WS_F05_OLD } else { $env:WS_F05_CANDIDATE }
+            npm --prefix "$dir" ci 2>&1 | Tee-Object "$env:WS_F05_EVIDENCE/install-$phase.log"
+            $rc = $LASTEXITCODE
+            "install-${phase}=$rc" | Add-Content "$env:WS_F05_EVIDENCE/exits.log"
+            if ($rc -ne 0) { exit $rc }
+          }
+      - name: Observe old reader and recover verified backup
+        run: |
+          node tools/fs-identity/final-f05-rehearsal.mjs "$env:WS_F05_OLD" "$env:WS_F05_CANDIDATE" 2>&1 | Tee-Object "$env:WS_F05_EVIDENCE/rehearsal.log"
+          $rc = $LASTEXITCODE
+          "rehearsal=$rc" | Add-Content "$env:WS_F05_EVIDENCE/exits.log"
+          exit $rc
+      - name: Upload evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: f05-original-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: f05-evidence/
+          if-no-files-found: warn

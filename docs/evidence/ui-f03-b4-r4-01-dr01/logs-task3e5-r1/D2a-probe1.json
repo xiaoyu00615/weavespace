@@ -1,0 +1,94 @@
+{
+  "runId": "D2a-probe1",
+  "scenario": "D2a",
+  "startedAt": "2026-12-04T01:33:10.078Z",
+  "browserWsUrl": "ws://127.0.0.1:9400/devtools/browser/f74f6635-d49a-4d22-a7cf-4fb4175f51d5",
+  "host": {
+    "url": "http://127.0.0.1:5177",
+    "workspaceKey": "10dcf6bc285b1eb97ad7e484166c2245484d8c4f748c70405aaa3be981b8d756",
+    "snapshotStatus": 200,
+    "projects": [
+      {
+        "projectId": "project-a",
+        "status": "READY"
+      },
+      {
+        "projectId": "project-b",
+        "status": "READY"
+      }
+    ]
+  },
+  "roots": {
+    "project-a": "C:/Users/Administrator/AppData/Local/Temp/ws-3e5-r1-host-d2/project-a",
+    "project-b": "C:/Users/Administrator/AppData/Local/Temp/ws-3e5-r1-host-d2/project-b",
+    "project-c": "C:/Users/Administrator/AppData/Local/Temp/ws-3e5-r1-host-d2/project-c"
+  },
+  "pages": {
+    "B": {
+      "targetId": "3504332964E8FA321911DC0EE9BB7C28",
+      "url": "about:blank"
+    },
+    "A": {
+      "targetId": "0526121CA2D6F2D497BBF76A8CAA75D4",
+      "url": "http://127.0.0.1:5178/"
+    }
+  },
+  "d2": {
+    "kind": "remove",
+    "aRemove": {
+      "clicked": "clicked",
+      "dialogReady": {
+        "phase": "ready",
+        "lead": "移除只会从 WeaveSpace 工作台移除该项目，不会删除磁盘上的任何文件。"
+      },
+      "confirmed": "clicked",
+      "dialogResult": null,
+      "hostAfterRemove": {
+        "status": 200,
+        "workspaceKey": "7b71f3624b6dcebd3f48fa8cafa0c2f7d18976f84d25b0112dac8ced5e1a14cf",
+        "mutating": false,
+        "revision": 1,
+        "projects": [
+          {
+            "projectId": "project-a",
+            "status": "READY",
+            "name": "项目 A"
+          }
+        ]
+      }
+    },
+    "bAfter": {
+      "snapshot": {
+        "callCount": 2,
+        "statuses": [
+          200,
+          200
+        ],
+        "lastProjects": [
+          {
+            "projectId": "project-a",
+            "status": "READY"
+          }
+        ],
+        "lastWorkspaceKey": "7b71f3624b6dcebd3f48fa8cafa0c2f7d18976f84d25b0112dac8ced5e1a14cf"
+      },
+      "marksIdentities": [
+        "project-b::doc.md"
+      ],
+      "marks": {
+        "present": true,
+        "bytes": 262,
+        "marks": [
+          {
+            "projectId": "project-b",
+            "path": "doc.md"
+          }
+        ],
+        "carry": [],
+        "degraded": false,
+        "savedAt": "2026-12-04T01:33:12.942Z"
+      },
+      "layoutTabs": []
+    }
+  }
+}

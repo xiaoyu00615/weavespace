@@ -1,44 +1,35 @@
-# 插件 SDK / 运行生命周期设计
+# 插件 SDK、注册与生命周期（V0.1 实现边界）
 
-## 插件不是扩展名的独占者
+## 当前插件模型
 
-- `.md` 可同时由文本编辑、阅读、结构分析插件处理。
-- 一个插件提供 Parser、Viewer、Editor、Serializer、Command、UI Slot 等任意子集；声明能力≠获得授权。
-- 扩展名 + MIME / 文件魔数 + 项目默认选择共同决定匹配；未知类型允许通用只读处理。
+插件是独立目录和 Manifest，按 Capability 注册到宿主。当前主要插件见 `plugins/`：markdown、plaintext、image-viewer、ai-chat、dsh-ai、workspace-summary、dock-status。
 
-## Manifest 最小字段（候选）
+插件可提供文件 Viewer/Editor 或 UI Panel。Side Dock 和 Bottom Dock 是宿主提供的通用容器，插件提供面板内容；新增面板不应将业务 UI 固定写入 Shell 主布局。
 
-`id`、`version`、`apiVersion`、`fileExtensions`、`provides`、`requires`、`requestedPermissions`、`activationEvents`、`entrypoints`。`contracts/schemas/plugin-manifest.schema.json` 给出 JSON Schema 示例；程序必须做运行时校验并检查 id 冲突、依赖与平台能力。
+## 插件接入规则
 
-## 生命周期状态
+1. 新插件必须有唯一 ID、版本、API 兼容信息和明确的 Capability。
+2. 声明 requestedPermissions 不等于获得权限；权限由 Host/Permission 根据真实项目身份判定。
+3. 插件通过公开 Capability/Slot 接口与宿主交互，不直接读写用户文件。
+4. 插件卸载或停用不得删除项目会话、项目文件或其他插件的数据。
+5. 插件生命周期应处理重复激活、并发激活、卸载时 dirty 文档和异常清理。
+6. 失败应局部收敛并保留诊断信息，不应让单个面板故障拖垮整个工作台。
 
-DISCOVERED → VALIDATED → REGISTERED → ACTIVATING → ACTIVE → DEACTIVATING → INACTIVE。
+## 当前限制
 
-失败状态包括 BLOCKED_DEPENDENCY / DENIED_PERMISSION / FAILED / QUARANTINED，状态必须有时间戳和可见错误原因。
+- 当前插件并非全部运行于独立进程；同进程插件不能宣称拥有强沙箱。
+- try/catch、React Error Boundary 不是代码隔离或权限边界。
+- V0.1 没有对第三方插件提供完整签名市场、热更新或强沙箱。
+- 新增插件需按现有测试矩阵验证 manifest、注册、生命周期和真实浏览器 UI。
 
-- 安装：审查来源、依赖、版本与权限申请。
-- 启动：按需激活，发布能力和 UI Slot；effect/cleanup 记录清理资源。
-- 关闭：先处理未保存编辑、订阅、运行任务，再卸载；不要直接丢弃 Session。
-- 故障：观察日志/trace、按策略隔离并可进入安全模式。
-- 升级：API 兼容检查、数据迁移与必要时回退。
+## AI 插件边界
 
-## DSH 参考与 WeaveSpace 特有约束
+`ai-chat` 与 `dsh-ai` 独立存在并共享标准 AI 服务。V0.1 只开放普通 Chat；DSH 保持关闭，执行能力未获批准。不得通过启用插件面板、修改配置或直接调用 Host 接口绕过安全门禁。
 
-DeepSeek Harness/Cordis 提供 Context、`inject`、typed events、可撤销 effect、UI Slots 的参考实现；**候选技术，需要独立技术探针**，不直接复制 DSH 的 Agent Runtime 或全量插件树。
+## 插件开发验收
 
-官方参考：
-- https://deepseek-harness.github.io/deepseek-harness/en/reference/
-- https://deepseek-harness.github.io/deepseek-harness/en/reference/subsystems/slots
-- https://deepseek-harness.github.io/deepseek-harness/en/reference/subsystems/web-client
-
-与 DSH 不同，WeaveSpace 插件还需通过 Document/Serializer 契约处理 dirty、冲突检测、原生文件保存与恢复。不同格式的内部 Model 可以不同。
-
-## 隔离等级
-
-- Trusted built-in：受测内置模块，可同进程启动（但不宣称强隔离）。
-- Local developer：由用户手工启用、明确权限；首次开发先限制范围。
-- Third party：未来采用隔离进程/Worker（取决于实际可隔离能力）、受控 RPC、资源限额、取消/超时。不要以 JSON Schema 代替安全沙箱。
-
-## 插件必须提供的最低诊断
-
-`pluginId/version/apiVersion/status/activatedAt/lastErrorCode/lastErrorAt`；允许 Core 在插件已崩溃时仍检索它的失败事件。独立测试覆盖：无依赖、不兼容、重复 ID、取消加载、卸载时脏文档、失败清理。
+- manifest schema 与 ID 冲突检查。
+- capability 注册/撤销与重复激活。
+- 失败隔离、清理和 dirty 文档保护。
+- 插件停用/卸载后项目数据和其他插件会话不变。
+- Chrome 真实工作台的面板打开、切换、布局保存与恢复。

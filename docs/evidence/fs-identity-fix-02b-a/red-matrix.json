@@ -1,0 +1,127 @@
+{
+  "parent": "ed20cd207843e78063ebc0dc4142d2d5950e0ae6",
+  "first": "e65822ad8ea67ad45ed034af48dd5e82239c7af7",
+  "execution": "42d2d245de0dd7ba3cb09e0e14a0a88aebecd162",
+  "job_id": 145648817833,
+  "run_id": 47511886412,
+  "exits": {
+    "temp-check": 0,
+    "root-controls": 0,
+    "npm-root": 0,
+    "npm-shell": 0,
+    "typecheck-core": 0,
+    "typecheck-apps": 0,
+    "build-shell": 0,
+    "bounded-waits": 0,
+    "p05": 0,
+    "identity-red": 1,
+    "tracked-diff": 0,
+    "cleanup": 0
+  },
+  "rows": [
+    {
+      "status": "ok",
+      "name": "A00 positive real trash and restore with usable owner and object"
+    },
+    {
+      "status": "not ok",
+      "name": "A01 public trash rejects another simultaneous object with colliding Number identity"
+    },
+    {
+      "status": "not ok",
+      "name": "A02 public move rejects another simultaneous object with colliding Number identity"
+    },
+    {
+      "status": "not ok",
+      "name": "A03 move rejects a different target directory with colliding Number identity"
+    },
+    {
+      "status": "not ok",
+      "name": "A04 move last source check rejects real replacement with colliding Number identity"
+    },
+    {
+      "status": "not ok",
+      "name": "A05 restore rejects actual replacement payload with same legacy Number text"
+    },
+    {
+      "status": "not ok",
+      "name": "A06 unsafe legacy owner collision cannot authorize new trash"
+    },
+    {
+      "status": "not ok",
+      "name": "A07 restore rejects mismatching owner despite valid payload and manifest"
+    },
+    {
+      "status": "not ok",
+      "name": "A08 equal unsafe historical record and manifest cannot authorize restore"
+    },
+    {
+      "status": "not ok",
+      "name": "A09 save commits independently verified exact identity"
+    },
+    {
+      "status": "not ok",
+      "name": "A10 identityOf and entryFacts produce exact identity from actual bigint Stats"
+    },
+    {
+      "status": "not ok",
+      "name": "A11 unsafe same text cannot prove hidden active"
+    },
+    {
+      "status": "not ok",
+      "name": "A12 unsafe same text cannot bind metadata or mint anchor"
+    },
+    {
+      "status": "not ok",
+      "name": "A13 unique legacy-safe metadata edit preserves raw key and existing fields"
+    },
+    {
+      "status": "not ok",
+      "name": "A14 ambiguous safe/exact metadata candidates must not choose first or display either"
+    },
+    {
+      "status": "not ok",
+      "name": "A15 explicit stale clear preserves safe matching and unsafe records, removes proven mismatch"
+    },
+    {
+      "status": "not ok",
+      "name": "A17 relocate raw-key collision retains source and destination history"
+    },
+    {
+      "status": "not ok",
+      "name": "A18 save rebind logical collision preserves both raw records"
+    },
+    {
+      "status": "not ok",
+      "name": "A19 unsafe nonterminal trash cannot promote or claim missing"
+    },
+    {
+      "status": "not ok",
+      "name": "A21 safe historical pre-save match permits refresh only to actual exact committed identity"
+    },
+    {
+      "status": "ok",
+      "name": "P05 internal reservation exact comparison rejects foreign zero-byte object (normal baseline green)"
+    },
+    {
+      "status": "not ok",
+      "name": "A16 real Host unsupported identity must not delete metadata as missing"
+    },
+    {
+      "status": "not ok",
+      "name": "A22 real Host structure anchor rejects physical replacement with colliding legacy identity"
+    },
+    {
+      "status": "ok",
+      "name": "A23 positive actual Host structure move with current anchor preserves physical object"
+    },
+    {
+      "status": "ok",
+      "name": "A24 positive safe legacy owner and manifest restore without rewriting raw bytes"
+    }
+  ],
+  "first21Unchanged": true,
+  "assertionFailures": 21,
+  "p05": "KILLED",
+  "originalP0": "NOT_RUN"
+}

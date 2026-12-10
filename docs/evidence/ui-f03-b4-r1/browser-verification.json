@@ -1,0 +1,206 @@
+{
+  "run": "ui-f03-b4-r1",
+  "at": "2026-11-30T02:20:25.599Z",
+  "checks": {
+    "E4-00 fixture 就绪（全新干净文件）": true,
+    "E4-01 前置：源码视图可用": true,
+    "E4-02 前置：单视图、干净、零编辑请求": true,
+    "E4-03 Host 已经真的执行了 close（响应体 APPLIED），Shell 还没收到": true,
+    "E4-04 输入被接受（缓冲可见、标签转脏），且没有拿旧 View 发编辑": true,
+    "E4-05 关闭已中止：文档记录保留、草稿完整": true,
+    "E4-06 实例留成 pending（还在，hostViewId=null，组归属不变）": true,
+    "E4-07 原窗格仍然显示这份文档（没有变空）": true,
+    "E4-08 保存按钮可用（不点标签就能直接保存）": true,
+    "E4-09 保存自动创建队列并真的发出编辑（一条 /api/edit，带新 viewId，APPLIED）": true,
+    "E4-10 新的 Host View 已绑定（open +1，且不是旧 View）": true,
+    "E4-11 /api/save 用同一个 View 且返回 COMMITTED": true,
+    "E4-12 磁盘内容与编辑器缓冲逐字节一致": true,
+    "E4-13 旧 View 没有参与任何请求（编辑/保存都不用旧 viewId）": true,
+    "E4-14 没有 orphanViews，生命周期报告无问题": true
+  },
+  "detail": {
+    "E4-00 fixture 就绪（全新干净文件）": null,
+    "E4-02 前置：单视图、干净、零编辑请求": {
+      "viewId": "view-1",
+      "edits": 0
+    },
+    "E4-03 Host 已经真的执行了 close（响应体 APPLIED），Shell 还没收到": {
+      "status": 200,
+      "body": {
+        "status": "APPLIED"
+      },
+      "received": 0
+    },
+    "E4-04 输入被接受（缓冲可见、标签转脏），且没有拿旧 View 发编辑": {
+      "buffer": "# note\n\nB4-R1 复验用文件（只此一行）。\n\nE4 关闭途中第一次输入\n",
+      "edits": 0
+    },
+    "E4-05 关闭已中止：文档记录保留、草稿完整": [
+      {
+        "docId": "doc:proj-a/note.md",
+        "dirty": true,
+        "buffer": "# note\n\nB4-R1 复验用文件（只此一行）。\n\nE4 关闭途中第一次输入\n",
+        "sessionId": "session-1",
+        "documentState": "EDITING_DIRTY"
+      }
+    ],
+    "E4-06 实例留成 pending（还在，hostViewId=null，组归属不变）": {
+      "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/note.md",
+      "docId": "doc:proj-a/note.md",
+      "groupId": "legacy-group:primary",
+      "hostViewId": null
+    },
+    "E4-07 原窗格仍然显示这份文档（没有变空）": {
+      "panes": [
+        {
+          "title": "左 · note.md",
+          "empty": false,
+          "editor": true
+        }
+      ],
+      "saveDisabled": false
+    },
+    "E4-08 保存按钮可用（不点标签就能直接保存）": {
+      "panes": [
+        {
+          "title": "左 · note.md",
+          "empty": false,
+          "editor": true
+        }
+      ],
+      "saveDisabled": false
+    },
+    "E4-09 保存自动创建队列并真的发出编辑（一条 /api/edit，带新 viewId，APPLIED）": [
+      {
+        "viewId": "view-2",
+        "status": 200,
+        "result": "APPLIED"
+      }
+    ],
+    "E4-10 新的 Host View 已绑定（open +1，且不是旧 View）": {
+      "opens": 1,
+      "finalViewId": "view-2",
+      "oldViewId": "view-1"
+    },
+    "E4-11 /api/save 用同一个 View 且返回 COMMITTED": {
+      "response": {
+        "status": "COMMITTED",
+        "contentVersion": "sha256:56d03436e3822d7e7e4b4a44122875ebfe5b8f1265cd792d92277e5648888b00",
+        "hiddenRefresh": "none",
+        "document": {
+          "sessionId": "session-1",
+          "viewId": "view-2",
+          "resourceId": "doc:proj-a/note.md",
+          "path": "note.md",
+          "content": "# note\n\nB4-R1 复验用文件（只此一行）。\n\nE4 关闭途中第一次输入\n",
+          "baseVersion": "sha256:56d03436e3822d7e7e4b4a44122875ebfe5b8f1265cd792d92277e5648888b00",
+          "revision": 1,
+          "dirty": false,
+          "documentState": "CLEAN",
+          "projectId": "proj-a"
+        }
+      },
+      "saveViewId": "view-2",
+      "finalViewId": "view-2"
+    },
+    "E4-12 磁盘内容与编辑器缓冲逐字节一致": {
+      "buffer": "# note\n\nB4-R1 复验用文件（只此一行）。\n\nE4 关闭途中第一次输入\n",
+      "fileText": "# note\n\nB4-R1 复验用文件（只此一行）。\n\nE4 关闭途中第一次输入\n"
+    },
+    "E4-13 旧 View 没有参与任何请求（编辑/保存都不用旧 viewId）": {
+      "edits": [
+        {
+          "viewId": "view-2",
+          "status": 200,
+          "result": "APPLIED"
+        }
+      ],
+      "saveViewId": "view-2"
+    },
+    "E4-14 没有 orphanViews，生命周期报告无问题": {
+      "orphans": [],
+      "report": {
+        "problems": [],
+        "pending": []
+      }
+    }
+  },
+  "facts": {
+    "e4Opened": {
+      "viewId": "view-1",
+      "dirty": false
+    },
+    "e4Held": {
+      "requestId": "interception-job-1.0",
+      "networkId": "26512.128",
+      "viewId": "view-1",
+      "status": 200,
+      "body": {
+        "status": "APPLIED"
+      }
+    },
+    "e4Typed": {
+      "buffer": "# note\n\nB4-R1 复验用文件（只此一行）。\n\nE4 关闭途中第一次输入\n",
+      "dirty": true,
+      "edits": 0
+    },
+    "e4AfterAbort": {
+      "mode": "live",
+      "tabs": [
+        {
+          "docId": "doc:proj-a/note.md",
+          "dirty": true,
+          "buffer": "# note\n\nB4-R1 复验用文件（只此一行）。\n\nE4 关闭途中第一次输入\n",
+          "sessionId": "session-1",
+          "documentState": "EDITING_DIRTY"
+        }
+      ],
+      "instances": {
+        "vi:legacy-group:primary|doc:proj-a/note.md": {
+          "viewInstanceId": "vi:legacy-group:primary|doc:proj-a/note.md",
+          "docId": "doc:proj-a/note.md",
+          "groupId": "legacy-group:primary",
+          "hostViewId": null
+        }
+      },
+      "pane": {
+        "panes": [
+          {
+            "title": "左 · note.md",
+            "empty": false,
+            "editor": true
+          }
+        ],
+        "saveDisabled": false
+      }
+    },
+    "e4Save": {
+      "edits": [
+        {
+          "viewId": "view-2",
+          "status": 200,
+          "result": "APPLIED"
+        }
+      ],
+      "opens": 1,
+      "save": {
+        "status": 200,
+        "result": "COMMITTED",
+        "viewId": "view-2"
+      },
+      "finalViewId": "view-2",
+      "dirty": false,
+      "buffer": "# note\n\nB4-R1 复验用文件（只此一行）。\n\nE4 关闭途中第一次输入\n",
+      "fileText": "# note\n\nB4-R1 复验用文件（只此一行）。\n\nE4 关闭途中第一次输入\n"
+    }
+  },
+  "skipped": [],
+  "screenshots": [
+    "01-e4-after-save.png"
+  ],
+  "summary": {
+    "total": 15,
+    "passed": 15,
+    "failed": 0
+  }
+}

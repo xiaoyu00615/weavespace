@@ -1,0 +1,112 @@
+TAP version 13
+# Subtest: C-01 项目根创建 123.md：真实磁盘存在且 0 字节
+ok 1 - C-01 项目根创建 123.md：真实磁盘存在且 0 字节
+  ---
+  duration_ms: 155.9494
+  type: 'test'
+  ...
+# Subtest: C-02 子文件夹创建 notes.txt：路径正确，父目录内容不变
+ok 2 - C-02 子文件夹创建 notes.txt：路径正确，父目录内容不变
+  ---
+  duration_ms: 48.7612
+  type: 'test'
+  ...
+# Subtest: C-03 右键普通文件 → 目标为其父目录（由 Shell 解析，Host 只收相对目录）
+ok 3 - C-03 右键普通文件 → 目标为其父目录（由 Shell 解析，Host 只收相对目录）
+  ---
+  duration_ms: 40.7475
+  type: 'test'
+  ...
+# Subtest: C-04 新建空文件夹：磁盘目录真实存在，文件树可展开
+ok 4 - C-04 新建空文件夹：磁盘目录真实存在，文件树可展开
+  ---
+  duration_ms: 46.3101
+  type: 'test'
+  ...
+# Subtest: C-05 Esc 取消零变更由 Shell 保证；Host 端未被调用时磁盘零变更
+ok 5 - C-05 Esc 取消零变更由 Shell 保证；Host 端未被调用时磁盘零变更
+  ---
+  duration_ms: 33.019
+  type: 'test'
+  ...
+# Subtest: C-06 已存在同名文件/目录一律拒绝，原始内容 SHA-256 不变
+ok 6 - C-06 已存在同名文件/目录一律拒绝，原始内容 SHA-256 不变
+  ---
+  duration_ms: 45.629
+  type: 'test'
+  ...
+# Subtest: C-07 两次并发创建同名文件：最多成功一次
+ok 7 - C-07 两次并发创建同名文件：最多成功一次
+  ---
+  duration_ms: 47.7452
+  type: 'test'
+  ...
+# Subtest: C-08 非法路径 / Windows 保留名 / 尾随空格句点：一律零 IO 拒绝
+ok 8 - C-08 非法路径 / Windows 保留名 / 尾随空格句点：一律零 IO 拒绝
+  ---
+  duration_ms: 92.9104
+  type: 'test'
+  ...
+# Subtest: C-08b 重解析点父目录与缺失父目录：拒绝且不递归创建
+ok 9 - C-08b 重解析点父目录与缺失父目录：拒绝且不递归创建
+  ---
+  duration_ms: 53.8379
+  type: 'test'
+  ...
+# Subtest: C-09 无令牌、错误 Origin、无写权限：全部拒绝且零变更
+ok 10 - C-09 无令牌、错误 Origin、无写权限：全部拒绝且零变更
+  ---
+  duration_ms: 43.125
+  type: 'test'
+  ...
+# Subtest: C-09b QUIESCING 与 UNAVAILABLE 一律拒绝且零变更
+ok 11 - C-09b QUIESCING 与 UNAVAILABLE 一律拒绝且零变更
+  ---
+  duration_ms: 40.0513
+  type: 'test'
+  ...
+# Subtest: C-09c createManagedEntry：无项目写授权时连磁盘操作准入都不进入
+ok 12 - C-09c createManagedEntry：无项目写授权时连磁盘操作准入都不进入
+  ---
+  duration_ms: 0.8576
+  type: 'test'
+  ...
+# Subtest: C-10 A/B 项目隔离：创建 A 不写入 B，项目集合与 workspaceKey 不变
+ok 13 - C-10 A/B 项目隔离：创建 A 不写入 B，项目集合与 workspaceKey 不变
+  ---
+  duration_ms: 44.4241
+  type: 'test'
+  ...
+# Subtest: C-11 结果未知：明确 UNKNOWN、不自动重发、磁盘零猜测
+ok 14 - C-11 结果未知：明确 UNKNOWN、不自动重发、磁盘零猜测
+  ---
+  duration_ms: 44.4186
+  type: 'test'
+  ...
+# Subtest: C-12 重启 Host 后新文件仍在，文件树正确显示
+ok 15 - C-12 重启 Host 后新文件仍在，文件树正确显示
+  ---
+  duration_ms: 55.8334
+  type: 'test'
+  ...
+# Subtest: C-14 Legacy 与静态 Multi：真实创建端点明确 501，磁盘零变更
+ok 16 - C-14 Legacy 与静态 Multi：真实创建端点明确 501，磁盘零变更
+  ---
+  duration_ms: 35.8263
+  type: 'test'
+  ...
+# Subtest: C-16 旧链路未受影响：/api/resources、document.save、移除前检仍可用
+ok 17 - C-16 旧链路未受影响：/api/resources、document.save、移除前检仍可用
+  ---
+  duration_ms: 83.0592
+  type: 'test'
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1385.088

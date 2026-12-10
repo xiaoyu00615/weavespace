@@ -1,0 +1,66 @@
+name: WeaveSpace UI-F06-02 / fixed-source inventory
+on:
+  push:
+    branches:
+      - 'wip/ui-f06-02-pre-cutover'
+    paths:
+      - '.github/workflows/ui-f06-02-pre-inventory.yml'
+permissions:
+  contents: read
+concurrency:
+  group: side-cutover-inventory-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  inventory:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'cc8b1faa0e82d72baaa4f7bf84186cbee1c24dff'
+          persist-credentials: false
+      - name: Scan all tracked application, package, plugin, test and tool sources
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -ne 'cc8b1faa0e82d72baaa4f7bf84186cbee1c24dff') { throw 'Source SHA mismatch' }
+          if ((git rev-parse --abbrev-ref HEAD) -ne 'HEAD') { throw 'Expected detached checkout' }
+          $roots = @('apps','packages','plugins','tests','tools','.github')
+          $tracked = @(git -c core.quotepath=false ls-files -- $roots)
+          if ($LASTEXITCODE -ne 0) { throw 'ls-files failed' }
+          $scope = @($tracked | Where-Object { $_ -match '\.(ts|tsx|js|mjs|cjs|css|json|ps1|py|yml|yaml)$' -and $_ -notmatch '(package-lock\.json|/dist/)' })
+          if ($scope.Count -ne 443) { throw "Unexpected source count: $($scope.Count)" }
+          $scope | Set-Content inventory-files.txt
+          $scope | Group-Object { ($_ -split '/')[0] } | ForEach-Object { "INVENTORY_ROOT $($_.Name) $($_.Count)" }
+          "SOURCE_SHA=$head; SOURCE_COUNT=$($scope.Count); WORKFLOW_SHA=$env:GITHUB_SHA" | Tee-Object inventory-environment.txt
+          $rules = [ordered]@{
+            aux = 'AuxPanel|AuxTab|auxTab|auxCollapsed|SET_AUX_TAB|TOGGLE_AUX|ContextPanelContent|useContextPanels|contextPanels|collectContextPanels|workspace[.]context-panel|MAX_CONTEXT_PANELS|[.]aux(__|--|[^a-zA-Z0-9_-]|$)|layout[.]context-panel|side-panels|workspace[.]side-panel'
+            lifecycle = 'setEnabled|setDirtyChecker|hasDirtyState|useCapabilities|deactivate[(]|activate[(]|pluginStatus|useBottomPanels'
+            layout = 'ShellLayout|projectSidebarBounds|clampProjectWidth|projectVisible|WorkbenchSectionPage|BottomDock|workspaceKey|WorkspaceUiSnapshot|HYDRATE_UI'
+          }
+          foreach ($rule in $rules.GetEnumerator()) {
+            $lines = @(git -c core.quotepath=false grep -n -I -E $rule.Value -- $scope)
+            $rc = $LASTEXITCODE
+            if ($rc -ne 0) { throw "grep failed or no matches: $($rule.Key): $rc" }
+            $lines | Set-Content "inventory-$($rule.Key).txt"
+            $files = @($lines | ForEach-Object { ($_ -split ':',2)[0] } | Sort-Object -Unique)
+            "INVENTORY_MATCH $($rule.Key) files=$($files.Count) lines=$($lines.Count)"
+            foreach ($file in $files) { "INVENTORY_FILE $($rule.Key) $file" }
+            if ($rule.Key -eq 'aux') {
+              foreach ($line in $lines) { "AUX_MATCH $line" }
+            }
+          }
+          git diff --exit-code HEAD --
+          if ($LASTEXITCODE -ne 0) { throw 'Tracked tree changed' }
+          Get-ChildItem inventory-*.txt | Get-FileHash -Algorithm SHA256 | ForEach-Object { "INVENTORY_HASH $($_.Hash) $(Split-Path $_.Path -Leaf)" }
+      - name: Preserve source inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: side-cutover-inventory-${{ github.run_id }}-${{ github.run_attempt }}
+          path: inventory-*.txt
+          if-no-files-found: error

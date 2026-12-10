@@ -1,0 +1,128 @@
+{
+  "runId": "E06-run1",
+  "scenario": "E06",
+  "startedAt": "2026-12-03T19:09:10.924Z",
+  "elapsedMs": 15851,
+  "seededKey": "45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89",
+  "options": {
+    "delayMs": 1300,
+    "delayUrl": "api/health",
+    "failSnapshot": false,
+    "takeover": false,
+    "twoPages": false,
+    "noMarks": false
+  },
+  "takeoverResult": null,
+  "secondPageOk": null,
+  "modeSwitchResult": {
+    "live": true,
+    "demo": true,
+    "at": 871
+  },
+  "counts": {
+    "health": 2,
+    "snapshot": 0,
+    "open": 0
+  },
+  "fetchLog": [
+    {
+      "t": 745,
+      "method": "GET",
+      "url": "/api/health"
+    },
+    {
+      "t": 864,
+      "method": "GET",
+      "url": "/api/health"
+    }
+  ],
+  "network": [
+    {
+      "at": 2867,
+      "url": "/api/health",
+      "method": "GET"
+    },
+    {
+      "at": 2970,
+      "url": "/api/health",
+      "method": "GET"
+    }
+  ],
+  "responses": [
+    {
+      "at": 2970,
+      "url": "/api/health",
+      "status": 200
+    },
+    {
+      "at": 4184,
+      "url": "/api/health",
+      "status": 200
+    }
+  ],
+  "projection": {
+    "mode": "demo",
+    "workspaceKey": null,
+    "focusedGroupId": "legacy-group:primary",
+    "layout": "pane",
+    "tree": {
+      "version": 1,
+      "root": {
+        "type": "pane",
+        "nodeId": "legacy-pane:primary",
+        "groupId": "legacy-group:primary"
+      }
+    },
+    "groups": {
+      "legacy-group:primary": {
+        "groupId": "legacy-group:primary",
+        "viewInstanceIds": [],
+        "activeViewInstanceId": null,
+        "mode": "editor"
+      },
+      "legacy-group:secondary": {
+        "groupId": "legacy-group:secondary",
+        "viewInstanceIds": [],
+        "activeViewInstanceId": null,
+        "mode": "preview"
+      }
+    },
+    "notice": "演示数据：不读取、不写入本机文件",
+    "tabs": [],
+    "viewInstances": {},
+    "orphanViews": [],
+    "retiredViewIds": [],
+    "report": {
+      "problems": [],
+      "pending": []
+    }
+  },
+  "dom": {
+    "tabs": [],
+    "labels": [],
+    "body": "‹\n织界\n项\n项目\n收\n回收区\n插\n插件\n诊\n诊断\nS9-A 演示\n项目树\n9 个已加载条目\n＋\n▣\n↻\n◌\n添加项目\n«\n▾\n演示项目 · 雨夜\n▾\n剧本\n第01场_巷口.md\n第02场_天台.md\n▾\n设定\n人物小传.md\n场景清单.md\n▸\n笔记\n演示数据 · 与真实磁盘无关\n▾\nQUICK FILE\n只读\n拖入单个文件\n或点击选择\n选择文件\n\n仅支持 .md / .markdown / .txt，单文件 ≤ 2.0 MiB。内容只在本页预览，不上传、不写盘、不加入任何项目。\n\n演示项目 · 雨夜\n演示模式\n演示\n真实文件\n单视图\n左右分屏\n保存（演示）\n辅助面板\n已打开文档（0）\n尚未打开文档 · 从左侧文件树选择（演示）\n窗格 1 · 空\n源码\n预览\n向右分屏\n向下分屏\n收起窗格\n这一格还没有文档 · 从左侧文件树选择，或在「已打开文档」里放一份进来\n\n这一格还没有文档\n\n在左侧文件树中选择文件，或在「已打开文档」里把一份文档放进这一格\n\n«\n辅助面板\n演示数据 · 不写盘\n演示数据：不读取、不写入本机文件\n无活动文档\n—\n—\n单视图"
+  },
+  "storage": {
+    "ws:workspace:v1:unsaved:last": {
+      "bytes": 206,
+      "value": "{\"version\":1,\"workspaceKey\":\"45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89\",\"savedAt\":\"2026-12-03T19:09:12.940Z\",\"digest\":\"dd0ebc7bea1bcb43\",\"mode\":\"multi\",\"projects\":[\"proj-a\",\"proj-b\"]}"
+    },
+    "ws:workspace:v1:record:45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89": {
+      "bytes": 626,
+      "value": "{\"version\":1,\"workspaceKey\":\"45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89\",\"savedAt\":\"2026-12-03T19:09:12.920Z\",\"ui\":{\"navCollapsed\":false,\"navKey\":\"projects\",\"treeCollapsed\":false,\"auxCollapsed\":false,\"auxTab\":\"ai\",\"layout\":\"single\",\"splitRatio\":50,\"focusedPane\":\"primary\"},\"activeProjectId\":\"proj-a\",\"expandedByProject\":{\"proj-a\":{}},\"tabs\":[{\"projectId\":\"proj-a\",\"path\":\"README.md\",\"mode\":\"live\",\"hadUnsavedChanges\":false},{\"projectId\":\"proj-a\",\"path\":\"notes.md\",\"mode\":\"live\",\"hadUnsavedChanges\":false}],\"panes\":{\"primary\":{\"tabIndex\":0,\"mode\":\"editor\"},\"secondary\":{\"tabIndex\":null,\"mode\":\"preview\"}}}"
+    },
+    "ws:workspace:v1:last": {
+      "bytes": 132,
+      "value": "{\"version\":1,\"workspaceKey\":\"45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89\",\"savedAt\":\"2026-12-03T19:09:12.920Z\"}"
+    },
+    "ws:workspace:v1:unsaved:45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89": {
+      "bytes": 341,
+      "value": "{\"version\":1,\"workspaceKey\":\"45bf4194f795ab41f87e188aad113d88ba9d49ad2a836da6b5d6e38b39687d89\",\"savedAt\":\"2026-12-03T19:09:12.939Z\",\"marks\":[{\"projectId\":\"proj-a\",\"path\":\"README.md\"},{\"projectId\":\"proj-a\",\"path\":\"notes.md\"}],\"carry\":[{\"projectId\":\"proj-b\",\"path\":\"doc.md\"}],\"degraded\":false,\"commit\":{\"txn\":null,\"digest\":\"dd0ebc7bea1bcb43\"}}"
+    }
+  },
+  "marksProtection": {
+    "seededBytes": 341,
+    "observedBytes": 341,
+    "identical": true
+  }
+}

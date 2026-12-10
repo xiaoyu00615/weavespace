@@ -1,0 +1,60 @@
+{
+  "runId": "post-fix-B2",
+  "scenario": "B2",
+  "startedAt": "2026-12-03T18:27:44.030Z",
+  "elapsedMs": 15062,
+  "seededKey": null,
+  "options": {
+    "delayFirstHealth": 0,
+    "takeover": false,
+    "failSnapshot": false
+  },
+  "counts": {
+    "healthRequests": 0,
+    "snapshotRequests": 0,
+    "openRequests": 0,
+    "fetchLogHealth": 0
+  },
+  "fetchLog": [],
+  "network": [],
+  "responses": [],
+  "projection": {
+    "mode": "demo",
+    "workspaceKey": null,
+    "focusedGroupId": "legacy-group:primary",
+    "layout": "pane",
+    "tree": {
+      "version": 1,
+      "root": {
+        "type": "pane",
+        "nodeId": "legacy-pane:primary",
+        "groupId": "legacy-group:primary"
+      }
+    },
+    "groups": {
+      "legacy-group:primary": {
+        "groupId": "legacy-group:primary",
+        "viewInstanceIds": [],
+        "activeViewInstanceId": null,
+        "mode": "editor"
+      },
+      "legacy-group:secondary": {
+        "groupId": "legacy-group:secondary",
+        "viewInstanceIds": [],
+        "activeViewInstanceId": null,
+        "mode": "preview"
+      }
+    },
+    "notice": "演示数据：不读取、不写入本机文件",
+    "tabs": [],
+    "viewInstances": {},
+    "orphanViews": [],
+    "retiredViewIds": [],
+    "report": {
+      "problems": [],
+      "pending": []
+    }
+  },
+  "domTabs": [],
+  "storage": {}
+}

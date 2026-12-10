@@ -1,0 +1,117 @@
+# 权威红测：**最终测试** × **FIX-02A 的 local-provider.ts（b95dea8）**
+# 目的：证明 Suite 141 与 R1-02d 的新断言确实在检验本轮两处修复，而不是同义反复。
+# 命令：git show b95dea8:packages/storage/local-provider.ts > packages/storage/local-provider.ts
+
+$ node tests/suites/141-fs-identity-d2-and-provider-reads.test.ts
+
+TAP version 13
+# Subtest: T1-01 真实项目根复制：副本上回收安全停止，原标记逐字节不变
+not ok 1 - T1-01 真实项目根复制：副本上回收安全停止，原标记逐字节不变
+  ---
+  duration_ms: 310.1808
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\suites\\141-fs-identity-d2-and-provider-reads.test.ts:118:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    副本必须安全停止：MOVED/-
+    + actual - expected
+
+    + 'MOVED'
+    - 'REJECTED'
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'REJECTED'
+  actual: 'MOVED'
+  operator: 'strictEqual'
+  stack: |-
+    file:///D:/Workspace/projects/weavespace/tests/suites/141-fs-identity-d2-and-provider-reads.test.ts:145:12
+    async withProvider (file:///D:/Workspace/projects/weavespace/tests/suites/141-fs-identity-d2-and-provider-reads.test.ts:77:5)
+    async TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/suites/141-fs-identity-d2-and-provider-reads.test.ts:119:3)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: T1-02 复制后回收失败不会改动 `.weavespace` 任一字节（树指纹比较）
+not ok 2 - T1-02 复制后回收失败不会改动 `.weavespace` 任一字节（树指纹比较）
+  ---
+  duration_ms: 260.9067
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\suites\\141-fs-identity-d2-and-provider-reads.test.ts:167:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+
+    + 'MOVED'
+    - 'REJECTED'
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'REJECTED'
+  actual: 'MOVED'
+  operator: 'strictEqual'
+  stack: |-
+    file:///D:/Workspace/projects/weavespace/tests/suites/141-fs-identity-d2-and-provider-reads.test.ts:182:12
+    async withProvider (file:///D:/Workspace/projects/weavespace/tests/suites/141-fs-identity-d2-and-provider-reads.test.ts:77:5)
+    async TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/suites/141-fs-identity-d2-and-provider-reads.test.ts:168:3)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: T1-03 原位正常使用不受影响：连续两次回收都成功，标记字节始终不变
+ok 3 - T1-03 原位正常使用不受影响：连续两次回收都成功，标记字节始终不变
+  ---
+  duration_ms: 120.0524
+  type: 'test'
+  ...
+# Subtest: T1-04 复制后恢复同样以拒绝收场（不以"改写历史"收场）
+ok 4 - T1-04 复制后恢复同样以拒绝收场（不以"改写历史"收场）
+  ---
+  duration_ms: 181.6628
+  type: 'test'
+  ...
+# Subtest: T2-01 结构闸门（不是行为证明）：Provider 必须统一走 readPathIdentity
+not ok 5 - T2-01 结构闸门（不是行为证明）：Provider 必须统一走 readPathIdentity
+  ---
+  duration_ms: 15.2347
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\suites\\141-fs-identity-d2-and-provider-reads.test.ts:235:1'
+  failureType: 'testCodeFailure'
+  error: 'Provider 必须 import 读取适配层入口'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/suites/141-fs-identity-d2-and-provider-reads.test.ts:238:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: T2-02 外部对象 rename 顶替占位 → 判 foreign（ERR_ENTRY_EXISTS），外部字节原样保留
+ok 6 - T2-02 外部对象 rename 顶替占位 → 判 foreign（ERR_ENTRY_EXISTS），外部字节原样保留
+  ---
+  duration_ms: 140.0379
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 3
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1047.0936
+node exit=1
+
+$ node tests/suites/90-s11ux02c03p2r1-trash-provider-safety.test.ts
+
+not ok 8 - R1-02d marker 目录身份不一致（项目被复制）→ 安全停止，标记逐字节不变（D-2）
+# tests 17
+# pass 16
+# fail 1
+node exit=0

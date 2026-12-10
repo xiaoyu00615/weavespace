@@ -1,0 +1,42 @@
+import type { BottomPanelCapability, BottomPanelInput } from '../../../../packages/contracts/types.ts';
+import type { PluginRuntime } from '../../../../packages/plugin-runtime/index.ts';
+
+export const BOTTOM_PANEL_CAPABILITY = 'workspace.bottom-panel';
+export const MAX_BOTTOM_PANELS = 4;
+export interface BottomPanelContribution extends BottomPanelCapability {
+  readonly owner: string;
+  readonly key: string;
+}
+const compare = (a: string,b: string) => a < b ? -1 : a > b ? 1 : 0;
+
+/** One contribution per active owner. Viewer-style provider fallback is forbidden here. */
+export function collectBottomPanels(runtime: Pick<PluginRuntime,'providersOf'|'resolveCapability'>): readonly BottomPanelContribution[] {
+  const panels: BottomPanelContribution[] = [];
+  for (const {pluginId} of runtime.providersOf(BOTTOM_PANEL_CAPABILITY)) {
+    try {
+      const result = runtime.resolveCapability<unknown>(BOTTOM_PANEL_CAPABILITY,{preferPluginId:pluginId});
+      if (!result.ok || result.provider.pluginId !== pluginId || !result.value || typeof result.value !== 'object' || Array.isArray(result.value)) continue;
+      const {id,title,order,apiVersion,render} = result.value as Partial<BottomPanelCapability>;
+      if (typeof id !== 'string' || !/^[a-z][a-z0-9-]{0,47}$/.test(id)) continue;
+      if (typeof title !== 'string' || !title.trim() || title.trim().length > 32) continue;
+      if (apiVersion !== 1 || typeof render !== 'function') continue;
+      if (typeof order !== 'number' || !Number.isInteger(order) || order < -100 || order > 100) continue;
+      panels.push({id,title:title.trim(),order,apiVersion,render,owner:pluginId,key:pluginId+':'+id});
+    } catch {
+      // An invalid descriptor cannot prevent another active provider from contributing.
+    }
+  }
+  return panels.sort((a,b)=>a.order-b.order || compare(a.key,b.key)).slice(0,MAX_BOTTOM_PANELS);
+}
+
+export function resolveBottomPanelKey(panels: readonly Pick<BottomPanelContribution,'key'>[], requested: string|null): string|null {
+  return panels.some(p=>p.key===requested) ? requested : panels[0]?.key ?? null;
+}
+
+export function renderBottomPanelSafely(panel: Pick<BottomPanelCapability,'render'>, input: BottomPanelInput): {ok:true;node:unknown}|{ok:false} {
+  try {
+    return {ok:true,node:panel.render(Object.freeze({visiblePaneCount:input.visiblePaneCount}))};
+  } catch {
+    return {ok:false};
+  }
+}

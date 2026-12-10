@@ -1,0 +1,14 @@
+$ node tools/fs-identity/mutations-fix02a.mjs --self-test
+PASS  预期用例变红 → KILLED  → got KILLED, want KILLED
+PASS  语法/导入错误（非零退出但零断言失败）→ PROBE-ERROR  → got PROBE-ERROR, want PROBE-ERROR
+PASS  只有无关用例变红 → SURVIVED  → got SURVIVED, want SURVIVED
+PASS  spawn 失败 → PROBE-ERROR  → got PROBE-ERROR, want PROBE-ERROR
+PASS  超时 → PROBE-ERROR  → got PROBE-ERROR, want PROBE-ERROR
+PASS  全绿 → SURVIVED  → got SURVIVED, want SURVIVED
+
+[self-test] 6/6 judging rules hold
+exit=0
+
+$ node tools/fs-identity/mutations-fix02a.mjs --dry-run
+[dry-run] 6 mutations, find-strings unique: true
+exit=0

@@ -1,0 +1,19 @@
+{
+  "runId": "b03-2026-12-04T04-05-53-572Z-3d6e1b19",
+  "createdAt": "2026-12-04T04:05:56.899Z",
+  "workspace": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\ws-fsid-5Ay9OP",
+  "stats": {
+    "rounds": 150,
+    "evidenceDiffersFromDisk": 150,
+    "evidenceEqualsDisk": 0,
+    "bigintEqualsDisk": 0,
+    "numberOnlyEqualsDisk": 0
+  },
+  "failures": [],
+  "interpretation": {
+    "providerCanDetectReplacement": 150,
+    "providerBlindToReplacement": 0,
+    "note": "evidenceEqualsDisk 才是失败；再按 BigInt 是否相同分成\"文件系统复用身份\"与\"Number 精度碰撞\"两类，二者修复手段不同。"
+  },
+  "scriptSha256": "c5c10b445f93ee35be1feb72547235689f9d109451e2b2b82200d06f28e74337"
+}
