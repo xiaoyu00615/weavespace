@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {authorizePromotion,githubReader,REPOSITORY} from '../../tools/release/publisher-gate.mjs';
-const sha='a'.repeat(40),old='b'.repeat(40),branch='wip/rel-final-04-fixture',target='wip/v01-ai-chat-release-r1';
+const sha='a'.repeat(40),old='b'.repeat(40),branch='wip/rel-final-04d-fixture',target='wip/v01-ai-chat-release-r1';
 const repository={id:1452817832,full_name:REPOSITORY};
 const workflows={
  full:[101,446626014,'.github/workflows/v01-ai-chat-release-r1.yml',[
   ['windows-ai','AI storage, model and conversation contracts'],['p0-regression','Full P0 regression suite'],['shell-build','Run npm run build:shell'],
   ['managed-browser','Managed Chrome AI chat acceptance (synthetic provider fixture)'],['workbench-contracts','Run frozen C07 Provider contract and additional safety controls'],
-  ...['palette-dock-156-158','side-dock-162','side-review-163','side-followup-164','plugin-lifecycle-165','managed-layout-166'].map(n=>['Workbench Chrome / '+n,'Run unchanged workbench browser acceptance'])
+  ...['palette-dock-156-158','side-dock-162','side-review-163','side-followup-164','plugin-lifecycle-165','managed-layout-166'].map(n=>['Workbench Chrome / '+n,'Run unchanged workbench browser acceptance',...(n==='managed-layout-166'?['Run real browser unsaved marker recovery']:[])])
  ]],
  updater:[102,446850499,'.github/workflows/rel-01-updater.yml',[['windows-release','Release manager syntax and Git fixture tests'],['windows-real-prepare','Actual pinned application prepare and production launch']]],
- security:[103,447149133,'.github/workflows/rel-final-03a-security-red.yml',[['windows-security-red','Verify fixed SHA and run independent security controls','Run frozen RED expectations and preserve actual exit'],['windows-publisher-gate','Run publisher gate contracts']]]
+ security:[103,447149133,'.github/workflows/rel-final-03a-security-red.yml',[['windows-security-red','Verify fixed SHA and run independent security controls','Run frozen RED expectations and preserve actual exit','Run real Windows ACL denial contracts'],['windows-publisher-gate','Run publisher gate contracts','Run isolated publisher execution contracts','Verify real GitHub evidence without approval']]]
 };
 function fixture(){
  const approval={version:1,repository:REPOSITORY,candidateSha:sha,candidateBranch:branch,target,runs:{full:101,updater:102,security:103},review:{sha,decision:'approved',reference:'synthetic independent review'},ownerApproval:{sha,decision:'approved',reference:'synthetic owner approval'}};
@@ -72,4 +72,15 @@ test('PG24 fixed HTTPS GET and no redirects; arbitrary path rejected',async()=>{
 test('PG25 HTTP failure is fail closed',async()=>{
  const read=githubReader({fetcher:async()=>({ok:false,status:403})});
  await assert.rejects(read('/actions/runs/101'),/HTTP 403/);
+});
+
+test('PG26 missing real browser marker-recovery step refuses 04D admission',async()=>{
+ const f=fixture();const job=f.jobs(101).jobs.find(j=>j.name==='Workbench Chrome / managed-layout-166');
+ job.steps.find(s=>s.name==='Run real browser unsaved marker recovery').conclusion='skipped';
+ await assert.rejects(authorizePromotion(f.approval,{read:f.read}),/Required step not successful: Run real browser unsaved marker recovery/);
+});
+test('PG27 missing real Windows ACL step refuses 04D admission',async()=>{
+ const f=fixture();const job=f.jobs(103).jobs.find(j=>j.name==='windows-security-red');
+ job.steps.find(s=>s.name==='Run real Windows ACL denial contracts').conclusion='skipped';
+ await assert.rejects(authorizePromotion(f.approval,{read:f.read}),/Required step not successful: Run real Windows ACL denial contracts/);
 });

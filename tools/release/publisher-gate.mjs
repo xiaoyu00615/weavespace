@@ -84,6 +84,12 @@ function verifyJobs(page,a,key,requireExecutionEvidence){
    'shell-build':['Run npm run build:shell'],
   };
   const mandatory=[...(requiredSteps[j.name]??['Run unchanged workbench browser acceptance'])];
+  // REL-FINAL-04D: final candidate admission must require the exact new live gates,
+  // not merely the pre-existing matrix job conclusion.
+  if(a.candidateBranch.startsWith('wip/rel-final-04d')){
+   if(j.name==='windows-security-red')mandatory.push('Run real Windows ACL denial contracts');
+   if(j.name==='Workbench Chrome / managed-layout-166')mandatory.push('Run real browser unsaved marker recovery');
+  }
   if(requireExecutionEvidence&&j.name==='windows-publisher-gate')mandatory.push('Run isolated publisher execution contracts','Verify real GitHub evidence without approval');
   for(const name of mandatory)requireThat(j.steps.some(s=>s.name===name&&s.status==='completed'&&s.conclusion==='success'),'Required step not successful: '+name);
   names.add(j.name);ids.add(j.id);
