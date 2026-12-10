@@ -1,63 +1,33 @@
-# 织界 WeaveSpace 首次落地指南（Windows / PowerShell）
+# WeaveSpace V0.1 使用与研发入口
 
-## 0. 先确认
+本仓库已经是持续开发中的真实软件项目，不再是 2026-11-10 的 F0 空白架构启动包。不要重新解压初始化仓库、重建 main 或照搬旧的首次开仓步骤。
 
-- Git 已安装：`git --version`；PowerShell 能正常使用 `ssh`。
-- 如打算连接 GitHub，先阅读 `docs/13_GitHub双电脑配置.md`，设置 Git 提交身份及 SSH 或 HTTPS 认证。
-- 建议暂时选 GitHub **Private**，待明确开源许可、图片授权后再决定公开。
-- 选择目录：`D:\Workspace\projects\weavespace`（可自定义，但两台电脑不必同路径）。
+## 如果你是使用者
 
-## 1. 解压与核查
+1. 阅读根目录 [README](README.md) 与 [V0.1 基线](docs/00_基线状态与裁决.md)。
+2. 先完成 GitHub Issue #6 的 Windows 隔离本机验收：<https://github.com/xiaoyu00615/weavespace/issues/6>。
+3. 本地安装/更新方式以 [docs/09](docs/09_本地启动与版本更新.md) 为准。当前远端 preview 尚未指向 V0.1 固定候选，不要直接用正式 preview 通道安装该候选。
+4. 配置普通 AI Chat 前，阅读 [docs/08 AI Chat 配置与启动](docs/08_AI%20Chat%20配置与启动.md)。API Key 只在本机 UI 输入并由 Windows Credential Manager 管理。
+5. V0.1 不启用 DSH Agent，不允许 AI 自动读取或修改项目文件。
 
-将本包**内部文件**复制到新目录。PowerShell：
+## 如果你是研发协作者
 
-```powershell
-cd D:\Workspace\projects\weavespace
-python .\tools\check_package.py
-```
+1. 先读 [文档总索引](docs/README.md)、[研发协作手册](docs/41_研发协作与任务交接手册.md)、[产品范围](docs/01_产品范围与场景.md)、[总体架构](docs/02_总体架构.md)。
+2. 先核对 `git status`、当前分支、HEAD 和远端 main；不要覆盖已有工作区。
+3. 从最新 main 建立独立任务分支；先读相关模块和已有测试，再写任务书、验收矩阵。
+4. 以固定 SHA 实施最小改动，保留首次失败；CI 通过后进行独立源码/日志复审。
+5. 只有验收证据完整且符合主线范围，才提交 PR 合入 main。禁止直接 force-push、降低断言或把 NOT_RUN 写成 PASS。
 
-检查脚本只读，不会修改文件、运行测试服务或访问网络。检查通过代表工程包基本结构完整，**不是业务功能测试 PASS**。
+## Windows 开发环境
 
-## 2. 本地 Git 初始化
+当前 CI 固定 Node.js v22.23.5。开发/构建还需要 Git、npm 和 Windows 原生模块所需的 MSVC Build Tools / MSBuild 环境。依赖安装、开发命令和更新器操作以各 app 的 package.json 与 docs/09 为准；不要猜测运行参数。
 
-在确认目录尚无 `.git` 后执行：
+## 状态规则
 
-```powershell
-cd D:\Workspace\projects\weavespace
-git init -b main
-git status
-git add .
-git diff --cached --stat
-git commit -m "docs: WeaveSpace F0 architecture proposal v0.1"
-```
+- `PASS`：实际执行且证据满足判据。
+- `FAIL`：实际执行且未满足判据；保留首次失败。
+- `BLOCKED`：因环境、权限或前置条件不能继续。
+- `NOT_RUN`：没有执行，不得计入通过。
+- `DEFERRED`：明确移入后续版本，不属于当前版本验收。
 
-`git add .` 只适用于首次创建且已核对 `.gitignore` 的**新空工程目录**。若复制了私人项目数据，必须先检查 staged 文件后再提交。
-
-## 3. GitHub 新建空私有仓库
-
-在 GitHub 网页中新建 `weavespace`，**不要勾选自动创建 README / .gitignore / license**（本包已有）。把网页提供的 SSH URL 填入命令：
-
-```powershell
-git remote add origin git@github.com:YOUR_ACCOUNT/weavespace.git
-git remote -v
-git push -u origin main
-```
-
-`YOUR_ACCOUNT` 替换为自己的 GitHub 用户名；如果使用 HTTPS，改为 `https://github.com/YOUR_ACCOUNT/weavespace.git`。
-
-## 4. 另一台电脑
-
-在另一台电脑单独配置 Git 身份和 SSH 公钥（如选择 SSH），再执行：
-
-```powershell
-cd D:\Workspace\projects
-git clone git@github.com:YOUR_ACCOUNT/weavespace.git
-cd .\weavespace
-python .\tools\check_package.py
-```
-
-后续：工作前确认本地无未提交冲突，执行 `git pull --ff-only`；工作后检查差异、提交、`git push`。两台电脑**不要同时对同一分支做相互覆盖式提交**；遇到分叉先停止并确认。
-
-## 5. 交给 AI 研发时的首条指令
-
-> 这是独立新项目「织界 WeaveSpace」。先阅读 README、docs/00、02、03、04、12、14、15、17。先执行只读架构审查和 P0 技术探针，不直接实现全部功能，不移植 Work Relay/Local Agent Hub 代码。模块必须独立目录、公开接口、时间戳日志与失败测试；所有未批准决策保持待定。交付小步可验证结果和简洁文本测试记录。未经明确授权，不访问真实私人资产、不上传文件、不开放局域网服务。
+当前本机验收、真实供应商 API 验收和正式发布均未全部完成。完整状态以 docs/43 和 GitHub CI 原始记录为准。
