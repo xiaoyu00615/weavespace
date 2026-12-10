@@ -1,0 +1,52 @@
+name: WeaveSpace REL-FINAL-04E B1 migration-plan RED
+on:
+  push:
+    branches: [wip/rel-final-04e-b1-red]
+permissions:
+  contents: read
+jobs:
+  windows-04e-b1-red:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Execute existing primitive controls
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          node --experimental-strip-types --test --test-name-pattern=CONTROL tests/native/rel-final-04e-b1-migration-plan-red.test.mjs 2>&1 | Tee-Object b1-control.tap
+          $rc = $LASTEXITCODE
+          "control_exit=$rc" | Set-Content b1-exits.log
+          exit $rc
+      - name: Execute frozen migration-plan contract
+        if: always()
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          node --experimental-strip-types --test --test-name-pattern=RED tests/native/rel-final-04e-b1-migration-plan-red.test.mjs 2>&1 | Tee-Object b1-red.tap
+          $rc = $LASTEXITCODE
+          "red_exit=$rc" | Add-Content b1-exits.log
+          exit $rc
+      - name: Verify tracked source unchanged
+        if: always()
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA changed' }
+          git diff --exit-code HEAD --
+          exit $LASTEXITCODE
+      - name: Preserve original evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rel-final-04e-b1-red
+          path: |
+            b1-control.tap
+            b1-red.tap
+            b1-exits.log
+          if-no-files-found: error
