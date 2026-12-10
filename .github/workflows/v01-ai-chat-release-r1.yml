@@ -228,7 +228,7 @@ jobs:
           & $env:WS_RELEASE_BROWSER_SCRIPT
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Run real browser unsaved marker recovery
-        if: matrix.suite == 'managed-layout-166' && (startsWith(github.ref_name, 'wip/rel-final-04c-r3') || startsWith(github.ref_name, 'wip/rel-final-04d'))
+        if: matrix.suite == 'managed-layout-166' && (startsWith(github.ref_name, 'wip/rel-final-04c-r3') || startsWith(github.ref_name, 'wip/rel-final-04d') || github.ref_name == 'release/v0.1-mainline-docs' || github.ref_name == 'main')
         run: |
           & tools/browser/run-release-mark-recovery.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
