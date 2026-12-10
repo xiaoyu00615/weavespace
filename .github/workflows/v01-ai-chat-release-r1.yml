@@ -14,6 +14,8 @@ on:
       - wip/rel-final-04c-r2-mark-lifecycle
       - wip/rel-final-04c-r3-browser-recovery
       - wip/rel-final-04d-final-candidate
+      - wip/rel-final-04d-security-review
+      - wip/rel-final-04d-r2-unified-candidate
   pull_request:
     branches: [wip/ai-f05-model-broker-candidate]
 permissions:

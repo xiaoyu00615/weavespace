@@ -109,3 +109,9 @@ test('PG32 final admission requires executor and live evidence even without opt-
  const f=fixture();finalStep(f,103,'windows-publisher-gate','Run isolated publisher execution contracts').conclusion='skipped';
  await assert.rejects(authorizePromotion(f.approval,{read:f.read,requireExecutionEvidence:false}),/Required step not successful: Run isolated publisher/);
 });
+
+test('PG33 missing real browser marker-recovery step refuses final admission',async()=>{
+ const f=fixture();const j=f.jobs(101).jobs.find(j=>j.name==='Workbench Chrome / managed-layout-166');
+ j.steps=j.steps.filter(s=>s.name!==browser);
+ await assert.rejects(authorizePromotion(f.approval,{read:f.read}),/Required step not successful: Run real browser/);
+});
