@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {authorizePromotion,githubReader,REPOSITORY} from '../../tools/release/publisher-gate.mjs';
-const sha='a'.repeat(40),old='b'.repeat(40),branch='wip/rel-final-04-fixture',target='wip/v01-ai-chat-release-r1';
+import {authorizePromotion,verifyPromotionEvidence,githubReader,REPOSITORY} from '../../tools/release/publisher-gate.mjs';
+const sha='a'.repeat(40),old='b'.repeat(40),branch='wip/rel-final-04d-fixture',target='wip/v01-ai-chat-release-r1';
 const repository={id:1452817832,full_name:REPOSITORY};
 const workflows={
  full:[101,446626014,'.github/workflows/v01-ai-chat-release-r1.yml',[
   ['windows-ai','AI storage, model and conversation contracts'],['p0-regression','Full P0 regression suite'],['shell-build','Run npm run build:shell'],
   ['managed-browser','Managed Chrome AI chat acceptance (synthetic provider fixture)'],['workbench-contracts','Run frozen C07 Provider contract and additional safety controls'],
-  ...['palette-dock-156-158','side-dock-162','side-review-163','side-followup-164','plugin-lifecycle-165','managed-layout-166'].map(n=>['Workbench Chrome / '+n,'Run unchanged workbench browser acceptance'])
+  ...['palette-dock-156-158','side-dock-162','side-review-163','side-followup-164','plugin-lifecycle-165','managed-layout-166'].map(n=>['Workbench Chrome / '+n,'Run unchanged workbench browser acceptance',...(n==='managed-layout-166'?['Run real browser unsaved marker recovery']:[])])
  ]],
  updater:[102,446850499,'.github/workflows/rel-01-updater.yml',[['windows-release','Release manager syntax and Git fixture tests'],['windows-real-prepare','Actual pinned application prepare and production launch']]],
- security:[103,447149133,'.github/workflows/rel-final-03a-security-red.yml',[['windows-security-red','Verify fixed SHA and run independent security controls','Run frozen RED expectations and preserve actual exit'],['windows-publisher-gate','Run publisher gate contracts']]]
+ security:[103,447149133,'.github/workflows/rel-final-03a-security-red.yml',[['windows-security-red','Verify fixed SHA and run independent security controls','Run frozen RED expectations and preserve actual exit','Run real Windows ACL denial contracts'],['windows-publisher-gate','Run publisher gate contracts','Run isolated publisher execution contracts','Verify real GitHub evidence without approval']]]
 };
 function fixture(){
  const approval={version:1,repository:REPOSITORY,candidateSha:sha,candidateBranch:branch,target,runs:{full:101,updater:102,security:103},review:{sha,decision:'approved',reference:'synthetic independent review'},ownerApproval:{sha,decision:'approved',reference:'synthetic owner approval'}};
@@ -72,4 +72,40 @@ test('PG24 fixed HTTPS GET and no redirects; arbitrary path rejected',async()=>{
 test('PG25 HTTP failure is fail closed',async()=>{
  const read=githubReader({fetcher:async()=>({ok:false,status:403})});
  await assert.rejects(read('/actions/runs/101'),/HTTP 403/);
+});
+
+const finalStep=(f,run,job,name)=>f.jobs(run).jobs.find(j=>j.name===job).steps.find(s=>s.name===name);
+const acl='Run real Windows ACL denial contracts',browser='Run real browser unsaved marker recovery';
+test('PG26 final candidate missing ACL step refuses even if job is green',async()=>{
+ const f=fixture();const j=f.jobs(103).jobs.find(j=>j.name==='windows-security-red');
+ j.steps=j.steps.filter(s=>s.name!==acl);
+ await assert.rejects(authorizePromotion(f.approval,{read:f.read}),/Required step not successful: Run real Windows ACL/);
+});
+test('PG27 skipped real browser step refuses even if job is green',async()=>{
+ const f=fixture();finalStep(f,101,'Workbench Chrome / managed-layout-166',browser).conclusion='skipped';
+ await assert.rejects(authorizePromotion(f.approval,{read:f.read}),/Required step not successful: Run real browser/);
+});
+test('PG28 duplicate successful required step cannot conceal skipped duplicate',async()=>{
+ const f=fixture();const j=f.jobs(101).jobs.find(j=>j.name==='Workbench Chrome / managed-layout-166');
+ j.steps.push({...finalStep(f,101,j.name,browser),conclusion:'skipped'});
+ await assert.rejects(authorizePromotion(f.approval,{read:f.read}),/Required step not successful: Run real browser/);
+});
+test('PG29 final read-only evidence cannot opt out via false options',async()=>{
+ const f=fixture();const {review,ownerApproval,...e}=f.approval;
+ finalStep(f,103,'windows-security-red',acl).conclusion='skipped';
+ await assert.rejects(verifyPromotionEvidence(e,{read:f.read,requireExecutionEvidence:false,requireFinalEvidence:false}),/Required step not successful: Run real Windows ACL/);
+});
+test('PG30 old candidate cannot obtain final authorization even with approved fixture',async()=>{
+ const f=fixture();f.approval.candidateBranch='wip/rel-final-04c-r3-browser-recovery';
+ await assert.rejects(authorizePromotion(f.approval,{read:f.read}),/Final candidate branch required/);
+ assert.equal(f.calls.length,0);
+});
+test('PG31 final evidence-only path never returns approval',async()=>{
+ const f=fixture();const {review,ownerApproval,...e}=f.approval;
+ const r=await verifyPromotionEvidence(e,{read:f.read});
+ assert.equal(r.status,'EVIDENCE_VERIFIED_NOT_APPROVAL');assert.equal(r.writesPerformed,0);
+});
+test('PG32 final admission requires executor and live evidence even without opt-in',async()=>{
+ const f=fixture();finalStep(f,103,'windows-publisher-gate','Run isolated publisher execution contracts').conclusion='skipped';
+ await assert.rejects(authorizePromotion(f.approval,{read:f.read,requireExecutionEvidence:false}),/Required step not successful: Run isolated publisher/);
 });

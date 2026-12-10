@@ -6,16 +6,16 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {REPOSITORY,verifyPromotionEvidence} from '../../tools/release/publisher-gate.mjs';
 import {executeReviewedPromotion} from '../../tools/release/publisher-executor.mjs';
-const branch='wip/rel-final-04-fixture',target='wip/v01-ai-chat-release-r1';
+const branch='wip/rel-final-04d-fixture',target='wip/v01-ai-chat-release-r1';
 const repo={id:1452817832,full_name:REPOSITORY};
 const workflows=[
  ['full',101,446626014,'.github/workflows/v01-ai-chat-release-r1.yml',[
   ['windows-ai','AI storage, model and conversation contracts'],['p0-regression','Full P0 regression suite'],['shell-build','Run npm run build:shell'],
   ['managed-browser','Managed Chrome AI chat acceptance (synthetic provider fixture)'],['workbench-contracts','Run frozen C07 Provider contract and additional safety controls'],
-  ...['palette-dock-156-158','side-dock-162','side-review-163','side-followup-164','plugin-lifecycle-165','managed-layout-166'].map(n=>['Workbench Chrome / '+n,'Run unchanged workbench browser acceptance'])
+  ...['palette-dock-156-158','side-dock-162','side-review-163','side-followup-164','plugin-lifecycle-165','managed-layout-166'].map(n=>['Workbench Chrome / '+n,'Run unchanged workbench browser acceptance',...(n==='managed-layout-166'?['Run real browser unsaved marker recovery']:[])])
  ]],
  ['updater',102,446850499,'.github/workflows/rel-01-updater.yml',[['windows-release','Release manager syntax and Git fixture tests'],['windows-real-prepare','Actual pinned application prepare and production launch']]],
- ['security',103,447149133,'.github/workflows/rel-final-03a-security-red.yml',[['windows-security-red','Verify fixed SHA and run independent security controls','Run frozen RED expectations and preserve actual exit'],['windows-publisher-gate','Run publisher gate contracts','Run isolated publisher execution contracts','Verify real GitHub evidence without approval']]]
+ ['security',103,447149133,'.github/workflows/rel-final-03a-security-red.yml',[['windows-security-red','Verify fixed SHA and run independent security controls','Run frozen RED expectations and preserve actual exit','Run real Windows ACL denial contracts'],['windows-publisher-gate','Run publisher gate contracts','Run isolated publisher execution contracts','Verify real GitHub evidence without approval']]]
 ];
 async function fixture(fn){
  const dir=mkdtempSync(join(realpathSync.native(tmpdir()),'ws-pg04-'));
@@ -99,4 +99,17 @@ test('PE11 evidence-only result cannot execute and writes nothing',()=>fixture(a
 }));
 test('PE12 failed required workflow refuses before writer',()=>fixture(async f=>{
  f.map.get('/actions/runs/101').conclusion='failure';await assert.rejects(run(f),/not first-attempt success/);assert.equal(f.writes(),0);
+}));
+
+test('PE13 missing ACL evidence prevents atomic writer invocation',()=>fixture(async f=>{
+ const j=f.map.get('/actions/runs/103/attempts/1/jobs?per_page=100').jobs.find(j=>j.name==='windows-security-red');
+ j.steps=j.steps.filter(s=>s.name!=='Run real Windows ACL denial contracts');
+ await assert.rejects(run(f),/Required step not successful: Run real Windows ACL/);
+ assert.equal(f.writes(),0);assert.equal(f.head(target),f.old);
+}));
+test('PE14 skipped recovery browser evidence prevents atomic writer invocation',()=>fixture(async f=>{
+ const j=f.map.get('/actions/runs/101/attempts/1/jobs?per_page=100').jobs.find(j=>j.name==='Workbench Chrome / managed-layout-166');
+ j.steps.find(s=>s.name==='Run real browser unsaved marker recovery').conclusion='skipped';
+ await assert.rejects(run(f),/Required step not successful: Run real browser/);
+ assert.equal(f.writes(),0);assert.equal(f.head(target),f.old);
 }));

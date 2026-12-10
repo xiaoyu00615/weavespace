@@ -12,6 +12,7 @@ const REPO_ID=1452817832;
 const SHA=/^[0-9a-f]{40}$/;
 const BRANCH=/^wip\/rel-final-[a-z0-9][a-z0-9-]{0,100}$/;
 const API='https://api.github.com/repos/'+REPOSITORY;
+const FINAL_BRANCH=/^wip\/rel-final-04d-[a-z0-9][a-z0-9-]*$/;
 const POLICIES=Object.freeze({
  full:Object.freeze({id:446626014,path:'.github/workflows/v01-ai-chat-release-r1.yml',jobs:Object.freeze([
   'windows-ai','p0-regression','shell-build','managed-browser','workbench-contracts',
@@ -62,7 +63,7 @@ function verifyRun(run,a,key){
  requireThat(run.head_sha===a.candidateSha&&run.head_branch===a.candidateBranch&&run.event==='push','Wrong run identity: '+key);
  requireThat(run.run_attempt===1&&run.status==='completed'&&run.conclusion==='success','Run not first-attempt success: '+key);
 }
-function verifyJobs(page,a,key,requireExecutionEvidence){
+function verifyJobs(page,a,key,requireExecutionEvidence,requireFinalEvidence){
  const expected=POLICIES[key].jobs;
  requireThat(Array.isArray(page?.jobs)&&page.total_count===expected.length&&page.jobs.length===expected.length,'Incomplete job set: '+key);
  const names=new Set(),ids=new Set();
@@ -84,8 +85,13 @@ function verifyJobs(page,a,key,requireExecutionEvidence){
    'shell-build':['Run npm run build:shell'],
   };
   const mandatory=[...(requiredSteps[j.name]??['Run unchanged workbench browser acceptance'])];
-  if(requireExecutionEvidence&&j.name==='windows-publisher-gate')mandatory.push('Run isolated publisher execution contracts','Verify real GitHub evidence without approval');
-  for(const name of mandatory)requireThat(j.steps.some(s=>s.name===name&&s.status==='completed'&&s.conclusion==='success'),'Required step not successful: '+name);
+  if((requireExecutionEvidence||requireFinalEvidence)&&j.name==='windows-publisher-gate')mandatory.push('Run isolated publisher execution contracts','Verify real GitHub evidence without approval');
+  if(requireFinalEvidence&&j.name==='windows-security-red')mandatory.push('Run real Windows ACL denial contracts');
+  if(requireFinalEvidence&&j.name==='Workbench Chrome / managed-layout-166')mandatory.push('Run real browser unsaved marker recovery');
+  for(const name of mandatory){
+   const matches=j.steps.filter(s=>s.name===name);
+   requireThat(matches.length===1&&matches[0].status==='completed'&&matches[0].conclusion==='success','Required step not successful: '+name);
+  }
   names.add(j.name);ids.add(j.id);
  }
 }
@@ -95,8 +101,10 @@ async function getHead(read,branch){
  return v.object.sha;
 }
 // Evidence alone is not approval. This path never creates an admission.
-export async function verifyPromotionEvidence(evidence,{read=githubReader(),requireExecutionEvidence=false}={}){
+export async function verifyPromotionEvidence(evidence,{read=githubReader(),requireExecutionEvidence=false,requireFinalEvidence=false}={}){
  const a=validateEvidence(structuredClone(evidence));
+ // A final-candidate branch cannot opt out of its mandatory evidence.
+ const finalPolicy=requireFinalEvidence||FINAL_BRANCH.test(a.candidateBranch);
  // Snapshot exact branch and target head. A future writer must re-run this
  // immediately before any ref write, then use expected-old non-force update.
  requireThat(await getHead(read,a.candidateBranch)===a.candidateSha,'Candidate branch moved');
@@ -108,7 +116,7 @@ export async function verifyPromotionEvidence(evidence,{read=githubReader(),requ
  for(const key of Object.keys(POLICIES)){
   const run=await read('/actions/runs/'+a.runs[key]);
   verifyRun(run,a,key);
-  verifyJobs(await read('/actions/runs/'+a.runs[key]+'/attempts/1/jobs?per_page=100'),a,key,requireExecutionEvidence);
+  verifyJobs(await read('/actions/runs/'+a.runs[key]+'/attempts/1/jobs?per_page=100'),a,key,requireExecutionEvidence,finalPolicy);
  }
  requireThat(await getHead(read,a.candidateBranch)===a.candidateSha,'Candidate branch moved during verification');
  requireThat(await getHead(read,a.target)===targetHead,'Target moved during verification');
@@ -116,8 +124,9 @@ export async function verifyPromotionEvidence(evidence,{read=githubReader(),requ
 }
 export async function authorizePromotion(approval,{read=githubReader(),requireExecutionEvidence=false}={}){
  const a=validateRequest(structuredClone(approval));
+ requireThat(FINAL_BRANCH.test(a.candidateBranch),'Final candidate branch required; publication HOLD');
  const {review,ownerApproval,...evidence}=a;
- const verified=await verifyPromotionEvidence(evidence,{read,requireExecutionEvidence});
+ const verified=await verifyPromotionEvidence(evidence,{read,requireExecutionEvidence,requireFinalEvidence:true});
  return Object.freeze({...verified,status:'ADMITTED_FOR_REVIEWED_PROMOTION'});
 }
 async function main(){
