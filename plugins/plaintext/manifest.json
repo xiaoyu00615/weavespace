@@ -24,6 +24,6 @@
   "entrypoints": {
     "client": "./client.tsx"
   },
-  "displayName": "纯文本查看器",
+  "displayName": "纯文本",
   "description": "提供通用纯文本查看与编辑体验；也可作为 Markdown 查看器不可用时的回退。"
 }
