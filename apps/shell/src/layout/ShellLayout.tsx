@@ -1,3 +1,5 @@
+import { themeStyle } from '../capabilities/themes';
+import { useCapabilities } from '../capabilities/CapabilityContext';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { DEFAULT_PROJECT_WIDTH } from './project-sidebar-size';
 import { computeSideDockGeometry, DEFAULT_SIDE_WIDTH } from './side-dock-size';
@@ -27,6 +29,7 @@ import { useWorkspace } from '../state/WorkspaceContext';
  */
 export function ShellLayout() {
   const { state } = useWorkspace();
+  const { selectedTheme } = useCapabilities();
   const quick = useQuickFile();
   const { dialogRef, openCommands, closeCommands, restoreFocus } = useCommandPalette();
   // Quick File 只接管工作区那一块；标签、队列、草稿与项目树都不受影响
@@ -91,7 +94,7 @@ export function ShellLayout() {
 
   return (
     <div className="shell" ref={shell} data-resizing-project={resizing || undefined} data-resizing-side={rightResizing || undefined}
-      style={{ gridTemplateColumns: columns }}>
+      style={{ ...themeStyle(selectedTheme), gridTemplateColumns: columns }}>
       <GlobalNav onOpenCommands={openCommands} />
       {/* Keep Project components mounted so tab, editor and Quick File state survives navigation. */}
       <div className="project-workspace" hidden={!onProjects}>
