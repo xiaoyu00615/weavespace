@@ -3316,9 +3316,9 @@ test('MR3T04 takeover read loses ownership while fetching project list: no backf
 });
 
 test('MR3T05 takeover read must not apply a different workspace key or certify a failed root',async()=>{
- for(const failure of ['key','root']){
+ for(const failure of ['key','root','skipped-inflight','skipped-no-cursor','void']){
    const h=new Harness();const key=h.workspaceKey;
-   const r=await makeResync(h,{loadRoot:async()=>failure==='root'?'failed':'applied',workspaceKey:async()=>hexKey(99)})(undefined,{current:()=>true,acceptsProjects:()=>true});
+   const r=await makeResync(h,{loadRoot:async()=>failure==='root'?'failed':failure==='skipped-inflight'?'skipped-inflight':failure==='skipped-no-cursor'?'skipped-no-cursor':failure==='void'?undefined:'applied',workspaceKey:async()=>hexKey(99)})(undefined,{current:()=>true,acceptsProjects:()=>true});
    assert.equal(r.ok,false);assert.equal(h.workspaceKey,key);assert.equal(h.revision,0);assert.equal(h.snapshotCalls,0);assert.equal(h.bridge.pendingOperations(),0);
  }
 });
