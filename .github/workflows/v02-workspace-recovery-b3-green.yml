@@ -90,7 +90,7 @@ jobs:
           "test_exit=$rc" | Add-Content b3-exits.log
           if ($rc -ne 0) { throw "B3 focused tests failed: $rc" }
           $raw = Get-Content -Raw b3-green.tap
-          foreach ($line in @('# tests 25','# pass 25','# fail 0','# skipped 0','# todo 0')) {
+          foreach ($line in @('# tests 29','# pass 29','# fail 0','# skipped 0','# todo 0')) {
             if (-not $raw.Contains($line)) { throw "Unexpected B3 GREEN summary: missing $line" }
           }
       - name: Prove worktree contains only owned evidence outputs
