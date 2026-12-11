@@ -3,6 +3,9 @@
  * Text chat uses explicit project and request admission; no Agent tools.
  */
 import {randomUUID} from 'node:crypto';
+import {parseAiCatalog,type AiCatalogProfile} from '../../../packages/contracts/ai-model-catalog.ts';
+import type {ApprovedCatalogStore} from './ai-approved-catalog.ts';
+import type {CatalogApproval} from './ai-catalog-approval.ts';
 import {currentAgentStatus} from './ai-agent-status.ts';
 import type {LocalHostExtensionRequest} from './server.ts';
 import {createHostAiServices} from './ai-services.ts';
@@ -13,6 +16,7 @@ import type {GlobalModelDeps} from '../../../packages/ai/global-model-config.ts'
 export interface AiHostConfig {
  readonly native:ProjectSessionServiceDeps['native']&IndexNativePort;
  readonly models:GlobalModelDeps;
+ readonly catalogActivation?:{readonly store:ApprovedCatalogStore;readonly approve:CatalogApproval};
  /** Supplied only by trusted startup config. Never inferred from HTTP input. */
  readonly projects:readonly {readonly projectId:string;readonly rootToken:string}[];
 }
@@ -52,6 +56,7 @@ export function createAiHostExtension(deps:AiHostDeps){
  },models:deps.config.models});
  const index=(projectId:string)=>discoverProjectSessions({runtime:deps.runtime,permission:deps.permission,
   actorId:deps.actorId,native:deps.config.native,allowProject},projectId);
+ let approvalPending=false;
  const creation=new Set<string>();
  const active=new Map<string,{clientKey:string;projectId:string;projectDataId:string;sessionId:string;controller:AbortController}>();
  const allowedWrite=(projectId:string)=>{
@@ -64,7 +69,7 @@ export function createAiHostExtension(deps:AiHostDeps){
 
  return Object.freeze({
   async handlePost(path:string,body:Record<string,unknown>,request:LocalHostExtensionRequest):Promise<Reply|null>{
-   if(!['/api/extensions/ai/projects','/api/extensions/ai/list','/api/extensions/ai/create','/api/extensions/ai/read','/api/extensions/ai/models','/api/extensions/ai/model-catalog','/api/extensions/ai/send','/api/extensions/ai/cancel','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test','/api/extensions/ai/agent-status'].includes(path))return null;
+   if(!['/api/extensions/ai/projects','/api/extensions/ai/list','/api/extensions/ai/create','/api/extensions/ai/read','/api/extensions/ai/models','/api/extensions/ai/model-catalog','/api/extensions/ai/model-catalog-stage','/api/extensions/ai/send','/api/extensions/ai/cancel','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test','/api/extensions/ai/agent-status'].includes(path))return null;
    if(!request.isAuthorized())return rejected();
    // Enumeration is read-only, uses the same current admission check as every
    // AI operation, and returns IDs only (never root paths or identity tokens).
@@ -77,6 +82,22 @@ export function createAiHostExtension(deps:AiHostDeps){
    const projectId=body.projectId;
    if(typeof projectId!=='string'||!projectId||projectId.length>128)return invalid();
    const settings=['/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test'].includes(path);
+   if(path==='/api/extensions/ai/model-catalog-stage'){
+    if(!exact(body,['projectId','catalog']))return invalid();
+    const activation=deps.config.catalogActivation;
+    if(!activation||!request.isAuthorized()||!allowedWrite(projectId)||request.signal.aborted)return rejected();
+    let next:readonly AiCatalogProfile[];
+    try{next=parseAiCatalog(body.catalog);if(Buffer.byteLength(JSON.stringify(next,null,2)+'\n','utf8')>65536)return invalid();}catch{return invalid();}
+    if(approvalPending)return reply(409,{status:'busy'});
+    approvalPending=true;
+    try{
+     if(!await activation.approve(next,request.signal))return reply(409,{status:'cancelled'});
+     if(!request.isAuthorized()||request.signal.aborted||!allowedWrite(projectId))return rejected();
+     activation.store.save(next);
+     return reply(200,{status:'ready',restartRequired:true});
+    }catch{return reply(409,{status:'unavailable'});}
+    finally{approvalPending=false;}
+   }
    if(settings){
     if(!exact(body,path==='/api/extensions/ai/credential-set'?['projectId','profileId','secret']:['projectId','profileId'])||
      typeof body.profileId!=='string'||!/^[a-zA-Z0-9._-]{1,128}$/.test(body.profileId)||
