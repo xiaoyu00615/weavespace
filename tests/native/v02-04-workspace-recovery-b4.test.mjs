@@ -84,7 +84,11 @@ function makePort({ consumed = [], failCommit = false } = {}) {
       }
     },
   };
-  return { port, commits, pendingConsume: () => queue.map((item) => ({ ...item })) };
+  return {
+    port, commits,
+    pendingConsume: () => queue.map((item) => ({ ...item })),
+    enqueue: (item) => queue.push({ ...item }),
+  };
 }
 
 function makeState(workspaceKey = FROM, alive = { kind: 'trusted', ids: new Set(['p1']) }, tabs = []) {
@@ -684,7 +688,7 @@ test('GREEN B437 an existing transaction with no source, target or live candidat
 test('GREEN B438 a consume queued after target verification remains queued for the next ordinary write', () => {
   const storage = new MemoryStorage();
   putRecord(storage, FROM, [MARK_A]);
-  const { port, commits, pendingConsume } = makePort();
+  const { port, commits, pendingConsume, enqueue } = makePort();
   storage.failSetAt.set(MARKS_LAST_KEY, new Set([1]));
   const args = makeArgs(storage, port);
   const first = runMarksMigration({
@@ -695,16 +699,12 @@ test('GREEN B438 a consume queued after target verification remains queued for t
   assert.deepEqual(readUnsavedMarks(storage, TO).marks, [MARK_A]);
   // A clean-save consume arrives after the verified target record was written.
   // Finishing the old transaction must not silently retire this later consume.
-  const queue = port.pendingConsume();
-  // The port fixture owns its queue; use a fresh adapter with the late consume
-  // for the retry, matching a runtime queue updated while the transaction waits.
-  const late = makePort({ consumed: [MARK_A] });
-  const retry = flushMigrationJournal(TO, makeArgs(storage, late.port));
+  enqueue(MARK_A);
+  const retry = flushMigrationJournal(TO, args);
   assert.equal(retry.status, 'completed');
-  assert.equal(commits.length, 0);
-  assert.deepEqual(late.commits[0].consumed, []);
-  assert.deepEqual(late.pendingConsume(), [MARK_A]);
-  assert.deepEqual(queue, []);
+  assert.equal(commits.length, 1);
+  assert.deepEqual(commits[0].consumed, []);
+  assert.deepEqual(pendingConsume(), [MARK_A]);
 });
 
 test('GREEN B439 a null-digest seed reservation is not superseded by a successor edge', () => {
