@@ -115,6 +115,29 @@ type Planned = {
   reason: MigrationFailure;
 };
 
+type SourceSnapshot =
+  | { kind: 'absent'; raw: null; digest: null; txn: null }
+  | { kind: 'present'; raw: string; digest: string; txn: string | null };
+
+/** Capture the exact source commit identity used by a migration plan. */
+function captureSourceSnapshot(storage: StorageLike | null, workspaceKey: string): SourceSnapshot | null {
+  const source = readUnsavedMarks(storage, workspaceKey);
+  if (source.kind === 'absent') {
+    return { kind: 'absent', raw: null, digest: null, txn: null };
+  }
+  if (source.kind !== 'present' || source.raw === null || source.commit === null) return null;
+  return {
+    kind: 'present',
+    raw: source.raw,
+    digest: source.commit.digest,
+    txn: source.commit.txn,
+  };
+}
+
+function sameSourceSnapshot(a: SourceSnapshot, b: SourceSnapshot): boolean {
+  return a.kind === b.kind && a.raw === b.raw;
+}
+
 const TXN_PATTERN = /^mv-[0-9a-z]+-[0-9a-f]{6}$/;
 
 function validTxn(value: unknown): value is string {
@@ -428,12 +451,19 @@ function finishVerified(
     return resultWithBlock('source-delete-pending', 'source-delete-failed');
   }
   if (source.kind === 'present') {
-    if (!source.writable || source.commit === null) {
+    // A verified target does not prove that the source stayed unchanged.
+    // Require the source commit captured before target planning, including on
+    // restart; legacy entries without this receipt may not delete a live source.
+    if (!source.writable || source.commit === null
+        || entry.sourceDigest === undefined || entry.sourceTxn === undefined
+        || entry.sourceDigest === null
+        || source.commit.digest !== entry.sourceDigest
+        || source.commit.txn !== entry.sourceTxn) {
       return resultWithBlock('source-delete-pending', 'source-delete-failed');
     }
     const removed = deleteUnsavedMarks(storage, entry.from, {
-      digest: source.commit.digest,
-      txn: source.commit.txn,
+      digest: entry.sourceDigest,
+      txn: entry.sourceTxn,
     });
     if (!removed && readUnsavedMarks(storage, entry.from).kind !== 'absent') {
       return resultWithBlock('source-delete-pending', 'source-delete-failed');
@@ -516,15 +546,25 @@ function advanceUnverified(
     return resultWithBlock('target-unverified', 'retry-budget');
   }
 
+  const sourceBefore = captureSourceSnapshot(args.storage, entry.from);
+  if (sourceBefore === null) return resultWithBlock('target-unverified', 'preflight-failed');
+  // Once a previously present source has disappeared before target proof, do
+  // not manufacture a replacement from an empty read.
+  if (sourceBefore.kind === 'absent' && entry.sourceDigest !== null) {
+    return resultWithBlock('target-unverified', 'preflight-failed');
+  }
   const planned = planCurrent(args, entry.from, entry.to, entry);
   if (!planned.ok || !planIsComplete(planned.plan)) {
     return resultWithBlock('target-unverified', 'preflight-failed');
   }
-  const sourceNow = readUnsavedMarks(args.storage, entry.from);
+  const sourceAfter = captureSourceSnapshot(args.storage, entry.from);
   const targetNow = readUnsavedMarks(args.storage, entry.to);
+  if (sourceAfter === null || !sameSourceSnapshot(sourceBefore, sourceAfter)) {
+    return resultWithBlock('target-unverified', 'preflight-failed');
+  }
   // An existing transaction with neither durable side and no live candidate
   // cannot be converted into an empty success after an out-of-order deletion.
-  if (sourceNow.kind === 'absent' && targetNow.kind === 'absent'
+  if (sourceAfter.kind === 'absent' && targetNow.kind === 'absent'
       && planned.plan.sourceCount === 0) {
     return resultWithBlock('target-unverified', 'preflight-failed');
   }
@@ -535,6 +575,8 @@ function advanceUnverified(
     attempts: entry.attempts + 1,
     phase: 'planned',
     degraded: planned.plan.presentationDegraded,
+    sourceDigest: sourceAfter.digest,
+    sourceTxn: sourceAfter.txn,
   };
   if (!upsertMovingEntry(args.storage, next)) {
     return resultWithBlock('target-unverified', 'journal-write-failed');
@@ -592,22 +634,27 @@ export function runMarksMigration(args: RunMarksMigrationArgs): FlushResult {
     return resultWithBlock('target-unverified', 'retry-budget');
   }
 
+  const sourceBefore = captureSourceSnapshot(args.storage, args.from);
+  if (sourceBefore === null) return resultWithBlock('target-unverified', 'preflight-failed');
+  if (existing !== null && sourceBefore.kind === 'absent' && existing.sourceDigest !== null) {
+    return resultWithBlock('target-unverified', 'preflight-failed');
+  }
   const planned = planCurrent(args, args.from, args.to, existing);
   if (!planned.ok || !planIsComplete(planned.plan)) {
+    return resultWithBlock('target-unverified', 'preflight-failed');
+  }
+  const sourceAfter = captureSourceSnapshot(args.storage, args.from);
+  const targetNow = readUnsavedMarks(args.storage, args.to);
+  if (sourceAfter === null || !sameSourceSnapshot(sourceBefore, sourceAfter)) {
+    return resultWithBlock('target-unverified', 'preflight-failed');
+  }
+  if (existing !== null && sourceAfter.kind === 'absent' && targetNow.kind === 'absent'
+      && planned.plan.sourceCount === 0) {
     return resultWithBlock('target-unverified', 'preflight-failed');
   }
 
   const txn = existing?.txn ?? createUniqueTxn(inspection.entries, args.createTxn);
   if (txn === null) return resultWithBlock('target-unverified', 'journal-write-failed');
-
-  if (existing !== null) {
-    const sourceNow = readUnsavedMarks(args.storage, args.from);
-    const targetNow = readUnsavedMarks(args.storage, args.to);
-    if (sourceNow.kind === 'absent' && targetNow.kind === 'absent'
-        && planned.plan.sourceCount === 0) {
-      return resultWithBlock('target-unverified', 'preflight-failed');
-    }
-  }
 
   const entry: MovingEntry = {
     txn,
@@ -619,6 +666,8 @@ export function runMarksMigration(args: RunMarksMigrationArgs): FlushResult {
     attempts: (existing?.attempts ?? 0) + 1,
     phase: 'planned',
     degraded: planned.plan.presentationDegraded,
+    sourceDigest: sourceAfter.digest,
+    sourceTxn: sourceAfter.txn,
   };
   if (!upsertMovingEntry(args.storage, entry)) {
     return resultWithBlock('target-unverified', 'journal-write-failed');
