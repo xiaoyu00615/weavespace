@@ -2,6 +2,12 @@ name: WeaveSpace V0.2-04E-A focused module validation
 on:
   push:
     branches: [feat/v02-workspace-recovery]
+    paths:
+      - '.github/workflows/v02-workspace-recovery-red.yml'
+      - 'apps/shell/src/state/unsaved-mark-writer.ts'
+      - 'apps/shell/src/state/unsaved-marks.ts'
+      - 'tests/native/v02-04-workspace-recovery-a-storage.test.mjs'
+      - 'tests/native/v02-04-workspace-recovery-red.test.mjs'
 permissions:
   contents: read
 jobs:
@@ -48,7 +54,7 @@ jobs:
           "module_exit=$rc" | Add-Content recovery-exits.log
           if ($rc -ne 0) { throw "04E-A focused storage tests failed: $rc" }
           $raw = Get-Content -Raw recovery-a.tap
-          foreach ($line in @('# tests 18','# pass 18','# fail 0','# skipped 0')) {
+          foreach ($line in @('# tests 19','# pass 19','# fail 0','# skipped 0')) {
             if (-not $raw.Contains($line)) { throw "Unexpected module summary: missing $line" }
           }
       - name: Prove worktree contains only owned evidence outputs

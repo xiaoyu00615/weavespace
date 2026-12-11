@@ -208,3 +208,24 @@ test('A06 monotone refusal has a distinct reason and performs zero writes',()=>{
   assert.equal(r.ok,false);assert.equal(r.reason,'guarded-monotone');
   assert.equal(r.wroteRecord,false);assert.deepEqual(s.ops,[]);assert.deepEqual(s.map,before);
 });
+
+
+test('A07 proof re-read storage failures fail closed before and after commit',()=>{
+  for(const target of [key,MARKS_MOVING_CORRUPT_KEY,MARKS_MOVING_KEY]){
+    const s=fixture(),before=new Map(s.map);
+    s.beforeRead=(k,n)=>{if(k===target&&n===2)s.unavailable.add(k);};
+    const r=writeMarksRecord(s,K,payload(),isolatedPolicy);
+    assert.equal(r.ok,false);assert.equal(r.reason,'guarded');
+    assert.equal(r.wroteRecord,false);assert.deepEqual(s.ops,[]);
+    assert.deepEqual(s.map,before);
+  }
+  const s=fixture(),before=new Map(s.map);
+  s.afterSet=k=>{if(k===key)s.unavailable.add(MARKS_MOVING_CORRUPT_KEY);};
+  const r=writeMarksRecord(s,K,payload(),isolatedPolicy);
+  assert.equal(r.ok,false);assert.equal(r.reason,'verify-failed');
+  assert.equal(r.wroteRecord,true);assert.deepEqual(s.ops,[['set',key]]);
+  assert.notEqual(s.map.get(key),before.get(key));
+  assert.equal(s.map.get(MARKS_MOVING_CORRUPT_KEY),damaged);
+  assert.equal(s.map.get(MARKS_MOVING_KEY),before.get(MARKS_MOVING_KEY));
+  assert.equal(s.map.get(MARKS_LAST_KEY),before.get(MARKS_LAST_KEY));
+});
