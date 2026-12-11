@@ -114,3 +114,18 @@ test('F06-02 already-closed child produces confirmed diagnostic without timeout'
   assert.equal(await waitForOwnedExit('Shell',state,50,m=>messages.push(m)),true);
   assert.equal(messages.length,1);assert.match(messages[0],/Shell shutdown confirmed/);
 });
+
+test('F07-05 developer Host refuses marked formal Store without touching lock or starting a process',{timeout:30000},async()=>{
+ const {ensureStoreKind}=await import('../../tools/release/manager.mjs');
+ const fixture=mkdtempSync(join(tmpdir(),'ws-formal-refusal-'));
+ const hp=await port();let sp=await port();while(sp===hp)sp=await port();
+ let child;
+ try{
+  ensureStoreKind(fixture,'release');
+  child=launch(['host','--store',fixture,'--host-port',String(hp),'--shell-port',String(sp)]);
+  await until(()=>child.closed,child,10000);
+  assert.notEqual(child.code,0);assert.match(child.output,/Store kind mismatch/);
+  assert.equal(child.output.includes('Host PID:'),false);
+  assert.equal(existsSync(join(fixture,'workspace.lock')),false);
+ }finally{if(child&&!child.closed)await stop(child);rmSync(fixture,{recursive:true,force:true});}
+});
