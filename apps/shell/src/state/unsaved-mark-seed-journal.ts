@@ -96,6 +96,18 @@ export function persistSeedClaim(
 
   const direction = entries.find((entry) =>
     entry.from === claim.from && entry.to === to && unfinished(entry));
+
+  // A source may have only one unfinished outgoing destination. The target may
+  // not already have another unfinished incoming transaction: the normal
+  // record writer would otherwise reject both transactions as conflicting.
+  const competingSource = entries.some((entry) =>
+    unfinished(entry) && entry.from === claim.from && entry.to !== to);
+  const competingTarget = entries.some((entry) =>
+    unfinished(entry) && entry.to === to && entry.from !== claim.from);
+  if (competingSource || competingTarget) {
+    return { ok: false, reason: 'entry-conflict' };
+  }
+
   if (direction !== undefined) {
     if (direction.kind !== 'seed') {
       return { ok: false, reason: 'entry-conflict' };
