@@ -18,6 +18,7 @@ import {
   MAX_ATTEMPTS,
   deleteUnsavedMarks,
   pruneDoneTombstones,
+  identityOf,
   readMoving,
   readPointer,
   readQuarantine,
@@ -328,10 +329,15 @@ function settleMemory(
   const queue = consumed === null ? capturePendingConsume(port) : copyMarks(consumed);
   if (queue === null) return true;
   try {
+    const durableIds = new Set([...target.marks, ...target.carry].map(identityOf));
+    // A consume queued after the target record was verified is not yet durable.
+    // Retire only queue identities already absent from that verified record;
+    // leave included identities queued for the next ordinary write.
+    const retired = queue.filter((item) => !durableIds.has(identityOf(item)));
     port.commitMigration({
       marks: copyMarks(target.marks),
       carry: copyMarks(target.carry),
-      consumed: queue,
+      consumed: retired,
     });
     return false;
   } catch {
@@ -520,6 +526,7 @@ function trySupersede(
   entry: MovingEntry,
   entries: readonly MovingEntry[],
 ): 'not-superseded' | 'superseded' | 'write-failed' {
+  if (entry.digest === null) return 'not-superseded';
   const target = readUnsavedMarks(storage, entry.to);
   if (target.kind !== 'absent') return 'not-superseded';
   const successors = entries.filter((next) =>
