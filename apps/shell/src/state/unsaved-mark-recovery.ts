@@ -218,7 +218,7 @@ export type SeedSourcePlan =
       rebuildOwn: boolean;
       journalQuarantined: boolean;
       sourceCandidate: SeedSourceCandidate | null;
-      blockedReason: 'alive-unknown' | null;
+      blockedReason: 'alive-unknown' | 'chain-truncated' | null;
     };
 
 /**
@@ -309,14 +309,21 @@ export function planSeedSources(
     droppedByPolicy: dedupeMarks(split.drop),
     retentionComplete: split.deferred.length === 0,
   };
-  const blockedReason = candidate.deferred.length > 0 ? 'alive-unknown' : null;
+  const blockedReason = candidate.deferred.length > 0
+    ? 'alive-unknown'
+    : chain.truncated ? 'chain-truncated' : null;
+  const candidateCanBeProposed = blockedReason === null;
 
   return {
     ok: true,
     ownMarks,
     ownCarry,
-    proposedMarks: dedupeMarks([...ownMarks, ...candidate.marks]),
-    proposedCarry: dedupeMarks([...ownCarry, ...candidate.carry]),
+    proposedMarks: candidateCanBeProposed
+      ? dedupeMarks([...ownMarks, ...candidate.marks])
+      : ownMarks,
+    proposedCarry: candidateCanBeProposed
+      ? dedupeMarks([...ownCarry, ...candidate.carry])
+      : ownCarry,
     rebuildOwn,
     journalQuarantined: false,
     sourceCandidate: candidate,
