@@ -61,9 +61,21 @@ V0.1 不绑定任何供应商，使用同一个 OpenAI-compatible Chat Completio
 - 返回 Content-Type: text/event-stream，单个 index=0 的 choice；delta 只支持 assistant role 和字符串/空 content；正常结束须有 finish_reason=stop 与 [DONE]。
 - 不支持只提供 Responses API、非流式响应、HTTP 本地接口、自定义认证头、自动重定向、工具调用或额外推理字段的响应。声称 OpenAI-compatible 不意味着通过本版本的协议验收。
 - 不自动放宽解析器；供应商协议不符时先保留失败证据，再独立评估适配。
-- endpoint 与 model 在可信本机模型目录中配置，修改后需重新启动 Host；当前 UI 不提供动态新增供应商功能。
+- endpoint 与 model 在可信本机模型目录中配置，修改后需重新启动 Host。DELIVERY-03A 提供可视化目录草稿与导出；尚不提供运行时动态修改 Host 的接口。
 - config/ai-model-catalog.json 为本机文件，已加入 Git 忽略规则；示例文件保留在仓库。
 - 只有用户主动发送的对话文本及该会话历史会发往所选供应商。请使用可信供应商并了解其数据政策；调用可能产生费用。
+
+### 可视化供应商目录（DELIVERY-03A 研发分支）
+
+在 AI Chat 的设置中进入「模型供应商目录」：
+
+1. 已授权项目可以读取当前 Host 的模型目录；也可以手工选取已有的模型目录 JSON 导入。没有 AI 配置时，可直接新增草稿。
+2. 输入供应商/配置显示名称、Base URL 或完整 Endpoint、Model ID；检查最终完整地址，保存到草稿。支持多项增删改。
+3. 导出目录文件，确认浏览器实际保存的位置。草稿未自动持久化，离开设置或切换项目可能丢失，请先导出。导出不是生效，不会进行网络请求，也不删除已有密钥或历史。
+4. 关闭 Host 后，使用本指南第 4 节启动脚本，将 CatalogFile 指向导出的文件，并显式选择已授权项目；如使用开发启动器，先通过配置生成器更新独立开发 store 的 ai-host-config.json，再带 --ai-config 启动。
+5. 重启后选择生效模型，在现有凭据界面输入 API Key、保存并测试连接。变更 endpoint 后不能自动复用原地址密钥。
+
+目录文件只含 id、label、model、endpoint，不得把密钥填入任何元数据字段。草稿仅在插件内存中存在，Host 只增加受现有 token/Origin/项目授权约束的只读目录接口，不开放网络配置写接口。正式版自动保存、可信本机批准并应用配置仍属于 DELIVERY-03B，真实供应商验证仍属于 REAL-01—07。
 
 ## 4. 选择项目并启动
 
