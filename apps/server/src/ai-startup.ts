@@ -1,5 +1,7 @@
 /** Trusted CLI-side configuration. No project data or credentials in this JSON. */
 import {createRequire} from 'node:module';
+import {createApprovedCatalogStore} from './ai-approved-catalog.ts';
+import {approveCatalogOnWindows} from './ai-catalog-approval.ts';
 import {createAiHostExtension,type AiHostConfig} from './ai-host-extension.ts';
 import type {LocalHostExtensionDeps,LocalHostExtension} from './server.ts';
 import type {CredentialVault} from '../../../packages/ai/global-model-config.ts';
@@ -8,7 +10,7 @@ const loadNative=createRequire(import.meta.url);
 function exact(value:unknown,keys:string[]):value is Record<string,unknown>{
  return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===keys.length&&keys.every(k=>Object.hasOwn(value,k));
 }
-export function readAiStartup(raw:string|undefined,platform=process.platform,load:Loader=loadNative):
+export function readAiStartup(raw:string|undefined,platform=process.platform,load:Loader=loadNative,storeDir?:string):
  ((deps:LocalHostExtensionDeps)=>LocalHostExtension)|undefined {
  if(raw===undefined)return undefined;
  if(platform!=='win32'||typeof raw!=='string'||!raw||Buffer.byteLength(raw,'utf8')>65536)throw Error('AI configuration unavailable');
@@ -24,8 +26,13 @@ export function readAiStartup(raw:string|undefined,platform=process.platform,loa
  if(!native||!vault||typeof native.listNames!=='function'||typeof native.openDirectory!=='function'||typeof vault.read!=='function'||
  typeof vault.write!=='function'||typeof vault.remove!=='function')throw Error('AI native backend unavailable');
  const catalog=Object.freeze([...value.catalog]);
- return deps=>createAiHostExtension({...deps,config:{native,projects,models:{
-  catalog,vault,canUse:(actor)=>actor===deps.actorId&&!deps.isDisposed(),
-  canManage:(actor)=>actor===deps.actorId&&!deps.isDisposed(),
- }}});
+ return deps=>{
+  // Composition happens only after the managed store has acquired its lock.
+  const approved=storeDir?createApprovedCatalogStore(storeDir,vault):undefined;
+  const active=approved?approved.load(catalog):catalog;
+  return createAiHostExtension({...deps,config:{native,projects,models:{
+   catalog:active,vault,canUse:(actor)=>actor===deps.actorId&&!deps.isDisposed(),
+   canManage:(actor)=>actor===deps.actorId&&!deps.isDisposed(),
+  },...(approved?{catalogActivation:{store:approved,approve:approveCatalogOnWindows}}:{})}});
+ };
 }
