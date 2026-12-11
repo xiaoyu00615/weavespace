@@ -798,3 +798,14 @@ test('GREEN B443 pointer metadata is resolved for the target key and corrected b
   assert.equal(writesFor(storage, MARKS_LAST_KEY), 2);
   assert.equal(readUnsavedMarks(storage, FROM).kind, 'absent');
 });
+
+test('GREEN B444 a done migration never hydrates target hints into the old source-key session', () => {
+  const storage = new MemoryStorage();
+  const target = putRecord(storage, TO, [MARK_A], [], txn(451));
+  putEntry(storage, { id: txn(451), digest: target.commit.digest, phase: 'done' });
+  const { port, commits } = makePort();
+  const result = flushMigrationJournal(FROM, makeArgs(storage, port));
+  assert.equal(result.status, 'idle');
+  assert.equal(commits.length, 0);
+  assert.equal(readUnsavedMarks(storage, TO).kind, 'present');
+});
