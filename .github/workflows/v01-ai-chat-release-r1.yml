@@ -24,6 +24,7 @@ on:
       - fix/v01-audit-f04-plugin-runtime
       - fix/v01-audit-f05-shortcut-arbitration
       - wip/v01-final-delivery-integration
+      - feat/v02-theme-recovery
   pull_request:
     branches: [wip/ai-f05-model-broker-candidate]
 permissions:
@@ -228,13 +229,14 @@ jobs:
         env:
           WS_FOCUS157: '1'
           WS_DOCK158: '1'
+          WS_THEME159: '1'
           WS_SIDE162_LIVE: '1'
           WS_RELEASE_BROWSER_SCRIPT: ${{ matrix.script }}
         run: |
           & $env:WS_RELEASE_BROWSER_SCRIPT
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Run real browser unsaved marker recovery
-        if: matrix.suite == 'managed-layout-166' && (startsWith(github.ref_name, 'wip/rel-final-04c-r3') || startsWith(github.ref_name, 'wip/rel-final-04d') || github.ref_name == 'release/v0.1-mainline-docs' || github.ref_name == 'main' || github.ref_name == 'wip/v01-final-delivery-integration')
+        if: matrix.suite == 'managed-layout-166' && (startsWith(github.ref_name, 'wip/rel-final-04c-r3') || startsWith(github.ref_name, 'wip/rel-final-04d') || github.ref_name == 'release/v0.1-mainline-docs' || github.ref_name == 'main' || github.ref_name == 'wip/v01-final-delivery-integration' || github.ref_name == 'feat/v02-theme-recovery')
         run: |
           & tools/browser/run-release-mark-recovery.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
