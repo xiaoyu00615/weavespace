@@ -116,7 +116,18 @@ try {
       if ($lineReport.head -ne $actual -or $lineReport.exit -ne 0 -or $lineReport.cases.Count -ne 6 -or @($lineReport.cases | Where-Object { $_.ok -ne $true }).Count -ne 0) { throw 'Incomplete Browser 160 evidence' }
     }
     if ($env:WS_ADAPTIVE161 -eq '1') {
-      # Browser160 intentionally stresses a 10,001-unit editor buffer. Isolate Browser161 in a fresh Chrome process/profile.
+      # Browser160 intentionally leaves an unsaved in-memory edit. Restart the disposable Host so Browser161 starts from disk-backed fixture bytes.
+      Stop-Owned $dockHost
+      $dockHost = $null
+      for ($i=0; $i -lt 40; $i++) {
+        if (-not (Get-NetTCPConnection -LocalPort 5177 -State Listen -ErrorAction SilentlyContinue)) { break }
+        Start-Sleep -Milliseconds 250
+      }
+      if (Get-NetTCPConnection -LocalPort 5177 -State Listen -ErrorAction SilentlyContinue) { throw 'Previous Host listener did not release port 5177' }
+      $dockHost = Start-Process -FilePath $nodePath -ArgumentList @('apps/server/src/main.ts',('"' + $fixture + '"'),'5177') -WorkingDirectory $root -RedirectStandardOutput (Join-Path $ev 'dock-host161.stdout.log') -RedirectStandardError (Join-Path $ev 'dock-host161.stderr.log') -PassThru
+      Wait-Ready { (Invoke-WebRequest -Uri 'http://127.0.0.1:5177/api/health' -TimeoutSec 2).StatusCode -eq 200 } $dockHost 'Fresh isolated legacy Host Browser161'
+      @{ scope='fresh legacy Host / same owned NTFS fixture / cleared in-memory edits'; root=$fixture; pid=$dockHost.Id; port=5177; sha=$actual } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'dock-host161-context.json')
+      # Browser160 also stresses the renderer; isolate Browser161 in a fresh Chrome process/profile.
       Stop-Owned $chrome
       $chrome = $null
       for ($i=0; $i -lt 40; $i++) {
