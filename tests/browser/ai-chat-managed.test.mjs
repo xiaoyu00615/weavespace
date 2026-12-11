@@ -32,6 +32,7 @@ async function fill(sel,value){
  await send('Input.insertText',{text:value});
 }
 async function discard(accept){
+ await wait("Array.from(document.querySelectorAll('.ws-ai-chat button')).some(e=>e.textContent.includes('放弃全部草稿')&&!e.disabled&&e.getClientRects().length)");
  const before=discardDialogs;discardDecision=accept;
  await clickText(panel+' button','放弃全部草稿');
  await wait(exists(panel));
