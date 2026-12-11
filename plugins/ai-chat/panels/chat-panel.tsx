@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import type {AiClientPort,AiConversation,AiMessage,AiProfile,AiProject} from '../../../packages/contracts/ai-client.ts';
 import './chat-panel.css';
+import {ProviderCatalogPanel} from './provider-catalog-panel.tsx';
 
 export function ChatPanel({port}:{port:AiClientPort}){
  const [projects,setProjects]=useState<readonly AiProject[]>([]);
@@ -115,10 +116,11 @@ export function ChatPanel({port}:{port:AiClientPort}){
   {projectStatus==='error'&&<p className="ws-ai-chat__notice" role="status">无法确认 AI 项目授权列表，请检查 Host 配置后重新打开面板。</p>}
   {projectStatus==='ready'&&projects.length===0&&<p className="ws-ai-chat__notice" role="status">暂无已授权的 AI 项目。请在本机启动配置中明确选择项目后重启 Host。</p>}
   {settings?<div className="ws-ai-chat__settings">
-   <h3>模型凭据</h3><p>模型地址与名称由 Host 启动配置提供。凭据保存于 Windows 系统凭据管理器。</p>
+   <h3>当前生效模型的凭据</h3><p>凭据保存于 Windows 系统凭据管理器。下面的供应商草稿不会改变当前模型。</p>
    <p>API Key：{configured===null?'未确认':configured?'已配置':'未配置'}</p>
    <label>新 API Key<input ref={keyInput} type="password" autoComplete="off" maxLength={2560} disabled={locked||!profile} placeholder="输入后保存"/></label>
    <div className="ws-ai-chat__actions"><button disabled={locked||!profile} onClick={()=>void configure('set')}>保存密钥</button><button disabled={locked||!profile||configured!==true} onClick={()=>void configure('clear')}>删除</button><button disabled={locked||!profile||configured!==true} onClick={()=>void configure('test')}>测试连接</button></div>
+   <ProviderCatalogPanel key={project} port={port} project={project} locked={locked}/>
   </div>:<>
    <div className="ws-ai-chat__sessions"><label>会话<select value={session} disabled={locked} onChange={e=>{setSession(e.target.value);setDraft('');}}><option value="">选择会话</option>{ids.map((id,i)=><option key={id} value={id}>会话 {i+1} · {id.slice(0,8)}</option>)}</select></label><button type="button" disabled={locked||!project} onClick={()=>void create()}>＋ 新建</button></div>
    <div className="ws-ai-chat__history" role="log" aria-label="聊天历史" aria-live="polite">
