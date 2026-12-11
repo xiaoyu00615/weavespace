@@ -1,0 +1,101 @@
+# V0.2-04E-B1 — Read-only migration recovery planning PRE/RED
+
+## Fixed ancestry and stage boundary
+
+- Parent candidate: `feat/v02-workspace-recovery` at `e09d54aecc6de1c5568e1a64e3a2c937e2be4408` (04E-A-V review passed).
+- New branch: `feat/v02-workspace-recovery-b1`.
+- PRE/RED only: no production source changes, no runtime wiring, no migration execution.
+- This is a separate stacked stage after PR #18; it does not target `main`.
+
+## B1 goal
+
+Prove and then implement a read-only capability for migration delivery evidence, multi-hop chain inspection, seed-source inspection, and seven-source migration planning.
+
+B1 is **inspection and planning only**. It must not:
+- write or remove any storage key;
+- create transaction IDs or append/update migration journal entries;
+- adopt hints/carry into runtime state;
+- claim or consume source records;
+- write target records or pointers;
+- delete source records;
+- call `repairJournal`, `writeMarksRecord`, `writePointer`, `upsertMovingEntry`, `deleteUnsavedMarks`, `consumeConfirmedMark`, or any runtime mutation port.
+
+The new module is planned as `apps/shell/src/state/unsaved-mark-recovery.ts`. It is not wired into autosave, restore, Provider, Host, or UI during B1.
+
+## Read-only contract to freeze
+
+### 1. Delivery evidence
+
+`verifyDelivery(entry, target)` is true only when:
+1. target is `present`;
+2. `entry.digest` is non-null;
+3. target commit exists;
+4. `target.commit.digest === entry.digest`;
+5. `target.commit.txn` equals `entry.txn` or `null`.
+
+Digest must be compared before transaction identity. A matching txn with a different digest is not delivery.
+
+### 2. Chain inspection
+
+`resolveChain(startKey, entries, readRecord)` inspects at most `MAX_CHAIN = 12` verified edges:
+- `done` edge: its source must now be `absent`;
+- other phases: its target must satisfy strict delivery evidence;
+- same `from` with one destination: prefer unfinished over `done`, then newest timestamp;
+- multiple distinct destinations: ambiguous; no prefix is safe to return;
+- unreadable storage: fail closed; do not return a partial candidate;
+- broken edge after a verified prefix: return the verified prefix only;
+- cycle: stop before the repeated node and retain the verified prefix;
+- exactly 12 edges and no 13th: `end`; a 13th edge: `truncated` at hop 12.
+
+The resolver is read-only and does not mutate journal phases or tombstones.
+
+### 3. Seed-source inspection
+
+Use `planSeedSources`, not an executable `seedSources` API that returns claims:
+- own record unavailable → `own-unreadable`; non-writable invalid/future identity → `own-locked`;
+- own writable corruption is reported as `rebuildOwn: true`, but B1 does not rebuild it;
+- moving journal unavailable/future version → `journal-unavailable`;
+- parse/shape/too-large journal corruption or a present quarantine sample → report `journalQuarantined: true`, return no source candidate, and do not repair;
+- absent journal without quarantine → no source candidate;
+- valid journal → inspect the chain; read the terminal record; unavailable is a hard failure; absent/invalid is not a claim;
+- a candidate reports source key, verified hops, terminal record and partitioned marks/carry/deferred/drop buckets only. It contains no `claims`, txn, or write authorization.
+
+**Additional fail-closed clarification:** `partitionMarks().deferred` must never be silently omitted. If membership is unknown and any source identity is deferred, the source candidate cannot be reported as retention-complete. `drop` remains an explicit policy bucket, not permission to delete the source in B1.
+
+### 4. Seven-source migration planning
+
+`planMarksMigration` is read-only and performs preflight reads of source, target and pointer before deriving a plan. It must:
+- include both sides' disk marks and carry;
+- include dirty tabs, current-key hints, only unclaimed/pending batches explicitly bound to `from`, and adopted carry;
+- use the same identity-deduped candidate set for `sourceCount` and planning;
+- suppress both `from` marks and `from` carry only when strict `verifyDelivery(entry, toDisk)` succeeds;
+- re-run `fitToBudget` and compute retention from the final shrunk marks/carry;
+- exclude only explicitly registered pending-consume identities from the transaction retention input;
+- report deferred, dropped-by-policy, lost, and retained separately;
+- return digest and diagnostics, but no transaction ID, claims, side-effect callback, or source-deletion permission.
+
+The result is descriptive evidence for a later separately gated execution stage. It is not executable by B1.
+
+## PRE/RED test design
+
+File: `tests/native/v02-04-workspace-recovery-b1-red.test.mjs`
+
+- 8 frozen CONTROL tests cover existing four-state readers, raw-byte preservation, quarantine persistence, identity semantics, unknown-membership deferral, and future-version refusal.
+- 4 target RED assertions require the missing read-only exports: `verifyDelivery`, `resolveChain`, `planSeedSources`, `planMarksMigration`.
+- The missing module is dynamically imported with the import error caught; RED must fail at the four explicit capability assertions, not at module loading or harness setup.
+- Windows workflow runs CONTROL and RED subsets separately, preserves TAP and exit codes, and proves `apps/` and `packages/` are byte-identical to the fixed parent.
+- No P0, typecheck, build, browser suite, or unrelated test suite is in this gate.
+
+## Sequencing
+
+1. B1-RED: establish 8/8 controls and exactly 4 target RED failures.
+2. B1-GREEN: implement only the read-only module and targeted tests; no runtime integration or storage writes.
+3. B1-V: independently review exact SHA, read-only call graph, delivery ordering, chain boundaries, seven-source completeness, and deferred handling.
+4. Only after B1-V may a later stage propose transaction execution, claim/adoption, pointer writes, or source deletion.
+
+## Safety invariants
+
+- `main`, `release/v0.1-personal`, PR #18 and its tested production source remain unchanged.
+- V1 remains metadata-only; no editor body/session/view state is recovered.
+- No cross-window atomic-CAS claim.
+- No actual claim, source deletion, autosave integration, runtime integration, release movement, or DSH activation.
