@@ -17,6 +17,7 @@
     "dev:host": "node tools/dev/v01-launcher.mjs host",
     "dev:ui": "node tools/dev/v01-launcher.mjs shell",
     "dev:preview": "node tools/dev/v01-launcher.mjs preview",
+    "dev:store:init": "node tools/dev/v01-launcher.mjs store-init",
     "dev:doctor": "node tools/dev/v01-launcher.mjs doctor",
     "test:dev-launcher": "node --test tests/dev/v01-config.test.mjs tests/dev/v01-launcher.test.mjs",
     "dev:ai:init": "node --experimental-strip-types tools/dev/v01-launcher.mjs ai-init",
