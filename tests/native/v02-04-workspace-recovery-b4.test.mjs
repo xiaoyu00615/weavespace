@@ -106,12 +106,22 @@ function putRecord(storage, key, marks = [], carry = [], recordTxn = null) {
   return readUnsavedMarks(storage, key);
 }
 
-function putEntry(storage, {
-  id = txn(1), from = FROM, to = TO, digest = '1'.repeat(16),
-  attempts = 0, phase = 'planned', kind = 'move', degraded = false,
-} = {}) {
+function putEntry(storage, options = {}) {
+  const {
+    id = txn(1), from = FROM, to = TO, digest = '1'.repeat(16),
+    attempts = 0, phase = 'planned', kind = 'move', degraded = false,
+    legacyReceipt = false,
+  } = options;
+  const source = readUnsavedMarks(storage, from);
+  const sourceDigest = Object.prototype.hasOwnProperty.call(options, 'sourceDigest')
+    ? options.sourceDigest
+    : (source.kind === 'present' ? source.commit?.digest ?? null : null);
+  const sourceTxn = Object.prototype.hasOwnProperty.call(options, 'sourceTxn')
+    ? options.sourceTxn
+    : (source.kind === 'present' ? source.commit?.txn ?? null : null);
   const entry = {
     txn: id, kind, from, to, ts: at, digest, attempts, phase, degraded,
+    ...(legacyReceipt ? {} : { sourceDigest, sourceTxn }),
   };
   assert.equal(upsertMovingEntry(storage, entry), true, 'fixture journal entry must be valid');
   return entry;
