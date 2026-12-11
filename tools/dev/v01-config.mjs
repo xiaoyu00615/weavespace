@@ -6,10 +6,16 @@ import { existsSync, realpathSync, lstatSync } from 'node:fs';
 /** Resolve existing ancestors too, so a junction cannot hide an in-repo store. */
 export function canonical(path) {
   const full = resolve(path);
-  if (existsSync(full)) return realpathSync.native(full);
-  const parent = dirname(full);
-  if (parent === full) throw Error('Cannot resolve path: ' + full);
-  return join(canonical(parent), basename(full));
+  try {
+    lstatSync(full);
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+    const parent = dirname(full);
+    if (parent === full) throw Error('Cannot resolve path: ' + full);
+    return join(canonical(parent), basename(full));
+  }
+  // An existing dangling link must fail rather than be treated as a new path.
+  return realpathSync.native(full);
 }
 function contains(parent, child) {
   const rel = relative(parent, child);
@@ -51,9 +57,10 @@ export function parseDevArgs(argv, root, home = homedir()) {
 export function childEnv(env, hostPort, aiConfig) {
   const result = { ...env };
   // Do not inherit another instance's startup settings.
-  delete result.WS_AI_HOST_CONFIG;
-  delete result.NODE_OPTIONS;
-  delete result.WS_PORT;
+  const reserved = new Set(['WS_AI_HOST_CONFIG','NODE_OPTIONS','WS_PORT','WS_API_TARGET']);
+  for (const key of Object.keys(result)) {
+    if (reserved.has(key.toUpperCase())) delete result[key];
+  }
   result.WS_API_TARGET = 'http://127.0.0.1:' + hostPort;
   if (aiConfig !== undefined) result.WS_AI_HOST_CONFIG = aiConfig;
   return result;
