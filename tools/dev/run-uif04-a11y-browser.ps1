@@ -68,6 +68,19 @@ try {
     New-Item -ItemType Directory -Path $fixture | Out-Null
     $doc = Join-Path $fixture 'dock-fixture.md'
     Set-Content -LiteralPath $doc -Value '# Dock owned fixture' -Encoding utf8NoBOM
+    Set-Content -LiteralPath (Join-Path $fixture 'dock-second.md') -Value '# Second owned fixture' -Encoding utf8NoBOM
+    Set-Content -LiteralPath (Join-Path $fixture 'dock-third.md') -Value '# Third owned fixture' -Encoding utf8NoBOM
+    Set-Content -LiteralPath (Join-Path $fixture 'dock-fourth-a-long-filename-for-horizontal-overflow.md') -Value '# Fourth owned fixture' -Encoding utf8NoBOM
+    foreach ($folder in @('left','right')) {
+      $folderPath = Join-Path $fixture $folder
+      New-Item -ItemType Directory -Path $folderPath | Out-Null
+      Set-Content -LiteralPath (Join-Path $folderPath 'same.md') -Value "# Same document from $folder" -Encoding utf8NoBOM
+    }
+    $fixtureBefore = @(Get-ChildItem -LiteralPath $fixture -File -Recurse | Sort-Object FullName | ForEach-Object {
+      [ordered]@{ path=$_.FullName.Substring($fixture.Length + 1).Replace('\\','/'); sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
+    })
+    $fixtureBeforeJson = ConvertTo-Json -InputObject $fixtureBefore -Depth 4 -Compress
+    $fixtureBeforeJson | Set-Content -Encoding utf8 (Join-Path $ev 'fixture-before.json')
     $before = (Get-FileHash -LiteralPath $doc -Algorithm SHA256).Hash
     $dockHost = Start-Process -FilePath $nodePath -ArgumentList @('apps/server/src/main.ts',('"' + $fixture + '"'),'5177') -WorkingDirectory $root -RedirectStandardOutput (Join-Path $ev 'dock-host.stdout.log') -RedirectStandardError (Join-Path $ev 'dock-host.stderr.log') -PassThru
     Wait-Ready { (Invoke-WebRequest -Uri 'http://127.0.0.1:5177/api/health' -TimeoutSec 2).StatusCode -eq 200 } $dockHost 'Dock isolated legacy Host'
@@ -101,6 +114,20 @@ try {
       if ($rc -ne 0) { throw "Browser 160 failed: $rc" }
       $lineReport = Get-Content -Raw (Join-Path $ev 'browser160-lines.json') | ConvertFrom-Json
       if ($lineReport.head -ne $actual -or $lineReport.exit -ne 0 -or $lineReport.cases.Count -ne 6 -or @($lineReport.cases | Where-Object { $_.ok -ne $true }).Count -ne 0) { throw 'Incomplete Browser 160 evidence' }
+    }
+    if ($env:WS_ADAPTIVE161 -eq '1') {
+      node tests/browser/161-ui-f04-05-adaptive-toolbar.test.mjs 2>&1 | Tee-Object -FilePath (Join-Path $ev 'browser161-native.log')
+      $rc = $LASTEXITCODE
+      "browser161-native=$rc" | Tee-Object -FilePath (Join-Path $root 'ci-exits.log') -Append
+      $fixtureAfter = @(Get-ChildItem -LiteralPath $fixture -File -Recurse | Sort-Object FullName | ForEach-Object {
+        [ordered]@{ path=$_.FullName.Substring($fixture.Length + 1).Replace('\\','/'); sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
+      })
+      $fixtureAfterJson = ConvertTo-Json -InputObject $fixtureAfter -Depth 4 -Compress
+      [ordered]@{ before=$fixtureBefore; after=$fixtureAfter; unchanged=($fixtureBeforeJson -ceq $fixtureAfterJson) } | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 (Join-Path $ev 'fixture-hashes.json')
+      if ($fixtureBeforeJson -cne $fixtureAfterJson) { throw 'Adaptive toolbar browser test changed or added fixture files' }
+      if ($rc -ne 0) { throw "Browser 161 failed: $rc" }
+      $adaptiveReport = Get-Content -Raw (Join-Path $ev 'browser161-toolbar.json') | ConvertFrom-Json
+      if ($adaptiveReport.head -ne $actual -or $adaptiveReport.exit -ne 0 -or $adaptiveReport.cases.Count -ne 6 -or @($adaptiveReport.cases | Where-Object { $_.ok -ne $true }).Count -ne 0 -or $adaptiveReport.browser -notmatch '^Chrome/') { throw 'Incomplete Browser 161 evidence' }
     }
   }
 } finally {
