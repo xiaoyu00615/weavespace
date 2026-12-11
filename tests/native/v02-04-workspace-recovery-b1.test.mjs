@@ -173,15 +173,21 @@ test('GREEN E07 resolveChain fails closed on multiple distinct destinations', ()
 
 test('GREEN E08 resolveChain prefers unfinished over done, then newest same-destination edge', () => {
   const done = entry(K, F, 'txn-7a', '0'.repeat(16), 'done', '2026-12-01T00:00:00.000Z');
-  const older = entry(K, F, 'txn-7b', '0'.repeat(16), 'blocked', '2026-12-02T00:00:00.000Z');
-  const newer = entry(K, F, 'txn-7c', '0'.repeat(16), 'planned', '2026-12-03T00:00:00.000Z');
-  const result = resolveChain(K, [done, older, newer], () => ({
+  const unfinished = entry(K, F, 'txn-7c', '0'.repeat(16), 'planned', '2026-12-03T00:00:00.000Z');
+  const result = resolveChain(K, [done, unfinished], () => ({
     kind: 'present', commit: { txn: 'txn-7c', digest: '0'.repeat(16) },
   }));
   assert.equal(result.ok, true);
   assert.equal(result.hops[0].phase, 'planned');
   assert.equal(result.hops[0].ts, '2026-12-03T00:00:00.000Z');
   assert.equal(Object.hasOwn(result.hops[0], 'txn'), false);
+
+  const doneOlder = entry(K, F, 'txn-7d', '0'.repeat(16), 'done', '2026-12-01T00:00:00.000Z');
+  const doneNewer = entry(K, F, 'txn-7e', '0'.repeat(16), 'done', '2026-12-04T00:00:00.000Z');
+  const newestDone = resolveChain(K, [doneOlder, doneNewer], () => ({ kind: 'absent' }));
+  assert.equal(newestDone.ok, true);
+  assert.equal(newestDone.hops[0].ts, '2026-12-04T00:00:00.000Z');
+  assert.equal(newestDone.hops[0].phase, 'done');
 });
 
 test('GREEN E09 resolveChain returns only the verified prefix after a broken later edge', () => {
@@ -617,4 +623,26 @@ test('GREEN E35 planSeedSources never proposes an absent or invalid terminal rec
   assert.deepEqual(locked, { ok: false, reason: 'source-corrupt' });
   assert.deepEqual(absent.writes, []);
   assert.deepEqual(invalid.writes, []);
+});
+
+test('GREEN E36 planSeedSources exposes but does not propose a truncated twelve-hop prefix', () => {
+  const keys = Array.from({ length: 14 }, (_, i) => i.toString(16).padStart(64, '0'));
+  const storage = new ReadOnlyStorage();
+  const edges = [];
+  for (let i = 0; i < 13; i += 1) {
+    const txn = 'chain-' + i;
+    if (i < 12) putRecord(storage, keys[i + 1], [mark('terminal.md')], [], txn);
+    edges.push(entry(keys[i], keys[i + 1], txn,
+      digestOf([mark('terminal.md')], [], false)));
+  }
+  putJournal(storage, edges);
+  const result = planSeedSources(keys[0], storage, seedState());
+  assert.equal(result.ok, true);
+  assert.equal(result.sourceCandidate.sourceKey, keys[12]);
+  assert.equal(result.sourceCandidate.hops.length, 12);
+  assert.equal(result.sourceCandidate.truncated, true);
+  assert.equal(result.blockedReason, 'chain-truncated');
+  assert.deepEqual(result.proposedMarks, []);
+  assert.deepEqual(result.proposedCarry, []);
+  assert.deepEqual(storage.writes, []);
 });
