@@ -86,3 +86,12 @@ test('CFG07 output is written to the store, refuses overwrite by default, and ov
  writeAiHostConfig({storeDir:store,config,overwrite:true});
  assert.deepEqual(JSON.parse(readFileSync(output,'utf8')),config);
 }));
+
+test('CFG08 first-time UI bootstrap requires explicit empty catalog and explicit project selection',()=>fixture((store,{ia})=>{
+ assert.throws(()=>buildAiHostConfig({storeDir:store,projectIds:['project-a'],catalog:[]}),/空目录/);
+ assert.throws(()=>buildAiHostConfig({storeDir:store,catalog:[],allowEmpty:true}),/显式/);
+ assert.throws(()=>buildAiHostConfig({storeDir:store,projectIds:['project-b'],catalog:[],allowEmpty:true}),/本机目录选择器/);
+ assert.deepEqual(buildAiHostConfig({storeDir:store,projectIds:['project-a'],catalog:[],allowEmpty:true}),{
+  version:1,projects:[{projectId:'project-a',rootToken:ia.rootToken}],catalog:[],
+ });
+}));
