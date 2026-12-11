@@ -77,7 +77,7 @@ try {
       Set-Content -LiteralPath (Join-Path $folderPath 'same.md') -Value "# Same document from $folder" -Encoding utf8NoBOM
     }
     $fixtureBefore = @(Get-ChildItem -LiteralPath $fixture -File -Recurse | Sort-Object FullName | ForEach-Object {
-      [ordered]@{ path=$_.FullName.Substring($fixture.Length + 1).Replace('\\','/'); sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
+      [ordered]@{ path=$_.FullName.Substring($fixture.Length + 1).Replace([char]92,'/'); sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
     })
     $fixtureBeforeJson = ConvertTo-Json -InputObject $fixtureBefore -Depth 4 -Compress
     $fixtureBeforeJson | Set-Content -Encoding utf8 (Join-Path $ev 'fixture-before.json')
@@ -120,7 +120,7 @@ try {
       $rc = $LASTEXITCODE
       "browser161-native=$rc" | Tee-Object -FilePath (Join-Path $root 'ci-exits.log') -Append
       $fixtureAfter = @(Get-ChildItem -LiteralPath $fixture -File -Recurse | Sort-Object FullName | ForEach-Object {
-        [ordered]@{ path=$_.FullName.Substring($fixture.Length + 1).Replace('\\','/'); sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
+        [ordered]@{ path=$_.FullName.Substring($fixture.Length + 1).Replace([char]92,'/'); sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
       })
       $fixtureAfterJson = ConvertTo-Json -InputObject $fixtureAfter -Depth 4 -Compress
       [ordered]@{ before=$fixtureBefore; after=$fixtureAfter; unchanged=($fixtureBeforeJson -ceq $fixtureAfterJson) } | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 (Join-Path $ev 'fixture-hashes.json')
