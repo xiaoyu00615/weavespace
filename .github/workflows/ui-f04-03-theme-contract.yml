@@ -4,6 +4,7 @@ on:
     branches:
       - 'feat/v02-theme-recovery'
       - 'feat/v02-editor-line-numbers'
+      - 'feat/v02-adaptive-toolbar'
 permissions:
   contents: read
 concurrency:
