@@ -28,10 +28,12 @@ export function validateBootstrap(raw){
  }
  return raw;
 }
-export function createBootstrapStore(store,vault){
+export function createBootstrapStore(store,vault,{kind='development'}={}){
+ if(!['development','release'].includes(kind))throw invalid();
+ const namespace=kind==='release'?'weavespace-release-ai-bootstrap-v1':'weavespace-dev-ai-bootstrap-v1';
  const root=realpathSync.native(resolve(store));
  if(!lstatSync(root).isDirectory())throw invalid();
- const target=hash(JSON.stringify(['weavespace-dev-ai-bootstrap-v1',process.platform==='win32'?root.toLowerCase():root]));
+ const target=hash(JSON.stringify([namespace,process.platform==='win32'?root.toLowerCase():root]));
  const checkRoot=()=>{if(realpathSync.native(resolve(store))!==root||!lstatSync(root).isDirectory())throw invalid();};
  function receipt(){
   const raw=vault.read(target);
@@ -41,7 +43,7 @@ export function createBootstrapStore(store,vault){
   if(!m)throw invalid();
   return {id:m[1],digest:m[2]};
  }
- const path=id=>join(root,'ai-dev-bootstrap-'+id+'.json');
+ const path=id=>join(root,(kind==='release'?'ai-release-bootstrap-':'ai-dev-bootstrap-')+id+'.json');
  function read(id){
   checkRoot();
   const file=path(id),s=lstatSync(file);
@@ -84,13 +86,13 @@ export function selectProjects(input,eligible){
 function safeDisplay(value){
  return JSON.stringify(String(value)).replace(/[\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
 }
-export async function initializeDevAi(root,store){
+export async function initializeDevAi(root,store,{kind='development'}={}){
  if(!process.stdin.isTTY||!process.stdout.isTTY)throw Error('AI initialization requires your interactive local terminal');
  const vault=loadBootstrapVault(root);
  const {eligible,skipped}=inspectAiProjects(store);
  if(!eligible.length)throw Error('No eligible projects: start core workbench, add a project using the native picker, then close Host');
- const persisted=createBootstrapStore(store,vault);
- console.log('DEV AI | store='+store);
+ const persisted=createBootstrapStore(store,vault,{kind});
+ console.log((kind==='release'?'RELEASE AI':'DEV AI')+' | store='+store);
  console.log('Choose only projects to authorize for AI chat; all others remain excluded.');
  eligible.forEach((p,i)=>console.log((i+1)+'. '+safeDisplay(p.name)+' ('+safeDisplay(p.projectId)+')'));
  console.log('Ineligible projects excluded: '+skipped.length);
@@ -105,6 +107,6 @@ export async function initializeDevAi(root,store){
   const current=buildAiHostConfig({storeDir:store,projectIds:ids,catalog:[],allowEmpty:true});
   if(JSON.stringify(current)!==JSON.stringify(config))throw Error('Project identity changed during approval; no configuration saved');
   persisted.save(current);
-  console.log('AI authorization saved. Run npm run dev:ai with the same --store (if specified).');
+  console.log(kind==='release'?'AI authorization saved. Start the current installed version with explicit --ai or the desktop AI option.':'AI authorization saved. Run npm run dev:ai with the same --store (if specified).');
  }finally{reader.close();}
 }
