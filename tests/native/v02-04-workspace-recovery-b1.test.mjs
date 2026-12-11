@@ -312,6 +312,8 @@ test('GREEN E18 planSeedSources exposes a verified terminal source and all membe
     savedAt: at, degraded: false, digest: target.commit.digest, marksCount: 1, carryCount: 1,
   });
   assert.equal(Object.hasOwn(result.sourceCandidate.hops[0], 'txn'), false);
+  assert.equal(Object.hasOwn(result.sourceCandidate, 'txn'), false);
+  assert.equal(Object.hasOwn(result, 'claims'), false);
   assert.deepEqual(result.sourceCandidate.deferred, []);
   assert.equal(result.sourceCandidate.retentionComplete, true);
   assert.deepEqual(storage.writes, []);
@@ -384,6 +386,8 @@ test('GREEN E22 planMarksMigration includes exactly the seven authorized source 
   });
   assert.equal(result.ok, true);
   assert.equal(result.plan.sourceCount, 9);
+  assert.equal(Object.hasOwn(result.plan, 'txn'), false);
+  assert.equal(Object.hasOwn(result.plan, 'claims'), false);
   assert.equal(result.plan.planComplete, true);
   assert.deepEqual(result.plan.deferred, []);
   assert.deepEqual(result.plan.lost, []);
