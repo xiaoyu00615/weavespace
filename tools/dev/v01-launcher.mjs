@@ -31,6 +31,22 @@ function child(args, cwd, env, ipc = false) {
   if (ipc) p.on('message', m => { if (m === 'ws-release:ready') state.ready = true; });
   return state;
 }
+/** Diagnose a deadline breach without pretending that the owned process exited.
+ * Keep the foreground launcher and IPC alive until the actual close event.
+ */
+export async function waitForOwnedExit(label, state, timeoutMs=10000, report=console.error) {
+  let timely=true;
+  const timer=state.closed?undefined:setTimeout(()=>{
+    timely=false;
+    report(label+' shutdown not confirmed after '+timeoutMs+' ms | PID='+state.p.pid+
+      ' | still waiting for actual exit; inspect owned process logs, do not delete workspace.lock.');
+  },timeoutMs);
+  try {
+    await state.done;
+    report(label+' shutdown confirmed | PID='+state.p.pid+' | exit='+String(state.code));
+    return timely;
+  }finally{if(timer!==undefined)clearTimeout(timer);}
+}
 async function health(port) {
   try {
     const r = await fetch(url(port) + '/api/health', { signal: AbortSignal.timeout(1000), redirect: 'error' });
@@ -98,6 +114,8 @@ export async function run(c) {
     reader = createInterface({ input: process.stdin, terminal: false });
     reader.on('line', line => { if (line.trim().toLowerCase() === 'q') stop(); });
     console.log('DEV ONLY | store=' + c.store + ' | Host=' + c.hostPort + ' | Shell=' + c.shellPort);
+    console.log('Host API: ' + url(c.hostPort) + '/');
+    console.log('Shell URL: ' + url(c.shellPort) + '/'+ (withShell?' (this launcher)':' (start separately; not verified by Host-only mode)'));
     console.log('Save documents first; then enter q + Enter or Ctrl+C to stop owned processes.');
     if (withHost) {
       mkdirSync(c.store, { recursive: true });
@@ -143,8 +161,11 @@ export async function run(c) {
   } finally {
     stop();
     // Host closes through production IPC, never taskkill/force or lock deletion.
-    if (host) await host.done;
-    if (shell) await shell.done;
+    const shutdownResults=await Promise.all([
+      ...(host?[waitForOwnedExit('Host',host)]:[]),
+      ...(shell?[waitForOwnedExit('Shell',shell)]:[]),
+    ]);
+    if(shutdownResults.some(result=>!result))process.exitCode=1;
     if (host && host.code !== 0) process.exitCode = 1;
     reader?.close();
     if (reader) process.stdin.pause();
