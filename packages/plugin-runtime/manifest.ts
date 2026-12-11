@@ -11,8 +11,8 @@ export interface ManifestViolation {
 }
 
 const ID_RE = /^[a-z][a-z0-9.-]{2,100}$/;
-const VERSION_RE = /^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[A-Za-z0-9.-]+)?$/;
-const EXT_RE = /^\\.[A-Za-z0-9_-]{1,16}$/;
+const VERSION_RE = /^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$/;
+const EXT_RE = /^\.[A-Za-z0-9_-]{1,16}$/;
 
 /** P0 支持的 SDK API 版本（与文件格式版本无关，见 docs/03 第 6 条）。 */
 export const SUPPORTED_API_VERSIONS = ['0.1'] as const;
