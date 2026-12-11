@@ -144,7 +144,7 @@ test('GREEN E05 resolveChain verifies one record-verified edge', () => {
   const result = resolveChain(K, [e], (key) => recordRead(storage, key));
   assert.equal(result.ok, true);
   assert.equal(result.terminalKey, F);
-  assert.deepEqual(result.hops, [e]);
+  assert.deepEqual(result.hops, [{ kind: 'move', from: K, to: F, ts: at, phase: 'record-verified' }]);
   assert.equal(result.stop, 'end');
   assert.equal(result.truncated, false);
 });
@@ -179,7 +179,9 @@ test('GREEN E08 resolveChain prefers unfinished over done, then newest same-dest
     kind: 'present', commit: { txn: 'txn-7c', digest: '0'.repeat(16) },
   }));
   assert.equal(result.ok, true);
-  assert.equal(result.hops[0].txn, 'txn-7c');
+  assert.equal(result.hops[0].phase, 'planned');
+  assert.equal(result.hops[0].ts, '2026-12-03T00:00:00.000Z');
+  assert.equal(Object.hasOwn(result.hops[0], 'txn'), false);
 });
 
 test('GREEN E09 resolveChain returns only the verified prefix after a broken later edge', () => {
@@ -191,7 +193,7 @@ test('GREEN E09 resolveChain returns only the verified prefix after a broken lat
   }));
   assert.equal(result.ok, true);
   assert.equal(result.terminalKey, F);
-  assert.deepEqual(result.hops, [first]);
+  assert.deepEqual(result.hops, [{ kind: 'move', from: K, to: F, ts: at, phase: 'record-verified' }]);
   assert.equal(result.stop, 'broken');
 });
 
@@ -306,6 +308,10 @@ test('GREEN E18 planSeedSources exposes a verified terminal source and all membe
   assert.deepEqual(result.sourceCandidate.marks, [mark('eligible.md', 'project-live')]);
   assert.deepEqual(result.sourceCandidate.carry, [mark('legacy-carry.md')]);
   assert.deepEqual(result.sourceCandidate.droppedByPolicy, []);
+  assert.deepEqual(result.sourceCandidate.terminalRecord, {
+    savedAt: at, degraded: false, digest: target.commit.digest, marksCount: 1, carryCount: 1,
+  });
+  assert.equal(Object.hasOwn(result.sourceCandidate.hops[0], 'txn'), false);
   assert.deepEqual(result.sourceCandidate.deferred, []);
   assert.equal(result.sourceCandidate.retentionComplete, true);
   assert.deepEqual(storage.writes, []);
@@ -542,4 +548,17 @@ test('GREEN E30 every B1 planner remains read-only on normal and exceptional pat
   });
   assert.deepEqual(storage.writes, []);
   assert.deepEqual(storage.map, before);
+});
+
+test('GREEN E31 planMarksMigration refuses runtime tabs and hints bound to a different current key', () => {
+  const storage = new ReadOnlyStorage();
+  putRecord(storage, K, [mark('from.md')]);
+  putRecord(storage, F, []);
+  const result = planMarksMigration({
+    from: K, to: F, storage, state: planState(G, [{
+      mode: 'live', projectId: null, path: 'foreign-dirty.md', dirty: true, saving: false,
+    }]), port: emptyPort(), entry: null,
+  });
+  assert.deepEqual(result, { ok: false, reason: 'entry-stale' });
+  assert.deepEqual(storage.writes, []);
 });
