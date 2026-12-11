@@ -4,7 +4,7 @@ import {dirname,join,isAbsolute,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createInterface} from 'node:readline/promises';
 import {createReleaseManager,outsideInstall} from './manager.mjs';
-import {launch} from './launcher.mjs';
+import {launch,initializeReleaseAi} from './launcher.mjs';
 
 async function main(){
  const control=dirname(fileURLToPath(import.meta.url)),file=join(control,'local-install.json');
@@ -17,15 +17,21 @@ async function main(){
  outsideInstall(cfg.root,cfg.store);outsideInstall(cfg.root,control);
  const manager=createReleaseManager({root:cfg.root});
  const rl=createInterface({input:process.stdin,output:process.stdout});
- let run=false;
+ let run=false,initAi=false,ai=false;
  try{
   while(!run){
    const s=manager.status();
-   console.log('\nWeaveSpace | '+s.channel+'\nCurrent: '+(s.current??'not installed')+'\n1. Start current version\n2. Check, update and start\n3. Roll back program version\n0. Exit');
+   console.log('\nWeaveSpace | '+s.channel+'\nCurrent: '+(s.current??'not installed')+'\n1. Start current version\n2. Check, update and start\n3. Roll back program version\n4. Initialize AI project authorization\n5. Start current version with approved AI\n0. Exit');
    if(s.channel==='preview')console.log('Preview channel: not a stable release.');
    const choice=(await rl.question('Select: ')).trim();
    if(choice==='0')break;
    if(choice==='1'){if(!s.current)console.log('Install a version first.');else run=true;continue;}
+   if(choice==='4'||choice==='5'){
+    if(!s.current){console.log('Install a version first.');continue;}
+    if(cfg.aiConfig){console.log('Remove explicit legacy aiConfig from local-install.json before using approved AI.');continue;}
+    if(choice==='4'){initAi=true;break;}
+    ai=true;run=true;continue;
+   }
    if(choice==='2'){
     try{
      const c=manager.check();console.log('Current: '+(c.current??'none')+'\nLatest: '+c.latest);
@@ -46,6 +52,7 @@ async function main(){
    console.log('Unknown choice.');
   }
  }finally{rl.close();}
- if(run)await launch({manager,...cfg,openBrowser:true});
+ if(initAi)await initializeReleaseAi({manager,root:cfg.root,store:cfg.store});
+ else if(run)await launch({manager,...cfg,ai,openBrowser:true});
 }
 try{await main();}catch(e){console.error('WeaveSpace: '+e.message+'\nSee docs/09_本地启动与版本更新.md for initial configuration.');process.exitCode=1;}
