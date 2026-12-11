@@ -30,6 +30,8 @@ export interface WorkspaceLoadDeps {
    * 不传 = 永不取消，保持既有调用点的语义。
    */
   isCancelled?: () => boolean;
+  /** Only after the real Multi membership list has been committed, before root reads. */
+  onMultiProjectsCommitted?: (workspaceKey: string | null) => void;
   /**
    * 取消后是否**保留**加载标记（UX-01A-R2）。
    *
@@ -240,6 +242,7 @@ export async function loadWorkspace(deps: WorkspaceLoadDeps): Promise<LoadedWork
   // 项目表会顺带改写"当前项目"（reducer 自动选中第一个 READY），迟到的表绝不能落盘
   if (cancelled()) return null;
   dispatch({ type: 'SET_PROJECTS', projects });
+  deps.onMultiProjectsCommitted?.(workspaceKey);
 
   const ready = projects.filter((project) => project.status === 'READY');
   for (const project of ready) {

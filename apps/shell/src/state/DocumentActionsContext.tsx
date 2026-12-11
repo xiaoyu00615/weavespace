@@ -83,6 +83,7 @@ import {
   type AddProjectHandle,
   type AddProjectPort,
   type ResyncOutcome,
+  type ResyncTakeoverGuard,
 } from './add-project.ts';
 import { performProjectRename, type ProjectRenameResult } from './project-rename.ts';
 import { refreshProject } from './refresh-project';
@@ -121,6 +122,7 @@ import {
 import {
   connectVerifiedProjectsSync,
   connectionCancelled,
+  shouldResyncAfterTakeover,
   openModeSwitchStage,
   scheduleAfterConnect,
   scheduleBootRestore,
@@ -998,7 +1000,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
        * 捕获加载代次、每次 await 后核对、过期结果不回填；缺失根层自动补齐（避免被
        * 误显示成空目录）。这里只注入宿主依赖，不复制任何归属判定。
        */
-      resync: (projectId?: string): Promise<ResyncOutcome> => resyncRunner(projectId),
+      resync: (projectId?: string, takeover?: ResyncTakeoverGuard): Promise<ResyncOutcome> => resyncRunner(projectId, takeover),
     };
   }, [applyWorkspaceKey, dispatch, liveClient, verificationBridge]);
 
@@ -1270,6 +1272,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
        * "我还是这个实例"，否则旧实例会替新实例开门（基线探针 P6）。
        */
       runLifecycle: number,
+      onMultiProjectsCommitted: (key: string | null) => void,
     ): Promise<{ workspaceKey: string | null; workspaceMode: WorkspaceMode } | null> => {
       // 先探测 Host：连不上就**不要**把界面切进 live（否则会显示"真实文件"却空空如也）
       const probe = await liveClient.workspaceIdentity().catch(() => null);
@@ -1292,6 +1295,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         dispatch,
         clientFor: (mode) => (mode === 'live' ? liveClient : demoClient),
         isCancelled: cancelled,
+        onMultiProjectsCommitted,
         treeOwnership: treeLoader.current.ownership,
       });
       // 加载期间用户接管了：结果不属于当前工作区，交出 null 让恢复流程收手
@@ -1361,8 +1365,15 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
        * 那等于绕过连接结果，用一个旁路请求宣称工作区可信。
        */
       let connected: { workspaceKey: string | null; workspaceMode: WorkspaceMode } | null = null;
+      let publishedKey: string | null = null;
+      let publishedRevision: number | null = null;
+      let publishedIds: string[] = [];
       try {
-        connected = await connectOnce(cancelled, runLifecycle);
+        connected = await connectOnce(cancelled, runLifecycle, key => {
+          publishedKey = key;
+          publishedRevision = keyRevision.current();
+          publishedIds = stateRef.current.projects.map(p => p.projectId).sort();
+        });
         return connected;
       } finally {
         /*
@@ -1375,10 +1386,33 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
          * 连接自身的 Demo→Live 由编排器按"合法终态归属"处理，不会因为
          * 发起时是 Demo 就被判成过期（DR01）。
          */
-        void verificationBridge.settleConnect(op, connected, { cancelled });
+        const settled = verificationBridge.settleConnect(op, connected, { cancelled });
+        // User interaction cancels old tab restoration. It does not mean the
+        // still-visible Multi workspace should lose membership verification forever.
+        // Retire the old ticket first, then make one independent read with a new ticket.
+        if (!connected && publishedKey !== null && isCancelled()) {
+          const idsMatch = (ids: string[]) => JSON.stringify(ids.slice().sort()) === JSON.stringify(publishedIds);
+          const sameWorld = () => !cancelledByEpoch() && verificationBridge.ownsLifecycle(runLifecycle)
+            && modeRef.current === 'live' && stateRef.current.mode === 'live'
+            && stateRef.current.workspaceMode === 'multi' && stateRef.current.workspaceKey === publishedKey
+            && keyRevision.current() === publishedRevision
+            && idsMatch(stateRef.current.projects.map(p => p.projectId));
+          void settled.then(report => {
+            if (report.status !== 'skipped' || report.why !== 'not-requested') return;
+            if (!shouldResyncAfterTakeover({ connected: false, published: publishedKey !== null,
+              externallyCancelled: isCancelled(), sameWorld: sameWorld(), identityPending: gate.identityPending(),
+              pendingOperations: verificationBridge.pendingOperations(), tainted: verificationBridge.tainted() })) return;
+            // The original recovery is still cancelled; this resync cannot restore tabs.
+            return addProject.resync(undefined, {
+              current: () => sameWorld() && !gate.identityPending() && !verificationBridge.tainted()
+                && verificationBridge.pendingOperations() <= 1,
+              acceptsProjects: projects => idsMatch(projects.map(p => p.projectId)),
+            });
+          }).catch(() => { /* failure remains fail-closed, never retry blindly */ });
+        }
       }
     },
-    [connectOnce, verificationBridge],
+    [connectOnce, verificationBridge, addProject, gate, keyRevision],
   );
 
   const restorer = useMemo(

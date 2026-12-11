@@ -525,12 +525,19 @@ export interface ResyncHost<Handle = unknown> {
  * - 末尾 `onWorkspaceKey` 带来的摘要更新属于合法状态转移，不依赖 React dispatch
  *   的异步时机来判定正确性（代次在读取期间没有变化就一定是本工作区的数据）。
  */
+/** Additional same-world fence for one explicit startup-takeover read. */
+export interface ResyncTakeoverGuard {
+  current(): boolean;
+  acceptsProjects(projects: ProjectSummary[]): boolean;
+}
+
 export function createResyncRunner<Handle = unknown>(host: ResyncHost<Handle>) {
-  return async function resync(projectId?: string): Promise<ResyncOutcome> {
+  return async function resync(projectId?: string, takeover?: ResyncTakeoverGuard): Promise<ResyncOutcome> {
     const origin = host.identity();
     if (origin.mode !== 'live') {
       return { ok: false, message: '演示模式没有真实项目列表' };
     }
+    if (takeover && !takeover.current()) return { ok: false, message: '接管读取已取消' };
     /**
      * 开始实际重新读取之前作废旧证据（TASK-3E-4 §10）。
      *
@@ -544,7 +551,7 @@ export function createResyncRunner<Handle = unknown>(host: ResyncHost<Handle>) {
     const facts: ResyncSyncFacts = { projectsSynced: false, rootsSynced: false, identitySynced: false };
     let report: ResyncOutcome | null = null;
     try {
-      const result = await run(projectId, origin, facts);
+      const result = await run(projectId, origin, facts, takeover);
       report = result;
       return result;
     } finally {
@@ -557,12 +564,13 @@ export function createResyncRunner<Handle = unknown>(host: ResyncHost<Handle>) {
     projectId: string | undefined,
     origin: { mode: ClientMode; workspaceKey: string | null; epoch: number },
     facts: ResyncSyncFacts,
+    takeover?: ResyncTakeoverGuard,
   ): Promise<ResyncOutcome> {
     // 捕获本次读取所属代次；期间任何一代变化都让结果作废
     const epoch = origin.epoch;
     const current = (): boolean => {
       const id = host.identity();
-      return id.mode === 'live' && host.isCurrent(epoch);
+      return id.mode === 'live' && host.isCurrent(epoch) && (!takeover || takeover.current());
     };
 
     let projects: ProjectSummary[];
@@ -573,6 +581,7 @@ export function createResyncRunner<Handle = unknown>(host: ResyncHost<Handle>) {
     }
     // 读取期间工作区已变：结果不属于当前界面，绝不回填
     if (!current()) return { ok: false, message: '工作区已切换，已取消重新读取' };
+    if (takeover && !takeover.acceptsProjects(projects)) return { ok: false, message: '接管期间项目集合已变化' };
     host.onProjects(projects);
     facts.projectsSynced = true;
 
@@ -620,6 +629,7 @@ export function createResyncRunner<Handle = unknown>(host: ResyncHost<Handle>) {
     try {
       const key = await host.port.workspaceKey();
       if (!current()) return { ok: false, message: '工作区已切换，已取消重新读取' };
+      if (takeover && key !== origin.workspaceKey) return { ok: false, message: '接管期间工作区身份已变化' };
       host.onWorkspaceKey(key);
       // `null` 摘要 = 身份没落定：`ok:true` 不代表身份同步成功（§10 的明确要求）
       facts.identitySynced = key !== null;
@@ -674,7 +684,7 @@ export interface AddProjectHandle {
    * 用于「已注册但未同步」与「结果未知」之后的恢复：**不重发 pick、不弹窗口、
    * 不改任何授权**。用户不需要重新选择同一个文件夹。
    */
-  resync(projectId?: string): Promise<ResyncOutcome>;
+  resync(projectId?: string, takeover?: ResyncTakeoverGuard): Promise<ResyncOutcome>;
 }
 
 export type ResyncOutcome =
