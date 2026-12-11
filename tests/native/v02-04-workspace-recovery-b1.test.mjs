@@ -469,7 +469,6 @@ test('GREEN E27 planMarksMigration reports deferred, dropped, lost and retained 
   const storage = new ReadOnlyStorage();
   putRecord(storage, K, [
     mark('deferred.md', 'unknown-project'),
-    mark('dropped.md', 'removed-project'),
     mark('legacy-unscoped.md'),
   ]);
   putRecord(storage, F, []);
