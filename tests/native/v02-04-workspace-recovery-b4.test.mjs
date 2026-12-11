@@ -737,3 +737,43 @@ test('GREEN B440 a durable done tombstone can rehydrate memory after an ambiguou
   assert.deepEqual(commits[0].consumed, []);
   assert.equal(readUnsavedMarks(storage, TO).kind, 'present');
 });
+
+test('GREEN B441 a multi-edge journal flush writes the global pointer at most once per invocation', () => {
+  const storage = new MemoryStorage();
+  putRecord(storage, FROM, [MARK_A]);
+  const middle = putRecord(storage, TO, [MARK_A], [], txn(446));
+  const final = putRecord(storage, OTHER, [MARK_A], [], txn(447));
+  putEntry(storage, {
+    id: txn(446), from: FROM, to: TO, digest: middle.commit.digest, phase: 'record-verified',
+  });
+  putEntry(storage, {
+    id: txn(447), from: TO, to: OTHER, digest: final.commit.digest, phase: 'record-verified',
+  });
+  const args = makeArgs(storage);
+  const first = flushMigrationJournal(TO, args);
+  assert.equal(first.status, 'blocked');
+  assert.ok(first.blocks.includes('pointer-pending'));
+  assert.equal(writesFor(storage, MARKS_LAST_KEY), 1);
+  assert.equal(readUnsavedMarks(storage, FROM).kind, 'absent');
+  assert.equal(readUnsavedMarks(storage, TO).kind, 'present');
+  assert.equal(readMoving(storage).entries.find((item) => item.txn === txn(447)).phase, 'record-verified');
+  const second = flushMigrationJournal(TO, args);
+  assert.equal(second.status, 'completed');
+  assert.equal(writesFor(storage, MARKS_LAST_KEY), 2);
+  assert.equal(readUnsavedMarks(storage, TO).kind, 'absent');
+  assert.equal(readUnsavedMarks(storage, OTHER).kind, 'present');
+});
+
+test('GREEN B442 a done successor without its verified target record cannot supersede its predecessor', () => {
+  const storage = new MemoryStorage();
+  putRecord(storage, FROM, [MARK_A]);
+  const old = putEntry(storage, { id: txn(448), digest: 'f'.repeat(16) });
+  putEntry(storage, {
+    id: txn(449), from: TO, to: OTHER, digest: 'e'.repeat(16), phase: 'done',
+  });
+  const result = flushMigrationJournal(FROM, makeArgs(storage));
+  assert.equal(result.status, 'blocked');
+  assert.ok(result.blocks.includes('source-of-pending-move'));
+  assert.equal(readMoving(storage).entries.find((item) => item.txn === old.txn).phase, 'planned');
+  assert.equal(readUnsavedMarks(storage, FROM).kind, 'present');
+});
