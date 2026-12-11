@@ -12,6 +12,7 @@ import {createProjectRuntime} from '../../apps/server/src/project-runtime.ts';
 import {inspectProjectRoot} from '../../packages/project-registry/index.ts';
 import {createAiHostExtension} from '../../apps/server/src/ai-host-extension.ts';
 import {readAiStartup} from '../../apps/server/src/ai-startup.ts';
+import {createApprovedCatalogStore} from '../../apps/server/src/ai-approved-catalog.ts';
 import {createFileProjectStore} from '../../apps/server/src/store/index.ts';
 const native=createRequire(import.meta.url)(resolve('packages/storage/native/windows/build/Release/ai_session_native.node'));
 const vault=createRequire(import.meta.url)(resolve('packages/ai/native/windows/build/Release/ai_credential_vault.node'));
@@ -21,7 +22,7 @@ function entry(projectId,rootDir){
  const r=inspectProjectRoot(rootDir);assert.equal(r.status,'READY');
  return {projectId,name:projectId,rootDir,canonicalRoot:r.canonicalRoot,rootToken:r.rootToken,grantedAt:new Date().toISOString(),grantSource:'os-dialog'};
 }
-async function fixture(fn,modelDeps,hostFetcher){
+async function fixture(fn,modelDeps,hostFetcher,catalogActivation){
  const base=mkdtempSync(join(temp,'ws-ai-host-registration-'));let server,runtime;
  try{
   const a=join(base,'a'),b=join(base,'b');mkdirSync(a);mkdirSync(b);
@@ -32,7 +33,7 @@ async function fixture(fn,modelDeps,hostFetcher){
   let token;
   const managed={create:deps=>(runtime=createProjectRuntime({...deps,store,grantSource:'os-dialog',allowEphemeralRevocation:true}))};
   async function start(raw=JSON.stringify(config)){
-   const createLocalExtension=modelDeps?(deps=>createAiHostExtension({...deps,config:{native,projects:config.projects,models:modelDeps}})):readAiStartup(raw);
+   const createLocalExtension=modelDeps?(deps=>createAiHostExtension({...deps,config:{native,projects:config.projects,models:modelDeps,catalogActivation}})):readAiStartup(raw);
    const previousFetch=globalThis.fetch;
    if(hostFetcher)globalThis.fetch=hostFetcher;
    try{server=await createShellServer({port:0,managed,createLocalExtension});}
@@ -448,4 +449,65 @@ test('CAT04 model catalog route is read-only, project/token/origin-bound and nev
   assert.equal(reads,0);assert.equal(calls,0);
   assert.equal(existsSync(join(f.a,'.weavespace')),false);
  },deps);
+});
+
+test('ACT05 catalog staging requires explicit native approval, remains inactive until restart, and cannot change project grants',async()=>{
+ let approved=false,approvals=0,saves=0,stored;
+ const activation={approve:async()=>{approvals++;return approved;},store:{load:()=>[profile],save(next){saves++;stored=next;}}};
+ const deps=modelConfig(async()=>{throw Error('unexpected provider network');});
+ await fixture(async f=>{
+  const q={projectId:f.A.projectId,catalog:[{...profile,endpoint:'https://other.example/v1/chat/completions'}]};
+  for(const opts of [{token:false},{origin:false},{origin:'https://other.example'}])assert.equal((await f.post('model-catalog-stage',q,opts)).status,403);
+  assert.equal((await f.post('model-catalog-stage',{...q,projectId:f.B.projectId})).status,403);
+  assert.equal((await f.post('model-catalog-stage',{...q,projects:[]})).status,400);
+  assert.equal((await f.post('model-catalog-stage',{...q,catalog:[{...profile,apiKey:'synthetic'}]})).status,400);
+  assert.equal(approvals,0);assert.equal(saves,0);
+  assert.equal((await f.post('model-catalog-stage',q)).status,409);
+  assert.equal(approvals,1);assert.equal(saves,0);
+  approved=true;
+  assert.deepEqual(await f.post('model-catalog-stage',q),{status:200,body:{status:'ready',restartRequired:true}});
+  assert.equal(saves,1);assert.deepEqual(stored,q.catalog);
+  assert.deepEqual((await f.post('model-catalog',{projectId:f.A.projectId})).body.catalog,[profile]);
+  assert.equal((await f.post('model-catalog',{projectId:f.B.projectId})).status,403);
+ },deps,undefined,activation);
+});
+test('ACT06 concurrent approval requests cannot commit another catalog while the first approval is pending',async()=>{
+ let finish,entered,commits=0;
+ const waiting=new Promise(r=>{entered=r;});
+ const activation={approve:()=>new Promise(r=>{finish=r;entered();}),store:{load:()=>[profile],save(){commits++;}}};
+ await fixture(async f=>{
+  const q={projectId:f.A.projectId,catalog:[profile]};
+  const first=f.post('model-catalog-stage',q);
+  await waiting;
+  try{
+   assert.deepEqual(await f.post('model-catalog-stage',q),{status:409,body:{status:'busy'}});
+   assert.equal(commits,0);
+  }finally{finish(false);}
+  assert.equal((await first).status,409);assert.equal(commits,0);
+ },modelConfig(async()=>reply()),undefined,activation);
+});
+
+test('ACT07 real Windows vault receipt selects approved catalog on next startup composition',async()=>{
+ const store=mkdtempSync(join(temp,'ws-ai-receipt-native-'));const owned=new Set();
+ const wrapped={read:k=>vault.read(k),write:(k,v)=>{owned.add(k);return vault.write(k,v);},remove:k=>vault.remove(k)};
+ const next={...profile,endpoint:'https://approved.example/v1/chat/completions'};
+ try{
+  const approved=createApprovedCatalogStore(store,wrapped);approved.save([next]);
+  const raw=JSON.stringify({version:1,projects:[{projectId:'project-a',rootToken:'1:2:3'}],catalog:[profile]});
+  const compose=readAiStartup(raw,'win32',p=>p.includes('ai_session_native.node')?native:wrapped,store);
+  const extension=compose({actorId:'host',runtime:{assertUsable(){return {rootToken:'1:2:3',providerId:'p'};},withDiskOp:async(_id,work)=>work()},permission:{authorize(){return {allowed:true};}},isDisposed:()=>false});
+  const request={clientKey:'test',isAuthorized:()=>true,signal:new AbortController().signal,stream(){throw Error('unexpected stream');}};
+  assert.deepEqual(await extension.handlePost('/api/extensions/ai/model-catalog',{projectId:'project-a'},request),{httpStatus:200,body:{status:'ready',catalog:[next]}});
+  assert.equal(owned.size,1);
+ }finally{for(const key of owned)vault.remove(key);rmSync(store,{recursive:true,force:true});}
+});
+
+test('ACT08 authorization lost during native approval prevents persistence',async()=>{
+ let allowed=true,saves=0;
+ const activation={approve:async()=>{allowed=false;return true;},store:{load:()=>[profile],save(){saves++;}}};
+ const extension=createAiHostExtension({actorId:'host',runtime:{assertUsable(){return {rootToken:'1:2:3',providerId:'p'};},withDiskOp:async(_id,work)=>work()},permission:{authorize(){return {allowed};}},isDisposed:()=>false,
+  config:{native,projects:[{projectId:'project-a',rootToken:'1:2:3'}],models:modelConfig(async()=>{throw Error('unexpected network');}),catalogActivation:activation}});
+ const request={clientKey:'test',isAuthorized:()=>true,signal:new AbortController().signal,stream(){throw Error('unexpected stream');}};
+ assert.deepEqual(await extension.handlePost('/api/extensions/ai/model-catalog-stage',{projectId:'project-a',catalog:[profile]},request),{httpStatus:403,body:{status:'unavailable'}});
+ assert.equal(saves,0);
 });

@@ -18,6 +18,8 @@ export interface AiClientPort {
  models(projectId:string):Promise<readonly AiProfile[]>;
  /** Read-only metadata; no capability to change live Host configuration. */
  modelCatalog?(projectId:string):Promise<readonly AiCatalogProfile[]>;
+ /** Stage a full catalog for next startup after trusted native approval. */
+ stageModelCatalog?(projectId:string,catalog:readonly AiCatalogProfile[]):Promise<void>;
  credentialStatus(projectId:string,profileId:string):Promise<boolean>;
  setCredential(projectId:string,profileId:string,secret:string):Promise<void>;
  clearCredential(projectId:string,profileId:string):Promise<void>;

@@ -12,6 +12,7 @@ export function ProviderCatalogPanel({port,project,locked}:{port:AiClientPort;pr
  const [notice,setNotice]=useState('');
  const [pending,setPending]=useState(false);
  const [dirty,setDirty]=useState(false);
+ const [staged,setStaged]=useState(false);
  const alive=useRef(true);
  const file=useRef<HTMLInputElement>(null);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
@@ -20,7 +21,7 @@ export function ProviderCatalogPanel({port,project,locked}:{port:AiClientPort;pr
  try{endpoint=normalizeAiEndpoint(draft.address,draft.format);}catch{/* invalid until complete */}
  function change<K extends keyof Draft>(key:K,value:Draft[K]){setDraft(d=>({...d,[key]:value}));}
  function replace(next:readonly AiCatalogProfile[]){
-  setCatalog(next);setDraft(blank());setDirty(false);
+  setCatalog(next);setDraft(blank());setDirty(false);setStaged(false);
  }
  async function loadActive(){
   if(disabled||!project||!port.modelCatalog)return;
@@ -50,13 +51,24 @@ export function ProviderCatalogPanel({port,project,locked}:{port:AiClientPort;pr
    const prior=catalog.find(p=>p.id===profile.id);
    if(prior&&prior.endpoint!==profile.endpoint&&!window.confirm('请求地址发生变化。旧地址的 API Key 不会自动用于新地址。继续编辑草稿？'))return;
    const next=prior?catalog.map(p=>p.id===profile.id?profile:p):[...catalog,profile];
-   setCatalog(parseAiCatalog(next));setDraft(blank());setDirty(true);setNotice('已保存到草稿，尚未应用到 Host。');
+   setCatalog(parseAiCatalog(next));setDraft(blank());setDirty(true);setStaged(false);setNotice('已保存到草稿，尚未应用到 Host。');
   }catch{setNotice('模型配置无效或超过 32 项。');}
  }
  function remove(id:string){
   if(disabled||!window.confirm('从草稿移除此模型？不会删除现有会话或系统凭据。'))return;
   setCatalog(c=>c.filter(p=>p.id!==id));if(draft.id===id)setDraft(blank());
-  setDirty(true);setNotice('已从草稿移除，尚未应用到 Host。');
+  setDirty(true);setStaged(false);setNotice('已从草稿移除，尚未应用到 Host。');
+ }
+ async function stage(){
+  if(disabled||!project||!port.stageModelCatalog||!dirty)return;
+  if(draft.id||draft.label||draft.model||draft.address){setNotice('请先保存或清空当前编辑表单。');return;}
+  if(!window.confirm('将完整草稿提交给本机系统确认？此操作替换下次启动的模型目录，不会立即改变当前连接。'))return;
+  setPending(true);
+  try{
+   await port.stageModelCatalog(project,parseAiCatalog(catalog));
+   if(alive.current){setDirty(false);setStaged(true);setNotice('本机已确认保存。请先保存工作台文档，再正常关闭并重新启动 Host；新配置将在下次启动生效。');}
+  }catch{if(alive.current)setNotice('配置保存未确认。可能已取消、权限变化或 Host 不支持；请勿假定配置已应用。');}
+  finally{if(alive.current)setPending(false);}
  }
  function download(){
   if(disabled||!catalog.length)return;
@@ -71,7 +83,7 @@ export function ProviderCatalogPanel({port,project,locked}:{port:AiClientPort;pr
  }
  return <section className="ws-ai-chat__catalog" aria-label="模型供应商目录">
   <h3>模型供应商目录</h3>
-  <p>管理模型名称、接口地址和 Model ID。草稿不会改变当前连接；导出后通过可信本机启动配置应用。</p>
+  <p>管理模型名称、接口地址和 Model ID。草稿不会改变当前连接。可导出备份，或经本机系统确认后保存，下一次启动应用。</p>
   <div className="ws-ai-chat__actions">
    <button type="button" disabled={disabled||!project||!port.modelCatalog} onClick={()=>void loadActive()}>读取当前目录</button>
    <button type="button" disabled={disabled} onClick={()=>file.current?.click()}>导入目录</button>
@@ -95,8 +107,9 @@ export function ProviderCatalogPanel({port,project,locked}:{port:AiClientPort;pr
    <button type="button" disabled={disabled||!endpoint||!draft.label.trim()||!draft.model.trim()||(!draft.id&&catalog.length>=32)} onClick={saveDraft}>保存到草稿</button>
    <button type="button" disabled={disabled} onClick={()=>setDraft(blank())}>清空表单</button>
    <button type="button" disabled={disabled||!catalog.length} onClick={download}>导出模型目录</button>
+   <button type="button" disabled={disabled||!dirty||!project||!port.stageModelCatalog} onClick={()=>void stage()}>保存并在重启后应用</button>
   </div>
-  <p>{catalog.length}/32 项 · {dirty?'草稿有变更，未应用':'目录草稿'}</p>
+  <p>{catalog.length}/32 项 · {staged?'已确认保存，等待重启':dirty?'草稿有变更，未应用':'目录草稿'}</p>
   {notice&&<p role="status">{notice}</p>}
  </section>;
 }

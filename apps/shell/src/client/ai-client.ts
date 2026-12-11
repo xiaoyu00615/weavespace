@@ -63,6 +63,10 @@ export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
    return b.profiles.map((v):AiProfile=>{const p=object(v);if(typeof p.id!=='string'||typeof p.label!=='string'||typeof p.model!=='string')throw Error('模型格式异常');return {id:p.id,label:p.label,model:p.model};});
   },
   async modelCatalog(projectId){return parseAiCatalog((await guardedJson('model-catalog',{projectId})).catalog);},
+  async stageModelCatalog(projectId,catalog){
+   const result=await guardedJson('model-catalog-stage',{projectId,catalog:parseAiCatalog(catalog)});
+   if(result.restartRequired!==true)throw Error('配置保存结果未确认');
+  },
   async credentialStatus(projectId,profileId){const b=await guardedJson('credential-status',{projectId,profileId});if(typeof b.configured!=='boolean')throw Error('凭据状态异常');return b.configured;},
   async setCredential(projectId,profileId,secret){await guardedJson('credential-set',{projectId,profileId,secret});},
   async clearCredential(projectId,profileId){await guardedJson('credential-clear',{projectId,profileId});},
