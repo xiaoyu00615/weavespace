@@ -106,7 +106,7 @@ jobs:
           "test_exit=$rc" | Add-Content b4-exits.log
           if ($rc -ne 0) { throw "B4 focused tests failed: $rc" }
           $raw = Get-Content -Raw b4-green.tap
-          foreach ($line in @('# tests 44','# pass 44','# fail 0','# skipped 0','# todo 0')) {
+          foreach ($line in @('# tests 45','# pass 45','# fail 0','# skipped 0','# todo 0')) {
             if (-not $raw.Contains($line)) { throw "Unexpected B4 GREEN summary: missing $line" }
           }
       - name: Prove worktree contains only owned evidence outputs
