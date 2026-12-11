@@ -12,6 +12,7 @@ import {createProjectRuntime} from '../../apps/server/src/project-runtime.ts';
 import {inspectProjectRoot} from '../../packages/project-registry/index.ts';
 import {createAiHostExtension} from '../../apps/server/src/ai-host-extension.ts';
 import {readAiStartup} from '../../apps/server/src/ai-startup.ts';
+import {createApprovedCatalogStore} from '../../apps/server/src/ai-approved-catalog.ts';
 import {createFileProjectStore} from '../../apps/server/src/store/index.ts';
 const native=createRequire(import.meta.url)(resolve('packages/storage/native/windows/build/Release/ai_session_native.node'));
 const vault=createRequire(import.meta.url)(resolve('packages/ai/native/windows/build/Release/ai_credential_vault.node'));
@@ -484,4 +485,19 @@ test('ACT06 concurrent approval requests cannot commit another catalog while the
   }finally{finish(false);}
   assert.equal((await first).status,409);assert.equal(commits,0);
  },modelConfig(async()=>reply()),undefined,activation);
+});
+
+test('ACT07 real Windows vault receipt selects approved catalog on next startup composition',async()=>{
+ const store=mkdtempSync(join(temp,'ws-ai-receipt-native-'));const owned=new Set();
+ const wrapped={read:k=>vault.read(k),write:(k,v)=>{owned.add(k);return vault.write(k,v);},remove:k=>vault.remove(k)};
+ const next={...profile,endpoint:'https://approved.example/v1/chat/completions'};
+ try{
+  const approved=createApprovedCatalogStore(store,wrapped);approved.save([next]);
+  const raw=JSON.stringify({version:1,projects:[{projectId:'project-a',rootToken:'1:2:3'}],catalog:[profile]});
+  const compose=readAiStartup(raw,'win32',p=>p.includes('ai_session_native.node')?native:wrapped,store);
+  const extension=compose({actorId:'host',runtime:{assertUsable(){return {rootToken:'1:2:3',providerId:'p'};},withDiskOp:async(_id,work)=>work()},permission:{authorize(){return {allowed:true};}},isDisposed:()=>false});
+  const request={clientKey:'test',isAuthorized:()=>true,signal:new AbortController().signal,stream(){throw Error('unexpected stream');}};
+  assert.deepEqual(await extension.handlePost('/api/extensions/ai/model-catalog',{projectId:'project-a'},request),{httpStatus:200,body:{status:'ready',catalog:[next]}});
+  assert.equal(owned.size,1);
+ }finally{for(const key of owned)vault.remove(key);rmSync(store,{recursive:true,force:true});}
 });
