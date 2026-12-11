@@ -26,6 +26,7 @@ on:
       - wip/v01-final-delivery-integration
       - feat/v02-theme-recovery
       - feat/v02-editor-line-numbers
+      - feat/v02-adaptive-toolbar
   pull_request:
     branches: [wip/ai-f05-model-broker-candidate]
 permissions:
@@ -232,6 +233,7 @@ jobs:
           WS_DOCK158: '1'
           WS_THEME159: '1'
           WS_LINES160: '1'
+          WS_ADAPTIVE161: '1'
           WS_SIDE162_LIVE: '1'
           WS_RELEASE_BROWSER_SCRIPT: ${{ matrix.script }}
         run: |
