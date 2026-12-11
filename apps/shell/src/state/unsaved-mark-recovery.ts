@@ -424,7 +424,9 @@ export function planMarksMigration(args: MigrationPlanArgs):
   }
 
   const pointer = readPointer(view);
-  if (pointer.kind === 'unavailable' || (pointer.kind === 'invalid' && !pointer.writable)) {
+  // Any invalid pointer is ambiguous in a read-only stage, even if a later
+  // writer could technically repair it. Do not derive a migration plan from it.
+  if (pointer.kind === 'unavailable' || pointer.kind === 'invalid') {
     return { ok: false, reason: 'pointer-unreadable' };
   }
 
@@ -436,6 +438,13 @@ export function planMarksMigration(args: MigrationPlanArgs):
   if (moving.kind === 'unavailable') return { ok: false, reason: 'journal-unavailable' };
   if (moving.kind === 'invalid') {
     return { ok: false, reason: moving.reason === 'version' ? 'journal-unavailable' : 'journal-quarantined' };
+  }
+
+  const unfinishedFrom = moving.kind === 'present'
+    ? moving.entries.filter((item) => item.from === from && isUnfinished(item))
+    : [];
+  if (unfinishedFrom.some((item) => item.to !== to)) {
+    return { ok: false, reason: 'entry-stale' };
   }
 
   let currentEntry: MovingEntry | null = null;
