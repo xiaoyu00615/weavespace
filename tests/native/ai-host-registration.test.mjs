@@ -433,3 +433,19 @@ test('R12 AI project enumeration uses current grant and never returns root ident
  await f.restartWithoutAi();
  assert.equal((await f.post('projects',{})).status,501);
 }));
+
+test('CAT04 model catalog route is read-only, project/token/origin-bound and never exposes credentials',async()=>{
+ let calls=0,reads=0;
+ const deps={...modelConfig(async()=>{calls++;return reply();}),vault:{read(){reads++;return 'synthetic-catalog-secret';},write(){throw Error('unexpected');},remove(){throw Error('unexpected');}}};
+ await fixture(async f=>{
+  const q={projectId:f.A.projectId};
+  assert.deepEqual(await f.post('model-catalog',q),{status:200,body:{status:'ready',catalog:[profile]}});
+  for(const options of [{token:false},{origin:false},{origin:'https://other.example'}])assert.equal((await f.post('model-catalog',q,options)).status,403);
+  assert.equal((await f.post('model-catalog',{projectId:f.B.projectId})).status,403);
+  assert.equal((await f.post('model-catalog',{...q,catalog:[{...profile,endpoint:'https://foreign.example/v1/chat/completions'}]})).status,400);
+  assert.equal((await f.post('model-catalog-set',q)).status,404);
+  assert.deepEqual((await f.post('models',q)).body.profiles,[{id:'test',label:'Test',model:'synthetic'}]);
+  assert.equal(reads,0);assert.equal(calls,0);
+  assert.equal(existsSync(join(f.a,'.weavespace')),false);
+ },deps);
+});
