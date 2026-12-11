@@ -34,6 +34,9 @@ import { createAiClient } from '../client/ai-client.ts';
 import dshAgentManifest from '../../../../plugins/dsh-ai/manifest.json';
 import { createDshAgentClientModule } from '../../../../plugins/dsh-ai/client.tsx';
 import { createAgentClient } from '../client/agent-client.ts';
+import mistGrayManifest from '../../../../plugins/themes/mist-gray/manifest.json';
+import { createMistGrayClientModule } from '../../../../plugins/themes/mist-gray/client.ts';
+import { collectThemes, type ThemeContribution } from './themes.ts';
 
 export interface ShellPluginInfo {
   pluginId: string;
@@ -74,6 +77,7 @@ export interface ShellCapabilityRegistry {
   contextPanels(): readonly ContextPanelContribution[];
   sidePanels(): readonly SidePanelContribution[];
   bottomPanels(): readonly BottomPanelContribution[];
+  themes(): readonly ThemeContribution[];
   /** 注入「某插件是否还有未保存内容」，用于阻止会丢草稿的停用。 */
   setDirtyChecker(check: (pluginId: string) => boolean): void;
 }
@@ -122,6 +126,7 @@ export function createShellCapabilityRegistry(
     ...BUILTIN_PLUGINS,
     { manifest: aiChatManifest as PluginManifest, module: createAiChatClientModule(createAiClient(options.aiAllowed)), activate: false },
     { manifest: dshAgentManifest as PluginManifest, module: createDshAgentClientModule(createAgentClient(options.aiAllowed)), activate: false },
+    { manifest: mistGrayManifest as PluginManifest, module: createMistGrayClientModule(), activate: true },
     ...(options.extraPlugins ?? []).map((p) => ({ ...p, activate: p.activate ?? true })),
   ];
 
@@ -205,6 +210,7 @@ export function createShellCapabilityRegistry(
     contextPanels: () => collectContextPanels(runtime),
     sidePanels: () => collectSidePanels(runtime),
     bottomPanels: () => collectBottomPanels(runtime),
+    themes: () => collectThemes(runtime),
 
     resolveViewer(extension) {
       const ext = extension.toLowerCase();
