@@ -620,7 +620,10 @@ test('GREEN E35 planSeedSources never proposes an absent or invalid terminal rec
   const invalid = new ReadOnlyStorage([[unsavedMarkKey(F), '{broken']]);
   putJournal(invalid, [entry(K, F, 'txn-35b', '0'.repeat(16), 'done')]);
   const locked = planSeedSources(K, invalid, seedState());
-  assert.deepEqual(locked, { ok: false, reason: 'source-corrupt' });
+  assert.equal(locked.ok, true);
+  assert.equal(locked.sourceCandidate, null);
+  assert.deepEqual(locked.proposedMarks, []);
+  assert.deepEqual(locked.proposedCarry, []);
   assert.deepEqual(absent.writes, []);
   assert.deepEqual(invalid.writes, []);
 });
