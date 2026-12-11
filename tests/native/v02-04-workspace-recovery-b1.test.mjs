@@ -214,7 +214,7 @@ test('GREEN E11 resolveChain stops before a repeated cycle node', () => {
   }));
   assert.equal(result.ok, true);
   assert.equal(result.terminalKey, F);
-  assert.deepEqual(result.hops, [first]);
+  assert.deepEqual(result.hops, [{ kind: 'move', from: K, to: F, ts: at, phase: 'record-verified' }]);
   assert.equal(result.stop, 'cycle');
 });
 
