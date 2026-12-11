@@ -1,0 +1,72 @@
+name: WeaveSpace V0.2-04 workspace recovery RED
+on:
+  push:
+    branches: [feat/v02-workspace-recovery]
+permissions:
+  contents: read
+jobs:
+  windows-workspace-recovery-red:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Verify fixed parent and run negative controls
+        shell: pwsh
+        run: |
+          $base = 'e5e614401ce55a871fc4f8e3266d236b625dc1fb'
+          git merge-base --is-ancestor $base HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'V0.2-03 fixed base is not an ancestor' }
+          node --experimental-strip-types --test --test-name-pattern=CONTROL tests/native/v02-04-workspace-recovery-red.test.mjs 2>&1 | Tee-Object -FilePath recovery-control.tap
+          $rc = $LASTEXITCODE
+          "control_exit=$rc" | Set-Content recovery-red-exits.log
+          if ($rc -ne 0) { throw "Negative controls must pass; exit=$rc" }
+          $raw = Get-Content -Raw recovery-control.tap
+          foreach ($line in @('# tests 12','# pass 8','# fail 0','# skipped 4')) {
+            if (-not $raw.Contains($line)) { throw "Unexpected CONTROL summary: missing $line" }
+          }
+      - name: Confirm expected RED behavior gaps
+        if: always()
+        shell: pwsh
+        run: |
+          $base = 'e5e614401ce55a871fc4f8e3266d236b625dc1fb'
+          git merge-base --is-ancestor $base HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'V0.2-03 fixed base is not an ancestor' }
+          node --experimental-strip-types --test --test-name-pattern=RED tests/native/v02-04-workspace-recovery-red.test.mjs 2>&1 | Tee-Object -FilePath recovery-red.tap
+          $rc = $LASTEXITCODE
+          "red_exit=$rc" | Add-Content recovery-red-exits.log
+          if ($rc -ne 1) { throw "Expected four contract RED failures (exit 1), got $rc" }
+          $raw = Get-Content -Raw recovery-red.tap
+          foreach ($line in @(
+            '# tests 12','# pass 0','# fail 4','# skipped 8',
+            'RED E01 repaired quarantine permits explicit monotone record-only addition (T90)',
+            'RED E04 real quota failure on eligible record-only write is reported, old bytes intact',
+            'RED E04 silent storage write fails readback without touching pointer or sample',
+            'RED E05 explicit monotone policy preserves isolation across successive writes and restart'
+          )) {
+            if (-not $raw.Contains($line)) { throw "Unexpected RED evidence: missing $line" }
+          }
+      - name: Prove production source unchanged
+        if: always()
+        shell: pwsh
+        run: |
+          $base = 'e5e614401ce55a871fc4f8e3266d236b625dc1fb'
+          git diff --exit-code $base HEAD -- apps packages
+          if ($LASTEXITCODE -ne 0) { throw 'Production source changed during RED-only stage' }
+          git status --porcelain
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to read worktree status' }
+      - name: Preserve raw first-run evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v02-04-workspace-recovery-red
+          path: |
+            recovery-control.tap
+            recovery-red.tap
+            recovery-red-exits.log
+          if-no-files-found: error
