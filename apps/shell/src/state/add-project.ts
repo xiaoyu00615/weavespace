@@ -585,10 +585,15 @@ export function createResyncRunner<Handle = unknown>(host: ResyncHost<Handle>) {
     host.onProjects(projects);
     facts.projectsSynced = true;
 
-    // 需要补根层的项目集合：指定时只补那一个；未指定时补齐"从未加载"的根层
-    const targets = projectId
-      ? (projects.some((project) => project.projectId === projectId) ? [projectId] : [])
-      : host.missingRoots(projects);
+    // Startup takeover must independently confirm every READY root. A cached
+    // layer can be loading/error or belong to the cancelled connection; its
+    // mere presence is not a successful read. Ordinary resync retains its
+    // existing targeted/missing-root semantics.
+    const targets = takeover
+      ? projects.filter((project) => project.status === 'READY').map((project) => project.projectId)
+      : projectId
+        ? (projects.some((project) => project.projectId === projectId) ? [projectId] : [])
+        : host.missingRoots(projects);
 
     /** 根层没有真正加载成功的项目：不允许被当成"已重新读取项目列表"（要求 8）。 */
     const failedRoots: string[] = [];
