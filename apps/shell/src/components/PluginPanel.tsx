@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ShellPluginInfo } from '../capabilities/registry';
 import { useCapabilities } from '../capabilities/CapabilityContext';
 import './PluginPanel.css';
+import { ThemeSelector } from './theme/ThemeSelector';
 
 type PluginFilter = 'all' | 'enabled' | 'disabled';
 type StatusTone = 'active' | 'busy' | 'error' | 'muted';
@@ -24,6 +25,7 @@ const CAPABILITY_LABELS: Record<string, string> = {
   'file.viewer': '文件查看器',
   'workspace.side-panel': '右侧面板',
   'workspace.bottom-panel': '底部 Dock 面板',
+  'workspace.theme': '工作台配色',
 };
 
 const PERMISSION_LABELS: Record<string, string> = {
@@ -152,6 +154,7 @@ export function PluginPanel() {
             <span className="plugin-manager__count">{ready ? plugins.length : '…'}</span>
           </div>
           <p>选择插件，查看功能说明与运行状态</p>
+          <ThemeSelector />
           <label className="plugin-manager__search">
             <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
               <circle cx="8.8" cy="8.8" r="5.6" />
