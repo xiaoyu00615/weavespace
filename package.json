@@ -12,7 +12,13 @@
     "build:shell": "npm --prefix apps/shell run build",
     "start:server": "npm --prefix apps/server run start",
     "typecheck:apps": "npm --prefix apps/shell run typecheck && npm --prefix apps/server run typecheck",
-    "build:ai-native": "node tools/build-ai-session-native.mjs"
+    "build:ai-native": "node tools/build-ai-session-native.mjs",
+    "dev": "node tools/dev/v01-launcher.mjs all",
+    "dev:host": "node tools/dev/v01-launcher.mjs host",
+    "dev:ui": "node tools/dev/v01-launcher.mjs shell",
+    "dev:preview": "node tools/dev/v01-launcher.mjs preview",
+    "dev:doctor": "node tools/dev/v01-launcher.mjs doctor",
+    "test:dev-launcher": "node --test tests/dev/v01-config.test.mjs tests/dev/v01-launcher.test.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
