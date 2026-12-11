@@ -67,18 +67,24 @@ class MemoryStorage {
 
 function makePort({ consumed = [], failCommit = false } = {}) {
   const commits = [];
+  const queue = consumed.map((item) => ({ ...item }));
+  const keyOf = (item) => JSON.stringify([item.projectId, item.path]);
   const port = {
     unsavedHints: () => [],
     unclaimedBatch: () => ({ workspaceKey: null, tabs: [] }),
     pendingBatch: () => ({ workspaceKey: null, tabs: [] }),
     adoptedCarry: () => [],
-    pendingConsume: () => consumed.map((item) => ({ ...item })),
+    pendingConsume: () => queue.map((item) => ({ ...item })),
     commitMigration(next) {
       commits.push(next);
       if (failCommit) throw new Error('injected memory settlement failure');
+      const retired = new Set(next.consumed.map(keyOf));
+      for (let i = queue.length - 1; i >= 0; i -= 1) {
+        if (retired.has(keyOf(queue[i]))) queue.splice(i, 1);
+      }
     },
   };
-  return { port, commits };
+  return { port, commits, pendingConsume: () => queue.map((item) => ({ ...item })) };
 }
 
 function makeState(workspaceKey = FROM, alive = { kind: 'trusted', ids: new Set(['p1']) }, tabs = []) {
@@ -660,4 +666,58 @@ test('GREEN B436 invalid workspace keys are rejected before storage mutation', (
   assert.equal(result.reason, 'invalid-key');
   assert.deepEqual(storage.writes, []);
   assert.deepEqual(storage.removes, []);
+});
+
+
+test('GREEN B437 an existing transaction with no source, target or live candidates cannot become an empty success', () => {
+  const storage = new MemoryStorage();
+  putEntry(storage, { id: txn(441), digest: 'e'.repeat(16) });
+  const before = storage.writes.length;
+  const result = flushMigrationJournal(TO, makeArgs(storage));
+  assert.equal(result.status, 'blocked');
+  assert.ok(result.blocks.includes('target-unverified'));
+  assert.equal(storage.writes.length, before);
+  assert.equal(readUnsavedMarks(storage, TO).kind, 'absent');
+  assert.equal(readMoving(storage).entries[0].phase, 'planned');
+});
+
+test('GREEN B438 a consume queued after target verification remains queued for the next ordinary write', () => {
+  const storage = new MemoryStorage();
+  putRecord(storage, FROM, [MARK_A]);
+  const { port, commits, pendingConsume } = makePort();
+  storage.failSetAt.set(MARKS_LAST_KEY, new Set([1]));
+  const args = makeArgs(storage, port);
+  const first = runMarksMigration({
+    ...args, from: FROM, to: TO, createTxn: () => txn(442),
+  });
+  assert.equal(first.status, 'blocked');
+  assert.ok(first.blocks.includes('pointer-pending'));
+  assert.deepEqual(readUnsavedMarks(storage, TO).marks, [MARK_A]);
+  // A clean-save consume arrives after the verified target record was written.
+  // Finishing the old transaction must not silently retire this later consume.
+  const queue = port.pendingConsume();
+  // The port fixture owns its queue; use a fresh adapter with the late consume
+  // for the retry, matching a runtime queue updated while the transaction waits.
+  const late = makePort({ consumed: [MARK_A] });
+  const retry = flushMigrationJournal(TO, makeArgs(storage, late.port));
+  assert.equal(retry.status, 'completed');
+  assert.equal(commits.length, 0);
+  assert.deepEqual(late.commits[0].consumed, []);
+  assert.deepEqual(late.pendingConsume(), [MARK_A]);
+  assert.deepEqual(queue, []);
+});
+
+test('GREEN B439 a null-digest seed reservation is not superseded by a successor edge', () => {
+  const storage = new MemoryStorage();
+  putRecord(storage, FROM, [MARK_A]);
+  const old = putEntry(storage, { id: txn(443), digest: null, kind: 'seed' });
+  const nextTarget = putRecord(storage, OTHER, [MARK_A], [], txn(444));
+  putEntry(storage, {
+    id: txn(444), from: TO, to: OTHER, digest: nextTarget.commit.digest, phase: 'record-verified',
+  });
+  const result = flushMigrationJournal(FROM, makeArgs(storage));
+  assert.equal(result.status, 'blocked');
+  assert.ok(result.blocks.includes('source-of-pending-move'));
+  assert.equal(readMoving(storage).entries.find((item) => item.txn === old.txn).phase, 'planned');
+  assert.equal(readUnsavedMarks(storage, FROM).kind, 'present');
 });
