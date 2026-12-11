@@ -566,3 +566,55 @@ test('GREEN E31 planMarksMigration refuses runtime tabs and hints bound to a dif
   assert.deepEqual(result, { ok: false, reason: 'entry-stale' });
   assert.deepEqual(storage.writes, []);
 });
+
+test('GREEN E32 planMarksMigration refuses a competing unfinished destination from the same source', () => {
+  const storage = new ReadOnlyStorage();
+  putRecord(storage, K, [mark('from.md')]);
+  putRecord(storage, F, []);
+  putJournal(storage, [entry(K, G, 'txn-32', null, 'planned')]);
+  const result = planMarksMigration({
+    from: K, to: F, storage, state: planState(K), port: emptyPort(), entry: null,
+  });
+  assert.deepEqual(result, { ok: false, reason: 'entry-stale' });
+  assert.deepEqual(storage.writes, []);
+});
+
+test('GREEN E33 planMarksMigration rejects even writable-corrupt pointer evidence', () => {
+  const storage = new ReadOnlyStorage();
+  putRecord(storage, K, []);
+  putRecord(storage, F, []);
+  storage.map.set(MARKS_LAST_KEY, '{broken');
+  assert.deepEqual(planMarksMigration({
+    from: K, to: F, storage, state: planState(K), port: emptyPort(), entry: null,
+  }), { ok: false, reason: 'pointer-unreadable' });
+  assert.deepEqual(storage.writes, []);
+});
+
+test('GREEN E34 planSeedSources distinguishes future journal versions from repairable corruption', () => {
+  const future = new ReadOnlyStorage();
+  future.map.set(MARKS_MOVING_KEY, JSON.stringify({ version: 99, savedAt: at, entries: [] }));
+  assert.deepEqual(planSeedSources(K, future, seedState()), {
+    ok: false, reason: 'journal-unavailable',
+  });
+  const corrupt = new ReadOnlyStorage();
+  corrupt.map.set(MARKS_MOVING_KEY, '{broken');
+  const result = planSeedSources(K, corrupt, seedState());
+  assert.equal(result.ok, true);
+  assert.equal(result.journalQuarantined, true);
+  assert.equal(result.sourceCandidate, null);
+  assert.deepEqual(corrupt.writes, []);
+});
+
+test('GREEN E35 planSeedSources never proposes an absent or invalid terminal record', () => {
+  const absent = new ReadOnlyStorage();
+  putJournal(absent, [entry(K, F, 'txn-35a', '0'.repeat(16), 'done')]);
+  const noRecord = planSeedSources(K, absent, seedState());
+  assert.equal(noRecord.ok, true);
+  assert.equal(noRecord.sourceCandidate, null);
+  const invalid = new ReadOnlyStorage([[unsavedMarkKey(F), '{broken']]);
+  putJournal(invalid, [entry(K, F, 'txn-35b', '0'.repeat(16), 'done')]);
+  const locked = planSeedSources(K, invalid, seedState());
+  assert.deepEqual(locked, { ok: false, reason: 'source-corrupt' });
+  assert.deepEqual(absent.writes, []);
+  assert.deepEqual(invalid.writes, []);
+});
