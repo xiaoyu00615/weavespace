@@ -131,20 +131,22 @@ The two validator failures remain preserved as first-attempt evidence. No test a
 
 ## B1-GREEN focused Windows validation
 
-- Final tested code/workflow SHA: `26dda8128edf763a9cfb01df994c029830260a56`.
-- [Windows Run 48774795004](https://github.com/xiaoyu00615/weavespace/actions/runs/48774795004): completed / success.
-- Job `149947785707`: every step passed on Windows Server 2025 with Node `v22.23.5`.
+- Initial B1-GREEN run: [48774795004](https://github.com/xiaoyu00615/weavespace/actions/runs/48774795004), completed / success.
+- Final revalidation after the terminal-invalid clarification: tested code/workflow SHA `1c8ac4b369ba29687abd0b4db875fda6396346c5`.
+- [Final Windows Run 48776350141](https://github.com/xiaoyu00615/weavespace/actions/runs/48776350141): completed / success.
+- Job `149953099512`: every step passed on Windows Server 2025 with Node `v22.23.5`.
 - Focused TypeScript check of `unsaved-mark-recovery.ts` and its imported contracts: exit 0.
 - Combined frozen controls, four capability assertions and semantic suite: 48 tests / 48 pass / 0 fail / 0 skipped / 0 todo.
   - 8 frozen CONTROL tests.
   - 4 API presence assertions that were the four first-RED targets.
   - 36 B1 semantic tests covering delivery proof, chain selection/bounds/cycles, seed planning, seven-source planning, retention buckets, stale source binding, pointer corruption, competing migration edges, and zero-write behavior.
 - Fixed-parent ancestry, one-file production scope, frozen RED file identity, whitespace check, worktree ownership and artifact upload: pass.
-- Artifact `16518172288`, `v02-04e-b1-read-only-green`, 2,766 bytes; GitHub SHA-256 `e08e7db057b2cb850e0486fdd9cbbc4d821258bd91ef73735f547c168683bb8f`.
+- Superseding artifact `16518337070`, `v02-04e-b1-read-only-green`, 2,771 bytes; GitHub SHA-256 `506b7baa287a31b71fd89b43434cbf2f254ce48e570ae43e40057970b11bb1a4`.
+- Revalidation clarifies that an invalid terminal record is not a seed claim: the read-only planner keeps the local base, returns no source candidate, and performs no repair or write. The 48-test count remains unchanged.
 
 ## B1-V independent review — PASS
 
-Reviewed fixed tested SHA `26dda8128edf763a9cfb01df994c029830260a56`, the complete new production module, its imported contracts, exact branch diff, frozen RED file, and raw Windows job logs.
+Reviewed the final tested SHA `1c8ac4b369ba29687abd0b4db875fda6396346c5`, the complete new production module, its imported contracts, exact branch diff, frozen RED file, and raw Windows job logs.
 
 - Production diff from the fixed parent is exactly one new file: `apps/shell/src/state/unsaved-mark-recovery.ts` (604 lines). No existing production module was modified.
 - The storage adapter exposes only `getItem`; `setItem` and `removeItem` throw. Static call-site scan found no storage-write or runtime mutation calls in the new module.
@@ -166,3 +168,11 @@ Reviewed fixed tested SHA `26dda8128edf763a9cfb01df994c029830260a56`, the comple
 - `main` remains `b1003e59d5ba7489c3b65898a04fd479fda7be38`.
 - `release/v0.1-personal` remains `24c15cb9b198a787169127b0cdadcecc31d7288f`.
 - PR #18's parent branch remains at the fixed reviewed parent; no merge or release movement occurred.
+
+
+## B1-V final revalidation
+
+- Final tested SHA `1c8ac4b369ba29687abd0b4db875fda6396346c5` includes the clarification that an invalid terminal record yields no source candidate rather than a claim or a hard failure that discards the local base.
+- [Run 48776350141](https://github.com/xiaoyu00615/weavespace/actions/runs/48776350141) completed / success; focused typecheck exit 0; 48/48 tests passed; 0 fail / 0 skip / 0 todo.
+- Artifact `16518337070`, SHA-256 `506b7baa287a31b71fd89b43434cbf2f254ce48e570ae43e40057970b11bb1a4`.
+- This is the authoritative B1-GREEN revalidation; prior successful run `48774795004` remains preserved as historical evidence.
