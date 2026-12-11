@@ -1,13 +1,13 @@
-name: WeaveSpace V0.2-04 workspace recovery RED
+name: WeaveSpace V0.2-04E-A isolated storage GREEN
 on:
   push:
     branches: [feat/v02-workspace-recovery]
 permissions:
   contents: read
 jobs:
-  windows-workspace-recovery-red:
+  windows-workspace-recovery-a:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,61 +17,73 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.23.5'
-      - name: Verify fixed parent and run negative controls
+      - name: Verify fixed parent and exact production diff boundary
         shell: pwsh
         run: |
           $base = 'e5e614401ce55a871fc4f8e3266d236b625dc1fb'
           git merge-base --is-ancestor $base HEAD
           if ($LASTEXITCODE -ne 0) { throw 'V0.2-03 fixed base is not an ancestor' }
+          $changed = @(git diff --name-only $base HEAD -- apps packages | Sort-Object)
+          $expected = @('apps/shell/src/state/unsaved-mark-writer.ts','apps/shell/src/state/unsaved-marks.ts' | Sort-Object)
+          if (($changed -join "`n") -cne ($expected -join "`n")) { throw "Unexpected production diff: $($changed -join '; ')" }
+          git diff --check $base HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Whitespace/conflict-marker check failed' }
+      - name: Install locked dependencies
+        shell: pwsh
+        run: |
+          npm ci 2>&1 | Tee-Object -FilePath npm-ci.log
+          if ($LASTEXITCODE -ne 0) { throw "npm ci failed: $LASTEXITCODE" }
+      - name: Root TypeScript check
+        shell: pwsh
+        run: |
+          npm run typecheck 2>&1 | Tee-Object -FilePath typecheck.log
+          if ($LASTEXITCODE -ne 0) { throw "typecheck failed: $LASTEXITCODE" }
+      - name: Full P0 regression
+        shell: pwsh
+        run: |
+          npm run test:p0 2>&1 | Tee-Object -FilePath test-p0.log
+          if ($LASTEXITCODE -ne 0) { throw "test:p0 failed: $LASTEXITCODE" }
+      - name: Frozen baseline negative controls
+        shell: pwsh
+        run: |
           node --experimental-strip-types --test --test-name-pattern=CONTROL tests/native/v02-04-workspace-recovery-red.test.mjs 2>&1 | Tee-Object -FilePath recovery-control.tap
           $rc = $LASTEXITCODE
-          "control_exit=$rc" | Set-Content recovery-red-exits.log
-          if ($rc -ne 0) { throw "Negative controls must pass; exit=$rc" }
+          "control_exit=$rc" | Set-Content recovery-exits.log
+          if ($rc -ne 0) { throw "Negative controls failed: $rc" }
           $raw = Get-Content -Raw recovery-control.tap
           foreach ($line in @('# tests 8','# pass 8','# fail 0','# skipped 0')) {
             if (-not $raw.Contains($line)) { throw "Unexpected CONTROL summary: missing $line" }
           }
-      - name: Confirm expected RED behavior gaps
-        if: always()
+      - name: E01-E05 and A01-A06 isolated storage contracts
         shell: pwsh
         run: |
-          $base = 'e5e614401ce55a871fc4f8e3266d236b625dc1fb'
-          git merge-base --is-ancestor $base HEAD
-          if ($LASTEXITCODE -ne 0) { throw 'V0.2-03 fixed base is not an ancestor' }
-          node --experimental-strip-types --test --test-name-pattern=RED tests/native/v02-04-workspace-recovery-red.test.mjs 2>&1 | Tee-Object -FilePath recovery-red.tap
+          node --experimental-strip-types --test tests/native/v02-04-workspace-recovery-a-storage.test.mjs 2>&1 | Tee-Object -FilePath recovery-a.tap
           $rc = $LASTEXITCODE
-          "red_exit=$rc" | Add-Content recovery-red-exits.log
-          if ($rc -ne 1) { throw "Expected four contract RED failures (exit 1), got $rc" }
-          $global:LASTEXITCODE = 0
-          $raw = Get-Content -Raw recovery-red.tap
-          foreach ($line in @(
-            '# tests 4','# pass 0','# fail 4','# skipped 0',
-            'RED E01 repaired quarantine permits explicit monotone record-only addition (T90)',
-            'RED E04 real quota failure on eligible record-only write is reported, old bytes intact',
-            'RED E04 silent storage write fails readback without touching pointer or sample',
-            'RED E05 explicit monotone policy preserves isolation across successive writes and restart'
-          )) {
-            if (-not $raw.Contains($line)) { throw "Unexpected RED evidence: missing $line" }
+          "green_exit=$rc" | Add-Content recovery-exits.log
+          if ($rc -ne 0) { throw "04E-A storage contracts failed: $rc" }
+          $raw = Get-Content -Raw recovery-a.tap
+          foreach ($line in @('# tests 18','# pass 18','# fail 0','# skipped 0')) {
+            if (-not $raw.Contains($line)) { throw "Unexpected GREEN summary: missing $line" }
           }
-      - name: Prove production source unchanged
+      - name: Prove worktree contains only owned evidence outputs
         if: always()
         shell: pwsh
         run: |
-          $base = 'e5e614401ce55a871fc4f8e3266d236b625dc1fb'
-          git diff --exit-code $base HEAD -- apps packages
-          if ($LASTEXITCODE -ne 0) { throw 'Production source changed during RED-only stage' }
           $status = @(git status --porcelain)
           if ($LASTEXITCODE -ne 0) { throw 'Unable to read worktree status' }
-          $allowed = @('?? recovery-control.tap','?? recovery-red.tap','?? recovery-red-exits.log')
+          $allowed = @('?? npm-ci.log','?? typecheck.log','?? test-p0.log','?? recovery-control.tap','?? recovery-a.tap','?? recovery-exits.log')
           $unexpected = @($status | Where-Object { $_ -notin $allowed })
           if ($unexpected.Count -gt 0) { throw "Unexpected worktree changes: $($unexpected -join '; ')" }
-      - name: Preserve raw first-run evidence
+      - name: Preserve complete Windows evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: v02-04-workspace-recovery-red
+          name: v02-04e-a-storage-green
           path: |
+            npm-ci.log
+            typecheck.log
+            test-p0.log
             recovery-control.tap
-            recovery-red.tap
-            recovery-red-exits.log
+            recovery-a.tap
+            recovery-exits.log
           if-no-files-found: error
