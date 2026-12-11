@@ -1,0 +1,53 @@
+name: WeaveSpace MR3 startup race
+on:
+  push:
+    branches: [fix/v01-mr3-membership-readiness]
+permissions:
+  contents: read
+jobs:
+  real-browser:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Verify fixed SHA and install dependencies
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          npm ci --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --prefix apps/shell
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Establish owned temporary directory
+        run: |
+          $owned = node --input-type=module -e "import {realpathSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';console.log(mkdtempSync(join(realpathSync.native(tmpdir()),'ws-mr3-race-')))"
+          if ($LASTEXITCODE -ne 0 -or -not $owned) { throw 'TEMP setup failed' }
+          "WS_CI_OWNED_TEMP=$owned" >> $env:GITHUB_ENV
+      - name: Original unmodified MR3-01 through MR3-06
+        run: |
+          & tools/browser/run-release-mark-recovery.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Deterministic startup race (independent RED)
+        if: always() && !cancelled()
+        run: |
+          & tools/browser/run-startup-membership-race.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Preserve both evidence directories
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mr3-startup-evidence
+          path: |
+            ${{ runner.temp }}/mark-recovery-${{ github.run_id }}-${{ github.run_attempt }}/
+            ${{ runner.temp }}/mark-race-${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: warn
+      - name: Tracked source integrity
+        if: always()
+        run: git diff --exit-code HEAD --
