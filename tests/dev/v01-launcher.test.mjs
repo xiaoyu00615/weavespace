@@ -61,6 +61,9 @@ test('real managed Host and Vite start, refuse occupied port, stop and restart',
     assert.equal(direct.status,'APPLIED');assert.equal(direct.workspaceMode,'multi');
     assert.equal(proxied.mode,'live');assert.equal(proxied.workspaceKey,direct.workspaceKey);
     assert.ok(live.output.includes('Host PID:'));assert.ok(live.output.includes('Shell PID:'));
+    assert.ok(live.output.includes('Shell URL: http://127.0.0.1:'+sp+'/'));
+    assert.ok(live.output.includes('Host API: http://127.0.0.1:'+hp+'/'));
+    assert.equal(live.output.includes('浏览器请访问 http://127.0.0.1:5178'),false,'Host must not advertise a guessed UI port');
     assert.ok(existsSync(join(store,'workspace.lock')));
     const other=join(fixture,'must-not-create');
     conflict=launch(['all','--store',other,'--host-port',String(hp),'--shell-port',String(sp)]);
@@ -70,6 +73,8 @@ test('real managed Host and Vite start, refuse occupied port, stop and restart',
     assert.equal(existsSync(other),false);
     assert.equal((await health(hp)).status,'APPLIED');
     assert.equal(await stop(live),0);
+    assert.match(live.output,/Host shutdown confirmed/);
+    assert.match(live.output,/Shell shutdown confirmed/);
     assert.equal(existsSync(join(store,'workspace.lock')),false);
     restart=launch(['host',...flags]);
     await until(()=>restart.output.includes('DEV READY:'),restart);
@@ -80,4 +85,32 @@ test('real managed Host and Vite start, refuse occupied port, stop and restart',
     for(const s of [live,conflict,restart]) if(s&&!s.closed) await stop(s);
     rmSync(fixture,{recursive:true,force:true});
   }
+});
+
+test('F06-01 shutdown timeout diagnoses owned PID but waits for real close, never kills or releases locks',async()=>{
+  const {waitForOwnedExit}=await import('../../tools/dev/v01-launcher.mjs');
+  assert.equal(typeof waitForOwnedExit,'function');
+  const p=spawn(process.execPath,['-e','process.stdin.resume();process.stdin.once("data",()=>process.exit(0))'],{stdio:['pipe','ignore','ignore']});
+  const state={p,closed:false,code:null};
+  state.done=new Promise(ok=>p.once('close',code=>{state.closed=true;state.code=code;ok();}));
+  const messages=[];let completed=false;
+  try{
+    const running=waitForOwnedExit('Host',state,50,m=>messages.push(m)).then(value=>{completed=true;return value;});
+    await until(()=>messages.some(m=>m.includes('shutdown not confirmed')),state,5000);
+    assert.equal(state.closed,false);assert.equal(completed,false);
+    assert.ok(messages.some(m=>m.includes(String(p.pid))));
+    p.stdin.write('finish\n');
+    assert.equal(await running,false,'deadline breach is retained after eventual exit');
+    assert.equal(state.closed,true);assert.equal(state.code,0);
+    assert.ok(messages.some(m=>m.includes('shutdown confirmed')));
+  }finally{if(!state.closed){p.stdin.end('finish\n');await state.done;}}
+});
+
+test('F06-02 already-closed child produces confirmed diagnostic without timeout',async()=>{
+  const {waitForOwnedExit}=await import('../../tools/dev/v01-launcher.mjs');
+  assert.equal(typeof waitForOwnedExit,'function');
+  const messages=[];
+  const state={p:{pid:123},closed:true,code:0,done:Promise.resolve()};
+  assert.equal(await waitForOwnedExit('Shell',state,50,m=>messages.push(m)),true);
+  assert.equal(messages.length,1);assert.match(messages[0],/Shell shutdown confirmed/);
 });
