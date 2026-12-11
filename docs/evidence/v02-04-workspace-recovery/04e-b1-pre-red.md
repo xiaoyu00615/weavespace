@@ -4,7 +4,7 @@
 
 - Parent candidate: `feat/v02-workspace-recovery` at `e09d54aecc6de1c5568e1a64e3a2c937e2be4408` (04E-A-V review passed).
 - New branch: `feat/v02-workspace-recovery-b1`.
-- PRE/RED only: no production source changes, no runtime wiring, no migration execution.
+- The initial PRE/RED commit contained no production source changes. The later GREEN stage adds only the isolated read-only recovery module; no runtime wiring or migration execution.
 - This is a separate stacked stage after PR #18; it does not target `main`.
 
 ## B1 goal
@@ -84,7 +84,7 @@ File: `tests/native/v02-04-workspace-recovery-b1-red.test.mjs`
 - 4 target RED assertions require the missing read-only exports: `verifyDelivery`, `resolveChain`, `planSeedSources`, `planMarksMigration`.
 - The missing module is dynamically imported with the import error caught; RED must fail at the four explicit capability assertions, not at module loading or harness setup.
 - Windows workflow runs CONTROL and RED subsets separately, preserves TAP and exit codes, and proves `apps/` and `packages/` are byte-identical to the fixed parent.
-- No P0, typecheck, build, browser suite, or unrelated test suite is in this gate.
+- The PRE/RED gate itself does not run P0, typecheck, build, browser, or unrelated suites. The later GREEN gate adds only a focused TypeScript check of the new module and its imported contracts.
 
 ## Sequencing
 
@@ -127,3 +127,42 @@ File: `tests/native/v02-04-workspace-recovery-b1-red.test.mjs`
 - Artifact `16513537951`, `v02-04e-b1-read-only-red`, 1,858 bytes; GitHub SHA-256 `6094c94d6228e2a9b77d1b6dba65a5eb93695bcab5228c0885dd096bded3187a`.
 
 The two validator failures remain preserved as first-attempt evidence. No test assertion was weakened, no production code was changed, and no full P0/typecheck/build/browser suite was run.
+
+
+## B1-GREEN focused Windows validation
+
+- Final tested code/workflow SHA: `26dda8128edf763a9cfb01df994c029830260a56`.
+- [Windows Run 48774795004](https://github.com/xiaoyu00615/weavespace/actions/runs/48774795004): completed / success.
+- Job `149947785707`: every step passed on Windows Server 2025 with Node `v22.23.5`.
+- Focused TypeScript check of `unsaved-mark-recovery.ts` and its imported contracts: exit 0.
+- Combined frozen controls, four capability assertions and semantic suite: 48 tests / 48 pass / 0 fail / 0 skipped / 0 todo.
+  - 8 frozen CONTROL tests.
+  - 4 API presence assertions that were the four first-RED targets.
+  - 36 B1 semantic tests covering delivery proof, chain selection/bounds/cycles, seed planning, seven-source planning, retention buckets, stale source binding, pointer corruption, competing migration edges, and zero-write behavior.
+- Fixed-parent ancestry, one-file production scope, frozen RED file identity, whitespace check, worktree ownership and artifact upload: pass.
+- Artifact `16518172288`, `v02-04e-b1-read-only-green`, 2,766 bytes; GitHub SHA-256 `e08e7db057b2cb850e0486fdd9cbbc4d821258bd91ef73735f547c168683bb8f`.
+
+## B1-V independent review — PASS
+
+Reviewed fixed tested SHA `26dda8128edf763a9cfb01df994c029830260a56`, the complete new production module, its imported contracts, exact branch diff, frozen RED file, and raw Windows job logs.
+
+- Production diff from the fixed parent is exactly one new file: `apps/shell/src/state/unsaved-mark-recovery.ts` (604 lines). No existing production module was modified.
+- The storage adapter exposes only `getItem`; `setItem` and `removeItem` throw. Static call-site scan found no storage-write or runtime mutation calls in the new module.
+- Delivery verification compares digest before transaction identity.
+- Chain resolution implements done-source absence, strict delivery verification for other phases, destination ambiguity refusal, unfinished/newest selection, unreadable fail-closed behavior, verified-prefix behavior for broken edges, cycle stopping, and the exact 12/13-hop boundary.
+- Public chain hops and seed candidates are sanitized: no txn ID, claims, mutation callback, or deletion authorization is returned.
+- Seed planning distinguishes own-record repairability, quarantine, future journal versions, unavailable terminal reads, absent/invalid terminal records, deferred membership, and truncated chains. A truncated chain is visible as a diagnostic but is not included in proposed marks/carry.
+- Migration planning binds runtime state and current-key hints to `from`, admits unclaimed/pending batches only when explicitly bound to `from`, rejects competing unfinished destinations and invalid pointer evidence, and suppresses source marks/carry only after strict delivery proof.
+- The same deduplicated candidate pool feeds planning and `sourceCount`. Deferred, dropped-by-policy, lost and retained identities are separately exposed; pending-consume identities are excluded before planning.
+- No full P0, application-wide typecheck, build, browser acceptance, runtime integration, or migration execution was claimed or run.
+
+**Conclusion: 04E-B1-V PASS.** B1 is a read-only inspection/planning capability only. It is not wired into runtime and does not authorize transaction execution, claim/adoption, pointer writes, source deletion, autosave, restore, or DSH.
+
+## Fixed branch and release boundary
+
+- PR #19 remains Draft and stacked on PR #18; both are open Draft PRs.
+- PR #19 base remains `feat/v02-workspace-recovery` at `e09d54aecc6de1c5568e1a64e3a2c937e2be4408`.
+- B1 branch tested head: `26dda8128edf763a9cfb01df994c029830260a56`.
+- `main` remains `b1003e59d5ba7489c3b65898a04fd479fda7be38`.
+- `release/v0.1-personal` remains `24c15cb9b198a787169127b0cdadcecc31d7288f`.
+- PR #18's parent branch remains at the fixed reviewed parent; no merge or release movement occurred.
