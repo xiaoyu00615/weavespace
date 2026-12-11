@@ -154,7 +154,9 @@ test('GREEN B09 seedSources emits one claim for a verified one-hop terminal sour
   const target = readRecord(storage, F);
   putJournal(storage, [edge(K, F, 'txn-9', target.commit.digest)]);
   let generated = 0;
-  const result = seedSources(K, storage, state(), {
+  const result = seedSources(K, storage, state('legacy', {
+    kind: 'trusted', ids: new Set(['project-x']),
+  }), {
     createTxn: () => { generated += 1; return 'mv-test-000009'; },
   });
   assert.equal(result.ok, true);
