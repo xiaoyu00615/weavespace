@@ -1,0 +1,52 @@
+name: WeaveSpace UI-F04-03 / Theme contract
+on:
+  push:
+    branches:
+      - 'feat/v02-theme-recovery'
+permissions:
+  contents: read
+concurrency:
+  group: theme-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  contract:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Verify fixed SHA
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          if ((git rev-parse --abbrev-ref HEAD) -ne 'HEAD') { throw 'Expected detached HEAD' }
+          "sha=$(git rev-parse HEAD)" | Set-Content theme-environment.txt
+          "node=$(node --version)" | Add-Content theme-environment.txt
+      - name: Native Theme suite
+        run: |
+          node --test --test-reporter=tap tests/suites/157-ui-f04-03-theme.test.ts 2>&1 | Tee-Object -FilePath theme-contract.tap
+          $rc = $LASTEXITCODE
+          "theme-contract=$rc" | Set-Content theme-exits.log
+          exit $rc
+      - name: Tracked tree unchanged
+        if: always()
+        run: |
+          git diff --exit-code HEAD --
+          exit $LASTEXITCODE
+      - name: Preserve original evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: theme-contract-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            theme-environment.txt
+            theme-contract.tap
+            theme-exits.log
+          if-no-files-found: error
