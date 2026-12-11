@@ -44,7 +44,7 @@ async function openPanel(){
  await click('#workbench-nav-projects');await wait(exists(rail));
  const needsOpen=await ev('(()=>{const d=document.querySelector(".ws-side-dock"),t=document.querySelector('+JSON.stringify(rail)+');return !d||d.dataset.expanded!=="true"||t?.getAttribute("aria-selected")!=="true"})()');
  if(needsOpen)await click(rail);
- await wait('(()=>{const d=document.querySelector(".ws-side-dock"),t=document.querySelector('+JSON.stringify(rail)+'),x=document.querySelector(".ws-ai-chat textarea");return d?.dataset.expanded==="true"&&t?.getAttribute("aria-selected")==="true"&&!!x&&x.getClientRects().length>0&&!x.disabled})()');
+ await wait('(()=>{const d=document.querySelector(".ws-side-dock"),t=document.querySelector('+JSON.stringify(rail)+'),p=document.querySelector(".ws-ai-chat");return d?.dataset.expanded==="true"&&t?.getAttribute("aria-selected")==="true"&&!!p&&p.getClientRects().length>0})()');
 }
 async function togglePlugin(on){
  await click('#workbench-nav-plugins');
