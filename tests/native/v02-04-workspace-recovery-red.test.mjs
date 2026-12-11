@@ -1,7 +1,8 @@
 /**
- * V0.2-04 workspace recovery / E01–E05: current-baseline RED, isolated fixtures only.
- * Ported unchanged from the historical REL-FINAL-04E probe; prior results are NOT reused.
- * Proposed quarantinePolicy is deliberately absent from this baseline. Production stays fail-closed.
+ * Frozen V0.2-04 PRE/RED baseline, captured against fixed parent
+ * e5e614401ce55a871fc4f8e3266d236b625dc1fb.
+ * RED selectors are historical evidence and must not be rerun against the later 04E-A implementation.
+ * The current workflow runs only the unchanged CONTROL subset from this file.
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
