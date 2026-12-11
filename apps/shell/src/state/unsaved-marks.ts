@@ -98,6 +98,9 @@ export interface MovingEntry {
   attempts: number;
   phase: MovingPhase;
   degraded: boolean;
+  /** Optional B4 source receipt; omitted only by legacy B1/B2/B3 entries. */
+  sourceDigest?: string | null;
+  sourceTxn?: string | null;
 }
 
 export interface PersistedMovingV1 {
@@ -199,7 +202,7 @@ const MARK_KEYS = ['projectId', 'path'] as const;
 const COMMIT_KEYS = ['txn', 'digest'] as const;
 const POINTER_KEYS = ['version', 'workspaceKey', 'savedAt', 'digest', 'mode', 'projects'] as const;
 const MOVING_KEYS = ['version', 'savedAt', 'entries'] as const;
-const MOVING_ENTRY_KEYS = ['txn', 'kind', 'from', 'to', 'ts', 'digest', 'attempts', 'phase', 'degraded'] as const;
+const MOVING_ENTRY_KEYS = ['txn', 'kind', 'from', 'to', 'ts', 'digest', 'attempts', 'phase', 'degraded', 'sourceDigest', 'sourceTxn'] as const;
 
 export function keysAre(value: unknown, allowed: readonly string[]): boolean {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -568,13 +571,29 @@ export function readMoving(storage: StorageLike | null): MovingRead {
       : isDigest(digest);
   const validEntry = (value: unknown): value is MovingEntry => {
     if (!isRecord(value) || !keysAre(value, MOVING_ENTRY_KEYS)) return false;
-    return typeof value.txn === 'string' && value.txn.length <= MAX_TXN_LENGTH && TXN_RE.test(value.txn)
+    const baseValid = typeof value.txn === 'string' && value.txn.length <= MAX_TXN_LENGTH && TXN_RE.test(value.txn)
       && (value.kind === 'move' || value.kind === 'seed')
       && isWorkspaceKey(value.from) && isWorkspaceKey(value.to)
       && value.from !== value.to
       && isIsoDate(value.ts) && validDigest(value.digest, value.phase)
       && Number.isInteger(value.attempts) && (value.attempts as number) >= 0
       && isPhase(value.phase) && typeof value.degraded === 'boolean';
+    if (!baseValid) return false;
+
+    // Source receipts are an optional, backward-compatible B4 extension.
+    // Legacy B1/B2/B3 entries remain readable, but B4 will not delete a
+    // still-present source record unless both receipt fields are present.
+    const hasSourceDigest = Object.prototype.hasOwnProperty.call(value, 'sourceDigest');
+    const hasSourceTxn = Object.prototype.hasOwnProperty.call(value, 'sourceTxn');
+    if (hasSourceDigest !== hasSourceTxn) return false;
+    if (!hasSourceDigest) return true;
+    const sourceDigest = value.sourceDigest;
+    const sourceTxn = value.sourceTxn;
+    const validSourceTxn = sourceTxn === null
+      || (typeof sourceTxn === 'string' && sourceTxn.length <= MAX_TXN_LENGTH && TXN_RE.test(sourceTxn));
+    if (!validSourceTxn) return false;
+    if (sourceDigest === null) return sourceTxn === null;
+    return isDigest(sourceDigest);
   };
   if (!parsed.entries.every(validEntry)) {
     return { kind: 'invalid', reason: 'shape', writable: true, raw };
