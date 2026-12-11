@@ -501,3 +501,13 @@ test('ACT07 real Windows vault receipt selects approved catalog on next startup 
   assert.equal(owned.size,1);
  }finally{for(const key of owned)vault.remove(key);rmSync(store,{recursive:true,force:true});}
 });
+
+test('ACT08 authorization lost during native approval prevents persistence',async()=>{
+ let allowed=true,saves=0;
+ const activation={approve:async()=>{allowed=false;return true;},store:{load:()=>[profile],save(){saves++;}}};
+ const extension=createAiHostExtension({actorId:'host',runtime:{assertUsable(){return {rootToken:'1:2:3',providerId:'p'};},withDiskOp:async(_id,work)=>work()},permission:{authorize(){return {allowed};}},isDisposed:()=>false,
+  config:{native,projects:[{projectId:'project-a',rootToken:'1:2:3'}],models:modelConfig(async()=>{throw Error('unexpected network');}),catalogActivation:activation}});
+ const request={clientKey:'test',isAuthorized:()=>true,signal:new AbortController().signal,stream(){throw Error('unexpected stream');}};
+ assert.deepEqual(await extension.handlePost('/api/extensions/ai/model-catalog-stage',{projectId:'project-a',catalog:[profile]},request),{httpStatus:403,body:{status:'unavailable'}});
+ assert.equal(saves,0);
+});
