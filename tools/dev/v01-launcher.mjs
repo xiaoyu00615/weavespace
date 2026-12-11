@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, lstatSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseDevArgs, childEnv } from './v01-config.mjs';
+import {ensureStoreKind,STORE_KIND_FILE} from '../release/manager.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const shellDir = join(root, 'apps/shell');
@@ -69,7 +70,7 @@ function requireFile(path, hint) {
 async function doctor(c) {
   const h = await health(c.hostPort), s = await health(c.shellPort);
   console.log(JSON.stringify({ node: process.version, repository: root, store: c.store,
-    storeExists: existsSync(c.store), hostPort: c.hostPort, shellPort: c.shellPort,
+    storeExists: existsSync(c.store), storeKindMarkerPresent:existsSync(join(c.store,STORE_KIND_FILE)), hostPort: c.hostPort, shellPort: c.shellPort,
     hostEntryExists: existsSync(hostEntry), viteInstalled: existsSync(vite),
     previewBuilt: existsSync(join(shellDir, 'dist/index.html')),
     hostManagedHealth: !!h, shellManagedHealth: !!s,
@@ -80,7 +81,18 @@ async function doctor(c) {
 }
 export async function run(c) {
   if (c.mode === 'doctor') return doctor(c);
+  if(c.mode==='store-init'){
+    if(!process.stdin.isTTY||!process.stdout.isTTY)throw Error('Store classification requires your local interactive terminal');
+    const {createInterface:prompt}=await import('node:readline/promises');
+    console.log('Development Store: '+c.store+' | Existing project and workspace bytes will not be migrated.');
+    const rl=prompt({input:process.stdin,output:process.stdout});
+    try{if(await rl.question('Type APPROVE DEVELOPMENT to classify this directory: ')!=='APPROVE DEVELOPMENT')return;
+      mkdirSync(c.store,{recursive:true});ensureStoreKind(c.store,'development',{adoptLegacy:true});
+      console.log('Development Store kind confirmed.');
+    }finally{rl.close();}return;
+  }
   if (c.mode === 'ai-init') {
+    ensureStoreKind(c.store,'development');
     const {initializeDevAi}=await import('./v01-ai-bootstrap.mjs');
     return initializeDevAi(root,c.store);
   }
@@ -91,6 +103,7 @@ export async function run(c) {
   if (c.mode === 'preview') requireFile(join(shellDir, 'dist/index.html'), 'Build first: npm run build:shell');
   let aiRaw = withHost ? readAiConfig(c.aiConfig) : undefined;
   if(c.bootstrap){
+    ensureStoreKind(c.store,'development');
     const {createBootstrapStore,loadBootstrapVault}=await import('./v01-ai-bootstrap.mjs');
     aiRaw=createBootstrapStore(c.store,loadBootstrapVault(root)).load();
   }
@@ -119,6 +132,7 @@ export async function run(c) {
     console.log('Save documents first; then enter q + Enter or Ctrl+C to stop owned processes.');
     if (withHost) {
       mkdirSync(c.store, { recursive: true });
+      ensureStoreKind(c.store,'development');
       host = child(['--experimental-strip-types', ipcEntry, hostEntry, '--workspace-store', c.store, String(c.hostPort)], root, childEnv(process.env, c.hostPort, aiRaw), true);
       console.log('Host PID: ' + host.p.pid);
     }
