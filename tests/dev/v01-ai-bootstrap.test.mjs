@@ -57,3 +57,17 @@ test('BOOT05 modified authorization cannot be loaded',()=>fixture(f=>{
  assert.throws(()=>s.load());
  rmSync(file);assert.throws(()=>s.load());
 }));
+
+test('F07-04 release and development AI bootstrap receipts never substitute for each other',()=>fixture(f=>{
+ const dev=createBootstrapStore(f.store,f.vault);
+ const formal=createBootstrapStore(f.store,f.vault,{kind:'release'});
+ dev.save(config);assert.equal(formal.exists(),false);assert.throws(()=>formal.load());
+ const releaseConfig={...config,projects:[{projectId:'release-only',rootToken:'4:5:6'}]};
+ formal.save(releaseConfig);
+ assert.deepEqual(JSON.parse(dev.load()),config);
+ assert.deepEqual(JSON.parse(formal.load()),releaseConfig);
+ assert.equal(f.data.size,2);
+ assert.ok(readdirSync(f.store).some(x=>x.startsWith('ai-release-bootstrap-')));
+ assert.ok(readdirSync(f.store).some(x=>x.startsWith('ai-dev-bootstrap-')));
+ assert.throws(()=>createBootstrapStore(f.store,f.vault,{kind:'unknown'}));
+}));
