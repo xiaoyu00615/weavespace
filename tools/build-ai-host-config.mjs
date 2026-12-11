@@ -37,11 +37,11 @@ export function inspectAiProjects(storeDir){
  }
  return {eligible,skipped};
 }
-function validateCatalog(raw){
- if(!Array.isArray(raw)||raw.length===0||raw.length>32)throw Error('模型目录必须包含 1–32 个模型配置。');
+function validateCatalog(raw,allowEmpty=false){
+ if(!Array.isArray(raw)||(!allowEmpty&&raw.length===0)||raw.length>32)throw Error('模型目录必须包含 1–32 个模型配置，空目录须显式选择。');
  try{return parseAiCatalog(raw);}catch{throw Error('模型目录格式无效；请检查 ID、名称、模型和 HTTPS /chat/completions 地址。');}
 }
-export function buildAiHostConfig({storeDir,projectIds=[],all=false,catalog}){
+export function buildAiHostConfig({storeDir,projectIds=[],all=false,catalog,allowEmpty=false}){
  if(all&&projectIds.length)throw Error('--all 与 --project-id 不能同时使用。');
  if(!all&&(!Array.isArray(projectIds)||projectIds.length===0))throw Error('必须显式提供 --project-id，或显式使用 --all。');
  const {state}=readStore(storeDir),eligible=new Map();
@@ -58,7 +58,7 @@ export function buildAiHostConfig({storeDir,projectIds=[],all=false,catalog}){
   }
  }
  if(selected.length===0)throw Error('没有可授权的项目；需要先通过本机目录选择器添加项目。');
- return {version:1,projects:selected.map(p=>({projectId:p.projectId,rootToken:p.rootToken})),catalog:validateCatalog(catalog)};
+ return {version:1,projects:selected.map(p=>({projectId:p.projectId,rootToken:p.rootToken})),catalog:validateCatalog(catalog,allowEmpty)};
 }
 export function writeAiHostConfig({storeDir,config,outputPath,overwrite=false}){
  const target=resolve(outputPath??join(resolve(storeDir),'ai-host-config.json'));
@@ -71,6 +71,7 @@ function usage(){return [
  '  node --experimental-strip-types tools/build-ai-host-config.mjs --store <dir> --list',
  '  node --experimental-strip-types tools/build-ai-host-config.mjs --store <dir> --catalog <file> --project-id <id> [--project-id <id>...]',
  '  node --experimental-strip-types tools/build-ai-host-config.mjs --store <dir> --catalog <file> --all',
+ '  node --experimental-strip-types tools/build-ai-host-config.mjs --store <dir> --empty-catalog --project-id <id>',
  '选项：--output <file>（默认写入 store/ai-host-config.json）、--overwrite、--help',
  '--all 只包含 grantSource=os-dialog、完整授权凭据齐备且当前磁盘根身份与授权记录一致的项目；不会自动包含其它项目。',
  ].join('\n');}
@@ -80,6 +81,7 @@ function parseArgs(argv){
   const a=argv[i],next=()=>{if(!argv[i+1]||argv[i+1].startsWith('--'))throw Error('选项缺少值：'+a);return argv[++i];};
   if(a==='--store')out.storeDir=next();
   else if(a==='--catalog')out.catalogFile=next();
+  else if(a==='--empty-catalog')out.emptyCatalog=true;
   else if(a==='--project-id')out.projectIds.push(next());
   else if(a==='--output')out.outputPath=next();
   else if(a==='--all')out.all=true;
@@ -95,9 +97,9 @@ function main(){
  if(args.help){process.stdout.write(usage()+'\n');return;}
  if(!args.storeDir)throw Error('必须提供 --store。');
  if(args.list){process.stdout.write(JSON.stringify(inspectAiProjects(args.storeDir),null,2)+'\n');return;}
- if(!args.catalogFile)throw Error('必须提供 --catalog。');
- const catalog=JSON.parse(readFileSync(resolve(args.catalogFile),'utf8'));
- const config=buildAiHostConfig({storeDir:args.storeDir,projectIds:args.projectIds,all:args.all,catalog});
+ if(!!args.catalogFile===!!args.emptyCatalog)throw Error('必须且只能指定 --catalog 或 --empty-catalog。');
+ const catalog=args.emptyCatalog?[]:JSON.parse(readFileSync(resolve(args.catalogFile),'utf8'));
+ const config=buildAiHostConfig({storeDir:args.storeDir,projectIds:args.projectIds,all:args.all,catalog,allowEmpty:args.emptyCatalog===true});
  const output=writeAiHostConfig({storeDir:args.storeDir,config,outputPath:args.outputPath,overwrite:args.overwrite});
  process.stdout.write('AI Host 配置已生成：'+output+'\n');
  process.stdout.write('授权项目：'+config.projects.map(p=>p.projectId).join(', ')+'\n');
