@@ -603,6 +603,7 @@ export function createResyncRunner<Handle = unknown>(host: ResyncHost<Handle>) {
       }
       // 根层没有真正落到界面：失败 / 被拒 / 目录已变化 / 迟到作废，都记账
       if (
+        (takeover && loadResult !== 'applied') ||
         loadResult === 'rejected' ||
         loadResult === 'failed' ||
         loadResult === 'changed' ||
