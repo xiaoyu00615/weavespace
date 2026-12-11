@@ -539,8 +539,13 @@ export function planMarksMigration(args: MigrationPlanArgs):
     && !deferredIds.has(identityOf(item)));
   // Deferred identities are deliberately outside the retained/lost accounting:
   // membership is unknown, so they are neither a safe deletion nor a proven loss.
+  const retentionCandidates = candidatePool.filter((item) => !deferredIds.has(identityOf(item)));
+  const retentionInput = {
+    candidates: retentionCandidates,
+    droppedByPolicy: dedupeMarks(split.drop),
+  };
   const retention = accountRetention({
-    input: candidatePool.filter((item) => !deferredIds.has(identityOf(item))),
+    input: retentionCandidates,
     marks: fitted.marks,
     carry: fitted.carry,
     droppedByPolicy: split.drop,
@@ -551,7 +556,13 @@ export function planMarksMigration(args: MigrationPlanArgs):
     ok: true,
     plan: {
       ...fitted,
+      retentionInput,
       retention,
+      counts: {
+        ...fitted.counts,
+        carried: fitted.carry.length,
+        notRetained: retention.lost,
+      },
       from,
       to,
       digest,
