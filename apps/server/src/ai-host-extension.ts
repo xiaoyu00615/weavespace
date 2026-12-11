@@ -64,7 +64,7 @@ export function createAiHostExtension(deps:AiHostDeps){
 
  return Object.freeze({
   async handlePost(path:string,body:Record<string,unknown>,request:LocalHostExtensionRequest):Promise<Reply|null>{
-   if(!['/api/extensions/ai/projects','/api/extensions/ai/list','/api/extensions/ai/create','/api/extensions/ai/read','/api/extensions/ai/models','/api/extensions/ai/send','/api/extensions/ai/cancel','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test','/api/extensions/ai/agent-status'].includes(path))return null;
+   if(!['/api/extensions/ai/projects','/api/extensions/ai/list','/api/extensions/ai/create','/api/extensions/ai/read','/api/extensions/ai/models','/api/extensions/ai/model-catalog','/api/extensions/ai/send','/api/extensions/ai/cancel','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test','/api/extensions/ai/agent-status'].includes(path))return null;
    if(!request.isAuthorized())return rejected();
    // Enumeration is read-only, uses the same current admission check as every
    // AI operation, and returns IDs only (never root paths or identity tokens).
@@ -118,6 +118,10 @@ export function createAiHostExtension(deps:AiHostDeps){
      return reply(result.status==='ready'?200:409,result);
     }
     if(path==='/api/extensions/ai/models')return reply(200,{status:'ready',profiles:services.models.list(deps.actorId)});
+    if(path==='/api/extensions/ai/model-catalog'){
+     if(!request.isAuthorized()||!allowProject(projectId))return rejected();
+     return reply(200,{status:'ready',catalog:services.models.catalogFor(deps.actorId)});
+    }
     if(path==='/api/extensions/ai/cancel'){
      const run=active.get(body.requestId as string);
      if(!run||run.clientKey!==request.clientKey||run.projectId!==projectId||
