@@ -1,3 +1,4 @@
+import type {AiCatalogProfile} from './ai-model-catalog.ts';
 /** Renderer-safe port. The plugin has no transport, raw handles, or credential read API. */
 export interface AiProject {readonly projectId:string;readonly name:string}
 export interface AiConversation {readonly projectId:string;readonly projectDataId:string;readonly sessionId:string}
@@ -15,6 +16,8 @@ export interface AiClientPort {
  create(projectId:string):Promise<AiConversation>;
  read(ref:AiConversation):Promise<readonly AiMessage[]>;
  models(projectId:string):Promise<readonly AiProfile[]>;
+ /** Read-only metadata; no capability to change live Host configuration. */
+ modelCatalog?(projectId:string):Promise<readonly AiCatalogProfile[]>;
  credentialStatus(projectId:string,profileId:string):Promise<boolean>;
  setCredential(projectId:string,profileId:string,secret:string):Promise<void>;
  clearCredential(projectId:string,profileId:string):Promise<void>;

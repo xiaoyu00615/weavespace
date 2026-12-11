@@ -1,3 +1,4 @@
+import {parseAiCatalog} from '../../../../packages/contracts/ai-model-catalog.ts';
 import type {AiClientPort,AiConversation,AiMessage,AiProfile,AiTurnResult,AiTurnEvent} from '../../../../packages/contracts/ai-client.ts';
 import {createLiveClient,probeAiHostAvailability} from './client-api.ts';
 const base='/api/extensions/ai/';
@@ -61,6 +62,7 @@ export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
    if(!Array.isArray(b.profiles)||b.profiles.length>32)throw Error('模型列表异常');
    return b.profiles.map((v):AiProfile=>{const p=object(v);if(typeof p.id!=='string'||typeof p.label!=='string'||typeof p.model!=='string')throw Error('模型格式异常');return {id:p.id,label:p.label,model:p.model};});
   },
+  async modelCatalog(projectId){return parseAiCatalog((await guardedJson('model-catalog',{projectId})).catalog);},
   async credentialStatus(projectId,profileId){const b=await guardedJson('credential-status',{projectId,profileId});if(typeof b.configured!=='boolean')throw Error('凭据状态异常');return b.configured;},
   async setCredential(projectId,profileId,secret){await guardedJson('credential-set',{projectId,profileId,secret});},
   async clearCredential(projectId,profileId){await guardedJson('credential-clear',{projectId,profileId});},

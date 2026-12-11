@@ -78,6 +78,19 @@ try{
   assert.equal(await ev('document.querySelector(".ws-ai-chat input").value'),'');
   await clickText(panel+' button','测试连接');await wait(text(panel,'模型连接测试通过'));
   await shot('settings');
+  const catalog=panel+' .ws-ai-chat__catalog';
+  await clickText(catalog+' button','读取当前目录');
+  await wait(text(catalog,'https://provider.example/v1/chat/completions'));
+  assert.ok(report.responses.some(q=>q.path==='/api/extensions/ai/model-catalog'&&q.status===200));
+  const requestsBeforeDraft=report.requests.filter(q=>q.path.startsWith('/api/extensions/ai/')).length;
+  await fill(catalog+' label input[placeholder="例如：我的 API 服务"]','Draft provider');
+  await fill(catalog+' input[placeholder="https://example.com/v1"]','https://draft.example/v1');
+  await fill(catalog+' input[placeholder="供应商提供的模型 ID"]','draft-model');
+  await clickText(catalog+' button','保存到草稿');
+  await wait(text(catalog,'2/32 项'));
+  assert.equal(await ev('document.querySelectorAll(".ws-ai-chat__scope select")[1].options.length'),2,'draft must not change active model selector');
+  assert.equal(report.requests.filter(q=>q.path.startsWith('/api/extensions/ai/')).length,requestsBeforeDraft,'draft editing must not reach Host');
+  await shot('provider-catalog-draft');
   await clickText(panel+' button','返回');
  });
  await test('B03-new-session-and-confirmed-response',async()=>{

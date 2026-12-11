@@ -4,8 +4,8 @@ import {fileURLToPath} from 'node:url';
 import {parseConfig} from '../apps/server/src/store/config.ts';
 import {CONFIG_FILE,LOCK_FILE} from '../apps/server/src/store/io.ts';
 import {inspectProjectRoot} from '../packages/project-registry/root-status.ts';
+import {parseAiCatalog} from '../packages/contracts/ai-model-catalog.ts';
 const ROOT_TOKEN_RE=/^\d+:\d+:\d+$/;
-const ID_RE=/^[a-zA-Z0-9._-]{1,128}$/;
 function readStore(storeDir){
  const dir=resolve(storeDir);
  if(existsSync(join(dir,LOCK_FILE)))throw Error('Host 正在使用该 workspace-store；请先正常关闭 Host，再生成 AI 配置。');
@@ -39,17 +39,7 @@ export function inspectAiProjects(storeDir){
 }
 function validateCatalog(raw){
  if(!Array.isArray(raw)||raw.length===0||raw.length>32)throw Error('模型目录必须包含 1–32 个模型配置。');
- const seen=new Set();
- return raw.map(p=>{
-  if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).length!==4||!['id','label','model','endpoint'].every(k=>Object.hasOwn(p,k)))throw Error('模型配置必须且只能包含 id、label、model、endpoint。');
-  if(typeof p.id!=='string'||!ID_RE.test(p.id)||seen.has(p.id))throw Error('模型 id 无效或重复。');
-  if(typeof p.label!=='string'||!p.label||p.label.length>128)throw Error('模型 label 无效。');
-  if(typeof p.model!=='string'||!p.model||p.model.length>256)throw Error('模型 model 无效。');
-  if(typeof p.endpoint!=='string'||p.endpoint.length>2048)throw Error('模型 endpoint 无效。');
-  let url;try{url=new URL(p.endpoint);}catch{throw Error('模型 endpoint 不是有效 URL。');}
-  if(url.protocol!=='https:'||url.username||url.password||url.hash||url.search||!url.pathname.endsWith('/chat/completions'))throw Error('模型 endpoint 必须是无凭据、无 query/hash 的 HTTPS /chat/completions 地址。');
-  seen.add(p.id);return {id:p.id,label:p.label,model:p.model,endpoint:url.href};
- });
+ try{return parseAiCatalog(raw);}catch{throw Error('模型目录格式无效；请检查 ID、名称、模型和 HTTPS /chat/completions 地址。');}
 }
 export function buildAiHostConfig({storeDir,projectIds=[],all=false,catalog}){
  if(all&&projectIds.length)throw Error('--all 与 --project-id 不能同时使用。');

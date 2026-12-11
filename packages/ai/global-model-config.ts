@@ -3,6 +3,7 @@
  * A changed endpoint or model profile ID gets a different vault target.
  */
 import {createHash} from 'node:crypto';
+import {parseAiCatalog,type AiCatalogProfile} from '../contracts/ai-model-catalog.ts';
 import {createModelService,ModelServiceError,type ModelAdapter,type ModelProfile,type ModelMessage,type ModelEvent} from './model-service.ts';
 import {createChatCompletionsAdapter} from './chat-completions-adapter.ts';
 export interface CredentialVault {
@@ -18,26 +19,9 @@ export interface GlobalModelDeps {
  readonly fetcher?:typeof fetch;
  readonly timeoutMs?:number;
 }
-type Profile={id:string;label:string;model:string;endpoint:string};
-const invalid=()=>new ModelServiceError('configuration');
-function parseCatalog(raw:unknown):readonly Profile[]{
- if(!Array.isArray(raw)||raw.length>32)throw invalid();
- const seen=new Set<string>();
- return Object.freeze(raw.map(v=>{
-  if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).length!==4||
-    !['id','label','model','endpoint'].every(k=>Object.hasOwn(v,k)))throw invalid();
-  const p=v as Profile;
-  if(typeof p.id!=='string'||!/^[a-zA-Z0-9._-]{1,128}$/.test(p.id)||seen.has(p.id)||
-    typeof p.label!=='string'||!p.label||p.label.length>128||
-    typeof p.model!=='string'||!p.model||p.model.length>256||
-    typeof p.endpoint!=='string'||p.endpoint.length>2048)throw invalid();
-  let u:URL;try{u=new URL(p.endpoint);}catch{throw invalid();}
-  if(u.protocol!=='https:'||u.username||u.password||u.hash||u.search||!u.pathname.endsWith('/chat/completions'))throw invalid();
-  seen.add(p.id);return Object.freeze({id:p.id,label:p.label,model:p.model,endpoint:u.href});
- }));
-}
 export function createGlobalModelConfig(deps:GlobalModelDeps){
- const catalog=parseCatalog(deps.catalog);
+ let catalog:readonly AiCatalogProfile[];
+ try{catalog=parseAiCatalog(deps.catalog);}catch{throw new ModelServiceError('configuration');}
  const targets=new Map<string,string>(),adapters=new Map<string,ModelAdapter>(),profiles:ModelProfile[]=[];
  for(const p of catalog){
   const target=createHash('sha256').update(JSON.stringify(['weavespace-ai-v1',p.id,p.endpoint])).digest('hex');
@@ -64,6 +48,7 @@ export function createGlobalModelConfig(deps:GlobalModelDeps){
  }
  return Object.freeze({
   list:(actor:string)=>service.list(actor),
+  catalogFor:(actor:string)=>catalog.filter(p=>manage(actor,p.id)&&use(actor,p.id)),
   credentialStatus(actor:string,p:string){
    if(!manage(actor,p))return {status:'denied'} as const;
    try{return {status:'ready' as const,configured:deps.vault.read(targets.get(p)!)!==null};}
