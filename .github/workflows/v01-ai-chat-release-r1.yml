@@ -20,6 +20,7 @@ on:
       - main
       - fix/v01-restore-plugin-manager
       - fix/v01-audit-f01-plugin-regression
+      - fix/v01-audit-f05-shortcut-arbitration
   pull_request:
     branches: [wip/ai-f05-model-broker-candidate]
 permissions:
