@@ -11,7 +11,7 @@ import {
   type SeedPlanningState,
   type SeedSourceCandidate,
 } from './unsaved-mark-recovery.ts';
-import type { UnsavedMark } from './unsaved-marks.ts';
+import { MAX_TXN_LENGTH, type UnsavedMark } from './unsaved-marks.ts';
 
 export type SeedFailure =
   | 'invalid-next'
@@ -78,7 +78,7 @@ function failureOf(reason: SeedPlanFailure): SeedFailure {
 
 function validTxn(value: unknown): value is string {
   return typeof value === 'string'
-    && value.length <= 64
+    && value.length <= MAX_TXN_LENGTH
     && TXN_PATTERN.test(value);
 }
 
