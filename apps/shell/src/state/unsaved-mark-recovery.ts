@@ -8,6 +8,7 @@
 import type { WorkspaceMode } from '../client/client-api.ts';
 import { isWorkspaceKey, type StorageLike } from './workspace-persistence.ts';
 import {
+  accountRetention,
   collectMarkSources,
   fitToBudget,
   partitionMarks,
