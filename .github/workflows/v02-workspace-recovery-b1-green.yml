@@ -52,7 +52,7 @@ jobs:
       - name: Typecheck isolated recovery module and imported contracts
         shell: pwsh
         run: |
-          npx tsc --ignoreConfig --noEmit --strict --target ES2022 --lib ES2022,DOM --module ESNext --moduleResolution bundler --allowImportingTsExtensions --verbatimModuleSyntax --skipLibCheck --noUnusedLocals --noUnusedParameters apps/shell/src/state/unsaved-mark-recovery.ts 2>&1 | Tee-Object -FilePath b1-typecheck.log
+          npx tsc --ignoreConfig --noEmit --strict --target ES2022 --lib ES2022,DOM --module ESNext --moduleResolution bundler --allowImportingTsExtensions --types node --verbatimModuleSyntax --skipLibCheck --noUnusedLocals --noUnusedParameters apps/shell/src/state/unsaved-mark-recovery.ts 2>&1 | Tee-Object -FilePath b1-typecheck.log
           $rc = $LASTEXITCODE
           "typecheck_exit=$rc" | Set-Content b1-exits.log
           if ($rc -ne 0) { throw "B1 focused typecheck failed: $rc" }
