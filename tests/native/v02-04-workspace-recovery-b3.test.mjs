@@ -413,3 +413,20 @@ test('GREEN B328 an existing same-direction seed is not reused while its source 
   assert.deepEqual(storage.writes, []);
   expectOnlyJournalAccess(storage);
 });
+
+test('GREEN B329 an ambiguous read-back failure is safely reused on the next retry', () => {
+  const storage = new MemoryStorage();
+  storage.failReadAfterWrite.add(MARKS_MOVING_KEY);
+  const first = persistSeedClaim(storage, K, claim(F, txn(615)));
+  assert.deepEqual(first, { ok: false, reason: 'journal-write-failed' });
+  assert.ok(storage.map.has(MARKS_MOVING_KEY));
+  storage.failReadAfterWrite.delete(MARKS_MOVING_KEY);
+  const beforeWrites = storage.writes.length;
+  const second = persistSeedClaim(storage, K, claim(F, txn(616)));
+  assert.equal(second.ok, true);
+  assert.equal(second.persisted, false);
+  assert.equal(second.reused, true);
+  assert.equal(second.entry.txn, txn(615));
+  assert.equal(storage.writes.length, beforeWrites);
+  expectOnlyJournalAccess(storage);
+});
