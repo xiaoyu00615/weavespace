@@ -28,7 +28,8 @@ async function clickText(sel,value){
  assert.equal(await ev('(()=>{const e=[...document.querySelectorAll('+JSON.stringify(sel)+')].find(e=>e.textContent.includes('+JSON.stringify(value)+')&&!e.disabled&&e.getClientRects().length);if(!e)return false;e.click();return true})()'),true,'click '+value);
 }
 async function fill(sel,value){
- await ev('document.querySelector('+JSON.stringify(sel)+').focus()');
+ const focused=await ev('(()=>{const x=document.querySelector('+JSON.stringify(sel)+');if(!x||x.disabled||!x.getClientRects().length)return false;x.focus();return document.activeElement===x})()');
+ assert.equal(focused,true,'visible enabled input must receive focus: '+sel);
  await send('Input.insertText',{text:value});
 }
 async function discard(accept){
@@ -39,8 +40,11 @@ async function discard(accept){
  assert.equal(dialogError,null);assert.equal(discardDialogs,before+1);assert.equal(discardDecision,null);
 }
 async function openPanel(){
- await click('#workbench-nav-projects');await wait(exists('.ws-side-dock [aria-label="AI 对话"]'));
- await click('.ws-side-dock [aria-label="AI 对话"]');await wait(exists(panel));
+ const rail='.ws-side-dock [aria-label="AI 对话"]';
+ await click('#workbench-nav-projects');await wait(exists(rail));
+ const needsOpen=await ev('(()=>{const d=document.querySelector(".ws-side-dock"),t=document.querySelector('+JSON.stringify(rail)+');return !d||d.dataset.expanded!=="true"||t?.getAttribute("aria-selected")!=="true"})()');
+ if(needsOpen)await click(rail);
+ await wait('(()=>{const d=document.querySelector(".ws-side-dock"),t=document.querySelector('+JSON.stringify(rail)+'),x=document.querySelector(".ws-ai-chat textarea");return d?.dataset.expanded==="true"&&t?.getAttribute("aria-selected")==="true"&&!!x&&x.getClientRects().length>0&&!x.disabled})()');
 }
 async function togglePlugin(on){
  await click('#workbench-nav-plugins');
@@ -184,7 +188,8 @@ try{
   await openPanel();await wait(text('.ws-ai-chat__history','验收回复'));
  });
  await test('B06-draft-survives-navigation-collapse-and-blocks-deactivation',async()=>{
-  await wait("!document.querySelector('.ws-ai-chat textarea')?.disabled");
+  await openPanel();
+  await wait("(()=>{const x=document.querySelector('.ws-ai-chat textarea');return !!x&&x.getClientRects().length>0&&!x.disabled})()");
   await fill(panel+' textarea','未提交消息验收草稿');
   await wait("document.querySelector('.ws-ai-chat textarea')?.value==='未提交消息验收草稿'");
   await click('#workbench-nav-plugins');await wait(exists('[data-plugin-select="weavespace.ai-chat"]'));
