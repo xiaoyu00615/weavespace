@@ -819,3 +819,69 @@ test('GREEN B444 a done migration never hydrates target hints into the old sourc
   assert.equal(commits.length, 0);
   assert.equal(readUnsavedMarks(storage, TO).kind, 'present');
 });
+
+test('GREEN B445 a source changed after target verification is retained instead of deleted', () => {
+  const storage = new MemoryStorage();
+  const original = putRecord(storage, FROM, [MARK_A]);
+  const target = putRecord(storage, TO, [MARK_A], [], txn(452));
+  putEntry(storage, {
+    id: txn(452), digest: target.commit.digest, phase: 'record-verified',
+    sourceDigest: original.commit.digest, sourceTxn: original.commit.txn,
+  });
+  const replacement = new MemoryStorage();
+  const changed = putRecord(replacement, FROM, [MARK_B]);
+  storage.map.set(unsavedMarkKey(FROM), changed.raw);
+  const result = flushMigrationJournal(FROM, makeArgs(storage));
+  assert.equal(result.status, 'blocked');
+  assert.ok(result.blocks.includes('source-delete-pending'));
+  assert.deepEqual(readUnsavedMarks(storage, FROM).marks, [MARK_B]);
+  assert.equal(readMoving(storage).entries[0].phase, 'record-verified');
+});
+
+test('GREEN B446 a new migration persists the exact source digest and txn receipt before target delivery', () => {
+  const storage = new MemoryStorage();
+  const source = putRecord(storage, FROM, [MARK_A]);
+  const result = runMarksMigration({
+    ...makeArgs(storage), from: FROM, to: TO, createTxn: () => txn(453),
+  });
+  assert.equal(result.status, 'completed');
+  const entry = readMoving(storage).entries[0];
+  assert.equal(entry.sourceDigest, source.commit.digest);
+  assert.equal(entry.sourceTxn, source.commit.txn);
+  assert.equal(readUnsavedMarks(storage, FROM).kind, 'absent');
+});
+
+test('GREEN B447 a source created after an absent-source plan is not deleted', () => {
+  const storage = new MemoryStorage();
+  storage.failSetAt.set(MARKS_LAST_KEY, new Set([1]));
+  const args = makeArgs(storage);
+  const first = runMarksMigration({
+    ...args, from: FROM, to: TO, createTxn: () => txn(454),
+  });
+  assert.equal(first.status, 'blocked');
+  assert.ok(first.blocks.includes('pointer-pending'));
+  assert.equal(readMoving(storage).entries[0].sourceDigest, null);
+  const staleWriter = new MemoryStorage();
+  const newSource = putRecord(staleWriter, FROM, [MARK_A]);
+  storage.map.set(unsavedMarkKey(FROM), newSource.raw);
+  const retry = flushMigrationJournal(TO, args);
+  assert.equal(retry.status, 'blocked');
+  assert.ok(retry.blocks.includes('source-delete-pending'));
+  assert.deepEqual(readUnsavedMarks(storage, FROM).marks, [MARK_A]);
+  assert.equal(readMoving(storage).entries[0].phase, 'record-verified');
+});
+
+test('GREEN B448 a legacy entry without source receipt cannot delete a still-present source', () => {
+  const storage = new MemoryStorage();
+  putRecord(storage, FROM, [MARK_A]);
+  const target = putRecord(storage, TO, [MARK_A], [], txn(455));
+  putEntry(storage, {
+    id: txn(455), digest: target.commit.digest, phase: 'record-verified',
+    legacyReceipt: true,
+  });
+  const result = flushMigrationJournal(FROM, makeArgs(storage));
+  assert.equal(result.status, 'blocked');
+  assert.ok(result.blocks.includes('source-delete-pending'));
+  assert.equal(readUnsavedMarks(storage, FROM).kind, 'present');
+  assert.equal(readMoving(storage).entries[0].phase, 'record-verified');
+});
