@@ -19,6 +19,7 @@ on:
       - release/v0.1-mainline-docs
       - main
       - fix/v01-restore-plugin-manager
+      - fix/v01-audit-f01-plugin-regression
   pull_request:
     branches: [wip/ai-f05-model-broker-candidate]
 permissions:
