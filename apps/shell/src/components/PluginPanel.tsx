@@ -135,6 +135,8 @@ export function PluginPanel() {
     ?? null;
 
   const isActive = selected?.status === 'ACTIVE';
+  const incompatible = selected?.status === 'BLOCKED_DEPENDENCY' &&
+    (selected.errorCode === 'ERR_PLUGIN_INCOMPATIBLE' || selected.errorCode === 'ERR_CAPABILITY_INCOMPATIBLE');
   const isTransitioning = selected?.status === 'ACTIVATING' || selected?.status === 'DEACTIVATING';
   const capabilityLabels = selected ? translated(selected.capabilities, CAPABILITY_LABELS) : [];
   const permissionLabels = selected ? translated(selected.requestedPermissions, PERMISSION_LABELS) : [];
@@ -240,10 +242,10 @@ export function PluginPanel() {
                   className="plugin-manager__action"
                   data-plugin={selected.pluginId}
                   data-active={isActive ? 'true' : 'false'}
-                  disabled={!ready || isTransitioning}
+                  disabled={!ready || isTransitioning || incompatible}
                   onClick={() => void toggle(selected.pluginId, !isActive)}
                 >
-                  {isTransitioning ? '处理中…' : isActive ? '停用插件' : selected.status === 'FAILED' || selected.status === 'QUARANTINED' || selected.status === 'BLOCKED_DEPENDENCY' ? '重试启用' : '启用插件'}
+                  {incompatible ? '版本不兼容' : isTransitioning ? '处理中…' : isActive ? '停用插件' : selected.status === 'FAILED' || selected.status === 'QUARANTINED' || selected.status === 'BLOCKED_DEPENDENCY' ? '重试启用' : '启用插件'}
                 </button>
               </div>
             </header>
