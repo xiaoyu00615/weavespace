@@ -80,7 +80,12 @@ test('CT-11b 同一扩展名可有多个处理器（扩展名不是独占）', a
 function foreignPluginImport(sourcePath: string, specifier: string): boolean {
   if (!specifier.startsWith('.')) return false;
   const parts = relative(ROOT, resolve(ROOT, dirname(sourcePath), specifier)).split(sep);
-  return parts[0] === 'plugins' && parts[1] !== sourcePath.split('/')[1];
+  if (parts[0] !== 'plugins') return false;
+  // Theme collections contain independent plugin owners, not a shared implementation.
+  const owner = (p: string[]) => p[0] === 'plugins' && p[1]
+    ? p.slice(0, p[1] === 'themes' ? 3 : 2).join('/') : null;
+  return owner(parts) !== owner(sourcePath.split('/')) || !parts[1] ||
+    (parts[1] === 'themes' && !parts[2]);
 }
 test('CT-11c import owner controls: contracts and same plugin allowed; foreign plugins denied', () => {
   const source = 'plugins/ai-chat/work-state.ts';
@@ -89,6 +94,11 @@ test('CT-11c import owner controls: contracts and same plugin allowed; foreign p
   assert.equal(foreignPluginImport(source, '../markdown/index.ts'), true);
   assert.equal(foreignPluginImport(source, '../../plugins/dsh-ai/client.tsx'), true);
   assert.equal(foreignPluginImport('plugins/ai-chat/panels/panel.ts', '../../markdown/index.ts'), true);
+  assert.equal(foreignPluginImport('plugins/themes/mist-gray/client.ts', './palette.ts'), false);
+  assert.equal(foreignPluginImport('plugins/themes/mist-gray/client.ts', '../../../packages/contracts/types.ts'), false);
+  assert.equal(foreignPluginImport('plugins/themes/mist-gray/client.ts', '../other-theme/palette.ts'), true);
+  assert.equal(foreignPluginImport('plugins/themes/mist-gray/client.ts', '../../markdown/index.ts'), true);
+  assert.equal(foreignPluginImport('plugins/ai-chat/work-state.ts', '../themes/mist-gray/client.ts'), true);
 });
 
 test('CT-11c 静态检查：packages 不 import plugins，插件之间不互相 import', async () => {
