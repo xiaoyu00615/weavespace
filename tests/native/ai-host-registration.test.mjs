@@ -21,7 +21,7 @@ function entry(projectId,rootDir){
  const r=inspectProjectRoot(rootDir);assert.equal(r.status,'READY');
  return {projectId,name:projectId,rootDir,canonicalRoot:r.canonicalRoot,rootToken:r.rootToken,grantedAt:new Date().toISOString(),grantSource:'os-dialog'};
 }
-async function fixture(fn,modelDeps,hostFetcher){
+async function fixture(fn,modelDeps,hostFetcher,catalogActivation){
  const base=mkdtempSync(join(temp,'ws-ai-host-registration-'));let server,runtime;
  try{
   const a=join(base,'a'),b=join(base,'b');mkdirSync(a);mkdirSync(b);
@@ -32,7 +32,7 @@ async function fixture(fn,modelDeps,hostFetcher){
   let token;
   const managed={create:deps=>(runtime=createProjectRuntime({...deps,store,grantSource:'os-dialog',allowEphemeralRevocation:true}))};
   async function start(raw=JSON.stringify(config)){
-   const createLocalExtension=modelDeps?(deps=>createAiHostExtension({...deps,config:{native,projects:config.projects,models:modelDeps}})):readAiStartup(raw);
+   const createLocalExtension=modelDeps?(deps=>createAiHostExtension({...deps,config:{native,projects:config.projects,models:modelDeps,catalogActivation}})):readAiStartup(raw);
    const previousFetch=globalThis.fetch;
    if(hostFetcher)globalThis.fetch=hostFetcher;
    try{server=await createShellServer({port:0,managed,createLocalExtension});}
@@ -448,4 +448,40 @@ test('CAT04 model catalog route is read-only, project/token/origin-bound and nev
   assert.equal(reads,0);assert.equal(calls,0);
   assert.equal(existsSync(join(f.a,'.weavespace')),false);
  },deps);
+});
+
+test('ACT05 catalog staging requires explicit native approval, remains inactive until restart, and cannot change project grants',async()=>{
+ let approved=false,approvals=0,saves=0,stored;
+ const activation={approve:async()=>{approvals++;return approved;},store:{load:()=>[profile],save(next){saves++;stored=next;}}};
+ const deps=modelConfig(async()=>{throw Error('unexpected provider network');});
+ await fixture(async f=>{
+  const q={projectId:f.A.projectId,catalog:[{...profile,endpoint:'https://other.example/v1/chat/completions'}]};
+  for(const opts of [{token:false},{origin:false},{origin:'https://other.example'}])assert.equal((await f.post('model-catalog-stage',q,opts)).status,403);
+  assert.equal((await f.post('model-catalog-stage',{...q,projectId:f.B.projectId})).status,403);
+  assert.equal((await f.post('model-catalog-stage',{...q,projects:[]})).status,400);
+  assert.equal((await f.post('model-catalog-stage',{...q,catalog:[{...profile,apiKey:'synthetic'}]})).status,400);
+  assert.equal(approvals,0);assert.equal(saves,0);
+  assert.equal((await f.post('model-catalog-stage',q)).status,409);
+  assert.equal(approvals,1);assert.equal(saves,0);
+  approved=true;
+  assert.deepEqual(await f.post('model-catalog-stage',q),{status:200,body:{status:'ready',restartRequired:true}});
+  assert.equal(saves,1);assert.deepEqual(stored,q.catalog);
+  assert.deepEqual((await f.post('model-catalog',{projectId:f.A.projectId})).body.catalog,[profile]);
+  assert.equal((await f.post('model-catalog',{projectId:f.B.projectId})).status,403);
+ },deps,undefined,activation);
+});
+test('ACT06 concurrent approval requests cannot commit another catalog while the first approval is pending',async()=>{
+ let finish,entered,commits=0;
+ const waiting=new Promise(r=>{entered=r;});
+ const activation={approve:()=>new Promise(r=>{finish=r;entered();}),store:{load:()=>[profile],save(){commits++;}}};
+ await fixture(async f=>{
+  const q={projectId:f.A.projectId,catalog:[profile]};
+  const first=f.post('model-catalog-stage',q);
+  await waiting;
+  try{
+   assert.deepEqual(await f.post('model-catalog-stage',q),{status:409,body:{status:'busy'}});
+   assert.equal(commits,0);
+  }finally{finish(false);}
+  assert.equal((await first).status,409);assert.equal(commits,0);
+ },modelConfig(async()=>reply()),undefined,activation);
 });
