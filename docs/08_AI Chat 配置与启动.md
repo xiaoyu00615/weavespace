@@ -145,3 +145,10 @@ API Key 由独立 Windows 原生凭据库保存。ai-host-config.json 和模型�
 - 没有有效 AI 启动配置时，核心工作台仍可启动；AI 扩展保持不可用。
 
 真实供应商连接必须使用用户授权的有效 API Key 在实际 Windows Host 上单独验证。合成 Provider 的 CI 通过不能替代真实供应商验收。
+
+
+## DELIVERY-03C：开发版首次启用 AI（集成研发分支）
+
+开发环境已有项目后，正常关闭 Host，构建两套原生模块，执行 npm run dev:ai:init；如使用自定义开发数据目录，带上相同的 --store。终端明确选择项目编号并输入 APPROVE，生成受系统凭据收据保护的启动授权。后续 npm run dev:ai 使用同一 store 启动，不再重复生成 JSON。完整命令和故障诊断见 docs/44_开发运行与故障排查手册.md。
+
+第一次模型配置仍按本章原生批准流程保存，重启后输入 API Key 并测试连接。普通 npm run dev 不自动启用 AI。已有 --ai-config 流程继续可用，不与 dev:ai 混用；正式使用环境不依赖开发命令。
