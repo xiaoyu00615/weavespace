@@ -91,6 +91,17 @@ try {
       $themeReport = Get-Content -Raw (Join-Path $ev 'browser159-theme.json') | ConvertFrom-Json
       if ($themeReport.head -ne $actual -or $themeReport.exit -ne 0 -or $themeReport.cases.Count -ne 5 -or @($themeReport.cases | Where-Object { $_.ok -ne $true }).Count -ne 0) { throw 'Incomplete Browser 159 evidence' }
     }
+    if ($env:WS_LINES160 -eq '1') {
+      node tests/browser/160-ui-f04-04-line-numbers.test.mjs 2>&1 | Tee-Object -FilePath (Join-Path $ev 'browser160-native.log')
+      $rc = $LASTEXITCODE
+      "browser160-native=$rc" | Tee-Object -FilePath (Join-Path $root 'ci-exits.log') -Append
+      $lineAfter = (Get-FileHash -LiteralPath $doc -Algorithm SHA256).Hash
+      @{ before=$before; after=$lineAfter; unchanged=($before -eq $lineAfter) } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'lines-fixture-hash.json')
+      if ($before -ne $lineAfter) { throw 'Line-number test wrote fixture bytes' }
+      if ($rc -ne 0) { throw "Browser 160 failed: $rc" }
+      $lineReport = Get-Content -Raw (Join-Path $ev 'browser160-lines.json') | ConvertFrom-Json
+      if ($lineReport.head -ne $actual -or $lineReport.exit -ne 0 -or $lineReport.cases.Count -ne 6 -or @($lineReport.cases | Where-Object { $_.ok -ne $true }).Count -ne 0) { throw 'Incomplete Browser 160 evidence' }
+    }
   }
 } finally {
   try { Stop-Owned $chrome } finally { try { Stop-Owned $vite } finally { Stop-Owned $dockHost } }
