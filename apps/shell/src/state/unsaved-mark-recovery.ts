@@ -294,6 +294,13 @@ export function planSeedSources(
   const candidate: SeedSourceCandidate = {
     sourceKey: chain.terminalKey,
     hops: [...chain.hops],
+    terminalRecord: {
+      savedAt: terminal.savedAt ?? '',
+      degraded: terminal.degraded,
+      digest: terminal.commit?.digest ?? '',
+      marksCount: terminal.marks.length,
+      carryCount: terminal.carry.length,
+    },
     stop: chain.stop,
     truncated: chain.truncated,
     marks: dedupeMarks(split.eligible),
