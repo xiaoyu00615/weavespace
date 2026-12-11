@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - 'feat/v02-theme-recovery'
+      - 'feat/v02-editor-line-numbers'
 permissions:
   contents: read
 concurrency:
