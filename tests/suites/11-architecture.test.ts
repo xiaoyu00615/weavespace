@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { test } from 'node:test';
 import { createHarness } from '../helpers.ts';
 import type { PluginManifest } from '../../packages/contracts/types.ts';
@@ -76,6 +76,21 @@ test('CT-11b 同一扩展名可有多个处理器（扩展名不是独占）', a
   }
 });
 
+/** Resolve relative imports before checking owner; contracts are not plugin owners. */
+function foreignPluginImport(sourcePath: string, specifier: string): boolean {
+  if (!specifier.startsWith('.')) return false;
+  const parts = relative(ROOT, resolve(ROOT, dirname(sourcePath), specifier)).split(sep);
+  return parts[0] === 'plugins' && parts[1] !== sourcePath.split('/')[1];
+}
+test('CT-11c import owner controls: contracts and same plugin allowed; foreign plugins denied', () => {
+  const source = 'plugins/ai-chat/work-state.ts';
+  assert.equal(foreignPluginImport(source, '../../packages/contracts/ai-client.ts'), false);
+  assert.equal(foreignPluginImport(source, './panels/chat-panel.tsx'), false);
+  assert.equal(foreignPluginImport(source, '../markdown/index.ts'), true);
+  assert.equal(foreignPluginImport(source, '../../plugins/dsh-ai/client.tsx'), true);
+  assert.equal(foreignPluginImport('plugins/ai-chat/panels/panel.ts', '../../markdown/index.ts'), true);
+});
+
 test('CT-11c 静态检查：packages 不 import plugins，插件之间不互相 import', async () => {
   const pkgFiles = await listTsFiles('packages');
   assert.ok(pkgFiles.length >= 8, `应扫描到模块文件，实际 ${pkgFiles.length}`);
@@ -89,12 +104,10 @@ test('CT-11c 静态检查：packages 不 import plugins，插件之间不互相 
   const pluginFiles = await listTsFiles('plugins');
   for (const rel of pluginFiles) {
     const src = await readFile(resolve(ROOT, rel), 'utf8');
-    // 插件不得 import 其他插件的实现目录
-    assert.equal(
-      /from\s+['"][^'"]*..\/[a-z-]+\/(?!\.\.)/.test(src),
-      false,
-      `${rel} 不得跨插件 import 实现`,
-    );
+    for (const match of src.matchAll(/\bfrom\s+['"]([^'"]+)['"]|\bimport\s*(?:\(\s*)?['"]([^'"]+)['"]/g)) {
+      const specifier = match[1] ?? match[2];
+      assert.equal(foreignPluginImport(rel, specifier), false, `${rel} 不得跨插件 import 实现: ${specifier}`);
+    }
   }
 
   const contractsFiles = await listTsFiles('packages/contracts');

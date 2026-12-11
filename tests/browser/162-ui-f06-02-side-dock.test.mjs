@@ -87,14 +87,14 @@ try{
  });
  await test('B04-independent-page-disable-zero-reenable',async()=>{
    const before=await dirty();await expand();
-   await click('#workbench-nav-plugins');await wait("!!document.querySelector('[data-plugin=\"weavespace.workspace-summary\"]')");
+   await click('#workbench-nav-plugins');await wait("!!document.querySelector('[data-plugin-select=\"weavespace.workspace-summary\"]')");await click('[data-plugin-select="weavespace.workspace-summary"]');await wait("!!document.querySelector('[data-plugin=\"weavespace.workspace-summary\"]')");
    assert.equal(await ev("!!document.querySelector('.ws-summary-panel')"),false,'hidden panel business must unmount');
    await click('[data-plugin="weavespace.workspace-summary"]');
    await wait("document.querySelector('[data-plugin=\"weavespace.workspace-summary\"]')?.dataset.active==='false'");
    await click('#workbench-nav-projects');await expand();
    const off=await snapshot('disabled');assert.equal(off.tabs.length,0);assert.equal(off.summary,false);same(before,off);
    assert.ok(await ev("!!document.querySelector('.ws-side-dock__empty')"));
-   await click('#workbench-nav-plugins');await wait("!!document.querySelector('[data-plugin=\"weavespace.workspace-summary\"]')");
+   await click('#workbench-nav-plugins');await wait("!!document.querySelector('[data-plugin-select=\"weavespace.workspace-summary\"]')");await click('[data-plugin-select="weavespace.workspace-summary"]');await wait("!!document.querySelector('[data-plugin=\"weavespace.workspace-summary\"]')");
    await click('[data-plugin="weavespace.workspace-summary"]');
    await wait("document.querySelector('[data-plugin=\"weavespace.workspace-summary\"]')?.dataset.active==='true'");
    await click('#workbench-nav-projects');await expand();await wait("!!document.querySelector('.ws-summary-panel')");

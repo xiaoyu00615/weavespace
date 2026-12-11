@@ -38,11 +38,16 @@ import { createAgentClient } from '../client/agent-client.ts';
 export interface ShellPluginInfo {
   pluginId: string;
   version: string;
+  apiVersion: string;
   status: PluginStatus;
   capabilities: string[];
   fileExtensions: string[];
-  /** 清单里的显示名；缺省时由调用方按插件 id 兜底，不硬编码扩展名清单。 */
+  requires: string[];
+  requestedPermissions: string[];
+  entrypoints: { host?: string; client?: string };
+  /** 清单里的用户可见名称与中文简介，统一来自插件自身 manifest。 */
   displayName?: string;
+  description?: string;
   errorCode?: string;
   errorMessage?: string;
 }
@@ -121,10 +126,8 @@ export function createShellCapabilityRegistry(
   ];
 
   const disabled = new Set(options.disabled ?? []);
-  /** 清单显示名：菜单只从注册表读，不另建一份会漂移的扩展名表。 */
-  const displayNameOf = (pluginId: string): string | undefined =>
-    plugins.find((plugin) => plugin.manifest.id === pluginId)?.manifest.displayName;
-  /** 需要自动启用的插件（构造阶段只登记名单，不触发任何插件代码）。 */
+  const manifestOf = (pluginId: string): PluginManifest | undefined =>
+    plugins.find((plugin) => plugin.manifest.id === pluginId)?.manifest;
   const autoStart: string[] = [];
 
   for (const plugin of plugins) {
@@ -154,16 +157,24 @@ export function createShellCapabilityRegistry(
     },
 
     list() {
-      return runtime.list().map((record) => ({
-        pluginId: record.pluginId,
-        version: record.version,
-        status: record.status,
-        capabilities: [...record.capabilities],
-        fileExtensions: [...record.fileExtensions],
-        ...(displayNameOf(record.pluginId) ? { displayName: displayNameOf(record.pluginId) } : {}),
-        errorCode: record.lastErrorCode,
-        errorMessage: record.lastErrorMessage,
-      }));
+      return runtime.list().map((record) => {
+        const manifest = manifestOf(record.pluginId);
+        return {
+          pluginId: record.pluginId,
+          version: record.version,
+          apiVersion: record.apiVersion,
+          status: record.status,
+          capabilities: [...record.capabilities],
+          fileExtensions: [...record.fileExtensions],
+          requires: [...(manifest?.requires ?? [])],
+          requestedPermissions: [...(manifest?.requestedPermissions ?? [])],
+          entrypoints: { ...(manifest?.entrypoints ?? {}) },
+          ...(manifest?.displayName ? { displayName: manifest.displayName } : {}),
+          ...(manifest?.description ? { description: manifest.description } : {}),
+          ...(record.lastErrorCode ? { errorCode: record.lastErrorCode } : {}),
+          ...(record.lastErrorMessage ? { errorMessage: record.lastErrorMessage } : {}),
+        };
+      });
     },
 
     isActive(pluginId) {

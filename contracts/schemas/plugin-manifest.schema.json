@@ -28,6 +28,18 @@
       "type": "string",
       "minLength": 1
     },
+    "displayName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "\\S"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 180,
+      "pattern": "\\S"
+    },
     "fileExtensions": {
       "type": "array",
       "uniqueItems": true,

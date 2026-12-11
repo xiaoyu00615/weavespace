@@ -26,5 +26,6 @@
     "host": "./index.ts",
     "client": "./client.tsx"
   },
-  "displayName": "Markdown"
+  "displayName": "Markdown",
+  "description": "为 Markdown 文档提供结构化阅读与编辑视图，支持 .md 和 .markdown 文件。"
 }

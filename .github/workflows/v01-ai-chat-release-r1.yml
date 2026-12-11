@@ -18,6 +18,12 @@ on:
       - wip/rel-final-04d-r2-unified-candidate
       - release/v0.1-mainline-docs
       - main
+      - fix/v01-restore-plugin-manager
+      - fix/v01-audit-f01-plugin-regression
+      - fix/v01-audit-f03-ai-lifecycle
+      - fix/v01-audit-f04-plugin-runtime
+      - fix/v01-audit-f05-shortcut-arbitration
+      - wip/v01-final-delivery-integration
   pull_request:
     branches: [wip/ai-f05-model-broker-candidate]
 permissions:
@@ -228,7 +234,7 @@ jobs:
           & $env:WS_RELEASE_BROWSER_SCRIPT
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Run real browser unsaved marker recovery
-        if: matrix.suite == 'managed-layout-166' && (startsWith(github.ref_name, 'wip/rel-final-04c-r3') || startsWith(github.ref_name, 'wip/rel-final-04d') || github.ref_name == 'release/v0.1-mainline-docs' || github.ref_name == 'main')
+        if: matrix.suite == 'managed-layout-166' && (startsWith(github.ref_name, 'wip/rel-final-04c-r3') || startsWith(github.ref_name, 'wip/rel-final-04d') || github.ref_name == 'release/v0.1-mainline-docs' || github.ref_name == 'main' || github.ref_name == 'wip/v01-final-delivery-integration')
         run: |
           & tools/browser/run-release-mark-recovery.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

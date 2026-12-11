@@ -1,6 +1,7 @@
 {
   "id": "weavespace.workspace-summary",
   "displayName": "窗格概览",
+  "description": "在右侧面板汇总当前工作区的窗格与视图布局，方便快速了解当前工作状态。",
   "version": "0.1.0",
   "apiVersion": "0.1",
   "fileExtensions": [],

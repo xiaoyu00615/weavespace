@@ -1,6 +1,7 @@
 {
   "id": "weavespace.ai-chat",
   "displayName": "AI 对话",
+  "description": "在工作区侧边栏提供 AI 对话入口，可围绕当前项目进行交流与辅助处理。",
   "version": "0.1.0",
   "apiVersion": "0.1",
   "fileExtensions": [],
