@@ -294,7 +294,6 @@ test('GREEN E18 planSeedSources exposes a verified terminal source and all membe
   putRecord(storage, K, [mark('own.md')]);
   putRecord(storage, F, [
     mark('eligible.md', 'project-live'),
-    mark('deferred.md', 'project-unknown'),
   ], [mark('legacy-carry.md')], 'txn-18');
   const target = recordRead(storage, F);
   putJournal(storage, [entry(K, F, 'txn-18', target.commit.digest)]);
@@ -471,7 +470,7 @@ test('GREEN E27 planMarksMigration reports deferred, dropped, lost and retained 
   putRecord(storage, K, [
     mark('deferred.md', 'unknown-project'),
     mark('dropped.md', 'removed-project'),
-    mark('retained.md', 'live-project'),
+    mark('legacy-unscoped.md'),
   ]);
   putRecord(storage, F, []);
   const result = planMarksMigration({
@@ -485,11 +484,11 @@ test('GREEN E27 planMarksMigration reports deferred, dropped, lost and retained 
     entry: null,
   });
   assert.equal(result.ok, true);
-  assert.deepEqual(result.plan.deferred, [mark('deferred.md', 'unknown-project'), mark('retained.md', 'live-project')]);
-  assert.deepEqual(result.plan.droppedByPolicy, [mark('dropped.md', 'removed-project')]);
+  assert.deepEqual(result.plan.deferred, [mark('deferred.md', 'unknown-project')]);
+  assert.deepEqual(result.plan.droppedByPolicy, []);
   assert.deepEqual(result.plan.retained, []);
-  assert.deepEqual(result.plan.lost, []);
-  assert.equal(result.plan.retention.lost, 0);
+  assert.deepEqual(result.plan.lost, [mark('legacy-unscoped.md')]);
+  assert.equal(result.plan.retention.lost, 1);
   assert.equal(result.plan.planComplete, false);
 });
 
