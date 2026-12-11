@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createBootstrapStore,loadBootstrapVault} from '../../tools/dev/v01-ai-bootstrap.mjs';
+import {ensureStoreKind} from '../../tools/release/manager.mjs';
 import {buildAiHostConfig} from '../../tools/build-ai-host-config.mjs';
 import {createApprovedCatalogStore} from '../../apps/server/src/ai-approved-catalog.ts';
 import {serializeConfig} from '../../apps/server/src/store/config.ts';
@@ -35,7 +36,7 @@ async function stop(s){
 }
 test('BOOT06 real Windows vault and Managed Host: repeat startup, catalog recovery, no implicit AI activation or grant expansion',{timeout:180000},async()=>{
  const base=mkdtempSync(join(realpathSync.native(tmpdir()),'ws-dev-ai-live-'));
- const store=join(base,'store');mkdirSync(store);
+ const store=join(base,'store');mkdirSync(store);ensureStoreKind(store,'development');
  const vault=loadBootstrapVault(root),owned=new Set();
  const wrapped={read:k=>vault.read(k),write:(k,v)=>{owned.add(k);return vault.write(k,v);},remove:k=>vault.remove(k)};
  const children=[];
