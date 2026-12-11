@@ -659,6 +659,9 @@ export function flushMigrationJournal(
     if (original.phase === 'superseded'
         || (original.from !== currentKey && original.to !== currentKey)) continue;
     if (original.phase === 'done') {
+      // A terminal migration belongs to its destination. Do not hydrate the
+      // destination's hints into a still-open source-key session.
+      if (currentKey !== original.to) continue;
       const doneTarget = readUnsavedMarks(args.storage, original.to);
       if (verifyDelivery(original, doneTarget)) {
         // A done tombstone may have been persisted even when its immediate
