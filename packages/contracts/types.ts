@@ -1,4 +1,4 @@
-/**
+/** 
  * 核心数据类型（P0 草案，非最终 SDK）。
  * 与 docs/04 的伪 TypeScript 对齐；字段只增不改，冻结前保持 DRAFT。
  */
@@ -105,8 +105,10 @@ export interface PluginManifest {
   requires: string[];
   requestedPermissions: string[];
   activationEvents: string[];
-  /** 可选显示名（UX-02C-01）：菜单用注册表里的真实名称，不维护第二份硬编码列表。 */
+  /** 可选显示名，供插件管理页和工作台导航使用。 */
   displayName?: string;
+  /** 面向用户的简短介绍；内置插件使用中文，最长 180 个字符。 */
+  description?: string;
   entrypoints: { host?: string; client?: string };
 }
 

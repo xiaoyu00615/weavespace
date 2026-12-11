@@ -1,6 +1,7 @@
 {
   "id": "weavespace.dock-status",
   "displayName": "工作区状态",
+  "description": "在底部 Dock 显示当前工作区状态，帮助快速了解工作环境。",
   "version": "0.1.0",
   "apiVersion": "0.1",
   "fileExtensions": [],
