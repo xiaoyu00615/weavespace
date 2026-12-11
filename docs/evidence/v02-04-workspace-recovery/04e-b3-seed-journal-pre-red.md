@@ -94,3 +94,19 @@ The journal entry is durable evidence that a seed operation is pending, not proo
 - `main` and `release/v0.1-personal` remain unchanged.
 - PR #19 and PR #20 remain Draft; B3 is stacked on PR #20.
 - No pointer publication, source deletion, migration execution, release movement or DSH activation.
+
+
+## Final Windows PRE/RED evidence
+
+- Fixed B2-V parent: `70b9db5c2596a1ae1e87d63c34e57d5bdbdf7b04`.
+- Tested workflow/test SHA: `3ff25bfe8e15322c0f5e61e039712e73470f3818`.
+- [Windows Run 48783164375](https://github.com/xiaoyu00615/weavespace/actions/runs/48783164375): completed / success.
+- Job `149976578435`: every step passed on Windows Server 2025 / Node `v22.23.5`.
+- Frozen B1 CONTROL: 8 / 8 pass / 0 fail / 0 skip / 0 todo.
+- Frozen B2 API + semantic baseline: 26 / 26 pass / 0 fail / 0 skip / 0 todo.
+- B3 target RED: exactly 1 / 1 expected failure, 0 pass / 0 skip / 0 todo — `persistSeedClaim` is the only missing capability.
+- Fixed-parent ancestry, no production diff, frozen B1/B2 baseline identity, whitespace, worktree ownership and artifact upload: pass.
+- Artifact `16521598352`, `v02-04e-b3-seed-journal-pre-red`, 2,961 bytes; GitHub SHA-256 `530c82d5c2d5091584f7724621e435f5ea80d157e7a71f720163d109686655b2`.
+- The PRE/RED job is frozen to the authoritative evidence SHA in follow-up workflow-only commit `4fe18dd21c0cdc8d0e03f3e9c3a5755093cee608`; follow-up run `48783478433` was correctly skipped. Later B3 production changes cannot accidentally rerun the no-production-diff gate.
+
+The RED failure is the intended missing API assertion. No production code changed, no baseline test was edited, and no assertion was weakened.
