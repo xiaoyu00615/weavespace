@@ -47,3 +47,6 @@ ai-host-config.json
 
 # Local release controller configuration (paths only, never credentials)
 local-install.json
+
+# Local receipt-authenticated model catalog snapshots (never project assets)
+ai-approved-catalog-*.json
