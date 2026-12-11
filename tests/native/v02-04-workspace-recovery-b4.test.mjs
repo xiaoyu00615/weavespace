@@ -777,3 +777,24 @@ test('GREEN B442 a done successor without its verified target record cannot supe
   assert.equal(readMoving(storage).entries.find((item) => item.txn === old.txn).phase, 'planned');
   assert.equal(readUnsavedMarks(storage, FROM).kind, 'present');
 });
+
+test('GREEN B443 pointer metadata is resolved for the target key and corrected before source deletion', () => {
+  const storage = new MemoryStorage();
+  putRecord(storage, FROM, [MARK_A]);
+  const target = putRecord(storage, TO, [MARK_A], [], txn(450));
+  putEntry(storage, { id: txn(450), digest: target.commit.digest, phase: 'record-verified' });
+  assert.equal(writePointer(storage, TO, target.commit.digest, { mode: 'multi', projects: ['p2'] }), true);
+  const requested = [];
+  const args = {
+    ...makeArgs(storage),
+    pointerMetaFor: (key) => { requested.push(key); return META; },
+  };
+  const result = flushMigrationJournal(FROM, args);
+  assert.equal(result.status, 'completed');
+  assert.ok(requested.includes(TO));
+  const pointer = readPointer(storage);
+  assert.equal(pointer.kind, 'present');
+  assert.deepEqual(pointer.projects, ['p1']);
+  assert.equal(writesFor(storage, MARKS_LAST_KEY), 2);
+  assert.equal(readUnsavedMarks(storage, FROM).kind, 'absent');
+});
