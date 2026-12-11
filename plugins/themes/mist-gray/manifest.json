@@ -1,0 +1,17 @@
+{
+  "id": "weavespace.theme-mist-gray",
+  "displayName": "浅雾灰配色",
+  "version": "0.1.0",
+  "apiVersion": "0.1",
+  "fileExtensions": [],
+  "provides": [
+    "workspace.theme"
+  ],
+  "requires": [],
+  "requestedPermissions": [],
+  "activationEvents": [],
+  "entrypoints": {
+    "client": "./client.ts"
+  },
+  "description": "独立工作台浅雾灰配色；仅在用户选择后改变受控界面颜色，不读取项目文件。"
+}
