@@ -539,13 +539,14 @@ test('GREEN B427 future journal version is unavailable and remains untouched', (
   const raw = JSON.stringify({ version: 99, savedAt: at, entries: [] });
   storage.map.set(MARKS_MOVING_KEY, raw);
   const before = new Map(storage.map);
+  const beforeWrites = storage.writes.length;
   const result = runMarksMigration({
     ...makeArgs(storage), from: FROM, to: TO, createTxn: () => txn(428),
   });
   assert.equal(result.status, 'blocked');
   assert.equal(result.journalUnavailable, true);
   assert.deepEqual(storage.map, before);
-  assert.deepEqual(storage.writes, []);
+  assert.equal(storage.writes.length, beforeWrites);
 });
 
 test('GREEN B428 an existing quarantine halts migration without touching any record', () => {
@@ -553,13 +554,14 @@ test('GREEN B428 an existing quarantine halts migration without touching any rec
   putRecord(storage, FROM, [MARK_A]);
   storage.map.set(MARKS_MOVING_CORRUPT_KEY, 'preserved sample');
   const before = new Map(storage.map);
+  const beforeWrites = storage.writes.length;
   const result = runMarksMigration({
     ...makeArgs(storage), from: FROM, to: TO, createTxn: () => txn(429),
   });
   assert.equal(result.status, 'blocked');
   assert.equal(result.journalQuarantined, true);
   assert.deepEqual(storage.map, before);
-  assert.deepEqual(storage.writes, []);
+  assert.equal(storage.writes.length, beforeWrites);
 });
 
 test('GREEN B429 a unique verified successor supersedes an old edge without deleting its source', () => {
