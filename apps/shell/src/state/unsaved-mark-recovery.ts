@@ -324,6 +324,11 @@ export interface MigrationPlan extends MarkPlan {
   sourceCount: number;
   fromSuppressed: boolean;
   pointer: PointerRead;
+  /** Four disjoint identity buckets; deferred is never counted as lost. */
+  deferred: UnsavedMark[];
+  droppedByPolicy: UnsavedMark[];
+  lost: UnsavedMark[];
+  retained: UnsavedMark[];
   /** Descriptive only; this never authorizes execution or deletion. */
   planComplete: boolean;
   readOnly: true;
@@ -437,10 +442,13 @@ export function planMarksMigration(args: MigrationPlanArgs):
     return { ok: false, reason: 'port-unavailable' };
   }
 
+  // Seven-source planning takes current-key hints, but unclaimed/pending only
+  // from the explicitly named source key below. Do not let collectMarkSources
+  // silently add batches bound to some other currently active workspace.
   const snapshotPort: MarkHintPort = {
     unsavedHints: () => hintBatches,
-    unclaimedBatch: () => unclaimed,
-    pendingBatch: () => pending,
+    unclaimedBatch: () => ({ workspaceKey: null, tabs: [] }),
+    pendingBatch: () => ({ workspaceKey: null, tabs: [] }),
   };
   let sources: MarkSources;
   try {
@@ -491,25 +499,48 @@ export function planMarksMigration(args: MigrationPlanArgs):
   const fitted = fitToBudget(plan, (marks, carry) =>
     estimateMigrationRecordLength(to, marks, carry));
 
-  const candidateCount = dedupeMarks([
+  const candidatePool = dedupeMarks([
     ...unconsumedDirty,
     ...unconsumedHistorical,
     ...unconsumedStoredCarry,
     ...unconsumedAdoptedCarry,
-  ]).length;
+  ]);
+  const split = partitionMarks(candidatePool, args.state.workspaceMode, args.state.alive);
+  const retained = dedupeMarks([...fitted.marks, ...fitted.carry]);
+  const retainedIds = new Set(retained.map(identityOf));
+  const droppedIds = new Set(split.drop.map(identityOf));
+  const deferredIds = new Set(split.deferred.map(identityOf));
+  const lost = candidatePool.filter((item) =>
+    !retainedIds.has(identityOf(item))
+    && !droppedIds.has(identityOf(item))
+    && !deferredIds.has(identityOf(item)));
+  // Deferred identities are deliberately outside the retained/lost accounting:
+  // membership is unknown, so they are neither a safe deletion nor a proven loss.
+  const retention = accountRetention({
+    input: candidatePool.filter((item) => !deferredIds.has(identityOf(item))),
+    marks: fitted.marks,
+    carry: fitted.carry,
+    droppedByPolicy: split.drop,
+  });
   const digest = digestOf(fitted.marks, fitted.carry, fitted.presentationDegraded);
 
   return {
     ok: true,
     plan: {
       ...fitted,
+      retention,
       from,
       to,
       digest,
-      sourceCount: candidateCount,
+      sourceCount: candidatePool.length,
       fromSuppressed,
       pointer,
-      planComplete: fitted.refused === null && !fitted.tooLarge && fitted.retention.complete,
+      deferred: dedupeMarks(split.deferred),
+      droppedByPolicy: dedupeMarks(split.drop),
+      lost: dedupeMarks(lost),
+      retained,
+      planComplete: fitted.refused === null && !fitted.tooLarge
+        && retention.complete && split.deferred.length === 0,
       readOnly: true,
     },
   };
