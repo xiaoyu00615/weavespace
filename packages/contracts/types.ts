@@ -191,3 +191,13 @@ export interface LogRecord {
   durationMs?: number;
   [extra: string]: unknown;
 }
+
+/** Light-only presentation tokens; the Shell validates values before use. */
+export type WorkbenchThemeToken = 'chrome' | 'emptySurface' | 'emptyIconSurface' | 'controlHover' | 'paneControlHover' | 'paneActiveBadge';
+export interface WorkbenchThemeCapability {
+  readonly id: string;
+  readonly title: string;
+  readonly apiVersion: 1;
+  readonly order: number;
+  readonly tokens: Readonly<Partial<Record<WorkbenchThemeToken, string>>>;
+}
