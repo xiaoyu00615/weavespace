@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { createInterface } from 'node:readline';
-import { existsSync, mkdirSync, lstatSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseDevArgs, childEnv } from './v01-config.mjs';
@@ -87,7 +87,7 @@ export async function run(c) {
     console.log('Development Store: '+c.store+' | Existing project and workspace bytes will not be migrated.');
     const rl=prompt({input:process.stdin,output:process.stdout});
     try{if(await rl.question('Type APPROVE DEVELOPMENT to classify this directory: ')!=='APPROVE DEVELOPMENT')return;
-      mkdirSync(c.store,{recursive:true});ensureStoreKind(c.store,'development',{adoptLegacy:true});
+      ensureStoreKind(c.store,'development',{adoptLegacy:true,create:true});
       console.log('Development Store kind confirmed.');
     }finally{rl.close();}return;
   }
@@ -131,8 +131,7 @@ export async function run(c) {
     console.log('Shell URL: ' + url(c.shellPort) + '/'+ (withShell?' (this launcher)':' (start separately; not verified by Host-only mode)'));
     console.log('Save documents first; then enter q + Enter or Ctrl+C to stop owned processes.');
     if (withHost) {
-      mkdirSync(c.store, { recursive: true });
-      ensureStoreKind(c.store,'development');
+      ensureStoreKind(c.store,'development',{create:true});
       host = child(['--experimental-strip-types', ipcEntry, hostEntry, '--workspace-store', c.store, String(c.hostPort)], root, childEnv(process.env, c.hostPort, aiRaw), true);
       console.log('Host PID: ' + host.p.pid);
     }
