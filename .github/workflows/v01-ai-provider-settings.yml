@@ -1,16 +1,18 @@
 name: WeaveSpace V0.1 AI provider settings
 on:
   push:
-    branches: [feat/v01-ai-provider-settings]
+    branches: [feat/v01-ai-provider-settings, feat/v01-ai-provider-activation]
   pull_request:
     paths:
       - 'packages/contracts/ai-model-catalog.ts'
       - 'packages/contracts/ai-client.ts'
       - 'packages/ai/**'
-      - 'apps/server/src/ai-host-extension.ts'
+      - 'apps/server/src/ai-*.ts'
+      - 'apps/server/src/main.ts'
       - 'apps/shell/src/client/ai-client.ts'
       - 'plugins/ai-chat/**'
       - 'tests/native/ai-provider-catalog.test.mjs'
+      - 'tests/native/ai-provider-activation.test.mjs'
       - 'tests/native/ai-host-registration.test.mjs'
       - 'tools/build-ai-host-config.mjs'
       - '.github/workflows/v01-ai-provider-settings.yml'
@@ -49,8 +51,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Pure metadata contracts
         run: |
-          node --experimental-strip-types --test tests/native/ai-provider-catalog.test.mjs 2>&1 | Tee-Object -FilePath provider-catalog.tap
+          node --experimental-strip-types --test tests/native/ai-provider-catalog.test.mjs tests/native/ai-provider-activation.test.mjs 2>&1 | Tee-Object -FilePath provider-catalog.tap
           exit $LASTEXITCODE
+      - name: Parse fixed Windows approval script without opening UI
+        run: |
+          node --experimental-strip-types --input-type=module -e "import {APPROVAL_SCRIPT_SOURCE} from './apps/server/src/ai-catalog-approval.ts'; import {writeFileSync} from 'node:fs'; writeFileSync(process.env.RUNNER_TEMP+'/ws-approval-parse.ps1',APPROVAL_SCRIPT_SOURCE)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $tokens=$null; $errors=$null
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $env:RUNNER_TEMP 'ws-approval-parse.ps1'),[ref]$tokens,[ref]$errors) | Out-Null
+          if ($errors.Count -ne 0) { throw 'Approval script parse failed' }
       - name: Build real native backends
         run: |
           node tools/build-ai-session-native.mjs
