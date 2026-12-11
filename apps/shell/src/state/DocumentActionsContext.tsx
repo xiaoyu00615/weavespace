@@ -1398,7 +1398,10 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
             && keyRevision.current() === publishedRevision
             && idsMatch(stateRef.current.projects.map(p => p.projectId));
           void settled.then(report => {
-            if (report.status !== 'skipped' || report.why !== 'not-requested') return;
+            // Null connect can also retire as not-current when it already
+            // performed the legitimate Demo -> Live transition. The retired
+            // ticket is never used to authorize the new read.
+            if (report.status !== 'skipped' || (report.why !== 'not-requested' && report.why !== 'not-current')) return;
             if (!shouldResyncAfterTakeover({ connected: false, published: publishedKey !== null,
               externallyCancelled: isCancelled(), sameWorld: sameWorld(), identityPending: gate.identityPending(),
               pendingOperations: verificationBridge.pendingOperations(), tainted: verificationBridge.tainted() })) return;
