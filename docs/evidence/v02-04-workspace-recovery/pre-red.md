@@ -85,3 +85,32 @@ No stage may silently restore draft bodies, claim cross-window atomicity, delete
 - No silent dirty-marker retirement or source deletion.
 - The document body save path remains independent from marker bookkeeping.
 - No changes to `main`, `release/v0.1-personal`, preview/stable refs or tags; no formal release; DSH remains disabled.
+
+
+## First-run evidence — RED_CONFIRMED
+
+Final fixed candidate:
+- Branch: `feat/v02-workspace-recovery`
+- Exact SHA: `a0042fc5392f2d2ae5fab076e1a92ba5414ac956`
+- Fixed parent: `e5e614401ce55a871fc4f8e3266d236b625dc1fb`
+- Windows workflow: [Run 48756738405](https://github.com/xiaoyu00615/weavespace/actions/runs/48756738405), attempt 1, Job `149885997123`, completed / success.
+- Runtime: Windows Server 2025, Node v22.23.5.
+
+Exact result:
+- CONTROL: 8 tests / 8 pass / 0 fail / 0 skip; exit 0.
+- RED: 4 tests / 0 pass / 4 fail / 0 skip; exit 1, with all four failures at the intended target assertions:
+  - E01 actual refusal: `guarded` instead of the proposed monotone record-only plan.
+  - E04 quota case actual refusal: `guarded` before the quota path.
+  - E04 silent-write case actual refusal: `guarded` before write/readback verification.
+  - E05 actual result: `false`; the proposed explicit monotone write is not supported across successive writes/restart.
+- The eight controls confirm that ordinary production writes, unknown/owned/conflicting states, consumption, deletion, pointer mutation and quarantine remain fail-closed.
+- Production source guard: `git diff --exit-code e5e6144... HEAD -- apps packages` passed. No production source was changed.
+- Artifact `16507521351`, `v02-04-workspace-recovery-red.zip`, 2,010 bytes. Downloaded and verified locally: SHA-256 `78b3d31efe25b6f73fe5b945313241f59aeddf6e486a0faffb90fb4a1773385f`, ZIP integrity passed, exactly three entries: `recovery-control.tap`, `recovery-red.tap`, `recovery-red-exits.log`. Recorded exits are `control_exit=0` and `red_exit=1`.
+
+Harness history retained (not treated as product failures):
+- Run 48756131035: shallow checkout omitted the fixed parent; stopped before test execution, no valid RED evidence.
+- Run 48756285220: tests executed (8/8 controls and 4/4 expected RED); the workflow validator incorrectly expected unselected tests in the TAP totals and treated owned TAP files as unexpected dirty files. Artifact 16507056513 retained.
+- Run 48756585605: counts and owned-file handling corrected; tests again produced the expected 8/8 and 4/4 results, but PowerShell propagated the intentional native exit 1 as a step failure. Artifact 16507776848 retained.
+- Run 48756738405: expected RED exit normalized only after exact TAP validation; all workflow steps completed successfully. No test assertion or production behavior was weakened.
+
+Interpretation: RED is confirmed as a **missing, deliberately gated storage capability**, not evidence of existing data loss. The production writer's current `guarded` behavior remains safe. The next stage may implement only the narrow opt-in storage primitive from the frozen contract; ordinary autosave and all production callers must remain fail-closed until a later independent review explicitly authorizes any integration.
