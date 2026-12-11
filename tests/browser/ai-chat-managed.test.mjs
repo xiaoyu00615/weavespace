@@ -8,6 +8,7 @@ if(!url||new URL(url).hostname!=='127.0.0.1'||!Number.isInteger(port)||!dir)thro
 mkdirSync(dir,{recursive:true});
 const report={scope:'actual Shell + managed Host + native session storage; synthetic upstream/vault, no real provider',head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cases:[],snapshots:[],requests:[],responses:[]};
 let ws,seq=0,exit=2;
+let discardDecision=null,discardDialogs=0,dialogError=null;
 const pending=new Map();
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const http=async path=>{const r=await fetch('http://127.0.0.1:'+port+path,{signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error('CDP HTTP '+r.status);return r.json()};
@@ -30,6 +31,12 @@ async function fill(sel,value){
  await ev('document.querySelector('+JSON.stringify(sel)+').focus()');
  await send('Input.insertText',{text:value});
 }
+async function discard(accept){
+ const before=discardDialogs;discardDecision=accept;
+ await clickText(panel+' button','放弃全部草稿');
+ await wait(exists(panel));
+ assert.equal(dialogError,null);assert.equal(discardDialogs,before+1);assert.equal(discardDecision,null);
+}
 async function openPanel(){
  await click('#workbench-nav-projects');await wait(exists('.ws-side-dock [aria-label="AI 对话"]'));
  await click('.ws-side-dock [aria-label="AI 对话"]');await wait(exists(panel));
@@ -50,6 +57,13 @@ try{
  ws=new WebSocket(targets[0].webSocketDebuggerUrl);
  await new Promise((res,rej)=>{const t=setTimeout(()=>rej(Error('CDP connect timeout')),5000);ws.onopen=()=>{clearTimeout(t);res()};ws.onerror=()=>{clearTimeout(t);rej(Error('CDP error'))}});
  ws.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result)}
+  if(m.method==='Page.javascriptDialogOpening'){
+   const valid=m.params.type==='confirm'&&m.params.message.includes('放弃所有未发送消息和未提交供应商草稿')&&typeof discardDecision==='boolean';
+   if(!valid)dialogError='Unexpected dialog: '+m.params.type;
+   else discardDialogs++;
+   const accept=valid&&discardDecision;discardDecision=null;
+   void send('Page.handleJavaScriptDialog',{accept}).catch(e=>{dialogError=String(e);});
+  }
   if(m.method==='Network.requestWillBeSent'){const q=m.params.request;const path=new URL(q.url).pathname;if(path.startsWith('/api/'))report.requests.push({id:m.params.requestId,method:q.method,path});}
   if(m.method==='Network.responseReceived'){const q=m.params.response;const path=new URL(q.url).pathname;if(path.startsWith('/api/'))report.responses.push({id:m.params.requestId,path,status:q.status});}
  };
@@ -116,6 +130,15 @@ try{
   assert.equal(report.requests.filter(q=>q.path.startsWith('/api/extensions/ai/')).length,requestsBeforeDraft,'draft editing must not reach Host');
   await shot('provider-catalog-draft');
   await clickText(panel+' button','返回');
+  await clickText(panel+' button','设置');
+  await wait(text(catalog,'Draft provider'));
+  await wait(text(catalog,'2/32 项'));
+  await click('#workbench-nav-plugins');await openPanel();
+  await wait("document.querySelectorAll('.ws-ai-chat__scope select')[1]?.value==='browser-test'");
+  await clickText(panel+' button','设置');await wait(text(catalog,'Draft provider'));
+  await discard(false);await wait(text(catalog,'Draft provider'));
+  await discard(true);await wait(text(catalog,'0/32 项'));
+  await clickText(panel+' button','返回');
  });
  await test('B03-new-session-and-confirmed-response',async()=>{
   await clickText(panel+' button','新建');await wait("!!document.querySelector('.ws-ai-chat__sessions select')?.value && !document.querySelector('.ws-ai-chat textarea')?.disabled");
@@ -154,7 +177,25 @@ try{
   await click('#workbench-nav-projects');await wait('!document.querySelector('+JSON.stringify(rail)+')');
   await openPanel();await wait(text('.ws-ai-chat__history','验收回复'));
  });
- exit=report.cases.length===5&&report.cases.every(x=>x.ok)?0:1;
+ await test('B06-draft-survives-navigation-collapse-and-blocks-deactivation',async()=>{
+  await wait("!document.querySelector('.ws-ai-chat textarea')?.disabled");
+  await fill(panel+' textarea','未提交消息验收草稿');
+  await wait("document.querySelector('.ws-ai-chat textarea')?.value==='未提交消息验收草稿'");
+  await click('#workbench-nav-plugins');await wait(exists('[data-plugin-select="weavespace.ai-chat"]'));
+  await click('[data-plugin-select="weavespace.ai-chat"]');
+  await click('[data-plugin="weavespace.ai-chat"]');
+  await wait("document.body.textContent.includes('暂不能停用')");
+  assert.equal(await ev('document.querySelector(\'[data-plugin="weavespace.ai-chat"]\').dataset.active'),'true');
+  await openPanel();await wait("document.querySelector('.ws-ai-chat textarea')?.value==='未提交消息验收草稿'");
+  await click('.ws-side-dock__toggle');await wait("!document.querySelector('.ws-ai-chat')");
+  await click('.ws-side-dock__toggle');await wait("document.querySelector('.ws-ai-chat textarea')?.value==='未提交消息验收草稿'");
+  await shot('draft-restored');
+  await discard(false);await wait("document.querySelector('.ws-ai-chat textarea')?.value==='未提交消息验收草稿'");
+  await discard(true);await wait("document.querySelector('.ws-ai-chat textarea')?.value===''");
+  await togglePlugin(false);await togglePlugin(true);await openPanel();
+  await wait(text('.ws-ai-chat__history','验收回复'));
+ });
+ exit=report.cases.length===6&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'ai-chat-browser.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);
