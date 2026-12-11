@@ -41,8 +41,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'B3-V final reviewed parent is not an ancestor' }
           $changed = @(git diff --name-only $base HEAD -- apps packages)
           if ($LASTEXITCODE -ne 0) { throw 'Unable to inspect production diff' }
-          if ($changed.Count -ne 1 -or $changed[0] -ne 'apps/shell/src/state/unsaved-mark-migration.ts') {
-            throw "B4 production scope must be the single executor module; got: $($changed -join ', ')"
+          $expected = @('apps/shell/src/state/unsaved-mark-migration.ts','apps/shell/src/state/unsaved-marks.ts')
+          if ($changed.Count -ne 2 -or @($changed | Where-Object { $_ -notin $expected }).Count -ne 0) {
+            throw "B4 production scope must be the executor plus backward-compatible journal receipt schema; got: $($changed -join ', ')"
           }
           git diff --check $base HEAD
           if ($LASTEXITCODE -ne 0) { throw 'Whitespace/conflict-marker check failed' }
