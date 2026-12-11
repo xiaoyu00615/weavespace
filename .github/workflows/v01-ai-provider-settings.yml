@@ -1,0 +1,75 @@
+name: WeaveSpace V0.1 AI provider settings
+on:
+  push:
+    branches: [feat/v01-ai-provider-settings]
+  pull_request:
+    paths:
+      - 'packages/contracts/ai-model-catalog.ts'
+      - 'packages/contracts/ai-client.ts'
+      - 'packages/ai/**'
+      - 'apps/server/src/ai-host-extension.ts'
+      - 'apps/shell/src/client/ai-client.ts'
+      - 'plugins/ai-chat/**'
+      - 'tests/native/ai-provider-catalog.test.mjs'
+      - 'tests/native/ai-host-registration.test.mjs'
+      - 'tools/build-ai-host-config.mjs'
+      - '.github/workflows/v01-ai-provider-settings.yml'
+permissions:
+  contents: read
+jobs:
+  provider-catalog:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Verify exact checkout
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+      - name: Install locked dependencies
+        run: |
+          npm ci --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --prefix apps/shell
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Typecheck and build
+        run: |
+          npm run typecheck
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run typecheck:apps
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build:shell
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Pure metadata contracts
+        run: |
+          node --experimental-strip-types --test tests/native/ai-provider-catalog.test.mjs 2>&1 | Tee-Object -FilePath provider-catalog.tap
+          exit $LASTEXITCODE
+      - name: Build real native backends
+        run: |
+          node tools/build-ai-session-native.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tools/build-ai-credential-native.mjs
+          exit $LASTEXITCODE
+      - name: Real Host admission and credential regressions
+        run: |
+          node --experimental-strip-types --test tests/native/ai-host-registration.test.mjs tests/native/ai-host-config-builder.test.mjs tests/native/ai-global-model-config.test.mjs 2>&1 | Tee-Object -FilePath provider-host.tap
+          exit $LASTEXITCODE
+      - name: Preserve results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: provider-settings-evidence
+          path: |
+            provider-catalog.tap
+            provider-host.tap
+          if-no-files-found: warn
+      - name: Source integrity
+        if: always()
+        run: git diff --exit-code HEAD --
