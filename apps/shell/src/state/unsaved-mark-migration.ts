@@ -568,9 +568,17 @@ export function runMarksMigration(args: RunMarksMigrationArgs): FlushResult {
     return resultWithBlock('target-unverified', 'preflight-failed');
   }
 
-  let txn = existing?.txn ?? null;
-  if (txn === null) txn = createUniqueTxn(inspection.entries, args.createTxn);
+  const txn = existing?.txn ?? createUniqueTxn(inspection.entries, args.createTxn);
   if (txn === null) return resultWithBlock('target-unverified', 'journal-write-failed');
+
+  if (existing !== null) {
+    const sourceNow = readUnsavedMarks(args.storage, args.from);
+    const targetNow = readUnsavedMarks(args.storage, args.to);
+    if (sourceNow.kind === 'absent' && targetNow.kind === 'absent'
+        && planned.plan.sourceCount === 0) {
+      return resultWithBlock('target-unverified', 'preflight-failed');
+    }
+  }
 
   const entry: MovingEntry = {
     txn,
