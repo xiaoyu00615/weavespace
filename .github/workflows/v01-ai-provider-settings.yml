@@ -1,7 +1,7 @@
 name: WeaveSpace V0.1 AI provider settings
 on:
   push:
-    branches: [feat/v01-ai-provider-settings, feat/v01-ai-provider-activation]
+    branches: [feat/v01-ai-provider-settings, feat/v01-ai-provider-activation, feat/v01-ai-bootstrap]
   pull_request:
     paths:
       - 'packages/contracts/ai-model-catalog.ts'
@@ -15,6 +15,9 @@ on:
       - 'tests/native/ai-provider-activation.test.mjs'
       - 'tests/native/ai-host-registration.test.mjs'
       - 'tools/build-ai-host-config.mjs'
+      - 'tools/dev/v01-*.mjs'
+      - 'tests/dev/v01-*.mjs'
+      - 'package.json'
       - '.github/workflows/v01-ai-provider-settings.yml'
 permissions:
   contents: read
@@ -70,6 +73,13 @@ jobs:
         run: |
           node --experimental-strip-types --test tests/native/ai-host-registration.test.mjs tests/native/ai-host-config-builder.test.mjs tests/native/ai-global-model-config.test.mjs 2>&1 | Tee-Object -FilePath provider-host.tap
           exit $LASTEXITCODE
+      - name: Integrated developer launcher and AI bootstrap
+        if: github.ref_name == 'feat/v01-ai-bootstrap' || github.head_ref == 'feat/v01-ai-bootstrap'
+        run: |
+          npm run test:dev-launcher 2>&1 | Tee-Object -FilePath developer-launcher.tap
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run test:dev-ai 2>&1 | Tee-Object -FilePath developer-ai-bootstrap.tap
+          exit $LASTEXITCODE
       - name: Real browser plugin regression
         run: |
           $owned = Join-Path $env:RUNNER_TEMP ('ai-provider-owned-' + [guid]::NewGuid().ToString('N'))
@@ -92,6 +102,8 @@ jobs:
           path: |
             provider-catalog.tap
             provider-host.tap
+            developer-launcher.tap
+            developer-ai-bootstrap.tap
           if-no-files-found: warn
       - name: Source integrity
         if: always()
