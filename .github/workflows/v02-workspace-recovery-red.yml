@@ -28,7 +28,7 @@ jobs:
           "control_exit=$rc" | Set-Content recovery-red-exits.log
           if ($rc -ne 0) { throw "Negative controls must pass; exit=$rc" }
           $raw = Get-Content -Raw recovery-control.tap
-          foreach ($line in @('# tests 12','# pass 8','# fail 0','# skipped 4')) {
+          foreach ($line in @('# tests 8','# pass 8','# fail 0','# skipped 0')) {
             if (-not $raw.Contains($line)) { throw "Unexpected CONTROL summary: missing $line" }
           }
       - name: Confirm expected RED behavior gaps
@@ -44,7 +44,7 @@ jobs:
           if ($rc -ne 1) { throw "Expected four contract RED failures (exit 1), got $rc" }
           $raw = Get-Content -Raw recovery-red.tap
           foreach ($line in @(
-            '# tests 12','# pass 0','# fail 4','# skipped 8',
+            '# tests 4','# pass 0','# fail 4','# skipped 0',
             'RED E01 repaired quarantine permits explicit monotone record-only addition (T90)',
             'RED E04 real quota failure on eligible record-only write is reported, old bytes intact',
             'RED E04 silent storage write fails readback without touching pointer or sample',
@@ -59,9 +59,32 @@ jobs:
           $base = 'e5e614401ce55a871fc4f8e3266d236b625dc1fb'
           git diff --exit-code $base HEAD -- apps packages
           if ($LASTEXITCODE -ne 0) { throw 'Production source changed during RED-only stage' }
-          $status = git status --porcelain
+          $status = @(git status --porcelain)
           if ($LASTEXITCODE -ne 0) { throw 'Unable to read worktree status' }
-          if ($status) { throw "Worktree unexpectedly dirty: $status" }
+          $unexpected = @($status | Where-Object { $_ -notmatch '^\?\? recovery-(control|red)\.tap
+      - name: Preserve raw first-run evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v02-04-workspace-recovery-red
+          path: |
+            recovery-control.tap
+            recovery-red.tap
+            recovery-red-exits.log
+          if-no-files-found: error
+ -and $_ -notmatch '^\?\? recovery-red-exits\.log
+      - name: Preserve raw first-run evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v02-04-workspace-recovery-red
+          path: |
+            recovery-control.tap
+            recovery-red.tap
+            recovery-red-exits.log
+          if-no-files-found: error
+ })
+          if ($unexpected.Count -gt 0) { throw "Unexpected worktree changes: $($unexpected -join '; ')" }
       - name: Preserve raw first-run evidence
         if: always()
         uses: actions/upload-artifact@v4
