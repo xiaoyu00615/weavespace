@@ -1,7 +1,7 @@
 name: WeaveSpace MR3 startup race
 on:
   push:
-    branches: [fix/v01-mr3-membership-readiness]
+    branches: [fix/v01-mr3-membership-readiness, fix/v01-audit-f02-mr3-controls]
 permissions:
   contents: read
 jobs:
