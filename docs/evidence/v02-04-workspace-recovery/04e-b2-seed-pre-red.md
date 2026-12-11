@@ -74,3 +74,17 @@ The `claims` array is an in-memory intent for a later caller. It is not a durabl
 - `main` and `release/v0.1-personal` remain unchanged.
 - PR #19 remains Draft; B2 is stacked on its branch.
 - No cross-window atomic-CAS claim.
+
+
+## Final Windows PRE/RED evidence
+
+- Fixed B1 parent: `ff8677f32ef95413b16f9de478de5cfcc688e34d`.
+- Tested workflow/test SHA: `f4d0346f8fdc4a98067d918e91f8edf03f0abffe`.
+- [Windows Run 48776898843](https://github.com/xiaoyu00615/weavespace/actions/runs/48776898843): completed / success.
+- Job `149954981526`: all steps passed on Windows Server 2025 / Node `v22.23.5`.
+- Frozen B1 controls: 8 tests / 8 pass / 0 fail / 0 skip / 0 todo.
+- B2 target RED: exactly 2 tests / 0 pass / 2 fail / 0 skip / 0 todo — the only missing exports are `newTxn` and `seedSources`.
+- Fixed-parent ancestry, no production diff, frozen B1 baseline identity, worktree ownership and artifact upload: pass.
+- Artifact `16518257629`, `v02-04e-b2-seed-pre-red`, 1,715 bytes; GitHub SHA-256 `3b3816a57d21539deac4c7a1527f6e8fee59cbe17161c2d909cee1931dd76fdf`.
+
+The RED failures are target capability failures, not import or harness errors. No assertions were weakened and no production code was changed.
