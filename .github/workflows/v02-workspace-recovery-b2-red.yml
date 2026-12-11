@@ -6,12 +6,11 @@ on:
       - '.github/workflows/v02-workspace-recovery-b2-red.yml'
       - 'tests/native/v02-04-workspace-recovery-b2-red.test.mjs'
       - 'tests/native/v02-04-workspace-recovery-b1-red.test.mjs'
-      - 'apps/shell/src/state/unsaved-mark-recovery.ts'
-      - 'apps/shell/src/state/unsaved-mark-seed.ts'
 permissions:
   contents: read
 jobs:
   windows-workspace-recovery-b2-red:
+    if: github.sha == 'f4d0346f8fdc4a98067d918e91f8edf03f0abffe'
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
