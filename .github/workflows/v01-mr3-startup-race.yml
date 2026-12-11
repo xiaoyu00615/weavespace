@@ -38,6 +38,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --experimental-strip-types --test tests/suites/136-dr01-verified-projects-wiring.test.ts 2>&1 | Tee-Object -FilePath mr3-takeover.tap
           exit $LASTEXITCODE
+      - name: Independent takeover mutation controls
+        run: |
+          node tools/dev/verify-mr3-takeover-mutations.mjs 2>&1 | Tee-Object -FilePath mr3-mutations.tap
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --exit-code HEAD --
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Original unmodified MR3-01 through MR3-06
         run: |
           & tools/browser/run-release-mark-recovery.ps1
@@ -56,6 +62,7 @@ jobs:
             ${{ runner.temp }}/mark-recovery-${{ github.run_id }}-${{ github.run_attempt }}/
             ${{ runner.temp }}/mark-race-${{ github.run_id }}-${{ github.run_attempt }}/
             mr3-takeover.tap
+            mr3-mutations.tap
           if-no-files-found: warn
       - name: Tracked source integrity
         if: always()
