@@ -1,48 +1,47 @@
 import {useEffect,useRef,useState} from 'react';
 import type {AiClientPort} from '../../../packages/contracts/ai-client.ts';
-import {normalizeAiEndpoint,parseAiCatalog,type AiCatalogProfile,type EndpointFormat} from '../../../packages/contracts/ai-model-catalog.ts';
-
-type Draft={id:string;label:string;model:string;address:string;format:EndpointFormat};
-const blank=():Draft=>({id:'',label:'',model:'',address:'',format:'base'});
+import {normalizeAiEndpoint,parseAiCatalog,type AiCatalogProfile} from '../../../packages/contracts/ai-model-catalog.ts';
+import {blankCatalogForm as blank,type CatalogForm as Draft,type CatalogDraft,type AiWorkState} from '../work-state.ts';
 
 /** Editing a draft never changes a live Host, credential, or network destination. */
-export function ProviderCatalogPanel({port,project,locked}:{port:AiClientPort;project:string;locked:boolean}){
- const [catalog,setCatalog]=useState<readonly AiCatalogProfile[]>([]);
- const [draft,setDraft]=useState<Draft>(blank);
+export function ProviderCatalogPanel({port,project,locked,work}:{port:AiClientPort;project:string;locked:boolean;work:AiWorkState}){
+ const {catalog,form:draft,dirty,staged}=work.catalog(project);
+ const patch=(value:Partial<CatalogDraft>)=>work.setCatalog(project,{...work.catalog(project),...value});
+ const setDraft=(value:Draft)=>patch({form:value});
  const [notice,setNotice]=useState('');
  const [pending,setPending]=useState(false);
- const [dirty,setDirty]=useState(false);
- const [staged,setStaged]=useState(false);
  const alive=useRef(true);
  const file=useRef<HTMLInputElement>(null);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
- const disabled=locked||pending;
+ const disabled=locked||pending||!project;
  let endpoint='';
  try{endpoint=normalizeAiEndpoint(draft.address,draft.format);}catch{/* invalid until complete */}
- function change<K extends keyof Draft>(key:K,value:Draft[K]){setDraft(d=>({...d,[key]:value}));}
+ function change<K extends keyof Draft>(key:K,value:Draft[K]){patch({form:{...work.catalog(project).form,[key]:value}});}
  function replace(next:readonly AiCatalogProfile[]){
-  setCatalog(next);setDraft(blank());setDirty(false);setStaged(false);
+  patch({catalog:next,form:blank(),dirty:false,staged:false});
  }
  async function loadActive(){
   if(disabled||!project||!port.modelCatalog)return;
   if((dirty||draft.id||draft.label||draft.model||draft.address)&&!window.confirm('用 Host 当前模型目录替换未导出的草稿？'))return;
+  const finish=work.begin();if(!finish)return;
   setPending(true);
   try{
    const result=parseAiCatalog(await port.modelCatalog(project));
-   if(alive.current){replace(result);setNotice('已读取当前生效的模型目录；以下编辑仅修改草稿。');}
+   replace(result);if(alive.current)setNotice('已读取当前生效的模型目录；以下编辑仅修改草稿。');
   }catch{if(alive.current)setNotice('无法读取 Host 模型目录；原草稿未改变。');}
-  finally{if(alive.current)setPending(false);}
+  finally{finish();if(alive.current)setPending(false);}
  }
  async function importFile(selected:File|undefined){
   if(disabled||!selected)return;
   if((dirty||draft.id||draft.label||draft.model||draft.address)&&!window.confirm('用选中的目录文件替换草稿？'))return;
+  const finish=work.begin();if(!finish)return;
   setPending(true);
   try{
    if(selected.size>65536)throw Error('size');
    const result=parseAiCatalog(JSON.parse(await selected.text()));
-   if(alive.current){replace(result);setDirty(true);setNotice('已导入模型目录草稿，尚未应用到 Host。');}
+   patch({catalog:result,form:blank(),dirty:true,staged:false});if(alive.current)setNotice('已导入模型目录草稿，尚未应用到 Host。');
   }catch{if(alive.current)setNotice('文件格式无效，仅接受不含密钥的模型目录 JSON。');}
-  finally{if(alive.current)setPending(false);}
+  finally{finish();if(alive.current)setPending(false);}
  }
  function saveDraft(){
   if(disabled||!endpoint)return;
@@ -51,24 +50,24 @@ export function ProviderCatalogPanel({port,project,locked}:{port:AiClientPort;pr
    const prior=catalog.find(p=>p.id===profile.id);
    if(prior&&prior.endpoint!==profile.endpoint&&!window.confirm('请求地址发生变化。旧地址的 API Key 不会自动用于新地址。继续编辑草稿？'))return;
    const next=prior?catalog.map(p=>p.id===profile.id?profile:p):[...catalog,profile];
-   setCatalog(parseAiCatalog(next));setDraft(blank());setDirty(true);setStaged(false);setNotice('已保存到草稿，尚未应用到 Host。');
+   patch({catalog:parseAiCatalog(next),form:blank(),dirty:true,staged:false});setNotice('已保存到草稿，尚未应用到 Host。');
   }catch{setNotice('模型配置无效或超过 32 项。');}
  }
  function remove(id:string){
   if(disabled||!window.confirm('从草稿移除此模型？不会删除现有会话或系统凭据。'))return;
-  setCatalog(c=>c.filter(p=>p.id!==id));if(draft.id===id)setDraft(blank());
-  setDirty(true);setStaged(false);setNotice('已从草稿移除，尚未应用到 Host。');
+  patch({catalog:catalog.filter(p=>p.id!==id),form:draft.id===id?blank():draft,dirty:true,staged:false});setNotice('已从草稿移除，尚未应用到 Host。');
  }
  async function stage(){
   if(disabled||!project||!port.stageModelCatalog||!dirty)return;
   if(draft.id||draft.label||draft.model||draft.address){setNotice('请先保存或清空当前编辑表单。');return;}
   if(!window.confirm('将完整草稿提交给本机系统确认？此操作替换下次启动的模型目录，不会立即改变当前连接。'))return;
+  const finish=work.begin();if(!finish)return;
   setPending(true);
   try{
    await port.stageModelCatalog(project,parseAiCatalog(catalog));
-   if(alive.current){setDirty(false);setStaged(true);setNotice('本机已确认保存。请先保存工作台文档，再正常关闭并重新启动 Host；新配置将在下次启动生效。');}
+   patch({dirty:false,staged:true});if(alive.current)setNotice('本机已确认保存。请先保存工作台文档，再正常关闭并重新启动 Host；新配置将在下次启动生效。');
   }catch{if(alive.current)setNotice('配置保存未确认。可能已取消、权限变化或 Host 不支持；请勿假定配置已应用。');}
-  finally{if(alive.current)setPending(false);}
+  finally{finish();if(alive.current)setPending(false);}
  }
  function download(){
   if(disabled||!catalog.length)return;
