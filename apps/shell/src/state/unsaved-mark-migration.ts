@@ -74,7 +74,7 @@ export interface MigrationExecutionContext {
   storage: StorageLike | null;
   state: MigrationPlanState;
   port: MigrationExecutionPort;
-  pointerMeta: PointerMeta;
+  pointerMetaFor(workspaceKey: string): PointerMeta;
 }
 
 export interface RunMarksMigrationArgs extends MigrationExecutionContext {
@@ -345,11 +345,17 @@ function settleMemory(
   }
 }
 
-function pointerReady(storage: StorageLike | null, workspaceKey: string, digest: string): boolean {
-  const pointer = readPointer(storage);
+function pointerMatches(
+  pointer: ReturnType<typeof readPointer>,
+  workspaceKey: string,
+  digest: string,
+  meta: PointerMeta,
+): boolean {
   return pointer.kind === 'present'
     && pointer.workspaceKey === workspaceKey
-    && pointer.digest === digest;
+    && pointer.digest === digest
+    && pointer.mode === meta.mode
+    && JSON.stringify(pointer.projects) === JSON.stringify(meta.projects);
 }
 
 /**
@@ -363,7 +369,7 @@ interface PointerWriteGuard {
 function finishVerified(
   storage: StorageLike | null,
   entry: MovingEntry,
-  pointerMeta: PointerMeta,
+  pointerMetaFor: (workspaceKey: string) => PointerMeta,
   port: MigrationExecutionPort,
   consumed: readonly UnsavedMark[] | null,
   pointerWrite: PointerWriteGuard,
@@ -377,13 +383,17 @@ function finishVerified(
     return resultWithBlock('target-unverified', 'target-write-failed');
   }
 
+  let pointerMeta: PointerMeta;
+  try {
+    pointerMeta = pointerMetaFor(entry.to);
+  } catch {
+    return resultWithBlock('pointer-pending', 'pointer-write-failed');
+  }
   let pointer = readPointer(storage);
   if (pointer.kind === 'unavailable' || pointer.kind === 'invalid') {
     return resultWithBlock('pointer-pending', 'pointer-write-failed');
   }
-  if (!(pointer.kind === 'present'
-      && pointer.workspaceKey === entry.to
-      && pointer.digest === digest)) {
+  if (!pointerMatches(pointer, entry.to, digest, pointerMeta)) {
     // A journal flush can touch a chain of entries. Share this guard across
     // the whole invocation so the global pointer is written at most once.
     if (pointerWrite.attempted) {
@@ -398,7 +408,7 @@ function finishVerified(
   target = readUnsavedMarks(storage, entry.to);
   pointer = readPointer(storage);
   if (!verifyDelivery(entry, target)
-      || !pointerReady(storage, entry.to, digest)
+      || !pointerMatches(pointer, entry.to, digest, pointerMeta)
       || target.kind !== 'present'
       || target.commit?.digest !== digest) {
     return resultWithBlock('pointer-pending', 'pointer-write-failed');
@@ -409,8 +419,7 @@ function finishVerified(
   const finalPointer = readPointer(storage);
   if (!verifyDelivery(entry, finalTarget)
       || finalPointer.kind !== 'present'
-      || finalPointer.workspaceKey !== entry.to
-      || finalPointer.digest !== digest) {
+      || !pointerMatches(finalPointer, entry.to, digest, pointerMeta)) {
     return resultWithBlock('target-unverified', 'target-write-failed');
   }
 
@@ -481,7 +490,7 @@ function writePlannedTarget(
   return finishVerified(
     args.storage,
     verifiedEntry,
-    args.pointerMeta,
+    args.pointerMetaFor,
     args.port,
     consumed,
     pointerWrite,
@@ -577,7 +586,7 @@ export function runMarksMigration(args: RunMarksMigrationArgs): FlushResult {
   const pointerWrite: PointerWriteGuard = { attempted: false };
   const target = readUnsavedMarks(args.storage, args.to);
   if (existing && verifyDelivery(existing, target)) {
-    return finishVerified(args.storage, existing, args.pointerMeta, args.port, null, pointerWrite);
+    return finishVerified(args.storage, existing, args.pointerMetaFor, args.port, null, pointerWrite);
   }
   if (existing && existing.attempts >= MAX_ATTEMPTS && !args.force) {
     return resultWithBlock('target-unverified', 'retry-budget');
@@ -688,7 +697,7 @@ export function flushMigrationJournal(
 
     const target = readUnsavedMarks(args.storage, entry.to);
     if (verifyDelivery(entry, target)) {
-      add(finishVerified(args.storage, entry, args.pointerMeta, args.port, null, pointerWrite));
+      add(finishVerified(args.storage, entry, args.pointerMetaFor, args.port, null, pointerWrite));
       continue;
     }
 
