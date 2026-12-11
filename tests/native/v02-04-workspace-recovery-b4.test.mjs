@@ -118,7 +118,7 @@ function putEntry(storage, {
 }
 
 function makeArgs(storage, port = makePort().port, state = makeState()) {
-  return { storage, state, port, pointerMeta: META };
+  return { storage, state, port, pointerMetaFor: () => META };
 }
 
 function writesFor(storage, key) {
