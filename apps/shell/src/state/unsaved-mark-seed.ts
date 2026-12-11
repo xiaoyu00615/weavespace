@@ -52,7 +52,7 @@ const TXN_PATTERN = /^mv-[0-9a-z]+-[0-9a-f]{6}$/;
 /** New transaction identity: mv-<base36 timestamp>-<six lowercase hex digits>. */
 export function newTxn(now: number = Date.now(), random: number = Math.random()): string {
   const timestamp = Number.isFinite(now) && now >= 0
-    ? Math.floor(now)
+    ? Math.min(Math.floor(now), Number.MAX_SAFE_INTEGER)
     : Date.now();
   const sample = Number.isFinite(random)
     ? Math.max(0, Math.min(0.9999999999999999, random))
