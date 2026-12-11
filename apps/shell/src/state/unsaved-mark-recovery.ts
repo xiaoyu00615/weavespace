@@ -74,8 +74,20 @@ export function verifyDelivery(entry: MovingEntry, target: MarksRead): boolean {
 export type ChainStop = 'end' | 'broken' | 'cycle' | 'truncated';
 export type ChainFailure = 'invalid-start' | 'invalid-journal' | 'no-edge' | 'broken' | 'ambiguous' | 'unreadable';
 
+export interface VerifiedHop {
+  kind: MovingEntry['kind'];
+  from: string;
+  to: string;
+  ts: string;
+  phase: MovingEntry['phase'];
+}
+
+function publicHops(entries: readonly MovingEntry[]): VerifiedHop[] {
+  return entries.map(({ kind, from, to, ts, phase }) => ({ kind, from, to, ts, phase }));
+}
+
 export type ChainResult =
-  | { ok: true; terminalKey: string; hops: MovingEntry[]; stop: ChainStop; truncated: boolean }
+  | { ok: true; terminalKey: string; hops: VerifiedHop[]; stop: ChainStop; truncated: boolean }
   | { ok: false; reason: ChainFailure };
 
 function soleOutEdge(at: string, entries: readonly MovingEntry[]): MovingEntry | 'none' | 'multi' {
@@ -133,18 +145,18 @@ export function resolveChain(
     if (edge === 'none') {
       return hops.length === 0
         ? { ok: false, reason: 'no-edge' }
-        : { ok: true, terminalKey: at, hops, stop: 'end', truncated: false };
+        : { ok: true, terminalKey: at, hops: publicHops(hops), stop: 'end', truncated: false };
     }
     if (edge === 'multi') return { ok: false, reason: 'ambiguous' };
 
     // The thirteenth edge is not read or followed; it only proves truncation.
     if (hops.length === MAX_CHAIN) {
-      return { ok: true, terminalKey: at, hops, stop: 'truncated', truncated: true };
+      return { ok: true, terminalKey: at, hops: publicHops(hops), stop: 'truncated', truncated: true };
     }
 
     // A cycle is a known boundary. Do not try to verify or follow its repeated node.
     if (seen.has(edge.to)) {
-      return { ok: true, terminalKey: at, hops, stop: 'cycle', truncated: false };
+      return { ok: true, terminalKey: at, hops: publicHops(hops), stop: 'cycle', truncated: false };
     }
 
     const evidence = verifyHop(edge, readRecord);
@@ -152,7 +164,7 @@ export function resolveChain(
     if (evidence === 'unverified') {
       return hops.length === 0
         ? { ok: false, reason: 'broken' }
-        : { ok: true, terminalKey: at, hops, stop: 'broken', truncated: false };
+        : { ok: true, terminalKey: at, hops: publicHops(hops), stop: 'broken', truncated: false };
     }
 
     seen.add(edge.to);
@@ -168,7 +180,14 @@ export interface SeedPlanningState {
 
 export interface SeedSourceCandidate {
   sourceKey: string;
-  hops: MovingEntry[];
+  hops: VerifiedHop[];
+  terminalRecord: {
+    savedAt: string;
+    degraded: boolean;
+    digest: string;
+    marksCount: number;
+    carryCount: number;
+  };
   stop: ChainStop;
   truncated: boolean;
   marks: UnsavedMark[];
@@ -380,6 +399,9 @@ export function planMarksMigration(args: MigrationPlanArgs):
   if (!isWorkspaceKey(from) || !isWorkspaceKey(to) || from === to) {
     return { ok: false, reason: 'invalid-key' };
   }
+  // Runtime tabs and current-key hints belong to state.workspaceKey. Never
+  // fold another workspace's in-memory state into a migration from this key.
+  if (args.state.workspaceKey !== from) return { ok: false, reason: 'entry-stale' };
   const view = asReadOnlyStorage(args.storage);
 
   const fromDisk = readUnsavedMarks(view, from);
