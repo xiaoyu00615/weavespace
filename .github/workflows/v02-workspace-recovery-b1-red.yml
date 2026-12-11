@@ -59,6 +59,7 @@ jobs:
           if ($raw -match 'ERR_MODULE_NOT_FOUND|SyntaxError|Cannot find module') {
             throw 'RED must fail at target capability assertions, not import or harness errors'
           }
+          exit 0
       - name: Prove worktree contains only owned evidence outputs
         if: always()
         shell: pwsh
