@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
-import { mkdtempSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, existsSync, rmSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -117,7 +117,7 @@ test('F06-02 already-closed child produces confirmed diagnostic without timeout'
 
 test('F07-05 developer Host refuses marked formal Store without touching lock or starting a process',{timeout:30000},async()=>{
  const {ensureStoreKind}=await import('../../tools/release/manager.mjs');
- const fixture=mkdtempSync(join(tmpdir(),'ws-formal-refusal-'));
+ const fixture=mkdtempSync(join(realpathSync.native(tmpdir()),'ws-formal-refusal-'));
  const hp=await port();let sp=await port();while(sp===hp)sp=await port();
  let child;
  try{
