@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { inspectAiProjects, buildAiHostConfig } from '../build-ai-host-config.mjs';
 const MAX=65536;
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
-const invalid=()=>Error('AI bootstrap receipt or configuration unavailable; use dev:ai:init while Host is closed');
+const invalid=()=>Error('AI bootstrap receipt or configuration unavailable; use explicit AI initialization while Host is closed');
 const require=createRequire(import.meta.url);
 
 export function loadBootstrapVault(root){
