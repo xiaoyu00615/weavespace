@@ -94,7 +94,7 @@ try{
   await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8,nativeVirtualKeyCode:8});
   await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8,nativeVirtualKeyCode:8});
   await wait("document.querySelector('.plugin-manager input[type=search]').value===''");
-  await wait('JSON.stringify('+pluginIdsExpr+') === '+JSON.stringify(JSON.stringify(ids)));
+  await wait('JSON.stringify('+pluginIdsExpr+') === '+JSON.stringify(JSON.stringify(expectedPluginIds)));
   assert.deepEqual(await ev(pluginIdsExpr), expectedPluginIds);
   await click('[data-plugin-select="weavespace.dsh-ai"]');
   assert.equal(await ev('document.querySelector(\'[data-plugin="weavespace.dsh-ai"]\').dataset.active'),'false','DSH stays disabled');
