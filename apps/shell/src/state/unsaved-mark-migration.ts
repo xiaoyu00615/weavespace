@@ -457,12 +457,13 @@ function writePlannedTarget(
 
   // The verified target is authoritative. The phase update is advisory only.
   const verifiedEntry: MovingEntry = { ...entry, phase: 'record-verified' };
-  if (write.ok) updatePhase(args.storage, verifiedEntry, 'record-verified');
+  // The storage proof is authoritative even when the writer returned an
+  // ambiguous failure; phase is advisory and is updated best-effort.
+  if (write.ok || verifyDelivery(entry, target)) updatePhase(args.storage, verifiedEntry, 'record-verified');
 
-  // Even if the write API reported an ambiguous failure, verifyDelivery decides.
   return finishVerified(
     args.storage,
-    write.ok ? verifiedEntry : entry,
+    verifiedEntry,
     args.pointerMeta,
     args.port,
     consumed,
@@ -489,6 +490,14 @@ function advanceUnverified(
 
   const planned = planCurrent(args, entry.from, entry.to, entry);
   if (!planned.ok || !planIsComplete(planned.plan)) {
+    return resultWithBlock('target-unverified', 'preflight-failed');
+  }
+  const sourceNow = readUnsavedMarks(args.storage, entry.from);
+  const targetNow = readUnsavedMarks(args.storage, entry.to);
+  // An existing transaction with neither durable side and no live candidate
+  // cannot be converted into an empty success after an out-of-order deletion.
+  if (sourceNow.kind === 'absent' && targetNow.kind === 'absent'
+      && planned.plan.sourceCount === 0) {
     return resultWithBlock('target-unverified', 'preflight-failed');
   }
 
@@ -618,6 +627,13 @@ export function flushMigrationJournal(
     }
     const entry = latest.entries.find((item) => item.txn === original.txn);
     if (!entry || terminal(entry)) continue;
+    if (collidesWithOtherDirection(latest.entries, entry.from, entry.to, entry)) {
+      add(resultWithBlock(
+        currentKey === entry.from ? 'source-of-pending-move' : 'target-unverified',
+        'entry-conflict',
+      ));
+      continue;
+    }
 
     const superseded = trySupersede(args.storage, entry, latest.entries);
     if (superseded === 'superseded') {
