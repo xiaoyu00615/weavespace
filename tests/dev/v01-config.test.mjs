@@ -34,13 +34,15 @@ test('development defaults isolate data by worktree and reserve release ports', 
 });
 
 test('child environment ignores ambient AI, NODE_OPTIONS, port and proxy; only Host receives explicit AI config', () => {
-  const original = { WS_AI_HOST_CONFIG:'old', NODE_OPTIONS:'--require unwanted', WS_PORT:'5177', WS_API_TARGET:'http://wrong', OTHER:'keep' };
+  const original = { WS_AI_HOST_CONFIG:'old', NODE_OPTIONS:'--require unwanted', WS_PORT:'5177', WS_API_TARGET:'http://wrong', ws_api_target:'http://wrong-case', ws_ai_host_config:'old-case', OTHER:'keep' };
   const shell = childEnv(original,5297);
   assert.equal(shell.WS_AI_HOST_CONFIG,undefined);
   assert.equal(shell.NODE_OPTIONS,undefined);
   assert.equal(shell.WS_PORT,undefined);
   assert.equal(shell.WS_API_TARGET,'http://127.0.0.1:5297');
   assert.equal(shell.OTHER,'keep');
+  assert.equal(shell.ws_api_target,undefined);
+  assert.equal(shell.ws_ai_host_config,undefined);
   assert.equal(childEnv(original,5297,'{}').WS_AI_HOST_CONFIG,'{}');
   assert.equal(original.WS_AI_HOST_CONFIG,'old');
 });
