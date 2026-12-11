@@ -277,7 +277,12 @@ export function planSeedSources(
   const terminal = readUnsavedMarks(view, chain.terminalKey);
   if (terminal.kind === 'unavailable') return { ok: false, reason: 'source-unreadable' };
   if (terminal.kind === 'invalid') {
-    return { ok: false, reason: terminal.writable ? 'source-corrupt' : 'source-locked' };
+    // An invalid terminal is not delivery evidence and therefore not a claim.
+    // Keep the caller's own record as the only usable base; never repair or adopt it here.
+    return {
+      ok: true, ownMarks, ownCarry, proposedMarks: ownMarks, proposedCarry: ownCarry,
+      rebuildOwn, journalQuarantined: false, sourceCandidate: null, blockedReason: null,
+    };
   }
   if (terminal.kind === 'absent') {
     return {
