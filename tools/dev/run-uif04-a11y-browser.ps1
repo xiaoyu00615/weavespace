@@ -68,6 +68,19 @@ try {
     New-Item -ItemType Directory -Path $fixture | Out-Null
     $doc = Join-Path $fixture 'dock-fixture.md'
     Set-Content -LiteralPath $doc -Value '# Dock owned fixture' -Encoding utf8NoBOM
+    Set-Content -LiteralPath (Join-Path $fixture 'dock-second.md') -Value '# Second owned fixture' -Encoding utf8NoBOM
+    Set-Content -LiteralPath (Join-Path $fixture 'dock-third.md') -Value '# Third owned fixture' -Encoding utf8NoBOM
+    Set-Content -LiteralPath (Join-Path $fixture 'dock-fourth-a-long-filename-for-horizontal-overflow.md') -Value '# Fourth owned fixture' -Encoding utf8NoBOM
+    foreach ($folder in @('left','right')) {
+      $folderPath = Join-Path $fixture $folder
+      New-Item -ItemType Directory -Path $folderPath | Out-Null
+      Set-Content -LiteralPath (Join-Path $folderPath 'same.md') -Value "# Same document from $folder" -Encoding utf8NoBOM
+    }
+    $fixtureBefore = @(Get-ChildItem -LiteralPath $fixture -File -Recurse | Sort-Object FullName | ForEach-Object {
+      [ordered]@{ path=$_.FullName.Substring($fixture.Length + 1).Replace([char]92,'/'); sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
+    })
+    $fixtureBeforeJson = ConvertTo-Json -InputObject $fixtureBefore -Depth 4 -Compress
+    $fixtureBeforeJson | Set-Content -Encoding utf8 (Join-Path $ev 'fixture-before.json')
     $before = (Get-FileHash -LiteralPath $doc -Algorithm SHA256).Hash
     $dockHost = Start-Process -FilePath $nodePath -ArgumentList @('apps/server/src/main.ts',('"' + $fixture + '"'),'5177') -WorkingDirectory $root -RedirectStandardOutput (Join-Path $ev 'dock-host.stdout.log') -RedirectStandardError (Join-Path $ev 'dock-host.stderr.log') -PassThru
     Wait-Ready { (Invoke-WebRequest -Uri 'http://127.0.0.1:5177/api/health' -TimeoutSec 2).StatusCode -eq 200 } $dockHost 'Dock isolated legacy Host'
@@ -101,6 +114,44 @@ try {
       if ($rc -ne 0) { throw "Browser 160 failed: $rc" }
       $lineReport = Get-Content -Raw (Join-Path $ev 'browser160-lines.json') | ConvertFrom-Json
       if ($lineReport.head -ne $actual -or $lineReport.exit -ne 0 -or $lineReport.cases.Count -ne 6 -or @($lineReport.cases | Where-Object { $_.ok -ne $true }).Count -ne 0) { throw 'Incomplete Browser 160 evidence' }
+    }
+    if ($env:WS_ADAPTIVE161 -eq '1') {
+      # Browser160 intentionally leaves an unsaved in-memory edit. Restart the disposable Host so Browser161 starts from disk-backed fixture bytes.
+      Stop-Owned $dockHost
+      $dockHost = $null
+      for ($i=0; $i -lt 40; $i++) {
+        if (-not (Get-NetTCPConnection -LocalPort 5177 -State Listen -ErrorAction SilentlyContinue)) { break }
+        Start-Sleep -Milliseconds 250
+      }
+      if (Get-NetTCPConnection -LocalPort 5177 -State Listen -ErrorAction SilentlyContinue) { throw 'Previous Host listener did not release port 5177' }
+      $dockHost = Start-Process -FilePath $nodePath -ArgumentList @('apps/server/src/main.ts',('"' + $fixture + '"'),'5177') -WorkingDirectory $root -RedirectStandardOutput (Join-Path $ev 'dock-host161.stdout.log') -RedirectStandardError (Join-Path $ev 'dock-host161.stderr.log') -PassThru
+      Wait-Ready { (Invoke-WebRequest -Uri 'http://127.0.0.1:5177/api/health' -TimeoutSec 2).StatusCode -eq 200 } $dockHost 'Fresh isolated legacy Host Browser161'
+      @{ scope='fresh legacy Host / same owned NTFS fixture / cleared in-memory edits'; root=$fixture; pid=$dockHost.Id; port=5177; sha=$actual } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'dock-host161-context.json')
+      # Browser160 also stresses the renderer; isolate Browser161 in a fresh Chrome process/profile.
+      Stop-Owned $chrome
+      $chrome = $null
+      for ($i=0; $i -lt 40; $i++) {
+        if (-not (Get-NetTCPConnection -LocalPort 9225 -State Listen -ErrorAction SilentlyContinue)) { break }
+        Start-Sleep -Milliseconds 250
+      }
+      if (Get-NetTCPConnection -LocalPort 9225 -State Listen -ErrorAction SilentlyContinue) { throw 'Previous Chrome CDP listener did not release port 9225' }
+      $profile161 = Join-Path $env:WS_CI_OWNED_TEMP 'a11y-chrome-profile-161'
+      if (Test-Path -LiteralPath $profile161) { throw 'Browser161 profile already exists' }
+      $chrome = Start-Process -FilePath $chromePath -ArgumentList @('--headless=new','--no-first-run','--no-default-browser-check','--disable-background-networking','--remote-debugging-address=127.0.0.1','--remote-debugging-port=9225',('--user-data-dir="' + $profile161 + '"'),'--window-size=1600,900',$env:WS_A11Y_APP_URL) -RedirectStandardOutput (Join-Path $ev 'chrome161.stdout.log') -RedirectStandardError (Join-Path $ev 'chrome161.stderr.log') -PassThru
+      Wait-Ready { @((Invoke-RestMethod -Uri 'http://127.0.0.1:9225/json/list' -TimeoutSec 2) | Where-Object { $_.type -eq 'page' -and $_.url -eq $env:WS_A11Y_APP_URL }).Count -eq 1 } $chrome 'Fresh Chrome CDP Browser161'
+      @{ sha=$actual; scope='real Shell / owned Host fixture / fresh Chrome process and profile'; chrome=$chromePath; profile=$profile161; chromePid=$chrome.Id } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'browser161-context.json')
+      node tests/browser/161-ui-f04-05-adaptive-toolbar.test.mjs 2>&1 | Tee-Object -FilePath (Join-Path $ev 'browser161-native.log')
+      $rc = $LASTEXITCODE
+      "browser161-native=$rc" | Tee-Object -FilePath (Join-Path $root 'ci-exits.log') -Append
+      $fixtureAfter = @(Get-ChildItem -LiteralPath $fixture -File -Recurse | Sort-Object FullName | ForEach-Object {
+        [ordered]@{ path=$_.FullName.Substring($fixture.Length + 1).Replace([char]92,'/'); sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
+      })
+      $fixtureAfterJson = ConvertTo-Json -InputObject $fixtureAfter -Depth 4 -Compress
+      [ordered]@{ before=$fixtureBefore; after=$fixtureAfter; unchanged=($fixtureBeforeJson -ceq $fixtureAfterJson) } | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 (Join-Path $ev 'fixture-hashes.json')
+      if ($fixtureBeforeJson -cne $fixtureAfterJson) { throw 'Adaptive toolbar browser test changed or added fixture files' }
+      if ($rc -ne 0) { throw "Browser 161 failed: $rc" }
+      $adaptiveReport = Get-Content -Raw (Join-Path $ev 'browser161-toolbar.json') | ConvertFrom-Json
+      if ($adaptiveReport.head -ne $actual -or $adaptiveReport.exit -ne 0 -or $adaptiveReport.cases.Count -ne 6 -or @($adaptiveReport.cases | Where-Object { $_.ok -ne $true }).Count -ne 0 -or $adaptiveReport.browser -notmatch '^Chrome/') { throw 'Incomplete Browser 161 evidence' }
     }
   }
 } finally {

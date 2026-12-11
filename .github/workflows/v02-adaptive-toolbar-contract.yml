@@ -1,0 +1,38 @@
+name: WeaveSpace V0.2-03 / Adaptive toolbar contract
+on:
+  push:
+    branches:
+      - 'feat/v02-adaptive-toolbar'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Verify fixed SHA and run native toolbar contract
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          node --test --test-reporter=tap tests/suites/159-ui-f04-05-adaptive-toolbar.test.ts 2>&1 | Tee-Object -FilePath toolbar-contract.tap
+          $rc=$LASTEXITCODE
+          "contract=$rc" | Set-Content exits.log
+          exit $rc
+      - name: Verify tracked tree unchanged
+        if: always()
+        run: git diff --exit-code HEAD --
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: adaptive-toolbar-contract-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            toolbar-contract.tap
+            exits.log
+          if-no-files-found: error
