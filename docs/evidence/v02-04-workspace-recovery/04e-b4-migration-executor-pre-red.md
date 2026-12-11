@@ -92,3 +92,34 @@ B4 adds exactly one production module: `apps/shell/src/state/unsaved-mark-migrat
 - B1/B2/B3 reviewed production modules and frozen tests remain unchanged.
 - `main` and `release/v0.1-personal` remain unchanged.
 - PR #19, #20 and #21 remain Draft; B4 is stacked on PR #21.
+
+
+## Final Windows PRE/RED evidence
+
+- Fixed B3-V parent: `bb6dd7e93127aa5a806156e447c42d2146a17d36`.
+- Tested PRE/RED SHA: `de5c88d007e747fc0e3536115f3fa72c8d7bfdf7`.
+- [Windows Run 48791321237](https://github.com/xiaoyu00615/weavespace/actions/runs/48791321237): completed / success.
+- Job `150004847706`: every step passed on Windows Server 2025 / Node `v22.23.5`.
+- Frozen B1 controls: 8 / 8 pass / 0 fail / 0 skip / 0 todo.
+- Frozen B2 API + semantic baseline: 26 / 26 pass / 0 fail / 0 skip / 0 todo.
+- Frozen B3 API + semantic baseline: 30 / 30 pass / 0 fail / 0 skip / 0 todo.
+- B4 target RED: exactly 2 / 2 expected failures, 0 pass / 0 skip / 0 todo — missing `runMarksMigration` and `flushMigrationJournal`.
+- Fixed-parent ancestry, no production diff, frozen B1/B2/B3 test identities, whitespace, worktree ownership and artifact upload: pass.
+- Artifact `16525516763`, `v02-04e-b4-migration-pre-red`, 4,579 bytes; GitHub SHA-256 `2f8b41b73d3a89c9cf286b5c317cdcb1963344932f06493b59789a8c84f53f4b`.
+- The PRE/RED workflow is frozen to the authoritative evidence SHA in follow-up workflow-only commit `a4ee1cba5f56ef5268b82670482e3406e1b06b6a`; follow-up run [48791870368](https://github.com/xiaoyu00615/weavespace/actions/runs/48791870368) was correctly skipped. Later B4 production changes cannot accidentally rerun the no-production-diff gate.
+
+The two RED failures are the intended missing API assertions. No production code changed, no B1/B2/B3 baseline test was edited, and no assertion was weakened.
+
+## Final branch and release boundary
+
+- Current B4 branch head: `a4ee1cba5f56ef5268b82670482e3406e1b06b6a`.
+- Tested PRE/RED SHA: `de5c88d007e747fc0e3536115f3fa72c8d7bfdf7`.
+- B4 is stacked on PR #21 at fixed B3-V parent `bb6dd7e93127aa5a806156e447c42d2146a17d36`.
+- PR #19, #20 and #21 remain open Draft; no PR targets `main`.
+- `main` remains `b1003e59d5ba7489c3b65898a04fd479fda7be38`.
+- `release/v0.1-personal` remains `24c15cb9b198a787169127b0cdadcecc31d7288f`.
+- No merge, release movement, Provider wiring, migration execution or DSH activation occurred.
+
+## Next action
+
+B4-GREEN may now add only `apps/shell/src/state/unsaved-mark-migration.ts` plus its focused semantic tests and GREEN workflow. B1/B2/B3 production modules and frozen tests remain immutable. B4-V must independently review exact write ordering, retry and restart transitions, delivery proof, pointer read-back, source deletion, tombstone persistence, attempt accounting, quarantine and zero-write failure cases.
