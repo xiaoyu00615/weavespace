@@ -43,7 +43,7 @@ export function measureLineGutter(
   const height = rect.height;
 
   // Do not retain stale geometry if the browser cannot reproduce the textarea layout.
-  if (!Number.isFinite(height) || Math.abs(height - area.scrollHeight) > 2) return null;
+  if (!Number.isFinite(height) || Math.abs(Math.max(area.clientHeight, height) - area.scrollHeight) > 2) return null;
   if (tops.length !== mirror.children.length) return null;
   if (tops.some((top, index) => !Number.isFinite(top) || (index > 0 && top <= tops[index - 1]))) {
     return null;
