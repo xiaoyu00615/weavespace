@@ -45,12 +45,13 @@ function readKind(path){
   return record.kind;
  }catch{throw Error('Invalid Store kind marker: '+path);}
 }
-export function ensureStoreKind(path,kind,{adoptLegacy=false}={}){
+export function ensureStoreKind(path,kind,{adoptLegacy=false,create=false}={}){
  if(!['development','release'].includes(kind))throw Error('Invalid Store kind');
  const target=resolve(path);
  for(let parent=dirname(target);parent!==dirname(parent);parent=dirname(parent)){
   if(markerExists(join(parent,STORE_KIND_FILE)))throw Error('Nested Store under a marked ancestor refused');
  }
+ if(create&&!markerExists(target))mkdirSync(target,{recursive:true});
  const root=directory(target),marker=join(root,STORE_KIND_FILE);
  if(markerExists(marker)){
   if(readKind(marker)!==kind)throw Error('Store kind mismatch; use a separate '+kind+' directory');
