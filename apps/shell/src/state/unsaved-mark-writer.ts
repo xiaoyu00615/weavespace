@@ -178,7 +178,8 @@ function statusOfReason(reason: MarksWriteReason): MarkWriterStatus {
     case 'too-many': return 'capacity';
     case 'capacity': return 'capacity';
     case 'too-large': return 'too-large';
-    case 'guarded': return 'guarded';
+    case 'guarded':
+    case 'guarded-monotone': return 'guarded';
     case 'transaction-conflict': return 'transaction-conflict';
     case 'quota': return 'quota';
     case 'verify-failed': return 'verify-failed';
