@@ -116,6 +116,19 @@ try {
       if ($lineReport.head -ne $actual -or $lineReport.exit -ne 0 -or $lineReport.cases.Count -ne 6 -or @($lineReport.cases | Where-Object { $_.ok -ne $true }).Count -ne 0) { throw 'Incomplete Browser 160 evidence' }
     }
     if ($env:WS_ADAPTIVE161 -eq '1') {
+      # Browser160 intentionally stresses a 10,001-unit editor buffer. Isolate Browser161 in a fresh Chrome process/profile.
+      Stop-Owned $chrome
+      $chrome = $null
+      for ($i=0; $i -lt 40; $i++) {
+        if (-not (Get-NetTCPConnection -LocalPort 9225 -State Listen -ErrorAction SilentlyContinue)) { break }
+        Start-Sleep -Milliseconds 250
+      }
+      if (Get-NetTCPConnection -LocalPort 9225 -State Listen -ErrorAction SilentlyContinue) { throw 'Previous Chrome CDP listener did not release port 9225' }
+      $profile161 = Join-Path $env:WS_CI_OWNED_TEMP 'a11y-chrome-profile-161'
+      if (Test-Path -LiteralPath $profile161) { throw 'Browser161 profile already exists' }
+      $chrome = Start-Process -FilePath $chromePath -ArgumentList @('--headless=new','--no-first-run','--no-default-browser-check','--disable-background-networking','--remote-debugging-address=127.0.0.1','--remote-debugging-port=9225',('--user-data-dir="' + $profile161 + '"'),'--window-size=1600,900',$env:WS_A11Y_APP_URL) -RedirectStandardOutput (Join-Path $ev 'chrome161.stdout.log') -RedirectStandardError (Join-Path $ev 'chrome161.stderr.log') -PassThru
+      Wait-Ready { @((Invoke-RestMethod -Uri 'http://127.0.0.1:9225/json/list' -TimeoutSec 2) | Where-Object { $_.type -eq 'page' -and $_.url -eq $env:WS_A11Y_APP_URL }).Count -eq 1 } $chrome 'Fresh Chrome CDP Browser161'
+      @{ sha=$actual; scope='real Shell / owned Host fixture / fresh Chrome process and profile'; chrome=$chromePath; profile=$profile161; chromePid=$chrome.Id } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'browser161-context.json')
       node tests/browser/161-ui-f04-05-adaptive-toolbar.test.mjs 2>&1 | Tee-Object -FilePath (Join-Path $ev 'browser161-native.log')
       $rc = $LASTEXITCODE
       "browser161-native=$rc" | Tee-Object -FilePath (Join-Path $root 'ci-exits.log') -Append

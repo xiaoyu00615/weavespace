@@ -28,7 +28,7 @@ try{
  await send('Runtime.enable');await send('Page.enable');await send('Network.enable');await send('Page.bringToFront');
  // Earlier Browser158/160 tests deliberately dirtied only the in-memory editor buffer. Reload the disposable Shell,
  // not the Host fixture, to start this test from a clean workspace without saving anything.
- await send('Page.navigate',{url});await wait("!!document.querySelector('.toolbar__mode')");
+ await wait("!!document.querySelector('.toolbar__mode')");
  const initialMode=await ev("document.querySelector('.toolbar__mode').dataset.mode");
  if(initialMode!=='demo'){
   await click('.toolbar__mode');await wait("!!document.querySelector('.toolbar__popover[aria-label=模式]:not([hidden])')");
