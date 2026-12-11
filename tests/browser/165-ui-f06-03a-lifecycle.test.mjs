@@ -22,7 +22,7 @@ async function test(id,fn){try{await fn();report.cases.push({id,ok:true});consol
 const button='[data-plugin="review.lifecycle"]';
 const tab='.ws-side-dock [role=tab][aria-label="Lifecycle"]';
 const exists=sel=>"!!document.querySelector("+JSON.stringify(sel)+")";
-const status=(s)=>"document.querySelector("+JSON.stringify(button)+")?.closest('.plugin')?.querySelector('.plugin__meta')?.textContent.includes("+JSON.stringify(s)+")";
+const status=(s)=>"document.querySelector("+JSON.stringify(button)+")?.closest('.plugin-manager__actions')?.querySelector('.plugin-manager__status')?.textContent.includes("+JSON.stringify(s)+")";
 const disabled=()=>ev("document.querySelector("+JSON.stringify(button)+").disabled");
 const outcome=(s)=>"document.querySelector('#outcome')?.textContent==="+JSON.stringify(s);
 try{
@@ -36,7 +36,7 @@ try{
  await wait("document.querySelector('[data-lifecycle-ready]')?.dataset.lifecycleReady==='true'");
  await test('A01-direct-registration-and-activation-publish',async()=>{
    assert.equal(await ev(exists(button)),false);
-   await click('#register');await wait(status('未启用'));
+   await click('#register');await wait(exists('[data-plugin-select="review.lifecycle"]'));await click('[data-plugin-select="review.lifecycle"]');await wait(status('未启用'));
    await click('#direct-start');await wait(status('启用中'));
    assert.equal(await disabled(),true);assert.equal(await ev(exists(tab)),false);
    await shot('activating');

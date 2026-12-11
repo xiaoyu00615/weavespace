@@ -193,7 +193,7 @@ export function PluginPanel() {
                   <button
                     type="button"
                     className={selectedRow ? 'plugin-manager__item plugin-manager__item--selected' : 'plugin-manager__item'}
-                    data-plugin={plugin.pluginId}
+                    data-plugin-select={plugin.pluginId}
                     aria-pressed={selectedRow}
                     onClick={() => setSelectedId(plugin.pluginId)}
                   >

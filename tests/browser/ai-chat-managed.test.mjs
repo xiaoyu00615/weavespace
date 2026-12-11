@@ -36,6 +36,8 @@ async function openPanel(){
 }
 async function togglePlugin(on){
  await click('#workbench-nav-plugins');
+ await wait(exists('[data-plugin-select="weavespace.ai-chat"]'));
+ await click('[data-plugin-select="weavespace.ai-chat"]');
  await wait(exists('[data-plugin="weavespace.ai-chat"]'));
  const actual=await ev('document.querySelector(\'[data-plugin="weavespace.ai-chat"]\').dataset.active');
  if(actual!==String(on))await click('[data-plugin="weavespace.ai-chat"]');
@@ -116,7 +118,7 @@ try{
   const rail='.ws-side-dock [aria-label="DSH Agent"]';
   const toggle='[data-plugin="weavespace.dsh-ai"]';
   assert.equal(await ev(exists(rail)),false);
-  await click('#workbench-nav-plugins');await wait(exists(toggle));await click(toggle);
+  await click('#workbench-nav-plugins');await wait(exists('[data-plugin-select="weavespace.dsh-ai"]'));await click('[data-plugin-select="weavespace.dsh-ai"]');await wait(exists(toggle));await click(toggle);
   await wait('document.querySelector('+JSON.stringify(toggle)+')?.dataset.active==="true"');
   await click('#workbench-nav-projects');await wait(exists(rail));await click(rail);
   await wait(text(agent,'执行隔离尚未通过'));
@@ -125,7 +127,7 @@ try{
   assert.ok(report.responses.some(q=>q.path==='/api/extensions/ai/agent-status'&&q.status===200));
   await shot('agent-blocked');
   await click('.ws-side-dock [aria-label="AI 对话"]');await wait(text('.ws-ai-chat__history','验收回复'));
-  await click('#workbench-nav-plugins');await wait(exists(toggle));await click(toggle);
+  await click('#workbench-nav-plugins');await wait(exists('[data-plugin-select="weavespace.dsh-ai"]'));await click('[data-plugin-select="weavespace.dsh-ai"]');await wait(exists(toggle));await click(toggle);
   await wait('document.querySelector('+JSON.stringify(toggle)+')?.dataset.active==="false"');
   await click('#workbench-nav-projects');await wait('!document.querySelector('+JSON.stringify(rail)+')');
   await openPanel();await wait(text('.ws-ai-chat__history','验收回复'));
