@@ -19,7 +19,7 @@ async function wait(expr){for(let i=0;i<120;i++){try{if(await ev(expr))return;}c
 async function click(sel){const ok=await ev('(()=>{const x=document.querySelector('+JSON.stringify(sel)+');if(!x||!x.getClientRects().length)return false;x.click();return true})()');assert.equal(ok,true,'visible click target '+sel);}
 async function shot(name){const r=await send('Page.captureScreenshot',{format:'png'});writeFileSync(join(dir,'ai-chat-'+name+'.png'),Buffer.from(r.data,'base64'));}
 
-async function test(id,fn){try{await fn();report.cases.push({id,ok:true});console.log(id,'PASS');}catch(e){report.cases.push({id,ok:false,error:String(e)});console.error(id,'FAIL',String(e));}}
+async function test(id,fn){try{await fn();report.cases.push({id,ok:true});console.log(id,'PASS');}catch(e){report.cases.push({id,ok:false,error:String(e)});console.error(id,'FAIL',String(e));exit=1;throw e;}}
 const panel='.ws-ai-chat';
 const text=(sel,substring)=>'document.querySelector('+JSON.stringify(sel)+')?.textContent.includes('+JSON.stringify(substring)+')';
 const exists=sel=>'!!document.querySelector('+JSON.stringify(sel)+')';
@@ -69,10 +69,14 @@ try{
   await wait("document.querySelectorAll('[data-plugin-select]').length===1");
   assert.equal(await ev(exists('[data-plugin-select="weavespace.ai-chat"]')),true);
   await ev("document.querySelector('.plugin-manager input[type=search]').focus()");
-  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'a',code:'KeyA',modifiers:2});
-  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'a',code:'KeyA',modifiers:2});
-  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Backspace',code:'Backspace'});
-  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Backspace',code:'Backspace'});
+  // Real Windows keyboard events: include virtual key codes and verify selection before deletion.
+  // No JS value mutation or synthetic change dispatch; React must receive native editing events.
+  await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'a',code:'KeyA',windowsVirtualKeyCode:65,nativeVirtualKeyCode:65,modifiers:2});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'a',code:'KeyA',windowsVirtualKeyCode:65,nativeVirtualKeyCode:65,modifiers:2});
+  await wait("(()=>{const x=document.querySelector('.plugin-manager input[type=search]');return x.value==='AI 对话'&&x.selectionStart===0&&x.selectionEnd===x.value.length})()");
+  await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8,nativeVirtualKeyCode:8});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8,nativeVirtualKeyCode:8});
+  await wait("document.querySelector('.plugin-manager input[type=search]').value===''");
   await wait("document.querySelectorAll('[data-plugin-select]').length===6");
   await shot('restored-plugin-manager');
   await togglePlugin(true);await openPanel();await wait(text(panel,'无法确认 AI 项目授权列表'));
