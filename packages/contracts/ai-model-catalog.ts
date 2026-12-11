@@ -8,6 +8,7 @@ export interface AiCatalogProfile {
 export type EndpointFormat='base'|'full';
 export function normalizeAiEndpoint(raw:string,format:EndpointFormat='full'):string {
  if(typeof raw!=='string'||raw.length>2048||/[\u0000-\u0020\u007f\\]/.test(raw))throw Error('Invalid HTTPS endpoint');
+ if(!/^https:\/\/[^/?#]+/i.test(raw)||/^https:\/\/[^/?#]*@/i.test(raw))throw Error('Invalid HTTPS endpoint');
  let u:URL;
  try{u=new URL(raw);}catch{throw Error('Invalid HTTPS endpoint');}
  if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash||raw.includes('?')||raw.includes('#'))throw Error('Invalid HTTPS endpoint');
