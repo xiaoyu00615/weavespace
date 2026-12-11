@@ -363,3 +363,53 @@ test('GREEN B324 persistSeedClaim fails closed for a null storage instance', () 
     ok: false, reason: 'journal-unavailable',
   });
 });
+
+test('GREEN B325 persistSeedClaim rejects a competing unfinished destination from the same source', () => {
+  const storage = new MemoryStorage();
+  const prior = entry(F, G, txn(605), { kind: 'seed', phase: 'planned' });
+  putJournal(storage, [prior]);
+  assert.deepEqual(persistSeedClaim(storage, K, claim(F, txn(606))), {
+    ok: false, reason: 'entry-conflict',
+  });
+  assert.deepEqual(readMoving(storage).entries, [prior]);
+  assert.deepEqual(storage.writes, []);
+  expectOnlyJournalAccess(storage);
+});
+
+test('GREEN B326 persistSeedClaim rejects another unfinished source already targeting the destination', () => {
+  const storage = new MemoryStorage();
+  const prior = entry(G, K, txn(607), { kind: 'move', phase: 'planned' });
+  putJournal(storage, [prior]);
+  assert.deepEqual(persistSeedClaim(storage, K, claim(F, txn(608))), {
+    ok: false, reason: 'entry-conflict',
+  });
+  assert.deepEqual(readMoving(storage).entries, [prior]);
+  assert.deepEqual(storage.writes, []);
+  expectOnlyJournalAccess(storage);
+});
+
+test('GREEN B327 an existing same-direction seed is not reused while a competing incoming target exists', () => {
+  const storage = new MemoryStorage();
+  const prior = entry(F, K, txn(609), { kind: 'seed', phase: 'record-verified', digest: 'a'.repeat(16) });
+  const other = entry(G, K, txn(610), { kind: 'move', phase: 'planned' });
+  putJournal(storage, [prior, other]);
+  assert.deepEqual(persistSeedClaim(storage, K, claim(F, txn(611))), {
+    ok: false, reason: 'entry-conflict',
+  });
+  assert.deepEqual(readMoving(storage).entries, [prior, other]);
+  assert.deepEqual(storage.writes, []);
+  expectOnlyJournalAccess(storage);
+});
+
+test('GREEN B328 an existing same-direction seed is not reused while its source has another outgoing destination', () => {
+  const storage = new MemoryStorage();
+  const prior = entry(F, K, txn(612), { kind: 'seed', phase: 'planned' });
+  const other = entry(F, G, txn(613), { kind: 'move', phase: 'planned' });
+  putJournal(storage, [prior, other]);
+  assert.deepEqual(persistSeedClaim(storage, K, claim(F, txn(614))), {
+    ok: false, reason: 'entry-conflict',
+  });
+  assert.deepEqual(readMoving(storage).entries, [prior, other]);
+  assert.deepEqual(storage.writes, []);
+  expectOnlyJournalAccess(storage);
+});
