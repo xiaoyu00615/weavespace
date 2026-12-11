@@ -61,6 +61,20 @@ jobs:
         run: |
           node --experimental-strip-types --test tests/native/ai-host-registration.test.mjs tests/native/ai-host-config-builder.test.mjs tests/native/ai-global-model-config.test.mjs 2>&1 | Tee-Object -FilePath provider-host.tap
           exit $LASTEXITCODE
+      - name: Real browser plugin regression
+        run: |
+          $owned = Join-Path $env:RUNNER_TEMP ('ai-provider-owned-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $owned | Out-Null
+          $env:WS_CI_OWNED_TEMP = (Resolve-Path -LiteralPath $owned).Path
+          & ./tools/browser/run-ai-chat-managed.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Preserve browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: provider-settings-browser
+          path: ${{ runner.temp }}/ai-chat-managed-${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: warn
       - name: Preserve results
         if: always()
         uses: actions/upload-artifact@v4
