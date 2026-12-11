@@ -157,13 +157,8 @@ export function ShellLayout() {
         )}
 
         <main className="main">
-          <DocumentToolbar />
-          {/*
-            全局编辑标签栏已经拆成每个窗格自己的 `GroupTabStrip`（R4-01）。
-            这里保留的是**文档管理**入口：它不是第二套标签栏，而是"工作区里一共
-            打开过哪些文档"的列表——休眠组里的、暂时没有视图的记录都能在这里找到。
-          */}
-          <OpenedDocumentsBar />
+          {/* GroupTabStrip remains per-pane; this slot is the separate workbench document-management projection. */}
+          <DocumentToolbar documentSwitcher={<OpenedDocumentsBar />} />
           <div className="ws-dock-workspace">
             <ConflictBanner />
             <div className="ws-dock-content">
