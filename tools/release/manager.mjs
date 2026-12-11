@@ -33,6 +33,43 @@ function readRegular(path){
  if(!s.isFile()||s.isSymbolicLink()||!same(resolve(path),realpathSync.native(path))||s.size>65536)throw Error('Invalid control file');
  return readFileSync(path,'utf8');
 }
+/** Accidental cross-environment protection, not a same-user security boundary. */
+export const STORE_KIND_FILE='.weavespace-store-kind.json';
+function markerExists(path){
+ try{lstatSync(path);return true;}catch(e){if(e.code==='ENOENT')return false;throw e;}
+}
+function readKind(path){
+ try{
+  const record=JSON.parse(readRegular(path));
+  if(!exact(record,['version','kind'])||record.version!==1||!['development','release'].includes(record.kind))throw Error();
+  return record.kind;
+ }catch{throw Error('Invalid Store kind marker: '+path);}
+}
+export function ensureStoreKind(path,kind,{adoptLegacy=false}={}){
+ if(!['development','release'].includes(kind))throw Error('Invalid Store kind');
+ const target=resolve(path);
+ for(let parent=dirname(target);parent!==dirname(parent);parent=dirname(parent)){
+  if(markerExists(join(parent,STORE_KIND_FILE)))throw Error('Nested Store under a marked ancestor refused');
+ }
+ const root=directory(target),marker=join(root,STORE_KIND_FILE);
+ if(markerExists(marker)){
+  if(readKind(marker)!==kind)throw Error('Store kind mismatch; use a separate '+kind+' directory');
+  return root;
+ }
+ if(markerExists(join(root,'workspace.lock')))throw Error('Store lock exists; close Host normally');
+ const entries=readdirSync(root);
+ if(entries.length){
+  if(!adoptLegacy)throw Error('Unmarked nonempty Store; explicit legacy classification required');
+  // Only the trusted local CLI can request this; never infer an environment from its contents.
+  const config=join(root,'workspace.json');
+  if(!entries.includes('workspace.json')||!lstatSync(config).isFile()||!same(resolve(config),realpathSync.native(config)))throw Error('Legacy workspace.json required');
+ }
+ // Exclusive creation: no overwriting another kind or repairing damaged markers.
+ writeFileSync(marker,JSON.stringify({version:1,kind})+'\n',{flag:'wx',mode:0o600});
+ if(readKind(marker)!==kind)throw Error('Store kind not confirmed');
+ return root;
+}
+
 function exact(value,keys){return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===keys.length&&keys.every(k=>Object.hasOwn(value,k));}
 function validEntry(e){return e===null||exact(e,['sha','slot'])&&typeof e.sha==='string'&&SHA.test(e.sha)&&typeof e.slot==='string'&&SLOT.test(e.slot);}
 function validateState(s){
