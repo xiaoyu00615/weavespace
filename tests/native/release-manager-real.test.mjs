@@ -14,7 +14,7 @@ import {mkdtempSync,mkdirSync,rmSync,writeFileSync,readFileSync,realpathSync,exi
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {createReleaseManager} from '../../tools/release/manager.mjs';
+import {createReleaseManager,ensureStoreKind} from '../../tools/release/manager.mjs';
 
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const request=async path=>fetch('http://127.0.0.1:5178'+path,{signal:AbortSignal.timeout(3000)});
@@ -32,7 +32,7 @@ test('REL07 real pinned source prepare, REL10 actual update and rollback, REL11 
  const launcherUrl=pathToFileURL(join(source,'tools/release/launcher.mjs')).href;
  const snapshots=[];
  const shared=join(base,'shared'),project=join(base,'project'),configDir=join(base,'config'),aiConfig=join(configDir,'ai-config.json');
- mkdirSync(shared);mkdirSync(project);mkdirSync(configDir);writeFileSync(join(shared,'sentinel.txt'),'preserve');writeFileSync(join(project,'doc.md'),'original project bytes');
+ mkdirSync(shared);ensureStoreKind(shared,'release');mkdirSync(project);mkdirSync(configDir);writeFileSync(join(shared,'sentinel.txt'),'preserve');writeFileSync(join(project,'doc.md'),'original project bytes');
  const facts=inspectProjectRoot(project);assert.equal(facts.status,'READY');
  const record={projectId:'release-project',name:'Release project',rootDir:project,canonicalRoot:facts.canonicalRoot,rootToken:facts.rootToken,grantedAt:'2026-12-09T00:00:00.000Z',grantSource:'os-dialog'};
  writeFileSync(join(shared,'workspace.json'),serializeConfig({version:5,commitSeq:0,issuedIds:[record.projectId],revoked:[],projects:[record],hidden:[],trash:[],metadata:[]}));
@@ -51,7 +51,7 @@ test('REL07 real pinned source prepare, REL10 actual update and rollback, REL11 
  }
  async function probe(sha,name,marker,phase){
   const store=phase?shared:join(base,name);
-  if(!phase){mkdirSync(store);writeFileSync(join(store,'sentinel.txt'),'preserve');}
+  if(!phase){mkdirSync(store);ensureStoreKind(store,'release');writeFileSync(join(store,'sentinel.txt'),'preserve');}
   const code=[
    'import {createReleaseManager} from '+JSON.stringify(managerUrl)+';',
    'import {launch} from '+JSON.stringify(launcherUrl)+';',
