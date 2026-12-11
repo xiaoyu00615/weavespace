@@ -721,3 +721,19 @@ test('GREEN B439 a null-digest seed reservation is not superseded by a successor
   assert.equal(readMoving(storage).entries.find((item) => item.txn === old.txn).phase, 'planned');
   assert.equal(readUnsavedMarks(storage, FROM).kind, 'present');
 });
+
+test('GREEN B440 a durable done tombstone can rehydrate memory after an ambiguous tombstone read-back', () => {
+  const storage = new MemoryStorage();
+  const target = putRecord(storage, TO, [MARK_A], [], txn(445));
+  putEntry(storage, {
+    id: txn(445), digest: target.commit.digest, phase: 'done',
+  });
+  const { port, commits } = makePort();
+  const result = flushMigrationJournal(TO, makeArgs(storage, port));
+  assert.equal(result.status, 'completed');
+  assert.equal(result.memorySyncFailed, false);
+  assert.equal(commits.length, 1);
+  assert.deepEqual(commits[0].marks, [MARK_A]);
+  assert.deepEqual(commits[0].consumed, []);
+  assert.equal(readUnsavedMarks(storage, TO).kind, 'present');
+});
