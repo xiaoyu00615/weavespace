@@ -30,6 +30,14 @@ jobs:
           $owned = node --input-type=module -e "import {realpathSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';console.log(mkdtempSync(join(realpathSync.native(tmpdir()),'ws-mr3-race-')))"
           if ($LASTEXITCODE -ne 0 -or -not $owned) { throw 'TEMP setup failed' }
           "WS_CI_OWNED_TEMP=$owned" >> $env:GITHUB_ENV
+      - name: Verify typecheck and takeover contracts
+        run: |
+          npm run typecheck
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run typecheck:apps
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --experimental-strip-types --test tests/suites/136-dr01-verified-projects-wiring.test.ts 2>&1 | Tee-Object -FilePath mr3-takeover.tap
+          exit $LASTEXITCODE
       - name: Original unmodified MR3-01 through MR3-06
         run: |
           & tools/browser/run-release-mark-recovery.ps1
@@ -47,6 +55,7 @@ jobs:
           path: |
             ${{ runner.temp }}/mark-recovery-${{ github.run_id }}-${{ github.run_attempt }}/
             ${{ runner.temp }}/mark-race-${{ github.run_id }}-${{ github.run_attempt }}/
+            mr3-takeover.tap
           if-no-files-found: warn
       - name: Tracked source integrity
         if: always()
