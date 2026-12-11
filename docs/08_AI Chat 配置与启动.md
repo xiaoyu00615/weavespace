@@ -71,7 +71,7 @@ V0.1 不绑定任何供应商，使用同一个 OpenAI-compatible Chat Completio
 
     node --experimental-strip-types tools/build-ai-host-config.mjs --store "<开发专用store>" --empty-catalog --project-id "<项目ID>"
 
-使用已经验收的开发启动器时，传入 --store 和 --ai-config 指向生成的 ai-host-config.json；该启动器来自 DELIVERY-02，尚需与本分支合并验收。旧启动流程可在 PowerShell 中显式读取配置文件的内容到 WS_AI_HOST_CONFIG，再按原 Managed Host 方式运行。首次启用 AI 和新项目授权仍需要可信本机启动配置，不自动授予所有项目。
+使用已经验收的开发启动器时，传入 --store 和 --ai-config 指向生成的 ai-host-config.json；该启动器来自 DELIVERY-02，已纳入 03C 隔离集成分支，集成 CI 尚待核验。旧启动流程可在 PowerShell 中显式读取配置文件的内容到 WS_AI_HOST_CONFIG，再按原 Managed Host 方式运行。首次启用 AI 和新项目授权仍需要可信本机启动配置，不自动授予所有项目。
 
 1. 在 AI 插件设置中选择已授权项目，点击「读取当前目录」后编辑，或导入已有目录文件。首个模型可从空目录直接添加。
 2. 输入供应商名称、Base URL 或完整 Endpoint、Model ID；确认最终地址，保存到草稿。
@@ -83,7 +83,7 @@ V0.1 不绑定任何供应商，使用同一个 OpenAI-compatible Chat Completio
 
 此设计防止仅拥有网页/插件或普通文件写入权限的调用方直接改变已批准地址；不声称抵抗同一 Windows 用户下能够任意访问系统凭据库的本机恶意程序。外部服务必须由用户确认可信，HTTPS 并不证明供应商可靠；域名/DNS、代理和本机网络环境仍属于本机信任边界。不支持重定向或自动文件上传。导出仅作备份，草稿在内存中、切换项目或关闭设置可能丢失。
 
-原生窗口在实际 Windows 桌面上接受或取消，以及 REAL-01—07 真实供应商调用，均需人工验收；合成批准测试不能替代。完全图形化的首次 AI 项目授权和启动器整合为剩余交付工作。
+原生窗口在实际 Windows 桌面上接受或取消，以及 REAL-01—07 真实供应商调用，均需人工验收；合成批准测试不能替代。首次 AI 项目授权由 03C 可信终端引导完成；全图形化授权及正式版启动不在本阶段自动化验收范围内。
 
 ## 4. 选择项目并启动
 
@@ -145,3 +145,10 @@ API Key 由独立 Windows 原生凭据库保存。ai-host-config.json 和模型�
 - 没有有效 AI 启动配置时，核心工作台仍可启动；AI 扩展保持不可用。
 
 真实供应商连接必须使用用户授权的有效 API Key 在实际 Windows Host 上单独验证。合成 Provider 的 CI 通过不能替代真实供应商验收。
+
+
+## DELIVERY-03C：开发版首次启用 AI（集成研发分支）
+
+开发环境已有项目后，正常关闭 Host，构建两套原生模块，执行 npm run dev:ai:init；如使用自定义开发数据目录，带上相同的 --store。终端明确选择项目编号并输入 APPROVE，生成受系统凭据收据保护的启动授权。后续 npm run dev:ai 使用同一 store 启动，不再重复生成 JSON。完整命令和故障诊断见 docs/44_开发运行与故障排查手册.md。
+
+第一次模型配置仍按本章原生批准流程保存，重启后输入 API Key 并测试连接。普通 npm run dev 不自动启用 AI。已有 --ai-config 流程继续可用，不与 dev:ai 混用；正式使用环境不依赖开发命令。

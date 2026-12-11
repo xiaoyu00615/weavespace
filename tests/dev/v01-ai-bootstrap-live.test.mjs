@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {spawn} from 'node:child_process';
+import {createServer} from 'node:net';
+import {mkdtempSync,mkdirSync,rmSync,writeFileSync,realpathSync,readdirSync,existsSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {createBootstrapStore,loadBootstrapVault} from '../../tools/dev/v01-ai-bootstrap.mjs';
+import {buildAiHostConfig} from '../../tools/build-ai-host-config.mjs';
+import {createApprovedCatalogStore} from '../../apps/server/src/ai-approved-catalog.ts';
+import {serializeConfig} from '../../apps/server/src/store/config.ts';
+import {inspectProjectRoot} from '../../packages/project-registry/root-status.ts';
+const root=fileURLToPath(new URL('../../',import.meta.url));
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+async function freePort(){
+ const s=createServer();
+ return new Promise((ok,fail)=>{s.once('error',fail);s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(e=>e?fail(e):ok(p));});});
+}
+function start(mode,store,hp,sp){
+ const p=spawn(process.execPath,['--experimental-strip-types',join(root,'tools/dev/v01-launcher.mjs'),mode,'--store',store,'--host-port',String(hp),'--shell-port',String(sp)],{cwd:root,stdio:['pipe','pipe','pipe']});
+ const s={p,output:'',closed:false,code:null};
+ for(const stream of [p.stdout,p.stderr])stream.on('data',b=>s.output+=b.toString());
+ s.done=new Promise((ok,fail)=>{p.once('error',fail);p.once('close',c=>{s.closed=true;s.code=c;ok(c);});});
+ return s;
+}
+async function until(fn,s,ms=60000){
+ const end=Date.now()+ms;
+ while(Date.now()<end){if(await fn())return;if(s.closed)break;await delay(100);}
+ assert.fail('Expected launcher state not observed:\n'+s.output);
+}
+async function stop(s){
+ if(!s.closed){s.p.stdin.write('q\n');await until(()=>s.closed,s,20000);}
+ return s.code;
+}
+test('BOOT06 real Windows vault and Managed Host: repeat startup, catalog recovery, no implicit AI activation or grant expansion',{timeout:180000},async()=>{
+ const base=mkdtempSync(join(realpathSync.native(tmpdir()),'ws-dev-ai-live-'));
+ const store=join(base,'store');mkdirSync(store);
+ const vault=loadBootstrapVault(root),owned=new Set();
+ const wrapped={read:k=>vault.read(k),write:(k,v)=>{owned.add(k);return vault.write(k,v);},remove:k=>vault.remove(k)};
+ const children=[];
+ const hp=await freePort();let sp=await freePort();while(sp===hp)sp=await freePort();
+ const origin='http://127.0.0.1:'+hp;
+ async function post(action,body){
+  const t=(await (await fetch(origin+'/api/session-token')).json()).token;
+  const r=await fetch(origin+'/api/extensions/ai/'+action,{method:'POST',headers:{'content-type':'application/json','x-ws-token':t,origin},body:JSON.stringify(body)});
+  return {status:r.status,body:await r.json()};
+ }
+ async function launch(mode){
+  const s=start(mode,store,hp,sp);children.push(s);
+  await until(()=>s.output.includes('DEV READY:'),s);
+  return s;
+ }
+ try{
+  const projects=['project-a','project-b'].map(id=>{
+   const dir=join(base,id);mkdirSync(dir);const info=inspectProjectRoot(dir);assert.equal(info.status,'READY');
+   return {projectId:id,name:id,rootDir:dir,canonicalRoot:info.canonicalRoot,rootToken:info.rootToken,grantedAt:'2026-12-01T00:00:00.000Z',grantSource:'os-dialog'};
+  });
+  writeFileSync(join(store,'workspace.json'),serializeConfig({version:5,commitSeq:0,issuedIds:projects.map(p=>p.projectId),revoked:[],projects,hidden:[],trash:[],metadata:[]}));
+  const boot=createBootstrapStore(store,wrapped);
+  boot.save(buildAiHostConfig({storeDir:store,projectIds:['project-a'],catalog:[],allowEmpty:true}));
+  const profile={id:'fixture',label:'Fixture',model:'synthetic',endpoint:'https://example.test/v1/chat/completions'};
+  createApprovedCatalogStore(store,wrapped).save([profile]);
+  let s=await launch('host');
+  assert.equal((await (await fetch(origin+'/api/extensions/ai/availability')).json()).available,false);
+  assert.equal(await stop(s),0);
+  for(let i=0;i<2;i++){
+   s=await launch('ai-host');
+   assert.match(s.output,/AI HOST READY/);
+   assert.deepEqual(await post('projects',{}),{status:200,body:{status:'ready',projectIds:['project-a']}});
+   assert.deepEqual(await post('model-catalog',{projectId:'project-a'}),{status:200,body:{status:'ready',catalog:[profile]}});
+   assert.equal((await post('model-catalog',{projectId:'project-b'})).status,403);
+   assert.equal(await stop(s),0);
+   assert.equal(existsSync(join(store,'workspace.lock')),false);
+  }
+  const file=readdirSync(store).find(p=>p.startsWith('ai-dev-bootstrap-'));
+  assert.ok(file);writeFileSync(join(store,file),'{}');
+  s=start('ai-host',store,hp,sp);children.push(s);
+  await until(()=>s.closed,s,10000);
+  assert.notEqual(s.code,0);assert.ok(!s.output.includes('DEV READY:'));
+  assert.equal(existsSync(join(store,'workspace.lock')),false);
+ }finally{
+  for(const s of children)if(!s.closed)await stop(s);
+  for(const key of owned)vault.remove(key);
+  rmSync(base,{recursive:true,force:true});
+ }
+});
