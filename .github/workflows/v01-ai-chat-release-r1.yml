@@ -25,7 +25,7 @@ on:
       - fix/v01-audit-f05-shortcut-arbitration
       - wip/v01-final-delivery-integration
       - feat/v02-theme-recovery
-      - feat/v02-theme-recovery
+      - feat/v02-editor-line-numbers
   pull_request:
     branches: [wip/ai-f05-model-broker-candidate]
 permissions:
