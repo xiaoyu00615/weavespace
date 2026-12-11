@@ -356,12 +356,17 @@ function pointerReady(storage: StorageLike | null, workspaceKey: string, digest:
  * Finish only from verified storage facts. If the target is already verified,
  * this path never rewrites the target record.
  */
+interface PointerWriteGuard {
+  attempted: boolean;
+}
+
 function finishVerified(
   storage: StorageLike | null,
   entry: MovingEntry,
   pointerMeta: PointerMeta,
   port: MigrationExecutionPort,
   consumed: readonly UnsavedMark[] | null,
+  pointerWrite: PointerWriteGuard,
 ): FlushResult {
   let target = readUnsavedMarks(storage, entry.to);
   if (!verifyDelivery(entry, target) || target.kind !== 'present') {
@@ -379,7 +384,12 @@ function finishVerified(
   if (!(pointer.kind === 'present'
       && pointer.workspaceKey === entry.to
       && pointer.digest === digest)) {
-    // Exactly one pointer write attempt per invocation.
+    // A journal flush can touch a chain of entries. Share this guard across
+    // the whole invocation so the global pointer is written at most once.
+    if (pointerWrite.attempted) {
+      return resultWithBlock('pointer-pending', 'pointer-write-failed');
+    }
+    pointerWrite.attempted = true;
     if (!writePointer(storage, entry.to, digest, pointerMeta)) {
       return resultWithBlock('pointer-pending', 'pointer-write-failed');
     }
@@ -447,6 +457,7 @@ function writePlannedTarget(
   entry: MovingEntry,
   plan: MigrationPlan,
   consumed: readonly UnsavedMark[],
+  pointerWrite: PointerWriteGuard,
 ): FlushResult {
   const write = writeMarksRecord(
     args.storage,
@@ -473,6 +484,7 @@ function writePlannedTarget(
     args.pointerMeta,
     args.port,
     consumed,
+    pointerWrite,
   );
 }
 
@@ -481,6 +493,7 @@ function advanceUnverified(
   args: MigrationExecutionContext,
   entry: MovingEntry,
   force: boolean,
+  pointerWrite: PointerWriteGuard,
 ): FlushResult {
   if (currentKey !== entry.to) {
     return resultWithBlock('source-of-pending-move', 'preflight-failed');
@@ -517,7 +530,7 @@ function advanceUnverified(
   if (!upsertMovingEntry(args.storage, next)) {
     return resultWithBlock('target-unverified', 'journal-write-failed');
   }
-  return writePlannedTarget(args, next, planned.plan, planned.consumed);
+  return writePlannedTarget(args, next, planned.plan, planned.consumed, pointerWrite);
 }
 
 /** Try the evidence-based superseded terminal; never deletes the old source. */
@@ -533,8 +546,7 @@ function trySupersede(
     next.from === entry.to && next.txn !== entry.txn && next.phase !== 'superseded');
   if (successors.length !== 1) return 'not-superseded';
   const successor = successors[0]!;
-  const successorProven = successor.phase === 'done'
-    || verifyDelivery(successor, readUnsavedMarks(storage, successor.to));
+  const successorProven = verifyDelivery(successor, readUnsavedMarks(storage, successor.to));
   if (!successorProven) return 'not-superseded';
   return upsertMovingEntry(storage, { ...entry, phase: 'superseded' })
     ? 'superseded'
@@ -562,9 +574,10 @@ export function runMarksMigration(args: RunMarksMigrationArgs): FlushResult {
     return resultWithBlock('target-unverified', 'entry-conflict');
   }
 
+  const pointerWrite: PointerWriteGuard = { attempted: false };
   const target = readUnsavedMarks(args.storage, args.to);
   if (existing && verifyDelivery(existing, target)) {
-    return finishVerified(args.storage, existing, args.pointerMeta, args.port, null);
+    return finishVerified(args.storage, existing, args.pointerMeta, args.port, null, pointerWrite);
   }
   if (existing && existing.attempts >= MAX_ATTEMPTS && !args.force) {
     return resultWithBlock('target-unverified', 'retry-budget');
@@ -601,7 +614,7 @@ export function runMarksMigration(args: RunMarksMigrationArgs): FlushResult {
   if (!upsertMovingEntry(args.storage, entry)) {
     return resultWithBlock('target-unverified', 'journal-write-failed');
   }
-  return writePlannedTarget(args, entry, planned.plan, planned.consumed);
+  return writePlannedTarget(args, entry, planned.plan, planned.consumed, pointerWrite);
 }
 
 /**
@@ -619,6 +632,7 @@ export function flushMigrationJournal(
   if (inspection.absent || inspection.entries.length === 0) return emptyResult();
 
   const result = emptyResult();
+  const pointerWrite: PointerWriteGuard = { attempted: false };
   let settledDone = false;
   const add = (next: FlushResult): void => {
     for (const block of next.blocks) {
@@ -674,7 +688,7 @@ export function flushMigrationJournal(
 
     const target = readUnsavedMarks(args.storage, entry.to);
     if (verifyDelivery(entry, target)) {
-      add(finishVerified(args.storage, entry, args.pointerMeta, args.port, null));
+      add(finishVerified(args.storage, entry, args.pointerMeta, args.port, null, pointerWrite));
       continue;
     }
 
@@ -682,7 +696,7 @@ export function flushMigrationJournal(
       add(resultWithBlock('source-of-pending-move', 'preflight-failed'));
       continue;
     }
-    add(advanceUnverified(currentKey, args, entry, options.force === true));
+    add(advanceUnverified(currentKey, args, entry, options.force === true, pointerWrite));
   }
 
   result.status = result.blocks.length > 0
