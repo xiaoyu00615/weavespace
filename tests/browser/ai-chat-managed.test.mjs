@@ -57,6 +57,24 @@ try{
  await wait("document.querySelector('.toolbar__mode')?.dataset.mode==='demo'");
  await test('B01-default-disabled-and-Demo-no-AI-requests',async()=>{
   assert.equal(await ev(exists('.ws-side-dock [aria-label="AI 对话"]')),false);
+  await click('#workbench-nav-plugins');
+  await wait(exists('[data-plugin-select="weavespace.ai-chat"]'));
+  assert.equal(await ev(exists('.plugin-manager__sidebar')),true);
+  assert.equal(await ev(exists('.plugin-manager__detail')),true);
+  assert.equal(await ev('document.querySelectorAll("[data-plugin-select]").length'),6);
+  await click('[data-plugin-select="weavespace.ai-chat"]');
+  await wait(text('.plugin-manager__detail','AI 对话'));
+  assert.equal(await ev('document.querySelector(\'[data-plugin="weavespace.ai-chat"]\').dataset.active'),'false','selection must not activate plugin');
+  await fill('.plugin-manager input[type=search]','AI 对话');
+  await wait("document.querySelectorAll('[data-plugin-select]').length===1");
+  assert.equal(await ev(exists('[data-plugin-select="weavespace.ai-chat"]')),true);
+  await ev("document.querySelector('.plugin-manager input[type=search]').focus()");
+  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'a',code:'KeyA',modifiers:2});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'a',code:'KeyA',modifiers:2});
+  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Backspace',code:'Backspace'});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Backspace',code:'Backspace'});
+  await wait("document.querySelectorAll('[data-plugin-select]').length===6");
+  await shot('restored-plugin-manager');
   await togglePlugin(true);await openPanel();await wait(text(panel,'无法确认 AI 项目授权列表'));
   assert.equal(report.requests.filter(q=>q.path.startsWith('/api/extensions/ai/')).length,0);
   assert.equal(report.requests.filter(q=>q.path==='/api/session-token').length,0);
