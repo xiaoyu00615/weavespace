@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   MARKS_MOVING_KEY, MARKS_MOVING_CORRUPT_KEY, MARKS_VERSION,
-  buildRecord, digestOf, readUnsavedMarks, unsavedMarkKey,
+  buildRecord, digestOf, readMoving, readUnsavedMarks, unsavedMarkKey,
 } from '../../apps/shell/src/state/unsaved-marks.ts';
 import { newTxn, seedSources } from '../../apps/shell/src/state/unsaved-mark-seed.ts';
 
@@ -84,7 +84,12 @@ test('GREEN B01 newTxn uses base36 timestamp and six lowercase hex digits', () =
 test('GREEN B02 newTxn clamps random boundary values and stays within transaction limit', () => {
   assert.equal(newTxn(0, 0), 'mv-0-000000');
   assert.equal(newTxn(1, 1), 'mv-1-ffffff');
-  assert.ok(newTxn(Number.MAX_SAFE_INTEGER, 0.999).length <= 64);
+  const bounded = newTxn(Number.MAX_VALUE, 0.999);
+  assert.match(bounded, /^mv-[0-9a-z]+-[0-9a-f]{6}$/);
+  assert.ok(bounded.length <= 64);
+  const storage = new ReadOnlyStorage();
+  putJournal(storage, [edge(K, F, bounded, digestOf([], [], false))]);
+  assert.equal(readMoving(storage).kind, 'present');
 });
 
 test('GREEN B03 seedSources returns local marks and carry without a journal claim', () => {
