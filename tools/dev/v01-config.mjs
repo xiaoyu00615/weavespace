@@ -36,7 +36,7 @@ function port(raw) {
 export function parseDevArgs(argv, root, home = homedir()) {
   const args = [...argv];
   const command = args.shift() ?? 'all';
-  if (!['all', 'host', 'shell', 'preview', 'doctor', 'ai', 'ai-host', 'ai-init'].includes(command)) throw Error('Unknown development mode: ' + command);
+  if (!['all', 'host', 'shell', 'preview', 'doctor', 'ai', 'ai-host', 'ai-init', 'store-init'].includes(command)) throw Error('Unknown development mode: ' + command);
   const bootstrap = command === 'ai' || command === 'ai-host';
   const mode = command === 'ai' ? 'all' : command === 'ai-host' ? 'host' : command;
   const flags = new Map();
@@ -53,7 +53,7 @@ export function parseDevArgs(argv, root, home = homedir()) {
   const store = externalPath(root, flags.get('--store') ?? join(home, '.weavespace-dev', hash, 'store'));
   const aiConfig = flags.has('--ai-config') ? externalPath(root, flags.get('--ai-config')) : undefined;
   if (existsSync(store) && !lstatSync(store).isDirectory()) throw Error('Store must be a directory');
-  if (aiConfig && (bootstrap || mode === 'ai-init')) throw Error('Bootstrap and explicit AI config cannot be combined');
+  if (aiConfig && (bootstrap || mode === 'ai-init' || mode === 'store-init')) throw Error('Bootstrap and explicit AI config cannot be combined');
   if (aiConfig && ['shell','preview'].includes(mode)) throw Error('AI config belongs to the Host only');
   return { mode, hostPort, shellPort, store, aiConfig, bootstrap, explicitStore: flags.has('--store') };
 }
