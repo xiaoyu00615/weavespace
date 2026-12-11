@@ -50,3 +50,6 @@ local-install.json
 
 # Local receipt-authenticated model catalog snapshots (never project assets)
 ai-approved-catalog-*.json
+
+# Local approved development AI project authorization
+ai-dev-bootstrap-*.json
