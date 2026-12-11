@@ -44,7 +44,7 @@ function readAiConfig(path) {
   const stat = lstatSync(path);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 65536) throw Error('Invalid local AI config file');
   const raw = readFileSync(path, 'utf8');
-  JSON.parse(raw); // Host performs authoritative schema and identity validation.
+  try { JSON.parse(raw); } catch { throw Error('Invalid local AI configuration JSON'); } // Never include input in diagnostics.
   return raw;
 }
 function requireFile(path, hint) {
