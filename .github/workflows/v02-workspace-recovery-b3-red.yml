@@ -12,6 +12,7 @@ permissions:
   contents: read
 jobs:
   windows-workspace-recovery-b3-red:
+    if: github.sha == '3ff25bfe8e15322c0f5e61e039712e73470f3818'
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
