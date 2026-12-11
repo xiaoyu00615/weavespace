@@ -619,6 +619,7 @@ export function flushMigrationJournal(
   if (inspection.absent || inspection.entries.length === 0) return emptyResult();
 
   const result = emptyResult();
+  let settledDone = false;
   const add = (next: FlushResult): void => {
     for (const block of next.blocks) {
       if (!result.blocks.includes(block)) result.blocks.push(block);
@@ -632,7 +633,18 @@ export function flushMigrationJournal(
   };
 
   for (const original of inspection.entries) {
-    if (terminal(original) || (original.from !== currentKey && original.to !== currentKey)) continue;
+    if (original.phase === 'superseded'
+        || (original.from !== currentKey && original.to !== currentKey)) continue;
+    if (original.phase === 'done') {
+      const doneTarget = readUnsavedMarks(args.storage, original.to);
+      if (verifyDelivery(original, doneTarget)) {
+        // A done tombstone may have been persisted even when its immediate
+        // read-back failed. Rehydrate from its still-matching target proof.
+        result.memorySyncFailed ||= settleMemory(args.storage, original, args.port, null);
+        settledDone = true;
+      }
+      continue;
+    }
 
     // Re-read the latest journal before acting on an earlier snapshot entry.
     const latest = readMoving(args.storage);
@@ -675,6 +687,6 @@ export function flushMigrationJournal(
 
   result.status = result.blocks.length > 0
     ? 'blocked'
-    : (result.completed > 0 || result.superseded > 0 ? 'completed' : 'idle');
+    : (result.completed > 0 || result.superseded > 0 || settledDone ? 'completed' : 'idle');
   return result;
 }
