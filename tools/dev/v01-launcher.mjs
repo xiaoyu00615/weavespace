@@ -64,12 +64,20 @@ async function doctor(c) {
 }
 export async function run(c) {
   if (c.mode === 'doctor') return doctor(c);
+  if (c.mode === 'ai-init') {
+    const {initializeDevAi}=await import('./v01-ai-bootstrap.mjs');
+    return initializeDevAi(root,c.store);
+  }
   const withHost = c.mode === 'all' || c.mode === 'host';
   const withShell = c.mode !== 'host';
   if (withHost) { requireFile(hostEntry, 'Host source missing'); requireFile(ipcEntry, 'Host shutdown adapter missing'); }
   if (withShell) requireFile(vite, 'Shell dependencies missing: npm ci --prefix apps/shell');
   if (c.mode === 'preview') requireFile(join(shellDir, 'dist/index.html'), 'Build first: npm run build:shell');
-  const aiRaw = withHost ? readAiConfig(c.aiConfig) : undefined;
+  let aiRaw = withHost ? readAiConfig(c.aiConfig) : undefined;
+  if(c.bootstrap){
+    const {createBootstrapStore,loadBootstrapVault}=await import('./v01-ai-bootstrap.mjs');
+    aiRaw=createBootstrapStore(c.store,loadBootstrapVault(root)).load();
+  }
   let host, shell, reader, requested = false, sent = false, ready = false;
   function stop() {
     requested = true;
@@ -120,6 +128,15 @@ export async function run(c) {
     } else ready = true;
     if (requested) return;
     if (!ready || shell?.closed || host?.closed) throw Error('Shell/Host readiness not confirmed');
+    if(aiRaw!==undefined){
+      let available=false;
+      try{
+        const r=await fetch(url(c.hostPort)+'/api/extensions/ai/availability',{signal:AbortSignal.timeout(2000),redirect:'error'});
+        available=r.ok&&(await r.json()).available===true;
+      }catch{/* core health is independent of AI */}
+      if(!available)console.error('AI NOT READY: core workbench is available; check native modules and approved configuration.');
+      else console.log('AI HOST READY: connection and credentials still require user verification.');
+    }
     console.log('DEV READY: ' + url(withShell ? c.shellPort : c.hostPort) + '/');
     await Promise.race([host?.done, shell?.done].filter(Boolean));
     if (!requested) { console.error('Owned process stopped unexpectedly'); process.exitCode = 1; }
