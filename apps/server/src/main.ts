@@ -33,7 +33,7 @@ try {
 
 let createLocalExtension:ReturnType<typeof readAiStartup>;
 try{
-  if(args.mode==='managed')createLocalExtension=readAiStartup(process.env.WS_AI_HOST_CONFIG);
+  if(args.mode==='managed')createLocalExtension=readAiStartup(process.env.WS_AI_HOST_CONFIG,process.platform,undefined,resolve(args.storeDir));
 }catch{
   process.stderr.write('[extension] AI startup configuration unavailable; base workspace remains enabled\n');
 }
