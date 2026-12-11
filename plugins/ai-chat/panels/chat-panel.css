@@ -18,3 +18,8 @@
 .ws-ai-chat__composer,.ws-ai-chat__settings{display:flex;flex-direction:column;gap:8px}
 .ws-ai-chat textarea{resize:vertical;min-height:64px;max-height:180px}
 .ws-ai-chat__settings .ws-ai-chat__actions{justify-content:flex-start;flex-wrap:wrap}
+
+.ws-ai-chat__settings{min-height:0;overflow:auto}
+.ws-ai-chat__catalog{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--border);padding-top:12px;min-width:0}
+.ws-ai-chat__profile{display:flex;flex-direction:column;gap:5px;border:1px solid var(--border);border-radius:5px;padding:8px;min-width:0;overflow-wrap:anywhere}
+.ws-ai-chat__profile code{color:var(--muted);font-size:11px;white-space:normal;overflow-wrap:anywhere}
