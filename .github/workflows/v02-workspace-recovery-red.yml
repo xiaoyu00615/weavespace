@@ -42,6 +42,7 @@ jobs:
           $rc = $LASTEXITCODE
           "red_exit=$rc" | Add-Content recovery-red-exits.log
           if ($rc -ne 1) { throw "Expected four contract RED failures (exit 1), got $rc" }
+          $global:LASTEXITCODE = 0
           $raw = Get-Content -Raw recovery-red.tap
           foreach ($line in @(
             '# tests 4','# pass 0','# fail 4','# skipped 0',
