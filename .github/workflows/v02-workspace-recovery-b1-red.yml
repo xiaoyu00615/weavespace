@@ -50,7 +50,7 @@ jobs:
           "red_exit=$rc" | Add-Content b1-exits.log
           if ($rc -ne 1) { throw "Expected target RED exit 1, got $rc" }
           $raw = Get-Content -Raw b1-red.tap
-          foreach ($line in @('# tests 12','# pass 0','# fail 4','# skipped 8','# todo 0')) {
+          foreach ($line in @('# tests 4','# pass 0','# fail 4','# skipped 0','# todo 0')) {
             if (-not $raw.Contains($line)) { throw "Unexpected RED summary: missing $line" }
           }
           foreach ($name in @('RED E01 verifyDelivery','RED E02 resolveChain','RED E03 planSeedSources','RED E04 planMarksMigration')) {
