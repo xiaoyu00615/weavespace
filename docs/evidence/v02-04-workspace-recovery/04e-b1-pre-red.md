@@ -99,3 +99,31 @@ File: `tests/native/v02-04-workspace-recovery-b1-red.test.mjs`
 - V1 remains metadata-only; no editor body/session/view state is recovered.
 - No cross-window atomic-CAS claim.
 - No actual claim, source deletion, autosave integration, runtime integration, release movement, or DSH activation.
+
+
+## Windows PRE/RED evidence
+
+### First attempt — validator expectation defect, preserved
+
+- Run [48766149489](https://github.com/xiaoyu00615/weavespace/actions/runs/48766149489) on `277c42b649989c98c42f4080ae2951a2142a6c1d`.
+- CONTROL was 8/8 pass. The RED process correctly produced four target assertion failures.
+- The workflow validator incorrectly expected the filtered Node test run to report 12 tests with 8 skipped. Node's `--test-name-pattern=RED` reports only the four selected tests: 4 total / 0 pass / 4 fail / 0 skipped. The run therefore failed in the summary validator, not in the target assertions.
+- Artifact `16513542365`, SHA-256 `9e44c0cceee5638cfeae08d66625ec16c37c23ad0860d91b720ab12514f762cb`.
+
+### Second attempt — expected native exit propagation, preserved
+
+- Run [48766313072](https://github.com/xiaoyu00615/weavespace/actions/runs/48766313072) on `30d9da1b0a41118c1072c75d4d5a14d78c218ed6`.
+- CONTROL 8/8 and target RED 4/4 were correct, with the expected TAP totals.
+- PowerShell propagated Node's expected exit code 1 after the assertion checks, causing the step to be marked failed. The validator now explicitly exits 0 only after confirming the exact four expected RED failures and rejecting import/harness errors.
+- Artifact `16512806867`, SHA-256 `5bd021bd3e68323cbca25b18cdda1b2b3a896b5643f2294acd0563dd97f9fe92`.
+
+### Final PRE/RED run — GREEN workflow, RED target
+
+- Run [48766498225](https://github.com/xiaoyu00615/weavespace/actions/runs/48766498225) on `a41235a617aa50d665b4d1b007769d4dadd8bd40`: completed / success.
+- Windows job `149919448976`: all steps successful.
+- CONTROL: 8 tests / 8 pass / 0 fail / 0 skip / 0 todo.
+- Target RED: 4 tests / 0 pass / 4 fail / 0 skip / 0 todo — exactly the expected missing exports: `verifyDelivery`, `resolveChain`, `planSeedSources`, `planMarksMigration`.
+- Fixed parent ancestry, no production diff under `apps/` or `packages/`, whitespace check, worktree ownership and artifact upload all passed.
+- Artifact `16513537951`, `v02-04e-b1-read-only-red`, 1,858 bytes; GitHub SHA-256 `6094c94d6228e2a9b77d1b6dba65a5eb93695bcab5228c0885dd096bded3187a`.
+
+The two validator failures remain preserved as first-attempt evidence. No test assertion was weakened, no production code was changed, and no full P0/typecheck/build/browser suite was run.
