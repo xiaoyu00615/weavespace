@@ -330,7 +330,12 @@ try{
    await click('.move__dialog .modal__actions button:last-child');
    await wait("!document.querySelector('.move__dialog')");
    assert.equal(moveCount(),before+1,'exactly one real move request');
-   await wait("!("+rowPresent('move-source.bin')+")");
+   assert.equal(report.responses.filter(q=>q.path==='/api/files/move'&&q.status===200).length,1,'one accepted move response');
+   // Applied structure refresh expands destination ancestors; the same basename should
+   // now exist exactly once under the destination, not disappear from the whole tree.
+   const movedPath = `(()=>{const names=[...document.querySelectorAll('.tree__name')].filter(e=>e.textContent.trim()==='move-source.bin');if(names.length!==1)return false;const item=names[0].closest('li.tree__item');const parent=item?.parentElement?.closest('li.tree__item');const grand=parent?.parentElement?.closest('li.tree__item');const name=e=>e?.querySelector(':scope > .tree__row-wrap .tree__name')?.textContent.trim();return name(parent)==='zz-target'&&name(grand)==='move-dest'})()`;
+   await wait(movedPath);
+   await shot('move-picker-applied-path');
  });
  exit=report.cases.length===12&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
