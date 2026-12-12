@@ -14,9 +14,9 @@
 .ws-settings__nav button[aria-selected=true],.ws-settings__nav button:hover{background:var(--accent-soft)}
 .ws-settings__glyph{display:grid;place-items:center;flex:0 0 22px;height:22px;border:1px solid var(--border);border-radius:4px;color:var(--muted)}
 .ws-settings__content{overflow:auto;min-width:0;min-height:0;padding:20px}
-.ws-settings__content section{min-width:0;min-height:100%}
-.ws-settings__content section[hidden]{display:none}
-.ws-settings__content h3{font-size:16px;font-weight:600;margin:0 0 16px}
+.ws-settings__content>section{min-width:0;min-height:100%}
+.ws-settings__content>section[hidden]{display:none}
+.ws-settings__content>section>h3{font-size:16px;font-weight:600;margin:0 0 16px}
 .ws-settings__empty{color:var(--muted);font-size:13px;text-align:center;margin:clamp(36px,16vh,120px) 0 0}
 .ws-settings :focus-visible{outline:2px solid var(--ws-workbench-keyboard-focus);outline-offset:-2px}
 @media(max-width:560px){.ws-settings{width:calc(100vw - 12px);height:calc(100dvh - 12px)}.ws-settings__layout{grid-template-columns:minmax(90px,32%) minmax(0,1fr)}.ws-settings__nav,.ws-settings__content{padding:8px}.ws-settings__nav button{gap:4px;padding:6px 3px}}
