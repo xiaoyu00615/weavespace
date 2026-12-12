@@ -3171,3 +3171,31 @@ button {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* HF-06-04: local restore feedback and project selector follow the base theme. */
+.trash__project-select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.trash__project-select select {
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 5px 8px;
+  border-radius: 4px;
+}
+.trash__feedback { display: grid; gap: 6px; margin: 8px 0; }
+.trash__feedback-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.trash__feedback-item span { min-width: 0; overflow-wrap: anywhere; }
+.trash__hint--ok { border-inline-start: 2px solid var(--text); }
