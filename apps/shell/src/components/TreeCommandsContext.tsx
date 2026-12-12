@@ -38,7 +38,7 @@ import {
   createStructureRunner,
   inputSurvivesStructureResult,
   localStructureBlockers,
-  moveTargetOptions,
+  moveBrowseTargetOptions,
   renameDraftOf,
   STRUCTURE_BUSY_MESSAGE,
   type StructureEntryKind,
@@ -46,6 +46,7 @@ import {
 import {
   captureStructureIntent,
   structureSessionApplies,
+  structureIntentScopeProblem,
   structureSubmitIntentProblem,
   type StructureIdentityState,
   type StructureIntent,
@@ -179,7 +180,7 @@ export interface MoveDialogState {
    * - `failed`：没读到（请求失败 / 同层在途 / 世界切换），锚仍是旧的。
    */
   readonly targetRefresh: 'idle' | 'pending' | 'done' | 'failed';
-  readonly options: readonly string[];
+  readonly activeProjectAtStart: string | null;
   readonly error: string | null;
   readonly submitting: boolean;
   /** 打开对话框那一刻的身份预期（同 `NamingState.intent`）。 */
@@ -248,7 +249,7 @@ interface TreeCommandsValue {
    * 只改工作台可见性，不关标签、不动草稿、不碰磁盘内容。
    */
   toggleVisibility(target: TreeTarget, currentlyHidden: boolean): Promise<void>;
-  setMoveTarget(dir: string): void;
+  setMoveTarget(dir: string, sessionId: number): void;
   /**
    * 显式重新确认当前目标（UX-02C-02-R2.2 / F02）。
    *
@@ -874,9 +875,6 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
         return;
       }
       const levels = state.treeByProject[source.projectId] ?? {};
-      const options = moveTargetOptions(levels, source.sourcePath, source.entryKind).filter(
-        (dir) => dir !== source.parentDir,
-      );
       const anchor = target.nodeAnchor ?? null;
       const verification = identityVerificationOf({
         anchor,
@@ -895,25 +893,23 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
         dispatch({ type: 'NOTICE', message: captured.reason });
         return;
       }
-      const initialTarget = options[0] ?? '';
-      const targetIdentity = targetIdentityOf(source.projectId, initialTarget);
       setMoveDialog({
         projectId: source.projectId,
         sourcePath: source.sourcePath,
         targetName: entryNameOf(source.sourcePath),
         entryKind: source.entryKind,
-        targetParentDir: initialTarget,
-        targetAnchor: targetIdentity.anchor,
-        targetVerification: targetIdentity.verification,
+        targetParentDir: '',
+        targetAnchor: null,
+        targetVerification: 'unverified',
         targetStale: false,
         targetRefresh: 'idle',
-        options,
+        activeProjectAtStart: state.activeProjectId,
         error: null,
         submitting: false,
         intent: captured.intent,
       });
     },
-    [actions, dispatch, state.treeByProject, structureSource, targetIdentityOf, targetProblem],
+    [actions, dispatch, state.treeByProject, state.activeProjectId, structureSource, targetProblem],
   );
 
   /**
@@ -923,10 +919,20 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
    * 就锁定那一刻的那一个对象；它后来被删除重建，提交必须被拒。
    */
   const setMoveTarget = useCallback(
-    (dir: string) => {
+    (dir: string, sessionId: number) => {
       setMoveDialog((current) => {
-        if (!current || !current.options.includes(dir)) return current;
+        if (!current || current.submitting || current.intent.sessionId !== sessionId) return current;
+        if (current.activeProjectAtStart !== stateRef.current.activeProjectId ||
+            structureIntentScopeProblem({ intent: current.intent, current: actionsRef.current.structureWorld() })) return current;
+        const levels = stateRef.current.treeByProject[current.projectId] ?? {};
+        if (!moveBrowseTargetOptions(levels, current.sourcePath, current.entryKind).includes(dir)) return current;
+        if (current.targetStale && dir === current.targetParentDir) {
+          return { ...current, error: '请使用「重新确认目标」重新核验这个文件夹' };
+        }
         const identity = targetIdentityOf(current.projectId, dir);
+        if (identity.anchor === null || identity.verification !== 'verified') {
+          return { ...current, error: '无法确认目标文件夹身份，请刷新后重试' };
+        }
         return {
           ...current,
           targetParentDir: dir,
@@ -953,7 +959,13 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
    */
   const reconfirmMoveTarget = useCallback(() => {
     setMoveDialog((current) => {
-      if (!current) return current;
+      if (!current || current.submitting || !current.targetStale) return current;
+      if (current.activeProjectAtStart !== stateRef.current.activeProjectId ||
+          structureIntentScopeProblem({ intent: current.intent, current: actionsRef.current.structureWorld() })) return current;
+      const levels = stateRef.current.treeByProject[current.projectId] ?? {};
+      if (!moveBrowseTargetOptions(levels, current.sourcePath, current.entryKind).includes(current.targetParentDir)) {
+        return { ...current, error: '目标文件夹当前不可用，请刷新目录或选择其他目标' };
+      }
       const identity = targetIdentityOf(current.projectId, current.targetParentDir);
       if (identity.anchor === null || identity.verification !== 'verified') {
         return {
@@ -1045,6 +1057,24 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
   const confirmMove = useCallback(async (): Promise<void> => {
     if (!moveDialog || moveDialog.submitting) return;
     const intent = moveDialog.intent;
+    if (moveDialog.activeProjectAtStart !== stateRef.current.activeProjectId ||
+        structureIntentScopeProblem({ intent, current: actionsRef.current.structureWorld() })) return;
+    if (!moveDialog.targetAnchor || moveDialog.targetVerification !== 'verified') return;
+    const levels = stateRef.current.treeByProject[moveDialog.projectId] ?? {};
+    if (!moveDialog.targetStale) {
+      const available = moveBrowseTargetOptions(levels, moveDialog.sourcePath, moveDialog.entryKind)
+        .includes(moveDialog.targetParentDir);
+      const currentTarget = targetIdentityOf(moveDialog.projectId, moveDialog.targetParentDir);
+      if (!available || currentTarget.verification !== 'verified' || currentTarget.anchor !== moveDialog.targetAnchor) {
+        setMoveDialog((current) =>
+          updateSessionIfOwned(current, intent.sessionId, (state) => state.intent.sessionId, (state) => ({
+            ...state, targetStale: true, targetRefresh: 'idle',
+            error: '目标文件夹已经变化或暂不可用，请重新确认目标',
+          })),
+        );
+        return;
+      }
+    }
     /**
      * 目标身份已过期（UX-02C-02-R2.2 / F02）：先用用户手上的旧锚发一次请求，
      * 只会再撞一次 `ERR_ENTRY_TARGET_CHANGED`。这里本地挡住并明确要求
@@ -1092,7 +1122,7 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
     }
     // blocked / rejected：保留对话框供修正目标，原因已由 onNotice 写入行内错误
     updateIfMine((state) => ({ ...state, submitting: false }));
-  }, [moveDialog, structureRunner]);
+  }, [moveDialog, structureRunner, targetIdentityOf]);
 
   const cancelNaming = useCallback(() => setNaming(null), []);
 
