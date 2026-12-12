@@ -100,3 +100,12 @@ test('AI-COMPAT-01 reasoning extensions do not enter assistant answer; tool and 
   await assert.rejects(run([delta]),{code:'protocol'});
  }
 });
+
+test('AI-COMPAT-02 protocol failure identifies rule without response content or credentials',async()=>{
+ const probe=createProviderProbe({store:{snapshot:()=>null},authorize:()=>true,approve:async()=>true,fetcher:async()=>new Response('data: {"choices":[{"index":0,"delta":{"unknown":"fixture-secret"},"finish_reason":null}]}\n\n',{headers:{'content-type':'text/event-stream'}})});
+ const r=await probe({...request,operation:'test',modelId:'wire-b'},signal());
+ assert.equal(r.status,'protocol');assert.equal(r.diagnostic?.httpStatus,200);assert.equal(r.diagnostic?.protocolCode,'SSE_DELTA_FIELDS');
+ assert.ok(!JSON.stringify(r).includes('fixture-secret'));
+ assert.deepEqual(parseAiProviderProbeDiagnostic({elapsedMs:1,protocolCode:'SSE_DELTA_FIELDS',body:'secret'}),{elapsedMs:1,protocolCode:'SSE_DELTA_FIELDS'});
+ assert.deepEqual(parseAiProviderProbeDiagnostic({elapsedMs:1,protocolCode:'fixture-secret'}),{elapsedMs:1});
+});
