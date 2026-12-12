@@ -23,6 +23,15 @@ on:
       - 'apps/server/src/ai-provider-probe.ts'
       - 'apps/server/src/ai-provider-probe-approval.ts'
       - 'tests/suites/187-ai-provider-probe.test.ts'
+      - 'apps/server/src/ai-provider-management.ts'
+      - 'apps/server/src/ai-provider-save-approval.ts'
+      - 'apps/server/src/ai-host-extension.ts'
+      - 'apps/server/src/ai-startup.ts'
+      - 'apps/server/src/main.ts'
+      - 'apps/shell/src/client/ai-client.ts'
+      - 'tests/suites/188-ai-provider-management.test.ts'
+      - 'tests/native/ai-provider-management-host.test.mjs'
+      - 'tests/dev/v01-ai-bootstrap-live.test.mjs'
       - '.github/workflows/v013-ai-provider-model.yml'
 permissions:
   contents: read
@@ -33,7 +42,7 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 25
     defaults:
       run:
         shell: bash
@@ -49,7 +58,7 @@ jobs:
       - name: Provider metadata and migration contract
         run: |
           set -o pipefail
-          node --experimental-strip-types --test tests/suites/184-ai-provider-catalog.test.ts tests/suites/185-ai-provider-model-config.test.ts tests/suites/186-ai-approved-provider-store.test.ts tests/suites/187-ai-provider-probe.test.ts 2>&1 | tee ai-provider-contract.tap
+          node --experimental-strip-types --test tests/suites/184-ai-provider-catalog.test.ts tests/suites/185-ai-provider-model-config.test.ts tests/suites/186-ai-approved-provider-store.test.ts tests/suites/187-ai-provider-probe.test.ts tests/suites/188-ai-provider-management.test.ts 2>&1 | tee ai-provider-contract.tap
       - name: Typecheck
         run: |
           npm ci --ignore-scripts
@@ -67,6 +76,12 @@ jobs:
           npm ci --prefix apps/shell
           npm run typecheck:apps
           npm run build:shell
+      - name: Real managed Host integration and launcher recovery
+        if: runner.os == 'Windows'
+        run: |
+          set -o pipefail
+          node --experimental-strip-types --test tests/native/ai-provider-management-host.test.mjs tests/native/ai-host-registration.test.mjs 2>&1 | tee ai-provider-host.tap
+          npm run test:dev-ai 2>&1 | tee ai-provider-launcher.tap
       - name: Real Chrome provider editor fixture
         if: runner.os == 'Windows'
         run: |
@@ -82,6 +97,8 @@ jobs:
             ai-provider-contract.tap
             ai-provider-native.tap
             ai-provider-browser.tap
+            ai-provider-host.tap
+            ai-provider-launcher.tap
             cfg04-evidence/
       - name: Source integrity
         if: always()
