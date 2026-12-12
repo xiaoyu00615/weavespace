@@ -86,6 +86,18 @@ try{
   await click('.toolbar__mode[data-mode="demo"]');await wait(exists('.toolbar__popover[aria-label="模式"]:not([hidden])'));
   await click('.toolbar__popover[aria-label="模式"] button:first-of-type');
   await wait("window.__wsLifecycle?.()?.mode==='live' && window.__wsLifecycle?.()?.workspaceKey");
+  const agnesPlugin='weavespace.ai-adapter-agnes';
+  async function setAdapter(enabled){
+   await click('#workbench-nav-plugins');
+   await wait(exists('[data-plugin-select="'+agnesPlugin+'"]'));
+   await click('[data-plugin-select="'+agnesPlugin+'"]');
+   const selector='[data-plugin="'+agnesPlugin+'"]';
+   await wait(exists(selector));
+   const active=await ev('document.querySelector('+JSON.stringify(selector)+').dataset.active');
+   if(active!==String(enabled))await click(selector);
+   await wait('document.querySelector('+JSON.stringify(selector)+')?.dataset.active==='+JSON.stringify(String(enabled)));
+  }
+  await setAdapter(false);
   await openPanel();await wait("document.querySelector('.ws-ai-chat__scope select')?.value==='project-a'");
   assert.deepEqual(await ev("Array.from(document.querySelector('.ws-ai-chat__scope select').options,o=>o.value)"),['','project-a']);
   await clickText(panel+' button','设置');
@@ -105,7 +117,7 @@ try{
   console.log('AI-MODE-PAGE-B01 page switching in both directions with trusted Host response PASS');
   await clickText('.ws-ai-provider-settings button','添加服务商');
   await fill('[data-provider-field=name]','Browser V2');
-  await fill('[data-provider-field=url]','https://provider.example/v1');
+  await fill('[data-provider-field=url]','https://apihub.agnes-ai.cn/v1');
   await fill('[data-provider-field=key]','invalid-fixture-key');
   await click('[data-provider-discover]');await wait(text('[data-provider-probe-notice]','HTTP 401'));
   assert.ok((await ev("document.querySelector('[data-provider-probe-notice]').textContent")).includes('耗时'));
@@ -117,17 +129,25 @@ try{
   console.log('AI-DIAG-B02 actual Shell + Host network cause displayed without fake HTTP or private data PASS');
   await fill('[data-provider-field=key]','synthetic-browser-key');
   await click('[data-provider-discover]');await wait(text('[data-provider-probe-notice]','模型列表获取成功'));
+  await clickText('.ws-ai-provider-model button','agnes-3.0-flash');
   await clickText('.ws-ai-provider-model button','synthetic-two');
-  await clickText('.ws-ai-provider-model button','synthetic');
   await wait("document.querySelectorAll('[data-provider-model]').length===2");
-  await click('[data-model-test]');await wait(text('[data-provider-probe-notice]','连接测试通过'));
+  await click('[data-model-test]');await wait(text('[data-provider-probe-notice]','适配器：openai-compatible'));
   await click('[data-provider-save]');await wait(text('[data-provider-notice]','已保存'));
   assert.equal(await ev("document.querySelector('[data-provider-field=key]').value"),'');
   await shot('v2-settings');
   await click('[data-settings-close]');await wait("!document.querySelector('.ws-settings').open");
+  await setAdapter(true);
+  await shot('agnes-adapter-plugin');
+  await openPanel();
+  await clickText(panel+' button','设置');
+  await wait("document.querySelector('.ws-settings')?.open===true && document.querySelector('[data-provider-load-state]')?.dataset.providerLoadState==='ready'");
+  await click('[data-model-test]');await wait(text('[data-provider-probe-notice]','适配器：agnes-3.0-flash'));
+  console.log('AI-ADAPTER-PLUGIN-B01 Host plugin toggle changes actual probe adapter without editing credentials or models PASS');
+  await click('[data-settings-close]');await wait("!document.querySelector('.ws-settings').open");
   const modelSelect=".ws-ai-chat__scope select";
   await wait("document.querySelectorAll('.ws-ai-chat__scope select')[1]?.options.length===3&&!document.querySelectorAll('.ws-ai-chat__scope select')[1].disabled");
-  const id=await ev("Array.from(document.querySelectorAll('.ws-ai-chat__scope select')[1].options).find(o=>o.textContent.includes('synthetic-two')).value");
+  const id=await ev("Array.from(document.querySelectorAll('.ws-ai-chat__scope select')[1].options).find(o=>o.textContent.includes('agnes-3.0-flash')).value");
   await ev("(()=>{const e=document.querySelectorAll('.ws-ai-chat__scope select')[1];Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,"+JSON.stringify(id)+");e.dispatchEvent(new Event('change',{bubbles:true}));})()");
   await clickText(panel+' button','新建');
   await wait("!document.querySelector('.ws-ai-chat textarea').disabled&&!!document.querySelector('.ws-ai-chat__sessions select').value");
