@@ -72,6 +72,7 @@ import { assertUsableIdentity, encodeExactIdentity, matchRecord, parseStoredIden
 import { decodeUtf8Text, encodeUtf8Text, textError } from './text-safety.ts';
 import { isTrashSizeSupported } from './trash-size.ts';
 import { BINARY_PREVIEW_MAX_BYTES, isBinaryPreviewExtension } from '../contracts/readonly-preview.ts';
+import { copyOrdinaryFile, type CopyEntryResult } from './copy-entry.ts';
 
 /** 统一错误映射在路径安全层实现（避免与 provider 循环依赖），此处转出便于调用方使用。 */
 export { mapStorageError } from './path-safety.ts';
@@ -358,6 +359,8 @@ export interface StorageProvider {
    * 意图里记录的那一个？"。只读、不产生副作用。
    */
   entryFacts?(path: string): Promise<EntryFacts>;
+  /** Ordinary-file copy, independent bytes, no overwrite. */
+  copyEntry?(sourcePath: string, targetParentDir: string, targetName: string, expectedIdentity: string, expectedTargetIdentity: string | null): Promise<CopyEntryResult>;
   /**
    * 把**普通文件**移入项目内回收区（UX-02C-03-P2-01）。
    *
@@ -1951,6 +1954,10 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
         size: info.size,
         untrusted,
       };
+    },
+
+    async copyEntry(sourcePath, targetParentDir, targetName, expectedIdentity, expectedTargetIdentity) {
+      return copyOrdinaryFile({ boundary, rootToken: establishedToken, sourcePath, targetParentDir, targetName, expectedIdentity, expectedTargetIdentity });
     },
 
     async readPreview(path: string, expectedIdentity: string): Promise<Uint8Array> {
