@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useDocumentActions } from '../state/DocumentActionsContext';
-import { describeOpenedDoc, quickOpenedDocumentView } from '../state/group-tabs';
+import { describeOpenedDoc, openedDocuments, quickOpenedDocumentView } from '../state/group-tabs';
 import { useOpenedDocumentOrder } from './useOpenedDocumentOrder';
 import { isQuickFileVisible, useQuickFile } from '../state/QuickFileContext';
 import { useProjectPreview } from '../state/ProjectPreviewContext.tsx';
@@ -29,7 +29,7 @@ export function OpenedDocumentsBar() {
   const projectPreview = useProjectPreview();
   const [open, setOpen] = useState(false);
 
-  const { rows, handlers, announcement } = useOpenedDocumentOrder();
+  const { rows, handlers, announcement } = useOpenedDocumentOrder(openedDocuments(state));
   const root = useRef<HTMLDivElement>(null);
   const switcher = useRef<HTMLDivElement>(null);
   const management = useRef<HTMLButtonElement>(null);
