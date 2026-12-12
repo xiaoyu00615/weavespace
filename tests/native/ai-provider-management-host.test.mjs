@@ -20,7 +20,7 @@ test('CFG06-H01 actual managed Host HTTP, project-independent settings, live mod
  const project={projectId:'project-a',name:'Fixture',rootDir:dir,canonicalRoot:info.canonicalRoot,rootToken:info.rootToken,grantedAt:new Date().toISOString(),grantSource:'os-dialog'};
  writeFileSync(join(store,'workspace.json'),serializeConfig({version:5,commitSeq:0,issuedIds:[project.projectId],revoked:[],projects:[project],hidden:[],trash:[],metadata:[]}));
  const values=new Map(),vault={read:k=>values.get(k)??null,write:(k,v)=>{values.set(k,v);return true;},remove:k=>values.delete(k)};
- let server,approved=false,grants=[],calls=[];
+ let server,approved=false,grants=[],calls=[],probeApproval=true;
  async function start(){
   server=await createShellServer({port:0,managedStore:{dir:store},createLocalExtension:deps=>{
    const models={catalog:[],vault,canUse:a=>a===deps.actorId,canManage:a=>a===deps.actorId,fetcher:async(url,init)=>{
@@ -28,7 +28,7 @@ test('CFG06-H01 actual managed Host HTTP, project-independent settings, live mod
     return init.method==='GET'?Response.json({data:[{id:'wire-a'}]}):new Response('data: {"choices":[{"index":0,"delta":{"content":"OK"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
    }};
    const providerManagement=createProviderManagement({store:createApprovedProviderStore(store,vault),legacy:createApprovedCatalogStore(store,vault),models,
-    storeScope:realpathSync.native(store).toLowerCase(),actorId:deps.actorId,authorize:()=>!deps.isDisposed(),approveSave:async()=>approved,approveProbe:async()=>approved});
+    storeScope:realpathSync.native(store).toLowerCase(),actorId:deps.actorId,authorize:()=>!deps.isDisposed(),approveSave:async()=>approved,approveProbe:async()=>approved?probeApproval:false});
    return createAiHostExtension({...deps,config:{native,projects:grants,models,providerManagement}});
   }});
  }
@@ -53,6 +53,15 @@ test('CFG06-H01 actual managed Host HTTP, project-independent settings, live mod
   assert.equal((await post('models',{projectId:'project-a'})).status,403);
   const probe={providerId:'p',protocol:'openai-chat-completions',baseUrl:'https://example.test/v1',expectedRevision:first.body.state.revision,credential:{source:'saved'},operation:'discover'};
   assert.deepEqual((await post('provider-settings-probe',{probe})).body,{status:'ready',operation:'discover',models:['wire-a']});
+  probeApproval='approval-timeout';
+  const deniedProbe=await post('provider-settings-probe',{probe,progress:true});
+  assert.deepEqual(deniedProbe.body,[{type:'provider-phase',phase:'approval'},{type:'result',result:{status:'approval-timeout'}}]);
+  assert.equal(calls.length,1);
+  probeApproval='approval-unavailable';
+  assert.deepEqual((await post('provider-settings-probe',{probe,progress:true})).body,[{type:'provider-phase',phase:'approval'},{type:'result',result:{status:'approval-unavailable'}}]);
+  assert.equal(calls.length,1);
+  probeApproval=true;
+  assert.deepEqual((await post('provider-settings-probe',{probe,progress:true})).body,[{type:'provider-phase',phase:'approval'},{type:'provider-phase',phase:'connecting'},{type:'result',result:{status:'ready',operation:'discover',models:['wire-a']}}]);
   assert.equal((await post('provider-settings-save',save)).body.status,'conflict');
   await server.close();server=undefined;grants=[{projectId:'project-a',rootToken:info.rootToken}];await start();
   assert.deepEqual((await post('models',{projectId:'project-a'})).body.profiles,[{id:'m',label:'Model A',model:'wire-a'}]);
@@ -61,11 +70,13 @@ test('CFG06-H01 actual managed Host HTTP, project-independent settings, live mod
   const created=await post('create',{projectId:'project-a'});assert.equal(created.status,200);
   const firstTurn=await post('send',{...created.body.ref,profileId:'m',content:'first'});assert.equal(firstTurn.body.at(-1).result.status,'completed');
   const next=structuredClone(catalog);next.providers[0].models[0].modelId='wire-b';next.providers[0].models[0].displayName='Model B';
-  const changed=await post('provider-settings-save',{catalog:next,edits:[],expectedRevision:first.body.state.revision});assert.equal(changed.status,200);
+  const changed=await post('provider-settings-save',{catalog:next,edits:[],expectedRevision:first.body.state.revision,progress:true});assert.equal(changed.status,200);
+  assert.deepEqual(changed.body.slice(0,2),[{type:'provider-phase',phase:'approval'},{type:'provider-phase',phase:'persisting'}]);
+  assert.equal(changed.body[2].type,'result');assert.equal(changed.body[2].result.status,'ready');
   assert.deepEqual((await post('models',{projectId:'project-a'})).body.profiles,[{id:'m',label:'Model B',model:'wire-b'}]);
   const nextTurn=await post('send',{...created.body.ref,profileId:'m',content:'second'});assert.equal(nextTurn.body.at(-1).result.status,'completed');
   assert.deepEqual((await post('read',created.body.ref)).body.messages.map(m=>m.content),['first','OK','second','OK']);
-  assert.equal(calls.length,3);assert.ok(calls.every(c=>c.auth==='Bearer fixture-key'));
+  assert.equal(calls.length,4);assert.ok(calls.every(c=>c.auth==='Bearer fixture-key'));
   assert.equal(readFileSync(join(dir,'doc.md'),'utf8'),'original');
  }finally{if(server)await server.close();rmSync(base,{recursive:true,force:true});}
 });
