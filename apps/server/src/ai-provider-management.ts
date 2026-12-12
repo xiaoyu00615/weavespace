@@ -103,6 +103,8 @@ export function createProviderManagement(d:ProviderManagementDeps){
  }
  return Object.freeze({
   state,models,
+  selectionScope:()=>digest(JSON.stringify(['weavespace-ai-selection-v1',d.storeScope])),
+  modelGroups(){const s=snapshot();return (s?.catalog.providers??[]).filter(p=>p.enabled).map(p=>({id:p.id,name:p.name,modelIds:p.models.filter(m=>m.enabled).map(m=>m.id)}));},
   isProbing:()=>probing,
   save,
   async probe(raw:unknown,permit:()=>boolean,signal:AbortSignal){
