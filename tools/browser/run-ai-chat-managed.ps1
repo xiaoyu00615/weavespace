@@ -4,7 +4,8 @@ $ErrorActionPreference = 'Stop'
 $root = (Get-Location).Path
 $actual = git rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or $actual -ne $env:GITHUB_SHA) { throw 'Fixed SHA mismatch' }
-$ev = Join-Path $env:RUNNER_TEMP "ai-chat-managed-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+$suffix = if ($env:WS_CFG08_PERSONAL -eq '1') { '-personal' } else { '' }
+$ev = Join-Path $env:RUNNER_TEMP "ai-chat-managed-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT$suffix"
 if (Test-Path -LiteralPath $ev) { throw 'Evidence directory already exists' }
 New-Item -ItemType Directory -Path $ev | Out-Null
 $profile = Join-Path $env:WS_CI_OWNED_TEMP 'ai-chat-chrome-profile'
