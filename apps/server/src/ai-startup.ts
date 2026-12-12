@@ -35,7 +35,12 @@ export function readAiStartup(raw:string|undefined,platform=process.platform,loa
  return deps=>{
   // Composition happens only after the managed store has acquired its lock.
   const approved=storeDir?createApprovedCatalogStore(storeDir,vault):undefined;
-  const providerStore=enableProviderV2&&storeDir&&approved?createApprovedProviderStore(storeDir,vault):undefined;
+  const candidate=enableProviderV2&&storeDir&&approved?createApprovedProviderStore(storeDir,vault):undefined;
+  // An explicit trusted CLI V1 catalog is a supported legacy mode, not an
+  // authenticated migration source. Never select it after a V2 receipt exists
+  // (including an unreadable receipt), or when a V1 approved receipt exists.
+  const explicitLegacy=candidate?.inspect().state==='absent'&&catalog.length>0&&approved?.inspect().state==='absent';
+  const providerStore=explicitLegacy?undefined:candidate;
   // A migrated V2 catalog does not depend on the obsolete V1 receipt.
   const v2State=providerStore?.inspect().state;
   const active=v2State==='verified'||v2State==='unavailable'?[]:approved?approved.load(catalog):catalog;
