@@ -18,6 +18,7 @@
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { createAiHostExtension } from '../../apps/server/src/ai-host-extension.ts';
+import { createApprovedCatalogStore } from '../../apps/server/src/ai-approved-catalog.ts';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
@@ -88,13 +89,14 @@ const picker = createFakePicker([{ status: 'picked', folder: { absolutePath: roo
 const native=createRequire(import.meta.url)(resolve('packages/storage/native/windows/build/Release/ai_session_native.node'));
 const keys=new Map();
 const profile={id:'browser-test',label:'Browser test',model:'synthetic',endpoint:'https://provider.example/v1/chat/completions'};
-const models={catalog:[profile],vault:{read:k=>keys.get(k)??null,write:(k,v)=>{keys.set(k,v);return true;},remove:k=>{keys.delete(k);return true;}},canUse:()=>true,canManage:()=>true,
+const vault={read:k=>keys.get(k)??null,write:(k,v)=>{keys.set(k,v);return true;},remove:k=>{keys.delete(k);return true;}};
+const models={catalog:[profile],vault,canUse:()=>true,canManage:()=>true,
  fetcher:async(_url,init)=>{
   if(init.headers.Authorization!=='Bearer synthetic-browser-key')return new Response('denied',{status:401});
   const text='data: {"choices":[{"index":0,"delta":{"content":"验收回复"},"finish_reason":null}]}\n\ndata: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n';
   return new Response(text,{headers:{'content-type':'text/event-stream'}});
  }};
-const server = await createShellServer({port,managedStore:{dir:storeDir,picker},createLocalExtension:deps=>createAiHostExtension({...deps,config:{native,projects:projects.filter(p=>p.projectId==='project-a').map(p=>({projectId:p.projectId,rootToken:p.rootToken})),models}})});
+const server = await createShellServer({port,managedStore:{dir:storeDir,picker},createLocalExtension:deps=>createAiHostExtension({...deps,config:{native,projects:projects.filter(p=>p.projectId==='project-a').map(p=>({projectId:p.projectId,rootToken:p.rootToken})),models,catalogActivation:{store:createApprovedCatalogStore(storeDir,vault),approve:async()=>true}}})});
 
 const health = await (await fetch(`${server.url}/api/health`)).json();
 const snapshotResponse = await fetch(`${server.url}/api/workspace/state`);
