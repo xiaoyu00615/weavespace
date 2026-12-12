@@ -32,6 +32,10 @@ on:
       - 'tests/suites/188-ai-provider-management.test.ts'
       - 'tests/native/ai-provider-management-host.test.mjs'
       - 'tests/dev/v01-ai-bootstrap-live.test.mjs'
+      - 'tests/dev/v01-ai-bootstrap.test.mjs'
+      - 'tools/dev/v01-ai-bootstrap.mjs'
+      - 'tools/build-ai-host-config.mjs'
+      - 'tests/suites/189-ai-selection-preferences.test.ts'
       - '.github/workflows/v013-ai-provider-model.yml'
 permissions:
   contents: read
@@ -58,7 +62,7 @@ jobs:
       - name: Provider metadata and migration contract
         run: |
           set -o pipefail
-          node --experimental-strip-types --test tests/suites/184-ai-provider-catalog.test.ts tests/suites/185-ai-provider-model-config.test.ts tests/suites/186-ai-approved-provider-store.test.ts tests/suites/187-ai-provider-probe.test.ts tests/suites/188-ai-provider-management.test.ts 2>&1 | tee ai-provider-contract.tap
+          node --experimental-strip-types --test tests/suites/184-ai-provider-catalog.test.ts tests/suites/185-ai-provider-model-config.test.ts tests/suites/186-ai-approved-provider-store.test.ts tests/suites/187-ai-provider-probe.test.ts tests/suites/188-ai-provider-management.test.ts tests/suites/189-ai-selection-preferences.test.ts 2>&1 | tee ai-provider-contract.tap
       - name: Typecheck
         run: |
           npm ci --ignore-scripts
