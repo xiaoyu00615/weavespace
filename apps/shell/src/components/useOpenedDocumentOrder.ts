@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import type { PointerEvent, MouseEvent, KeyboardEvent } from 'react';
 import { useDocumentActions } from '../state/DocumentActionsContext';
 import { useWorkspace } from '../state/WorkspaceContext';
-import { openedDocuments } from '../state/group-tabs';
+import { openedDocuments, type OpenedDocRow } from '../state/group-tabs';
 import { getBrowserPreferenceStorage } from '../preferences/workbench-preferences.ts';
 import { openedOrderKey, orderOpenedRows, moveOpenedRow, readOpenedOrder, writeOpenedOrder,
   sameOpenedScope, type OpenedOrderScope } from '../state/opened-document-order.ts';
@@ -13,7 +13,7 @@ type Gesture = {
   docId: string; key: string; sessionId: string | null; world: StructureWorld;
   scope: OpenedOrderScope | null;
 };
-export function useOpenedDocumentOrder() {
+export function useOpenedDocumentOrder(projectedRows: readonly OpenedDocRow[]) {
   const { state, getState, dispatch } = useWorkspace();
   const actions = useDocumentActions();
   const dock = useSyncExternalStore(actions.sideDock.subscribe, actions.sideDock.snapshot);
@@ -119,7 +119,7 @@ export function useOpenedDocumentOrder() {
     focusNext.current = { root, docId };
   }
   return {
-    rows: orderOpenedRows(openedDocuments(state), order), announcement,
+    rows: orderOpenedRows(projectedRows, order), announcement,
     handlers: {
       onPointerDown(e: PointerEvent<HTMLDivElement>) {
         if (!e.isPrimary || e.button !== 0 || gesture.current) return;
