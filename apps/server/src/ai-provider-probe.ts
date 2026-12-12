@@ -1,14 +1,15 @@
 /** Host-only draft probes. No project data, no writes, no automatic redirects. */
 import {canonicalAiBaseUrl,type AiProviderV2} from '../../../packages/contracts/ai-provider-catalog.ts';
 import {normalizeAiEndpoint} from '../../../packages/contracts/ai-model-catalog.ts';
-import type {AiProviderProbeRequest,AiProviderProbeResult,AiProviderProbeFailure} from '../../../packages/contracts/ai-provider-settings.ts';
+import type {AiProviderProbeRequest,AiProviderProbeResult,AiProviderProbeFailure,AiProviderOperationPhase} from '../../../packages/contracts/ai-provider-settings.ts';
 import {providerCredentialTarget} from '../../../packages/ai/provider-model-config.ts';
 import {createChatCompletionsAdapter} from '../../../packages/ai/chat-completions-adapter.ts';
 import {ModelServiceError} from '../../../packages/ai/model-service.ts';
 import type {createApprovedProviderStore} from './ai-approved-provider-store.ts';
+import type {ProviderApprovalOutcome} from './ai-provider-native-approval.ts';
 type Store=Pick<ReturnType<typeof createApprovedProviderStore>,'snapshot'>;
 export type ProbeApprovalDetails={readonly operation:'discover'|'test';readonly endpoint:string;readonly providerId:string;readonly modelId?:string;readonly credentialSource:'draft'|'saved'};
-type Deps={store:Store;authorize:()=>boolean;approve:(details:ProbeApprovalDetails,signal:AbortSignal)=>Promise<boolean>;fetcher?:typeof fetch;timeoutMs?:number};
+type Deps={store:Store;authorize:()=>boolean;approve:(details:ProbeApprovalDetails,signal:AbortSignal)=>Promise<ProviderApprovalOutcome>;fetcher?:typeof fetch;timeoutMs?:number};
 const validId=(v:unknown):v is string=>typeof v==='string'&&/^[a-zA-Z0-9._-]{1,128}$/.test(v);
 const modelId=(v:unknown):v is string=>typeof v==='string'&&!!v.trim()&&v.length<=256&&!/[\u0000-\u001f\u007f]/.test(v);
 const keyOK=(v:unknown):v is string=>typeof v==='string'&&/^[\x21-\x7e]{1,2560}$/.test(v);
@@ -42,7 +43,7 @@ export function createProviderProbe(deps:Deps){
  const timeout=deps.timeoutMs??30000;
  if(!Number.isSafeInteger(timeout)||timeout<1||timeout>120000)throw Error('invalid timeout');
  const allowed=()=>{try{return deps.authorize()===true;}catch{return false;}};
- return async(raw:unknown,signal:AbortSignal):Promise<AiProviderProbeResult>=>{
+ return async(raw:unknown,signal:AbortSignal,onPhase?:(phase:AiProviderOperationPhase)=>void):Promise<AiProviderProbeResult>=>{
   if(!allowed())return failure('denied');
   if(signal.aborted)return failure('cancelled');
   if(busy)return failure('busy');
@@ -65,7 +66,9 @@ export function createProviderProbe(deps:Deps){
    const details=Object.freeze({operation:q.operation,endpoint,providerId:q.providerId,credentialSource:q.credential.source,...(q.operation==='test'?{modelId:q.modelId}:{})});
    check();
    revoked=setInterval(()=>{if(!allowed())controller.abort();},100);
-   if(!await abortable(deps.approve(details,controller.signal),controller.signal))return failure('cancelled');
+   onPhase?.('approval');
+   const approval=await abortable(deps.approve(details,controller.signal),controller.signal);
+   if(approval!==true)return failure(approval===false?'cancelled':approval);
    check();
    const current=deps.store.snapshot();
    if((current?.revision??null)!==q.expectedRevision)return failure('conflict');
@@ -73,6 +76,7 @@ export function createProviderProbe(deps:Deps){
    else if(current&&saved)secret=current.vault.read(providerCredentialTarget(current.storeScope,saved as AiProviderV2))??'';
    if(!keyOK(secret))return failure('missing-key');
    check();
+   onPhase?.('connecting');
    timer=setTimeout(()=>{expired=true;controller.abort();},timeout);
    const fetcher:typeof fetch=async(input,init)=>{
     check();
