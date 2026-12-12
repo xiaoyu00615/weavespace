@@ -492,7 +492,47 @@ try{
    await click('#workbench-nav-projects');
    await wait(rowPresent);
  });
- exit=report.cases.length===15&&report.cases.every(x=>x.ok)?0:1;
+ await test('LP01-side-preferred-plugin-survives-disable-resize-reenable',async()=>{
+   await wait(live(B));
+   const before=await ev("JSON.stringify(window.__wsLifecycle().tabs)");
+   const panel='.ws-side-dock [role=tab][aria-label="窗格概览"]';
+   const plugin='weavespace.workspace-summary';
+   await wait("!!document.querySelector("+JSON.stringify(panel)+")");
+   await click(panel);
+   await wait("!!document.querySelector('.ws-summary-panel')");
+   await wait("JSON.parse(localStorage.getItem("+JSON.stringify(prefix+B)+")||'{}').selectedKey==="+JSON.stringify(owner));
+   const start=JSON.parse(await raw(B));
+   const pluginToggle=async active=>{
+     await click('#workbench-nav-plugins');
+     await wait("!!document.querySelector("+JSON.stringify('[data-plugin-select="'+plugin+'"]')+")");
+     await click('[data-plugin-select="'+plugin+'"]');
+     const control='[data-plugin="'+plugin+'"]';
+     await wait("document.querySelector("+JSON.stringify(control)+")?.dataset.active==="+JSON.stringify(String(!active)));
+     await click(control);
+     await wait("document.querySelector("+JSON.stringify(control)+")?.dataset.active==="+JSON.stringify(String(active)));
+     await click('#workbench-nav-projects');
+   };
+   await pluginToggle(false);
+   await wait("!document.querySelector("+JSON.stringify(panel)+")");
+   assert.equal(JSON.parse(await raw(B)).selectedKey,owner);
+   await wait("!!document.querySelector('.ws-side-dock__resize')");
+   await ev("document.querySelector('.ws-side-dock__resize').focus()");
+   await key('ArrowLeft',37);
+   await wait("JSON.parse(localStorage.getItem("+JSON.stringify(prefix+B)+")||'{}').preferredWidth!=="+start.preferredWidth);
+   const resized=JSON.parse(await raw(B));assert.equal(resized.selectedKey,owner);
+   await click('.ws-side-dock__toggle');await wait("document.querySelector('.ws-side-dock__toggle')?.getAttribute('aria-expanded')==='false'");
+   assert.equal(JSON.parse(await raw(B)).selectedKey,owner);
+   await pluginToggle(true);
+   await wait("document.querySelector("+JSON.stringify(panel)+")?.getAttribute('aria-selected')==='true'");
+   assert.equal(await expanded(),'false','re-enable must not expand the container');
+   await click('.ws-side-dock__toggle');await wait("!!document.querySelector('.ws-summary-panel')");
+   assert.equal(JSON.parse(await raw(B)).selectedKey,owner);
+   assert.equal(JSON.parse(await raw(B)).preferredWidth,resized.preferredWidth);
+   assert.equal(await ev("JSON.stringify(window.__wsLifecycle().tabs)"),before);
+   assert.equal(report.requests.filter(q=>q.path==='/api/save').length,0);
+   await shot('side-preferred-reenabled');
+ });
+ exit=report.cases.length===16&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'browser166-layout.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit,fatal:report.fatal}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);
