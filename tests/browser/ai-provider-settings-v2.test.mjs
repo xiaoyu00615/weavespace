@@ -67,6 +67,18 @@ try{
  assert.equal(await ev('document.querySelector("[data-provider-field=key]").value'),'');
  console.log('CFG04-B04 remount preserves nonsecret draft, clears unsaved key: PASS');
  const shot=await send('Page.captureScreenshot',{format:'png'});writeFileSync(join(evidence,'provider-settings.png'),Buffer.from(shot.data,'base64'));
+ await send('Page.navigate',{url:url+'?chat'});
+ await wait('document.querySelectorAll(".ws-ai-chat__scope select")[1]?.options.length===3 && !document.querySelectorAll(".ws-ai-chat__scope select")[1].disabled');
+ assert.deepEqual(await ev('Array.from(document.querySelectorAll(".ws-ai-chat__scope optgroup")).map(e=>e.label)'),['Provider One','Provider Two']);
+ await ev('(()=>{const s=document.querySelectorAll(".ws-ai-chat__scope select")[1];s.value="model-b";s.dispatchEvent(new Event("change",{bubbles:true}));})()');
+ await wait('document.querySelectorAll(".ws-ai-chat__scope select")[1].value==="model-b"');
+ await send('Page.reload');
+ await wait('document.querySelectorAll(".ws-ai-chat__scope select")[1]?.value==="model-b" && !document.querySelectorAll(".ws-ai-chat__scope select")[1].disabled');
+ await click('#remove-model');
+ await wait('document.querySelectorAll(".ws-ai-chat__scope select")[1]?.value==="" && document.querySelectorAll(".ws-ai-chat__scope select")[1].options.length===2');
+ assert.equal(await ev('document.querySelector(".ws-ai-chat__composer button[type=submit]").disabled'),true);
+ console.log('CFG07-B01 grouped model list, reload restoration and removed model fail-closed: PASS');
+ const chatShot=await send('Page.captureScreenshot',{format:'png'});writeFileSync(join(evidence,'model-selection.png'),Buffer.from(chatShot.data,'base64'));
 }finally{
  ws?.close();
  for(const p of children.reverse()){
