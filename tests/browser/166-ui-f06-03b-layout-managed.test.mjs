@@ -1,6 +1,6 @@
 // Actual Shell Demo + isolated real legacy Host fixture and Chrome CDP. No save or native picker.
 import assert from 'node:assert/strict';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync, existsSync, unlinkSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 const url=process.env.WS_A11Y_APP_URL,port=Number(process.env.WS_A11Y_CDP_PORT),dir=process.env.WS_A11Y_EVIDENCE;
@@ -431,7 +431,68 @@ try{
    assert.equal(report.requests.filter(q=>q.path==='/api/files/move').length,moves,'copy never calls move');
    await shot('copy-applied');
  });
- exit=report.cases.length===14&&report.cases.every(x=>x.ok)?0:1;
+ await test('TR01-TR04-trash-cancel-real-recycle-restore-conflict-and-project-feedback',async()=>{
+   await wait(live(B));
+   const owned=process.env.WS_CI_OWNED_TEMP;
+   if(!owned)throw Error('owned fixture root required');
+   const root=realpathSync.native(join(owned,'side166-managed','project-a'));
+   const expected=join(realpathSync.native(owned),'side166-managed','project-a');
+   assert.equal(root.toLowerCase(),expected.toLowerCase(),'explicit test fixture only');
+   const path=join(root,'trash-feedback.bin'),original=Buffer.from([0,255,128,11,24]),foreign=Buffer.from('external collision fixture');
+   assert.deepEqual(readFileSync(path),original);
+   const count=p=>report.requests.filter(q=>q.path===p&&q.method==='POST').length;
+   const before=count('/api/trash/entry'),restoreBefore=count('/api/trash/restore');
+   const rowPresent="Array.from(document.querySelectorAll('.tree__name'),e=>e.textContent.trim()).includes('trash-feedback.bin')";
+   const open=async()=>{
+     await wait(rowPresent);
+     assert.equal(await ev("(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==='trash-feedback.bin');const row=n?.closest('.tree__row');if(!row)return false;const r=row.getBoundingClientRect();row.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.x+5,clientY:r.y+5,button:2}));return true})()"),true);
+     await click('[data-command=trash]');
+     await wait("document.querySelector('[data-trash-delete]')?.dataset.trashDelete==='ready'");
+     assert.equal(await ev("document.activeElement?.textContent.trim()"),'取消');
+   };
+   await open();
+   await key('Escape',27);await wait("!document.querySelector('[data-trash-delete]')");
+   assert.equal(count('/api/trash/entry'),before);
+   assert.deepEqual(readFileSync(path),original);
+   await open();
+   await click('[data-trash-confirm=true]');
+   await wait("document.querySelector('[data-trash-delete]')?.dataset.trashDelete==='result'");
+   assert.equal(count('/api/trash/entry'),before+1);
+   assert.equal(existsSync(path),false,'real file must be moved away');
+   await click('[data-trash-open-panel=true]');
+   await wait("!!document.querySelector('.trash__list')");
+   const trashRow="Array.from(document.querySelectorAll('.trash__item')).find(e=>e.querySelector('.trash__name')?.textContent==='trash-feedback.bin')";
+   await wait("!!("+trashRow+")");
+   const restore=async()=>assert.equal(await ev("(()=>{const e=("+trashRow+")?.querySelector('.trash__actions button');if(!e||e.disabled||e.textContent.trim()!=='恢复')return false;e.click();return true})()"),true);
+   // External writer creates a conflict in the isolated fixture; no overwrite.
+   writeFileSync(path,foreign,{flag:'wx'});
+   try {
+     await restore();
+     await wait("document.querySelector('[data-trash-feedback=error]')?.textContent.includes('同名')");
+     assert.equal(count('/api/trash/restore'),restoreBefore+1);
+     assert.deepEqual(readFileSync(path),foreign);
+     await shot('trash-restore-conflict');
+   } finally {
+     // Only remove the exact sentinel we created, never a recovered or replaced file.
+     if(existsSync(path)&&readFileSync(path).equals(foreign))unlinkSync(path);
+   }
+   await restore();
+   await wait("document.querySelector('[data-trash-feedback=ok]')?.textContent.includes('恢复到原位置')");
+   assert.equal(count('/api/trash/restore'),restoreBefore+2);
+   assert.deepEqual(readFileSync(path),original);
+   assert.equal(await ev("Array.from(document.querySelectorAll('.trash__actions button')).some(e=>!e.disabled&&e.textContent.trim()==='永久删除')"),false);
+   await shot('trash-restore-success');
+   const change=async pid=>assert.equal(await ev("(()=>{const e=document.querySelector('[aria-label=回收区项目]');if(!e)return false;e.value="+JSON.stringify(pid)+";e.dispatchEvent(new Event('change',{bubbles:true}));return true})()"),true);
+   await change('project-b');
+   await wait("document.querySelector('[aria-label=回收区项目]')?.value==='project-b'&&!document.querySelector('[data-trash-feedback]')");
+   await wait("document.querySelector('.trash')?.textContent.includes('回收区是空的')");
+   await change('project-a');
+   await wait("document.querySelector('[aria-label=回收区项目]')?.value==='project-a'&&!document.querySelector('[data-trash-feedback]')");
+   assert.deepEqual(readFileSync(path),original);
+   await click('#workbench-nav-projects');
+   await wait(rowPresent);
+ });
+ exit=report.cases.length===15&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'browser166-layout.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit,fatal:report.fatal}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);
