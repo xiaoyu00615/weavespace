@@ -16,6 +16,12 @@ test('development defaults isolate data by worktree and reserve release ports', 
     assert.equal(x.shellPort, 5198);
     assert.notEqual(x.store, y.store);
     assert.equal(x.explicitStore, false);
+    assert.equal(x.approvalMode,'strict');
+    assert.equal(parseDevArgs(['ai','--approval-mode','personal'],a,home).approvalMode,'personal');
+    assert.equal(parseDevArgs(['ai-host','--approval-mode','strict'],a,home).approvalMode,'strict');
+    assert.throws(()=>parseDevArgs(['all','--approval-mode','personal'],a,home),/only/);
+    assert.throws(()=>parseDevArgs(['ai','--approval-mode','unknown'],a,home),/strict or personal/);
+    assert.throws(()=>parseDevArgs(['ai','--approval-mode','personal','--approval-mode','strict'],a,home),/duplicate/);
     assert.throws(() => parseDevArgs(['all','--host-port','5177'], a, home), /Reserved/);
     assert.throws(() => parseDevArgs(['all','--shell-port','5178'], a, home), /Reserved/);
     assert.throws(() => parseDevArgs(['all','--host-port','5198'], a, home), /must differ/);
