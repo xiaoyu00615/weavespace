@@ -336,6 +336,7 @@ export async function runManagedStructureChange(
     const read = permission.authorize({ actorId, action: 'read', resourcePath: request.sourcePath, providerId });
     if (!read.allowed) return reject(asKnownCode(read.errorCode) ?? 'ERR_PERMISSION_DENIED');
   }
+  let copyInvoked = false;
   try {
     return await deps.withStructureChange(async (capability) => {
       // 屏障内重新问一次 Host 自己的会话表：目录按路径前缀覆盖全部后代文件
@@ -429,7 +430,10 @@ export async function runManagedStructureChange(
           result = await deps.withStructureDiskOp(capability, () =>
             observeFileMutation(deps.mutationObserver,
               {projectId:request.projectId,kind:'save',path:targetPath},
-              () => provider.copyEntry!(request.sourcePath, request.targetParentDir, request.targetName, identity as string, targetIdentity),
+              () => {
+                copyInvoked = true;
+                return provider.copyEntry!(request.sourcePath, request.targetParentDir, request.targetName, identity as string, targetIdentity);
+              },
               copied => copied.status === 'COPIED'
                 ? {status:'confirmed',targetPath:copied.targetPath}
                 : {status:copied.status === 'REJECTED'?'rejected':'unknown'},
@@ -450,6 +454,7 @@ export async function runManagedStructureChange(
           ),
         );
       } catch (err) {
+        if (copyInvoked) return { status: 'UNKNOWN', errorCode: 'ERR_OUTCOME_UNKNOWN' };
         return reject(asKnownCode((err as { errorCode?: unknown }).errorCode) ?? 'ERR_STORAGE_IO');
       }
       if (result.status === 'UNKNOWN') {
@@ -469,6 +474,7 @@ export async function runManagedStructureChange(
       };
     });
   } catch (err) {
+    if (copyInvoked) return { status: 'UNKNOWN', errorCode: 'ERR_OUTCOME_UNKNOWN' };
     // 屏障准入失败（ERR_PROJECT_BUSY / QUIESCING / UNAVAILABLE / 排空超时）：
     // 此刻零磁盘副作用，按明确拒绝返回，绝不落到 UNKNOWN。
     return reject(asKnownCode((err as { errorCode?: unknown }).errorCode) ?? 'ERR_STORAGE_IO');
