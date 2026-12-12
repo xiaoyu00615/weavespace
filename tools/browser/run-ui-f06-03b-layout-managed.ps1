@@ -50,12 +50,16 @@ try {
   Wait-Ready { $s=Invoke-RestMethod -Uri 'http://127.0.0.1:5177/api/workspace/state' -TimeoutSec 2; $s.status -eq 'APPLIED' -and $s.projects.Count -eq 2 -and $s.workspaceMode -eq 'multi' } $dockHost 'Managed Host'
   $doc = Join-Path $fixture 'project-a/README.md'
   $before = (Get-FileHash -LiteralPath $doc -Algorithm SHA256).Hash
+  $fallback = Join-Path $fixture 'project-a/fallback.json'
+  $fallbackBefore = (Get-FileHash -LiteralPath $fallback -Algorithm SHA256).Hash
   node tests/browser/166-ui-f06-03b-layout-managed.test.mjs 2>&1 | Tee-Object -FilePath (Join-Path $ev 'browser166-native.log')
   $rc = $LASTEXITCODE
   $after = (Get-FileHash -LiteralPath $doc -Algorithm SHA256).Hash
   @{ before=$before; after=$after; unchanged=($before -eq $after) } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'managed-fixture-hash.json')
   "browser166-native=$rc" | Tee-Object -FilePath (Join-Path $root 'ci-exits.log') -Append
-  if ($before -ne $after) { throw 'Managed fixture file changed' }
+  $fallbackAfter = (Get-FileHash -LiteralPath $fallback -Algorithm SHA256).Hash
+  @{ before=$fallbackBefore; after=$fallbackAfter; unchanged=($fallbackBefore -eq $fallbackAfter) } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'fallback-fixture-hash.json')
+  if ($before -ne $after -or $fallbackBefore -ne $fallbackAfter) { throw 'Managed fixture file changed' }
   if ($rc -ne 0) { throw "Browser 166 failed: $rc" }
 } finally {
   try { Stop-Owned $chrome } finally { try { Stop-Owned $vite } finally { Stop-Owned $dockHost } }

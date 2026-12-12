@@ -36,7 +36,7 @@ const base = baseArg ? baseArg : await mkdtemp(join(tmpdir(), 'ws-3e5-r1-host-')
 
 const ROOT_NAMES = ['project-a', 'project-b', 'project-c'];
 const FILES = {
-  'project-a': { 'README.md': '# A / README\n', 'notes.md': '# A / notes\n' },
+  'project-a': { 'README.md': '# A / README\n', 'notes.md': '# A / notes\n', 'fallback.json': '{"fixture":true}\n' },
   'project-b': { 'doc.md': '# B / doc\n' },
   'project-c': { 'c.md': '# C / c\n' },
 };

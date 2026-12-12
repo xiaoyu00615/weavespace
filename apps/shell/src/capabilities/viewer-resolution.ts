@@ -16,3 +16,18 @@ export function resolveExactThenFallback<
   const alternative = fallback();
   return alternative.ok ? alternative : primary;
 }
+
+/** Preserve the manifest-based protection and include the actual fallback owner. */
+export function hasDirtyViewerState(
+  pluginId: string,
+  tabs: readonly { readonly extension: string; readonly dirty: boolean }[],
+  declaredExtensions: readonly string[],
+  resolveViewer: (extension: string) => { ok: true; providerId: string } | { ok: false },
+): boolean {
+  return tabs.some((tab) => {
+    if (!tab.dirty) return false;
+    if (declaredExtensions.includes(tab.extension)) return true;
+    const resolved = resolveViewer(tab.extension);
+    return resolved.ok && resolved.providerId === pluginId;
+  });
+}

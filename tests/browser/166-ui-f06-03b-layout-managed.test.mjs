@@ -167,7 +167,36 @@ try{
    assert.equal(await ev("!!document.querySelector('.tree__create-input[aria-label=\"新名称\"]')"),false,'double click must open, not enter rename');
    await shot('double-click-open');
  });
- exit=report.cases.length===7&&report.cases.every(x=>x.ok)?0:1;
+ await test('M08-fallback-text-dirty-blocks-plugin-deactivation',async()=>{
+   await wait(live(B));
+   assert.equal(await ev("(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==='fallback.json');if(!n)return false;n.closest('.tree__row').click();return true})()"),true);
+   await wait("document.querySelector('.editor__area')?.value==="+JSON.stringify('{"fixture":true}\n'));
+   await ev("(()=>{const e=document.querySelector('.editor__area');e.focus();e.setSelectionRange(e.value.length,e.value.length)})()");
+   const editCount=report.responses.filter(q=>q.path==='/api/edit'&&q.status===200).length;
+   await send('Input.insertText',{text:'FALLBACK_DIRTY'});
+   await wait("document.querySelector('.editor__area')?.value.endsWith('FALLBACK_DIRTY')&&!!document.querySelector('.statusbar__dirty')");
+   for(let i=0;i<60&&report.responses.filter(q=>q.path==='/api/edit'&&q.status===200).length<=editCount;i++)await delay(100);
+   assert.ok(report.responses.filter(q=>q.path==='/api/edit'&&q.status===200).length>editCount,'real Host edit must be acknowledged');
+   const before=await snapshot('fallback-dirty');
+   const pref=()=>ev("JSON.parse(localStorage.getItem('ws:preferences:v1:plugins')||'{}').overrides?.['weavespace.plaintext']??null");
+   const previous=await pref();
+   await click('#workbench-nav-plugins');
+   await wait("!!document.querySelector('[data-plugin-select=\"weavespace.plaintext\"]')");
+   await click('[data-plugin-select="weavespace.plaintext"]');
+   await wait("document.querySelector('[data-plugin=\"weavespace.plaintext\"]')?.dataset.active==='true'");
+   await click('[data-plugin="weavespace.plaintext"]');
+   await wait("document.querySelector('.plugin-manager__notice')?.textContent.includes('拒绝卸载')");
+   assert.equal(await ev("document.querySelector('[data-plugin=\"weavespace.plaintext\"]')?.dataset.active"),'true');
+   assert.equal(await pref(),previous,'rejected stop must restore preference');
+   await shot('fallback-stop-blocked');
+   await click('#workbench-nav-projects');
+   await wait("document.querySelector('.editor__area')?.value.endsWith('FALLBACK_DIRTY')");
+   const after=await snapshot('fallback-preserved');
+   assert.equal(after.editor,before.editor);assert.equal(after.dirty,true);
+   assert.deepEqual(after.groups,before.groups);
+   assert.equal(report.requests.filter(q=>q.path==='/api/save').length,0);
+ });
+ exit=report.cases.length===8&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'browser166-layout.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit,fatal:report.fatal}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);

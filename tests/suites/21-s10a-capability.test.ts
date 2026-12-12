@@ -20,7 +20,7 @@ import {
 } from '../../packages/plugin-runtime/index.ts';
 import type { PluginManifest, ViewerCapability } from '../../packages/contracts/types.ts';
 import { createHarness } from '../helpers.ts';
-import { resolveExactThenFallback } from '../../apps/shell/src/capabilities/viewer-resolution.ts';
+import { hasDirtyViewerState, resolveExactThenFallback } from '../../apps/shell/src/capabilities/viewer-resolution.ts';
 
 const ROOT = process.cwd();
 
@@ -511,4 +511,40 @@ test('S10A-08c 插件面板读取的是真实 Runtime 状态', async () => {
   assert.match(panel, /registry\.list\(\)/, '面板必须来自注册表而不是硬编码列表');
   assert.match(panel, /toggle\(/, '面板必须能启用/停用');
   assert.equal(/插件中心（后续阶段）/.test(panel), false);
+});
+
+test('S10A-05d 通用文本回退也受未保存草稿停用保护', async () => {
+  const txt = await readManifest('plugins/plaintext/manifest.json');
+  const md = await readManifest('plugins/markdown/manifest.json');
+  const tabs = [{ extension: '.json', dirty: true }];
+  const runtime = createPluginRuntime({ hasDirtyState: (id) =>
+    hasDirtyViewerState(id, tabs, runtime.status(id)?.fileExtensions ?? [], resolveViewer)
+  });
+  const resolveViewer = (extension: string) => {
+    const chosen = resolveExactThenFallback(
+      () => runtime.resolveCapability<ViewerCapability>('file.viewer', { extension }),
+      () => runtime.resolveCapability<ViewerCapability>('file.viewer', { extension: '.txt', preferPluginId: txt.id }),
+      () => runtime.status(txt.id)?.status === 'ACTIVE',
+    );
+    return chosen.ok ? { ok: true as const, providerId: chosen.provider.pluginId } : { ok: false as const };
+  };
+  assert.equal(runtime.register(txt, moduleWith(fakeViewer(txt.fileExtensions, 'text'))).ok, true);
+  assert.equal(runtime.register(md, moduleWith(fakeViewer(md.fileExtensions, 'md'))).ok, true);
+  await runtime.activate(txt.id);
+  await runtime.activate(md.id);
+  assert.equal(hasDirtyViewerState(txt.id, tabs, txt.fileExtensions, resolveViewer), true);
+  assert.equal(hasDirtyViewerState(md.id, tabs, md.fileExtensions, resolveViewer), false);
+  const denied = await runtime.deactivate(txt.id);
+  assert.equal(denied.errorCode, 'ERR_PLUGIN_DEACTIVATE_BLOCKED');
+  assert.equal(runtime.status(txt.id)?.status, 'ACTIVE');
+  assert.equal((await runtime.deactivate(md.id)).ok, true, 'unrelated plugin remains stoppable');
+  tabs[0].dirty = false;
+  assert.equal((await runtime.deactivate(txt.id)).ok, true, 'clean fallback document does not block');
+});
+
+test('S10A-05e 声明格式保护不降级，缺失能力不冒充所有者', () => {
+  const missing = () => ({ ok: false as const });
+  assert.equal(hasDirtyViewerState('md', [{ extension: '.md', dirty: true }], ['.md'], missing), true);
+  assert.equal(hasDirtyViewerState('txt', [{ extension: '.json', dirty: true }], ['.txt'], missing), false);
+  assert.equal(hasDirtyViewerState('txt', [{ extension: '.json', dirty: false }], ['.txt'], () => { throw Error('clean tab must not resolve'); }), false);
 });
