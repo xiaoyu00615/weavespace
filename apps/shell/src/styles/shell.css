@@ -1877,7 +1877,7 @@ button {
   position: relative;
   z-index: 42;
   justify-self: end;
-  width: 12px;
+  width: 16px;
   transform: translateX(50%);
   cursor: col-resize;
   touch-action: none;
@@ -1887,7 +1887,7 @@ button {
 .side__resize::after {
   content: '';
   position: absolute;
-  inset: 0 5px;
+  inset: 0 7px;
   pointer-events: none;
 }
 .side__resize:hover::after, .side__resize:focus-visible::after,

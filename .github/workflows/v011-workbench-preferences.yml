@@ -18,6 +18,8 @@ on:
       - 'apps/shell/src/state/types.ts'
       - 'apps/shell/src/components/DocumentToolbar.tsx'
       - 'apps/shell/src/styles/shell.css'
+      - 'apps/shell/src/components/side-dock/side-dock.css'
+      - 'apps/shell/src/components/dock/dock.css'
       - 'packages/contracts/ai-client.ts'
       - 'apps/shell/src/client/ai-client.ts'
       - 'plugins/ai-chat/panels/chat-panel.tsx'

@@ -10,7 +10,7 @@
 .ws-side-dock__panel{min-width:0;min-height:0;flex:1;display:flex;flex-direction:column;overflow:auto}
 .ws-side-dock__body[hidden],.ws-side-dock__panel[hidden]{display:none}
 .ws-side-dock__empty,.ws-side-dock__message{padding:12px;color:var(--muted);font-size:12px}
-.ws-side-dock__resize{grid-row:1;grid-column:4;position:relative;z-index:42;justify-self:start;width:12px;transform:translateX(-50%);cursor:col-resize;touch-action:none;user-select:none;outline:none}
-.ws-side-dock__resize::after{content:'';position:absolute;inset:0 5px;pointer-events:none}
+.ws-side-dock__resize{grid-row:1;grid-column:4;position:relative;z-index:42;justify-self:start;width:16px;transform:translateX(-50%);cursor:col-resize;touch-action:none;user-select:none;outline:none}
+.ws-side-dock__resize::after{content:'';position:absolute;inset:0 7px;pointer-events:none}
 .ws-side-dock__resize:hover::after,.ws-side-dock__resize:focus-visible::after,.shell[data-resizing-side] .ws-side-dock__resize::after{background:var(--accent)}
 .shell[data-resizing-side]{cursor:col-resize;user-select:none}

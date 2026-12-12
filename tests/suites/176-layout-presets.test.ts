@@ -126,3 +126,15 @@ test('WB-LAYOUT-08 toolbar exposes save/apply/delete named layout actions', () =
   assert.match(source, /删除布局方案/);
   assert.match(source, /只保存窗格排列与分隔比例/);
 });
+
+test('WB-LAYOUT-09 resize separators have usable pointer hitboxes and visible hover indicators', () => {
+  const shell = readFileSync(new URL('../../apps/shell/src/styles/shell.css', import.meta.url), 'utf8');
+  const side = readFileSync(new URL('../../apps/shell/src/components/side-dock/side-dock.css', import.meta.url), 'utf8');
+  const dock = readFileSync(new URL('../../apps/shell/src/components/dock/dock.css', import.meta.url), 'utf8');
+  assert.match(shell, /\.side__resize[\s\S]*?width: 16px/);
+  assert.match(side, /\.ws-side-dock__resize[\s\S]*?width:16px/);
+  assert.match(dock, /\.ws-dock__resize[\s\S]*?flex: 0 0 10px/);
+  assert.match(shell, /\.side__resize:hover::after/);
+  assert.match(side, /\.ws-side-dock__resize:hover::after/);
+  assert.match(dock, /\.ws-dock__resize:hover::after/);
+});

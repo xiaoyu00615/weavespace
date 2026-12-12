@@ -38,15 +38,24 @@
   color: var(--text);
 }
 
-.ws-dock__resize {
-  flex: 0 0 5px;
-  min-height: 5px;
+ .ws-dock__resize {
+  flex: 0 0 10px;
+  min-height: 10px;
   cursor: ns-resize;
   touch-action: none;
+  position: relative;
   background: transparent;
 }
-.ws-dock__resize:hover {
-  background: var(--border);
+.ws-dock__resize::after {
+  content: '';
+  position: absolute;
+  inset: 4px 0;
+  background: transparent;
+  pointer-events: none;
+}
+.ws-dock__resize:hover::after,
+.ws-dock__resize:focus-visible::after {
+  background: var(--accent);
 }
 .ws-dock__resize:focus-visible {
   outline: 1px solid var(--text);
