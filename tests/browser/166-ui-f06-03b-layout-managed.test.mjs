@@ -76,6 +76,29 @@ try{
    assert.equal(await ev("(()=>{const e=[...document.querySelectorAll("+JSON.stringify(selector)+")].find(e=>e.textContent.includes("+JSON.stringify(substring)+")&&!e.disabled);if(!e)return false;e.click();return true})()"),true);
  }
  await wait("!!document.querySelector('.toolbar__mode')");
+ await test('IMG01-quick-image-preview-and-plugin-reload-preferences',async()=>{
+   const id='weavespace.image-viewer';
+   const image=()=>ev("(()=>{const f=new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jW9sAAAAASUVORK5CYII='),c=>c.charCodeAt(0))],'fixture.png',{type:'image/png'});const d=new DataTransfer();d.items.add(f);const i=document.querySelector('.quick__input');if(!i)return false;i.files=d.files;i.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+   const plugin=async()=>{await click('#workbench-nav-plugins');await wait("!!document.querySelector('[data-plugin-select=\""+id+"\"]')");await click('[data-plugin-select="'+id+'"]');await wait("!!document.querySelector('[data-plugin=\""+id+"\"]')");};
+   const active=()=>ev("document.querySelector('[data-plugin=\""+id+"\"]')?.dataset.active");
+   await wait("!!document.querySelector('.quick__input')");
+   const count=report.requests.length;
+   assert.equal(await image(),true);
+   await wait("document.querySelector('.ws-image-viewer img')?.naturalWidth===1");
+   assert.equal(report.requests.length,count,'Quick File image preview must not call Host');
+   await shot('quick-image');
+   await plugin();assert.equal(await active(),'true');
+   await click('[data-plugin="'+id+'"]');await wait("document.querySelector('[data-plugin=\""+id+"\"]')?.dataset.active==='false'");
+   await click('#workbench-nav-projects');
+   await wait("!!document.querySelector('.quick-preview .preview__error')");
+   assert.equal(await ev("!!document.querySelector('.ws-image-viewer img')"),false);
+   await reload();await plugin();assert.equal(await active(),'false');
+   await click('[data-plugin="'+id+'"]');await wait("document.querySelector('[data-plugin=\""+id+"\"]')?.dataset.active==='true'");
+   await reload();await plugin();assert.equal(await active(),'true');
+   await click('#workbench-nav-projects');assert.equal(await image(),true);
+   await wait("document.querySelector('.ws-image-viewer img')?.naturalWidth===1");
+   await click('.quick-preview__header button:last-child');await wait("!document.querySelector('.quick-preview')");
+ });
  await test('M01-demo-no-persistence',async()=>{
    await click('.ws-side-dock__toggle');await wait("!!document.querySelector('.ws-summary-panel')");
    await ev("document.querySelector('.ws-side-dock__resize').focus()");await key('ArrowLeft',37);
@@ -165,12 +188,13 @@ try{
  await test('M06-dirty-document-layout-operations-no-save',async()=>{
    assert.ok(B,'M04 required');await wait(live(B));
    assert.equal(await ev("(()=>{const e=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent==='README.md');if(!e)return false;e.closest('.tree__row').click();return true})()"),true);
-   await wait("!!document.querySelector('.editor__area')");
+   await wait("document.querySelector('.editor__area')?.value==='# A / README\\n'");
+   const editCount=report.responses.filter(q=>q.path==='/api/edit'&&q.status===200).length;
    await ev("(()=>{const e=document.querySelector('.editor__area');e.focus();e.setSelectionRange(e.value.length,e.value.length)})()");
    await send('Input.insertText',{text:'\nSIDE_MULTI_DIRTY'});
    await wait("document.querySelector('.editor__area')?.value.includes('SIDE_MULTI_DIRTY')&&!!document.querySelector('.statusbar__dirty')");
-   for(let i=0;i<60&&!report.responses.some(q=>q.path==='/api/edit'&&q.status===200);i++)await delay(100);
-   assert.ok(report.responses.some(q=>q.path==='/api/edit'&&q.status===200));
+   for(let i=0;i<60&&report.responses.filter(q=>q.path==='/api/edit'&&q.status===200).length<=editCount;i++)await delay(100);
+   assert.ok(report.responses.filter(q=>q.path==='/api/edit'&&q.status===200).length>editCount);
    const before=await snapshot('dirty');
    await click('.ws-side-dock__toggle');await click('.ws-side-dock__toggle');
    const after=await snapshot('dirty-after');assert.equal(after.editor,before.editor);assert.equal(after.dirty,true);assert.deepEqual(after.groups,before.groups);
@@ -198,7 +222,7 @@ try{
    assert.equal(await ev("!!document.querySelector('.tree__create-input[aria-label=\"新名称\"]')"),false,'double click must open, not enter rename');
    await shot('double-click-open');
  });
- exit=report.cases.length===8&&report.cases.every(x=>x.ok)?0:1;
+ exit=report.cases.length===9&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'browser166-layout.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit,fatal:report.fatal}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);
