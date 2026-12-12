@@ -94,14 +94,16 @@ export function createAiHostExtension(deps:AiHostDeps){
       return reply(200,{status:'ready',state:manager.state()});
      }
      if(path==='/api/extensions/ai/provider-settings-save'){
-      if(!exact(body,['catalog','edits','expectedRevision']))return invalid();
-      const result=await manager.save(body.catalog,body.edits,body.expectedRevision,permit,request.signal);
+      const progress=body.progress===true;
+      if(!exact(body,progress?['catalog','edits','expectedRevision','progress']:['catalog','edits','expectedRevision']))return invalid();
+      const result=await manager.save(body.catalog,body.edits,body.expectedRevision,permit,request.signal,progress?phase=>request.stream({type:'provider-phase',phase}):undefined);
       return permit()?reply(result.status==='ready'?200:409,result):rejected();
      }
      if(path==='/api/extensions/ai/provider-settings-probe'){
-      if(!exact(body,['probe']))return invalid();
+      const progress=body.progress===true;
+      if(!exact(body,progress?['probe','progress']:['probe']))return invalid();
       if(active.size>=4)return reply(409,{status:'busy'});
-      const result=await manager.probe(body.probe,permit,request.signal);
+      const result=await manager.probe(body.probe,permit,request.signal,progress?phase=>request.stream({type:'provider-phase',phase}):undefined);
       return permit()?reply(result.status==='ready'?200:409,result):rejected();
      }
      return null;
