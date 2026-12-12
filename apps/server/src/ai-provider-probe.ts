@@ -77,6 +77,7 @@ export function createProviderProbe(deps:Deps){
    const diagnostic:AiProviderProbeDiagnostic={elapsedMs:Math.min(600_000,Math.max(0,Math.round(performance.now()-started))),...(receivedStatus!==undefined?{httpStatus:receivedStatus}:{}),...(status==='network'&&transportCode?{networkCode:transportCode}:{}),...(status==='protocol'&&protocolCode?{protocolCode}:{})};
    return {status,diagnostic};
   };
+  const protocolFailure=(code:AiProviderProtocolCode)=>{protocolCode=code;return diagnosed('protocol');};
   const check=()=>{if(!allowed()||controller.signal.aborted)throw Error('cancelled');};
   try{
    const before=deps.store.snapshot();
@@ -124,24 +125,24 @@ export function createProviderProbe(deps:Deps){
    }
    const r=await fetcher(endpoint,{method:'GET',headers:{Authorization:'Bearer '+secret,Accept:'application/json'}});
    if(!r.ok){void r.body?.cancel().catch(()=>{});return diagnosed(remoteFailure??'provider');}
-   if(!r.body||!r.headers.get('content-type')?.toLowerCase().startsWith('application/json')){void r.body?.cancel().catch(()=>{});return failure('protocol');}
+   if(!r.body||!r.headers.get('content-type')?.toLowerCase().startsWith('application/json')){void r.body?.cancel().catch(()=>{});return protocolFailure(!r.body?'MODELS_NO_BODY':'MODELS_CONTENT_TYPE');}
    const reader=r.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
    let bytes=0,body='';
    try{
     while(true){check();const part=await abortable(reader.read(),controller.signal);if(part.done)break;
-     bytes+=part.value.byteLength;if(bytes>1024*1024)return failure('limit');
+     bytes+=part.value.byteLength;if(bytes>1024*1024)return diagnosed('limit');
      body+=decoder.decode(part.value,{stream:true});}
     body+=decoder.decode();
-   }finally{void reader.cancel().catch(()=>{});reader.releaseLock();}
+   }catch(e){if(controller.signal.aborted)throw e;return protocolFailure('MODELS_STREAM_READ');}finally{void reader.cancel().catch(()=>{});reader.releaseLock();}
    let data:unknown;
-   try{data=JSON.parse(body);}catch{return failure('protocol');}
-   if(!data||typeof data!=='object'||!Array.isArray((data as {data?:unknown}).data))return failure('protocol');
+   try{data=JSON.parse(body);}catch{return protocolFailure('MODELS_INVALID_JSON');}
+   if(!data||typeof data!=='object'||!Array.isArray((data as {data?:unknown}).data))return protocolFailure('MODELS_INVALID_SHAPE');
    const rows=(data as {data:unknown[]}).data;
    const ids=new Set<string>();
    for(const row of rows){
     const id=row&&typeof row==='object'?(row as {id?:unknown}).id:undefined;
-    if(!modelId(id)||id.includes(secret))return failure('protocol');
-    ids.add(id);if(ids.size>512)return failure('limit');
+    if(!modelId(id)||id.includes(secret))return protocolFailure('MODELS_INVALID_ID');
+    ids.add(id);if(ids.size>512)return diagnosed('limit');
    }
    check();if((deps.store.snapshot()?.revision??null)!==q.expectedRevision)return failure('conflict');
    return {status:'ready',operation:'discover',models:Object.freeze([...ids])};
@@ -152,7 +153,7 @@ export function createProviderProbe(deps:Deps){
    if(remoteFailure)return diagnosed(remoteFailure);
    if(e instanceof ChatProtocolError)protocolCode=e.protocolCode;
    if(e instanceof ModelServiceError)return diagnosed(e.code==='limit'?'limit':e.code==='protocol'?'protocol':e.code==='network'?'network':'provider');
-   return failure('unavailable');
+   return diagnosed('unavailable');
   }finally{
    if(timer)clearTimeout(timer);if(revoked)clearInterval(revoked);
    signal.removeEventListener('abort',forward);controller.abort();busy=false;secret='';
