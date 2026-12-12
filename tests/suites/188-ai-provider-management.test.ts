@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import {test,type TestContext} from 'node:test';
-import {mkdtempSync,rmSync,realpathSync} from 'node:fs';
+import {mkdtempSync,rmSync,realpathSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {createApprovedCatalogStore} from '../../apps/server/src/ai-approved-catalog.ts';
 import {createApprovedProviderStore} from '../../apps/server/src/ai-approved-provider-store.ts';
 import {createProviderManagement,type ProviderSaveApproval} from '../../apps/server/src/ai-provider-management.ts';
+import {validateApprovalMode} from '../../apps/server/src/ai-startup.ts';
+import {parseStartup} from '../../apps/server/src/startup-args.ts';
 import {providerSaveApprovalText} from '../../apps/server/src/ai-provider-save-approval.ts';
 const signal=()=>new AbortController().signal;
 const permit=()=>true;
@@ -76,4 +78,21 @@ test('AI-MODE-01 personal skips only native prompts; actual probe, save, revisio
  f.revoke();assert.equal((await m.probe(q,permit,signal())).status,'denied');
  assert.equal((await m.save(catalog(),[],state.revision,permit,signal())).status,'denied');
  assert.equal(f.requests.length,1);assert.equal(f.approvals.length,0);
+});
+
+test('AI-MODE-02 personal is explicit managed development startup only; default and release remain strict',t=>{
+ const root=mkdtempSync(join(realpathSync.native(tmpdir()),'ws-ai-mode-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const marker=join(root,'.weavespace-store-kind.json');
+ assert.equal(validateApprovalMode('strict',undefined,false),'strict');
+ assert.throws(()=>validateApprovalMode('personal',root,true));
+ writeFileSync(marker,JSON.stringify({version:1,kind:'release'}));
+ assert.throws(()=>validateApprovalMode('personal',root,true));
+ writeFileSync(marker,JSON.stringify({version:1,kind:'development'}));
+ assert.equal(validateApprovalMode('personal',root,true),'personal');
+ assert.throws(()=>validateApprovalMode('personal',root,false));
+ assert.throws(()=>validateApprovalMode('unexpected',root,true));
+ assert.equal(parseStartup(['--workspace-store',root,'5197']).mode,'managed');
+ assert.deepEqual(parseStartup(['--workspace-store',root,'5197','--ai-approval','personal']),{mode:'managed',storeDir:root,port:5197,aiApprovalMode:'personal'});
+ assert.throws(()=>parseStartup([root,'5197','--ai-approval','personal']));
+ assert.throws(()=>parseStartup(['--workspace-store',root,'--ai-approval','personal','--ai-approval','strict']));
 });
