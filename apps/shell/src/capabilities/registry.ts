@@ -21,6 +21,9 @@ import plaintextManifest from '../../../../plugins/plaintext/manifest.json';
 import { createMarkdownClientModule } from '../../../../plugins/markdown/client.tsx';
 import { createPlaintextClientModule } from '../../../../plugins/plaintext/client.tsx';
 import { resolveExactThenFallback } from './viewer-resolution.ts';
+import imageManifest from '../../../../plugins/image-viewer/manifest.json';
+import { createImageViewerClientModule } from '../../../../plugins/image-viewer/client.tsx';
+import { isBinaryPreviewExtension } from '../../../../packages/contracts/readonly-preview.ts';
 
 import summaryManifest from '../../../../plugins/workspace-summary/manifest.json';
 import { createWorkspaceSummaryClientModule } from '../../../../plugins/workspace-summary/client.tsx';
@@ -102,6 +105,7 @@ interface RegistryPlugin {
 const BUILTIN_PLUGINS: readonly RegistryPlugin[] = [
   { manifest: markdownManifest as PluginManifest, module: createMarkdownClientModule(), activate: true },
   { manifest: plaintextManifest as PluginManifest, module: createPlaintextClientModule(), activate: true },
+  { manifest: imageManifest as PluginManifest, module: createImageViewerClientModule(), activate: true },
   { manifest: summaryManifest as PluginManifest, module: createWorkspaceSummaryClientModule(), activate: true },
   { manifest: dockStatusManifest as PluginManifest, module: createDockStatusClientModule(), activate: true },
 ];
@@ -245,7 +249,7 @@ export function createShellCapabilityRegistry(
           extension: '.txt',
           preferPluginId: plaintextManifest.id,
         }),
-        () => runtime.status(plaintextManifest.id)?.status === 'ACTIVE',
+        () => !isBinaryPreviewExtension(ext) && runtime.status(plaintextManifest.id)?.status === 'ACTIVE',
       );
       if (!resolved.ok) {
         return { ok: false, errorCode: resolved.errorCode, reason: resolved.reason };

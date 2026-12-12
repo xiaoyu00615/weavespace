@@ -147,7 +147,7 @@ export function QuickFilePanel() {
           )}
 
           <p className="quick__hint">
-            MD / TXT · ≤ {formatQuickFileSize(QUICK_FILE_MAX_BYTES)} · 仅本机预览
+            MD / TXT ≤ {formatQuickFileSize(QUICK_FILE_MAX_BYTES)} · PNG / JPEG / WebP ≤ 16 MiB · 仅本机预览
           </p>
         </div>
       )}

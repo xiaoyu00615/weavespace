@@ -140,8 +140,8 @@ test('QF-06 纯文本保留原始内容（含 CRLF 与制表符）', async () =>
 // ---------------------------------------------------------------------------
 // QF-07 不支持格式被拒绝
 // ---------------------------------------------------------------------------
-test('QF-07 图片/PDF/DOCX 一律拒绝，且不读取字节', async () => {
-  for (const name of ['photo.png', 'doc.pdf', 'report.docx']) {
+test('QF-07 PDF/DOCX 等不支持格式一律拒绝，且不读取字节', async () => {
+  for (const name of ['photo.svg', 'doc.pdf', 'report.docx']) {
     const controller = createQuickFileController();
     let reads = 0;
     const source: QuickFileSource = {
@@ -409,4 +409,26 @@ test('QF-18 查看器 render 抛错：收敛为错误结果，不向上扩散', 
 
   const fine = renderViewerSafely({ render: () => 'ok' }, { content: 'x', path: 'x.txt' });
   assert.equal(fine.ok, true);
+});
+
+test('QF-19 binary preview bytes stay separate from text and workspace', async () => {
+  const bytes = new Uint8Array([137,80,78,71,13,10,26,10,0]);
+  const state = await createQuickFileController().open([byteSource('a.png', bytes)]);
+  assert.equal(state.status,'ready');
+  assert.equal(state.file?.content,'');
+  assert.deepEqual(state.file?.bytes,bytes);
+  let textCalls=0;
+  assert.equal(renderViewerSafely({render:()=>{textCalls++;return null;}}, {content:'',path:'a.png',bytes}).ok,false);
+  assert.equal(textCalls,0);
+  const seen = renderViewerSafely({acceptsBytes:true,render:input=>input.bytes}, {content:'',path:'a.png',bytes});
+  assert.deepEqual(seen,{ok:true,node:bytes});
+});
+test('QF-20 image limit rejects declared and actual oversize without affecting text limits', async () => {
+  let reads=0;
+  const tooLarge=await createQuickFileController().open([{name:'a.webp',size:16*1024*1024+1,read:async()=>{reads++;return new ArrayBuffer(0);}}]);
+  assert.equal(tooLarge.errorCode,'ERR_QUICKFILE_TOO_LARGE');assert.equal(reads,0);
+  const mismatch=await createQuickFileController().open([byteSource('a.png',new Uint8Array(33),1)],{maxBytes:32});
+  assert.equal(mismatch.errorCode,'ERR_QUICKFILE_TOO_LARGE');
+  const allowed=await createQuickFileController().open([byteSource('a.png',new Uint8Array(QUICK_FILE_MAX_BYTES+1))]);
+  assert.equal(allowed.status,'ready');
 });
