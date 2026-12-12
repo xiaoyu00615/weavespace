@@ -31,7 +31,7 @@ function id(v:unknown):string{
 }
 function label(v:unknown,max:number):string{
  if(typeof v!=='string'||!v.trim()||v.length>max||/[\u0000-\u001f\u007f]/.test(v))throw invalid();
- return v.trim();
+ return v;
 }
 function flag(v:unknown):boolean{
  if(typeof v!=='boolean')throw invalid();
@@ -41,7 +41,9 @@ function flag(v:unknown):boolean{
 export function canonicalAiBaseUrl(raw:unknown):string{
  if(typeof raw!=='string')throw invalid();
  const endpoint=normalizeAiEndpoint(raw,'base');
- return endpoint.slice(0,-'/chat/completions'.length);
+ const base=endpoint.slice(0,-'/chat/completions'.length);
+ if(normalizeAiEndpoint(base,'base')!==endpoint)throw invalid();
+ return base;
 }
 export function parseAiProviderCatalogV2(raw:unknown):AiProviderCatalogV2{
  const root=record(raw,['version','providers']);
@@ -70,8 +72,11 @@ export function parseAiProviderCatalogV2(raw:unknown):AiProviderCatalogV2{
  * Never infer that identical URLs mean identical accounts; preserve every legacy stable model ID.
  */
 export function planLegacyAiProviderCatalog(raw:unknown):AiProviderCatalogV2{
- return parseAiProviderCatalogV2({version:2,providers:parseAiCatalog(raw).map(p=>({
-  id:p.id,name:p.label,protocol:'openai-chat-completions',baseUrl:p.endpoint,enabled:true,
+ return parseAiProviderCatalogV2({version:2,providers:parseAiCatalog(raw).map(p=>{
+  const base=canonicalAiBaseUrl(p.endpoint);
+  if(normalizeAiEndpoint(base,'base')!==p.endpoint)throw invalid();
+  return {
+  id:p.id,name:p.label,protocol:'openai-chat-completions',baseUrl:base,enabled:true,
   models:[{id:p.id,modelId:p.model,displayName:p.label,enabled:true}]
- }))});
+ }})});
 }
