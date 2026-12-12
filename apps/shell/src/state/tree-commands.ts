@@ -218,11 +218,11 @@ export function toolbarTargetOf(activeProjectId: string | null): TreeCommandTarg
  * 不同是**刻意**的——根行没有改名/移动/回收这些"磁盘条目"命令。
  */
 export const ROOT_MENU_ORDER: readonly TreeCommandId[] = [
-  'paste',
   'new-file',
   'new-folder',
   'new-supported',
   'rename-project',
+  'paste',
   'meta-alias',
   'meta-tags',
   'meta-color',
