@@ -39,9 +39,10 @@ test('IMG-P02 real Host requires token, exact project/tree anchor and workspace 
  await writeFile(join(a,'a.png'),image);await writeFile(join(b,'a.png'),image);
  const server=await createShellServer({workspace:{version:1,projects:[{projectId:'project-a',name:'A',rootDir:a},{projectId:'project-b',name:'B',rootDir:b}]},port:0});
  try{
-  const health=await (await fetch(server.url+'/api/health')).json();
-  const tree=await (await fetch(server.url+'/api/tree?projectId=project-a')).json();
-  const token=(await (await fetch(server.url+'/api/session-token')).json()).token;
+  const health=await (await fetch(server.url+'/api/health')).json() as {workspaceKey?:string};
+  const tree=await (await fetch(server.url+'/api/tree?projectId=project-a')).json() as {entries?:{name:string}[];anchors?:Record<string,string>};
+  const {token}=await (await fetch(server.url+'/api/session-token')).json() as {token?:string};
+  assert.equal(typeof health.workspaceKey,'string');assert.ok(token);
   assert.ok(tree.entries?.some((x:{name:string})=>x.name==='a.png'),JSON.stringify(tree));
   const anchor=tree.anchors?.['a.png'];assert.match(anchor??'',/^[a-f0-9]{32}$/);
   const input={projectId:'project-a',path:'a.png',anchor,workspaceKey:health.workspaceKey};

@@ -45,7 +45,8 @@ export async function fetchProjectPreview(target:ProjectPreviewTarget,signal:Abo
   const bounded=AbortSignal.any([signal,AbortSignal.timeout(15000)]);
   const tokenRes=await fetch('/api/session-token',{credentials:'same-origin',signal:bounded,cache:'no-store'});
   if(!tokenRes.ok)throw Error('无法获取本机读取凭据');
-  const {token}=await tokenRes.json();
+  const raw:unknown=await tokenRes.json();
+  const token=typeof raw==='object'&&raw!==null&&'token' in raw?raw.token:undefined;
   if(typeof token!=='string'||!token||!allowed())throw Error('读取已取消');
   const {projectId,path,anchor,workspaceKey}=target;
   const response=await fetch('/api/readonly-preview',{method:'POST',credentials:'same-origin',signal:bounded,cache:'no-store',
