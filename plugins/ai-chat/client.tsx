@@ -2,6 +2,7 @@ import type {SidePanelCapability,SettingsPageCapability} from '../../packages/co
 import type {AiClientPort} from '../../packages/contracts/ai-client.ts';
 import type {PluginModule} from '../../packages/plugin-runtime/index.ts';
 import {ChatPanel} from './panels/chat-panel.tsx';
+import {ProviderSettingsPage} from './panels/provider-settings-page.tsx';
 import {AiSettingsPage} from './panels/settings-page.tsx';
 import {createAiWorkState} from './work-state.ts';
 
@@ -15,6 +16,6 @@ export function createAiChatClientModule(port:AiClientPort):PluginModule{
   else window.removeEventListener('beforeunload',beforeUnload);
  });
  const panel:SidePanelCapability={id:'ai-chat',title:'AI 对话',order:10,apiVersion:1,render:input=> <ChatPanel port={port} work={work} openSettings={input.openSettings}/>};
- const settings:SettingsPageCapability={apiVersion:1,panelId:panel.id,render:()=> <AiSettingsPage port={port} work={work}/>};
+ const settings:SettingsPageCapability={apiVersion:1,panelId:panel.id,render:()=> port.providerSettings?<ProviderSettingsPage port={port.providerSettings} work={work}/>:<AiSettingsPage port={port} work={work}/>};
  return {capabilities:{'workspace.side-panel':panel,'workspace.settings-page':settings},canDeactivate:work.canDeactivate,deactivate:()=>{work.resetClean();}};
 }
