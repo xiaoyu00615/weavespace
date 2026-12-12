@@ -1,3 +1,6 @@
+import type {AiAdapterPluginInfo,AiAdapterPluginsPort,AiAdapterPluginChange} from '../../../../packages/contracts/ai-adapter-plugins.ts';
+import type {PluginManifest,PluginStatus} from '../../../../packages/contracts/types.ts';
+import {validateManifest} from '../../../../packages/plugin-runtime/index.ts';
 import {parseAiProviderCatalogV2} from '../../../../packages/contracts/ai-provider-catalog.ts';
 import {parseAiProviderProbeDiagnostic} from '../../../../packages/contracts/ai-provider-settings.ts';
 import type {AiProviderSettingsState,AiProviderSettingsPort,AiProviderSettingsSaveResult,AiProviderProbeResult,AiProviderProbeFailure,AiProviderOperationOptions,AiProviderOperationPhase,AiApprovalModeResult} from '../../../../packages/contracts/ai-provider-settings.ts';
@@ -89,6 +92,33 @@ export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
   if(s.approvalModeEditable!==undefined&&typeof s.approvalModeEditable!=='boolean'||s.approvalModeRemembered!==undefined&&typeof s.approvalModeRemembered!=='boolean')throw Error('批准模式状态异常');
   return {catalog,revision:s.revision,canSave:s.canSave,configuredProviderIds:s.configuredProviderIds as string[],...(s.approvalMode?{approvalMode:s.approvalMode}:{}),...(s.approvalModeEditable===true?{approvalModeEditable:true,approvalModeRemembered:s.approvalModeRemembered===true}:{})};
  };
+ const pluginInfo=(value:unknown):AiAdapterPluginInfo=>{
+  const v=object(value),m=object(v.manifest);
+  const statuses:readonly string[]=['DISCOVERED','VALIDATED','REGISTERED','ACTIVATING','ACTIVE','DEACTIVATING','INACTIVE','BLOCKED_DEPENDENCY','DENIED_PERMISSION','FAILED','QUARANTINED'];
+  if(validateManifest(m).length||!Array.isArray(m.provides)||!m.provides.includes('ai.model-adapter')||
+   !['provides','requires','requestedPermissions','fileExtensions','activationEvents'].every(k=>Array.isArray(m[k])&&(m[k] as unknown[]).length<=32&&(m[k] as unknown[]).every(x=>typeof x==='string'&&x.length<=128))||
+   typeof v.status!=='string'||!statuses.includes(v.status))throw Error('适配器插件状态格式异常');
+  const manifest=m as unknown as PluginManifest;
+  return {manifest,status:v.status as PluginStatus,...(typeof v.errorCode==='string'&&/^ERR_[A-Z0-9_]{1,80}$/.test(v.errorCode)?{errorCode:v.errorCode}:{})};
+ };
+ const adapterPlugins:AiAdapterPluginsPort={
+  async list(){
+   const {response,b}=await providerRequest('adapters-list',{},JSON_TIMEOUT);
+   if(response.status===404||response.status===501)return [];
+   if(!response.ok||b.status!=='ready'||!Array.isArray(b.plugins)||b.plugins.length>32)throw Error('ERR_ADAPTER_PLUGIN_LIST_UNAVAILABLE');
+   const plugins=b.plugins.map(pluginInfo);
+   if(new Set(plugins.map(p=>p.manifest.id)).size!==plugins.length)throw Error('ERR_ADAPTER_PLUGIN_LIST_CONFLICT');
+   return plugins;
+  },
+  async setEnabled(id,enabled,expectedEnabled){
+   const {response,b}=await providerRequest('adapters-set',{id,enabled,expectedEnabled},JSON_TIMEOUT);
+   const plugin=b.plugin===undefined?undefined:pluginInfo(b.plugin);
+   if(plugin&&plugin.manifest.id!==id)throw Error('ERR_ADAPTER_PLUGIN_STATE_CONFLICT');
+   if(response.ok&&b.status==='ready'&&plugin&&(plugin.status==='ACTIVE')===enabled)return {status:'ready',plugin};
+   const statuses=['conflict','busy','invalid','denied','unavailable'];
+   return {status:typeof b.status==='string'&&statuses.includes(b.status)?b.status:'unavailable',...(plugin?{plugin}:{})} as AiAdapterPluginChange;
+  }
+ };
  const providerSettings:AiProviderSettingsPort={
   async changeApprovalMode(mode,remember,expectedMode,signal){
    const {response,b}=await providerRequest('mode',{mode,remember,expectedMode},70_000,{signal});
@@ -117,7 +147,7 @@ export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
   }
  };
  return {
-  providerSettings,
+  providerSettings,adapterPlugins,
   async availability(){
    try{if(!allowed())return 'not-allowed';}catch{return 'not-allowed';}
    return await probeAiHostAvailability()?'available':'unavailable';
