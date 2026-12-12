@@ -23,7 +23,7 @@ import {
   validateParentDir,
 } from '../../../../packages/storage/entry-name.ts';
 
-export type StructureCommandKind = 'rename' | 'move';
+export type StructureCommandKind = 'rename' | 'move' | 'copy';
 export type StructureEntryKind = 'file' | 'directory';
 
 export interface StructureTabView {
@@ -161,9 +161,10 @@ export function moveBrowseTargetOptions(
   levels: MoveBrowseLevels,
   sourcePath: string,
   entryKind: StructureEntryKind,
+  allowSourceParent = false,
 ): string[] {
   return moveTargetOptions(levels, sourcePath, entryKind).filter((dir) =>
-    dir !== parentDirOfEntry(sourcePath) &&
+    (allowSourceParent || dir !== parentDirOfEntry(sourcePath)) &&
     (dir !== '' || levels['']?.status === 'ready') &&
     moveBrowseAvailable(levels, dir, sourcePath, entryKind),
   );
@@ -276,6 +277,8 @@ export interface StructureRunnerHost {
     sourceAnchor: string,
     targetAnchor: string,
   ): Promise<StructureChangeOutcome>;
+  copy?(projectId: string, sourcePath: string, targetParentDir: string, name: string, sourceAnchor: string, targetAnchor: string): Promise<StructureChangeOutcome>;
+  onCopied?(outcome: Extract<StructureChangeOutcome, { status: 'APPLIED' }>, intent: StructureIntent): void;
   /** Shell 本地草稿阻断；先于任何请求。 */
   localBlockers(projectId: string, sourcePath: string, entryKind: StructureEntryKind): string[];
   /**
@@ -441,12 +444,18 @@ export function createStructureRunner(host: StructureRunnerHost): StructureRunne
           notify(MISSING_INTENT_NOTICE);
           return 'rejected';
         }
-        if (input.kind === 'move') {
+        if (input.kind !== 'rename') {
           const targetAnchor = input.targetAnchor;
           if (typeof targetAnchor !== 'string' || !ANCHOR_RE.test(targetAnchor)) {
             notify(MISSING_TARGET_INTENT_NOTICE);
             return 'rejected';
           }
+        }
+        if (input.kind === 'copy' && (!host.copy || !host.onCopied || input.entryKind !== 'file' ||
+            input.intent.entryKind !== 'file' ||
+            (parentDirOfEntry(input.sourcePath) === input.targetParentDir && entryNameOf(input.sourcePath) === input.targetName))) {
+          notify('当前无法复制这个对象，或副本名称与源文件相同');
+          return 'rejected';
         }
         const intentProblem = host.verifyIntent({ intent: input.intent });
         if (intentProblem) {
@@ -483,7 +492,7 @@ export function createStructureRunner(host: StructureRunnerHost): StructureRunne
                   input.targetName,
                   input.intent.anchor,
                 )
-              : await host.move(
+              : await (input.kind === 'copy' ? host.copy! : host.move)(
                   input.projectId,
                   input.sourcePath,
                   input.targetParentDir,
@@ -497,7 +506,8 @@ export function createStructureRunner(host: StructureRunnerHost): StructureRunne
           return 'unknown';
         }
         if (outcome.status === 'APPLIED') {
-          host.onApplied(outcome, input.intent);
+          if (input.kind === 'copy') host.onCopied!(outcome, input.intent);
+          else host.onApplied(outcome, input.intent);
           return 'applied';
         }
         if (outcome.status === 'UNKNOWN') {
