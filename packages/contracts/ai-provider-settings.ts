@@ -8,6 +8,8 @@ export type AiProviderApprovalMode='strict'|'personal';
 export interface AiProviderSettingsState {
  /** Read-only, selected by trusted Host startup; absent means legacy strict. */
  readonly approvalMode?:AiProviderApprovalMode;
+ readonly approvalModeEditable?:boolean;
+ readonly approvalModeRemembered?:boolean;
  readonly catalog:AiProviderCatalogV2;
  readonly revision:string|null;
  readonly configuredProviderIds:readonly string[];
@@ -36,7 +38,9 @@ export type AiProviderProbeResult=
  | {readonly status:'ready';readonly operation:'discover';readonly models:readonly string[]}
  | {readonly status:'ready';readonly operation:'test'}
  | {readonly status:AiProviderProbeFailure};
+export type AiApprovalModeResult={readonly status:'ready';readonly mode:AiProviderApprovalMode;readonly remembered:boolean}|{readonly status:'busy'|'denied'|'invalid'|'cancelled'|'approval-timeout'|'approval-unavailable'|'unavailable'|'conflict'};
 export interface AiProviderSettingsPort {
+ changeApprovalMode?(mode:AiProviderApprovalMode,remember:boolean,expectedMode:AiProviderApprovalMode,signal?:AbortSignal):Promise<AiApprovalModeResult>;
  /** False only for an explicitly legacy Host. Unreachable Hosts remain editable drafts. */
  supported?():Promise<boolean>;
  /** Explicit user-initiated test; Host applies its locally selected approval policy. */
