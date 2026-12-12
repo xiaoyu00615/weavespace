@@ -38,12 +38,16 @@ export function createChatCompletionsAdapter(endpoint:string,fetcher:typeof fetc
     const choice=frame.choices[0] as {index?:unknown;delta?:unknown;finish_reason?:unknown};
     if(!choice||choice.index!==0||!choice.delta||typeof choice.delta!=='object')throw new ModelServiceError('protocol');
     const delta=choice.delta as Record<string,unknown>;
-    if(Object.keys(delta).some(k=>k!=='role'&&k!=='content')||
+    if(Object.keys(delta).some(k=>k!=='role'&&k!=='content'&&k!=='reasoning_content'&&k!=='reasoning')||
+       (delta.reasoning_content!==undefined&&delta.reasoning_content!==null&&typeof delta.reasoning_content!=='string')||
+       (delta.reasoning!==undefined&&delta.reasoning!==null&&typeof delta.reasoning!=='string')||
        (delta.role!==undefined&&delta.role!=='assistant')||
        (delta.content!==undefined&&delta.content!==null&&typeof delta.content!=='string'))throw new ModelServiceError('protocol');
     if(choice.finish_reason==='length')throw new ModelServiceError('limit');
     if(choice.finish_reason==='stop')finished=true;
     else if(choice.finish_reason!==null&&choice.finish_reason!==undefined)throw new ModelServiceError('protocol');
+    // Reasoning extensions are bounded by the existing wire/frame caps and discarded.
+    // Only visible answer text is emitted; tool calls and unknown delta fields remain rejected.
     return typeof delta.content==='string'?delta.content:null;
    }
    try{
