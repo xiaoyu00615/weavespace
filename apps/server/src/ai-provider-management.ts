@@ -2,7 +2,7 @@
 import {createHash} from 'node:crypto';
 import {parseAiProviderCatalogV2,planLegacyAiProviderCatalog,type AiProviderCatalogV2} from '../../../packages/contracts/ai-provider-catalog.ts';
 import {normalizeAiEndpoint,parseAiCatalog} from '../../../packages/contracts/ai-model-catalog.ts';
-import type {AiProviderKeyEdit,AiProviderSettingsState,AiProviderSettingsSaveResult,AiProviderOperationPhase} from '../../../packages/contracts/ai-provider-settings.ts';
+import type {AiProviderKeyEdit,AiProviderSettingsState,AiProviderSettingsSaveResult,AiProviderOperationPhase,AiProviderApprovalMode} from '../../../packages/contracts/ai-provider-settings.ts';
 import {createProviderModelConfig,providerCredentialTarget} from '../../../packages/ai/provider-model-config.ts';
 import type {GlobalModelDeps} from '../../../packages/ai/global-model-config.ts';
 import {createProviderProbe,type ProbeApprovalDetails} from './ai-provider-probe.ts';
@@ -20,12 +20,15 @@ export interface ProviderManagementDeps{
  readonly storeScope:string;
  readonly actorId:string;
  readonly authorize:()=>boolean;
+ readonly approvalMode?:AiProviderApprovalMode;
  readonly approveSave:(details:ProviderSaveApproval,signal:AbortSignal)=>Promise<ProviderApprovalOutcome>;
  readonly approveProbe:(details:ProbeApprovalDetails,signal:AbortSignal)=>Promise<ProviderApprovalOutcome>;
 }
 const validSecret=(s:unknown):s is string=>typeof s==='string'&&/^[\x21-\x7e]{1,2560}$/.test(s);
 const allowed=(fn:()=>boolean)=>{try{return fn()===true;}catch{return false;}};
 export function createProviderManagement(d:ProviderManagementDeps){
+ const approvalMode=d.approvalMode??'strict';
+ if(approvalMode!=='strict'&&approvalMode!=='personal')throw Error('invalid approval mode');
  const initial=parseAiCatalog(d.models.catalog);
  let busy=false,probing=false;
  // Legacy data is projected only from an authenticated receipt. No migration by URL grouping.
@@ -47,7 +50,7 @@ export function createProviderManagement(d:ProviderManagementDeps){
  }
  function state():AiProviderSettingsState{
   const s=snapshot(),catalog=s?.catalog??{version:2 as const,providers:[]};
-  return {catalog,revision:s?.revision??null,configuredProviderIds:s?catalog.providers.filter(p=>s.vault.read(providerCredentialTarget(s.storeScope,p))!==null).map(p=>p.id):[],canSave:true};
+  return {catalog,...(d.approvalMode?{approvalMode}:{}),revision:s?.revision??null,configuredProviderIds:s?catalog.providers.filter(p=>s.vault.read(providerCredentialTarget(s.storeScope,p))!==null).map(p=>p.id):[],canSave:true};
  }
  const authorize=(permit:()=>boolean)=>allowed(d.authorize)&&allowed(permit);
  let cached:{revision:string;models:ReturnType<typeof createProviderModelConfig>}|null=null;
@@ -81,9 +84,11 @@ export function createProviderManagement(d:ProviderManagementDeps){
    const prior=snapshot();if((prior?.revision??null)!==expected)return {status:'conflict'};
    const migration=prior?.revision.startsWith('legacy:')===true;
    const details=Object.freeze({catalog,credentialOperations:Object.freeze(edits.map(e=>Object.freeze({providerId:e.providerId,operation:e.operation}))),migrateLegacy:migration});
-   onPhase?.('approval');
-   const approval=await d.approveSave(details,signal);
-   if(approval!==true)return {status:approval===false?'cancelled':approval};
+   if(approvalMode==='strict'){
+    onPhase?.('approval');
+    const approval=await d.approveSave(details,signal);
+    if(approval!==true)return {status:approval===false?'cancelled':approval};
+   }
    const permitted=()=>authorize(permit)&&!signal.aborted;
    if(!permitted())return {status:'denied'};
    if((snapshot()?.revision??null)!==expected)return {status:'conflict'};
@@ -115,7 +120,7 @@ export function createProviderManagement(d:ProviderManagementDeps){
    if(!authorize(permit)||signal.aborted)return {status:'denied'} as const;
    if(busy||probing)return {status:'busy'} as const;
    probing=true;
-   try{return await createProviderProbe({store:{snapshot},authorize:()=>authorize(permit),approve:d.approveProbe,fetcher:d.models.fetcher})(raw,signal,onPhase);}
+   try{return await createProviderProbe({store:{snapshot},authorize:()=>authorize(permit),approvalMode,approve:d.approveProbe,fetcher:d.models.fetcher})(raw,signal,onPhase);}
    finally{probing=false;}
   }
  });
