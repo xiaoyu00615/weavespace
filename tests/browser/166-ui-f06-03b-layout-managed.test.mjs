@@ -636,8 +636,14 @@ try{
   const before=await state(),requests=report.requests.length;
   const names=await ev(`[...document.querySelectorAll('${dock}')].map(e=>e.getAttribute('aria-label'))`);
   await ev("document.querySelector('.ws-side-dock__settings').focus()");
+  const blockers=await ev("[...document.querySelectorAll('dialog[open],[aria-modal=true],[role=menu]')].filter(n=>!n.matches('.ws-settings')&&n.getClientRects().length>0&&!n.closest('[hidden],[inert]')).map(n=>({tag:n.tagName,cls:n.className,role:n.getAttribute('role'),open:n.open}))");
+  assert.deepEqual(blockers,[],'no unrelated modal should block opening');
   await click('.ws-side-dock__settings');
-  await wait("document.querySelector('.ws-settings')?.open&&document.querySelector('.ws-settings [role=tab][aria-selected=true]')");
+  try{await wait("document.querySelector('.ws-settings')?.open===true&&!!document.querySelector('.ws-settings [role=tab][aria-selected=true]')");}
+  catch(e){
+   console.error('SET04 modal diagnostic',JSON.stringify(await ev("(()=>{const d=document.querySelector('.ws-settings');return {present:!!d,open:d?.open,rects:d?.getClientRects().length,tabs:d?.querySelectorAll('[role=tab]').length,active:document.activeElement?.className,triggerDisabled:document.querySelector('.ws-side-dock__settings')?.disabled}})()")));
+   await shot('settings-open-failure');throw e;
+  }
   assert.equal(await ev("document.querySelectorAll('.ws-settings[open]').length"),1);
   assert.deepEqual(await ev("[...document.querySelectorAll('.ws-settings [role=tab]')].map(e=>e.textContent.trim().slice(1))"),names);
   assert.equal(await ev("document.querySelector('.ws-settings [role=tab][aria-selected=true]').textContent.trim().slice(1)"),await ev(`document.querySelector('${dock}[aria-selected=true]').getAttribute('aria-label')`));
