@@ -13,6 +13,7 @@ import {fileURLToPath} from 'node:url';
 import {createBootstrapStore,loadBootstrapVault} from '../../tools/dev/v01-ai-bootstrap.mjs';
 import {ensureStoreKind} from '../../tools/release/manager.mjs';
 import {buildAiHostConfig} from '../../tools/build-ai-host-config.mjs';
+import {createApprovedProviderStore} from '../../apps/server/src/ai-approved-provider-store.ts';
 import {createApprovedCatalogStore} from '../../apps/server/src/ai-approved-catalog.ts';
 import {serializeConfig} from '../../apps/server/src/store/config.ts';
 import {inspectProjectRoot} from '../../packages/project-registry/root-status.ts';
@@ -119,8 +120,32 @@ test('BOOT06 real Windows vault and Managed Host: repeat startup, catalog recove
    assert.equal(await stop(s),0);
    assert.equal(existsSync(join(store,'workspace.lock')),false);
   }
-  const file=readdirSync(store).find(p=>p.startsWith('ai-dev-bootstrap-'));
-  assert.ok(file);writeFileSync(join(store,file),'{}');
+  // Seed only via the trusted fixture store with the real Windows vault. No user key or actual external provider.
+  const v2=createApprovedProviderStore(store,wrapped);
+  const next={version:2,providers:[{id:'fixture',name:'Fixture V2',protocol:'openai-chat-completions',baseUrl:'https://example.test/v1',enabled:true,models:[{id:'fixture',modelId:'synthetic',displayName:'Fixture',enabled:true},{id:'fixture-two',modelId:'synthetic-two',displayName:'Fixture Two',enabled:true}]}]};
+  const saved=v2.save(next,[{providerId:'fixture',operation:'set',secret:'synthetic-v2-bootstrap-key'}],null,()=>true);
+  assert.equal(saved.status,'ready');
+  assert.deepEqual(inspectDevAi(root,store).catalog,{state:'verified',providerCount:1,modelCount:2,version:2});
+  const zero=buildAiHostConfig({storeDir:store,projectIds:[],catalog:[],allowEmpty:true,allowNoProjects:true});
+  boot.save(zero);
+  s=await launch('ai-host');
+  assert.deepEqual(await post('projects',{}),{status:200,body:{status:'ready',projectIds:[]}});
+  const restored=await post('provider-settings-read',{});
+  assert.equal(restored.status,200);assert.equal(restored.body.state.revision,saved.revision);
+  assert.deepEqual(restored.body.state.catalog,next);assert.deepEqual(restored.body.state.configuredProviderIds,['fixture']);
+  assert.ok(!JSON.stringify(restored).includes('synthetic-v2-bootstrap-key'));
+  assert.equal((await post('models',{projectId:'project-a'})).status,403);
+  assert.equal(await stop(s),0);
+  boot.save(buildAiHostConfig({storeDir:store,projectIds:['project-a'],catalog:[],allowEmpty:true}));
+  s=await launch('ai-host');
+  assert.deepEqual(await post('provider-settings-read',{}),restored);
+  assert.deepEqual((await post('models',{projectId:'project-a'})).body,{status:'ready',profiles:[{id:'fixture',label:'Fixture',model:'synthetic'},{id:'fixture-two',label:'Fixture Two',model:'synthetic-two'}],groups:[{id:'fixture',name:'Fixture V2',modelIds:['fixture','fixture-two']}]});
+  assert.equal((await post('models',{projectId:'project-b'})).status,403);
+  assert.equal(await stop(s),0);
+  console.log('CFG08-BOOT: real launcher V2 native vault recovery and explicit zero-project mode PASS');
+  // Tamper with the currently approved bootstrap generation, not an obsolete one.
+  const bootstrapFiles=readdirSync(store).filter(p=>p.startsWith('ai-dev-bootstrap-'));
+  assert.ok(bootstrapFiles.length>0);for(const file of bootstrapFiles)writeFileSync(join(store,file),'{}');
   s=start('ai-host',store,hp,sp);children.push(s);
   await until(()=>s.closed,s,10000);
   assert.notEqual(s.code,0);assert.ok(!s.output.includes('DEV READY:'));
