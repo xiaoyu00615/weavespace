@@ -24,3 +24,5 @@
 .ws-ai-provider-result[data-model-result=error]{color:var(--danger,#a13030)}
 .ws-ai-provider-footer [data-provider-notice]{flex:0 0 100%;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){.ws-ai-provider-pending,.ws-ai-provider-result{animation:none;transition:none}}
+
+.ws-ai-provider-approval-mode{display:grid;gap:5px;padding:10px 12px;border:1px solid var(--border,#ccc);border-radius:6px}.ws-ai-provider-approval-mode p{margin:0}.ws-ai-provider-approval-mode code{display:block;overflow-wrap:anywhere;margin-top:5px}
