@@ -51,3 +51,8 @@ export function createChatFrameParser(policy:ChatFramePolicy){
 
  return Object.freeze({parseFrame,isDone:()=>done});
 }
+export interface ChatFrameAdapter {
+ readonly id:string;
+ createParser():{parseFrame(raw:string):string|null;isDone():boolean};
+}
+export const openAiCompatibleAdapter:ChatFrameAdapter=Object.freeze({id:openAiCompatiblePolicy.id,createParser:()=>createChatFrameParser(openAiCompatiblePolicy)});
