@@ -132,7 +132,9 @@ try{
   await clickText('.ws-ai-provider-model button','agnes-3.0-flash');
   await clickText('.ws-ai-provider-model button','synthetic-two');
   await wait("document.querySelectorAll('[data-provider-model]').length===2");
-  await click('[data-model-test]');await wait(text('[data-provider-probe-notice]','适配器：openai-compatible'));
+  await click('[data-model-test]');await wait(text('[data-provider-probe-notice]','SSE_FRAME_AFTER_STOP'));
+  await wait(text('[data-provider-probe-notice]','适配器：openai-compatible'));
+  console.log('AI-AGNES-TAIL-B01 disabled plugin rejects observed Agnes trailer with precise diagnostic PASS');
   await click('[data-provider-save]');await wait(text('[data-provider-notice]','已保存'));
   assert.equal(await ev("document.querySelector('[data-provider-field=key]').value"),'');
   await shot('v2-settings');
@@ -142,7 +144,9 @@ try{
   await openPanel();
   await clickText(panel+' button','设置');
   await wait("document.querySelector('.ws-settings')?.open===true && document.querySelector('[data-provider-load-state]')?.dataset.providerLoadState==='ready'");
-  await click('[data-model-test]');await wait(text('[data-provider-probe-notice]','适配器：agnes-3.0-flash'));
+  await click('[data-model-test]');await wait(text('[data-provider-probe-notice]','连接测试通过'));
+  await wait(text('[data-provider-probe-notice]','适配器：agnes-3.0-flash'));
+  console.log('AI-AGNES-TAIL-B02 enabled plugin accepts observed Agnes trailer PASS');
   console.log('AI-ADAPTER-PLUGIN-B01 Host plugin toggle changes actual probe adapter without editing credentials or models PASS');
   await click('[data-settings-close]');await wait("!document.querySelector('.ws-settings').open");
   const modelSelect=".ws-ai-chat__scope select";
