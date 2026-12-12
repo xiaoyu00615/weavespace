@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import {test,type TestContext} from 'node:test';
+import {mkdtempSync,rmSync,realpathSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createHash} from 'node:crypto';
+import {createApprovedCatalogStore} from '../../apps/server/src/ai-approved-catalog.ts';
+import {createApprovedProviderStore} from '../../apps/server/src/ai-approved-provider-store.ts';
+import {createProviderManagement,type ProviderSaveApproval} from '../../apps/server/src/ai-provider-management.ts';
+import {providerSaveApprovalText} from '../../apps/server/src/ai-provider-save-approval.ts';
+const signal=()=>new AbortController().signal;
+const permit=()=>true;
+const catalog=(url='https://example.test/v1',wire='wire-a')=>({version:2,providers:[{id:'p',name:'Provider',protocol:'openai-chat-completions',baseUrl:url,enabled:true,models:[{id:'m',modelId:wire,displayName:'Model',enabled:true}]}]});
+const key=(providerId:string,secret:string)=>({providerId,operation:'set',secret});
+function fixture(t:TestContext,legacyMode=false){
+ const root=mkdtempSync(join(realpathSync.native(tmpdir()),'ws-cfg06-'));
+ t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const keys=new Map<string,string>(),vault={read:(k:string)=>keys.get(k)??null,write:(k:string,v:string)=>{keys.set(k,v);return true;},remove:(k:string)=>keys.delete(k)};
+ const legacy=createApprovedCatalogStore(root,vault),store=createApprovedProviderStore(root,vault);
+ const old={id:'old',label:'Legacy',model:'wire-old',endpoint:'https://example.test/v1/chat/completions'};
+ if(legacyMode){legacy.save([old]);vault.write(createHash('sha256').update(JSON.stringify(['weavespace-ai-v1',old.id,old.endpoint])).digest('hex'),'old-fixture-key');}
+ const requests:{url:string;auth:string|null;body:unknown}[]=[],approvals:ProviderSaveApproval[]=[];
+ let approve=true,authorized=true;
+ const fetcher:typeof fetch=async(input,init)=>{
+  requests.push({url:String(input),auth:new Headers(init?.headers).get('authorization'),body:JSON.parse(String(init?.body??'null'))});
+  return new Response('data: {"choices":[{"index":0,"delta":{"content":"OK"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
+ };
+ const build=()=>createProviderManagement({store,legacy,models:{catalog:legacyMode?[old]:[],vault,canUse:()=>true,canManage:()=>true,fetcher},storeScope:process.platform==='win32'?root.toLowerCase():root,actorId:'actor',authorize:()=>authorized,approveSave:async d=>{approvals.push(d);return approve;},approveProbe:async()=>true});
+ return {build,store,legacy,requests,approvals,denyApproval:()=>{approve=false},revoke:()=>{authorized=false}};
+}
+test('CFG06-01 confirmed save changes next model request without recreating Host manager',async t=>{
+ const f=fixture(t),m=f.build();
+ assert.equal(m.models(),null);
+ assert.equal((await m.save(catalog(),[key('p','fixture-a')],null,permit,signal())).status,'ready');
+ const first=m.models()!,before=m.state();
+ assert.equal((await first.run('actor','m',[{role:'user',content:'hello'}],()=>{})).status,'completed');
+ assert.equal((await m.save(catalog('https://other.test/v1','wire-b'),[key('p','fixture-b')],before.revision,permit,signal())).status,'ready');
+ assert.equal((await m.models()!.run('actor','m',[{role:'user',content:'hello'}],()=>{})).status,'completed');
+ assert.equal((await first.run('actor','m',[{role:'user',content:'hello'}],()=>{})).status,'completed');
+ assert.deepEqual(f.requests.map(r=>[r.url,r.auth]),[['https://example.test/v1/chat/completions','Bearer fixture-a'],['https://other.test/v1/chat/completions','Bearer fixture-b'],['https://example.test/v1/chat/completions','Bearer fixture-a']]);
+ assert.equal(f.build().state().catalog.providers[0].models[0].modelId,'wire-b');
+ assert.ok(f.approvals.every(a=>!providerSaveApprovalText(a).includes('fixture-')));
+});
+test('CFG06-02 authenticated legacy projection and first approved save preserve key',async t=>{
+ const f=fixture(t,true),m=f.build(),old=m.state();
+ assert.ok(old.revision?.startsWith('legacy:'));assert.deepEqual(old.configuredProviderIds,['old']);
+ assert.equal((await m.save(old.catalog,[],old.revision,permit,signal())).status,'ready');
+ assert.ok(m.state().revision?.startsWith('v2:'));assert.equal(f.legacy.inspect().state,'verified');
+ assert.deepEqual(m.state().configuredProviderIds,['old']);
+ assert.equal((await m.models()!.run('actor','old',[{role:'user',content:'hello'}],()=>{})).status,'completed');
+ assert.equal(f.requests[0].auth,'Bearer old-fixture-key');
+});
+test('CFG06-03 stale revision and cancelled native approval do not modify active snapshot',async t=>{
+ const f=fixture(t),m=f.build();
+ assert.equal((await m.save(catalog(),[key('p','fixture-a')],null,permit,signal())).status,'ready');
+ const old=m.state();f.denyApproval();
+ assert.equal((await m.save(catalog(),[],null,permit,signal())).status,'conflict');
+ assert.equal((await m.save(catalog('https://other.test/v1'),[],old.revision,permit,signal())).status,'cancelled');
+ assert.deepEqual(m.state(),old);
+ f.revoke();assert.equal((await m.save(catalog(),[],old.revision,permit,signal())).status,'denied');
+ assert.equal(m.models()!.list('actor').length,0);
+});
