@@ -275,7 +275,8 @@ test('S10A-05c 精确扩展能力优先；只有精确缺失才尝试纯文本�
     () => { fallbackCalls += 1; return { ok: true as const, providerId: 'plaintext' }; },
     () => true,
   );
-  assert.equal(fallback.providerId, 'plaintext');
+  assert.equal(fallback.ok, true);
+  if (fallback.ok) assert.equal(fallback.providerId, 'plaintext');
   assert.equal(fallbackCalls, 1);
 
   const denied = resolveExactThenFallback(

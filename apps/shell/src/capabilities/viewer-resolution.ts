@@ -3,11 +3,14 @@
  * the exact lookup misses and its owner explicitly confirms it is available.
  * If fallback also misses, preserve the original exact-lookup diagnostic.
  */
-export function resolveExactThenFallback<T extends { readonly ok: boolean }>(
-  exact: () => T,
-  fallback: () => T,
+export function resolveExactThenFallback<
+  Primary extends { readonly ok: boolean },
+  Alternative extends { readonly ok: boolean },
+>(
+  exact: () => Primary,
+  fallback: () => Alternative,
   canFallback: () => boolean,
-): T {
+): Primary | Alternative {
   const primary = exact();
   if (primary.ok || !canFallback()) return primary;
   const alternative = fallback();
