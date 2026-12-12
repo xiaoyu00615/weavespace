@@ -59,6 +59,10 @@ try {
   $moveTarget = Join-Path $fixture 'project-a/move-dest/zz-target/move-source.bin'
   $moveBefore = (Get-FileHash -LiteralPath $moveSource -Algorithm SHA256).Hash
   if (Test-Path -LiteralPath $moveTarget) { throw 'Move target exists before test' }
+  $cutSource = Join-Path $fixture 'project-a/cut-source.bin'
+  $cutTarget = Join-Path $fixture 'project-a/cut-dest/cut-source.bin'
+  $cutBefore = (Get-FileHash -LiteralPath $cutSource -Algorithm SHA256).Hash
+  if (Test-Path -LiteralPath $cutTarget) { throw 'Cut target exists before test' }
   node tests/browser/166-ui-f06-03b-layout-managed.test.mjs 2>&1 | Tee-Object -FilePath (Join-Path $ev 'browser166-native.log')
   $rc = $LASTEXITCODE
   $after = (Get-FileHash -LiteralPath $doc -Algorithm SHA256).Hash
@@ -76,6 +80,11 @@ try {
   @{ before=$moveBefore; after=$moveAfter; sourceExists=$moveSourceExists; targetExists=$moveTargetExists; unchanged=($moveBefore -eq $moveAfter) } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'move-fixture-hash.json')
   if ($rc -ne 0) { throw "Browser 166 failed: $rc" }
   if ($moveSourceExists -or -not $moveTargetExists -or $moveAfter -ne $moveBefore) { throw 'Move fixture did not preserve exact bytes' }
+  $cutSourceExists = Test-Path -LiteralPath $cutSource
+  $cutTargetExists = Test-Path -LiteralPath $cutTarget
+  $cutAfter = if ($cutTargetExists) { (Get-FileHash -LiteralPath $cutTarget -Algorithm SHA256).Hash } else { $null }
+  @{ before=$cutBefore; after=$cutAfter; sourceExists=$cutSourceExists; targetExists=$cutTargetExists; unchanged=($cutBefore -eq $cutAfter) } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'cut-fixture-hash.json')
+  if ($cutSourceExists -or -not $cutTargetExists -or $cutAfter -ne $cutBefore) { throw 'Cut fixture did not preserve exact bytes' }
   # Actual Chrome process restart, same isolated profile and Shell origin.
   $previousPid = $chrome.Id
   foreach ($phase in @('true:false','false:true','true:keep')) {
