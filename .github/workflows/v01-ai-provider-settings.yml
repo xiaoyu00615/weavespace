@@ -1,7 +1,7 @@
 name: WeaveSpace V0.1 AI provider settings
 on:
   push:
-    branches: [fix/v011-hf09-ai-settings-history, feat/v01-ai-provider-settings, feat/v01-ai-provider-activation, feat/v01-ai-bootstrap, fix/v01-audit-f06-launcher-reliability, fix/v01-audit-f07-formal-startup, wip/v01-final-delivery-integration, main]
+    branches: [fix/v011-hf10-startup-diagnostics, fix/v011-hf09-ai-settings-history, feat/v01-ai-provider-settings, feat/v01-ai-provider-activation, feat/v01-ai-bootstrap, fix/v01-audit-f06-launcher-reliability, fix/v01-audit-f07-formal-startup, wip/v01-final-delivery-integration, main]
   pull_request:
     paths:
       - 'packages/contracts/ai-model-catalog.ts'
