@@ -1,4 +1,6 @@
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { collectSettingsPages,resolveSettingsKey } from '../../capabilities/settings-pages.ts';
+import { SettingsCenter } from './SettingsCenter.tsx';
 import { useCapabilities, useSidePanels } from '../../capabilities/CapabilityContext';
 import { resolveSidePanelKey } from '../../capabilities/side-panels';
 import { useWorkspace } from '../../state/WorkspaceContext';
@@ -10,11 +12,44 @@ import './side-dock.css';
 interface SelectionBinding {requested:string|null;select(key:string|null,explicit:boolean):boolean;}
 export function SideDock({projectVisible,dockId,selection}: {projectVisible:boolean;dockId:string;selection?:SelectionBinding}) {
   const {state,dispatch,getState}=useWorkspace();
-  const {ready}=useCapabilities();
+  const {ready,registry,revision}=useCapabilities();
   const panels=useSidePanels();
   const [localRequested,setLocalRequested]=useState<string|null>(null);
   const requested=selection?selection.requested:localRequested;
   const selected=resolveSidePanelKey(panels,requested);
+  const settings=useMemo(()=>collectSettingsPages(registry.runtime,panels),[registry,panels,revision]);
+  const [settingsRequested,setSettingsRequested]=useState<string|null>(null);
+  const [settingsOpen,setSettingsOpen]=useState(false);
+  const settingsSelected=resolveSettingsKey(settings,settingsRequested);
+  const dialog=useRef<HTMLDialogElement>(null);
+  const settingsTrigger=useRef<HTMLButtonElement>(null);
+  const settingsOrigin=useRef<HTMLElement|null>(null);
+  function openSettings(key:string|null){
+    const d=dialog.current;
+    if(!projectVisible||!d||!settings.length)return;
+    if(key!==null&&!settings.some(e=>e.key===key))return;
+    if(d.open){setSettingsRequested(key);return;}
+    if([...document.querySelectorAll('dialog[open],[aria-modal=true],[role=menu]')].some(n=>n!==d&&n.getClientRects().length>0&&!n.closest('[hidden],[inert]')))return;
+    settingsOrigin.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
+    setSettingsRequested(key);
+    try{d.showModal();setSettingsOpen(true);}catch{settingsOrigin.current=null;}
+  }
+  useLayoutEffect(()=>{
+    if(settingsOpen&&dialog.current?.open){
+      dialog.current.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus();
+    }
+  },[settingsOpen]);
+  function closeSettings(){
+    if(dialog.current?.open)return;
+    setSettingsOpen(false);setSettingsRequested(null);
+    const origin=settingsOrigin.current;settingsOrigin.current=null;
+    if(!projectVisible)return;
+    if(origin?.isConnected&&origin.getClientRects().length>0&&!origin.matches(':disabled')&&!origin.closest('[hidden],[inert]'))origin.focus({preventScroll:true});
+    else settingsTrigger.current?.focus({preventScroll:true});
+  }
+  useLayoutEffect(()=>{
+    if(!projectVisible){setSettingsOpen(false);setSettingsRequested(null);settingsOrigin.current=null;}
+  },[projectVisible]);
   const expanded=!state.auxCollapsed;
   const id=useId();
   const buttons=useRef(new Map<string,HTMLButtonElement>());
@@ -66,6 +101,10 @@ export function SideDock({projectVisible,dockId,selection}: {projectVisible:bool
           <span aria-hidden="true">{Array.from(p.title)[0]}</span>
         </button>)}
       </div>
+      <button ref={settingsTrigger} type="button" className="ws-side-dock__settings" aria-label="插件设置" title="插件设置"
+        aria-haspopup="dialog" disabled={!settings.length} onClick={()=>openSettings(selected)}>
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M6.3 1.5h3.4l.5 2 1 .6 2-.5 1.7 2.9-1.5 1.5v1l1.5 1.5-1.7 2.9-2-.5-1 .6-.5 2H6.3l-.5-2-1-.6-2 .5L1.1 10.5l1.5-1.5V8L1.1 6.5l1.7-2.9 2 .5 1-.6z" fill="none" stroke="currentColor" strokeWidth="1.1"/><circle cx="8" cy="8.5" r="2.2" fill="none" stroke="currentColor" strokeWidth="1.2"/></svg>
+      </button>
     </div>
     <div className="ws-side-dock__body" id={id+'-body'} hidden={!expanded}>
       {panels.map(p=><div key={p.key} className="ws-side-dock__panel" role="tabpanel" id={id+'-panel-'+p.key}
@@ -78,5 +117,6 @@ export function SideDock({projectVisible,dockId,selection}: {projectVisible:bool
         {ready&&<button type="button" className="chip" onClick={()=>dispatch({type:'SET_NAV_KEY',key:'plugins'})}>管理插件</button>}
       </div>}
     </div>
+    <SettingsCenter dialogRef={dialog} entries={settingsOpen?settings:[]} selected={settingsOpen?settingsSelected:null} onSelect={setSettingsRequested} onClose={closeSettings}/>
   </aside>;
 }
