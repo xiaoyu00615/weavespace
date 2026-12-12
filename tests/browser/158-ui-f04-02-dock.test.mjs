@@ -64,6 +64,9 @@ try{
    await send('Page.reload',{ignoreCache:true});await wait("!!document.querySelector('.ws-dock__toggle')");
    await click('.ws-dock__toggle');await wait("!!document.querySelector('.dock-status-panel')");
    const restored=await snapshot('resize-reloaded');assert.equal(restored.bodyHeight,savedKeyboard);
+   // Leave the dock in its original collapsed state so the following dirty-buffer
+   // case starts from its own precondition rather than inheriting this test's UI state.
+   await click('.ws-dock__toggle');await wait("document.querySelector('.ws-dock__toggle')?.getAttribute('aria-expanded')==='false'");
  });
  // The old Demo tree supplies a relative path, but demo client looks up node.id.
  // Do not modify product code or bypass the UI to hide that baseline mismatch.
