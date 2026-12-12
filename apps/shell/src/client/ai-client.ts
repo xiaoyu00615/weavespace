@@ -2,18 +2,21 @@ import {parseAiCatalog} from '../../../../packages/contracts/ai-model-catalog.ts
 import type {AiClientPort,AiConversation,AiMessage,AiProfile,AiTurnResult,AiTurnEvent} from '../../../../packages/contracts/ai-client.ts';
 import {createLiveClient,probeAiHostAvailability} from './client-api.ts';
 const base='/api/extensions/ai/';
+const JSON_TIMEOUT=20_000;
+const APPROVAL_TIMEOUT=130_000;
+const CONNECTION_TIMEOUT=310_000;
 const object=(v:unknown):Record<string,unknown>=>{
  if(!v||typeof v!=='object'||Array.isArray(v))throw Error('响应格式异常');
  return v as Record<string,unknown>;
 };
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(v);
 async function token():Promise<string>{
- const r=await fetch('/api/session-token',{cache:'no-store'}),b=object(await r.json());
+ const r=await fetch('/api/session-token',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(JSON_TIMEOUT)}),b=object(await r.json());
  if(!r.ok||typeof b.token!=='string'||!b.token)throw Error('Host 未就绪');
  return b.token;
 }
 async function request(action:string,body:object,t:string,signal?:AbortSignal){
- return fetch(base+action,{method:'POST',headers:{'content-type':'application/json','x-ws-token':t},body:JSON.stringify(body),signal,cache:'no-store'});
+ return fetch(base+action,{method:'POST',headers:{'content-type':'application/json','x-ws-token':t},body:JSON.stringify(body),signal,cache:'no-store',redirect:'error'});
 }
 function refOf(v:unknown,projectId:string):AiConversation{
  const b=object(v);
@@ -31,7 +34,8 @@ export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
  };
  const guardedJson=async(action:string,body:object)=>{
   await ensureHost();const t=await token();ensure();
-  const response=await request(action,body,t);ensure();
+  const timeout=action==='model-catalog-stage'?APPROVAL_TIMEOUT:action==='connection-test'?CONNECTION_TIMEOUT:JSON_TIMEOUT;
+  const response=await request(action,body,t,AbortSignal.timeout(timeout));ensure();
   const b=object(await response.json());ensure();
   if(!response.ok||b.status!=='ready')throw Error(response.status===403?'AI 未授权或项目不可用':response.status===501?'AI Host 未启用':'操作未确认，请刷新历史后核对');
   return b;
