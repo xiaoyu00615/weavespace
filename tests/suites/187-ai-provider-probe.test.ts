@@ -62,13 +62,13 @@ test('CFG05-05 HTTP errors redacted; no automatic redirect, timeout and protocol
  for(const [status,expected] of [[401,'auth'],[403,'forbidden'],[404,'not-found'],[429,'rate-limit'],[402,'payment'],[302,'provider'],[500,'provider'],[502,'provider'],[503,'provider']] as const){
   f.status(status);for(const q of [request,{...request,operation:'test',modelId:'wire-b'}]){
    const result=await f.probe(q,signal());assert.equal(result.status,expected);
-   if(result.status==='ready')assert.fail('expected failure');
+   
    assert.equal(result.diagnostic?.httpStatus,status);assert.ok(Number.isInteger(result.diagnostic?.elapsedMs));assert.ok(!JSON.stringify(result).includes('fixture-secret'));
   }
  }
  f.status(200);f.mode('echo');assert.equal((await f.probe(request,signal())).status,'protocol');
  f.mode('bad');assert.equal((await f.probe(request,signal())).status,'protocol');
- f.mode('network');for(const q of [request,{...request,operation:'test',modelId:'wire-b'}]){const result=await f.probe(q,signal());assert.equal(result.status,'network');if(result.status==='ready')assert.fail('expected failure');assert.equal(result.diagnostic?.networkCode,'ENOTFOUND');assert.equal(result.diagnostic?.httpStatus,undefined);assert.ok(!JSON.stringify(result).includes('private'));assert.ok(!JSON.stringify(result).includes('fixture-secret'));}
+ f.mode('network');for(const q of [request,{...request,operation:'test',modelId:'wire-b'}]){const result=await f.probe(q,signal());assert.equal(result.status,'network');assert.equal(result.diagnostic?.networkCode,'ENOTFOUND');assert.equal(result.diagnostic?.httpStatus,undefined);assert.ok(!JSON.stringify(result).includes('private'));assert.ok(!JSON.stringify(result).includes('fixture-secret'));}
  f.mode('hang');assert.equal((await f.probe(request,signal())).status,'timeout');
  assert.ok(f.calls.every(c=>c.redirect==='error'));
 });
