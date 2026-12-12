@@ -1,7 +1,7 @@
 name: WeaveSpace V0.1 developer launcher
 on:
   push:
-    branches: [wip/v011-hf11-validation, fix/v011-hf10-startup-diagnostics, feat/v01-developer-launcher, fix/v01-audit-f06-launcher-reliability, fix/v01-audit-f07-formal-startup, wip/v01-final-delivery-integration, main]
+    branches: [feat/v02-settings-delivery, wip/v011-hf11-validation, fix/v011-hf10-startup-diagnostics, feat/v01-developer-launcher, fix/v01-audit-f06-launcher-reliability, fix/v01-audit-f07-formal-startup, wip/v01-final-delivery-integration, main]
   pull_request:
     paths:
       - 'tools/dev/v01-*.mjs'
