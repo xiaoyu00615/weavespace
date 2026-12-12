@@ -35,10 +35,13 @@ export function readAiStartup(raw:string|undefined,platform=process.platform,loa
  return deps=>{
   // Composition happens only after the managed store has acquired its lock.
   const approved=storeDir?createApprovedCatalogStore(storeDir,vault):undefined;
-  const active=approved?approved.load(catalog):catalog;
+  const providerStore=enableProviderV2&&storeDir&&approved?createApprovedProviderStore(storeDir,vault):undefined;
+  // A migrated V2 catalog does not depend on the obsolete V1 receipt.
+  const v2State=providerStore?.inspect().state;
+  const active=v2State==='verified'||v2State==='unavailable'?[]:approved?approved.load(catalog):catalog;
   const models={catalog:active,vault,canUse:(actor:string)=>actor===deps.actorId&&!deps.isDisposed(),canManage:(actor:string)=>actor===deps.actorId&&!deps.isDisposed()};
-  const providerManagement=enableProviderV2&&storeDir&&approved?createProviderManagement({
-   store:createApprovedProviderStore(storeDir,vault),legacy:approved,models,
+  const providerManagement=providerStore&&storeDir&&approved?createProviderManagement({
+   store:providerStore,legacy:approved,models,
    storeScope:realpathSync.native(resolve(storeDir)).toLowerCase(),actorId:deps.actorId,
    authorize:()=>!deps.isDisposed(),approveSave:approveProviderSaveOnWindows,approveProbe:approveProviderProbeOnWindows,
   }):undefined;
