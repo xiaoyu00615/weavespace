@@ -1,10 +1,10 @@
 /** Trusted Host config only: endpoint cannot be supplied by chat messages or plugins. */
 import {ModelServiceError,type ModelAdapter} from './model-service.ts';
 import {ChatProtocolError} from './adapters/chat-protocol-error.ts';
-import {resolveChatFrameAdapter} from './adapters/registry.ts';
+import {resolveChatFrameAdapter,type ChatAdapterResolver} from './adapters/registry.ts';
 export {ChatProtocolError} from './adapters/chat-protocol-error.ts';
 const MAX_WIRE=2*1024*1024,MAX_FRAME=128*1024;
-export function createChatCompletionsAdapter(endpoint:string,fetcher:typeof fetch=fetch):ModelAdapter{
+export function createChatCompletionsAdapter(endpoint:string,fetcher:typeof fetch=fetch,resolve:ChatAdapterResolver=resolveChatFrameAdapter):ModelAdapter{
  let url:URL;
  try{url=new URL(endpoint);}catch{throw new ModelServiceError('configuration');}
  if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash||
@@ -12,6 +12,7 @@ export function createChatCompletionsAdapter(endpoint:string,fetcher:typeof fetc
  const fixed=url.href;
  return Object.freeze({
   async *stream(input:Parameters<ModelAdapter['stream']>[0]){
+   const parser=resolve(url,input.model).createParser();
    let response:Response;
    try{
     response=await fetcher(fixed,{
@@ -28,7 +29,6 @@ export function createChatCompletionsAdapter(endpoint:string,fetcher:typeof fetc
    const reader=response.body.getReader();
    const decoder=new TextDecoder('utf-8',{fatal:true});
    let total=0,buffer='',data:string[]=[],frameBytes=0;
-   const parser=resolveChatFrameAdapter(url,input.model).createParser();
    try{
     while(!parser.isDone()){
      if(input.signal.aborted)throw new ModelServiceError('cancelled');
