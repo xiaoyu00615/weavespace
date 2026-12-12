@@ -35,7 +35,6 @@ import dshAgentManifest from '../../../../plugins/dsh-ai/manifest.json';
 import { createDshAgentClientModule } from '../../../../plugins/dsh-ai/client.tsx';
 import { createAgentClient } from '../client/agent-client.ts';
 import {
-  DSH_AGENT_PLUGIN_ID,
   isPersistablePluginId,
   shouldActivatePlugin,
   type PluginPreferenceStore,
