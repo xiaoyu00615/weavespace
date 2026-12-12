@@ -150,8 +150,10 @@ export function createShellCapabilityRegistry(
       continue;
     }
     const wantsActivation = shouldActivatePlugin(plugin.manifest.id, plugin.activate, options.preferences);
-    const aiAllowed = plugin.manifest.id !== 'weavespace.ai-chat' || options.aiAllowed?.() !== false;
-    if (wantsActivation && aiAllowed && !disabled.has(plugin.manifest.id)) {
+    // UI activation is a saved preference, not a grant to contact the AI Host.
+    // Initial workspace mode may still be Demo while the real workspace restores.
+    // The AI client checks current trusted mode for each request independently.
+    if (wantsActivation && !disabled.has(plugin.manifest.id)) {
       autoStart.push(plugin.manifest.id);
     }
   }
