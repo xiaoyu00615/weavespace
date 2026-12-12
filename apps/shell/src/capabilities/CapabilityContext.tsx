@@ -27,6 +27,7 @@ interface CapabilityContextValue {
   /** 启用/停用插件；返回失败原因供 UI 展示。 */
   setEnabled(pluginId: string, enabled: boolean): Promise<{ ok: boolean; errorCode?: string; reason?: string }>;
   toggle(pluginId: string, enabled: boolean): Promise<void>;
+  refreshHostPlugins?(): Promise<void>;
   resolveViewer(extension: string): ViewerResolution;
   notice: string;
   setNotice(message: string): void;
@@ -73,14 +74,22 @@ export function CapabilityProvider({ children }: { children: ReactNode }) {
     };
   }, [registry]);
 
+  useEffect(()=>{
+    let alive=true;
+    void registry.refreshHostPlugins?.().then(()=>{if(alive)setRevision(v=>v+1);});
+    return ()=>{alive=false;};
+  },[registry,state.mode,state.workspaceMode,state.workspaceKey]);
+
   const value = useMemo<CapabilityContextValue>(
     () => ({
       registry,
       ready,
       revision,
-      setEnabled: (pluginId, enabled) => registry.setEnabled(pluginId, enabled),
+      async setEnabled(pluginId,enabled){const result=await registry.setEnabled(pluginId,enabled);setRevision(v=>v+1);return result;},
+      async refreshHostPlugins(){await registry.refreshHostPlugins?.();setRevision(v=>v+1);},
       async toggle(pluginId, enabled) {
         const result = await registry.setEnabled(pluginId, enabled);
+        setRevision(v=>v+1);
         if (!result.ok) {
           setNotice(
             result.reason ??
