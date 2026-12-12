@@ -120,7 +120,7 @@ export function createAiHostExtension(deps:AiHostDeps){
    const projectId=body.projectId;
    if(typeof projectId!=='string'||!projectId||projectId.length>128)return invalid();
    const settings=['/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test'].includes(path);
-   if(manager&&(settings||['/api/extensions/ai/model-catalog','/api/extensions/ai/model-catalog-state','/api/extensions/ai/model-catalog-stage'].includes(path)))return reply(409,{status:'unavailable'});
+   if(manager&&(settings||['/api/extensions/ai/model-catalog','/api/extensions/ai/model-catalog-state','/api/extensions/ai/model-catalog-stage'].includes(path)))return allowProject(projectId)?reply(409,{status:'unavailable'}):rejected();
    if(path==='/api/extensions/ai/model-catalog-stage'){
     const versioned=exact(body,['projectId','catalog','expectedRevision']);
     if(!versioned&&!exact(body,['projectId','catalog']))return invalid();
