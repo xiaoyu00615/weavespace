@@ -4,7 +4,10 @@ import type {AiProviderCatalogV2} from './ai-provider-catalog.ts';
  * A Host must opt in only after trusted management admission is implemented.
  * No readable secrets, vault handles, arbitrary network fetch or credential references.
  */
+export type AiProviderApprovalMode='strict'|'personal';
 export interface AiProviderSettingsState {
+ /** Read-only, selected by trusted Host startup; absent means legacy strict. */
+ readonly approvalMode?:AiProviderApprovalMode;
  readonly catalog:AiProviderCatalogV2;
  readonly revision:string|null;
  readonly configuredProviderIds:readonly string[];
@@ -36,7 +39,7 @@ export type AiProviderProbeResult=
 export interface AiProviderSettingsPort {
  /** False only for an explicitly legacy Host. Unreachable Hosts remain editable drafts. */
  supported?():Promise<boolean>;
- /** Explicit user-initiated test; Host independently approves exact destination. */
+ /** Explicit user-initiated test; Host applies its locally selected approval policy. */
  probe?(request:AiProviderProbeRequest,options?:AiProviderOperationOptions):Promise<AiProviderProbeResult>;
  read():Promise<AiProviderSettingsState>;
  save(catalog:AiProviderCatalogV2,edits:readonly AiProviderKeyEdit[],expectedRevision:string|null,options?:AiProviderOperationOptions):Promise<AiProviderSettingsSaveResult>;
