@@ -102,7 +102,7 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
    if(confirmed.revision===null||confirmed.revision===expected||JSON.stringify(confirmed.catalog)!==JSON.stringify(next)||
     edits.some(e=>confirmed.configuredProviderIds.includes(e.providerId)!==(e.operation==='set')))throw Error('unconfirmed');
    work.setProviderDraft({catalog:confirmed.catalog,dirty:false,initialized:true,revision:confirmed.revision});
-   setSaved(confirmed);setKeys(new Map());work.setTransientKeyDraft(false);setLoadState('ready');setNotice('服务商与模型已保存。');
+   work.notifyModelsChanged();setSaved(confirmed);setKeys(new Map());work.setTransientKeyDraft(false);setLoadState('ready');setNotice('服务商与模型已保存。');
   }catch{if(alive.current){setNotice('保存结果未确认，请重新读取。当前草稿保留。');setLoadState('conflict');}}
   finally{finish();}
  }
