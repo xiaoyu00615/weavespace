@@ -667,3 +667,47 @@ test('HF06-01 文件改名不依赖查看器：未知扩展名、无扩展名、
     assert.deepEqual(await readFile(join(h.rootA,'a.md')),original);
   });
 });
+
+/* HF-06-03B: actual HTTP, session token, exact tree anchors and real raw bytes. */
+test('CP01/02 ordinary binary copy keeps source, creates independent target, rejects overwrite', async () => {
+  await withHost(async (ctx) => {
+    const bytes = Buffer.from([0, 255, 128, 6, 42, 0]);
+    await writeFile(join(ctx.rootA, 'source.bin'), bytes);
+    const body = await withSourceAnchor(at('source.bin', 'source.bin', { targetParentDir: 'archive' }), ctx.tree);
+    const result = await ctx.post('/api/files/copy', body);
+    assert.equal(result.status, 200, JSON.stringify(result.body));
+    assert.equal(result.body.status, 'APPLIED');
+    assert.equal(result.body.kind, 'copy');
+    assert.equal(result.body.contentSha256, sha(bytes));
+    assert.deepEqual(await readFile(join(ctx.rootA, 'source.bin')), bytes);
+    assert.deepEqual(await readFile(join(ctx.rootA, 'archive/source.bin')), bytes);
+    assert.deepEqual(await readdir(join(ctx.rootA, 'archive')), ['source.bin']);
+    await writeFile(join(ctx.rootA, 'archive/source.bin'), Buffer.from([7, 8]));
+    assert.deepEqual(await readFile(join(ctx.rootA, 'source.bin')), bytes, 'copy is not a hard link to source');
+    const collision = await ctx.post('/api/files/copy', body);
+    assert.equal(collision.body.errorCode, 'ERR_ENTRY_EXISTS');
+    assert.deepEqual(await readFile(join(ctx.rootA, 'archive/source.bin')), Buffer.from([7, 8]));
+    const sibling = await withSourceAnchor(at('source.bin', 'source-copy.bin', { targetParentDir: '' }), ctx.tree);
+    assert.equal((await ctx.post('/api/files/copy', sibling)).status, 200);
+    assert.deepEqual(await readFile(join(ctx.rootA, 'source-copy.bin')), bytes);
+    assert.deepEqual(await readdir(ctx.rootB), ['b.md']);
+  });
+});
+
+test('CP03 copy denies invalid intents, missing credentials, stale source/target and directories', async () => {
+  await withHost(async (ctx) => {
+    const body = await withSourceAnchor(at('a.md', 'copy.md', { targetParentDir: 'archive' }), ctx.tree);
+    const copy = (override: Record<string, unknown>) => ctx.post('/api/files/copy', { ...body, ...override });
+    assert.equal((await ctx.post('/api/files/copy', body, { token: false })).status, 403);
+    assert.equal((await ctx.post('/api/files/copy', body, { origin: false })).status, 403);
+    assert.equal((await copy({ sourceAnchor: '' })).body.errorCode, 'ERR_STRUCTURE_INTENT_MISSING');
+    assert.equal((await copy({ targetAnchor: '' })).body.errorCode, 'ERR_STRUCTURE_INTENT_MISSING');
+    assert.equal((await copy({ sourceAnchor: '0'.repeat(32) })).body.errorCode, 'ERR_ENTRY_SOURCE_CHANGED');
+    assert.equal((await copy({ targetAnchor: '0'.repeat(32) })).body.errorCode, 'ERR_ENTRY_TARGET_CHANGED');
+    assert.notEqual((await copy({ targetParentDir: '../outside' })).status, 200);
+    const directory = await withSourceAnchor(at('docs', 'docs-copy', { targetParentDir: 'archive' }), ctx.tree);
+    assert.notEqual((await ctx.post('/api/files/copy', directory)).status, 200);
+    assert.deepEqual(await readdir(join(ctx.rootA, 'archive')), []);
+    assert.equal(await readFile(join(ctx.rootA, 'a.md'), 'utf8'), '# A\n');
+  });
+});
