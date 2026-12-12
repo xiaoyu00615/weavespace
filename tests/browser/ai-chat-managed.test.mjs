@@ -177,7 +177,15 @@ try{
   await wait("document.querySelectorAll('.ws-ai-chat__scope select')[1]?.value==='browser-test'");
   await openSettings();await wait(text(catalog,'Draft provider'));
   await closeSettings();await discard(false);await openSettings();await wait(text(catalog,'Draft provider'));
-  await closeSettings();await discard(true);await openSettings();await wait(text(catalog,'1/32 项'));assert.equal(await ev(text(catalog,'Draft provider')),false);
+  await wait(text(catalog,'Draft provider'));
+  // Reset while the settings contribution is still mounted: no modal remount
+  // may be necessary to restore the verified baseline.
+  discardDecision=true;const discardedBefore=discardDialogs;
+  await clickText(settings+' button','放弃全部草稿');
+  await wait(text(catalog,'1/32 项'));
+  assert.equal(discardDialogs,discardedBefore+1);assert.equal(dialogError,null);
+  assert.equal(await ev(text(catalog,'Draft provider')),false);
+  assert.equal(await ev("document.querySelector('.ws-ai-chat__catalog input[placeholder]')?.disabled"),false);
   await closeSettings();
  });
  await test('B03-new-session-and-confirmed-response',async()=>{
