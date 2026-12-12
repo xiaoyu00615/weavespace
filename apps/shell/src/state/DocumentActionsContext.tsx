@@ -147,12 +147,14 @@ import { useWorkspace, useWorkspaceSubscription } from './WorkspaceContext';
 import { visibleGroupIds } from './workspace-view-groups';
 import { allocateViewInstanceId, instanceFor, instanceOf, instancesOfDoc } from './workspace-view-instances';
 import { applyGroupTabMove, type GroupTabMove } from './group-tab-move';
+import type { OpenedOrderScope } from './opened-document-order.ts';
 import { shouldActivateOnBind } from './group-activation';
 import type { ClientMode, DocTab, ResourceNodeState, WorkspaceState } from './types';
 
 export interface DocumentActions {
   /** Host visual layout controller; no document or plugin authority is exposed. */
   sideDock: SideDockController;
+  openedOrderScope(): OpenedOrderScope | null;
   /**
    * 打开（或复用）会话节点。Multi 必须给 projectId。
    *
@@ -1960,6 +1962,14 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
 
     return {
       sideDock,
+      openedOrderScope() {
+        const current = getState();
+        if (!gate.allowsWrite() || gate.identityPending() || restorer.isRestoring() ||
+            current.mode !== 'live' || current.workspaceMode !== 'multi') return null;
+        const verified = verificationBridge.verifiedForWrite();
+        if (!verified || verified.workspaceKey !== current.workspaceKey) return null;
+        return { workspaceKey: verified.workspaceKey, epoch: loadEpoch.current.current(), identityRevision: keyRevision.current() };
+      },
       addProject,
 
       /**
