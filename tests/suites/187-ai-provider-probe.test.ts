@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createProviderProbe,type ProbeApprovalDetails} from '../../apps/server/src/ai-provider-probe.ts';
+import {createProviderProbe,networkCode,type ProbeApprovalDetails} from '../../apps/server/src/ai-provider-probe.ts';
+import {parseAiProviderProbeDiagnostic} from '../../packages/contracts/ai-provider-settings.ts';
 import {probeApprovalText} from '../../apps/server/src/ai-provider-probe-approval.ts';
 import {parseAiProviderCatalogV2} from '../../packages/contracts/ai-provider-catalog.ts';
 const provider={id:'p',name:'Provider',protocol:'openai-chat-completions' as const,baseUrl:'https://example.test/v1',enabled:true,models:[]};
@@ -16,7 +17,7 @@ function fixture(){
   const body=init?.body?JSON.parse(String(init.body)):null;
   calls.push({url:String(input),method:init?.method,auth:new Headers(init?.headers).get('authorization'),body,redirect:init?.redirect});
   if(mode==='hang')return new Promise(()=>{});
-  if(mode==='network')throw Error('private remote details');
+  if(mode==='network')throw new TypeError('private remote details fixture-secret',{cause:Object.assign(Error('private hostname'),{code:'ENOTFOUND'})});
   if(status!==200)return new Response('private remote error fixture-secret',{status});
   if(init?.method==='POST')return new Response('data: {"choices":[{"index":0,"delta":{"content":"OK"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
   return Response.json(mode==='bad'?{data:[{id:null}]}:{data:[{id:mode==='echo'?'fixture-secret':'wire-a'},{id:'wire-b'},{id:'wire-a'}]});
@@ -58,16 +59,28 @@ test('CFG05-04 saved credentials cannot follow changed destination; revision che
 });
 test('CFG05-05 HTTP errors redacted; no automatic redirect, timeout and protocol rejection',async()=>{
  const f=fixture();
- for(const [status,expected] of [[401,'auth'],[403,'forbidden'],[404,'not-found'],[429,'rate-limit'],[402,'payment'],[302,'provider']] as const){
-  f.status(status);assert.deepEqual(await f.probe(request,signal()),{status:expected});
+ for(const [status,expected] of [[401,'auth'],[403,'forbidden'],[404,'not-found'],[429,'rate-limit'],[402,'payment'],[302,'provider'],[500,'provider'],[502,'provider'],[503,'provider']] as const){
+  f.status(status);for(const q of [request,{...request,operation:'test',modelId:'wire-b'}]){
+   const result=await f.probe(q,signal());assert.equal(result.status,expected);
+   if(result.status==='ready')assert.fail('expected failure');
+   assert.equal(result.diagnostic?.httpStatus,status);assert.ok(Number.isInteger(result.diagnostic?.elapsedMs));assert.ok(!JSON.stringify(result).includes('fixture-secret'));
+  }
  }
  f.status(200);f.mode('echo');assert.equal((await f.probe(request,signal())).status,'protocol');
  f.mode('bad');assert.equal((await f.probe(request,signal())).status,'protocol');
- f.mode('network');assert.equal((await f.probe(request,signal())).status,'network');
+ f.mode('network');for(const q of [request,{...request,operation:'test',modelId:'wire-b'}]){const result=await f.probe(q,signal());assert.equal(result.status,'network');if(result.status==='ready')assert.fail('expected failure');assert.equal(result.diagnostic?.networkCode,'ENOTFOUND');assert.equal(result.diagnostic?.httpStatus,undefined);assert.ok(!JSON.stringify(result).includes('private'));assert.ok(!JSON.stringify(result).includes('fixture-secret'));}
  f.mode('hang');assert.equal((await f.probe(request,signal())).status,'timeout');
  assert.ok(f.calls.every(c=>c.redirect==='error'));
 });
 test('CFG05-06 authorization revoked during native approval fails closed',async()=>{
  const f=fixture();f.afterApproval(f.deny);
  assert.equal((await f.probe(request,signal())).status,'denied');assert.equal(f.calls.length,0);
+});
+
+test('AI-DIAG-01 fixed network allowlist, nested aggregate errors and renderer sanitization',()=>{
+ assert.equal(networkCode(new TypeError('secret',{cause:new AggregateError([Object.assign(Error('secret'),{code:'ECONNREFUSED'})])})),'ECONNREFUSED');
+ assert.equal(networkCode({code:'fixture-secret',message:'private'}),'UNKNOWN_NETWORK');
+ const cycle={cause:null as unknown};cycle.cause=cycle;assert.equal(networkCode(cycle),'UNKNOWN_NETWORK');
+ assert.deepEqual(parseAiProviderProbeDiagnostic({elapsedMs:25,httpStatus:502,networkCode:'fixture-secret',raw:'private'}),{elapsedMs:25,httpStatus:502});
+ assert.equal(parseAiProviderProbeDiagnostic({elapsedMs:-1,httpStatus:999}),undefined);
 });
