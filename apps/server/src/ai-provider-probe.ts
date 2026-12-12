@@ -72,10 +72,10 @@ export function createProviderProbe(deps:Deps){
   if(signal.aborted)controller.abort();
   let timer:ReturnType<typeof setTimeout>|undefined,revoked:ReturnType<typeof setInterval>|undefined;
   let expired=false,secret='',remoteFailure:AiProviderProbeFailure|undefined;
-  let started:number|undefined,receivedStatus:number|undefined,transportCode:AiProviderNetworkCode|undefined,protocolCode:AiProviderProtocolCode|undefined;
+  let started:number|undefined,receivedStatus:number|undefined,transportCode:AiProviderNetworkCode|undefined,protocolCode:AiProviderProtocolCode|undefined,adapterId:string|undefined;
   const diagnosed=(status:AiProviderProbeFailure):AiProviderProbeResult=>{
    if(started===undefined)return failure(status);
-   const diagnostic:AiProviderProbeDiagnostic={elapsedMs:Math.min(600_000,Math.max(0,Math.round(performance.now()-started))),...(receivedStatus!==undefined?{httpStatus:receivedStatus}:{}),...(status==='network'&&transportCode?{networkCode:transportCode}:{}),...(status==='protocol'&&protocolCode?{protocolCode}:{})};
+   const diagnostic:AiProviderProbeDiagnostic={...(adapterId?{adapterId}:{}),elapsedMs:Math.min(600_000,Math.max(0,Math.round(performance.now()-started))),...(receivedStatus!==undefined?{httpStatus:receivedStatus}:{}),...(status==='network'&&transportCode?{networkCode:transportCode}:{}),...(status==='protocol'&&protocolCode?{protocolCode}:{})};
    return {status,diagnostic};
   };
   const protocolFailure=(code:AiProviderProtocolCode)=>{protocolCode=code;return diagnosed('protocol');};
@@ -113,7 +113,8 @@ export function createProviderProbe(deps:Deps){
     return r;
    };
    if(q.operation==='test'){
-    const adapter=createChatCompletionsAdapter(endpoint,fetcher,deps.adapterResolver);
+    const selected=deps.adapterResolver?.(new URL(endpoint),q.modelId);adapterId=selected?.id;
+    const adapter=createChatCompletionsAdapter(endpoint,fetcher,selected?()=>selected:undefined);
     const iterator=adapter.stream({model:q.modelId,messages:[{role:'user',content:'Reply with OK.'}],credential:secret,signal:controller.signal})[Symbol.asyncIterator]();
     let output=0;
     try{
@@ -122,7 +123,7 @@ export function createProviderProbe(deps:Deps){
     }finally{void iterator.return?.().catch(()=>{});}
     check();if(!output){protocolCode='SSE_EMPTY_ANSWER';return diagnosed('protocol');}
     if((deps.store.snapshot()?.revision??null)!==q.expectedRevision)return failure('conflict');
-    return {status:'ready',operation:'test'};
+    return {status:'ready',operation:'test',...(adapterId?{adapterId}:{})};
    }
    const r=await fetcher(endpoint,{method:'GET',headers:{Authorization:'Bearer '+secret,Accept:'application/json'}});
    if(!r.ok){void r.body?.cancel().catch(()=>{});return diagnosed(remoteFailure??'provider');}
