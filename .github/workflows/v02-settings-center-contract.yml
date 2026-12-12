@@ -1,7 +1,7 @@
 name: WeaveSpace V0.2 settings contribution contract
 on:
   push:
-    branches: [feat/v02-ai-settings-page, feat/v02-settings-center-modal, feat/v02-settings-center-contract]
+    branches: [feat/v02-settings-delivery, feat/v02-ai-settings-page, feat/v02-settings-center-modal, feat/v02-settings-center-contract]
   pull_request:
     paths:
       - 'packages/contracts/types.ts'
