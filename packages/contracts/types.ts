@@ -168,6 +168,8 @@ export interface BottomPanelCapability {
  */
 export interface SidePanelInput {
   readonly visiblePaneCount: number;
+  /** Opens only this contribution's settings in the shared host modal. */
+  readonly openSettings?: () => void;
 }
 
 export interface SidePanelCapability {
