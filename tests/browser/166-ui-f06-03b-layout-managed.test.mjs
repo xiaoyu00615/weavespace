@@ -40,7 +40,7 @@ try{
  report.browser=(await http('/json/version')).Browser;
  ws=new WebSocket(targets[0].webSocketDebuggerUrl);
  await new Promise((res,rej)=>{const t=setTimeout(()=>rej(Error('CDP connect timeout')),5000);ws.onopen=()=>{clearTimeout(t);res()};ws.onerror=()=>{clearTimeout(t);rej(Error('CDP error'))}});
- let blockSnapshot=false,allowFixtureReload=false;
+ let blockSnapshot=false,allowFixtureReload=false,blockDiagnosticHealth=false;
  ws.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result)}
   if(m.method==='Page.javascriptDialogOpening'){
     const accepted=allowFixtureReload&&m.params.type==='beforeunload';
@@ -50,7 +50,8 @@ try{
   if(m.method==='Fetch.requestPaused'){
     const requestId=m.params.requestId;
     const path=new URL(m.params.request.url).pathname;
-    void send(blockSnapshot&&path==='/api/workspace/state'?'Fetch.failRequest':'Fetch.continueRequest',blockSnapshot&&path==='/api/workspace/state'?{requestId,errorReason:'Failed'}:{requestId}).catch(e=>console.error('interception',String(e)));
+    const block=(blockSnapshot&&path==='/api/workspace/state')||(blockDiagnosticHealth&&path==='/api/health');
+    void send(block?'Fetch.failRequest':'Fetch.continueRequest',block?{requestId,errorReason:'Failed'}:{requestId}).catch(e=>console.error('interception',String(e)));
   }
   if(m.method==='Network.requestWillBeSent'){const q=m.params.request;const path=new URL(q.url).pathname;if(path.startsWith('/api/'))report.requests.push({id:m.params.requestId,method:q.method,path});}
   if(m.method==='Network.responseReceived'){const q=m.params.response;const path=new URL(q.url).pathname;if(path.startsWith('/api/'))report.responses.push({id:m.params.requestId,path,status:q.status});}
@@ -591,7 +592,36 @@ try{
    assert.equal(await orderRaw(),saved,'read-only hydration does not overwrite the order');
    await shot('docbar-order-reloaded');
  });
- exit=report.cases.length===17&&report.cases.every(x=>x.ok)?0:1;
+ await test('DG01-on-demand-local-diagnostics-no-mutations-and-failure-recovery',async()=>{
+   await wait(live(B));await wait("window.__wsLifecycle?.()?.writeReadiness?.ready===true");
+   const tabs=await ev("JSON.stringify(window.__wsLifecycle().tabs)");
+   const before=report.requests.length;
+   await click('#workbench-nav-diagnostics');await wait("!!document.querySelector('[data-diagnostics-check]')");
+   assert.equal(await ev("!!document.querySelector('[data-diagnostics-result]')"),false);
+   await delay(200);
+   assert.equal(report.requests.length,before,'entering diagnostics does not poll Host');
+   await click('[data-diagnostics-check]');
+   await wait("document.querySelector('[data-diagnostics-host]')?.dataset.diagnosticsHost==='ready'");
+   assert.equal(await ev("document.querySelector('[data-diagnostics-identity]').dataset.diagnosticsIdentity"),'match');
+   assert.equal(await ev("document.querySelector('[data-diagnostics-ai]').dataset.diagnosticsAi"),'disabled');
+   assert.deepEqual(report.requests.slice(before).map(q=>q.method+' '+q.path).sort(),['GET /api/extensions/ai/availability','GET /api/health']);
+   assert.equal(await ev("document.querySelector('[data-diagnostics-result]').textContent.includes("+JSON.stringify(B)+")"),false,'do not display raw workspace identity');
+   await shot('diagnostics-ready');
+   blockDiagnosticHealth=true;await send('Fetch.enable',{patterns:[{urlPattern:'*/api/health',requestStage:'Request'}]});
+   try{
+    await click('[data-diagnostics-check]');
+    await wait("document.querySelector('[data-diagnostics-host]')?.dataset.diagnosticsHost==='unreachable'");
+    assert.equal(await ev("document.querySelector('[data-diagnostics-identity]').dataset.diagnosticsIdentity"),'unconfirmed');
+    await shot('diagnostics-unreachable');
+   }finally{blockDiagnosticHealth=false;await send('Fetch.disable');}
+   await click('[data-diagnostics-check]');
+   await wait("document.querySelector('[data-diagnostics-host]')?.dataset.diagnosticsHost==='ready'");
+   assert.equal(await ev("document.querySelector('[data-diagnostics-identity]').dataset.diagnosticsIdentity"),'match');
+   assert.deepEqual(report.requests.slice(before).map(q=>q.method+' '+q.path).sort(),Array(3).fill(['GET /api/extensions/ai/availability','GET /api/health']).flat().sort());
+   await click('#workbench-nav-projects');await wait("!!document.querySelector('.docbar__file')");
+   assert.equal(await ev("JSON.stringify(window.__wsLifecycle().tabs)"),tabs);
+ });
+ exit=report.cases.length===18&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'browser166-layout.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit,fatal:report.fatal}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);
