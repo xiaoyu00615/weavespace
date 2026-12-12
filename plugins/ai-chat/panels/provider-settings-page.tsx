@@ -9,6 +9,7 @@ const empty=():AiProviderCatalogV2=>({version:2,providers:[]});
 const sameDestination=(a:AiProviderV2,b:AiProviderV2)=>{try{return a.id===b.id&&a.protocol===b.protocol&&canonicalAiBaseUrl(a.baseUrl)===canonicalAiBaseUrl(b.baseUrl);}catch{return false;}};
 const readState=(s:AiProviderSettingsState):AiProviderSettingsState=>{
  const catalog=parseAiProviderCatalogV2(s.catalog);
+ if(s.approvalMode!==undefined&&s.approvalMode!=='strict'&&s.approvalMode!=='personal')throw Error('invalid approval mode');
  if(!(s.revision===null||typeof s.revision==='string'&&s.revision.length>0&&s.revision.length<=256)||typeof s.canSave!=='boolean'||
   !Array.isArray(s.configuredProviderIds)||new Set(s.configuredProviderIds).size!==s.configuredProviderIds.length||
   s.configuredProviderIds.some(id=>!catalog.providers.some(p=>p.id===id))||
@@ -135,7 +136,7 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
     return;
    }
    const confirmed=readState(r.state);
-   if(confirmed.revision===null||confirmed.revision===expected||JSON.stringify(confirmed.catalog)!==JSON.stringify(next)||
+   if((confirmed.approvalMode??'strict')!==(saved?.approvalMode??'strict')||confirmed.revision===null||confirmed.revision===expected||JSON.stringify(confirmed.catalog)!==JSON.stringify(next)||
     edits.some(e=>confirmed.configuredProviderIds.includes(e.providerId)!==(e.operation==='set')))throw Error('unconfirmed');
    work.setProviderDraft({catalog:confirmed.catalog,dirty:false,initialized:true,revision:confirmed.revision});
    work.notifyModelsChanged();setSaved(confirmed);setKeys(new Map());work.setTransientKeyDraft(false);setLoadState('ready');setNotice('服务商与模型已保存。');
@@ -182,6 +183,7 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
   <div role="status" data-provider-load-state={loadState}>
    {loadState==='loading'?'正在读取已保存配置，可先填写草稿。':loadState==='error'?'Host 配置不可读取，仍可填写草稿，暂不能保存。':loadState==='conflict'?'需要核对配置基线，暂不能保存。':saved?.canSave?'配置已读取。':'当前 Host 未授予保存权限。'}
   </div>
+  {saved&&<section className="ws-ai-provider-approval-mode" aria-label="当前批准模式"><strong>当前模式：{saved.approvalMode==='personal'?'个人信任':'严格批准'}</strong><p>{saved.approvalMode==='personal'?'本次启动已信任本机插件。测试与保存不再弹出逐次批准窗口；请只启用可信插件。':'测试与保存需 Windows 本机批准。'}</p><p>切换模式请正常关闭程序，再用相应启动命令。项目授权与密钥保护不变。</p><details><summary>启动命令</summary><code>npm run dev:ai -- --approval-mode personal</code><code>npm run dev:ai -- --approval-mode strict</code></details></section>}
   <div className="ws-ai-provider-actions"><button type="button" disabled={busy} onClick={()=>setRetry(n=>n+1)}>重新读取</button><button type="button" disabled={busy||(!draft.dirty&&!keys.size&&loadState!=='conflict')} onClick={discard}>放弃草稿并读取</button></div>
   <div className="ws-ai-provider-layout">
    <nav aria-label="服务商列表">
