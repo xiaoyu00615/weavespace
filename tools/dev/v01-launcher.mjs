@@ -77,6 +77,11 @@ async function doctor(c) {
 }
 export async function run(c) {
   if (c.mode === 'doctor') return doctor(c);
+  if(c.mode==='ai-doctor'){
+    if(c.aiConfig)throw Error('AI doctor inspects the dev:ai bootstrap store, not an explicit config file');
+    const {inspectDevAi}=await import('./v012-ai-doctor.mjs');
+    console.log(JSON.stringify(inspectDevAi(root,c.store),null,2));return;
+  }
   if(c.mode==='store-init'){
     if(!process.stdin.isTTY||!process.stdout.isTTY)throw Error('Store classification requires your local interactive terminal');
     const {createInterface:prompt}=await import('node:readline/promises');
