@@ -36,6 +36,10 @@ on:
       - 'tools/dev/v01-ai-bootstrap.mjs'
       - 'tools/build-ai-host-config.mjs'
       - 'tests/suites/189-ai-selection-preferences.test.ts'
+      - 'tools/dev/v012-ai-doctor.mjs'
+      - 'tests/browser/ai-provider-managed-v2.test.mjs'
+      - 'tools/browser/ai-chat-managed-host.mjs'
+      - 'tools/browser/run-ai-chat-managed.ps1'
       - '.github/workflows/v013-ai-provider-model.yml'
 permissions:
   contents: read
@@ -92,6 +96,16 @@ jobs:
           set -o pipefail
           export WS_CFG04_EVIDENCE="$(pwd)/cfg04-evidence"
           node tests/browser/ai-provider-settings-v2.test.mjs 2>&1 | tee ai-provider-browser.tap
+      - name: Full Shell and real Managed Host V2 browser gate
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WS_CFG08_BROWSER: '1'
+        run: |
+          $env:WS_CI_OWNED_TEMP = Join-Path $env:RUNNER_TEMP "cfg08-owned-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          if (Test-Path -LiteralPath $env:WS_CI_OWNED_TEMP) { throw 'Unexpected existing fixture' }
+          New-Item -ItemType Directory -Path $env:WS_CI_OWNED_TEMP | Out-Null
+          try { & tools/browser/run-ai-chat-managed.ps1 } finally { Remove-Item -LiteralPath $env:WS_CI_OWNED_TEMP -Recurse -Force }
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -104,6 +118,7 @@ jobs:
             ai-provider-host.tap
             ai-provider-launcher.tap
             cfg04-evidence/
+            ${{ runner.temp }}/ai-chat-managed-*/
       - name: Source integrity
         if: always()
         run: git diff --exit-code HEAD --
