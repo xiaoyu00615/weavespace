@@ -134,6 +134,7 @@ import type { StructureIntent } from './structure-intent.ts';
 import { structureWorldProblem, type StructureWorld } from './structure-ownership.ts';
 import {
   applyStructureChangeWithOwnership,
+  applyCopyChangeWithOwnership,
   checkStructureLocationsWithOwnership,
   refreshStructureSourceParent as refreshStructureSourceParentWithOwnership,
   refreshStructureTargetParent as refreshStructureTargetParentWithOwnership,
@@ -344,6 +345,8 @@ export interface DocumentActions {
    * 不含当前活动项目：同一工作区内切焦点不该让真实结构变更失效。
    */
   structureWorld(): StructureWorld;
+  copyEntry(projectId: string, sourcePath: string, targetParentDir: string, name: string, sourceAnchor: string, targetAnchor: string): Promise<StructureChangeOutcome>;
+  applyCopyChange(outcome: Extract<StructureChangeOutcome, { status: 'APPLIED' }>, intent: StructureIntent): Promise<StructureApplyResult>;
   /**
    * Host 明确 APPLIED 之后才调用：清理旧路径层/展开/选择，刷新源父层与目标父层，
    * 并尽可能展开目标位置。失败或 UNKNOWN 时**不得**调用（不许乐观改名字）。
@@ -2153,6 +2156,19 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
        * R2.1：每一段副作用之前都按**发起提交时冻结的世界**重新核验。跨世界时
        * 只留一条全局提示（Host 确实改完了），绝不把结果写进这一屏。
        */
+      async copyEntry(projectId, sourcePath, targetParentDir, name, sourceAnchor, targetAnchor) {
+        if (stateRef.current.mode !== 'live' || stateRef.current.workspaceMode !== 'multi' || !liveClient.copyEntry) return unsupportedStructure();
+        return liveClient.copyEntry(projectId, sourcePath, targetParentDir, name, sourceAnchor, targetAnchor);
+      },
+
+      async applyCopyChange(outcome, intent) {
+        const result = await applyCopyChangeWithOwnership({
+          start: intent.world, outcome, host: structureRefreshHost(),
+        });
+        if (result === 'stale') dispatch({ type: 'NOTICE', message: '文件已复制，但工作区已切换；请在原项目中查看副本' });
+        return result;
+      },
+
       async applyStructureChange(outcome, intent) {
         const result = await applyStructureChangeWithOwnership({
           start: intent.world,
