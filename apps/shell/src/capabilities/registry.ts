@@ -192,9 +192,8 @@ export function createShellCapabilityRegistry(
     },
 
     async setEnabled(pluginId, enabled) {
-      if (pluginId === DSH_AGENT_PLUGIN_ID && enabled) {
-        return { ok: false, errorCode: 'ERR_PLUGIN_DISABLED_BY_POLICY', reason: 'DSH Agent 当前版本保持关闭' };
-      }
+      // DSH may expose its blocked-status panel for inspection, but it is never
+      // auto-activated or persisted; execution remains disabled by Host policy.
       const record = runtime.status(pluginId);
       if (!record) {
         return { ok: false, errorCode: 'ERR_PLUGIN_NOT_REGISTERED', reason: '插件未注册' };
