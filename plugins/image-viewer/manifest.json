@@ -2,12 +2,32 @@
   "id": "weavespace.image-viewer",
   "version": "0.1.0",
   "apiVersion": "0.1",
-  "fileExtensions": [".png", ".jpg", ".jpeg", ".webp"],
-  "provides": ["file.viewer"],
-  "requires": ["weavespace.document"],
-  "requestedPermissions": ["workspace.read", "workspace.ui"],
-  "activationEvents": ["onFileExtension:.png", "onFileExtension:.jpg"],
+  "fileExtensions": [
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp"
+  ],
+  "provides": [
+    "file.viewer"
+  ],
+  "requires": [
+    "weavespace.document"
+  ],
+  "requestedPermissions": [
+    "workspace.read",
+    "workspace.ui"
+  ],
+  "activationEvents": [
+    "onFileExtension:.png",
+    "onFileExtension:.jpg",
+    "onFileExtension:.jpeg",
+    "onFileExtension:.webp"
+  ],
   "entrypoints": {
-    "host": "./index.ts"
-  }
+    "host": "./index.ts",
+    "client": "./client.tsx"
+  },
+  "displayName": "图片查看器",
+  "description": "本机只读查看 PNG、JPEG 和 WebP 图片，支持适应窗口、原始大小和缩放，不提供编辑或写回能力。"
 }

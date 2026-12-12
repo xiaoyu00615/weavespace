@@ -131,3 +131,15 @@ test('WB-PREF-08 bottom Dock height is bounded, versioned and restored', () => {
   storage.values.set(BOTTOM_DOCK_HEIGHT_STORAGE_KEY, JSON.stringify({ version: 2, height: 180 }));
   assert.equal(readBottomDockHeight(storage), null);
 });
+
+test('WB-PREF-09 image viewer disabled and enabled states survive new preference stores', () => {
+  const id='weavespace.image-viewer';const storage=new MemoryStorage();
+  const first=createPluginPreferenceStore(storage);
+  assert.equal(shouldActivatePlugin(id,true,first),true);
+  assert.equal(first.set(id,false),true);
+  const second=createPluginPreferenceStore(storage);
+  assert.equal(shouldActivatePlugin(id,true,second),false);
+  assert.equal(second.set(id,true),true);
+  assert.equal(shouldActivatePlugin(id,true,createPluginPreferenceStore(storage)),true);
+  assert.equal(shouldActivatePlugin(DSH_AGENT_PLUGIN_ID,true,createPluginPreferenceStore(storage)),false);
+});

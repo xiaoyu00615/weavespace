@@ -22,6 +22,7 @@ export const DSH_AGENT_PLUGIN_ID = 'weavespace.dsh-ai';
 const PERSISTABLE_PLUGIN_IDS = new Set([
   'weavespace.markdown',
   'weavespace.plaintext',
+  'weavespace.image-viewer',
   'weavespace.workspace-summary',
   'weavespace.dock-status',
   AI_CHAT_PLUGIN_ID,
