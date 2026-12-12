@@ -7,7 +7,8 @@ export interface PreferenceStorage {
 
 export function getBrowserPreferenceStorage(): PreferenceStorage | null {
   try {
-    return typeof window === 'undefined' ? null : window.localStorage;
+    const browser = globalThis as unknown as { window?: { localStorage?: PreferenceStorage } };
+    return browser.window?.localStorage ?? null;
   } catch {
     return null;
   }

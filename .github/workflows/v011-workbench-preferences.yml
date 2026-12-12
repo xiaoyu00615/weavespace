@@ -1,14 +1,5 @@
 name: WeaveSpace V0.1.1 workbench preferences
 on:
-  push:
-    branches: [fix/v011-workbench-state]
-    paths:
-      - 'apps/shell/src/preferences/**'
-      - 'apps/shell/src/capabilities/registry.ts'
-      - 'apps/shell/src/capabilities/CapabilityContext.tsx'
-      - 'apps/shell/src/layout/ShellLayout.tsx'
-      - 'tests/suites/172-workbench-preferences.test.ts'
-      - '.github/workflows/v011-workbench-preferences.yml'
   pull_request:
     branches: [release/v0.1-personal]
     paths:
