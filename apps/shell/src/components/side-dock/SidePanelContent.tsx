@@ -8,12 +8,12 @@ class SidePanelBoundary extends Component<{children:ReactNode},{failed:boolean}>
   static getDerivedStateFromError(){return {failed:true};}
   render():ReactNode{return this.state.failed?<Failure/>:this.props.children;}
 }
-function NativeBody({panel,visiblePaneCount}:{panel:SidePanelContribution;visiblePaneCount:number}){
-  const result=renderSidePanelSafely(panel,{visiblePaneCount});
+function NativeBody({panel,visiblePaneCount,openSettings}:{panel:SidePanelContribution;visiblePaneCount:number;openSettings?:()=>void}){
+  const result=renderSidePanelSafely(panel,{visiblePaneCount,openSettings});
   return result.ok?result.node as ReactNode:<Failure/>;
 }
-export function SidePanelContent({panel,visiblePaneCount}:{panel:SidePanelContribution;visiblePaneCount:number}){
+export function SidePanelContent({panel,visiblePaneCount,openSettings}:{panel:SidePanelContribution;visiblePaneCount:number;openSettings?:()=>void}){
   return <SidePanelBoundary key={panel.key}>{panel.source==='legacy'
     ?<ContextPanelContent panel={panel} visiblePaneCount={visiblePaneCount}/>
-    :<NativeBody panel={panel} visiblePaneCount={visiblePaneCount}/>}</SidePanelBoundary>;
+    :<NativeBody panel={panel} visiblePaneCount={visiblePaneCount} openSettings={openSettings}/>}</SidePanelBoundary>;
 }
