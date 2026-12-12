@@ -99,7 +99,7 @@ try{
    const stored=()=>ev("JSON.parse(localStorage.getItem("+JSON.stringify(prefKey)+")||'{}').height");
    const actual=()=>ev("Math.round(document.querySelector('.ws-dock__body').getBoundingClientRect().height)");
    const limit=()=>ev("Number(document.querySelector('.ws-dock__resize').getAttribute('aria-valuemax'))");
-   const correctLimit="(()=>{const d=document.querySelector('.ws-dock'),r=document.querySelector('.ws-dock__resize');return !!d&&!!r&&Number(r.getAttribute('aria-valuemax'))===Math.max(88,Math.min(420,Math.floor(d.parentElement.clientHeight*0.45)-34))})()";
+   const correctLimit="(()=>{const d=document.querySelector('.ws-dock'),r=document.querySelector('.ws-dock__resize'),h=document.querySelector('.ws-dock__header');if(!d||!r||!h)return false;const chrome=Math.ceil(h.getBoundingClientRect().height)+Math.ceil(r.getBoundingClientRect().height)+parseFloat(getComputedStyle(d).borderTopWidth);return Number(r.getAttribute('aria-valuemax'))===Math.max(88,Math.min(420,Math.floor(d.parentElement.clientHeight*0.45)-chrome))})()";
    await send('Emulation.setDeviceMetricsOverride',{width:1100,height:1000,deviceScaleFactor:1,mobile:false});
    await wait(correctLimit);await ev("document.querySelector('.ws-dock__resize').focus()");
    await send('Input.dispatchKeyEvent',{type:'keyDown',key:'End',code:'End',windowsVirtualKeyCode:35});
