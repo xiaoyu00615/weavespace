@@ -15,6 +15,7 @@
  */
 import { resolve } from 'node:path';
 import { createShellServer } from './server.ts';
+import {approvePersonalInTerminal} from './ai-terminal-approval.ts';
 import {readAiStartup} from './ai-startup.ts';
 import { StartupArgsError, parseStartup, type StartupArgs } from './startup-args.ts';
 
@@ -33,7 +34,7 @@ try {
 
 let createLocalExtension:ReturnType<typeof readAiStartup>;
 try{
-  if(args.mode==='managed')createLocalExtension=readAiStartup(process.env.WS_AI_HOST_CONFIG,process.platform,undefined,resolve(args.storeDir),true,args.aiApprovalMode??'strict');
+  if(args.mode==='managed')createLocalExtension=readAiStartup(process.env.WS_AI_HOST_CONFIG,process.platform,undefined,resolve(args.storeDir),true,args.aiApprovalMode??'strict',args.aiApprovalMode!==undefined&&process.connected?approvePersonalInTerminal:undefined);
 }catch{
   process.stderr.write('[extension] AI startup configuration unavailable; base workspace remains enabled\n');
 }
