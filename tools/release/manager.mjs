@@ -58,6 +58,7 @@ export function ensureStoreKind(path,kind,{adoptLegacy=false,create=false,requir
   if(readKind(marker)!==kind)throw Error('Store kind mismatch; use a separate '+kind+' directory');
   return root;
  }
+ if(requireExisting)throw Error('Unmarked Store; read-only check cannot classify');
  if(markerExists(join(root,'workspace.lock')))throw Error('Store lock exists; close Host normally');
  const entries=readdirSync(root);
  if(entries.length){
