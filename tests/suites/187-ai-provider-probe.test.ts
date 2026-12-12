@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createProviderProbe,networkCode,type ProbeApprovalDetails} from '../../apps/server/src/ai-provider-probe.ts';
 import {parseAiProviderProbeDiagnostic} from '../../packages/contracts/ai-provider-settings.ts';
+import {resolveChatFrameAdapter} from '../../packages/ai/adapters/registry.ts';
 import {createChatCompletionsAdapter} from '../../packages/ai/chat-completions-adapter.ts';
 import {probeApprovalText} from '../../apps/server/src/ai-provider-probe-approval.ts';
 import {parseAiProviderCatalogV2} from '../../packages/contracts/ai-provider-catalog.ts';
@@ -118,5 +119,38 @@ test('AI-DIAG-02 model-list parser rules retain status and do not expose respons
  ] as const){
   const probe=createProviderProbe({store:{snapshot:()=>null},authorize:()=>true,approve:async()=>true,fetcher:async()=>response()});
   const r=await probe(request,signal());assert.equal(r.status,'protocol');assert.equal(r.diagnostic?.httpStatus,200);assert.equal(r.diagnostic?.protocolCode,code);assert.ok(!JSON.stringify(r).includes('fixture-secret'));
+ }
+});
+
+test('AI-ADAPTER-01 registry selects exact destination and model; unknown models retain generic adapter',()=>{
+ for(const host of ['apihub.agnes-ai.com','apihub.agnes-ai.cn','api.agnes-ai.cn']){
+  const url=new URL('https://'+host+'/v1/chat/completions');
+  assert.equal(resolveChatFrameAdapter(url,'agnes-3.0-flash').id,'agnes-3.0-flash');
+  assert.equal(resolveChatFrameAdapter(url,'other-model').id,'openai-compatible');
+ }
+ for(const url of ['https://apihub.agnes-ai.cn.evil.test/v1/chat/completions','https://apihub.agnes-ai.cn:8443/v1/chat/completions','https://apihub.agnes-ai.cn/other/chat/completions','https://example.test/v1/chat/completions']){
+  assert.equal(resolveChatFrameAdapter(new URL(url),'agnes-3.0-flash').id,'openai-compatible');
+ }
+});
+test('AI-ADAPTER-02 standard usage tail after stop succeeds for both adapters; all invalid tails fail closed',async()=>{
+ const stop={choices:[{index:0,delta:{content:'OK'},finish_reason:'stop'}]};
+ const usage={choices:[],usage:{prompt_tokens:3,completion_tokens:1,total_tokens:4}};
+ const wire=(frames:unknown[],done=true)=>frames.map(f=>'data: '+JSON.stringify(f)+'\n\n').join('')+(done?'data: [DONE]\n\n':'');
+ for(const [baseUrl,modelId] of [['https://example.test/v1','wire-a'],['https://apihub.agnes-ai.cn/v1','agnes-3.0-flash']]){
+  const run=async(frames:unknown[],done=true)=>{
+   let calls=0;
+   const probe=createProviderProbe({store:{snapshot:()=>null},authorize:()=>true,approve:async()=>true,fetcher:async(url,init)=>{
+    calls++;assert.equal(String(url),baseUrl+'/chat/completions');assert.equal(init?.redirect,'error');assert.equal(JSON.parse(String(init?.body)).model,modelId);
+    return new Response(wire(frames,done),{headers:{'content-type':'text/event-stream'}});
+   }});
+   const result=await probe({...request,baseUrl,operation:'test',modelId},signal());assert.equal(calls,1);return result;
+  };
+  assert.deepEqual(await run([stop,usage]),{status:'ready',operation:'test'});
+  assert.deepEqual(await run([stop]),{status:'ready',operation:'test'});
+  for(const frames of [[stop,usage,usage],[stop,stop],[stop,{choices:[],usage:{prompt_tokens:-1,completion_tokens:1,total_tokens:0}}],[stop,{choices:[],usage:null}],[stop,{choices:[{index:0,delta:{tool_calls:[{id:'fixture'}]},finish_reason:null}],usage:usage.usage}]]){
+   const r=await run(frames);assert.equal(r.status,'protocol');assert.equal(r.diagnostic?.protocolCode,'SSE_FRAME_AFTER_STOP');
+  }
+  const missing=await run([stop,usage],false);assert.equal(missing.status,'protocol');assert.equal(missing.diagnostic?.protocolCode,'SSE_MISSING_DONE');
+  const remote=await run([stop,{error:{message:'fixture-secret'},...usage}]);assert.equal(remote.status,'protocol');assert.equal(remote.diagnostic?.protocolCode,'SSE_REMOTE_ERROR');assert.ok(!JSON.stringify(remote).includes('fixture-secret'));
  }
 });
