@@ -4,7 +4,7 @@ import type {AiCatalogProfile} from './ai-model-catalog.ts';
 export interface AiProject {readonly projectId:string;readonly name:string}
 export interface AiConversation {readonly projectId:string;readonly projectDataId:string;readonly sessionId:string}
 export interface AiMessage {readonly role:'user'|'assistant';readonly content:string}
-export interface AiProfile {readonly id:string;readonly label:string;readonly model:string}
+export interface AiProfile {readonly id:string;readonly label:string;readonly model:string;readonly providerId?:string;readonly providerName?:string}
 export type AiTurnEvent=
  | {readonly type:'accepted';readonly requestId:string}
  | {readonly type:'delta';readonly text:string}
@@ -19,7 +19,7 @@ export interface AiClientPort {
  /** Read-only distinction between mode denial and a Host without the AI extension. */
  availability?():Promise<AiHostAvailability>;
  projects():Promise<readonly AiProject[]>;
- list(projectId:string):Promise<{readonly projectDataId:string|null;readonly sessionIds:readonly string[]}>;
+ list(projectId:string):Promise<{readonly projectDataId:string|null;readonly sessionIds:readonly string[];readonly selectionScope?:string}>;
  create(projectId:string):Promise<AiConversation>;
  read(ref:AiConversation):Promise<readonly AiMessage[]>;
  models(projectId:string):Promise<readonly AiProfile[]>;
