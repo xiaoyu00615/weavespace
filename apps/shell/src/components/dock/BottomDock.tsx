@@ -45,11 +45,17 @@ export function BottomDock({projectVisible}: {projectVisible:boolean}) {
     if(!rendered||!parent)return;
     const update=()=>{
       if(!parent.isConnected||!parent.getClientRects().length||parent.clientHeight<=0)return;
-      setMaxHeight(Math.max(88,Math.min(420,Math.floor(parent.clientHeight*0.45)-34)));
+      // 45% CSS limit applies to the entire Dock, including 29px header,
+      // 10px separator and 1px border. Reserve all chrome even when collapsed.
+      const header=dockRef.current?.querySelector('.ws-dock__header');
+      const overhead=Math.ceil(header?.getBoundingClientRect().height??29)+11;
+      setMaxHeight(Math.max(88,Math.min(420,Math.floor(parent.clientHeight*0.45)-overhead)));
     };
     update();
     const observer=new ResizeObserver(update);
     observer.observe(parent);
+    const header=dockRef.current?.querySelector('.ws-dock__header');
+    if(header)observer.observe(header);
     return ()=>observer.disconnect();
   },[rendered]);
 
