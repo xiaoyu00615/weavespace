@@ -152,9 +152,9 @@ try{
    const focused=await ev(`(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==='notes.md');if(!n)return false;n.closest('.tree__row')?.focus();return document.activeElement===n.closest('.tree__row')})()`);
    assert.equal(focused,true,'notes.md row must be focusable');
    await key('F2',113);
-   await wait("!!document.querySelector('.tree__create-input[aria-label=\\\"新名称\\\"]')");
+   await wait("!!document.querySelector('.tree__create-input[aria-label=\"新名称\"]')");
    await key('Escape',27);
-   await wait("!document.querySelector('.tree__create-input[aria-label=\\\"新名称\\\"]')");
+   await wait("!document.querySelector('.tree__create-input[aria-label=\"新名称\"]')");
    // Now dispatch a real two-click sequence at the filename span (click.detail 1 then 2).
    const point=await ev(`(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==='notes.md');if(!n)return null;const r=n.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
    assert.ok(point,'notes.md must be visible in the active project tree');
@@ -164,7 +164,7 @@ try{
    await send('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',buttons:1,clickCount:2});
    await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',buttons:0,clickCount:2});
    await wait("document.querySelector('.editor__area')?.value==='# A / notes\\n'");
-   assert.equal(await ev("!!document.querySelector('.tree__create-input[aria-label=\\\"新名称\\\"]')"),false,'double click must open, not enter rename');
+   assert.equal(await ev("!!document.querySelector('.tree__create-input[aria-label=\"新名称\"]')"),false,'double click must open, not enter rename');
    await shot('double-click-open');
  });
  exit=report.cases.length===7&&report.cases.every(x=>x.ok)?0:1;
