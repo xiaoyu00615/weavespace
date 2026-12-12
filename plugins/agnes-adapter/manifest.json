@@ -2,7 +2,7 @@
   "id": "weavespace.ai-adapter-agnes",
   "displayName": "Agnes 模型适配器",
   "description": "适配 Agnes 3.0 Flash 的 OpenAI 兼容流式协议。启用后覆盖匹配模型的通用适配器；停用后恢复内置适配器，不影响密钥及会话。",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "apiVersion": "0.1",
   "fileExtensions": [],
   "provides": [
