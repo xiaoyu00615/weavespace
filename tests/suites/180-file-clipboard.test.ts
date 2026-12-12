@@ -95,3 +95,73 @@ test('CL06 cut and paste share menu gating and tree-scoped keyboard intent', () 
   assert.equal(treeKeyIntentOf({ ...key, key: 'c', ctrlKey: true }), null);
   assert.equal(treeKeyIntentOf({ ...key, key: 'x' }), null);
 });
+
+import { createStructureRunner, type StructureSubmitInput } from '../../apps/shell/src/state/structure-change.ts';
+import { applyCopyChangeWithOwnership, type StructureRefreshHost } from '../../apps/shell/src/state/structure-refresh.ts';
+import type { StructureChangeOutcome } from '../../apps/shell/src/client/client-api.ts';
+
+test('CL07 copy menu and keys explicitly enabled, directory copy remains unavailable', () => {
+  const env = { supported: true, supportedExtensionCount: 1, cutPasteEnabled: true, copyEnabled: true, clipboardProjectId: 'project-a' };
+  const file = { origin: 'file' as const, projectId: 'project-a', nodePath: 'x.bin', entryKind: 'file' as const };
+  assert.deepEqual(treeCommandMatrix(file, env).copy, { visible: true, disabled: false });
+  assert.equal(treeCommandMatrix({ ...file, origin: 'folder', entryKind: 'directory' }, env).copy.disabled, true);
+  assert.equal(treeCommandMatrix({ ...file, origin: 'link', entryKind: 'link' }, env).copy.visible, false);
+  assert.ok(menuOrderOf('file').includes('copy'));
+  const key = { hasTarget: true, inEditable: false, clipboardEnabled: true, copyEnabled: true };
+  assert.equal(treeKeyIntentOf({ ...key, key: 'c', ctrlKey: true }), 'copy');
+  assert.equal(treeKeyIntentOf({ ...key, key: 'c', metaKey: true }), 'copy');
+  assert.equal(treeKeyIntentOf({ ...key, key: 'c', ctrlKey: true, inEditable: true }), null);
+});
+
+const copyApplied = {
+  status: 'APPLIED', projectId: 'project-a', sourcePath: 'docs/file.bin', targetPath: 'assets/file.bin',
+  targetParentDir: 'assets', targetName: 'file.bin', entryKind: 'file', contentSha256: 'a'.repeat(64),
+} as const;
+
+test('CL08 copy runner never invokes move or relocation and uncertain results only check once', async () => {
+  const calls: string[] = [];
+  let outcome: StructureChangeOutcome = copyApplied;
+  const runner = createStructureRunner({
+    rename: async () => { throw Error('rename must not execute'); },
+    move: async () => { throw Error('move must not execute'); },
+    copy: async () => { calls.push('copy'); return outcome; },
+    localBlockers: () => [],
+    verifyIntent: () => null,
+    checkLocations: async () => { calls.push('check'); return 'applied'; },
+    onApplied: () => { calls.push('relocate'); },
+    onCopied: () => { calls.push('copied'); },
+    onNotice: () => { calls.push('notice'); },
+  });
+  const input: StructureSubmitInput = {
+    kind: 'copy', projectId: 'project-a', sourcePath: 'docs/file.bin', targetParentDir: 'assets',
+    targetName: 'file.bin', entryKind: 'file', intent: captured('copy').source, targetAnchor: 'a'.repeat(32),
+  };
+  assert.equal(await runner.submit(input), 'applied');
+  assert.deepEqual(calls, ['copy','copied']);
+  calls.length = 0;
+  outcome = { status: 'UNKNOWN', errorCode: 'ERR_OUTCOME_UNKNOWN', message: 'unknown', httpStatus: 202,
+    projectId: input.projectId, sourcePath: input.sourcePath, targetParentDir: input.targetParentDir, targetName: input.targetName };
+  assert.equal(await runner.submit(input), 'unknown');
+  assert.deepEqual(calls, ['copy','check','notice']);
+  calls.length = 0;
+  assert.equal(await runner.submit({ ...input, targetParentDir: 'docs' }), 'rejected');
+  assert.deepEqual(calls, ['notice']);
+});
+
+test('CL09 copy refresh only touches target layer and discards stale workspace completion', async () => {
+  const calls: string[] = [];
+  let current = world;
+  const host: StructureRefreshHost = {
+    world: () => current, levels: () => ({}),
+    invalidateLevel: (_project, dir) => { calls.push('invalidate:' + dir); },
+    markStructureChanged: () => { calls.push('relocate'); },
+    expandFolder: () => { calls.push('expand'); },
+    load: async (_project, dir) => { calls.push('load:' + dir); return 'applied'; },
+    notice: () => { calls.push('notice'); },
+  };
+  assert.equal(await applyCopyChangeWithOwnership({ start: world, outcome: copyApplied, host }), 'applied');
+  assert.deepEqual(calls, ['invalidate:assets','load:assets','notice']);
+  calls.length = 0; current = { ...world, epoch: 4 };
+  assert.equal(await applyCopyChangeWithOwnership({ start: world, outcome: copyApplied, host }), 'stale');
+  assert.deepEqual(calls, []);
+});
