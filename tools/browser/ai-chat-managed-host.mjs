@@ -108,6 +108,12 @@ const server = await createShellServer({port,managedStore:{dir:storeDir,picker},
   if(new Headers(init.headers).get('authorization')==='Bearer network-fixture-key')throw new TypeError('private fixture details',{cause:Object.assign(Error('private network-fixture-key'),{code:'ECONNREFUSED'})});
   if(new Headers(init.headers).get('authorization')!=='Bearer synthetic-browser-key')return new Response('denied',{status:401});
   if(init.method==='GET')return Response.json({data:[{id:new URL(url).hostname==='apihub.agnes-ai.cn'?'agnes-3.0-flash':'synthetic'},{id:'synthetic-two'}]});
+  if(new URL(url).hostname==='apihub.agnes-ai.cn'&&JSON.parse(String(init.body)).model==='agnes-3.0-flash'){
+   // Reconstructed redacted Agnes response; synthetic metadata and counters.
+   const meta={id:'fixture-id',object:'chat.completion.chunk',created:1,model:'agnes-3.0-flash'};
+   const frames=[{...meta,choices:[{index:0,delta:{content:'验收回复'},finish_reason:null}]},{...meta,choices:[{index:0,delta:{},finish_reason:'stop'}]},{...meta,choices:[{index:0,delta:{}}],usage:{prompt_tokens:3,completion_tokens:2,total_tokens:5,fixture_extra_a:1,fixture_extra_b:2}}];
+   return new Response(frames.map(f=>'data: '+JSON.stringify(f)+'\n\n').join('')+'data: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
+  }
   return models.fetcher(url,init);
  }}:models;
  const providerManagement=v2?createProviderManagement({store:createApprovedProviderStore(storeDir,vault),legacy,models:activeModels,adapterPlugins:createAdapterPluginHost(createAdapterPluginPreference(storeDir,vault)),storeScope:realpathSync.native(storeDir).toLowerCase(),actorId:deps.actorId,authorize:()=>!deps.isDisposed(),approvalMode:personal?'personal':'strict',modePreference:createApprovalPreference(storeDir,vault),approveMode:async()=>true,approveSave:async()=>{if(personal)throw Error('personal must not prompt');return true;},approveProbe:async()=>{if(personal)throw Error('personal must not prompt');return true;}}):undefined;
