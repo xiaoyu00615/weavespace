@@ -10,7 +10,7 @@
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, statSync, writeFileSync, realpathSync } from 'node:fs';
 import {
   mkdir,
   mkdtemp,
@@ -112,7 +112,7 @@ interface Ctx {
 }
 
 async function withHost(fn: (ctx: Ctx) => Promise<void>, options: HarnessOptions = {}): Promise<void> {
-  const base = await mkdtemp(join(tmpdir(), 'ws-ux02c02-'));
+  const base = await mkdtemp(join(realpathSync.native(tmpdir()), 'ws-ux02c02-'));
   const rootA = join(base, 'project-a');
   const rootB = join(base, 'project-b');
   await mkdir(join(rootA, 'docs', 'nested'), { recursive: true });
