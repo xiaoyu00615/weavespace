@@ -58,7 +58,7 @@ export function parseDevArgs(argv, root, home = homedir()) {
   const approvalMode=flags.get('--approval-mode')??'strict';
   if(!['strict','personal'].includes(approvalMode))throw Error('AI approval mode must be strict or personal');
   if(flags.has('--approval-mode')&&!bootstrap)throw Error('AI approval mode is available only for dev:ai / dev:ai:host');
-  return { mode, hostPort, shellPort, store, aiConfig, bootstrap, approvalMode, explicitStore: flags.has('--store') };
+  return { mode, hostPort, shellPort, store, aiConfig, bootstrap, approvalMode, approvalModeExplicit:flags.has('--approval-mode'), explicitStore: flags.has('--store') };
 }
 export function childEnv(env, hostPort, aiConfig) {
   const result = { ...env };
