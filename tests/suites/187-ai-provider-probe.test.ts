@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createProviderProbe,networkCode,type ProbeApprovalDetails} from '../../apps/server/src/ai-provider-probe.ts';
 import {parseAiProviderProbeDiagnostic} from '../../packages/contracts/ai-provider-settings.ts';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createAdapterPluginHost,createAdapterPluginPreference} from '../../apps/server/src/ai-adapter-plugins.ts';
+import {createProviderModelConfig} from '../../packages/ai/provider-model-config.ts';
 import {agnesContribution} from '../../plugins/agnes-adapter/host.ts';
 import {resolveChatFrameAdapter} from '../../packages/ai/adapters/registry.ts';
 import {createChatCompletionsAdapter} from '../../packages/ai/chat-completions-adapter.ts';
@@ -155,4 +160,43 @@ test('AI-ADAPTER-02 standard usage tail after stop succeeds for both adapters; a
   const missing=await run([stop,usage],false);assert.equal(missing.status,'protocol');assert.equal(missing.diagnostic?.protocolCode,'SSE_MISSING_DONE');
   const remote=await run([stop,{error:{message:'fixture-secret'},...usage}]);assert.equal(remote.status,'protocol');assert.equal(remote.diagnostic?.protocolCode,'SSE_REMOTE_ERROR');assert.ok(!JSON.stringify(remote).includes('fixture-secret'));
  }
+});
+
+test('AI-ADAPTER-PLUGIN-01 actual Host lifecycle persists independently; cached model service and probe use same active override',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'ws-adapter-plugin-'));
+ const keys=new Map<string,string>(),vault={read:(k:string)=>keys.get(k)??null,write:(k:string,v:string)=>{keys.set(k,v);return true;},remove:(k:string)=>keys.delete(k)};
+ try{
+  const pref=createAdapterPluginPreference(dir,vault);
+  const id='weavespace.ai-adapter-agnes',baseUrl='https://apihub.agnes-ai.cn/v1',modelId='agnes-3.0-flash',endpoint=new URL(baseUrl+'/chat/completions');
+  let host=createAdapterPluginHost(pref);await host.ready;
+  assert.equal((await host.list())[0].status,'ACTIVE');assert.equal(host.resolve(endpoint,modelId).id,modelId);
+  const selected:string[]=[];
+  const resolve=(url:URL,model:string)=>{const a=host.resolve(url,model);selected.push(a.id);return a;};
+  const fetcher:typeof fetch=async(url,init)=>{
+   assert.equal(String(url),endpoint.href);assert.equal(new Headers(init?.headers).get('authorization'),'Bearer fixture-secret');
+   return new Response('data: {"choices":[{"index":0,"delta":{"content":"OK"},"finish_reason":"stop"}]}\n\ndata: {"choices":[],"usage":{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4}}\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
+  };
+  const models=createProviderModelConfig({catalog:{version:2,providers:[{...provider,baseUrl,models:[{id:'m',modelId,displayName:'Agnes',enabled:true}]}]},storeScope:'scope',vault,canManageProvider:()=>true,canUseModel:()=>true,canMutateCredential:()=>true,fetcher,adapterResolver:resolve});
+  assert.deepEqual(models.setCredential('actor','p','fixture-secret'),{status:'ready'});
+  const probe=createProviderProbe({store:{snapshot:()=>null},authorize:()=>true,approve:async()=>true,fetcher,adapterResolver:resolve});
+  const q={...request,baseUrl,operation:'test',modelId};
+  assert.deepEqual(await probe(q,signal()),{status:'ready',operation:'test',adapterId:modelId});
+  assert.equal((await models.run('actor','m',[{role:'user',content:'hello'}],()=>{})).status,'completed');
+  assert.equal((await host.setEnabled(id,false,false,()=>true)).status,'conflict');
+  assert.equal((await host.setEnabled(id,false,true,()=>false)).status,'denied');
+  assert.equal((await host.setEnabled(id,false,true,()=>true)).status,'ready');
+  assert.equal(host.resolve(endpoint,modelId).id,'openai-compatible');
+  assert.deepEqual(await probe(q,signal()),{status:'ready',operation:'test',adapterId:'openai-compatible'});
+  assert.equal((await models.run('actor','m',[{role:'user',content:'hello'}],()=>{})).status,'completed');
+  host=createAdapterPluginHost(createAdapterPluginPreference(dir,vault));await host.ready;
+  assert.equal(host.resolve(endpoint,modelId).id,'openai-compatible');
+  assert.notEqual((await host.list())[0].status,'ACTIVE');
+  assert.equal((await host.setEnabled(id,true,false,()=>true)).status,'ready');
+  assert.equal(host.resolve(endpoint,modelId).id,modelId);
+  assert.deepEqual(selected,[modelId,modelId,'openai-compatible','openai-compatible']);
+  assert.deepEqual(models.credentialStatus('actor','p'),{status:'ready',configured:true});
+  assert.equal([...keys.values()].filter(v=>v==='fixture-secret').length,1);
+  assert.throws(()=>resolveChatFrameAdapter(endpoint,modelId,[agnesContribution,agnesContribution]),{protocolCode:'SSE_ADAPTER_CONFLICT'});
+  assert.equal(resolveChatFrameAdapter(endpoint,modelId).id,'openai-compatible');
+ }finally{rmSync(dir,{recursive:true,force:true});}
 });
