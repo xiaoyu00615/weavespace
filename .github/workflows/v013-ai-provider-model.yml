@@ -1,7 +1,7 @@
 name: WeaveSpace V0.1.3 AI provider model contract
 on:
   push:
-    branches: [feat/v013-ai-provider-model, fix/v014-ai-operation-feedback, fix/v014-ai-approval-mode, fix/v014-ai-network-diagnostics]
+    branches: [feat/v013-ai-provider-model, fix/v014-ai-operation-feedback, fix/v014-ai-approval-mode, fix/v014-ai-network-diagnostics, fix/v014-ai-adapter-registry]
   pull_request:
     paths:
       - 'packages/contracts/ai-provider-catalog.ts'
@@ -10,6 +10,7 @@ on:
       - 'packages/ai/provider-model-config.ts'
       - 'packages/ai/model-service.ts'
       - 'packages/ai/chat-completions-adapter.ts'
+      - 'packages/ai/adapters/**'
       - 'tests/suites/185-ai-provider-model-config.test.ts'
       - 'apps/server/src/ai-approved-provider-store.ts'
       - 'apps/server/src/ai-approved-catalog.ts'
