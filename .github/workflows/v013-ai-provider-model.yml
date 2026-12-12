@@ -15,6 +15,11 @@ on:
       - 'apps/server/src/ai-approved-catalog.ts'
       - 'tests/suites/186-ai-approved-provider-store.test.ts'
       - 'tests/native/ai-approved-provider-store.test.mjs'
+      - 'packages/contracts/ai-provider-settings.ts'
+      - 'packages/contracts/ai-client.ts'
+      - 'plugins/ai-chat/**'
+      - 'apps/shell/test-fixtures/**'
+      - 'tests/browser/ai-provider-settings-v2.test.mjs'
       - '.github/workflows/v013-ai-provider-model.yml'
 permissions:
   contents: read
@@ -52,6 +57,18 @@ jobs:
           set -o pipefail
           node tools/build-ai-credential-native.mjs
           node --experimental-strip-types --test tests/native/ai-approved-provider-store.test.mjs 2>&1 | tee ai-provider-native.tap
+      - name: AI plugin editor typecheck and production shell build
+        if: runner.os == 'Windows'
+        run: |
+          npm ci --prefix apps/shell
+          npm run typecheck:apps
+          npm run build:shell
+      - name: Real Chrome provider editor fixture
+        if: runner.os == 'Windows'
+        run: |
+          set -o pipefail
+          export WS_CFG04_EVIDENCE="$(pwd)/cfg04-evidence"
+          node tests/browser/ai-provider-settings-v2.test.mjs 2>&1 | tee ai-provider-browser.tap
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -60,6 +77,8 @@ jobs:
           path: |
             ai-provider-contract.tap
             ai-provider-native.tap
+            ai-provider-browser.tap
+            cfg04-evidence/
       - name: Source integrity
         if: always()
         run: git diff --exit-code HEAD --
