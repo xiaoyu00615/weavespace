@@ -1,0 +1,95 @@
+/** Host-only V2 snapshot. No project, renderer, HTTP or persistent catalog authority.
+ * Only construct from trusted approved metadata. Activation/transactional replacement is separate.
+ */
+import {createHash} from 'node:crypto';
+import {parseAiProviderCatalogV2,type AiProviderV2} from '../contracts/ai-provider-catalog.ts';
+import {normalizeAiEndpoint} from '../contracts/ai-model-catalog.ts';
+import type {CredentialVault} from './global-model-config.ts';
+import {createChatCompletionsAdapter} from './chat-completions-adapter.ts';
+import {createModelService,ModelServiceError,type ModelProfile,type ModelAdapter,type ModelMessage,type ModelEvent} from './model-service.ts';
+export interface ProviderModelDeps {
+ readonly catalog:unknown;
+ /** Stable trusted store identity; never supplied by a request. */
+ readonly storeScope:string;
+ readonly vault:CredentialVault;
+ readonly canManageProvider:(actorId:string,providerId:string)=>boolean;
+ readonly canUseModel:(actorId:string,modelId:string)=>boolean;
+ /** Native approval/transaction layer must independently authorize any credential mutation. */
+ readonly canMutateCredential:(actorId:string,providerId:string,operation:'set'|'clear')=>boolean;
+ readonly fetcher?:typeof fetch;
+ readonly timeoutMs?:number;
+}
+const validId=(s:unknown):s is string=>typeof s==='string'&&/^[a-zA-Z0-9._-]{1,128}$/.test(s);
+/** Bound to store + stable provider identity + exact canonical destination/protocol.
+ * Labels and models do not affect the shared credential identity.
+ */
+export function providerCredentialTarget(storeScope:string,provider:AiProviderV2):string{
+ if(typeof storeScope!=='string'||!storeScope||storeScope.length>4096)throw new ModelServiceError('configuration');
+ const p=parseAiProviderCatalogV2({version:2,providers:[provider]}).providers[0];
+ return createHash('sha256').update(JSON.stringify(['weavespace-ai-provider-v2',storeScope,p.id,p.protocol,normalizeAiEndpoint(p.baseUrl,'base')])).digest('hex');
+}
+export function createProviderModelConfig(deps:ProviderModelDeps){
+ const catalog=parseAiProviderCatalogV2(deps.catalog);
+ if(typeof deps.storeScope!=='string'||!deps.storeScope||deps.storeScope.length>4096)throw new ModelServiceError('configuration');
+ const targets=new Map<string,string>(),adapters=new Map<string,ModelAdapter>(),owners=new Map<string,string>();
+ const profiles:ModelProfile[]=[];
+ for(const p of catalog.providers){
+  const target=providerCredentialTarget(deps.storeScope,p);
+  targets.set(p.id,target);
+  if(!p.enabled)continue;
+  adapters.set(p.id,createChatCompletionsAdapter(normalizeAiEndpoint(p.baseUrl,'base'),deps.fetcher));
+  for(const m of p.models){
+   if(!m.enabled)continue;
+   owners.set(m.id,p.id);
+   profiles.push({id:m.id,label:m.displayName,model:m.modelId,adapterId:p.id,credentialId:target});
+  }
+ }
+ const safe=(fn:()=>boolean)=>{try{return fn()===true;}catch{return false;}};
+ const manage=(a:string,p:string)=>validId(a)&&targets.has(p)&&safe(()=>deps.canManageProvider(a,p));
+ const use=(a:string,m:string)=>validId(a)&&owners.has(m)&&safe(()=>deps.canUseModel(a,m));
+ const mutate=(a:string,p:string,op:'set'|'clear')=>manage(a,p)&&safe(()=>deps.canMutateCredential(a,p,op));
+ const service=createModelService({profiles,adapters,credential:async target=>deps.vault.read(target),allow:use,timeoutMs:deps.timeoutMs});
+ const revisions=new Map<string,number>();
+ const bump=(p:string)=>revisions.set(p,(revisions.get(p)??0)+1);
+ return Object.freeze({
+  catalogFor(actor:string){return Object.freeze({version:2 as const,providers:Object.freeze(catalog.providers.filter(p=>manage(actor,p.id)))});},
+  list:(actor:string)=>service.list(actor),
+  credentialStatus(actor:string,p:string){
+   if(!manage(actor,p))return {status:'denied'} as const;
+   try{return {status:'ready',configured:deps.vault.read(targets.get(p)!)!==null} as const;}
+   catch{return {status:'unavailable'} as const;}
+  },
+  setCredential(actor:string,p:string,secret:string){
+   if(!mutate(actor,p,'set'))return {status:'denied'} as const;
+   if(typeof secret!=='string'||!/^[\x21-\x7e]{1,2560}$/.test(secret))return {status:'invalid'} as const;
+   bump(p);
+   try{
+    const target=targets.get(p)!;
+    if(!deps.vault.write(target,secret)||deps.vault.read(target)!==secret)return {status:'unavailable'} as const;
+    return {status:'ready'} as const;
+   }catch{return {status:'unavailable'} as const;}
+  },
+  clearCredential(actor:string,p:string){
+   if(!mutate(actor,p,'clear'))return {status:'denied'} as const;
+   bump(p);
+   try{
+    const target=targets.get(p)!;
+    if(!deps.vault.remove(target)||deps.vault.read(target)!==null)return {status:'unavailable'} as const;
+    return {status:'ready'} as const;
+   }catch{return {status:'unavailable'} as const;}
+  },
+  cancel:(actor:string,runId:string)=>service.cancel(actor,runId),
+  run(actor:string,m:string,messages:readonly ModelMessage[],emit:(event:ModelEvent)=>void,signal?:AbortSignal,permit?:()=>boolean){
+   return service.run(actor,m,messages,emit,signal,permit);
+  },
+  async testConnection(actor:string,m:string,signal?:AbortSignal){
+   const p=owners.get(m);
+   if(!p||!manage(actor,p)||!use(actor,m))return {status:'denied'} as const;
+   const before=revisions.get(p)??0;
+   const permit=()=>manage(actor,p)&&before===(revisions.get(p)??0);
+   const result=await service.run(actor,m,[{role:'user',content:'Reply with OK.'}],()=>{},signal,permit);
+   if(!permit()||!use(actor,m))return {status:'unavailable'} as const;
+   return result.status==='completed'?{status:'ready' as const}:{status:result.status,code:result.code};
+  },
+ });
+}
