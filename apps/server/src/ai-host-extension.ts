@@ -99,14 +99,16 @@ export function createAiHostExtension(deps:AiHostDeps){
       return permit()?reply(result.status==='ready'?200:409,result):rejected();
      }
      if(path==='/api/extensions/ai/provider-settings-save'){
-      const progress=body.progress===true;
-      if(!exact(body,progress?['catalog','edits','expectedRevision','progress']:['catalog','edits','expectedRevision']))return invalid();
+      const progress=body.progress===true,hasMode=Object.hasOwn(body,'expectedApprovalMode');
+      if(!exact(body,['catalog','edits','expectedRevision',...(progress?['progress']:[]),...(hasMode?['expectedApprovalMode']:[])]))return invalid();
+      if(hasMode&&body.expectedApprovalMode!==manager.effectiveApprovalMode())return reply(409,{status:'conflict'});
       const result=await manager.save(body.catalog,body.edits,body.expectedRevision,permit,request.signal,progress?phase=>request.stream({type:'provider-phase',phase}):undefined);
       return permit()?reply(result.status==='ready'?200:409,result):rejected();
      }
      if(path==='/api/extensions/ai/provider-settings-probe'){
-      const progress=body.progress===true;
-      if(!exact(body,progress?['probe','progress']:['probe']))return invalid();
+      const progress=body.progress===true,hasMode=Object.hasOwn(body,'expectedApprovalMode');
+      if(!exact(body,['probe',...(progress?['progress']:[]),...(hasMode?['expectedApprovalMode']:[])]))return invalid();
+      if(hasMode&&body.expectedApprovalMode!==manager.effectiveApprovalMode())return reply(409,{status:'conflict'});
       if(active.size>=4)return reply(409,{status:'busy'});
       const result=await manager.probe(body.probe,permit,request.signal,progress?phase=>request.stream({type:'provider-phase',phase}):undefined);
       return permit()?reply(result.status==='ready'?200:409,result):rejected();
