@@ -1,11 +1,16 @@
 name: WeaveSpace V0.1.1 clipboard intent
 on:
   push:
-    branches: [fix/v011-hf06-03-clipboard, fix/v011-hf06-03b-file-copy]
+    branches: [fix/v011-hf06-03-clipboard, fix/v011-hf06-03b-file-copy, fix/v011-hf06-04-trash-feedback]
   pull_request:
     branches: [release/v0.1-personal]
     paths:
       - 'apps/shell/src/state/file-clipboard.ts'
+      - 'apps/shell/src/state/trash.ts'
+      - 'apps/shell/src/state/TrashContext.tsx'
+      - 'apps/shell/src/components/TrashPanel.tsx'
+      - 'apps/shell/src/components/TrashDeleteDialog.tsx'
+      - 'tests/suites/95-s11ux02c03p2r2-trash-ui-logic.test.ts'
       - 'packages/storage/copy-entry.ts'
       - 'packages/storage/local-provider.ts'
       - 'apps/server/src/structure-change.ts'
@@ -45,7 +50,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Clipboard intent and existing structure contracts
         run: |
-          node --experimental-strip-types --test tests/suites/181-file-copy.test.ts tests/suites/72-s11ux02c02-structure-host.test.ts tests/suites/180-file-clipboard.test.ts tests/suites/73-s11ux02c02-structure-shell.test.ts tests/suites/106-s11ux02c05-tree-interactions.test.ts 2>&1 | Tee-Object -FilePath clipboard-intent.tap
+          node --experimental-strip-types --test tests/suites/181-file-copy.test.ts tests/suites/72-s11ux02c02-structure-host.test.ts tests/suites/180-file-clipboard.test.ts tests/suites/73-s11ux02c02-structure-shell.test.ts tests/suites/106-s11ux02c05-tree-interactions.test.ts tests/suites/95-s11ux02c03p2r2-trash-ui-logic.test.ts tests/suites/96-s11ux02c03p2r2-trash-orchestration.test.ts tests/suites/97-s11ux02c03p2r2-trash-shell-e2e.test.ts 2>&1 | Tee-Object -FilePath clipboard-intent.tap
           exit $LASTEXITCODE
       - name: Typecheck
         run: |
