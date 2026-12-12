@@ -56,6 +56,9 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
   const next=new Map(keys);
   if(edit)next.set(id,edit);else next.delete(id);
   setKeys(next);work.setTransientKeyDraft(next.size>0);
+  // Key-only edits must pin the same metadata revision, too. Never adopt a new
+  // destination from a refresh while a key entered for the previous one is pending.
+  if(edit){const local=work.providerDraft();if(!local.dirty)work.setProviderDraft({...local,dirty:true});}
  }
  function addProvider(){
   const id=crypto.randomUUID();
@@ -99,7 +102,7 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
   }catch{if(alive.current){setNotice('保存结果未确认，请重新读取。当前草稿保留。');setLoadState('conflict');}}
   finally{finish();}
  }
- const configured=!!current&&!!saved?.catalog.providers.some(p=>sameDestination(p,current))&&saved.configuredProviderIds.includes(current.id);
+ const configured=!!current&&!!saved&&saved.catalog.providers.some(p=>sameDestination(p,current))&&saved.configuredProviderIds.includes(current.id);
  const edit=current?keys.get(current.id):undefined;
  const count=catalog.providers.reduce((n,p)=>n+p.models.length,0);
  return <div className="ws-ai-settings ws-ai-provider-settings" aria-label="AI 对话设置">
