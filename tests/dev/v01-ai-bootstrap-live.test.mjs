@@ -110,7 +110,7 @@ test('BOOT06 real Windows vault and Managed Host: repeat startup, catalog recove
    assert.equal(settings.status,200);
    assert.equal(settings.body.state.revision,'legacy:'+pending.body.revision);
    assert.deepEqual(settings.body.state.catalog.providers,[{id:profile.id,name:profile.label,protocol:'openai-chat-completions',baseUrl:'https://example.test/v1',enabled:true,models:[{id:profile.id,modelId:profile.model,displayName:profile.label,enabled:true}]}]);
-   assert.deepEqual(await post('models',{projectId:'project-a'}),{status:200,body:{status:'ready',profiles:[{id:profile.id,label:profile.label,model:profile.model}]}});
+   assert.deepEqual(await post('models',{projectId:'project-a'}),{status:200,body:{status:'ready',profiles:[{id:profile.id,label:profile.label,model:profile.model}],groups:[{id:profile.id,name:profile.label,modelIds:[profile.id]}]}});
    assert.equal((await post('model-catalog-state',{projectId:'project-a'})).status,409);
    assert.deepEqual(await post('provider-settings-read',{}),settings);
    assert.equal((await post('model-catalog-state',{projectId:'project-b'})).status,403);
