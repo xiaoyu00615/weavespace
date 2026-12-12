@@ -148,7 +148,7 @@ try{
   assert.equal(await ev('document.querySelector(".ws-ai-settings input[type=password]").value'),'');
   await clickText(settings+' button','测试连接');await wait(text(settings,'模型连接测试通过'));
   await shot('settings');
-  assert.equal(await ev("document.querySelector('.ws-ai-chat__catalog input[placeholder=\\"例如：我的 API 服务\\"]').disabled"),true,'unread catalog cannot become replacement');
+  assert.equal(await ev("document.querySelector('.ws-ai-chat__catalog input[placeholder=\"例如：我的 API 服务\"]').disabled"),true,'unread catalog cannot become replacement');
   assert.equal(await ev("Array.from(document.querySelectorAll('.ws-ai-chat__catalog button')).find(b=>b.textContent==='保存并在重启后应用').disabled"),true);
   await clickText(catalog+' button','读取当前目录');
   await wait(text(catalog,'https://provider.example/v1/chat/completions'));
