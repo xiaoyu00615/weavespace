@@ -109,6 +109,16 @@ try{
   assert.equal(report.requests.filter(q=>q.path==='/api/session-token').length,0);
   assert.equal(await ev('document.querySelector(".ws-ai-chat__scope select").options.length'),1);
   await shot('demo-disabled');
+  const old=await ev('performance.timeOrigin');
+  const saved=await ev("JSON.parse(localStorage.getItem('ws:preferences:v1:plugins')).overrides['weavespace.ai-chat']");
+  assert.equal(saved,true);
+  await send('Page.reload',{ignoreCache:true});
+  await wait("performance.timeOrigin!=="+JSON.stringify(old)+"&&document.querySelector('.toolbar__mode')?.dataset.mode==='demo'");
+  await openPanel();await wait(text(panel,'无法确认 AI 项目授权列表'));
+  assert.equal(report.requests.filter(q=>q.path.startsWith('/api/extensions/ai/')).length,0,'restored UI preference cannot authorize Demo transport');
+  assert.equal(report.requests.filter(q=>q.path==='/api/session-token').length,0);
+  assert.equal(await ev(exists('.ws-side-dock [aria-label="DSH Agent"]')),false);
+  await shot('demo-preference-restored-without-transport');
  });
  await test('B02-managed-mode-and-model-settings',async()=>{
   await click('.toolbar__mode[data-mode="demo"]');
@@ -242,11 +252,14 @@ try{
   await shot('second-session-restored');
  });
  await test('B08-browser-reload-reads-existing-project-session',async()=>{
+  assert.equal(await ev("JSON.parse(localStorage.getItem('ws:preferences:v1:plugins')).overrides['weavespace.ai-chat']"),true,'explicit activation saved before reload');
   const old=await ev('performance.timeOrigin');
   await send('Page.reload',{ignoreCache:true});
   await wait("performance.timeOrigin!=="+JSON.stringify(old)+"&&window.__wsLifecycle?.()?.mode==='live'&&!!document.querySelector('#workbench-nav-projects')");
   await openPanel();
   await wait("document.querySelector('.ws-ai-chat__sessions select')?.options.length===3&&!document.querySelector('.ws-ai-chat__sessions select')?.disabled");
+  assert.equal(await ev(exists('.ws-side-dock [aria-label="DSH Agent"]')),false);
+  assert.equal(await ev("JSON.parse(localStorage.getItem('ws:preferences:v1:plugins')).overrides['weavespace.ai-chat']"),true);
   const sessions=await ev("Array.from(document.querySelector('.ws-ai-chat__sessions select').options).map(x=>x.value).filter(Boolean)");
   assert.equal(sessions.length,2);
   const histories=[];
