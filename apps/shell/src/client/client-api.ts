@@ -1142,6 +1142,8 @@ export interface WeaveSpaceClient {
     sourceAnchor: string,
     targetAnchor: string,
   ): Promise<StructureChangeOutcome>;
+  /** Optional for older/mock clients; missing capability never falls back to move. */
+  copyEntry?(projectId: string, sourcePath: string, targetParentDir: string, name: string, sourceAnchor: string, targetAnchor: string): Promise<StructureChangeOutcome>;
 }
 
 interface ApiEnvelope {
@@ -2320,6 +2322,14 @@ export function createLiveClient(baseUrl = ''): WeaveSpaceClient {
       );
     },
 
+    async copyEntry(projectId, sourcePath, targetParentDir, name, sourceAnchor, targetAnchor) {
+      return postStructureChange(
+        '/api/files/copy',
+        { projectId, sourcePath, targetParentDir, name, sourceAnchor, targetAnchor },
+        { projectId, sourcePath, targetParentDir, targetName: name },
+      );
+    },
+
     async hideEntry(projectId, path) {
       return postVisibility('/api/workspace/hide', projectId, path, true);
     },
@@ -2875,7 +2885,19 @@ export function createLiveClient(baseUrl = ''): WeaveSpaceClient {
         contentSha256?: unknown;
         metadataMigration?: unknown;
         metadataMoved?: unknown;
+        kind?: unknown;
+        projectId?: unknown;
       };
+      if (endpoint === '/api/files/copy' && (
+        applied.kind !== 'copy' || applied.projectId !== identity.projectId ||
+        applied.sourcePath !== identity.sourcePath || applied.targetParentDir !== identity.targetParentDir ||
+        applied.targetName !== identity.targetName ||
+        applied.targetPath !== (identity.targetParentDir ? identity.targetParentDir + '/' + identity.targetName : identity.targetName) ||
+        applied.entryKind !== 'file' || typeof applied.contentSha256 !== 'string' ||
+        !/^[a-f0-9]{64}$/.test(applied.contentSha256)
+      )) {
+        return { status: 'UNKNOWN', errorCode: 'ERR_OUTCOME_UNKNOWN', message: '复制响应无法核验，请人工确认副本', httpStatus, ...identity };
+      }
       if (
         typeof applied.sourcePath === 'string' &&
         typeof applied.targetPath === 'string' &&
@@ -3176,6 +3198,10 @@ export function createDemoClient(
         message: '演示模式不移动真实文件',
         httpStatus: 501,
       };
+    },
+
+    async copyEntry() {
+      return { status: 'REJECTED' as const, errorCode: 'ERR_COMMAND_UNSUPPORTED', message: '演示模式不复制真实文件', httpStatus: 501 };
     },
 
     // 演示模式没有工作台配置：绝不"假装隐藏"，也不在演示树里凭空消失一行
