@@ -1,3 +1,4 @@
+import {createAiSelectionPreferences,type SelectionStorage} from './selection-preferences.ts';
 import type {AiProviderCatalogV2} from '../../packages/contracts/ai-provider-catalog.ts';
 import type {AiConversation} from '../../packages/contracts/ai-client.ts';
 import type {AiCatalogProfile,EndpointFormat} from '../../packages/contracts/ai-model-catalog.ts';
@@ -13,8 +14,9 @@ export const catalogCanStage=(d:CatalogDraft)=>d.initialized===true&&d.dirty&&!d
 export const hasCatalogDraft=(d:CatalogDraft)=>d.dirty||Boolean(d.form.id||d.form.label||d.form.model||d.form.address);
 const conversationKey=(r:AiConversation)=>JSON.stringify([r.projectId,r.projectDataId,r.sessionId]);
 
-/** One instance per plugin registration, never persisted, never contains credentials. */
-export function createAiWorkState(onGuardChange:(blocked:boolean)=>void=()=>{}){
+/** Drafts remain in memory; only nonsecret scoped selection hints may be persisted. */
+export function createAiWorkState(onGuardChange:(blocked:boolean)=>void=()=>{},storage?:SelectionStorage){
+ const preferences=createAiSelectionPreferences(storage);
  const messages=new Map<string,string>();
  const catalogs=new Map<string,CatalogDraft>();
  let providerDraft=emptyProviderDraft();
@@ -59,14 +61,15 @@ export function createAiWorkState(onGuardChange:(blocked:boolean)=>void=()=>{}){
    const key=conversationKey(ref);
    if(messages.get(key)===original){messages.delete(key);changed();}
   },
-  selection(projectId:string,projectDataId:string|null,sessionIds:readonly string[],profileIds:readonly string[]){
-   const saved=selections.get(JSON.stringify([projectId,projectDataId]));
+  selection(projectId:string,projectDataId:string|null,sessionIds:readonly string[],profileIds:readonly string[],scope?:string){
+   const saved=selections.get(JSON.stringify([scope??null,projectId,projectDataId]))??(scope?preferences.read(scope,projectId,projectDataId):undefined);
    return {sessionId:saved&&sessionIds.includes(saved.sessionId)?saved.sessionId:sessionIds[0]??'',
-    profileId:saved&&profileIds.includes(saved.profileId)?saved.profileId:profileIds[0]??''};
+    profileId:saved?(profileIds.includes(saved.profileId)?saved.profileId:''):profileIds[0]??''};
   },
-  rememberSelection(projectId:string,projectDataId:string|null,sessionId:string,profileId:string){
-   if(!projectId||!projectDataId)return;
-   const key=JSON.stringify([projectId,projectDataId]);
+  rememberSelection(projectId:string,projectDataId:string|null,sessionId:string,profileId:string,scope?:string){
+   if(!projectId||(!projectDataId&&!scope))return;
+   const key=JSON.stringify([scope??null,projectId,projectDataId]);
+   if(scope)preferences.write(scope,projectId,projectDataId,{sessionId,profileId});
    selections.delete(key);selections.set(key,{sessionId,profileId});
    if(selections.size>128)selections.delete(selections.keys().next().value!);
   },
