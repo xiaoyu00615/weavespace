@@ -39,7 +39,7 @@ export function createAdapterPluginHost(preference:AdapterPluginPreference,entri
  const info=(id:string):AiAdapterPluginInfo|undefined=>{
   const e=admitted.get(id),r=runtime.status(id);if(!e||!r)return undefined;
   const errorCode=errors.get(id)??r.lastErrorCode;
-  return {manifest:e.manifest,status:errors.has(id)?'FAILED':r.status,...(errorCode?{errorCode}:{})};
+  return {manifest:e.manifest,status:r.status,...(errorCode?{errorCode}:{})};
  };
  const resolve:ChatAdapterResolver=(endpoint,model)=>{
   const contributions:ChatAdapterContribution[]=[];
@@ -69,6 +69,11 @@ export function createAdapterPluginHost(preference:AdapterPluginPreference,entri
     if(old!==enabled){
      const ok=enabled?(await runtime.activate(id))?.status==='ACTIVE':(await runtime.deactivate(id)).ok;
      if(!ok){if(!preference.save(id,old))errors.set(id,'ERR_ADAPTER_PREFERENCE_ROLLBACK');return {status:'unavailable',plugin:info(id)};}
+     if(!permit()){
+      const restored=old?(await runtime.activate(id))?.status==='ACTIVE':(await runtime.deactivate(id)).ok;
+      if(!restored||!preference.save(id,old))errors.set(id,'ERR_ADAPTER_PREFERENCE_ROLLBACK');
+      return {status:'denied'};
+     }
     }
     errors.delete(id);
     return {status:'ready',plugin:info(id)};
