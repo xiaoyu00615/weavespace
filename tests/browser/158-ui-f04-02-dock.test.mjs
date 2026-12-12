@@ -94,8 +94,33 @@ try{
  });
  await test('D04-independent-pages-and-plugin-lifecycle',async()=>{const before=await snapshot('before-navigation');assert.equal(before.dirty,true,'D03 must establish a genuine dirty document');assert.match(before.editor,/DOCK_VALIDATION_DIRTY/);await click('#workbench-nav-plugins');await wait("!!document.querySelector('[data-plugin-select=\"weavespace.dock-status\"]')");await click('[data-plugin-select="weavespace.dock-status"]');await wait("!!document.querySelector('[data-plugin=\"weavespace.dock-status\"]')");assert.equal((await snapshot('plugin-page')).dock,false);await click('[data-plugin="weavespace.dock-status"]');await wait("document.querySelector('[data-plugin=\"weavespace.dock-status\"]')?.dataset.active==='false'");await click('#workbench-nav-projects');await wait("!document.querySelector('.ws-dock')");const off=await snapshot('disabled');assert.equal(off.dock,false);assert.equal(off.editor,before.editor);assert.equal(off.dirty,true);assert.deepEqual(off.groups,before.groups);await click('#workbench-nav-plugins');await wait("!!document.querySelector('[data-plugin-select=\"weavespace.dock-status\"]')");await click('[data-plugin-select="weavespace.dock-status"]');await wait("!!document.querySelector('[data-plugin=\"weavespace.dock-status\"]')");await click('[data-plugin="weavespace.dock-status"]');await wait("document.querySelector('[data-plugin=\"weavespace.dock-status\"]')?.dataset.active==='true'");await click('#workbench-nav-projects');await wait("!!document.querySelector('.ws-dock__toggle')");const on=await snapshot('reenabled');assert.equal(on.expanded,'false');assert.equal(on.editor,before.editor);assert.equal(on.dirty,true);assert.deepEqual(on.groups,before.groups);});
  await test('D05-narrow-layout',async()=>{await send('Emulation.setDeviceMetricsOverride',{width:700,height:820,deviceScaleFactor:1,mobile:false});await delay(150);await click('.ws-dock__toggle');await wait("!!document.querySelector('.dock-status-panel')");const s=await snapshot('narrow');assert.ok(s.workspaceRect.w>0&&s.workspaceRect.h>0&&s.dockRect.h>0);assert.ok(s.dockRect.bottom<=s.mainRect.bottom+1);assert.ok(s.workspaceRect.bottom<=s.dockRect.y+1);await shot('narrow');});
+ await test('D05a-provider-remount-observes-viewport-and-noop-drag-keeps-preferred-height',async()=>{
+   const prefKey='ws:preferences:v1:bottom-dock-height';
+   const stored=()=>ev("JSON.parse(localStorage.getItem("+JSON.stringify(prefKey)+")||'{}').height");
+   const actual=()=>ev("Math.round(document.querySelector('.ws-dock__body').getBoundingClientRect().height)");
+   const limit=()=>ev("Number(document.querySelector('.ws-dock__resize').getAttribute('aria-valuemax'))");
+   const correctLimit="(()=>{const d=document.querySelector('.ws-dock'),r=document.querySelector('.ws-dock__resize');return !!d&&!!r&&Number(r.getAttribute('aria-valuemax'))===Math.max(88,Math.min(420,Math.floor(d.parentElement.clientHeight*0.45)-34))})()";
+   await send('Emulation.setDeviceMetricsOverride',{width:1100,height:1000,deviceScaleFactor:1,mobile:false});
+   await wait(correctLimit);await ev("document.querySelector('.ws-dock__resize').focus()");
+   await send('Input.dispatchKeyEvent',{type:'keyDown',key:'End',code:'End',windowsVirtualKeyCode:35});
+   await send('Input.dispatchKeyEvent',{type:'keyUp',key:'End',code:'End',windowsVirtualKeyCode:35});
+   const preferred=await stored();assert.equal(preferred,await limit());assert.ok(preferred>120);
+   await click('#workbench-nav-plugins');
+   await wait("!document.querySelector('.ws-dock')");
+   await send('Emulation.setDeviceMetricsOverride',{width:700,height:520,deviceScaleFactor:1,mobile:false});
+   await click('#workbench-nav-projects');await wait(correctLimit);
+   const smaller=await limit();assert.ok(smaller<preferred);assert.equal(await actual(),smaller);assert.equal(await stored(),preferred);
+   const r=await snapshot('remounted-clamped'),x=r.resizeRect.x+r.resizeRect.w/2,y=r.resizeRect.y+r.resizeRect.h/2;
+   await send('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',buttons:1,clickCount:1});
+   await send('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',buttons:0,clickCount:1});
+   assert.equal(await stored(),preferred,'click without resize must not store clamped height');
+   await send('Emulation.setDeviceMetricsOverride',{width:1100,height:1000,deviceScaleFactor:1,mobile:false});
+   await wait(correctLimit);await wait("Math.round(document.querySelector('.ws-dock__body').getBoundingClientRect().height)==="+preferred);
+   assert.equal(await stored(),preferred);assert.equal((await snapshot('remounted-restored')).dirty,true);
+   await shot('remount-height-restored');
+ });
  await test('D06-no-disk-write-request',async()=>{assert.equal(report.requests.filter(q=>q.path==='/api/save').length,0);assert.ok(report.requests.some(q=>q.path==='/api/edit'&&q.method==='POST'));assert.equal((await snapshot('final')).dirty,true);});
- exit=report.cases.length===7&&report.cases.every(x=>x.ok)?0:1;
+ exit=report.cases.length===8&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'browser158-dock.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);
