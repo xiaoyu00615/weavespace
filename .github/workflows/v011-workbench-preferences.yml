@@ -1,5 +1,7 @@
 name: WeaveSpace V0.1.1 workbench preferences
 on:
+  push:
+    branches: [wip/v011-hf11-validation]
   pull_request:
     branches: [release/v0.1-personal]
     paths:
@@ -77,6 +79,11 @@ jobs:
       - name: Verify exact checkout
         run: |
           if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+      - name: Candidate metadata consistency
+        if: github.ref == 'refs/heads/wip/v011-hf11-validation'
+        run: |
+          node --input-type=module -e 'import assert from "node:assert/strict"; import {readFileSync} from "node:fs"; const read=p=>JSON.parse(readFileSync(p,"utf8")); for(const dir of ["","apps/shell/","apps/server/"]){const p=read(dir+"package.json");assert.equal(p.version,"0.1.1-rc.1");if(dir!=="apps/server/"){const l=read(dir+"package-lock.json");assert.equal(l.version,p.version);assert.equal(l.packages[""].version,p.version);assert.equal(l.name,p.name);}}'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Install locked dependencies
         run: |
           npm ci --ignore-scripts
