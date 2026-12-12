@@ -197,7 +197,7 @@ export function MoveEntryDialog() {
           }
         }}
       >
-        <h2 className="modal__title">移动到…</h2>
+        <h2 className="modal__title">{dialog.clipboardEntry ? '确认剪切粘贴' : '移动到…'}</h2>
         <p className="modal__lead">
           只在当前项目内移动，不会删除磁盘文件，也不会覆盖同名目标。跨项目移动暂不提供。
         </p>
