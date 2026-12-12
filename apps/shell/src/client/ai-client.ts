@@ -137,7 +137,7 @@ export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
   async probe(q,options){
    const {response,b}=await providerRequest('probe',{probe:q},110_000,options);
    if(response.ok&&b.status==='ready'){
-    if(b.operation==='test'&&q.operation==='test')return {status:'ready',operation:'test'};
+    if(b.operation==='test'&&q.operation==='test')return {status:'ready',operation:'test',...(typeof b.adapterId==='string'&&/^[a-z0-9][a-z0-9.-]{0,100}$/.test(b.adapterId)?{adapterId:b.adapterId}:{})};
     if(b.operation==='discover'&&q.operation==='discover'&&Array.isArray(b.models)&&b.models.length<=512&&b.models.every(m=>typeof m==='string'&&m.length<=256&&!!m.trim()))return {status:'ready',operation:'discover',models:b.models as string[]};
     throw Error('连接结果异常');
    }
