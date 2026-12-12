@@ -30,7 +30,7 @@ function abortable<T>(promise:Promise<T>,signal:AbortSignal):Promise<T>{
   if(signal.aborted)stop();
  });
 }
-const phaseText=(p:PendingOperation)=>p.kind==='mode'?(p.target==='personal'?'请查看启动 WeaveSpace 的终端，按提示输入 TRUST 确认码；也可取消。':'正在切回严格批准并核对保存结果。'):'approval'===p.phase==='approval'?'等待 Windows 本机批准。请查看任务栏或按 Alt+Tab 切换到批准窗口。':
+const phaseText=(p:PendingOperation)=>p.kind==='mode'?(p.target==='personal'?'请查看启动 WeaveSpace 的终端，按提示输入 TRUST 确认码；也可取消。':'正在切回严格批准并核对保存结果。'):p.phase==='approval'?'等待 Windows 本机批准。请查看任务栏或按 Alt+Tab 切换到批准窗口。':
  p.phase==='connecting'?'正在请求服务商，请等待真实连接结果。':
  p.phase==='persisting'?'正在写入系统凭据与配置，并核对保存结果。':'正在向本机 Host 提交请求…';
 /** Plugin-owned page. No project selection, direct network, or credential readback. */
