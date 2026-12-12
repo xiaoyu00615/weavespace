@@ -74,7 +74,7 @@ jobs:
           node --experimental-strip-types --test tests/native/ai-host-registration.test.mjs tests/native/ai-host-config-builder.test.mjs tests/native/ai-global-model-config.test.mjs 2>&1 | Tee-Object -FilePath provider-host.tap
           exit $LASTEXITCODE
       - name: Integrated developer launcher and AI bootstrap
-        if: github.ref_name == 'feat/v01-ai-bootstrap' || github.head_ref == 'feat/v01-ai-bootstrap' || github.ref_name == 'fix/v01-audit-f06-launcher-reliability' || github.head_ref == 'fix/v01-audit-f06-launcher-reliability' || github.ref_name == 'fix/v01-audit-f07-formal-startup' || github.head_ref == 'fix/v01-audit-f07-formal-startup' || github.ref_name == 'wip/v01-final-delivery-integration' || github.ref_name == 'main' || github.head_ref == 'wip/v01-final-delivery-integration'
+        if: github.ref_name == 'feat/v01-ai-bootstrap' || github.head_ref == 'feat/v01-ai-bootstrap' || github.ref_name == 'fix/v011-workbench-state' || github.head_ref == 'fix/v011-workbench-state' || github.ref_name == 'fix/v01-audit-f06-launcher-reliability' || github.head_ref == 'fix/v01-audit-f06-launcher-reliability' || github.ref_name == 'fix/v01-audit-f07-formal-startup' || github.head_ref == 'fix/v01-audit-f07-formal-startup' || github.ref_name == 'wip/v01-final-delivery-integration' || github.ref_name == 'main' || github.head_ref == 'wip/v01-final-delivery-integration'
         run: |
           npm run test:dev-launcher 2>&1 | Tee-Object -FilePath developer-launcher.tap
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
