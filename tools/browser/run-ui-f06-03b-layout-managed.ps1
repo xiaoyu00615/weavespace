@@ -63,6 +63,11 @@ try {
   $cutTarget = Join-Path $fixture 'project-a/cut-dest/cut-source.bin'
   $cutBefore = (Get-FileHash -LiteralPath $cutSource -Algorithm SHA256).Hash
   if (Test-Path -LiteralPath $cutTarget) { throw 'Cut target exists before test' }
+  $copySource = Join-Path $fixture 'project-a/copy-source.bin'
+  $copyTarget = Join-Path $fixture 'project-a/copy-dest/copy-source.bin'
+  $copySibling = Join-Path $fixture 'project-a/copy-sibling.bin'
+  $copyBefore = (Get-FileHash -LiteralPath $copySource -Algorithm SHA256).Hash
+  if ((Test-Path -LiteralPath $copyTarget) -or (Test-Path -LiteralPath $copySibling)) { throw 'Copy target exists before test' }
   node tests/browser/166-ui-f06-03b-layout-managed.test.mjs 2>&1 | Tee-Object -FilePath (Join-Path $ev 'browser166-native.log')
   $rc = $LASTEXITCODE
   $after = (Get-FileHash -LiteralPath $doc -Algorithm SHA256).Hash
@@ -85,6 +90,14 @@ try {
   $cutAfter = if ($cutTargetExists) { (Get-FileHash -LiteralPath $cutTarget -Algorithm SHA256).Hash } else { $null }
   @{ before=$cutBefore; after=$cutAfter; sourceExists=$cutSourceExists; targetExists=$cutTargetExists; unchanged=($cutBefore -eq $cutAfter) } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'cut-fixture-hash.json')
   if ($cutSourceExists -or -not $cutTargetExists -or $cutAfter -ne $cutBefore) { throw 'Cut fixture did not preserve exact bytes' }
+  $copyEvidence = foreach ($p in @($copySource, $copyTarget, $copySibling)) {
+    $exists = Test-Path -LiteralPath $p
+    $hash = if ($exists) { (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash } else { $null }
+    @{ path=$p; exists=$exists; before=$copyBefore; after=$hash; unchanged=($hash -eq $copyBefore) }
+  }
+  $copyEvidence | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $ev 'copy-fixture-hashes.json')
+  if (@($copyEvidence | Where-Object { -not $_.exists -or -not $_.unchanged }).Count -ne 0) { throw 'Copy source or target bytes changed' }
+  if (@(Get-ChildItem -LiteralPath (Join-Path $fixture 'project-a') -Recurse -Force -Filter '.ws-copy-*').Count -ne 0) { throw 'Unexpected copy staging artifact' }
   # Actual Chrome process restart, same isolated profile and Shell origin.
   $previousPid = $chrome.Id
   foreach ($phase in @('true:false','false:true','true:keep')) {
