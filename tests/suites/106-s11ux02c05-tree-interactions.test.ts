@@ -655,7 +655,7 @@ test('I04 文件名双击打开；F2 / 右键仍负责改名', async () => {
   assert.doesNotMatch(fileBranch, /onRenameRequest/, '文件双击不得再进入改名流程');
 
   const row = await component('FileTreeRow.tsx');
-  assert.match(row, /onDoubleActivate\?:\(\)=>void/);
+  assert.match(row, /onDoubleActivate\?\(\): void/);
   assert.match(row, /latest\.current\.onDoubleActivate/);
   assert.match(row, /latest\.current\.onRenameRequest/, '文件夹仍可使用其双击改名回调');
 
