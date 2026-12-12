@@ -1,3 +1,4 @@
+import type {AiProviderSettingsPort} from './ai-provider-settings.ts';
 import type {AiCatalogProfile} from './ai-model-catalog.ts';
 /** Renderer-safe port. The plugin has no transport, raw handles, or credential read API. */
 export interface AiProject {readonly projectId:string;readonly name:string}
@@ -13,6 +14,8 @@ export type AiTurnResult={readonly status:'completed'|'cancelled'|'failed'|'unav
 export type AiHostAvailability='available'|'not-allowed'|'unavailable';
 export interface AiCatalogState {readonly catalog:readonly AiCatalogProfile[];readonly activeCount:number;readonly pending:boolean;readonly revision:string;readonly canStage:boolean}
 export interface AiClientPort {
+ /** Explicit V2 capability; old Host stays on V1 until integration. */
+ readonly providerSettings?:AiProviderSettingsPort;
  /** Read-only distinction between mode denial and a Host without the AI extension. */
  availability?():Promise<AiHostAvailability>;
  projects():Promise<readonly AiProject[]>;
