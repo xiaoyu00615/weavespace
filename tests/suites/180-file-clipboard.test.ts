@@ -71,3 +71,27 @@ test('CL04 outcome ownership and unknown response do not permit implicit replay'
   assert.equal(clipboardAfterPaste(newer, cut, 'APPLIED'), newer);
   assert.equal(clipboardAfterPaste(null, cut, 'UNKNOWN'), null);
 });
+
+import { treeCommandMatrix, treeKeyIntentOf, menuOrderOf } from '../../apps/shell/src/state/tree-commands.ts';
+
+test('CL06 cut and paste share menu gating and tree-scoped keyboard intent', () => {
+  const env = { supported: true, supportedExtensionCount: 1, cutPasteEnabled: true, clipboardProjectId: 'project-a' };
+  const file = { origin: 'file' as const, projectId: 'project-a', nodePath: 'x.bin', entryKind: 'file' as const };
+  const root = { origin: 'project-root' as const, projectId: 'project-a' };
+  assert.deepEqual(treeCommandMatrix(file, env).cut, { visible: true, disabled: false });
+  assert.deepEqual(treeCommandMatrix(root, env).paste, { visible: true, disabled: false });
+  assert.equal(treeCommandMatrix(root, env).cut.visible, false);
+  assert.equal(treeCommandMatrix({ ...root, projectId: 'project-b' }, env).paste.disabled, true);
+  assert.equal(treeCommandMatrix(root, { ...env, clipboardProjectId: null }).paste.disabled, true);
+  assert.equal(treeCommandMatrix(root, { ...env, supported: false }).paste.disabled, true);
+  assert.equal(treeCommandMatrix({ ...file, origin: 'link', entryKind: 'link' }, env).paste.visible, false);
+  assert.ok(menuOrderOf('project-root').includes('paste'));
+  assert.ok(menuOrderOf('file').includes('cut'));
+  const key = { hasTarget: true, inEditable: false, clipboardEnabled: true };
+  assert.equal(treeKeyIntentOf({ ...key, key: 'x', ctrlKey: true }), 'cut');
+  assert.equal(treeKeyIntentOf({ ...key, key: 'v', metaKey: true }), 'paste');
+  assert.equal(treeKeyIntentOf({ ...key, key: 'v', ctrlKey: true, inEditable: true }), null);
+  assert.equal(treeKeyIntentOf({ ...key, key: 'v', ctrlKey: true, altKey: true }), null);
+  assert.equal(treeKeyIntentOf({ ...key, key: 'c', ctrlKey: true }), null);
+  assert.equal(treeKeyIntentOf({ ...key, key: 'x' }), null);
+});
