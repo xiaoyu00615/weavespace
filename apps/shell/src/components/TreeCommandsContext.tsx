@@ -57,8 +57,8 @@ import {
   structureRejectionInvalidatesSource,
   type StructureCheckOutcome,
 } from '../state/structure-refresh.ts';
-import { entryNameOf } from '../../../../packages/storage/entry-name.ts';
-import { captureFileClipboard, planFileClipboardPaste, clipboardAfterPaste, type FileClipboardEntry } from '../state/file-clipboard.ts';
+import { entryNameOf, validateEntryName } from '../../../../packages/storage/entry-name.ts';
+import { captureFileClipboard, planFileClipboardPaste, clipboardAfterPaste, type FileClipboardEntry, type ClipboardOperation } from '../state/file-clipboard.ts';
 import {
   visibilityNoopNotice,
   visibilityNotice,
@@ -252,6 +252,7 @@ interface TreeCommandsValue {
    */
   toggleVisibility(target: TreeTarget, currentlyHidden: boolean): Promise<void>;
   setMoveTarget(dir: string, sessionId: number): void;
+  setCopyName(name: string, sessionId: number): void;
   /**
    * 显式重新确认当前目标（UX-02C-02-R2.2 / F02）。
    *
@@ -622,6 +623,11 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
           sourceAnchor,
           targetAnchor,
         ),
+      copy: (projectId, sourcePath, targetParentDir, name, sourceAnchor, targetAnchor) =>
+        actionsRef.current.copyEntry(projectId, sourcePath, targetParentDir, name, sourceAnchor, targetAnchor),
+      onCopied: (outcome, intent) => {
+        void actionsRef.current.applyCopyChange(outcome, intent);
+      },
       // Host 重启后内存会话表归零，Shell 本地标签/草稿这道门必须独立存在
       localBlockers: (projectId, sourcePath, entryKind) =>
         localStructureBlockers(stateRef.current.tabs, projectId, sourcePath, entryKind),
@@ -747,6 +753,7 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
         supported: isSupported(target.projectId ?? state.activeProjectId),
         supportedExtensionCount: supportedExtensions.length,
         cutPasteEnabled: true,
+        copyEnabled: true,
         clipboardProjectId: clipboardCurrent?.source.projectId ?? null,
       }),
     [isSupported, state.activeProjectId, supportedExtensions, clipboardCurrent],
@@ -943,7 +950,7 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
         if (current.activeProjectAtStart !== stateRef.current.activeProjectId ||
             structureIntentScopeProblem({ intent: current.intent, current: actionsRef.current.structureWorld() })) return current;
         const levels = stateRef.current.treeByProject[current.projectId] ?? {};
-        if (!moveBrowseTargetOptions(levels, current.sourcePath, current.entryKind).includes(dir)) return current;
+        if (!moveBrowseTargetOptions(levels, current.sourcePath, current.entryKind, current.clipboardEntry?.operation === 'copy').includes(dir)) return current;
         if (current.targetStale && dir === current.targetParentDir) {
           return { ...current, error: '请使用「重新确认目标」重新核验这个文件夹' };
         }
@@ -968,7 +975,7 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
 
   const cancelMove = useCallback(() => setMoveDialog(null), []);
 
-  const cutEntry = useCallback((target: TreeTarget) => {
+  const captureClipboard = useCallback((target: TreeTarget, operation: ClipboardOperation) => {
     setMenu(null);
     if (moveRef.current || namingRef.current || structureRunner.busy()) return;
     const problem = targetProblem(target);
@@ -978,7 +985,7 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
       return;
     }
     const identity = currentIdentityOf(source.projectId, source.sourcePath);
-    const captured = captureFileClipboard('cut', {
+    const captured = captureFileClipboard(operation, {
       projectId: source.projectId, sourcePath: source.sourcePath, entryKind: source.entryKind,
       anchor: identity.anchor, verification: identity.verification,
       world: actionsRef.current.structureWorld(), sessionId: ++structureSeq.current,
@@ -988,15 +995,15 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
       return;
     }
     updateClipboard(captured.entry);
-    dispatch({ type: 'NOTICE', message: '已剪切「' + entryNameOf(source.sourcePath) + '」，选择目标目录后粘贴；尚未移动磁盘文件' });
+    dispatch({ type: 'NOTICE', message: (operation === 'copy' ? '已复制到工作台剪贴板「' : '已剪切「') + entryNameOf(source.sourcePath) + '」，选择目标目录后粘贴；尚未修改磁盘文件' });
   }, [targetProblem, structureSource, currentIdentityOf, dispatch, structureRunner, updateClipboard]);
 
   const pasteEntry = useCallback((target: TreeTarget) => {
     setMenu(null);
     if (moveRef.current || namingRef.current || structureRunner.busy()) return;
     const entry = clipboardRef.current;
-    if (!entry || entry.operation !== 'cut') {
-      dispatch({ type: 'NOTICE', message: '请先剪切文件或文件夹' });
+    if (!entry) {
+      dispatch({ type: 'NOTICE', message: '请先复制或剪切文件' });
       return;
     }
     const problem = targetProblem(target);
@@ -1005,10 +1012,14 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
       dispatch({ type: 'NOTICE', message: problem ?? (resolved.ok ? '目标目录不可用' : resolved.reason) });
       return;
     }
+    const originalName = entryNameOf(entry.source.sourcePath);
+    const dot = originalName.lastIndexOf('.');
+    const siblingName = dot > 0 ? originalName.slice(0, dot) + '-副本' + originalName.slice(dot) : originalName + '-副本';
+    const initialName = entry.operation === 'copy' && resolved.parentDir === parentDirOf(entry.source.sourcePath) ? siblingName : originalName;
     const plan = planFileClipboardPaste({
       entry, world: actionsRef.current.structureWorld(),
       currentSource: currentIdentityOf(entry.source.projectId, entry.source.sourcePath),
-      targetProjectId: resolved.projectId, targetParentDir: resolved.parentDir,
+      targetProjectId: resolved.projectId, targetParentDir: resolved.parentDir, targetName: initialName,
       targetIdentity: targetIdentityOf(resolved.projectId, resolved.parentDir),
       sessionId: ++structureSeq.current,
     });
@@ -1017,7 +1028,7 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
       return;
     }
     const { source, targetParentDir, targetName, targetAnchor } = plan.plan;
-    if (!moveBrowseTargetOptions(stateRef.current.treeByProject[source.projectId] ?? {}, source.sourcePath, source.entryKind).includes(targetParentDir)) {
+    if (!moveBrowseTargetOptions(stateRef.current.treeByProject[source.projectId] ?? {}, source.sourcePath, source.entryKind, entry.operation === 'copy').includes(targetParentDir)) {
       dispatch({ type: 'NOTICE', message: '粘贴目标目录不可用，请刷新后重新选择' });
       return;
     }
@@ -1036,13 +1047,20 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
    * 所以这里读到的锚是**磁盘当前**那一个。读不到就不放行——"身份未知时不得移动"
    * 这条不变量不因为"用户点了重新确认"而放宽。
    */
+  const setCopyName = useCallback((name: string, sessionId: number) => {
+    setMoveDialog(current => {
+      if (!current || current.intent.sessionId !== sessionId || current.submitting || current.clipboardEntry?.operation !== 'copy') return current;
+      return { ...current, targetName: name, error: null };
+    });
+  }, []);
+
   const reconfirmMoveTarget = useCallback(() => {
     setMoveDialog((current) => {
       if (!current || current.submitting || !current.targetStale) return current;
       if (current.activeProjectAtStart !== stateRef.current.activeProjectId ||
           structureIntentScopeProblem({ intent: current.intent, current: actionsRef.current.structureWorld() })) return current;
       const levels = stateRef.current.treeByProject[current.projectId] ?? {};
-      if (!moveBrowseTargetOptions(levels, current.sourcePath, current.entryKind).includes(current.targetParentDir)) {
+      if (!moveBrowseTargetOptions(levels, current.sourcePath, current.entryKind, current.clipboardEntry?.operation === 'copy').includes(current.targetParentDir)) {
         return { ...current, error: '目标文件夹当前不可用，请刷新目录或选择其他目标' };
       }
       const identity = targetIdentityOf(current.projectId, current.targetParentDir);
@@ -1144,9 +1162,25 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
     if (moveDialog.activeProjectAtStart !== stateRef.current.activeProjectId ||
         structureIntentScopeProblem({ intent, current: actionsRef.current.structureWorld() })) return;
     if (!moveDialog.targetAnchor || moveDialog.targetVerification !== 'verified') return;
+    const copying = moveDialog.clipboardEntry?.operation === 'copy';
+    if (copying) {
+      const checkedName = validateEntryName(moveDialog.targetName);
+      const plan = planFileClipboardPaste({
+        entry: moveDialog.clipboardEntry!, world: actionsRef.current.structureWorld(),
+        currentSource: currentIdentityOf(moveDialog.projectId, moveDialog.sourcePath),
+        targetProjectId: moveDialog.projectId, targetParentDir: moveDialog.targetParentDir,
+        targetName: moveDialog.targetName, targetIdentity: { anchor: moveDialog.targetAnchor, verification: moveDialog.targetVerification },
+        sessionId: intent.sessionId,
+      });
+      if (!checkedName.ok || !plan.ok || checkedName.value !== moveDialog.targetName) {
+        const message = !checkedName.ok ? checkedName.message : !plan.ok ? plan.reason : '请填写规范的副本名称';
+        setMoveDialog(current => updateSessionIfOwned(current, intent.sessionId, s => s.intent.sessionId, s => ({ ...s, error: message })));
+        return;
+      }
+    }
     const levels = stateRef.current.treeByProject[moveDialog.projectId] ?? {};
     if (!moveDialog.targetStale) {
-      const available = moveBrowseTargetOptions(levels, moveDialog.sourcePath, moveDialog.entryKind)
+      const available = moveBrowseTargetOptions(levels, moveDialog.sourcePath, moveDialog.entryKind, copying)
         .includes(moveDialog.targetParentDir);
       const currentTarget = targetIdentityOf(moveDialog.projectId, moveDialog.targetParentDir);
       if (!available || currentTarget.verification !== 'verified' || currentTarget.anchor !== moveDialog.targetAnchor) {
@@ -1175,7 +1209,7 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
     }
     setMoveDialog((current) => (current ? { ...current, submitting: true, error: null } : current));
     const result = await structureRunner.submit({
-      kind: 'move',
+      kind: copying ? 'copy' : 'move',
       projectId: moveDialog.projectId,
       sourcePath: moveDialog.sourcePath,
       targetParentDir: moveDialog.targetParentDir,
@@ -1210,7 +1244,7 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
     }
     // blocked / rejected：保留对话框供修正目标，原因已由 onNotice 写入行内错误
     updateIfMine((state) => ({ ...state, submitting: false }));
-  }, [moveDialog, structureRunner, targetIdentityOf, dispatch, updateClipboard]);
+  }, [moveDialog, structureRunner, targetIdentityOf, currentIdentityOf, dispatch, updateClipboard]);
 
   const cancelNaming = useCallback(() => setNaming(null), []);
 
@@ -1496,6 +1530,7 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
         metaKey: event.metaKey,
         altKey: event.altKey,
         clipboardEnabled: true,
+        copyEnabled: true,
         inEditable,
         hasTarget: focused !== null,
       });
@@ -1510,7 +1545,7 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
       }
       const target = focused?.target;
       if (!target) return;
-      if (intent === 'cut' || intent === 'paste') {
+      if (intent === 'copy' || intent === 'cut' || intent === 'paste') {
         // Do not act on a stale remembered row when a different element owns focus.
         if (!focused?.element?.isConnected || !focused.element.contains(element) || naming || projectRename || moveRef.current) return;
         const command = matrixOf(target)[intent];
@@ -1522,7 +1557,7 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
           dispatch({ type: 'NOTICE', message: command.hint ?? '当前不能执行该命令' });
           return;
         }
-        if (intent === 'cut') cutEntry(target);
+        if (intent === 'copy' || intent === 'cut') captureClipboard(target, intent);
         else pasteEntry(target);
         return;
       }
@@ -1550,7 +1585,7 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
         identity,
       });
     },
-    [beginRename, closeContextMenu, dispatch, identity, matrixOf, menu, naming, projectRename, cutEntry, pasteEntry],
+    [beginRename, closeContextMenu, dispatch, identity, matrixOf, menu, naming, projectRename, captureClipboard, pasteEntry],
   );
 
   /* ---------------- 菜单项：矩阵 → 具体命令 ---------------- */
@@ -1605,7 +1640,8 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
     const items: Record<TreeCommandId, MenuItem> = {
       rename: { id: 'rename', label: '重命名', command: () => beginRename(target) },
       move: { id: 'move', label: '移动到…', command: () => openMove(target) },
-      cut: { id: 'cut', label: '剪切', command: () => cutEntry(target) },
+      copy: { id: 'copy', label: '复制', command: () => captureClipboard(target, 'copy') },
+      cut: { id: 'cut', label: '剪切', command: () => captureClipboard(target, 'cut') },
       paste: { id: 'paste', label: '粘贴', command: () => pasteEntry(target) },
       // 隐藏与取消隐藏共用一条"对这一个节点动手但不碰磁盘"的语义，矩阵保证只出现一条
       hide: {
@@ -1692,7 +1728,7 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
     beginCreate,
     beginRename,
     openMove,
-    cutEntry,
+    captureClipboard,
     pasteEntry,
     openMetadata,
     supportedExtensions,
@@ -1711,6 +1747,7 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
       openMove,
       toggleVisibility,
       setMoveTarget,
+      setCopyName,
       reconfirmMoveTarget,
       confirmMove,
       cancelMove,
@@ -1743,6 +1780,7 @@ export function TreeCommandsProvider({ children }: { children: ReactNode }) {
       openMove,
       toggleVisibility,
       setMoveTarget,
+      setCopyName,
       reconfirmMoveTarget,
       confirmMove,
       cancelMove,
