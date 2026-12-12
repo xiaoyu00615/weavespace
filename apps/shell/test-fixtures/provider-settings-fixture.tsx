@@ -8,6 +8,7 @@ let stored:AiProviderSettingsState={catalog:{version:2,providers:[]},revision:nu
 let offline=true,fail=true,sequence=0;
 const work=createAiWorkState();
 const port:AiProviderSettingsPort={
+ async probe(q){if(offline)return {status:'unavailable'};if(q.credential.source!=='draft'||q.credential.secret!=='fixture-only-key')return {status:'auth'};return q.operation==='discover'?{status:'ready',operation:'discover',models:['wire-a','wire-c']}:{status:'ready',operation:'test'};},
  async read(){if(offline)throw Error('fixture unavailable');return stored;},
  async save(catalog,edits,revision){
   if(fail)return {status:'unavailable'};
