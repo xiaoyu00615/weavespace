@@ -114,6 +114,61 @@ export function moveTargetOptions(
   return [...out].sort((a, b) => (a === '' ? -1 : b === '' ? 1 : a.localeCompare(b, 'zh-Hans-CN')));
 }
 
+/** 浏览器只使用已成功加载的直接子目录；未加载/失败的旧缓存不能成为新目标。 */
+export type MoveBrowseLevels = Readonly<Record<string, TreeLevelView & {
+  readonly status: 'idle' | 'loading' | 'ready' | 'error';
+}>>;
+
+export function moveBrowseChildren(
+  levels: MoveBrowseLevels,
+  dir: string,
+  sourcePath: string,
+  entryKind: StructureEntryKind,
+): string[] {
+  const level = levels[dir];
+  if (!level || level.status !== 'ready') return [];
+  return [...new Set(level.entries.flatMap((entry) => {
+    const path = entry.path;
+    if (entry.kind !== 'folder' || !path || path === sourcePath) return [];
+    const valid = validateParentDir(path);
+    if (!valid.ok || valid.value !== path || parentDirOfEntry(path) !== dir) return [];
+    if (entryKind === 'directory' && isEntryUnder(path, sourcePath)) return [];
+    return [path];
+  }))].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));
+}
+
+/** 不信任孤立的旧子层；从根逐级确认路径仍在当前目录视图中。 */
+export function moveBrowseAvailable(
+  levels: MoveBrowseLevels,
+  dir: string,
+  sourcePath: string,
+  entryKind: StructureEntryKind,
+): boolean {
+  if (dir === '') return true;
+  const valid = validateParentDir(dir);
+  if (!valid.ok || valid.value !== dir) return false;
+  let parent = '';
+  for (const segment of dir.split('/')) {
+    const next = parent ? parent + '/' + segment : segment;
+    if (!moveBrowseChildren(levels, parent, sourcePath, entryKind).includes(next)) return false;
+    parent = next;
+  }
+  return true;
+}
+
+/** 源父目录可浏览，但不可选作无意义的移动目标。 */
+export function moveBrowseTargetOptions(
+  levels: MoveBrowseLevels,
+  sourcePath: string,
+  entryKind: StructureEntryKind,
+): string[] {
+  return moveTargetOptions(levels, sourcePath, entryKind).filter((dir) =>
+    dir !== parentDirOfEntry(sourcePath) &&
+    (dir !== '' || levels['']?.status === 'ready') &&
+    moveBrowseAvailable(levels, dir, sourcePath, entryKind),
+  );
+}
+
 /** 项目内相对路径的展示形态（移动确认框里的"源 → 目标"）。 */
 export function displayPath(path: string): string {
   return path === '' ? '（项目根）' : path;
