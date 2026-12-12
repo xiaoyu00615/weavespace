@@ -93,6 +93,11 @@ export function createAiHostExtension(deps:AiHostDeps){
       if(!exact(body,[]))return invalid();
       return reply(200,{status:'ready',state:manager.state()});
      }
+     if(path==='/api/extensions/ai/provider-settings-mode'){
+      if(!exact(body,['mode','remember','expectedMode']))return invalid();
+      const result=await manager.changeApprovalMode(body.mode,body.remember,body.expectedMode,permit,request.signal);
+      return permit()?reply(result.status==='ready'?200:409,result):rejected();
+     }
      if(path==='/api/extensions/ai/provider-settings-save'){
       const progress=body.progress===true;
       if(!exact(body,progress?['catalog','edits','expectedRevision','progress']:['catalog','edits','expectedRevision']))return invalid();
