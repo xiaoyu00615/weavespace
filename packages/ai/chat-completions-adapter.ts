@@ -28,7 +28,7 @@ export function createChatCompletionsAdapter(endpoint:string,fetcher:typeof fetc
    const reader=response.body.getReader();
    const decoder=new TextDecoder('utf-8',{fatal:true});
    let total=0,buffer='',data:string[]=[],frameBytes=0;
-   const parser=createChatFrameParser(resolveChatFramePolicy(url,input.model));
+   const parser=resolveChatFrameAdapter(url,input.model).createParser();
    try{
     while(!parser.isDone()){
      if(input.signal.aborted)throw new ModelServiceError('cancelled');
