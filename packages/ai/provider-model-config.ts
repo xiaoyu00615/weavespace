@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import {parseAiProviderCatalogV2,type AiProviderV2} from '../contracts/ai-provider-catalog.ts';
 import {normalizeAiEndpoint} from '../contracts/ai-model-catalog.ts';
 import type {CredentialVault} from './global-model-config.ts';
+import type {ChatAdapterResolver} from './adapters/registry.ts';
 import {createChatCompletionsAdapter} from './chat-completions-adapter.ts';
 import {createModelService,ModelServiceError,type ModelProfile,type ModelAdapter,type ModelMessage,type ModelEvent} from './model-service.ts';
 export interface ProviderModelDeps {
@@ -17,6 +18,7 @@ export interface ProviderModelDeps {
  /** Native approval/transaction layer must independently authorize any credential mutation. */
  readonly canMutateCredential:(actorId:string,providerId:string,operation:'set'|'clear')=>boolean;
  readonly fetcher?:typeof fetch;
+ readonly adapterResolver?:ChatAdapterResolver;
  readonly timeoutMs?:number;
 }
 const validId=(s:unknown):s is string=>typeof s==='string'&&/^[a-zA-Z0-9._-]{1,128}$/.test(s);
@@ -37,7 +39,7 @@ export function createProviderModelConfig(deps:ProviderModelDeps){
   const target=providerCredentialTarget(deps.storeScope,p);
   targets.set(p.id,target);
   if(!p.enabled)continue;
-  adapters.set(p.id,createChatCompletionsAdapter(normalizeAiEndpoint(p.baseUrl,'base'),deps.fetcher));
+  adapters.set(p.id,createChatCompletionsAdapter(normalizeAiEndpoint(p.baseUrl,'base'),deps.fetcher,deps.adapterResolver));
   for(const m of p.models){
    if(!m.enabled)continue;
    owners.set(m.id,p.id);
