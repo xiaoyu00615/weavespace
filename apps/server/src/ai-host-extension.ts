@@ -8,6 +8,8 @@ import type {ApprovedCatalogStore} from './ai-approved-catalog.ts';
 import type {CatalogApproval} from './ai-catalog-approval.ts';
 import {currentAgentStatus} from './ai-agent-status.ts';
 import type {LocalHostExtensionRequest} from './server.ts';
+import type {createProviderManagement} from './ai-provider-management.ts';
+import {createProjectChatRuntime} from '../../../packages/ai/project-chat-runtime.ts';
 import {createHostAiServices} from './ai-services.ts';
 import {discoverProjectSessions,type IndexNativePort} from './ai-session-index.ts';
 import type {ProjectSessionServiceDeps} from './ai-project-session-service.ts';
@@ -16,6 +18,7 @@ import type {GlobalModelDeps} from '../../../packages/ai/global-model-config.ts'
 export interface AiHostConfig {
  readonly native:ProjectSessionServiceDeps['native']&IndexNativePort;
  readonly models:GlobalModelDeps;
+ readonly providerManagement?:ReturnType<typeof createProviderManagement>;
  readonly catalogActivation?:{readonly store:ApprovedCatalogStore;readonly approve:CatalogApproval};
  /** Supplied only by trusted startup config. Never inferred from HTTP input. */
  readonly projects:readonly {readonly projectId:string;readonly rootToken:string}[];
@@ -54,6 +57,7 @@ export function createAiHostExtension(deps:AiHostDeps){
   runtime:deps.runtime,permission:deps.permission,actorId:deps.actorId,native:deps.config.native,
   allow:(projectId,_sessionId,_op)=>allowProject(projectId),
  },models:deps.config.models});
+ const manager=deps.config.providerManagement;
  const index=(projectId:string)=>discoverProjectSessions({runtime:deps.runtime,permission:deps.permission,
   actorId:deps.actorId,native:deps.config.native,allowProject},projectId);
  // A staged catalog is durable but is NOT the live transport catalog.
@@ -80,6 +84,28 @@ export function createAiHostExtension(deps:AiHostDeps){
 
  return Object.freeze({
   async handlePost(path:string,body:Record<string,unknown>,request:LocalHostExtensionRequest):Promise<Reply|null>{
+   if(path.startsWith('/api/extensions/ai/provider-settings-')){
+    if(!manager)return null;
+    const permit=()=>request.isAuthorized()&&!deps.isDisposed()&&!request.signal.aborted;
+    if(!permit())return rejected();
+    try{
+     if(path==='/api/extensions/ai/provider-settings-read'){
+      if(!exact(body,[]))return invalid();
+      return reply(200,{status:'ready',state:manager.state()});
+     }
+     if(path==='/api/extensions/ai/provider-settings-save'){
+      if(!exact(body,['catalog','edits','expectedRevision']))return invalid();
+      const result=await manager.save(body.catalog,body.edits,body.expectedRevision,permit,request.signal);
+      return permit()?reply(result.status==='ready'?200:409,result):rejected();
+     }
+     if(path==='/api/extensions/ai/provider-settings-probe'){
+      if(active.size>=4)return reply(409,{status:'busy'});
+      const result=await manager.probe(body,permit,request.signal);
+      return permit()?reply(result.status==='ready'?200:409,result):rejected();
+     }
+     return null;
+    }catch{return reply(409,{status:'unavailable'});}
+   }
    if(!['/api/extensions/ai/projects','/api/extensions/ai/list','/api/extensions/ai/create','/api/extensions/ai/read','/api/extensions/ai/models','/api/extensions/ai/model-catalog','/api/extensions/ai/model-catalog-state','/api/extensions/ai/model-catalog-stage','/api/extensions/ai/send','/api/extensions/ai/cancel','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test','/api/extensions/ai/agent-status'].includes(path))return null;
    if(!request.isAuthorized())return rejected();
    // Enumeration is read-only, uses the same current admission check as every
@@ -93,6 +119,7 @@ export function createAiHostExtension(deps:AiHostDeps){
    const projectId=body.projectId;
    if(typeof projectId!=='string'||!projectId||projectId.length>128)return invalid();
    const settings=['/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test'].includes(path);
+   if(manager&&(settings||['/api/extensions/ai/model-catalog','/api/extensions/ai/model-catalog-state','/api/extensions/ai/model-catalog-stage'].includes(path)))return reply(409,{status:'unavailable'});
    if(path==='/api/extensions/ai/model-catalog-stage'){
     const versioned=exact(body,['projectId','catalog','expectedRevision']);
     if(!versioned&&!exact(body,['projectId','catalog']))return invalid();
@@ -155,7 +182,7 @@ export function createAiHostExtension(deps:AiHostDeps){
       :services.models.clearCredential(deps.actorId,profileId);
      return reply(result.status==='ready'?200:409,result);
     }
-    if(path==='/api/extensions/ai/models')return reply(200,{status:'ready',profiles:services.models.list(deps.actorId)});
+    if(path==='/api/extensions/ai/models')return reply(200,{status:'ready',profiles:manager?manager.models()?.list(deps.actorId)??[]:services.models.list(deps.actorId)});
     if(path==='/api/extensions/ai/model-catalog-state'){
      if(!request.isAuthorized()||!allowProject(projectId))return rejected();
      return reply(200,{status:'ready',...catalogState()});
@@ -174,10 +201,12 @@ export function createAiHostExtension(deps:AiHostDeps){
      const ref={projectId,projectDataId:body.projectDataId as string,sessionId:body.sessionId as string};
      const profileId=body.profileId as string,content=body.content as string;
      const permit=()=>request.isAuthorized()&&allowedWrite(projectId);
-     if(!permit()||!services.models.list(deps.actorId).some(p=>p.id===profileId))return rejected();
+     const boundModels=manager?manager.models():services.models;
+     if(!permit()||!boundModels?.list(deps.actorId).some(p=>p.id===profileId))return rejected();
+     const chat=manager?createProjectChatRuntime({actorId:deps.actorId,sessions:services.sessions,models:boundModels}):services.chat;
      const found=await index(projectId);
      if(found.status!=='ready'||found.projectDataId!==ref.projectDataId||!found.sessionIds.includes(ref.sessionId)||!permit())return rejected();
-     if(active.size>=4||[...active.values()].some(r=>r.projectId===projectId&&r.sessionId===ref.sessionId))return reply(409,{status:'busy'});
+     if(active.size+(manager?.isProbing()?1:0)>=4||[...active.values()].some(r=>r.projectId===projectId&&r.sessionId===ref.sessionId))return reply(409,{status:'busy'});
      const controller=new AbortController(),requestId=randomUUID();
      const forward=()=>controller.abort();
      request.signal.addEventListener('abort',forward,{once:true});
@@ -187,7 +216,7 @@ export function createAiHostExtension(deps:AiHostDeps){
      try{
       if(!permit()||controller.signal.aborted)return rejected();
       request.stream({type:'accepted',requestId});
-      const result=await services.chat.send(ref,profileId,content,event=>{
+      const result=await chat.send(ref,profileId,content,event=>{
        if(!permit()){controller.abort();throw Error('run authorization revoked');}
        if(!controller.signal.aborted||event.type==='turn-cancelled')request.stream({type:'event',event});
       },controller.signal);
