@@ -37,7 +37,7 @@ function MoveFolderBrowser({ dialog }: { dialog: MoveDialogState }) {
   const scopeCurrent = dialog.activeProjectAtStart === state.activeProjectId &&
     structureIntentScopeProblem({ intent: dialog.intent, current: actions.structureWorld() }) === null;
   const children = reachable ? moveBrowseChildren(levels, dir, dialog.sourcePath, dialog.entryKind) : [];
-  const options = moveBrowseTargetOptions(levels, dialog.sourcePath, dialog.entryKind);
+  const options = moveBrowseTargetOptions(levels, dialog.sourcePath, dialog.entryKind, dialog.clipboardEntry?.operation === 'copy');
   useEffect(() => {
     if (!scopeCurrent || !reachable || dialog.submitting) return;
     if (!level || level.status === 'idle') void actions.loadTreeLevel(dialog.projectId, dir, false);
@@ -135,7 +135,8 @@ export function MoveEntryDialog() {
   }, [dialog?.submitting, sessionId]);
 
   if (!dialog || !scopeCurrent) return null;
-  const options = moveBrowseTargetOptions(state.treeByProject[dialog.projectId] ?? {}, dialog.sourcePath, dialog.entryKind);
+  const copying = dialog.clipboardEntry?.operation === 'copy';
+  const options = moveBrowseTargetOptions(state.treeByProject[dialog.projectId] ?? {}, dialog.sourcePath, dialog.entryKind, copying);
   const selected = dialog.targetAnchor !== null && dialog.targetVerification === 'verified';
 
   const targetPath =
@@ -152,6 +153,7 @@ export function MoveEntryDialog() {
         aria-label="移动文件或文件夹"
         onMouseDown={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
           if (event.key === 'Escape') {
             event.preventDefault();
             commands.cancelMove();
@@ -197,9 +199,9 @@ export function MoveEntryDialog() {
           }
         }}
       >
-        <h2 className="modal__title">{dialog.clipboardEntry ? '确认剪切粘贴' : '移动到…'}</h2>
+        <h2 className="modal__title">{copying ? '确认复制粘贴' : dialog.clipboardEntry ? '确认剪切粘贴' : '移动到…'}</h2>
         <p className="modal__lead">
-          只在当前项目内移动，不会删除磁盘文件，也不会覆盖同名目标。跨项目移动暂不提供。
+          {copying ? '仅在当前项目内复制普通文件，保留源文件，不覆盖同名目标。' : '只在当前项目内移动，不会删除磁盘文件，也不会覆盖同名目标。跨项目移动暂不提供。'}
         </p>
         <dl className="move__paths">
           <dt>源位置</dt>
@@ -226,6 +228,14 @@ export function MoveEntryDialog() {
             </option>
           ))}
         </select>
+        {copying && (
+          <>
+            <label className="move__label" htmlFor="copy-target-name">副本名称</label>
+            <input id="copy-target-name" className="move__select" type="text"
+              value={dialog.targetName} disabled={dialog.submitting}
+              onChange={event => commands.setCopyName(event.target.value, dialog.intent.sessionId)} />
+          </>
+        )}
         <MoveFolderBrowser key={dialog.intent.sessionId} dialog={dialog} />
         {dialog.targetStale && (
           /**
@@ -268,7 +278,7 @@ export function MoveEntryDialog() {
             disabled={dialog.submitting || !selected}
             onClick={() => void commands.confirmMove()}
           >
-            {dialog.submitting ? '正在移动…' : '确认移动'}
+            {copying ? (dialog.submitting ? '正在复制…' : '确认复制') : (dialog.submitting ? '正在移动…' : '确认移动')}
           </button>
         </div>
       </div>
