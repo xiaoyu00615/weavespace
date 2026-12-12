@@ -96,6 +96,8 @@ export function MoveEntryDialog() {
    * hooks 顺序不能因为 `dialog === null` 而变。
    */
   const primaryRef = useRef<HTMLButtonElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const submittedSession = useRef<number | null>(null);
   const prevSubmitting = useRef(false);
   const focusAtStart = useRef<FocusWhere>('body');
   const sessionId = dialog?.intent.sessionId ?? null;
@@ -116,15 +118,12 @@ export function MoveEntryDialog() {
     const submitting = dialog?.submitting ?? false;
     const ended = prevSubmitting.current && !submitting;
     prevSubmitting.current = submitting;
-    if (submitting) {
-      focusAtStart.current = focusWhereOf(document.activeElement, primaryRef.current);
-      return;
-    }
+    if (submitting) return;
     if (!ended) return;
     if (
       !shouldRestoreFocus({
         ended: true,
-        sessionCurrent: sessionId !== null,
+        sessionCurrent: sessionId !== null && sessionId === submittedSession.current,
         atStart: focusAtStart.current,
         now: focusWhereOf(document.activeElement, primaryRef.current),
       })
@@ -135,6 +134,13 @@ export function MoveEntryDialog() {
   }, [dialog?.submitting, sessionId]);
 
   if (!dialog || !scopeCurrent) return null;
+  const submit = () => {
+    // Capture before disabled controls lose focus. Any control inside this modal is ours.
+    const active = document.activeElement;
+    focusAtStart.current = active && dialogRef.current?.contains(active) ? 'self' : focusWhereOf(active, primaryRef.current);
+    submittedSession.current = dialog.intent.sessionId;
+    void commands.confirmMove();
+  };
   const copying = dialog.clipboardEntry?.operation === 'copy';
   const options = moveBrowseTargetOptions(state.treeByProject[dialog.projectId] ?? {}, dialog.sourcePath, dialog.entryKind, copying);
   const selected = dialog.targetAnchor !== null && dialog.targetVerification === 'verified';
@@ -147,6 +153,7 @@ export function MoveEntryDialog() {
   return createPortal(
     <div className="modal__backdrop" role="presentation" onMouseDown={() => commands.cancelMove()}>
       <div
+        ref={dialogRef}
         className="modal move__dialog"
         role="dialog"
         aria-modal="true"
@@ -195,7 +202,7 @@ export function MoveEntryDialog() {
               return;
             }
             if (dialog.submitting || !selected) return;
-            void commands.confirmMove();
+            submit();
           }
         }}
       >
@@ -276,7 +283,7 @@ export function MoveEntryDialog() {
             type="button"
             className="button"
             disabled={dialog.submitting || !selected}
-            onClick={() => void commands.confirmMove()}
+            onClick={submit}
           >
             {copying ? (dialog.submitting ? '正在复制…' : '确认复制') : (dialog.submitting ? '正在移动…' : '确认移动')}
           </button>
