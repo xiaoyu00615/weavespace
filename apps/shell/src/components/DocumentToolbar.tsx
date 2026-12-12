@@ -1,4 +1,5 @@
 import { captureEditSource } from '../state/edit-source';
+import { isSaveShortcut } from '../commands/save-shortcut.ts';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useDocumentActions } from '../state/DocumentActionsContext';
 import { isQuickFileVisible, useQuickFile } from '../state/QuickFileContext';
@@ -80,6 +81,24 @@ export function DocumentToolbar() {
   const saveSource = focusedInstanceId === null || activeTab === null
     ? null
     : captureEditSource(state, activeTab.docId, focusedInstanceId);
+
+  // Ctrl/Cmd+S must save the focused WeaveSpace document, never the browser page.
+  // Keep the exact same edit-source admission guard as the visible Save button.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isSaveShortcut(event)) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      const target = event.target;
+      if (target instanceof Element &&
+          target.closest('[role="dialog"], [aria-modal="true"], dialog[open]')) return;
+      if (quickVisible || !activeTab || activeTab.saving || !saveSource) return;
+      void actions.saveTab(activeTab.docId, saveSource);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [actions, activeTab, quickVisible, saveSource]);
+
   const live = state.mode === 'live';
   // 多项目：标题显示当前项目；不做成项目下拉（项目列表在左侧同时可见）
   const multi = live && state.workspaceMode === 'multi';
