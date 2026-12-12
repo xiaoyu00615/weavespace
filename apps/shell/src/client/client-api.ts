@@ -2941,6 +2941,10 @@ export function createLiveClient(baseUrl = ''): WeaveSpaceClient {
         };
       }
     }
+    if (endpoint === '/api/files/copy' &&
+        (httpStatus < 400 || httpStatus >= 500 || typeof body.errorCode !== 'string')) {
+      return { status: 'UNKNOWN', errorCode: 'ERR_OUTCOME_UNKNOWN', message: '复制结果无法确认，请检查源文件及副本（不会自动重试）', httpStatus, ...identity };
+    }
     const blockedBy = (body as unknown as { blockedBy?: unknown }).blockedBy;
     return {
       status: 'REJECTED',
