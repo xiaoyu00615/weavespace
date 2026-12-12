@@ -51,6 +51,18 @@ for (const name of ROOT_NAMES) {
   }
 }
 
+// Only the managed V0.1.1 move-picker browser scenario requests this fixture.
+if (process.env.WS_MOVE_PICKER_FIXTURE === '1') {
+  const root = roots['project-a'];
+  await writeFile(join(root, 'move-source.bin'), Buffer.from([0, 255, 42, 128, 7]));
+  const dest = join(root, 'move-dest');
+  await mkdir(dest, { recursive: true });
+  for (let i = 0; i < 201; i++) {
+    await mkdir(join(dest, 'a' + String(i).padStart(3, '0')));
+  }
+  await mkdir(join(dest, 'zz-target'));
+}
+
 const storeDir = join(base, 'store');
 await mkdir(storeDir, { recursive: true });
 
