@@ -2,12 +2,13 @@
 import {createHash} from 'node:crypto';
 import {parseAiProviderCatalogV2,planLegacyAiProviderCatalog,type AiProviderCatalogV2} from '../../../packages/contracts/ai-provider-catalog.ts';
 import {normalizeAiEndpoint,parseAiCatalog} from '../../../packages/contracts/ai-model-catalog.ts';
-import type {AiProviderKeyEdit,AiProviderSettingsState,AiProviderSettingsSaveResult} from '../../../packages/contracts/ai-provider-settings.ts';
+import type {AiProviderKeyEdit,AiProviderSettingsState,AiProviderSettingsSaveResult,AiProviderOperationPhase} from '../../../packages/contracts/ai-provider-settings.ts';
 import {createProviderModelConfig,providerCredentialTarget} from '../../../packages/ai/provider-model-config.ts';
 import type {GlobalModelDeps} from '../../../packages/ai/global-model-config.ts';
 import {createProviderProbe,type ProbeApprovalDetails} from './ai-provider-probe.ts';
 import type {createApprovedProviderStore} from './ai-approved-provider-store.ts';
 import type {ApprovedCatalogStore} from './ai-approved-catalog.ts';
+import type {ProviderApprovalOutcome} from './ai-provider-native-approval.ts';
 const digest=(s:string)=>createHash('sha256').update(s).digest('hex');
 type Store=ReturnType<typeof createApprovedProviderStore>;
 type Snapshot=NonNullable<ReturnType<Store['snapshot']>>;
@@ -19,8 +20,8 @@ export interface ProviderManagementDeps{
  readonly storeScope:string;
  readonly actorId:string;
  readonly authorize:()=>boolean;
- readonly approveSave:(details:ProviderSaveApproval,signal:AbortSignal)=>Promise<boolean>;
- readonly approveProbe:(details:ProbeApprovalDetails,signal:AbortSignal)=>Promise<boolean>;
+ readonly approveSave:(details:ProviderSaveApproval,signal:AbortSignal)=>Promise<ProviderApprovalOutcome>;
+ readonly approveProbe:(details:ProbeApprovalDetails,signal:AbortSignal)=>Promise<ProviderApprovalOutcome>;
 }
 const validSecret=(s:unknown):s is string=>typeof s==='string'&&/^[\x21-\x7e]{1,2560}$/.test(s);
 const allowed=(fn:()=>boolean)=>{try{return fn()===true;}catch{return false;}};
@@ -59,7 +60,7 @@ export function createProviderManagement(d:ProviderManagementDeps){
    fetcher:d.models.fetcher,timeoutMs:d.models.timeoutMs});
   cached={revision:s.revision,models:service};return service;
  }
- async function save(raw:unknown,rawEdits:unknown,expected:unknown,permit:()=>boolean,signal:AbortSignal):Promise<AiProviderSettingsSaveResult>{
+ async function save(raw:unknown,rawEdits:unknown,expected:unknown,permit:()=>boolean,signal:AbortSignal,onPhase?:(phase:AiProviderOperationPhase)=>void):Promise<AiProviderSettingsSaveResult>{
   if(!authorize(permit)||signal.aborted)return {status:'denied'};
   if(busy||probing)return {status:'conflict'};
   let catalog:AiProviderCatalogV2;const edits:AiProviderKeyEdit[]=[];
@@ -80,7 +81,9 @@ export function createProviderManagement(d:ProviderManagementDeps){
    const prior=snapshot();if((prior?.revision??null)!==expected)return {status:'conflict'};
    const migration=prior?.revision.startsWith('legacy:')===true;
    const details=Object.freeze({catalog,credentialOperations:Object.freeze(edits.map(e=>Object.freeze({providerId:e.providerId,operation:e.operation}))),migrateLegacy:migration});
-   if(!await d.approveSave(details,signal))return {status:'cancelled'};
+   onPhase?.('approval');
+   const approval=await d.approveSave(details,signal);
+   if(approval!==true)return {status:approval===false?'cancelled':approval};
    const permitted=()=>authorize(permit)&&!signal.aborted;
    if(!permitted())return {status:'denied'};
    if((snapshot()?.revision??null)!==expected)return {status:'conflict'};
@@ -94,6 +97,7 @@ export function createProviderManagement(d:ProviderManagementDeps){
      if(key!==null){if(!validSecret(key))return {status:'unavailable'};edits.push({providerId:p.id,operation:'set',secret:key});}
     }
    }
+   onPhase?.('persisting');
    const result=d.store.save(catalog,edits,migration?null:expected as string|null,permitted);
    if(result.status!=='ready')return result;
    try{const confirmed=state();if(confirmed.revision!==result.revision)return {status:'unknown'};models();return {status:'ready',state:confirmed};}
@@ -107,11 +111,11 @@ export function createProviderManagement(d:ProviderManagementDeps){
   modelGroups(){const s=snapshot(),visible=new Set(models()?.list(d.actorId).map(m=>m.id)??[]);return (s?.catalog.providers??[]).filter(p=>p.enabled).map(p=>({id:p.id,name:p.name,modelIds:p.models.filter(m=>m.enabled&&visible.has(m.id)).map(m=>m.id)})).filter(p=>p.modelIds.length>0);},
   isProbing:()=>probing,
   save,
-  async probe(raw:unknown,permit:()=>boolean,signal:AbortSignal){
+  async probe(raw:unknown,permit:()=>boolean,signal:AbortSignal,onPhase?:(phase:AiProviderOperationPhase)=>void){
    if(!authorize(permit)||signal.aborted)return {status:'denied'} as const;
    if(busy||probing)return {status:'busy'} as const;
    probing=true;
-   try{return await createProviderProbe({store:{snapshot},authorize:()=>authorize(permit),approve:d.approveProbe,fetcher:d.models.fetcher})(raw,signal);}
+   try{return await createProviderProbe({store:{snapshot},authorize:()=>authorize(permit),approve:d.approveProbe,fetcher:d.models.fetcher})(raw,signal,onPhase);}
    finally{probing=false;}
   }
  });
