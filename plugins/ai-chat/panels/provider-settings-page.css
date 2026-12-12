@@ -1,0 +1,16 @@
+.ws-ai-provider-settings{gap:14px}
+.ws-ai-provider-settings header{display:grid;gap:5px}
+.ws-ai-provider-layout{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr);gap:16px;align-items:start}
+.ws-ai-provider-layout nav{display:flex;flex-direction:column;gap:5px;min-width:0}
+.ws-ai-provider-layout nav button{display:flex;justify-content:space-between;gap:8px;overflow-wrap:anywhere}
+.ws-ai-provider-layout nav button[aria-pressed=true]{background:var(--accent-soft);font-weight:600}
+.ws-ai-provider-fields{display:flex;flex-direction:column;gap:12px;min-width:0}
+.ws-ai-provider-heading,.ws-ai-provider-actions,.ws-ai-provider-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ws-ai-provider-actions{justify-content:flex-start}
+.ws-ai-provider-model{display:grid;gap:9px;padding:12px;border:1px solid var(--border);border-radius:5px}
+.ws-ai-provider-settings label.ws-ai-provider-check{display:flex;flex-direction:row;align-items:center;gap:6px}
+.ws-ai-provider-settings label.ws-ai-provider-check input{width:auto;flex:none}
+.ws-ai-provider-footer{border-top:1px solid var(--border);padding-top:12px}
+.ws-ai-provider-footer p{flex:1;min-width:120px}
+.ws-ai-provider-footer button{font-weight:600}
+@media(max-width:640px){.ws-ai-provider-layout{grid-template-columns:1fr}.ws-ai-provider-layout nav{flex-direction:row;flex-wrap:wrap}}
