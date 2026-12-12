@@ -1,7 +1,7 @@
 {
   "name": "weavespace",
   "private": true,
-  "version": "0.1.1-rc.1",
+  "version": "0.1.2-rc.1",
   "type": "module",
   "description": "WeaveSpace V0.1 release candidate: a local-first modular project and file workspace",
   "scripts": {
@@ -20,6 +20,7 @@
     "dev:store:init": "node tools/dev/v01-launcher.mjs store-init",
     "dev:doctor": "node tools/dev/v01-launcher.mjs doctor",
     "test:dev-launcher": "node --test tests/dev/v01-config.test.mjs tests/dev/v01-launcher.test.mjs",
+    "dev:ai:doctor": "node --experimental-strip-types tools/dev/v01-launcher.mjs ai-doctor",
     "dev:ai:init": "node --experimental-strip-types tools/dev/v01-launcher.mjs ai-init",
     "dev:ai": "node --experimental-strip-types tools/dev/v01-launcher.mjs ai",
     "dev:ai:host": "node --experimental-strip-types tools/dev/v01-launcher.mjs ai-host",

@@ -8,7 +8,7 @@ if(!url||new URL(url).hostname!=='127.0.0.1'||!Number.isInteger(port)||!dir)thro
 mkdirSync(dir,{recursive:true});
 const report={scope:'actual Shell + managed Host + native session storage; synthetic upstream/vault, no real provider',head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cases:[],snapshots:[],requests:[],responses:[]};
 let ws,seq=0,exit=2;
-let discardDecision=null,discardDialogs=0,dialogError=null,denyRead=false,readDenials=0;
+let discardDecision=null,discardDialogs=0,stageDecision=null,stageDialogs=0,dialogError=null,denyRead=false,readDenials=0,denyCatalog=false,catalogDenials=0;
 const pending=new Map();
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const http=async path=>{const r=await fetch('http://127.0.0.1:'+port+path,{signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error('CDP HTTP '+r.status);return r.json()};
@@ -60,14 +60,17 @@ try{
  ws.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result)}
   if(m.method==='Page.javascriptDialogOpening'){
    const valid=m.params.type==='confirm'&&m.params.message.includes('放弃所有未发送消息和未提交供应商草稿')&&typeof discardDecision==='boolean';
-   if(!valid)dialogError='Unexpected dialog: '+m.params.type;
-   else discardDialogs++;
-   const accept=valid&&discardDecision;discardDecision=null;
+   const stage=m.params.type==='confirm'&&m.params.message.includes('将完整草稿提交给本机系统确认')&&typeof stageDecision==='boolean';
+   if(!valid&&!stage)dialogError='Unexpected dialog: '+m.params.type;
+   if(valid)discardDialogs++;if(stage)stageDialogs++;
+   const accept=valid?discardDecision:stage?stageDecision:false;discardDecision=null;stageDecision=null;
    void send('Page.handleJavaScriptDialog',{accept}).catch(e=>{dialogError=String(e);});
   }
   if(m.method==='Fetch.requestPaused'){
    const id=m.params.requestId;
-   if(denyRead&&new URL(m.params.request.url).pathname==='/api/extensions/ai/read'){
+   if(denyCatalog&&new URL(m.params.request.url).pathname==='/api/extensions/ai/model-catalog-state'){
+    catalogDenials++;void send('Fetch.fulfillRequest',{requestId:id,responseCode:503,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({status:'unavailable'})).toString('base64')});
+   }else if(denyRead&&new URL(m.params.request.url).pathname==='/api/extensions/ai/read'){
     readDenials++;
     void send('Fetch.fulfillRequest',{requestId:id,responseCode:503,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({status:'unavailable'})).toString('base64')});
    }else void send('Fetch.continueRequest',{requestId:id});
@@ -130,38 +133,60 @@ try{
   assert.deepEqual(await ev("Array.from(document.querySelector('.ws-ai-chat__scope select').options,o=>o.value)"),['','project-a']);
   const workspace=await ev("fetch('/api/projects').then(r=>r.json())");
   assert.ok(workspace.projects.some(p=>p.projectId==='project-b'&&p.status==='READY'),'unapproved project remains in core workspace');
-  await clickText(panel+' button','设置');
-  await wait(text(panel,'未配置'));
-  await fill(panel+' input[type=password]','synthetic-browser-key');
-  await clickText(panel+' button','保存密钥');await wait(text(panel,'密钥已保存'));
-  assert.equal(await ev('document.querySelector(".ws-ai-chat input").value'),'');
-  await clickText(panel+' button','测试连接');await wait(text(panel,'模型连接测试通过'));
+  const settings='.ws-ai-settings',catalog=settings+' .ws-ai-chat__catalog';
+  const openSettings=async()=>{
+   await clickText(panel+' button','设置');
+   await wait("document.querySelector('.ws-settings')?.open===true&&!!document.querySelector('.ws-ai-settings')");
+   await wait(text(settings,'当前 Host 已生效 1 个模型'));
+  };
+  const closeSettings=async()=>{await click('[data-settings-close]');await wait("!document.querySelector('.ws-settings').open");};
+  denyCatalog=true;await send('Fetch.enable',{patterns:[{urlPattern:'*/api/extensions/ai/model-catalog-state',requestStage:'Request'}]});
+  await openSettings();await wait(text(catalog,'无法核对持久化目录'));assert.ok(catalogDenials>0);
+  assert.equal(await ev(exists(panel+' .ws-ai-chat__catalog')),false,'settings do not replace chat');
+  assert.equal(await ev("!!document.querySelector('.ws-ai-chat__composer')"),true);
+  assert.deepEqual(await ev("[...document.querySelectorAll('.ws-settings [role=tab]')].map(x=>x.textContent.trim().slice(1))"),await ev("[...document.querySelectorAll('.ws-side-dock__tabs [role=tab]')].map(x=>x.getAttribute('aria-label'))"));
+  await wait(text(settings,'未配置'));
+  await fill(settings+' input[type=password]','synthetic-browser-key');
+  await clickText(settings+' button','保存密钥');await wait(text(settings,'密钥已保存'));
+  assert.equal(await ev('document.querySelector(".ws-ai-settings input[type=password]").value'),'');
+  await clickText(settings+' button','测试连接');await wait(text(settings,'模型连接测试通过'));
   await shot('settings');
-  const catalog=panel+' .ws-ai-chat__catalog';
   assert.equal(await ev("document.querySelector('.ws-ai-chat__catalog input[placeholder=\"例如：我的 API 服务\"]').disabled"),true,'unread catalog cannot become replacement');
   assert.equal(await ev("Array.from(document.querySelectorAll('.ws-ai-chat__catalog button')).find(b=>b.textContent==='保存并在重启后应用').disabled"),true);
+  denyCatalog=false;await send('Fetch.disable');
   await clickText(catalog+' button','读取当前目录');
   await wait(text(catalog,'https://provider.example/v1/chat/completions'));
-  assert.ok(report.responses.some(q=>q.path==='/api/extensions/ai/model-catalog'&&q.status===200));
+  assert.ok(report.responses.some(q=>q.path==='/api/extensions/ai/model-catalog-state'&&q.status===200));
   const requestsBeforeDraft=report.requests.filter(q=>q.path.startsWith('/api/extensions/ai/')).length;
   await fill(catalog+' label input[placeholder="例如：我的 API 服务"]','Draft provider');
   await fill(catalog+' input[placeholder="https://example.com/v1"]','https://draft.example/v1');
   await fill(catalog+' input[placeholder="供应商提供的模型 ID"]','draft-model');
-  await clickText(catalog+' button','保存到草稿');
+  await clickText(catalog+' button','加入待保存目录');
   await wait(text(catalog,'2/32 项'));
   assert.equal(await ev('document.querySelectorAll(".ws-ai-chat__scope select")[1].options.length'),2,'draft must not change active model selector');
   assert.equal(report.requests.filter(q=>q.path.startsWith('/api/extensions/ai/')).length,requestsBeforeDraft,'draft editing must not reach Host');
   await shot('provider-catalog-draft');
-  await clickText(panel+' button','返回');
-  await clickText(panel+' button','设置');
+  await clickText('.ws-settings [role=tab]','窗格概览');
+  await wait(text('.ws-settings [role=tabpanel]:not([hidden])','暂无设置'));
+  assert.equal(await ev("document.querySelector('.ws-side-dock__tabs [aria-selected=true]').getAttribute('aria-label')"),'AI 对话');
+  await clickText('.ws-settings [role=tab]','AI 对话');
   await wait(text(catalog,'Draft provider'));
+  await closeSettings();await openSettings();
   await wait(text(catalog,'2/32 项'));
-  await click('#workbench-nav-plugins');await openPanel();
+  await closeSettings();await click('#workbench-nav-plugins');await openPanel();
   await wait("document.querySelectorAll('.ws-ai-chat__scope select')[1]?.value==='browser-test'");
-  await clickText(panel+' button','设置');await wait(text(catalog,'Draft provider'));
-  await discard(false);await wait(text(catalog,'Draft provider'));
-  await discard(true);await wait(text(catalog,'0/32 项'));
-  await clickText(panel+' button','返回');
+  await openSettings();await wait(text(catalog,'Draft provider'));
+  await closeSettings();await discard(false);await openSettings();await wait(text(catalog,'Draft provider'));
+  await wait(text(catalog,'Draft provider'));
+  // Reset while the settings contribution is still mounted: no modal remount
+  // may be necessary to restore the verified baseline.
+  discardDecision=true;const discardedBefore=discardDialogs;
+  await clickText(settings+' button','放弃全部草稿');
+  await wait(text(catalog,'1/32 项'));
+  assert.equal(discardDialogs,discardedBefore+1);assert.equal(dialogError,null);
+  assert.equal(await ev(text(catalog,'Draft provider')),false);
+  assert.equal(await ev("document.querySelector('.ws-ai-chat__catalog input[placeholder]')?.disabled"),false);
+  await closeSettings();
  });
  await test('B03-new-session-and-confirmed-response',async()=>{
   await clickText(panel+' button','新建');await wait("!!document.querySelector('.ws-ai-chat__sessions select')?.value && !document.querySelector('.ws-ai-chat textarea')?.disabled");
@@ -271,7 +296,47 @@ try{
   assert.ok(histories.some(h=>h.includes('浏览器验收问题')));assert.ok(histories.some(h=>h.includes('第二个会话的草稿')));
   await shot('reloaded-project-history');
  });
- exit=report.cases.length===8&&report.cases.every(x=>x.ok)?0:1;
+ await test('B09-modal-model-stage-confirmed-pending-not-active',async()=>{
+  const settings='.ws-ai-settings',catalog=settings+' .ws-ai-chat__catalog';
+  await clickText(panel+' button','设置');await wait(text(settings,'当前 Host 已生效 1 个模型'));
+  await wait(text(catalog,'https://provider.example/v1/chat/completions'));
+  await wait("document.querySelector('.ws-ai-chat__catalog input[placeholder]')?.disabled===false");
+  await fill(catalog+' input[placeholder="例如：我的 API 服务"]','Pending provider');
+  await fill(catalog+' input[placeholder="https://example.com/v1"]','https://pending.example/v1');
+  await fill(catalog+' input[placeholder="供应商提供的模型 ID"]','pending-model');
+  await clickText(catalog+' button','加入待保存目录');await wait(text(catalog,'草稿有变更，未应用'));
+  const requests=()=>report.requests.filter(q=>q.path==='/api/extensions/ai/model-catalog-stage').length;
+  const before=requests();
+  stageDecision=false;await clickText(catalog+' button','保存并在重启后应用');
+  await wait(text(catalog,'草稿有变更，未应用'));
+  assert.equal(requests(),before);assert.equal(stageDialogs,1);assert.equal(dialogError,null);
+  stageDecision=true;await clickText(catalog+' button','保存并在重启后应用');
+  await wait(text(catalog,'已确认保存，等待重启'));
+  assert.equal(requests(),before+1);assert.equal(stageDialogs,2);assert.equal(dialogError,null);
+  assert.ok(report.responses.some(q=>q.path==='/api/extensions/ai/model-catalog-stage'&&q.status===200));
+  assert.equal(await ev('document.querySelectorAll(".ws-ai-chat__scope select")[1].options.length'),2,'staged catalog never grants live models');
+  await clickText('.ws-settings [role=tab]','窗格概览');await wait(text('.ws-settings [role=tabpanel]:not([hidden])','暂无设置'));
+  await clickText('.ws-settings [role=tab]','AI 对话');await wait(text(catalog,'已确认保存，等待重启'));
+  await wait(text(settings,'当前 Host 已生效 1 个模型'));
+  await shot('approved-pending-restart');
+  await click('[data-settings-close]');await wait("!document.querySelector('.ws-settings').open");
+  assert.equal(await ev("document.querySelectorAll('.ws-ai-chat__scope select')[1].value"),'browser-test');
+  const old=await ev('performance.timeOrigin');
+  await send('Page.reload',{ignoreCache:true});
+  await wait("performance.timeOrigin!=="+JSON.stringify(old)+"&&window.__wsLifecycle?.()?.mode==='live'&&!!document.querySelector('#workbench-nav-projects')");
+  await openPanel();
+  await wait("document.querySelectorAll('.ws-ai-chat__scope select')[1]?.value==='browser-test'");
+  await clickText(panel+' button','设置');
+  await wait("document.querySelector('[data-persisted-catalog]')?.dataset.persistedCatalog==='pending'");
+  await wait(text(catalog,'已批准保存 2 个模型'));
+  await wait(text(catalog,'Pending provider'));
+  await wait(text(catalog,'已确认保存，等待重启'));
+  assert.equal(await ev('document.querySelectorAll(".ws-ai-chat__scope select")[1].options.length'),2);
+  assert.equal(requests(),before+1,'read and browser refresh never repeat approval');
+  await shot('pending-recovered-after-browser-reload');
+  await click('[data-settings-close]');await wait("!document.querySelector('.ws-settings').open");
+ });
+ exit=report.cases.length===9&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'ai-chat-browser.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);

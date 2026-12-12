@@ -1,7 +1,7 @@
 name: WeaveSpace V0.1.1 managed layout browser
 on:
   push:
-    branches: [wip/v011-hf11-validation, fix/v011-hf06-03-clipboard, fix/v011-hf06-03b-file-copy, fix/v011-hf06-04-trash-feedback, fix/v011-hf07-opened-doc-order, fix/v011-hf08-dock-restoration, fix/v011-hf08-integrated, fix/v011-hf10-startup-diagnostics]
+    branches: [feat/v02-settings-delivery, feat/v02-ai-settings-page, feat/v02-settings-center-modal, wip/v011-hf11-validation, fix/v011-hf06-03-clipboard, fix/v011-hf06-03b-file-copy, fix/v011-hf06-04-trash-feedback, fix/v011-hf07-opened-doc-order, fix/v011-hf08-dock-restoration, fix/v011-hf08-integrated, fix/v011-hf10-startup-diagnostics]
   pull_request:
     branches: [release/v0.1-personal]
     paths:

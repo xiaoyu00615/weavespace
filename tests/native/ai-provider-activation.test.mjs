@@ -45,3 +45,17 @@ test('ACT04 malformed receipt, invalid metadata and invisible control display ar
  assert.match(APPROVAL_SCRIPT_SOURCE,/ReadToEnd/);assert.match(APPROVAL_SCRIPT_SOURCE,/ReadOnly = \$true/);
  assert.ok(!APPROVAL_SCRIPT_SOURCE.includes(p.endpoint));
 }));
+
+test('ACT09 diagnostic distinguishes absent, verified empty, verified nonempty and corrupt without writes',()=>fixture(f=>{
+ const s=createApprovedCatalogStore(f.a,f.vault);
+ assert.deepEqual(s.inspect(),{state:'absent'});assert.equal(f.values.size,0);
+ s.save([]);assert.deepEqual(s.inspect(),{state:'verified',count:0});
+ s.save([p]);assert.deepEqual(s.inspect(),{state:'verified',count:1});
+ const before=[...f.values.entries()],files=readdirSync(f.a);
+ assert.deepEqual(s.inspect(),{state:'verified',count:1});
+ assert.deepEqual([...f.values.entries()],before);assert.deepEqual(readdirSync(f.a),files);
+ const target=before[0][1].split(':')[1];
+ writeFileSync(join(f.a,'ai-approved-catalog-'+target+'.json'),'[]');
+ assert.deepEqual(s.inspect(),{state:'unavailable'});
+ assert.throws(()=>s.load([next]));assert.deepEqual([...f.values.entries()],before);
+}));

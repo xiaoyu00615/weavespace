@@ -2,7 +2,7 @@ import type {AiConversation} from '../../packages/contracts/ai-client.ts';
 import type {AiCatalogProfile,EndpointFormat} from '../../packages/contracts/ai-model-catalog.ts';
 
 export type CatalogForm={id:string;label:string;model:string;address:string;format:EndpointFormat};
-export type CatalogDraft={catalog:readonly AiCatalogProfile[];form:CatalogForm;dirty:boolean;staged:boolean;initialized?:boolean};
+export type CatalogDraft={catalog:readonly AiCatalogProfile[];form:CatalogForm;dirty:boolean;staged:boolean;initialized?:boolean;baselineRevision?:string};
 export const blankCatalogForm=():CatalogForm=>({id:'',label:'',model:'',address:'',format:'base'});
 const emptyCatalog=():CatalogDraft=>({catalog:[],form:blankCatalogForm(),dirty:false,staged:false,initialized:false});
 /** A draft represents a complete replacement; an unread empty list is not an empty catalog. */
@@ -18,6 +18,8 @@ export function createAiWorkState(onGuardChange:(blocked:boolean)=>void=()=>{}){
  const selections=new Map<string,{sessionId:string;profileId:string}>();
  const listeners=new Set<()=>void>();
  let revision=0;
+ let catalogReset=0;
+ let chatProject='';
  let operation:object|null=null;
  const hasDrafts=()=>messages.size>0||[...catalogs.values()].some(hasCatalogDraft);
  const canDeactivate=()=>operation===null&&!hasDrafts();
@@ -28,6 +30,9 @@ export function createAiWorkState(onGuardChange:(blocked:boolean)=>void=()=>{}){
  }
  return {
   revision:()=>revision,
+  catalogResetRevision:()=>catalogReset,
+  preferredChatProject:()=>chatProject,
+  rememberChatProject(project:string){chatProject=project;},
   subscribe(listener:()=>void){listeners.add(listener);return()=>{listeners.delete(listener);};},
   hasDrafts,canDeactivate,
   isBusy:()=>operation!==null,
@@ -61,11 +66,11 @@ export function createAiWorkState(onGuardChange:(blocked:boolean)=>void=()=>{}){
   setCatalog(projectId:string,value:CatalogDraft){catalogs.set(projectId,value);changed();},
   discardDrafts(){
    if(operation)return false;
-   messages.clear();catalogs.clear();changed();return true;
+   messages.clear();catalogs.clear();catalogReset++;changed();return true;
   },
   resetClean(){
    if(!canDeactivate())return false;
-   catalogs.clear();changed();return true;
+   catalogs.clear();catalogReset++;chatProject='';changed();return true;
   }
  };
 }

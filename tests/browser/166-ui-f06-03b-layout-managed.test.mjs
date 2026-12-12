@@ -621,7 +621,51 @@ try{
    await click('#workbench-nav-projects');await wait("!!document.querySelector('.docbar__file')");
    assert.equal(await ev("JSON.stringify(window.__wsLifecycle().tabs)"),tabs);
  });
- exit=report.cases.length===18&&report.cases.every(x=>x.ok)?0:1;
+ await test('SET04-native-modal-exact-dock-order-empty-slots-and-independent-selection',async()=>{
+  await click('#workbench-nav-plugins');
+  const plugin='weavespace.ai-chat',control='[data-plugin="'+plugin+'"]';
+  await wait("!!document.querySelector("+JSON.stringify('[data-plugin-select="'+plugin+'"]')+")");
+  await click('[data-plugin-select="'+plugin+'"]');
+  await wait("!!document.querySelector("+JSON.stringify(control)+")");
+  if(await ev("document.querySelector("+JSON.stringify(control)+").dataset.active")!=='true')await click(control);
+  await wait("document.querySelector("+JSON.stringify(control)+")?.dataset.active==='true'");
+  await click('#workbench-nav-projects');
+  await wait("document.querySelectorAll('.ws-side-dock__tabs [role=tab]').length>=2");
+  const dock=".ws-side-dock__tabs [role=tab]";
+  const state=()=>ev(`JSON.stringify({tabs:window.__wsLifecycle().tabs,groups:window.__wsLifecycle().groups,selected:[...document.querySelectorAll('${dock}[aria-selected=true]')].map(x=>x.id),expanded:document.querySelector('.ws-side-dock__toggle').getAttribute('aria-expanded')})`);
+  const before=await state(),requests=report.requests.length;
+  const names=await ev(`[...document.querySelectorAll('${dock}')].map(e=>e.getAttribute('aria-label'))`);
+  await ev("document.querySelector('.ws-side-dock__settings').focus()");
+  const blockers=await ev("[...document.querySelectorAll('dialog[open],[aria-modal=true],[role=menu]')].filter(n=>!n.matches('.ws-settings')&&n.getClientRects().length>0&&!n.closest('[hidden],[inert]')).map(n=>({tag:n.tagName,cls:n.className,role:n.getAttribute('role'),open:n.open}))");
+  assert.deepEqual(blockers,[],'no unrelated modal should block opening');
+  await click('.ws-side-dock__settings');
+  try{await wait("document.querySelector('.ws-settings')?.open===true&&!!document.querySelector('.ws-settings [role=tab][aria-selected=true]')");}
+  catch(e){
+   console.error('SET04 modal diagnostic',JSON.stringify(await ev("(()=>{const d=document.querySelector('.ws-settings');return {present:!!d,open:d?.open,rects:d?.getClientRects().length,tabs:d?.querySelectorAll('[role=tab]').length,active:document.activeElement?.className,triggerDisabled:document.querySelector('.ws-side-dock__settings')?.disabled}})()")));
+   await shot('settings-open-failure');throw e;
+  }
+  assert.equal(await ev("document.querySelectorAll('.ws-settings[open]').length"),1);
+  assert.deepEqual(await ev("[...document.querySelectorAll('.ws-settings [role=tab]')].map(e=>e.textContent.trim().slice(1))"),names);
+  assert.equal(await ev("document.querySelector('.ws-settings [role=tab][aria-selected=true]').textContent.trim().slice(1)"),await ev(`document.querySelector('${dock}[aria-selected=true]').getAttribute('aria-label')`));
+  assert.equal(await ev("document.querySelector('.ws-settings [role=tabpanel]:not([hidden])').textContent.includes('暂无设置')"),true);
+  await ev("document.querySelector('.ws-settings [role=tab][aria-selected=true]').focus()");
+  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'End',code:'End',windowsVirtualKeyCode:35});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'End',code:'End',windowsVirtualKeyCode:35});
+  await wait("document.querySelector('.ws-settings [role=tab]:last-child').getAttribute('aria-selected')==='true'");
+  assert.equal(await state(),before,'settings selection must never select a Dock panel or alter documents');
+  await wait("document.querySelector('.ws-ai-settings')?.textContent.includes('普通 AI Host 未启用')===true");
+  assert.equal(await ev("!!document.querySelector('.ws-ai-settings input[type=password]')"),false,'unavailable Host cannot configure credentials');
+  await shot('settings-ai-unavailable');
+  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  await wait("!document.querySelector('.ws-settings').open&&document.activeElement.classList.contains('ws-side-dock__settings')");
+  assert.equal(await state(),before);
+  assert.ok(report.requests.slice(requests).every(q=>q.method==='GET'&&q.path==='/api/extensions/ai/availability'),'empty settings makes no request; AI page may only check disabled Host availability');
+  await click('.ws-side-dock__settings');await wait("document.querySelector('.ws-settings').open");
+  await click('[data-settings-close]');await wait("!document.querySelector('.ws-settings').open");
+  assert.equal(await state(),before);
+ });
+ exit=report.cases.length===19&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'browser166-layout.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit,fatal:report.fatal}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);

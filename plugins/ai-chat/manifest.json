@@ -6,7 +6,8 @@
   "apiVersion": "0.1",
   "fileExtensions": [],
   "provides": [
-    "workspace.side-panel"
+    "workspace.side-panel",
+    "workspace.settings-page"
   ],
   "requires": [],
   "requestedPermissions": [],

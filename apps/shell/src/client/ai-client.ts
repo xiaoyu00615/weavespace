@@ -71,8 +71,13 @@ export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
    return b.profiles.map((v):AiProfile=>{const p=object(v);if(typeof p.id!=='string'||typeof p.label!=='string'||typeof p.model!=='string')throw Error('模型格式异常');return {id:p.id,label:p.label,model:p.model};});
   },
   async modelCatalog(projectId){return parseAiCatalog((await guardedJson('model-catalog',{projectId})).catalog);},
-  async stageModelCatalog(projectId,catalog){
-   const result=await guardedJson('model-catalog-stage',{projectId,catalog:parseAiCatalog(catalog)});
+  async modelCatalogState(projectId){
+   const b=await guardedJson('model-catalog-state',{projectId});
+   if(typeof b.revision!=='string'||!/^[a-f0-9]{64}$/.test(b.revision)||typeof b.activeCount!=='number'||!Number.isInteger(b.activeCount)||b.activeCount<0||b.activeCount>32||typeof b.pending!=='boolean'||typeof b.canStage!=='boolean')throw Error('目录状态未确认');
+   return {catalog:parseAiCatalog(b.catalog),revision:b.revision,activeCount:b.activeCount,pending:b.pending,canStage:b.canStage};
+  },
+  async stageModelCatalog(projectId,catalog,expectedRevision){
+   const result=await guardedJson('model-catalog-stage',{projectId,catalog:parseAiCatalog(catalog),...(expectedRevision===undefined?{}:{expectedRevision})});
    if(result.restartRequired!==true)throw Error('配置保存结果未确认');
   },
   async credentialStatus(projectId,profileId){const b=await guardedJson('credential-status',{projectId,profileId});if(typeof b.configured!=='boolean')throw Error('凭据状态异常');return b.configured;},

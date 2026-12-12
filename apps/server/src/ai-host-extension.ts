@@ -2,7 +2,7 @@
  * AI feature registration for a trusted local Host. No generic file API.
  * Text chat uses explicit project and request admission; no Agent tools.
  */
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 import {parseAiCatalog,type AiCatalogProfile} from '../../../packages/contracts/ai-model-catalog.ts';
 import type {ApprovedCatalogStore} from './ai-approved-catalog.ts';
 import type {CatalogApproval} from './ai-catalog-approval.ts';
@@ -56,6 +56,17 @@ export function createAiHostExtension(deps:AiHostDeps){
  },models:deps.config.models});
  const index=(projectId:string)=>discoverProjectSessions({runtime:deps.runtime,permission:deps.permission,
   actorId:deps.actorId,native:deps.config.native,allowProject},projectId);
+ // A staged catalog is durable but is NOT the live transport catalog.
+ // Read it from the authenticated store on every state request, not from renderer memory.
+ const catalogState=()=>{
+  const active=services.models.catalogFor(deps.actorId);
+  const activation=deps.config.catalogActivation;
+  const catalog=activation?activation.store.load(active):active;
+  const encode=(value:unknown)=>JSON.stringify(parseAiCatalog(value));
+  const bytes=encode(catalog);
+  return {catalog,activeCount:active.length,pending:bytes!==encode(active),
+   revision:createHash('sha256').update(bytes).digest('hex'),canStage:!!activation};
+ };
  let approvalPending=false;
  const creation=new Set<string>();
  const active=new Map<string,{clientKey:string;projectId:string;projectDataId:string;sessionId:string;controller:AbortController}>();
@@ -69,7 +80,7 @@ export function createAiHostExtension(deps:AiHostDeps){
 
  return Object.freeze({
   async handlePost(path:string,body:Record<string,unknown>,request:LocalHostExtensionRequest):Promise<Reply|null>{
-   if(!['/api/extensions/ai/projects','/api/extensions/ai/list','/api/extensions/ai/create','/api/extensions/ai/read','/api/extensions/ai/models','/api/extensions/ai/model-catalog','/api/extensions/ai/model-catalog-stage','/api/extensions/ai/send','/api/extensions/ai/cancel','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test','/api/extensions/ai/agent-status'].includes(path))return null;
+   if(!['/api/extensions/ai/projects','/api/extensions/ai/list','/api/extensions/ai/create','/api/extensions/ai/read','/api/extensions/ai/models','/api/extensions/ai/model-catalog','/api/extensions/ai/model-catalog-state','/api/extensions/ai/model-catalog-stage','/api/extensions/ai/send','/api/extensions/ai/cancel','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test','/api/extensions/ai/agent-status'].includes(path))return null;
    if(!request.isAuthorized())return rejected();
    // Enumeration is read-only, uses the same current admission check as every
    // AI operation, and returns IDs only (never root paths or identity tokens).
@@ -83,7 +94,9 @@ export function createAiHostExtension(deps:AiHostDeps){
    if(typeof projectId!=='string'||!projectId||projectId.length>128)return invalid();
    const settings=['/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test'].includes(path);
    if(path==='/api/extensions/ai/model-catalog-stage'){
-    if(!exact(body,['projectId','catalog']))return invalid();
+    const versioned=exact(body,['projectId','catalog','expectedRevision']);
+    if(!versioned&&!exact(body,['projectId','catalog']))return invalid();
+    if(versioned&&(typeof body.expectedRevision!=='string'||!/^[a-f0-9]{64}$/.test(body.expectedRevision)))return invalid();
     const activation=deps.config.catalogActivation;
     if(!activation||!request.isAuthorized()||!allowedWrite(projectId)||request.signal.aborted)return rejected();
     let next:readonly AiCatalogProfile[];
@@ -91,8 +104,12 @@ export function createAiHostExtension(deps:AiHostDeps){
     if(approvalPending)return reply(409,{status:'busy'});
     approvalPending=true;
     try{
+     const before=catalogState();
+     // Old clients cannot overwrite a pending approved catalog they cannot see.
+     if(versioned?before.revision!==body.expectedRevision:before.pending)return reply(409,{status:'conflict'});
      if(!await activation.approve(next,request.signal))return reply(409,{status:'cancelled'});
      if(!request.isAuthorized()||request.signal.aborted||!allowedWrite(projectId))return rejected();
+     if(catalogState().revision!==before.revision)return reply(409,{status:'conflict'});
      activation.store.save(next);
      return reply(200,{status:'ready',restartRequired:true});
     }catch{return reply(409,{status:'unavailable'});}
@@ -139,6 +156,10 @@ export function createAiHostExtension(deps:AiHostDeps){
      return reply(result.status==='ready'?200:409,result);
     }
     if(path==='/api/extensions/ai/models')return reply(200,{status:'ready',profiles:services.models.list(deps.actorId)});
+    if(path==='/api/extensions/ai/model-catalog-state'){
+     if(!request.isAuthorized()||!allowProject(projectId))return rejected();
+     return reply(200,{status:'ready',...catalogState()});
+    }
     if(path==='/api/extensions/ai/model-catalog'){
      if(!request.isAuthorized()||!allowProject(projectId))return rejected();
      return reply(200,{status:'ready',catalog:services.models.catalogFor(deps.actorId)});

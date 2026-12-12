@@ -11,6 +11,7 @@ export type AiTurnEvent=
  | {readonly type:'assistant-committed'};
 export type AiTurnResult={readonly status:'completed'|'cancelled'|'failed'|'unavailable'|'busy'|'invalid';readonly code?:string};
 export type AiHostAvailability='available'|'not-allowed'|'unavailable';
+export interface AiCatalogState {readonly catalog:readonly AiCatalogProfile[];readonly activeCount:number;readonly pending:boolean;readonly revision:string;readonly canStage:boolean}
 export interface AiClientPort {
  /** Read-only distinction between mode denial and a Host without the AI extension. */
  availability?():Promise<AiHostAvailability>;
@@ -21,8 +22,10 @@ export interface AiClientPort {
  models(projectId:string):Promise<readonly AiProfile[]>;
  /** Read-only metadata; no capability to change live Host configuration. */
  modelCatalog?(projectId:string):Promise<readonly AiCatalogProfile[]>;
+ /** Read durable next-startup catalog and live count, without granting transport authority. */
+ modelCatalogState?(projectId:string):Promise<AiCatalogState>;
  /** Stage a full catalog for next startup after trusted native approval. */
- stageModelCatalog?(projectId:string,catalog:readonly AiCatalogProfile[]):Promise<void>;
+ stageModelCatalog?(projectId:string,catalog:readonly AiCatalogProfile[],expectedRevision?:string):Promise<void>;
  credentialStatus(projectId:string,profileId:string):Promise<boolean>;
  setCredential(projectId:string,profileId:string,secret:string):Promise<void>;
  clearCredential(projectId:string,profileId:string):Promise<void>;
