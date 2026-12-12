@@ -22,6 +22,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
  const [historyLoading,setHistoryLoading]=useState(false);
  const [historyRetry,setHistoryRetry]=useState(0);
  const [notice,setNotice]=useState('');
+ const modelRevision=work.modelRevision();
  const active=useRef<AbortController|null>(null);
  const live=useRef(false),generation=useRef(0),historyGeneration=useRef(0);
  const scope=useRef({project:'',session:'',profile:''});
@@ -60,6 +61,15 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
   void port.read(ref).then(m=>{if(current){setMessages(m);setHistoryReceipt(JSON.stringify(ref));setNotice('');}}).catch(()=>{if(current)setNotice('无法确认会话历史，已暂停发送，请重试读取历史。');}).finally(()=>{if(current)setHistoryLoading(false);});
   return()=>{current=false;};
  },[port,project,dataId,session,historyRetry]);
+ useEffect(()=>{
+  if(!project||loading||modelRevision===0)return;
+  let current=true;setModelStatus('loading');
+  void port.models(project).then(models=>{
+   if(!current)return;
+   setProfiles(models);setProfile(old=>models.some(p=>p.id===old)?old:'');setModelStatus('ready');
+  }).catch(()=>{if(current){setProfiles([]);setProfile('');setModelStatus('error');setNotice('模型列表未确认，已暂停发送。');}});
+  return()=>{current=false;};
+ },[port,project,modelRevision,loading]);
  const locked=busy||loading||historyLoading||work.isBusy();
  function ref():AiConversation|null{return project&&dataId&&session?{projectId:project,projectDataId:dataId,sessionId:session}:null;}
  const conversation=ref();
@@ -80,7 +90,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
  }
  async function send(){
   const r=ref(),content=draft.trim();
-  if(!r||!content||!profile||locked||!historyConfirmed||active.current)return;
+  if(!r||!content||!profile||modelStatus!=='ready'||locked||!historyConfirmed||active.current)return;
   const finish=work.begin();if(!finish)return;
   const original=draft;
   const controller=new AbortController();active.current=controller;
@@ -106,7 +116,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
   <header className="ws-ai-chat__header"><h2>AI 对话</h2><button type="button" aria-haspopup="dialog" disabled={!openSettings} onClick={openSettings}>设置</button></header>
   <div className="ws-ai-chat__scope">
    <label>项目<select value={project} disabled={locked} onChange={e=>setProject(e.target.value)}><option value="">{projectStatus==='loading'?'正在读取授权项目…':projectStatus==='error'?'授权列表不可用':projects.length===0?'暂无已授权项目':'选择项目'}</option>{projects.map(p=><option key={p.projectId} value={p.projectId}>{p.name}</option>)}</select></label>
-   <label>模型<select value={profile} disabled={locked} onChange={e=>{setProfile(e.target.value);work.rememberSelection(project,dataId,session,e.target.value);}}><option value="">选择模型</option>{profiles.map(p=><option key={p.id} value={p.id}>{p.label} · {p.model}</option>)}</select></label>
+   <label>模型<select value={profile} disabled={locked||modelStatus!=='ready'} onChange={e=>{setProfile(e.target.value);work.rememberSelection(project,dataId,session,e.target.value);}}><option value="">选择模型</option>{profiles.map(p=><option key={p.id} value={p.id}>{p.label} · {p.model}</option>)}</select></label>
   </div>
   {projectStatus==='error'&&<p className="ws-ai-chat__notice" role="status">无法确认 AI 项目授权列表，请检查 Host 配置后重新打开面板。</p>}
   {projectStatus==='unavailable'&&<p className="ws-ai-chat__notice" role="status">当前 Host 未启用普通 AI。请打开设置查看启动说明。</p>}
@@ -123,7 +133,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
    </div>
    <form className="ws-ai-chat__composer" onSubmit={e=>{e.preventDefault();void send();}}>
     <label className="ws-ai-chat__input-label">消息<textarea aria-label="输入消息" value={draft} onChange={e=>setDraft(e.target.value)} disabled={locked||!session} rows={3} maxLength={16384} placeholder="输入消息…"/></label>
-    <div className="ws-ai-chat__actions"><span>项目内保存 · 文本对话</span>{busy?<button type="button" onClick={()=>active.current?.abort()}>停止生成</button>:<button type="submit" disabled={locked||!session||!profile||!historyConfirmed||!draft.trim()}>发送</button>}</div>
+    <div className="ws-ai-chat__actions"><span>项目内保存 · 文本对话</span>{busy?<button type="button" onClick={()=>active.current?.abort()}>停止生成</button>:<button type="submit" disabled={locked||modelStatus!=='ready'||!session||!profile||!historyConfirmed||!draft.trim()}>发送</button>}</div>
    </form>
   {notice&&<p className="ws-ai-chat__notice" role="status">{notice}</p>}
  </section>;
