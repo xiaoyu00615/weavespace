@@ -3043,7 +3043,9 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
           ? 'rename'
           : pathname === '/api/files/move'
             ? 'move'
-            : null;
+            : pathname === '/api/files/copy'
+              ? 'copy'
+              : null;
       if (structureKind !== null) {
         if (!runtime) {
           throw new HttpError(
@@ -3143,7 +3145,7 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
          */
         let metadataMigration: 'moved' | 'none' | 'failed' = 'none';
         let metadataMoved = 0;
-        if (managedFileStore) {
+        if (structureKind !== 'copy' && managedFileStore) {
           const candidates = managedFileStore
             .metadataOf(request.projectId)
             .filter(
