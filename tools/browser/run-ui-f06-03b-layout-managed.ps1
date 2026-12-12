@@ -68,6 +68,8 @@ try {
   $copySibling = Join-Path $fixture 'project-a/copy-sibling.bin'
   $copyBefore = (Get-FileHash -LiteralPath $copySource -Algorithm SHA256).Hash
   if ((Test-Path -LiteralPath $copyTarget) -or (Test-Path -LiteralPath $copySibling)) { throw 'Copy target exists before test' }
+  $trashSource = Join-Path $fixture 'project-a/trash-feedback.bin'
+  $trashBefore = (Get-FileHash -LiteralPath $trashSource -Algorithm SHA256).Hash
   node tests/browser/166-ui-f06-03b-layout-managed.test.mjs 2>&1 | Tee-Object -FilePath (Join-Path $ev 'browser166-native.log')
   $rc = $LASTEXITCODE
   $after = (Get-FileHash -LiteralPath $doc -Algorithm SHA256).Hash
@@ -98,6 +100,10 @@ try {
   $copyEvidence | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $ev 'copy-fixture-hashes.json')
   if (@($copyEvidence | Where-Object { -not $_.exists -or -not $_.unchanged }).Count -ne 0) { throw 'Copy source or target bytes changed' }
   if (@(Get-ChildItem -LiteralPath (Join-Path $fixture 'project-a') -Recurse -Force -Filter '.ws-copy-*').Count -ne 0) { throw 'Unexpected copy staging artifact' }
+  $trashExists = Test-Path -LiteralPath $trashSource
+  $trashAfter = if ($trashExists) { (Get-FileHash -LiteralPath $trashSource -Algorithm SHA256).Hash } else { $null }
+  @{before=$trashBefore;after=$trashAfter;exists=$trashExists;unchanged=($trashBefore -eq $trashAfter)} | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'trash-restored-hash.json')
+  if (-not $trashExists -or $trashBefore -ne $trashAfter) { throw 'Trash restore did not preserve exact original bytes' }
   # Actual Chrome process restart, same isolated profile and Shell origin.
   $previousPid = $chrome.Id
   foreach ($phase in @('true:false','false:true','true:keep')) {
