@@ -1,8 +1,7 @@
 /** Trusted Host config only: endpoint cannot be supplied by chat messages or plugins. */
 import {ModelServiceError,type ModelAdapter} from './model-service.ts';
 import {ChatProtocolError} from './adapters/chat-protocol-error.ts';
-import {createChatFrameParser} from './adapters/openai-compatible.ts';
-import {resolveChatFramePolicy} from './adapters/registry.ts';
+import {resolveChatFrameAdapter} from './adapters/registry.ts';
 export {ChatProtocolError} from './adapters/chat-protocol-error.ts';
 const MAX_WIRE=2*1024*1024,MAX_FRAME=128*1024;
 export function createChatCompletionsAdapter(endpoint:string,fetcher:typeof fetch=fetch):ModelAdapter{
