@@ -2599,6 +2599,67 @@ button {
   border-color: var(--accent);
 }
 
+.move__browser {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 12px;
+}
+
+.move__browser-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.move__browser-path {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.move__folders {
+  max-height: min(28vh, 220px);
+  min-height: 60px;
+  overflow: auto;
+  border-block: 1px solid var(--border);
+  padding: 4px 0;
+}
+
+.move__folder {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  gap: 10px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.move__folder:hover:not(:disabled),
+.move__folder:focus-visible {
+  background: var(--accent-soft);
+}
+
+.move__folder span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.move__folder:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
 .move__error {
   margin: 0 0 12px;
   padding: 7px 9px;
