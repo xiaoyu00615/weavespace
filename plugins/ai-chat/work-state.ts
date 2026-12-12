@@ -18,6 +18,7 @@ export function createAiWorkState(onGuardChange:(blocked:boolean)=>void=()=>{}){
  const selections=new Map<string,{sessionId:string;profileId:string}>();
  const listeners=new Set<()=>void>();
  let revision=0;
+ let catalogReset=0;
  let chatProject='';
  let operation:object|null=null;
  const hasDrafts=()=>messages.size>0||[...catalogs.values()].some(hasCatalogDraft);
@@ -29,6 +30,7 @@ export function createAiWorkState(onGuardChange:(blocked:boolean)=>void=()=>{}){
  }
  return {
   revision:()=>revision,
+  catalogResetRevision:()=>catalogReset,
   preferredChatProject:()=>chatProject,
   rememberChatProject(project:string){chatProject=project;},
   subscribe(listener:()=>void){listeners.add(listener);return()=>{listeners.delete(listener);};},
@@ -64,11 +66,11 @@ export function createAiWorkState(onGuardChange:(blocked:boolean)=>void=()=>{}){
   setCatalog(projectId:string,value:CatalogDraft){catalogs.set(projectId,value);changed();},
   discardDrafts(){
    if(operation)return false;
-   messages.clear();catalogs.clear();changed();return true;
+   messages.clear();catalogs.clear();catalogReset++;changed();return true;
   },
   resetClean(){
    if(!canDeactivate())return false;
-   catalogs.clear();chatProject='';changed();return true;
+   catalogs.clear();catalogReset++;chatProject='';changed();return true;
   }
  };
 }
