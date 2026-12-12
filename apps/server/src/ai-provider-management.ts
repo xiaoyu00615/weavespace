@@ -4,6 +4,7 @@ import {parseAiProviderCatalogV2,planLegacyAiProviderCatalog,type AiProviderCata
 import {normalizeAiEndpoint,parseAiCatalog} from '../../../packages/contracts/ai-model-catalog.ts';
 import type {AiProviderKeyEdit,AiProviderSettingsState,AiProviderSettingsSaveResult,AiProviderOperationPhase,AiProviderApprovalMode,AiApprovalModeResult} from '../../../packages/contracts/ai-provider-settings.ts';
 import {createProviderModelConfig,providerCredentialTarget} from '../../../packages/ai/provider-model-config.ts';
+import type {createAdapterPluginHost} from './ai-adapter-plugins.ts';
 import type {GlobalModelDeps} from '../../../packages/ai/global-model-config.ts';
 import {createProviderProbe,type ProbeApprovalDetails} from './ai-provider-probe.ts';
 import type {createApprovedProviderStore} from './ai-approved-provider-store.ts';
@@ -20,6 +21,7 @@ export interface ProviderManagementDeps{
  readonly storeScope:string;
  readonly actorId:string;
  readonly authorize:()=>boolean;
+ readonly adapterPlugins?:ReturnType<typeof createAdapterPluginHost>;
  readonly approvalMode?:AiProviderApprovalMode;
  readonly modePreference?:{read():AiProviderApprovalMode;save(mode:AiProviderApprovalMode):boolean};
  readonly approveMode?:(remember:boolean,signal:AbortSignal)=>Promise<ProviderApprovalOutcome>;
@@ -64,7 +66,7 @@ export function createProviderManagement(d:ProviderManagementDeps){
   const service=createProviderModelConfig({catalog:s.catalog,storeScope:s.storeScope,vault:s.vault,
    canManageProvider:actor=>actor===d.actorId&&allowed(d.authorize),canMutateCredential:()=>false,
    canUseModel:(actor,id)=>actor===d.actorId&&allowed(d.authorize)&&d.models.canUse(actor,id),
-   fetcher:d.models.fetcher,timeoutMs:d.models.timeoutMs});
+   fetcher:d.models.fetcher,timeoutMs:d.models.timeoutMs,adapterResolver:d.adapterPlugins?.resolve});
   cached={revision:s.revision,models:service};return service;
  }
  async function save(raw:unknown,rawEdits:unknown,expected:unknown,permit:()=>boolean,signal:AbortSignal,onPhase?:(phase:AiProviderOperationPhase)=>void):Promise<AiProviderSettingsSaveResult>{
@@ -115,7 +117,7 @@ export function createProviderManagement(d:ProviderManagementDeps){
   finally{busy=false;}
  }
  return Object.freeze({
-  state,models,
+  state,models,adapterPlugins:d.adapterPlugins,
   effectiveApprovalMode:()=>approvalMode,
   async changeApprovalMode(mode:unknown,remember:unknown,expected:unknown,permit:()=>boolean,signal:AbortSignal):Promise<AiApprovalModeResult>{
    if(!authorize(permit)||signal.aborted||!modeEditable)return {status:'denied'};
@@ -149,7 +151,7 @@ export function createProviderManagement(d:ProviderManagementDeps){
    if(!authorize(permit)||signal.aborted)return {status:'denied'} as const;
    if(busy||probing)return {status:'busy'} as const;
    probing=true;
-   try{return await createProviderProbe({store:{snapshot},authorize:()=>authorize(permit),approvalMode,approve:d.approveProbe,fetcher:d.models.fetcher})(raw,signal,onPhase);}
+   try{return await createProviderProbe({store:{snapshot},authorize:()=>authorize(permit),approvalMode,approve:d.approveProbe,fetcher:d.models.fetcher,adapterResolver:d.adapterPlugins?.resolve})(raw,signal,onPhase);}
    finally{probing=false;}
   }
  });
