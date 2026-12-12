@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect,useState } from 'react';
 import type { ShellPluginInfo } from '../capabilities/registry';
 import { useCapabilities } from '../capabilities/CapabilityContext';
 import './PluginPanel.css';
@@ -22,6 +22,7 @@ const STATUS_LABEL: Record<string, string> = {
 
 const CAPABILITY_LABELS: Record<string, string> = {
   'file.viewer': '文件查看器',
+  'ai.model-adapter':'AI 模型适配器',
   'workspace.side-panel': '右侧面板',
   'workspace.bottom-panel': '底部 Dock 面板',
 };
@@ -110,6 +111,8 @@ function translated(values: readonly string[], labels: Record<string, string>): 
 
 export function PluginPanel() {
   const { registry, ready, revision, toggle, notice } = useCapabilities();
+  useEffect(()=>{void registry.refreshHostPlugins?.().then(()=>setHostRevision(v=>v+1));},[registry]);
+  const [hostRevision,setHostRevision]=useState(0);void hostRevision;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<PluginFilter>('all');
