@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {parseAiProviderCatalogV2,canonicalAiBaseUrl,type AiProviderCatalogV2,type AiProviderV2,type AiModelV2} from '../../../packages/contracts/ai-provider-catalog.ts';
+import {parseAiProviderProbeDiagnostic} from '../../../packages/contracts/ai-provider-settings.ts';
 import type {AiProviderKeyEdit,AiProviderSettingsPort,AiProviderSettingsState,AiProviderProbeRequest,AiProviderProbeFailure,AiProviderOperationPhase,AiProviderOperationOptions,AiProviderApprovalMode} from '../../../packages/contracts/ai-provider-settings.ts';
 import type {AiWorkState} from '../work-state.ts';
 import './settings-page.css';
@@ -184,7 +185,12 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
   try{
    const r=await abortable(port.probe(q,operationOptions(op)),op.signal);
    if(!alive.current)return;
-   if(r.status!=='ready'){report(false,probeFailure[r.status]??'连接未确认');if(r.status==='conflict')setLoadState('conflict');return;}
+   if(r.status!=='ready'){
+    const d=parseAiProviderProbeDiagnostic(r.diagnostic);
+    const detail=d?[d.httpStatus!==undefined?'HTTP '+d.httpStatus:'未收到 HTTP 响应',d.networkCode?'网络错误码：'+d.networkCode:null,'耗时 '+d.elapsedMs+' ms'].filter(Boolean).join(' · '):'';
+    report(false,(probeFailure[r.status]??'连接未确认')+(detail?'；'+detail:''));
+    if(r.status==='conflict')setLoadState('conflict');return;
+   }
    if(r.operation!==operation)throw Error('invalid response');
    if(r.operation==='discover'){
     if(!Array.isArray(r.models)||r.models.length>512||r.models.some(m=>typeof m!=='string'||!m.trim()||m.length>256||/[\u0000-\u001f\u007f]/.test(m)))throw Error('invalid response');
