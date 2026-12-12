@@ -10,7 +10,10 @@ export type AiTurnEvent=
  | {readonly type:'user-committed'}
  | {readonly type:'assistant-committed'};
 export type AiTurnResult={readonly status:'completed'|'cancelled'|'failed'|'unavailable'|'busy'|'invalid';readonly code?:string};
+export type AiHostAvailability='available'|'not-allowed'|'unavailable';
 export interface AiClientPort {
+ /** Read-only distinction between mode denial and a Host without the AI extension. */
+ availability?():Promise<AiHostAvailability>;
  projects():Promise<readonly AiProject[]>;
  list(projectId:string):Promise<{readonly projectDataId:string|null;readonly sessionIds:readonly string[]}>;
  create(projectId:string):Promise<AiConversation>;

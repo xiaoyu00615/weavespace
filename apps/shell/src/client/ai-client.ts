@@ -37,6 +37,10 @@ export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
   return b;
  };
  return {
+  async availability(){
+   try{if(!allowed())return 'not-allowed';}catch{return 'not-allowed';}
+   return await probeAiHostAvailability()?'available':'unavailable';
+  },
   async projects(){
    const b=await guardedJson('projects',{});
    if(!Array.isArray(b.projectIds)||b.projectIds.length>128||

@@ -7,7 +7,7 @@ import type {AiWorkState} from '../work-state.ts';
 export function ChatPanel({port,work}:{port:AiClientPort;work:AiWorkState}){
  useSyncExternalStore(work.subscribe,work.revision);
  const [projects,setProjects]=useState<readonly AiProject[]>([]);
- const [projectStatus,setProjectStatus]=useState<'loading'|'ready'|'error'>('loading');
+ const [projectStatus,setProjectStatus]=useState<'loading'|'ready'|'error'|'unavailable'>('loading');
  const [project,setProject]=useState('');
  const [dataId,setDataId]=useState<string|null>(null);
  const [ids,setIds]=useState<readonly string[]>([]);
@@ -30,7 +30,14 @@ export function ChatPanel({port,work}:{port:AiClientPort;work:AiWorkState}){
  useEffect(()=>{
   live.current=true;let current=true;
   setProjectStatus('loading');setProjects([]);setProject('');
-  void port.projects().then(p=>{if(current){setProjects(p);setProject(old=>p.some(x=>x.projectId===old)?old:p[0]?.projectId??'');setProjectStatus('ready');}}).catch(()=>{if(current){setProjects([]);setProject('');setProjectStatus('error');}});
+  void (async()=>{
+   const availability=await port.availability?.()??'available';
+   if(!current)return;
+   if(availability==='unavailable'){setProjectStatus('unavailable');return;}
+   if(availability==='not-allowed'){setProjectStatus('error');return;}
+   const p=await port.projects();
+   if(current){setProjects(p);setProject(old=>p.some(x=>x.projectId===old)?old:p[0]?.projectId??'');setProjectStatus('ready');}
+  })().catch(()=>{if(current){setProjects([]);setProject('');setProjectStatus('error');}});
   return()=>{current=false;live.current=false;active.current?.abort();};
  },[port]);
  useEffect(()=>{
@@ -123,11 +130,14 @@ export function ChatPanel({port,work}:{port:AiClientPort;work:AiWorkState}){
    <label>模型<select value={profile} disabled={locked} onChange={e=>setProfile(e.target.value)}><option value="">选择模型</option>{profiles.map(p=><option key={p.id} value={p.id}>{p.label} · {p.model}</option>)}</select></label>
   </div>
   {projectStatus==='error'&&<p className="ws-ai-chat__notice" role="status">无法确认 AI 项目授权列表，请检查 Host 配置后重新打开面板。</p>}
+  {projectStatus==='unavailable'&&<p className="ws-ai-chat__notice" role="status">当前 Host 没有启用普通 AI 扩展。开发环境中，普通 npm run dev 只启动核心工作台；请正常关闭 Host 后，使用相同 workspace store 运行 npm run dev:ai，再刷新页面。首次 AI 项目授权才需要先运行 npm run dev:ai:init。正式环境须使用启用了 AI 的可信 Host 启动配置。</p>}
   {projectStatus==='ready'&&projects.length===0&&<p className="ws-ai-chat__notice" role="status">暂无已授权的 AI 项目。请在本机启动配置中明确选择项目后重启 Host。</p>}
+  {projectStatus==='ready'&&projects.length>0&&!loading&&profiles.length===0&&<p className="ws-ai-chat__notice" role="status">AI Host 已启用，但当前没有生效模型。请进入设置，在模型供应商目录中添加模型、保存并经本机批准；正常关闭 Host 后，使用相同 workspace store 运行 npm run dev:ai 并刷新页面。API Key 输入框会在模型生效后解锁。</p>}
   {work.hasDrafts()&&<div className="ws-ai-chat__actions"><span>有未提交草稿 · 当前页面内保留</span><button type="button" disabled={locked} onClick={()=>{if(window.confirm('放弃所有未发送消息和未提交供应商草稿？已确认会话、已批准配置及密钥不会删除。'))work.discardDrafts();}}>放弃全部草稿</button></div>}
   {work.isBusy()&&!busy&&<p role="status">AI 操作尚未结束，暂不能发起新操作或停用插件。</p>}
   {settings?<div className="ws-ai-chat__settings">
    <h3>当前生效模型的凭据</h3><p>凭据保存于 Windows 系统凭据管理器。下面的供应商草稿不会改变当前模型。</p>
+   {profiles.length===0&&<p role="status">没有已生效的模型时，API Key 输入框会保持禁用。先在下方添加模型并完成本机批准，重启 AI Host 后再输入密钥。</p>}
    <p>API Key：{configured===null?'未确认':configured?'已配置':'未配置'}</p>
    <label>新 API Key<input ref={keyInput} type="password" autoComplete="off" maxLength={2560} disabled={locked||!profile} placeholder="输入后保存"/></label>
    <div className="ws-ai-chat__actions"><button disabled={locked||!profile} onClick={()=>void configure('set')}>保存密钥</button><button disabled={locked||!profile||configured!==true} onClick={()=>void configure('clear')}>删除</button><button disabled={locked||!profile||configured!==true} onClick={()=>void configure('test')}>测试连接</button></div>

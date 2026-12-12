@@ -168,6 +168,9 @@ export async function run(c) {
       if(!available)console.error('AI NOT READY: core workbench is available; check native modules and approved configuration.');
       else console.log('AI HOST READY: connection and credentials still require user verification.');
     }
+    if(withHost && aiRaw===undefined && !c.bootstrap) {
+      console.log('AI HOST DISABLED: this launch starts the core workbench only. If AI was explicitly initialized, restart with npm run dev:ai using the same store.');
+    }
     console.log('DEV READY: ' + url(withShell ? c.shellPort : c.hostPort) + '/');
     await Promise.race([host?.done, shell?.done].filter(Boolean));
     if (!requested) { console.error('Owned process stopped unexpectedly'); process.exitCode = 1; }
