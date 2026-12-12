@@ -64,7 +64,7 @@ export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
    return {status:typeof b.status==='string'&&statuses.includes(b.status)?b.status:'unavailable'} as AiProviderSettingsSaveResult;
   },
   async probe(q){
-   const {response,b}=await providerRequest('probe',q,CONNECTION_TIMEOUT);
+   const {response,b}=await providerRequest('probe',{probe:q},CONNECTION_TIMEOUT);
    if(response.ok&&b.status==='ready'){
     if(b.operation==='test'&&q.operation==='test')return {status:'ready',operation:'test'};
     if(b.operation==='discover'&&q.operation==='discover'&&Array.isArray(b.models)&&b.models.length<=512&&b.models.every(m=>typeof m==='string'&&m.length<=256&&!!m.trim()))return {status:'ready',operation:'discover',models:b.models as string[]};
