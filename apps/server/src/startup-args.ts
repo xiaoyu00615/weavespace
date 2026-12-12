@@ -73,7 +73,7 @@ export type StartupArgs =
       readonly mode: 'managed';
       readonly storeDir: string;
       readonly port: number;
-      readonly aiApprovalMode?: 'strict'|'personal';
+      readonly aiApprovalMode?: 'strict'|'personal'|'auto';
     };
 
 /** 只声明用到的环境变量，避免把整个 `process.env` 当输入。 */
@@ -121,13 +121,13 @@ export function parseStartup(argv: readonly string[], env: StartupEnv = {}): Sta
   let storeFlagSeen = false;
   let missingWorkspaceValue = false;
   let missingStoreValue = false;
-  let aiApprovalMode:'strict'|'personal'|undefined;
+  let aiApprovalMode:'strict'|'personal'|'auto'|undefined;
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if(arg==='--ai-approval'){
       const mode=argv[++i];
-      if(aiApprovalMode!==undefined||(mode!=='strict'&&mode!=='personal'))throw new StartupArgsError('ERR_STARTUP_UNKNOWN_OPTION','Invalid or duplicate AI approval mode');
+      if(aiApprovalMode!==undefined||(mode!=='strict'&&mode!=='personal'&&mode!=='auto'))throw new StartupArgsError('ERR_STARTUP_UNKNOWN_OPTION','Invalid or duplicate AI approval mode');
       aiApprovalMode=mode;continue;
     }
     if (arg === '--workspace') {
