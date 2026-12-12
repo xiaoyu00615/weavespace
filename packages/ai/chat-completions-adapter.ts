@@ -1,5 +1,10 @@
 /** Trusted Host config only: endpoint cannot be supplied by chat messages or plugins. */
 import {ModelServiceError,type ModelAdapter} from './model-service.ts';
+import type {AiProviderProtocolCode} from '../contracts/ai-provider-settings.ts';
+/** Safe parser rule identifier, never upstream JSON or field values. */
+export class ChatProtocolError extends ModelServiceError {
+ constructor(readonly protocolCode:AiProviderProtocolCode){super('protocol');}
+}
 const MAX_WIRE=2*1024*1024,MAX_FRAME=128*1024;
 export function createChatCompletionsAdapter(endpoint:string,fetcher:typeof fetch=fetch):ModelAdapter{
  let url:URL;
@@ -19,33 +24,36 @@ export function createChatCompletionsAdapter(endpoint:string,fetcher:typeof fetc
    }catch{throw new ModelServiceError(input.signal.aborted?'cancelled':'network');}
    if(!response.ok||!response.body||!response.headers.get('content-type')?.toLowerCase().startsWith('text/event-stream')){
     try{await response.body?.cancel();}catch{/* never expose remote error body */}
-    throw new ModelServiceError('provider');
+    if(!response.ok)throw new ModelServiceError('provider');
+    throw new ChatProtocolError(!response.body?'SSE_NO_BODY':'SSE_CONTENT_TYPE');
    }
    const reader=response.body.getReader();
    const decoder=new TextDecoder('utf-8',{fatal:true});
    let total=0,buffer='',data:string[]=[],frameBytes=0,finished=false,done=false;
    function parseFrame(raw:string):string|null{
     if(raw==='[DONE]'){
-     if(!finished)throw new ModelServiceError('protocol');
+     if(!finished)throw new ChatProtocolError('SSE_DONE_BEFORE_STOP');
      done=true;return null;
     }
-    if(finished)throw new ModelServiceError('protocol');
+    if(finished)throw new ChatProtocolError('SSE_FRAME_AFTER_STOP');
     let parsed:unknown;
-    try{parsed=JSON.parse(raw);}catch{throw new ModelServiceError('protocol');}
-    if(!parsed||typeof parsed!=='object')throw new ModelServiceError('protocol');
+    try{parsed=JSON.parse(raw);}catch{throw new ChatProtocolError('SSE_INVALID_JSON');}
+    if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new ChatProtocolError('SSE_INVALID_FRAME');
     const frame=parsed as {error?:unknown;choices?:unknown};
-    if(frame.error||!Array.isArray(frame.choices)||frame.choices.length!==1)throw new ModelServiceError('protocol');
+    if(frame.error)throw new ChatProtocolError('SSE_REMOTE_ERROR');
+    if(!Array.isArray(frame.choices)||frame.choices.length!==1)throw new ChatProtocolError('SSE_CHOICES');
     const choice=frame.choices[0] as {index?:unknown;delta?:unknown;finish_reason?:unknown};
-    if(!choice||choice.index!==0||!choice.delta||typeof choice.delta!=='object')throw new ModelServiceError('protocol');
+    if(!choice||choice.index!==0||!choice.delta||typeof choice.delta!=='object'||Array.isArray(choice.delta))throw new ChatProtocolError('SSE_DELTA_SHAPE');
     const delta=choice.delta as Record<string,unknown>;
-    if(Object.keys(delta).some(k=>k!=='role'&&k!=='content'&&k!=='reasoning_content'&&k!=='reasoning')||
+    if(Object.keys(delta).some(k=>k!=='role'&&k!=='content'&&k!=='reasoning_content'&&k!=='reasoning'))throw new ChatProtocolError('SSE_DELTA_FIELDS');
+    if(
        (delta.reasoning_content!==undefined&&delta.reasoning_content!==null&&typeof delta.reasoning_content!=='string')||
        (delta.reasoning!==undefined&&delta.reasoning!==null&&typeof delta.reasoning!=='string')||
        (delta.role!==undefined&&delta.role!=='assistant')||
-       (delta.content!==undefined&&delta.content!==null&&typeof delta.content!=='string'))throw new ModelServiceError('protocol');
+       (delta.content!==undefined&&delta.content!==null&&typeof delta.content!=='string'))throw new ChatProtocolError('SSE_DELTA_VALUE');
     if(choice.finish_reason==='length')throw new ModelServiceError('limit');
     if(choice.finish_reason==='stop')finished=true;
-    else if(choice.finish_reason!==null&&choice.finish_reason!==undefined)throw new ModelServiceError('protocol');
+    else if(choice.finish_reason!==null&&choice.finish_reason!==undefined)throw new ChatProtocolError('SSE_FINISH_REASON');
     // Reasoning extensions are bounded by the existing wire/frame caps and discarded.
     // Only visible answer text is emitted; tool calls and unknown delta fields remain rejected.
     return typeof delta.content==='string'?delta.content:null;
@@ -70,15 +78,16 @@ export function createChatCompletionsAdapter(endpoint:string,fetcher:typeof fetc
        if(frameBytes>MAX_FRAME)throw new ModelServiceError('limit');
        data.push(value);
       }else if(!line.startsWith(':')&&!line.startsWith('event:')&&!line.startsWith('id:')&&!line.startsWith('retry:')){
-       throw new ModelServiceError('protocol');
+       throw new ChatProtocolError('SSE_INVALID_LINE');
       }
      }
      if(buffer.length>MAX_FRAME)throw new ModelServiceError('limit');
     }
-    if(!done)throw new ModelServiceError('protocol');
+    if(!done)throw new ChatProtocolError('SSE_MISSING_DONE');
    }catch(e){
     if(e instanceof ModelServiceError)throw e;
-    throw new ModelServiceError(input.signal.aborted?'cancelled':'protocol');
+    if(input.signal.aborted)throw new ModelServiceError('cancelled');
+    throw new ChatProtocolError('SSE_STREAM_READ');
    }finally{
     try{await reader.cancel();}catch{/* transport cleanup */}
     reader.releaseLock();
