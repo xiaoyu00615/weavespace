@@ -66,6 +66,22 @@ try {
   $imageEvidence | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $ev 'image-fixture-hashes.json')
   if (@($imageEvidence | Where-Object { -not $_.unchanged }).Count -ne 0) { throw 'Image fixture changed' }
   if ($rc -ne 0) { throw "Browser 166 failed: $rc" }
+  # Actual Chrome process restart, same isolated profile and Shell origin.
+  $previousPid = $chrome.Id
+  foreach ($phase in @('true:false','false:true','true:keep')) {
+    $env:WS_IMAGE_RESTART_PHASE = $phase
+    $label = $phase.Replace(':','-')
+    node tests/browser/179-image-preference-restart.test.mjs 2>&1 | Tee-Object -FilePath (Join-Path $ev "image-restart-$label.log")
+    if ($LASTEXITCODE -ne 0) { throw "Image restart phase failed: $phase" }
+    if ($phase -eq 'true:keep') { break }
+    if (-not $chrome.WaitForExit(15000)) { throw 'Chrome did not close gracefully' }
+    if (Get-NetTCPConnection -LocalPort 9225 -State Listen -ErrorAction SilentlyContinue) { throw 'Old CDP listener still present' }
+    $chrome = Start-Process -FilePath $chromePath -ArgumentList @('--headless=new','--no-first-run','--no-default-browser-check','--disable-background-networking','--remote-debugging-address=127.0.0.1','--remote-debugging-port=9225',('--user-data-dir="' + $profile + '"'),'--window-size=1280,900',$env:WS_A11Y_APP_URL) -RedirectStandardOutput (Join-Path $ev "chrome-restart-$label.stdout.log") -RedirectStandardError (Join-Path $ev "chrome-restart-$label.stderr.log") -PassThru
+    if ($chrome.Id -eq $previousPid) { throw 'Chrome PID did not change' }
+    @{ phase=$phase;previousPid=$previousPid;newPid=$chrome.Id;sameOrigin=$env:WS_A11Y_APP_URL;profileReused=$true } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev "image-restart-$label-pid.json")
+    $previousPid=$chrome.Id
+    Wait-Ready { @((Invoke-RestMethod -Uri 'http://127.0.0.1:9225/json/list' -TimeoutSec 2) | Where-Object { $_.type -eq 'page' -and $_.url -eq $env:WS_A11Y_APP_URL }).Count -eq 1 } $chrome 'Restarted Chrome CDP'
+  }
 } finally {
   try { Stop-Owned $chrome } finally { try { Stop-Owned $vite } finally { Stop-Owned $dockHost } }
 }
