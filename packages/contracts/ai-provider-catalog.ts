@@ -1,0 +1,77 @@
+/** V2 pure metadata contract. No credentials, IO, network, or project authority. */
+import {normalizeAiEndpoint,parseAiCatalog} from './ai-model-catalog.ts';
+
+export type AiProviderProtocol = 'openai-chat-completions';
+export interface AiModelV2 {
+ readonly id:string;
+ readonly modelId:string;
+ readonly displayName:string;
+ readonly enabled:boolean;
+}
+export interface AiProviderV2 {
+ readonly id:string;
+ readonly name:string;
+ readonly protocol:AiProviderProtocol;
+ readonly baseUrl:string;
+ readonly enabled:boolean;
+ readonly models:readonly AiModelV2[];
+}
+export interface AiProviderCatalogV2 {
+ readonly version:2;
+ readonly providers:readonly AiProviderV2[];
+}
+const invalid=()=>Error('Invalid AI provider catalog');
+function record(v:unknown,keys:readonly string[]):Record<string,unknown>{
+ if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).length!==keys.length||!keys.every(k=>Object.hasOwn(v,k)))throw invalid();
+ return v as Record<string,unknown>;
+}
+function id(v:unknown):string{
+ if(typeof v!=='string'||!/^[a-zA-Z0-9._-]{1,128}$/.test(v))throw invalid();
+ return v;
+}
+function label(v:unknown,max:number):string{
+ if(typeof v!=='string'||!v.trim()||v.length>max||/[\u0000-\u001f\u007f]/.test(v))throw invalid();
+ return v.trim();
+}
+function flag(v:unknown):boolean{
+ if(typeof v!=='boolean')throw invalid();
+ return v;
+}
+/** Canonical base URL, preserving the original canonical Chat Completions target. */
+export function canonicalAiBaseUrl(raw:unknown):string{
+ if(typeof raw!=='string')throw invalid();
+ const endpoint=normalizeAiEndpoint(raw,'base');
+ return endpoint.slice(0,-'/chat/completions'.length);
+}
+export function parseAiProviderCatalogV2(raw:unknown):AiProviderCatalogV2{
+ const root=record(raw,['version','providers']);
+ if(root.version!==2||!Array.isArray(root.providers)||root.providers.length>32)throw invalid();
+ const providerIds=new Set<string>(),modelIds=new Set<string>();
+ let modelCount=0;
+ const providers=root.providers.map(value=>{
+  const p=record(value,['id','name','protocol','baseUrl','enabled','models']);
+  const providerId=id(p.id);
+  if(providerIds.has(providerId)||p.protocol!=='openai-chat-completions'||!Array.isArray(p.models))throw invalid();
+  providerIds.add(providerId);
+  const wireIds=new Set<string>();
+  const models=p.models.map(value=>{
+   const m=record(value,['id','modelId','displayName','enabled']);
+   const stableId=id(m.id),modelId=label(m.modelId,256);
+   if(modelIds.has(stableId)||wireIds.has(modelId)||++modelCount>32)throw invalid();
+   modelIds.add(stableId);wireIds.add(modelId);
+   return Object.freeze({id:stableId,modelId,displayName:label(m.displayName,128),enabled:flag(m.enabled)});
+  });
+  return Object.freeze({id:providerId,name:label(p.name,128),protocol:'openai-chat-completions' as const,
+   baseUrl:canonicalAiBaseUrl(p.baseUrl),enabled:flag(p.enabled),models:Object.freeze(models)});
+ });
+ return Object.freeze({version:2,providers:Object.freeze(providers)});
+}
+/** Pure migration candidate only. Caller MUST authenticate the old catalog and handle vault/receipts.
+ * Never infer that identical URLs mean identical accounts; preserve every legacy stable model ID.
+ */
+export function planLegacyAiProviderCatalog(raw:unknown):AiProviderCatalogV2{
+ return parseAiProviderCatalogV2({version:2,providers:parseAiCatalog(raw).map(p=>({
+  id:p.id,name:p.label,protocol:'openai-chat-completions',baseUrl:p.endpoint,enabled:true,
+  models:[{id:p.id,modelId:p.model,displayName:p.label,enabled:true}]
+ }))});
+}
