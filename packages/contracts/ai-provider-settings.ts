@@ -13,9 +13,14 @@ export interface AiProviderSettingsState {
 export type AiProviderKeyEdit =
  | {readonly providerId:string;readonly operation:'set';readonly secret:string}
  | {readonly providerId:string;readonly operation:'clear'};
+export type AiProviderOperationPhase='approval'|'connecting'|'persisting';
+export interface AiProviderOperationOptions {
+ readonly signal?:AbortSignal;
+ readonly onPhase?:(phase:AiProviderOperationPhase)=>void;
+}
 export type AiProviderSettingsSaveResult =
  | {readonly status:'ready';readonly state:AiProviderSettingsState}
- | {readonly status:'conflict'|'denied'|'invalid'|'unavailable'|'unknown'|'cancelled'};
+ | {readonly status:'conflict'|'denied'|'invalid'|'unavailable'|'unknown'|'cancelled'|'approval-timeout'|'approval-unavailable'};
 export type AiProviderProbeRequest={
  readonly providerId:string;
  readonly protocol:AiProviderProtocol;
@@ -23,7 +28,7 @@ export type AiProviderProbeRequest={
  readonly expectedRevision:string|null;
  readonly credential:{readonly source:'saved'}|{readonly source:'draft';readonly secret:string};
 } & ({readonly operation:'discover'}|{readonly operation:'test';readonly modelId:string});
-export type AiProviderProbeFailure='denied'|'cancelled'|'conflict'|'invalid'|'missing-key'|'auth'|'forbidden'|'not-found'|'rate-limit'|'payment'|'network'|'timeout'|'protocol'|'provider'|'unavailable'|'limit'|'busy';
+export type AiProviderProbeFailure='denied'|'cancelled'|'approval-timeout'|'approval-unavailable'|'conflict'|'invalid'|'missing-key'|'auth'|'forbidden'|'not-found'|'rate-limit'|'payment'|'network'|'timeout'|'protocol'|'provider'|'unavailable'|'limit'|'busy';
 export type AiProviderProbeResult=
  | {readonly status:'ready';readonly operation:'discover';readonly models:readonly string[]}
  | {readonly status:'ready';readonly operation:'test'}
@@ -32,7 +37,7 @@ export interface AiProviderSettingsPort {
  /** False only for an explicitly legacy Host. Unreachable Hosts remain editable drafts. */
  supported?():Promise<boolean>;
  /** Explicit user-initiated test; Host independently approves exact destination. */
- probe?(request:AiProviderProbeRequest):Promise<AiProviderProbeResult>;
+ probe?(request:AiProviderProbeRequest,options?:AiProviderOperationOptions):Promise<AiProviderProbeResult>;
  read():Promise<AiProviderSettingsState>;
- save(catalog:AiProviderCatalogV2,edits:readonly AiProviderKeyEdit[],expectedRevision:string|null):Promise<AiProviderSettingsSaveResult>;
+ save(catalog:AiProviderCatalogV2,edits:readonly AiProviderKeyEdit[],expectedRevision:string|null,options?:AiProviderOperationOptions):Promise<AiProviderSettingsSaveResult>;
 }
