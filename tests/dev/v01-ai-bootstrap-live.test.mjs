@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {spawn} from 'node:child_process';
+import {createRequire} from 'node:module';
+import {createShellServer} from '../../apps/server/src/server.ts';
+import {createAiHostExtension} from '../../apps/server/src/ai-host-extension.ts';
+import {inspectDevAi} from '../../tools/dev/v012-ai-doctor.mjs';
 import {createServer} from 'node:net';
 import {mkdtempSync,mkdirSync,rmSync,writeFileSync,realpathSync,readdirSync,existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -40,6 +44,7 @@ test('BOOT06 real Windows vault and Managed Host: repeat startup, catalog recove
  const vault=loadBootstrapVault(root),owned=new Set();
  const wrapped={read:k=>vault.read(k),write:(k,v)=>{owned.add(k);return vault.write(k,v);},remove:k=>vault.remove(k)};
  const children=[];
+ let stagingHost;
  const hp=await freePort();let sp=await freePort();while(sp===hp)sp=await freePort();
  const origin='http://127.0.0.1:'+hp;
  async function post(action,body){
@@ -61,7 +66,30 @@ test('BOOT06 real Windows vault and Managed Host: repeat startup, catalog recove
   const boot=createBootstrapStore(store,wrapped);
   boot.save(buildAiHostConfig({storeDir:store,projectIds:['project-a'],catalog:[],allowEmpty:true}));
   const profile={id:'fixture',label:'Fixture',model:'synthetic',endpoint:'https://example.test/v1/chat/completions'};
-  createApprovedCatalogStore(store,wrapped).save([profile]);
+  assert.deepEqual(inspectDevAi(root,store).catalog,{state:'absent'});
+  assert.deepEqual(inspectDevAi(root,store).authorization,{state:'verified',projectCount:1});
+  // Real managed Store and HTTP stage route, real native vault; only the OS
+  // approval decision is injected at the existing trusted extension seam.
+  let approve=false;
+  const native=createRequire(import.meta.url)(join(root,'packages/storage/native/windows/build/Release/ai_session_native.node'));
+  stagingHost=await createShellServer({port:0,managedStore:{dir:store},createLocalExtension:deps=>
+   createAiHostExtension({...deps,config:{native,projects:[{projectId:projects[0].projectId,rootToken:projects[0].rootToken}],
+    models:{catalog:[],vault:wrapped,canUse:()=>true,canManage:()=>true,fetcher:async()=>{throw Error('unexpected external call');}},
+    catalogActivation:{store:createApprovedCatalogStore(store,wrapped),approve:async()=>approve}}})});
+  const stagePost=async(action,body)=>{
+   const token=(await (await fetch(stagingHost.url+'/api/session-token')).json()).token;
+   const r=await fetch(stagingHost.url+'/api/extensions/ai/'+action,{method:'POST',headers:{'content-type':'application/json','x-ws-token':token,origin:stagingHost.url},body:JSON.stringify(body),signal:AbortSignal.timeout(5000)});
+   return {status:r.status,body:await r.json()};
+  };
+  const q={projectId:'project-a',catalog:[profile]};
+  assert.deepEqual(await stagePost('model-catalog-stage',q),{status:409,body:{status:'cancelled'}});
+  assert.deepEqual(inspectDevAi(root,store).catalog,{state:'absent'});
+  approve=true;
+  assert.deepEqual(await stagePost('model-catalog-stage',q),{status:200,body:{status:'ready',restartRequired:true}});
+  assert.deepEqual(inspectDevAi(root,store).catalog,{state:'verified',count:1});
+  assert.deepEqual(await stagePost('models',{projectId:'project-a'}),{status:200,body:{status:'ready',profiles:[]}});
+  await stagingHost.close();stagingHost=undefined;
+  assert.equal(existsSync(join(store,'workspace.lock')),false);
   let s=await launch('host');
   assert.equal((await (await fetch(origin+'/api/extensions/ai/availability')).json()).available,false);
   assert.equal(await stop(s),0);
@@ -70,6 +98,8 @@ test('BOOT06 real Windows vault and Managed Host: repeat startup, catalog recove
    assert.match(s.output,/AI HOST READY/);
    assert.deepEqual(await post('projects',{}),{status:200,body:{status:'ready',projectIds:['project-a']}});
    assert.deepEqual(await post('model-catalog',{projectId:'project-a'}),{status:200,body:{status:'ready',catalog:[profile]}});
+   assert.deepEqual(await post('models',{projectId:'project-a'}),{status:200,body:{status:'ready',profiles:[{id:profile.id,label:profile.label,model:profile.model}]}});
+   assert.deepEqual(inspectDevAi(root,store).catalog,{state:'verified',count:1});
    assert.equal((await post('model-catalog',{projectId:'project-b'})).status,403);
    assert.equal(await stop(s),0);
    assert.equal(existsSync(join(store,'workspace.lock')),false);
@@ -81,8 +111,22 @@ test('BOOT06 real Windows vault and Managed Host: repeat startup, catalog recove
   assert.notEqual(s.code,0);assert.ok(!s.output.includes('DEV READY:'));
   assert.equal(existsSync(join(store,'workspace.lock')),false);
  }finally{
+  if(stagingHost)await stagingHost.close();
   for(const s of children)if(!s.closed)await stop(s);
   for(const key of owned)vault.remove(key);
   rmSync(base,{recursive:true,force:true});
  }
+});
+
+test('BOOT07 AI doctor does not classify empty, unmarked or release stores',()=>{
+ const base=mkdtempSync(join(realpathSync.native(tmpdir()),'ws-ai-doctor-readonly-'));
+ try{
+  const empty=join(base,'empty');mkdirSync(empty);
+  const denied=()=>{throw Error('vault must not load for unclassified store');};
+  assert.equal(inspectDevAi(root,empty,denied).storeKind,'unconfirmed');
+  assert.deepEqual(readdirSync(empty),[]);
+  const release=join(base,'release');mkdirSync(release);ensureStoreKind(release,'release');
+  const before=readdirSync(release);assert.equal(inspectDevAi(root,release,denied).storeKind,'unconfirmed');
+  assert.deepEqual(readdirSync(release),before);
+ }finally{rmSync(base,{recursive:true,force:true});}
 });
