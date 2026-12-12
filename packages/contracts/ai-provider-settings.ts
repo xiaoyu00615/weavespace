@@ -42,6 +42,7 @@ export const AI_PROVIDER_PROTOCOL_CODES=['SSE_ADAPTER_CONFLICT','SSE_CONTENT_TYP
 export type AiProviderProtocolCode=typeof AI_PROVIDER_PROTOCOL_CODES[number];
 export interface AiProviderProbeDiagnostic {
  readonly protocolCode?:AiProviderProtocolCode;
+ readonly adapterId?:string;
  readonly elapsedMs:number;
  readonly httpStatus?:number;
  readonly networkCode?:AiProviderNetworkCode;
@@ -53,11 +54,12 @@ export function parseAiProviderProbeDiagnostic(value:unknown):AiProviderProbeDia
  const httpStatus=typeof v.httpStatus==='number'&&Number.isInteger(v.httpStatus)&&v.httpStatus>=100&&v.httpStatus<=599?v.httpStatus:undefined;
  const networkCode=AI_PROVIDER_NETWORK_CODES.find(code=>code===v.networkCode);
  const protocolCode=AI_PROVIDER_PROTOCOL_CODES.find(code=>code===v.protocolCode);
- return {elapsedMs:v.elapsedMs,...(protocolCode?{protocolCode}:{}),...(httpStatus!==undefined?{httpStatus}:{}),...(networkCode?{networkCode}:{})};
+ const adapterId=typeof v.adapterId==='string'&&/^[a-z0-9][a-z0-9.-]{0,100}$/.test(v.adapterId)?v.adapterId:undefined;
+ return {elapsedMs:v.elapsedMs,...(adapterId?{adapterId}:{}),...(protocolCode?{protocolCode}:{}),...(httpStatus!==undefined?{httpStatus}:{}),...(networkCode?{networkCode}:{})};
 }
 export type AiProviderProbeResult=
  | {readonly status:'ready';readonly operation:'discover';readonly models:readonly string[]}
- | {readonly status:'ready';readonly operation:'test'}
+ | {readonly status:'ready';readonly operation:'test';readonly adapterId?:string}
  | {readonly status:AiProviderProbeFailure;readonly diagnostic?:AiProviderProbeDiagnostic};
 export type AiApprovalModeResult={readonly status:'ready';readonly mode:AiProviderApprovalMode;readonly remembered:boolean}|{readonly status:'busy'|'denied'|'invalid'|'cancelled'|'approval-timeout'|'approval-unavailable'|'unavailable'|'conflict'};
 export interface AiProviderSettingsPort {
