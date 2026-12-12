@@ -52,6 +52,8 @@ try {
   $before = (Get-FileHash -LiteralPath $doc -Algorithm SHA256).Hash
   $fallback = Join-Path $fixture 'project-a/fallback.json'
   $fallbackBefore = (Get-FileHash -LiteralPath $fallback -Algorithm SHA256).Hash
+  $imageHashes = @{}
+  foreach ($name in @('fixture.png','fixture.jpg','fixture.webp','invalid.png')) { $imageHashes[$name] = (Get-FileHash -LiteralPath (Join-Path $fixture "project-a/$name") -Algorithm SHA256).Hash }
   node tests/browser/166-ui-f06-03b-layout-managed.test.mjs 2>&1 | Tee-Object -FilePath (Join-Path $ev 'browser166-native.log')
   $rc = $LASTEXITCODE
   $after = (Get-FileHash -LiteralPath $doc -Algorithm SHA256).Hash
@@ -60,6 +62,9 @@ try {
   $fallbackAfter = (Get-FileHash -LiteralPath $fallback -Algorithm SHA256).Hash
   @{ before=$fallbackBefore; after=$fallbackAfter; unchanged=($fallbackBefore -eq $fallbackAfter) } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'fallback-fixture-hash.json')
   if ($before -ne $after -or $fallbackBefore -ne $fallbackAfter) { throw 'Managed fixture file changed' }
+  $imageEvidence = foreach ($name in $imageHashes.Keys) { $actualHash = (Get-FileHash -LiteralPath (Join-Path $fixture "project-a/$name") -Algorithm SHA256).Hash; @{name=$name;before=$imageHashes[$name];after=$actualHash;unchanged=($actualHash -eq $imageHashes[$name])} }
+  $imageEvidence | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $ev 'image-fixture-hashes.json')
+  if (@($imageEvidence | Where-Object { -not $_.unchanged }).Count -ne 0) { throw 'Image fixture changed' }
   if ($rc -ne 0) { throw "Browser 166 failed: $rc" }
 } finally {
   try { Stop-Owned $chrome } finally { try { Stop-Owned $vite } finally { Stop-Owned $dockHost } }

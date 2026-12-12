@@ -154,6 +154,43 @@ try{
    assert.equal(await raw(B),bInitial);assert.equal(await raw(A),savedA);assert.equal(await raw(foreign),fInitial);
    await shot('verified-B');
  });
+ await test('IMG02-project-images-use-readonly-host-and-disable-blocks-read',async()=>{
+   await wait(live(B));
+   const id='weavespace.image-viewer';
+   const count=path=>report.requests.filter(q=>q.path===path).length;
+   const before={open:count('/api/open'),edit:count('/api/edit'),save:count('/api/save'),preview:count('/api/readonly-preview')};
+   const activate=async(name)=>{
+     const found=await ev("(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==="+JSON.stringify(name)+");if(!n)return false;n.closest('.tree__row').click();return true})()");
+     assert.equal(found,true,name+' visible');
+   };
+   for(const [name,w] of [['fixture.png',1],['fixture.jpg',2],['fixture.webp',2]]){
+     await activate(name);
+     await wait("document.querySelector('.project-readonly-preview .quick-preview__name')?.textContent==="+JSON.stringify(name)+"&&document.querySelector('.project-readonly-preview img')?.naturalWidth==="+w);
+     assert.equal(await ev("!!document.querySelector('.editor__area')"),false);
+     assert.equal(await ev("!!document.querySelector('.toolbar__save')"),false);
+   }
+   assert.equal(count('/api/readonly-preview'),before.preview+3);
+   await shot('project-image-webp');
+   await activate('invalid.png');
+   await wait("!!document.querySelector('.project-readonly-preview [role=alert]')");
+   assert.equal(await ev("!!document.querySelector('.project-readonly-preview img')"),false);
+   assert.equal(count('/api/readonly-preview'),before.preview+4);
+   await click('#workbench-nav-plugins');
+   await wait("!!document.querySelector('[data-plugin-select=\""+id+"\"]')");
+   await click('[data-plugin-select="'+id+'"]');
+   await click('[data-plugin="'+id+'"]');
+   await wait("document.querySelector('[data-plugin=\""+id+"\"]')?.dataset.active==='false'");
+   await click('#workbench-nav-projects');
+   await wait("!document.querySelector('.project-readonly-preview')");
+   await activate('fixture.png');await delay(400);
+   assert.equal(count('/api/readonly-preview'),before.preview+4,'disabled plugin must not read project image');
+   await click('#workbench-nav-plugins');await click('[data-plugin-select="'+id+'"]');await click('[data-plugin="'+id+'"]');
+   await wait("document.querySelector('[data-plugin=\""+id+"\"]')?.dataset.active==='true'");
+   await click('#workbench-nav-projects');
+   await activate('fixture.png');await wait("document.querySelector('.project-readonly-preview img')?.naturalWidth===1");
+   await click('.project-readonly-preview header button');await wait("!document.querySelector('.project-readonly-preview')");
+   assert.equal(count('/api/open'),before.open);assert.equal(count('/api/edit'),before.edit);assert.equal(count('/api/save'),before.save);
+ });
  await test('M05b-fallback-text-dirty-blocks-plugin-deactivation',async()=>{
    await wait(live(B));
    assert.equal(await ev("document.querySelectorAll('.tree__dot--dirty').length"),0,'no earlier dirty project file may satisfy the stop guard');
@@ -222,7 +259,7 @@ try{
    assert.equal(await ev("!!document.querySelector('.tree__create-input[aria-label=\"新名称\"]')"),false,'double click must open, not enter rename');
    await shot('double-click-open');
  });
- exit=report.cases.length===9&&report.cases.every(x=>x.ok)?0:1;
+ exit=report.cases.length===10&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'browser166-layout.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit,fatal:report.fatal}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);
