@@ -1,7 +1,7 @@
 name: WeaveSpace REL-01 updater contracts
 on:
   push:
-    branches: [wip/rel-01-versioned-updater, wip/rel-final-02-unified-candidate, wip/rel-final-03b-updater-security-fix, wip/rel-final-03b2-publisher-gate, wip/rel-final-04a-publisher-execution, wip/rel-final-04b-windows-acl, wip/rel-final-04c-mark-quarantine-audit, wip/rel-final-04c-r1-mark-startup, wip/rel-final-04c-r2-mark-lifecycle, wip/rel-final-04c-r3-browser-recovery, wip/rel-final-04d-final-candidate, wip/rel-final-04d-security-review, wip/rel-final-04d-r2-unified-candidate, release/v0.1-mainline-docs, main, fix/v01-audit-f07-formal-startup, wip/v01-final-delivery-integration]
+    branches: [wip/v011-hf11-validation, wip/rel-01-versioned-updater, wip/rel-final-02-unified-candidate, wip/rel-final-03b-updater-security-fix, wip/rel-final-03b2-publisher-gate, wip/rel-final-04a-publisher-execution, wip/rel-final-04b-windows-acl, wip/rel-final-04c-mark-quarantine-audit, wip/rel-final-04c-r1-mark-startup, wip/rel-final-04c-r2-mark-lifecycle, wip/rel-final-04c-r3-browser-recovery, wip/rel-final-04d-final-candidate, wip/rel-final-04d-security-review, wip/rel-final-04d-r2-unified-candidate, release/v0.1-mainline-docs, main, fix/v01-audit-f07-formal-startup, wip/v01-final-delivery-integration]
 permissions:
   contents: read
 jobs:
