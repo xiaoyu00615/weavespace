@@ -1,10 +1,10 @@
 /** Host-only draft probes. No project data, no writes, no automatic redirects. */
 import {canonicalAiBaseUrl,type AiProviderV2} from '../../../packages/contracts/ai-provider-catalog.ts';
 import {normalizeAiEndpoint} from '../../../packages/contracts/ai-model-catalog.ts';
-import {AI_PROVIDER_NETWORK_CODES,type AiProviderNetworkCode,type AiProviderProbeDiagnostic} from '../../../packages/contracts/ai-provider-settings.ts';
+import {AI_PROVIDER_NETWORK_CODES,type AiProviderNetworkCode,type AiProviderProbeDiagnostic,type AiProviderProtocolCode} from '../../../packages/contracts/ai-provider-settings.ts';
 import type {AiProviderProbeRequest,AiProviderProbeResult,AiProviderProbeFailure,AiProviderOperationPhase,AiProviderApprovalMode} from '../../../packages/contracts/ai-provider-settings.ts';
 import {providerCredentialTarget} from '../../../packages/ai/provider-model-config.ts';
-import {createChatCompletionsAdapter} from '../../../packages/ai/chat-completions-adapter.ts';
+import {createChatCompletionsAdapter,ChatProtocolError} from '../../../packages/ai/chat-completions-adapter.ts';
 import {ModelServiceError} from '../../../packages/ai/model-service.ts';
 import type {createApprovedProviderStore} from './ai-approved-provider-store.ts';
 import type {ProviderApprovalOutcome} from './ai-provider-native-approval.ts';
@@ -71,10 +71,10 @@ export function createProviderProbe(deps:Deps){
   if(signal.aborted)controller.abort();
   let timer:ReturnType<typeof setTimeout>|undefined,revoked:ReturnType<typeof setInterval>|undefined;
   let expired=false,secret='',remoteFailure:AiProviderProbeFailure|undefined;
-  let started:number|undefined,receivedStatus:number|undefined,transportCode:AiProviderNetworkCode|undefined;
+  let started:number|undefined,receivedStatus:number|undefined,transportCode:AiProviderNetworkCode|undefined,protocolCode:AiProviderProtocolCode|undefined;
   const diagnosed=(status:AiProviderProbeFailure):AiProviderProbeResult=>{
    if(started===undefined)return failure(status);
-   const diagnostic:AiProviderProbeDiagnostic={elapsedMs:Math.min(600_000,Math.max(0,Math.round(performance.now()-started))),...(receivedStatus!==undefined?{httpStatus:receivedStatus}:{}),...(status==='network'&&transportCode?{networkCode:transportCode}:{})};
+   const diagnostic:AiProviderProbeDiagnostic={elapsedMs:Math.min(600_000,Math.max(0,Math.round(performance.now()-started))),...(receivedStatus!==undefined?{httpStatus:receivedStatus}:{}),...(status==='network'&&transportCode?{networkCode:transportCode}:{}),...(status==='protocol'&&protocolCode?{protocolCode}:{})};
    return {status,diagnostic};
   };
   const check=()=>{if(!allowed()||controller.signal.aborted)throw Error('cancelled');};
@@ -118,7 +118,7 @@ export function createProviderProbe(deps:Deps){
      while(true){check();const next=await abortable(Promise.resolve(iterator.next()),controller.signal);if(next.done)break;
       output+=Buffer.byteLength(next.value);if(output>65536)return diagnosed('limit');}
     }finally{void iterator.return?.().catch(()=>{});}
-    check();if(!output)return diagnosed('protocol');
+    check();if(!output){protocolCode='SSE_EMPTY_ANSWER';return diagnosed('protocol');}
     if((deps.store.snapshot()?.revision??null)!==q.expectedRevision)return failure('conflict');
     return {status:'ready',operation:'test'};
    }
@@ -150,6 +150,7 @@ export function createProviderProbe(deps:Deps){
    if(!allowed())return failure('denied');
    if(controller.signal.aborted)return failure('cancelled');
    if(remoteFailure)return diagnosed(remoteFailure);
+   if(e instanceof ChatProtocolError)protocolCode=e.protocolCode;
    if(e instanceof ModelServiceError)return diagnosed(e.code==='limit'?'limit':e.code==='protocol'?'protocol':e.code==='network'?'network':'provider');
    return failure('unavailable');
   }finally{
