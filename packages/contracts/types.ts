@@ -178,6 +178,18 @@ export interface SidePanelCapability {
   render(input: SidePanelInput): unknown;
 }
 
+/**
+ * Optional owner-bound settings for one existing Side Dock contribution.
+ * The navigation identity/order/title come exclusively from the Side Dock.
+ * The plugin owns the opaque view and all of its business state; the host
+ * provides no additional project, filesystem, or credential authority.
+ */
+export interface SettingsPageCapability {
+  readonly apiVersion: 1;
+  readonly panelId: string;
+  render(): unknown;
+}
+
 /** 结构化日志记录（docs/09 必填字段）。 */
 export interface LogRecord {
   timestamp: string;
