@@ -37,6 +37,22 @@
   background: var(--surface);
   color: var(--text);
 }
+
+.ws-dock__resize {
+  flex: 0 0 5px;
+  min-height: 5px;
+  cursor: ns-resize;
+  touch-action: none;
+  background: transparent;
+}
+.ws-dock__resize:hover {
+  background: var(--border);
+}
+.ws-dock__resize:focus-visible {
+  outline: 1px solid var(--text);
+  outline-offset: -2px;
+}
+
 .ws-dock__header {
   display: flex;
   align-items: center;

@@ -1,6 +1,13 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useBottomPanels } from '../../capabilities/CapabilityContext';
 import { resolveBottomPanelKey } from '../../capabilities/bottom-panels';
+import {
+  getBrowserPreferenceStorage,
+  readBottomDockHeight,
+  readBottomDockPreference,
+  writeBottomDockHeight,
+  writeBottomDockPreference,
+} from '../../preferences/workbench-preferences.ts';
 import { useWorkspace } from '../../state/WorkspaceContext';
 import { listPanes } from '../../state/layout-tree';
 import { BottomPanelContent } from './BottomPanelContent';
@@ -10,17 +17,68 @@ import './dock.css';
 export function BottomDock({projectVisible}: {projectVisible:boolean}) {
   const panels=useBottomPanels();
   const {state}=useWorkspace();
-  const [expanded,setExpanded]=useState(false);
-  const [requested,setRequested]=useState<string|null>(null);
+  const [initialPreference]=useState(()=>readBottomDockPreference(getBrowserPreferenceStorage()));
+  const [expanded,setExpanded]=useState(initialPreference.expanded);
+  const [requested,setRequested]=useState<string|null>(initialPreference.selectedKey);
+  const [preferredHeight,setPreferredHeight]=useState<number|null>(()=>readBottomDockHeight(getBrowserPreferenceStorage()));
+  const [maxHeight,setMaxHeight]=useState(()=>Math.max(88,Math.min(420,Math.floor(window.innerHeight*0.45)-40)));
   const selected=resolveBottomPanelKey(panels,requested);
   const active=panels.find(p=>p.key===selected);
   const id=useId();
+  const dockRef=useRef<HTMLElement|null>(null);
   const buttons=useRef(new Map<string,HTMLButtonElement>());
+  const drag=useRef<{pointerId:number;y:number;height:number}|null>(null);
+  const defaultHeight=Math.max(88,Math.min(220,Math.round(window.innerHeight*0.24)));
+  const height=Math.min(preferredHeight??defaultHeight,maxHeight);
+  const heightRef=useRef(height);
+
   useEffect(()=>{
-    if(requested!==selected) setRequested(selected);
-    if(selected===null) setExpanded(false);
+    heightRef.current=height;
+  },[height]);
+
+  useEffect(()=>{
+    const parent=dockRef.current?.parentElement;
+    if(!parent)return;
+    const update=()=>setMaxHeight(Math.max(88,Math.min(420,Math.floor(parent.clientHeight*0.45)-34)));
+    update();
+    const observer=new ResizeObserver(update);
+    observer.observe(parent);
+    return ()=>observer.disconnect();
+  },[]);
+
+  useEffect(()=>{
+    // Keep a saved key while its provider is temporarily disabled; the resolver
+    // displays a safe fallback without overwriting the user's preferred panel.
+    if(requested===null&&selected!==null)setRequested(selected);
   },[requested,selected]);
 
+  function persistDock(expandedValue:boolean,selectedKey:string|null){
+    writeBottomDockPreference(getBrowserPreferenceStorage(),{expanded:expandedValue,selectedKey});
+  }
+  function choose(key:string){
+    setRequested(key);
+    persistDock(expanded,key);
+  }
+  function changeHeight(value:number){
+    const next=Math.max(88,Math.min(Math.round(value),maxHeight));
+    heightRef.current=next;
+    setPreferredHeight(next);
+  }
+  function stopResize(pointerId:number){
+    if(drag.current?.pointerId!==pointerId)return;
+    drag.current=null;
+    writeBottomDockHeight(getBrowserPreferenceStorage(),heightRef.current);
+  }
+  function onResizeKey(event:KeyboardEvent<HTMLDivElement>){
+    if(event.defaultPrevented||event.nativeEvent.isComposing||event.nativeEvent.keyCode===229||event.ctrlKey||event.altKey||event.metaKey)return;
+    const step=event.shiftKey?40:10;
+    const next=event.key==='ArrowUp'?height+step:event.key==='ArrowDown'?height-step
+      :event.key==='Home'?88:event.key==='End'?maxHeight:null;
+    if(next===null)return;
+    event.preventDefault();
+    changeHeight(next);
+    writeBottomDockHeight(getBrowserPreferenceStorage(),heightRef.current);
+  }
   function onTabKey(event:KeyboardEvent<HTMLButtonElement>,key:string) {
     if(event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode===229
       || event.ctrlKey || event.metaKey || event.altKey || !panels.length) return;
@@ -31,33 +89,60 @@ export function BottomDock({projectVisible}: {projectVisible:boolean}) {
       :event.key==='Home'?0:event.key==='End'?panels.length-1:null;
     if(next===null) return;
     event.preventDefault();
-    setRequested(panels[next].key);
+    choose(panels[next].key);
     buttons.current.get(panels[next].key)?.focus();
   }
 
   // No plugin view is mounted in independent pages or with zero valid providers.
-  // The host's session-local selection and open state survive navigation.
   if(!projectVisible || !active) return null;
   const bodyId=id+'-body';
   return (
-    <section className="ws-dock" aria-label="底部插件面板" data-expanded={expanded}>
+    <section ref={dockRef} className="ws-dock" aria-label="底部插件面板" data-expanded={expanded}>
+      {expanded&&<div className="ws-dock__resize" role="separator" tabIndex={0}
+        aria-label="调整底部面板高度" aria-orientation="horizontal"
+        aria-valuemin={88} aria-valuemax={maxHeight} aria-valuenow={height} aria-valuetext={height+' 像素'}
+        title="拖动调整底部面板高度 · 双击恢复默认"
+        onPointerDown={event=>{
+          if(!event.isPrimary||event.button!==0||drag.current)return;
+          event.preventDefault();
+          event.currentTarget.focus({preventScroll:true});
+          event.currentTarget.setPointerCapture(event.pointerId);
+          drag.current={pointerId:event.pointerId,y:event.clientY,height};
+        }}
+        onPointerMove={event=>{
+          const start=drag.current;
+          if(start?.pointerId===event.pointerId)changeHeight(start.height+start.y-event.clientY);
+        }}
+        onPointerUp={event=>stopResize(event.pointerId)}
+        onPointerCancel={event=>stopResize(event.pointerId)}
+        onLostPointerCapture={event=>stopResize(event.pointerId)}
+        onDoubleClick={()=>{
+          const reset=Math.max(88,Math.min(220,defaultHeight,maxHeight));
+          changeHeight(reset);
+          writeBottomDockHeight(getBrowserPreferenceStorage(),reset);
+        }}
+        onKeyDown={onResizeKey}/>}
       <header className="ws-dock__header">
         <button className="ws-dock__toggle" type="button" aria-expanded={expanded}
           aria-controls={bodyId} aria-label={expanded?'收起底部面板':'展开底部面板'}
-          onClick={()=>setExpanded(v=>!v)}>
+          onClick={()=>{
+            const next=!expanded;
+            setExpanded(next);
+            persistDock(next,requested??selected);
+          }}>
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d={expanded?'M4 6l4 4 4-4':'M4 10l4-4 4 4'} fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg>
           <span>底部面板</span>
         </button>
         {!expanded && <span className="ws-dock__current">{active.title}</span>}
       </header>
-      <div id={bodyId} className="ws-dock__body" hidden={!expanded}>
+      <div id={bodyId} className="ws-dock__body" hidden={!expanded} style={{height:height+'px'}}>
         {expanded && <>
           <div className="ws-dock__tabs" role="tablist" aria-label="底部插件">
             {panels.map(panel=><button type="button" role="tab" key={panel.key}
               id={id+'-tab-'+panel.key} aria-controls={id+'-content-'+panel.key}
               aria-selected={selected===panel.key} tabIndex={selected===panel.key?0:-1}
               ref={node=>{if(node)buttons.current.set(panel.key,node);else buttons.current.delete(panel.key);}}
-              onClick={()=>setRequested(panel.key)} onKeyDown={event=>onTabKey(event,panel.key)}>
+              onClick={()=>choose(panel.key)} onKeyDown={event=>onTabKey(event,panel.key)}>
               {panel.title}
             </button>)}
           </div>

@@ -7,7 +7,12 @@ on:
       - 'apps/shell/src/capabilities/registry.ts'
       - 'apps/shell/src/capabilities/CapabilityContext.tsx'
       - 'apps/shell/src/layout/ShellLayout.tsx'
+      - 'apps/shell/src/components/dock/BottomDock.tsx'
+      - 'apps/shell/src/components/dock/dock.css'
       - 'tests/suites/172-workbench-preferences.test.ts'
+      - 'tests/suites/162-ui-f06-02-side-dock-cutover.test.ts'
+      - 'tests/suites/164-ui-f06-03b-layout-persistence.test.ts'
+      - 'tests/suites/165-ui-f06-03b-layout-integration.test.ts'
       - '.github/workflows/v011-workbench-preferences.yml'
 permissions:
   contents: read
@@ -36,7 +41,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Workbench preference contracts
         run: |
-          node --experimental-strip-types --test tests/suites/172-workbench-preferences.test.ts 2>&1 | Tee-Object -FilePath workbench-preferences.tap
+          node --experimental-strip-types --test tests/suites/162-ui-f06-02-side-dock-cutover.test.ts tests/suites/164-ui-f06-03b-layout-persistence.test.ts tests/suites/165-ui-f06-03b-layout-integration.test.ts tests/suites/172-workbench-preferences.test.ts 2>&1 | Tee-Object -FilePath workbench-preferences.tap
           exit $LASTEXITCODE
       - name: Typecheck and Shell build
         run: |

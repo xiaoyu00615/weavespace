@@ -2,14 +2,20 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   AI_CHAT_PLUGIN_ID,
+  BOTTOM_DOCK_HEIGHT_STORAGE_KEY,
+  BOTTOM_DOCK_PREFERENCES_STORAGE_KEY,
   DSH_AGENT_PLUGIN_ID,
   PLUGIN_PREFERENCES_STORAGE_KEY,
   PROJECT_SIDEBAR_WIDTH_STORAGE_KEY,
   createPluginPreferenceStore,
+  readBottomDockHeight,
+  readBottomDockPreference,
   isPersistablePluginId,
   readProjectSidebarWidth,
   shouldActivatePlugin,
   writeProjectSidebarWidth,
+  writeBottomDockHeight,
+  writeBottomDockPreference,
   type PreferenceStorage,
 } from '../../apps/shell/src/preferences/workbench-preferences.ts';
 
@@ -99,4 +105,29 @@ test('WB-PREF-06 project sidebar width is versioned, bounded and restored', () =
   assert.equal(readProjectSidebarWidth(storage), 260);
   storage.values.set(PROJECT_SIDEBAR_WIDTH_STORAGE_KEY, JSON.stringify({ version: 1, width: 999 }));
   assert.equal(readProjectSidebarWidth(storage), 260);
+});
+
+test('WB-PREF-07 bottom Dock expanded and selected panel state survive reload', () => {
+  const storage = new MemoryStorage();
+  assert.deepEqual(readBottomDockPreference(storage), { expanded: false, selectedKey: null });
+  const preference = { expanded: true, selectedKey: 'weavespace.dock-status:status' };
+  assert.equal(writeBottomDockPreference(storage, preference), true);
+  assert.equal(storage.getItem(BOTTOM_DOCK_PREFERENCES_STORAGE_KEY), JSON.stringify({ version: 1, ...preference }));
+  assert.deepEqual(readBottomDockPreference(storage), preference);
+  assert.equal(writeBottomDockPreference(storage, { expanded: true, selectedKey: '../unsafe' }), false);
+  storage.values.set(BOTTOM_DOCK_PREFERENCES_STORAGE_KEY, JSON.stringify({ version: 2, ...preference }));
+  assert.deepEqual(readBottomDockPreference(storage), { expanded: false, selectedKey: null });
+});
+
+test('WB-PREF-08 bottom Dock height is bounded, versioned and restored', () => {
+  const storage = new MemoryStorage();
+  assert.equal(readBottomDockHeight(storage), null);
+  assert.equal(writeBottomDockHeight(storage, 180), true);
+  assert.equal(storage.getItem(BOTTOM_DOCK_HEIGHT_STORAGE_KEY), JSON.stringify({ version: 1, height: 180 }));
+  assert.equal(readBottomDockHeight(storage), 180);
+  for (const invalid of [87, 421, -1, 180.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.equal(writeBottomDockHeight(storage, invalid), false);
+  }
+  storage.values.set(BOTTOM_DOCK_HEIGHT_STORAGE_KEY, JSON.stringify({ version: 2, height: 180 }));
+  assert.equal(readBottomDockHeight(storage), null);
 });

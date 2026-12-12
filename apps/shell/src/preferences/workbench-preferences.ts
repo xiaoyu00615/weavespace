@@ -137,3 +137,74 @@ export function writeProjectSidebarWidth(
     return false;
   }
 }
+
+export const BOTTOM_DOCK_PREFERENCES_STORAGE_KEY = 'ws:preferences:v1:bottom-dock';
+export const BOTTOM_DOCK_HEIGHT_STORAGE_KEY = 'ws:preferences:v1:bottom-dock-height';
+const MIN_BOTTOM_DOCK_HEIGHT = 88;
+const MAX_BOTTOM_DOCK_HEIGHT = 420;
+const BOTTOM_PANEL_KEY = /^[a-z][a-z0-9.-]{2,100}:[a-z][a-z0-9-]{0,47}$/;
+
+export interface BottomDockPreference {
+  readonly expanded: boolean;
+  readonly selectedKey: string | null;
+}
+
+export function readBottomDockPreference(storage: PreferenceStorage | null): BottomDockPreference {
+  try {
+    const raw = storage?.getItem(BOTTOM_DOCK_PREFERENCES_STORAGE_KEY);
+    if (raw === null || raw === undefined || raw.length > 512) return { expanded: false, selectedKey: null };
+    const value: unknown = JSON.parse(raw);
+    if (!isRecord(value) || !exactKeys(value, ['version', 'expanded', 'selectedKey']) ||
+        value.version !== 1 || typeof value.expanded !== 'boolean' ||
+        !(value.selectedKey === null || (typeof value.selectedKey === 'string' && BOTTOM_PANEL_KEY.test(value.selectedKey)))) {
+      return { expanded: false, selectedKey: null };
+    }
+    return { expanded: value.expanded, selectedKey: value.selectedKey };
+  } catch {
+    return { expanded: false, selectedKey: null };
+  }
+}
+
+export function writeBottomDockPreference(
+  storage: PreferenceStorage | null,
+  preference: BottomDockPreference,
+): boolean {
+  if (!storage || typeof preference.expanded !== 'boolean' ||
+      !(preference.selectedKey === null ||
+        (typeof preference.selectedKey === 'string' && BOTTOM_PANEL_KEY.test(preference.selectedKey)))) return false;
+  try {
+    storage.setItem(BOTTOM_DOCK_PREFERENCES_STORAGE_KEY, JSON.stringify({
+      version: 1,
+      expanded: preference.expanded,
+      selectedKey: preference.selectedKey,
+    }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function readBottomDockHeight(storage: PreferenceStorage | null): number | null {
+  try {
+    const raw = storage?.getItem(BOTTOM_DOCK_HEIGHT_STORAGE_KEY);
+    if (raw === null || raw === undefined || raw.length > 64) return null;
+    const value: unknown = JSON.parse(raw);
+    if (!isRecord(value) || !exactKeys(value, ['version', 'height']) || value.version !== 1 ||
+        typeof value.height !== 'number' || !Number.isSafeInteger(value.height) ||
+        value.height < MIN_BOTTOM_DOCK_HEIGHT || value.height > MAX_BOTTOM_DOCK_HEIGHT) return null;
+    return value.height;
+  } catch {
+    return null;
+  }
+}
+
+export function writeBottomDockHeight(storage: PreferenceStorage | null, height: number): boolean {
+  if (!storage || !Number.isSafeInteger(height) ||
+      height < MIN_BOTTOM_DOCK_HEIGHT || height > MAX_BOTTOM_DOCK_HEIGHT) return false;
+  try {
+    storage.setItem(BOTTOM_DOCK_HEIGHT_STORAGE_KEY, JSON.stringify({ version: 1, height }));
+    return true;
+  } catch {
+    return false;
+  }
+}
