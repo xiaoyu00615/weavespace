@@ -9,7 +9,7 @@ export function inspectDevAi(root,store,loadVault=loadBootstrapVault){
  const report={storeExists:existsSync(store),workspaceLockPresent:existsSync(join(store,'workspace.lock')),
   storeKind:'unconfirmed',native:'not-checked',authorization:{state:'not-checked'},catalog:{state:'not-checked'}};
  if(!report.storeExists)return report;
- try{ensureStoreKind(store,'development');report.storeKind='development';}catch{return report;}
+ try{ensureStoreKind(store,'development',{requireExisting:true});report.storeKind='development';}catch{return report;}
  let vault;
  try{vault=loadVault(root);report.native='ready';}catch{report.native='unavailable';return report;}
  try{
