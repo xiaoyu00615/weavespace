@@ -11,6 +11,7 @@ import {approveCatalogOnWindows} from './ai-catalog-approval.ts';
 import {createAiHostExtension,type AiHostConfig} from './ai-host-extension.ts';
 import type {LocalHostExtensionDeps,LocalHostExtension} from './server.ts';
 import type {CredentialVault} from '../../../packages/ai/global-model-config.ts';
+import {createAdapterPluginHost,createAdapterPluginPreference} from './ai-adapter-plugins.ts';
 import {createApprovalPreference} from './ai-approval-preference.ts';
 import type {ProviderApprovalOutcome} from './ai-provider-native-approval.ts';
 import type {AiProviderApprovalMode} from '../../../packages/contracts/ai-provider-settings.ts';
@@ -70,6 +71,7 @@ export function readAiStartup(raw:string|undefined,platform=process.platform,loa
   const approvalMode=requestedApprovalMode==='auto'?preference?.read()??'strict':startupMode;
   const providerManagement=providerStore&&storeDir&&approved?createProviderManagement({
    store:providerStore,legacy:approved,models,
+   adapterPlugins:createAdapterPluginHost(createAdapterPluginPreference(storeDir,vault)),
    storeScope:realpathSync.native(resolve(storeDir)).toLowerCase(),actorId:deps.actorId,
    authorize:()=>!deps.isDisposed(),approvalMode,...(preference&&terminalApproval?{modePreference:preference,approveMode:terminalApproval}:{}),approveSave:approveProviderSaveOnWindows,approveProbe:approveProviderProbeOnWindows,
   }):undefined;
