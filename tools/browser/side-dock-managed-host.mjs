@@ -63,6 +63,8 @@ if (process.env.WS_MOVE_PICKER_FIXTURE === '1') {
   await mkdir(join(dest, 'zz-target'));
   await writeFile(join(root, 'cut-source.bin'), Buffer.from([0, 255, 22, 128, 9]));
   await mkdir(join(root, 'cut-dest'));
+  await writeFile(join(root, 'copy-source.bin'), Buffer.from([0, 255, 127, 128, 6, 9]));
+  await mkdir(join(root, 'copy-dest'));
 }
 
 const storeDir = join(base, 'store');
