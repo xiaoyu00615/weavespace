@@ -1,6 +1,7 @@
 /** Host-only draft probes. No project data, no writes, no automatic redirects. */
 import {canonicalAiBaseUrl,type AiProviderV2} from '../../../packages/contracts/ai-provider-catalog.ts';
 import {normalizeAiEndpoint} from '../../../packages/contracts/ai-model-catalog.ts';
+import {AI_PROVIDER_NETWORK_CODES,type AiProviderNetworkCode,type AiProviderProbeDiagnostic} from '../../../packages/contracts/ai-provider-settings.ts';
 import type {AiProviderProbeRequest,AiProviderProbeResult,AiProviderProbeFailure,AiProviderOperationPhase,AiProviderApprovalMode} from '../../../packages/contracts/ai-provider-settings.ts';
 import {providerCredentialTarget} from '../../../packages/ai/provider-model-config.ts';
 import {createChatCompletionsAdapter} from '../../../packages/ai/chat-completions-adapter.ts';
@@ -25,6 +26,18 @@ function parse(raw:unknown):AiProviderProbeRequest{
  const c=q.credential;
  if(!(exact(c,['source'])&&c.source==='saved'||exact(c,['source','secret'])&&c.source==='draft'&&keyOK(c.secret)))throw Error('invalid');
  return Object.freeze({...q,baseUrl:canonicalAiBaseUrl(q.baseUrl),credential:Object.freeze({...c})}) as AiProviderProbeRequest;
+}
+/** Traverse only a bounded error cause tree and emit fixed allowlisted codes. */
+export function networkCode(error:unknown):AiProviderNetworkCode{
+ const queue=[error],seen=new Set<unknown>();
+ for(let i=0;i<queue.length&&i<16;i++){
+  const e=queue[i];if(!e||typeof e!=='object'||seen.has(e))continue;seen.add(e);
+  try{const v=e as {code?:unknown;cause?:unknown;errors?:unknown};
+   const code=AI_PROVIDER_NETWORK_CODES.find(c=>c===v.code);if(code)return code;
+   queue.push(v.cause);if(Array.isArray(v.errors))queue.push(...v.errors.slice(0,8));
+  }catch{/* untrusted exception fields never leave Host */}
+ }
+ return 'UNKNOWN_NETWORK';
 }
 function httpStatus(status:number):AiProviderProbeFailure{
  return status===401?'auth':status===403?'forbidden':status===404?'not-found':status===429?'rate-limit':status===402?'payment':'provider';
@@ -58,6 +71,12 @@ export function createProviderProbe(deps:Deps){
   if(signal.aborted)controller.abort();
   let timer:ReturnType<typeof setTimeout>|undefined,revoked:ReturnType<typeof setInterval>|undefined;
   let expired=false,secret='',remoteFailure:AiProviderProbeFailure|undefined;
+  let started:number|undefined,receivedStatus:number|undefined,transportCode:AiProviderNetworkCode|undefined;
+  const diagnosed=(status:AiProviderProbeFailure):AiProviderProbeResult=>{
+   if(started===undefined)return failure(status);
+   const diagnostic:AiProviderProbeDiagnostic={elapsedMs:Math.min(600_000,Math.max(0,Math.round(performance.now()-started))),...(receivedStatus!==undefined?{httpStatus:receivedStatus}:{}),...(status==='network'&&transportCode?{networkCode:transportCode}:{})};
+   return {status,diagnostic};
+  };
   const check=()=>{if(!allowed()||controller.signal.aborted)throw Error('cancelled');};
   try{
    const before=deps.store.snapshot();
@@ -81,11 +100,13 @@ export function createProviderProbe(deps:Deps){
    if(!keyOK(secret))return failure('missing-key');
    check();
    onPhase?.('connecting');
+   started=performance.now();
    timer=setTimeout(()=>{expired=true;controller.abort();},timeout);
    const fetcher:typeof fetch=async(input,init)=>{
     check();
     let r:Response;
-    try{r=await abortable((deps.fetcher??fetch)(input,{...init,redirect:'error',signal:controller.signal}),controller.signal);}catch{throw new ModelServiceError('network');}
+    try{r=await abortable((deps.fetcher??fetch)(input,{...init,redirect:'error',signal:controller.signal}),controller.signal);}catch(e){transportCode=networkCode(e);throw new ModelServiceError('network');}
+    receivedStatus=r.status>=100&&r.status<=599?r.status:undefined;
     if(!r.ok)remoteFailure=httpStatus(r.status);
     return r;
    };
@@ -95,14 +116,14 @@ export function createProviderProbe(deps:Deps){
     let output=0;
     try{
      while(true){check();const next=await abortable(Promise.resolve(iterator.next()),controller.signal);if(next.done)break;
-      output+=Buffer.byteLength(next.value);if(output>65536)return failure('limit');}
+      output+=Buffer.byteLength(next.value);if(output>65536)return diagnosed('limit');}
     }finally{void iterator.return?.().catch(()=>{});}
-    check();if(!output)return failure('protocol');
+    check();if(!output)return diagnosed('protocol');
     if((deps.store.snapshot()?.revision??null)!==q.expectedRevision)return failure('conflict');
     return {status:'ready',operation:'test'};
    }
    const r=await fetcher(endpoint,{method:'GET',headers:{Authorization:'Bearer '+secret,Accept:'application/json'}});
-   if(!r.ok){void r.body?.cancel().catch(()=>{});return failure(remoteFailure??'provider');}
+   if(!r.ok){void r.body?.cancel().catch(()=>{});return diagnosed(remoteFailure??'provider');}
    if(!r.body||!r.headers.get('content-type')?.toLowerCase().startsWith('application/json')){void r.body?.cancel().catch(()=>{});return failure('protocol');}
    const reader=r.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
    let bytes=0,body='';
@@ -125,11 +146,11 @@ export function createProviderProbe(deps:Deps){
    check();if((deps.store.snapshot()?.revision??null)!==q.expectedRevision)return failure('conflict');
    return {status:'ready',operation:'discover',models:Object.freeze([...ids])};
   }catch(e){
-   if(expired)return failure('timeout');
+   if(expired)return diagnosed('timeout');
    if(!allowed())return failure('denied');
    if(controller.signal.aborted)return failure('cancelled');
-   if(remoteFailure)return failure(remoteFailure);
-   if(e instanceof ModelServiceError)return failure(e.code==='limit'?'limit':e.code==='protocol'?'protocol':e.code==='network'?'network':'provider');
+   if(remoteFailure)return diagnosed(remoteFailure);
+   if(e instanceof ModelServiceError)return diagnosed(e.code==='limit'?'limit':e.code==='protocol'?'protocol':e.code==='network'?'network':'provider');
    return failure('unavailable');
   }finally{
    if(timer)clearTimeout(timer);if(revoked)clearInterval(revoked);
