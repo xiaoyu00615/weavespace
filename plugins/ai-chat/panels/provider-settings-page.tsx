@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {parseAiProviderCatalogV2,canonicalAiBaseUrl,type AiProviderCatalogV2,type AiProviderV2,type AiModelV2} from '../../../packages/contracts/ai-provider-catalog.ts';
-import type {AiProviderKeyEdit,AiProviderSettingsPort,AiProviderSettingsState,AiProviderProbeRequest,AiProviderProbeFailure,AiProviderOperationPhase,AiProviderOperationOptions} from '../../../packages/contracts/ai-provider-settings.ts';
+import type {AiProviderKeyEdit,AiProviderSettingsPort,AiProviderSettingsState,AiProviderProbeRequest,AiProviderProbeFailure,AiProviderOperationPhase,AiProviderOperationOptions,AiProviderApprovalMode} from '../../../packages/contracts/ai-provider-settings.ts';
 import type {AiWorkState} from '../work-state.ts';
 import './settings-page.css';
 import './provider-settings-page.css';
@@ -19,7 +19,7 @@ const readState=(s:AiProviderSettingsState):AiProviderSettingsState=>{
 const probeFailure:Record<AiProviderProbeFailure,string>={denied:'未授权',cancelled:'本次批准已取消','approval-timeout':'等待 Windows 批准超时，请重新测试','approval-unavailable':'无法打开 Windows 批准窗口，请检查本机 Host',conflict:'配置版本已变化，请重新读取',invalid:'配置无效', 'missing-key':'请填写当前地址的 API Key',auth:'密钥认证失败 (401)',forbidden:'服务商拒绝请求 (403)', 'not-found':'接口或模型不存在 (404)', 'rate-limit':'请求受限或额度不足 (429)',payment:'需要付费或额度不足 (402)',network:'网络连接失败',timeout:'请求超时',protocol:'响应协议不兼容',provider:'服务商请求失败',unavailable:'连接未确认',limit:'响应超出限制',busy:'已有操作正在进行'};
 const failureText={conflict:'配置已变化，请核对已保存目录。当前草稿未覆盖。',denied:'Host 管理授权未确认。',invalid:'配置校验失败，请检查输入。',unavailable:'保存未确认，当前草稿保留。',unknown:'保存结果未知。请重新读取并核对，禁止自动重试。',cancelled:'已取消保存，当前草稿保留。','approval-timeout':'等待 Windows 批准超时，当前草稿保留。','approval-unavailable':'无法打开 Windows 批准窗口，当前草稿保留。'} as const;
 
-type PendingKind='save'|'discover'|'test';
+type PendingKind='save'|'discover'|'test'|'mode';
 type PendingOperation={kind:PendingKind;phase:AiProviderOperationPhase|'submitting';started:number;target?:string};
 type ActiveOperation={controller:AbortController;signal:AbortSignal;finish:()=>void;timer:ReturnType<typeof setTimeout>};
 function abortable<T>(promise:Promise<T>,signal:AbortSignal):Promise<T>{
@@ -30,7 +30,7 @@ function abortable<T>(promise:Promise<T>,signal:AbortSignal):Promise<T>{
   if(signal.aborted)stop();
  });
 }
-const phaseText=(p:PendingOperation)=>p.phase==='approval'?'等待 Windows 本机批准。请查看任务栏或按 Alt+Tab 切换到批准窗口。':
+const phaseText=(p:PendingOperation)=>p.kind==='mode'?(p.target==='personal'?'请查看启动 WeaveSpace 的终端，按提示输入 TRUST 确认码；也可取消。':'正在切回严格批准并核对保存结果。'):'approval'===p.phase==='approval'?'等待 Windows 本机批准。请查看任务栏或按 Alt+Tab 切换到批准窗口。':
  p.phase==='connecting'?'正在请求服务商，请等待真实连接结果。':
  p.phase==='persisting'?'正在写入系统凭据与配置，并核对保存结果。':'正在向本机 Host 提交请求…';
 /** Plugin-owned page. No project selection, direct network, or credential readback. */
@@ -42,6 +42,9 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
  const [saved,setSaved]=useState<AiProviderSettingsState|null>(null);
  const [loadState,setLoadState]=useState<'loading'|'ready'|'error'|'conflict'>('loading');
  const [notice,setNotice]=useState('');
+ const [modeChoice,setModeChoice]=useState<AiProviderApprovalMode>('strict');
+ const [rememberMode,setRememberMode]=useState(true);
+ const [modeNotice,setModeNotice]=useState('');
  const [keys,setKeys]=useState<ReadonlyMap<string,AiProviderKeyEdit>>(new Map());
  const [retry,setRetry]=useState(0);
  const [discovery,setDiscovery]=useState<{providerId:string;models:readonly string[]}|null>(null);
@@ -61,7 +64,7 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
   setLoadState('loading');
   void port.read().then(readState).then(s=>{
    if(!active||ticket!==loading.current)return;
-   setSaved(s);
+   setSaved(s);setModeChoice(s.approvalMode??'strict');setRememberMode(s.approvalMode==='personal'?s.approvalModeRemembered===true:true);
    const local=work.providerDraft();
    if(!local.dirty){work.setProviderDraft({catalog:s.catalog,initialized:true,dirty:false,revision:s.revision});setLoadState('ready');return;}
    // An offline draft cannot silently replace an unread existing catalog.
@@ -76,7 +79,7 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
  function startOperation(kind:PendingKind,target?:string){
   const finish=work.begin();if(!finish)return null;
   const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort('deadline'),kind==='save'?95_000:115_000);
+  const timer=setTimeout(()=>controller.abort('deadline'),kind==='mode'?75_000:kind==='save'?95_000:115_000);
   const op:ActiveOperation={controller,signal:controller.signal,finish,timer};
   active.current=op;setElapsed(0);setPending({kind,phase:'submitting',started:Date.now(),target});return op;
  }
@@ -89,6 +92,24 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
   clearTimeout(op.timer);if(active.current===op){active.current=null;if(alive.current)setPending(null);}op.finish();
  }
  function stopOperation(){active.current?.controller.abort('user');}
+ async function applyMode(){
+  if(busy||!saved?.approvalModeEditable||!port.changeApprovalMode||loadState==='loading')return;
+  const target=modeChoice,remember=target==='personal'&&rememberMode;
+  const op=startOperation('mode',target);if(!op)return;
+  setModeNotice(target==='personal'?'请查看启动终端并完成确认（如需授权）。':'正在切回严格模式…');
+  try{
+   const r=await abortable(port.changeApprovalMode(target,remember,saved.approvalMode??'strict',op.signal),op.signal);
+   if(!alive.current)return;
+   if(r.status==='ready'){
+    setSaved(old=>old?{...old,approvalMode:r.mode,approvalModeRemembered:r.remembered}:old);
+    setModeNotice(r.mode==='personal'?(r.remembered?'个人信任模式已生效并记住选择。':'个人信任模式已生效，仅本次运行。'):'严格批准模式已生效。');
+   }else{
+    setModeNotice(r.status==='cancelled'?'已取消授权。':r.status==='approval-timeout'?'终端确认超时。':r.status==='approval-unavailable'?'启动终端确认通道不可用。':r.status==='busy'?'已有操作正在执行，请完成后再切换。':'模式变更未确认，请重新核对；如需强制严格模式，可用严格启动参数。');
+    setRetry(n=>n+1);
+   }
+  }catch{if(alive.current){setModeNotice('已停止等待或请求中断，正在重新读取实际模式。');setRetry(n=>n+1);}}
+  finally{endOperation(op);}
+ }
 
  const change=(next:AiProviderCatalogV2)=>{const prev=work.providerDraft();work.setProviderDraft({...prev,catalog:next,dirty:true});setNotice('');setDiscovery(null);setProbeNotice('');setModelResults(new Map());};
  const update=(id:string,patch:Partial<AiProviderV2>)=>change({version:2,providers:work.providerDraft().catalog.providers.map(p=>p.id===id?{...p,...patch}:p)});
@@ -183,7 +204,16 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
   <div role="status" data-provider-load-state={loadState}>
    {loadState==='loading'?'正在读取已保存配置，可先填写草稿。':loadState==='error'?'Host 配置不可读取，仍可填写草稿，暂不能保存。':loadState==='conflict'?'需要核对配置基线，暂不能保存。':saved?.canSave?'配置已读取。':'当前 Host 未授予保存权限。'}
   </div>
-  {saved&&<section className="ws-ai-provider-approval-mode" aria-label="当前批准模式"><strong>当前模式：{saved.approvalMode==='personal'?'个人信任':'严格批准'}</strong><p>{saved.approvalMode==='personal'?'本次启动已信任本机插件。测试与保存不再弹出逐次批准窗口；请只启用可信插件。':'测试与保存需 Windows 本机批准。'}</p><p>切换模式请正常关闭程序，再用相应启动命令。项目授权与密钥保护不变。</p><details><summary>启动命令</summary><code>npm run dev:ai -- --approval-mode personal</code><code>npm run dev:ai -- --approval-mode strict</code></details></section>}
+  {saved&&<section className="ws-ai-provider-approval-mode" aria-label="当前批准模式">
+   <strong>当前模式：{saved.approvalMode==='personal'?'个人信任':'严格批准'}{saved.approvalMode==='personal'?(saved.approvalModeRemembered?'（已记住）':'（本次运行）'):''}</strong>
+   <p>{saved.approvalMode==='personal'?'测试与保存不再逐次弹窗；请只启用可信插件。':'测试与保存需 Windows 本机批准。'}</p>
+   {saved.approvalModeEditable&&port.changeApprovalMode?<><label>批准方式<select data-approval-mode disabled={busy||loadState==='loading'} value={modeChoice} onChange={e=>setModeChoice(e.target.value==='personal'?'personal':'strict')}><option value="strict">严格批准模式</option><option value="personal">个人信任模式</option></select></label>
+    {modeChoice==='personal'&&<label className="ws-ai-provider-check"><input data-approval-remember type="checkbox" checked={rememberMode} disabled={busy} onChange={e=>setRememberMode(e.target.checked)}/>记住选择，下次启动自动恢复</label>}
+    <p>开启个人模式需在启动终端完成一次确认。切回严格模式无需批准。项目权限与密钥保护不变。</p>
+    <div className="ws-ai-provider-actions"><button type="button" data-approval-apply disabled={busy||loadState==='loading'||(modeChoice===(saved.approvalMode??'strict')&&(modeChoice==='strict'||rememberMode===(saved.approvalModeRemembered===true)))} onClick={()=>void applyMode()}>应用模式</button>{pending?.kind==='mode'&&<button type="button" onClick={stopOperation}>取消等待</button>}</div>
+    {modeNotice&&<p role="status" data-approval-notice>{modeNotice}</p>}
+   </>:<p>当前 Host 不支持页面切换；可通过受信任的本机启动方式选择模式。</p>}
+  </section>}
   <div className="ws-ai-provider-actions"><button type="button" disabled={busy} onClick={()=>setRetry(n=>n+1)}>重新读取</button><button type="button" disabled={busy||(!draft.dirty&&!keys.size&&loadState!=='conflict')} onClick={discard}>放弃草稿并读取</button></div>
   <div className="ws-ai-provider-layout">
    <nav aria-label="服务商列表">
@@ -214,8 +244,8 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
   </div>
   <footer className="ws-ai-provider-footer">
    {pending&&<div className="ws-ai-provider-pending" role="status" aria-live="polite" data-provider-phase={pending.phase}>
-    <div><strong>{pending.kind==='save'?'保存配置':pending.kind==='discover'?'获取模型列表':'测试连接'} · {elapsed} 秒</strong><p>{phaseText(pending)}</p></div>
-    <button type="button" data-provider-cancel onClick={stopOperation}>{pending.kind==='save'?'停止等待':'取消测试'}</button>
+    <div><strong>{pending.kind==='mode'?'切换批准模式':pending.kind==='save'?'保存配置':pending.kind==='discover'?'获取模型列表':'测试连接'} · {elapsed} 秒</strong><p>{phaseText(pending)}</p></div>
+    <button type="button" data-provider-cancel onClick={stopOperation}>{pending.kind==='mode'?'取消等待':pending.kind==='save'?'停止等待':'取消测试'}</button>
    </div>}
    <p>{draft.dirty||keys.size?'有未保存修改。离开此页面会清除未保存的密钥，其他草稿在当前运行中保留。':'无未保存修改。'} {!normalized?'请填写完整且有效的基础配置和模型名称。':''}</p>
    <button type="button" data-provider-save disabled={!canSave} onClick={()=>void save()}>{pending?.kind==='save'?'保存处理中…':'保存配置'}</button>
