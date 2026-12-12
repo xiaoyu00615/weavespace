@@ -73,6 +73,7 @@ export type StartupArgs =
       readonly mode: 'managed';
       readonly storeDir: string;
       readonly port: number;
+      readonly aiApprovalMode?: 'strict'|'personal';
     };
 
 /** 只声明用到的环境变量，避免把整个 `process.env` 当输入。 */
@@ -120,9 +121,15 @@ export function parseStartup(argv: readonly string[], env: StartupEnv = {}): Sta
   let storeFlagSeen = false;
   let missingWorkspaceValue = false;
   let missingStoreValue = false;
+  let aiApprovalMode:'strict'|'personal'|undefined;
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
+    if(arg==='--ai-approval'){
+      const mode=argv[++i];
+      if(aiApprovalMode!==undefined||(mode!=='strict'&&mode!=='personal'))throw new StartupArgsError('ERR_STARTUP_UNKNOWN_OPTION','Invalid or duplicate AI approval mode');
+      aiApprovalMode=mode;continue;
+    }
     if (arg === '--workspace') {
       workspaceFlagSeen = true;
       const next = argv[i + 1];
@@ -203,6 +210,8 @@ export function parseStartup(argv: readonly string[], env: StartupEnv = {}): Sta
     );
   }
 
+  if(aiApprovalMode!==undefined&&!storeFlagSeen)throw new StartupArgsError('ERR_STARTUP_MODE_CONFLICT','AI approval mode requires a managed Store');
+
   // 关键修复：`--workspace` / `--workspace-store` 一旦出现就是 Multi，**与是否有端口无关**。
   if (workspaceFlagSeen || storeFlagSeen) {
     if (positional.length > 1) {
@@ -221,7 +230,7 @@ export function parseStartup(argv: readonly string[], env: StartupEnv = {}): Sta
     }
     const port = resolvePort(portArg, env);
     return storeFlagSeen
-      ? { mode: 'managed', storeDir: storeValues[0], port }
+      ? { mode: 'managed', storeDir: storeValues[0], port, ...(aiApprovalMode?{aiApprovalMode}:{}) }
       : { mode: 'multi', workspacePath: workspaceValues[0], port };
   }
 
