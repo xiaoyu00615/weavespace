@@ -14,3 +14,13 @@
 .ws-ai-provider-footer p{flex:1;min-width:120px}
 .ws-ai-provider-footer button{font-weight:600}
 @media(max-width:640px){.ws-ai-provider-layout{grid-template-columns:1fr}.ws-ai-provider-layout nav{flex-direction:row;flex-wrap:wrap}}
+
+/* Always visible at the bottom of the plugin settings scroll area. */
+.ws-ai-provider-footer{position:sticky;bottom:0;z-index:1;background:var(--surface,#fff);padding-bottom:8px}
+.ws-ai-provider-pending{flex:0 0 100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px;border:1px solid var(--border,#ccc);border-radius:6px;background:var(--surface,#fff)}
+.ws-ai-provider-pending>div{min-width:0;flex:1}.ws-ai-provider-pending p{margin:4px 0 0}.ws-ai-provider-pending button{flex:none}
+.ws-ai-provider-result{padding:6px 8px;border-left:2px solid currentColor;margin:0;overflow-wrap:anywhere}
+.ws-ai-provider-result[data-model-result=success]{color:var(--success,#24633e)}
+.ws-ai-provider-result[data-model-result=error]{color:var(--danger,#a13030)}
+.ws-ai-provider-footer [data-provider-notice]{flex:0 0 100%;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:reduce){.ws-ai-provider-pending,.ws-ai-provider-result{animation:none;transition:none}}
