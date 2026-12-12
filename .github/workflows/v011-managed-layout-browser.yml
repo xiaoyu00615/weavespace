@@ -7,6 +7,8 @@ on:
       - 'apps/shell/src/components/side-dock/**'
       - 'apps/shell/src/components/dock/**'
       - 'apps/shell/src/styles/shell.css'
+      - 'tests/browser/158-ui-f04-02-dock.test.mjs'
+      - 'tools/dev/run-uif04-a11y-browser.ps1'
       - 'apps/shell/src/preferences/**'
       - 'apps/shell/src/state/layout-presets.ts'
       - 'apps/shell/src/components/DocumentToolbar.tsx'
@@ -56,6 +58,12 @@ jobs:
         run: |
           & .\tools\browser\run-ui-f06-03b-layout-managed.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Actual bottom Dock resize, keyboard, and reload browser contract
+        env:
+          WS_DOCK158: '1'
+        run: |
+          & .\tools\dev\run-uif04-a11y-browser.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify exact checkout and tracked source integrity
         if: always() && !cancelled()
         run: |
@@ -77,4 +85,5 @@ jobs:
           path: |
             ci-layout-environment.json
             ${{ runner.temp }}/uif06-layout-managed-${{ github.run_id }}-${{ github.run_attempt }}/
+            ${{ runner.temp }}/uif04-a11y-${{ github.run_id }}-${{ github.run_attempt }}/
           if-no-files-found: warn
