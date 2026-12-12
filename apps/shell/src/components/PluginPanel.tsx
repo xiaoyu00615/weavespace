@@ -111,8 +111,8 @@ function translated(values: readonly string[], labels: Record<string, string>): 
 
 export function PluginPanel() {
   const { registry, ready, revision, toggle, notice } = useCapabilities();
-  useEffect(()=>{void registry.refreshHostPlugins?.().then(()=>setHostRevision(v=>v+1));},[registry]);
   const [hostRevision,setHostRevision]=useState(0);void hostRevision;
+  useEffect(()=>{let alive=true;void registry.refreshHostPlugins?.().then(()=>{if(alive)setHostRevision(v=>v+1);});return()=>{alive=false;};},[registry]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<PluginFilter>('all');
