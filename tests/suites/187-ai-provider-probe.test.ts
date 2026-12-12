@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createProviderProbe,networkCode,type ProbeApprovalDetails} from '../../apps/server/src/ai-provider-probe.ts';
 import {parseAiProviderProbeDiagnostic} from '../../packages/contracts/ai-provider-settings.ts';
+import {agnesContribution} from '../../plugins/agnes-adapter/host.ts';
 import {resolveChatFrameAdapter} from '../../packages/ai/adapters/registry.ts';
 import {createChatCompletionsAdapter} from '../../packages/ai/chat-completions-adapter.ts';
 import {probeApprovalText} from '../../apps/server/src/ai-provider-probe-approval.ts';
@@ -125,11 +126,11 @@ test('AI-DIAG-02 model-list parser rules retain status and do not expose respons
 test('AI-ADAPTER-01 registry selects exact destination and model; unknown models retain generic adapter',()=>{
  for(const host of ['apihub.agnes-ai.com','apihub.agnes-ai.cn','api.agnes-ai.cn']){
   const url=new URL('https://'+host+'/v1/chat/completions');
-  assert.equal(resolveChatFrameAdapter(url,'agnes-3.0-flash').id,'agnes-3.0-flash');
-  assert.equal(resolveChatFrameAdapter(url,'other-model').id,'openai-compatible');
+  assert.equal(resolveChatFrameAdapter(url,'agnes-3.0-flash',[agnesContribution]).id,'agnes-3.0-flash');
+  assert.equal(resolveChatFrameAdapter(url,'other-model',[agnesContribution]).id,'openai-compatible');
  }
  for(const url of ['https://apihub.agnes-ai.cn.evil.test/v1/chat/completions','https://apihub.agnes-ai.cn:8443/v1/chat/completions','https://apihub.agnes-ai.cn/other/chat/completions','https://example.test/v1/chat/completions']){
-  assert.equal(resolveChatFrameAdapter(new URL(url),'agnes-3.0-flash').id,'openai-compatible');
+  assert.equal(resolveChatFrameAdapter(new URL(url),'agnes-3.0-flash',[agnesContribution]).id,'openai-compatible');
  }
 });
 test('AI-ADAPTER-02 standard usage tail after stop succeeds for both adapters; all invalid tails fail closed',async()=>{
@@ -139,7 +140,7 @@ test('AI-ADAPTER-02 standard usage tail after stop succeeds for both adapters; a
  for(const [baseUrl,modelId] of [['https://example.test/v1','wire-a'],['https://apihub.agnes-ai.cn/v1','agnes-3.0-flash']]){
   const run=async(frames:unknown[],done=true)=>{
    let calls=0;
-   const probe=createProviderProbe({store:{snapshot:()=>null},authorize:()=>true,approve:async()=>true,fetcher:async(url,init)=>{
+   const probe=createProviderProbe({store:{snapshot:()=>null},authorize:()=>true,approve:async()=>true,adapterResolver:(url,model)=>resolveChatFrameAdapter(url,model,[agnesContribution]),fetcher:async(url,init)=>{
     calls++;assert.equal(String(url),baseUrl+'/chat/completions');assert.equal(init?.redirect,'error');assert.equal(JSON.parse(String(init?.body)).model,modelId);
     return new Response(wire(frames,done),{headers:{'content-type':'text/event-stream'}});
    }});
