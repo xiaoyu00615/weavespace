@@ -14,6 +14,8 @@ const conversationKey=(r:AiConversation)=>JSON.stringify([r.projectId,r.projectD
 export function createAiWorkState(onGuardChange:(blocked:boolean)=>void=()=>{}){
  const messages=new Map<string,string>();
  const catalogs=new Map<string,CatalogDraft>();
+ // Renderer-only selection hints, never credentials or message contents.
+ const selections=new Map<string,{sessionId:string;profileId:string}>();
  const listeners=new Set<()=>void>();
  let revision=0;
  let operation:object|null=null;
@@ -43,6 +45,17 @@ export function createAiWorkState(onGuardChange:(blocked:boolean)=>void=()=>{}){
   commitMessage(ref:AiConversation,original:string){
    const key=conversationKey(ref);
    if(messages.get(key)===original){messages.delete(key);changed();}
+  },
+  selection(projectId:string,projectDataId:string|null,sessionIds:readonly string[],profileIds:readonly string[]){
+   const saved=selections.get(JSON.stringify([projectId,projectDataId]));
+   return {sessionId:saved&&sessionIds.includes(saved.sessionId)?saved.sessionId:sessionIds[0]??'',
+    profileId:saved&&profileIds.includes(saved.profileId)?saved.profileId:profileIds[0]??''};
+  },
+  rememberSelection(projectId:string,projectDataId:string|null,sessionId:string,profileId:string){
+   if(!projectId||!projectDataId)return;
+   const key=JSON.stringify([projectId,projectDataId]);
+   selections.delete(key);selections.set(key,{sessionId,profileId});
+   if(selections.size>128)selections.delete(selections.keys().next().value!);
   },
   catalog(projectId:string){return catalogs.get(projectId)??emptyCatalog();},
   setCatalog(projectId:string,value:CatalogDraft){catalogs.set(projectId,value);changed();},
