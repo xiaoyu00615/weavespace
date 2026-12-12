@@ -10,7 +10,7 @@ export async function probeDevEndpoint(port,path,timeoutMs=1000){
   if(!r.headers.get('content-type')?.toLowerCase().includes('application/json')){
    await r.body?.cancel();return result('invalid-response');
   }
-  const b=await r.json();
+  let b;try{b=await r.json();}catch(e){return result(e?.name==='TimeoutError'||e?.name==='AbortError'?'timeout':'invalid-response');}
   if(!b||typeof b!=='object'||Array.isArray(b)||b.status!=='APPLIED')return result('invalid-response');
   if(path==='/api/extensions/ai/availability'){
    return typeof b.available==='boolean'?result(b.available?'ready':'disabled'):result('invalid-response');
