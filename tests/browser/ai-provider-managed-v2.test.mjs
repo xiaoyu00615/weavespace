@@ -28,7 +28,7 @@ async function clickText(sel,value){
  assert.equal(await ev('(()=>{const e=[...document.querySelectorAll('+JSON.stringify(sel)+')].find(e=>e.textContent.includes('+JSON.stringify(value)+')&&!e.disabled&&e.getClientRects().length);if(!e)return false;e.click();return true})()'),true,'click '+value);
 }
 async function fill(sel,value){
- await ev('document.querySelector('+JSON.stringify(sel)+').focus()');
+ await ev('(()=>{const e=document.querySelector('+JSON.stringify(sel)+');e.focus();e.select();})()');
  await send('Input.insertText',{text:value});
 }
 async function discard(accept){
