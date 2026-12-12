@@ -107,7 +107,7 @@ const server = await createShellServer({port,managedStore:{dir:storeDir,picker},
  const activeModels=v2?{...models,catalog:[],fetcher:async(url,init)=>{
   if(new Headers(init.headers).get('authorization')==='Bearer network-fixture-key')throw new TypeError('private fixture details',{cause:Object.assign(Error('private network-fixture-key'),{code:'ECONNREFUSED'})});
   if(new Headers(init.headers).get('authorization')!=='Bearer synthetic-browser-key')return new Response('denied',{status:401});
-  if(init.method==='GET')return Response.json({data:[{id:'synthetic'},{id:'synthetic-two'}]});
+  if(init.method==='GET')return Response.json({data:[{id:new URL(url).hostname==='apihub.agnes-ai.cn'?'agnes-3.0-flash':'synthetic'},{id:'synthetic-two'}]});
   return models.fetcher(url,init);
  }}:models;
  const providerManagement=v2?createProviderManagement({store:createApprovedProviderStore(storeDir,vault),legacy,models:activeModels,adapterPlugins:createAdapterPluginHost(createAdapterPluginPreference(storeDir,vault)),storeScope:realpathSync.native(storeDir).toLowerCase(),actorId:deps.actorId,authorize:()=>!deps.isDisposed(),approvalMode:personal?'personal':'strict',modePreference:createApprovalPreference(storeDir,vault),approveMode:async()=>true,approveSave:async()=>{if(personal)throw Error('personal must not prompt');return true;},approveProbe:async()=>{if(personal)throw Error('personal must not prompt');return true;}}):undefined;
