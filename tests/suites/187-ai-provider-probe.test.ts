@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {createProviderProbe,type ProbeApprovalDetails} from '../../apps/server/src/ai-provider-probe.ts';
+import {probeApprovalText} from '../../apps/server/src/ai-provider-probe-approval.ts';
+import {parseAiProviderCatalogV2} from '../../packages/contracts/ai-provider-catalog.ts';
+const provider={id:'p',name:'Provider',protocol:'openai-chat-completions' as const,baseUrl:'https://example.test/v1',enabled:true,models:[]};
+const request={providerId:'p',protocol:provider.protocol,baseUrl:provider.baseUrl,expectedRevision:null,credential:{source:'draft',secret:'fixture-secret'},operation:'discover'};
+const signal=()=>new AbortController().signal;
+function fixture(){
+ let allowed=true,approval=true,revision:string|null=null,readCount=0,status=200,mode:'normal'|'hang'|'echo'|'bad'|'network'='normal',afterApproval=()=>{};
+ const approvals:ProbeApprovalDetails[]=[],calls:{url:string;method:string|undefined;auth:string|null;body:unknown;redirect:RequestInit['redirect']}[]=[];
+ const catalog=parseAiProviderCatalogV2({version:2,providers:[provider]});
+ const vault={read(){readCount++;return 'saved-fixture-secret';},write(){throw Error('probe must not write');},remove(){throw Error('probe must not remove');}};
+ const store={snapshot:()=>revision===null?null:{catalog,revision,storeScope:'fixture',vault}};
+ const fetcher:typeof fetch=async(input,init)=>{
+  const body=init?.body?JSON.parse(String(init.body)):null;
+  calls.push({url:String(input),method:init?.method,auth:new Headers(init?.headers).get('authorization'),body,redirect:init?.redirect});
+  if(mode==='hang')return new Promise(()=>{});
+  if(mode==='network')throw Error('private remote details');
+  if(status!==200)return new Response('private remote error fixture-secret',{status});
+  if(init?.method==='POST')return new Response('data: {"choices":[{"index":0,"delta":{"content":"OK"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
+  return Response.json(mode==='bad'?{data:[{id:null}]}:{data:[{id:mode==='echo'?'fixture-secret':'wire-a'},{id:'wire-b'},{id:'wire-a'}]});
+ };
+ const probe=createProviderProbe({store,authorize:()=>allowed,approve:async d=>{approvals.push(d);afterApproval();return approval;},fetcher,timeoutMs:100});
+ return {probe,calls,approvals,readCount:()=>readCount,deny:()=>{allowed=false},cancel:()=>{approval=false},revision:(r:string|null)=>{revision=r},status:(v:number)=>{status=v},mode:(v:typeof mode)=>{mode=v},afterApproval:(fn:()=>void)=>{afterApproval=fn}};
+}
+test('CFG05-01 discovery sends only to approved exact endpoint, returns distinct ids, no secret in approval',async()=>{
+ const f=fixture();
+ assert.deepEqual(await f.probe(request,signal()),{status:'ready',operation:'discover',models:['wire-a','wire-b']});
+ assert.deepEqual(f.calls,[{url:'https://example.test/v1/models',method:'GET',auth:'Bearer fixture-secret',body:null,redirect:'error'}]);
+ assert.ok(!probeApprovalText(f.approvals[0]).includes('fixture-secret'));
+ assert.equal(f.readCount(),0);
+});
+test('CFG05-02 actual chat adapter tests selected model with no project data',async()=>{
+ const f=fixture();
+ assert.deepEqual(await f.probe({...request,operation:'test',modelId:'wire-b'},signal()),{status:'ready',operation:'test'});
+ assert.equal(f.calls[0].url,'https://example.test/v1/chat/completions');
+ assert.deepEqual(f.calls[0].body,{model:'wire-b',messages:[{role:'user',content:'Reply with OK.'}],stream:true,n:1});
+});
+test('CFG05-03 denied, cancelled, invalid destination, stale revision never sends network or reads keys',async()=>{
+ const f=fixture();f.cancel();
+ assert.equal((await f.probe(request,signal())).status,'cancelled');
+ assert.equal((await f.probe({...request,baseUrl:'http://example.test'},signal())).status,'invalid');
+ f.revision('r1');assert.equal((await f.probe(request,signal())).status,'conflict');
+ f.deny();assert.equal((await f.probe(request,signal())).status,'denied');
+ assert.equal(f.calls.length,0);assert.equal(f.readCount(),0);
+});
+test('CFG05-04 saved credentials cannot follow changed destination; revision checked after approval',async()=>{
+ const f=fixture();f.revision('r1');
+ const q={...request,expectedRevision:'r1',credential:{source:'saved'}};
+ assert.equal((await f.probe({...q,baseUrl:'https://other.test/v1'},signal())).status,'missing-key');
+ assert.equal(f.readCount(),0);
+ assert.equal((await f.probe(q,signal())).status,'ready');
+ assert.equal(f.calls[0].auth,'Bearer saved-fixture-secret');
+ f.afterApproval(()=>f.revision('r2'));
+ assert.equal((await f.probe(q,signal())).status,'conflict');
+ assert.equal(f.calls.length,1);assert.equal(f.readCount(),1);
+});
+test('CFG05-05 HTTP errors redacted; no automatic redirect, timeout and protocol rejection',async()=>{
+ const f=fixture();
+ for(const [status,expected] of [[401,'auth'],[403,'forbidden'],[404,'not-found'],[429,'rate-limit'],[402,'payment'],[302,'provider']] as const){
+  f.status(status);assert.deepEqual(await f.probe(request,signal()),{status:expected});
+ }
+ f.status(200);f.mode('echo');assert.equal((await f.probe(request,signal())).status,'protocol');
+ f.mode('bad');assert.equal((await f.probe(request,signal())).status,'protocol');
+ f.mode('network');assert.equal((await f.probe(request,signal())).status,'network');
+ f.mode('hang');assert.equal((await f.probe(request,signal())).status,'timeout');
+ assert.ok(f.calls.every(c=>c.redirect==='error'));
+});
+test('CFG05-06 authorization revoked during native approval fails closed',async()=>{
+ const f=fixture();f.afterApproval(f.deny);
+ assert.equal((await f.probe(request,signal())).status,'denied');assert.equal(f.calls.length,0);
+});
