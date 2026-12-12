@@ -380,7 +380,7 @@ try{
    const count=()=>report.requests.filter(q=>q.path==='/api/files/copy').length;
    const moves=report.requests.filter(q=>q.path==='/api/files/move').length;
    const before=count();
-   const withRow=(name,body)=>ev("(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==="+JSON.stringify(name)+");if(!n)return false;const row=n.closest('.tree__row');"+body+"})()");
+   const withRow=(name,body)=>ev("(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==="+JSON.stringify(name)+"&&("+JSON.stringify(name)+"!=='copy-source.bin'||e.closest('li.tree__item')?.parentElement?.closest('li.tree__item')?.querySelector(':scope > .tree__row-wrap .tree__name')?.textContent!=='copy-dest'));if(!n)return false;const row=n.closest('.tree__row');"+body+"})()");
    const menu=async name=>{
      assert.equal(await withRow(name,"const r=row.getBoundingClientRect();row.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.x+5,clientY:r.y+5,button:2}));return true"),true);
    };
