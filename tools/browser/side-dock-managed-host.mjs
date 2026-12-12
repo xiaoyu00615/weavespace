@@ -66,6 +66,8 @@ if (process.env.WS_MOVE_PICKER_FIXTURE === '1') {
   await writeFile(join(root, 'copy-source.bin'), Buffer.from([0, 255, 127, 128, 6, 9]));
   await mkdir(join(root, 'copy-dest'));
   await writeFile(join(root, 'trash-feedback.bin'), Buffer.from([0, 255, 128, 11, 24]));
+  await writeFile(join(root, 'order-a.md'), '# order A\n');
+  await writeFile(join(root, 'order-b.md'), '# order B\n');
 }
 
 const storeDir = join(base, 'store');
