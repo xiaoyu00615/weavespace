@@ -1,4 +1,10 @@
 /** Trusted CLI-side configuration. No project data or credentials in this JSON. */
+import {realpathSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {createApprovedProviderStore} from './ai-approved-provider-store.ts';
+import {createProviderManagement} from './ai-provider-management.ts';
+import {approveProviderSaveOnWindows} from './ai-provider-save-approval.ts';
+import {approveProviderProbeOnWindows} from './ai-provider-probe-approval.ts';
 import {createRequire} from 'node:module';
 import {createApprovedCatalogStore} from './ai-approved-catalog.ts';
 import {approveCatalogOnWindows} from './ai-catalog-approval.ts';
@@ -10,7 +16,7 @@ const loadNative=createRequire(import.meta.url);
 function exact(value:unknown,keys:string[]):value is Record<string,unknown>{
  return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===keys.length&&keys.every(k=>Object.hasOwn(value,k));
 }
-export function readAiStartup(raw:string|undefined,platform=process.platform,load:Loader=loadNative,storeDir?:string):
+export function readAiStartup(raw:string|undefined,platform=process.platform,load:Loader=loadNative,storeDir?:string,enableProviderV2=false):
  ((deps:LocalHostExtensionDeps)=>LocalHostExtension)|undefined {
  if(raw===undefined)return undefined;
  if(platform!=='win32'||typeof raw!=='string'||!raw||Buffer.byteLength(raw,'utf8')>65536)throw Error('AI configuration unavailable');
@@ -30,9 +36,13 @@ export function readAiStartup(raw:string|undefined,platform=process.platform,loa
   // Composition happens only after the managed store has acquired its lock.
   const approved=storeDir?createApprovedCatalogStore(storeDir,vault):undefined;
   const active=approved?approved.load(catalog):catalog;
-  return createAiHostExtension({...deps,config:{native,projects,models:{
-   catalog:active,vault,canUse:(actor)=>actor===deps.actorId&&!deps.isDisposed(),
-   canManage:(actor)=>actor===deps.actorId&&!deps.isDisposed(),
-  },...(approved?{catalogActivation:{store:approved,approve:approveCatalogOnWindows}}:{})}});
+  const models={catalog:active,vault,canUse:(actor:string)=>actor===deps.actorId&&!deps.isDisposed(),canManage:(actor:string)=>actor===deps.actorId&&!deps.isDisposed()};
+  const providerManagement=enableProviderV2&&storeDir&&approved?createProviderManagement({
+   store:createApprovedProviderStore(storeDir,vault),legacy:approved,models,
+   storeScope:realpathSync.native(resolve(storeDir)).toLowerCase(),actorId:deps.actorId,
+   authorize:()=>!deps.isDisposed(),approveSave:approveProviderSaveOnWindows,approveProbe:approveProviderProbeOnWindows,
+  }):undefined;
+  return createAiHostExtension({...deps,config:{native,projects,models,
+   ...(providerManagement?{providerManagement}:approved?{catalogActivation:{store:approved,approve:approveCatalogOnWindows}}:{})}});
  };
 }
