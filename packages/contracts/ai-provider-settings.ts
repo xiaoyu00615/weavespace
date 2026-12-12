@@ -29,6 +29,8 @@ export type AiProviderProbeResult=
  | {readonly status:'ready';readonly operation:'test'}
  | {readonly status:AiProviderProbeFailure};
 export interface AiProviderSettingsPort {
+ /** False only for an explicitly legacy Host. Unreachable Hosts remain editable drafts. */
+ supported?():Promise<boolean>;
  /** Explicit user-initiated test; Host independently approves exact destination. */
  probe?(request:AiProviderProbeRequest):Promise<AiProviderProbeResult>;
  read():Promise<AiProviderSettingsState>;
