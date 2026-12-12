@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {spawn} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {createShellServer} from '../../apps/server/src/server.ts';
 import {createAiHostExtension} from '../../apps/server/src/ai-host-extension.ts';
@@ -39,18 +40,20 @@ async function stop(s){
  if(!s.closed){s.p.stdin.write('q\n');await until(()=>s.closed,s,20000);}
  return s.code;
 }
-test('BOOT06 real Windows vault and Managed Host: repeat startup, catalog recovery, no implicit AI activation or grant expansion',{timeout:180000},async()=>{
+test('BOOT06 real Windows vault and Managed Host: repeat startup, catalog recovery, no implicit AI activation or grant expansion',{timeout:240000},async()=>{
  const base=mkdtempSync(join(realpathSync.native(tmpdir()),'ws-dev-ai-live-'));
  const store=join(base,'store');mkdirSync(store);ensureStoreKind(store,'development');
  const vault=loadBootstrapVault(root),owned=new Set();
  const wrapped={read:k=>vault.read(k),write:(k,v)=>{owned.add(k);return vault.write(k,v);},remove:k=>vault.remove(k)};
  const children=[];
+ const preferenceTarget=createHash('sha256').update(JSON.stringify(['weavespace-ai-approval-preference-v1',realpathSync.native(store).toLowerCase()])).digest('hex');
+ assert.equal(vault.read(preferenceTarget),null);owned.add(preferenceTarget);
  let stagingHost;
  const hp=await freePort();let sp=await freePort();while(sp===hp)sp=await freePort();
  const origin='http://127.0.0.1:'+hp;
  async function post(action,body){
   const t=(await (await fetch(origin+'/api/session-token')).json()).token;
-  const r=await fetch(origin+'/api/extensions/ai/'+action,{method:'POST',headers:{'content-type':'application/json','x-ws-token':t,origin},body:JSON.stringify(body)});
+  const r=await fetch(origin+'/api/extensions/ai/'+action,{method:'POST',headers:{'content-type':'application/json','x-ws-token':t,origin},body:JSON.stringify(body),signal:AbortSignal.timeout(80000)});
   return {status:r.status,body:await r.json()};
  }
  async function launch(mode,approvalMode){
@@ -157,6 +160,37 @@ test('BOOT06 real Windows vault and Managed Host: repeat startup, catalog recove
   s=await launch('ai-host','strict');
   const strict=await post('provider-settings-read',{});assert.equal(strict.body.state.approvalMode,'strict');assert.deepEqual(strict.body.state.catalog,changed);
   assert.equal(await stop(s),0);
+  // Real page-equivalent HTTP request + trusted parent stdin. HTTP cannot submit the answer.
+  s=await launch('ai-host');
+  assert.equal((await post('provider-settings-read',{})).body.state.approvalMode,'strict');
+  const switchBody={mode:'personal',remember:true,expectedMode:'strict'};
+  const attempt=post('provider-settings-mode',switchBody);
+  await until(()=>s.output.includes('To authorize, type TRUST '),s);
+  assert.equal((await post('provider-settings-read',{})).body.state.approvalMode,'strict');
+  assert.equal((await post('provider-settings-mode',{...switchBody,approved:true})).status,400);
+  assert.equal((await post('provider-settings-mode',switchBody)).body.status,'busy');
+  s.p.stdin.write('TRUST WRONGCODE\n');s.p.stdin.write('DENY\n');
+  assert.equal((await attempt).body.status,'cancelled');assert.equal(vault.read(preferenceTarget),null);
+  const beforePrompt=s.output.length;
+  const confirmed=post('provider-settings-mode',switchBody);
+  await until(()=>/TRUST [0-9A-F]{8}/.test(s.output.slice(beforePrompt)),s);
+  const code=/TRUST ([0-9A-F]{8})/.exec(s.output.slice(beforePrompt))[1];
+  s.p.stdin.write('TRUST '+code+'\n');
+  assert.deepEqual((await confirmed).body,{status:'ready',mode:'personal',remembered:true});
+  assert.equal(vault.read(preferenceTarget),'v1:personal');
+  assert.equal((await post('provider-settings-read',{})).body.state.approvalMode,'personal');
+  assert.equal(await stop(s),0);
+  s=await launch('ai-host');assert.equal((await post('provider-settings-read',{})).body.state.approvalMode,'personal');
+  assert.deepEqual((await post('provider-settings-mode',{mode:'strict',remember:false,expectedMode:'personal'})).body,{status:'ready',mode:'strict',remembered:false});
+  assert.equal(vault.read(preferenceTarget),'v1:strict');
+  const temporary=post('provider-settings-mode',{...switchBody,remember:false});
+  await until(()=>/TRUST [0-9A-F]{8}/.test(s.output),s);
+  s.p.stdin.write('TRUST '+/TRUST ([0-9A-F]{8})/.exec(s.output)[1]+'\n');
+  assert.deepEqual((await temporary).body,{status:'ready',mode:'personal',remembered:false});
+  assert.equal(vault.read(preferenceTarget),'v1:strict');assert.equal(await stop(s),0);
+  s=await launch('ai-host');assert.equal((await post('provider-settings-read',{})).body.state.approvalMode,'strict');
+  assert.deepEqual((await post('provider-settings-read',{})).body.state.catalog,changed);assert.equal(await stop(s),0);
+  console.log('AI-MODE-PAGE-BOOT: real terminal deny/approve, persistent restore, strict revocation, session-only restore PASS');
   console.log('AI-MODE-BOOT: real launcher personal save and explicit strict restart retain configuration without mode leakage PASS');
   console.log('CFG08-BOOT: real launcher V2 native vault recovery and explicit zero-project mode PASS');
   // Tamper with the currently approved bootstrap generation, not an obsolete one.
