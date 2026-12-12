@@ -23,6 +23,7 @@ export function createAiWorkState(onGuardChange:(blocked:boolean)=>void=()=>{}){
  const selections=new Map<string,{sessionId:string;profileId:string}>();
  const listeners=new Set<()=>void>();
  let revision=0;
+ let modelRevision=0;
  let catalogReset=0;
  let chatProject='';
  let operation:object|null=null;
@@ -35,6 +36,8 @@ export function createAiWorkState(onGuardChange:(blocked:boolean)=>void=()=>{}){
  }
  return {
   revision:()=>revision,
+  modelRevision:()=>modelRevision,
+  notifyModelsChanged(){modelRevision++;changed();},
   catalogResetRevision:()=>catalogReset,
   preferredChatProject:()=>chatProject,
   rememberChatProject(project:string){chatProject=project;},
