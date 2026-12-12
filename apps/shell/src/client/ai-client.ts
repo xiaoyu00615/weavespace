@@ -92,7 +92,8 @@ export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
   async list(projectId){
    const b=await guardedJson('list',{projectId});
    if(!(b.projectDataId===null||uuid(b.projectDataId))||!Array.isArray(b.sessionIds)||!b.sessionIds.every(uuid)||b.sessionIds.length>256)throw Error('会话索引异常');
-   return {projectDataId:b.projectDataId,sessionIds:b.sessionIds};
+   if(b.selectionScope!==undefined&&(typeof b.selectionScope!=='string'||!/^[a-f0-9]{64}$/.test(b.selectionScope)))throw Error('选择作用域异常');
+   return {projectDataId:b.projectDataId,sessionIds:b.sessionIds,...(typeof b.selectionScope==='string'?{selectionScope:b.selectionScope}:{})};
   },
   async create(projectId){return refOf((await guardedJson('create',{projectId})).ref,projectId);},
   async read(ref){
@@ -103,7 +104,18 @@ export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
   async models(projectId){
    const b=await guardedJson('models',{projectId});
    if(!Array.isArray(b.profiles)||b.profiles.length>32)throw Error('模型列表异常');
-   return b.profiles.map((v):AiProfile=>{const p=object(v);if(typeof p.id!=='string'||typeof p.label!=='string'||typeof p.model!=='string')throw Error('模型格式异常');return {id:p.id,label:p.label,model:p.model};});
+   const profiles=b.profiles.map((v):AiProfile=>{const p=object(v);if(typeof p.id!=='string'||typeof p.label!=='string'||typeof p.model!=='string')throw Error('模型格式异常');return {id:p.id,label:p.label,model:p.model};});
+   if(b.groups===undefined)return profiles;
+   if(!Array.isArray(b.groups)||b.groups.length>32)throw Error('服务商分组异常');
+   const byId=new Map<string,{providerId:string;providerName:string}>(),groups=new Set<string>();
+   for(const value of b.groups){
+    const g=object(value);
+    if(typeof g.id!=='string'||!g.id||g.id.length>128||groups.has(g.id)||typeof g.name!=='string'||!g.name.trim()||g.name.length>128||!Array.isArray(g.modelIds)||g.modelIds.length>32)throw Error('服务商分组异常');
+    groups.add(g.id);
+    for(const id of g.modelIds){if(typeof id!=='string'||!profiles.some(p=>p.id===id)||byId.has(id))throw Error('模型分组异常');byId.set(id,{providerId:g.id,providerName:g.name});}
+   }
+   if(profiles.some(p=>!byId.has(p.id)))throw Error('模型分组缺失');
+   return profiles.map(p=>({...p,...byId.get(p.id)!}));
   },
   async modelCatalog(projectId){return parseAiCatalog((await guardedJson('model-catalog',{projectId})).catalog);},
   async modelCatalogState(projectId){
