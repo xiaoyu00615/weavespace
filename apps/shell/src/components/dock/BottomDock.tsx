@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useBottomPanels } from '../../capabilities/CapabilityContext';
 import { resolveBottomPanelKey } from '../../capabilities/bottom-panels';
 import {
@@ -16,7 +16,7 @@ import './dock.css';
 /** Shell owns the container only. Provider lifetime is not an OS process lifetime. */
 export function BottomDock({projectVisible}: {projectVisible:boolean}) {
   const panels=useBottomPanels();
-  const {state}=useWorkspace();
+  const {state,dispatch}=useWorkspace();
   const [initialPreference]=useState(()=>readBottomDockPreference(getBrowserPreferenceStorage()));
   const [expanded,setExpanded]=useState(initialPreference.expanded);
   const [requested,setRequested]=useState<string|null>(initialPreference.selectedKey);
@@ -27,33 +27,46 @@ export function BottomDock({projectVisible}: {projectVisible:boolean}) {
   const id=useId();
   const dockRef=useRef<HTMLElement|null>(null);
   const buttons=useRef(new Map<string,HTMLButtonElement>());
-  const drag=useRef<{pointerId:number;y:number;height:number}|null>(null);
+  const drag=useRef<{pointerId:number;y:number;height:number;changedHeight:number|null}|null>(null);
   const defaultHeight=Math.max(88,Math.min(220,Math.round(window.innerHeight*0.24)));
   const height=Math.min(preferredHeight??defaultHeight,maxHeight);
   const heightRef=useRef(height);
 
-  useEffect(()=>{
+  const rendered=projectVisible&&!!active;
+  useLayoutEffect(()=>{
     heightRef.current=height;
   },[height]);
 
-  useEffect(()=>{
+  useLayoutEffect(()=>{
+    // The Dock can mount after capabilities become ready, disappear on a page
+    // switch, or return after all providers were disabled. Observe the actual
+    // mounted parent every time it reappears, not only the component's first render.
     const parent=dockRef.current?.parentElement;
-    if(!parent)return;
-    const update=()=>setMaxHeight(Math.max(88,Math.min(420,Math.floor(parent.clientHeight*0.45)-34)));
+    if(!rendered||!parent)return;
+    const update=()=>{
+      if(!parent.isConnected||!parent.getClientRects().length||parent.clientHeight<=0)return;
+      setMaxHeight(Math.max(88,Math.min(420,Math.floor(parent.clientHeight*0.45)-34)));
+    };
     update();
     const observer=new ResizeObserver(update);
     observer.observe(parent);
     return ()=>observer.disconnect();
-  },[]);
+  },[rendered]);
 
-  useEffect(()=>{
-    // Keep a saved key while its provider is temporarily disabled; the resolver
-    // displays a safe fallback without overwriting the user's preferred panel.
-    if(requested===null&&selected!==null)setRequested(selected);
-  },[requested,selected]);
+  useLayoutEffect(()=>{
+    // A removed separator may never emit lostpointercapture. End the exact
+    // gesture; a later remount must be able to begin a fresh resize.
+    if(rendered&&expanded)return;
+    const current=drag.current;
+    drag.current=null;
+    if(current?.changedHeight!==null&&current?.changedHeight!==undefined)persistHeight(current.changedHeight);
+  },[rendered,expanded]);
+
+  // A fallback is display-only; only choose() changes the preferred provider.
 
   function persistDock(expandedValue:boolean,selectedKey:string|null){
-    writeBottomDockPreference(getBrowserPreferenceStorage(),{expanded:expandedValue,selectedKey});
+    if(!writeBottomDockPreference(getBrowserPreferenceStorage(),{expanded:expandedValue,selectedKey}))
+      dispatch({type:'NOTICE',message:'底部面板设置未能保存，本次调整仅在当前页面生效'});
   }
   function choose(key:string){
     setRequested(key);
@@ -64,10 +77,15 @@ export function BottomDock({projectVisible}: {projectVisible:boolean}) {
     heightRef.current=next;
     setPreferredHeight(next);
   }
+  function persistHeight(value:number){
+    if(!writeBottomDockHeight(getBrowserPreferenceStorage(),value))
+      dispatch({type:'NOTICE',message:'底部面板高度未能保存，本次调整仅在当前页面生效'});
+  }
   function stopResize(pointerId:number){
-    if(drag.current?.pointerId!==pointerId)return;
+    const current=drag.current;
+    if(current?.pointerId!==pointerId)return;
     drag.current=null;
-    writeBottomDockHeight(getBrowserPreferenceStorage(),heightRef.current);
+    if(current.changedHeight!==null)persistHeight(current.changedHeight);
   }
   function onResizeKey(event:KeyboardEvent<HTMLDivElement>){
     if(event.defaultPrevented||event.nativeEvent.isComposing||event.nativeEvent.keyCode===229||event.ctrlKey||event.altKey||event.metaKey)return;
@@ -77,7 +95,7 @@ export function BottomDock({projectVisible}: {projectVisible:boolean}) {
     if(next===null)return;
     event.preventDefault();
     changeHeight(next);
-    writeBottomDockHeight(getBrowserPreferenceStorage(),heightRef.current);
+    persistHeight(heightRef.current);
   }
   function onTabKey(event:KeyboardEvent<HTMLButtonElement>,key:string) {
     if(event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode===229
@@ -107,11 +125,17 @@ export function BottomDock({projectVisible}: {projectVisible:boolean}) {
           event.preventDefault();
           event.currentTarget.focus({preventScroll:true});
           event.currentTarget.setPointerCapture(event.pointerId);
-          drag.current={pointerId:event.pointerId,y:event.clientY,height};
+          drag.current={pointerId:event.pointerId,y:event.clientY,height,changedHeight:null};
         }}
         onPointerMove={event=>{
           const start=drag.current;
-          if(start?.pointerId===event.pointerId)changeHeight(start.height+start.y-event.clientY);
+          if(start?.pointerId===event.pointerId&&event.clientY!==start.y){
+            changeHeight(start.height+start.y-event.clientY);
+            start.changedHeight=heightRef.current;
+          }else if(start?.pointerId===event.pointerId&&start.changedHeight!==null){
+            changeHeight(start.height);
+            start.changedHeight=heightRef.current;
+          }
         }}
         onPointerUp={event=>stopResize(event.pointerId)}
         onPointerCancel={event=>stopResize(event.pointerId)}
@@ -119,7 +143,7 @@ export function BottomDock({projectVisible}: {projectVisible:boolean}) {
         onDoubleClick={()=>{
           const reset=Math.max(88,Math.min(220,defaultHeight,maxHeight));
           changeHeight(reset);
-          writeBottomDockHeight(getBrowserPreferenceStorage(),reset);
+          persistHeight(reset);
         }}
         onKeyDown={onResizeKey}/>}
       <header className="ws-dock__header">
@@ -128,7 +152,7 @@ export function BottomDock({projectVisible}: {projectVisible:boolean}) {
           onClick={()=>{
             const next=!expanded;
             setExpanded(next);
-            persistDock(next,requested??selected);
+            persistDock(next,requested);
           }}>
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d={expanded?'M4 6l4 4 4-4':'M4 10l4-4 4 4'} fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg>
           <span>底部面板</span>
