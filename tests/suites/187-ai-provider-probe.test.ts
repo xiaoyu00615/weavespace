@@ -146,8 +146,9 @@ test('AI-ADAPTER-02 standard usage tail after stop succeeds for both adapters; a
    }});
    const result=await probe({...request,baseUrl,operation:'test',modelId},signal());assert.equal(calls,1);return result;
   };
-  assert.deepEqual(await run([stop,usage]),{status:'ready',operation:'test'});
-  assert.deepEqual(await run([stop]),{status:'ready',operation:'test'});
+  const expected={status:'ready',operation:'test',adapterId:modelId==='agnes-3.0-flash'?'agnes-3.0-flash':'openai-compatible'};
+  assert.deepEqual(await run([stop,usage]),expected);
+  assert.deepEqual(await run([stop]),expected);
   for(const frames of [[stop,usage,usage],[stop,stop],[stop,{choices:[],usage:{prompt_tokens:-1,completion_tokens:1,total_tokens:0}}],[stop,{choices:[],usage:null}],[stop,{choices:[{index:0,delta:{tool_calls:[{id:'fixture'}]},finish_reason:null}],usage:usage.usage}]]){
    const r=await run(frames);assert.equal(r.status,'protocol');assert.equal(r.diagnostic?.protocolCode,'SSE_FRAME_AFTER_STOP');
   }
