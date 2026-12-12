@@ -4,13 +4,14 @@ import {normalizeAiEndpoint} from '../../../packages/contracts/ai-model-catalog.
 import {AI_PROVIDER_NETWORK_CODES,type AiProviderNetworkCode,type AiProviderProbeDiagnostic,type AiProviderProtocolCode} from '../../../packages/contracts/ai-provider-settings.ts';
 import type {AiProviderProbeRequest,AiProviderProbeResult,AiProviderProbeFailure,AiProviderOperationPhase,AiProviderApprovalMode} from '../../../packages/contracts/ai-provider-settings.ts';
 import {providerCredentialTarget} from '../../../packages/ai/provider-model-config.ts';
+import type {ChatAdapterResolver} from '../../../packages/ai/adapters/registry.ts';
 import {createChatCompletionsAdapter,ChatProtocolError} from '../../../packages/ai/chat-completions-adapter.ts';
 import {ModelServiceError} from '../../../packages/ai/model-service.ts';
 import type {createApprovedProviderStore} from './ai-approved-provider-store.ts';
 import type {ProviderApprovalOutcome} from './ai-provider-native-approval.ts';
 type Store=Pick<ReturnType<typeof createApprovedProviderStore>,'snapshot'>;
 export type ProbeApprovalDetails={readonly operation:'discover'|'test';readonly endpoint:string;readonly providerId:string;readonly modelId?:string;readonly credentialSource:'draft'|'saved'};
-type Deps={store:Store;approvalMode?:AiProviderApprovalMode;authorize:()=>boolean;approve:(details:ProbeApprovalDetails,signal:AbortSignal)=>Promise<ProviderApprovalOutcome>;fetcher?:typeof fetch;timeoutMs?:number};
+type Deps={store:Store;approvalMode?:AiProviderApprovalMode;authorize:()=>boolean;approve:(details:ProbeApprovalDetails,signal:AbortSignal)=>Promise<ProviderApprovalOutcome>;fetcher?:typeof fetch;timeoutMs?:number;adapterResolver?:ChatAdapterResolver};
 const validId=(v:unknown):v is string=>typeof v==='string'&&/^[a-zA-Z0-9._-]{1,128}$/.test(v);
 const modelId=(v:unknown):v is string=>typeof v==='string'&&!!v.trim()&&v.length<=256&&!/[\u0000-\u001f\u007f]/.test(v);
 const keyOK=(v:unknown):v is string=>typeof v==='string'&&/^[\x21-\x7e]{1,2560}$/.test(v);
@@ -112,7 +113,7 @@ export function createProviderProbe(deps:Deps){
     return r;
    };
    if(q.operation==='test'){
-    const adapter=createChatCompletionsAdapter(endpoint,fetcher);
+    const adapter=createChatCompletionsAdapter(endpoint,fetcher,deps.adapterResolver);
     const iterator=adapter.stream({model:q.modelId,messages:[{role:'user',content:'Reply with OK.'}],credential:secret,signal:controller.signal})[Symbol.asyncIterator]();
     let output=0;
     try{
