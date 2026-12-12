@@ -2,7 +2,7 @@
 import {createHash} from 'node:crypto';
 import {parseAiProviderCatalogV2,planLegacyAiProviderCatalog,type AiProviderCatalogV2} from '../../../packages/contracts/ai-provider-catalog.ts';
 import {normalizeAiEndpoint,parseAiCatalog} from '../../../packages/contracts/ai-model-catalog.ts';
-import type {AiProviderKeyEdit,AiProviderSettingsState,AiProviderSettingsSaveResult,AiProviderOperationPhase,AiProviderApprovalMode} from '../../../packages/contracts/ai-provider-settings.ts';
+import type {AiProviderKeyEdit,AiProviderSettingsState,AiProviderSettingsSaveResult,AiProviderOperationPhase,AiProviderApprovalMode,AiApprovalModeResult} from '../../../packages/contracts/ai-provider-settings.ts';
 import {createProviderModelConfig,providerCredentialTarget} from '../../../packages/ai/provider-model-config.ts';
 import type {GlobalModelDeps} from '../../../packages/ai/global-model-config.ts';
 import {createProviderProbe,type ProbeApprovalDetails} from './ai-provider-probe.ts';
@@ -21,16 +21,20 @@ export interface ProviderManagementDeps{
  readonly actorId:string;
  readonly authorize:()=>boolean;
  readonly approvalMode?:AiProviderApprovalMode;
+ readonly modePreference?:{read():AiProviderApprovalMode;save(mode:AiProviderApprovalMode):boolean};
+ readonly approveMode?:(remember:boolean,signal:AbortSignal)=>Promise<ProviderApprovalOutcome>;
  readonly approveSave:(details:ProviderSaveApproval,signal:AbortSignal)=>Promise<ProviderApprovalOutcome>;
  readonly approveProbe:(details:ProbeApprovalDetails,signal:AbortSignal)=>Promise<ProviderApprovalOutcome>;
 }
 const validSecret=(s:unknown):s is string=>typeof s==='string'&&/^[\x21-\x7e]{1,2560}$/.test(s);
 const allowed=(fn:()=>boolean)=>{try{return fn()===true;}catch{return false;}};
 export function createProviderManagement(d:ProviderManagementDeps){
- const approvalMode=d.approvalMode??'strict';
+ let approvalMode=d.approvalMode??'strict';
  if(approvalMode!=='strict'&&approvalMode!=='personal')throw Error('invalid approval mode');
  const initial=parseAiCatalog(d.models.catalog);
  let busy=false,probing=false;
+ const modeEditable=!!d.modePreference&&!!d.approveMode;
+ const remembered=()=>approvalMode==='personal'&&d.modePreference?.read()==='personal';
  // Legacy data is projected only from an authenticated receipt. No migration by URL grouping.
  function snapshot():Snapshot|null{
   const v2=d.store.snapshot();if(v2)return v2;
@@ -50,7 +54,7 @@ export function createProviderManagement(d:ProviderManagementDeps){
  }
  function state():AiProviderSettingsState{
   const s=snapshot(),catalog=s?.catalog??{version:2 as const,providers:[]};
-  return {catalog,...(d.approvalMode?{approvalMode}:{}),revision:s?.revision??null,configuredProviderIds:s?catalog.providers.filter(p=>s.vault.read(providerCredentialTarget(s.storeScope,p))!==null).map(p=>p.id):[],canSave:true};
+  return {catalog,...(d.approvalMode?{approvalMode}:{}),...(modeEditable?{approvalMode,approvalModeEditable:true,approvalModeRemembered:remembered()}:{}),revision:s?.revision??null,configuredProviderIds:s?catalog.providers.filter(p=>s.vault.read(providerCredentialTarget(s.storeScope,p))!==null).map(p=>p.id):[],canSave:true};
  }
  const authorize=(permit:()=>boolean)=>allowed(d.authorize)&&allowed(permit);
  let cached:{revision:string;models:ReturnType<typeof createProviderModelConfig>}|null=null;
@@ -112,6 +116,30 @@ export function createProviderManagement(d:ProviderManagementDeps){
  }
  return Object.freeze({
   state,models,
+  async changeApprovalMode(mode:unknown,remember:unknown,expected:unknown,permit:()=>boolean,signal:AbortSignal):Promise<AiApprovalModeResult>{
+   if(!authorize(permit)||signal.aborted||!modeEditable)return {status:'denied'};
+   if((mode!=='personal'&&mode!=='strict')||typeof remember!=='boolean'||(expected!=='strict'&&expected!=='personal'))return {status:'invalid'};
+   if(busy||probing)return {status:'busy'};
+   if(expected!==approvalMode)return {status:'conflict'};
+   busy=true;
+   try{
+    const preference=d.modePreference!;
+    if(mode==='strict'){
+     approvalMode='strict';
+     if(!preference.save('strict'))return {status:'unavailable'};
+     return {status:'ready',mode:approvalMode,remembered:false};
+    }
+    if(approvalMode!=='personal'||remember&&!remembered()){
+     const approved=await d.approveMode!(remember,signal);
+     if(approved!==true)return {status:approved===false?'cancelled':approved};
+    }
+    if(!authorize(permit)||signal.aborted)return {status:'denied'};
+    if(!preference.save(remember?'personal':'strict')){approvalMode='strict';return {status:'unavailable'};}
+    approvalMode='personal';
+    return {status:'ready',mode:approvalMode,remembered:remembered()};
+   }catch{return {status:'unavailable'};}
+   finally{busy=false;}
+  },
   selectionScope:()=>digest(JSON.stringify(['weavespace-ai-selection-v1',d.storeScope])),
   modelGroups(){const s=snapshot(),visible=new Set(models()?.list(d.actorId).map(m=>m.id)??[]);return (s?.catalog.providers??[]).filter(p=>p.enabled).map(p=>({id:p.id,name:p.name,modelIds:p.models.filter(m=>m.enabled&&visible.has(m.id)).map(m=>m.id)})).filter(p=>p.modelIds.length>0);},
   isProbing:()=>probing,
