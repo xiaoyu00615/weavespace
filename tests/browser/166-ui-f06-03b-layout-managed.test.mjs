@@ -287,7 +287,52 @@ try{
    assert.ok((await names()).includes(source));
    await shot('rename-full-name');
  });
- exit=report.cases.length===11&&report.cases.every(x=>x.ok)?0:1;
+ await test('MV01-MV04-nested-paginated-move-explicit-target-and-cancel',async()=>{
+   await wait(live(B));
+   const moveCount=()=>report.requests.filter(q=>q.path==='/api/files/move').length;
+   const before=moveCount();
+   const rowPresent=name=>"Array.from(document.querySelectorAll('.tree__name'),e=>e.textContent.trim()).includes("+JSON.stringify(name)+")";
+   const open=async()=>{
+     await wait(rowPresent('move-source.bin'));
+     const ok=await ev("(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==='move-source.bin');if(!n)return false;const row=n.closest('.tree__row');const r=row.getBoundingClientRect();row.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.x+5,clientY:r.y+5,button:2}));return true})()");
+     assert.equal(ok,true);
+     await wait("!!document.querySelector('[data-command=move]')");
+     await click('[data-command=move]');
+     await wait("!!document.querySelector('.move__dialog')");
+     assert.equal(await ev("document.querySelector('.move__dialog .modal__actions button:last-child').disabled"),true,'no default destination');
+   };
+   const dest='[data-move-dir="move-dest"]';
+   await open();
+   assert.equal(await ev(rowPresent('zz-target')),false,'deep target must not already be visible in main tree');
+   await wait("!!document.querySelector("+JSON.stringify(dest)+")");
+   assert.equal(await ev("(()=>{const n=document.querySelector("+JSON.stringify(dest)+");n.focus();return document.activeElement===n})()"),true);
+   await key('Enter',13);
+   await wait("document.querySelector('.move__browser-path')?.textContent==='move-dest'");
+   await wait("Array.from(document.querySelectorAll('.move__folders button')).some(e=>e.textContent.includes('加载更多'))");
+   assert.equal(await ev("!!document.querySelector('[data-move-dir=\"move-dest/zz-target\"]')"),false,'target is beyond the first page');
+   await clickText('.move__folders button','加载更多');
+   await wait("!!document.querySelector('[data-move-dir=\"move-dest/zz-target\"]')");
+   await click('[data-move-dir="move-dest/zz-target"]');
+   await wait("document.querySelector('.move__browser-path')?.textContent==='move-dest/zz-target'");
+   await click('[data-move-choose="move-dest/zz-target"]');
+   await wait("document.querySelector('#move-target-select')?.value==='move-dest/zz-target'");
+   assert.equal(moveCount(),before,'browse, paging and explicit select never move');
+   await key('Escape',27);
+   await wait("!document.querySelector('.move__dialog')");
+   assert.equal(moveCount(),before,'cancel never moves');
+   await open();
+   await click(dest);
+   await wait("!!document.querySelector('[data-move-dir=\"move-dest/zz-target\"]')");
+   await click('[data-move-dir="move-dest/zz-target"]');
+   await click('[data-move-choose="move-dest/zz-target"]');
+   await wait("document.querySelector('#move-target-select')?.value==='move-dest/zz-target'");
+   await shot('move-picker-nested-target');
+   await click('.move__dialog .modal__actions button:last-child');
+   await wait("!document.querySelector('.move__dialog')");
+   assert.equal(moveCount(),before+1,'exactly one real move request');
+   await wait("!("+rowPresent('move-source.bin')+")");
+ });
+ exit=report.cases.length===12&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'browser166-layout.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit,fatal:report.fatal}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);
