@@ -111,6 +111,10 @@ try{
   assert.ok((await ev("document.querySelector('[data-provider-probe-notice]').textContent")).includes('耗时'));
   assert.ok(!(await ev("document.querySelector('[data-provider-probe-notice]').textContent")).includes('invalid-fixture-key'));
   console.log('AI-DIAG-B01 actual Shell + Host HTTP 401 and safe latency displayed PASS');
+  await fill('[data-provider-field=key]','network-fixture-key');
+  await click('[data-provider-discover]');await wait(text('[data-provider-probe-notice]','ECONNREFUSED'));
+  const detail=await ev("document.querySelector('[data-provider-probe-notice]').textContent");assert.ok(detail.includes('未收到 HTTP 响应')&&!detail.includes('network-fixture-key')&&!detail.includes('private'));
+  console.log('AI-DIAG-B02 actual Shell + Host network cause displayed without fake HTTP or private data PASS');
   await fill('[data-provider-field=key]','synthetic-browser-key');
   await click('[data-provider-discover]');await wait(text('[data-provider-probe-notice]','模型列表获取成功'));
   await clickText('.ws-ai-provider-model button','synthetic-two');
