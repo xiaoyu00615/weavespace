@@ -1,3 +1,4 @@
+import type {AiProviderProtocol} from './ai-provider-catalog.ts';
 import type {AiProviderCatalogV2} from './ai-provider-catalog.ts';
 /** Renderer-safe management port; independent of project selection.
  * A Host must opt in only after trusted management admission is implemented.
@@ -15,7 +16,21 @@ export type AiProviderKeyEdit =
 export type AiProviderSettingsSaveResult =
  | {readonly status:'ready';readonly state:AiProviderSettingsState}
  | {readonly status:'conflict'|'denied'|'invalid'|'unavailable'|'unknown'|'cancelled'};
+export type AiProviderProbeRequest={
+ readonly providerId:string;
+ readonly protocol:AiProviderProtocol;
+ readonly baseUrl:string;
+ readonly expectedRevision:string|null;
+ readonly credential:{readonly source:'saved'}|{readonly source:'draft';readonly secret:string};
+} & ({readonly operation:'discover'}|{readonly operation:'test';readonly modelId:string});
+export type AiProviderProbeFailure='denied'|'cancelled'|'conflict'|'invalid'|'missing-key'|'auth'|'forbidden'|'not-found'|'rate-limit'|'payment'|'network'|'timeout'|'protocol'|'provider'|'unavailable'|'limit'|'busy';
+export type AiProviderProbeResult=
+ | {readonly status:'ready';readonly operation:'discover';readonly models:readonly string[]}
+ | {readonly status:'ready';readonly operation:'test'}
+ | {readonly status:AiProviderProbeFailure};
 export interface AiProviderSettingsPort {
+ /** Explicit user-initiated test; Host independently approves exact destination. */
+ probe?(request:AiProviderProbeRequest):Promise<AiProviderProbeResult>;
  read():Promise<AiProviderSettingsState>;
  save(catalog:AiProviderCatalogV2,edits:readonly AiProviderKeyEdit[],expectedRevision:string|null):Promise<AiProviderSettingsSaveResult>;
 }
