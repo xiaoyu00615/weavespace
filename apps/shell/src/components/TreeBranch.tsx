@@ -292,6 +292,21 @@ function TreeItem({
     : undefined;
   const identifiedTarget = identity ? { ...fileTarget, nodeIdentity: identity.verification } : fileTarget;
 
+  const activateFile = () => {
+    // 契约 B.1：不支持预览的文件仍是普通文件节点，但点击**不得**进入文本编辑器。
+    // 能力注册表就绪时先问一次；未就绪时沿用既有打开链路，避免启动瞬间全部被挡。
+    if (ready && !resolveViewer(node.extension ?? '').ok) {
+      dispatch({
+        type: 'NOTICE',
+        message: `「${node.name}」此类型暂不支持预览或编辑，仍可在文件树中查看`,
+      });
+      return;
+    }
+    quick.deactivate();
+    if (projectId) commands.noteSelection(projectId, 'file', node.path ?? node.name);
+    void actions.openNode(node, projectId);
+  };
+
   return (
     <TreeRow
       node={node}
@@ -303,23 +318,10 @@ function TreeItem({
       dirty={tab?.dirty ?? false}
       onContextMenu={(event) => commands.openContextMenu(event, identifiedTarget)}
       onFocus={(event) => commands.noteFocus(identifiedTarget, event.currentTarget)}
-      {...(projectId ? { onRenameRequest: () => commands.beginRename(identifiedTarget) } : {})}
-      // 同路径文件被替换（锚变）时，在途点击必须作废，不得给新文件改名
+      // 文件名双击按常见编辑器习惯打开；重命名仍由 F2 / 右键菜单提供。
+      onDoubleActivate={activateFile}
       {...(identity ? { activationIdentity: identity } : {})}
-      onActivate={() => {
-        // 契约 B.1：不支持预览的文件仍是普通文件节点，但点击**不得**进入文本编辑器。
-        // 能力注册表就绪时先问一次；未就绪时沿用既有打开链路，避免启动瞬间全部被挡。
-        if (ready && !resolveViewer(node.extension ?? '').ok) {
-          dispatch({
-            type: 'NOTICE',
-            message: `「${node.name}」此类型暂不支持预览或编辑，仍可在文件树中查看`,
-          });
-          return;
-        }
-        quick.deactivate();
-        if (projectId) commands.noteSelection(projectId, 'file', node.path ?? node.name);
-        void actions.openNode(node, projectId);
-      }}
+      onActivate={activateFile}
     />
   );
 }

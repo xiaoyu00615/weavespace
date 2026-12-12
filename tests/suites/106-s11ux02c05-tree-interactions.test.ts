@@ -644,3 +644,22 @@ test('I03 项目显示名改名走命令编排（菜单与铅笔按钮同一会�
   const context = await component('TreeCommandsContext.tsx');
   assert.match(context, /actions\.renameProject/, '真实链路仍然只有 renameProject');
 });
+
+test('I04 文件名双击打开；F2 / 右键仍负责改名', async () => {
+  const branch = await component('TreeBranch.tsx');
+  const fileStart = branch.indexOf('const filePath = node.path ?? node.name;');
+  assert.ok(fileStart >= 0, '必须能定位文件节点的独立渲染分支');
+  const fileBranch = branch.slice(fileStart);
+  assert.match(fileBranch, /onActivate=\{activateFile\}/);
+  assert.match(fileBranch, /onDoubleActivate=\{activateFile\}/);
+  assert.doesNotMatch(fileBranch, /onRenameRequest/, '文件双击不得再进入改名流程');
+
+  const row = await component('FileTreeRow.tsx');
+  assert.match(row, /onDoubleActivate\?:\(\)=>void/);
+  assert.match(row, /latest\.current\.onDoubleActivate/);
+  assert.match(row, /latest\.current\.onRenameRequest/, '文件夹仍可使用其双击改名回调');
+
+  const context = await component('TreeCommandsContext.tsx');
+  assert.match(context, /beginRename/);
+  assert.match(context, /onTreeKeyDown/, 'F2 仍由树命令编排处理');
+});
