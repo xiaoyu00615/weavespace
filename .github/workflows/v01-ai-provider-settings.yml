@@ -1,7 +1,7 @@
 name: WeaveSpace V0.1 AI provider settings
 on:
   push:
-    branches: [feat/v01-ai-provider-settings, feat/v01-ai-provider-activation, feat/v01-ai-bootstrap, fix/v01-audit-f06-launcher-reliability, fix/v01-audit-f07-formal-startup, wip/v01-final-delivery-integration, main]
+    branches: [fix/v011-hf09-ai-settings-history, feat/v01-ai-provider-settings, feat/v01-ai-provider-activation, feat/v01-ai-bootstrap, fix/v01-audit-f06-launcher-reliability, fix/v01-audit-f07-formal-startup, wip/v01-final-delivery-integration, main]
   pull_request:
     paths:
       - 'packages/contracts/ai-model-catalog.ts'
@@ -13,6 +13,9 @@ on:
       - 'plugins/ai-chat/**'
       - 'tests/native/ai-provider-catalog.test.mjs'
       - 'tests/native/ai-provider-activation.test.mjs'
+      - 'tests/native/ai-settings-history.test.mjs'
+      - 'tests/browser/ai-chat-managed.test.mjs'
+      - 'tools/browser/ai-chat-managed-host.mjs'
       - 'tests/native/ai-host-registration.test.mjs'
       - 'tools/build-ai-host-config.mjs'
       - 'tools/dev/v01-*.mjs'
@@ -54,7 +57,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Pure metadata contracts
         run: |
-          node --experimental-strip-types --test tests/native/ai-provider-catalog.test.mjs tests/native/ai-provider-activation.test.mjs 2>&1 | Tee-Object -FilePath provider-catalog.tap
+          node --experimental-strip-types --test tests/native/ai-provider-catalog.test.mjs tests/native/ai-provider-activation.test.mjs tests/native/ai-settings-history.test.mjs 2>&1 | Tee-Object -FilePath provider-catalog.tap
           exit $LASTEXITCODE
       - name: Parse fixed Windows approval script without opening UI
         run: |
