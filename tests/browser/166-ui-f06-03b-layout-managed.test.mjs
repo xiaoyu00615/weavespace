@@ -375,7 +375,56 @@ try{
    assert.equal(count(),before+1,'no replay');
    await shot('cut-paste-applied');
  });
- exit=report.cases.length===13&&report.cases.every(x=>x.ok)?0:1;
+ await test('CP10-copy-menu-keyboard-sibling-name-collision-and-retained-source',async()=>{
+   await wait(live(B));
+   const count=()=>report.requests.filter(q=>q.path==='/api/files/copy').length;
+   const moves=report.requests.filter(q=>q.path==='/api/files/move').length;
+   const before=count();
+   const withRow=(name,body)=>ev("(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==="+JSON.stringify(name)+");if(!n)return false;const row=n.closest('.tree__row');"+body+"})()");
+   const menu=async name=>{
+     assert.equal(await withRow(name,"const r=row.getBoundingClientRect();row.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.x+5,clientY:r.y+5,button:2}));return true"),true);
+   };
+   const focus=async name=>assert.equal(await withRow(name,"row.focus();return document.activeElement===row"),true);
+   const chord=async(k,code)=>{await send('Input.dispatchKeyEvent',{type:'keyDown',key:k,code:'Key'+k.toUpperCase(),modifiers:2,windowsVirtualKeyCode:code});await send('Input.dispatchKeyEvent',{type:'keyUp',key:k,code:'Key'+k.toUpperCase(),modifiers:2,windowsVirtualKeyCode:code});};
+   const openTitle="document.querySelector('.move__dialog .modal__title')?.textContent==='确认复制粘贴'";
+   await menu('copy-source.bin');
+   await wait("!!document.querySelector('[data-command=copy]')");
+   await click('[data-command=copy]');
+   await menu('copy-dest');await click('[data-command=paste]');
+   await wait(openTitle);
+   assert.equal(await ev("document.querySelector('#move-target-select')?.value"),'copy-dest');
+   assert.equal(await ev("document.querySelector('#copy-target-name')?.value"),'copy-source.bin');
+   await key('Escape',27);await wait("!document.querySelector('.move__dialog')");
+   assert.equal(count(),before,'copy/cancel never writes');
+   await focus('copy-source.bin');await chord('c',67);
+   await focus('copy-dest');await chord('v',86);
+   await wait(openTitle);
+   await shot('copy-confirm');
+   await click('.move__dialog .modal__actions button:last-child');
+   await wait("!document.querySelector('.move__dialog')");
+   assert.equal(count(),before+1);
+   await wait(`(()=>{const names=[...document.querySelectorAll('.tree__name')].filter(e=>e.textContent.trim()==='copy-source.bin');return names.length===2&&names.some(n=>n.closest('li.tree__item')?.parentElement?.closest('li.tree__item')?.querySelector(':scope > .tree__row-wrap .tree__name')?.textContent==='copy-dest')})()`);
+   // Copy keeps the original clipboard; a second paste to the same name must fail.
+   await focus('copy-dest');await chord('v',86);await wait(openTitle);
+   await click('.move__dialog .modal__actions button:last-child');
+   await wait("!!document.querySelector('.move__dialog .move__error')");
+   assert.equal(count(),before+2);
+   await key('Escape',27);await wait("!document.querySelector('.move__dialog')");
+   // Same-folder paste through the source row creates a separately named sibling.
+   await focus('copy-source.bin');await chord('v',86);await wait(openTitle);
+   assert.equal(await ev("document.querySelector('#move-target-select')?.value"),'');
+   assert.equal(await ev("document.querySelector('#copy-target-name')?.value"),'copy-source-副本.bin');
+   assert.equal(await ev("(()=>{const n=document.querySelector('#copy-target-name');n.focus();n.select();return document.activeElement===n})()"),true);
+   await send('Input.insertText',{text:'copy-sibling.bin'});
+   await wait("document.querySelector('#copy-target-name')?.value==='copy-sibling.bin'");
+   await click('.move__dialog .modal__actions button:last-child');
+   await wait("!document.querySelector('.move__dialog')");
+   await wait("Array.from(document.querySelectorAll('.tree__name'),e=>e.textContent.trim()).includes('copy-sibling.bin')");
+   assert.equal(count(),before+3);
+   assert.equal(report.requests.filter(q=>q.path==='/api/files/move').length,moves,'copy never calls move');
+   await shot('copy-applied');
+ });
+ exit=report.cases.length===14&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'browser166-layout.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit,fatal:report.fatal}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);
