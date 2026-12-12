@@ -642,3 +642,28 @@ test('18 旧创建 / 保存 / 移除端点保持原语义', async () => {
     assert.ok(precheck.status === 200 || precheck.status === 501, JSON.stringify(precheck.body));
   });
 });
+
+test('HF06-01 文件改名不依赖查看器：未知扩展名、无扩展名、二进制及拒绝覆盖', async () => {
+  await withHost(async h=>{
+    const bytes=Buffer.from([0,255,128,1,2,0,17]);
+    await writeFile(join(h.rootA,'asset.bin'),bytes);
+    const before=sha(bytes);
+    let current='asset.bin';
+    for(const next of ['asset.custom-format','asset','asset.psd','asset.final.v2.bin']){
+      const result=await h.rename(at(current,next));
+      assert.equal(result.status,200,JSON.stringify(result.body));
+      assert.equal(result.body.status,'APPLIED');
+      assert.equal(result.body.contentSha256,before);
+      assert.equal(existsSync(join(h.rootA,current)),false);
+      assert.equal(sha(await readFile(join(h.rootA,next))),before);
+      const names=(await h.tree(PROJ_A)).body.entries.map((e:{name:string})=>e.name);
+      assert.ok(names.includes(next));assert.ok(!names.includes(current));
+      current=next;
+    }
+    const original=await readFile(join(h.rootA,'a.md'));
+    assert.notEqual((await h.rename(at(current,'a.md'))).body.status,'APPLIED');
+    assert.notEqual((await h.rename(at(current,'CON.psd'))).body.status,'APPLIED');
+    assert.deepEqual(await readFile(join(h.rootA,current)),bytes);
+    assert.deepEqual(await readFile(join(h.rootA,'a.md')),original);
+  });
+});

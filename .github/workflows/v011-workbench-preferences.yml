@@ -37,6 +37,10 @@ on:
       - 'apps/shell/src/styles/shell.css'
       - 'apps/shell/src/components/side-dock/side-dock.css'
       - 'apps/shell/src/components/FileTreeRow.tsx'
+      - 'apps/shell/src/components/InlineCreateRow.tsx'
+      - 'apps/shell/src/state/structure-change.ts'
+      - 'tests/suites/72-s11ux02c02-structure-host.test.ts'
+      - 'tests/suites/73-s11ux02c02-structure-shell.test.ts'
       - 'apps/shell/src/components/TreeBranch.tsx'
       - 'apps/shell/src/components/dock/dock.css'
       - 'packages/contracts/ai-client.ts'
@@ -81,7 +85,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Workbench preference contracts
         run: |
-          node --experimental-strip-types --test tests/suites/178-project-preview.test.ts tests/suites/31-s11b-quick-file.test.ts tests/suites/23-plugin-catalog-metadata.test.ts tests/suites/177-image-viewer.test.ts tests/suites/21-s10a-capability.test.ts tests/suites/106-s11ux02c05-tree-interactions.test.ts tests/suites/162-ui-f06-02-side-dock-cutover.test.ts tests/suites/164-ui-f06-03b-layout-persistence.test.ts tests/suites/165-ui-f06-03b-layout-integration.test.ts tests/suites/172-workbench-preferences.test.ts tests/suites/173-save-shortcut.test.ts tests/suites/174-close-save-confirm.test.ts tests/suites/175-ai-host-guidance.test.ts tests/suites/176-layout-presets.test.ts 2>&1 | Tee-Object -FilePath workbench-preferences.tap
+          node --experimental-strip-types --test tests/suites/72-s11ux02c02-structure-host.test.ts tests/suites/73-s11ux02c02-structure-shell.test.ts tests/suites/178-project-preview.test.ts tests/suites/31-s11b-quick-file.test.ts tests/suites/23-plugin-catalog-metadata.test.ts tests/suites/177-image-viewer.test.ts tests/suites/21-s10a-capability.test.ts tests/suites/106-s11ux02c05-tree-interactions.test.ts tests/suites/162-ui-f06-02-side-dock-cutover.test.ts tests/suites/164-ui-f06-03b-layout-persistence.test.ts tests/suites/165-ui-f06-03b-layout-integration.test.ts tests/suites/172-workbench-preferences.test.ts tests/suites/173-save-shortcut.test.ts tests/suites/174-close-save-confirm.test.ts tests/suites/175-ai-host-guidance.test.ts tests/suites/176-layout-presets.test.ts 2>&1 | Tee-Object -FilePath workbench-preferences.tap
           exit $LASTEXITCODE
       - name: Typecheck and Shell build
         run: |

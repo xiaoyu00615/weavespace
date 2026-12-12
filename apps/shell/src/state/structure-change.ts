@@ -44,7 +44,7 @@ export interface TreeLevelView {
 }
 export type StructureLevelsView = Readonly<Record<string, TreeLevelView>>;
 
-/** 预填原名的行内草稿：文件保留扩展名，选区只覆盖主文件名。 */
+/** 预填完整原名；初始选区仅覆盖主名，扩展名仍可自由编辑。 */
 export function selectionForRename(name: string): [number, number] {
   const dot = name.lastIndexOf('.');
   return dot > 0 ? [0, dot] : [0, name.length];

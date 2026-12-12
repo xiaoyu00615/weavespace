@@ -406,3 +406,12 @@ test('Demo 客户端明确不支持真实改名/移动', async () => {
   assert.equal((await demo.renameEntry('p', 'a.md', 'b.md', '0123456789abcdef0123456789abcdef')).status, 'REJECTED');
   assert.equal((await demo.moveEntry('p', 'a.md', '', 'a.md', '0123456789abcdef0123456789abcdef', 'fedcba9876543210fedcba9876543210')).status, 'REJECTED');
 });
+
+test('HF06-01 arbitrary legal full names do not depend on active viewer extensions',()=>{
+  for(const name of ['file.unknown','file','file.psd','file.tar.gz','.env','新文件.yaml']){
+    assert.deepEqual(structureTargetCheck({sourcePath:'old.md',targetParentDir:'',targetName:name,entryKind:'file'}),{ok:true},name);
+  }
+  for(const name of ['CON.png','../escape.txt','bad.','bad ']){
+    assert.equal(structureTargetCheck({sourcePath:'old.md',targetParentDir:'',targetName:name,entryKind:'file'}).ok,false,name);
+  }
+});
