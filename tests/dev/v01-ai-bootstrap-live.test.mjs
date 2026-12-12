@@ -117,3 +117,16 @@ test('BOOT06 real Windows vault and Managed Host: repeat startup, catalog recove
   rmSync(base,{recursive:true,force:true});
  }
 });
+
+test('BOOT07 AI doctor does not classify empty, unmarked or release stores',()=>{
+ const base=mkdtempSync(join(realpathSync.native(tmpdir()),'ws-ai-doctor-readonly-'));
+ try{
+  const empty=join(base,'empty');mkdirSync(empty);
+  const denied=()=>{throw Error('vault must not load for unclassified store');};
+  assert.equal(inspectDevAi(root,empty,denied).storeKind,'unconfirmed');
+  assert.deepEqual(readdirSync(empty),[]);
+  const release=join(base,'release');mkdirSync(release);ensureStoreKind(release,'release');
+  const before=readdirSync(release);assert.equal(inspectDevAi(root,release,denied).storeKind,'unconfirmed');
+  assert.deepEqual(readdirSync(release),before);
+ }finally{rmSync(base,{recursive:true,force:true});}
+});
