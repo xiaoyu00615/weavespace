@@ -99,6 +99,7 @@ const models={catalog:[profile],vault,canUse:()=>true,canManage:()=>true,
   return new Response(text,{headers:{'content-type':'text/event-stream'}});
  }};
 const v2=process.env.WS_CFG08_BROWSER==='1';
+const personal=v2&&process.env.WS_CFG08_PERSONAL==='1';
 const server = await createShellServer({port,managedStore:{dir:storeDir,picker},createLocalExtension:deps=>{
  const legacy=createApprovedCatalogStore(storeDir,vault);
  const activeModels=v2?{...models,catalog:[],fetcher:async(url,init)=>{
@@ -106,7 +107,7 @@ const server = await createShellServer({port,managedStore:{dir:storeDir,picker},
   if(init.method==='GET')return Response.json({data:[{id:'synthetic'},{id:'synthetic-two'}]});
   return models.fetcher(url,init);
  }}:models;
- const providerManagement=v2?createProviderManagement({store:createApprovedProviderStore(storeDir,vault),legacy,models:activeModels,storeScope:realpathSync.native(storeDir).toLowerCase(),actorId:deps.actorId,authorize:()=>!deps.isDisposed(),approveSave:async()=>true,approveProbe:async()=>true}):undefined;
+ const providerManagement=v2?createProviderManagement({store:createApprovedProviderStore(storeDir,vault),legacy,models:activeModels,storeScope:realpathSync.native(storeDir).toLowerCase(),actorId:deps.actorId,authorize:()=>!deps.isDisposed(),approvalMode:personal?'personal':'strict',approveSave:async()=>{if(personal)throw Error('personal must not prompt');return true;},approveProbe:async()=>{if(personal)throw Error('personal must not prompt');return true;}}):undefined;
  return createAiHostExtension({...deps,config:{native,projects:projects.filter(p=>p.projectId==='project-a').map(p=>({projectId:p.projectId,rootToken:p.rootToken})),models:activeModels,...(providerManagement?{providerManagement}:{catalogActivation:{store:legacy,approve:async()=>true}})}});
 }});
 
