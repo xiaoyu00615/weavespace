@@ -35,10 +35,26 @@ export type AiProviderProbeRequest={
  readonly credential:{readonly source:'saved'}|{readonly source:'draft';readonly secret:string};
 } & ({readonly operation:'discover'}|{readonly operation:'test';readonly modelId:string});
 export type AiProviderProbeFailure='denied'|'cancelled'|'approval-timeout'|'approval-unavailable'|'conflict'|'invalid'|'missing-key'|'auth'|'forbidden'|'not-found'|'rate-limit'|'payment'|'network'|'timeout'|'protocol'|'provider'|'unavailable'|'limit'|'busy';
+export const AI_PROVIDER_NETWORK_CODES=['ENOTFOUND','EAI_AGAIN','ECONNREFUSED','ECONNRESET','ECONNABORTED','ETIMEDOUT','EHOSTUNREACH','ENETUNREACH','EPIPE','UND_ERR_CONNECT_TIMEOUT','UND_ERR_HEADERS_TIMEOUT','UND_ERR_BODY_TIMEOUT','UND_ERR_SOCKET','UND_ERR_RES_CONTENT_LENGTH_MISMATCH','CERT_HAS_EXPIRED','CERT_NOT_YET_VALID','DEPTH_ZERO_SELF_SIGNED_CERT','SELF_SIGNED_CERT_IN_CHAIN','UNABLE_TO_VERIFY_LEAF_SIGNATURE','UNABLE_TO_GET_ISSUER_CERT','UNABLE_TO_GET_ISSUER_CERT_LOCALLY','ERR_TLS_CERT_ALTNAME_INVALID','ERR_SSL_WRONG_VERSION_NUMBER','ERR_TLS_HANDSHAKE_TIMEOUT','UNKNOWN_NETWORK'] as const;
+export type AiProviderNetworkCode=typeof AI_PROVIDER_NETWORK_CODES[number];
+/** Only bounded scalar diagnostics; never raw remote text, headers, credentials or stack. */
+export interface AiProviderProbeDiagnostic {
+ readonly elapsedMs:number;
+ readonly httpStatus?:number;
+ readonly networkCode?:AiProviderNetworkCode;
+}
+export function parseAiProviderProbeDiagnostic(value:unknown):AiProviderProbeDiagnostic|undefined{
+ if(!value||typeof value!=='object'||Array.isArray(value))return undefined;
+ const v=value as Record<string,unknown>;
+ if(typeof v.elapsedMs!=='number'||!Number.isSafeInteger(v.elapsedMs)||v.elapsedMs<0||v.elapsedMs>600_000)return undefined;
+ const httpStatus=typeof v.httpStatus==='number'&&Number.isInteger(v.httpStatus)&&v.httpStatus>=100&&v.httpStatus<=599?v.httpStatus:undefined;
+ const networkCode=AI_PROVIDER_NETWORK_CODES.find(code=>code===v.networkCode);
+ return {elapsedMs:v.elapsedMs,...(httpStatus!==undefined?{httpStatus}:{}),...(networkCode?{networkCode}:{})};
+}
 export type AiProviderProbeResult=
  | {readonly status:'ready';readonly operation:'discover';readonly models:readonly string[]}
  | {readonly status:'ready';readonly operation:'test'}
- | {readonly status:AiProviderProbeFailure};
+ | {readonly status:AiProviderProbeFailure;readonly diagnostic?:AiProviderProbeDiagnostic};
 export type AiApprovalModeResult={readonly status:'ready';readonly mode:AiProviderApprovalMode;readonly remembered:boolean}|{readonly status:'busy'|'denied'|'invalid'|'cancelled'|'approval-timeout'|'approval-unavailable'|'unavailable'|'conflict'};
 export interface AiProviderSettingsPort {
  changeApprovalMode?(mode:AiProviderApprovalMode,remember:boolean,expectedMode:AiProviderApprovalMode,signal?:AbortSignal):Promise<AiApprovalModeResult>;
