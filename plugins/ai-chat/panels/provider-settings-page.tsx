@@ -1,0 +1,139 @@
+import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
+import {parseAiProviderCatalogV2,canonicalAiBaseUrl,type AiProviderCatalogV2,type AiProviderV2,type AiModelV2} from '../../../packages/contracts/ai-provider-catalog.ts';
+import type {AiProviderKeyEdit,AiProviderSettingsPort,AiProviderSettingsState} from '../../../packages/contracts/ai-provider-settings.ts';
+import type {AiWorkState} from '../work-state.ts';
+import './settings-page.css';
+import './provider-settings-page.css';
+
+const empty=():AiProviderCatalogV2=>({version:2,providers:[]});
+const sameDestination=(a:AiProviderV2,b:AiProviderV2)=>{try{return a.id===b.id&&a.protocol===b.protocol&&canonicalAiBaseUrl(a.baseUrl)===canonicalAiBaseUrl(b.baseUrl);}catch{return false;}};
+const readState=(s:AiProviderSettingsState):AiProviderSettingsState=>{
+ const catalog=parseAiProviderCatalogV2(s.catalog);
+ if(!(s.revision===null||typeof s.revision==='string'&&s.revision.length>0&&s.revision.length<=256)||typeof s.canSave!=='boolean'||
+  !Array.isArray(s.configuredProviderIds)||new Set(s.configuredProviderIds).size!==s.configuredProviderIds.length||
+  s.configuredProviderIds.some(id=>!catalog.providers.some(p=>p.id===id))||
+  (s.revision===null&&catalog.providers.length!==0))throw Error('invalid state');
+ return {...s,catalog};
+};
+const failureText={conflict:'配置已变化，请核对已保存目录。当前草稿未覆盖。',denied:'Host 管理授权未确认。',invalid:'配置校验失败，请检查输入。',unavailable:'保存未确认，当前草稿保留。',unknown:'保存结果未知。请重新读取并核对，禁止自动重试。',cancelled:'已取消保存，当前草稿保留。'} as const;
+
+/** Plugin-owned page. No project selection, direct network, or credential readback. */
+export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;work:AiWorkState}){
+ useSyncExternalStore(work.subscribe,work.revision);
+ const draft=work.providerDraft(),catalog=draft.catalog;
+ const [selected,setSelected]=useState('');
+ const current=catalog.providers.find(p=>p.id===selected)??catalog.providers[0];
+ const [saved,setSaved]=useState<AiProviderSettingsState|null>(null);
+ const [loadState,setLoadState]=useState<'loading'|'ready'|'error'|'conflict'>('loading');
+ const [notice,setNotice]=useState('');
+ const [keys,setKeys]=useState<ReadonlyMap<string,AiProviderKeyEdit>>(new Map());
+ const [retry,setRetry]=useState(0);
+ const alive=useRef(false);
+ const loading=useRef(0);
+ const resetRevision=work.catalogResetRevision();
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;work.setTransientKeyDraft(false);};},[work]);
+ useEffect(()=>{setKeys(new Map());work.setTransientKeyDraft(false);},[work,resetRevision]);
+ useEffect(()=>{
+  let active=true;const ticket=++loading.current;
+  setLoadState('loading');
+  void port.read().then(readState).then(s=>{
+   if(!active||ticket!==loading.current)return;
+   setSaved(s);
+   const local=work.providerDraft();
+   if(!local.dirty){work.setProviderDraft({catalog:s.catalog,initialized:true,dirty:false,revision:s.revision});setLoadState('ready');return;}
+   // An offline draft cannot silently replace an unread existing catalog.
+   if(local.initialized&&local.revision===s.revision||!local.initialized&&s.revision===null&&s.catalog.providers.length===0){
+    work.setProviderDraft({...local,initialized:true,revision:s.revision});setLoadState('ready');return;
+   }
+   setLoadState('conflict');setNotice('已保存目录与当前草稿的基线不同。草稿保留，请核对后明确重新读取。');
+  }).catch(()=>{if(active&&ticket===loading.current){setSaved(null);setLoadState('error');}});
+  return()=>{active=false;};
+ },[port,work,retry,resetRevision]);
+ const busy=work.isBusy();
+ const change=(next:AiProviderCatalogV2)=>{const prev=work.providerDraft();work.setProviderDraft({...prev,catalog:next,dirty:true});setNotice('');};
+ const update=(id:string,patch:Partial<AiProviderV2>)=>change({version:2,providers:work.providerDraft().catalog.providers.map(p=>p.id===id?{...p,...patch}:p)});
+ function changeKey(id:string,edit:AiProviderKeyEdit|undefined){
+  const next=new Map(keys);
+  if(edit)next.set(id,edit);else next.delete(id);
+  setKeys(next);work.setTransientKeyDraft(next.size>0);
+ }
+ function addProvider(){
+  const id=crypto.randomUUID();
+  change({version:2,providers:[...catalog.providers,{id,name:'',protocol:'openai-chat-completions',baseUrl:'',enabled:true,models:[]}]});
+  setSelected(id);
+ }
+ function addModel(p:AiProviderV2){update(p.id,{models:[...p.models,{id:crypto.randomUUID(),modelId:'',displayName:'',enabled:true}]});}
+ function editModel(p:AiProviderV2,id:string,patch:Partial<AiModelV2>){update(p.id,{models:p.models.map(m=>m.id===id?{...m,...patch}:m)});}
+ function removeProvider(p:AiProviderV2){
+  if(!window.confirm('移除此服务商及其模型？保存后不再可选，不删除历史会话。'))return;
+  changeKey(p.id,undefined);change({version:2,providers:catalog.providers.filter(q=>q.id!==p.id)});setSelected('');
+ }
+ function discard(){
+  if(!window.confirm('放弃未保存的服务商设置与密钥草稿，并重新读取已保存配置？'))return;
+  setKeys(new Map());work.setTransientKeyDraft(false);work.setProviderDraft({catalog:empty(),dirty:false,initialized:false,revision:null});
+  setNotice('');setRetry(n=>n+1);
+ }
+ let normalized:AiProviderCatalogV2|null=null;
+ try{normalized=parseAiProviderCatalogV2(catalog);}catch{/* incomplete drafts remain editable */}
+ const keyEdits=[...keys.values()].filter(e=>catalog.providers.some(p=>p.id===e.providerId));
+ const keyValid=keyEdits.every(e=>e.operation==='clear'||/^[\x21-\x7e]{1,2560}$/.test(e.secret));
+ const canSave=!busy&&loadState==='ready'&&draft.initialized&&saved?.canSave===true&&!!normalized&&keyValid&&(draft.dirty||keyEdits.length>0);
+ async function save(){
+  if(!canSave||!normalized)return;
+  const next=normalized,expected=draft.revision,edits=keyEdits;
+  const finish=work.begin();if(!finish)return;
+  setNotice('');
+  try{
+   const r=await port.save(next,edits,expected);
+   if(!alive.current)return;
+   if(r.status!=='ready'){
+    setNotice(failureText[r.status]??'保存未确认。');
+    if(r.status==='unknown'||r.status==='conflict')setLoadState('conflict');
+    return;
+   }
+   const confirmed=readState(r.state);
+   if(confirmed.revision===null||confirmed.revision===expected||JSON.stringify(confirmed.catalog)!==JSON.stringify(next)||
+    edits.some(e=>confirmed.configuredProviderIds.includes(e.providerId)!==(e.operation==='set')))throw Error('unconfirmed');
+   work.setProviderDraft({catalog:confirmed.catalog,dirty:false,initialized:true,revision:confirmed.revision});
+   setSaved(confirmed);setKeys(new Map());work.setTransientKeyDraft(false);setLoadState('ready');setNotice('服务商与模型已保存。');
+  }catch{if(alive.current){setNotice('保存结果未确认，请重新读取。当前草稿保留。');setLoadState('conflict');}}
+  finally{finish();}
+ }
+ const configured=!!current&&!!saved?.catalog.providers.some(p=>sameDestination(p,current))&&saved.configuredProviderIds.includes(current.id);
+ const edit=current?keys.get(current.id):undefined;
+ const count=catalog.providers.reduce((n,p)=>n+p.models.length,0);
+ return <div className="ws-ai-settings ws-ai-provider-settings" aria-label="AI 对话设置">
+  <header><h3>模型服务商</h3><p>服务商基础配置和密钥在此管理，项目聊天权限独立控制。</p></header>
+  <div role="status" data-provider-load-state={loadState}>
+   {loadState==='loading'?'正在读取已保存配置，可先填写草稿。':loadState==='error'?'Host 配置不可读取，仍可填写草稿，暂不能保存。':loadState==='conflict'?'需要核对配置基线，暂不能保存。':saved?.canSave?'配置已读取。':'当前 Host 未授予保存权限。'}
+  </div>
+  <div className="ws-ai-provider-actions"><button type="button" disabled={busy} onClick={()=>setRetry(n=>n+1)}>重新读取</button><button type="button" disabled={busy||(!draft.dirty&&!keys.size&&loadState!=='conflict')} onClick={discard}>放弃草稿并读取</button></div>
+  <div className="ws-ai-provider-layout">
+   <nav aria-label="服务商列表">
+    {catalog.providers.map(p=><button key={p.id} type="button" disabled={busy} aria-pressed={current?.id===p.id} onClick={()=>setSelected(p.id)}>{p.name||'未命名服务商'} <span>{p.models.length}</span></button>)}
+    <button type="button" disabled={busy||catalog.providers.length>=32} onClick={addProvider}>＋ 添加服务商</button>
+   </nav>
+   {current?<section className="ws-ai-provider-fields" aria-label="服务商基础配置">
+    <div className="ws-ai-provider-heading"><h3>基础配置</h3><button type="button" disabled={busy} onClick={()=>removeProvider(current)}>移除服务商</button></div>
+    <label>服务商名称<input data-provider-field="name" maxLength={128} disabled={busy} value={current.name} onChange={e=>update(current.id,{name:e.target.value})}/></label>
+    <label>API 协议<select data-provider-field="protocol" disabled={busy} value={current.protocol} onChange={()=>{}}><option value="openai-chat-completions">OpenAI Chat Completions</option></select></label>
+    <label>请求地址 / Base URL<input data-provider-field="url" maxLength={2048} disabled={busy} placeholder="https://api.example.com/v1" value={current.baseUrl} onChange={e=>{if(keys.has(current.id))changeKey(current.id,undefined);update(current.id,{baseUrl:e.target.value});}}/></label>
+    <label>API Key<input data-provider-field="key" type="password" autoComplete="new-password" maxLength={2560} disabled={busy} placeholder={configured?'已配置，输入新值替换':'输入共享 API Key'} value={edit?.operation==='set'?edit.secret:''} onChange={e=>changeKey(current.id,e.target.value?{providerId:current.id,operation:'set',secret:e.target.value}:undefined)}/></label>
+    <p>同一服务商的模型共享此密钥。改变请求地址会清除未保存密钥输入；旧地址密钥不会自动用于新地址。</p>
+    <div className="ws-ai-provider-actions"><button type="button" disabled={busy||(!configured&&!edit)} onClick={()=>changeKey(current.id,{providerId:current.id,operation:'clear'})}>清除已保存密钥（待保存）</button>{edit?.operation==='clear'&&<button type="button" disabled={busy} onClick={()=>changeKey(current.id,undefined)}>撤销清除</button>}</div>
+    <label className="ws-ai-provider-check"><input type="checkbox" checked={current.enabled} disabled={busy} onChange={e=>update(current.id,{enabled:e.target.checked})}/>启用服务商</label>
+    <div className="ws-ai-provider-heading"><h3>模型管理</h3><button type="button" disabled={busy||count>=32} onClick={()=>addModel(current)}>＋ 添加模型</button></div>
+    {!current.models.length&&<p>暂无模型，可以先保存服务商，也可以手动添加模型。</p>}
+    {current.models.map(m=><div key={m.id} className="ws-ai-provider-model" data-provider-model={m.id}>
+     <label>模型名称 / Model ID<input data-model-field="id" maxLength={256} disabled={busy} value={m.modelId} onChange={e=>editModel(current,m.id,{modelId:e.target.value})}/></label>
+     <label>展示名称<input data-model-field="label" maxLength={128} disabled={busy} value={m.displayName} onChange={e=>editModel(current,m.id,{displayName:e.target.value})}/></label>
+     <div className="ws-ai-provider-actions"><label className="ws-ai-provider-check"><input type="checkbox" checked={m.enabled} disabled={busy} onChange={e=>editModel(current,m.id,{enabled:e.target.checked})}/>启用模型</label><button type="button" disabled={busy} onClick={()=>update(current.id,{models:current.models.filter(q=>q.id!==m.id)})}>移除模型</button></div>
+    </div>)}
+   </section>:<p>添加服务商后填写基础配置及模型。</p>}
+  </div>
+  <footer className="ws-ai-provider-footer"><p>{draft.dirty||keys.size?'有未保存修改。离开此页面会清除未保存的密钥，其他草稿在当前运行中保留。':'无未保存修改。'} {!normalized?'请填写完整且有效的基础配置和模型名称。':''}</p>
+   <button type="button" data-provider-save disabled={!canSave} onClick={()=>void save()}>保存配置</button>
+  </footer>
+  {notice&&<p role="status" data-provider-notice>{notice}</p>}
+ </div>;
+}
