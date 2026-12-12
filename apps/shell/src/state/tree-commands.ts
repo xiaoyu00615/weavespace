@@ -56,12 +56,14 @@ export interface TreeCommandEnv {
   /** 已支持的扩展文件种类数（二级菜单）；0 时"创建扩展文件"禁用并说明原因。 */
   readonly supportedExtensionCount: number;
   readonly cutPasteEnabled?: boolean;
+  readonly copyEnabled?: boolean;
   readonly clipboardProjectId?: string | null;
 }
 
 export const TREE_COMMAND_IDS = [
   'rename',
   'move',
+  'copy',
   'cut',
   'paste',
   'hide',
@@ -151,11 +153,13 @@ export function treeCommandMatrix(target: TreeCommandTarget, env: TreeCommandEnv
   return {
     rename: state(rowTarget, !supported, UNSUPPORTED_HINT),
     move: state(rowTarget, !supported, UNSUPPORTED_HINT),
+    copy: state(env.copyEnabled === true && rowTarget, !supported || target.entryKind !== 'file',
+      !supported ? UNSUPPORTED_HINT : '当前暂不支持递归复制文件夹'),
     cut: state(env.cutPasteEnabled === true && rowTarget, !supported, UNSUPPORTED_HINT),
     paste: state(
       env.cutPasteEnabled === true && !link && (rootTarget || rowTarget || target.origin === 'blank'),
       !supported || !env.clipboardProjectId || target.projectId !== env.clipboardProjectId,
-      !supported ? UNSUPPORTED_HINT : !env.clipboardProjectId ? '请先剪切文件或文件夹' : '当前不支持跨项目粘贴',
+      !supported ? UNSUPPORTED_HINT : !env.clipboardProjectId ? '请先复制或剪切文件' : '当前不支持跨项目粘贴',
     ),
     hide: state(visibility.visible && visibility.action !== 'unhide', visibility.disabled, visibility.hint),
     unhide: state(visibility.visible && visibility.action === 'unhide', visibility.disabled, visibility.hint),
@@ -233,6 +237,7 @@ export const ROOT_MENU_ORDER: readonly TreeCommandId[] = [
 export const ENTRY_MENU_ORDER: readonly TreeCommandId[] = [
   'rename',
   'move',
+  'copy',
   'cut',
   'paste',
   'hide',
@@ -339,7 +344,7 @@ export function treeTargetProblemOf(input: {
 /* 键盘意图                                                            */
 /* ------------------------------------------------------------------ */
 
-export type TreeKeyIntent = 'rename' | 'context-menu' | 'escape' | 'cut' | 'paste';
+export type TreeKeyIntent = 'rename' | 'context-menu' | 'escape' | 'copy' | 'cut' | 'paste';
 
 /**
  * 树范围内的按键 → 意图。
@@ -357,11 +362,13 @@ export function treeKeyIntentOf(input: {
   readonly metaKey?: boolean;
   readonly altKey?: boolean;
   readonly clipboardEnabled?: boolean;
+  readonly copyEnabled?: boolean;
   readonly inEditable: boolean;
   readonly hasTarget: boolean;
 }): TreeKeyIntent | null {
   if (input.inEditable || !input.hasTarget) return null;
   if (input.clipboardEnabled && (input.ctrlKey || input.metaKey) && !input.altKey && !input.shiftKey) {
+    if (input.copyEnabled && input.key.toLowerCase() === 'c') return 'copy';
     if (input.key.toLowerCase() === 'x') return 'cut';
     if (input.key.toLowerCase() === 'v') return 'paste';
   }
