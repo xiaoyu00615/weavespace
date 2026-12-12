@@ -46,6 +46,12 @@ try{
  console.log('CFG04-B01 offline/no-project all fields editable, save blocked: PASS');
  await click('#host-online');await clickText('重新读取');await wait('document.querySelector("[data-provider-load-state]")?.dataset.providerLoadState==="ready"');
  await wait('!document.querySelector("[data-provider-save]").disabled');
+ await click('[data-provider-discover]');await wait('document.querySelector("[data-provider-probe-notice]")?.textContent.includes("模型列表获取成功")');
+ assert.equal(await ev('Array.from(document.querySelectorAll("[aria-label=\\\"可添加模型\\\"] button")).find(b=>b.textContent.includes("wire-a")).disabled'),true);
+ assert.equal(await ev('document.querySelectorAll("[data-provider-model]").length'),2);
+ await click('[data-model-test]');await wait('document.querySelector("[data-provider-probe-notice]")?.textContent.includes("连接测试通过")');
+ assert.equal(await ev('document.querySelector("[data-provider-field=key]").value'),'fixture-only-key');
+ console.log('CFG05-B01 discovery and per-model test before save preserve draft: PASS');
  await click('[data-provider-save]');await wait('document.querySelector("[data-provider-notice]")?.textContent.includes("当前草稿保留")');
  assert.equal(await ev('document.querySelector("[data-provider-field=key]").value'),'fixture-only-key');
  assert.equal(await ev('document.querySelectorAll("[data-provider-model]").length'),2);
