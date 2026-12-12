@@ -47,7 +47,7 @@ export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
   const signal=options?.signal?AbortSignal.any([deadline,options.signal]):deadline;
   signal.throwIfAborted();await ensureHost();signal.throwIfAborted();
   const t=await token();ensure();signal.throwIfAborted();
-  const response=await request('provider-settings-'+action,options?.onPhase?{...body,progress:true}:body,t,signal);ensure();
+  const response=await request('provider-settings-'+action,{...body,...(options?.onPhase?{progress:true}:{}),...(options?.expectedApprovalMode?{expectedApprovalMode:options.expectedApprovalMode}:{})},t,signal);ensure();
   if(!response.headers.get('content-type')?.startsWith('application/x-ndjson')){
    const b=object(await response.json());ensure();signal.throwIfAborted();return {response,b};
   }
