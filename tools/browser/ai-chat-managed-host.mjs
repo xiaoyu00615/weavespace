@@ -19,6 +19,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { createAiHostExtension } from '../../apps/server/src/ai-host-extension.ts';
 import { createApprovedProviderStore } from '../../apps/server/src/ai-approved-provider-store.ts';
+import { createApprovalPreference } from '../../apps/server/src/ai-approval-preference.ts';
 import { createProviderManagement } from '../../apps/server/src/ai-provider-management.ts';
 import { createApprovedCatalogStore } from '../../apps/server/src/ai-approved-catalog.ts';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
@@ -107,7 +108,7 @@ const server = await createShellServer({port,managedStore:{dir:storeDir,picker},
   if(init.method==='GET')return Response.json({data:[{id:'synthetic'},{id:'synthetic-two'}]});
   return models.fetcher(url,init);
  }}:models;
- const providerManagement=v2?createProviderManagement({store:createApprovedProviderStore(storeDir,vault),legacy,models:activeModels,storeScope:realpathSync.native(storeDir).toLowerCase(),actorId:deps.actorId,authorize:()=>!deps.isDisposed(),approvalMode:personal?'personal':'strict',approveSave:async()=>{if(personal)throw Error('personal must not prompt');return true;},approveProbe:async()=>{if(personal)throw Error('personal must not prompt');return true;}}):undefined;
+ const providerManagement=v2?createProviderManagement({store:createApprovedProviderStore(storeDir,vault),legacy,models:activeModels,storeScope:realpathSync.native(storeDir).toLowerCase(),actorId:deps.actorId,authorize:()=>!deps.isDisposed(),approvalMode:personal?'personal':'strict',modePreference:createApprovalPreference(storeDir,vault),approveMode:async()=>true,approveSave:async()=>{if(personal)throw Error('personal must not prompt');return true;},approveProbe:async()=>{if(personal)throw Error('personal must not prompt');return true;}}):undefined;
  return createAiHostExtension({...deps,config:{native,projects:projects.filter(p=>p.projectId==='project-a').map(p=>({projectId:p.projectId,rootToken:p.rootToken})),models:activeModels,...(providerManagement?{providerManagement}:{catalogActivation:{store:legacy,approve:async()=>true}})}});
 }});
 
