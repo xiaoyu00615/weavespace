@@ -19,7 +19,7 @@ const probeFailure:Record<AiProviderProbeFailure,string>={denied:'未授权',can
 const failureText={conflict:'配置已变化，请核对已保存目录。当前草稿未覆盖。',denied:'Host 管理授权未确认。',invalid:'配置校验失败，请检查输入。',unavailable:'保存未确认，当前草稿保留。',unknown:'保存结果未知。请重新读取并核对，禁止自动重试。',cancelled:'已取消保存，当前草稿保留。','approval-timeout':'等待 Windows 批准超时，当前草稿保留。','approval-unavailable':'无法打开 Windows 批准窗口，当前草稿保留。'} as const;
 
 type PendingKind='save'|'discover'|'test';
-type PendingOperation={kind:PendingKind;phase:AiProviderOperationPhase|'submitting';started:number};
+type PendingOperation={kind:PendingKind;phase:AiProviderOperationPhase|'submitting';started:number;target?:string};
 type ActiveOperation={controller:AbortController;signal:AbortSignal;finish:()=>void;timer:ReturnType<typeof setTimeout>};
 function abortable<T>(promise:Promise<T>,signal:AbortSignal):Promise<T>{
  return new Promise((resolve,reject)=>{
@@ -72,12 +72,12 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
   return()=>{active=false;};
  },[port,work,retry,resetRevision]);
  const busy=work.isBusy();
- function startOperation(kind:PendingKind){
+ function startOperation(kind:PendingKind,target?:string){
   const finish=work.begin();if(!finish)return null;
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort('deadline'),kind==='save'?95_000:115_000);
   const op:ActiveOperation={controller,signal:controller.signal,finish,timer};
-  active.current=op;setElapsed(0);setPending({kind,phase:'submitting',started:Date.now()});return op;
+  active.current=op;setElapsed(0);setPending({kind,phase:'submitting',started:Date.now(),target});return op;
  }
  function operationOptions(op:ActiveOperation):AiProviderOperationOptions{
   return {signal:op.signal,onPhase:phase=>{
@@ -154,7 +154,7 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
   const credential:AiProviderProbeRequest['credential']=edit?.operation==='set'?{source:'draft',secret:edit.secret}:{source:'saved'};
   const common={providerId:current.id,protocol:current.protocol,baseUrl,expectedRevision:draft.revision,credential};
   const q:AiProviderProbeRequest=operation==='discover'?{...common,operation}:{...common,operation,modelId:modelId??''};
-  const op=startOperation(operation);if(!op)return;
+  const op=startOperation(operation,modelId);if(!op)return;
   const resultKey=current.id+':'+(modelId??'');
   const report=(ok:boolean,message:string)=>{setProbeNotice(message);if(operation==='test')setModelResults(old=>new Map(old).set(resultKey,{ok,message}));};
   if(operation==='test')setModelResults(old=>{const next=new Map(old);next.delete(resultKey);return next;});
@@ -185,7 +185,7 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
   <div className="ws-ai-provider-actions"><button type="button" disabled={busy} onClick={()=>setRetry(n=>n+1)}>重新读取</button><button type="button" disabled={busy||(!draft.dirty&&!keys.size&&loadState!=='conflict')} onClick={discard}>放弃草稿并读取</button></div>
   <div className="ws-ai-provider-layout">
    <nav aria-label="服务商列表">
-    {catalog.providers.map(p=><button key={p.id} type="button" disabled={busy} aria-pressed={current?.id===p.id} onClick={()=>{setSelected(p.id);setDiscovery(null);setProbeNotice('');setModelResults(new Map());}}>{p.name||'未命名服务商'} <span>{p.models.length}</span></button>)}
+    {catalog.providers.map(p=><button key={p.id} type="button" disabled={busy} aria-pressed={current?.id===p.id} onClick={()=>{setSelected(p.id);setDiscovery(null);setProbeNotice('');}}>{p.name||'未命名服务商'} <span>{p.models.length}</span></button>)}
     <button type="button" disabled={busy||catalog.providers.length>=32} onClick={addProvider}>＋ 添加服务商</button>
    </nav>
    {current?<section className="ws-ai-provider-fields" aria-label="服务商基础配置">
@@ -205,7 +205,7 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
     {current.models.map(m=><div key={m.id} className="ws-ai-provider-model" data-provider-model={m.id}>
      <label>模型名称 / Model ID<input data-model-field="id" maxLength={256} disabled={busy} value={m.modelId} onChange={e=>editModel(current,m.id,{modelId:e.target.value})}/></label>
      <label>展示名称<input data-model-field="label" maxLength={128} disabled={busy} value={m.displayName} onChange={e=>editModel(current,m.id,{displayName:e.target.value})}/></label>
-     <div className="ws-ai-provider-actions"><label className="ws-ai-provider-check"><input type="checkbox" checked={m.enabled} disabled={busy} onChange={e=>editModel(current,m.id,{enabled:e.target.checked})}/>启用模型</label>{port.probe&&<button type="button" data-model-test disabled={!canProbe||!m.modelId.trim()} onClick={()=>void probe('test',m.modelId)}>{pending?.kind==='test'?'测试进行中…':'测试连接'}</button>}<button type="button" disabled={busy} onClick={()=>update(current.id,{models:current.models.filter(q=>q.id!==m.id)})}>移除模型</button></div>
+     <div className="ws-ai-provider-actions"><label className="ws-ai-provider-check"><input type="checkbox" checked={m.enabled} disabled={busy} onChange={e=>editModel(current,m.id,{enabled:e.target.checked})}/>启用模型</label>{port.probe&&<button type="button" data-model-test disabled={!canProbe||!m.modelId.trim()} onClick={()=>void probe('test',m.modelId)}>{pending?.kind==='test'&&pending.target===m.modelId?'测试进行中…':'测试连接'}</button>}<button type="button" disabled={busy} onClick={()=>update(current.id,{models:current.models.filter(q=>q.id!==m.id)})}>移除模型</button></div>
      {modelResults.has(current.id+':'+m.modelId)&&<p role="status" className="ws-ai-provider-result" data-model-result={modelResults.get(current.id+':'+m.modelId)?.ok?'success':'error'}>{modelResults.get(current.id+':'+m.modelId)?.ok?'✓ ':'! '}{modelResults.get(current.id+':'+m.modelId)?.message}</p>}
     </div>)}
    </section>:<p>添加服务商后填写基础配置及模型。</p>}
