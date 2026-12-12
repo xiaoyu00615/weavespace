@@ -1,6 +1,9 @@
+import type {AiProviderCatalogV2} from '../../packages/contracts/ai-provider-catalog.ts';
 import type {AiConversation} from '../../packages/contracts/ai-client.ts';
 import type {AiCatalogProfile,EndpointFormat} from '../../packages/contracts/ai-model-catalog.ts';
 
+export type ProviderDraft={catalog:AiProviderCatalogV2;dirty:boolean;initialized:boolean;revision:string|null};
+const emptyProviderDraft=():ProviderDraft=>({catalog:{version:2,providers:[]},dirty:false,initialized:false,revision:null});
 export type CatalogForm={id:string;label:string;model:string;address:string;format:EndpointFormat};
 export type CatalogDraft={catalog:readonly AiCatalogProfile[];form:CatalogForm;dirty:boolean;staged:boolean;initialized?:boolean;baselineRevision?:string};
 export const blankCatalogForm=():CatalogForm=>({id:'',label:'',model:'',address:'',format:'base'});
@@ -14,6 +17,8 @@ const conversationKey=(r:AiConversation)=>JSON.stringify([r.projectId,r.projectD
 export function createAiWorkState(onGuardChange:(blocked:boolean)=>void=()=>{}){
  const messages=new Map<string,string>();
  const catalogs=new Map<string,CatalogDraft>();
+ let providerDraft=emptyProviderDraft();
+ let transientKeyDraft=false;
  // Renderer-only selection hints, never credentials or message contents.
  const selections=new Map<string,{sessionId:string;profileId:string}>();
  const listeners=new Set<()=>void>();
@@ -21,7 +26,7 @@ export function createAiWorkState(onGuardChange:(blocked:boolean)=>void=()=>{}){
  let catalogReset=0;
  let chatProject='';
  let operation:object|null=null;
- const hasDrafts=()=>messages.size>0||[...catalogs.values()].some(hasCatalogDraft);
+ const hasDrafts=()=>messages.size>0||[...catalogs.values()].some(hasCatalogDraft)||providerDraft.dirty||transientKeyDraft;
  const canDeactivate=()=>operation===null&&!hasDrafts();
  function changed(){
   revision++;
@@ -62,15 +67,18 @@ export function createAiWorkState(onGuardChange:(blocked:boolean)=>void=()=>{}){
    selections.delete(key);selections.set(key,{sessionId,profileId});
    if(selections.size>128)selections.delete(selections.keys().next().value!);
   },
+  providerDraft:()=>providerDraft,
+  setProviderDraft(value:ProviderDraft){providerDraft=value;changed();},
+  setTransientKeyDraft(value:boolean){if(value!==transientKeyDraft){transientKeyDraft=value;changed();}},
   catalog(projectId:string){return catalogs.get(projectId)??emptyCatalog();},
   setCatalog(projectId:string,value:CatalogDraft){catalogs.set(projectId,value);changed();},
   discardDrafts(){
    if(operation)return false;
-   messages.clear();catalogs.clear();catalogReset++;changed();return true;
+   messages.clear();catalogs.clear();providerDraft=emptyProviderDraft();transientKeyDraft=false;catalogReset++;changed();return true;
   },
   resetClean(){
    if(!canDeactivate())return false;
-   catalogs.clear();catalogReset++;chatProject='';changed();return true;
+   catalogs.clear();providerDraft=emptyProviderDraft();transientKeyDraft=false;catalogReset++;chatProject='';changed();return true;
   }
  };
 }
