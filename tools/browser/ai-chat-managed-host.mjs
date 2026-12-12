@@ -18,6 +18,8 @@
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { createAiHostExtension } from '../../apps/server/src/ai-host-extension.ts';
+import { createApprovedProviderStore } from '../../apps/server/src/ai-approved-provider-store.ts';
+import { createProviderManagement } from '../../apps/server/src/ai-provider-management.ts';
 import { createApprovedCatalogStore } from '../../apps/server/src/ai-approved-catalog.ts';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
@@ -96,7 +98,17 @@ const models={catalog:[profile],vault,canUse:()=>true,canManage:()=>true,
   const text='data: {"choices":[{"index":0,"delta":{"content":"验收回复"},"finish_reason":null}]}\n\ndata: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n';
   return new Response(text,{headers:{'content-type':'text/event-stream'}});
  }};
-const server = await createShellServer({port,managedStore:{dir:storeDir,picker},createLocalExtension:deps=>createAiHostExtension({...deps,config:{native,projects:projects.filter(p=>p.projectId==='project-a').map(p=>({projectId:p.projectId,rootToken:p.rootToken})),models,catalogActivation:{store:createApprovedCatalogStore(storeDir,vault),approve:async()=>true}}})});
+const v2=process.env.WS_CFG08_BROWSER==='1';
+const server = await createShellServer({port,managedStore:{dir:storeDir,picker},createLocalExtension:deps=>{
+ const legacy=createApprovedCatalogStore(storeDir,vault);
+ const activeModels=v2?{...models,catalog:[],fetcher:async(url,init)=>{
+  if(new Headers(init.headers).get('authorization')!=='Bearer synthetic-browser-key')return new Response('denied',{status:401});
+  if(init.method==='GET')return Response.json({data:[{id:'synthetic'},{id:'synthetic-two'}]});
+  return models.fetcher(url,init);
+ }}:models;
+ const providerManagement=v2?createProviderManagement({store:createApprovedProviderStore(storeDir,vault),legacy,models:activeModels,storeScope:realpathSync.native(storeDir).toLowerCase(),actorId:deps.actorId,authorize:()=>!deps.isDisposed(),approveSave:async()=>true,approveProbe:async()=>true}):undefined;
+ return createAiHostExtension({...deps,config:{native,projects:projects.filter(p=>p.projectId==='project-a').map(p=>({projectId:p.projectId,rootToken:p.rootToken})),models:activeModels,...(providerManagement?{providerManagement}:{catalogActivation:{store:legacy,approve:async()=>true}})}});
+}});
 
 const health = await (await fetch(`${server.url}/api/health`)).json();
 const snapshotResponse = await fetch(`${server.url}/api/workspace/state`);
