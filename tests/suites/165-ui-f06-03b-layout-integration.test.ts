@@ -82,3 +82,17 @@ test('I07 source wiring uses verified authority and one collapse action, not ren
  assert.match(read('apps/shell/src/state/workspace-reducer.ts'),/case 'RESTORE_SIDE_DOCK_COLLAPSED'/);
  assert.doesNotMatch(s,/localStorage/);assert.doesNotMatch(d,/localStorage/);
 });
+
+test('I08 transient fallback never overwrites preferred owner through resize and collapse',async()=>{
+ const h=await harness();
+ h.map.set(prefix+A,rec(A,key,520,false));
+ h.scope({workspaceKey:A,epoch:1,identityRevision:1},'A:1');h.refresh();
+ h.controller.select(other,false,h.controller.snapshot());
+ assert.equal(h.controller.snapshot().selectedKey,other);
+ h.controller.resize(530,h.controller.snapshot());
+ assert.equal(h.map.get(prefix+A),rec(A,key,530,false));
+ h.ws.dispatch({type:'TOGGLE_AUX'});
+ assert.equal(h.map.get(prefix+A),rec(A,key,530,true));
+ h.controller.select(other,true,h.controller.snapshot());
+ assert.equal(h.map.get(prefix+A),rec(A,other,530,true));
+});
