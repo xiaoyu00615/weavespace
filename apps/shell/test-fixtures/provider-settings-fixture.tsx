@@ -1,4 +1,6 @@
 import {createRoot} from 'react-dom/client';
+import {ChatPanel} from '../../../plugins/ai-chat/panels/chat-panel.tsx';
+import type {AiClientPort} from '../../../packages/contracts/ai-client.ts';
 import {useState} from 'react';
 import {ProviderSettingsPage} from '../../../plugins/ai-chat/panels/provider-settings-page.tsx';
 import {createAiWorkState} from '../../../plugins/ai-chat/work-state.ts';
@@ -19,5 +21,21 @@ const port:AiProviderSettingsPort={
   return {status:'ready',state:stored};
  }
 };
+const chatWork=createAiWorkState(()=>{},window.localStorage);
+const projectId='fixture-project',projectDataId='11111111-1111-4111-8111-111111111111',sessionId='22222222-2222-4222-8222-222222222222';
+let removeModel=false;
+const chatPort:AiClientPort={
+ async projects(){return [{projectId,name:'Fixture project'}];},
+ async list(){return {projectDataId,sessionIds:[sessionId],selectionScope:'a'.repeat(64)};},
+ async create(){return {projectId,projectDataId,sessionId};},
+ async read(){return [];},
+ async models(){return [{id:'model-a',label:'Model A',model:'wire-a',providerId:'p1',providerName:'Provider One'},...(!removeModel?[{id:'model-b',label:'Model B',model:'wire-b',providerId:'p2',providerName:'Provider Two'}]:[])];},
+ async credentialStatus(){return false;},
+ async setCredential(){throw Error('not used');},
+ async clearCredential(){throw Error('not used');},
+ async testConnection(){throw Error('not used');},
+ async send(){return {status:'unavailable'};}
+};
+function ChatFixture(){return <><button id="remove-model" onClick={()=>{removeModel=true;chatWork.notifyModelsChanged();}}>remove model</button><ChatPanel port={chatPort} work={chatWork}/></>;}
 function Fixture(){const [mounted,setMounted]=useState(true);return <><button id="host-online" onClick={()=>{offline=false;}}>fixture online</button><button id="save-ok" onClick={()=>{fail=false;}}>fixture save succeeds</button><button id="toggle" onClick={()=>setMounted(v=>!v)}>toggle settings</button>{mounted&&<ProviderSettingsPage port={port} work={work}/>}</>;}
-createRoot(document.getElementById('root')!).render(<Fixture/>);
+createRoot(document.getElementById('root')!).render(location.search==='?chat'?<ChatFixture/>:<Fixture/>);
