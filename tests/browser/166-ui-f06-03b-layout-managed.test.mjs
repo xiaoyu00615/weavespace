@@ -337,7 +337,45 @@ try{
    await wait(movedPath);
    await shot('move-picker-applied-path');
  });
- exit=report.cases.length===12&&report.cases.every(x=>x.ok)?0:1;
+ await test('CL05-cut-paste-menu-keyboard-cancel-and-real-bytes',async()=>{
+   await wait(live(B));
+   const count=()=>report.requests.filter(q=>q.path==='/api/files/move').length;
+   const before=count();
+   const withRow=(name,body)=>ev("(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==="+JSON.stringify(name)+");if(!n)return false;const row=n.closest('.tree__row');"+body+"})()");
+   const menu=async name=>{
+     assert.equal(await withRow(name,"const r=row.getBoundingClientRect();row.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.x+5,clientY:r.y+5,button:2}));return true"),true);
+   };
+   const focus=async name=>assert.equal(await withRow(name,"row.focus();return document.activeElement===row"),true);
+   const chord=async(k,code)=>{await send('Input.dispatchKeyEvent',{type:'keyDown',key:k,code:'Key'+k.toUpperCase(),modifiers:2,windowsVirtualKeyCode:code});await send('Input.dispatchKeyEvent',{type:'keyUp',key:k,code:'Key'+k.toUpperCase(),modifiers:2,windowsVirtualKeyCode:code});};
+   await menu('cut-source.bin');
+   await wait("!!document.querySelector('[data-command=cut]')");
+   await click('[data-command=cut]');
+   assert.equal(count(),before,'cut only records the intent');
+   await menu('cut-dest');
+   await wait("!!document.querySelector('[data-command=paste]')");
+   await click('[data-command=paste]');
+   await wait("document.querySelector('.move__dialog .modal__title')?.textContent==='确认剪切粘贴'");
+   assert.equal(await ev("document.querySelector('#move-target-select')?.value"),'cut-dest');
+   await key('Escape',27);
+   await wait("!document.querySelector('.move__dialog')");
+   assert.equal(count(),before,'cancel keeps bytes and clipboard');
+   // Retake the same source using the tree-scoped Ctrl+X, then paste with Ctrl+V.
+   await focus('cut-source.bin');await chord('x',88);
+   await focus('cut-dest');await chord('v',86);
+   await wait("document.querySelector('.move__dialog .modal__title')?.textContent==='确认剪切粘贴'");
+   assert.equal(await ev("document.querySelector('#move-target-select')?.value"),'cut-dest');
+   assert.equal(count(),before,'paste confirmation is still read-only');
+   await shot('cut-paste-confirm');
+   await click('.move__dialog .modal__actions button:last-child');
+   await wait("!document.querySelector('.move__dialog')");
+   assert.equal(count(),before+1,'exactly one real move');
+   await wait(`(()=>{const names=[...document.querySelectorAll('.tree__name')].filter(e=>e.textContent.trim()==='cut-source.bin');if(names.length!==1)return false;return names[0].closest('li.tree__item')?.parentElement?.closest('li.tree__item')?.querySelector(':scope > .tree__row-wrap .tree__name')?.textContent==='cut-dest'})()`);
+   await focus('cut-dest');await chord('v',86);
+   assert.equal(await ev("!!document.querySelector('.move__dialog')"),false,'successful cut consumes clipboard');
+   assert.equal(count(),before+1,'no replay');
+   await shot('cut-paste-applied');
+ });
+ exit=report.cases.length===13&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'browser166-layout.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit,fatal:report.fatal}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);
