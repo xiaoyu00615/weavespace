@@ -68,7 +68,7 @@ test('CFG05-05 HTTP errors redacted; no automatic redirect, timeout and protocol
   }
  }
  f.status(200);f.mode('echo');assert.equal((await f.probe(request,signal())).status,'protocol');
- f.mode('bad');assert.equal((await f.probe(request,signal())).status,'protocol');
+ f.mode('bad');const malformed=await f.probe(request,signal());assert.equal(malformed.status,'protocol');assert.equal(malformed.diagnostic?.protocolCode,'MODELS_INVALID_ID');assert.equal(malformed.diagnostic?.httpStatus,200);
  f.mode('network');for(const q of [request,{...request,operation:'test',modelId:'wire-b'}]){const result=await f.probe(q,signal());assert.equal(result.status,'network');assert.equal(result.diagnostic?.networkCode,'ENOTFOUND');assert.equal(result.diagnostic?.httpStatus,undefined);assert.ok(!JSON.stringify(result).includes('private'));assert.ok(!JSON.stringify(result).includes('fixture-secret'));}
  f.mode('hang');assert.equal((await f.probe(request,signal())).status,'timeout');
  assert.ok(f.calls.every(c=>c.redirect==='error'));
@@ -108,4 +108,15 @@ test('AI-COMPAT-02 protocol failure identifies rule without response content or 
  assert.ok(!JSON.stringify(r).includes('fixture-secret'));
  assert.deepEqual(parseAiProviderProbeDiagnostic({elapsedMs:1,protocolCode:'SSE_DELTA_FIELDS',body:'secret'}),{elapsedMs:1,protocolCode:'SSE_DELTA_FIELDS'});
  assert.deepEqual(parseAiProviderProbeDiagnostic({elapsedMs:1,protocolCode:'fixture-secret'}),{elapsedMs:1});
+});
+
+test('AI-DIAG-02 model-list parser rules retain status and do not expose response bodies',async()=>{
+ for(const [response,code] of [
+  [()=>new Response('private fixture-secret',{headers:{'content-type':'text/html'}}),'MODELS_CONTENT_TYPE'],
+  [()=>new Response('fixture-secret',{headers:{'content-type':'application/json'}}),'MODELS_INVALID_JSON'],
+  [()=>Response.json({message:'fixture-secret'}),'MODELS_INVALID_SHAPE'],
+ ] as const){
+  const probe=createProviderProbe({store:{snapshot:()=>null},authorize:()=>true,approve:async()=>true,fetcher:async()=>response()});
+  const r=await probe(request,signal());assert.equal(r.status,'protocol');assert.equal(r.diagnostic?.httpStatus,200);assert.equal(r.diagnostic?.protocolCode,code);assert.ok(!JSON.stringify(r).includes('fixture-secret'));
+ }
 });
