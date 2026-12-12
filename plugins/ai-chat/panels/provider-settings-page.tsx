@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {parseAiProviderCatalogV2,canonicalAiBaseUrl,type AiProviderCatalogV2,type AiProviderV2,type AiModelV2} from '../../../packages/contracts/ai-provider-catalog.ts';
-import type {AiProviderKeyEdit,AiProviderSettingsPort,AiProviderSettingsState} from '../../../packages/contracts/ai-provider-settings.ts';
+import type {AiProviderKeyEdit,AiProviderSettingsPort,AiProviderSettingsState,AiProviderProbeRequest,AiProviderProbeFailure} from '../../../packages/contracts/ai-provider-settings.ts';
 import type {AiWorkState} from '../work-state.ts';
 import './settings-page.css';
 import './provider-settings-page.css';
@@ -15,6 +15,7 @@ const readState=(s:AiProviderSettingsState):AiProviderSettingsState=>{
   (s.revision===null&&catalog.providers.length!==0))throw Error('invalid state');
  return {...s,catalog};
 };
+const probeFailure:Record<AiProviderProbeFailure,string>={denied:'未授权',cancelled:'已取消',conflict:'配置版本已变化，请重新读取',invalid:'配置无效', 'missing-key':'请填写当前地址的 API Key',auth:'密钥认证失败 (401)',forbidden:'服务商拒绝请求 (403)', 'not-found':'接口或模型不存在 (404)', 'rate-limit':'请求受限或额度不足 (429)',payment:'需要付费或额度不足 (402)',network:'网络连接失败',timeout:'请求超时',protocol:'响应协议不兼容',provider:'服务商请求失败',unavailable:'连接未确认',limit:'响应超出限制',busy:'已有操作正在进行'};
 const failureText={conflict:'配置已变化，请核对已保存目录。当前草稿未覆盖。',denied:'Host 管理授权未确认。',invalid:'配置校验失败，请检查输入。',unavailable:'保存未确认，当前草稿保留。',unknown:'保存结果未知。请重新读取并核对，禁止自动重试。',cancelled:'已取消保存，当前草稿保留。'} as const;
 
 /** Plugin-owned page. No project selection, direct network, or credential readback. */
@@ -28,6 +29,8 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
  const [notice,setNotice]=useState('');
  const [keys,setKeys]=useState<ReadonlyMap<string,AiProviderKeyEdit>>(new Map());
  const [retry,setRetry]=useState(0);
+ const [discovery,setDiscovery]=useState<{providerId:string;models:readonly string[]}|null>(null);
+ const [probeNotice,setProbeNotice]=useState('');
  const alive=useRef(false);
  const loading=useRef(0);
  const resetRevision=work.catalogResetRevision();
@@ -50,9 +53,10 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
   return()=>{active=false;};
  },[port,work,retry,resetRevision]);
  const busy=work.isBusy();
- const change=(next:AiProviderCatalogV2)=>{const prev=work.providerDraft();work.setProviderDraft({...prev,catalog:next,dirty:true});setNotice('');};
+ const change=(next:AiProviderCatalogV2)=>{const prev=work.providerDraft();work.setProviderDraft({...prev,catalog:next,dirty:true});setNotice('');setDiscovery(null);setProbeNotice('');};
  const update=(id:string,patch:Partial<AiProviderV2>)=>change({version:2,providers:work.providerDraft().catalog.providers.map(p=>p.id===id?{...p,...patch}:p)});
  function changeKey(id:string,edit:AiProviderKeyEdit|undefined){
+  setDiscovery(null);setProbeNotice('');
   const next=new Map(keys);
   if(edit)next.set(id,edit);else next.delete(id);
   setKeys(next);work.setTransientKeyDraft(next.size>0);
@@ -105,6 +109,35 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
  const configured=!!current&&!!saved&&saved.catalog.providers.some(p=>sameDestination(p,current))&&saved.configuredProviderIds.includes(current.id);
  const edit=current?keys.get(current.id):undefined;
  const count=catalog.providers.reduce((n,p)=>n+p.models.length,0);
+ let baseUrl='';
+ try{if(current)baseUrl=canonicalAiBaseUrl(current.baseUrl);}catch{/* incomplete address */}
+ const canProbe=!!port.probe&&!busy&&loadState==='ready'&&draft.initialized&&!!current&&!!baseUrl&&
+  (edit?.operation==='set'?/^[\x21-\x7e]{1,2560}$/.test(edit.secret):!edit&&configured);
+ async function probe(operation:'discover'|'test',modelId?:string){
+  if(!canProbe||!current||!port.probe)return;
+  const credential:AiProviderProbeRequest['credential']=edit?.operation==='set'?{source:'draft',secret:edit.secret}:{source:'saved'};
+  const common={providerId:current.id,protocol:current.protocol,baseUrl,expectedRevision:draft.revision,credential};
+  const q:AiProviderProbeRequest=operation==='discover'?{...common,operation}:{...common,operation,modelId:modelId??''};
+  const finish=work.begin();if(!finish)return;
+  setProbeNotice('等待本机批准及连接结果…');setDiscovery(null);
+  try{
+   const r=await port.probe(q);
+   if(!alive.current)return;
+   if(r.status!=='ready'){setProbeNotice(probeFailure[r.status]??'连接未确认');return;}
+   if(r.operation!==operation)throw Error('invalid response');
+   if(r.operation==='discover'){
+    if(!Array.isArray(r.models)||r.models.length>512||r.models.some(m=>typeof m!=='string'||!m.trim()||m.length>256||/[\u0000-\u001f\u007f]/.test(m)))throw Error('invalid response');
+    setDiscovery({providerId:current.id,models:[...new Set(r.models)]});setProbeNotice('模型列表获取成功，选择需要添加的模型。此结果不代表对话测试通过。');
+   }else setProbeNotice('模型 '+modelId+' 连接测试通过。');
+  }catch{if(alive.current)setProbeNotice('连接未确认，填写内容已保留。');}
+  finally{finish();}
+ }
+ function addDiscovered(id:string){
+  if(!current||busy||count>=32||current.models.some(m=>m.modelId===id))return;
+  const models=discovery?.models??[];
+  update(current.id,{models:[...current.models,{id:crypto.randomUUID(),modelId:id,displayName:id.slice(0,128),enabled:true}]});
+  setDiscovery({providerId:current.id,models});
+ }
  return <div className="ws-ai-settings ws-ai-provider-settings" aria-label="AI 对话设置">
   <header><h3>模型服务商</h3><p>服务商基础配置和密钥在此管理，项目聊天权限独立控制。</p></header>
   <div role="status" data-provider-load-state={loadState}>
@@ -113,7 +146,7 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
   <div className="ws-ai-provider-actions"><button type="button" disabled={busy} onClick={()=>setRetry(n=>n+1)}>重新读取</button><button type="button" disabled={busy||(!draft.dirty&&!keys.size&&loadState!=='conflict')} onClick={discard}>放弃草稿并读取</button></div>
   <div className="ws-ai-provider-layout">
    <nav aria-label="服务商列表">
-    {catalog.providers.map(p=><button key={p.id} type="button" disabled={busy} aria-pressed={current?.id===p.id} onClick={()=>setSelected(p.id)}>{p.name||'未命名服务商'} <span>{p.models.length}</span></button>)}
+    {catalog.providers.map(p=><button key={p.id} type="button" disabled={busy} aria-pressed={current?.id===p.id} onClick={()=>{setSelected(p.id);setDiscovery(null);setProbeNotice('');}}>{p.name||'未命名服务商'} <span>{p.models.length}</span></button>)}
     <button type="button" disabled={busy||catalog.providers.length>=32} onClick={addProvider}>＋ 添加服务商</button>
    </nav>
    {current?<section className="ws-ai-provider-fields" aria-label="服务商基础配置">
@@ -126,11 +159,14 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
     <div className="ws-ai-provider-actions"><button type="button" disabled={busy||(!configured&&!edit)} onClick={()=>changeKey(current.id,{providerId:current.id,operation:'clear'})}>清除已保存密钥（待保存）</button>{edit?.operation==='clear'&&<button type="button" disabled={busy} onClick={()=>changeKey(current.id,undefined)}>撤销清除</button>}</div>
     <label className="ws-ai-provider-check"><input type="checkbox" checked={current.enabled} disabled={busy} onChange={e=>update(current.id,{enabled:e.target.checked})}/>启用服务商</label>
     <div className="ws-ai-provider-heading"><h3>模型管理</h3><button type="button" disabled={busy||count>=32} onClick={()=>addModel(current)}>＋ 添加模型</button></div>
+    {port.probe&&<div className="ws-ai-provider-actions"><button type="button" data-provider-discover disabled={!canProbe} onClick={()=>void probe('discover')}>获取模型列表</button></div>}
+    {discovery?.providerId===current.id&&<div className="ws-ai-provider-model" aria-label="可添加模型">{discovery.models.map(id=><button type="button" key={id} disabled={busy||count>=32||current.models.some(m=>m.modelId===id)} onClick={()=>addDiscovered(id)}>＋ {id}</button>)}</div>}
+    {probeNotice&&<p role="status" data-provider-probe-notice>{probeNotice}</p>}
     {!current.models.length&&<p>暂无模型，可以先保存服务商，也可以手动添加模型。</p>}
     {current.models.map(m=><div key={m.id} className="ws-ai-provider-model" data-provider-model={m.id}>
      <label>模型名称 / Model ID<input data-model-field="id" maxLength={256} disabled={busy} value={m.modelId} onChange={e=>editModel(current,m.id,{modelId:e.target.value})}/></label>
      <label>展示名称<input data-model-field="label" maxLength={128} disabled={busy} value={m.displayName} onChange={e=>editModel(current,m.id,{displayName:e.target.value})}/></label>
-     <div className="ws-ai-provider-actions"><label className="ws-ai-provider-check"><input type="checkbox" checked={m.enabled} disabled={busy} onChange={e=>editModel(current,m.id,{enabled:e.target.checked})}/>启用模型</label><button type="button" disabled={busy} onClick={()=>update(current.id,{models:current.models.filter(q=>q.id!==m.id)})}>移除模型</button></div>
+     <div className="ws-ai-provider-actions"><label className="ws-ai-provider-check"><input type="checkbox" checked={m.enabled} disabled={busy} onChange={e=>editModel(current,m.id,{enabled:e.target.checked})}/>启用模型</label>{port.probe&&<button type="button" data-model-test disabled={!canProbe||!m.modelId.trim()} onClick={()=>void probe('test',m.modelId)}>测试连接</button>}<button type="button" disabled={busy} onClick={()=>update(current.id,{models:current.models.filter(q=>q.id!==m.id)})}>移除模型</button></div>
     </div>)}
    </section>:<p>添加服务商后填写基础配置及模型。</p>}
   </div>
