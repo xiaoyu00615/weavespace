@@ -20,6 +20,7 @@ import markdownManifest from '../../../../plugins/markdown/manifest.json';
 import plaintextManifest from '../../../../plugins/plaintext/manifest.json';
 import { createMarkdownClientModule } from '../../../../plugins/markdown/client.tsx';
 import { createPlaintextClientModule } from '../../../../plugins/plaintext/client.tsx';
+import { resolveExactThenFallback } from './viewer-resolution.ts';
 
 import summaryManifest from '../../../../plugins/workspace-summary/manifest.json';
 import { createWorkspaceSummaryClientModule } from '../../../../plugins/workspace-summary/client.tsx';
@@ -238,9 +239,14 @@ export function createShellCapabilityRegistry(
 
     resolveViewer(extension) {
       const ext = extension.toLowerCase();
-      const resolved = runtime.resolveCapability<ViewerCapability>(VIEWER_CAPABILITY, {
-        extension: ext,
-      });
+      const resolved = resolveExactThenFallback(
+        () => runtime.resolveCapability<ViewerCapability>(VIEWER_CAPABILITY, { extension: ext }),
+        () => runtime.resolveCapability<ViewerCapability>(VIEWER_CAPABILITY, {
+          extension: '.txt',
+          preferPluginId: plaintextManifest.id,
+        }),
+        () => runtime.status(plaintextManifest.id)?.status === 'ACTIVE',
+      );
       if (!resolved.ok) {
         return { ok: false, errorCode: resolved.errorCode, reason: resolved.reason };
       }

@@ -5,6 +5,7 @@ on:
     paths:
       - 'apps/shell/src/preferences/**'
       - 'apps/shell/src/capabilities/registry.ts'
+      - 'apps/shell/src/capabilities/viewer-resolution.ts'
       - 'apps/shell/src/capabilities/CapabilityContext.tsx'
       - 'apps/shell/src/layout/ShellLayout.tsx'
       - 'apps/shell/src/components/dock/BottomDock.tsx'
@@ -29,6 +30,7 @@ on:
       - 'tests/suites/174-close-save-confirm.test.ts'
       - 'tests/suites/175-ai-host-guidance.test.ts'
       - 'tests/suites/176-layout-presets.test.ts'
+      - 'tests/suites/21-s10a-capability.test.ts'
       - 'tests/suites/162-ui-f06-02-side-dock-cutover.test.ts'
       - 'tests/suites/164-ui-f06-03b-layout-persistence.test.ts'
       - 'tests/suites/165-ui-f06-03b-layout-integration.test.ts'
@@ -60,7 +62,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Workbench preference contracts
         run: |
-          node --experimental-strip-types --test tests/suites/162-ui-f06-02-side-dock-cutover.test.ts tests/suites/164-ui-f06-03b-layout-persistence.test.ts tests/suites/165-ui-f06-03b-layout-integration.test.ts tests/suites/172-workbench-preferences.test.ts tests/suites/173-save-shortcut.test.ts tests/suites/174-close-save-confirm.test.ts tests/suites/175-ai-host-guidance.test.ts tests/suites/176-layout-presets.test.ts 2>&1 | Tee-Object -FilePath workbench-preferences.tap
+          node --experimental-strip-types --test tests/suites/21-s10a-capability.test.ts tests/suites/162-ui-f06-02-side-dock-cutover.test.ts tests/suites/164-ui-f06-03b-layout-persistence.test.ts tests/suites/165-ui-f06-03b-layout-integration.test.ts tests/suites/172-workbench-preferences.test.ts tests/suites/173-save-shortcut.test.ts tests/suites/174-close-save-confirm.test.ts tests/suites/175-ai-host-guidance.test.ts tests/suites/176-layout-presets.test.ts 2>&1 | Tee-Object -FilePath workbench-preferences.tap
           exit $LASTEXITCODE
       - name: Typecheck and Shell build
         run: |
