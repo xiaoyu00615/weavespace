@@ -1,0 +1,114 @@
+name: WeaveSpace V0.1.1 workbench preferences
+on:
+  push:
+    branches: [wip/v011-hf11-validation]
+  pull_request:
+    branches: [release/v0.1-personal]
+    paths:
+      - 'apps/shell/src/preferences/**'
+      - 'apps/shell/src/capabilities/registry.ts'
+      - 'apps/shell/src/capabilities/viewer-resolution.ts'
+      - 'apps/shell/src/capabilities/safe-render.ts'
+      - 'apps/shell/src/state/quick-file.ts'
+      - 'apps/shell/src/state/project-preview.ts'
+      - 'apps/shell/src/state/ProjectPreviewContext.tsx'
+      - 'apps/shell/src/components/ProjectPreviewPane.tsx'
+      - 'apps/shell/src/components/QuickFile*.tsx'
+      - 'packages/contracts/readonly-preview.ts'
+      - 'packages/contracts/errors.ts'
+      - 'packages/storage/local-provider.ts'
+      - 'apps/server/src/server.ts'
+      - 'tests/suites/178-project-preview.test.ts'
+      - 'packages/contracts/types.ts'
+      - 'plugins/image-viewer/**'
+      - 'tests/suites/31-s11b-quick-file.test.ts'
+      - 'tests/suites/23-plugin-catalog-metadata.test.ts'
+      - 'tests/suites/177-image-viewer.test.ts'
+      - 'apps/shell/src/capabilities/CapabilityContext.tsx'
+      - 'apps/shell/src/layout/ShellLayout.tsx'
+      - 'apps/shell/src/components/dock/BottomDock.tsx'
+      - 'apps/shell/src/components/dock/dock.css'
+      - 'apps/shell/src/components/DocumentToolbar.tsx'
+      - 'apps/shell/src/commands/save-shortcut.ts'
+      - 'apps/shell/src/state/DocumentActionsContext.tsx'
+      - 'apps/shell/src/state/close-save-confirm.ts'
+      - 'apps/shell/src/state/layout-presets.ts'
+      - 'apps/shell/src/state/workspace-reducer.ts'
+      - 'apps/shell/src/state/types.ts'
+      - 'apps/shell/src/components/DocumentToolbar.tsx'
+      - 'apps/shell/src/styles/shell.css'
+      - 'apps/shell/src/components/side-dock/side-dock.css'
+      - 'apps/shell/src/components/FileTreeRow.tsx'
+      - 'apps/shell/src/components/InlineCreateRow.tsx'
+      - 'apps/shell/src/state/structure-change.ts'
+      - 'tests/suites/72-s11ux02c02-structure-host.test.ts'
+      - 'tests/suites/73-s11ux02c02-structure-shell.test.ts'
+      - 'apps/shell/src/components/TreeBranch.tsx'
+      - 'apps/shell/src/components/dock/dock.css'
+      - 'packages/contracts/ai-client.ts'
+      - 'apps/shell/src/client/ai-client.ts'
+      - 'plugins/ai-chat/panels/chat-panel.tsx'
+      - 'tools/dev/v01-launcher.mjs'
+      - 'tests/suites/172-workbench-preferences.test.ts'
+      - 'tests/suites/173-save-shortcut.test.ts'
+      - 'tests/suites/174-close-save-confirm.test.ts'
+      - 'tests/suites/175-ai-host-guidance.test.ts'
+      - 'tests/suites/176-layout-presets.test.ts'
+      - 'tests/suites/21-s10a-capability.test.ts'
+      - 'tests/suites/106-s11ux02c05-tree-interactions.test.ts'
+      - 'tests/suites/162-ui-f06-02-side-dock-cutover.test.ts'
+      - 'tests/suites/164-ui-f06-03b-layout-persistence.test.ts'
+      - 'tests/suites/165-ui-f06-03b-layout-integration.test.ts'
+      - '.github/workflows/v011-workbench-preferences.yml'
+permissions:
+  contents: read
+jobs:
+  workbench-preferences:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Verify exact checkout
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+      - name: Candidate metadata consistency
+        if: github.ref == 'refs/heads/wip/v011-hf11-validation'
+        run: |
+          node --input-type=module -e 'import assert from "node:assert/strict"; import {readFileSync} from "node:fs"; const read=p=>JSON.parse(readFileSync(p,"utf8")); for(const dir of ["","apps/shell/","apps/server/"]){const p=read(dir+"package.json");assert.equal(p.version,"0.1.1-rc.1");if(dir!=="apps/server/"){const l=read(dir+"package-lock.json");assert.equal(l.version,p.version);assert.equal(l.packages[""].version,p.version);assert.equal(l.name,p.name);}}'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Install locked dependencies
+        run: |
+          npm ci --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --prefix apps/shell
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Workbench preference contracts
+        run: |
+          node --experimental-strip-types --test tests/suites/72-s11ux02c02-structure-host.test.ts tests/suites/73-s11ux02c02-structure-shell.test.ts tests/suites/178-project-preview.test.ts tests/suites/31-s11b-quick-file.test.ts tests/suites/23-plugin-catalog-metadata.test.ts tests/suites/177-image-viewer.test.ts tests/suites/21-s10a-capability.test.ts tests/suites/106-s11ux02c05-tree-interactions.test.ts tests/suites/162-ui-f06-02-side-dock-cutover.test.ts tests/suites/164-ui-f06-03b-layout-persistence.test.ts tests/suites/165-ui-f06-03b-layout-integration.test.ts tests/suites/172-workbench-preferences.test.ts tests/suites/173-save-shortcut.test.ts tests/suites/174-close-save-confirm.test.ts tests/suites/175-ai-host-guidance.test.ts tests/suites/176-layout-presets.test.ts 2>&1 | Tee-Object -FilePath workbench-preferences.tap
+          exit $LASTEXITCODE
+      - name: Typecheck and Shell build
+        run: |
+          npm run typecheck
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run typecheck:apps
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build:shell
+          exit $LASTEXITCODE
+      - name: Preserve focused evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v011-workbench-preferences
+          path: workbench-preferences.tap
+          if-no-files-found: warn
+      - name: Source integrity
+        if: always()
+        run: git diff --exit-code HEAD --

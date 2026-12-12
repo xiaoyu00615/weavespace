@@ -491,6 +491,7 @@ export function TrashProvider({ children }: { children: ReactNode }) {
 
   const openDelete = useCallback(
     (targetProjectId: string, path: string) => {
+      if (confirming.current) return;
       const checked = precheck(targetProjectId, path);
       const current = identity();
       // 打开确认框本身不发请求：零网络、零磁盘。
@@ -507,6 +508,12 @@ export function TrashProvider({ children }: { children: ReactNode }) {
     },
     [identity, precheck],
   );
+
+  useEffect(() => {
+    if (deleteDialog && !dialogBelongsTo(deleteDialog, identity())) {
+      setDeleteDialog(null);
+    }
+  }, [deleteDialog, identity, state.activeProjectId, state.mode, state.workspaceMode, state.workspaceKey]);
 
   const cancelDelete = useCallback(() => {
     if (confirming.current) return;
@@ -533,11 +540,11 @@ export function TrashProvider({ children }: { children: ReactNode }) {
     setDeleteDialog((current) => (current ? { ...current, phase: 'confirming' } : current));
     try {
       const { next } = await submitTrashDelete(dialog, controller.remove);
-      setDeleteDialog(next);
+      setDeleteDialog(current => current?.phase === 'confirming' && dialogBelongsTo(dialog, identity()) ? next : null);
     } catch {
       // 兜底：编排层已把断线收敛成 UNKNOWN，这里再挡一层，模态不会永久卡在"处理中"
       setDeleteDialog((current) =>
-        current
+        current?.phase === 'confirming' && dialogBelongsTo(dialog, identity())
           ? {
               ...current,
               phase: 'result',

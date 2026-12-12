@@ -24,6 +24,8 @@ export function createSideDockController(port: SideDockControllerPort) {
   let value: SideDockSnapshot = Object.freeze({selectedKey:null,preferredWidth:300,generation:0});
   let ticket: SideDockLayoutTicket | null = null;
   let explicit = false;
+  // The requested owner is durable; a rendered fallback never becomes a preference.
+  let preferredKey: string | null = null;
   let explicitCollapse: boolean | undefined;
   let resetPending = true;
   let restorePending = false;
@@ -42,7 +44,7 @@ export function createSideDockController(port: SideDockControllerPort) {
     if (now !== identity) {
       identity = now;
       port.store.invalidate();
-      ticket = null; explicit = false; explicitCollapse = undefined;
+      ticket = null; explicit = false; explicitCollapse = undefined; preferredKey = null;
       resetPending = true; restorePending = false;
       update(null,300,true);
       return false;
@@ -63,6 +65,7 @@ export function createSideDockController(port: SideDockControllerPort) {
     if (next && ticket !== next) {
       ticket = next;
       const hydrate = !explicit;
+      if (hydrate) preferredKey = next.layout.selectedKey;
       update(hydrate?next.layout.selectedKey:value.selectedKey,hydrate?next.layout.preferredWidth:value.preferredWidth,true);
       resetPending = false; restorePending = false;
       restore(explicitCollapse ?? (hydrate?next.layout.collapsed:port.collapsed()));
@@ -76,7 +79,7 @@ export function createSideDockController(port: SideDockControllerPort) {
   }
   function persist() {
     if (!ticket) return;
-    const out = port.store.commit(ticket,{selectedKey:value.selectedKey,preferredWidth:value.preferredWidth,collapsed:port.collapsed()});
+    const out = port.store.commit(ticket,{selectedKey:preferredKey,preferredWidth:value.preferredWidth,collapsed:port.collapsed()});
     if (out === 'written') ticket = port.store.refresh();
     else if (out === 'stale') { ticket = null; update(value.selectedKey,value.preferredWidth,true); }
     else if (out === 'unavailable') port.onUnavailable?.();
@@ -94,7 +97,7 @@ export function createSideDockController(port: SideDockControllerPort) {
   }
   function select(key:string|null, user:boolean, origin:SideDockSnapshot):boolean {
     if (!syncIdentity() || origin !== value || (key !== null && !PANEL_KEY.test(key))) return false;
-    if (user) explicit = true;
+    if (user) { explicit = true; preferredKey = key; }
     update(key,value.preferredWidth);
     if (user) persist();
     return true;

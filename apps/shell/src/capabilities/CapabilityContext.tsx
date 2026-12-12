@@ -14,7 +14,9 @@ import {
   type ReactNode,
 } from 'react';
 import { createShellCapabilityRegistry, type ShellCapabilityRegistry, type ViewerResolution } from './registry';
+import { createPluginPreferenceStore, getBrowserPreferenceStorage } from '../preferences/workbench-preferences.ts';
 import { useWorkspace } from '../state/WorkspaceContext';
+import { hasDirtyViewerState } from './viewer-resolution.ts';
 
 interface CapabilityContextValue {
   registry: ShellCapabilityRegistry;
@@ -34,7 +36,10 @@ const CapabilityContext = createContext<CapabilityContextValue | null>(null);
 
 export function CapabilityProvider({ children }: { children: ReactNode }) {
   const { state, getState } = useWorkspace();
-  const [registry] = useState(() => createShellCapabilityRegistry({aiAllowed:()=>{const s=getState();return s.mode==='live'&&s.workspaceMode==='multi';}}));
+  const [registry] = useState(() => createShellCapabilityRegistry({
+    aiAllowed:()=>{const s=getState();return s.mode==='live'&&s.workspaceMode==='multi';},
+    preferences:createPluginPreferenceStore(getBrowserPreferenceStorage()),
+  }));
   const [ready, setReady] = useState(false);
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState('');
@@ -46,7 +51,7 @@ export function CapabilityProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     registry.setDirtyChecker((pluginId) => {
       const extensions = registry.runtime.status(pluginId)?.fileExtensions ?? [];
-      return tabsRef.current.some((tab) => tab.dirty && extensions.includes(tab.extension));
+      return hasDirtyViewerState(pluginId, tabsRef.current, extensions, registry.resolveViewer);
     });
   }, [registry]);
 

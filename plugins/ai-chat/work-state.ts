@@ -2,9 +2,11 @@ import type {AiConversation} from '../../packages/contracts/ai-client.ts';
 import type {AiCatalogProfile,EndpointFormat} from '../../packages/contracts/ai-model-catalog.ts';
 
 export type CatalogForm={id:string;label:string;model:string;address:string;format:EndpointFormat};
-export type CatalogDraft={catalog:readonly AiCatalogProfile[];form:CatalogForm;dirty:boolean;staged:boolean};
+export type CatalogDraft={catalog:readonly AiCatalogProfile[];form:CatalogForm;dirty:boolean;staged:boolean;initialized?:boolean};
 export const blankCatalogForm=():CatalogForm=>({id:'',label:'',model:'',address:'',format:'base'});
-const emptyCatalog=():CatalogDraft=>({catalog:[],form:blankCatalogForm(),dirty:false,staged:false});
+const emptyCatalog=():CatalogDraft=>({catalog:[],form:blankCatalogForm(),dirty:false,staged:false,initialized:false});
+/** A draft represents a complete replacement; an unread empty list is not an empty catalog. */
+export const catalogCanStage=(d:CatalogDraft)=>d.initialized===true&&d.dirty&&!d.form.id&&!d.form.label&&!d.form.model&&!d.form.address;
 export const hasCatalogDraft=(d:CatalogDraft)=>d.dirty||Boolean(d.form.id||d.form.label||d.form.model||d.form.address);
 const conversationKey=(r:AiConversation)=>JSON.stringify([r.projectId,r.projectDataId,r.sessionId]);
 
@@ -12,6 +14,8 @@ const conversationKey=(r:AiConversation)=>JSON.stringify([r.projectId,r.projectD
 export function createAiWorkState(onGuardChange:(blocked:boolean)=>void=()=>{}){
  const messages=new Map<string,string>();
  const catalogs=new Map<string,CatalogDraft>();
+ // Renderer-only selection hints, never credentials or message contents.
+ const selections=new Map<string,{sessionId:string;profileId:string}>();
  const listeners=new Set<()=>void>();
  let revision=0;
  let operation:object|null=null;
@@ -41,6 +45,17 @@ export function createAiWorkState(onGuardChange:(blocked:boolean)=>void=()=>{}){
   commitMessage(ref:AiConversation,original:string){
    const key=conversationKey(ref);
    if(messages.get(key)===original){messages.delete(key);changed();}
+  },
+  selection(projectId:string,projectDataId:string|null,sessionIds:readonly string[],profileIds:readonly string[]){
+   const saved=selections.get(JSON.stringify([projectId,projectDataId]));
+   return {sessionId:saved&&sessionIds.includes(saved.sessionId)?saved.sessionId:sessionIds[0]??'',
+    profileId:saved&&profileIds.includes(saved.profileId)?saved.profileId:profileIds[0]??''};
+  },
+  rememberSelection(projectId:string,projectDataId:string|null,sessionId:string,profileId:string){
+   if(!projectId||!projectDataId)return;
+   const key=JSON.stringify([projectId,projectDataId]);
+   selections.delete(key);selections.set(key,{sessionId,profileId});
+   if(selections.size>128)selections.delete(selections.keys().next().value!);
   },
   catalog(projectId:string){return catalogs.get(projectId)??emptyCatalog();},
   setCatalog(projectId:string,value:CatalogDraft){catalogs.set(projectId,value);changed();},

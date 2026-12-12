@@ -11,19 +11,30 @@
  * - 可以随时恢复到原位置；
  * - 取消不产生任何磁盘修改。
  */
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { useWorkspace } from '../state/WorkspaceContext.tsx';
 import { createPortal } from 'react-dom';
 import { useTrash } from '../state/TrashContext.tsx';
 
 export function TrashDeleteDialog() {
   const { deleteDialog, confirmDelete, cancelDelete } = useTrash();
   const phase = deleteDialog?.phase ?? null;
+  const { dispatch } = useWorkspace();
+  const modalRef = useRef<HTMLDivElement>(null);
+  const safeButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (phase === 'ready' || phase === 'blocked' || phase === 'result') safeButtonRef.current?.focus();
+    else if (phase === 'checking' || phase === 'confirming') modalRef.current?.focus();
+  }, [phase]);
 
   useEffect(() => {
     if (!phase) return;
     const onKey = (event: KeyboardEvent): void => {
       // 确认中不允许 Esc 关闭：提交已经发出，关掉只会让用户以为"取消了"
       if (event.key === 'Escape' && (phase === 'ready' || phase === 'blocked' || phase === 'result')) {
+        if (!modalRef.current?.contains(document.activeElement)) return;
+        event.preventDefault();
+        event.stopPropagation();
         cancelDelete();
       }
     };
@@ -36,6 +47,8 @@ export function TrashDeleteDialog() {
   return createPortal(
     <div className="modal__backdrop" role="presentation">
       <div
+        ref={modalRef}
+        tabIndex={-1}
         className="modal"
         role="dialog"
         aria-modal="true"
@@ -59,7 +72,7 @@ export function TrashDeleteDialog() {
               <li>点「取消」不会产生任何磁盘修改。</li>
             </ol>
             <div className="modal__actions">
-              <button type="button" className="chip chip--tiny" onClick={cancelDelete}>
+              <button ref={safeButtonRef} type="button" className="chip chip--tiny" onClick={cancelDelete}>
                 取消
               </button>
               <button
@@ -91,7 +104,7 @@ export function TrashDeleteDialog() {
               为保护未保存的内容，这里不提供"强制移除"。处理好之后可以再次尝试。
             </p>
             <div className="modal__actions">
-              <button type="button" className="chip chip--tiny chip--primary" onClick={cancelDelete}>
+              <button ref={safeButtonRef} type="button" className="chip chip--tiny chip--primary" onClick={cancelDelete}>
                 好的
               </button>
             </div>
@@ -117,9 +130,15 @@ export function TrashDeleteDialog() {
               {deleteDialog.result.body}
             </p>
             <div className="modal__actions">
-              <button type="button" className="chip chip--tiny chip--primary" onClick={cancelDelete} autoFocus>
+              <button ref={safeButtonRef} type="button" className="chip chip--tiny" onClick={cancelDelete}>
                 好的
               </button>
+              {deleteDialog.result.tone !== 'error' && (
+                <button type="button" className="chip chip--tiny chip--primary" data-trash-open-panel="true" onClick={() => {
+                  cancelDelete();
+                  dispatch({ type: 'SET_NAV_KEY', key: 'trash' });
+                }}>查看回收区</button>
+              )}
             </div>
           </>
         )}

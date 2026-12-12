@@ -20,6 +20,10 @@ import markdownManifest from '../../../../plugins/markdown/manifest.json';
 import plaintextManifest from '../../../../plugins/plaintext/manifest.json';
 import { createMarkdownClientModule } from '../../../../plugins/markdown/client.tsx';
 import { createPlaintextClientModule } from '../../../../plugins/plaintext/client.tsx';
+import { resolveExactThenFallback } from './viewer-resolution.ts';
+import imageManifest from '../../../../plugins/image-viewer/manifest.json';
+import { createImageViewerClientModule } from '../../../../plugins/image-viewer/client.tsx';
+import { isBinaryPreviewExtension } from '../../../../packages/contracts/readonly-preview.ts';
 
 import summaryManifest from '../../../../plugins/workspace-summary/manifest.json';
 import { createWorkspaceSummaryClientModule } from '../../../../plugins/workspace-summary/client.tsx';
@@ -34,6 +38,11 @@ import { createAiClient } from '../client/ai-client.ts';
 import dshAgentManifest from '../../../../plugins/dsh-ai/manifest.json';
 import { createDshAgentClientModule } from '../../../../plugins/dsh-ai/client.tsx';
 import { createAgentClient } from '../client/agent-client.ts';
+import {
+  isPersistablePluginId,
+  shouldActivatePlugin,
+  type PluginPreferenceStore,
+} from '../preferences/workbench-preferences.ts';
 
 export interface ShellPluginInfo {
   pluginId: string;
@@ -96,6 +105,7 @@ interface RegistryPlugin {
 const BUILTIN_PLUGINS: readonly RegistryPlugin[] = [
   { manifest: markdownManifest as PluginManifest, module: createMarkdownClientModule(), activate: true },
   { manifest: plaintextManifest as PluginManifest, module: createPlaintextClientModule(), activate: true },
+  { manifest: imageManifest as PluginManifest, module: createImageViewerClientModule(), activate: true },
   { manifest: summaryManifest as PluginManifest, module: createWorkspaceSummaryClientModule(), activate: true },
   { manifest: dockStatusManifest as PluginManifest, module: createDockStatusClientModule(), activate: true },
 ];
@@ -105,6 +115,8 @@ export interface ShellCapabilityRegistryOptions {
   aiAllowed?: () => boolean;
   /** 追加插件（测试用替代实现）；排在内置插件之后，只在回退时生效。 */
   extraPlugins?: readonly { manifest: PluginManifest; module: PluginModule; activate?: boolean }[];
+  /** User-owned activation overrides, stored separately from project/session data. */
+  preferences?: PluginPreferenceStore;
   /** 初始就停用的插件 id（用于验证回退路径）。 */
   disabled?: readonly string[];
 }
@@ -137,7 +149,11 @@ export function createShellCapabilityRegistry(
       // 宿主按能力解析时会得到 ERR_CAPABILITY_MISSING，而不是崩溃。
       continue;
     }
-    if (plugin.activate && !disabled.has(plugin.manifest.id)) {
+    const wantsActivation = shouldActivatePlugin(plugin.manifest.id, plugin.activate, options.preferences);
+    // UI activation is a saved preference, not a grant to contact the AI Host.
+    // Initial workspace mode may still be Demo while the real workspace restores.
+    // The AI client checks current trusted mode for each request independently.
+    if (wantsActivation && !disabled.has(plugin.manifest.id)) {
       autoStart.push(plugin.manifest.id);
     }
   }
@@ -182,24 +198,45 @@ export function createShellCapabilityRegistry(
     },
 
     async setEnabled(pluginId, enabled) {
+      // DSH may expose its blocked-status panel for inspection, but it is never
+      // auto-activated or persisted; execution remains disabled by Host policy.
       const record = runtime.status(pluginId);
       if (!record) {
         return { ok: false, errorCode: 'ERR_PLUGIN_NOT_REGISTERED', reason: '插件未注册' };
       }
+      const preferenceStore = isPersistablePluginId(pluginId) ? options.preferences : undefined;
+      const previousPreference = preferenceStore?.get(pluginId);
+      if (preferenceStore && !preferenceStore.set(pluginId, enabled)) {
+        return {
+          ok: false,
+          errorCode: 'ERR_PLUGIN_PREFERENCE_UNAVAILABLE',
+          reason: '无法保存插件启停偏好；本次没有更改插件状态',
+        };
+      }
+      const restorePreference = () => !preferenceStore || preferenceStore.set(pluginId, previousPreference);
       if (enabled) {
         if (record.status === 'ACTIVE') return { ok: true };
         const activated = await runtime.activate(pluginId);
         if (activated?.status !== 'ACTIVE') {
+          const restored = restorePreference();
           return {
             ok: false,
             errorCode: activated?.lastErrorCode ?? 'ERR_PLUGIN_CRASHED',
-            reason: activated?.lastErrorMessage ?? '激活失败',
+            reason: (activated?.lastErrorMessage ?? '激活失败') + (restored ? '' : '；插件偏好回滚失败'),
           };
         }
         return { ok: true };
       }
       const result = await runtime.deactivate(pluginId);
-      return result.ok ? { ok: true } : { ok: false, errorCode: result.errorCode, reason: result.reason };
+      if (!result.ok) {
+        const restored = restorePreference();
+        return {
+          ok: false,
+          errorCode: result.errorCode,
+          reason: (result.reason ?? '停用失败') + (restored ? '' : '；插件偏好回滚失败'),
+        };
+      }
+      return { ok: true };
     },
 
     contextPanels: () => collectContextPanels(runtime),
@@ -208,9 +245,14 @@ export function createShellCapabilityRegistry(
 
     resolveViewer(extension) {
       const ext = extension.toLowerCase();
-      const resolved = runtime.resolveCapability<ViewerCapability>(VIEWER_CAPABILITY, {
-        extension: ext,
-      });
+      const resolved = resolveExactThenFallback(
+        () => runtime.resolveCapability<ViewerCapability>(VIEWER_CAPABILITY, { extension: ext }),
+        () => runtime.resolveCapability<ViewerCapability>(VIEWER_CAPABILITY, {
+          extension: '.txt',
+          preferPluginId: plaintextManifest.id,
+        }),
+        () => !isBinaryPreviewExtension(ext) && runtime.status(plaintextManifest.id)?.status === 'ACTIVE',
+      );
       if (!resolved.ok) {
         return { ok: false, errorCode: resolved.errorCode, reason: resolved.reason };
       }

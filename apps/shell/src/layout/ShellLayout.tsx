@@ -1,5 +1,10 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { DEFAULT_PROJECT_WIDTH } from './project-sidebar-size';
+import {
+  getBrowserPreferenceStorage,
+  readProjectSidebarWidth,
+  writeProjectSidebarWidth,
+} from '../preferences/workbench-preferences.ts';
 import { computeSideDockGeometry, DEFAULT_SIDE_WIDTH } from './side-dock-size';
 import { useSideDockLayout } from './use-side-dock-layout';
 import { CommandPalette } from '../commands/command-palette';
@@ -13,6 +18,8 @@ import { ProjectList } from '../components/ProjectList';
 import { ProjectTree } from '../components/ProjectTree';
 import { QuickFilePanel } from '../components/QuickFilePanel';
 import { QuickFilePreview } from '../components/QuickFilePreview';
+import { ProjectPreviewPane } from '../components/ProjectPreviewPane.tsx';
+import { useProjectPreview } from '../state/ProjectPreviewContext.tsx';
 import { SplitWorkspace } from '../components/SplitWorkspace';
 import { StatusBar } from '../components/StatusBar';
 import { BottomDock } from '../components/dock/BottomDock';
@@ -28,6 +35,7 @@ import { useWorkspace } from '../state/WorkspaceContext';
 export function ShellLayout() {
   const { state } = useWorkspace();
   const quick = useQuickFile();
+  const projectPreview = useProjectPreview();
   const { dialogRef, openCommands, closeCommands, restoreFocus } = useCommandPalette();
   // Quick File 只接管工作区那一块；标签、队列、草稿与项目树都不受影响
   const quickVisible = isQuickFileVisible(quick.state);
@@ -35,7 +43,8 @@ export function ShellLayout() {
   const shell = useRef<HTMLDivElement>(null);
   const sidebarId = useId();
   const [shellWidth, setShellWidth] = useState(() => window.innerWidth);
-  const [preferredWidth, setPreferredWidth] = useState(DEFAULT_PROJECT_WIDTH);
+  const [preferredWidth, setPreferredWidth] = useState(() => readProjectSidebarWidth(getBrowserPreferenceStorage()));
+  const preferredWidthRef = useRef(preferredWidth);
   const sideLayout = useSideDockLayout();
   const rightPreferred = sideLayout.snapshot.preferredWidth;
   const [priority, setPriority] = useState<'left' | 'right'>('left');
@@ -59,6 +68,7 @@ export function ShellLayout() {
   // drag transaction on hide/collapse, before the browser can paint stale resize state.
   useLayoutEffect(() => {
     if (!onProjects || state.treeCollapsed) {
+      if (drag.current) writeProjectSidebarWidth(getBrowserPreferenceStorage(), preferredWidthRef.current);
       drag.current = null;
       setResizing(false);
     }
@@ -75,8 +85,11 @@ export function ShellLayout() {
     ? [geometry.nav + 'px', geometry.left + 'px', 'minmax(0, 1fr)', geometry.right + 'px'].join(' ')
     : geometry.nav + 'px minmax(0, 1fr)';
   const changeLeft = (width: number) => {
+    const next = Math.max(bounds.min, Math.min(Math.round(width), bounds.max));
     setPriority('left');
-    setPreferredWidth(Math.max(bounds.min, Math.min(Math.round(width), bounds.max)));
+    preferredWidthRef.current = next;
+    setPreferredWidth(next);
+    return next;
   };
   const changeRight = (width: number) => {
     setPriority('right');
@@ -87,6 +100,7 @@ export function ShellLayout() {
     if (drag.current?.pointerId !== pointerId) return;
     drag.current = null;
     setResizing(false);
+    writeProjectSidebarWidth(getBrowserPreferenceStorage(), preferredWidthRef.current);
   };
 
   return (
@@ -137,7 +151,12 @@ export function ShellLayout() {
             onPointerUp={(event) => stopResize(event.pointerId)}
             onPointerCancel={(event) => stopResize(event.pointerId)}
             onLostPointerCapture={(event) => stopResize(event.pointerId)}
-            onDoubleClick={() => { setPriority('left'); setPreferredWidth(DEFAULT_PROJECT_WIDTH); }}
+            onDoubleClick={() => {
+              setPriority('left');
+              preferredWidthRef.current = DEFAULT_PROJECT_WIDTH;
+              setPreferredWidth(DEFAULT_PROJECT_WIDTH);
+              writeProjectSidebarWidth(getBrowserPreferenceStorage(), DEFAULT_PROJECT_WIDTH);
+            }}
             onKeyDown={(event) => {
               if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
               const step = event.shiftKey ? 40 : 10;
@@ -148,7 +167,8 @@ export function ShellLayout() {
                 : null;
               if (next === null) return;
               event.preventDefault();
-              changeLeft(next);
+              const width = changeLeft(next);
+              writeProjectSidebarWidth(getBrowserPreferenceStorage(), width);
             }}
           />
         )}
@@ -164,7 +184,7 @@ export function ShellLayout() {
           <div className="ws-dock-workspace">
             <ConflictBanner />
             <div className="ws-dock-content">
-              {quickVisible ? <QuickFilePreview /> : <SplitWorkspace />}
+              {projectPreview.state ? <ProjectPreviewPane /> : quickVisible ? <QuickFilePreview /> : <SplitWorkspace />}
             </div>
             <BottomDock projectVisible={onProjects} />
           </div>

@@ -1,0 +1,121 @@
+name: WeaveSpace V0.1.1 managed layout browser
+on:
+  push:
+    branches: [wip/v011-hf11-validation, fix/v011-hf06-03-clipboard, fix/v011-hf06-03b-file-copy, fix/v011-hf06-04-trash-feedback, fix/v011-hf07-opened-doc-order, fix/v011-hf08-dock-restoration, fix/v011-hf08-integrated, fix/v011-hf10-startup-diagnostics]
+  pull_request:
+    branches: [release/v0.1-personal]
+    paths:
+      - 'apps/shell/src/layout/**'
+      - 'apps/shell/src/capabilities/CapabilityContext.tsx'
+      - 'apps/shell/src/capabilities/viewer-resolution.ts'
+      - 'apps/shell/src/components/FileTreeRow.tsx'
+      - 'apps/shell/src/components/WorkbenchSectionPage.tsx'
+      - 'apps/shell/src/client/local-diagnostics.ts'
+      - 'apps/shell/src/components/OpenedDocumentsBar.tsx'
+      - 'apps/shell/src/components/useOpenedDocumentOrder.ts'
+      - 'apps/shell/src/state/opened-document-order.ts'
+      - 'apps/shell/src/components/TrashPanel.tsx'
+      - 'apps/shell/src/components/TrashDeleteDialog.tsx'
+      - 'apps/shell/src/state/TrashContext.tsx'
+      - 'apps/shell/src/state/trash.ts'
+      - 'apps/shell/src/components/TreeCommandsContext.tsx'
+      - 'apps/shell/src/components/MoveEntryDialog.tsx'
+      - 'apps/shell/src/state/file-clipboard.ts'
+      - 'apps/shell/src/client/client-api.ts'
+      - 'apps/shell/src/state/DocumentActionsContext.tsx'
+      - 'apps/shell/src/state/structure-refresh.ts'
+      - 'packages/storage/copy-entry.ts'
+      - 'apps/server/src/structure-change.ts'
+      - 'apps/shell/src/state/tree-commands.ts'
+      - 'apps/shell/src/components/InlineCreateRow.tsx'
+      - 'apps/shell/src/state/structure-change.ts'
+      - 'apps/shell/src/components/TreeBranch.tsx'
+      - 'apps/shell/src/components/side-dock/**'
+      - 'apps/shell/src/components/dock/**'
+      - 'apps/shell/src/styles/shell.css'
+      - 'tests/browser/158-ui-f04-02-dock.test.mjs'
+      - 'tools/dev/run-uif04-a11y-browser.ps1'
+      - 'apps/shell/src/preferences/**'
+      - 'apps/shell/src/state/layout-presets.ts'
+      - 'apps/shell/src/components/DocumentToolbar.tsx'
+      - 'tests/browser/166-ui-f06-03b-layout-managed.test.mjs'
+      - 'tests/browser/179-image-preference-restart.test.mjs'
+      - 'apps/shell/src/state/project-preview.ts'
+      - 'apps/shell/src/state/ProjectPreviewContext.tsx'
+      - 'apps/shell/src/components/ProjectPreviewPane.tsx'
+      - 'apps/server/src/server.ts'
+      - 'packages/storage/local-provider.ts'
+      - 'tools/browser/run-ui-f06-03b-layout-managed.ps1'
+      - 'tools/browser/side-dock-managed-host.mjs'
+      - '.github/workflows/v011-managed-layout-browser.yml'
+permissions:
+  contents: read
+jobs:
+  managed-layout-browser:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Verify fixed SHA and establish owned canonical TEMP
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $actual = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $actual -ne $env:GITHUB_SHA) { throw 'Fixed SHA mismatch' }
+          $nodeVersion = node --version
+          if ($LASTEXITCODE -ne 0 -or $nodeVersion -ne 'v22.23.5') { throw 'Unexpected Node version' }
+          $info = node --input-type=module -e "import {realpathSync,mkdtempSync,statSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';const old=tmpdir(),native=realpathSync.native(old),owned=mkdtempSync(join(native,'ws-v011-layout-')),s=statSync(owned,{bigint:true}),p=statSync(old,{bigint:true});if(s.dev!==p.dev)throw Error('TEMP volume changed');console.log(JSON.stringify({owned,dev:s.dev.toString(),ino:s.ino.toString(),birthtimeNs:s.birthtimeNs.toString()}))"
+          if ($LASTEXITCODE -ne 0 -or -not $info) { throw 'Owned TEMP creation failed' }
+          $row = $info | ConvertFrom-Json
+          "WS_CI_OWNED_TEMP=$($row.owned)" >> $env:GITHUB_ENV
+          "WS_CI_OWNED_TEMP_TOKEN=$($row.dev):$($row.ino):$($row.birthtimeNs)" >> $env:GITHUB_ENV
+          "TEMP=$($row.owned)" >> $env:GITHUB_ENV
+          "TMP=$($row.owned)" >> $env:GITHUB_ENV
+          @{sha=$actual;node=$nodeVersion;runner=$env:RUNNER_OS;temp=$row} | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 ci-layout-environment.json
+      - name: Install locked dependencies
+        run: |
+          npm ci --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --prefix apps/shell
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Actual managed Shell and Chrome layout persistence
+        run: |
+          & .\tools\browser\run-ui-f06-03b-layout-managed.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Actual bottom Dock resize, keyboard, and reload browser contract
+        env:
+          WS_DOCK158: '1'
+        run: |
+          & .\tools\dev\run-uif04-a11y-browser.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify exact checkout and tracked source integrity
+        if: always() && !cancelled()
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'HEAD changed during browser test' }
+          git diff --exit-code HEAD --
+          exit $LASTEXITCODE
+      - name: Cleanup identity-verified owned TEMP
+        if: always() && !cancelled()
+        run: |
+          $p = $env:WS_CI_OWNED_TEMP
+          if (-not $p) { Write-Host 'No owned TEMP recorded'; exit 0 }
+          node --input-type=module -e "import {lstatSync,realpathSync,rmSync} from 'node:fs';const p=process.env.WS_CI_OWNED_TEMP,s=lstatSync(p,{bigint:true}),token=[s.dev,s.ino,s.birthtimeNs].join(':');if(!s.isDirectory()||s.isSymbolicLink()||realpathSync.native(p).toLowerCase()!==p.toLowerCase()||token!==process.env.WS_CI_OWNED_TEMP_TOKEN)throw Error('Owned TEMP identity changed; refusing cleanup');rmSync(p,{recursive:true});console.log('Removed identity-verified owned TEMP')"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Preserve browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v011-managed-layout-browser-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ci-layout-environment.json
+            ${{ runner.temp }}/uif06-layout-managed-${{ github.run_id }}-${{ github.run_attempt }}/
+            ${{ runner.temp }}/uif04-a11y-${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: warn

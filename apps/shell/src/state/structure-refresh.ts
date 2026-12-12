@@ -113,6 +113,35 @@ export async function applyStructureChangeWithOwnership(input: {
   return 'applied';
 }
 
+/** Copy does not relocate a resource: refresh the destination only, preserving source state. */
+export async function applyCopyChangeWithOwnership(input: {
+  readonly start: StructureWorld;
+  readonly outcome: AppliedOutcome;
+  readonly host: StructureRefreshHost;
+}): Promise<StructureApplyResult> {
+  const { host, outcome } = input;
+  const guard = createStaleGuard(input.start, () => host.world());
+  if (guard.check()) return 'stale';
+  host.invalidateLevel(outcome.projectId, outcome.targetParentDir);
+  if (guard.check()) return 'stale';
+  let loaded: TreeLoadOutcome;
+  try { loaded = await host.load(outcome.projectId, outcome.targetParentDir); }
+  catch { loaded = 'failed'; }
+  if (guard.check()) return 'stale';
+  if (loaded === 'applied') {
+    const nodes = Object.values(host.levels(outcome.projectId) ?? {}).flatMap(level => level.entries);
+    for (const dir of ancestorDirsOf(outcome.targetParentDir)) {
+      const folder = nodes.find(node => node.kind === 'folder' && (node.path ?? '') === dir);
+      if (!folder) continue;
+      if (guard.check()) return 'stale';
+      host.expandFolder(outcome.projectId, folder.id);
+    }
+  }
+  if (guard.check()) return 'stale';
+  host.notice('已复制「' + outcome.targetPath + '」，源文件保留' + (loaded === 'applied' ? '' : '；目录刷新未确认，请手动刷新'));
+  return 'applied';
+}
+
 /** 目标父目录的逐级祖先（`a/b/c` → `a`, `a/b`, `a/b/c`）；根为空数组。 */
 export function ancestorDirsOf(dir: string): string[] {
   const segments = dir.split('/').filter(Boolean);

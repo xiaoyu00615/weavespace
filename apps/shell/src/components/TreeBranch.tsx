@@ -15,6 +15,8 @@ import type { ReactNode } from 'react';
 import type { ResourceNodeState } from '../state/types.ts';
 import { useDocumentActions } from '../state/DocumentActionsContext.tsx';
 import { useQuickFile } from '../state/QuickFileContext.tsx';
+import { useProjectPreview } from '../state/ProjectPreviewContext.tsx';
+import { isBinaryPreviewExtension } from '../../../../packages/contracts/readonly-preview.ts';
 import { useWorkspace } from '../state/WorkspaceContext.tsx';
 import { parentDirOf } from '../state/create-entry.ts';
 import { makeDocId } from '../state/doc-identity.ts';
@@ -130,6 +132,7 @@ function TreeItem({
   const { state, dispatch } = useWorkspace();
   const actions = useDocumentActions();
   const quick = useQuickFile();
+  const projectPreview = useProjectPreview();
   const commands = useTreeCommands();
   const { ready, resolveViewer } = useCapabilities();
   const childTrails = descend(trails, last);
@@ -292,6 +295,40 @@ function TreeItem({
     : undefined;
   const identifiedTarget = identity ? { ...fileTarget, nodeIdentity: identity.verification } : fileTarget;
 
+  const activateFile = () => {
+    const extension = node.extension ?? '';
+    // Binary-capable viewers are read-only, never sent through the text session opener.
+    if (isBinaryPreviewExtension(extension)) {
+      const viewer = ready ? resolveViewer(extension) : null;
+      if (!viewer?.ok || !viewer.viewer.acceptsBytes) {
+        dispatch({ type:'NOTICE',message:'请先启用对应的只读查看器' });
+        return;
+      }
+      if (state.mode !== 'live' || !projectId || !state.workspaceKey || !node.anchor) {
+        dispatch({type:'NOTICE',message:'项目身份或资源身份未确认，请刷新项目树'});
+        return;
+      }
+      quick.deactivate();
+      commands.noteSelection(projectId,'file',filePath);
+      dispatch({type:'SET_ACTIVE_PROJECT',projectId});
+      void projectPreview.open({projectId,workspaceKey:state.workspaceKey,path:filePath,anchor:node.anchor,extension});
+      return;
+    }
+    projectPreview.close();
+    // 契约 B.1：不支持预览的文件仍是普通文件节点，但点击**不得**进入文本编辑器。
+    // 能力注册表就绪时先问一次；未就绪时沿用既有打开链路，避免启动瞬间全部被挡。
+    if (ready && !resolveViewer(node.extension ?? '').ok) {
+      dispatch({
+        type: 'NOTICE',
+        message: `「${node.name}」此类型暂不支持预览或编辑，仍可在文件树中查看`,
+      });
+      return;
+    }
+    quick.deactivate();
+    if (projectId) commands.noteSelection(projectId, 'file', node.path ?? node.name);
+    void actions.openNode(node, projectId);
+  };
+
   return (
     <TreeRow
       node={node}
@@ -303,23 +340,10 @@ function TreeItem({
       dirty={tab?.dirty ?? false}
       onContextMenu={(event) => commands.openContextMenu(event, identifiedTarget)}
       onFocus={(event) => commands.noteFocus(identifiedTarget, event.currentTarget)}
-      {...(projectId ? { onRenameRequest: () => commands.beginRename(identifiedTarget) } : {})}
-      // 同路径文件被替换（锚变）时，在途点击必须作废，不得给新文件改名
+      // 文件名双击按常见编辑器习惯打开；重命名仍由 F2 / 右键菜单提供。
+      onDoubleActivate={activateFile}
       {...(identity ? { activationIdentity: identity } : {})}
-      onActivate={() => {
-        // 契约 B.1：不支持预览的文件仍是普通文件节点，但点击**不得**进入文本编辑器。
-        // 能力注册表就绪时先问一次；未就绪时沿用既有打开链路，避免启动瞬间全部被挡。
-        if (ready && !resolveViewer(node.extension ?? '').ok) {
-          dispatch({
-            type: 'NOTICE',
-            message: `「${node.name}」此类型暂不支持预览或编辑，仍可在文件树中查看`,
-          });
-          return;
-        }
-        quick.deactivate();
-        if (projectId) commands.noteSelection(projectId, 'file', node.path ?? node.name);
-        void actions.openNode(node, projectId);
-      }}
+      onActivate={activateFile}
     />
   );
 }

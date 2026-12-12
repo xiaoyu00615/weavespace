@@ -1,12 +1,12 @@
 // Actual Shell Demo + isolated real legacy Host fixture and Chrome CDP. No save or native picker.
 import assert from 'node:assert/strict';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync, existsSync, unlinkSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 const url=process.env.WS_A11Y_APP_URL,port=Number(process.env.WS_A11Y_CDP_PORT),dir=process.env.WS_A11Y_EVIDENCE;
 if(!url||new URL(url).hostname!=='127.0.0.1'||!Number.isInteger(port)||!dir)throw Error('Explicit isolated environment required');
 mkdirSync(dir,{recursive:true});
-const report={scope:'actual Shell + managed Multi Host with isolated project roots; test-only picker, no native picker or hardware',head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cases:[],snapshots:[],requests:[],responses:[]};
+const report={scope:'actual Shell + managed Multi Host with isolated project roots; test-only picker, no native picker or hardware',head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cases:[],snapshots:[],requests:[],responses:[],dialogs:[]};
 let ws,seq=0,exit=2;
 const pending=new Map();
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
@@ -40,12 +40,18 @@ try{
  report.browser=(await http('/json/version')).Browser;
  ws=new WebSocket(targets[0].webSocketDebuggerUrl);
  await new Promise((res,rej)=>{const t=setTimeout(()=>rej(Error('CDP connect timeout')),5000);ws.onopen=()=>{clearTimeout(t);res()};ws.onerror=()=>{clearTimeout(t);rej(Error('CDP error'))}});
- let blockSnapshot=false;
+ let blockSnapshot=false,allowFixtureReload=false,blockDiagnosticHealth=false;
  ws.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result)}
+  if(m.method==='Page.javascriptDialogOpening'){
+    const accepted=allowFixtureReload&&m.params.type==='beforeunload';
+    report.dialogs.push({type:m.params.type,accepted});
+    void send('Page.handleJavaScriptDialog',{accept:accepted}).catch(e=>console.error('dialog handling',String(e)));
+  }
   if(m.method==='Fetch.requestPaused'){
     const requestId=m.params.requestId;
     const path=new URL(m.params.request.url).pathname;
-    void send(blockSnapshot&&path==='/api/workspace/state'?'Fetch.failRequest':'Fetch.continueRequest',blockSnapshot&&path==='/api/workspace/state'?{requestId,errorReason:'Failed'}:{requestId}).catch(e=>console.error('interception',String(e)));
+    const block=(blockSnapshot&&path==='/api/workspace/state')||(blockDiagnosticHealth&&path==='/api/health');
+    void send(block?'Fetch.failRequest':'Fetch.continueRequest',block?{requestId,errorReason:'Failed'}:{requestId}).catch(e=>console.error('interception',String(e)));
   }
   if(m.method==='Network.requestWillBeSent'){const q=m.params.request;const path=new URL(q.url).pathname;if(path.startsWith('/api/'))report.requests.push({id:m.params.requestId,method:q.method,path});}
   if(m.method==='Network.responseReceived'){const q=m.params.response;const path=new URL(q.url).pathname;if(path.startsWith('/api/'))report.responses.push({id:m.params.requestId,path,status:q.status});}
@@ -70,12 +76,42 @@ try{
    await set(oldPrefix+k,bytes);await set('ws:workspace:v1:last',JSON.stringify({version:1,workspaceKey:k,savedAt}));
    return bytes;
  };
- async function reload(){await send('Page.reload',{ignoreCache:true});await wait("!!document.querySelector('.toolbar__mode')&&!!window.__wsLifecycle");}
+ async function reload(){
+   const old=await ev('performance.timeOrigin');
+   await send('Page.reload',{ignoreCache:true});
+   // Page.reload acknowledges navigation before the old document is necessarily gone.
+   // Require a different document and mounted navigation before any interaction.
+   await wait("performance.timeOrigin!=="+JSON.stringify(old)+"&&!!document.querySelector('.toolbar__mode')&&!!window.__wsLifecycle&&!!document.querySelector('#workbench-nav-plugins')?.getClientRects().length");
+ }
+
  async function key(k,code){await send('Input.dispatchKeyEvent',{type:'keyDown',key:k,code:k,windowsVirtualKeyCode:code});await send('Input.dispatchKeyEvent',{type:'keyUp',key:k,code:k,windowsVirtualKeyCode:code});}
  async function clickText(selector,substring){
    assert.equal(await ev("(()=>{const e=[...document.querySelectorAll("+JSON.stringify(selector)+")].find(e=>e.textContent.includes("+JSON.stringify(substring)+")&&!e.disabled);if(!e)return false;e.click();return true})()"),true);
  }
  await wait("!!document.querySelector('.toolbar__mode')");
+ await test('IMG01-quick-image-preview-and-plugin-reload-preferences',async()=>{
+   const id='weavespace.image-viewer';
+   const image=()=>ev("(()=>{const f=new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jW9sAAAAASUVORK5CYII='),c=>c.charCodeAt(0))],'fixture.png',{type:'image/png'});const d=new DataTransfer();d.items.add(f);const i=document.querySelector('.quick__input');if(!i)return false;i.files=d.files;i.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+   const plugin=async()=>{await click('#workbench-nav-plugins');await wait("!!document.querySelector('[data-plugin-select=\""+id+"\"]')");await click('[data-plugin-select="'+id+'"]');await wait("!!document.querySelector('[data-plugin=\""+id+"\"]')");};
+   const active=()=>ev("document.querySelector('[data-plugin=\""+id+"\"]')?.dataset.active");
+   await wait("!!document.querySelector('.quick__input')");
+   const count=report.requests.length;
+   assert.equal(await image(),true);
+   await wait("document.querySelector('.ws-image-viewer img')?.naturalWidth===1");
+   assert.equal(report.requests.length,count,'Quick File image preview must not call Host');
+   await shot('quick-image');
+   await plugin();assert.equal(await active(),'true');
+   await click('[data-plugin="'+id+'"]');await wait("document.querySelector('[data-plugin=\""+id+"\"]')?.dataset.active==='false'");
+   await click('#workbench-nav-projects');
+   await wait("!!document.querySelector('.quick-preview .preview__error')");
+   assert.equal(await ev("!!document.querySelector('.ws-image-viewer img')"),false);
+   await reload();await plugin();assert.equal(await active(),'false');
+   await click('[data-plugin="'+id+'"]');await wait("document.querySelector('[data-plugin=\""+id+"\"]')?.dataset.active==='true'");
+   await reload();await plugin();assert.equal(await active(),'true');
+   await click('#workbench-nav-projects');assert.equal(await image(),true);
+   await wait("document.querySelector('.ws-image-viewer img')?.naturalWidth===1");
+   await click('.quick-preview__header button:last-child');await wait("!document.querySelector('.quick-preview')");
+ });
  await test('M01-demo-no-persistence',async()=>{
    await click('.ws-side-dock__toggle');await wait("!!document.querySelector('.ws-summary-panel')");
    await ev("document.querySelector('.ws-side-dock__resize').focus()");await key('ArrowLeft',37);
@@ -131,22 +167,461 @@ try{
    assert.equal(await raw(B),bInitial);assert.equal(await raw(A),savedA);assert.equal(await raw(foreign),fInitial);
    await shot('verified-B');
  });
+ await test('IMG02-project-images-use-readonly-host-and-disable-blocks-read',async()=>{
+   await wait(live(B));
+   const id='weavespace.image-viewer';
+   const count=path=>report.requests.filter(q=>q.path===path).length;
+   const before={open:count('/api/open'),edit:count('/api/edit'),save:count('/api/save'),preview:count('/api/readonly-preview')};
+   const activate=async(name)=>{
+     const found=await ev("(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==="+JSON.stringify(name)+");if(!n)return false;n.closest('.tree__row').click();return true})()");
+     assert.equal(found,true,name+' visible');
+   };
+   for(const [name,w] of [['fixture.png',1],['fixture.jpg',2],['fixture.webp',2]]){
+     await activate(name);
+     await wait("document.querySelector('.project-readonly-preview .quick-preview__name')?.textContent==="+JSON.stringify(name)+"&&document.querySelector('.project-readonly-preview img')?.naturalWidth==="+w);
+     assert.equal(await ev("!!document.querySelector('.editor__area')"),false);
+     assert.equal(await ev("!!document.querySelector('.toolbar__save')"),false);
+   }
+   assert.equal(count('/api/readonly-preview'),before.preview+3);
+   await shot('project-image-webp');
+   await activate('invalid.png');
+   await wait("!!document.querySelector('.project-readonly-preview [role=alert]')");
+   assert.equal(await ev("!!document.querySelector('.project-readonly-preview img')"),false);
+   assert.equal(count('/api/readonly-preview'),before.preview+4);
+   await click('#workbench-nav-plugins');
+   await wait("!!document.querySelector('[data-plugin-select=\""+id+"\"]')");
+   await click('[data-plugin-select="'+id+'"]');
+   await click('[data-plugin="'+id+'"]');
+   await wait("document.querySelector('[data-plugin=\""+id+"\"]')?.dataset.active==='false'");
+   await click('#workbench-nav-projects');
+   await wait("!document.querySelector('.project-readonly-preview')");
+   await activate('fixture.png');await delay(400);
+   assert.equal(count('/api/readonly-preview'),before.preview+4,'disabled plugin must not read project image');
+   await click('#workbench-nav-plugins');await click('[data-plugin-select="'+id+'"]');await click('[data-plugin="'+id+'"]');
+   await wait("document.querySelector('[data-plugin=\""+id+"\"]')?.dataset.active==='true'");
+   await click('#workbench-nav-projects');
+   await activate('fixture.png');await wait("document.querySelector('.project-readonly-preview img')?.naturalWidth===1");
+   await click('.project-readonly-preview header button');await wait("!document.querySelector('.project-readonly-preview')");
+   assert.equal(count('/api/open'),before.open);assert.equal(count('/api/edit'),before.edit);assert.equal(count('/api/save'),before.save);
+ });
+ await test('M05b-fallback-text-dirty-blocks-plugin-deactivation',async()=>{
+   await wait(live(B));
+   assert.equal(await ev("document.querySelectorAll('.tree__dot--dirty').length"),0,'no earlier dirty project file may satisfy the stop guard');
+   assert.equal(await ev("(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==='fallback.json');if(!n)return false;n.closest('.tree__row').click();return true})()"),true);
+   await wait("document.querySelector('.editor__area')?.value==="+JSON.stringify('{"fixture":true}\n'));
+   await ev("(()=>{const e=document.querySelector('.editor__area');e.focus();e.setSelectionRange(e.value.length,e.value.length)})()");
+   const editCount=report.responses.filter(q=>q.path==='/api/edit'&&q.status===200).length;
+   await send('Input.insertText',{text:'FALLBACK_DIRTY'});
+   await wait("document.querySelector('.editor__area')?.value.endsWith('FALLBACK_DIRTY')&&!!document.querySelector('.statusbar__dirty')");
+   for(let i=0;i<60&&report.responses.filter(q=>q.path==='/api/edit'&&q.status===200).length<=editCount;i++)await delay(100);
+   assert.ok(report.responses.filter(q=>q.path==='/api/edit'&&q.status===200).length>editCount,'real Host edit must be acknowledged');
+   assert.deepEqual(await ev("[...document.querySelectorAll('.tree__dot--dirty')].map(e=>e.closest('.tree__row')?.querySelector('.tree__name')?.textContent.trim())"),['fallback.json'],'only fallback JSON is dirty');
+   const before=await snapshot('fallback-dirty');
+   const pref=()=>ev("JSON.parse(localStorage.getItem('ws:preferences:v1:plugins')||'{}').overrides?.['weavespace.plaintext']??null");
+   const previous=await pref();
+   await click('#workbench-nav-plugins');
+   await wait("!!document.querySelector('[data-plugin-select=\"weavespace.plaintext\"]')");
+   await click('[data-plugin-select="weavespace.plaintext"]');
+   await wait("document.querySelector('[data-plugin=\"weavespace.plaintext\"]')?.dataset.active==='true'");
+   await click('[data-plugin="weavespace.plaintext"]');
+   await wait("document.querySelector('.plugin-manager__notice')?.textContent.includes('拒绝卸载')");
+   assert.equal(await ev("document.querySelector('[data-plugin=\"weavespace.plaintext\"]')?.dataset.active"),'true');
+   assert.equal(await pref(),previous,'rejected stop must restore preference');
+   await shot('fallback-stop-blocked');
+   await click('#workbench-nav-projects');
+   await wait("document.querySelector('.editor__area')?.value.endsWith('FALLBACK_DIRTY')");
+   const after=await snapshot('fallback-preserved');
+   assert.equal(after.editor,before.editor);assert.equal(after.dirty,true);
+   assert.deepEqual(after.groups,before.groups);
+   assert.equal(report.requests.filter(q=>q.path==='/api/save').length,0);
+ });
  await test('M06-dirty-document-layout-operations-no-save',async()=>{
    assert.ok(B,'M04 required');await wait(live(B));
    assert.equal(await ev("(()=>{const e=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent==='README.md');if(!e)return false;e.closest('.tree__row').click();return true})()"),true);
-   await wait("!!document.querySelector('.editor__area')");
+   await wait("document.querySelector('.editor__area')?.value==='# A / README\\n'");
+   const editCount=report.responses.filter(q=>q.path==='/api/edit'&&q.status===200).length;
    await ev("(()=>{const e=document.querySelector('.editor__area');e.focus();e.setSelectionRange(e.value.length,e.value.length)})()");
    await send('Input.insertText',{text:'\nSIDE_MULTI_DIRTY'});
    await wait("document.querySelector('.editor__area')?.value.includes('SIDE_MULTI_DIRTY')&&!!document.querySelector('.statusbar__dirty')");
-   for(let i=0;i<60&&!report.responses.some(q=>q.path==='/api/edit'&&q.status===200);i++)await delay(100);
-   assert.ok(report.responses.some(q=>q.path==='/api/edit'&&q.status===200));
+   for(let i=0;i<60&&report.responses.filter(q=>q.path==='/api/edit'&&q.status===200).length<=editCount;i++)await delay(100);
+   assert.ok(report.responses.filter(q=>q.path==='/api/edit'&&q.status===200).length>editCount);
    const before=await snapshot('dirty');
    await click('.ws-side-dock__toggle');await click('.ws-side-dock__toggle');
    const after=await snapshot('dirty-after');assert.equal(after.editor,before.editor);assert.equal(after.dirty,true);assert.deepEqual(after.groups,before.groups);
    assert.equal(report.requests.filter(q=>q.path==='/api/save').length,0);
    assert.equal(await raw(A),savedA);assert.equal(await raw(foreign),fInitial);
  });
- exit=report.cases.length===6&&report.cases.every(x=>x.ok)?0:1;
+ await test('M07-file-double-click-opens-and-F2-still-renames',async()=>{
+   await wait(live(B));
+   // The file is not yet open: focus its row and prove F2 remains the explicit rename path.
+   const focused=await ev(`(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==='notes.md');if(!n)return false;n.closest('.tree__row')?.focus();return document.activeElement===n.closest('.tree__row')})()`);
+   assert.equal(focused,true,'notes.md row must be focusable');
+   await key('F2',113);
+   await wait("!!document.querySelector('.tree__create-input[aria-label=\"新名称\"]')");
+   await key('Escape',27);
+   await wait("!document.querySelector('.tree__create-input[aria-label=\"新名称\"]')");
+   // Now dispatch a real two-click sequence at the filename span (click.detail 1 then 2).
+   const point=await ev(`(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==='notes.md');if(!n)return null;const r=n.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+   assert.ok(point,'notes.md must be visible in the active project tree');
+   await send('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',buttons:1,clickCount:1});
+   await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',buttons:0,clickCount:1});
+   await delay(70);
+   await send('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',buttons:1,clickCount:2});
+   await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',buttons:0,clickCount:2});
+   await wait("document.querySelector('.editor__area')?.value==='# A / notes\\n'");
+   assert.equal(await ev("!!document.querySelector('.tree__create-input[aria-label=\"新名称\"]')"),false,'double click must open, not enter rename');
+   await shot('double-click-open');
+ });
+ await test('REN01-full-name-edits-without-viewer-restriction',async()=>{
+   await wait(live(B));
+   const names=()=>ev("Array.from(document.querySelectorAll('.tree__name'),e=>e.textContent.trim())");
+   const select='input.tree__create-input[aria-label="新名称"]';
+   const begin=async name=>{
+     const ok=await ev("(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==="+JSON.stringify(name)+");if(!n)return false;const row=n.closest('.tree__row');row.focus();return document.activeElement===row})()");
+     assert.equal(ok,true);await key('F2',113);
+     await wait("document.querySelector("+JSON.stringify(select)+")?.value==="+JSON.stringify(name));
+     await click('[aria-label="选择完整文件名"]');
+     assert.equal(await ev("(()=>{const n=document.querySelector("+JSON.stringify(select)+");return n.selectionStart===0&&n.selectionEnd===n.value.length})()"),true);
+   };
+   let source='rename-source.custom';
+   for(const target of ['rename-source.psd','rename-source','rename-source.custom']){
+     await begin(source);
+     await send('Input.insertText',{text:target});
+     await wait("document.querySelector("+JSON.stringify(select)+")?.value==="+JSON.stringify(target));
+     await key('Enter',13);
+     await wait("!document.querySelector("+JSON.stringify(select)+")");
+     await wait("Array.from(document.querySelectorAll('.tree__name'),e=>e.textContent.trim()).includes("+JSON.stringify(target)+")");
+     assert.ok(!(await names()).includes(source));
+     source=target;
+   }
+   await begin(source);await send('Input.insertText',{text:'CON.png'});await key('Enter',13);
+   await wait("document.querySelector("+JSON.stringify(select)+")?.getAttribute('aria-invalid')==='true'");
+   await key('Escape',27);await wait("!document.querySelector("+JSON.stringify(select)+")");
+   assert.ok((await names()).includes(source));
+   await shot('rename-full-name');
+ });
+ await test('MV01-MV04-nested-paginated-move-explicit-target-and-cancel',async()=>{
+   await wait(live(B));
+   const moveCount=()=>report.requests.filter(q=>q.path==='/api/files/move').length;
+   const before=moveCount();
+   const rowPresent=name=>"Array.from(document.querySelectorAll('.tree__name'),e=>e.textContent.trim()).includes("+JSON.stringify(name)+")";
+   const open=async()=>{
+     await wait(rowPresent('move-source.bin'));
+     const ok=await ev("(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==='move-source.bin');if(!n)return false;const row=n.closest('.tree__row');const r=row.getBoundingClientRect();row.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.x+5,clientY:r.y+5,button:2}));return true})()");
+     assert.equal(ok,true);
+     await wait("!!document.querySelector('[data-command=move]')");
+     await click('[data-command=move]');
+     await wait("!!document.querySelector('.move__dialog')");
+     assert.equal(await ev("document.querySelector('.move__dialog .modal__actions button:last-child').disabled"),true,'no default destination');
+   };
+   const dest='[data-move-dir="move-dest"]';
+   await open();
+   assert.equal(await ev(rowPresent('zz-target')),false,'deep target must not already be visible in main tree');
+   await wait("!!document.querySelector("+JSON.stringify(dest)+")");
+   assert.equal(await ev("(()=>{const n=document.querySelector("+JSON.stringify(dest)+");n.focus();return document.activeElement===n})()"),true);
+   await key('Enter',13);
+   await wait("document.querySelector('.move__browser-path')?.textContent==='move-dest'");
+   await wait("Array.from(document.querySelectorAll('.move__folders button')).some(e=>e.textContent.includes('加载更多'))");
+   assert.equal(await ev("!!document.querySelector('[data-move-dir=\"move-dest/zz-target\"]')"),false,'target is beyond the first page');
+   await clickText('.move__folders button','加载更多');
+   await wait("!!document.querySelector('[data-move-dir=\"move-dest/zz-target\"]')");
+   await click('[data-move-dir="move-dest/zz-target"]');
+   await wait("document.querySelector('.move__browser-path')?.textContent==='move-dest/zz-target'");
+   await click('[data-move-choose="move-dest/zz-target"]');
+   await wait("document.querySelector('#move-target-select')?.value==='move-dest/zz-target'");
+   assert.equal(moveCount(),before,'browse, paging and explicit select never move');
+   await key('Escape',27);
+   await wait("!document.querySelector('.move__dialog')");
+   assert.equal(moveCount(),before,'cancel never moves');
+   await open();
+   await click(dest);
+   await wait("!!document.querySelector('[data-move-dir=\"move-dest/zz-target\"]')");
+   await click('[data-move-dir="move-dest/zz-target"]');
+   await click('[data-move-choose="move-dest/zz-target"]');
+   await wait("document.querySelector('#move-target-select')?.value==='move-dest/zz-target'");
+   await shot('move-picker-nested-target');
+   await click('.move__dialog .modal__actions button:last-child');
+   await wait("!document.querySelector('.move__dialog')");
+   assert.equal(moveCount(),before+1,'exactly one real move request');
+   assert.equal(report.responses.filter(q=>q.path==='/api/files/move'&&q.status===200).length,1,'one accepted move response');
+   // Applied structure refresh expands destination ancestors; the same basename should
+   // now exist exactly once under the destination, not disappear from the whole tree.
+   const movedPath = `(()=>{const names=[...document.querySelectorAll('.tree__name')].filter(e=>e.textContent.trim()==='move-source.bin');if(names.length!==1)return false;const item=names[0].closest('li.tree__item');const parent=item?.parentElement?.closest('li.tree__item');const grand=parent?.parentElement?.closest('li.tree__item');const name=e=>e?.querySelector(':scope > .tree__row-wrap .tree__name')?.textContent.trim();return name(parent)==='zz-target'&&name(grand)==='move-dest'})()`;
+   await wait(movedPath);
+   await shot('move-picker-applied-path');
+ });
+ await test('CL05-cut-paste-menu-keyboard-cancel-and-real-bytes',async()=>{
+   await wait(live(B));
+   const count=()=>report.requests.filter(q=>q.path==='/api/files/move').length;
+   const before=count();
+   const withRow=(name,body)=>ev("(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==="+JSON.stringify(name)+");if(!n)return false;const row=n.closest('.tree__row');"+body+"})()");
+   const menu=async name=>{
+     assert.equal(await withRow(name,"const r=row.getBoundingClientRect();row.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.x+5,clientY:r.y+5,button:2}));return true"),true);
+   };
+   const focus=async name=>assert.equal(await withRow(name,"row.focus();return document.activeElement===row"),true);
+   const chord=async(k,code)=>{await send('Input.dispatchKeyEvent',{type:'keyDown',key:k,code:'Key'+k.toUpperCase(),modifiers:2,windowsVirtualKeyCode:code});await send('Input.dispatchKeyEvent',{type:'keyUp',key:k,code:'Key'+k.toUpperCase(),modifiers:2,windowsVirtualKeyCode:code});};
+   await menu('cut-source.bin');
+   await wait("!!document.querySelector('[data-command=cut]')");
+   await click('[data-command=cut]');
+   assert.equal(count(),before,'cut only records the intent');
+   await menu('cut-dest');
+   await wait("!!document.querySelector('[data-command=paste]')");
+   await click('[data-command=paste]');
+   await wait("document.querySelector('.move__dialog .modal__title')?.textContent==='确认剪切粘贴'");
+   assert.equal(await ev("document.querySelector('#move-target-select')?.value"),'cut-dest');
+   await key('Escape',27);
+   await wait("!document.querySelector('.move__dialog')");
+   assert.equal(count(),before,'cancel keeps bytes and clipboard');
+   // Retake the same source using the tree-scoped Ctrl+X, then paste with Ctrl+V.
+   await focus('cut-source.bin');await chord('x',88);
+   await focus('cut-dest');await chord('v',86);
+   await wait("document.querySelector('.move__dialog .modal__title')?.textContent==='确认剪切粘贴'");
+   assert.equal(await ev("document.querySelector('#move-target-select')?.value"),'cut-dest');
+   assert.equal(count(),before,'paste confirmation is still read-only');
+   await shot('cut-paste-confirm');
+   await click('.move__dialog .modal__actions button:last-child');
+   await wait("!document.querySelector('.move__dialog')");
+   assert.equal(count(),before+1,'exactly one real move');
+   await wait(`(()=>{const names=[...document.querySelectorAll('.tree__name')].filter(e=>e.textContent.trim()==='cut-source.bin');if(names.length!==1)return false;return names[0].closest('li.tree__item')?.parentElement?.closest('li.tree__item')?.querySelector(':scope > .tree__row-wrap .tree__name')?.textContent==='cut-dest'})()`);
+   await focus('cut-dest');await chord('v',86);
+   assert.equal(await ev("!!document.querySelector('.move__dialog')"),false,'successful cut consumes clipboard');
+   assert.equal(count(),before+1,'no replay');
+   await shot('cut-paste-applied');
+ });
+ await test('CP10-copy-menu-keyboard-sibling-name-collision-and-retained-source',async()=>{
+   await wait(live(B));
+   const count=()=>report.requests.filter(q=>q.path==='/api/files/copy').length;
+   const moves=report.requests.filter(q=>q.path==='/api/files/move').length;
+   const before=count();
+   const withRow=(name,body)=>ev("(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==="+JSON.stringify(name)+"&&("+JSON.stringify(name)+"!=='copy-source.bin'||e.closest('li.tree__item')?.parentElement?.closest('li.tree__item')?.querySelector(':scope > .tree__row-wrap .tree__name')?.textContent!=='copy-dest'));if(!n)return false;const row=n.closest('.tree__row');"+body+"})()");
+   const menu=async name=>{
+     assert.equal(await withRow(name,"const r=row.getBoundingClientRect();row.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.x+5,clientY:r.y+5,button:2}));return true"),true);
+   };
+   const focus=async name=>assert.equal(await withRow(name,"row.focus();return document.activeElement===row"),true);
+   const chord=async(k,code)=>{await send('Input.dispatchKeyEvent',{type:'keyDown',key:k,code:'Key'+k.toUpperCase(),modifiers:2,windowsVirtualKeyCode:code});await send('Input.dispatchKeyEvent',{type:'keyUp',key:k,code:'Key'+k.toUpperCase(),modifiers:2,windowsVirtualKeyCode:code});};
+   const openTitle="document.querySelector('.move__dialog .modal__title')?.textContent==='确认复制粘贴'";
+   await menu('copy-source.bin');
+   await wait("!!document.querySelector('[data-command=copy]')");
+   await click('[data-command=copy]');
+   await menu('copy-dest');await click('[data-command=paste]');
+   await wait(openTitle);
+   assert.equal(await ev("document.querySelector('#move-target-select')?.value"),'copy-dest');
+   assert.equal(await ev("document.querySelector('#copy-target-name')?.value"),'copy-source.bin');
+   await key('Escape',27);await wait("!document.querySelector('.move__dialog')");
+   assert.equal(count(),before,'copy/cancel never writes');
+   await focus('copy-source.bin');await chord('c',67);
+   await focus('copy-dest');await chord('v',86);
+   await wait(openTitle);
+   await shot('copy-confirm');
+   await click('.move__dialog .modal__actions button:last-child');
+   await wait("!document.querySelector('.move__dialog')");
+   assert.equal(count(),before+1);
+   await wait(`(()=>{const names=[...document.querySelectorAll('.tree__name')].filter(e=>e.textContent.trim()==='copy-source.bin');return names.length===2&&names.some(n=>n.closest('li.tree__item')?.parentElement?.closest('li.tree__item')?.querySelector(':scope > .tree__row-wrap .tree__name')?.textContent==='copy-dest')})()`);
+   // Copy keeps the original clipboard; a second paste to the same name must fail.
+   await focus('copy-dest');await chord('v',86);await wait(openTitle);
+   await click('.move__dialog .modal__actions button:last-child');
+   await wait("!!document.querySelector('.move__dialog .move__error')");
+   assert.equal(count(),before+2);
+   await key('Escape',27);await wait("!document.querySelector('.move__dialog')");
+   // Same-folder paste through the source row creates a separately named sibling.
+   await focus('copy-source.bin');await chord('v',86);await wait(openTitle);
+   assert.equal(await ev("document.querySelector('#move-target-select')?.value"),'');
+   assert.equal(await ev("document.querySelector('#copy-target-name')?.value"),'copy-source-副本.bin');
+   assert.equal(await ev("(()=>{const n=document.querySelector('#copy-target-name');n.focus();n.select();return document.activeElement===n})()"),true);
+   await send('Input.insertText',{text:'copy-sibling.bin'});
+   await wait("document.querySelector('#copy-target-name')?.value==='copy-sibling.bin'");
+   await click('.move__dialog .modal__actions button:last-child');
+   await wait("!document.querySelector('.move__dialog')");
+   await wait("Array.from(document.querySelectorAll('.tree__name'),e=>e.textContent.trim()).includes('copy-sibling.bin')");
+   assert.equal(count(),before+3);
+   assert.equal(report.requests.filter(q=>q.path==='/api/files/move').length,moves,'copy never calls move');
+   await shot('copy-applied');
+ });
+ await test('TR01-TR04-trash-cancel-real-recycle-restore-conflict-and-project-feedback',async()=>{
+   await wait(live(B));
+   const owned=process.env.WS_CI_OWNED_TEMP;
+   if(!owned)throw Error('owned fixture root required');
+   const root=realpathSync.native(join(owned,'side166-managed','project-a'));
+   const expected=join(realpathSync.native(owned),'side166-managed','project-a');
+   assert.equal(root.toLowerCase(),expected.toLowerCase(),'explicit test fixture only');
+   const path=join(root,'trash-feedback.bin'),original=Buffer.from([0,255,128,11,24]),foreign=Buffer.from('external collision fixture');
+   assert.deepEqual(readFileSync(path),original);
+   const count=p=>report.requests.filter(q=>q.path===p&&q.method==='POST').length;
+   const before=count('/api/trash/entry'),restoreBefore=count('/api/trash/restore');
+   const rowPresent="Array.from(document.querySelectorAll('.tree__name'),e=>e.textContent.trim()).includes('trash-feedback.bin')";
+   const open=async()=>{
+     await wait(rowPresent);
+     assert.equal(await ev("(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==='trash-feedback.bin');const row=n?.closest('.tree__row');if(!row)return false;const r=row.getBoundingClientRect();row.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.x+5,clientY:r.y+5,button:2}));return true})()"),true);
+     await click('[data-command=trash]');
+     await wait("document.querySelector('[data-trash-delete]')?.dataset.trashDelete==='ready'");
+     assert.equal(await ev("document.activeElement?.textContent.trim()"),'取消');
+   };
+   await open();
+   await key('Escape',27);await wait("!document.querySelector('[data-trash-delete]')");
+   assert.equal(count('/api/trash/entry'),before);
+   assert.deepEqual(readFileSync(path),original);
+   await open();
+   await click('[data-trash-confirm=true]');
+   await wait("document.querySelector('[data-trash-delete]')?.dataset.trashDelete==='result'");
+   assert.equal(count('/api/trash/entry'),before+1);
+   assert.equal(existsSync(path),false,'real file must be moved away');
+   await click('[data-trash-open-panel=true]');
+   await wait("!!document.querySelector('.trash__list')");
+   const trashRow="Array.from(document.querySelectorAll('.trash__item')).find(e=>e.querySelector('.trash__name')?.textContent==='trash-feedback.bin')";
+   await wait("!!("+trashRow+")");
+   const restore=async()=>assert.equal(await ev("(()=>{const e=("+trashRow+")?.querySelector('.trash__actions button');if(!e||e.disabled||e.textContent.trim()!=='恢复')return false;e.click();return true})()"),true);
+   // External writer creates a conflict in the isolated fixture; no overwrite.
+   writeFileSync(path,foreign,{flag:'wx'});
+   try {
+     await restore();
+     await wait("document.querySelector('[data-trash-feedback=error]')?.textContent.includes('同名')");
+     assert.equal(count('/api/trash/restore'),restoreBefore+1);
+     assert.deepEqual(readFileSync(path),foreign);
+     await shot('trash-restore-conflict');
+   } finally {
+     // Only remove the exact sentinel we created, never a recovered or replaced file.
+     if(existsSync(path)&&readFileSync(path).equals(foreign))unlinkSync(path);
+   }
+   await restore();
+   await wait("document.querySelector('[data-trash-feedback=ok]')?.textContent.includes('恢复到原位置')");
+   assert.equal(count('/api/trash/restore'),restoreBefore+2);
+   assert.deepEqual(readFileSync(path),original);
+   assert.equal(await ev("Array.from(document.querySelectorAll('.trash__actions button')).some(e=>!e.disabled&&e.textContent.trim()==='永久删除')"),false);
+   await shot('trash-restore-success');
+   const change=async pid=>assert.equal(await ev("(()=>{const e=document.querySelector('[aria-label=回收区项目]');if(!e)return false;e.value="+JSON.stringify(pid)+";e.dispatchEvent(new Event('change',{bubbles:true}));return true})()"),true);
+   await change('project-b');
+   await wait("document.querySelector('[aria-label=回收区项目]')?.value==='project-b'&&!document.querySelector('[data-trash-feedback]')");
+   await wait("document.querySelector('.trash')?.textContent.includes('回收区是空的')");
+   await change('project-a');
+   await wait("document.querySelector('[aria-label=回收区项目]')?.value==='project-a'&&!document.querySelector('[data-trash-feedback]')");
+   assert.deepEqual(readFileSync(path),original);
+   await click('#workbench-nav-projects');
+   await wait(rowPresent);
+ });
+ await test('LP01-side-preferred-plugin-survives-disable-resize-reenable',async()=>{
+   await wait(live(B));
+   const before=await ev("JSON.stringify(window.__wsLifecycle().tabs)");
+   const panel='.ws-side-dock [role=tab][aria-label="窗格概览"]';
+   const plugin='weavespace.workspace-summary';
+   await wait("!!document.querySelector("+JSON.stringify(panel)+")");
+   await click(panel);
+   await wait("!!document.querySelector('.ws-summary-panel')");
+   await wait("JSON.parse(localStorage.getItem("+JSON.stringify(prefix+B)+")||'{}').selectedKey==="+JSON.stringify(owner));
+   const start=JSON.parse(await raw(B));
+   const pluginToggle=async active=>{
+     await click('#workbench-nav-plugins');
+     await wait("!!document.querySelector("+JSON.stringify('[data-plugin-select="'+plugin+'"]')+")");
+     await click('[data-plugin-select="'+plugin+'"]');
+     const control='[data-plugin="'+plugin+'"]';
+     await wait("document.querySelector("+JSON.stringify(control)+")?.dataset.active==="+JSON.stringify(String(!active)));
+     await click(control);
+     await wait("document.querySelector("+JSON.stringify(control)+")?.dataset.active==="+JSON.stringify(String(active)));
+     await click('#workbench-nav-projects');
+   };
+   await pluginToggle(false);
+   await wait("!document.querySelector("+JSON.stringify(panel)+")");
+   assert.equal(JSON.parse(await raw(B)).selectedKey,owner);
+   await wait("!!document.querySelector('.ws-side-dock__resize')");
+   await ev("document.querySelector('.ws-side-dock__resize').focus()");
+   await key('ArrowLeft',37);
+   await wait("JSON.parse(localStorage.getItem("+JSON.stringify(prefix+B)+")||'{}').preferredWidth!=="+start.preferredWidth);
+   const resized=JSON.parse(await raw(B));assert.equal(resized.selectedKey,owner);
+   await click('.ws-side-dock__toggle');await wait("document.querySelector('.ws-side-dock__toggle')?.getAttribute('aria-expanded')==='false'");
+   assert.equal(JSON.parse(await raw(B)).selectedKey,owner);
+   await pluginToggle(true);
+   await wait("document.querySelector("+JSON.stringify(panel)+")?.getAttribute('aria-selected')==='true'");
+   assert.equal(await expanded(),'false','re-enable must not expand the container');
+   await click('.ws-side-dock__toggle');await wait("!!document.querySelector('.ws-summary-panel')");
+   assert.equal(JSON.parse(await raw(B)).selectedKey,owner);
+   assert.equal(JSON.parse(await raw(B)).preferredWidth,resized.preferredWidth);
+   assert.equal(await ev("JSON.stringify(window.__wsLifecycle().tabs)"),before);
+   assert.equal(report.requests.filter(q=>q.path==='/api/save').length,0);
+   await shot('side-preferred-reenabled');
+ });
+ await test('OD04-OD06-opened-document-pointer-keyboard-order-and-refresh',async()=>{
+   await wait(live(B));
+   const names=()=>ev("Array.from(document.querySelectorAll('.docbar__file .docbar__filename'),e=>e.textContent.trim())");
+   const open=async name=>{
+     assert.equal(await ev("(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==="+JSON.stringify(name)+");if(!n)return false;n.closest('.tree__row').click();return true})()"),true);
+     await wait("Array.from(document.querySelectorAll('.docbar__filename'),e=>e.textContent.trim()).includes("+JSON.stringify(name)+")");
+   };
+   await open('order-a.md');await open('order-b.md');
+   await wait("window.__wsLifecycle?.()?.writeReadiness?.ready===true");
+   const storageKey='ws:preferences:v1:opened-order:'+B;
+   const orderRaw=()=>ev("localStorage.getItem("+JSON.stringify(storageKey)+")");
+   const snapshotKey='ws:workspace:v1:record:'+B;
+   const v1=await ev("localStorage.getItem("+JSON.stringify(snapshotKey)+")");
+   const lifecycle=()=>ev("JSON.stringify({tabs:window.__wsLifecycle().tabs,groups:window.__wsLifecycle().groups,tree:window.__wsLifecycle().tree})");
+   const before=await lifecycle(),beforeRequests=report.requests.filter(q=>q.method==='POST'&&['/api/open','/api/edit','/api/save','/api/close'].includes(q.path)).length;
+   const focus=async name=>assert.equal(await ev("(()=>{const n=[...document.querySelectorAll('.docbar__file')].find(e=>e.querySelector('.docbar__filename')?.textContent.trim()==="+JSON.stringify(name)+");if(!n)return false;n.focus();return document.activeElement===n})()"),true);
+   const chord=async(k,code)=>{await send('Input.dispatchKeyEvent',{type:'keyDown',key:k,code:k,modifiers:9,windowsVirtualKeyCode:code});await send('Input.dispatchKeyEvent',{type:'keyUp',key:k,code:k,modifiers:9,windowsVirtualKeyCode:code});};
+   const relative=async(a,b)=>{const n=await names();return n.indexOf(a)<n.indexOf(b)};
+   assert.equal(await relative('order-a.md','order-b.md'),true);
+   await focus('order-b.md');await chord('ArrowLeft',37);
+   await wait("Array.from(document.querySelectorAll('.docbar__filename'),e=>e.textContent.trim()).indexOf('order-b.md')<Array.from(document.querySelectorAll('.docbar__filename'),e=>e.textContent.trim()).indexOf('order-a.md')");
+   assert.ok(await orderRaw(),'verified explicit keyboard reorder persisted');
+   // Actual pointer coordinates, not synthetic state dispatch. Reveal the adjacent pair.
+   const points=await ev(`(()=>{const strip=document.querySelector('.docbar__strip');const a=[...strip.querySelectorAll('.docbar__file')].find(e=>e.querySelector('.docbar__filename').textContent==='order-a.md');const b=[...strip.querySelectorAll('.docbar__file')].find(e=>e.querySelector('.docbar__filename').textContent==='order-b.md');strip.scrollLeft=b.offsetLeft-strip.offsetLeft-30;const s=strip.getBoundingClientRect(),ar=a.getBoundingClientRect(),br=b.getBoundingClientRect();const x=ar.left+ar.width/2,y=ar.top+ar.height/2,tx=br.left+Math.min(12,br.width/4);if(x<=s.left+24||x>=s.right-24||tx<=s.left+24||tx>=s.right-24)return null;return {x,y,tx}})()`);
+   assert.ok(points,'both adjacent drag targets must be visible');
+   await send('Input.dispatchMouseEvent',{type:'mousePressed',x:points.x,y:points.y,button:'left',buttons:1,clickCount:1});
+   await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:points.tx,y:points.y,button:'left',buttons:1});
+   await wait("!!document.querySelector('[data-doc-drag-active]')");
+   await shot('docbar-drag-mark');
+   await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:points.tx,y:points.y,button:'left',buttons:0,clickCount:1});
+   await wait("Array.from(document.querySelectorAll('.docbar__filename'),e=>e.textContent.trim()).indexOf('order-a.md')<Array.from(document.querySelectorAll('.docbar__filename'),e=>e.textContent.trim()).indexOf('order-b.md')");
+   await focus('order-b.md');await chord('ArrowLeft',37);
+   await wait("Array.from(document.querySelectorAll('.docbar__filename'),e=>e.textContent.trim()).indexOf('order-b.md')<Array.from(document.querySelectorAll('.docbar__filename'),e=>e.textContent.trim()).indexOf('order-a.md')");
+   const saved=await orderRaw();const record=JSON.parse(saved);
+   assert.equal(record.workspaceKey,B);
+   assert.ok(record.order.indexOf(JSON.stringify(['project-a','order-b.md']))<record.order.indexOf(JSON.stringify(['project-a','order-a.md'])));
+   assert.equal(await lifecycle(),before,'only visual order may change; all drafts and view identities unchanged');
+   assert.equal(report.requests.filter(q=>q.method==='POST'&&['/api/open','/api/edit','/api/save','/api/close'].includes(q.path)).length,beforeRequests);
+   assert.equal(await ev("localStorage.getItem("+JSON.stringify(snapshotKey)+")"),v1,'strict V1 snapshot unchanged');
+   assert.equal(await ev("localStorage.getItem("+JSON.stringify('ws:preferences:v1:opened-order:'+foreign)+")"),null);
+   await shot('docbar-order-saved');
+   // Reload only this disposable test workspace. Reopening clean fixture files in the
+   // opposite order proves the preference does not manufacture V1 membership.
+   assert.equal(await ev("window.__wsLifecycle().tabs.some(t=>t.dirty)"),true,'disposable fixture still has genuine unsaved edits');
+   const dialogStart=report.dialogs.length;
+   allowFixtureReload=true;
+   try { await reload(); } finally { allowFixtureReload=false; }
+   assert.deepEqual(report.dialogs.slice(dialogStart),[{type:'beforeunload',accepted:true}],'explicit test-only acceptance of native leave guard');
+   await wait(live(B));await wait("window.__wsLifecycle?.()?.writeReadiness?.ready===true");
+   await open('order-a.md');await open('order-b.md');
+   await wait("Array.from(document.querySelectorAll('.docbar__filename'),e=>e.textContent.trim()).indexOf('order-b.md')<Array.from(document.querySelectorAll('.docbar__filename'),e=>e.textContent.trim()).indexOf('order-a.md')");
+   assert.equal(await orderRaw(),saved,'read-only hydration does not overwrite the order');
+   await shot('docbar-order-reloaded');
+ });
+ await test('DG01-on-demand-local-diagnostics-no-mutations-and-failure-recovery',async()=>{
+   await wait(live(B));await wait("window.__wsLifecycle?.()?.writeReadiness?.ready===true");
+   const tabs=await ev("JSON.stringify(window.__wsLifecycle().tabs)");
+   const before=report.requests.length;
+   await click('#workbench-nav-diagnostics');await wait("!!document.querySelector('[data-diagnostics-check]')");
+   assert.equal(await ev("!!document.querySelector('[data-diagnostics-result]')"),false);
+   await delay(200);
+   assert.equal(report.requests.length,before,'entering diagnostics does not poll Host');
+   await click('[data-diagnostics-check]');
+   await wait("document.querySelector('[data-diagnostics-host]')?.dataset.diagnosticsHost==='ready'");
+   assert.equal(await ev("document.querySelector('[data-diagnostics-identity]').dataset.diagnosticsIdentity"),'match');
+   assert.equal(await ev("document.querySelector('[data-diagnostics-ai]').dataset.diagnosticsAi"),'disabled');
+   assert.deepEqual(report.requests.slice(before).map(q=>q.method+' '+q.path).sort(),['GET /api/extensions/ai/availability','GET /api/health']);
+   assert.equal(await ev("document.querySelector('[data-diagnostics-result]').textContent.includes("+JSON.stringify(B)+")"),false,'do not display raw workspace identity');
+   await shot('diagnostics-ready');
+   blockDiagnosticHealth=true;await send('Fetch.enable',{patterns:[{urlPattern:'*/api/health',requestStage:'Request'}]});
+   try{
+    await click('[data-diagnostics-check]');
+    await wait("document.querySelector('[data-diagnostics-host]')?.dataset.diagnosticsHost==='unreachable'");
+    assert.equal(await ev("document.querySelector('[data-diagnostics-identity]').dataset.diagnosticsIdentity"),'unconfirmed');
+    await shot('diagnostics-unreachable');
+   }finally{blockDiagnosticHealth=false;await send('Fetch.disable');}
+   await click('[data-diagnostics-check]');
+   await wait("document.querySelector('[data-diagnostics-host]')?.dataset.diagnosticsHost==='ready'");
+   assert.equal(await ev("document.querySelector('[data-diagnostics-identity]').dataset.diagnosticsIdentity"),'match');
+   assert.deepEqual(report.requests.slice(before).map(q=>q.method+' '+q.path).sort(),Array(3).fill(['GET /api/extensions/ai/availability','GET /api/health']).flat().sort());
+   await click('#workbench-nav-projects');await wait("!!document.querySelector('.docbar__file')");
+   assert.equal(await ev("JSON.stringify(window.__wsLifecycle().tabs)"),tabs);
+ });
+ exit=report.cases.length===18&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'browser166-layout.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit,fatal:report.fatal}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);

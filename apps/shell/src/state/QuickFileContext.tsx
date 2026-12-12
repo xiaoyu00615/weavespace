@@ -12,6 +12,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import { useProjectPreview } from './ProjectPreviewContext.tsx';
 import {
   createQuickFileController,
   type QuickFileController,
@@ -40,6 +41,7 @@ function sourceOf(file: File): QuickFileSource {
 }
 
 export function QuickFileProvider({ children }: { children: ReactNode }) {
+  const { close: closeProjectPreview } = useProjectPreview();
   const controllerRef = useRef<QuickFileController | null>(null);
   if (!controllerRef.current) controllerRef.current = createQuickFileController();
   const controller = controllerRef.current;
@@ -50,9 +52,11 @@ export function QuickFileProvider({ children }: { children: ReactNode }) {
     () => ({
       state,
       async selectFiles(files, options) {
+        closeProjectPreview();
         await controller.open(files.map(sourceOf), { directory: options?.directory });
       },
       activate: () => {
+        closeProjectPreview();
         controller.activate();
       },
       deactivate: () => {
@@ -62,7 +66,7 @@ export function QuickFileProvider({ children }: { children: ReactNode }) {
         controller.remove();
       },
     }),
-    [controller, state],
+    [controller, state, closeProjectPreview],
   );
 
   return <QuickFileContext.Provider value={value}>{children}</QuickFileContext.Provider>;

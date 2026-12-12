@@ -8,7 +8,7 @@ if(!url||new URL(url).hostname!=='127.0.0.1'||!Number.isInteger(port)||!dir)thro
 mkdirSync(dir,{recursive:true});
 const report={scope:'actual Shell + managed Host + native session storage; synthetic upstream/vault, no real provider',head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cases:[],snapshots:[],requests:[],responses:[]};
 let ws,seq=0,exit=2;
-let discardDecision=null,discardDialogs=0,dialogError=null;
+let discardDecision=null,discardDialogs=0,dialogError=null,denyRead=false,readDenials=0;
 const pending=new Map();
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const http=async path=>{const r=await fetch('http://127.0.0.1:'+port+path,{signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error('CDP HTTP '+r.status);return r.json()};
@@ -65,6 +65,13 @@ try{
    const accept=valid&&discardDecision;discardDecision=null;
    void send('Page.handleJavaScriptDialog',{accept}).catch(e=>{dialogError=String(e);});
   }
+  if(m.method==='Fetch.requestPaused'){
+   const id=m.params.requestId;
+   if(denyRead&&new URL(m.params.request.url).pathname==='/api/extensions/ai/read'){
+    readDenials++;
+    void send('Fetch.fulfillRequest',{requestId:id,responseCode:503,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({status:'unavailable'})).toString('base64')});
+   }else void send('Fetch.continueRequest',{requestId:id});
+  }
   if(m.method==='Network.requestWillBeSent'){const q=m.params.request;const path=new URL(q.url).pathname;if(path.startsWith('/api/'))report.requests.push({id:m.params.requestId,method:q.method,path});}
   if(m.method==='Network.responseReceived'){const q=m.params.response;const path=new URL(q.url).pathname;if(path.startsWith('/api/'))report.responses.push({id:m.params.requestId,path,status:q.status});}
  };
@@ -76,7 +83,9 @@ try{
   await wait(exists('[data-plugin-select="weavespace.ai-chat"]'));
   assert.equal(await ev(exists('.plugin-manager__sidebar')),true);
   assert.equal(await ev(exists('.plugin-manager__detail')),true);
-  assert.equal(await ev('document.querySelectorAll("[data-plugin-select]").length'),6);
+  const expectedPlugins=['weavespace.ai-chat','weavespace.dock-status','weavespace.dsh-ai','weavespace.image-viewer','weavespace.markdown','weavespace.plaintext','weavespace.workspace-summary'].sort();
+  const pluginIds=()=>ev("Array.from(document.querySelectorAll('[data-plugin-select]'),e=>e.getAttribute('data-plugin-select')).sort()");
+  assert.deepEqual(await pluginIds(),expectedPlugins);
   await click('[data-plugin-select="weavespace.ai-chat"]');
   await wait(text('.plugin-manager__detail','AI 对话'));
   assert.equal(await ev('document.querySelector(\'[data-plugin="weavespace.ai-chat"]\').dataset.active'),'false','selection must not activate plugin');
@@ -92,13 +101,24 @@ try{
   await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8,nativeVirtualKeyCode:8});
   await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8,nativeVirtualKeyCode:8});
   await wait("document.querySelector('.plugin-manager input[type=search]').value===''");
-  await wait("document.querySelectorAll('[data-plugin-select]').length===6");
+  await wait("document.querySelectorAll('[data-plugin-select]').length===7");
+  assert.deepEqual(await pluginIds(),expectedPlugins);
   await shot('restored-plugin-manager');
   await togglePlugin(true);await openPanel();await wait(text(panel,'无法确认 AI 项目授权列表'));
   assert.equal(report.requests.filter(q=>q.path.startsWith('/api/extensions/ai/')).length,0);
   assert.equal(report.requests.filter(q=>q.path==='/api/session-token').length,0);
   assert.equal(await ev('document.querySelector(".ws-ai-chat__scope select").options.length'),1);
   await shot('demo-disabled');
+  const old=await ev('performance.timeOrigin');
+  const saved=await ev("JSON.parse(localStorage.getItem('ws:preferences:v1:plugins')).overrides['weavespace.ai-chat']");
+  assert.equal(saved,true);
+  await send('Page.reload',{ignoreCache:true});
+  await wait("performance.timeOrigin!=="+JSON.stringify(old)+"&&document.querySelector('.toolbar__mode')?.dataset.mode==='demo'");
+  await openPanel();await wait(text(panel,'无法确认 AI 项目授权列表'));
+  assert.equal(report.requests.filter(q=>q.path.startsWith('/api/extensions/ai/')).length,0,'restored UI preference cannot authorize Demo transport');
+  assert.equal(report.requests.filter(q=>q.path==='/api/session-token').length,0);
+  assert.equal(await ev(exists('.ws-side-dock [aria-label="DSH Agent"]')),false);
+  await shot('demo-preference-restored-without-transport');
  });
  await test('B02-managed-mode-and-model-settings',async()=>{
   await click('.toolbar__mode[data-mode="demo"]');
@@ -118,6 +138,8 @@ try{
   await clickText(panel+' button','测试连接');await wait(text(panel,'模型连接测试通过'));
   await shot('settings');
   const catalog=panel+' .ws-ai-chat__catalog';
+  assert.equal(await ev("document.querySelector('.ws-ai-chat__catalog input[placeholder=\"例如：我的 API 服务\"]').disabled"),true,'unread catalog cannot become replacement');
+  assert.equal(await ev("Array.from(document.querySelectorAll('.ws-ai-chat__catalog button')).find(b=>b.textContent==='保存并在重启后应用').disabled"),true);
   await clickText(catalog+' button','读取当前目录');
   await wait(text(catalog,'https://provider.example/v1/chat/completions'));
   assert.ok(report.responses.some(q=>q.path==='/api/extensions/ai/model-catalog'&&q.status===200));
@@ -196,7 +218,60 @@ try{
   await togglePlugin(false);await togglePlugin(true);await openPanel();
   await wait(text('.ws-ai-chat__history','验收回复'));
  });
- exit=report.cases.length===6&&report.cases.every(x=>x.ok)?0:1;
+ await test('B07-history-failure-blocks-send-explicit-retry-and-session-selection',async()=>{
+  await wait("!document.querySelector('.ws-ai-chat textarea')?.disabled");
+  const first=await ev("document.querySelector('.ws-ai-chat__sessions select').value");
+  await clickText(panel+' button','新建');
+  await wait("document.querySelector('.ws-ai-chat__sessions select')?.value!=="+JSON.stringify(first)+"&&!document.querySelector('.ws-ai-chat textarea')?.disabled");
+  const second=await ev("document.querySelector('.ws-ai-chat__sessions select').value");
+  assert.ok(second&&second!==first);
+  await fill(panel+' textarea','第二个会话的草稿');
+  await click('.ws-side-dock__toggle');await wait("!document.querySelector('.ws-ai-chat')");
+  denyRead=true;await send('Fetch.enable',{patterns:[{urlPattern:'*/api/extensions/ai/read',requestStage:'Request'}]});
+  try{
+   await click('.ws-side-dock__toggle');await wait(exists(panel));
+   await wait(text(panel,'历史未确认 · 暂停发送'));
+   assert.equal(await ev("document.querySelector('.ws-ai-chat__sessions select').value"),second);
+   assert.equal(await ev("document.querySelector('.ws-ai-chat textarea').value"),'第二个会话的草稿');
+   assert.equal(await ev("document.querySelector('.ws-ai-chat button[type=submit]').disabled"),true);
+   assert.ok(readDenials>0);
+   const before=report.requests.filter(q=>q.path==='/api/extensions/ai/send').length;
+   await ev("document.querySelector('.ws-ai-chat__composer').requestSubmit()");
+   await delay(150);assert.equal(report.requests.filter(q=>q.path==='/api/extensions/ai/send').length,before);
+   await shot('history-fail-closed');
+  }finally{denyRead=false;await send('Fetch.disable');}
+  await clickText(panel+' button','重试读取历史');
+  await wait("!document.querySelector('.ws-ai-chat button[type=submit]')?.disabled");
+  await clickText(panel+' button','发送');
+  await wait(text('.ws-ai-chat__history','验收回复'));
+  await wait("document.querySelector('.ws-ai-chat textarea')?.value===''&&!document.querySelector('.ws-ai-chat textarea')?.disabled");
+  assert.equal(await ev("document.querySelector('.ws-ai-chat__history').textContent.includes('第二个会话的草稿')"),true);
+  await click('#workbench-nav-plugins');await openPanel();
+  await wait(text('.ws-ai-chat__history','第二个会话的草稿'));
+  assert.equal(await ev("document.querySelector('.ws-ai-chat__sessions select').value"),second);
+  await shot('second-session-restored');
+ });
+ await test('B08-browser-reload-reads-existing-project-session',async()=>{
+  assert.equal(await ev("JSON.parse(localStorage.getItem('ws:preferences:v1:plugins')).overrides['weavespace.ai-chat']"),true,'explicit activation saved before reload');
+  const old=await ev('performance.timeOrigin');
+  await send('Page.reload',{ignoreCache:true});
+  await wait("performance.timeOrigin!=="+JSON.stringify(old)+"&&window.__wsLifecycle?.()?.mode==='live'&&!!document.querySelector('#workbench-nav-projects')");
+  await openPanel();
+  await wait("document.querySelector('.ws-ai-chat__sessions select')?.options.length===3&&!document.querySelector('.ws-ai-chat__sessions select')?.disabled");
+  assert.equal(await ev(exists('.ws-side-dock [aria-label="DSH Agent"]')),false);
+  assert.equal(await ev("JSON.parse(localStorage.getItem('ws:preferences:v1:plugins')).overrides['weavespace.ai-chat']"),true);
+  const sessions=await ev("Array.from(document.querySelector('.ws-ai-chat__sessions select').options).map(x=>x.value).filter(Boolean)");
+  assert.equal(sessions.length,2);
+  const histories=[];
+  for(const session of sessions){
+   await ev("(()=>{const e=document.querySelector('.ws-ai-chat__sessions select');const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(e,"+JSON.stringify(session)+");e.dispatchEvent(new Event('change',{bubbles:true}));})()");
+   await wait("document.querySelector('.ws-ai-chat__sessions select').value==="+JSON.stringify(session)+"&&document.querySelectorAll('.ws-ai-chat__history article').length===2&&!document.querySelector('.ws-ai-chat textarea').disabled");
+   histories.push(await ev("document.querySelector('.ws-ai-chat__history').textContent"));
+  }
+  assert.ok(histories.some(h=>h.includes('浏览器验收问题')));assert.ok(histories.some(h=>h.includes('第二个会话的草稿')));
+  await shot('reloaded-project-history');
+ });
+ exit=report.cases.length===8&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'ai-chat-browser.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);

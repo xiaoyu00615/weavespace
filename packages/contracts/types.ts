@@ -122,6 +122,8 @@ export interface PluginManifest {
 export interface ViewerRenderInput {
   content: string;
   path: string;
+  /** Read-only binary input, never an editable document buffer. */
+  bytes?: Uint8Array;
 }
 
 export interface ViewerCapability {
@@ -129,6 +131,7 @@ export interface ViewerCapability {
   readonly apiVersion: string;
   /** 该实现可处理的扩展名（小写、含点）；由宿主据此选择实现。 */
   readonly extensions: readonly string[];
+  readonly acceptsBytes?: true;
   render(input: ViewerRenderInput): unknown;
 }
 

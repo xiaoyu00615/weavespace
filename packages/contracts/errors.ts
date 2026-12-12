@@ -20,6 +20,7 @@ export const ERROR_CODES = {
    * 文本接口必须拒绝，不得把它当普通文本打开或覆盖（S5-02）。
    */
   ERR_RESOURCE_NOT_TEXT: 'ERR_RESOURCE_NOT_TEXT',
+  ERR_PREVIEW_TOO_LARGE: 'ERR_PREVIEW_TOO_LARGE',
   /**
    * 同一 resourceId 命中已有会话，但 Provider 身份或规范路径不一致（S8-01）。
    * 不得静默复用；本轮不提供隐式重绑定。

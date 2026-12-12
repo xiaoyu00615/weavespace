@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useDocumentActions } from '../state/DocumentActionsContext';
 import { describeOpenedDoc, openedDocuments, quickOpenedDocumentView } from '../state/group-tabs';
+import { useOpenedDocumentOrder } from './useOpenedDocumentOrder';
 import { isQuickFileVisible, useQuickFile } from '../state/QuickFileContext';
+import { useProjectPreview } from '../state/ProjectPreviewContext.tsx';
 import { useWorkspace } from '../state/WorkspaceContext';
 
 /**
@@ -24,15 +26,16 @@ export function OpenedDocumentsBar() {
   const { state } = useWorkspace();
   const actions = useDocumentActions();
   const quick = useQuickFile();
+  const projectPreview = useProjectPreview();
   const [open, setOpen] = useState(false);
 
-  const rows = openedDocuments(state);
+  const { rows, handlers, announcement } = useOpenedDocumentOrder(openedDocuments(state));
   const root = useRef<HTMLDivElement>(null);
   const switcher = useRef<HTMLDivElement>(null);
   const management = useRef<HTMLButtonElement>(null);
   const activeButton = useRef<HTMLButtonElement>(null);
   const activeId = state.viewGroups[state.focusedGroupId]?.activeViewInstanceId;
-  const activeDocId = !isQuickFileVisible(quick.state) && activeId ? state.viewInstances[activeId]?.docId : null;
+  const activeDocId = !projectPreview.state && !isQuickFileVisible(quick.state) && activeId ? state.viewInstances[activeId]?.docId : null;
   const collisions = new Map<string, number>();
   for (const row of rows) collisions.set(row.title, (collisions.get(row.title) ?? 0) + 1);
 
@@ -70,7 +73,7 @@ export function OpenedDocumentsBar() {
   return (
     <div className="docbar" ref={root}>
       <span className="docbar__caption" title={`已打开文档（${rows.length}）`}>已打开 <span>{rows.length}</span></span>
-      <div className="docbar__strip" role="group" aria-label="已打开文档快选" ref={switcher}>
+      <div className="docbar__strip" role="group" aria-label="已打开文档快选" ref={switcher} {...handlers}>
         {rows.length === 0 && <span className="docbar__hint">从项目树打开文档</span>}
         {rows.map((row) => {
           const active = row.docId === activeDocId;
@@ -85,11 +88,13 @@ export function OpenedDocumentsBar() {
               type="button"
               ref={active ? activeButton : undefined}
               className="docbar__file"
+              data-doc-order-id={row.docId}
+              aria-keyshortcuts="Alt+Shift+ArrowLeft Alt+Shift+ArrowRight"
               aria-label={name}
               aria-current={active ? 'true' : undefined}
-              title={`${name} · ${location}`}
+              title={`${name} · ${location} · 拖动或 Alt+Shift+←/→ 排序`}
               onClick={() => {
-                quick.deactivate();
+                quick.deactivate(); projectPreview.close();
                 setOpen(false);
                 const target = quickOpenedDocumentView(state, row);
                 if (target === null) void actions.activateDocument(row.docId);
@@ -117,6 +122,7 @@ export function OpenedDocumentsBar() {
         onClick={() => setOpen((value) => !value)}
       >···</button>
 
+      <span className="docbar__sr" aria-live="polite" role="status">{announcement}</span>
       {open && (
         <div className="docmenu" id="opened-documents" role="group" aria-label="已打开的文档">
           <p className="docmenu__intro">点击文档可放入当前窗格；关闭整份文档会关闭所有视图。</p>
@@ -132,7 +138,7 @@ export function OpenedDocumentsBar() {
                     title={`${row.path} · 放到当前聚焦窗格`}
                     onClick={() => {
                       // 与点击组内标签同一条纪律：激活文档就是离开 Quick File 预览
-                      quick.deactivate();
+                      quick.deactivate(); projectPreview.close();
                       setOpen(false);
                       management.current?.focus();
                       void actions.activateDocument(row.docId);

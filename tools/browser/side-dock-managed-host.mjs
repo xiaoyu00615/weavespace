@@ -36,7 +36,7 @@ const base = baseArg ? baseArg : await mkdtemp(join(tmpdir(), 'ws-3e5-r1-host-')
 
 const ROOT_NAMES = ['project-a', 'project-b', 'project-c'];
 const FILES = {
-  'project-a': { 'README.md': '# A / README\n', 'notes.md': '# A / notes\n' },
+  'project-a': { 'README.md': '# A / README\n', 'notes.md': '# A / notes\n', 'fallback.json': '{"fixture":true}\n', 'rename-source.custom': Buffer.from([0,255,128,7,9]), 'fixture.png': Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jW9sAAAAASUVORK5CYII=','base64'), 'fixture.jpg': Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAIDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCKiiivpzgP/9k=','base64'), 'fixture.webp': Buffer.from('UklGRjQAAABXRUJQVlA4ICgAAACQAQCdASoCAAEAAUAmJaACdLoAA5gA/su3/8zR+k30m78fr4Ap9wAA','base64'), 'invalid.png': '<html>not an image</html>' },
   'project-b': { 'doc.md': '# B / doc\n' },
   'project-c': { 'c.md': '# C / c\n' },
 };
@@ -49,6 +49,25 @@ for (const name of ROOT_NAMES) {
   for (const [file, body] of Object.entries(FILES[name])) {
     await writeFile(join(dir, file), body, 'utf8');
   }
+}
+
+// Only the managed V0.1.1 move-picker browser scenario requests this fixture.
+if (process.env.WS_MOVE_PICKER_FIXTURE === '1') {
+  const root = roots['project-a'];
+  await writeFile(join(root, 'move-source.bin'), Buffer.from([0, 255, 42, 128, 7]));
+  const dest = join(root, 'move-dest');
+  await mkdir(dest, { recursive: true });
+  for (let i = 0; i < 201; i++) {
+    await mkdir(join(dest, 'a' + String(i).padStart(3, '0')));
+  }
+  await mkdir(join(dest, 'zz-target'));
+  await writeFile(join(root, 'cut-source.bin'), Buffer.from([0, 255, 22, 128, 9]));
+  await mkdir(join(root, 'cut-dest'));
+  await writeFile(join(root, 'copy-source.bin'), Buffer.from([0, 255, 127, 128, 6, 9]));
+  await mkdir(join(root, 'copy-dest'));
+  await writeFile(join(root, 'trash-feedback.bin'), Buffer.from([0, 255, 128, 11, 24]));
+  await writeFile(join(root, 'order-a.md'), '# order A\n');
+  await writeFile(join(root, 'order-b.md'), '# order B\n');
 }
 
 const storeDir = join(base, 'store');

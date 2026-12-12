@@ -4,6 +4,7 @@ on:
     branches:
       - 'wip/ui-f06-02-side-dock-red'
       - 'wip/ui-f06-02-side-dock-green'
+      - 'fix/v011-workbench-state'
 permissions:
   contents: read
 concurrency:

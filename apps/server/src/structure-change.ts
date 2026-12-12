@@ -38,8 +38,9 @@ import {
 } from '../../../packages/storage/index.ts';
 
 import {observeFileMutation,type FileMutationObserver} from './file-mutation-observer.ts';
+import type { CopyEntryResult } from '../../../packages/storage/copy-entry.ts';
 
-export type StructureKind = 'rename' | 'move';
+export type StructureKind = 'rename' | 'move' | 'copy';
 
 /** 结构变更请求禁止携带的字段：任何一条都意味着客户端在自述路径或授权。 */
 export const STRUCTURE_FORBIDDEN_FIELDS = [
@@ -187,7 +188,7 @@ export function parseStructureBody(
    * 里的路径直接搬。
    */
   let targetAnchor: string | undefined;
-  if (kind === 'move') {
+  if (kind !== 'rename') {
     const rawTargetAnchor =
       typeof body.targetAnchor === 'string' ? body.targetAnchor.trim() : '';
     if (rawTargetAnchor === '') {
@@ -309,7 +310,7 @@ export async function runManagedStructureChange(
   deps: StructureChangeDeps,
 ): Promise<ManagedStructureOutcome> {
   const { request, provider, providerId, permission, actorId } = deps;
-  if (typeof provider.moveEntry !== 'function') {
+  if (request.kind === 'copy' ? typeof provider.copyEntry !== 'function' : typeof provider.moveEntry !== 'function') {
     return reject('ERR_COMMAND_UNSUPPORTED');
   }
   /**
@@ -331,6 +332,11 @@ export async function runManagedStructureChange(
     }
   }
 
+  if (request.kind === 'copy') {
+    const read = permission.authorize({ actorId, action: 'read', resourcePath: request.sourcePath, providerId });
+    if (!read.allowed) return reject(asKnownCode(read.errorCode) ?? 'ERR_PERMISSION_DENIED');
+  }
+  let copyInvoked = false;
   try {
     return await deps.withStructureChange(async (capability) => {
       // 屏障内重新问一次 Host 自己的会话表：目录按路径前缀覆盖全部后代文件
@@ -388,7 +394,7 @@ export async function runManagedStructureChange(
        * 源对象压根没被碰过，可以放心让用户重选。
        */
       let targetIdentity: string | null = null;
-      if (request.kind === 'move') {
+      if (request.kind !== 'rename') {
         if (request.targetParentDir === '') {
           const rootAnchor = metadataAnchorOf({
             projectId: request.projectId,
@@ -417,9 +423,22 @@ export async function runManagedStructureChange(
         }
       }
 
-      let result: MoveEntryResult;
+      let result: MoveEntryResult | CopyEntryResult;
       try {
-        result = await deps.withStructureDiskOp(capability, () =>
+        if (request.kind === 'copy') {
+          // A copy creates a new object at target; never emit a move/detach for the source.
+          result = await deps.withStructureDiskOp(capability, () =>
+            observeFileMutation(deps.mutationObserver,
+              {projectId:request.projectId,kind:'save',path:targetPath},
+              () => {
+                copyInvoked = true;
+                return provider.copyEntry!(request.sourcePath, request.targetParentDir, request.targetName, identity as string, targetIdentity);
+              },
+              copied => copied.status === 'COPIED'
+                ? {status:'confirmed',targetPath:copied.targetPath}
+                : {status:copied.status === 'REJECTED'?'rejected':'unknown'},
+            ));
+        } else result = await deps.withStructureDiskOp(capability, () =>
           observeFileMutation(deps.mutationObserver,
             {projectId:request.projectId,kind:'move',path:request.sourcePath,targetPath,sourceIdentity:identity as string},
             () => provider.moveEntry!(
@@ -435,6 +454,7 @@ export async function runManagedStructureChange(
           ),
         );
       } catch (err) {
+        if (copyInvoked) return { status: 'UNKNOWN', errorCode: 'ERR_OUTCOME_UNKNOWN' };
         return reject(asKnownCode((err as { errorCode?: unknown }).errorCode) ?? 'ERR_STORAGE_IO');
       }
       if (result.status === 'UNKNOWN') {
@@ -454,6 +474,7 @@ export async function runManagedStructureChange(
       };
     });
   } catch (err) {
+    if (copyInvoked) return { status: 'UNKNOWN', errorCode: 'ERR_OUTCOME_UNKNOWN' };
     // 屏障准入失败（ERR_PROJECT_BUSY / QUIESCING / UNAVAILABLE / 排空超时）：
     // 此刻零磁盘副作用，按明确拒绝返回，绝不落到 UNKNOWN。
     return reject(asKnownCode((err as { errorCode?: unknown }).errorCode) ?? 'ERR_STORAGE_IO');
