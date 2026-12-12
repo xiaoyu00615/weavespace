@@ -23,8 +23,8 @@ async function freePort(){
  const s=createServer();
  return new Promise((ok,fail)=>{s.once('error',fail);s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(e=>e?fail(e):ok(p));});});
 }
-function start(mode,store,hp,sp){
- const p=spawn(process.execPath,['--experimental-strip-types',join(root,'tools/dev/v01-launcher.mjs'),mode,'--store',store,'--host-port',String(hp),'--shell-port',String(sp)],{cwd:root,stdio:['pipe','pipe','pipe']});
+function start(mode,store,hp,sp,approvalMode){
+ const p=spawn(process.execPath,['--experimental-strip-types',join(root,'tools/dev/v01-launcher.mjs'),mode,'--store',store,'--host-port',String(hp),'--shell-port',String(sp),...(approvalMode?['--approval-mode',approvalMode]:[])],{cwd:root,stdio:['pipe','pipe','pipe']});
  const s={p,output:'',closed:false,code:null};
  for(const stream of [p.stdout,p.stderr])stream.on('data',b=>s.output+=b.toString());
  s.done=new Promise((ok,fail)=>{p.once('error',fail);p.once('close',c=>{s.closed=true;s.code=c;ok(c);});});
@@ -53,8 +53,8 @@ test('BOOT06 real Windows vault and Managed Host: repeat startup, catalog recove
   const r=await fetch(origin+'/api/extensions/ai/'+action,{method:'POST',headers:{'content-type':'application/json','x-ws-token':t,origin},body:JSON.stringify(body)});
   return {status:r.status,body:await r.json()};
  }
- async function launch(mode){
-  const s=start(mode,store,hp,sp);children.push(s);
+ async function launch(mode,approvalMode){
+  const s=start(mode,store,hp,sp,approvalMode);children.push(s);
   await until(()=>s.output.includes('DEV READY:'),s);
   return s;
  }
@@ -142,6 +142,22 @@ test('BOOT06 real Windows vault and Managed Host: repeat startup, catalog recove
   assert.deepEqual((await post('models',{projectId:'project-a'})).body,{status:'ready',profiles:[{id:'fixture',label:'Fixture',model:'synthetic'},{id:'fixture-two',label:'Fixture Two',model:'synthetic-two'}],groups:[{id:'fixture',name:'Fixture V2',modelIds:['fixture','fixture-two']}]});
   assert.equal((await post('models',{projectId:'project-b'})).status,403);
   assert.equal(await stop(s),0);
+  // Explicit personal mode on the same actual launcher/Store, no real provider call.
+  s=await launch('ai-host','personal');
+  assert.match(s.output,/AI APPROVAL MODE: PERSONAL/);
+  const personal=await post('provider-settings-read',{});
+  assert.equal(personal.body.state.approvalMode,'personal');
+  const changed=structuredClone(personal.body.state.catalog);changed.providers[0].name='Fixture personal';
+  const save=await post('provider-settings-save',{catalog:changed,edits:[],expectedRevision:personal.body.state.revision});
+  assert.equal(save.status,200);assert.equal(save.body.state.approvalMode,'personal');assert.deepEqual(save.body.state.catalog,changed);
+  assert.deepEqual(save.body.state.configuredProviderIds,['fixture']);
+  assert.equal((await post('provider-settings-save',{catalog:changed,edits:[],expectedRevision:save.body.state.revision,approvalMode:'personal'})).status,400);
+  assert.equal((await post('models',{projectId:'project-b'})).status,403);
+  assert.equal(await stop(s),0);
+  s=await launch('ai-host','strict');
+  const strict=await post('provider-settings-read',{});assert.equal(strict.body.state.approvalMode,'strict');assert.deepEqual(strict.body.state.catalog,changed);
+  assert.equal(await stop(s),0);
+  console.log('AI-MODE-BOOT: real launcher personal save and explicit strict restart retain configuration without mode leakage PASS');
   console.log('CFG08-BOOT: real launcher V2 native vault recovery and explicit zero-project mode PASS');
   // Tamper with the currently approved bootstrap generation, not an obsolete one.
   const bootstrapFiles=readdirSync(store).filter(p=>p.startsWith('ai-dev-bootstrap-'));
