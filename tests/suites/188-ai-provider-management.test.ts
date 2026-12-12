@@ -7,6 +7,7 @@ import {createHash} from 'node:crypto';
 import {createApprovedCatalogStore} from '../../apps/server/src/ai-approved-catalog.ts';
 import {createApprovedProviderStore} from '../../apps/server/src/ai-approved-provider-store.ts';
 import {createProviderManagement,type ProviderSaveApproval} from '../../apps/server/src/ai-provider-management.ts';
+import {createApprovalPreference} from '../../apps/server/src/ai-approval-preference.ts';
 import {validateApprovalMode} from '../../apps/server/src/ai-startup.ts';
 import {parseStartup} from '../../apps/server/src/startup-args.ts';
 import {providerSaveApprovalText} from '../../apps/server/src/ai-provider-save-approval.ts';
@@ -14,7 +15,7 @@ const signal=()=>new AbortController().signal;
 const permit=()=>true;
 const catalog=(url='https://example.test/v1',wire='wire-a')=>({version:2,providers:[{id:'p',name:'Provider',protocol:'openai-chat-completions',baseUrl:url,enabled:true,models:[{id:'m',modelId:wire,displayName:'Model',enabled:true}]}]});
 const key=(providerId:string,secret:string)=>({providerId,operation:'set',secret});
-function fixture(t:TestContext,legacyMode=false,approvalMode?:'personal'|'strict'){
+function fixture(t:TestContext,legacyMode=false,approvalMode?:'personal'|'strict',editable=false){
  const root=mkdtempSync(join(realpathSync.native(tmpdir()),'ws-cfg06-'));
  t.after(()=>rmSync(root,{recursive:true,force:true}));
  const keys=new Map<string,string>(),vault={read:(k:string)=>keys.get(k)??null,write:(k:string,v:string)=>{keys.set(k,v);return true;},remove:(k:string)=>keys.delete(k)};
@@ -27,8 +28,10 @@ function fixture(t:TestContext,legacyMode=false,approvalMode?:'personal'|'strict
   requests.push({url:String(input),auth:new Headers(init?.headers).get('authorization'),body:JSON.parse(String(init?.body??'null'))});
   return new Response('data: {"choices":[{"index":0,"delta":{"content":"OK"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
  };
- const build=()=>createProviderManagement({store,legacy,models:{catalog:legacyMode?[old]:[],vault,canUse:()=>true,canManage:()=>true,fetcher},storeScope:process.platform==='win32'?root.toLowerCase():root,actorId:'actor',authorize:()=>authorized,approvalMode,approveSave:async d=>{approvals.push(d);return approve;},approveProbe:async()=>{if(approvalMode==='personal')throw Error('personal must not invoke native approval');return true;}});
- return {build,store,legacy,requests,approvals,denyApproval:()=>{approve=false},revoke:()=>{authorized=false}};
+ let decision=true,modeApprovals=0;
+ const preference=createApprovalPreference(root,vault);
+ const build=()=>createProviderManagement({store,legacy,models:{catalog:legacyMode?[old]:[],vault,canUse:()=>true,canManage:()=>true,fetcher},storeScope:process.platform==='win32'?root.toLowerCase():root,actorId:'actor',authorize:()=>authorized,approvalMode:editable?(approvalMode??preference.read()):approvalMode,...(editable?{modePreference:preference,approveMode:async()=>{modeApprovals++;return decision;}}:{}),approveSave:async d=>{approvals.push(d);return approve;},approveProbe:async()=>{if(approvalMode==='personal')throw Error('personal must not invoke native approval');return true;}});
+ return {build,store,legacy,requests,approvals,preference,modeApprovals:()=>modeApprovals,denyMode:()=>{decision=false;},allowMode:()=>{decision=true;},denyApproval:()=>{approve=false},revoke:()=>{authorized=false}};
 }
 test('CFG06-01 confirmed save changes next model request without recreating Host manager',async t=>{
  const f=fixture(t),m=f.build();
@@ -95,4 +98,21 @@ test('AI-MODE-02 personal is explicit managed development startup only; default 
  assert.deepEqual(parseStartup(['--workspace-store',root,'5197','--ai-approval','personal']),{mode:'managed',storeDir:root,port:5197,aiApprovalMode:'personal'});
  assert.throws(()=>parseStartup([root,'5197','--ai-approval','personal']));
  assert.throws(()=>parseStartup(['--workspace-store',root,'--ai-approval','personal','--ai-approval','strict']));
+});
+
+test('AI-MODE-03 mode switch cannot self-approve, remember is verified, strict revokes persisted personal',async t=>{
+ const f=fixture(t,false,undefined,true),m=f.build();f.denyMode();
+ assert.equal(m.state().approvalMode,'strict');
+ assert.equal((await m.changeApprovalMode('personal',true,'strict',permit,signal())).status,'cancelled');
+ assert.equal(f.preference.read(),'strict');
+ f.allowMode();
+ assert.deepEqual(await m.changeApprovalMode('personal',true,'strict',permit,signal()),{status:'ready',mode:'personal',remembered:true});
+ assert.equal(f.build().state().approvalMode,'personal');
+ assert.equal((await m.changeApprovalMode('strict',false,'strict',permit,signal())).status,'conflict');
+ assert.deepEqual(await m.changeApprovalMode('strict',false,'personal',permit,signal()),{status:'ready',mode:'strict',remembered:false});
+ assert.equal(f.build().state().approvalMode,'strict');
+ assert.deepEqual(await m.changeApprovalMode('personal',false,'strict',permit,signal()),{status:'ready',mode:'personal',remembered:false});
+ assert.equal(f.build().state().approvalMode,'strict');
+ assert.equal(f.modeApprovals(),3);
+ f.revoke();assert.equal((await m.changeApprovalMode('strict',false,'personal',permit,signal())).status,'denied');
 });
