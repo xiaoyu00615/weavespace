@@ -46,6 +46,7 @@ try {
   @{ sha=$actual; scope='real Shell / managed Multi Host / headless Chrome CDP'; chrome=$chromePath; shellPid=$vite.Id; chromePid=$chrome.Id } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'ci-browser-context.json')
   $fixture = Join-Path $env:WS_CI_OWNED_TEMP 'side166-managed'
   if (Test-Path -LiteralPath $fixture) { throw 'Managed fixture already exists' }
+  $env:WS_MOVE_PICKER_FIXTURE = '1'
   $dockHost = Start-Process -FilePath $nodePath -ArgumentList @('tools/browser/side-dock-managed-host.mjs','--port','5177','--base',('"' + $fixture + '"')) -WorkingDirectory $root -RedirectStandardOutput (Join-Path $ev 'managed-host.stdout.log') -RedirectStandardError (Join-Path $ev 'managed-host.stderr.log') -PassThru
   Wait-Ready { $s=Invoke-RestMethod -Uri 'http://127.0.0.1:5177/api/workspace/state' -TimeoutSec 2; $s.status -eq 'APPLIED' -and $s.projects.Count -eq 2 -and $s.workspaceMode -eq 'multi' } $dockHost 'Managed Host'
   $doc = Join-Path $fixture 'project-a/README.md'
@@ -54,6 +55,10 @@ try {
   $fallbackBefore = (Get-FileHash -LiteralPath $fallback -Algorithm SHA256).Hash
   $imageHashes = @{}
   foreach ($name in @('fixture.png','fixture.jpg','fixture.webp','invalid.png','rename-source.custom')) { $imageHashes[$name] = (Get-FileHash -LiteralPath (Join-Path $fixture "project-a/$name") -Algorithm SHA256).Hash }
+  $moveSource = Join-Path $fixture 'project-a/move-source.bin'
+  $moveTarget = Join-Path $fixture 'project-a/move-dest/zz-target/move-source.bin'
+  $moveBefore = (Get-FileHash -LiteralPath $moveSource -Algorithm SHA256).Hash
+  if (Test-Path -LiteralPath $moveTarget) { throw 'Move target exists before test' }
   node tests/browser/166-ui-f06-03b-layout-managed.test.mjs 2>&1 | Tee-Object -FilePath (Join-Path $ev 'browser166-native.log')
   $rc = $LASTEXITCODE
   $after = (Get-FileHash -LiteralPath $doc -Algorithm SHA256).Hash
@@ -65,7 +70,12 @@ try {
   $imageEvidence = foreach ($name in $imageHashes.Keys) { $actualHash = (Get-FileHash -LiteralPath (Join-Path $fixture "project-a/$name") -Algorithm SHA256).Hash; @{name=$name;before=$imageHashes[$name];after=$actualHash;unchanged=($actualHash -eq $imageHashes[$name])} }
   $imageEvidence | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $ev 'image-fixture-hashes.json')
   if (@($imageEvidence | Where-Object { -not $_.unchanged }).Count -ne 0) { throw 'Image fixture changed' }
+  $moveSourceExists = Test-Path -LiteralPath $moveSource
+  $moveTargetExists = Test-Path -LiteralPath $moveTarget
+  $moveAfter = if ($moveTargetExists) { (Get-FileHash -LiteralPath $moveTarget -Algorithm SHA256).Hash } else { $null }
+  @{ before=$moveBefore; after=$moveAfter; sourceExists=$moveSourceExists; targetExists=$moveTargetExists; unchanged=($moveBefore -eq $moveAfter) } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'move-fixture-hash.json')
   if ($rc -ne 0) { throw "Browser 166 failed: $rc" }
+  if ($moveSourceExists -or -not $moveTargetExists -or $moveAfter -ne $moveBefore) { throw 'Move fixture did not preserve exact bytes' }
   # Actual Chrome process restart, same isolated profile and Shell origin.
   $previousPid = $chrome.Id
   foreach ($phase in @('true:false','false:true','true:keep')) {
