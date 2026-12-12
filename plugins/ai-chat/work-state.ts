@@ -2,9 +2,11 @@ import type {AiConversation} from '../../packages/contracts/ai-client.ts';
 import type {AiCatalogProfile,EndpointFormat} from '../../packages/contracts/ai-model-catalog.ts';
 
 export type CatalogForm={id:string;label:string;model:string;address:string;format:EndpointFormat};
-export type CatalogDraft={catalog:readonly AiCatalogProfile[];form:CatalogForm;dirty:boolean;staged:boolean};
+export type CatalogDraft={catalog:readonly AiCatalogProfile[];form:CatalogForm;dirty:boolean;staged:boolean;initialized?:boolean};
 export const blankCatalogForm=():CatalogForm=>({id:'',label:'',model:'',address:'',format:'base'});
-const emptyCatalog=():CatalogDraft=>({catalog:[],form:blankCatalogForm(),dirty:false,staged:false});
+const emptyCatalog=():CatalogDraft=>({catalog:[],form:blankCatalogForm(),dirty:false,staged:false,initialized:false});
+/** A draft represents a complete replacement; an unread empty list is not an empty catalog. */
+export const catalogCanStage=(d:CatalogDraft)=>d.initialized===true&&d.dirty&&!d.form.id&&!d.form.label&&!d.form.model&&!d.form.address;
 export const hasCatalogDraft=(d:CatalogDraft)=>d.dirty||Boolean(d.form.id||d.form.label||d.form.model||d.form.address);
 const conversationKey=(r:AiConversation)=>JSON.stringify([r.projectId,r.projectDataId,r.sessionId]);
 
