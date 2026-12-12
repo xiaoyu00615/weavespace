@@ -535,6 +535,21 @@ export type TrashActionResult =
   /** 结果属于别的工作区/项目：已丢弃，不再提示"成功"或"失败"。 */
   | { readonly status: 'stale' };
 
+/** In-page feedback is separate from the recovery ledger: it never authorizes a retry. */
+export interface TrashRestoreFeedback {
+  readonly tone: 'ok' | 'warn' | 'error';
+  readonly message: string;
+}
+export function trashRestoreFeedback(path: string, result: TrashActionResult): TrashRestoreFeedback | null {
+  switch (result.status) {
+    case 'stale': return null;
+    case 'applied': return { tone: 'ok', message: trashRestoredNotice(path) + '；回收区记录以当前核对状态为准。' };
+    case 'unknown': return { tone: 'warn', message: `「${path}」：${result.message}` };
+    case 'rejected': return { tone: 'error', message: `无法恢复「${path}」：${result.message}` };
+    case 'blocked': return { tone: 'error', message: result.reasons.join(' ') || `无法恢复「${path}」，请检查当前项目状态。` };
+  }
+}
+
 /** 一次列表读取的结论（`load` 的返回值，供"操作后必须确认"使用）。 */
 export type TrashLoadResult =
   | { readonly status: 'applied'; readonly entries: readonly TrashEntryDto[] }
