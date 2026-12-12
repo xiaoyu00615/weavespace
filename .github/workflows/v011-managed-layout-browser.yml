@@ -1,7 +1,7 @@
 name: WeaveSpace V0.1.1 managed layout browser
 on:
   push:
-    branches: [fix/v011-hf06-03-clipboard, fix/v011-hf06-03b-file-copy, fix/v011-hf06-04-trash-feedback]
+    branches: [fix/v011-hf06-03-clipboard, fix/v011-hf06-03b-file-copy, fix/v011-hf06-04-trash-feedback, fix/v011-hf07-opened-doc-order]
   pull_request:
     branches: [release/v0.1-personal]
     paths:
@@ -9,6 +9,9 @@ on:
       - 'apps/shell/src/capabilities/CapabilityContext.tsx'
       - 'apps/shell/src/capabilities/viewer-resolution.ts'
       - 'apps/shell/src/components/FileTreeRow.tsx'
+      - 'apps/shell/src/components/OpenedDocumentsBar.tsx'
+      - 'apps/shell/src/components/useOpenedDocumentOrder.ts'
+      - 'apps/shell/src/state/opened-document-order.ts'
       - 'apps/shell/src/components/TrashPanel.tsx'
       - 'apps/shell/src/components/TrashDeleteDialog.tsx'
       - 'apps/shell/src/state/TrashContext.tsx'
