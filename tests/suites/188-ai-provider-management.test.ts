@@ -12,7 +12,7 @@ const signal=()=>new AbortController().signal;
 const permit=()=>true;
 const catalog=(url='https://example.test/v1',wire='wire-a')=>({version:2,providers:[{id:'p',name:'Provider',protocol:'openai-chat-completions',baseUrl:url,enabled:true,models:[{id:'m',modelId:wire,displayName:'Model',enabled:true}]}]});
 const key=(providerId:string,secret:string)=>({providerId,operation:'set',secret});
-function fixture(t:TestContext,legacyMode=false){
+function fixture(t:TestContext,legacyMode=false,approvalMode?:'personal'|'strict'){
  const root=mkdtempSync(join(realpathSync.native(tmpdir()),'ws-cfg06-'));
  t.after(()=>rmSync(root,{recursive:true,force:true}));
  const keys=new Map<string,string>(),vault={read:(k:string)=>keys.get(k)??null,write:(k:string,v:string)=>{keys.set(k,v);return true;},remove:(k:string)=>keys.delete(k)};
@@ -25,7 +25,7 @@ function fixture(t:TestContext,legacyMode=false){
   requests.push({url:String(input),auth:new Headers(init?.headers).get('authorization'),body:JSON.parse(String(init?.body??'null'))});
   return new Response('data: {"choices":[{"index":0,"delta":{"content":"OK"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
  };
- const build=()=>createProviderManagement({store,legacy,models:{catalog:legacyMode?[old]:[],vault,canUse:()=>true,canManage:()=>true,fetcher},storeScope:process.platform==='win32'?root.toLowerCase():root,actorId:'actor',authorize:()=>authorized,approveSave:async d=>{approvals.push(d);return approve;},approveProbe:async()=>true});
+ const build=()=>createProviderManagement({store,legacy,models:{catalog:legacyMode?[old]:[],vault,canUse:()=>true,canManage:()=>true,fetcher},storeScope:process.platform==='win32'?root.toLowerCase():root,actorId:'actor',authorize:()=>authorized,approvalMode,approveSave:async d=>{approvals.push(d);return approve;},approveProbe:async()=>{if(approvalMode==='personal')throw Error('personal must not invoke native approval');return true;}});
  return {build,store,legacy,requests,approvals,denyApproval:()=>{approve=false},revoke:()=>{authorized=false}};
 }
 test('CFG06-01 confirmed save changes next model request without recreating Host manager',async t=>{
@@ -59,4 +59,21 @@ test('CFG06-03 stale revision and cancelled native approval do not modify active
  assert.deepEqual(m.state(),old);
  f.revoke();assert.equal((await m.save(catalog(),[],old.revision,permit,signal())).status,'denied');
  assert.equal(m.models()!.list('actor').length,0);
+});
+
+test('AI-MODE-01 personal skips only native prompts; actual probe, save, revision and revocation remain enforced',async t=>{
+ const f=fixture(t,false,'personal'),m=f.build();f.denyApproval();
+ const phases:string[]=[];
+ assert.equal(m.state().approvalMode,'personal');
+ assert.equal((await m.save(catalog(),[key('p','fixture-a')],null,permit,signal(),p=>phases.push(p))).status,'ready');
+ assert.deepEqual(phases,['persisting']);assert.equal(f.approvals.length,0);
+ const state=m.state();phases.length=0;
+ const q={providerId:'p',protocol:'openai-chat-completions',baseUrl:'https://example.test/v1',expectedRevision:state.revision,credential:{source:'saved'},operation:'test',modelId:'wire-a'};
+ assert.deepEqual(await m.probe(q,permit,signal(),p=>phases.push(p)),{status:'ready',operation:'test'});
+ assert.deepEqual(phases,['connecting']);assert.equal(f.requests.length,1);
+ assert.equal((await m.probe({...q,baseUrl:'https://other.test/v1'},permit,signal())).status,'missing-key');
+ assert.equal((await m.save(catalog(),[],null,permit,signal())).status,'conflict');
+ f.revoke();assert.equal((await m.probe(q,permit,signal())).status,'denied');
+ assert.equal((await m.save(catalog(),[],state.revision,permit,signal())).status,'denied');
+ assert.equal(f.requests.length,1);assert.equal(f.approvals.length,0);
 });
