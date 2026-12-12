@@ -1,3 +1,4 @@
+import {randomBytes} from 'node:crypto';
 /** Trusted local launcher's input broker. One pending confirmation; exact one-use challenge. */
 export function attachAiModeTerminal(child,report=console.log){
  let pending;
@@ -12,12 +13,13 @@ export function attachAiModeTerminal(child,report=console.log){
   if(m.type!=='ws-ai-mode-request'||typeof m.id!=='string'||!/^[0-9a-f-]{36}$/.test(m.id)||typeof m.remember!=='boolean')return;
   if(pending){if(child.connected)child.send({type:'ws-ai-mode-answer',id:m.id,approved:false},()=>{});return;}
   const timer=setTimeout(()=>answer(false),60_000);
-  pending={id:m.id,timer};
+  const code=randomBytes(4).toString('hex').toUpperCase();
+  pending={id:m.id,timer,code};
   report('AI TRUST REQUEST | '+(m.remember?'remember across restarts':'this run only'));
   report('Only use trusted plugins. AI model settings and requests will skip per-operation approval.');
-  report('To authorize, type TRUST '+m.id+' then Enter; type DENY to cancel.');
+  report('To authorize, type TRUST '+code+' then Enter; type DENY to cancel.');
  };
  child.on('message',receive);
  const close=()=>{answer(false);child.off('message',receive);};
- return {line(input){if(!pending)return false;if(input==='TRUST '+pending.id){answer(true);return true;}if(input==='DENY'){answer(false);return true;}return false;},close};
+ return {line(input){if(!pending)return false;if(input==='TRUST '+pending.code){answer(true);return true;}if(input==='DENY'){answer(false);return true;}return false;},close};
 }
