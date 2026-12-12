@@ -41,9 +41,9 @@ function validateCatalog(raw,allowEmpty=false){
  if(!Array.isArray(raw)||(!allowEmpty&&raw.length===0)||raw.length>32)throw Error('模型目录必须包含 1–32 个模型配置，空目录须显式选择。');
  try{return parseAiCatalog(raw);}catch{throw Error('模型目录格式无效；请检查 ID、名称、模型和 HTTPS /chat/completions 地址。');}
 }
-export function buildAiHostConfig({storeDir,projectIds=[],all=false,catalog,allowEmpty=false}){
+export function buildAiHostConfig({storeDir,projectIds=[],all=false,catalog,allowEmpty=false,allowNoProjects=false}){
  if(all&&projectIds.length)throw Error('--all 与 --project-id 不能同时使用。');
- if(!all&&(!Array.isArray(projectIds)||projectIds.length===0))throw Error('必须显式提供 --project-id，或显式使用 --all。');
+ if(!all&&(!Array.isArray(projectIds)||projectIds.length===0&&!allowNoProjects))throw Error('必须显式提供 --project-id，或显式使用 --all。');
  const {state}=readStore(storeDir),eligible=new Map();
  for(const p of state.projects)if(!projectEligibilityReason(p))eligible.set(p.projectId,p);
  let selected;
@@ -57,7 +57,7 @@ export function buildAiHostConfig({storeDir,projectIds=[],all=false,catalog,allo
    selected.push(p);
   }
  }
- if(selected.length===0)throw Error('没有可授权的项目；需要先通过本机目录选择器添加项目。');
+ if(selected.length===0&&!allowNoProjects)throw Error('没有可授权的项目；需要先通过本机目录选择器添加项目。');
  return {version:1,projects:selected.map(p=>({projectId:p.projectId,rootToken:p.rootToken})),catalog:validateCatalog(catalog,allowEmpty)};
 }
 export function writeAiHostConfig({storeDir,config,outputPath,overwrite=false}){
