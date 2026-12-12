@@ -70,7 +70,14 @@ try{
    await set(oldPrefix+k,bytes);await set('ws:workspace:v1:last',JSON.stringify({version:1,workspaceKey:k,savedAt}));
    return bytes;
  };
- async function reload(){await send('Page.reload',{ignoreCache:true});await wait("!!document.querySelector('.toolbar__mode')&&!!window.__wsLifecycle");}
+ async function reload(){
+   const old=await ev('performance.timeOrigin');
+   await send('Page.reload',{ignoreCache:true});
+   // Page.reload acknowledges navigation before the old document is necessarily gone.
+   // Require a different document and mounted navigation before any interaction.
+   await wait("performance.timeOrigin!=="+JSON.stringify(old)+"&&!!document.querySelector('.toolbar__mode')&&!!window.__wsLifecycle&&!!document.querySelector('#workbench-nav-plugins')?.getClientRects().length");
+ }
+
  async function key(k,code){await send('Input.dispatchKeyEvent',{type:'keyDown',key:k,code:k,windowsVirtualKeyCode:code});await send('Input.dispatchKeyEvent',{type:'keyUp',key:k,code:k,windowsVirtualKeyCode:code});}
  async function clickText(selector,substring){
    assert.equal(await ev("(()=>{const e=[...document.querySelectorAll("+JSON.stringify(selector)+")].find(e=>e.textContent.includes("+JSON.stringify(substring)+")&&!e.disabled);if(!e)return false;e.click();return true})()"),true);
