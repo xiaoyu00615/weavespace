@@ -50,7 +50,7 @@ export function ProviderCatalogPanel({port,project,locked,work}:{port:AiClientPo
    const prior=catalog.find(p=>p.id===profile.id);
    if(prior&&prior.endpoint!==profile.endpoint&&!window.confirm('请求地址发生变化。旧地址的 API Key 不会自动用于新地址。继续编辑草稿？'))return;
    const next=prior?catalog.map(p=>p.id===profile.id?profile:p):[...catalog,profile];
-   patch({catalog:parseAiCatalog(next),form:blank(),dirty:true,staged:false});setNotice('已保存到草稿，尚未应用到 Host。');
+   patch({catalog:parseAiCatalog(next),form:blank(),dirty:true,staged:false});setNotice('已保存到草稿，尚未应用到 Host。还需点击「保存并在重启后应用」并批准。');
   }catch{setNotice('模型配置无效或超过 32 项。');}
  }
  function remove(id:string){
@@ -82,6 +82,8 @@ export function ProviderCatalogPanel({port,project,locked,work}:{port:AiClientPo
  }
  return <section className="ws-ai-chat__catalog" aria-label="模型供应商目录">
   <h3>模型供应商目录</h3>
+  <p data-catalog-state={staged?'staged':dirty?'draft':initialized?'loaded':'unread'} role="status">{catalog.length}/32 项 · {staged?'已确认保存，等待重启':dirty?'草稿有变更，未应用':initialized?'目录草稿':'尚未读取当前目录'}</p>
+  {staged&&<p role="status">当前连接仍使用旧目录。保存工作台文档，正常退出 Host 后用相同 store 启动，再刷新页面核对生效模型。</p>}
   {!initialized&&<p role="status">请先读取当前生效目录，或导入完整备份，再添加或编辑模型，避免覆盖已有配置。</p>}
   <p>管理模型名称、接口地址和 Model ID。草稿不会改变当前连接。可导出备份，或经本机系统确认后保存，下一次启动应用。</p>
   <div className="ws-ai-chat__actions">
@@ -109,7 +111,6 @@ export function ProviderCatalogPanel({port,project,locked,work}:{port:AiClientPo
    <button type="button" disabled={disabled||!catalog.length} onClick={download}>导出模型目录</button>
    <button type="button" disabled={disabled||!initialized||!dirty||!project||!port.stageModelCatalog} onClick={()=>void stage()}>保存并在重启后应用</button>
   </div>
-  <p>{catalog.length}/32 项 · {staged?'已确认保存，等待重启':dirty?'草稿有变更，未应用':initialized?'目录草稿':'尚未读取当前目录'}</p>
   {notice&&<p role="status">{notice}</p>}
  </section>;
 }
