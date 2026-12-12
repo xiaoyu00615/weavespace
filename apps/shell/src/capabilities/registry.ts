@@ -15,6 +15,7 @@ import {
   type PluginModule,
   type PluginRuntime,
 } from '../../../../packages/plugin-runtime/index.ts';
+import type { AiAdapterPluginInfo } from '../../../../packages/contracts/ai-adapter-plugins.ts';
 import type { PluginManifest, PluginStatus, ViewerCapability } from '../../../../packages/contracts/types.ts';
 import markdownManifest from '../../../../plugins/markdown/manifest.json';
 import plaintextManifest from '../../../../plugins/plaintext/manifest.json';
@@ -75,6 +76,8 @@ export interface ShellCapabilityRegistry {
    */
   start(): Promise<void>;
   list(): ShellPluginInfo[];
+  /** Refresh Host-owned plugin facts, not a browser activation preference. */
+  refreshHostPlugins?(): Promise<void>;
   isActive(pluginId: string): boolean;
   /** 启用/停用某个插件（停用只影响它提供的能力）。 */
   setEnabled(pluginId: string, enabled: boolean): Promise<{ ok: boolean; errorCode?: string; reason?: string }>;
@@ -130,9 +133,18 @@ export function createShellCapabilityRegistry(
     hasDirtyState: (pluginId) => dirtyChecker(pluginId),
   });
 
+  const aiClient=createAiClient(options.aiAllowed);
+  let hostPlugins:readonly AiAdapterPluginInfo[]=[];
+  let hostRefreshEpoch=0;
+  const refreshHostPlugins=async()=>{
+    const epoch=++hostRefreshEpoch;
+    if(!options.aiAllowed?.()||!aiClient.adapterPlugins){hostPlugins=[];return;}
+    try{const list=await aiClient.adapterPlugins.list();if(epoch===hostRefreshEpoch)hostPlugins=list.filter(p=>!runtime.status(p.manifest.id));}
+    catch{if(epoch===hostRefreshEpoch)hostPlugins=[];}
+  };
   const plugins: RegistryPlugin[] = [
     ...BUILTIN_PLUGINS,
-    { manifest: aiChatManifest as PluginManifest, module: createAiChatClientModule(createAiClient(options.aiAllowed)), activate: false },
+    { manifest: aiChatManifest as PluginManifest, module: createAiChatClientModule(aiClient), activate: false },
     { manifest: dshAgentManifest as PluginManifest, module: createDshAgentClientModule(createAgentClient(options.aiAllowed)), activate: false },
     ...(options.extraPlugins ?? []).map((p) => ({ ...p, activate: p.activate ?? true })),
   ];
@@ -172,8 +184,9 @@ export function createShellCapabilityRegistry(
       return startPromise;
     },
 
+    refreshHostPlugins,
     list() {
-      return runtime.list().map((record) => {
+      const local:ShellPluginInfo[]=runtime.list().map((record) => {
         const manifest = manifestOf(record.pluginId);
         return {
           pluginId: record.pluginId,
@@ -191,13 +204,25 @@ export function createShellCapabilityRegistry(
           ...(record.lastErrorMessage ? { errorMessage: record.lastErrorMessage } : {}),
         };
       });
+      const hosted:ShellPluginInfo[]=hostPlugins.map(({manifest:m,status,errorCode})=>({pluginId:m.id,version:m.version,apiVersion:m.apiVersion,status,capabilities:[...m.provides],fileExtensions:[...m.fileExtensions],requires:[...m.requires],requestedPermissions:[...m.requestedPermissions],entrypoints:{...m.entrypoints},displayName:m.displayName,description:m.description,...(errorCode?{errorCode}:{})}));
+      return [...local,...hosted];
     },
 
     isActive(pluginId) {
-      return runtime.status(pluginId)?.status === 'ACTIVE';
+      return runtime.status(pluginId)?.status === 'ACTIVE'||hostPlugins.some(p=>p.manifest.id===pluginId&&p.status==='ACTIVE');
     },
 
     async setEnabled(pluginId, enabled) {
+      const hosted=hostPlugins.find(p=>p.manifest.id===pluginId);
+      if(hosted&&aiClient.adapterPlugins){
+        try{
+          const result=await aiClient.adapterPlugins.setEnabled(pluginId,enabled,hosted.status==='ACTIVE');
+          await refreshHostPlugins();
+          if(result.status==='ready'&&hostPlugins.some(p=>p.manifest.id===pluginId&&(p.status==='ACTIVE')===enabled))return {ok:true};
+          const reasons:Record<string,string>={busy:'当前 AI 请求尚未结束，请完成后再切换适配器',conflict:'适配器状态已变化，请重新核对',denied:'Host 拒绝适配器启停',invalid:'适配器操作无效',unavailable:'适配器启停未确认，请刷新后核对'};
+          return {ok:false,errorCode:result.plugin?.errorCode??'ERR_ADAPTER_PLUGIN_'+result.status.toUpperCase(),reason:reasons[result.status]??'适配器状态未确认，请刷新后核对'};
+        }catch{await refreshHostPlugins();return {ok:false,errorCode:'ERR_ADAPTER_PLUGIN_UNCONFIRMED',reason:'适配器启停结果未确认，请核对 Host 状态后再试'};}
+      }
       // DSH may expose its blocked-status panel for inspection, but it is never
       // auto-activated or persisted; execution remains disabled by Host policy.
       const record = runtime.status(pluginId);
