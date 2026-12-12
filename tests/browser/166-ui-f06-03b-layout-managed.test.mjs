@@ -492,7 +492,56 @@ try{
    await click('#workbench-nav-projects');
    await wait(rowPresent);
  });
- exit=report.cases.length===15&&report.cases.every(x=>x.ok)?0:1;
+ await test('OD04-OD06-opened-document-pointer-keyboard-order-and-refresh',async()=>{
+   await wait(live(B));
+   const names=()=>ev("Array.from(document.querySelectorAll('.docbar__file .docbar__filename'),e=>e.textContent.trim())");
+   const open=async name=>{
+     assert.equal(await ev("(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==="+JSON.stringify(name)+");if(!n)return false;n.closest('.tree__row').click();return true})()"),true);
+     await wait("Array.from(document.querySelectorAll('.docbar__filename'),e=>e.textContent.trim()).includes("+JSON.stringify(name)+")");
+   };
+   await open('order-a.md');await open('order-b.md');
+   await wait("window.__wsLifecycle?.()?.writeReadiness?.ready===true");
+   const storageKey='ws:preferences:v1:opened-order:'+B;
+   const orderRaw=()=>ev("localStorage.getItem("+JSON.stringify(storageKey)+")");
+   const snapshotKey='ws:workspace:v1:record:'+B;
+   const v1=await ev("localStorage.getItem("+JSON.stringify(snapshotKey)+")");
+   const lifecycle=()=>ev("JSON.stringify({tabs:window.__wsLifecycle().tabs,groups:window.__wsLifecycle().groups,tree:window.__wsLifecycle().tree})");
+   const before=await lifecycle(),beforeRequests=report.requests.filter(q=>q.method==='POST'&&['/api/open','/api/edit','/api/save','/api/close'].includes(q.path)).length;
+   const focus=async name=>assert.equal(await ev("(()=>{const n=[...document.querySelectorAll('.docbar__file')].find(e=>e.querySelector('.docbar__filename')?.textContent.trim()==="+JSON.stringify(name)+");if(!n)return false;n.focus();return document.activeElement===n})()"),true);
+   const chord=async(k,code)=>{await send('Input.dispatchKeyEvent',{type:'keyDown',key:k,code:k,modifiers:9,windowsVirtualKeyCode:code});await send('Input.dispatchKeyEvent',{type:'keyUp',key:k,code:k,modifiers:9,windowsVirtualKeyCode:code});};
+   const relative=async(a,b)=>{const n=await names();return n.indexOf(a)<n.indexOf(b)};
+   assert.equal(await relative('order-a.md','order-b.md'),true);
+   await focus('order-b.md');await chord('ArrowLeft',37);
+   await wait("Array.from(document.querySelectorAll('.docbar__filename'),e=>e.textContent.trim()).indexOf('order-b.md')<Array.from(document.querySelectorAll('.docbar__filename'),e=>e.textContent.trim()).indexOf('order-a.md')");
+   assert.ok(await orderRaw(),'verified explicit keyboard reorder persisted');
+   // Actual pointer coordinates, not synthetic state dispatch. Reveal the adjacent pair.
+   const points=await ev(`(()=>{const strip=document.querySelector('.docbar__strip');const a=[...strip.querySelectorAll('.docbar__file')].find(e=>e.querySelector('.docbar__filename').textContent==='order-a.md');const b=[...strip.querySelectorAll('.docbar__file')].find(e=>e.querySelector('.docbar__filename').textContent==='order-b.md');strip.scrollLeft=b.offsetLeft-strip.offsetLeft-30;const s=strip.getBoundingClientRect(),ar=a.getBoundingClientRect(),br=b.getBoundingClientRect();const x=ar.left+ar.width/2,y=ar.top+ar.height/2,tx=br.left+Math.min(12,br.width/4);if(x<=s.left+24||x>=s.right-24||tx<=s.left+24||tx>=s.right-24)return null;return {x,y,tx}})()`);
+   assert.ok(points,'both adjacent drag targets must be visible');
+   await send('Input.dispatchMouseEvent',{type:'mousePressed',x:points.x,y:points.y,button:'left',buttons:1,clickCount:1});
+   await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:points.tx,y:points.y,button:'left',buttons:1});
+   await wait("!!document.querySelector('[data-doc-drag-active]')");
+   await shot('docbar-drag-mark');
+   await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:points.tx,y:points.y,button:'left',buttons:0,clickCount:1});
+   await wait("Array.from(document.querySelectorAll('.docbar__filename'),e=>e.textContent.trim()).indexOf('order-a.md')<Array.from(document.querySelectorAll('.docbar__filename'),e=>e.textContent.trim()).indexOf('order-b.md')");
+   await focus('order-b.md');await chord('ArrowLeft',37);
+   await wait("Array.from(document.querySelectorAll('.docbar__filename'),e=>e.textContent.trim()).indexOf('order-b.md')<Array.from(document.querySelectorAll('.docbar__filename'),e=>e.textContent.trim()).indexOf('order-a.md')");
+   const saved=await orderRaw();const record=JSON.parse(saved);
+   assert.equal(record.workspaceKey,B);
+   assert.ok(record.order.indexOf(JSON.stringify(['project-a','order-b.md']))<record.order.indexOf(JSON.stringify(['project-a','order-a.md'])));
+   assert.equal(await lifecycle(),before,'only visual order may change; all drafts and view identities unchanged');
+   assert.equal(report.requests.filter(q=>q.method==='POST'&&['/api/open','/api/edit','/api/save','/api/close'].includes(q.path)).length,beforeRequests);
+   assert.equal(await ev("localStorage.getItem("+JSON.stringify(snapshotKey)+")"),v1,'strict V1 snapshot unchanged');
+   assert.equal(await ev("localStorage.getItem("+JSON.stringify('ws:preferences:v1:opened-order:'+foreign)+")"),null);
+   await shot('docbar-order-saved');
+   // Reload only this disposable test workspace. Reopening clean fixture files in the
+   // opposite order proves the preference does not manufacture V1 membership.
+   await reload();await wait(live(B));await wait("window.__wsLifecycle?.()?.writeReadiness?.ready===true");
+   await open('order-a.md');await open('order-b.md');
+   await wait("Array.from(document.querySelectorAll('.docbar__filename'),e=>e.textContent.trim()).indexOf('order-b.md')<Array.from(document.querySelectorAll('.docbar__filename'),e=>e.textContent.trim()).indexOf('order-a.md')");
+   assert.equal(await orderRaw(),saved,'read-only hydration does not overwrite the order');
+   await shot('docbar-order-reloaded');
+ });
+ exit=report.cases.length===16&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'browser166-layout.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit,fatal:report.fatal}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);
