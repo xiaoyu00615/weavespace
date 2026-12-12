@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 const url=process.env.WS_A11Y_APP_URL,port=Number(process.env.WS_A11Y_CDP_PORT),dir=process.env.WS_A11Y_EVIDENCE;
 if(!url||new URL(url).hostname!=='127.0.0.1'||!Number.isInteger(port)||!dir)throw Error('Explicit isolated environment required');
 mkdirSync(dir,{recursive:true});
-const report={scope:'actual Shell + managed Multi Host with isolated project roots; test-only picker, no native picker or hardware',head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cases:[],snapshots:[],requests:[],responses:[]};
+const report={scope:'actual Shell + managed Multi Host with isolated project roots; test-only picker, no native picker or hardware',head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cases:[],snapshots:[],requests:[],responses:[],dialogs:[]};
 let ws,seq=0,exit=2;
 const pending=new Map();
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
@@ -40,8 +40,13 @@ try{
  report.browser=(await http('/json/version')).Browser;
  ws=new WebSocket(targets[0].webSocketDebuggerUrl);
  await new Promise((res,rej)=>{const t=setTimeout(()=>rej(Error('CDP connect timeout')),5000);ws.onopen=()=>{clearTimeout(t);res()};ws.onerror=()=>{clearTimeout(t);rej(Error('CDP error'))}});
- let blockSnapshot=false;
+ let blockSnapshot=false,allowFixtureReload=false;
  ws.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result)}
+  if(m.method==='Page.javascriptDialogOpening'){
+    const accepted=allowFixtureReload&&m.params.type==='beforeunload';
+    report.dialogs.push({type:m.params.type,accepted});
+    void send('Page.handleJavaScriptDialog',{accept:accepted}).catch(e=>console.error('dialog handling',String(e)));
+  }
   if(m.method==='Fetch.requestPaused'){
     const requestId=m.params.requestId;
     const path=new URL(m.params.request.url).pathname;
@@ -535,7 +540,12 @@ try{
    await shot('docbar-order-saved');
    // Reload only this disposable test workspace. Reopening clean fixture files in the
    // opposite order proves the preference does not manufacture V1 membership.
-   await reload();await wait(live(B));await wait("window.__wsLifecycle?.()?.writeReadiness?.ready===true");
+   assert.equal(await ev("window.__wsLifecycle().tabs.some(t=>t.dirty)"),true,'disposable fixture still has genuine unsaved edits');
+   const dialogStart=report.dialogs.length;
+   allowFixtureReload=true;
+   try { await reload(); } finally { allowFixtureReload=false; }
+   assert.deepEqual(report.dialogs.slice(dialogStart),[{type:'beforeunload',accepted:true}],'explicit test-only acceptance of native leave guard');
+   await wait(live(B));await wait("window.__wsLifecycle?.()?.writeReadiness?.ready===true");
    await open('order-a.md');await open('order-b.md');
    await wait("Array.from(document.querySelectorAll('.docbar__filename'),e=>e.textContent.trim()).indexOf('order-b.md')<Array.from(document.querySelectorAll('.docbar__filename'),e=>e.textContent.trim()).indexOf('order-a.md')");
    assert.equal(await orderRaw(),saved,'read-only hydration does not overwrite the order');
