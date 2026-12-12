@@ -72,6 +72,8 @@ export function createApprovedCatalogStore(storeDir:string,vault:CredentialVault
    unchanged();
    const receipt='v1:'+id+':'+digest(bytes);
    if(!vault.write(target,receipt)||vault.read(target)!==receipt)throw fail();
+   const confirmed=readApproved();
+   if(confirmed===null||JSON.stringify(confirmed)!==JSON.stringify(catalog))throw fail();
   }
  });
 }
