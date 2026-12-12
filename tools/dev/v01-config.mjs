@@ -36,7 +36,7 @@ function port(raw) {
 export function parseDevArgs(argv, root, home = homedir()) {
   const args = [...argv];
   const command = args.shift() ?? 'all';
-  if (!['all', 'host', 'shell', 'preview', 'doctor', 'ai', 'ai-host', 'ai-init', 'store-init'].includes(command)) throw Error('Unknown development mode: ' + command);
+  if (!['all', 'host', 'shell', 'preview', 'doctor', 'ai', 'ai-host', 'ai-init', 'ai-doctor', 'store-init'].includes(command)) throw Error('Unknown development mode: ' + command);
   const bootstrap = command === 'ai' || command === 'ai-host';
   const mode = command === 'ai' ? 'all' : command === 'ai-host' ? 'host' : command;
   const flags = new Map();
