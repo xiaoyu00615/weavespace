@@ -33,6 +33,7 @@ import {
   mergePane,
   setSplitRatio,
   splitPane,
+  parseLayoutTree,
   type LayoutTree,
 } from './layout-tree.ts';
 import {
@@ -1081,6 +1082,20 @@ function reduceWorkspace(state: WorkspaceState, action: WorkspaceAction): Worksp
 
     case 'FOCUS_GROUP':
       return focusViewGroup(state, action.groupId);
+
+    case 'APPLY_LAYOUT_PRESET': {
+      const parsed = parseLayoutTree(action.layoutTree);
+      if (!parsed.ok) return state;
+      const groupIds = visibleGroupIds(parsed.value);
+      if (groupIds.length < 1 || groupIds.length > MAX_LAYOUT_PANES) return state;
+      const viewGroups = ensureGroups(state.viewGroups, groupIds);
+      return withDerivedUi({
+        ...state,
+        layoutTree: parsed.value,
+        viewGroups,
+        notice: '已应用布局方案；文档与草稿保留',
+      });
+    }
 
     case 'SET_LAYOUT': {
       /**

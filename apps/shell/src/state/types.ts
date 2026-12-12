@@ -682,6 +682,8 @@ export type WorkspaceAction =
     }
   /** 只改一个组的展示模式（A / C）：与"哪个文档在前面"是两件事。 */
   | { type: 'SET_GROUP_MODE'; groupId: string; mode: ViewMode }
+  /** Apply a named, structure-only layout preset without changing document/group membership. */
+  | { type: 'APPLY_LAYOUT_PRESET'; layoutTree: LayoutTree }
   /** 旧版布局接口（A5）：仍能表达旧双窗格，但不再是新工作区的布局权威。 */
   | { type: 'SET_LAYOUT'; layout: LayoutMode }
   | { type: 'SET_SPLIT_RATIO'; ratio: number }

@@ -642,6 +642,11 @@ button {
   transform: rotate(45deg);
 }
 .toolbar__option:disabled { opacity: .62; cursor: default; }
+.toolbar__preset-row { display: flex; align-items: center; gap: 3px; min-width: 0; }
+.toolbar__preset-row .toolbar__option { flex: 1 1 auto; min-width: 0; }
+.toolbar__preset-delete { flex: 0 0 auto; min-height: 28px; padding: 4px 7px; border: 0; border-radius: 4px; color: var(--muted); background: transparent; font-size: 11px; cursor: pointer; }
+.toolbar__preset-delete:hover { color: var(--text); background: var(--surface-alt); }
+.toolbar__preset-delete:focus-visible { outline: 2px solid var(--ws-workbench-keyboard-focus); outline-offset: -2px; }
 .toolbar__detail, .toolbar__warning {
   margin: 1px 7px 5px;
   color: var(--muted);

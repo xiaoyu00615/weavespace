@@ -1,5 +1,7 @@
 import { captureEditSource } from '../state/edit-source';
 import { isSaveShortcut } from '../commands/save-shortcut.ts';
+import { createLayoutPresetStore, instantiateLayoutPreset } from '../state/layout-presets.ts';
+import { getBrowserPreferenceStorage } from '../preferences/workbench-preferences.ts';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useDocumentActions } from '../state/DocumentActionsContext';
 import { isQuickFileVisible, useQuickFile } from '../state/QuickFileContext';
@@ -30,6 +32,8 @@ export function DocumentToolbar() {
   const actions = useDocumentActions();
   const quick = useQuickFile();
   const [open, setOpen] = useState<'mode' | 'layout' | null>(null);
+  const [presetStore] = useState(() => createLayoutPresetStore(getBrowserPreferenceStorage()));
+  const [layoutPresets, setLayoutPresets] = useState(() => presetStore.list());
   const modeId = useId();
   const layoutId = useId();
   const modePopover = useRef<HTMLDivElement>(null);
@@ -127,7 +131,7 @@ export function DocumentToolbar() {
    */
   const gaps = legacySnapshotGaps(state);
   const advanced = gaps.shape || gaps.membership;
-  const advancedTitle = '刷新页面不会完整恢复当前窗格和标签编排；已有布局快照不会被本次布局覆盖。保存文档不受影响。';
+  const advancedTitle = '复杂布局不会自动写入旧版工作区快照；可保存下方命名方案并在重启后重新应用。文档与草稿不写入布局方案。';
   /** 有内容的休眠组：不给入口就永远找不回来（A4）。 */
   const dormant = dormantGroupIds(state).filter(
     (groupId) => (state.viewGroups[groupId]?.viewInstanceIds.length ?? 0) > 0,
@@ -150,6 +154,42 @@ export function DocumentToolbar() {
     const instanceId = state.viewGroups[groupId]?.activeViewInstanceId ?? null;
     const docId = instanceId === null ? null : (state.viewInstances[instanceId]?.docId ?? null);
     return (docId === null ? null : state.tabs.find((tab) => tab.docId === docId)?.title) ?? '空窗格';
+  };
+
+  const saveCurrentLayoutPreset = () => {
+    const name = window.prompt('为当前窗格布局命名（最多 32 个字符）');
+    if (name === null) return;
+    const result = presetStore.save(name, state.layoutTree);
+    if (!result.ok) {
+      const message = result.reason === 'invalid-name' ? '布局名称不能为空且不能超过 32 个字符'
+        : result.reason === 'limit' ? '最多保存 12 套布局方案'
+        : result.reason === 'invalid-layout' ? '当前布局无效，未保存'
+        : result.reason === 'corrupt' ? '布局方案存储数据异常，未覆盖原数据'
+        : '布局方案无法写入本机设置';
+      dispatch({ type: 'NOTICE', message });
+      return;
+    }
+    setLayoutPresets(presetStore.list());
+    dispatch({ type: 'NOTICE', message: `已保存布局方案“${name.trim()}”（仅保存窗格结构）` });
+  };
+
+  const applySavedLayoutPreset = (preset: (typeof layoutPresets)[number]) => {
+    const result = instantiateLayoutPreset(preset.shape, state);
+    if (!result.ok) {
+      dispatch({ type: 'NOTICE', message: '布局方案无法应用，当前文档和窗格未改变' });
+      return;
+    }
+    close('layout');
+    dispatch({ type: 'APPLY_LAYOUT_PRESET', layoutTree: result.tree });
+  };
+
+  const removeSavedLayoutPreset = (name: string) => {
+    if (!window.confirm(`删除布局方案“${name}”？不会删除文档或项目文件。`)) return;
+    if (!presetStore.remove(name)) {
+      dispatch({ type: 'NOTICE', message: '布局方案未能删除，本机原有设置保持不变' });
+      return;
+    }
+    setLayoutPresets(presetStore.list());
   };
 
   return (
@@ -238,6 +278,19 @@ export function DocumentToolbar() {
             >左右分屏</button>
             {!legacyUsable && <p className="toolbar__detail">当前是多窗格布局。用各窗格标题栏的控件分屏或收起。</p>}
             {advanced && <p className="toolbar__warning">{advancedTitle}</p>}
+            <div className="toolbar__popover-title toolbar__popover-title--section">命名布局方案</div>
+            <p className="toolbar__detail">只保存窗格排列与分隔比例，不保存文档、草稿、项目路径或密钥。</p>
+            <button type="button" className="toolbar__option" onClick={saveCurrentLayoutPreset}>保存当前布局方案…</button>
+            {layoutPresets.length === 0
+              ? <p className="toolbar__detail">尚未保存布局方案</p>
+              : layoutPresets.map((preset) => (
+                <div className="toolbar__preset-row" key={preset.name}>
+                  <button type="button" className="toolbar__option" title={`应用布局方案：${preset.name}`}
+                    onClick={() => applySavedLayoutPreset(preset)}>应用：{preset.name}</button>
+                  <button type="button" className="toolbar__preset-delete" aria-label={`删除布局方案 ${preset.name}`}
+                    title="删除布局方案" onClick={() => removeSavedLayoutPreset(preset.name)}>删除</button>
+                </div>
+              ))}
             {dormant.length > 0 && <>
               <div className="toolbar__popover-title toolbar__popover-title--section">收起的窗格</div>
               {dormant.map((groupId) => (
