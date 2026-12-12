@@ -183,7 +183,7 @@ export function createAiHostExtension(deps:AiHostDeps){
       :services.models.clearCredential(deps.actorId,profileId);
      return reply(result.status==='ready'?200:409,result);
     }
-    if(path==='/api/extensions/ai/models')return reply(200,{status:'ready',profiles:manager?manager.models()?.list(deps.actorId)??[]:services.models.list(deps.actorId)});
+    if(path==='/api/extensions/ai/models')return reply(200,{status:'ready',profiles:manager?manager.models()?.list(deps.actorId)??[]:services.models.list(deps.actorId),...(manager?{groups:manager.modelGroups()}: {})});
     if(path==='/api/extensions/ai/model-catalog-state'){
      if(!request.isAuthorized()||!allowProject(projectId))return rejected();
      return reply(200,{status:'ready',...catalogState()});
@@ -241,7 +241,7 @@ export function createAiHostExtension(deps:AiHostDeps){
     }
     const list=await index(projectId);
     if(list.status!=='ready'||!allowProject(projectId))return rejected();
-    if(path==='/api/extensions/ai/list')return reply(200,list);
+    if(path==='/api/extensions/ai/list')return reply(200,manager?{...list,selectionScope:manager.selectionScope()}:list);
     const projectDataId=body.projectDataId as string,sessionId=body.sessionId as string;
     if(list.projectDataId!==projectDataId||!list.sessionIds.includes(sessionId))return rejected();
     const result=await services.sessions.read({projectId,projectDataId,sessionId});
