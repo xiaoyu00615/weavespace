@@ -187,7 +187,7 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
    if(!alive.current)return;
    if(r.status!=='ready'){
     const d=parseAiProviderProbeDiagnostic(r.diagnostic);
-    const detail=d?[d.httpStatus!==undefined?'HTTP '+d.httpStatus:'未收到 HTTP 响应',d.networkCode?'网络错误码：'+d.networkCode:null,'耗时 '+d.elapsedMs+' ms'].filter(Boolean).join(' · '):'';
+    const detail=d?[d.httpStatus!==undefined?'HTTP '+d.httpStatus:'未收到 HTTP 响应',d.networkCode?'网络错误码：'+d.networkCode:null,d.protocolCode?'协议错误码：'+d.protocolCode:null,'耗时 '+d.elapsedMs+' ms'].filter(Boolean).join(' · '):'';
     report(false,(probeFailure[r.status]??'连接未确认')+(detail?'；'+detail:''));
     if(r.status==='conflict')setLoadState('conflict');return;
    }
