@@ -1,11 +1,17 @@
 name: WeaveSpace V0.1.1 clipboard intent
 on:
   push:
-    branches: [fix/v011-hf06-03-clipboard]
+    branches: [fix/v011-hf06-03-clipboard, fix/v011-hf06-03b-file-copy]
   pull_request:
     branches: [release/v0.1-personal]
     paths:
       - 'apps/shell/src/state/file-clipboard.ts'
+      - 'packages/storage/copy-entry.ts'
+      - 'packages/storage/local-provider.ts'
+      - 'apps/server/src/structure-change.ts'
+      - 'apps/server/src/server.ts'
+      - 'tests/suites/181-file-copy.test.ts'
+      - 'tests/suites/72-s11ux02c02-structure-host.test.ts'
       - 'apps/shell/src/state/tree-commands.ts'
       - 'apps/shell/src/components/TreeCommandsContext.tsx'
       - 'apps/shell/src/components/MoveEntryDialog.tsx'
@@ -39,7 +45,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Clipboard intent and existing structure contracts
         run: |
-          node --experimental-strip-types --test tests/suites/180-file-clipboard.test.ts tests/suites/73-s11ux02c02-structure-shell.test.ts tests/suites/106-s11ux02c05-tree-interactions.test.ts 2>&1 | Tee-Object -FilePath clipboard-intent.tap
+          node --experimental-strip-types --test tests/suites/181-file-copy.test.ts tests/suites/72-s11ux02c02-structure-host.test.ts tests/suites/180-file-clipboard.test.ts tests/suites/73-s11ux02c02-structure-shell.test.ts tests/suites/106-s11ux02c05-tree-interactions.test.ts 2>&1 | Tee-Object -FilePath clipboard-intent.tap
           exit $LASTEXITCODE
       - name: Typecheck
         run: |
