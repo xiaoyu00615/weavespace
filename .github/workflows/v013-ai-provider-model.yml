@@ -7,6 +7,10 @@ on:
       - 'packages/contracts/ai-provider-catalog.ts'
       - 'packages/contracts/ai-model-catalog.ts'
       - 'tests/suites/184-ai-provider-catalog.test.ts'
+      - 'packages/ai/provider-model-config.ts'
+      - 'packages/ai/model-service.ts'
+      - 'packages/ai/chat-completions-adapter.ts'
+      - 'tests/suites/185-ai-provider-model-config.test.ts'
       - '.github/workflows/v013-ai-provider-model.yml'
 permissions:
   contents: read
@@ -33,7 +37,7 @@ jobs:
       - name: Provider metadata and migration contract
         run: |
           set -o pipefail
-          node --experimental-strip-types --test tests/suites/184-ai-provider-catalog.test.ts 2>&1 | tee ai-provider-contract.tap
+          node --experimental-strip-types --test tests/suites/184-ai-provider-catalog.test.ts tests/suites/185-ai-provider-model-config.test.ts 2>&1 | tee ai-provider-contract.tap
       - name: Typecheck
         run: |
           npm ci --ignore-scripts
