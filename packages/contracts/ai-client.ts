@@ -1,3 +1,4 @@
+import type {AiAdapterPluginsPort} from './ai-adapter-plugins.ts';
 import type {AiProviderSettingsPort} from './ai-provider-settings.ts';
 import type {AiCatalogProfile} from './ai-model-catalog.ts';
 /** Renderer-safe port. The plugin has no transport, raw handles, or credential read API. */
@@ -16,6 +17,7 @@ export interface AiCatalogState {readonly catalog:readonly AiCatalogProfile[];re
 export interface AiClientPort {
  /** Explicit V2 capability; old Host stays on V1 until integration. */
  readonly providerSettings?:AiProviderSettingsPort;
+ readonly adapterPlugins?:AiAdapterPluginsPort;
  /** Read-only distinction between mode denial and a Host without the AI extension. */
  availability?():Promise<AiHostAvailability>;
  projects():Promise<readonly AiProject[]>;
