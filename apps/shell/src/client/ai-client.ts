@@ -1,5 +1,5 @@
 import {parseAiProviderCatalogV2} from '../../../../packages/contracts/ai-provider-catalog.ts';
-import type {AiProviderSettingsState,AiProviderSettingsPort,AiProviderSettingsSaveResult,AiProviderProbeResult,AiProviderProbeFailure,AiProviderOperationOptions,AiProviderOperationPhase} from '../../../../packages/contracts/ai-provider-settings.ts';
+import type {AiProviderSettingsState,AiProviderSettingsPort,AiProviderSettingsSaveResult,AiProviderProbeResult,AiProviderProbeFailure,AiProviderOperationOptions,AiProviderOperationPhase,AiApprovalModeResult} from '../../../../packages/contracts/ai-provider-settings.ts';
 import {parseAiCatalog} from '../../../../packages/contracts/ai-model-catalog.ts';
 import type {AiClientPort,AiConversation,AiMessage,AiProfile,AiTurnResult,AiTurnEvent} from '../../../../packages/contracts/ai-client.ts';
 import {createLiveClient,probeAiHostAvailability} from './client-api.ts';
@@ -85,9 +85,16 @@ export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
    !Array.isArray(s.configuredProviderIds)||!s.configuredProviderIds.every(id=>typeof id==='string'&&catalog.providers.some(p=>p.id===id))||
    new Set(s.configuredProviderIds).size!==s.configuredProviderIds.length)throw Error('配置状态异常');
   if(s.approvalMode!==undefined&&s.approvalMode!=='strict'&&s.approvalMode!=='personal')throw Error('批准模式异常');
-  return {catalog,revision:s.revision,canSave:s.canSave,configuredProviderIds:s.configuredProviderIds as string[],...(s.approvalMode?{approvalMode:s.approvalMode}:{})};
+  if(s.approvalModeEditable!==undefined&&typeof s.approvalModeEditable!=='boolean'||s.approvalModeRemembered!==undefined&&typeof s.approvalModeRemembered!=='boolean')throw Error('批准模式状态异常');
+  return {catalog,revision:s.revision,canSave:s.canSave,configuredProviderIds:s.configuredProviderIds as string[],...(s.approvalMode?{approvalMode:s.approvalMode}:{}),...(s.approvalModeEditable===true?{approvalModeEditable:true,approvalModeRemembered:s.approvalModeRemembered===true}:{})};
  };
  const providerSettings:AiProviderSettingsPort={
+  async changeApprovalMode(mode,remember,expectedMode,signal){
+   const {response,b}=await providerRequest('mode',{mode,remember,expectedMode},70_000,{signal});
+   if(response.ok&&b.status==='ready'&&b.mode===mode&&typeof b.remembered==='boolean'&&b.remembered===(mode==='personal'&&remember))return {status:'ready',mode,remembered:b.remembered};
+   const statuses=['busy','denied','invalid','cancelled','approval-timeout','approval-unavailable','unavailable','conflict'];
+   return {status:typeof b.status==='string'&&statuses.includes(b.status)?b.status:'unavailable'} as AiApprovalModeResult;
+  },
   async supported(){try{const {response}=await providerRequest('read',{},JSON_TIMEOUT);return response.status!==404;}catch{return true;}},
   async read(){const {response,b}=await providerRequest('read',{},JSON_TIMEOUT);if(!response.ok||b.status!=='ready')throw Error('配置读取未确认');return state(b.state);},
   async save(catalog,edits,expectedRevision,options){
