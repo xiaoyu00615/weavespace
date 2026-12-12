@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseDevArgs, childEnv } from './v01-config.mjs';
 import {ensureStoreKind,STORE_KIND_FILE} from '../release/manager.mjs';
+import {probeDevEndpoint,diagnoseDevEndpoints,proxyStatus,publicProbe} from './v01-diagnostics.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const shellDir = join(root, 'apps/shell');
@@ -48,14 +49,6 @@ export async function waitForOwnedExit(label, state, timeoutMs=10000, report=con
     return timely;
   }finally{if(timer!==undefined)clearTimeout(timer);}
 }
-async function health(port) {
-  try {
-    const r = await fetch(url(port) + '/api/health', { signal: AbortSignal.timeout(1000), redirect: 'error' });
-    if (!r.ok) return null;
-    const h = await r.json();
-    return h.status === 'APPLIED' && h.mode === 'live' && h.workspaceMode === 'multi' ? h : null;
-  } catch { return null; }
-}
 function readAiConfig(path) {
   if (!path) return undefined;
   const stat = lstatSync(path);
@@ -68,13 +61,16 @@ function requireFile(path, hint) {
   if (!existsSync(path)) throw Error(hint);
 }
 async function doctor(c) {
-  const h = await health(c.hostPort), s = await health(c.shellPort);
+  const d=await diagnoseDevEndpoints(c.hostPort,c.shellPort);
   console.log(JSON.stringify({ node: process.version, repository: root, store: c.store,
     storeExists: existsSync(c.store), storeKindMarkerPresent:existsSync(join(c.store,STORE_KIND_FILE)), hostPort: c.hostPort, shellPort: c.shellPort,
     hostEntryExists: existsSync(hostEntry), viteInstalled: existsSync(vite),
     previewBuilt: existsSync(join(shellDir, 'dist/index.html')),
-    hostManagedHealth: !!h, shellManagedHealth: !!s,
-    proxyIdentityMatches: !!h && !!s && h.workspaceKey === s.workspaceKey,
+    hostManagedHealth:d.host.state==='ready', shellManagedHealth:d.proxy.state==='ready',
+    proxyIdentityMatches:d.proxyStatus==='workspace-match',
+    checks:{host:publicProbe(d.host),proxy:publicProbe(d.proxy),shell:publicProbe(d.ui),ai:publicProbe(d.ai)},
+    proxyStatus:d.proxyStatus,
+    workspaceLockPresent:existsSync(join(c.store,'workspace.lock')),
     aiConfigSpecified: !!c.aiConfig, aiConfigExists: !!c.aiConfig && existsSync(c.aiConfig)
   }, null, 2));
   // Diagnostic observations only; no secrets, no claim of ownership, no repair.
@@ -107,6 +103,8 @@ export async function run(c) {
     const {createBootstrapStore,loadBootstrapVault}=await import('./v01-ai-bootstrap.mjs');
     aiRaw=createBootstrapStore(c.store,loadBootstrapVault(root)).load();
   }
+  const started=performance.now();
+  const elapsed=()=>Math.round(performance.now()-started);
   let host, shell, reader, requested = false, sent = false, ready = false;
   function stop() {
     requested = true;
@@ -135,27 +133,32 @@ export async function run(c) {
       host = child(['--experimental-strip-types', ipcEntry, hostEntry, '--workspace-store', c.store, String(c.hostPort)], root, childEnv(process.env, c.hostPort, aiRaw), true);
       console.log('Host PID: ' + host.p.pid);
     }
-    let h = null;
+    let h = {state:'not-probed'};
     const deadline = Date.now() + 30000;
     while (!requested && !host?.closed && Date.now() < deadline) {
-      if (!withHost || host.ready) h = await health(c.hostPort);
-      if (h) break;
+      if (!withHost || host.ready) h = await probeDevEndpoint(c.hostPort,'/api/health');
+      if (h.state==='ready') break;
       await delay(150);
     }
     if (requested) return;
-    if (!h || host?.closed) throw Error('Managed Host not ready on ' + url(c.hostPort));
+    if (h.state!=='ready' || host?.closed) throw Error('Managed Host not ready on ' + url(c.hostPort)+' | '+(host?.closed?'owned process exited '+String(host.code):h.state)+' | run npm run dev:doctor with the same store and ports; do not delete workspace.lock');
+    console.log('Host ready after '+elapsed()+' ms');
     if (withShell) {
       shell = child([vite, ...(c.mode === 'preview' ? ['preview'] : []), '--host', '127.0.0.1', '--port', String(c.shellPort), '--strictPort'], shellDir, childEnv(process.env, c.hostPort));
       console.log('Shell PID: ' + shell.p.pid);
       const deadline = Date.now() + 30000;
+      let lastProxy='not-probed',lastUi='not-probed';
       while (!requested && !shell.closed && !host?.closed && Date.now() < deadline) {
         const [direct, proxied, ui] = await Promise.all([
-          health(c.hostPort), health(c.shellPort),
-          fetch(url(c.shellPort) + '/', { signal: AbortSignal.timeout(1000), redirect: 'error' }).then(r => r.ok).catch(() => false)
+          probeDevEndpoint(c.hostPort,'/api/health'), probeDevEndpoint(c.shellPort,'/api/health'),
+          probeDevEndpoint(c.shellPort,'/')
         ]);
-        if (direct && proxied && direct.workspaceKey === proxied.workspaceKey && ui) { ready = true; break; }
+        lastProxy=proxyStatus(direct,proxied);lastUi=ui.state;
+        if (['workspace-match','identity-not-available'].includes(lastProxy)&&ui.state==='ready') { ready=true;break; }
         await delay(150);
       }
+      if(!requested&&!ready)console.error('Shell readiness: proxy='+lastProxy+' | UI='+lastUi+' | run npm run dev:doctor with the same store and ports');
+      if(ready)console.log('Shell ready after '+elapsed()+' ms | proxy='+lastProxy);
     } else ready = true;
     if (requested) return;
     if (!ready || shell?.closed || host?.closed) throw Error('Shell/Host readiness not confirmed');
@@ -172,6 +175,7 @@ export async function run(c) {
       console.log('AI HOST DISABLED: this launch starts the core workbench only. If AI was explicitly initialized, restart with npm run dev:ai using the same store.');
     }
     console.log('DEV READY: ' + url(withShell ? c.shellPort : c.hostPort) + '/');
+    console.log('Startup total: '+elapsed()+' ms');
     await Promise.race([host?.done, shell?.done].filter(Boolean));
     if (!requested) { console.error('Owned process stopped unexpectedly'); process.exitCode = 1; }
   } finally {
