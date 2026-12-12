@@ -5,6 +5,7 @@ import { createInterface } from 'node:readline';
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {attachAiModeTerminal} from './ai-mode-terminal.mjs';
 import { parseDevArgs, childEnv } from './v01-config.mjs';
 import {ensureStoreKind,STORE_KIND_FILE} from '../release/manager.mjs';
 import {probeDevEndpoint,diagnoseDevEndpoints,proxyStatus,publicProbe} from './v01-diagnostics.mjs';
@@ -110,9 +111,10 @@ export async function run(c) {
   }
   const started=performance.now();
   const elapsed=()=>Math.round(performance.now()-started);
-  let host, shell, reader, requested = false, sent = false, ready = false;
+  let host, shell, reader, modeTerminal, requested = false, sent = false, ready = false;
   function stop() {
     requested = true;
+    modeTerminal?.close();
     if (host && !host.closed && host.p.connected && !sent) {
       sent = true;
       host.p.send('ws-release:shutdown', e => {
@@ -128,15 +130,16 @@ export async function run(c) {
     if (withShell) await portFree(c.shellPort);
     if (requested) return;
     reader = createInterface({ input: process.stdin, terminal: false });
-    reader.on('line', line => { if (line.trim().toLowerCase() === 'q') stop(); });
+    reader.on('line', line => { if (line.trim().toLowerCase() === 'q') stop(); else modeTerminal?.line(line.trim()); });
     console.log('DEV ONLY | store=' + c.store + ' | Host=' + c.hostPort + ' | Shell=' + c.shellPort);
     console.log('Host API: ' + url(c.hostPort) + '/');
     console.log('Shell URL: ' + url(c.shellPort) + '/'+ (withShell?' (this launcher)':' (start separately; not verified by Host-only mode)'));
     console.log('Save documents first; then enter q + Enter or Ctrl+C to stop owned processes.');
     if (withHost) {
-      if(c.bootstrap)console.log('AI APPROVAL MODE: '+(c.approvalMode==='personal'?'PERSONAL (trusted local plugins; configuration and probes skip per-operation approval)':'STRICT (Windows approval for each configuration operation)'));
+      if(c.bootstrap)console.log('AI APPROVAL MODE: '+(c.approvalModeExplicit?(c.approvalMode==='personal'?'PERSONAL (trusted local plugins; configuration and probes skip per-operation approval)':'STRICT (Windows approval for each configuration operation)'):'RESTORE (strict if no trusted saved preference)'));
       ensureStoreKind(c.store,'development',{create:true});
-      host = child(['--experimental-strip-types', ipcEntry, hostEntry, '--workspace-store', c.store, String(c.hostPort), ...(c.bootstrap?['--ai-approval',c.approvalMode??'strict']:[])], root, childEnv(process.env, c.hostPort, aiRaw), true);
+      host = child(['--experimental-strip-types', ipcEntry, hostEntry, '--workspace-store', c.store, String(c.hostPort), ...(c.bootstrap?['--ai-approval',c.approvalModeExplicit?c.approvalMode:'auto']:[])], root, childEnv(process.env, c.hostPort, aiRaw), true);
+      if(c.bootstrap)modeTerminal=attachAiModeTerminal(host.p);
       console.log('Host PID: ' + host.p.pid);
     }
     let h = {state:'not-probed'};
