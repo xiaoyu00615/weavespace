@@ -52,6 +52,7 @@ export function createProviderProbe(deps:Deps){
   const controller=new AbortController();
   const forward=()=>controller.abort();
   signal.addEventListener('abort',forward,{once:true});
+  if(signal.aborted)controller.abort();
   let timer:ReturnType<typeof setTimeout>|undefined,revoked:ReturnType<typeof setInterval>|undefined;
   let expired=false,secret='',remoteFailure:AiProviderProbeFailure|undefined;
   const check=()=>{if(!allowed()||controller.signal.aborted)throw Error('cancelled');};
@@ -62,6 +63,7 @@ export function createProviderProbe(deps:Deps){
    const endpoint=q.operation==='discover'?q.baseUrl+'/models':normalizeAiEndpoint(q.baseUrl,'base');
    if(q.credential.source==='saved'&&(!saved||saved.protocol!==q.protocol||saved.baseUrl!==q.baseUrl))return failure('missing-key');
    const details=Object.freeze({operation:q.operation,endpoint,providerId:q.providerId,credentialSource:q.credential.source,...(q.operation==='test'?{modelId:q.modelId}:{})});
+   check();
    revoked=setInterval(()=>{if(!allowed())controller.abort();},100);
    if(!await abortable(deps.approve(details,controller.signal),controller.signal))return failure('cancelled');
    check();
@@ -74,8 +76,9 @@ export function createProviderProbe(deps:Deps){
    timer=setTimeout(()=>{expired=true;controller.abort();},timeout);
    const fetcher:typeof fetch=async(input,init)=>{
     check();
-    const r=await abortable((deps.fetcher??fetch)(input,{...init,redirect:'error',signal:controller.signal}),controller.signal);
-    if(!r.ok){remoteFailure=httpStatus(r.status);void r.body?.cancel().catch(()=>{});}
+    let r:Response;
+    try{r=await abortable((deps.fetcher??fetch)(input,{...init,redirect:'error',signal:controller.signal}),controller.signal);}catch{throw new ModelServiceError('network');}
+    if(!r.ok)remoteFailure=httpStatus(r.status);
     return r;
    };
    if(q.operation==='test'){
@@ -91,7 +94,7 @@ export function createProviderProbe(deps:Deps){
     return {status:'ready',operation:'test'};
    }
    const r=await fetcher(endpoint,{method:'GET',headers:{Authorization:'Bearer '+secret,Accept:'application/json'}});
-   if(!r.ok)return failure(remoteFailure??'provider');
+   if(!r.ok){void r.body?.cancel().catch(()=>{});return failure(remoteFailure??'provider');}
    if(!r.body||!r.headers.get('content-type')?.toLowerCase().startsWith('application/json')){void r.body?.cancel().catch(()=>{});return failure('protocol');}
    const reader=r.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
    let bytes=0,body='';
