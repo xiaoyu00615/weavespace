@@ -623,15 +623,19 @@ try{
  });
  await test('SET04-native-modal-exact-dock-order-empty-slots-and-independent-selection',async()=>{
   await click('#workbench-nav-plugins');
-  await wait("!!document.querySelector('[data-plugin-id=\\\"weavespace.ai-chat\\\"]')");
-  const enable=await ev(`(()=>{const row=document.querySelector('[data-plugin-id="weavespace.ai-chat"]');const b=[...row.querySelectorAll('button')].find(x=>x.textContent.trim()==='启用');if(!b)return false;b.click();return true})()`);
-  if(enable)await delay(250);
+  const plugin='weavespace.ai-chat',control='[data-plugin="'+plugin+'"]';
+  await wait("!!document.querySelector("+JSON.stringify('[data-plugin-select="'+plugin+'"]')+")");
+  await click('[data-plugin-select="'+plugin+'"]');
+  await wait("!!document.querySelector("+JSON.stringify(control)+")");
+  if(await ev("document.querySelector("+JSON.stringify(control)+").dataset.active")!=='true')await click(control);
+  await wait("document.querySelector("+JSON.stringify(control)+")?.dataset.active==='true'");
   await click('#workbench-nav-projects');
   await wait("document.querySelectorAll('.ws-side-dock__tabs [role=tab]').length>=2");
   const dock=".ws-side-dock__tabs [role=tab]";
   const state=()=>ev(`JSON.stringify({tabs:window.__wsLifecycle().tabs,groups:window.__wsLifecycle().groups,selected:[...document.querySelectorAll('${dock}[aria-selected=true]')].map(x=>x.id),expanded:document.querySelector('.ws-side-dock__toggle').getAttribute('aria-expanded')})`);
   const before=await state(),requests=report.requests.length;
   const names=await ev(`[...document.querySelectorAll('${dock}')].map(e=>e.getAttribute('aria-label'))`);
+  await ev("document.querySelector('.ws-side-dock__settings').focus()");
   await click('.ws-side-dock__settings');
   await wait("document.querySelector('.ws-settings')?.open&&document.querySelector('.ws-settings [role=tab][aria-selected=true]')");
   assert.equal(await ev("document.querySelectorAll('.ws-settings[open]').length"),1);
