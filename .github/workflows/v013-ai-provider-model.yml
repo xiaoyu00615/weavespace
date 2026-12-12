@@ -110,6 +110,17 @@ jobs:
           if (Test-Path -LiteralPath $env:WS_CI_OWNED_TEMP) { throw 'Unexpected existing fixture' }
           New-Item -ItemType Directory -Path $env:WS_CI_OWNED_TEMP | Out-Null
           try { & tools/browser/run-ai-chat-managed.ps1 } finally { Remove-Item -LiteralPath $env:WS_CI_OWNED_TEMP -Recurse -Force }
+      - name: Full Shell and real Managed Host personal mode browser gate
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WS_CFG08_BROWSER: '1'
+          WS_CFG08_PERSONAL: '1'
+        run: |
+          $env:WS_CI_OWNED_TEMP = Join-Path $env:RUNNER_TEMP "cfg08-personal-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          if (Test-Path -LiteralPath $env:WS_CI_OWNED_TEMP) { throw 'Unexpected existing fixture' }
+          New-Item -ItemType Directory -Path $env:WS_CI_OWNED_TEMP | Out-Null
+          try { & tools/browser/run-ai-chat-managed.ps1 } finally { Remove-Item -LiteralPath $env:WS_CI_OWNED_TEMP -Recurse -Force }
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
