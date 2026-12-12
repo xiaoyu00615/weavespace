@@ -7,12 +7,14 @@ import {createAiWorkState} from '../../../plugins/ai-chat/work-state.ts';
 import type {AiProviderSettingsPort,AiProviderSettingsState} from '../../../packages/contracts/ai-provider-settings.ts';
 // Test-only fixture. No real key, project, native approval, storage or network.
 let stored:AiProviderSettingsState={catalog:{version:2,providers:[]},revision:null,configuredProviderIds:[],canSave:true};
-let offline=true,fail=true,sequence=0;
+let offline=true,fail=true,sequence=0,holdProbe=false,holdSave=false;
+const pendingUntilAbort=(signal?:AbortSignal)=>new Promise<never>((_,reject)=>{if(signal?.aborted)reject(Error('fixture abort'));else signal?.addEventListener('abort',()=>reject(Error('fixture abort')),{once:true});});
 const work=createAiWorkState();
 const port:AiProviderSettingsPort={
- async probe(q){if(offline)return {status:'unavailable'};if(q.credential.source!=='draft'||q.credential.secret!=='fixture-only-key')return {status:'auth'};return q.operation==='discover'?{status:'ready',operation:'discover',models:['wire-a','wire-c']}:{status:'ready',operation:'test'};},
+ async probe(q,options){if(holdProbe){options?.onPhase?.('approval');await pendingUntilAbort(options?.signal);}if(offline)return {status:'unavailable'};if(q.credential.source!=='draft'||q.credential.secret!=='fixture-only-key')return {status:'auth'};return q.operation==='discover'?{status:'ready',operation:'discover',models:['wire-a','wire-c']}:{status:'ready',operation:'test'};},
  async read(){if(offline)throw Error('fixture unavailable');return stored;},
- async save(catalog,edits,revision){
+ async save(catalog,edits,revision,options){
+  if(holdSave){options?.onPhase?.('approval');await pendingUntilAbort(options?.signal);}
   if(fail)return {status:'unavailable'};
   if(revision!==stored.revision)return {status:'conflict'};
   const ids=new Set(stored.configuredProviderIds);
@@ -37,5 +39,5 @@ const chatPort:AiClientPort={
  async send(){return {status:'unavailable'};}
 };
 function ChatFixture(){return <><button id="remove-model" onClick={()=>{removeModel=true;chatWork.notifyModelsChanged();}}>remove model</button><ChatPanel port={chatPort} work={chatWork}/></>;}
-function Fixture(){const [mounted,setMounted]=useState(true);return <><button id="host-online" onClick={()=>{offline=false;}}>fixture online</button><button id="save-ok" onClick={()=>{fail=false;}}>fixture save succeeds</button><button id="toggle" onClick={()=>setMounted(v=>!v)}>toggle settings</button>{mounted&&<ProviderSettingsPage port={port} work={work}/>}</>;}
+function Fixture(){const [mounted,setMounted]=useState(true);return <><button id="host-online" onClick={()=>{offline=false;}}>fixture online</button><button id="save-ok" onClick={()=>{fail=false;}}>fixture save succeeds</button><button id="hold-probe" onClick={()=>{holdProbe=!holdProbe;}}>hold probe</button><button id="hold-save" onClick={()=>{holdSave=!holdSave;}}>hold save</button><button id="toggle" onClick={()=>setMounted(v=>!v)}>toggle settings</button>{mounted&&<ProviderSettingsPage port={port} work={work}/>}</>;}
 createRoot(document.getElementById('root')!).render(location.search==='?chat'?<ChatFixture/>:<Fixture/>);
