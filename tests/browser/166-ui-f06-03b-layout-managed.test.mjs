@@ -146,7 +146,28 @@ try{
    assert.equal(report.requests.filter(q=>q.path==='/api/save').length,0);
    assert.equal(await raw(A),savedA);assert.equal(await raw(foreign),fInitial);
  });
- exit=report.cases.length===6&&report.cases.every(x=>x.ok)?0:1;
+ await test('M07-file-double-click-opens-and-F2-still-renames',async()=>{
+   await wait(live(B));
+   // The file is not yet open: focus its row and prove F2 remains the explicit rename path.
+   const focused=await ev(`(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==='notes.md');if(!n)return false;n.closest('.tree__row')?.focus();return document.activeElement===n.closest('.tree__row')})()`);
+   assert.equal(focused,true,'notes.md row must be focusable');
+   await key('F2',113);
+   await wait("!!document.querySelector('.tree__create-input[aria-label=\\\"新名称\\\"]')");
+   await key('Escape',27);
+   await wait("!document.querySelector('.tree__create-input[aria-label=\\\"新名称\\\"]')");
+   // Now dispatch a real two-click sequence at the filename span (click.detail 1 then 2).
+   const point=await ev(`(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==='notes.md');if(!n)return null;const r=n.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+   assert.ok(point,'notes.md must be visible in the active project tree');
+   await send('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',buttons:1,clickCount:1});
+   await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',buttons:0,clickCount:1});
+   await delay(70);
+   await send('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',buttons:1,clickCount:2});
+   await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',buttons:0,clickCount:2});
+   await wait("document.querySelector('.editor__area')?.value==='# A / notes\\n'");
+   assert.equal(await ev("!!document.querySelector('.tree__create-input[aria-label=\\\"新名称\\\"]')"),false,'double click must open, not enter rename');
+   await shot('double-click-open');
+ });
+ exit=report.cases.length===7&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'browser166-layout.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit,fatal:report.fatal}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);

@@ -4,6 +4,8 @@ on:
     branches: [release/v0.1-personal]
     paths:
       - 'apps/shell/src/layout/**'
+      - 'apps/shell/src/components/FileTreeRow.tsx'
+      - 'apps/shell/src/components/TreeBranch.tsx'
       - 'apps/shell/src/components/side-dock/**'
       - 'apps/shell/src/components/dock/**'
       - 'apps/shell/src/styles/shell.css'
