@@ -99,8 +99,9 @@ export function createAiHostExtension(deps:AiHostDeps){
       return permit()?reply(result.status==='ready'?200:409,result):rejected();
      }
      if(path==='/api/extensions/ai/provider-settings-probe'){
+      if(!exact(body,['probe']))return invalid();
       if(active.size>=4)return reply(409,{status:'busy'});
-      const result=await manager.probe(body,permit,request.signal);
+      const result=await manager.probe(body.probe,permit,request.signal);
       return permit()?reply(result.status==='ready'?200:409,result):rejected();
      }
      return null;
