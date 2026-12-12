@@ -11,6 +11,10 @@ on:
       - 'packages/ai/model-service.ts'
       - 'packages/ai/chat-completions-adapter.ts'
       - 'tests/suites/185-ai-provider-model-config.test.ts'
+      - 'apps/server/src/ai-approved-provider-store.ts'
+      - 'apps/server/src/ai-approved-catalog.ts'
+      - 'tests/suites/186-ai-approved-provider-store.test.ts'
+      - 'tests/native/ai-approved-provider-store.test.mjs'
       - '.github/workflows/v013-ai-provider-model.yml'
 permissions:
   contents: read
@@ -37,17 +41,25 @@ jobs:
       - name: Provider metadata and migration contract
         run: |
           set -o pipefail
-          node --experimental-strip-types --test tests/suites/184-ai-provider-catalog.test.ts tests/suites/185-ai-provider-model-config.test.ts 2>&1 | tee ai-provider-contract.tap
+          node --experimental-strip-types --test tests/suites/184-ai-provider-catalog.test.ts tests/suites/185-ai-provider-model-config.test.ts tests/suites/186-ai-approved-provider-store.test.ts 2>&1 | tee ai-provider-contract.tap
       - name: Typecheck
         run: |
           npm ci --ignore-scripts
           npm run typecheck
+      - name: Build and test real Windows credential vault
+        if: runner.os == 'Windows'
+        run: |
+          set -o pipefail
+          node tools/build-ai-credential-native.mjs
+          node --experimental-strip-types --test tests/native/ai-approved-provider-store.test.mjs 2>&1 | tee ai-provider-native.tap
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: v013-ai-provider-contract-${{ matrix.os }}
-          path: ai-provider-contract.tap
+          path: |
+            ai-provider-contract.tap
+            ai-provider-native.tap
       - name: Source integrity
         if: always()
         run: git diff --exit-code HEAD --
