@@ -8,7 +8,7 @@ if(!url||new URL(url).hostname!=='127.0.0.1'||!Number.isInteger(port)||!dir)thro
 mkdirSync(dir,{recursive:true});
 const report={scope:'actual Shell + managed Host + native session storage; synthetic upstream/vault, no real provider',head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cases:[],snapshots:[],requests:[],responses:[]};
 let ws,seq=0,exit=2;
-let discardDecision=null,discardDialogs=0,stageDecision=null,stageDialogs=0,dialogError=null,denyRead=false,readDenials=0;
+let discardDecision=null,discardDialogs=0,stageDecision=null,stageDialogs=0,dialogError=null,denyRead=false,readDenials=0,denyCatalog=false,catalogDenials=0;
 const pending=new Map();
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const http=async path=>{const r=await fetch('http://127.0.0.1:'+port+path,{signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error('CDP HTTP '+r.status);return r.json()};
@@ -68,7 +68,9 @@ try{
   }
   if(m.method==='Fetch.requestPaused'){
    const id=m.params.requestId;
-   if(denyRead&&new URL(m.params.request.url).pathname==='/api/extensions/ai/read'){
+   if(denyCatalog&&new URL(m.params.request.url).pathname==='/api/extensions/ai/model-catalog-state'){
+    catalogDenials++;void send('Fetch.fulfillRequest',{requestId:id,responseCode:503,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({status:'unavailable'})).toString('base64')});
+   }else if(denyRead&&new URL(m.params.request.url).pathname==='/api/extensions/ai/read'){
     readDenials++;
     void send('Fetch.fulfillRequest',{requestId:id,responseCode:503,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({status:'unavailable'})).toString('base64')});
    }else void send('Fetch.continueRequest',{requestId:id});
@@ -138,7 +140,8 @@ try{
    await wait(text(settings,'当前 Host 已生效 1 个模型'));
   };
   const closeSettings=async()=>{await click('[data-settings-close]');await wait("!document.querySelector('.ws-settings').open");};
-  await openSettings();
+  denyCatalog=true;await send('Fetch.enable',{patterns:[{urlPattern:'*/api/extensions/ai/model-catalog-state',requestStage:'Request'}]});
+  await openSettings();await wait(text(catalog,'无法核对持久化目录'));assert.ok(catalogDenials>0);
   assert.equal(await ev(exists(panel+' .ws-ai-chat__catalog')),false,'settings do not replace chat');
   assert.equal(await ev("!!document.querySelector('.ws-ai-chat__composer')"),true);
   assert.deepEqual(await ev("[...document.querySelectorAll('.ws-settings [role=tab]')].map(x=>x.textContent.trim().slice(1))"),await ev("[...document.querySelectorAll('.ws-side-dock__tabs [role=tab]')].map(x=>x.getAttribute('aria-label'))"));
@@ -150,6 +153,7 @@ try{
   await shot('settings');
   assert.equal(await ev("document.querySelector('.ws-ai-chat__catalog input[placeholder=\"例如：我的 API 服务\"]').disabled"),true,'unread catalog cannot become replacement');
   assert.equal(await ev("Array.from(document.querySelectorAll('.ws-ai-chat__catalog button')).find(b=>b.textContent==='保存并在重启后应用').disabled"),true);
+  denyCatalog=false;await send('Fetch.disable');
   await clickText(catalog+' button','读取当前目录');
   await wait(text(catalog,'https://provider.example/v1/chat/completions'));
   assert.ok(report.responses.some(q=>q.path==='/api/extensions/ai/model-catalog-state'&&q.status===200));
@@ -157,7 +161,7 @@ try{
   await fill(catalog+' label input[placeholder="例如：我的 API 服务"]','Draft provider');
   await fill(catalog+' input[placeholder="https://example.com/v1"]','https://draft.example/v1');
   await fill(catalog+' input[placeholder="供应商提供的模型 ID"]','draft-model');
-  await clickText(catalog+' button','保存到草稿');
+  await clickText(catalog+' button','加入待保存目录');
   await wait(text(catalog,'2/32 项'));
   assert.equal(await ev('document.querySelectorAll(".ws-ai-chat__scope select")[1].options.length'),2,'draft must not change active model selector');
   assert.equal(report.requests.filter(q=>q.path.startsWith('/api/extensions/ai/')).length,requestsBeforeDraft,'draft editing must not reach Host');
@@ -173,7 +177,7 @@ try{
   await wait("document.querySelectorAll('.ws-ai-chat__scope select')[1]?.value==='browser-test'");
   await openSettings();await wait(text(catalog,'Draft provider'));
   await closeSettings();await discard(false);await openSettings();await wait(text(catalog,'Draft provider'));
-  await closeSettings();await discard(true);await openSettings();await wait(text(catalog,'0/32 项'));
+  await closeSettings();await discard(true);await openSettings();await wait(text(catalog,'1/32 项'));assert.equal(await ev(text(catalog,'Draft provider')),false);
   await closeSettings();
  });
  await test('B03-new-session-and-confirmed-response',async()=>{
@@ -291,7 +295,7 @@ try{
   await fill(catalog+' input[placeholder="例如：我的 API 服务"]','Pending provider');
   await fill(catalog+' input[placeholder="https://example.com/v1"]','https://pending.example/v1');
   await fill(catalog+' input[placeholder="供应商提供的模型 ID"]','pending-model');
-  await clickText(catalog+' button','保存到草稿');await wait(text(catalog,'草稿有变更，未应用'));
+  await clickText(catalog+' button','加入待保存目录');await wait(text(catalog,'草稿有变更，未应用'));
   const requests=()=>report.requests.filter(q=>q.path==='/api/extensions/ai/model-catalog-stage').length;
   const before=requests();
   stageDecision=false;await clickText(catalog+' button','保存并在重启后应用');
@@ -316,7 +320,6 @@ try{
   await clickText(panel+' button','设置');
   await wait("document.querySelector('[data-persisted-catalog]')?.dataset.persistedCatalog==='pending'");
   await wait(text(catalog,'已批准保存 2 个模型'));
-  await clickText(catalog+' button','读取当前目录');
   await wait(text(catalog,'Pending provider'));
   await wait(text(catalog,'已确认保存，等待重启'));
   assert.equal(await ev('document.querySelectorAll(".ws-ai-chat__scope select")[1].options.length'),2);
