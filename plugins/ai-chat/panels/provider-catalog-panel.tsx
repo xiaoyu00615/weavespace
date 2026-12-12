@@ -19,9 +19,17 @@ export function ProviderCatalogPanel({port,project,locked,work}:{port:AiClientPo
  useEffect(()=>{
   let current=true;const ticket=++observation.current;setPersisted(null);setStateError(false);
   if(!project||!port.modelCatalogState)return()=>{current=false;};
-  void port.modelCatalogState(project).then(value=>{if(current&&observation.current===ticket)setPersisted(value);}).catch(()=>{if(current&&observation.current===ticket)setStateError(true);});
+  void port.modelCatalogState(project).then(value=>{
+   if(!current||observation.current!==ticket)return;
+   setPersisted(value);
+   const local=work.catalog(project);
+   // Auto-load only a verified full baseline. Never replace initialized/dirty work.
+   if(!local.initialized&&!local.dirty&&!local.form.id&&!local.form.label&&!local.form.address&&!local.form.model){
+    work.setCatalog(project,{catalog:value.catalog,form:blank(),dirty:false,staged:value.pending,initialized:true,baselineRevision:value.revision});
+   }
+  }).catch(()=>{if(current&&observation.current===ticket)setStateError(true);});
   return()=>{current=false;};
- },[port,project]);
+ },[port,project,work]);
  const disabled=locked||pending||!project;
  const conflict=!!baselineRevision&&!!persisted&&baselineRevision!==persisted.revision;
  let endpoint='';
@@ -61,7 +69,7 @@ export function ProviderCatalogPanel({port,project,locked,work}:{port:AiClientPo
    const prior=catalog.find(p=>p.id===profile.id);
    if(prior&&prior.endpoint!==profile.endpoint&&!window.confirm('请求地址发生变化。旧地址的 API Key 不会自动用于新地址。继续编辑草稿？'))return;
    const next=prior?catalog.map(p=>p.id===profile.id?profile:p):[...catalog,profile];
-   patch({catalog:parseAiCatalog(next),form:blank(),dirty:true,staged:false});setNotice('已保存到草稿，尚未应用到 Host。还需点击「保存并在重启后应用」并批准。');
+   patch({catalog:parseAiCatalog(next),form:blank(),dirty:true,staged:false});setNotice('已加入待保存目录，尚未持久化。还需点击「保存并在重启后应用」并批准。');
   }catch{setNotice('模型配置无效或超过 32 项。');}
  }
  function remove(id:string){
@@ -104,7 +112,7 @@ export function ProviderCatalogPanel({port,project,locked,work}:{port:AiClientPo
   {persisted&&<p data-persisted-catalog={persisted.pending?'pending':'active'} role="status">{persisted.pending?'已批准保存 '+persisted.catalog.length+' 个模型 · 等待重启（当前生效 '+persisted.activeCount+' 个）':'已核对目录 · 当前生效 '+persisted.activeCount+' 个模型'}{!persisted.canStage?' · 当前 Host 不支持批准保存':''}</p>}
   {conflict&&<p role="alert">已保存目录在其他操作中改变。保留本地草稿；请先导出备份，再重新读取当前目录。</p>}
   {stateError&&<p role="alert">无法核对持久化目录，请重新读取；不代表模型已丢失。</p>}
-  {!initialized&&<p role="status">请先读取已保存目录，或导入完整备份，再添加或编辑模型，避免覆盖已有配置。</p>}
+  {!initialized&&<p role="status">正在等待已保存目录确认。读取失败时请重试；未确认前不可修改目录。</p>}
   <p>管理模型名称、接口地址和 Model ID。草稿不会改变当前连接。可导出备份，或经本机系统确认后保存，下一次启动应用。</p>
   <div className="ws-ai-chat__actions">
    <button type="button" disabled={disabled||!project||!port.modelCatalogState} onClick={()=>void loadActive()}>读取当前目录</button>
@@ -126,7 +134,7 @@ export function ProviderCatalogPanel({port,project,locked,work}:{port:AiClientPo
   <label>Model ID<input maxLength={256} value={draft.model} disabled={disabled||!initialized} onChange={e=>change('model',e.target.value)} placeholder="供应商提供的模型 ID"/></label>
   <p>不要在名称、模型 ID 或地址中填写 API Key。凭据仅在当前生效模型的密钥设置中输入。</p>
   <div className="ws-ai-chat__actions">
-   <button type="button" disabled={disabled||!initialized||!endpoint||!draft.label.trim()||!draft.model.trim()||(!draft.id&&catalog.length>=32)} onClick={saveDraft}>保存到草稿</button>
+   <button type="button" disabled={disabled||!initialized||!endpoint||!draft.label.trim()||!draft.model.trim()||(!draft.id&&catalog.length>=32)} onClick={saveDraft}>加入待保存目录（尚未持久化）</button>
    <button type="button" disabled={disabled} onClick={()=>setDraft(blank())}>清空表单</button>
    <button type="button" disabled={disabled||!catalog.length} onClick={download}>导出模型目录</button>
    <button type="button" disabled={disabled||!initialized||!dirty||!project||!port.stageModelCatalog||!baselineRevision||persisted?.canStage!==true||stateError||conflict} onClick={()=>void stage()}>保存并在重启后应用</button>
