@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  AI_CHAT_PLUGIN_ID,
+  DSH_AGENT_PLUGIN_ID,
+  PLUGIN_PREFERENCES_STORAGE_KEY,
+  PROJECT_SIDEBAR_WIDTH_STORAGE_KEY,
+  createPluginPreferenceStore,
+  isPersistablePluginId,
+  readProjectSidebarWidth,
+  shouldActivatePlugin,
+  writeProjectSidebarWidth,
+  type PreferenceStorage,
+} from '../../apps/shell/src/preferences/workbench-preferences.ts';
+
+class MemoryStorage implements PreferenceStorage {
+  readonly values = new Map<string, string>();
+  getItem(key: string): string | null { return this.values.get(key) ?? null; }
+  setItem(key: string, value: string): void { this.values.set(key, value); }
+}
+
+test('WB-PREF-01 plugin activation overrides survive a new store instance', () => {
+  const storage = new MemoryStorage();
+  const first = createPluginPreferenceStore(storage);
+  assert.equal(first.get(AI_CHAT_PLUGIN_ID), undefined);
+  assert.equal(shouldActivatePlugin(AI_CHAT_PLUGIN_ID, false, first), false);
+  assert.equal(first.set(AI_CHAT_PLUGIN_ID, true), true);
+  assert.equal(first.set('weavespace.markdown', false), true);
+
+  const restored = createPluginPreferenceStore(storage);
+  assert.equal(restored.get(AI_CHAT_PLUGIN_ID), true);
+  assert.equal(restored.get('weavespace.markdown'), false);
+  assert.equal(shouldActivatePlugin(AI_CHAT_PLUGIN_ID, false, restored), true);
+  assert.equal(shouldActivatePlugin('weavespace.markdown', true, restored), false);
+  assert.equal(shouldActivatePlugin('weavespace.plaintext', true, restored), true);
+});
+
+test('WB-PREF-02 DSH is never persisted or auto-activated by preferences', () => {
+  const storage = new MemoryStorage();
+  const preferences = createPluginPreferenceStore(storage);
+  assert.equal(isPersistablePluginId(DSH_AGENT_PLUGIN_ID), false);
+  assert.equal(preferences.set(DSH_AGENT_PLUGIN_ID, true), false);
+  assert.equal(preferences.get(DSH_AGENT_PLUGIN_ID), undefined);
+  assert.equal(shouldActivatePlugin(DSH_AGENT_PLUGIN_ID, true, preferences), false);
+  assert.equal(storage.getItem(PLUGIN_PREFERENCES_STORAGE_KEY), null);
+});
+
+test('WB-PREF-03 malformed, oversized, unknown or wrong-version plugin preferences fail closed', () => {
+  const storage = new MemoryStorage();
+  for (const raw of [
+    '{',
+    'x'.repeat(4097),
+    JSON.stringify({ version: 2, overrides: { [AI_CHAT_PLUGIN_ID]: true } }),
+    JSON.stringify({ version: 1, overrides: { 'unknown.plugin': true } }),
+    JSON.stringify({ version: 1, overrides: { [AI_CHAT_PLUGIN_ID]: 'true' } }),
+    JSON.stringify({ version: 1, overrides: {}, extra: true }),
+  ]) {
+    storage.values.set(PLUGIN_PREFERENCES_STORAGE_KEY, raw);
+    const preferences = createPluginPreferenceStore(storage);
+    assert.equal(preferences.get(AI_CHAT_PLUGIN_ID), undefined);
+    assert.equal(shouldActivatePlugin(AI_CHAT_PLUGIN_ID, false, preferences), false);
+  }
+});
+
+test('WB-PREF-04 clearing an override returns to manifest default', () => {
+  const storage = new MemoryStorage();
+  const preferences = createPluginPreferenceStore(storage);
+  assert.equal(preferences.set('weavespace.markdown', false), true);
+  assert.equal(preferences.get('weavespace.markdown'), false);
+  assert.equal(preferences.set('weavespace.markdown', undefined), true);
+  const restored = createPluginPreferenceStore(storage);
+  assert.equal(restored.get('weavespace.markdown'), undefined);
+  assert.equal(shouldActivatePlugin('weavespace.markdown', true, restored), true);
+});
+
+test('WB-PREF-05 unavailable storage is non-throwing and never claims a write', () => {
+  const broken: PreferenceStorage = {
+    getItem() { throw new Error('blocked'); },
+    setItem() { throw new Error('blocked'); },
+  };
+  const preferences = createPluginPreferenceStore(broken);
+  assert.equal(preferences.get(AI_CHAT_PLUGIN_ID), undefined);
+  assert.equal(preferences.set(AI_CHAT_PLUGIN_ID, true), false);
+  assert.equal(readProjectSidebarWidth(broken), 260);
+  assert.equal(writeProjectSidebarWidth(broken, 300), false);
+});
+
+test('WB-PREF-06 project sidebar width is versioned, bounded and restored', () => {
+  const storage = new MemoryStorage();
+  assert.equal(readProjectSidebarWidth(storage), 260);
+  assert.equal(writeProjectSidebarWidth(storage, 420), true);
+  assert.equal(storage.getItem(PROJECT_SIDEBAR_WIDTH_STORAGE_KEY), JSON.stringify({ version: 1, width: 420 }));
+  assert.equal(readProjectSidebarWidth(storage), 420);
+
+  for (const invalid of [0, 561, -1, 260.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.equal(writeProjectSidebarWidth(storage, invalid), false);
+  }
+  storage.values.set(PROJECT_SIDEBAR_WIDTH_STORAGE_KEY, JSON.stringify({ version: 2, width: 420 }));
+  assert.equal(readProjectSidebarWidth(storage), 260);
+  storage.values.set(PROJECT_SIDEBAR_WIDTH_STORAGE_KEY, JSON.stringify({ version: 1, width: 999 }));
+  assert.equal(readProjectSidebarWidth(storage), 260);
+});

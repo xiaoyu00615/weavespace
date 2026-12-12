@@ -34,6 +34,12 @@ import { createAiClient } from '../client/ai-client.ts';
 import dshAgentManifest from '../../../../plugins/dsh-ai/manifest.json';
 import { createDshAgentClientModule } from '../../../../plugins/dsh-ai/client.tsx';
 import { createAgentClient } from '../client/agent-client.ts';
+import {
+  DSH_AGENT_PLUGIN_ID,
+  isPersistablePluginId,
+  shouldActivatePlugin,
+  type PluginPreferenceStore,
+} from '../preferences/workbench-preferences.ts';
 
 export interface ShellPluginInfo {
   pluginId: string;
@@ -105,6 +111,8 @@ export interface ShellCapabilityRegistryOptions {
   aiAllowed?: () => boolean;
   /** 追加插件（测试用替代实现）；排在内置插件之后，只在回退时生效。 */
   extraPlugins?: readonly { manifest: PluginManifest; module: PluginModule; activate?: boolean }[];
+  /** User-owned activation overrides, stored separately from project/session data. */
+  preferences?: PluginPreferenceStore;
   /** 初始就停用的插件 id（用于验证回退路径）。 */
   disabled?: readonly string[];
 }
@@ -137,7 +145,9 @@ export function createShellCapabilityRegistry(
       // 宿主按能力解析时会得到 ERR_CAPABILITY_MISSING，而不是崩溃。
       continue;
     }
-    if (plugin.activate && !disabled.has(plugin.manifest.id)) {
+    const wantsActivation = shouldActivatePlugin(plugin.manifest.id, plugin.activate, options.preferences);
+    const aiAllowed = plugin.manifest.id !== 'weavespace.ai-chat' || options.aiAllowed?.() !== false;
+    if (wantsActivation && aiAllowed && !disabled.has(plugin.manifest.id)) {
       autoStart.push(plugin.manifest.id);
     }
   }
@@ -182,24 +192,46 @@ export function createShellCapabilityRegistry(
     },
 
     async setEnabled(pluginId, enabled) {
+      if (pluginId === DSH_AGENT_PLUGIN_ID && enabled) {
+        return { ok: false, errorCode: 'ERR_PLUGIN_DISABLED_BY_POLICY', reason: 'DSH Agent 当前版本保持关闭' };
+      }
       const record = runtime.status(pluginId);
       if (!record) {
         return { ok: false, errorCode: 'ERR_PLUGIN_NOT_REGISTERED', reason: '插件未注册' };
       }
+      const preferenceStore = isPersistablePluginId(pluginId) ? options.preferences : undefined;
+      const previousPreference = preferenceStore?.get(pluginId);
+      if (preferenceStore && !preferenceStore.set(pluginId, enabled)) {
+        return {
+          ok: false,
+          errorCode: 'ERR_PLUGIN_PREFERENCE_UNAVAILABLE',
+          reason: '无法保存插件启停偏好；本次没有更改插件状态',
+        };
+      }
+      const restorePreference = () => !preferenceStore || preferenceStore.set(pluginId, previousPreference);
       if (enabled) {
         if (record.status === 'ACTIVE') return { ok: true };
         const activated = await runtime.activate(pluginId);
         if (activated?.status !== 'ACTIVE') {
+          const restored = restorePreference();
           return {
             ok: false,
             errorCode: activated?.lastErrorCode ?? 'ERR_PLUGIN_CRASHED',
-            reason: activated?.lastErrorMessage ?? '激活失败',
+            reason: (activated?.lastErrorMessage ?? '激活失败') + (restored ? '' : '；插件偏好回滚失败'),
           };
         }
         return { ok: true };
       }
       const result = await runtime.deactivate(pluginId);
-      return result.ok ? { ok: true } : { ok: false, errorCode: result.errorCode, reason: result.reason };
+      if (!result.ok) {
+        const restored = restorePreference();
+        return {
+          ok: false,
+          errorCode: result.errorCode,
+          reason: (result.reason ?? '停用失败') + (restored ? '' : '；插件偏好回滚失败'),
+        };
+      }
+      return { ok: true };
     },
 
     contextPanels: () => collectContextPanels(runtime),
