@@ -1,5 +1,5 @@
 import {parseAiProviderCatalogV2} from '../../../../packages/contracts/ai-provider-catalog.ts';
-import type {AiProviderSettingsState,AiProviderSettingsPort,AiProviderSettingsSaveResult,AiProviderProbeResult,AiProviderProbeFailure} from '../../../../packages/contracts/ai-provider-settings.ts';
+import type {AiProviderSettingsState,AiProviderSettingsPort,AiProviderSettingsSaveResult,AiProviderProbeResult,AiProviderProbeFailure,AiProviderOperationOptions,AiProviderOperationPhase} from '../../../../packages/contracts/ai-provider-settings.ts';
 import {parseAiCatalog} from '../../../../packages/contracts/ai-model-catalog.ts';
 import type {AiClientPort,AiConversation,AiMessage,AiProfile,AiTurnResult,AiTurnEvent} from '../../../../packages/contracts/ai-client.ts';
 import {createLiveClient,probeAiHostAvailability} from './client-api.ts';
@@ -42,10 +42,41 @@ export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
   if(!response.ok||b.status!=='ready')throw Error(response.status===403?'AI 未授权或项目不可用':response.status===501?'AI Host 未启用':'操作未确认，请刷新历史后核对');
   return b;
  };
- const providerRequest=async(action:string,body:object,timeout:number)=>{
-  await ensureHost();const t=await token();ensure();
-  const response=await request('provider-settings-'+action,body,t,AbortSignal.timeout(timeout));ensure();
-  const b=object(await response.json());ensure();return {response,b};
+ const providerRequest=async(action:string,body:object,timeout:number,options?:AiProviderOperationOptions)=>{
+  const deadline=AbortSignal.timeout(timeout);
+  const signal=options?.signal?AbortSignal.any([deadline,options.signal]):deadline;
+  signal.throwIfAborted();await ensureHost();signal.throwIfAborted();
+  const t=await token();ensure();signal.throwIfAborted();
+  const response=await request('provider-settings-'+action,options?.onPhase?{...body,progress:true}:body,t,signal);ensure();
+  if(!response.headers.get('content-type')?.startsWith('application/x-ndjson')){
+   const b=object(await response.json());ensure();signal.throwIfAborted();return {response,b};
+  }
+  if(!response.ok||!response.body||!options?.onPhase)throw Error('配置响应格式异常');
+  const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
+  let buffer='',bytes=0,result:Record<string,unknown>|null=null,phase:AiProviderOperationPhase|undefined;
+  try{
+   while(true){
+    signal.throwIfAborted();ensure();const chunk=await reader.read();
+    if(chunk.done){buffer+=decoder.decode();break;}
+    bytes+=chunk.value.byteLength;if(bytes>512*1024)throw Error('配置响应过大');
+    buffer+=decoder.decode(chunk.value,{stream:true});
+    let i:number;
+    while((i=buffer.indexOf('\n'))>=0){
+     const line=buffer.slice(0,i);buffer=buffer.slice(i+1);
+     if(!line||result)throw Error('配置响应顺序异常');
+     const frame=object(JSON.parse(line));
+     if(frame.type==='provider-phase'){
+      const next=frame.phase;
+      if(next!=='approval'&&next!=='connecting'&&next!=='persisting'||(!phase&&next!=='approval')||
+       (phase&&(phase!=='approval'||next!==(action==='save'?'persisting':'connecting'))))throw Error('配置阶段异常');
+      phase=next;options.onPhase(next);
+     }else if(frame.type==='result'){result=object(frame.result);}
+     else throw Error('配置事件异常');
+    }
+   }
+   ensure();signal.throwIfAborted();if(buffer||!result)throw Error('配置响应不完整');
+   return {response,b:result};
+  }finally{try{await reader.cancel();}catch{}reader.releaseLock();}
  };
  const state=(value:unknown):AiProviderSettingsState=>{
   const s=object(value),catalog=parseAiProviderCatalogV2(s.catalog);
@@ -57,20 +88,20 @@ export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
  const providerSettings:AiProviderSettingsPort={
   async supported(){try{const {response}=await providerRequest('read',{},JSON_TIMEOUT);return response.status!==404;}catch{return true;}},
   async read(){const {response,b}=await providerRequest('read',{},JSON_TIMEOUT);if(!response.ok||b.status!=='ready')throw Error('配置读取未确认');return state(b.state);},
-  async save(catalog,edits,expectedRevision){
-   const {response,b}=await providerRequest('save',{catalog,edits,expectedRevision},APPROVAL_TIMEOUT);
+  async save(catalog,edits,expectedRevision,options){
+   const {response,b}=await providerRequest('save',{catalog,edits,expectedRevision},90_000,options);
    if(response.ok&&b.status==='ready')return {status:'ready',state:state(b.state)};
-   const statuses=['conflict','denied','invalid','unavailable','unknown','cancelled'];
+   const statuses=['conflict','denied','invalid','unavailable','unknown','cancelled','approval-timeout','approval-unavailable'];
    return {status:typeof b.status==='string'&&statuses.includes(b.status)?b.status:'unavailable'} as AiProviderSettingsSaveResult;
   },
-  async probe(q){
-   const {response,b}=await providerRequest('probe',{probe:q},CONNECTION_TIMEOUT);
+  async probe(q,options){
+   const {response,b}=await providerRequest('probe',{probe:q},110_000,options);
    if(response.ok&&b.status==='ready'){
     if(b.operation==='test'&&q.operation==='test')return {status:'ready',operation:'test'};
     if(b.operation==='discover'&&q.operation==='discover'&&Array.isArray(b.models)&&b.models.length<=512&&b.models.every(m=>typeof m==='string'&&m.length<=256&&!!m.trim()))return {status:'ready',operation:'discover',models:b.models as string[]};
     throw Error('连接结果异常');
    }
-   const statuses:readonly AiProviderProbeFailure[]=['denied','cancelled','conflict','invalid','missing-key','auth','forbidden','not-found','rate-limit','payment','network','timeout','protocol','provider','unavailable','limit','busy'];
+   const statuses:readonly AiProviderProbeFailure[]=['denied','cancelled','approval-timeout','approval-unavailable','conflict','invalid','missing-key','auth','forbidden','not-found','rate-limit','payment','network','timeout','protocol','provider','unavailable','limit','busy'];
    return {status:typeof b.status==='string'&&statuses.includes(b.status as AiProviderProbeFailure)?b.status:'unavailable'} as AiProviderProbeResult;
   }
  };
