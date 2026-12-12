@@ -50,7 +50,8 @@ try {
   Wait-Ready { $s=Invoke-RestMethod -Uri 'http://127.0.0.1:5177/api/workspace/state' -TimeoutSec 2; $s.status -eq 'APPLIED' -and $s.projects.Count -eq 2 -and $s.workspaceMode -eq 'multi' } $dockHost 'Managed Host'
   $doc = Join-Path $fixture 'project-a/README.md'
   $before = (Get-FileHash -LiteralPath $doc -Algorithm SHA256).Hash
-  node tests/browser/ai-chat-managed.test.mjs 2>&1 | Tee-Object -FilePath (Join-Path $ev 'ai-chat-browser-native.log')
+  $browserTest = if ($env:WS_CFG08_BROWSER -eq '1') { 'tests/browser/ai-provider-managed-v2.test.mjs' } else { 'tests/browser/ai-chat-managed.test.mjs' }
+  node $browserTest 2>&1 | Tee-Object -FilePath (Join-Path $ev 'ai-chat-browser-native.log')
   $rc = $LASTEXITCODE
   $after = (Get-FileHash -LiteralPath $doc -Algorithm SHA256).Hash
   @{ before=$before; after=$after; unchanged=($before -eq $after) } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'managed-fixture-hash.json')
