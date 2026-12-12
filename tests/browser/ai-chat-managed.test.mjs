@@ -152,7 +152,7 @@ try{
   assert.equal(await ev("Array.from(document.querySelectorAll('.ws-ai-chat__catalog button')).find(b=>b.textContent==='保存并在重启后应用').disabled"),true);
   await clickText(catalog+' button','读取当前目录');
   await wait(text(catalog,'https://provider.example/v1/chat/completions'));
-  assert.ok(report.responses.some(q=>q.path==='/api/extensions/ai/model-catalog'&&q.status===200));
+  assert.ok(report.responses.some(q=>q.path==='/api/extensions/ai/model-catalog-state'&&q.status===200));
   const requestsBeforeDraft=report.requests.filter(q=>q.path.startsWith('/api/extensions/ai/')).length;
   await fill(catalog+' label input[placeholder="例如：我的 API 服务"]','Draft provider');
   await fill(catalog+' input[placeholder="https://example.com/v1"]','https://draft.example/v1');
@@ -308,6 +308,21 @@ try{
   await shot('approved-pending-restart');
   await click('[data-settings-close]');await wait("!document.querySelector('.ws-settings').open");
   assert.equal(await ev("document.querySelectorAll('.ws-ai-chat__scope select')[1].value"),'browser-test');
+  const old=await ev('performance.timeOrigin');
+  await send('Page.reload',{ignoreCache:true});
+  await wait("performance.timeOrigin!=="+JSON.stringify(old)+"&&window.__wsLifecycle?.()?.mode==='live'&&!!document.querySelector('#workbench-nav-projects')");
+  await openPanel();
+  await wait("document.querySelectorAll('.ws-ai-chat__scope select')[1]?.value==='browser-test'");
+  await clickText(panel+' button','设置');
+  await wait("document.querySelector('[data-persisted-catalog]')?.dataset.persistedCatalog==='pending'");
+  await wait(text(catalog,'已批准保存 2 个模型'));
+  await clickText(catalog+' button','读取当前目录');
+  await wait(text(catalog,'Pending provider'));
+  await wait(text(catalog,'已确认保存，等待重启'));
+  assert.equal(await ev('document.querySelectorAll(".ws-ai-chat__scope select")[1].options.length'),2);
+  assert.equal(requests(),before+1,'read and browser refresh never repeat approval');
+  await shot('pending-recovered-after-browser-reload');
+  await click('[data-settings-close]');await wait("!document.querySelector('.ws-settings').open");
  });
  exit=report.cases.length===9&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
