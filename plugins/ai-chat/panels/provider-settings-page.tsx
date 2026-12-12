@@ -187,7 +187,7 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
    if(!alive.current)return;
    if(r.status!=='ready'){
     const d=parseAiProviderProbeDiagnostic(r.diagnostic);
-    const detail=d?[d.httpStatus!==undefined?'HTTP '+d.httpStatus:'未收到 HTTP 响应',d.networkCode?'网络错误码：'+d.networkCode:null,d.protocolCode?'协议错误码：'+d.protocolCode:null,'耗时 '+d.elapsedMs+' ms'].filter(Boolean).join(' · '):'';
+    const detail=d?[d.httpStatus!==undefined?'HTTP '+d.httpStatus:'未收到 HTTP 响应',d.networkCode?'网络错误码：'+d.networkCode:null,d.protocolCode?'协议错误码：'+d.protocolCode:null,d.adapterId?'适配器：'+d.adapterId:null,'耗时 '+d.elapsedMs+' ms'].filter(Boolean).join(' · '):'';
     report(false,(probeFailure[r.status]??'连接未确认')+(detail?'；'+detail:''));
     if(r.status==='conflict')setLoadState('conflict');return;
    }
@@ -195,7 +195,7 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
    if(r.operation==='discover'){
     if(!Array.isArray(r.models)||r.models.length>512||r.models.some(m=>typeof m!=='string'||!m.trim()||m.length>256||/[\u0000-\u001f\u007f]/.test(m)))throw Error('invalid response');
     setDiscovery({providerId:current.id,models:[...new Set(r.models)]});setProbeNotice('模型列表获取成功，选择需要添加的模型。此结果不代表对话测试通过。');
-   }else report(true,'模型 '+modelId+' 连接测试通过。');
+   }else report(true,'模型 '+modelId+' 连接测试通过。'+(r.adapterId?' · 适配器：'+r.adapterId:''));
   }catch{if(alive.current)report(false,op.signal.reason==='user'?'已取消等待连接测试，填写内容已保留。':'连接未确认（可能超时或断开），填写内容已保留。');}
   finally{endOperation(op);}
  }
