@@ -84,11 +84,25 @@ export function createAiHostExtension(deps:AiHostDeps){
 
  return Object.freeze({
   async handlePost(path:string,body:Record<string,unknown>,request:LocalHostExtensionRequest):Promise<Reply|null>{
+   if(path.startsWith('/api/extensions/ai/')&&manager?.adapterPlugins){await manager.adapterPlugins.ready;}
    if(path.startsWith('/api/extensions/ai/provider-settings-')){
     if(!manager)return null;
     const permit=()=>request.isAuthorized()&&!deps.isDisposed()&&!request.signal.aborted;
     if(!permit())return rejected();
     try{
+     if(path==='/api/extensions/ai/provider-settings-adapters-list'){
+      if(!manager.adapterPlugins)return null;
+      if(!exact(body,[]))return invalid();
+      const plugins=await manager.adapterPlugins.list();
+      return permit()?reply(200,{status:'ready',plugins}):rejected();
+     }
+     if(path==='/api/extensions/ai/provider-settings-adapters-set'){
+      if(!manager.adapterPlugins)return null;
+      if(!exact(body,['id','enabled','expectedEnabled']))return invalid();
+      if(active.size||manager.isProbing())return reply(409,{status:'busy'});
+      const result=await manager.adapterPlugins.setEnabled(body.id,body.enabled,body.expectedEnabled,permit);
+      return permit()?reply(result.status==='ready'?200:409,result):rejected();
+     }
      if(path==='/api/extensions/ai/provider-settings-read'){
       if(!exact(body,[]))return invalid();
       return reply(200,{status:'ready',state:manager.state()});
