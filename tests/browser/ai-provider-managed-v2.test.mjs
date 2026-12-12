@@ -92,6 +92,17 @@ try{
   await wait("document.querySelector('.ws-settings')?.open===true && document.querySelector('[data-provider-load-state]')?.dataset.providerLoadState==='ready'");
   assert.deepEqual(await ev("[...document.querySelectorAll('.ws-settings [role=tab]')].map(x=>x.textContent.trim().slice(1))"),await ev("[...document.querySelectorAll('.ws-side-dock__tabs [role=tab]')].map(x=>x.getAttribute('aria-label'))"));
   assert.ok((await ev("document.querySelector('[aria-label=\\\"当前批准模式\\\"]').textContent")).includes(process.env.WS_CFG08_PERSONAL==='1'?'个人信任':'严格批准'));
+  const initialMode=process.env.WS_CFG08_PERSONAL==='1'?'personal':'strict';
+  async function selectMode(mode){
+   await ev("(()=>{const e=document.querySelector('[data-approval-mode]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,"+JSON.stringify(mode)+");e.dispatchEvent(new Event('change',{bubbles:true}));})()");
+   await wait("!document.querySelector('[data-approval-apply]').disabled");
+   await click('[data-approval-apply]');
+   await wait(text('[data-approval-notice]',mode==='personal'?'个人信任模式已生效':'严格批准模式已生效'));
+   await wait("!document.querySelector('[data-provider-phase]')");
+  }
+  await selectMode(initialMode==='strict'?'personal':'strict');
+  await selectMode(initialMode);
+  console.log('AI-MODE-PAGE-B01 page switching in both directions with trusted Host response PASS');
   await clickText('.ws-ai-provider-settings button','添加服务商');
   await fill('[data-provider-field=name]','Browser V2');
   await fill('[data-provider-field=url]','https://provider.example/v1');
