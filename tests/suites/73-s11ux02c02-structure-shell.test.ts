@@ -18,6 +18,9 @@ import {
   inputSurvivesStructureResult,
   localStructureBlockers,
   moveTargetOptions,
+  moveBrowseChildren,
+  moveBrowseAvailable,
+  moveBrowseTargetOptions,
   renameDraftOf,
   selectionForRename,
   structureTargetCheck,
@@ -137,6 +140,42 @@ test('移动候选只含已加载层表里的真实普通文件夹，排除自�
   );
   assert.deepEqual(options, ['', 'archive'], '未加载到的层不假装存在，链接不列入，后代被排除');
   assert.equal(displayPath(''), '（项目根）');
+});
+
+/* HF-06-02: on-demand destination browsing; stale orphan layers cannot reappear. */
+test('MV01/MV02: only loaded direct directories become available, including later pages', () => {
+  const folder = (path: string) => ({ id: path, kind: 'folder', path });
+  const ready = (entries: ReturnType<typeof folder>[]) => ({ status: 'ready' as const, entries });
+  const initial = { '': ready([folder('docs'), folder('assets')]) };
+  assert.deepEqual(moveBrowseChildren(initial, '', 'docs/source.md', 'file'), ['assets', 'docs']);
+  assert.deepEqual(moveBrowseTargetOptions(initial, 'docs/source.md', 'file'), ['', 'assets']);
+  assert.equal(moveBrowseAvailable(initial, 'assets/deep', 'docs/source.md', 'file'), false);
+  const first = { ...initial, assets: ready([folder('assets/page-one')]) };
+  assert.deepEqual(moveBrowseChildren(first, 'assets', 'docs/source.md', 'file'), ['assets/page-one']);
+  const second = { ...first, assets: ready([folder('assets/page-one'), folder('assets/deep')]) };
+  assert.equal(moveBrowseAvailable(second, 'assets/deep', 'docs/source.md', 'file'), true);
+  assert.ok(moveBrowseTargetOptions(second, 'docs/source.md', 'file').includes('assets/deep'));
+  assert.ok(!moveBrowseTargetOptions(second, 'docs/source.md', 'file').includes('docs'));
+});
+
+test('MV03/MV05: exclude link, source subtree, invalid direct child and stale cached layers', () => {
+  const folder = (path: string) => ({ id: path, kind: 'folder', path });
+  const ready = (entries: ReturnType<typeof folder>[]) => ({ status: 'ready' as const, entries });
+  const levels = {
+    '': ready([folder('source'), folder('dest'), { id: 'escape', kind: 'link', path: 'escape' }, folder('invalid/nested')]),
+    source: ready([folder('source/nested')]),
+    dest: ready([folder('dest/child')]),
+    orphan: ready([folder('orphan/old')]),
+  };
+  assert.deepEqual(moveBrowseChildren(levels, '', 'source', 'directory'), ['dest']);
+  assert.deepEqual(moveBrowseTargetOptions(levels, 'source', 'directory'), ['dest', 'dest/child']);
+  for (const dir of ['source', 'source/nested', 'escape', 'orphan/old', '../escape', 'invalid/nested']) {
+    assert.equal(moveBrowseAvailable(levels, dir, 'source', 'directory'), false, dir);
+  }
+  assert.equal(moveBrowseAvailable({ ...levels, '': ready([]) }, 'dest/child', 'source', 'directory'), false);
+  assert.equal(moveBrowseAvailable({ ...levels, dest: { ...levels.dest, status: 'error' } }, 'dest/child', 'source', 'directory'), false);
+  assert.deepEqual(moveBrowseTargetOptions({ ...levels, '': { ...levels[''], status: 'loading' } }, 'source', 'directory'), []);
+  assert.deepEqual(moveBrowseTargetOptions(levels, 'dest/child', 'directory'), ['', 'source', 'source/nested']);
 });
 
 /* ------------------------- 本地草稿门禁 ------------------------- */
