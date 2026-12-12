@@ -15,6 +15,7 @@ export function ProviderCatalogPanel({port,project,locked,work}:{port:AiClientPo
  const alive=useRef(true);
  const file=useRef<HTMLInputElement>(null);
  const observation=useRef(0);
+ const resetRevision=work.catalogResetRevision();
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  useEffect(()=>{
   let current=true;const ticket=++observation.current;setPersisted(null);setStateError(false);
@@ -29,7 +30,7 @@ export function ProviderCatalogPanel({port,project,locked,work}:{port:AiClientPo
    }
   }).catch(()=>{if(current&&observation.current===ticket)setStateError(true);});
   return()=>{current=false;};
- },[port,project,work]);
+ },[port,project,work,resetRevision]);
  const disabled=locked||pending||!project;
  const conflict=!!baselineRevision&&!!persisted&&baselineRevision!==persisted.revision;
  let endpoint='';
