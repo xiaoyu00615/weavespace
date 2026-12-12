@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useCapabilities, useSidePanels } from '../../capabilities/CapabilityContext';
 import { resolveSidePanelKey } from '../../capabilities/side-panels';
 import { useWorkspace } from '../../state/WorkspaceContext';
@@ -21,12 +21,9 @@ export function SideDock({projectVisible,dockId,selection}: {projectVisible:bool
   const toggle=useRef<HTMLButtonElement>(null);
   const focusedOwner=useRef<string|null>(null);
   const dockRef=useRef<HTMLElement>(null);
-  useEffect(()=>{
-    if(ready && requested!==selected) {
-      if(selection) selection.select(selected,false);
-      else setLocalRequested(selected);
-    }
-  },[ready,requested,selected,selection]);
+  // A missing/disabled provider is a render-only fallback. Preserve the preferred
+  // owner until an explicit selection, even if resize/collapse persists meanwhile.
+  // Re-enabling that owner therefore restores its panel without inventing a plugin.
   // Only recover focus lost from this surface, never take it from the editor or another page.
   useLayoutEffect(()=>{
     const owner=focusedOwner.current;
