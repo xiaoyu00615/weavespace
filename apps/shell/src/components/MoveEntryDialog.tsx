@@ -25,6 +25,12 @@ function MoveFolderBrowser({ dialog }: { dialog: MoveDialogState }) {
   const actions = useDocumentActions();
   const commands = useTreeCommands();
   const [dir, setDir] = useState('');
+  const pathRef = useRef<HTMLSpanElement | null>(null);
+  const navigate = (next: string) => {
+    // Keep Escape/Enter inside the dialog even when the focused folder row unmounts.
+    pathRef.current?.focus();
+    setDir(next);
+  };
   const levels = state.treeByProject[dialog.projectId] ?? {};
   const reachable = moveBrowseAvailable(levels, dir, dialog.sourcePath, dialog.entryKind);
   const level = levels[dir];
@@ -39,13 +45,16 @@ function MoveFolderBrowser({ dialog }: { dialog: MoveDialogState }) {
 
   const disabled = dialog.submitting || !scopeCurrent;
   const load = (append: boolean) => {
-    if (!disabled && reachable) void actions.loadTreeLevel(dialog.projectId, dir, append);
+    if (!disabled && reachable) {
+      pathRef.current?.focus();
+      void actions.loadTreeLevel(dialog.projectId, dir, append);
+    }
   };
   return (
     <section className="move__browser" aria-label="浏览目标文件夹">
       <div className="move__browser-header">
-        <button type="button" className="button button--ghost" data-action="browse" disabled={disabled || dir === ''} onClick={() => setDir(parentDirOf(dir))}>上一级</button>
-        <span className="move__browser-path">{displayPath(dir)}</span>
+        <button type="button" className="button button--ghost" data-action="browse" disabled={disabled || dir === ''} onClick={() => navigate(parentDirOf(dir))}>上一级</button>
+        <span ref={pathRef} tabIndex={-1} className="move__browser-path">{displayPath(dir)}</span>
       </div>
       <div className="move__folders">
         {!reachable ? <p className="modal__hint">当前文件夹不可用，请返回上一级。</p> :
@@ -56,7 +65,7 @@ function MoveFolderBrowser({ dialog }: { dialog: MoveDialogState }) {
           ) : (
             <>
               {children.map((child) => (
-                <button key={child} type="button" className="move__folder" data-action="browse" data-move-dir={child} disabled={disabled} onClick={() => setDir(child)}>
+                <button key={child} type="button" className="move__folder" data-action="browse" data-move-dir={child} disabled={disabled} onClick={() => navigate(child)}>
                   <span>{child.slice(child.lastIndexOf('/') + 1)}</span><span aria-hidden="true">›</span>
                 </button>
               ))}
@@ -157,7 +166,18 @@ export function MoveEntryDialog() {
           if (event.key === 'Enter') {
             if (event.target instanceof HTMLElement && event.target.tagName === 'TEXTAREA') return;
             const element = event.target instanceof HTMLElement ? event.target : null;
-            if (element?.dataset.action === 'browse' || element?.tagName === 'SELECT') return;
+            if (element?.tagName === 'SELECT') return;
+            if (element instanceof HTMLButtonElement && element.dataset.action === 'browse') {
+              event.preventDefault();
+              event.stopPropagation();
+              if (!event.repeat && !element.disabled) element.click();
+              return;
+            }
+            // Non-interactive focus anchors must never submit a move.
+            if (element?.classList.contains('move__browser-path')) {
+              event.preventDefault();
+              return;
+            }
             event.preventDefault();
             /**
              * 次要按钮上的 Enter 走它自己的动作（R2.2 / F02）：
