@@ -11,6 +11,8 @@ import {approveCatalogOnWindows} from './ai-catalog-approval.ts';
 import {createAiHostExtension,type AiHostConfig} from './ai-host-extension.ts';
 import type {LocalHostExtensionDeps,LocalHostExtension} from './server.ts';
 import type {CredentialVault} from '../../../packages/ai/global-model-config.ts';
+import {createApprovalPreference} from './ai-approval-preference.ts';
+import type {ProviderApprovalOutcome} from './ai-provider-native-approval.ts';
 import type {AiProviderApprovalMode} from '../../../packages/contracts/ai-provider-settings.ts';
 /** Personal mode is an explicit local startup choice, only for marked development Stores.
  * Marker is an environment guard, not protection against malicious same-user native code.
@@ -30,15 +32,15 @@ const loadNative=createRequire(import.meta.url);
 function exact(value:unknown,keys:string[]):value is Record<string,unknown>{
  return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===keys.length&&keys.every(k=>Object.hasOwn(value,k));
 }
-export function readAiStartup(raw:string|undefined,platform=process.platform,load:Loader=loadNative,storeDir?:string,enableProviderV2=false,requestedApprovalMode:AiProviderApprovalMode='strict'):
+export function readAiStartup(raw:string|undefined,platform=process.platform,load:Loader=loadNative,storeDir?:string,enableProviderV2=false,requestedApprovalMode:AiProviderApprovalMode|'auto'='strict',terminalApproval?:(remember:boolean,signal:AbortSignal)=>Promise<ProviderApprovalOutcome>):
  ((deps:LocalHostExtensionDeps)=>LocalHostExtension)|undefined {
- const approvalMode=validateApprovalMode(requestedApprovalMode,storeDir,enableProviderV2);
+ const startupMode=validateApprovalMode(requestedApprovalMode==='auto'?'personal':requestedApprovalMode,storeDir,enableProviderV2);
  if(raw===undefined)return undefined;
  if(platform!=='win32'||typeof raw!=='string'||!raw||Buffer.byteLength(raw,'utf8')>65536)throw Error('AI configuration unavailable');
  const value:unknown=JSON.parse(raw);
  if(!exact(value,['version','projects','catalog'])||value.version!==1||!Array.isArray(value.projects)||
     value.projects.length>128||!Array.isArray(value.catalog))throw Error('invalid AI startup config');
- if(approvalMode==='personal'&&value.catalog.length!==0)throw Error('Personal mode requires managed provider settings');
+ if(startupMode==='personal'&&value.catalog.length!==0)throw Error('Personal mode requires managed provider settings');
  const projects=value.projects.map(p=>{
   if(!exact(p,['projectId','rootToken'])||typeof p.projectId!=='string'||typeof p.rootToken!=='string')throw Error('invalid project config');
   return Object.freeze({projectId:p.projectId,rootToken:p.rootToken});
@@ -61,10 +63,15 @@ export function readAiStartup(raw:string|undefined,platform=process.platform,loa
   const v2State=providerStore?.inspect().state;
   const active=v2State==='verified'||v2State==='unavailable'?[]:approved?approved.load(catalog):catalog;
   const models={catalog:active,vault,canUse:(actor:string)=>actor===deps.actorId&&!deps.isDisposed(),canManage:(actor:string)=>actor===deps.actorId&&!deps.isDisposed()};
+  let preference:ReturnType<typeof createApprovalPreference>|undefined;
+  if(providerStore&&storeDir&&(terminalApproval||requestedApprovalMode==='auto')){
+   try{validateApprovalMode('personal',storeDir,enableProviderV2);preference=createApprovalPreference(storeDir,vault);}catch{/* release and unavailable stores remain strict */}
+  }
+  const approvalMode=requestedApprovalMode==='auto'?preference?.read()??'strict':startupMode;
   const providerManagement=providerStore&&storeDir&&approved?createProviderManagement({
    store:providerStore,legacy:approved,models,
    storeScope:realpathSync.native(resolve(storeDir)).toLowerCase(),actorId:deps.actorId,
-   authorize:()=>!deps.isDisposed(),approvalMode,approveSave:approveProviderSaveOnWindows,approveProbe:approveProviderProbeOnWindows,
+   authorize:()=>!deps.isDisposed(),approvalMode,...(preference&&terminalApproval?{modePreference:preference,approveMode:terminalApproval}:{}),approveSave:approveProviderSaveOnWindows,approveProbe:approveProviderProbeOnWindows,
   }):undefined;
   return createAiHostExtension({...deps,config:{native,projects,models,
    ...(providerManagement?{providerManagement}:approved?{catalogActivation:{store:approved,approve:approveCatalogOnWindows}}:{})}});
