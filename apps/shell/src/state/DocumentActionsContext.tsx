@@ -52,6 +52,7 @@ import { admitsEditSource, hostViewForEditSource, type EditSource } from './edit
 import { closeDocumentInTransaction, settleEditsBeforeClose } from './doc-operations.ts';
 import { createDocumentQueues, settleClosedDocument, syncDraftForSave } from './doc-queues.ts';
 import { closeViewInOrder, type CloseViewGates } from './close-view.ts';
+import { saveBeforeClose } from './close-save-confirm.ts';
 import {
   activateDocumentInGroup,
   activateInstanceInGroup,
@@ -143,7 +144,7 @@ import {
 } from './structure-refresh.ts';
 import { useWorkspace, useWorkspaceSubscription } from './WorkspaceContext';
 import { visibleGroupIds } from './workspace-view-groups';
-import { allocateViewInstanceId, instanceFor, instanceOf } from './workspace-view-instances';
+import { allocateViewInstanceId, instanceFor, instanceOf, instancesOfDoc } from './workspace-view-instances';
 import { applyGroupTabMove, type GroupTabMove } from './group-tab-move';
 import { shouldActivateOnBind } from './group-activation';
 import type { ClientMode, DocTab, ResourceNodeState, WorkspaceState } from './types';
@@ -2642,19 +2643,31 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
           dispatch({ type: 'NOTICE', message: '正在保存中，暂时不能关闭' });
           return;
         }
-        // live：未保存就拒绝关闭（没有 discard 契约，不虚构成功）
+        const expectedLifecycle = docLifecycleOf(stateRef.current, docId);
         if (tab.dirty && tab.mode === 'live') {
-          dispatch({
-            type: 'NOTICE',
-            message: '该标签有未保存的真实文件修改：请先保存（暂不支持丢弃）',
+          const saved = await saveBeforeClose({
+            docId,
+            expectedLifecycle,
+            getState,
+            confirm: () => window.confirm('该文件有未保存修改。确定后将先保存到磁盘，再关闭；取消会保留文档和草稿。'),
+            save: () => this.saveTab(docId),
           });
-          return;
+          if (saved === 'dismissed') return;
+          if (saved !== 'saved') {
+            dispatch({
+              type: 'NOTICE',
+              message: saved === 'stale'
+                ? '文档状态已变化，已取消关闭（草稿已保留）'
+                : '保存未成功，文档仍保持打开，草稿已保留',
+            });
+            return;
+          }
         }
         if (tab.dirty && tab.mode === 'demo') {
           if (!window.confirm('该标签有未保存的演示修改，仍要关闭吗？')) return;
         }
 
-        const outcome = await closeDocumentFlow(docId);
+        const outcome = await closeDocumentFlow(docId, expectedLifecycle);
 
         if (outcome.status === 'blocked') {
           dispatch({
@@ -2688,6 +2701,34 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
        */
       async closeView(viewInstanceId: string) {
         const gates: CloseViewGates = arbiter;
+        const before = getState();
+        const target = instanceOf(before.viewInstances, viewInstanceId);
+        if (target && instancesOfDoc(before.viewInstances, target.docId).length === 1) {
+          const tab = before.tabs.find((item) => item.docId === target.docId);
+          if (tab?.dirty && tab.mode === 'live' &&
+              !gates.isSaving(target.docId) && !gates.isModeSwitching() &&
+              !gates.isDocClosing(target.docId) && !gates.isInstanceClosing(viewInstanceId)) {
+            const expectedLifecycle = docLifecycleOf(before, target.docId);
+            const saved = await saveBeforeClose({
+              docId: target.docId,
+              expectedLifecycle,
+              getState,
+              confirm: () => window.confirm('该文件有未保存修改。确定后将先保存到磁盘，再关闭；取消会保留文档和草稿。'),
+              save: () => this.saveTab(target.docId),
+            });
+            if (saved === 'dismissed') return { status: 'dismissed', errorCode: null };
+            if (saved !== 'saved') {
+              const errorCode = saved === 'stale' ? 'ERR_DOC_REOPENED' : 'ERR_SAVE_NOT_COMMITTED';
+              dispatch({
+                type: 'NOTICE',
+                message: saved === 'stale'
+                  ? '文档状态已变化，已取消关闭（草稿已保留）'
+                  : '保存未成功，文档仍保持打开，草稿已保留',
+              });
+              return { status: 'blocked', errorCode };
+            }
+          }
+        }
         const outcome = await closeViewInOrder(
           {
             getState: () => stateRef.current,
