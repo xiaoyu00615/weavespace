@@ -106,6 +106,11 @@ try{
   await clickText('.ws-ai-provider-settings button','添加服务商');
   await fill('[data-provider-field=name]','Browser V2');
   await fill('[data-provider-field=url]','https://provider.example/v1');
+  await fill('[data-provider-field=key]','invalid-fixture-key');
+  await click('[data-provider-discover]');await wait(text('[data-provider-probe-notice]','HTTP 401'));
+  assert.ok((await ev("document.querySelector('[data-provider-probe-notice]').textContent")).includes('耗时'));
+  assert.ok(!(await ev("document.querySelector('[data-provider-probe-notice]').textContent")).includes('invalid-fixture-key'));
+  console.log('AI-DIAG-B01 actual Shell + Host HTTP 401 and safe latency displayed PASS');
   await fill('[data-provider-field=key]','synthetic-browser-key');
   await click('[data-provider-discover]');await wait(text('[data-provider-probe-notice]','模型列表获取成功'));
   await clickText('.ws-ai-provider-model button','synthetic-two');
