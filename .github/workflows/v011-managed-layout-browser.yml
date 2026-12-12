@@ -1,7 +1,7 @@
 name: WeaveSpace V0.1.1 managed layout browser
 on:
   push:
-    branches: [fix/v011-hf06-03-clipboard]
+    branches: [fix/v011-hf06-03-clipboard, fix/v011-hf06-03b-file-copy]
   pull_request:
     branches: [release/v0.1-personal]
     paths:
@@ -12,6 +12,11 @@ on:
       - 'apps/shell/src/components/TreeCommandsContext.tsx'
       - 'apps/shell/src/components/MoveEntryDialog.tsx'
       - 'apps/shell/src/state/file-clipboard.ts'
+      - 'apps/shell/src/client/client-api.ts'
+      - 'apps/shell/src/state/DocumentActionsContext.tsx'
+      - 'apps/shell/src/state/structure-refresh.ts'
+      - 'packages/storage/copy-entry.ts'
+      - 'apps/server/src/structure-change.ts'
       - 'apps/shell/src/state/tree-commands.ts'
       - 'apps/shell/src/components/InlineCreateRow.tsx'
       - 'apps/shell/src/state/structure-change.ts'
