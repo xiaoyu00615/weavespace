@@ -2,6 +2,7 @@
 import {existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {createBootstrapStore,loadBootstrapVault} from './v01-ai-bootstrap.mjs';
+import {createApprovedProviderStore} from '../../apps/server/src/ai-approved-provider-store.ts';
 import {createApprovedCatalogStore} from '../../apps/server/src/ai-approved-catalog.ts';
 import {ensureStoreKind} from '../release/manager.mjs';
 
@@ -16,7 +17,10 @@ export function inspectDevAi(root,store,loadVault=loadBootstrapVault){
   const boot=createBootstrapStore(store,vault);
   report.authorization=boot.exists()?{state:'verified',projectCount:JSON.parse(boot.load()).projects.length}:{state:'absent'};
  }catch{report.authorization={state:'unavailable'};}
- try{report.catalog=createApprovedCatalogStore(store,vault).inspect();}
+ try{
+  const v2=createApprovedProviderStore(store,vault).inspect();
+  report.catalog=v2.state==='absent'?createApprovedCatalogStore(store,vault).inspect():{...v2,version:2};
+ }
  catch{report.catalog={state:'unavailable'};}
  return report;
 }
