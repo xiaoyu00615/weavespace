@@ -116,6 +116,7 @@ export function createProviderManagement(d:ProviderManagementDeps){
  }
  return Object.freeze({
   state,models,
+  effectiveApprovalMode:()=>approvalMode,
   async changeApprovalMode(mode:unknown,remember:unknown,expected:unknown,permit:()=>boolean,signal:AbortSignal):Promise<AiApprovalModeResult>{
    if(!authorize(permit)||signal.aborted||!modeEditable)return {status:'denied'};
    if((mode!=='personal'&&mode!=='strict')||typeof remember!=='boolean'||(expected!=='strict'&&expected!=='personal'))return {status:'invalid'};
