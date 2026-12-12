@@ -3,7 +3,8 @@ import {ModelServiceError,type ModelAdapter} from './model-service.ts';
 import type {AiProviderProtocolCode} from '../contracts/ai-provider-settings.ts';
 /** Safe parser rule identifier, never upstream JSON or field values. */
 export class ChatProtocolError extends ModelServiceError {
- constructor(readonly protocolCode:AiProviderProtocolCode){super('protocol');}
+ readonly protocolCode:AiProviderProtocolCode;
+ constructor(protocolCode:AiProviderProtocolCode){super('protocol');this.protocolCode=protocolCode;}
 }
 const MAX_WIRE=2*1024*1024,MAX_FRAME=128*1024;
 export function createChatCompletionsAdapter(endpoint:string,fetcher:typeof fetch=fetch):ModelAdapter{
