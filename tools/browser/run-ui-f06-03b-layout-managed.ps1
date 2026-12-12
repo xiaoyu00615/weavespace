@@ -53,7 +53,7 @@ try {
   $fallback = Join-Path $fixture 'project-a/fallback.json'
   $fallbackBefore = (Get-FileHash -LiteralPath $fallback -Algorithm SHA256).Hash
   $imageHashes = @{}
-  foreach ($name in @('fixture.png','fixture.jpg','fixture.webp','invalid.png')) { $imageHashes[$name] = (Get-FileHash -LiteralPath (Join-Path $fixture "project-a/$name") -Algorithm SHA256).Hash }
+  foreach ($name in @('fixture.png','fixture.jpg','fixture.webp','invalid.png','rename-source.custom')) { $imageHashes[$name] = (Get-FileHash -LiteralPath (Join-Path $fixture "project-a/$name") -Algorithm SHA256).Hash }
   node tests/browser/166-ui-f06-03b-layout-managed.test.mjs 2>&1 | Tee-Object -FilePath (Join-Path $ev 'browser166-native.log')
   $rc = $LASTEXITCODE
   $after = (Get-FileHash -LiteralPath $doc -Algorithm SHA256).Hash

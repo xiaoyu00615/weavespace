@@ -259,7 +259,35 @@ try{
    assert.equal(await ev("!!document.querySelector('.tree__create-input[aria-label=\"新名称\"]')"),false,'double click must open, not enter rename');
    await shot('double-click-open');
  });
- exit=report.cases.length===10&&report.cases.every(x=>x.ok)?0:1;
+ await test('REN01-full-name-edits-without-viewer-restriction',async()=>{
+   await wait(live(B));
+   const names=()=>ev("Array.from(document.querySelectorAll('.tree__name'),e=>e.textContent.trim())");
+   const select='input.tree__create-input[aria-label="新名称"]';
+   const begin=async name=>{
+     const ok=await ev("(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==="+JSON.stringify(name)+");if(!n)return false;const row=n.closest('.tree__row');row.focus();return document.activeElement===row})()");
+     assert.equal(ok,true);await key('F2',113);
+     await wait("document.querySelector("+JSON.stringify(select)+")?.value==="+JSON.stringify(name));
+     await click('[aria-label="选择完整文件名"]');
+     assert.equal(await ev("(()=>{const n=document.querySelector("+JSON.stringify(select)+");return n.selectionStart===0&&n.selectionEnd===n.value.length})()"),true);
+   };
+   let source='rename-source.custom';
+   for(const target of ['rename-source.psd','rename-source','rename-source.custom']){
+     await begin(source);
+     await send('Input.insertText',{text:target});
+     await wait("document.querySelector("+JSON.stringify(select)+")?.value==="+JSON.stringify(target));
+     await key('Enter',13);
+     await wait("!document.querySelector("+JSON.stringify(select)+")");
+     await wait("Array.from(document.querySelectorAll('.tree__name'),e=>e.textContent.trim()).includes("+JSON.stringify(target)+")");
+     assert.ok(!(await names()).includes(source));
+     source=target;
+   }
+   await begin(source);await send('Input.insertText',{text:'CON.png'});await key('Enter',13);
+   await wait("document.querySelector("+JSON.stringify(select)+")?.getAttribute('aria-invalid')==='true'");
+   await key('Escape',27);await wait("!document.querySelector("+JSON.stringify(select)+")");
+   assert.ok((await names()).includes(source));
+   await shot('rename-full-name');
+ });
+ exit=report.cases.length===11&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'browser166-layout.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit,fatal:report.fatal}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);

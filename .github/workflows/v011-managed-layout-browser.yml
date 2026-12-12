@@ -7,6 +7,8 @@ on:
       - 'apps/shell/src/capabilities/CapabilityContext.tsx'
       - 'apps/shell/src/capabilities/viewer-resolution.ts'
       - 'apps/shell/src/components/FileTreeRow.tsx'
+      - 'apps/shell/src/components/InlineCreateRow.tsx'
+      - 'apps/shell/src/state/structure-change.ts'
       - 'apps/shell/src/components/TreeBranch.tsx'
       - 'apps/shell/src/components/side-dock/**'
       - 'apps/shell/src/components/dock/**'
