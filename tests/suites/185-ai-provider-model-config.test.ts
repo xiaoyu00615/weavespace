@@ -8,7 +8,7 @@ const catalog=parseAiProviderCatalogV2({version:2,providers:[provider('p'),provi
 const messages=[{role:'user' as const,content:'hello'}];
 function fixture(){
  const keys=new Map<string,string>();
- const calls:{url:string;auth:string|null;model:string;redirect:RequestRedirect|undefined}[]=[];
+ const calls:{url:string;auth:string|null;model:string;redirect:RequestInit['redirect']}[]=[];
  let manage=true,allow=true,mutate=true,broken=false,revokedOnFetch=false;
  const vault={read:(k:string)=>keys.get(k)??null,write:(k:string,v:string)=>{if(!broken)keys.set(k,v);return true;},remove:(k:string)=>{if(!broken)keys.delete(k);return true;}};
  const fetcher:typeof fetch=async(input,init)=>{
