@@ -143,7 +143,7 @@ export function createApprovedProviderStore(storeDir:string,vault:CredentialVaul
    if(binding){const base=providerCredentialTarget(scope,p);targets.set(base,target(base,binding.generation));}
   }
   const snapshotVault:CredentialVault=Object.freeze({
-   read(base:string){const key=targets.get(base);if(!key)return null;const value=vault.read(key);if(value!==null&&!secretOK(value))throw fail();return value;},
+   read(base:string){unchanged();const key=targets.get(base);if(!key)return null;const value=vault.read(key);if(value!==null&&!secretOK(value))throw fail();return value;},
    write(){return false;},remove(){return false;}
   });
   return Object.freeze({catalog:s.catalog,revision:s.revision,storeScope:scope,vault:snapshotVault});
@@ -158,7 +158,7 @@ export function createApprovedProviderStore(storeDir:string,vault:CredentialVaul
    if(load()!==null)return {status:'conflict'};
    const old=createApprovedCatalogStore(root,vault);
    if(old.inspect().state!=='verified')return {status:'unavailable'};
-   const profiles=parseAiCatalog(old.load([]));
+   const profiles=parseAiCatalog(old.load(null));
    const catalog=planLegacyAiProviderCatalog(profiles);
    const edits:ProviderKeyEdit[]=[];
    for(const p of profiles){
