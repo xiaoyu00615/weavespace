@@ -67,8 +67,8 @@ export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
      const frame=object(JSON.parse(line));
      if(frame.type==='provider-phase'){
       const next=frame.phase;
-      if(next!=='approval'&&next!=='connecting'&&next!=='persisting'||(!phase&&next!=='approval')||
-       (phase&&(phase!=='approval'||next!==(action==='save'?'persisting':'connecting'))))throw Error('配置阶段异常');
+      const running=action==='save'?'persisting':'connecting';
+      if((next!=='approval'&&next!==running)||(phase&&(phase!=='approval'||next!==running)))throw Error('配置阶段异常');
       phase=next;options.onPhase(next);
      }else if(frame.type==='result'){result=object(frame.result);}
      else throw Error('配置事件异常');
@@ -83,7 +83,8 @@ export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
   if(!(s.revision===null||typeof s.revision==='string'&&s.revision.length>0&&s.revision.length<=256)||typeof s.canSave!=='boolean'||
    !Array.isArray(s.configuredProviderIds)||!s.configuredProviderIds.every(id=>typeof id==='string'&&catalog.providers.some(p=>p.id===id))||
    new Set(s.configuredProviderIds).size!==s.configuredProviderIds.length)throw Error('配置状态异常');
-  return {catalog,revision:s.revision,canSave:s.canSave,configuredProviderIds:s.configuredProviderIds as string[]};
+  if(s.approvalMode!==undefined&&s.approvalMode!=='strict'&&s.approvalMode!=='personal')throw Error('批准模式异常');
+  return {catalog,revision:s.revision,canSave:s.canSave,configuredProviderIds:s.configuredProviderIds as string[],...(s.approvalMode?{approvalMode:s.approvalMode}:{})};
  };
  const providerSettings:AiProviderSettingsPort={
   async supported(){try{const {response}=await providerRequest('read',{},JSON_TIMEOUT);return response.status!==404;}catch{return true;}},
