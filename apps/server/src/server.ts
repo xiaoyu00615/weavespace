@@ -34,6 +34,7 @@ import { ERROR_CODES, type ErrorCode } from '../../../packages/contracts/index.t
 import { createDocumentService, type DocumentService } from '../../../packages/document/index.ts';
 import { createPermissionService, type PermissionService } from '../../../packages/permission/index.ts';
 import { MAX_RECLAIM_PATHS } from '../../../packages/protocol/index.ts';
+import { BINARY_PREVIEW_MAX_BYTES, isBinaryPreviewExtension } from '../../../packages/contracts/readonly-preview.ts';
 import { realpathSync } from 'node:fs';
 import {
   createLocalProvider,
@@ -42,6 +43,7 @@ import {
   isReservedPath,
   rootTokenOf,
   sameEntryPath,
+  validateEntryPath,
   type StorageFaultHooks,
   type StorageProvider,
 } from '../../../packages/storage/index.ts';
@@ -2505,6 +2507,69 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
      * → 参数合法性（400，零 IO）→ `withDiskOp` 包裹下的单次 `readDir`。
      * 全过程不接受、也不返回任何本机绝对路径。
      */
+    if (method === 'POST' && pathname === '/api/readonly-preview') {
+      // Read-only POST keeps the path out of URL/history and uses the existing origin gate.
+      requireSessionToken(req);
+      const body = await readJsonBody(req,maxBodyBytes);
+      if (Object.keys(body).some(k=>!['projectId','path','anchor','workspaceKey'].includes(k))) {
+        throw new HttpError(400,'ERR_COMMAND_INVALID','非法预览参数');
+      }
+      const projectId = typeof body.projectId === 'string' ? body.projectId : '';
+      const path = validateEntryPath(body.path);
+      const anchor = body.anchor;
+      const workspaceKey = body.workspaceKey;
+      if (mode !== 'multi') throw new HttpError(501,'ERR_COMMAND_UNSUPPORTED','只读项目预览需要多项目模式');
+      if (!PROJECT_ID_RE.test(projectId) || !path.ok || typeof anchor !== 'string' ||
+          !/^[a-f0-9]{32}$/.test(anchor) || typeof workspaceKey !== 'string' || workspaceKey !== currentWorkspaceKey()) {
+        throw new HttpError(400,'ERR_COMMAND_INVALID','请刷新项目树后重新打开图片');
+      }
+      assertPathNotReserved(path.value);
+      if (!isBinaryPreviewExtension(path.value.slice(path.value.lastIndexOf('.')))) {
+        throw new HttpError(400,'ERR_COMMAND_INVALID','不支持该只读预览格式');
+      }
+      const handle = requireProjectHandle(projectId);
+      const authorize = () => {
+        const decision = permission.authorize({actorId,action:'read',resourcePath:path.value,providerId:handle.providerId});
+        if (!decision.allowed) throw new HttpError(403,decision.errorCode ?? 'ERR_PERMISSION_DENIED','没有该资源的读取权限');
+      };
+      authorize();
+      const provider = handle.provider;
+      if (!provider.identityOf || !provider.readPreview) {
+        throw new HttpError(501,'ERR_COMMAND_UNSUPPORTED','当前存储不提供安全只读预览');
+      }
+      try {
+        const bytes = await withDiskOp(projectId,async()=>{
+          const identity = await provider.identityOf!(path.value);
+          if (!identity) throw new HttpError(404,'ERR_RESOURCE_NOT_FOUND','资源不存在');
+          if (metadataAnchorOf({projectId,path:path.value,rootToken:handle.rootToken,identity}) !== anchor) {
+            throw new HttpError(409,'ERR_ENTRY_SOURCE_CHANGED','文件已变化，请刷新项目树');
+          }
+          const result = await provider.readPreview!(path.value,identity);
+          authorize();
+          const latest = requireProjectHandle(projectId);
+          if (latest.rootToken !== handle.rootToken || latest.provider !== provider || currentWorkspaceKey() !== workspaceKey) {
+            throw new HttpError(409,'ERR_ENTRY_SOURCE_CHANGED','项目已变化，请重新打开');
+          }
+          if (!(result instanceof Uint8Array) || result.byteLength > BINARY_PREVIEW_MAX_BYTES || result.byteLength === 0) {
+            throw new HttpError(422,'ERR_STORAGE_IO','无效预览内容');
+          }
+          return result;
+        });
+        res.writeHead(200,{'content-type':'application/octet-stream','content-length':bytes.byteLength,
+          'cache-control':'no-store','x-content-type-options':'nosniff','x-frame-options':'DENY',
+          'content-disposition':'attachment','cross-origin-resource-policy':'same-origin'});
+        res.end(bytes);
+      } catch(err) {
+        if (err instanceof HttpError) throw err;
+        const code = (err as {errorCode?:string})?.errorCode;
+        if (code === 'ERR_PREVIEW_TOO_LARGE') throw new HttpError(413,code,'文件超过 16 MiB 预览上限');
+        const known = typeof code === 'string' && code in ERROR_CODES ? code as ErrorCode : undefined;
+        throw new HttpError(known ? httpStatusOfDomainError(known) : 422,known ?? 'ERR_STORAGE_IO',
+          known === 'ERR_ENTRY_SOURCE_CHANGED' ? '文件已变化，请刷新项目树' : '无法读取图片，请检查文件和项目状态');
+      }
+      return;
+    }
+
     if (method === 'GET' && pathname === '/api/tree') {
       const projectId = url.searchParams.get('projectId') ?? '';
       if (mode === 'multi' && !projectId) {
