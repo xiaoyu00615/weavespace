@@ -45,7 +45,8 @@ function readKind(path){
   return record.kind;
  }catch{throw Error('Invalid Store kind marker: '+path);}
 }
-export function ensureStoreKind(path,kind,{adoptLegacy=false,create=false}={}){
+export function ensureStoreKind(path,kind,{adoptLegacy=false,create=false,requireExisting=false}={}){
+ if(requireExisting&&(create||adoptLegacy))throw Error('Read-only Store check cannot create or adopt');
  if(!['development','release'].includes(kind))throw Error('Invalid Store kind');
  const target=resolve(path);
  for(let parent=dirname(target);parent!==dirname(parent);parent=dirname(parent)){
@@ -57,6 +58,7 @@ export function ensureStoreKind(path,kind,{adoptLegacy=false,create=false}={}){
   if(readKind(marker)!==kind)throw Error('Store kind mismatch; use a separate '+kind+' directory');
   return root;
  }
+ if(requireExisting)throw Error('Unmarked Store; read-only check cannot classify');
  if(markerExists(join(root,'workspace.lock')))throw Error('Store lock exists; close Host normally');
  const entries=readdirSync(root);
  if(entries.length){
