@@ -200,3 +200,50 @@ test('AI-ADAPTER-PLUGIN-01 actual Host lifecycle persists independently; cached 
   assert.equal(resolveChatFrameAdapter(endpoint,modelId).id,'openai-compatible');
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+/** Reconstructed fixture from the user's redacted 2026-12-12 Agnes response.
+ * Numeric values, metadata strings and names of the two usage extensions are synthetic.
+ * The observed singleton choice, empty delta and absent finish_reason are preserved. */
+test('AI-AGNES-TAIL-01 observed singleton usage tail succeeds only through Agnes plugin',async()=>{
+ const baseUrl='https://apihub.agnes-ai.cn/v1',modelId='agnes-3.0-flash',endpoint=new URL(baseUrl+'/chat/completions');
+ const meta={id:'fixture-id',object:'chat.completion.chunk',created:1,model:modelId};
+ const answer={...meta,choices:[{index:0,delta:{content:'OK'},finish_reason:null}]};
+ const stop={...meta,choices:[{index:0,delta:{},finish_reason:'stop'}]};
+ const usage={prompt_tokens:3,completion_tokens:1,total_tokens:4,fixture_extra_a:1,fixture_extra_b:2};
+ const tail={...meta,choices:[{index:0,delta:{}}],usage};
+ const resolve=(enabled:boolean)=>(u:URL,m:string)=>resolveChatFrameAdapter(u,m,enabled?[agnesContribution]:[]);
+ const wire=(frames:unknown[],done=true)=>frames.map(f=>'data: '+JSON.stringify(f)+'\n\n').join('')+(done?'data: [DONE]\n\n':'');
+ const run=async(enabled:boolean,frames:unknown[],done=true)=>{
+  let calls=0;
+  const probe=createProviderProbe({store:{snapshot:()=>null},authorize:()=>true,approve:async()=>true,adapterResolver:resolve(enabled),fetcher:async(url,init)=>{
+   calls++;assert.equal(String(url),endpoint.href);assert.equal(init?.redirect,'error');
+   return new Response(wire(frames,done),{headers:{'content-type':'text/event-stream'}});
+  }});
+  const result=await probe({...request,baseUrl,operation:'test',modelId},signal());assert.equal(calls,1);return result;
+ };
+ const red=await run(false,[answer,stop,tail]);
+ assert.equal(red.status,'protocol');assert.equal(red.diagnostic?.protocolCode,'SSE_FRAME_AFTER_STOP');assert.equal(red.diagnostic?.adapterId,'openai-compatible');
+ assert.deepEqual(await run(true,[answer,stop,tail]),{status:'ready',operation:'test',adapterId:modelId});
+ const adapter=createChatCompletionsAdapter(endpoint.href,async()=>new Response(wire([answer,stop,tail]),{headers:{'content-type':'text/event-stream'}}),resolve(true));
+ let output='';
+ for await(const part of adapter.stream({model:modelId,messages:[{role:'user',content:'hello'}],credential:'fixture-secret',signal:signal()}))output+=part;
+ assert.equal(output,'OK');
+ for(const bad of [
+  {...tail,choices:[{index:1,delta:{}}]},
+  {...tail,choices:[{index:0,delta:{},finish_reason:null}]},
+  {...tail,choices:[{index:0,delta:{content:'extra'}}]},
+  {...tail,choices:[{index:0,delta:{reasoning_content:'extra'}}]},
+  {...tail,choices:[{index:0,delta:{tool_calls:[{}]}}]},
+  {...tail,choices:[{index:0,delta:{},function_call:{name:'fixture'}}]},
+  {...tail,choices:[{index:0,delta:[]}]},
+  {...tail,choices:[{index:0,delta:{}},{index:0,delta:{}}]},
+  {...tail,usage:{...usage,total_tokens:-1}},
+  {...tail,usage:{...usage,prompt_tokens:'3'}},
+  {...tail,usage:null},
+  {...tail,tool_calls:[{}]},
+ ]){
+  const r=await run(true,[answer,stop,bad]);assert.equal(r.status,'protocol');assert.equal(r.diagnostic?.protocolCode,'SSE_FRAME_AFTER_STOP');
+ }
+ const repeated=await run(true,[answer,stop,tail,tail]);assert.equal(repeated.status,'protocol');assert.equal(repeated.diagnostic?.protocolCode,'SSE_FRAME_AFTER_STOP');
+ const missing=await run(true,[answer,stop,tail],false);assert.equal(missing.status,'protocol');assert.equal(missing.diagnostic?.protocolCode,'SSE_MISSING_DONE');
+});
