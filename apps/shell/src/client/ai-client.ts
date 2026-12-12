@@ -1,4 +1,5 @@
 import {parseAiProviderCatalogV2} from '../../../../packages/contracts/ai-provider-catalog.ts';
+import {parseAiProviderProbeDiagnostic} from '../../../../packages/contracts/ai-provider-settings.ts';
 import type {AiProviderSettingsState,AiProviderSettingsPort,AiProviderSettingsSaveResult,AiProviderProbeResult,AiProviderProbeFailure,AiProviderOperationOptions,AiProviderOperationPhase,AiApprovalModeResult} from '../../../../packages/contracts/ai-provider-settings.ts';
 import {parseAiCatalog} from '../../../../packages/contracts/ai-model-catalog.ts';
 import type {AiClientPort,AiConversation,AiMessage,AiProfile,AiTurnResult,AiTurnEvent} from '../../../../packages/contracts/ai-client.ts';
@@ -111,7 +112,8 @@ export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
     throw Error('连接结果异常');
    }
    const statuses:readonly AiProviderProbeFailure[]=['denied','cancelled','approval-timeout','approval-unavailable','conflict','invalid','missing-key','auth','forbidden','not-found','rate-limit','payment','network','timeout','protocol','provider','unavailable','limit','busy'];
-   return {status:typeof b.status==='string'&&statuses.includes(b.status as AiProviderProbeFailure)?b.status:'unavailable'} as AiProviderProbeResult;
+   const diagnostic=parseAiProviderProbeDiagnostic(b.diagnostic);
+   return {status:typeof b.status==='string'&&statuses.includes(b.status as AiProviderProbeFailure)?b.status:'unavailable',...(diagnostic?{diagnostic}:{})} as AiProviderProbeResult;
   }
  };
  return {
