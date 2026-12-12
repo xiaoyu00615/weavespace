@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useDocumentActions } from '../state/DocumentActionsContext';
 import { describeOpenedDoc, openedDocuments, quickOpenedDocumentView } from '../state/group-tabs';
 import { isQuickFileVisible, useQuickFile } from '../state/QuickFileContext';
+import { useProjectPreview } from '../state/ProjectPreviewContext.tsx';
 import { useWorkspace } from '../state/WorkspaceContext';
 
 /**
@@ -24,6 +25,7 @@ export function OpenedDocumentsBar() {
   const { state } = useWorkspace();
   const actions = useDocumentActions();
   const quick = useQuickFile();
+  const projectPreview = useProjectPreview();
   const [open, setOpen] = useState(false);
 
   const rows = openedDocuments(state);
@@ -32,7 +34,7 @@ export function OpenedDocumentsBar() {
   const management = useRef<HTMLButtonElement>(null);
   const activeButton = useRef<HTMLButtonElement>(null);
   const activeId = state.viewGroups[state.focusedGroupId]?.activeViewInstanceId;
-  const activeDocId = !isQuickFileVisible(quick.state) && activeId ? state.viewInstances[activeId]?.docId : null;
+  const activeDocId = !projectPreview.state && !isQuickFileVisible(quick.state) && activeId ? state.viewInstances[activeId]?.docId : null;
   const collisions = new Map<string, number>();
   for (const row of rows) collisions.set(row.title, (collisions.get(row.title) ?? 0) + 1);
 
@@ -89,7 +91,7 @@ export function OpenedDocumentsBar() {
               aria-current={active ? 'true' : undefined}
               title={`${name} · ${location}`}
               onClick={() => {
-                quick.deactivate();
+                quick.deactivate(); projectPreview.close();
                 setOpen(false);
                 const target = quickOpenedDocumentView(state, row);
                 if (target === null) void actions.activateDocument(row.docId);
@@ -132,7 +134,7 @@ export function OpenedDocumentsBar() {
                     title={`${row.path} · 放到当前聚焦窗格`}
                     onClick={() => {
                       // 与点击组内标签同一条纪律：激活文档就是离开 Quick File 预览
-                      quick.deactivate();
+                      quick.deactivate(); projectPreview.close();
                       setOpen(false);
                       management.current?.focus();
                       void actions.activateDocument(row.docId);

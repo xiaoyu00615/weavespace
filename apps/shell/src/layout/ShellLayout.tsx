@@ -18,6 +18,8 @@ import { ProjectList } from '../components/ProjectList';
 import { ProjectTree } from '../components/ProjectTree';
 import { QuickFilePanel } from '../components/QuickFilePanel';
 import { QuickFilePreview } from '../components/QuickFilePreview';
+import { ProjectPreviewPane } from '../components/ProjectPreviewPane.tsx';
+import { useProjectPreview } from '../state/ProjectPreviewContext.tsx';
 import { SplitWorkspace } from '../components/SplitWorkspace';
 import { StatusBar } from '../components/StatusBar';
 import { BottomDock } from '../components/dock/BottomDock';
@@ -33,6 +35,7 @@ import { useWorkspace } from '../state/WorkspaceContext';
 export function ShellLayout() {
   const { state } = useWorkspace();
   const quick = useQuickFile();
+  const projectPreview = useProjectPreview();
   const { dialogRef, openCommands, closeCommands, restoreFocus } = useCommandPalette();
   // Quick File 只接管工作区那一块；标签、队列、草稿与项目树都不受影响
   const quickVisible = isQuickFileVisible(quick.state);
@@ -181,7 +184,7 @@ export function ShellLayout() {
           <div className="ws-dock-workspace">
             <ConflictBanner />
             <div className="ws-dock-content">
-              {quickVisible ? <QuickFilePreview /> : <SplitWorkspace />}
+              {projectPreview.state ? <ProjectPreviewPane /> : quickVisible ? <QuickFilePreview /> : <SplitWorkspace />}
             </div>
             <BottomDock projectVisible={onProjects} />
           </div>

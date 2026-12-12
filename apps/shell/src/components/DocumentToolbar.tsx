@@ -5,6 +5,7 @@ import { getBrowserPreferenceStorage } from '../preferences/workbench-preference
 import { useEffect, useId, useRef, useState } from 'react';
 import { useDocumentActions } from '../state/DocumentActionsContext';
 import { isQuickFileVisible, useQuickFile } from '../state/QuickFileContext';
+import { useProjectPreview } from '../state/ProjectPreviewContext.tsx';
 import { useWorkspace } from '../state/WorkspaceContext';
 import { DEMO_PROJECT_NAME } from '../data/demo-project';
 import { dormantGroupIds, legacyExpressible, legacySnapshotGaps, planShowGroup } from '../state/layout-operations';
@@ -31,6 +32,7 @@ export function DocumentToolbar() {
   const { state, dispatch } = useWorkspace();
   const actions = useDocumentActions();
   const quick = useQuickFile();
+  const projectPreview = useProjectPreview();
   const [open, setOpen] = useState<'mode' | 'layout' | null>(null);
   const [presetStore] = useState(() => createLayoutPresetStore(getBrowserPreferenceStorage()));
   const [layoutPresets, setLayoutPresets] = useState(() => presetStore.list());
@@ -70,7 +72,7 @@ export function DocumentToolbar() {
     (kind === 'mode' ? modeTrigger : layoutTrigger).current?.focus();
   };
   // Quick File 预览期间不提供任何保存入口：它不是可保存的文档
-  const quickVisible = isQuickFileVisible(quick.state);
+  const quickVisible = isQuickFileVisible(quick.state) || projectPreview.state !== null;
   /*
    * 活动文档来自**焦点组**（E 项）：`focusedGroupId → 活动实例 → DocTab`。
    *
@@ -229,7 +231,7 @@ export function DocumentToolbar() {
 
       <div className="toolbar__right">
         {quickVisible ? (
-          <span className="toolbar__readonly" title="临时文件仅在本机预览，不可保存">只读预览</span>
+          <span className="toolbar__readonly" title="只读资源不可保存">只读预览</span>
         ) : (
           <button
             type="button"
