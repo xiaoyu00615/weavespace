@@ -178,6 +178,8 @@ test('BOOT06 real Windows vault and Managed Host: repeat startup, catalog recove
   s.p.stdin.write('TRUST '+code+'\n');
   assert.deepEqual((await confirmed).body,{status:'ready',mode:'personal',remembered:true});
   assert.equal(vault.read(preferenceTarget),'v1:personal');
+  const stale=await post('provider-settings-save',{catalog:changed,edits:[],expectedRevision:(await post('provider-settings-read',{})).body.state.revision,expectedApprovalMode:'strict'});
+  assert.equal(stale.body.status,'conflict');
   assert.equal((await post('provider-settings-read',{})).body.state.approvalMode,'personal');
   assert.equal(await stop(s),0);
   s=await launch('ai-host');assert.equal((await post('provider-settings-read',{})).body.state.approvalMode,'personal');
