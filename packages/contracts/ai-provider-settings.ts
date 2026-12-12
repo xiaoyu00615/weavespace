@@ -21,6 +21,7 @@ export type AiProviderKeyEdit =
 export type AiProviderOperationPhase='approval'|'connecting'|'persisting';
 export interface AiProviderOperationOptions {
  readonly signal?:AbortSignal;
+ readonly expectedApprovalMode?:AiProviderApprovalMode;
  readonly onPhase?:(phase:AiProviderOperationPhase)=>void;
 }
 export type AiProviderSettingsSaveResult =
