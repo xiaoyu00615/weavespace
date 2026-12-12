@@ -18,7 +18,10 @@ test('BOOT01 requires explicit eligible selection; never selects all implicitly'
  assert.deepEqual(selectProjects('3, 1',list),['c','a']);
  for(const input of ['','all','0','4','1,1','1,','-1','1.2'])assert.throws(()=>selectProjects(input,list));
  assert.throws(()=>validateBootstrap({...config,catalog:[{}]}));
- assert.throws(()=>validateBootstrap({...config,projects:[]}));
+ assert.deepEqual(selectProjects('NONE',list),[]);
+ assert.deepEqual(selectProjects('NONE',[]),[]);
+ assert.throws(()=>selectProjects('0',[]));
+ assert.deepEqual(validateBootstrap({...config,projects:[]}),{...config,projects:[]});
  assert.throws(()=>validateBootstrap({...config,projects:[...config.projects,...config.projects]}));
  assert.throws(()=>validateBootstrap({...config,apiKey:'synthetic'}));
 });
@@ -41,6 +44,17 @@ test('BOOT03 repeatable receipt-authenticated config, separate store and explici
  const replacement={...config,projects:[{projectId:'b',rootToken:'4:5:6'}]};
  s.save(replacement);assert.deepEqual(JSON.parse(s.load()),replacement);
  assert.equal(readdirSync(f.store).length,2);
+}));
+test('CFG07-BOOT08 explicit empty authorization survives reopening without implicit project grants',()=>fixture(f=>{
+ const s=createBootstrapStore(f.store,f.vault);
+ const zero={...config,projects:selectProjects('NONE',[{projectId:'a'}])};
+ s.save(zero);
+ assert.deepEqual(JSON.parse(createBootstrapStore(f.store,f.vault).load()),zero);
+ assert.equal(zero.projects.length,0);
+ s.save(config);
+ assert.deepEqual(JSON.parse(s.load()).projects,config.projects);
+ s.save(zero);
+ assert.deepEqual(JSON.parse(s.load()).projects,[]);
 }));
 test('BOOT04 live Host lock blocks write; rejected receipt commit preserves old config',()=>fixture(f=>{
  const s=createBootstrapStore(f.store,f.vault);s.save(config);
