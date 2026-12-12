@@ -105,10 +105,14 @@ test('BOOT06 real Windows vault and Managed Host: repeat startup, catalog recove
    s=await launch('ai-host');
    assert.match(s.output,/AI HOST READY/);
    assert.deepEqual(await post('projects',{}),{status:200,body:{status:'ready',projectIds:['project-a']}});
-   assert.deepEqual(await post('model-catalog',{projectId:'project-a'}),{status:200,body:{status:'ready',catalog:[profile]}});
+   assert.equal((await post('model-catalog',{projectId:'project-a'})).status,409);
+   const settings=await post('provider-settings-read',{});
+   assert.equal(settings.status,200);
+   assert.equal(settings.body.state.revision,'legacy:'+pending.body.revision);
+   assert.deepEqual(settings.body.state.catalog.providers,[{id:profile.id,name:profile.label,protocol:'openai-chat-completions',baseUrl:'https://example.test/v1',enabled:true,models:[{id:profile.id,modelId:profile.model,displayName:profile.label,enabled:true}]}]);
    assert.deepEqual(await post('models',{projectId:'project-a'}),{status:200,body:{status:'ready',profiles:[{id:profile.id,label:profile.label,model:profile.model}]}});
-   const applied=await post('model-catalog-state',{projectId:'project-a'});
-   assert.equal(applied.status,200);assert.equal(applied.body.pending,false);assert.equal(applied.body.activeCount,1);assert.equal(applied.body.revision,pending.body.revision);assert.deepEqual(applied.body.catalog,[profile]);
+   assert.equal((await post('model-catalog-state',{projectId:'project-a'})).status,409);
+   assert.deepEqual(await post('provider-settings-read',{}),settings);
    assert.equal((await post('model-catalog-state',{projectId:'project-b'})).status,403);
    assert.deepEqual(inspectDevAi(root,store).catalog,{state:'verified',count:1});
    assert.equal((await post('model-catalog',{projectId:'project-b'})).status,403);
