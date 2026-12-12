@@ -91,6 +91,7 @@ try{
   await clickText(panel+' button','设置');
   await wait("document.querySelector('.ws-settings')?.open===true && document.querySelector('[data-provider-load-state]')?.dataset.providerLoadState==='ready'");
   assert.deepEqual(await ev("[...document.querySelectorAll('.ws-settings [role=tab]')].map(x=>x.textContent.trim().slice(1))"),await ev("[...document.querySelectorAll('.ws-side-dock__tabs [role=tab]')].map(x=>x.getAttribute('aria-label'))"));
+  assert.ok((await ev("document.querySelector('[aria-label=\\\"当前批准模式\\\"]').textContent")).includes(process.env.WS_CFG08_PERSONAL==='1'?'个人信任':'严格批准'));
   await clickText('.ws-ai-provider-settings button','添加服务商');
   await fill('[data-provider-field=name]','Browser V2');
   await fill('[data-provider-field=url]','https://provider.example/v1');
