@@ -7,8 +7,11 @@ import type {CredentialVault} from '../../../packages/ai/global-model-config.ts'
 const MAX=65536;
 const digest=(bytes:Buffer|string)=>createHash('sha256').update(bytes).digest('hex');
 const fail=()=>Error('Approved AI catalog unavailable');
+export type ApprovedCatalogInspection = {readonly state:'absent'|'unavailable'} | {readonly state:'verified';readonly count:number};
 export interface ApprovedCatalogStore {
  load(fallback:unknown):readonly AiCatalogProfile[];
+ /** Read-only, redacted observation; never expose receipt, catalog bytes, or credential targets. */
+ inspect():ApprovedCatalogInspection;
  save(catalog:unknown):void;
 }
 export function createApprovedCatalogStore(storeDir:string,vault:CredentialVault):ApprovedCatalogStore{
@@ -38,14 +41,21 @@ export function createApprovedCatalogStore(storeDir:string,vault:CredentialVault
    return bytes.subarray(0,total);
   }finally{closeSync(fd);}
  }
+ function readApproved():readonly AiCatalogProfile[]|null{
+  unchanged();
+  const receipt=readReceipt();
+  if(!receipt)return null;
+  const bytes=read(receipt.id);
+  if(digest(bytes)!==receipt.hash)throw fail();
+  return parseAiCatalog(JSON.parse(bytes.toString('utf8')));
+ }
  return Object.freeze({
-  load(fallback:unknown){
-   unchanged();
-   const receipt=readReceipt();
-   if(!receipt)return parseAiCatalog(fallback);
-   const bytes=read(receipt.id);
-   if(digest(bytes)!==receipt.hash)throw fail();
-   return parseAiCatalog(JSON.parse(bytes.toString('utf8')));
+  load(fallback:unknown){return readApproved()??parseAiCatalog(fallback);},
+  inspect():ApprovedCatalogInspection{
+   try{
+    const verified=readApproved();
+    return verified===null?{state:'absent'}:{state:'verified',count:verified.length};
+   }catch{return {state:'unavailable'};}
   },
   save(raw:unknown){
    unchanged();

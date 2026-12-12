@@ -1,7 +1,7 @@
 name: WeaveSpace V0.1 AI provider settings
 on:
   push:
-    branches: [wip/v011-hf11-validation, fix/v011-hf10-startup-diagnostics, fix/v011-hf09-ai-settings-history, feat/v01-ai-provider-settings, feat/v01-ai-provider-activation, feat/v01-ai-bootstrap, fix/v01-audit-f06-launcher-reliability, fix/v01-audit-f07-formal-startup, wip/v01-final-delivery-integration, main]
+    branches: [fix/v012-ai-catalog-recovery, wip/v011-hf11-validation, fix/v011-hf10-startup-diagnostics, fix/v011-hf09-ai-settings-history, feat/v01-ai-provider-settings, feat/v01-ai-provider-activation, feat/v01-ai-bootstrap, fix/v01-audit-f06-launcher-reliability, fix/v01-audit-f07-formal-startup, wip/v01-final-delivery-integration, main]
   pull_request:
     paths:
       - 'packages/contracts/ai-model-catalog.ts'
@@ -19,6 +19,7 @@ on:
       - 'tests/native/ai-host-registration.test.mjs'
       - 'tools/build-ai-host-config.mjs'
       - 'tools/dev/v01-*.mjs'
+      - 'tools/dev/v012-ai-doctor.mjs'
       - 'tests/dev/v01-*.mjs'
       - 'package.json'
       - '.github/workflows/v01-ai-provider-settings.yml'
@@ -77,7 +78,7 @@ jobs:
           node --experimental-strip-types --test tests/native/ai-host-registration.test.mjs tests/native/ai-host-config-builder.test.mjs tests/native/ai-global-model-config.test.mjs 2>&1 | Tee-Object -FilePath provider-host.tap
           exit $LASTEXITCODE
       - name: Integrated developer launcher and AI bootstrap
-        if: github.ref_name == 'feat/v01-ai-bootstrap' || github.head_ref == 'feat/v01-ai-bootstrap' || github.ref_name == 'fix/v011-workbench-state' || github.head_ref == 'fix/v011-workbench-state' || github.ref_name == 'fix/v01-audit-f06-launcher-reliability' || github.head_ref == 'fix/v01-audit-f06-launcher-reliability' || github.ref_name == 'fix/v01-audit-f07-formal-startup' || github.head_ref == 'fix/v01-audit-f07-formal-startup' || github.ref_name == 'wip/v01-final-delivery-integration' || github.ref_name == 'main' || github.head_ref == 'wip/v01-final-delivery-integration'
+        if: github.ref_name == 'fix/v012-ai-catalog-recovery' || github.ref_name == 'feat/v01-ai-bootstrap' || github.head_ref == 'feat/v01-ai-bootstrap' || github.ref_name == 'fix/v011-workbench-state' || github.head_ref == 'fix/v011-workbench-state' || github.ref_name == 'fix/v01-audit-f06-launcher-reliability' || github.head_ref == 'fix/v01-audit-f06-launcher-reliability' || github.ref_name == 'fix/v01-audit-f07-formal-startup' || github.head_ref == 'fix/v01-audit-f07-formal-startup' || github.ref_name == 'wip/v01-final-delivery-integration' || github.ref_name == 'main' || github.head_ref == 'wip/v01-final-delivery-integration'
         run: |
           npm run test:dev-launcher 2>&1 | Tee-Object -FilePath developer-launcher.tap
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
