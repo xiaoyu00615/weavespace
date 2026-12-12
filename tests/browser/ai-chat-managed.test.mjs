@@ -291,7 +291,8 @@ try{
  await test('B09-modal-model-stage-confirmed-pending-not-active',async()=>{
   const settings='.ws-ai-settings',catalog=settings+' .ws-ai-chat__catalog';
   await clickText(panel+' button','设置');await wait(text(settings,'当前 Host 已生效 1 个模型'));
-  await clickText(catalog+' button','读取当前目录');await wait(text(catalog,'https://provider.example/v1/chat/completions'));
+  await wait(text(catalog,'https://provider.example/v1/chat/completions'));
+  await wait("document.querySelector('.ws-ai-chat__catalog input[placeholder]')?.disabled===false");
   await fill(catalog+' input[placeholder="例如：我的 API 服务"]','Pending provider');
   await fill(catalog+' input[placeholder="https://example.com/v1"]','https://pending.example/v1');
   await fill(catalog+' input[placeholder="供应商提供的模型 ID"]','pending-model');
