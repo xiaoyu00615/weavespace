@@ -15,6 +15,7 @@ on:
       - 'apps/server/src/ai-approved-catalog.ts'
       - 'tests/suites/186-ai-approved-provider-store.test.ts'
       - 'tests/native/ai-approved-provider-store.test.mjs'
+      - 'tests/native/ai-provider-approval-process.test.mjs'
       - 'packages/contracts/ai-provider-settings.ts'
       - 'packages/contracts/ai-client.ts'
       - 'plugins/ai-chat/**'
@@ -78,7 +79,7 @@ jobs:
           set -o pipefail
           node tools/build-ai-session-native.mjs
           node tools/build-ai-credential-native.mjs
-          node --experimental-strip-types --test tests/native/ai-approved-provider-store.test.mjs 2>&1 | tee ai-provider-native.tap
+          node --experimental-strip-types --test tests/native/ai-approved-provider-store.test.mjs tests/native/ai-provider-approval-process.test.mjs 2>&1 | tee ai-provider-native.tap
       - name: AI plugin editor typecheck and production shell build
         if: runner.os == 'Windows'
         run: |
