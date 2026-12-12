@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createProviderProbe,networkCode,type ProbeApprovalDetails} from '../../apps/server/src/ai-provider-probe.ts';
 import {parseAiProviderProbeDiagnostic} from '../../packages/contracts/ai-provider-settings.ts';
+import {createChatCompletionsAdapter} from '../../packages/ai/chat-completions-adapter.ts';
 import {probeApprovalText} from '../../apps/server/src/ai-provider-probe-approval.ts';
 import {parseAiProviderCatalogV2} from '../../packages/contracts/ai-provider-catalog.ts';
 const provider={id:'p',name:'Provider',protocol:'openai-chat-completions' as const,baseUrl:'https://example.test/v1',enabled:true,models:[]};
@@ -83,4 +84,19 @@ test('AI-DIAG-01 fixed network allowlist, nested aggregate errors and renderer s
  const cycle={cause:null as unknown};cycle.cause=cycle;assert.equal(networkCode(cycle),'UNKNOWN_NETWORK');
  assert.deepEqual(parseAiProviderProbeDiagnostic({elapsedMs:25,httpStatus:502,networkCode:'fixture-secret',raw:'private'}),{elapsedMs:25,httpStatus:502});
  assert.equal(parseAiProviderProbeDiagnostic({elapsedMs:-1,httpStatus:999}),undefined);
+});
+
+test('AI-COMPAT-01 reasoning extensions do not enter assistant answer; tool and unknown deltas remain rejected',async()=>{
+ const run=async(deltas:unknown[])=>{
+  const wire=deltas.map(delta=>'data: '+JSON.stringify({choices:[{index:0,delta,finish_reason:null}]})+'\n\n').join('')+
+   'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n';
+  const adapter=createChatCompletionsAdapter('https://example.test/v1/chat/completions',async()=>new Response(wire,{headers:{'content-type':'text/event-stream'}}));
+  let text='';
+  for await(const part of adapter.stream({model:'wire-a',messages:[{role:'user',content:'hello'}],credential:'fixture-secret',signal:signal()}))text+=part;
+  return text;
+ };
+ assert.equal(await run([{role:'assistant',reasoning_content:'private reasoning',content:null},{reasoning:'private other reasoning'},{reasoning_content:null,content:'OK'}]),'OK');
+ for(const delta of [{tool_calls:[{id:'fixture'}]},{function_call:{name:'fixture'}},{reasoning_content:{text:'invalid'}},{unknown:'unsupported'}]){
+  await assert.rejects(run([delta]),{code:'protocol'});
+ }
 });
