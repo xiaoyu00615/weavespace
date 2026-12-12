@@ -68,6 +68,7 @@ export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
      if(frame.type==='provider-phase'){
       const next=frame.phase;
       const running=action==='save'?'persisting':'connecting';
+      if(next!=='approval'&&next!=='connecting'&&next!=='persisting')throw Error('配置阶段异常');
       if((next!=='approval'&&next!==running)||(phase&&(phase!=='approval'||next!==running)))throw Error('配置阶段异常');
       phase=next;options.onPhase(next);
      }else if(frame.type==='result'){result=object(frame.result);}
