@@ -20,6 +20,9 @@ on:
       - 'plugins/ai-chat/**'
       - 'apps/shell/test-fixtures/**'
       - 'tests/browser/ai-provider-settings-v2.test.mjs'
+      - 'apps/server/src/ai-provider-probe.ts'
+      - 'apps/server/src/ai-provider-probe-approval.ts'
+      - 'tests/suites/187-ai-provider-probe.test.ts'
       - '.github/workflows/v013-ai-provider-model.yml'
 permissions:
   contents: read
@@ -46,7 +49,7 @@ jobs:
       - name: Provider metadata and migration contract
         run: |
           set -o pipefail
-          node --experimental-strip-types --test tests/suites/184-ai-provider-catalog.test.ts tests/suites/185-ai-provider-model-config.test.ts tests/suites/186-ai-approved-provider-store.test.ts 2>&1 | tee ai-provider-contract.tap
+          node --experimental-strip-types --test tests/suites/184-ai-provider-catalog.test.ts tests/suites/185-ai-provider-model-config.test.ts tests/suites/186-ai-approved-provider-store.test.ts tests/suites/187-ai-provider-probe.test.ts 2>&1 | tee ai-provider-contract.tap
       - name: Typecheck
         run: |
           npm ci --ignore-scripts
