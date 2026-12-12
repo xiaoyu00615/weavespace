@@ -20,7 +20,7 @@ export function loadBootstrapVault(root){
  }catch{throw Error('AI native modules missing or unavailable; run npm run build:ai-native and node tools/build-ai-credential-native.mjs');}
 }
 export function validateBootstrap(raw){
- if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).length!==3||raw.version!==1||!Array.isArray(raw.projects)||!raw.projects.length||raw.projects.length>128||!Array.isArray(raw.catalog)||raw.catalog.length!==0)throw invalid();
+ if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).length!==3||raw.version!==1||!Array.isArray(raw.projects)||raw.projects.length>128||!Array.isArray(raw.catalog)||raw.catalog.length!==0)throw invalid();
  const seen=new Set();
  for(const p of raw.projects){
   if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).length!==2||typeof p.projectId!=='string'||!p.projectId||p.projectId.length>128||seen.has(p.projectId)||typeof p.rootToken!=='string'||!/^\d+:\d+:\d+$/.test(p.rootToken))throw invalid();
@@ -78,6 +78,7 @@ export function createBootstrapStore(store,vault,{kind='development'}={}){
  };
 }
 export function selectProjects(input,eligible){
+ if(typeof input==='string'&&input.trim()==='NONE')return [];
  if(typeof input!=='string'||!/^\s*\d+(?:\s*,\s*\d+)*\s*$/.test(input))throw Error('Enter explicit project numbers separated by commas');
  const indexes=input.split(',').map(x=>Number(x.trim()));
  if(indexes.some(n=>!Number.isSafeInteger(n)||n<1||n>eligible.length)||new Set(indexes).size!==indexes.length)throw Error('Invalid or duplicate project selection');
@@ -90,7 +91,7 @@ export async function initializeDevAi(root,store,{kind='development'}={}){
  if(!process.stdin.isTTY||!process.stdout.isTTY)throw Error('AI initialization requires your interactive local terminal');
  const vault=loadBootstrapVault(root);
  const {eligible,skipped}=inspectAiProjects(store);
- if(!eligible.length)throw Error('No eligible projects: start core workbench, add a project using the native picker, then close Host');
+ if(!eligible.length)console.log('No eligible projects. Choose NONE to configure AI without granting project access.');
  const persisted=createBootstrapStore(store,vault,{kind});
  console.log((kind==='release'?'RELEASE AI':'DEV AI')+' | store='+store);
  console.log('Choose only projects to authorize for AI chat; all others remain excluded.');
@@ -98,13 +99,13 @@ export async function initializeDevAi(root,store,{kind='development'}={}){
  console.log('Ineligible projects excluded: '+skipped.length);
  const reader=createInterface({input:process.stdin,output:process.stdout});
  try{
-  const ids=selectProjects(await reader.question('Project numbers (comma separated): '),eligible);
+  const ids=selectProjects(await reader.question('Project numbers (comma separated), or NONE for settings only: '),eligible);
   // Re-read disk and exact root identity after the user selects.
-  const config=buildAiHostConfig({storeDir:store,projectIds:ids,catalog:[],allowEmpty:true});
+  const config=buildAiHostConfig({storeDir:store,projectIds:ids,catalog:[],allowEmpty:true,allowNoProjects:true});
   console.log('Selected project IDs: '+ids.map(safeDisplay).join(', '));
   console.log(persisted.exists()?'This replaces the previous AI project allowlist. Approved provider catalogs and keys are unchanged.':'This enables AI with an empty initial model catalog. Approved provider catalogs and keys are unchanged.');
   if(await reader.question('Type APPROVE to save this local authorization: ')!=='APPROVE'){console.log('Cancelled; no configuration saved.');return;}
-  const current=buildAiHostConfig({storeDir:store,projectIds:ids,catalog:[],allowEmpty:true});
+  const current=buildAiHostConfig({storeDir:store,projectIds:ids,catalog:[],allowEmpty:true,allowNoProjects:true});
   if(JSON.stringify(current)!==JSON.stringify(config))throw Error('Project identity changed during approval; no configuration saved');
   persisted.save(current);
   console.log(kind==='release'?'AI authorization saved. Start the current installed version with explicit --ai or the desktop AI option.':'AI authorization saved. Run npm run dev:ai with the same --store (if specified).');
