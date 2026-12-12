@@ -653,13 +653,14 @@ try{
   await send('Input.dispatchKeyEvent',{type:'keyUp',key:'End',code:'End',windowsVirtualKeyCode:35});
   await wait("document.querySelector('.ws-settings [role=tab]:last-child').getAttribute('aria-selected')==='true'");
   assert.equal(await state(),before,'settings selection must never select a Dock panel or alter documents');
-  assert.equal(await ev("document.querySelector('.ws-settings [role=tabpanel]:not([hidden])').textContent.includes('暂无设置')"),true);
-  await shot('settings-empty-order');
+  await wait("document.querySelector('.ws-ai-settings')?.textContent.includes('普通 AI Host 未启用')===true");
+  assert.equal(await ev("!!document.querySelector('.ws-ai-settings input[type=password]')"),false,'unavailable Host cannot configure credentials');
+  await shot('settings-ai-unavailable');
   await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
   await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
   await wait("!document.querySelector('.ws-settings').open&&document.activeElement.classList.contains('ws-side-dock__settings')");
   assert.equal(await state(),before);
-  assert.equal(report.requests.length,requests,'empty settings modal makes no Host requests');
+  assert.ok(report.requests.slice(requests).every(q=>q.method==='GET'&&q.path==='/api/extensions/ai/availability'),'empty settings makes no request; AI page may only check disabled Host availability');
   await click('.ws-side-dock__settings');await wait("document.querySelector('.ws-settings').open");
   await click('[data-settings-close]');await wait("!document.querySelector('.ws-settings').open");
   assert.equal(await state(),before);
