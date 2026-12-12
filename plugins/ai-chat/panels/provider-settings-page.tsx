@@ -84,7 +84,7 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
   active.current=op;setElapsed(0);setPending({kind,phase:'submitting',started:Date.now(),target});return op;
  }
  function operationOptions(op:ActiveOperation):AiProviderOperationOptions{
-  return {signal:op.signal,onPhase:phase=>{
+  return {signal:op.signal,...(saved?.approvalMode?{expectedApprovalMode:saved.approvalMode}:{}),onPhase:phase=>{
    if(alive.current&&active.current===op&&!op.signal.aborted)setPending(old=>old?{...old,phase}:old);
   }};
  }
@@ -184,7 +184,7 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
   try{
    const r=await abortable(port.probe(q,operationOptions(op)),op.signal);
    if(!alive.current)return;
-   if(r.status!=='ready'){report(false,probeFailure[r.status]??'连接未确认');return;}
+   if(r.status!=='ready'){report(false,probeFailure[r.status]??'连接未确认');if(r.status==='conflict')setLoadState('conflict');return;}
    if(r.operation!==operation)throw Error('invalid response');
    if(r.operation==='discover'){
     if(!Array.isArray(r.models)||r.models.length>512||r.models.some(m=>typeof m!=='string'||!m.trim()||m.length>256||/[\u0000-\u001f\u007f]/.test(m)))throw Error('invalid response');
