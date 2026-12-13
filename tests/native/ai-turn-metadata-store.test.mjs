@@ -11,6 +11,8 @@ import {readStoredSession,appendStoredSession,readStoredTurns,appendStoredTurnMe
 import {planSessionAppend} from '../../packages/storage/ai-session-transaction.ts';
 import {messageMetadataName,terminalMetadataName} from '../../packages/storage/ai-turn-metadata.ts';
 const native=createRequire(import.meta.url)(resolve('packages/storage/native/windows/build/Release/ai_session_native.node'));
+// Node-API napi_default exports need not be enumerable. Do not spread native.
+const nativePort={readFile:native.readFile,createFile:native.createFile,publishNoReplace:native.publishNoReplace,discardStagedFile:native.discardStagedFile,close:native.close};
 const root=realpathSync.native(tmpdir());
 const A={profileId:'agnes',label:'Agnes',wireModel:'agnes-v1'},B={profileId:'other',label:'Other',wireModel:'other-v2'};
 const at='2026-12-13T01:00:00.000Z',later='2026-12-13T01:00:01.000Z';
@@ -22,7 +24,7 @@ const fail=(code='EIO')=>Object.assign(Error('fixture I/O'),{code});
 const committed=r=>{assert.equal(r.status,'committed');return r;};
 function fixture(fn){
  const dir=mkdtempSync(join(root,'ws-aiux02-store-'));let parent;
- try{parent=native.openDirectory(dir);return fn({port:native,parent,scope:{projectDataId:randomUUID(),sessionId:randomUUID()},authorized:()=>true},dir);}
+ try{parent=native.openDirectory(dir);return fn({port:nativePort,parent,scope:{projectDataId:randomUUID(),sessionId:randomUUID()},authorized:()=>true},dir);}
  finally{if(parent)native.close(parent);rmSync(dir,{recursive:true,force:true});}
 }
 function ready(c){const r=readStoredTurns(c);assert.equal(r.status,'ready');return r;}
@@ -63,7 +65,7 @@ test('AIUX02-S02 failed/cancelled terminal bound to committed user; no arbitrary
 }));
 test('AIUX02-S03 competing V1 writer wins slot; orphan attachment not adopted',()=>fixture((c,dir)=>{
  const q=req(null,'user','loser'),m=user(q),winner=req(null,'user','winner');let won;
- const port={...native,publishNoReplace:(parent,h,name)=>{
+ const port={...nativePort,publishNoReplace:(parent,h,name)=>{
   if(name==='commit-000001.json')won=appendStoredSession(c,winner);
   return native.publishNoReplace(parent,h,name);
  }};
@@ -74,7 +76,7 @@ test('AIUX02-S03 competing V1 writer wins slot; orphan attachment not adopted',(
 }));
 test('AIUX02-S04 unknown metadata publication cannot publish body or retry automatically',()=>fixture((c,dir)=>{
  const q=req(null,'user','unknown sidecar'),m=user(q);let attempts=0;
- const port={...native,publishNoReplace:(parent,h,name)=>{
+ const port={...nativePort,publishNoReplace:(parent,h,name)=>{
   attempts++;native.publishNoReplace(parent,h,name);throw fail();
  },discardStagedFile:()=>assert.fail('no discard after publication')};
  assert.equal(appendStoredTurnMessage({...c,port},q,m).status,'unknown');assert.equal(attempts,1);
@@ -85,7 +87,7 @@ test('AIUX02-S04 unknown metadata publication cannot publish body or retry autom
 }));
 test('AIUX02-S05 lost body receipt recovered by actual commit; uncertain terminal cannot override real reply',()=>fixture(c=>{
  const a=putUser(c),q=req(a.receipt.digest,'assistant','reply'),m=assistant(q,a.receipt,a.m.turnId);let attempts=0;
- const port={...native,publishNoReplace:(parent,h,name)=>{
+ const port={...nativePort,publishNoReplace:(parent,h,name)=>{
   native.publishNoReplace(parent,h,name);if(name.startsWith('commit-')){attempts++;throw fail();}return true;
  },discardStagedFile:()=>assert.fail('no discard after publication')};
  assert.equal(appendStoredTurnMessage({...c,port},q,m).status,'unknown');assert.equal(attempts,1);
@@ -99,11 +101,11 @@ test('AIUX02-S06 authorization denied, revoked before body, and revoked during m
  assert.equal(appendStoredTurnMessage(denied,q,m).status,'unavailable');assert.equal(readStoredTurns(denied).status,'unavailable');
  assert.equal(writeStoredTurnTerminal(denied,'a'.repeat(64),term(m.turnId)).status,'unavailable');
  let allow=true;
- const port={...native,publishNoReplace:(p,h,name)=>{const ok=native.publishNoReplace(p,h,name);if(name.startsWith('turn-message-'))allow=false;return ok;}};
+ const port={...nativePort,publishNoReplace:(p,h,name)=>{const ok=native.publishNoReplace(p,h,name);if(name.startsWith('turn-message-'))allow=false;return ok;}};
  assert.equal(appendStoredTurnMessage({...c,port,authorized:()=>allow},q,m).status,'unknown');
  assert.equal(readStoredSession(c).revision,0);
  committed(appendStoredTurnMessage(c,q,m));allow=true;
- const reader={...native,readFile:(p,name,max)=>{const b=native.readFile(p,name,max);if(name.startsWith('turn-message-'))allow=false;return b;}};
+ const reader={...nativePort,readFile:(p,name,max)=>{const b=native.readFile(p,name,max);if(name.startsWith('turn-message-'))allow=false;return b;}};
  assert.equal(readStoredTurns({...c,port:reader,authorized:()=>allow}).status,'unavailable');
  assert.equal(readdirSync(dir).filter(n=>n.startsWith('commit-')).length,1);
 }));
@@ -129,7 +131,7 @@ test('AIUX02-S08 stale head, duplicate turn, orphan terminal and wrong assistant
 }));
 test('AIUX02-S09 corrupted V1 chain still fails closed; no sidecar reads',()=>fixture((c,dir)=>{
  const a=putUser(c);writeFileSync(join(dir,'commit-000001.json'),'CORRUPT');
- const port={...native,readFile:(p,n,m)=>{assert.ok(!n.startsWith('turn-'));return native.readFile(p,n,m);}};
+ const port={...nativePort,readFile:(p,n,m)=>{assert.ok(!n.startsWith('turn-'));return native.readFile(p,n,m);}};
  assert.equal(readStoredTurns({...c,port}).status,'conflict');
  assert.equal(appendStoredTurnMessage(c,req(a.receipt.digest,'user','no'),a.m).status,'conflict');
 }));
