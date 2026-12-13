@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createAiClient } from '../../apps/shell/src/client/ai-client.ts';
 
+const source=(path:string)=>readFileSync(new URL(path,import.meta.url),'utf8');
+
 test('WB-AI-01 Demo or non-live mode is distinguished from missing Host extension without probing', async () => {
   const original = globalThis.fetch;
   let calls = 0;
@@ -16,25 +18,32 @@ test('WB-AI-01 Demo or non-live mode is distinguished from missing Host extensio
   }
 });
 
-test('WB-AI-02 Host-unavailable guidance names the explicit AI launcher and same-store rule', () => {
-  const panel = readFileSync(new URL('../../plugins/ai-chat/panels/chat-panel.tsx', import.meta.url), 'utf8');
+test('WB-AI-02 Host-unavailable guidance routes users to the plugin settings and same-store AI launcher', () => {
+  const panel = source('../../plugins/ai-chat/panels/chat-panel.tsx');
+  const legacySettings = source('../../plugins/ai-chat/panels/settings-page.tsx');
+  const client = source('../../plugins/ai-chat/client.tsx');
   assert.match(panel, /port\.availability\?\./);
-  assert.match(panel, /当前 Host 没有启用普通 AI 扩展/);
-  assert.match(panel, /普通 npm run dev 只启动核心工作台/);
-  assert.match(panel, /npm run dev:ai/);
-  assert.match(panel, /相同 workspace store/);
-  assert.match(panel, /首次 AI 项目授权才需要先运行 npm run dev:ai:init/);
+  assert.match(panel, /当前 Host 未启用普通 AI。请打开设置查看启动说明。/);
+  assert.match(client, /port\.providerSettings\?\.supported/);
+  assert.match(client, /ProviderSettingsPage/);
+  assert.match(client, /AiSettingsPage/);
+  assert.match(legacySettings, /普通 AI Host 未启用。保存文档、正常关闭后，使用相同 store 运行 npm run dev:ai。首次授权才运行 npm run dev:ai:init。/);
 });
 
-test('WB-AI-03 an empty active catalog explains why the API Key field is disabled', () => {
-  const panel = readFileSync(new URL('../../plugins/ai-chat/panels/chat-panel.tsx', import.meta.url), 'utf8');
-  assert.match(panel, /没有已生效的模型时，API Key 输入框会保持禁用/);
-  assert.match(panel, /重启 AI Host 后再输入密钥/);
-  assert.match(panel, /disabled=\{locked\|\|!profile\}/);
+test('WB-AI-03 V2 provider credentials are provider-scoped; legacy model credentials remain disabled without an active model', () => {
+  const legacySettings = source('../../plugins/ai-chat/panels/settings-page.tsx');
+  const providerSettings = source('../../plugins/ai-chat/panels/provider-settings-page.tsx');
+  assert.match(legacySettings, /当前 Host 没有生效模型 · 请先配置模型目录/);
+  assert.match(legacySettings, /先保存模型目录、完成本机批准并重启 Host；模型生效后即可设置密钥/);
+  assert.match(legacySettings, /disabled=\{locked\|\|!profile\}/);
+  assert.match(providerSettings, /添加服务商后填写基础配置及模型/);
+  assert.match(providerSettings, /data-provider-field="key"/);
+  assert.match(providerSettings, /disabled=\{busy\}/);
+  assert.doesNotMatch(providerSettings, /disabled=\{busy\|\|!profile\}/);
 });
 
 test('WB-AI-04 core-only launcher reports that AI is intentionally not loaded', () => {
-  const launcher = readFileSync(new URL('../../tools/dev/v01-launcher.mjs', import.meta.url), 'utf8');
+  const launcher = source('../../tools/dev/v01-launcher.mjs');
   assert.match(launcher, /AI HOST DISABLED/);
   assert.match(launcher, /npm run dev:ai/);
   assert.match(launcher, /same store/);
