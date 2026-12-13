@@ -80,9 +80,6 @@ function statusTone(status: string): StatusTone {
   return 'muted';
 }
 
-function capabilityLabel(capability: string): string {
-  return CAPABILITY_LABELS[capability] ?? capability;
-}
 
 function categoryLabel(categoryId: string): string {
   return PLUGIN_CATEGORIES.find((category) => category.id === categoryId)?.label ?? '其他扩展';
