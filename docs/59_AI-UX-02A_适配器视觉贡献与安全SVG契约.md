@@ -30,3 +30,6 @@ V01—V07 纯契约首次 RED；随后补真实 Host lifecycle / 精确 owner、
 
 ## Host 首轮失败与夹具修正
 固定 SHA 66f97ff9a298f3553f4417e2d6e4863e74a8997e Run 49054152298，Windows 150889966425 / Ubuntu 150889966246，各 16 pass / 3 fail / 0 skip / 0 todo。H01 与 V01—V09、原 CFG02 全绿。H02/H03 失败在 catalog parser：同 provider 的 exact 和 hidden 使用重复 wire ID，即使 hidden 禁用仍违反现行目录唯一性契约；将 hidden 的 wire 改为独立值，仍验证 disabled 模型不可见。H04 传输冲突已抛 ChatProtocolError，但原断言误读 message 而非 protocolCode；改为同时验证真实错误类型与精确 SSE_ADAPTER_CONFLICT 代码。不改生产代码、目录约束或冲突规则。首轮 Artifact 16650597686 / 16650942376 保留。复验待核验。
+
+## Shell 图标接入
+基线 90392c72f3f8a1eda4dffae23a4615edac4abf37（夹具复验 Run 49054311742 尚待最终日志）。新增可选 modelVisuals port 与严格 list parser；只读项目 scope，404 为空列表，异常由界面回退默认，不影响历史确认。适配器启停前后 invalidation，项目与 catalog revision 变化重新读取，陈旧请求不得跨 scope 渲染。历史以已保存 profileId + wireModel 精确查找，名称仍用原快照；legacy/未记录身份不猜测当前选择。AI Chat 插件独立 MessageIdentityIcon 固定 JSX path/circle/rect 与 18px currentColor，二次验证，无 raw HTML，新增用户默认 SVG；不改主布局。C01/C02 校验客户端拒绝、旧 Host 404、Demo guard 与启停失效；后续真实 HTTP、Chrome 与重启证据待完成。 

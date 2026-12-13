@@ -6,6 +6,7 @@ import {parseAiProviderProbeDiagnostic} from '../../../../packages/contracts/ai-
 import type {AiProviderSettingsState,AiProviderSettingsPort,AiProviderSettingsSaveResult,AiProviderProbeResult,AiProviderProbeFailure,AiProviderOperationOptions,AiProviderOperationPhase,AiApprovalModeResult} from '../../../../packages/contracts/ai-provider-settings.ts';
 import {parseAiCatalog} from '../../../../packages/contracts/ai-model-catalog.ts';
 import type {AiClientPort,AiConversation,AiMessage,AiProfile,AiTurnResult,AiTurnEvent} from '../../../../packages/contracts/ai-client.ts';
+import {parseAiModelVisuals} from '../../../../packages/contracts/ai-adapter-visual.ts';
 import {parseAiTurnHistory,legacyAiTurnHistory} from '../../../../packages/contracts/ai-turn-view.ts';
 import {createLiveClient,probeAiHostAvailability} from './client-api.ts';
 const base='/api/extensions/ai/';
@@ -102,6 +103,9 @@ export function createAiClient(allowed:()=>boolean=()=>false,readDisplayName:()=
   const manifest=m as unknown as PluginManifest;
   return {manifest,status:v.status as PluginStatus,...(typeof v.errorCode==='string'&&/^ERR_[A-Z0-9_]{1,80}$/.test(v.errorCode)?{errorCode:v.errorCode}:{})};
  };
+ let visualRevision=0;
+ const visualListeners=new Set<()=>void>();
+ const visualChanged=()=>{visualRevision++;for(const fn of [...visualListeners])fn();};
  const adapterPlugins:AiAdapterPluginsPort={
   async list(){
    const {response,b}=await providerRequest('adapters-list',{},JSON_TIMEOUT);
@@ -112,12 +116,15 @@ export function createAiClient(allowed:()=>boolean=()=>false,readDisplayName:()=
    return plugins;
   },
   async setEnabled(id,enabled,expectedEnabled){
+   visualChanged();
+   try{
    const {response,b}=await providerRequest('adapters-set',{id,enabled,expectedEnabled},JSON_TIMEOUT);
    const plugin=b.plugin===undefined?undefined:pluginInfo(b.plugin);
    if(plugin&&plugin.manifest.id!==id)throw Error('ERR_ADAPTER_PLUGIN_STATE_CONFLICT');
    if(response.ok&&b.status==='ready'&&plugin&&(plugin.status==='ACTIVE')===enabled)return {status:'ready',plugin};
    const statuses=['conflict','busy','invalid','denied','unavailable'];
    return {status:typeof b.status==='string'&&statuses.includes(b.status)?b.status:'unavailable',...(plugin?{plugin}:{})} as AiAdapterPluginChange;
+   }finally{visualChanged();}
   }
  };
  const providerSettings:AiProviderSettingsPort={
@@ -206,6 +213,19 @@ export function createAiClient(allowed:()=>boolean=()=>false,readDisplayName:()=
  };
  const port:AiClientPort={
   providerSettings,adapterPlugins,
+  modelVisuals:{
+   revision:()=>visualRevision,
+   subscribe(listener){visualListeners.add(listener);return ()=>{visualListeners.delete(listener);};},
+   async list(projectId){
+    await ensureHost();const t=await token();ensure();
+    const r=await request('model-visuals',{projectId},t,AbortSignal.timeout(JSON_TIMEOUT));ensure();
+    if(r.status===404)return [];
+    const b=object(await r.json());ensure();
+    const rows=parseAiModelVisuals(b.visuals);
+    if(!r.ok||b.status!=='ready'||!rows)throw Error('模型图标未确认');
+    return rows;
+   }
+  },
   turns:{
    async read(ref){
     if(!await supportsTurns(ref.projectId))return legacyAiTurnHistory(await port.read(ref));

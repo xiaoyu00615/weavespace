@@ -163,3 +163,35 @@ test('AIUX02-W03 strict new history read and explicit legacy fallback',async()=>
   else {const r=await p.turns.read(ref);assert.equal(r.revision,2);assert.deepEqual(r.turns.map(t=>t.status),scenario==='legacy'?['legacy','legacy']:['completed']);if(scenario==='new')assert.equal(r.turns[0].assistant.model.wireModel,'wire');}
  }}finally{globalThis.fetch=original;}
 });
+
+test('AIUX02A-C01 visual port accepts bounded projection, rejects injected or duplicate rows, explicit old fallback',async()=>{
+ const original=globalThis.fetch;
+ const shape={kind:'circle',fill:'currentColor',stroke:'none',strokeWidth:1.6,cx:12,cy:12,r:4};
+ const row={profileId:'test',wireModel:'wire',source:'plugin',visual:{version:1,icon:{viewBox:[0,0,24,24],shapes:[shape]}}};
+ try{for(const scenario of ['ok','legacy','malicious','duplicate','denied']){
+  globalThis.fetch=async(url,init)=>{
+   if(url.endsWith('/availability'))return Response.json({status:'APPLIED',available:true});
+   if(url==='/api/session-token')return Response.json({token:'synthetic'});
+   if(url.endsWith('/model-visuals')){
+    assert.deepEqual(JSON.parse(init.body),{projectId:'p'});
+    if(scenario==='legacy')return Response.json({status:'unavailable'},{status:404});
+    if(scenario==='denied')return Response.json({status:'unavailable'},{status:403});
+    return Response.json({status:'ready',visuals:scenario==='malicious'?[{...row,visual:{...row.visual,icon:{...row.visual.icon,shapes:[{...shape,onload:'alert(1)'}]}}}]:scenario==='duplicate'?[row,row]:[row]});
+   }
+   throw Error('unexpected route');
+  };
+  const p=createAiClient(()=>true);
+  if(['malicious','duplicate','denied'].includes(scenario))await assert.rejects(p.modelVisuals.list('p'));
+  else assert.deepEqual(await p.modelVisuals.list('p'),scenario==='legacy'?[]:[row]);
+ }}finally{globalThis.fetch=original;}
+});
+test('AIUX02A-C02 visual invalidation brackets even uncertain adapter change; no Demo network',async()=>{
+ const original=globalThis.fetch;let calls=0;
+ globalThis.fetch=async(url)=>{calls++;if(url.endsWith('/availability'))return Response.json({status:'APPLIED',available:true});if(url==='/api/session-token')return Response.json({token:'synthetic'});throw Error('lost reply');};
+ try{
+  const p=createAiClient(()=>true),revisions=[];const off=p.modelVisuals.subscribe(()=>revisions.push(p.modelVisuals.revision()));
+  await assert.rejects(p.adapterPlugins.setEnabled('test',false,true));
+  assert.deepEqual(revisions,[1,2]);off();
+  const before=calls;await assert.rejects(createAiClient(()=>false).modelVisuals.list('p'));assert.equal(calls,before);
+ }finally{globalThis.fetch=original;}
+});

@@ -101,3 +101,28 @@ export function defaultAiAdapterVisual():AiAdapterVisual{return DEFAULT!;}
 export interface AiModelVisual {
  readonly profileId:string;readonly wireModel:string;readonly source:'plugin'|'builtin'|'default';readonly visual:AiAdapterVisual;readonly diagnostic?:'conflict'|'invalid';
 }
+
+/** Strict renderer boundary. Reject an ambiguous list rather than picking by order. */
+export function parseAiModelVisuals(value:unknown):readonly AiModelVisual[]|null{
+ try{
+  const rows=array(value,32,0);if(!rows)return null;
+  const ids=new Set<string>(),out:AiModelVisual[]=[];
+  for(const value of rows){
+   const r=record(value,['profileId','wireModel','source','visual'],['diagnostic']);
+   if(!r||typeof r.profileId!=='string'||!/^[a-zA-Z0-9._-]{1,128}$/.test(r.profileId)||ids.has(r.profileId)||
+    !text(r.wireModel,256)||(r.source!=='plugin'&&r.source!=='builtin'&&r.source!=='default')||
+    (Object.hasOwn(r,'diagnostic')&&(r.source!=='default'||(r.diagnostic!=='invalid'&&r.diagnostic!=='conflict'))))return null;
+   const visual=parseAiAdapterVisual(r.visual);if(!visual)return null;
+   ids.add(r.profileId);
+   // A source marked default is always the bundled robot, never arbitrary art.
+   out.push(Object.freeze({profileId:r.profileId,wireModel:r.wireModel,source:r.source,
+    visual:r.source==='default'?defaultAiAdapterVisual():visual,...(r.diagnostic==='conflict'||r.diagnostic==='invalid'?{diagnostic:r.diagnostic}:{})}));
+  }
+  return Object.freeze(out);
+ }catch{return null;}
+}
+export function selectAiModelVisual(rows:readonly AiModelVisual[],profileId:string|undefined,wireModel:string|undefined):AiModelVisual|undefined{
+ if(!profileId||!wireModel)return undefined;
+ const matching=rows.filter(r=>r.profileId===profileId&&r.wireModel===wireModel);
+ return matching.length===1?matching[0]:undefined;
+}

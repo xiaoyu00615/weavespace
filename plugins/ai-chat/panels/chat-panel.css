@@ -11,7 +11,7 @@
 .ws-ai-chat button:focus-visible,.ws-ai-chat select:focus-visible,.ws-ai-chat input:focus-visible,.ws-ai-chat textarea:focus-visible{outline:2px solid var(--text);outline-offset:2px}
 .ws-ai-chat__history{flex:1;min-height:100px;overflow:auto;display:flex;flex-direction:column;gap:12px;padding-block:8px;border-block:1px solid var(--border)}
 .ws-ai-chat__message{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;padding:9px;border:1px solid var(--border);border-radius:6px}
-.ws-ai-chat__message strong{display:block;font-size:11px;color:var(--muted);margin-bottom:4px}
+.ws-ai-chat__message strong{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);margin-bottom:4px}
 .ws-ai-chat__message--user{margin-left:16px}
 .ws-ai-chat__message--assistant{margin-right:16px}
 .ws-ai-chat__empty,.ws-ai-chat__notice,.ws-ai-chat__settings p,.ws-ai-chat__actions span{color:var(--muted);line-height:1.5;margin:0;overflow-wrap:anywhere}
@@ -23,3 +23,5 @@
 .ws-ai-chat__catalog{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--border);padding-top:12px;min-width:0}
 .ws-ai-chat__profile{display:flex;flex-direction:column;gap:5px;border:1px solid var(--border);border-radius:5px;padding:8px;min-width:0;overflow-wrap:anywhere}
 .ws-ai-chat__profile code{color:var(--muted);font-size:11px;white-space:normal;overflow-wrap:anywhere}
+
+.ws-ai-chat__message strong svg{flex:0 0 18px;width:18px;height:18px;}

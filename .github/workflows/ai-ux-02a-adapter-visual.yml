@@ -28,12 +28,15 @@ jobs:
       - name: Original model service and new adapter visual contract
         run: |
           set -o pipefail
-          node --experimental-strip-types --test tests/suites/185-ai-provider-model-config.test.ts tests/suites/192-ai-ux-02a-adapter-visual.test.ts tests/suites/193-ai-ux-02a-adapter-visual-host.test.ts 2>&1 | tee ai-ux-02a.tap
+          node --experimental-strip-types --test tests/suites/185-ai-provider-model-config.test.ts tests/suites/192-ai-ux-02a-adapter-visual.test.ts tests/suites/193-ai-ux-02a-adapter-visual-host.test.ts tests/native/ai-renderer-client.test.mjs 2>&1 | tee ai-ux-02a.tap
       - name: Root typecheck
         run: |
           npm ci --ignore-scripts
           npm run typecheck
           npm --prefix apps/server run typecheck
+          npm ci --prefix apps/shell
+          npm --prefix apps/shell run typecheck
+          npm run build:shell
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4

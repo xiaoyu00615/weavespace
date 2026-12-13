@@ -2,10 +2,15 @@ import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import type {AiClientPort,AiConversation,AiMessage,AiProfile,AiProject} from '../../../packages/contracts/ai-client.ts';
 import './chat-panel.css';
 import type {AiWorkState} from '../work-state.ts';
+import {selectAiModelVisual,type AiModelVisual} from '../../../packages/contracts/ai-adapter-visual.ts';
+import {MessageIdentityIcon} from '../components/message-identity-icon.tsx';
+const noVisuals:readonly AiModelVisual[]=[];
+const noSubscribe=(_listener:()=>void)=>()=>{};
+const zeroRevision=()=>0;
 async function readHistory(port:AiClientPort,ref:AiConversation):Promise<readonly AiMessage[]>{
  if(!port.turns)return port.read(ref);
  const history=await port.turns.read(ref);
- return history.turns.flatMap(t=>[t.user,t.assistant].flatMap(m=>m?[{role:m.role,content:m.content,displayLabel:m.role==='user'?m.displayName??'你':m.model?.label??'AI · 模型未记录'}]:[]));
+ return history.turns.flatMap(t=>[t.user,t.assistant].flatMap(m=>m?[{role:m.role,content:m.content,displayLabel:m.role==='user'?m.displayName??'你':m.model?.label??'AI · 模型未记录',...(m.role==='assistant'&&m.model?{profileId:m.model.profileId,wireModel:m.model.wireModel}:{})}]:[]));
 }
 
 export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWorkState;openSettings?:()=>void}){
@@ -29,6 +34,17 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
  const [historyRetry,setHistoryRetry]=useState(0);
  const [notice,setNotice]=useState('');
  const modelRevision=work.modelRevision();
+ const visualPort=port.modelVisuals;
+ const visualRevision=useSyncExternalStore(visualPort?.subscribe??noSubscribe,visualPort?.revision??zeroRevision);
+ const [visualState,setVisualState]=useState<{project:string;revision:number;modelsRevision:number;rows:readonly AiModelVisual[]}|null>(null);
+ const visualRows=visualState?.project===project&&visualState.revision===visualRevision&&visualState.modelsRevision===modelRevision?visualState.rows:noVisuals;
+ useEffect(()=>{
+  let current=true;
+  if(!project||!visualPort){setVisualState(null);return;}
+  void visualPort.list(project).then(rows=>{if(current)setVisualState({project,revision:visualRevision,modelsRevision:modelRevision,rows});})
+   .catch(()=>{if(current)setVisualState(null);});
+  return ()=>{current=false;};
+ },[visualPort,project,visualRevision,modelRevision]);
  const [confirmedModelRevision,setConfirmedModelRevision]=useState(-1);
  const active=useRef<AbortController|null>(null);
  const live=useRef(false),generation=useRef(0),historyGeneration=useRef(0);
@@ -137,8 +153,8 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
    {conversation&&!historyConfirmed&&!locked&&<div className="ws-ai-chat__actions"><span role="status">历史未确认 · 暂停发送</span><button type="button" onClick={()=>setHistoryRetry(v=>v+1)}>重试读取历史</button></div>}
    <div className="ws-ai-chat__history" role="log" aria-label="聊天历史" aria-live="polite">
     {!messages.length&&!partial&&<p className="ws-ai-chat__empty">{loading||historyLoading?'正在读取会话…':session?'开始与 AI 对话':'请新建或选择项目会话'}</p>}
-    {messages.map((m,i)=><article key={i} className={'ws-ai-chat__message ws-ai-chat__message--'+m.role}><strong>{m.displayLabel??(m.role==='user'?'你':'AI')}</strong><div>{m.content}</div></article>)}
-    {partial&&<article className="ws-ai-chat__message ws-ai-chat__message--assistant"><strong>AI · 生成中</strong><div>{partial}</div></article>}
+    {messages.map((m,i)=><article key={i} className={'ws-ai-chat__message ws-ai-chat__message--'+m.role}><strong><MessageIdentityIcon role={m.role} modelVisual={selectAiModelVisual(visualRows,m.profileId,m.wireModel)}/>{m.displayLabel??(m.role==='user'?'你':'AI')}</strong><div>{m.content}</div></article>)}
+    {partial&&<article className="ws-ai-chat__message ws-ai-chat__message--assistant"><strong><MessageIdentityIcon role="assistant" modelVisual={selectAiModelVisual(visualRows,profile,profiles.find(p=>p.id===profile)?.model)}/>AI · 生成中</strong><div>{partial}</div></article>}
    </div>
    <form className="ws-ai-chat__composer" onSubmit={e=>{e.preventDefault();void send();}}>
     <label className="ws-ai-chat__input-label">消息<textarea aria-label="输入消息" value={draft} onChange={e=>setDraft(e.target.value)} disabled={locked||!session} rows={3} maxLength={16384} placeholder="输入消息…"/></label>
