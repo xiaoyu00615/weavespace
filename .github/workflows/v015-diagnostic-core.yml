@@ -47,7 +47,6 @@ jobs:
           $header = [ordered]@{ sha=$actual; node=$nodeVersion; npm=$npmVersion; runner=$env:RUNNER_OS; os=[System.Environment]::OSVersion.VersionString; cwd=(Get-Location).Path; temp=$row }
           $header | ConvertTo-Json -Depth 6 | Tee-Object -FilePath ci-environment.json
           Get-CimInstance Win32_LogicalDisk | Select-Object DeviceID,FileSystem,DriveType | ConvertTo-Json | Tee-Object -FilePath ci-volumes.json
-      - name: Root security and actual volume controls
       - name: Verify canonical TEMP
         if: runner.os == 'Windows'
         shell: pwsh
@@ -67,7 +66,12 @@ jobs:
         run: |
           $p = $env:WS_CI_OWNED_TEMP
           if (-not $p) { Write-Host 'No owned TEMP recorded'; exit 0 }
-          if ((Split-Path -Leaf $p) -notmatch '^ws-diag-gate-[A-Za-z0-9]+
+          if ((Split-Path -Leaf $p) -notmatch '^ws-diag-gate-[A-Za-z0-9]+$') { throw 'Unexpected owned TEMP name' }
+          node --input-type=module -e "import {lstatSync,realpathSync,rmSync} from 'node:fs';const p=process.env.WS_CI_OWNED_TEMP,s=lstatSync(p,{bigint:true}),token=[s.dev,s.ino,s.birthtimeNs].join(':');if(!s.isDirectory()||s.isSymbolicLink()||realpathSync.native(p).toLowerCase()!==p.toLowerCase()||token!==process.env.WS_CI_OWNED_TEMP_TOKEN)throw Error('Owned TEMP identity changed; refusing cleanup');rmSync(p,{recursive:true});console.log('Removed identity-verified owned TEMP: '+p)" 2>&1 | Tee-Object -FilePath ci-cleanup.log
+          $rc = $LASTEXITCODE
+          "cleanup=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+      - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -79,21 +83,6 @@ jobs:
             ci-temp-check.log
             ci-cleanup.log
             ci-exits.log
-      - name: Source integrity
-        if: always()
-        run: git diff --exit-code HEAD --
-) { throw 'Unexpected owned TEMP name' }
-          node --input-type=module -e "import {lstatSync,realpathSync,rmSync} from 'node:fs';const p=process.env.WS_CI_OWNED_TEMP,s=lstatSync(p,{bigint:true}),token=[s.dev,s.ino,s.birthtimeNs].join(':');if(!s.isDirectory()||s.isSymbolicLink()||realpathSync.native(p).toLowerCase()!==p.toLowerCase()||token!==process.env.WS_CI_OWNED_TEMP_TOKEN)throw Error('Owned TEMP identity changed; refusing cleanup');rmSync(p,{recursive:true});console.log('Removed identity-verified owned TEMP: '+p)" 2>&1 | Tee-Object -FilePath ci-cleanup.log
-          $rc = $LASTEXITCODE
-          "cleanup=$rc" | Tee-Object -FilePath ci-exits.log -Append
-          exit $rc
-      - name: Upload first-run evidence
-      - name: Preserve evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: diagnostic-contract-${{ matrix.os }}
-          path: diagnostic-contract.tap
       - name: Source integrity
         if: always()
         run: git diff --exit-code HEAD --
