@@ -5,6 +5,7 @@
 import {randomUUID} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
 import {modelRequestParameters,type ModelRequestParameters} from './model-request-parameters.ts';
+import {effectiveModelTimeout,AI_MODEL_DEFAULT_TIMEOUT_MS,AI_MODEL_HARD_TIMEOUT_MS} from '../contracts/ai-local-model-limits.ts';
 import {parseNormalizedProviderUsage,type RunMetrics,type ProviderUsage} from '../contracts/ai-run-metrics.ts';
 export type ModelImageMime='image/jpeg'|'image/png'|'image/webp';
 export type ModelContentPart=
@@ -46,6 +47,8 @@ export interface ModelServiceDeps {
  readonly timeoutMs?:number;
  /** Trusted configuration only; never sourced from message or renderer input. */
  readonly requestParameters?:(profileId:string)=>ModelRequestParameters;
+ /** Alternative unified configuration snapshot, evaluated once before credential access. */
+ readonly runConfiguration?:(profileId:string)=>Readonly<{parameters:ModelRequestParameters;timeoutMs:number|null}>;
  readonly clock?:{readonly now:()=>number;readonly utc:()=>string};
 }
 const MAX_MESSAGES=128,MAX_TEXT_INPUT=256*1024,MAX_IMAGE_BYTES=5*1024*1024,MAX_TOTAL_IMAGE_BYTES=10*1024*1024;
@@ -127,8 +130,8 @@ export function createModelService(deps:ModelServiceDeps){
      profiles.has(p.id)||!adapters.has(p.adapterId))throw new ModelServiceError('configuration');
   profiles.set(p.id,Object.freeze({...p,supportsImages:p.supportsImages===true}));
  }
- const timeout=deps.timeoutMs??120000;
- if(!Number.isSafeInteger(timeout)||timeout<1||timeout>300000)throw new ModelServiceError('configuration');
+ const timeout=deps.timeoutMs??AI_MODEL_DEFAULT_TIMEOUT_MS;
+ if(!Number.isSafeInteger(timeout)||timeout<1||timeout>AI_MODEL_HARD_TIMEOUT_MS||deps.requestParameters&&deps.runConfiguration)throw new ModelServiceError('configuration');
  const active=new Map<string,{actorId:string;controller:AbortController}>();
  const allowed=(a:string,p:string)=>{try{return id(a)&&deps.allow(a,p)===true;}catch{return false;}};
  return Object.freeze({
@@ -166,13 +169,16 @@ export function createModelService(deps:ModelServiceDeps){
     if(!profile)throw new ModelServiceError('configuration');
     if(active.size>=MAX_RUNS)throw new ModelServiceError('limit');
     const normalized=normalize(messages,profile.supportsImages===true);
-    let parameters:ModelRequestParameters|undefined;
-    if(deps.requestParameters){try{parameters=modelRequestParameters(deps.requestParameters(profile.id));}catch{throw new ModelServiceError('configuration');}}
+    let parameters:ModelRequestParameters|undefined,runTimeout=timeout;
+    try{
+     if(deps.runConfiguration){const c=deps.runConfiguration(profile.id);parameters=modelRequestParameters(c.parameters);runTimeout=effectiveModelTimeout(c.timeoutMs,timeout);}
+     else if(deps.requestParameters)parameters=modelRequestParameters(deps.requestParameters(profile.id));
+    }catch{throw new ModelServiceError('configuration');}
     check();
     if(signal?.aborted)controller.abort();
     signal?.addEventListener('abort',forward,{once:true});
     active.set(runId,{actorId,controller});registered=true;
-    timer=setTimeout(()=>{timedOut=true;controller.abort();},timeout);
+    timer=setTimeout(()=>{timedOut=true;controller.abort();},runTimeout);
     event({type:'started'});check();
     const secret=await abortable(Promise.resolve().then(()=>deps.credential(profile.credentialId)),controller.signal);
     check();

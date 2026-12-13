@@ -71,10 +71,10 @@ export function createProviderModelConfig(deps:ProviderModelDeps){
  };
  const wireModels=new Map(profiles.map(p=>[p.id,p.model]));
  const service=createModelService({profiles,adapters,credential:async target=>deps.vault.read(target),allow:use,timeoutMs:deps.timeoutMs,
-  requestParameters:id=>{
+  runConfiguration:id=>{
    const wire=wireModels.get(id);if(!wire)throw new ModelServiceError('configuration');
-   const {maxOutputTokens,temperature,topP}=parameterCandidate(id,wire).values;
-   return {maxOutputTokens,temperature,topP};
+   const {maxOutputTokens,temperature,topP,timeoutMs}=parameterCandidate(id,wire).values;
+   return {parameters:{maxOutputTokens,temperature,topP},timeoutMs};
   }});
  const revisions=new Map<string,number>();
  const bump=(p:string)=>revisions.set(p,(revisions.get(p)??0)+1);

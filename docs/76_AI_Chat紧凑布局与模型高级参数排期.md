@@ -23,7 +23,8 @@
 | MODEL-LIMIT-02A | 兼容旧 V2 可选 `parameterDefaults` / `parameters`，严格校验、批准摘要、现有认证持久化/读回、Windows 新进程复核；仍不激活请求参数 | 实施候选 |
 | MODEL-LIMIT-02B | 已激活适配器数据型建议、精确匹配/冲突/停用回退、逐字段来源、Host 内授权模型候选投影 | 实施候选 |
 | MODEL-LIMIT-03A | 实际 OpenAI-compatible Chat Completions JSON 请求参数，逐次授权快照，严格 wire 字段白名单 | 实施候选 |
-| MODEL-LIMIT-03B | 请求超时与共享容量策略、Host/存储/传输边界，保持安全门禁 | 待实施 |
+| MODEL-LIMIT-03B1 | 单次授权运行快照内实际超时、共享有效预算及有界上下文选择器 | 实施候选 |
+| MODEL-LIMIT-03B2 | 前后端一致的模型独立容量、图像历史、发送前检查与旧草稿保护，存储/传输边界验证 | 待实施 |
 | MODEL-LIMIT-04 | 高级设置折叠、预设、容量指示环，旧配置与草稿迁移/切换 | 待实施 |
 | CHAT-UX-06 | 窄宽屏/键盘/IME/图片/统计、历史未确认/负对照、集成验收 | 待实施 |
 
@@ -42,3 +43,5 @@
 现有通用 openai-chat-completions 协议先映射 `maxOutputTokens` → `max_tokens`、`temperature` → `temperature`、`topP` → `top_p`。未配置或显式 null 不发送，0 作为合法采样值保留；其他协议方言（如 max_completion_tokens）需独立可验证能力契约，不自动尝试替代字段、不自动重发。候选来源每次授权 run 解析一次；禁止 renderer 请求注入。真实上游拒绝按现有 provider 错误处理。保留 finish_reason=length 的 limit 状态、64KiB 输出、64KiB 单条存储、256KiB/128 条上下文及图像预算；不把 Token 当字节。超时、输入容量和更多协议方言另在 03B 或后续专项处理。测试使用合成上游，不能当作所有供应商兼容实证。
 
 03A 首次 RED 固定 SHA `5b6830357451b8aa35cc08716d223a7ec24e76a7`，run 49118065608；Ubuntu job 151092819063、Windows job 151092819111 均 134 PASS / 3 FAIL（ML03A-01/03/04），首次失败保留。GREEN 候选保留五项 RED 测试，增加严格白名单与每次 run 参数快照测试。旧 ML02A-M01 对已批准 temperature=0 的断言随功能接入更新为实际发送 0，显式 null 仍不发送 max_tokens。另保留 run 49117802170 job 151091983743 容量环 B03 0!=7 首次失败；采用有界等待 native 输入和 React 计数一致，仍要求准确数值，不重试发送。不更改 timeout、存储、消息/上下文/输出/图片硬上限。
+
+03B1：模型 timeoutMs 进入同一授权运行快照；null 使用 Host 默认，显式值上限仍为现有 300000ms，超限有效值单独披露。保留原 requestParameters 测试入口，与统一配置快照互斥。共享预算只允许既有 64KiB 消息、256KiB 上下文、128 条消息；字符候选最高 65536 UTF-16 单元，实际仍须遵守 UTF-8 字节限制。目前只实现预算计算与 selector 可选预算，**尚未把新预算接入项目发送、图片历史、输入框或预览**，旧调用维持原行为；下一步统一 admission 与 UI。大容量预设不是实际可用的存储容量。既有输出上限及会话格式不变。

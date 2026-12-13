@@ -48,7 +48,8 @@ jobs:
             tests/suites/193-ai-ux-02a-adapter-visual-host.test.ts \
             tests/suites/201-ai-model-parameters.test.ts \
             tests/suites/202-ai-model-parameter-suggestions.test.ts \
-            tests/suites/203-ai-model-request-parameters.test.ts 2>&1 | tee ai-ux-07-contract.tap
+            tests/suites/203-ai-model-request-parameters.test.ts \
+            tests/suites/204-ai-model-local-limits.test.ts 2>&1 | tee ai-ux-07-contract.tap
       - name: Root, Host and Shell typecheck plus production build
         run: |
           npm run typecheck
