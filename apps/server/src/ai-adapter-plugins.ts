@@ -5,6 +5,7 @@ import {createPluginRuntime,type PluginModule} from '../../../packages/plugin-ru
 import type {PluginManifest} from '../../../packages/contracts/types.ts';
 import type {AiAdapterPluginInfo,AiAdapterPluginChange} from '../../../packages/contracts/ai-adapter-plugins.ts';
 import {AI_MODEL_ADAPTER_CAPABILITY,resolveChatFrameAdapter,type ChatAdapterContribution,type ChatAdapterResolver} from '../../../packages/ai/adapters/registry.ts';
+import {resolveAdapterVisual} from '../../../packages/ai/adapters/visual-registry.ts';
 import type {CredentialVault} from '../../../packages/ai/global-model-config.ts';
 import agnesManifest from '../../../plugins/agnes-adapter/manifest.json' with {type:'json'};
 import {createAgnesAdapterModule} from '../../../plugins/agnes-adapter/host.ts';
@@ -41,16 +42,18 @@ export function createAdapterPluginHost(preference:AdapterPluginPreference,entri
   const errorCode=errors.get(id)??r.lastErrorCode;
   return {manifest:e.manifest,status:r.status,...(errorCode?{errorCode}:{})};
  };
- const resolve:ChatAdapterResolver=(endpoint,model)=>{
+ const activeContributions=():readonly ChatAdapterContribution[]=>{
   const contributions:ChatAdapterContribution[]=[];
   for(const p of runtime.providersOf(AI_MODEL_ADAPTER_CAPABILITY)){
    const c=runtime.resolveCapability<ChatAdapterContribution>(AI_MODEL_ADAPTER_CAPABILITY,{preferPluginId:p.pluginId});
    if(c.ok&&c.provider.pluginId===p.pluginId)contributions.push(c.value);
   }
-  return resolveChatFrameAdapter(endpoint,model,contributions);
+  return contributions;
  };
+ const resolve:ChatAdapterResolver=(endpoint,model)=>resolveChatFrameAdapter(endpoint,model,activeContributions());
  return Object.freeze({
   ready,resolve,
+  resolveVisual(endpoint:URL,model:string){return resolveAdapterVisual(endpoint,model,activeContributions());},
   async list(){await ready;return [...admitted.keys()].map(id=>info(id)!);},
   async setEnabled(id:unknown,enabled:unknown,expected:unknown,permit:()=>boolean):Promise<AiAdapterPluginChange>{
    await ready;

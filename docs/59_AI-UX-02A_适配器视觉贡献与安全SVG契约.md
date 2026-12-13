@@ -24,3 +24,6 @@ V01—V07 纯契约首次 RED；随后补真实 Host lifecycle / 精确 owner、
 
 ## 首次 RED 与纯契约实现
 固定 SHA 9c52677745a36210a4961f7aed38acd5d4d20031 / Run 49053550067，Windows 150888015590、Ubuntu 150888015918 原始日志均 13 tests / 6 pass / 7 fail / 0 skip / 0 todo。原 provider-model 配置 6/6，V01—V07 仅因缺 visual codec/registry 预期失败；Artifact 16650497415 / 16651045686。新增共享 data-only SVG codec、默认 robot、独立 resolver；深冻结、严格属性与坐标、全图命令限额、显式 fallback/diagnostic；V08—V09 新增稀疏数组/访问器/全局预算与 builtin 冲突负对照。原 V01—V07 未变。未接入实际 Host、Agnes、Shell，不声称图标已显示或插件启停通过。CI 待核验。
+
+## 纯契约 GREEN / Host 视觉贡献接入
+固定 SHA 82aed031371025322d9f6594c576282d546335d0 Run 49053769055，Windows 150888733977 / Ubuntu 150888734291，各 15/15（V01—V09 + CFG02 六项），0 fail/skip/todo，root typecheck 与源码完整性通过，Artifact 16650436907 / 16650397017。Agnes 随包插件自有静态 SVG（内部几何标志，非官方 logo）；原 transport contribution 增可选 visual，不改 parser。Host 精确 ACTIVE owner 列表复用，provider-model-config 每次按授权 model id、真实 endpoint 与 wire model 计算安全投影；缓存 service 不缓存图标；legacy transport 仅默认，独立 model-visuals POST 保留旧 models 响应形状。新增 H01—H04 真实 runtime、持久化 preference 重建、授权/精确匹配、冲突不改 transport；无网络与凭据读，HTTP 与实际 Shell 渲染待下一阶段。CI 待核验。

@@ -38,6 +38,7 @@ const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{
 function exact(body:Record<string,unknown>,keys:readonly string[]):boolean{
  return Object.keys(body).length===keys.length&&keys.every(k=>Object.hasOwn(body,k));
 }
+import {defaultAiAdapterVisual} from '../../../packages/contracts/ai-adapter-visual.ts';
 import type {CommittedTurn,ProjectedMessage} from '../../../packages/storage/ai-turn-metadata.ts';
 import type {AiConversationTurn,AiTurnMessage} from '../../../packages/contracts/ai-turn-view.ts';
 function turnViewMessage(row:ProjectedMessage):AiTurnMessage{
@@ -140,7 +141,7 @@ export function createAiHostExtension(deps:AiHostDeps){
      return null;
     }catch{return reply(409,{status:'unavailable'});}
    }
-   if(!['/api/extensions/ai/projects','/api/extensions/ai/list','/api/extensions/ai/create','/api/extensions/ai/read','/api/extensions/ai/read-turns','/api/extensions/ai/turn-capabilities','/api/extensions/ai/models','/api/extensions/ai/model-catalog','/api/extensions/ai/model-catalog-state','/api/extensions/ai/model-catalog-stage','/api/extensions/ai/send','/api/extensions/ai/cancel','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test','/api/extensions/ai/agent-status'].includes(path))return null;
+   if(!['/api/extensions/ai/projects','/api/extensions/ai/list','/api/extensions/ai/create','/api/extensions/ai/read','/api/extensions/ai/read-turns','/api/extensions/ai/turn-capabilities','/api/extensions/ai/models','/api/extensions/ai/model-visuals','/api/extensions/ai/model-catalog','/api/extensions/ai/model-catalog-state','/api/extensions/ai/model-catalog-stage','/api/extensions/ai/send','/api/extensions/ai/cancel','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test','/api/extensions/ai/agent-status'].includes(path))return null;
    if(!request.isAuthorized())return rejected();
    // Enumeration is read-only, uses the same current admission check as every
    // AI operation, and returns IDs only (never root paths or identity tokens).
@@ -218,6 +219,13 @@ export function createAiHostExtension(deps:AiHostDeps){
       ?services.models.setCredential(deps.actorId,profileId,body.secret as string)
       :services.models.clearCredential(deps.actorId,profileId);
      return reply(result.status==='ready'?200:409,result);
+    }
+    if(path==='/api/extensions/ai/model-visuals'){
+     const permit=()=>request.isAuthorized()&&!request.signal.aborted&&allowProject(projectId);
+     if(!permit())return rejected();
+     const rows=manager?manager.models()?.listVisuals(deps.actorId)??[]:
+      services.models.list(deps.actorId).map(p=>({profileId:p.id,wireModel:p.model,source:'default' as const,visual:defaultAiAdapterVisual()}));
+     return permit()?reply(200,{status:'ready',visuals:rows}):rejected();
     }
     if(path==='/api/extensions/ai/models')return reply(200,{status:'ready',profiles:manager?manager.models()?.list(deps.actorId)??[]:services.models.list(deps.actorId),...(manager?{groups:manager.modelGroups()}: {})});
     if(path==='/api/extensions/ai/model-catalog-state'){

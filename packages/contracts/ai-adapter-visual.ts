@@ -96,3 +96,8 @@ const DEFAULT=parseAiAdapterVisual({version:1,icon:{viewBox:[0,0,24,24],shapes:[
 ]}});
 if(!DEFAULT)throw Error('Invalid bundled default adapter visual');
 export function defaultAiAdapterVisual():AiAdapterVisual{return DEFAULT!;}
+
+/** Current authorized model visual, never a historical provider identity proof. */
+export interface AiModelVisual {
+ readonly profileId:string;readonly wireModel:string;readonly source:'plugin'|'builtin'|'default';readonly visual:AiAdapterVisual;readonly diagnostic?:'conflict'|'invalid';
+}

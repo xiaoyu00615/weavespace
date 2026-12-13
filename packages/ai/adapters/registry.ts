@@ -3,6 +3,8 @@ import {ChatProtocolError} from './chat-protocol-error.ts';
 export const AI_MODEL_ADAPTER_CAPABILITY='ai.model-adapter';
 export interface ChatAdapterContribution {
  readonly adapter:ChatFrameAdapter;
+ /** Optional data-only presentation; does not grant transport authority. */
+ readonly visual?:unknown;
  matches(endpoint:string,model:string):boolean;
 }
 export type ChatAdapterResolver=(endpoint:URL,model:string)=>ChatFrameAdapter;
