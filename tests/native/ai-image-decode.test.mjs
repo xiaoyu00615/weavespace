@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
 import {pngFixture,pngChunk} from './helpers/ai-image-fixture.mjs';
@@ -12,7 +13,10 @@ const webp=Buffer.from('UklGRmQAAABXRUJQVlA4IFgAAADwAgCdASoDAAIAAUAmJagCdLoBQAKo
 test('ID01 actual Windows PNG and JPEG pixel decoding; MIME mismatch rejected',()=>{
  const data=pngFixture(400,420);
  assert.deepEqual(validate('image/png',data),{status:'ready',width:400,height:420});
- assert.deepEqual(validate('image/jpeg',jpeg),{status:'ready',width:3,height:2});
+ assert.equal(createHash('sha256').update(jpeg).digest('hex'),'b53b24b6bb1bfed0ba57d5bb8a659f4115aef46e7ab5b9821fad8dae181844d1');
+ const jpegResult=validate('image/jpeg',jpeg);
+ console.log('ID01 JPEG_NATIVE_RESULT',JSON.stringify(jpegResult));
+ assert.deepEqual(jpegResult,{status:'ready',width:3,height:2});
  assert.equal(validateDecodedImages(prepareImages([{mimeType:'image/png',data}]),validate),'ready');
  assert.equal(validate('image/png',data.subarray(0,24)).status,'invalid');
  assert.equal(validate('image/jpeg',data).status,'invalid');
