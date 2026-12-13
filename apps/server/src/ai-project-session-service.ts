@@ -83,7 +83,8 @@ export function createProjectSessionService(deps:ProjectSessionServiceDeps){
   /** Internal only until the decoder and upload route are accepted. */
   async appendImageTurn(ref:ProjectConversationRef,request:SessionAppendRequest,metadata:MessageMetadata,images:readonly ImageInput[],requestPermit:()=>boolean):Promise<SessionStoreAppend>{
    const r=await operate(ref,{kind:'append',request,metadata,images},requestPermit);
-   return (r.status==='committed'||r.status==='duplicate')&&'digest' in r?r:r.status==='conflict'||r.status==='invalid'||r.status==='unavailable'||r.status==='unknown'?{status:r.status}:unavailable;
+   if((r.status==='committed'||r.status==='duplicate')&&'digest' in r&&typeof r.digest==='string'&&'revision' in r&&typeof r.revision==='number')return {status:r.status,digest:r.digest,revision:r.revision};
+   return r.status==='conflict'||r.status==='invalid'||r.status==='unavailable'||r.status==='unknown'?{status:r.status}:unavailable;
   },
   async readTurnImages(ref:ProjectConversationRef,imageRevision:number,requestPermit:()=>boolean):Promise<StoredTurnImages>{
    const r=await operate(ref,{kind:'read',imageRevision},requestPermit);
