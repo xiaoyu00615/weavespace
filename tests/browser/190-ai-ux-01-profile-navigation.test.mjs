@@ -76,7 +76,7 @@ async function closeBrowser(){
  assert.ok(browser.exitCode!==null||browser.signalCode!==null,'Chrome process must exit before restart');
 }
 async function observeLocalDiagnostics(){
- await click('#workbench-nav-diagnostics');await click('[data-shell-diagnostic-refresh]');
+ await click('#workbench-nav-diagnostics');await click('[data-diagnostic-tab=shell]');await click('[data-shell-diagnostic-refresh]');
  await wait('!!document.querySelector("[data-shell-diagnostic-snapshot]")');
  return ev("Array.from(document.querySelectorAll('[data-shell-diagnostic-event]'),e=>({...e.dataset}))");
 }

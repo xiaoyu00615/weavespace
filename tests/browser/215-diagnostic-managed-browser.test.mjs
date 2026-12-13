@@ -140,7 +140,7 @@ try{
   catch(error){console.log(JSON.stringify({event:'C01-managed-admission-failed',...(await startupFacts())}));throw error;}
  }
  console.log(JSON.stringify({event:'C01-managed-ready',...(await startupFacts())}));
- await click('#workbench-nav-diagnostics');
+ await click('#workbench-nav-diagnostics');await click('[data-diagnostic-tab=live]');
  try{await wait('!!'+q(startQuery)+'&&'+q(state)+'?.dataset.hostDiagnosticState==="idle"','real managed client idle');}
  catch(error){console.log(JSON.stringify({event:'C01-diagnostics-entry-failed',facts:await ev('(()=>({state:document.querySelector("[data-host-diagnostic-state]")?.dataset.hostDiagnosticState??null,query:!!document.querySelector("[data-host-diagnostic-start]"),panel:!!document.querySelector("[data-host-diagnostic-query]"),mode:document.querySelector(".toolbar__mode")?.dataset.mode??null,multi:!!document.querySelector(".tree--projects")}))()')}));throw error;}
  await delay(3200);assert.deepEqual(await snapshot(),[]);assert.equal(await requests(),0);
@@ -160,18 +160,19 @@ try{
  await choose(moduleSelect,'file');await click(startQuery);await ready();
  list=await snapshot();assert.equal(list.length,2);assert.ok(list.every(r=>r.event==='FILE_OPERATION_RESULT'&&r.run===currentRun));assertPrivate(list);
  await click(pause);await choose(level,'ERROR');await click(startQuery);await ready();assert.deepEqual(await snapshot(),[]);
- await click(pause);await choose(level,'');await choose(moduleSelect,'');await choose(source,'history');await click(startQuery);await ready();
+ await click(pause);await choose(level,'');await choose(moduleSelect,'');await click('[data-diagnostic-tab=history]');await click(startQuery);await ready();
  list=await snapshot();assert.ok(list.some(r=>r.run===oldRun&&r.event==='FILE_OPERATION_RESULT'));assert.ok(list.every(r=>r.run===oldRun||r.run===currentRun));assertPrivate(list);
  assert.equal(await ev(q(next)+'.disabled'),true);
- await screenshot('C03-history');pass('C03',{scope:'source filter and prior native run',rows:list.length});
+ await click('[data-diagnostic-event-detail]');await wait('!!document.querySelector("[data-diagnostic-detail] dl")');assertPrivate(await ev('document.querySelector("[data-diagnostic-detail]").textContent'));await screenshot('C03-history');pass('C03',{scope:'source filter and prior native run',rows:list.length});
  await click('#workbench-nav-projects');await wait('!'+q(panel));const offRequests=await requests();
  await createFile(canary+'-offpage.md');await delay(3200);assert.equal(await requests(),offRequests);
- await click('#workbench-nav-diagnostics');await wait(q(state)+'?.dataset.hostDiagnosticState==="idle"');assert.deepEqual(await snapshot(),[]);
+ await click('#workbench-nav-diagnostics');await click('[data-diagnostic-tab=live]');await wait(q(state)+'?.dataset.hostDiagnosticState==="idle"');assert.deepEqual(await snapshot(),[]);
  await click(startQuery);await ready();await click(pause);assert.equal((await snapshot()).filter(r=>r.event==='FILE_OPERATION_RESULT').length,3);
  for(const viewport of [{width:1280,height:900},{width:800,height:560}]){
   await p.send('Emulation.setDeviceMetricsOverride',{...viewport,deviceScaleFactor:1,mobile:false});
   const g=await ev('(()=>{const p=document.querySelector(".workbench-page"),b=p.querySelector(".workbench-page__body");return {page:p.clientHeight,scroll:p.scrollHeight,body:b.clientHeight,window:document.documentElement.scrollHeight-document.documentElement.clientHeight}})()');
-  assert.ok(g.page>0&&g.body>50&&g.scroll<=g.page+1&&g.window<=1,JSON.stringify({viewport,g}));await screenshot('C04-'+viewport.width);
+  assert.ok(g.page>0&&g.body>50&&g.scroll<=g.page+1&&g.window<=1,JSON.stringify({viewport,g}));
+  const layout=await ev('(()=>{const t=document.querySelector(".diag-table-scroll"),d=document.querySelector(".diag-detail"),h=document.querySelector(".diag-table th"),a=t.getBoundingClientRect(),b=d.getBoundingClientRect();return {overflow:getComputedStyle(t).overflowY,sticky:getComputedStyle(h).position,side:b.left>=a.right-1,bottom:b.top>=a.bottom-1}})()');assert.equal(layout.overflow,'auto');assert.equal(layout.sticky,'sticky');assert.ok(viewport.width===800?layout.bottom:layout.side,JSON.stringify(layout));await screenshot('C04-'+viewport.width);
  }
  await p.send('Emulation.clearDeviceMetricsOverride');pass('C04',{scope:'leave/reenter and responsive viewport'});
  await closeBrowser();await closeHost();
