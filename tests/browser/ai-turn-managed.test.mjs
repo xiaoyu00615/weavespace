@@ -114,7 +114,7 @@ try{
   await click('.toolbar__mode[data-mode="demo"]');await wait(exists('.toolbar__popover[aria-label=模式]:not([hidden])'));
   await click('.toolbar__popover[aria-label="模式"] button:first-of-type');
   await wait("window.__wsLifecycle?.()?.mode==='live'&&window.__wsLifecycle?.()?.workspaceKey");
-  await openPanel();await wait("document.querySelector('.ws-ai-chat__scope select')?.value==='project-a'&&document.querySelectorAll('.ws-ai-chat__scope select')[1]?.value==='browser-test'");
+  await openPanel();await wait("document.querySelector('.ws-ai-chat__scope select')?.value==='project-a'&&document.querySelector('.ws-ai-composer__model select')?.value==='browser-test'");
   await clickText(panel+' button','设置');await wait(exists('.ws-ai-settings input[type=password]'));
   await fill('.ws-ai-settings input[type=password]','synthetic-browser-key');await clickText('.ws-ai-settings button','保存密钥');await wait(text('.ws-ai-settings','密钥已保存'));
   await click('[data-settings-close]');await wait("!document.querySelector('.ws-settings').open");
