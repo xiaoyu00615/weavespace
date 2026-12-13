@@ -109,7 +109,7 @@ const models={catalog:process.env.WS_AIUX05_BROWSER==='1'?[profile,{...profile,i
    if(process.env.WS_AIUX06B_BROWSER==='1'&&last==='浏览器验收问题'){
     const parts=['验','收','回复'],frame=value=>'data: '+JSON.stringify(value)+'\n\n';let timer;
     return new Response(new ReadableStream({
-     start(controller){let i=0;const next=()=>{if(init.signal?.aborted){try{controller.close();}catch{}return;}if(i<parts.length){controller.enqueue(new TextEncoder().encode(frame({choices:[{index:0,delta:{content:parts[i++]},finish_reason:null}]})));timer=setTimeout(next,250);}else{controller.enqueue(new TextEncoder().encode(frame({choices:[{index:0,delta:{},finish_reason:'stop'}]})+frame({choices:[],usage:{prompt_tokens:3,completion_tokens:2,total_tokens:5}})+'data: [DONE]\n\n'));controller.close();}};next();},
+     start(controller){let i=0;const next=()=>{if(init.signal?.aborted){try{controller.close();}catch{}return;}if(i<parts.length){controller.enqueue(new TextEncoder().encode(frame({choices:[{index:0,delta:{content:parts[i++]},finish_reason:null}]})));timer=setTimeout(next,650);}else{controller.enqueue(new TextEncoder().encode(frame({choices:[{index:0,delta:{},finish_reason:'stop'}]})+frame({choices:[],usage:{prompt_tokens:3,completion_tokens:2,total_tokens:5}})+'data: [DONE]\n\n'));controller.close();}};next();},
      cancel(){clearTimeout(timer);}
     }),{headers:{'content-type':'text/event-stream'}});
    }
