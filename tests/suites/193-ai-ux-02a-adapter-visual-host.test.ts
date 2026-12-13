@@ -4,6 +4,7 @@ import {createAdapterPluginHost,createAdapterPluginPreference} from '../../apps/
 import {createProviderModelConfig} from '../../packages/ai/provider-model-config.ts';
 import {agnesContribution,createAgnesAdapterModule} from '../../plugins/agnes-adapter/host.ts';
 import manifest from '../../plugins/agnes-adapter/manifest.json' with {type:'json'};
+import {ChatProtocolError} from '../../packages/ai/adapters/chat-protocol-error.ts';
 import {AI_MODEL_ADAPTER_CAPABILITY} from '../../packages/ai/adapters/registry.ts';
 import {defaultAiAdapterVisual} from '../../packages/contracts/ai-adapter-visual.ts';
 import {mkdtempSync,rmSync} from 'node:fs';
@@ -16,7 +17,7 @@ function pref(){const values=new Map<string,boolean>();return {read:(id:string)=
 const m=(id:string,modelId:string,enabled=true)=>({id,modelId,displayName:'Label '+id,enabled});
 const provider=(id:string,baseUrl:string,models:unknown[],enabled=true)=>({id,name:'Provider '+id,baseUrl,protocol:'openai-chat-completions',enabled,models});
 const catalog={version:2,providers:[
- provider('agnes','https://apihub.agnes-ai.cn/v1',[m('exact',wire),m('suffix',wire+'-other'),m('hidden',wire,false)]),
+ provider('agnes','https://apihub.agnes-ai.cn/v1',[m('exact',wire),m('suffix',wire+'-other'),m('hidden',wire+'-disabled',false)]),
  provider('foreign','https://other.example/v1',[m('same-wire',wire)]),
  provider('disabled','https://api.agnes-ai.cn/v1',[m('off',wire)],false)
 ]};
@@ -65,7 +66,7 @@ test('AIUX02A-H04 real runtime conflict preserves transport conflict; malformed 
   {manifest:second,module:{capabilities:{[AI_MODEL_ADAPTER_CAPABILITY]:agnesContribution}},defaultEnabled:true}
  ]);await conflict.ready;
  assert.equal(conflict.resolveVisual(endpoint,wire).diagnostic,'conflict');
- assert.throws(()=>conflict.resolve(endpoint,wire),/SSE_ADAPTER_CONFLICT/);
+ assert.throws(()=>conflict.resolve(endpoint,wire),(error:unknown)=>error instanceof ChatProtocolError&&error.protocolCode==='SSE_ADAPTER_CONFLICT');
  const invalid=createAdapterPluginHost(pref(),[{manifest,module:{capabilities:{[AI_MODEL_ADAPTER_CAPABILITY]:{...agnesContribution,visual:{icon:'<script/>'}}}},defaultEnabled:true}]);await invalid.ready;
  assert.equal(invalid.resolveVisual(endpoint,wire).diagnostic,'invalid');
  assert.deepEqual(invalid.resolveVisual(endpoint,wire).visual,defaultAiAdapterVisual());

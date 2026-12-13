@@ -27,3 +27,6 @@ V01—V07 纯契约首次 RED；随后补真实 Host lifecycle / 精确 owner、
 
 ## 纯契约 GREEN / Host 视觉贡献接入
 固定 SHA 82aed031371025322d9f6594c576282d546335d0 Run 49053769055，Windows 150888733977 / Ubuntu 150888734291，各 15/15（V01—V09 + CFG02 六项），0 fail/skip/todo，root typecheck 与源码完整性通过，Artifact 16650436907 / 16650397017。Agnes 随包插件自有静态 SVG（内部几何标志，非官方 logo）；原 transport contribution 增可选 visual，不改 parser。Host 精确 ACTIVE owner 列表复用，provider-model-config 每次按授权 model id、真实 endpoint 与 wire model 计算安全投影；缓存 service 不缓存图标；legacy transport 仅默认，独立 model-visuals POST 保留旧 models 响应形状。新增 H01—H04 真实 runtime、持久化 preference 重建、授权/精确匹配、冲突不改 transport；无网络与凭据读，HTTP 与实际 Shell 渲染待下一阶段。CI 待核验。
+
+## Host 首轮失败与夹具修正
+固定 SHA 66f97ff9a298f3553f4417e2d6e4863e74a8997e Run 49054152298，Windows 150889966425 / Ubuntu 150889966246，各 16 pass / 3 fail / 0 skip / 0 todo。H01 与 V01—V09、原 CFG02 全绿。H02/H03 失败在 catalog parser：同 provider 的 exact 和 hidden 使用重复 wire ID，即使 hidden 禁用仍违反现行目录唯一性契约；将 hidden 的 wire 改为独立值，仍验证 disabled 模型不可见。H04 传输冲突已抛 ChatProtocolError，但原断言误读 message 而非 protocolCode；改为同时验证真实错误类型与精确 SSE_ADAPTER_CONFLICT 代码。不改生产代码、目录约束或冲突规则。首轮 Artifact 16650597686 / 16650942376 保留。复验待核验。
