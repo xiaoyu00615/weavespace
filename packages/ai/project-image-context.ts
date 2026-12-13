@@ -5,7 +5,8 @@ import type {StoredTurnImages} from '../storage/ai-session-store.ts';
 import {imageDigest,IMAGE_TURN_MAX_BYTES,type ImageInput} from '../storage/ai-image-attachment.ts';
 import type {ModelMessage,ModelContentPart} from './model-service.ts';
 export class ImageContextError extends Error{
- constructor(readonly code:'capability'|'image-context-limit'|'image-context-unavailable'|'image-context-conflict'){super(code);}
+ readonly code:'capability'|'image-context-limit'|'image-context-unavailable'|'image-context-conflict';
+ constructor(code:ImageContextError['code']){super(code);this.code=code;}
 }
 function userMessage(content:string,images:readonly ImageInput[]):ModelMessage{
  if(!images.length)return {role:'user',content};
