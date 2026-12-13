@@ -11,7 +11,7 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
+    timeout-minutes: 20
     defaults:
       run:
         shell: bash
@@ -45,6 +45,34 @@ jobs:
           node tools/build-ai-session-native.mjs 2>&1 | tee ai-ux-02-native-build.log
           node tools/build-ai-credential-native.mjs 2>&1 | tee ai-ux-02-credential-build.log
           node --experimental-strip-types --test tests/native/ai-session-native.test.mjs tests/native/ai-session-store.test.mjs tests/native/ai-turn-metadata-store.test.mjs tests/native/ai-owned-session.test.mjs tests/native/ai-project-session-service.test.mjs tests/native/ai-project-chat-runtime.test.mjs tests/native/ai-project-chat-e2e.test.mjs tests/native/ai-host-services.test.mjs tests/native/ai-host-registration.test.mjs tests/native/ai-renderer-client.test.mjs 2>&1 | tee ai-ux-02-native.tap
+      - name: Fixed old Host HTTP compatibility
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $old = Join-Path $env:RUNNER_TEMP ('ws-aiux02-old-' + $env:GITHUB_RUN_ID + '-' + $env:GITHUB_RUN_ATTEMPT)
+          git worktree add --detach $old 2cfddbd806a13b79d66fcccbb41347e8efbf8ab5
+          if ($LASTEXITCODE -ne 0) { throw 'old checkout failed' }
+          try {
+            $actual = git -C $old rev-parse HEAD
+            if ($actual -ne '2cfddbd806a13b79d66fcccbb41347e8efbf8ab5') { throw 'old SHA mismatch' }
+            npm ci --ignore-scripts --prefix $old
+            if ($LASTEXITCODE -ne 0) { throw 'old deps failed' }
+            $env:WS_AIUX02_OLD_ROOT=$old
+            node --experimental-strip-types --test tests/native/ai-turn-old-host.test.mjs 2>&1 | Tee-Object -FilePath ai-ux-02-old-host.tap
+            if ($LASTEXITCODE -ne 0) { throw 'old Host compatibility failed' }
+          } finally { git worktree remove --force $old }
+      - name: Isolated actual managed Chrome turn history
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WS_AIUX02_BROWSER: '1'
+        run: |
+          $owned = node --input-type=module -e "import {realpathSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';console.log(mkdtempSync(join(realpathSync.native(tmpdir()),'ws-aiux02-browser-')))"
+          if ($LASTEXITCODE -ne 0 -or -not $owned) { throw 'TEMP setup failed' }
+          $env:WS_CI_OWNED_TEMP=$owned
+          $env:TEMP=$owned
+          $env:TMP=$owned
+          & .\tools\browser\run-ai-chat-managed.ps1
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -55,6 +83,9 @@ jobs:
             ai-ux-02-native-build.log
             ai-ux-02-credential-build.log
             ai-ux-02-native.tap
+            ai-ux-02-old-host.tap
+            ci-exits.log
+            ${{ runner.temp }}/ai-chat-managed-${{ github.run_id }}-${{ github.run_attempt }}/
       - name: Source integrity
         if: always()
         run: git diff --exit-code HEAD --
