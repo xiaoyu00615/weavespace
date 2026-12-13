@@ -27,6 +27,14 @@ export function SessionUsageFooter({
  </section>;
  const cumulativeLabel=summary.status==='complete'?'会话累计':'已报告累计';
  return <section className="ws-ai-session-summary" aria-label="会话统计与上下文预算" data-ai-session-summary={summary.status}>
+  <details className="ws-ai-session-summary__details">
+   <summary className="ws-ai-session-summary__compact" aria-label="展开会话统计与上下文预算">
+    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><path d="M5 19V12M12 19V5M19 19V9"/></svg>
+    <span className="ws-ai-session-summary__compact-usage" title={usageState(summary)}>{summary.status==='complete'?'累计':'已报告'} {summary.totalTokens!==null?number(summary.totalTokens)+' Token':tokenValue(null,summary.status)}</span>
+    <span className="ws-ai-session-summary__compact-context" title="本地上下文预算，不是模型 Token 窗口">{preview&&!previewError?formatBytes(preview.totalBytes)+' / '+formatBytes(preview.maxBytes):'上下文未确认'}</span>
+    <svg className="ws-ai-session-summary__chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
+   </summary>
+   <div className="ws-ai-session-summary__detail-body">
   <div className="ws-ai-session-summary__row" data-ai-session-usage={summary.status}>
    <strong className="ws-ai-session-summary__label">{cumulativeLabel}</strong>
    <span className="ws-ai-session-summary__value">输入 {tokenValue(summary.inputTokens,summary.status)}</span>
@@ -51,5 +59,8 @@ export function SessionUsageFooter({
    <span>上下文预览复用 Host 实际发送选择规则。</span>
    <span>模型 Token 窗口：未提供，不计算剩余 Token 或百分比。</span>
   </div>
+   </div>
+  </details>
+  {(previewError||!preview||summary.status==='partial'||summary.status==='invalid'||summary.status==='unavailable'||(preview?.omittedHistoryMessages??0)>0)&&<div className="ws-ai-session-summary__compact-warning" role="status">{previewError||!preview?'上下文预算未确认':(preview.omittedHistoryMessages>0?'旧消息已按预算截断 '+preview.omittedHistoryMessages+' 条':usageState(summary))}</div>}
  </section>;
 }

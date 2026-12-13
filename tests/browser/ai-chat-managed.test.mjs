@@ -367,6 +367,14 @@ try{
   await wait("document.querySelector('[data-ai-session-usage=complete]')!==null");
   aiux07UsageSession=await ev("document.querySelector('.ws-ai-chat__sessions select').value");
   assert.equal(await ev("document.querySelector('[data-ai-session-summary=complete]')!==null"),true);
+  // Compact by default. Opening details must not shrink the scrollable history.
+  const collapsed=await ev("(()=>{const d=document.querySelector('.ws-ai-session-summary__details'),h=document.querySelector('.ws-ai-history-frame');return {open:d.open,height:d.getBoundingClientRect().height,history:h.getBoundingClientRect().height,detailVisible:!!d.querySelector('.ws-ai-session-summary__detail-body').getClientRects().length&&d.open}})()");
+  assert.equal(collapsed.open,false);assert.ok(collapsed.height<=32,'collapsed usage must be a single compact row');assert.equal(collapsed.detailVisible,false);
+  await click('.ws-ai-session-summary__compact');await wait("document.querySelector('.ws-ai-session-summary__details').open");
+  const expanded=await ev("(()=>{const d=document.querySelector('.ws-ai-session-summary__details'),h=document.querySelector('.ws-ai-history-frame');return {history:h.getBoundingClientRect().height,height:d.querySelector('.ws-ai-session-summary__detail-body').getBoundingClientRect().height,visible:!!d.querySelector('.ws-ai-session-summary__detail-body').getClientRects().length}})()");
+  assert.equal(expanded.visible,true);assert.ok(expanded.height>0);assert.ok(Math.abs(expanded.history-collapsed.history)<=1,'usage popover must not take conversation height');
+  await shot('compact-usage-expanded');
+  await click('.ws-ai-session-summary__compact');await wait("!document.querySelector('.ws-ai-session-summary__details').open");
   const summary=await ev("document.querySelector('.ws-ai-session-summary')?.textContent||''");
   assert.ok(summary.includes('输入 3')&&summary.includes('输出 2')&&summary.includes('合计 5 Token'));
   assert.ok(summary.includes('模型 Token 窗口：未提供'));
