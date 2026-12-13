@@ -28,7 +28,7 @@ jobs:
       - name: Original work state and new composer contract
         run: |
           set -o pipefail
-          node --experimental-strip-types --test tests/suites/170-ai-work-state.test.ts tests/suites/195-ai-ux-04-composer.test.ts 2>&1 | tee ai-ux-04.tap
+          node --experimental-strip-types --test tests/suites/170-ai-work-state.test.ts tests/suites/195-ai-ux-04-composer.test.ts tests/native/ai-renderer-client.test.mjs 2>&1 | tee ai-ux-04.tap
       - name: Typecheck and build
         run: |
           npm ci --ignore-scripts

@@ -282,9 +282,11 @@ try{
   await replaceDraft('');await select(first,'session draft');await replaceDraft('');assert.equal(countSends(),n);
  });
  await test('AIUX04-B13 stop generation and confirm persisted user; next send allowed',async()=>{
-  const n=countSends();await replaceDraft('composer-stop');await focus();await key();
+  const n=countSends(),cancels=report.requests.filter(q=>q.path==='/api/extensions/ai/cancel').length;await replaceDraft('composer-stop');await focus();await key();
   await wait(exists('[data-ai-turn-status="streaming"] .ws-ai-chat__message--assistant [data-ai-chars="3"]'));
   await click('.ws-ai-composer__send[aria-label="停止生成"]');await ready();
+  assert.equal(report.requests.filter(q=>q.path==='/api/extensions/ai/cancel').length,cancels+1);
+  assert.equal((await groups()).at(-1).status,'cancelled','durable cancellation before input unlock');
   // Abort disconnect is asynchronous at Host; the actual response may be
   // temporarily unknown. Wait for the durable terminal via explicit reread.
   for(let i=0;i<10&&(await groups()).at(-1)?.status!=='cancelled';i++){

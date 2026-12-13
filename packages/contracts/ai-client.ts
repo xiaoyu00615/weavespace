@@ -5,7 +5,7 @@ import type {AiModelVisual} from './ai-adapter-visual.ts';
 import type {AiTurnHistory} from './ai-turn-view.ts';
 export interface AiConversationTurnsPort {
  read(ref:AiConversation):Promise<AiTurnHistory>;
- send(ref:AiConversation,profileId:string,content:string,emit:(event:AiTurnEvent)=>void,signal:AbortSignal):Promise<AiTurnResult>;
+ send(ref:AiConversation,profileId:string,content:string,emit:(event:AiTurnEvent)=>void,signal:AbortSignal,stopSignal?:AbortSignal):Promise<AiTurnResult>;
 }
 /** Renderer-safe port. The plugin has no transport, raw handles, or credential read API. */
 export interface AiProject {readonly projectId:string;readonly name:string}
@@ -25,6 +25,8 @@ export interface AiClientPort {
  readonly providerSettings?:AiProviderSettingsPort;
  readonly adapterPlugins?:AiAdapterPluginsPort;
  readonly turns?:AiConversationTurnsPort;
+ /** Explicit user stop leaves the admitted stream alive until its terminal result; lifecycle abort remains separate. */
+ readonly explicitStop?:true;
  readonly modelVisuals?:{list(projectId:string):Promise<readonly AiModelVisual[]>;revision():number;subscribe(listener:()=>void):()=>void};
  /** Read-only distinction between mode denial and a Host without the AI extension. */
  availability?():Promise<AiHostAvailability>;
@@ -43,5 +45,5 @@ export interface AiClientPort {
  setCredential(projectId:string,profileId:string,secret:string):Promise<void>;
  clearCredential(projectId:string,profileId:string):Promise<void>;
  testConnection(projectId:string,profileId:string):Promise<void>;
- send(ref:AiConversation,profileId:string,content:string,emit:(event:AiTurnEvent)=>void,signal:AbortSignal):Promise<AiTurnResult>;
+ send(ref:AiConversation,profileId:string,content:string,emit:(event:AiTurnEvent)=>void,signal:AbortSignal,stopSignal?:AbortSignal):Promise<AiTurnResult>;
 }
