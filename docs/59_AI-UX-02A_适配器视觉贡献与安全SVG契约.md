@@ -33,3 +33,6 @@ V01—V07 纯契约首次 RED；随后补真实 Host lifecycle / 精确 owner、
 
 ## Shell 图标接入
 基线 90392c72f3f8a1eda4dffae23a4615edac4abf37（夹具复验 Run 49054311742 尚待最终日志）。新增可选 modelVisuals port 与严格 list parser；只读项目 scope，404 为空列表，异常由界面回退默认，不影响历史确认。适配器启停前后 invalidation，项目与 catalog revision 变化重新读取，陈旧请求不得跨 scope 渲染。历史以已保存 profileId + wireModel 精确查找，名称仍用原快照；legacy/未记录身份不猜测当前选择。AI Chat 插件独立 MessageIdentityIcon 固定 JSX path/circle/rect 与 18px currentColor，二次验证，无 raw HTML，新增用户默认 SVG；不改主布局。C01/C02 校验客户端拒绝、旧 Host 404、Demo guard 与启停失效；后续真实 HTTP、Chrome 与重启证据待完成。 
+
+## Shell GREEN / 最终实际集成门禁
+固定 SHA f6235ed4521cc4eb36fa68736bfc70033c9854b3 / Run 49054465820，Windows 150891015238、Ubuntu 150891014870 各 32/32，V01—V09、H01—H04、C01/C02 及原回归全绿，0 fail/skip/todo；根/Host/Shell typecheck、Shell build 及完整性通过。Artifact 16650339836 / 16650812740。新增独立实际 Chrome fixture：保留 CFG08-B01 整段断言，增加 B02—B04（历史 SVG、停用回退与浏览器 reload、重新启用、恶意响应注入安全回退、历史名称正文不变、无重发、DSH 关闭）。原 browser test 不改。新增 R01 真实 Managed HTTP Host close/recreate（同 store、native 后端与合成 vault Map 跨实例复用；不是独立 OS 进程或真实凭据库持久化）验证停用、启用重建、项目/token 边界、历史不变。测试模型与密钥均 synthetic。CI 尚待核验，不宣称 02A 已收口。
