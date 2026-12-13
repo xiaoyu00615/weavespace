@@ -4,10 +4,12 @@
  * No file-derived context, model access, HTTP exposure or implicit grant here.
  */
 import {provisionOwnedSession,type ProvisionDeps} from './ai-session-provision.ts';
-import {runOwnedSession,runOwnedSessionWithTurns,type ExtendedSessionOperation} from './ai-owned-session.ts';
+import {runOwnedSession,runOwnedSessionWithTurns,runOwnedSessionWithTitle,type TitleSessionOperation,type ExtendedSessionOperation} from './ai-owned-session.ts';
 import type {SessionAppendRequest,SessionRecovery} from '../../../packages/storage/ai-session-transaction.ts';
-import type {SessionStoreAppend,StoredTurns,TerminalWrite} from '../../../packages/storage/ai-session-store.ts';
+import type {SessionStoreAppend,StoredTurns,TerminalWrite,StoredSessionTitle,SessionTitleRename} from '../../../packages/storage/ai-session-store.ts';
 import type {MessageMetadata,TerminalMetadata} from '../../../packages/storage/ai-turn-metadata.ts';
+
+import type {TitleRenameRequest} from '../../../packages/storage/ai-session-title.ts';
 
 export interface ProjectConversationRef{
  readonly projectId:string;
@@ -23,7 +25,7 @@ export function createProjectSessionService(deps:ProjectSessionServiceDeps){
   try{return deps.allow(p,s,op)===true;}catch{return false;}
  };
  const unavailable={status:'unavailable'} as const;
- async function operate(ref:ProjectConversationRef,op:{kind:'read'}|{kind:'append';request:SessionAppendRequest}|ExtendedSessionOperation,requestPermit?:()=>boolean){
+ async function operate(ref:ProjectConversationRef,op:{kind:'read'}|{kind:'append';request:SessionAppendRequest}|ExtendedSessionOperation|TitleSessionOperation,requestPermit?:()=>boolean){
   const currentPermit=(p:string,s:string,k:'read'|'append')=>{
    try{return permit(p,s,k)&&(requestPermit===undefined||requestPermit()===true);}catch{return false;}
   };
@@ -36,6 +38,7 @@ export function createProjectSessionService(deps:ProjectSessionServiceDeps){
     stable.projectId,{kind:'resolve',sessionId:stable.sessionId,expectedProjectDataId:stable.projectDataId});
    if(resolved.status!=='ready')return resolved;
    const owned={...deps,resolveBinding:(p:string,s:string,k:'read'|'append')=>p===stable.projectId&&s===stable.sessionId&&k===op.kind&&currentPermit(p,s,k)?resolved.binding:null};
+   if('title' in op||'rename' in op)return await runOwnedSessionWithTitle(owned,stable.projectId,stable.sessionId,op);
    if('turns' in op||'metadata' in op||'terminal' in op)return await runOwnedSessionWithTurns(owned,stable.projectId,stable.sessionId,op);
    return await runOwnedSession(owned,stable.projectId,stable.sessionId,op);
   }catch{return unavailable;}
@@ -56,6 +59,14 @@ export function createProjectSessionService(deps:ProjectSessionServiceDeps){
    const result=await operate(ref,{kind:'append',request});
    return result.status==='ready'||((result.status==='committed'||result.status==='duplicate')&&!('digest' in result))?unavailable:result as SessionStoreAppend;
   },
+  async readTitle(ref:ProjectConversationRef,requestPermit:()=>boolean):Promise<StoredSessionTitle>{
+   const r=await operate(ref,{kind:'read',title:true},requestPermit);
+   return r.status==='ready'&&'title' in r?r:r.status==='conflict'||r.status==='invalid'||r.status==='unavailable'||r.status==='unknown'?{status:r.status}:unavailable;
+  },
+  async renameTitle(ref:ProjectConversationRef,rename:TitleRenameRequest,requestPermit:()=>boolean):Promise<SessionTitleRename>{
+   const r=await operate(ref,{kind:'append',rename},requestPermit);
+   return (r.status==='committed'||r.status==='duplicate')&&'title' in r&&r.head!==null?r:r.status==='conflict'||r.status==='invalid'||r.status==='unavailable'||r.status==='unknown'||r.status==='limit'?{status:r.status}:unavailable;
+  },
   async readTurns(ref:ProjectConversationRef,requestPermit:()=>boolean):Promise<StoredTurns>{
    const r=await operate(ref,{kind:'read',turns:true},requestPermit);
    return r.status==='ready'&&'turns' in r?r:r.status==='conflict'||r.status==='invalid'||r.status==='unavailable'||r.status==='unknown'?{status:r.status}:unavailable;
@@ -66,7 +77,7 @@ export function createProjectSessionService(deps:ProjectSessionServiceDeps){
   },
   async writeTerminal(ref:ProjectConversationRef,userDigest:string,terminal:TerminalMetadata,requestPermit:()=>boolean):Promise<TerminalWrite>{
    const r=await operate(ref,{kind:'append',userDigest,terminal},requestPermit);
-   return r.status==='ready'?unavailable:r.status==='committed'||r.status==='duplicate'?{status:r.status}:{status:r.status};
+   return r.status==='ready'||r.status==='limit'?unavailable:{status:r.status};
   },
  });
 }

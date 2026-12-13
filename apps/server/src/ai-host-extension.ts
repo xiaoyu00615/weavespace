@@ -3,6 +3,7 @@
  * Text chat uses explicit project and request admission; no Agent tools.
  */
 import {randomUUID,createHash} from 'node:crypto';
+import {parseTitleRename} from '../../../packages/storage/ai-session-title.ts';
 import {parseAiCatalog,type AiCatalogProfile} from '../../../packages/contracts/ai-model-catalog.ts';
 import type {ApprovedCatalogStore} from './ai-approved-catalog.ts';
 import type {CatalogApproval} from './ai-catalog-approval.ts';
@@ -141,7 +142,7 @@ export function createAiHostExtension(deps:AiHostDeps){
      return null;
     }catch{return reply(409,{status:'unavailable'});}
    }
-   if(!['/api/extensions/ai/projects','/api/extensions/ai/list','/api/extensions/ai/create','/api/extensions/ai/read','/api/extensions/ai/read-turns','/api/extensions/ai/turn-capabilities','/api/extensions/ai/models','/api/extensions/ai/model-visuals','/api/extensions/ai/model-catalog','/api/extensions/ai/model-catalog-state','/api/extensions/ai/model-catalog-stage','/api/extensions/ai/send','/api/extensions/ai/cancel','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test','/api/extensions/ai/agent-status'].includes(path))return null;
+   if(!['/api/extensions/ai/projects','/api/extensions/ai/list','/api/extensions/ai/create','/api/extensions/ai/read','/api/extensions/ai/read-turns','/api/extensions/ai/session-titles','/api/extensions/ai/rename-session','/api/extensions/ai/turn-capabilities','/api/extensions/ai/models','/api/extensions/ai/model-visuals','/api/extensions/ai/model-catalog','/api/extensions/ai/model-catalog-state','/api/extensions/ai/model-catalog-stage','/api/extensions/ai/send','/api/extensions/ai/cancel','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test','/api/extensions/ai/agent-status'].includes(path))return null;
    if(!request.isAuthorized())return rejected();
    // Enumeration is read-only, uses the same current admission check as every
    // AI operation, and returns IDs only (never root paths or identity tokens).
@@ -189,6 +190,10 @@ export function createAiHostExtension(deps:AiHostDeps){
      typeof body.content!=='string'||!body.content||Buffer.byteLength(body.content,'utf8')>65536)return invalid();
    }else if(path==='/api/extensions/ai/cancel'){
     if(!exact(body,['projectId','projectDataId','sessionId','requestId'])||!uuid(body.projectDataId)||!uuid(body.sessionId)||!uuid(body.requestId))return invalid();
+   }else if(path==='/api/extensions/ai/session-titles'){
+    if(!exact(body,['projectId','projectDataId','sessionIds'])||!uuid(body.projectDataId)||!Array.isArray(body.sessionIds)||body.sessionIds.length<1||body.sessionIds.length>8||!body.sessionIds.every(uuid)||new Set(body.sessionIds).size!==body.sessionIds.length)return invalid();
+   }else if(path==='/api/extensions/ai/rename-session'){
+    if(!exact(body,['projectId','projectDataId','sessionId','rename'])||!uuid(body.projectDataId)||!uuid(body.sessionId)||!parseTitleRename(body.rename))return invalid();
    }else if(path==='/api/extensions/ai/read'||path==='/api/extensions/ai/read-turns'){
     if(!exact(body,['projectId','projectDataId','sessionId'])||!uuid(body.projectDataId)||!uuid(body.sessionId))return invalid();
    }else if(!exact(body,['projectId']))return invalid();
@@ -287,8 +292,30 @@ export function createAiHostExtension(deps:AiHostDeps){
     const list=await index(projectId);
     if(list.status!=='ready'||!allowProject(projectId))return rejected();
     if(path==='/api/extensions/ai/list')return reply(200,manager?{...list,selectionScope:manager.selectionScope()}:list);
+    if(path==='/api/extensions/ai/session-titles'){
+     const permit=()=>request.isAuthorized()&&!request.signal.aborted&&allowProject(projectId);
+     const projectDataId=body.projectDataId as string,ids=body.sessionIds as string[];
+     if(!permit()||list.projectDataId!==projectDataId||!ids.every(id=>list.sessionIds.includes(id)))return rejected();
+     const titles=[];
+     for(const sessionId of ids){
+      if(!permit())return rejected();
+      const t=await services.sessions.readTitle({projectId,projectDataId,sessionId},permit);
+      if(!permit())return rejected();
+      titles.push(t.status==='ready'?{sessionId,status:'ready',revision:t.revision,head:t.head,title:t.title}:{sessionId,status:'unconfirmed'});
+     }
+     return permit()?reply(200,{status:'ready',projectDataId,titles}):rejected();
+    }
     const projectDataId=body.projectDataId as string,sessionId=body.sessionId as string;
     if(list.projectDataId!==projectDataId||!list.sessionIds.includes(sessionId))return rejected();
+    if(path==='/api/extensions/ai/rename-session'){
+     const permit=()=>request.isAuthorized()&&!request.signal.aborted&&allowedWrite(projectId);
+     if(!permit())return rejected();
+     if([...active.values()].some(r=>r.projectId===projectId&&r.sessionId===sessionId))return reply(409,{status:'busy'});
+     const rename=parseTitleRename(body.rename)!;
+     const r=await services.sessions.renameTitle({projectId,projectDataId,sessionId},rename,permit);
+     if(!permit())return rejected();
+     return reply(r.status==='committed'||r.status==='duplicate'?200:r.status==='unknown'?202:r.status==='invalid'?400:409,r);
+    }
     if(path==='/api/extensions/ai/read-turns'){
      const permit=()=>request.isAuthorized()&&allowProject(projectId);
      const result=await services.sessions.readTurns({projectId,projectDataId,sessionId},permit);
