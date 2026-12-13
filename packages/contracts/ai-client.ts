@@ -12,7 +12,7 @@ export interface AiConversationTurnsPort {
 export interface AiProject {readonly projectId:string;readonly name:string}
 export interface AiConversation {readonly projectId:string;readonly projectDataId:string;readonly sessionId:string}
 export interface AiMessage {readonly role:'user'|'assistant';readonly content:string;readonly displayLabel?:string;readonly profileId?:string;readonly wireModel?:string}
-export interface AiProfile {readonly id:string;readonly label:string;readonly model:string;readonly providerId?:string;readonly providerName?:string}
+export interface AiProfile {readonly id:string;readonly label:string;readonly model:string;readonly supportsImages?:boolean;readonly providerId?:string;readonly providerName?:string}
 export type AiTurnEvent=
  | {readonly type:'accepted';readonly requestId:string}
  | {readonly type:'delta';readonly text:string}

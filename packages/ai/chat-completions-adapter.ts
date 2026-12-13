@@ -1,9 +1,16 @@
 /** Trusted Host config only: endpoint cannot be supplied by chat messages or plugins. */
-import {ModelServiceError,type ModelAdapter} from './model-service.ts';
+import {ModelServiceError,type ModelAdapter,type ModelMessage} from './model-service.ts';
 import {ChatProtocolError} from './adapters/chat-protocol-error.ts';
 import {resolveChatFrameAdapter,type ChatAdapterResolver} from './adapters/registry.ts';
 export {ChatProtocolError} from './adapters/chat-protocol-error.ts';
-const MAX_WIRE=2*1024*1024,MAX_FRAME=128*1024;
+const MAX_WIRE=12*1024*1024,MAX_FRAME=128*1024;
+function wireMessages(messages:readonly ModelMessage[]):readonly unknown[]{
+ return messages.map(message=>typeof message.content==='string'
+  ? {role:message.role,content:message.content}
+  : {role:message.role,content:message.content.map(part=>part.type==='text'
+    ? {type:'text',text:part.text}
+    : {type:'image_url',image_url:{url:'data:'+part.mimeType+';base64,'+Buffer.from(part.data).toString('base64'),detail:'auto'}})});
+}
 export function createChatCompletionsAdapter(endpoint:string,fetcher:typeof fetch=fetch,resolve:ChatAdapterResolver=resolveChatFrameAdapter):ModelAdapter{
  let url:URL;
  try{url=new URL(endpoint);}catch{throw new ModelServiceError('configuration');}
@@ -18,7 +25,7 @@ export function createChatCompletionsAdapter(endpoint:string,fetcher:typeof fetc
     response=await fetcher(fixed,{
      method:'POST',redirect:'error',signal:input.signal,
      headers:{'Authorization':'Bearer '+input.credential,'Content-Type':'application/json','Accept':'text/event-stream'},
-     body:JSON.stringify({model:input.model,messages:input.messages,stream:true,n:1}),
+     body:JSON.stringify({model:input.model,messages:wireMessages(input.messages),stream:true,n:1}),
     });
    }catch{throw new ModelServiceError(input.signal.aborted?'cancelled':'network');}
    if(!response.ok||!response.body||!response.headers.get('content-type')?.toLowerCase().startsWith('text/event-stream')){

@@ -48,7 +48,7 @@ export function createProviderModelConfig(deps:ProviderModelDeps){
    if(!m.enabled)continue;
    owners.set(m.id,p.id);
    visualEndpoints.set(m.id,normalizeAiEndpoint(p.baseUrl,'base'));
-   profiles.push({id:m.id,label:m.displayName,model:m.modelId,adapterId:p.id,credentialId:target});
+   profiles.push({id:m.id,label:m.displayName,model:m.modelId,adapterId:p.id,credentialId:target,supportsImages:m.supportsImages});
   }
  }
  const safe=(fn:()=>boolean)=>{try{return fn()===true;}catch{return false;}};

@@ -27,7 +27,7 @@ export function createGlobalModelConfig(deps:GlobalModelDeps){
   const target=createHash('sha256').update(JSON.stringify(['weavespace-ai-v1',p.id,p.endpoint])).digest('hex');
   targets.set(p.id,target);
   adapters.set(p.id,createChatCompletionsAdapter(p.endpoint,deps.fetcher));
-  profiles.push({id:p.id,label:p.label,model:p.model,adapterId:p.id,credentialId:target});
+  profiles.push({id:p.id,label:p.label,model:p.model,adapterId:p.id,credentialId:target,supportsImages:false});
  }
  const generation=new Map<string,number>();
  const authorized=(fn:GlobalModelDeps['canUse'],a:string,p:string)=>{
