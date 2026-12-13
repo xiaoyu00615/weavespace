@@ -4,9 +4,10 @@
  * No file-derived context, model access, HTTP exposure or implicit grant here.
  */
 import {provisionOwnedSession,type ProvisionDeps} from './ai-session-provision.ts';
-import {runOwnedSession} from './ai-owned-session.ts';
-import type {SessionAppendRequest} from '../../../packages/storage/ai-session-transaction.ts';
-import type {SessionStoreAppend} from '../../../packages/storage/ai-session-store.ts';
+import {runOwnedSession,runOwnedSessionWithTurns,type ExtendedSessionOperation} from './ai-owned-session.ts';
+import type {SessionAppendRequest,SessionRecovery} from '../../../packages/storage/ai-session-transaction.ts';
+import type {SessionStoreAppend,StoredTurns,TerminalWrite} from '../../../packages/storage/ai-session-store.ts';
+import type {MessageMetadata,TerminalMetadata} from '../../../packages/storage/ai-turn-metadata.ts';
 
 export interface ProjectConversationRef{
  readonly projectId:string;
@@ -22,17 +23,21 @@ export function createProjectSessionService(deps:ProjectSessionServiceDeps){
   try{return deps.allow(p,s,op)===true;}catch{return false;}
  };
  const unavailable={status:'unavailable'} as const;
- async function operate(ref:ProjectConversationRef,op:{kind:'read'}|{kind:'append';request:SessionAppendRequest}){
+ async function operate(ref:ProjectConversationRef,op:{kind:'read'}|{kind:'append';request:SessionAppendRequest}|ExtendedSessionOperation,requestPermit?:()=>boolean){
+  const currentPermit=(p:string,s:string,k:'read'|'append')=>{
+   try{return permit(p,s,k)&&(requestPermit===undefined||requestPermit()===true);}catch{return false;}
+  };
   try{
    const stable=Object.freeze({projectId:ref.projectId,projectDataId:ref.projectDataId,sessionId:ref.sessionId});
-   if(!permit(stable.projectId,stable.sessionId,op.kind))return unavailable;
+   if(!currentPermit(stable.projectId,stable.sessionId,op.kind))return unavailable;
    // Disk receipts are re-read on each operation, never trusted from UI state
    // or an earlier process. Final execution independently rechecks them.
-   const resolved=await provisionOwnedSession({...deps,allow:(p,s)=>p===stable.projectId&&s===stable.sessionId&&permit(p,s,op.kind)},
+   const resolved=await provisionOwnedSession({...deps,allow:(p,s)=>p===stable.projectId&&s===stable.sessionId&&currentPermit(p,s,op.kind)},
     stable.projectId,{kind:'resolve',sessionId:stable.sessionId,expectedProjectDataId:stable.projectDataId});
    if(resolved.status!=='ready')return resolved;
-   return await runOwnedSession({...deps,resolveBinding:(p,s,k)=>p===stable.projectId&&s===stable.sessionId&&k===op.kind&&permit(p,s,k)?resolved.binding:null},
-    stable.projectId,stable.sessionId,op);
+   const owned={...deps,resolveBinding:(p:string,s:string,k:'read'|'append')=>p===stable.projectId&&s===stable.sessionId&&k===op.kind&&currentPermit(p,s,k)?resolved.binding:null};
+   if('turns' in op||'metadata' in op||'terminal' in op)return await runOwnedSessionWithTurns(owned,stable.projectId,stable.sessionId,op);
+   return await runOwnedSession(owned,stable.projectId,stable.sessionId,op);
   }catch{return unavailable;}
  }
  return Object.freeze({
@@ -43,13 +48,25 @@ export function createProjectSessionService(deps:ProjectSessionServiceDeps){
    if(result.status!=='ready')return result;
    return {status:'ready' as const,ref:Object.freeze({projectId,projectDataId:result.binding.projectDataId,sessionId})};
   },
-  async read(ref:ProjectConversationRef){
+  async read(ref:ProjectConversationRef):Promise<SessionRecovery|SessionStoreAppend>{
    const result=await operate(ref,{kind:'read'});
-   return result.status==='committed'||result.status==='duplicate'?unavailable:result;
+   return result.status==='ready'&&'messages' in result?result:result.status==='conflict'||result.status==='invalid'||result.status==='unavailable'?{status:result.status}:unavailable;
   },
   async append(ref:ProjectConversationRef,request:SessionAppendRequest):Promise<SessionStoreAppend>{
    const result=await operate(ref,{kind:'append',request});
-   return result.status==='ready'?unavailable:result;
+   return result.status==='ready'||((result.status==='committed'||result.status==='duplicate')&&!('digest' in result))?unavailable:result as SessionStoreAppend;
+  },
+  async readTurns(ref:ProjectConversationRef,requestPermit:()=>boolean):Promise<StoredTurns>{
+   const r=await operate(ref,{kind:'read',turns:true},requestPermit);
+   return r.status==='ready'&&'turns' in r?r:r.status==='conflict'||r.status==='invalid'||r.status==='unavailable'||r.status==='unknown'?{status:r.status}:unavailable;
+  },
+  async appendTurn(ref:ProjectConversationRef,request:SessionAppendRequest,metadata:MessageMetadata,requestPermit:()=>boolean):Promise<SessionStoreAppend>{
+   const r=await operate(ref,{kind:'append',request,metadata},requestPermit);
+   return r.status==='ready'||((r.status==='committed'||r.status==='duplicate')&&!('digest' in r))?unavailable:r as SessionStoreAppend;
+  },
+  async writeTerminal(ref:ProjectConversationRef,userDigest:string,terminal:TerminalMetadata,requestPermit:()=>boolean):Promise<TerminalWrite>{
+   const r=await operate(ref,{kind:'append',userDigest,terminal},requestPermit);
+   return r.status==='ready'?unavailable:r.status==='committed'||r.status==='duplicate'?{status:r.status}:{status:r.status};
   },
  });
 }

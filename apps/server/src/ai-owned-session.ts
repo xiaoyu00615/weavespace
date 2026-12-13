@@ -7,7 +7,7 @@ import { TextDecoder } from 'node:util';
 import type { ProjectRuntime } from './project-runtime.ts';
 import type { PermissionService } from '../../../packages/permission/index.ts';
 import { encodeExactIdentity, matchRecord, parseStoredIdentity } from '../../../packages/storage/exact-identity.ts';
-import { readStoredSession, appendStoredSession, type SessionNativePort, type SessionStoreAppend } from '../../../packages/storage/ai-session-store.ts';
+import { readStoredSession, appendStoredSession, readStoredTurns, appendStoredTurnMessage, writeStoredTurnTerminal, type SessionNativePort, type SessionStoreAppend, type StoredTurns, type TerminalWrite } from '../../../packages/storage/ai-session-store.ts';
 import type { SessionAppendRequest, SessionRecovery } from '../../../packages/storage/ai-session-transaction.ts';
 
 interface NativeInfo {
@@ -42,9 +42,15 @@ export interface OwnedSessionHostDeps {
   readonly resolveBinding:(projectId:string,sessionId:string,op:'read'|'append')=>OwnedSessionBinding|null;
 }
 type Operation = {readonly kind:'read'}|{readonly kind:'append';readonly request:SessionAppendRequest};
+import type { MessageMetadata, TerminalMetadata } from '../../../packages/storage/ai-turn-metadata.ts';
+export type ExtendedSessionOperation =
+ | {readonly kind:'read';readonly turns:true}
+ | {readonly kind:'append';readonly request:SessionAppendRequest;readonly metadata:MessageMetadata}
+ | {readonly kind:'append';readonly userDigest:string;readonly terminal:TerminalMetadata};
 type Outcome = SessionRecovery|SessionStoreAppend;
+type ExtendedOutcome=Outcome|StoredTurns|TerminalWrite;
 const uuid=(v:unknown):v is string=>typeof v==='string'&&v.length===36&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(v);
-const denied=():Outcome=>({status:'unavailable'});
+const denied=()=>({status:'unavailable'} as const);
 const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
 export function facts(port:OwnedSessionNativePort,h:unknown){
   const info=port.getInfo(h);
@@ -68,13 +74,19 @@ function sameBinding(a:OwnedSessionBinding,b:OwnedSessionBinding|null):boolean{
     a.sessionsToken===b.sessionsToken&&a.sessionToken===b.sessionToken;
 }
 export async function runOwnedSession(deps:OwnedSessionHostDeps,projectId:string,sessionId:string,op:Operation):Promise<Outcome>{
+ return await runOwnedSessionOperation(deps,projectId,sessionId,op) as Outcome;
+}
+export async function runOwnedSessionWithTurns(deps:OwnedSessionHostDeps,projectId:string,sessionId:string,op:ExtendedSessionOperation):Promise<StoredTurns|SessionStoreAppend|TerminalWrite>{
+ return await runOwnedSessionOperation(deps,projectId,sessionId,op) as StoredTurns|SessionStoreAppend|TerminalWrite;
+}
+async function runOwnedSessionOperation(deps:OwnedSessionHostDeps,projectId:string,sessionId:string,op:Operation|ExtendedSessionOperation):Promise<ExtendedOutcome>{
   if(typeof projectId!=='string'||!projectId||!uuid(sessionId)||!op||(op.kind!=='read'&&op.kind!=='append'))return {status:'invalid'};
   try{
     // Denied sessions do not even enter disk admission.
     const initial=deps.resolveBinding(projectId,sessionId,op.kind);
     if(!initial||initial.projectId!==projectId||initial.sessionId!==sessionId||!uuid(initial.projectDataId))return denied();
     const binding=Object.freeze({...initial});
-    return await deps.runtime.withDiskOp<Outcome>(projectId,()=>{
+    return await deps.runtime.withDiskOp<ExtendedOutcome>(projectId,()=>{
       const handle=deps.runtime.assertUsable(projectId);
       const authorized=()=>{
         try{
@@ -88,7 +100,7 @@ export async function runOwnedSession(deps:OwnedSessionHostDeps,projectId:string
       if(!authorized())return denied();
       const port=deps.native;
       const pins:unknown[]=[];
-      let result:Outcome=denied(),operationStarted=false,closeFailed=false;
+      let result:ExtendedOutcome=denied(),operationStarted=false,closeFailed=false;
       try{
         const root=port.openDirectory(handle.canonicalRoot);pins.push(root);
         if(facts(port,root).token!==binding.rootToken)throw new Error('root identity changed');
@@ -133,7 +145,9 @@ export async function runOwnedSession(deps:OwnedSessionHostDeps,projectId:string
         const context={port,parent:session,scope:{projectDataId:binding.projectDataId,sessionId},authorized:guard};
         if(!guard())return denied();
         operationStarted=true;
-        result=op.kind==='read'?readStoredSession(context):appendStoredSession(context,op.request);
+        result=op.kind==='read'?('turns' in op?readStoredTurns(context):readStoredSession(context)):
+          'terminal' in op?writeStoredTurnTerminal(context,op.userDigest,op.terminal):
+          'metadata' in op?appendStoredTurnMessage(context,op.request,op.metadata):appendStoredSession(context,op.request);
         if(!guard())result=op.kind==='append'&&(result.status==='committed'||result.status==='unknown')?{status:'unknown'}:denied();
       }catch{
         result=operationStarted&&op.kind==='append'?{status:'unknown'}:denied();
