@@ -106,7 +106,7 @@ const models={catalog:[profile],vault,canUse:()=>true,canManage:()=>true,
     let timer;
     const frame=value=>'data: '+JSON.stringify(value)+'\n\n';
     return new Response(new ReadableStream({
-     start(controller){let i=0;const next=()=>{if(init.signal?.aborted){try{controller.close();}catch{}return;}if(i<parts.length){controller.enqueue(frame({choices:[{index:0,delta:{content:parts[i++]},finish_reason:null}]}));timer=setTimeout(next,last==='layout-stream'?900:25);}else{controller.enqueue(frame({choices:[{index:0,delta:{},finish_reason:'stop'}]})+'data: [DONE]\n\n');controller.close();}};next();},
+     start(controller){let i=0;const next=()=>{if(init.signal?.aborted){try{controller.close();}catch{}return;}if(i<parts.length){controller.enqueue(new TextEncoder().encode(frame({choices:[{index:0,delta:{content:parts[i++]},finish_reason:null}]})));timer=setTimeout(next,last==='layout-stream'?900:25);}else{controller.enqueue(new TextEncoder().encode(frame({choices:[{index:0,delta:{},finish_reason:'stop'}]})+'data: [DONE]\n\n'));controller.close();}};next();},
      cancel(){clearTimeout(timer);}
     }),{headers:{'content-type':'text/event-stream'}});
    }
