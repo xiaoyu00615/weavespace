@@ -58,6 +58,9 @@ jobs:
             tests/native/ai-project-chat-runtime.test.mjs \
             tests/native/ai-project-chat-e2e.test.mjs \
             tests/native/ai-host-registration.test.mjs 2>&1 | tee ai-ux-07-native.tap
+      - name: Browser test syntax preflight
+        if: runner.os == 'Windows'
+        run: node --check tests/browser/ai-chat-managed.test.mjs
       - name: Actual managed Chrome session usage and context preview gate
         if: runner.os == 'Windows'
         shell: pwsh
