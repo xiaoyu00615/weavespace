@@ -39,7 +39,10 @@ test('ID04 WebP either decodes with installed Microsoft codec or explicitly fail
  assert.equal(imageContainerValid('image/webp',webp),true);
  const actual=validate('image/webp',webp);
  if(actual.status==='unavailable'){
-  console.log('ID04 WEBP_CODEC_UNAVAILABLE: fail closed, WebP positive acceptance not established on this runner');
+  console.log('ID04 WEBP_CODEC_UNAVAILABLE: fail closed, WebP positive acceptance not established on this runner',JSON.stringify(actual));
+  assert.ok(['com-initialize','factory-create','stream-create','stream-initialize','decoder-create','converter-create'].includes(actual.stage),'missing bounded native diagnostic');
+  assert.ok(Number.isInteger(actual.hresult)&&actual.hresult>=0x80000000&&actual.hresult<=0xffffffff);
+  assert.notEqual(process.env.WS_REQUIRE_WEBP_DECODE,'1','strict WebP acceptance requires actual full pixel decoding');
   assert.equal(validateDecodedImages(prepareImages([{mimeType:'image/webp',data:webp}]),validate),'unavailable');
  }else{
   assert.deepEqual(actual,{status:'ready',width:3,height:2});

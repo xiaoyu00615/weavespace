@@ -50,15 +50,20 @@ napi_value ValidateAiImage(napi_env env,napi_callback_info info){
   else if(!strcmp(mime,"image/jpeg")&&size>=4&&b[0]==255&&b[1]==216&&b[2]==255){format=&GUID_ContainerFormatJpeg;cls=&CLSID_WICJpegDecoder;}
   else if(!strcmp(mime,"image/webp")&&size>=12&&!memcmp(b,"RIFF",4)&&!memcmp(b+8,"WEBP",4)){format=&WebpContainer;cls=&WebpDecoder;}
   else return result(env,"invalid");
-  ComScope com;if(!com.ok())return result(env,"unavailable");
+  ComScope com;if(!com.ok())return failure(env,"unavailable","com-initialize",com.hr);
   std::vector<BYTE> copy(b,b+size);
   ComPtr<IWICImagingFactory> factory;
-  if(FAILED(CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(factory.GetAddressOf()))))return result(env,"unavailable");
+  HRESULT hr=CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(factory.GetAddressOf()));
+  if(FAILED(hr))return failure(env,"unavailable","factory-create",hr);
   ComPtr<IWICStream> stream;
-  if(FAILED(factory->CreateStream(stream.GetAddressOf()))||FAILED(stream->InitializeFromMemory(copy.data(),static_cast<DWORD>(size))))return result(env,"unavailable");
+  hr=factory->CreateStream(stream.GetAddressOf());
+  if(FAILED(hr))return failure(env,"unavailable","stream-create",hr);
+  hr=stream->InitializeFromMemory(copy.data(),static_cast<DWORD>(size));
+  if(FAILED(hr))return failure(env,"unavailable","stream-initialize",hr);
   ComPtr<IWICBitmapDecoder> decoder;
-  if(FAILED(CoCreateInstance(*cls,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(decoder.GetAddressOf()))))return result(env,"unavailable");
-  HRESULT hr=decoder->Initialize(stream.Get(),WICDecodeMetadataCacheOnDemand);
+  hr=CoCreateInstance(*cls,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(decoder.GetAddressOf()));
+  if(FAILED(hr))return failure(env,"unavailable","decoder-create",hr);
+  hr=decoder->Initialize(stream.Get(),WICDecodeMetadataCacheOnDemand);
   if(FAILED(hr))return failure(env,"invalid","decoder-initialize",hr);
   GUID actual{};UINT frames=0,w=0,h=0;
   hr=decoder->GetContainerFormat(&actual);
@@ -72,7 +77,8 @@ napi_value ValidateAiImage(napi_env env,napi_callback_info info){
   if(FAILED(hr)||!w||!h)return failure(env,"invalid","frame-size",FAILED(hr)?hr:E_FAIL);
   if(w>MaxEdge||h>MaxEdge||uint64_t(w)*h>MaxPixels)return result(env,"limit");
   ComPtr<IWICFormatConverter> converter;
-  if(FAILED(factory->CreateFormatConverter(converter.GetAddressOf())))return result(env,"unavailable");
+  hr=factory->CreateFormatConverter(converter.GetAddressOf());
+  if(FAILED(hr))return failure(env,"unavailable","converter-create",hr);
   hr=converter->Initialize(frame.Get(),GUID_WICPixelFormat32bppBGRA,WICBitmapDitherTypeNone,nullptr,0,WICBitmapPaletteTypeCustom);
   if(FAILED(hr))return failure(env,"invalid","pixel-converter",hr);
   // Decode every pixel, not just metadata; output allocation bounded to 64 MiB.
