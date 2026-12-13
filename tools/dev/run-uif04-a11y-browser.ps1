@@ -113,7 +113,20 @@ try {
       if ($before -ne $lineAfter) { throw 'Line-number test wrote fixture bytes' }
       if ($rc -ne 0) { throw "Browser 160 failed: $rc" }
       $lineReport = Get-Content -Raw (Join-Path $ev 'browser160-lines.json') | ConvertFrom-Json
-      if ($lineReport.head -ne $actual -or $lineReport.exit -ne 0 -or $lineReport.cases.Count -ne 6 -or @($lineReport.cases | Where-Object { $_.ok -ne $true }).Count -ne 0) { throw 'Incomplete Browser 160 evidence' }
+      # Require the exact expanded case set, including the width-rejection and idle Markdown regressions.
+      $expectedLineCases = @(
+        'L01-native-input-and-initial-gutter',
+        'L02-wrap-blank-trailing-and-exact-input',
+        'L03-scroll-and-caret',
+        'L04-resize-and-dirty-preservation',
+        'L05-no-save-and-live-edit-response',
+        'L07-measurement-rejection-keeps-editor-width-stable',
+        'L08-mixed-markdown-bottom-scroll-remains-stable',
+        'L06-oversized-document-hides-gutter-but-remains-editable'
+      )
+      $actualLineCases = @($lineReport.cases | ForEach-Object { $_.id })
+      $lineCaseDiff = @(Compare-Object -ReferenceObject ($expectedLineCases | Sort-Object) -DifferenceObject ($actualLineCases | Sort-Object) -CaseSensitive)
+      if ($lineReport.head -ne $actual -or $lineReport.exit -ne 0 -or $lineReport.cases.Count -ne $expectedLineCases.Count -or $lineCaseDiff.Count -ne 0 -or @($lineReport.cases | Where-Object { $_.ok -ne $true }).Count -ne 0 -or $lineReport.browser -notmatch '^Chrome/') { throw 'Incomplete Browser 160 evidence' }
     }
     if ($env:WS_ADAPTIVE161 -eq '1') {
       # Browser160 intentionally leaves an unsaved in-memory edit. Restart the disposable Host so Browser161 starts from disk-backed fixture bytes.

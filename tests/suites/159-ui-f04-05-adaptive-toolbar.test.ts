@@ -80,3 +80,10 @@ test('F05T-10 document quick-select stays horizontally scrollable and does not c
   assert.match(source, /\.docbar__strip\s*\{[^}]*min-width:\s*0[^}]*overflow:\s*auto hidden/);
   assert.match(source, /\.toolbar__documents\s*\{[^}]*min-width:\s*0/);
 });
+
+
+test('F05T-11 toolbar internal groups preserve horizontal flex and project ellipsis',()=>{
+ const source=css();
+ assert.match(source,/\.toolbar__left,\s*\.toolbar__right\s*\{[^}]*display:\s*flex[^}]*align-items:\s*center[^}]*flex-wrap:\s*nowrap/);
+ assert.match(source,/\.toolbar__project\s*\{[^}]*min-width:\s*0[^}]*overflow:\s*hidden[^}]*text-overflow:\s*ellipsis[^}]*white-space:\s*nowrap/);
+});

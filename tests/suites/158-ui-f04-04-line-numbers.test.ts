@@ -46,3 +46,10 @@ test('F04L-05 source editor keeps original controlled edit contract and preview 
  assert.match(c,/scrollTop/);
  assert.doesNotMatch(c,/wrap=["']off|\/api\/|localStorage|editDoc\(/);
 });
+
+
+test('F04L-06 gutter reservation is independent of measurement success',()=>{
+ const c=source('apps/shell/src/components/editor/LineNumberTextarea.tsx');
+ assert.match(c,/\{model\.available && \(\s*<div\s+className="ws-line-editor__gutter"/);
+ assert.match(c,/\{ready && geometry && \(\s*<div ref=\{labels\}/);
+});
