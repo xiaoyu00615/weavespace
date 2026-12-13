@@ -511,3 +511,23 @@ test('ACT08 authorization lost during native approval prevents persistence',asyn
  assert.deepEqual(await extension.handlePost('/api/extensions/ai/model-catalog-stage',{projectId:'project-a',catalog:[profile]},request),{httpStatus:403,body:{status:'unavailable'}});
  assert.equal(saves,0);
 });
+
+test('AIUX02-W04 real HTTP capability, versioned send, legacy read and restart',async()=>fixture(async f=>{
+ const q={projectId:f.A.projectId};
+ assert.deepEqual(await f.post('turn-capabilities',q),{status:200,body:{status:'ready',turnProtocol:1}});
+ assert.equal((await f.post('turn-capabilities',{projectId:f.B.projectId})).status,403);
+ const c=await f.post('create',q);assert.equal(c.status,200);const ref=c.body.ref;
+ const body={...ref,profileId:'test',content:'你好😀',turnProtocol:1,displayName:'鱼玖'};
+ for(const invalid of [{...body,turnProtocol:2},{...body,displayName:'x'.repeat(65)},{...body,modelLabel:'fake'},{...body,turnId:randomUUID()},{...body,at:new Date().toISOString()}])assert.equal((await f.post('send',invalid)).status,400);
+ const events=await streamReader(await f.request('send',body)).all();
+ assert.equal(events[0].turnProtocol,1);assert.equal(events.at(-1).result.status,'completed');
+ const history=await f.post('read-turns',ref);assert.equal(history.status,200);
+ const t=history.body.turns[0];assert.equal(t.turnId,events[0].requestId);assert.equal(t.status,'completed');assert.equal(t.user.displayName,'鱼玖');assert.equal(t.user.chars,3);assert.equal(t.assistant.model.profileId,'test');
+ assert.equal(Object.hasOwn(t.user,'digest'),false);assert.equal(Object.hasOwn(t.user,'commit'),false);
+ const old=await f.post('read',ref);assert.deepEqual(old.body.messages.map(m=>Object.keys(m)),[['role','content'],['role','content']]);
+ await f.restart();assert.deepEqual(await f.post('read-turns',ref),history);
+ const legacy=await streamReader(await f.request('send',{...ref,profileId:'test',content:'old client'})).all();
+ assert.equal(legacy[0].turnProtocol,undefined);assert.equal(legacy.at(-1).result.status,'completed');
+ const rows=await f.post('read-turns',ref);assert.deepEqual(rows.body.turns.map(t=>t.status),['completed','legacy','legacy']);
+ assert.equal((await f.post('read-turns',{...ref,sessionId:randomUUID()})).status,403);
+},modelConfig(reply)));

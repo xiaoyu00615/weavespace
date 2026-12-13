@@ -6,6 +6,7 @@ import {parseAiProviderProbeDiagnostic} from '../../../../packages/contracts/ai-
 import type {AiProviderSettingsState,AiProviderSettingsPort,AiProviderSettingsSaveResult,AiProviderProbeResult,AiProviderProbeFailure,AiProviderOperationOptions,AiProviderOperationPhase,AiApprovalModeResult} from '../../../../packages/contracts/ai-provider-settings.ts';
 import {parseAiCatalog} from '../../../../packages/contracts/ai-model-catalog.ts';
 import type {AiClientPort,AiConversation,AiMessage,AiProfile,AiTurnResult,AiTurnEvent} from '../../../../packages/contracts/ai-client.ts';
+import {parseAiTurnHistory,legacyAiTurnHistory} from '../../../../packages/contracts/ai-turn-view.ts';
 import {createLiveClient,probeAiHostAvailability} from './client-api.ts';
 const base='/api/extensions/ai/';
 const JSON_TIMEOUT=20_000;
@@ -30,7 +31,7 @@ function refOf(v:unknown,projectId:string):AiConversation{
  return {projectId,projectDataId:b.projectDataId,sessionId:b.sessionId};
 }
 const terminal=new Set(['completed','cancelled','failed','unavailable','busy','invalid']);
-export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
+export function createAiClient(allowed:()=>boolean=()=>false,readDisplayName:()=>string=()=> '你'):AiClientPort{
  const live=createLiveClient();
  const ensure=()=>{if(!allowed())throw Error('AI 仅在真实托管模式可用');};
  const ensureHost=async()=>{
@@ -146,8 +147,80 @@ export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
    return {status:typeof b.status==='string'&&statuses.includes(b.status as AiProviderProbeFailure)?b.status:'unavailable',...(diagnostic?{diagnostic}:{})} as AiProviderProbeResult;
   }
  };
- return {
+ const send=async(ref:AiConversation,profileId:string,content:string,emit:(event:AiTurnEvent)=>void,signal:AbortSignal,displayName?:string):Promise<AiTurnResult>=>{
+   let reader:ReadableStreamDefaultReader<Uint8Array>|undefined;
+   try{
+    if(signal.aborted)return {status:'cancelled'};
+    await ensureHost();const t=await token();ensure();if(signal.aborted)return {status:'cancelled'};
+    const r=await request('send',{...ref,profileId,content,...(displayName===undefined?{}:{turnProtocol:1,displayName})},t,signal);
+    if(!r.ok||!r.body||!r.headers.get('content-type')?.startsWith('application/x-ndjson'))return {status:'unavailable'};
+    reader=r.body.getReader();
+    const decoder=new TextDecoder('utf-8',{fatal:true});let buffer='',total=0,requestId:string|null=null,result:AiTurnResult|null=null;
+    let committed=false,userCommitted=false;
+    const event=(e:AiTurnEvent)=>emit(e);
+    while(true){
+     ensure();const part=await reader.read();ensure();
+     if(part.done){buffer+=decoder.decode();break;}
+     total+=part.value.byteLength;if(total>4*1024*1024)throw Error('stream limit');
+     buffer+=decoder.decode(part.value,{stream:true});
+     let i:number;
+     while((i=buffer.indexOf('\n'))>=0){
+      const line=buffer.slice(0,i);buffer=buffer.slice(i+1);
+      if(!line||line.length>512*1024||result)throw Error('stream protocol');
+      const f=object(JSON.parse(line));
+      if(f.type==='accepted'&&!requestId&&uuid(f.requestId)&&(displayName===undefined?f.turnProtocol===undefined:f.turnProtocol===1)){requestId=f.requestId;event({type:'accepted',requestId});continue;}
+      if(!requestId)throw Error('stream admission');
+      if(f.type==='result'){
+       const z=object(f.result);
+       if(typeof z.status!=='string'||!terminal.has(z.status)||z.status==='completed'&&!committed)throw Error('stream completion');
+       result={status:z.status as AiTurnResult['status']};continue;
+      }
+      if(f.type!=='event')throw Error('stream event');
+      const v=object(f.event);
+      if(v.version!==1)throw Error('stream version');
+      if(v.type==='message-accepted'){if(userCommitted)throw Error('duplicate user');userCommitted=true;event({type:'user-committed'});}
+      else if(v.type==='assistant-committed'){if(!userCommitted||committed)throw Error('invalid commit');committed=true;event({type:'assistant-committed'});}
+      else if(v.type==='model'){
+       const model=object(v.event);
+       if(model.type==='delta'){
+        if(!userCommitted||committed||typeof model.text!=='string')throw Error('invalid delta');
+        event({type:'delta',text:model.text});
+       }
+      }
+     }
+     if(buffer.length>512*1024)throw Error('frame limit');
+    }
+    if(buffer||!result)throw Error('incomplete stream');
+    return result;
+   }catch{return {status:signal.aborted?'cancelled':'unavailable'};}
+   finally{try{await reader?.cancel();}catch{/* disconnect is the cancellation signal */}reader?.releaseLock();}
+ };
+ const supportsTurns=async(projectId:string,signal?:AbortSignal):Promise<boolean>=>{
+  signal?.throwIfAborted();await ensureHost();const t=await token();ensure();signal?.throwIfAborted();
+  const timeout=AbortSignal.timeout(JSON_TIMEOUT);
+  const r=await request('turn-capabilities',{projectId},t,signal?AbortSignal.any([signal,timeout]):timeout);ensure();signal?.throwIfAborted();
+  if(r.status===404)return false;
+  const b=object(await r.json());ensure();signal?.throwIfAborted();
+  if(!r.ok||b.status!=='ready'||b.turnProtocol!==1)throw Error('会话协议未确认');
+  return true;
+ };
+ const port:AiClientPort={
   providerSettings,adapterPlugins,
+  turns:{
+   async read(ref){
+    if(!await supportsTurns(ref.projectId))return legacyAiTurnHistory(await port.read(ref));
+    const b=await guardedJson('read-turns',ref);
+    return parseAiTurnHistory({revision:b.revision,turns:b.turns});
+   },
+   async send(ref,profileId,content,emit,signal){
+    try{
+     if(signal.aborted)return {status:'cancelled'};
+     const name=readDisplayName();
+     const extended=await supportsTurns(ref.projectId,signal);
+     return await send(ref,profileId,content,emit,signal,extended?name:undefined);
+    }catch{return {status:signal.aborted?'cancelled':'unavailable'};}
+   }
+  },
   async availability(){
    try{if(!allowed())return 'not-allowed';}catch{return 'not-allowed';}
    return await probeAiHostAvailability()?'available':'unavailable';
@@ -203,53 +276,7 @@ export function createAiClient(allowed:()=>boolean=()=>false):AiClientPort{
   async setCredential(projectId,profileId,secret){await guardedJson('credential-set',{projectId,profileId,secret});},
   async clearCredential(projectId,profileId){await guardedJson('credential-clear',{projectId,profileId});},
   async testConnection(projectId,profileId){await guardedJson('connection-test',{projectId,profileId});},
-  async send(ref,profileId,content,emit,signal){
-   let reader:ReadableStreamDefaultReader<Uint8Array>|undefined;
-   try{
-    if(signal.aborted)return {status:'cancelled'};
-    await ensureHost();const t=await token();ensure();if(signal.aborted)return {status:'cancelled'};
-    const r=await request('send',{...ref,profileId,content},t,signal);
-    if(!r.ok||!r.body||!r.headers.get('content-type')?.startsWith('application/x-ndjson'))return {status:'unavailable'};
-    reader=r.body.getReader();
-    const decoder=new TextDecoder('utf-8',{fatal:true});let buffer='',total=0,requestId:string|null=null,result:AiTurnResult|null=null;
-    let committed=false,userCommitted=false;
-    const event=(e:AiTurnEvent)=>emit(e);
-    while(true){
-     ensure();const part=await reader.read();ensure();
-     if(part.done){buffer+=decoder.decode();break;}
-     total+=part.value.byteLength;if(total>4*1024*1024)throw Error('stream limit');
-     buffer+=decoder.decode(part.value,{stream:true});
-     let i:number;
-     while((i=buffer.indexOf('\n'))>=0){
-      const line=buffer.slice(0,i);buffer=buffer.slice(i+1);
-      if(!line||line.length>512*1024||result)throw Error('stream protocol');
-      const f=object(JSON.parse(line));
-      if(f.type==='accepted'&&!requestId&&uuid(f.requestId)){requestId=f.requestId;event({type:'accepted',requestId});continue;}
-      if(!requestId)throw Error('stream admission');
-      if(f.type==='result'){
-       const z=object(f.result);
-       if(typeof z.status!=='string'||!terminal.has(z.status)||z.status==='completed'&&!committed)throw Error('stream completion');
-       result={status:z.status as AiTurnResult['status']};continue;
-      }
-      if(f.type!=='event')throw Error('stream event');
-      const v=object(f.event);
-      if(v.version!==1)throw Error('stream version');
-      if(v.type==='message-accepted'){if(userCommitted)throw Error('duplicate user');userCommitted=true;event({type:'user-committed'});}
-      else if(v.type==='assistant-committed'){if(!userCommitted||committed)throw Error('invalid commit');committed=true;event({type:'assistant-committed'});}
-      else if(v.type==='model'){
-       const model=object(v.event);
-       if(model.type==='delta'){
-        if(!userCommitted||committed||typeof model.text!=='string')throw Error('invalid delta');
-        event({type:'delta',text:model.text});
-       }
-      }
-     }
-     if(buffer.length>512*1024)throw Error('frame limit');
-    }
-    if(buffer||!result)throw Error('incomplete stream');
-    return result;
-   }catch{return {status:signal.aborted?'cancelled':'unavailable'};}
-   finally{try{await reader?.cancel();}catch{/* disconnect is the cancellation signal */}reader?.releaseLock();}
-  },
+  send:(ref,profileId,content,emit,signal)=>send(ref,profileId,content,emit,signal),
  };
+ return port;
 }

@@ -1,10 +1,15 @@
 import type {AiAdapterPluginsPort} from './ai-adapter-plugins.ts';
 import type {AiProviderSettingsPort} from './ai-provider-settings.ts';
 import type {AiCatalogProfile} from './ai-model-catalog.ts';
+import type {AiTurnHistory} from './ai-turn-view.ts';
+export interface AiConversationTurnsPort {
+ read(ref:AiConversation):Promise<AiTurnHistory>;
+ send(ref:AiConversation,profileId:string,content:string,emit:(event:AiTurnEvent)=>void,signal:AbortSignal):Promise<AiTurnResult>;
+}
 /** Renderer-safe port. The plugin has no transport, raw handles, or credential read API. */
 export interface AiProject {readonly projectId:string;readonly name:string}
 export interface AiConversation {readonly projectId:string;readonly projectDataId:string;readonly sessionId:string}
-export interface AiMessage {readonly role:'user'|'assistant';readonly content:string}
+export interface AiMessage {readonly role:'user'|'assistant';readonly content:string;readonly displayLabel?:string}
 export interface AiProfile {readonly id:string;readonly label:string;readonly model:string;readonly providerId?:string;readonly providerName?:string}
 export type AiTurnEvent=
  | {readonly type:'accepted';readonly requestId:string}
@@ -18,6 +23,7 @@ export interface AiClientPort {
  /** Explicit V2 capability; old Host stays on V1 until integration. */
  readonly providerSettings?:AiProviderSettingsPort;
  readonly adapterPlugins?:AiAdapterPluginsPort;
+ readonly turns?:AiConversationTurnsPort;
  /** Read-only distinction between mode denial and a Host without the AI extension. */
  availability?():Promise<AiHostAvailability>;
  projects():Promise<readonly AiProject[]>;

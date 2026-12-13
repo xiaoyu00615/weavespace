@@ -142,7 +142,9 @@ export function createShellCapabilityRegistry(
     hasDirtyState: (pluginId) => dirtyChecker(pluginId),
   });
 
-  const aiClient=createAiClient(options.aiAllowed);
+  const profileStore=createProfileStore(options.profileStorage??null);
+  const profile:LocalProfileReader=Object.freeze({read:()=>profileStore.read(),effectiveDisplayName:()=>profileStore.effectiveDisplayName()});
+  const aiClient=createAiClient(options.aiAllowed,()=>profile.effectiveDisplayName());
   let hostPlugins:readonly AiAdapterPluginInfo[]=[];
   let hostRefreshEpoch=0;
   const refreshHostPlugins=async()=>{
@@ -151,8 +153,6 @@ export function createShellCapabilityRegistry(
     try{const list=await aiClient.adapterPlugins.list();if(epoch===hostRefreshEpoch)hostPlugins=list.filter(p=>!runtime.status(p.manifest.id));}
     catch{if(epoch===hostRefreshEpoch)hostPlugins=[];}
   };
-  const profileStore=createProfileStore(options.profileStorage??null);
-  const profile:LocalProfileReader=Object.freeze({read:()=>profileStore.read(),effectiveDisplayName:()=>profileStore.effectiveDisplayName()});
   const plugins: RegistryPlugin[] = [
     ...BUILTIN_PLUGINS,
     { manifest: profileManifest as PluginManifest, module: createProfileClientModule(profileStore), activate: true },

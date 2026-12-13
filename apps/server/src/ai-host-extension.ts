@@ -9,7 +9,7 @@ import type {CatalogApproval} from './ai-catalog-approval.ts';
 import {currentAgentStatus} from './ai-agent-status.ts';
 import type {LocalHostExtensionRequest} from './server.ts';
 import type {createProviderManagement} from './ai-provider-management.ts';
-import {createProjectChatRuntime} from '../../../packages/ai/project-chat-runtime.ts';
+import {createProjectChatRuntime,normalizeTurnDisplayName} from '../../../packages/ai/project-chat-runtime.ts';
 import {createHostAiServices} from './ai-services.ts';
 import {discoverProjectSessions,type IndexNativePort} from './ai-session-index.ts';
 import type {ProjectSessionServiceDeps} from './ai-project-session-service.ts';
@@ -37,6 +37,16 @@ const invalid=()=>reply(400,{status:'invalid'});
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(v);
 function exact(body:Record<string,unknown>,keys:readonly string[]):boolean{
  return Object.keys(body).length===keys.length&&keys.every(k=>Object.hasOwn(body,k));
+}
+import type {CommittedTurn,ProjectedMessage} from '../../../packages/storage/ai-turn-metadata.ts';
+import type {AiConversationTurn,AiTurnMessage} from '../../../packages/contracts/ai-turn-view.ts';
+function turnViewMessage(row:ProjectedMessage):AiTurnMessage{
+ const {commit,metadata:m,metadataState}=row;
+ return {revision:commit.revision,role:commit.message.role,content:commit.message.content,chars:Array.from(commit.message.content).length,metadataState,
+  ...(m?{turnId:m.turnId,at:m.at,model:{profileId:m.model.profileId,label:m.model.label,wireModel:m.model.wireModel},...(m.role==='user'?{displayName:m.displayName}:{})}:{})};
+}
+function turnView(t:CommittedTurn):AiConversationTurn{
+ return {turnId:t.turnId,status:t.status,...(t.user?{user:turnViewMessage(t.user)}:{}),...(t.assistant?{assistant:turnViewMessage(t.assistant)}:{})};
 }
 export function createAiHostExtension(deps:AiHostDeps){
  const roots=new Map<string,string>();
@@ -130,7 +140,7 @@ export function createAiHostExtension(deps:AiHostDeps){
      return null;
     }catch{return reply(409,{status:'unavailable'});}
    }
-   if(!['/api/extensions/ai/projects','/api/extensions/ai/list','/api/extensions/ai/create','/api/extensions/ai/read','/api/extensions/ai/models','/api/extensions/ai/model-catalog','/api/extensions/ai/model-catalog-state','/api/extensions/ai/model-catalog-stage','/api/extensions/ai/send','/api/extensions/ai/cancel','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test','/api/extensions/ai/agent-status'].includes(path))return null;
+   if(!['/api/extensions/ai/projects','/api/extensions/ai/list','/api/extensions/ai/create','/api/extensions/ai/read','/api/extensions/ai/read-turns','/api/extensions/ai/turn-capabilities','/api/extensions/ai/models','/api/extensions/ai/model-catalog','/api/extensions/ai/model-catalog-state','/api/extensions/ai/model-catalog-stage','/api/extensions/ai/send','/api/extensions/ai/cancel','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test','/api/extensions/ai/agent-status'].includes(path))return null;
    if(!request.isAuthorized())return rejected();
    // Enumeration is read-only, uses the same current admission check as every
    // AI operation, and returns IDs only (never root paths or identity tokens).
@@ -171,16 +181,19 @@ export function createAiHostExtension(deps:AiHostDeps){
      typeof body.profileId!=='string'||!/^[a-zA-Z0-9._-]{1,128}$/.test(body.profileId)||
      (path==='/api/extensions/ai/credential-set'&&(typeof body.secret!=='string'||!/^[\x21-\x7e]{1,2560}$/.test(body.secret))))return invalid();
    }else if(path==='/api/extensions/ai/send'){
-    if(!exact(body,['projectId','projectDataId','sessionId','profileId','content'])||!uuid(body.projectDataId)||!uuid(body.sessionId)||
+    const legacy=exact(body,['projectId','projectDataId','sessionId','profileId','content']);
+    const extended=exact(body,['projectId','projectDataId','sessionId','profileId','content','turnProtocol','displayName'])&&body.turnProtocol===1&&normalizeTurnDisplayName(body.displayName)!==null;
+    if((!legacy&&!extended)||!uuid(body.projectDataId)||!uuid(body.sessionId)||
      typeof body.profileId!=='string'||!/^[a-zA-Z0-9._-]{1,128}$/.test(body.profileId)||
      typeof body.content!=='string'||!body.content||Buffer.byteLength(body.content,'utf8')>65536)return invalid();
    }else if(path==='/api/extensions/ai/cancel'){
     if(!exact(body,['projectId','projectDataId','sessionId','requestId'])||!uuid(body.projectDataId)||!uuid(body.sessionId)||!uuid(body.requestId))return invalid();
-   }else if(path==='/api/extensions/ai/read'){
+   }else if(path==='/api/extensions/ai/read'||path==='/api/extensions/ai/read-turns'){
     if(!exact(body,['projectId','projectDataId','sessionId'])||!uuid(body.projectDataId)||!uuid(body.sessionId))return invalid();
    }else if(!exact(body,['projectId']))return invalid();
    if(!allowProject(projectId))return rejected();
    try{
+    if(path==='/api/extensions/ai/turn-capabilities')return request.isAuthorized()?reply(200,{status:'ready',turnProtocol:1}):rejected();
     if(path==='/api/extensions/ai/agent-status')return reply(200,currentAgentStatus());
     if(settings){
      const profileId=body.profileId as string;
@@ -239,11 +252,12 @@ export function createAiHostExtension(deps:AiHostDeps){
      const timer=setInterval(()=>{if(!permit())controller.abort();},250);
      try{
       if(!permit()||controller.signal.aborted)return rejected();
-      request.stream({type:'accepted',requestId});
+      const extended=body.turnProtocol===1;
+       request.stream({type:'accepted',requestId,...(extended?{turnProtocol:1}:{})});
       const result=await chat.send(ref,profileId,content,event=>{
        if(!permit()){controller.abort();throw Error('run authorization revoked');}
        if(!controller.signal.aborted||event.type==='turn-cancelled')request.stream({type:'event',event});
-      },controller.signal);
+      },controller.signal,extended?{turnId:requestId,displayName:normalizeTurnDisplayName(body.displayName)!,permit}:undefined);
       if(!permit())return rejected();
       return reply(200,result);
      }finally{
@@ -267,6 +281,12 @@ export function createAiHostExtension(deps:AiHostDeps){
     if(path==='/api/extensions/ai/list')return reply(200,manager?{...list,selectionScope:manager.selectionScope()}:list);
     const projectDataId=body.projectDataId as string,sessionId=body.sessionId as string;
     if(list.projectDataId!==projectDataId||!list.sessionIds.includes(sessionId))return rejected();
+    if(path==='/api/extensions/ai/read-turns'){
+     const permit=()=>request.isAuthorized()&&allowProject(projectId);
+     const result=await services.sessions.readTurns({projectId,projectDataId,sessionId},permit);
+     if(!permit()||result.status!=='ready')return rejected();
+     return reply(200,{status:'ready',revision:result.revision,turns:result.turns.map(turnView)});
+    }
     const result=await services.sessions.read({projectId,projectDataId,sessionId});
     if(!allowProject(projectId))return rejected();
     return result.status==='ready'?reply(200,result):rejected();

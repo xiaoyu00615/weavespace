@@ -2,6 +2,11 @@ import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import type {AiClientPort,AiConversation,AiMessage,AiProfile,AiProject} from '../../../packages/contracts/ai-client.ts';
 import './chat-panel.css';
 import type {AiWorkState} from '../work-state.ts';
+async function readHistory(port:AiClientPort,ref:AiConversation):Promise<readonly AiMessage[]>{
+ if(!port.turns)return port.read(ref);
+ const history=await port.turns.read(ref);
+ return history.turns.flatMap(t=>[t.user,t.assistant].flatMap(m=>m?[{role:m.role,content:m.content,displayLabel:m.role==='user'?m.displayName??'你':m.model?.label??'AI · 模型未记录'}]:[]));
+}
 
 export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWorkState;openSettings?:()=>void}){
  useSyncExternalStore(work.subscribe,work.revision);
@@ -60,7 +65,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
   if(!project||!dataId||!session){setHistoryLoading(false);return()=>{current=false;};}
   const ref={projectId:project,projectDataId:dataId,sessionId:session};
   setHistoryLoading(true);
-  void port.read(ref).then(m=>{if(current){setMessages(m);setHistoryReceipt(JSON.stringify(ref));setNotice('');}}).catch(()=>{if(current)setNotice('无法确认会话历史，已暂停发送，请重试读取历史。');}).finally(()=>{if(current)setHistoryLoading(false);});
+  void readHistory(port,ref).then(m=>{if(current){setMessages(m);setHistoryReceipt(JSON.stringify(ref));setNotice('');}}).catch(()=>{if(current)setNotice('无法确认会话历史，已暂停发送，请重试读取历史。');}).finally(()=>{if(current)setHistoryLoading(false);});
   return()=>{current=false;};
  },[port,project,dataId,session,historyRetry]);
  useEffect(()=>{
@@ -99,7 +104,8 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
   const h=historyGeneration.current;setBusy(true);setHistoryReceipt(null);setPartial('');setNotice('');
   const same=()=>live.current&&historyGeneration.current===h&&scope.current.project===r.projectId&&scope.current.session===r.sessionId;
   try{
-   const result=await port.send(r,profile,content,event=>{
+   const transport=port.turns??port;
+   const result=await transport.send(r,profile,content,event=>{
     if(event.type==='user-committed')work.commitMessage(r,original);
     if(!same())return;
     if(event.type==='user-committed')setMessages(old=>[...old,{role:'user',content}]);
@@ -107,7 +113,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
    },controller.signal);
    if(!same())return;
    try{
-    const confirmed=await port.read(r);
+    const confirmed=await readHistory(port,r);
     if(same()){setMessages(confirmed);setPartial('');setHistoryReceipt(JSON.stringify(r));}
    }catch{if(same())setNotice('历史记录未确认，已暂停发送，请重试读取历史。');return;}
    if(same())setNotice(result.status==='completed'?'':result.status==='cancelled'?'已停止生成；历史已重新核对。':'本次生成未完成，已重新核对历史。');
@@ -131,7 +137,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
    {conversation&&!historyConfirmed&&!locked&&<div className="ws-ai-chat__actions"><span role="status">历史未确认 · 暂停发送</span><button type="button" onClick={()=>setHistoryRetry(v=>v+1)}>重试读取历史</button></div>}
    <div className="ws-ai-chat__history" role="log" aria-label="聊天历史" aria-live="polite">
     {!messages.length&&!partial&&<p className="ws-ai-chat__empty">{loading||historyLoading?'正在读取会话…':session?'开始与 AI 对话':'请新建或选择项目会话'}</p>}
-    {messages.map((m,i)=><article key={i} className={'ws-ai-chat__message ws-ai-chat__message--'+m.role}><strong>{m.role==='user'?'你':'AI'}</strong><div>{m.content}</div></article>)}
+    {messages.map((m,i)=><article key={i} className={'ws-ai-chat__message ws-ai-chat__message--'+m.role}><strong>{m.displayLabel??(m.role==='user'?'你':'AI')}</strong><div>{m.content}</div></article>)}
     {partial&&<article className="ws-ai-chat__message ws-ai-chat__message--assistant"><strong>AI · 生成中</strong><div>{partial}</div></article>}
    </div>
    <form className="ws-ai-chat__composer" onSubmit={e=>{e.preventDefault();void send();}}>

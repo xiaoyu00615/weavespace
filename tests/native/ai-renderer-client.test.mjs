@@ -111,3 +111,55 @@ test('UI08 malformed or unavailable AI admission never falls back to all workspa
   }
  }finally{globalThis.fetch=original;}
 });
+
+test('AIUX02-W01 snapshot display name before capability probe; one versioned send',async()=>{
+ const original=globalThis.fetch,calls=[];let name='First';
+ globalThis.fetch=async(url,init)=>{
+  calls.push({url,init});
+  if(url.endsWith('/availability'))return Response.json({status:'APPLIED',available:true});
+  if(url==='/api/session-token')return Response.json({token:'synthetic'});
+  if(url.endsWith('/turn-capabilities')){name='Later';return Response.json({status:'ready',turnProtocol:1});}
+  if(url.endsWith('/send'))return new Response(wire({...accept,turnProtocol:1},user,delta,assistant,done),{headers:{'content-type':'application/x-ndjson'}});
+  throw Error('unexpected route');
+ };
+ try{const port=createAiClient(()=>true,()=>name);
+  assert.equal((await port.turns.send(ref,'model','q',()=>{},new AbortController().signal)).status,'completed');
+  const sends=calls.filter(c=>c.url.endsWith('/send'));assert.equal(sends.length,1);
+  assert.deepEqual(JSON.parse(sends[0].init.body),{...ref,profileId:'model',content:'q',turnProtocol:1,displayName:'First'});
+ }finally{globalThis.fetch=original;}
+});
+test('AIUX02-W02 only explicit 404 before send permits V1; no replay on lost result',async()=>{
+ const original=globalThis.fetch;
+ try{for(const scenario of ['legacy','denied','malformed','lost']){
+  let sends=0,body;
+  globalThis.fetch=async(url,init)=>{
+   if(url.endsWith('/availability'))return Response.json({status:'APPLIED',available:true});
+   if(url==='/api/session-token')return Response.json({token:'synthetic'});
+   if(url.endsWith('/turn-capabilities'))return scenario==='legacy'?Response.json({status:'unavailable'},{status:404}):scenario==='denied'?Response.json({status:'unavailable'},{status:403}):Response.json({status:'ready',turnProtocol:scenario==='malformed'?99:1});
+   if(url.endsWith('/send')){sends++;body=JSON.parse(init.body);return new Response(scenario==='lost'?wire({...accept,turnProtocol:1},user):wire(accept,user,assistant,done),{headers:{'content-type':'application/x-ndjson'}});}
+   throw Error('unexpected route');
+  };
+  const r=await createAiClient(()=>true,()=> 'Name').turns.send(ref,'model','q',()=>{},new AbortController().signal);
+  assert.equal(r.status,scenario==='legacy'?'completed':'unavailable');assert.equal(sends,['legacy','lost'].includes(scenario)?1:0);
+  if(scenario==='legacy')assert.deepEqual(body,{...ref,profileId:'model',content:'q'});
+ }}finally{globalThis.fetch=original;}
+});
+test('AIUX02-W03 strict new history read and explicit legacy fallback',async()=>{
+ const original=globalThis.fetch;
+ const model={profileId:'model',label:'Actual',wireModel:'wire'},at='2026-12-13T01:00:00.000Z';
+ const u={revision:1,role:'user',content:'你好😀',chars:3,metadataState:'recorded',turnId:requestId,at,model,displayName:'Name'};
+ const a={revision:2,role:'assistant',content:'ok',chars:2,metadataState:'recorded',turnId:requestId,at,model};
+ try{for(const scenario of ['new','legacy','bad','secret']){
+  globalThis.fetch=async(url)=>{
+   if(url.endsWith('/availability'))return Response.json({status:'APPLIED',available:true});
+   if(url==='/api/session-token')return Response.json({token:'synthetic'});
+   if(url.endsWith('/turn-capabilities'))return scenario==='legacy'?Response.json({status:'unavailable'},{status:404}):Response.json({status:'ready',turnProtocol:1});
+   if(url.endsWith('/read-turns'))return Response.json({status:'ready',revision:2,turns:[{turnId:requestId,status:'completed',user:u,assistant:scenario==='bad'?{...a,revision:1}:scenario==='secret'?{...a,credential:'private'}:a}]});
+   if(url.endsWith('/read')){assert.equal(scenario,'legacy');return Response.json({status:'ready',messages:[{role:'user',content:'old'},{role:'assistant',content:'old reply'}]});}
+   throw Error('unexpected route');
+  };
+  const p=createAiClient(()=>true);
+  if(scenario==='bad'||scenario==='secret')await assert.rejects(p.turns.read(ref));
+  else {const r=await p.turns.read(ref);assert.equal(r.revision,2);assert.deepEqual(r.turns.map(t=>t.status),scenario==='legacy'?['legacy','legacy']:['completed']);if(scenario==='new')assert.equal(r.turns[0].assistant.model.wireModel,'wire');}
+ }}finally{globalThis.fetch=original;}
+});
