@@ -224,6 +224,9 @@ try{
   assert.equal(idle.footer,false);assert.equal(idle.sendSvg,true);assert.equal(idle.used,'0');assert.equal(idle.limit,'16384');assert.ok(idle.units.includes('非 Token'));assert.ok(idle.modelName.length>0&&idle.modelTitle.includes('browser-test'));
   await shot('compact-composer-empty');
   await fill(panel+' textarea','浏览器验收问题');
+  // CDP Input.insertText completes before React necessarily commits its derived meter.
+  // Observe native value AND exact committed meter; a broken meter still fails with bounded timeout.
+  await wait("document.querySelector('.ws-ai-chat textarea')?.value==='浏览器验收问题'&&document.querySelector('.ws-ai-input-capacity')?.dataset.aiInputUsed==="+JSON.stringify(String('浏览器验收问题'.length)));
   const typed=await composerGeometry();assert.equal(typed.used,String('浏览器验收问题'.length));assert.equal(typed.limit,idle.limit);assert.ok(typed.height<=108);
   assert.equal(await ev("document.querySelector('.ws-ai-composer__send').disabled"),false);
   await clickText(panel+' button','发送');

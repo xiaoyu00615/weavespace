@@ -130,7 +130,7 @@ test('AI-IMAGE-01A approval preview explicitly includes image capability and nev
 });
 
 
-test('ML02A-M01 management approval shows provider/model settings and confirmed readback; runtime still unchanged',async t=>{
+test('ML02A-M01 management approval shows provider/model settings and confirmed readback; approved generation options reach request',async t=>{
  const f=fixture(t),m=f.build();assert.equal((await m.save(catalog(),[key('p','fixture-a')],null,permit,signal())).status,'ready');
  const old=m.state(),p=old.catalog.providers[0];
  const next={version:2,providers:[{...p,parameterDefaults:{maxOutputTokens:8192,contextWindowTokens:65536},models:[{...p.models[0],parameters:{maxOutputTokens:null,temperature:0}}]}]};
@@ -140,6 +140,6 @@ test('ML02A-M01 management approval shows provider/model settings and confirmed 
  assert.ok(!JSON.stringify(approved).includes('fixture-a'));
  assert.equal((await m.models()!.run('actor','m',[{role:'user',content:'hello'}],()=>{})).status,'completed');
  assert.equal(f.requests.at(-1)?.auth,'Bearer fixture-a');
- // Deliberately data-only until MODEL-LIMIT-03: approved metadata does not alter wire requests.
- const body=f.requests.at(-1)?.body as Record<string,unknown>;assert.equal(Object.hasOwn(body,'temperature'),false);assert.equal(Object.hasOwn(body,'max_tokens'),false);assert.equal(Object.hasOwn(body,'max_completion_tokens'),false);
+ // ML03A activates approved sampling options, while explicit null still omits inherited max_tokens.
+ const body=f.requests.at(-1)?.body as Record<string,unknown>;assert.equal(body.temperature,0);assert.equal(Object.hasOwn(body,'max_tokens'),false);assert.equal(Object.hasOwn(body,'max_completion_tokens'),false);
 });

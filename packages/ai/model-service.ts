@@ -4,6 +4,7 @@
  */
 import {randomUUID} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
+import {modelRequestParameters,type ModelRequestParameters} from './model-request-parameters.ts';
 import {parseNormalizedProviderUsage,type RunMetrics,type ProviderUsage} from '../contracts/ai-run-metrics.ts';
 export type ModelImageMime='image/jpeg'|'image/png'|'image/webp';
 export type ModelContentPart=
@@ -29,7 +30,7 @@ export class ModelServiceError extends Error {
  constructor(code:ModelFailure){super(code);this.code=code;}
 }
 export interface ModelAdapter {
- stream(input:{model:string;messages:readonly ModelMessage[];credential:string;signal:AbortSignal;reportUsage?:(usage:ProviderUsage)=>void}):AsyncIterable<string>;
+ stream(input:{model:string;messages:readonly ModelMessage[];credential:string;signal:AbortSignal;parameters?:ModelRequestParameters;reportUsage?:(usage:ProviderUsage)=>void}):AsyncIterable<string>;
 }
 export type ModelEvent =
  | {readonly version:1;readonly runId:string;readonly sequence:number;readonly type:'started'}
@@ -43,6 +44,8 @@ export interface ModelServiceDeps {
  readonly credential:(id:string)=>Promise<string|null>;
  readonly allow:(actorId:string,profileId:string)=>boolean;
  readonly timeoutMs?:number;
+ /** Trusted configuration only; never sourced from message or renderer input. */
+ readonly requestParameters?:(profileId:string)=>ModelRequestParameters;
  readonly clock?:{readonly now:()=>number;readonly utc:()=>string};
 }
 const MAX_MESSAGES=128,MAX_TEXT_INPUT=256*1024,MAX_IMAGE_BYTES=5*1024*1024,MAX_TOTAL_IMAGE_BYTES=10*1024*1024;
@@ -163,6 +166,9 @@ export function createModelService(deps:ModelServiceDeps){
     if(!profile)throw new ModelServiceError('configuration');
     if(active.size>=MAX_RUNS)throw new ModelServiceError('limit');
     const normalized=normalize(messages,profile.supportsImages===true);
+    let parameters:ModelRequestParameters|undefined;
+    if(deps.requestParameters){try{parameters=modelRequestParameters(deps.requestParameters(profile.id));}catch{throw new ModelServiceError('configuration');}}
+    check();
     if(signal?.aborted)controller.abort();
     signal?.addEventListener('abort',forward,{once:true});
     active.set(runId,{actorId,controller});registered=true;
@@ -177,7 +183,7 @@ export function createModelService(deps:ModelServiceDeps){
      usageReported=true;const parsed=parseNormalizedProviderUsage(value);
      if(parsed)usage=parsed;else{usageInvalid=true;usage=null;}
     };
-    iterator=adapters.get(profile.adapterId)!.stream({model:profile.model,messages:normalized,credential:secret,signal:controller.signal,reportUsage})[Symbol.asyncIterator]();
+    iterator=adapters.get(profile.adapterId)!.stream({model:profile.model,messages:normalized,credential:secret,signal:controller.signal,...(parameters?{parameters}:{}),reportUsage})[Symbol.asyncIterator]();
     metricStart=sample();usageOpen=true;
     while(true){
      check();

@@ -60,7 +60,22 @@ export function createProviderModelConfig(deps:ProviderModelDeps){
  const manage=(a:string,p:string)=>validId(a)&&targets.has(p)&&safe(()=>deps.canManageProvider(a,p));
  const use=(a:string,m:string)=>validId(a)&&owners.has(m)&&safe(()=>deps.canUseModel(a,m));
  const mutate=(a:string,p:string,op:'set'|'clear')=>manage(a,p)&&safe(()=>deps.canMutateCredential(a,p,op));
- const service=createModelService({profiles,adapters,credential:async target=>deps.vault.read(target),allow:use,timeoutMs:deps.timeoutMs});
+ // One resolver for configuration previews and actual admitted runs.
+ const parameterCandidate=(id:string,wire:string):ModelParameterCandidate=>{
+  const own=userParameters.get(id),endpoint=visualEndpoints.get(id);
+  if(!own||!endpoint)throw new ModelServiceError('configuration');
+  let suggestion:ReturnType<AdapterParameterResolver>={};
+  try{if(deps.parameterResolver)suggestion=deps.parameterResolver(new URL(endpoint),wire);}
+  catch{suggestion={diagnostic:'invalid'};}
+  return resolveModelParameterCandidate(own.provider,own.model,suggestion);
+ };
+ const wireModels=new Map(profiles.map(p=>[p.id,p.model]));
+ const service=createModelService({profiles,adapters,credential:async target=>deps.vault.read(target),allow:use,timeoutMs:deps.timeoutMs,
+  requestParameters:id=>{
+   const wire=wireModels.get(id);if(!wire)throw new ModelServiceError('configuration');
+   const {maxOutputTokens,temperature,topP}=parameterCandidate(id,wire).values;
+   return {maxOutputTokens,temperature,topP};
+  }});
  const revisions=new Map<string,number>();
  const bump=(p:string)=>revisions.set(p,(revisions.get(p)??0)+1);
  return Object.freeze({
@@ -70,11 +85,7 @@ export function createProviderModelConfig(deps:ProviderModelDeps){
   // Resolve current activation on every read, even when the approved model service is cached.
   listParameterCandidates(actor:string):readonly (ModelParameterCandidate&{readonly profileId:string;readonly wireModel:string})[]{
    return Object.freeze(service.list(actor).filter(p=>use(actor,p.id)).map(p=>{
-    const own=userParameters.get(p.id)!,endpoint=visualEndpoints.get(p.id)!;
-    let suggestion:ReturnType<AdapterParameterResolver>={};
-    try{if(deps.parameterResolver)suggestion=deps.parameterResolver(new URL(endpoint),p.model);}
-    catch{suggestion={diagnostic:'invalid'};}
-    return Object.freeze({profileId:p.id,wireModel:p.model,...resolveModelParameterCandidate(own.provider,own.model,suggestion)});
+    return Object.freeze({profileId:p.id,wireModel:p.model,...parameterCandidate(p.id,p.model)});
    }).filter(p=>use(actor,p.profileId)));
   },
   // Re-evaluate activation on every read, including a cached model service.

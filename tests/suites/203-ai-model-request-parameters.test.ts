@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createProviderModelConfig} from '../../packages/ai/provider-model-config.ts';
+import {createModelService,type ModelAdapter} from '../../packages/ai/model-service.ts';
+import {createChatCompletionsAdapter} from '../../packages/ai/chat-completions-adapter.ts';
+import {openAiChatRequestParameters} from '../../packages/ai/model-request-parameters.ts';
 import type {AiModelParameterOverrides} from '../../packages/contracts/ai-model-parameters.ts';
 import type {AdapterParameterSuggestion} from '../../packages/ai/adapters/parameter-registry.ts';
 
@@ -57,3 +60,21 @@ test('ML03A-05 permission and existing output limit remain unchanged; capped out
  f.reply(()=>sse('x'.repeat(65537)));const oversized=await f.run();assert.equal(oversized.status,'failed');assert.equal(oversized.status==='failed'&&oversized.code,'limit');
  f.deny();const n=f.reads();await f.run();assert.equal(f.reads(),n);assert.equal(f.calls.length,2);
 });
+
+ test('ML03A-06 fixed allowlist rejects malformed options and does not permit endpoint or message replacement',async()=>{
+  for(const raw of [{maxOutputTokens:1,temperature:0,topP:1,model:'other'},{maxOutputTokens:0,temperature:null,topP:null},{maxOutputTokens:1,temperature:NaN,topP:null},{maxOutputTokens:1,temperature:0},{maxOutputTokens:1,temperature:0,topP:2}]){
+   assert.throws(()=>openAiChatRequestParameters(raw as never));
+  }
+  const adapter=createChatCompletionsAdapter(endpoint,async()=>assert.fail('invalid parameters cannot reach upstream'));
+  const svc=createModelService({profiles:[{id:'m',label:'M',model:'wire',adapterId:'a',credentialId:'c'}],adapters:new Map([['a',adapter]]),allow:()=>true,credential:async()=>assert.fail('invalid parameters cannot read credentials'),requestParameters:()=>({maxOutputTokens:1,temperature:0,topP:1,endpoint:'https://other.test'} as never)});
+  const result=await svc.run('chat','m',messages,()=>{});assert.equal(result.status,'failed');assert.equal(result.status==='failed'&&result.code,'configuration');
+ });
+ test('ML03A-07 each admitted run resolves once; in-flight options are immutable and new runs resolve again',async()=>{
+  let count=0,setting=4096;
+  const observed:number[]=[];
+  const adapter:ModelAdapter={async *stream(input){assert.ok(Object.isFrozen(input.parameters));observed.push(input.parameters!.maxOutputTokens!);setting=8192;yield 'one';assert.equal(input.parameters!.maxOutputTokens,observed.at(-1));}};
+  const svc=createModelService({profiles:[{id:'m',label:'M',model:'wire',adapterId:'a',credentialId:'c'}],adapters:new Map([['a',adapter]]),allow:(actor)=>actor==='chat',credential:async()=> 'fixture',requestParameters:()=>{count++;return {maxOutputTokens:setting,temperature:null,topP:null};}});
+  assert.equal((await svc.run('foreign','m',messages,()=>{})).status,'failed');assert.equal(count,0);
+  assert.equal((await svc.run('chat','m',messages,()=>{})).status,'completed');assert.equal((await svc.run('chat','m',messages,()=>{})).status,'completed');
+  assert.equal(count,2);assert.deepEqual(observed,[4096,8192]);
+ });
