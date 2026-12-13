@@ -1,4 +1,4 @@
-import {parseMarkdown,type Block,type Inline} from '../../packages/markdown/blocks.ts';
+import {parseMarkdown,type Block,type Inline} from '../../packages/markdown/index.ts';
 /** Explicit external HTTP(S), no ambient Host-relative URL, credentials or control characters. */
 export function safeChatHref(raw:string):string|null{
  if(typeof raw!=='string'||!/^https?:\/\//i.test(raw)||/[\u0000-\u0020\u007f-\u009f\\]/.test(raw))return null;

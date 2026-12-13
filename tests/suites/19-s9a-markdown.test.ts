@@ -257,3 +257,13 @@ test('S9A-F02g 渲染器不使用 dangerouslySetInnerHTML', async () => {
     '渲染层必须只产出 React 节点，禁止注入 HTML',
   );
 });
+
+
+test('ARCH-DEBT-MD01 public package and legacy plugin forwarding share one parser implementation', async () => {
+  const shared = await import('../../packages/markdown/index.ts');
+  assert.equal(shared.parseMarkdown, parseMarkdown);
+  assert.equal(shared.parseInline, parseInline);
+  assert.equal(shared.classifyBlock, classifyBlock);
+  assert.equal(shared.safeHref, safeHref);
+  assert.deepEqual(shared.parseMarkdown('# 标题\n\n[unsafe](javascript:alert)'), parseMarkdown('# 标题\n\n[unsafe](javascript:alert)'));
+});
