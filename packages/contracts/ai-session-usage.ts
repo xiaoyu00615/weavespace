@@ -1,4 +1,4 @@
-import type {AiTurnHistory} from './ai-turn-view.ts';
+import {parseAiTurnHistory,type AiTurnHistory} from './ai-turn-view.ts';
 import {parseRunMetrics} from './ai-run-metrics.ts';
 
 export type SessionUsageStatus='empty'|'complete'|'partial'|'unreported'|'invalid'|'unavailable';
@@ -21,7 +21,10 @@ const empty=():SessionUsageSummary=>Object.freeze({
 
 /** Derive a truthful aggregate from validated per-turn provider Usage; never persist a second ledger. */
 export function summarizeSessionUsage(history:AiTurnHistory):SessionUsageSummary{
- const turns=history&&Array.isArray(history.turns)?history.turns:[];
+ const validated=parseAiTurnHistory(history);
+ // Legacy V1 is projected one message per row. Count the user row as one
+ // unreported turn and its following assistant row as the same turn.
+ const turns=validated.turns.filter(turn=>!(turn.status==='legacy'&&turn.assistant&&!turn.user));
  if(!turns.length)return empty();
  let reportedTurns=0,unreportedTurns=0,invalidTurns=0,unavailableTurns=0;
  let input=0,output=0,total=0,overflow=false;

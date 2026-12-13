@@ -349,7 +349,33 @@ try{
   await shot('pending-recovered-after-browser-reload');
   await click('[data-settings-close]');await wait("!document.querySelector('.ws-settings').open");
  });
- exit=report.cases.length===9&&report.cases.every(x=>x.ok)?0:1;
+
+ await test('B10-session-usage-and-context-preview-stay-truthful-and-keep-composer-at-bottom',async()=>{
+  await openPanel();
+  await wait("document.querySelector('[data-ai-session-usage=complete]')!==null");
+  assert.equal(await ev("document.querySelector('[data-ai-session-summary=complete]')!==null"),true);
+  const summary=await ev("document.querySelector('.ws-ai-session-summary')?.textContent||''");
+  assert.ok(summary.includes('输入 3')&&summary.includes('输出 2')&&summary.includes('合计 5 Token'));
+  assert.ok(summary.includes('模型 Token 窗口：未提供'));
+  assert.equal(await ev("document.querySelector('[role=progressbar]')===null"),true);
+  assert.equal(await ev("document.querySelector('.ws-ai-session-summary')?.textContent.includes('%')"),false);
+  assert.equal(await ev("!!(document.querySelector('.ws-ai-session-summary').compareDocumentPosition(document.querySelector('.ws-ai-chat__composer')) & Node.DOCUMENT_POSITION_FOLLOWING)"),true,'Composer must remain below the usage strip');
+  await wait("document.querySelector('.ws-ai-chat textarea')?.value==='' ");
+  const historyBytes=await ev("Array.from(document.querySelectorAll('.ws-ai-turn .ws-ai-message__body')).reduce((n,e)=>n+new TextEncoder().encode(e.textContent||'').length,0)");
+  await fill(panel+' textarea','  x  ');
+  await wait(text('.ws-ai-session-summary','已包含当前草稿'));
+  const preview=await ev("document.querySelector('[data-ai-context-preview=ready]')?.textContent||''");
+  assert.ok(preview.includes((historyBytes+1)+' B'),'trimmed send content must be the byte-counted preview');
+  assert.ok(!preview.includes((historyBytes+5)+' B'),'leading/trailing whitespace is trimmed exactly as in Host send');
+  await ev("document.querySelector('.ws-ai-chat textarea').focus()");
+  await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'a',code:'KeyA',windowsVirtualKeyCode:65,nativeVirtualKeyCode:65,modifiers:2});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'a',code:'KeyA',windowsVirtualKeyCode:65,nativeVirtualKeyCode:65,modifiers:2});
+  await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8,nativeVirtualKeyCode:8});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8,nativeVirtualKeyCode:8});
+  await wait("document.querySelector('.ws-ai-chat textarea')?.value==='' ");
+  await shot('session-usage-context');
+ });
+ exit=report.cases.length===10&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'ai-chat-browser.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);

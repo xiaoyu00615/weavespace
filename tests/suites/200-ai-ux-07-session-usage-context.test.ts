@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {parseAiTurnHistory} from '../../packages/contracts/ai-turn-view.ts';
+import {legacyAiTurnHistory,parseAiTurnHistory} from '../../packages/contracts/ai-turn-view.ts';
 import {createProjectChatRuntime} from '../../packages/ai/project-chat-runtime.ts';
 import {summarizeSessionUsage} from '../../packages/contracts/ai-session-usage.ts';
 import {AI_CONTEXT_MAX_BYTES,AI_CONTEXT_MAX_DRAFT_BYTES,AI_CONTEXT_MAX_MESSAGES,selectAiContext} from '../../packages/contracts/ai-context-selection.ts';
@@ -98,6 +98,20 @@ test('AIUX07-U08 repeated projection of the same history is deterministic and do
  const h=history([{usage:{inputTokens:4,outputTokens:6,totalTokens:10}}]);
  assert.deepEqual(summarizeSessionUsage(h),summarizeSessionUsage(h));
  assert.equal(summarizeSessionUsage(h).totalTokens,10);
+});
+
+test('AIUX07-U09 malformed turn history is rejected instead of silently becoming an empty session',()=>{
+ assert.throws(()=>summarizeSessionUsage({revision:0,turns:[{}]} as any));
+});
+
+test('AIUX07-U10 legacy user and assistant messages count as one unreported conversation turn',()=>{
+ const old=legacyAiTurnHistory([{role:'user',content:'old question'},{role:'assistant',content:'old answer'}]);
+ const summary=summarizeSessionUsage(old);
+ assert.equal(summary.status,'unreported');
+ assert.equal(summary.totalTurns,1);
+ assert.equal(summary.unreportedTurns,1);
+ assert.equal(summary.inputTokens,null);
+ assert.equal(summary.totalTokens,null);
 });
 
 test('AIUX07-C01 context preview reserves the current prompt and preserves chronological message order',()=>{

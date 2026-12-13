@@ -121,7 +121,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
  const sessionUsage=historyConfirmed?summarizeSessionUsage(history):null;
  let contextPreview=null,contextPreviewError=false;
  if(historyConfirmed){
-  try{contextPreview=selectAiContext(contextHistory,draft).preview;}
+  try{contextPreview=selectAiContext(contextHistory,draft.trim()).preview;}
   catch{contextPreviewError=true;}
  }
  const titleKey=JSON.stringify([project,dataId,ids,titleRetry]);
@@ -240,8 +240,8 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
    {!titleLoading&&titleRows.some(t=>t.status==='unconfirmed')&&<div className="ws-ai-chat__actions"><span>部分会话标题未确认</span><button type="button" disabled={locked} onClick={()=>setTitleRetry(v=>v+1)}>重读标题</button></div>}
    {conversation&&!historyConfirmed&&!locked&&<div className="ws-ai-chat__actions"><span role="status">历史未确认 · 暂停发送</span><button type="button" onClick={()=>setHistoryRetry(v=>v+1)}>重试读取历史</button></div>}
    <ConversationHistory key={'history:'+conversationKey} rows={rows} visuals={visualRows} followSignal={followSignal} empty={loading||historyLoading?'正在读取会话…':session?'开始与 AI 对话':'请新建或选择项目会话'}/>
-   <ChatComposer key={'composer:'+conversationKey} draft={draft} modelPicker={<ModelPicker profiles={profiles} value={profile} disabled={locked||modelStatus!=='ready'||confirmedModelRevision!==modelRevision} onChange={chooseModel}/>} inputDisabled={locked||!session} sendDisabled={locked||modelStatus!=='ready'||confirmedModelRevision!==modelRevision||!session||!profile||!historyConfirmed} busy={busy} historyUnconfirmed={!!conversation&&!historyConfirmed&&!locked} onDraft={setDraft} onSend={()=>void send()} onStop={()=>port.explicitStop?activeStop.current?.abort():active.current?.abort()}/>
   <SessionUsageFooter hasSession={!!conversation} historyLoading={historyLoading} historyConfirmed={historyConfirmed} summary={sessionUsage} preview={contextPreview} previewError={contextPreviewError}/>
   {notice&&<p className="ws-ai-chat__notice" role="status">{notice}</p>}
+   <ChatComposer key={'composer:'+conversationKey} draft={draft} modelPicker={<ModelPicker profiles={profiles} value={profile} disabled={locked||modelStatus!=='ready'||confirmedModelRevision!==modelRevision} onChange={chooseModel}/>} inputDisabled={locked||!session} sendDisabled={locked||modelStatus!=='ready'||confirmedModelRevision!==modelRevision||!session||!profile||!historyConfirmed} busy={busy} historyUnconfirmed={!!conversation&&!historyConfirmed&&!locked} onDraft={setDraft} onSend={()=>void send()} onStop={()=>port.explicitStop?activeStop.current?.abort():active.current?.abort()}/>
  </section>;
 }
