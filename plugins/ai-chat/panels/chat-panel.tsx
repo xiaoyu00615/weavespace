@@ -9,6 +9,7 @@ import {ConversationHistory} from '../components/conversation-history.tsx';
 import {summarizeSessionUsage} from '../../../packages/contracts/ai-session-usage.ts';
 import {selectAiContext} from '../../../packages/contracts/ai-context-selection.ts';
 import {SessionUsageFooter} from '../components/session-usage-footer.tsx';
+import {readDraftImages} from '../image-draft.ts';
 import {ChatComposer} from '../components/chat-composer.tsx';
 import {ProjectPicker,SessionPicker,ModelPicker,SessionRename} from '../components/session-pickers.tsx';
 import {selectSessionModel} from '../session-navigation.ts';
@@ -18,6 +19,7 @@ const noSubscribe=(_listener:()=>void)=>()=>{};
 const zeroRevision=()=>0;
 const emptyHistory:AiTurnHistory=Object.freeze({revision:0,turns:Object.freeze([])});
 async function readHistory(port:AiClientPort,ref:AiConversation):Promise<AiTurnHistory>{
+ if(port.imageTurns&&await port.imageTurns.supports(ref.projectId))return port.imageTurns.read(ref);
  return port.turns?port.turns.read(ref):legacyAiTurnHistory(await port.read(ref));
 }
 
@@ -45,6 +47,9 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
  const [historyRetry,setHistoryRetry]=useState(0);
  const [notice,setNotice]=useState('');
  const modelRevision=work.modelRevision();
+ const [imageCapability,setImageCapability]=useState<{project:string;ready:boolean}|null>(null);
+ const [imageNotice,setImageNotice]=useState<{key:string;text:string}|null>(null);
+ useEffect(()=>{let current=true;setImageCapability(null);if(project&&port.imageTurns)void port.imageTurns.supports(project).then(ready=>{if(current)setImageCapability({project,ready});}).catch(()=>{if(current)setImageCapability({project,ready:false});});return()=>{current=false;};},[port,project,modelRevision]);
  const visualPort=port.modelVisuals;
  const visualRevision=useSyncExternalStore(visualPort?.subscribe??noSubscribe,visualPort?.revision??zeroRevision);
  const [visualState,setVisualState]=useState<{project:string;revision:number;modelsRevision:number;rows:readonly AiModelVisual[]}|null>(null);
@@ -114,6 +119,18 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
  const rows=buildConversationRows(history,visiblePending);
  const historyConfirmed=conversation!==null&&historyReceipt===conversationKey&&historyState?.key===conversationKey;
  const draft=conversation?work.message(conversation):'';
+ const images=conversation?work.imageDraft(conversation):[];
+ const imageMode=imageCapability?.project===project&&imageCapability.ready;
+ const imagesAllowed=!!imageMode&&modelStatus==='ready'&&confirmedModelRevision===modelRevision&&profiles.some(p=>p.id===profile&&p.supportsImages===true);
+ const historicalImages=history.turns.some(t=>!!t.user?.images?.length);
+ async function addImages(files:readonly File[]){
+  const r=ref();if(!r||locked||!imagesAllowed)return;
+  const finish=work.begin();if(!finish)return;
+  const key=JSON.stringify(r),original=work.imageDraft(r);
+  try{const next=await readDraftImages(files,original);if(!live.current||scope.current.project!==r.projectId||scope.current.session!==r.sessionId)return;
+   if(!work.setImageDraft(r,next))throw Error('图片草稿总容量已达上限');setImageNotice(null);
+  }catch(e){if(live.current)setImageNotice({key,text:e instanceof Error?e.message:'无法读取图片'});}finally{finish();}
+ }
  const contextHistory=history.turns.flatMap(turn=>[
   ...(turn.user?[{role:'user' as const,content:turn.user.content}]:[]),
   ...(turn.assistant?[{role:'assistant' as const,content:turn.assistant.content}]:[])
@@ -197,29 +214,31 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
  }
  async function send(){
   const r=ref(),original=r?work.message(r):'',content=original.trim();
-  if(!r||!content||original.length>16384||!profile||(modelStatus!=='ready'||confirmedModelRevision!==modelRevision)||locked||!historyConfirmed||active.current)return;
+  if(!r||(!content&&!images.length)||(images.length>0&&!imagesAllowed)||(historicalImages&&!imagesAllowed)||original.length>16384||!profile||(modelStatus!=='ready'||confirmedModelRevision!==modelRevision)||locked||!historyConfirmed||active.current)return;
   const finish=work.begin();if(!finish)return;
   const controller=new AbortController(),stop=new AbortController();active.current=controller;activeStop.current=stop;
   const h=historyGeneration.current,key=JSON.stringify(r),selected=profiles.find(p=>p.id===profile);
-  const initial:PendingConversationTurn={baseRevision:history.revision,content,userCommitted:false,partial:'',phase:'streaming',...(selected?{selectedModel:{profileId:selected.id,label:selected.label,wireModel:selected.model}}:{})};
+  const originalImages=work.imageDraft(r);
+  const initial:PendingConversationTurn={baseRevision:history.revision,content,...(originalImages.length?{draftImages:originalImages}:{}),userCommitted:false,partial:'',phase:'streaming',...(selected?{selectedModel:{profileId:selected.id,label:selected.label,wireModel:selected.model}}:{})};
   setBusy(true);setHistoryReceipt(null);setPending({key,turn:initial});setFollowSignal(v=>v+1);setNotice('');
   const updatePending=(fn:(turn:PendingConversationTurn)=>PendingConversationTurn)=>setPending(old=>old?.key===key?{key,turn:fn(old.turn)}:old);
   const same=()=>live.current&&historyGeneration.current===h&&scope.current.project===r.projectId&&scope.current.session===r.sessionId;
   try{
    const transport=port.turns??port;
-   const result=await transport.send(r,profile,content,event=>{
-    if(event.type==='user-committed')work.commitMessage(r,original);
+   const onEvent:Parameters<AiClientPort['send']>[3]=event=>{
+    if(event.type==='user-committed'){work.commitMessage(r,original);work.commitImages(r,originalImages);}
     if(!same())return;
     if(event.type==='accepted')updatePending(t=>({...t,requestId:event.requestId}));
     if(event.type==='user-committed')updatePending(t=>({...t,userCommitted:true}));
     if(event.type==='delta')updatePending(t=>({...t,partial:t.partial+event.text}));
-   },controller.signal,stop.signal);
+   };
+   const result=(originalImages.length||historicalImages)&&imageMode&&port.imageTurns?await port.imageTurns.send(r,profile,content,originalImages,onEvent,controller.signal,stop.signal):await transport.send(r,profile,content,onEvent,controller.signal,stop.signal);
    if(!same())return;
    try{
     const confirmed=await readHistory(port,r);
     if(same()){setHistoryState({key,history:confirmed});setPending(null);setHistoryReceipt(key);}
    }catch{if(same()){updatePending(t=>({...t,phase:'unconfirmed'}));setNotice('历史记录未确认，已暂停发送，请重试读取历史。');}return;}
-   if(same())setNotice(result.status==='completed'?'':result.status==='cancelled'?'已停止生成；历史已重新核对。':'本次生成未完成，已重新核对历史。');
+   if(same())setNotice(result.status==='completed'?'':result.status==='cancelled'?'已停止生成；历史已重新核对。':result.code==='image-context-limit'?'历史图片超过模型请求预算，请新建会话继续。':result.code==='capability'?'当前模型不支持图片输入。':'本次生成未完成，已重新核对历史。');
   }catch{if(same()){updatePending(t=>({...t,phase:'unconfirmed'}));setNotice('通信异常，已暂停发送，请重试读取历史后核对。');}}
   finally{finish();if(active.current===controller){active.current=null;activeStop.current=null;}if(same())setBusy(false);}
  }
@@ -239,9 +258,9 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
    {titleLegacy&&<span className="ws-ai-chat__notice">当前 Host 不支持会话标题。</span>}
    {!titleLoading&&titleRows.some(t=>t.status==='unconfirmed')&&<div className="ws-ai-chat__actions"><span>部分会话标题未确认</span><button type="button" disabled={locked} onClick={()=>setTitleRetry(v=>v+1)}>重读标题</button></div>}
    {conversation&&!historyConfirmed&&!locked&&<div className="ws-ai-chat__actions"><span role="status">历史未确认 · 暂停发送</span><button type="button" onClick={()=>setHistoryRetry(v=>v+1)}>重试读取历史</button></div>}
-   <ConversationHistory key={'history:'+conversationKey} rows={rows} visuals={visualRows} followSignal={followSignal} empty={loading||historyLoading?'正在读取会话…':session?'开始与 AI 对话':'请新建或选择项目会话'}/>
+   <ConversationHistory key={'history:'+conversationKey} rows={rows} visuals={visualRows} readImages={conversation&&imageMode&&port.imageTurns?revision=>port.imageTurns!.readImages(conversation,revision):undefined} followSignal={followSignal} empty={loading||historyLoading?'正在读取会话…':session?'开始与 AI 对话':'请新建或选择项目会话'}/>
   <SessionUsageFooter hasSession={!!conversation} historyLoading={historyLoading} historyConfirmed={historyConfirmed} summary={sessionUsage} preview={contextPreview} previewError={contextPreviewError}/>
   {notice&&<p className="ws-ai-chat__notice" role="status">{notice}</p>}
-   <ChatComposer key={'composer:'+conversationKey} draft={draft} modelPicker={<ModelPicker profiles={profiles} value={profile} disabled={locked||modelStatus!=='ready'||confirmedModelRevision!==modelRevision} onChange={chooseModel}/>} inputDisabled={locked||!session} sendDisabled={locked||modelStatus!=='ready'||confirmedModelRevision!==modelRevision||!session||!profile||!historyConfirmed} busy={busy} historyUnconfirmed={!!conversation&&!historyConfirmed&&!locked} onDraft={setDraft} onSend={()=>void send()} onStop={()=>port.explicitStop?activeStop.current?.abort():active.current?.abort()}/>
+   <ChatComposer key={'composer:'+conversationKey} draft={draft} images={images} imagesAllowed={imagesAllowed} imageNotice={(images.length||historicalImages)&&!imagesAllowed?'当前模型或 Host 不支持图片输入；图片草稿仍保留。':imageNotice?.key===conversationKey?imageNotice.text:undefined} onImages={port.imageTurns?files=>void addImages(files):undefined} onRemoveImage={i=>{if(conversation&&!locked)work.setImageDraft(conversation,images.filter((_,j)=>i!==j));}} modelPicker={<ModelPicker profiles={profiles} value={profile} disabled={locked||modelStatus!=='ready'||confirmedModelRevision!==modelRevision} onChange={chooseModel}/>} inputDisabled={locked||!session} sendDisabled={(historicalImages&&!imagesAllowed)||locked||modelStatus!=='ready'||confirmedModelRevision!==modelRevision||!session||!profile||!historyConfirmed} busy={busy} historyUnconfirmed={!!conversation&&!historyConfirmed&&!locked} onDraft={setDraft} onSend={()=>void send()} onStop={()=>port.explicitStop?activeStop.current?.abort():active.current?.abort()}/>
  </section>;
 }

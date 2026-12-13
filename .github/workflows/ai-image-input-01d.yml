@@ -24,7 +24,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm ci --prefix apps/shell
       - name: Image input wire contract
-        run: node --experimental-strip-types --test tests/native/ai-image-input-wire.test.mjs tests/native/ai-project-image-chat.test.mjs tests/native/ai-project-chat-runtime.test.mjs tests/native/ai-image-attachment-store.test.mjs tests/native/ai-renderer-client.test.mjs tests/native/ai-image-client.test.mjs
+        run: node --experimental-strip-types --test tests/native/ai-image-input-wire.test.mjs tests/native/ai-project-image-chat.test.mjs tests/native/ai-project-chat-runtime.test.mjs tests/native/ai-image-attachment-store.test.mjs tests/native/ai-renderer-client.test.mjs tests/native/ai-image-client.test.mjs tests/native/ai-image-draft.test.mjs tests/suites/195-ai-ux-04-composer.test.ts
       - name: Root typecheck
         run: npm run typecheck
       - name: Host typecheck
