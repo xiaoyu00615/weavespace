@@ -85,6 +85,8 @@ try{
   assert.equal(await ev(exists('.ws-side-dock [aria-label="AI 对话"]')),false);
   await click('#workbench-nav-plugins');
   await wait(exists('[data-plugin-select="weavespace.ai-chat"]'));
+  await click('[data-plugin-view="list"]');
+  await wait("document.querySelector('[data-plugin-view=\"list\"]')?.getAttribute('aria-pressed')==='true'");
   assert.equal(await ev(exists('.plugin-manager__list-sidebar')),true);
   assert.equal(await ev(exists('.plugin-manager__detail')),true);
   const expectedPlugins=['weavespace.ai-chat','weavespace.dock-status','weavespace.dsh-ai','weavespace.image-viewer','weavespace.markdown','weavespace.plaintext','weavespace.profile','weavespace.workspace-summary'].sort();
