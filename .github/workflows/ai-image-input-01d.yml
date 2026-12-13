@@ -25,3 +25,5 @@ jobs:
         run: node --experimental-strip-types --test tests/native/ai-image-input-wire.test.mjs tests/native/ai-project-image-chat.test.mjs tests/native/ai-project-chat-runtime.test.mjs tests/native/ai-image-attachment-store.test.mjs
       - name: Root typecheck
         run: npm run typecheck
+      - name: Host typecheck
+        run: npm --prefix apps/server run typecheck

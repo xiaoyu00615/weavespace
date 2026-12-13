@@ -3,6 +3,7 @@
  * Text chat uses explicit project and request admission; no Agent tools.
  */
 import {randomUUID,createHash} from 'node:crypto';
+import {parseAiImageInput} from './ai-image-input.ts';
 import {parseTitleRename} from '../../../packages/storage/ai-session-title.ts';
 import {parseAiCatalog,type AiCatalogProfile} from '../../../packages/contracts/ai-model-catalog.ts';
 import type {ApprovedCatalogStore} from './ai-approved-catalog.ts';
@@ -142,7 +143,7 @@ export function createAiHostExtension(deps:AiHostDeps){
      return null;
     }catch{return reply(409,{status:'unavailable'});}
    }
-   if(!['/api/extensions/ai/projects','/api/extensions/ai/list','/api/extensions/ai/create','/api/extensions/ai/read','/api/extensions/ai/read-turns','/api/extensions/ai/session-titles','/api/extensions/ai/rename-session','/api/extensions/ai/turn-capabilities','/api/extensions/ai/models','/api/extensions/ai/model-visuals','/api/extensions/ai/model-catalog','/api/extensions/ai/model-catalog-state','/api/extensions/ai/model-catalog-stage','/api/extensions/ai/send','/api/extensions/ai/cancel','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test','/api/extensions/ai/agent-status'].includes(path))return null;
+   if(!['/api/extensions/ai/projects','/api/extensions/ai/list','/api/extensions/ai/create','/api/extensions/ai/read','/api/extensions/ai/read-turns','/api/extensions/ai/session-titles','/api/extensions/ai/rename-session','/api/extensions/ai/turn-capabilities','/api/extensions/ai/models','/api/extensions/ai/model-visuals','/api/extensions/ai/model-catalog','/api/extensions/ai/model-catalog-state','/api/extensions/ai/model-catalog-stage','/api/extensions/ai/send','/api/extensions/ai/send-images','/api/extensions/ai/cancel','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test','/api/extensions/ai/agent-status'].includes(path))return null;
    if(!request.isAuthorized())return rejected();
    // Enumeration is read-only, uses the same current admission check as every
    // AI operation, and returns IDs only (never root paths or identity tokens).
@@ -182,6 +183,11 @@ export function createAiHostExtension(deps:AiHostDeps){
     if(!exact(body,path==='/api/extensions/ai/credential-set'?['projectId','profileId','secret']:['projectId','profileId'])||
      typeof body.profileId!=='string'||!/^[a-zA-Z0-9._-]{1,128}$/.test(body.profileId)||
      (path==='/api/extensions/ai/credential-set'&&(typeof body.secret!=='string'||!/^[\x21-\x7e]{1,2560}$/.test(body.secret))))return invalid();
+   }else if(path==='/api/extensions/ai/send-images'){
+    const fields=['projectId','projectDataId','sessionId','profileId','content','turnProtocol','displayName','imageProtocol'];
+    if(!exact(body,[...fields,...(Object.hasOwn(body,'images')?['images']:[])])||body.turnProtocol!==1||body.imageProtocol!==1||normalizeTurnDisplayName(body.displayName)===null||
+     !uuid(body.projectDataId)||!uuid(body.sessionId)||typeof body.profileId!=='string'||!/^[a-zA-Z0-9._-]{1,128}$/.test(body.profileId)||
+     typeof body.content!=='string'||(!body.content&&!Object.hasOwn(body,'images'))||Buffer.byteLength(body.content,'utf8')>65536)return invalid();
    }else if(path==='/api/extensions/ai/send'){
     const legacy=exact(body,['projectId','projectDataId','sessionId','profileId','content']);
     const extended=exact(body,['projectId','projectDataId','sessionId','profileId','content','turnProtocol','displayName'])&&body.turnProtocol===1&&normalizeTurnDisplayName(body.displayName)!==null;
@@ -199,7 +205,7 @@ export function createAiHostExtension(deps:AiHostDeps){
    }else if(!exact(body,['projectId']))return invalid();
    if(!allowProject(projectId))return rejected();
    try{
-    if(path==='/api/extensions/ai/turn-capabilities')return request.isAuthorized()?reply(200,{status:'ready',turnProtocol:1}):rejected();
+    if(path==='/api/extensions/ai/turn-capabilities')return request.isAuthorized()?reply(200,{status:'ready',turnProtocol:1,...(typeof deps.config.native.validateImage==='function'?{imageProtocol:1}:{})}):rejected();
     if(path==='/api/extensions/ai/agent-status')return reply(200,currentAgentStatus());
     if(settings){
      const profileId=body.profileId as string;
@@ -247,12 +253,17 @@ export function createAiHostExtension(deps:AiHostDeps){
       run.projectDataId!==body.projectDataId||run.sessionId!==body.sessionId)return rejected();
      run.controller.abort();return reply(200,{status:'cancelled'});
     }
-    if(path==='/api/extensions/ai/send'){
+    if(path==='/api/extensions/ai/send'||path==='/api/extensions/ai/send-images'){
+     const imageMode=path==='/api/extensions/ai/send-images';
      const ref={projectId,projectDataId:body.projectDataId as string,sessionId:body.sessionId as string};
      const profileId=body.profileId as string,content=body.content as string;
      const permit=()=>request.isAuthorized()&&allowedWrite(projectId);
      const boundModels=manager?manager.models():services.models;
-     if(!permit()||!boundModels?.list(deps.actorId).some(p=>p.id===profileId))return rejected();
+     if(!permit()||!boundModels)return rejected();
+     const model=boundModels.list(deps.actorId).find(p=>p.id===profileId);
+     if(!model)return rejected();
+     if(imageMode&&typeof deps.config.native.validateImage!=='function')return reply(409,{status:'unavailable'});
+     if(imageMode&&Object.hasOwn(body,'images')&&(!('supportsImages' in model)||model.supportsImages!==true))return reply(409,{status:'failed',code:'capability'});
      const chat=manager?createProjectChatRuntime({actorId:deps.actorId,sessions:services.sessions,models:boundModels}):services.chat;
      const found=await index(projectId);
      if(found.status!=='ready'||found.projectDataId!==ref.projectDataId||!found.sessionIds.includes(ref.sessionId)||!permit())return rejected();
@@ -266,11 +277,14 @@ export function createAiHostExtension(deps:AiHostDeps){
      try{
       if(!permit()||controller.signal.aborted)return rejected();
       const extended=body.turnProtocol===1;
-       request.stream({type:'accepted',requestId,...(extended?{turnProtocol:1}:{})});
+      const images=imageMode&&Object.hasOwn(body,'images')?parseAiImageInput({imageProtocol:body.imageProtocol,images:body.images}):undefined;
+      if(images===null)return invalid();
+      if(!permit()||controller.signal.aborted)return rejected();
+      request.stream({type:'accepted',requestId,...(extended?{turnProtocol:1}:{}),...(imageMode?{imageProtocol:1}:{})});
       const result=await chat.send(ref,profileId,content,event=>{
        if(!permit()){controller.abort();throw Error('run authorization revoked');}
        if(!controller.signal.aborted||event.type==='turn-cancelled')request.stream({type:'event',event});
-      },controller.signal,extended?{turnId:requestId,displayName:normalizeTurnDisplayName(body.displayName)!,permit}:undefined);
+      },controller.signal,extended?{turnId:requestId,displayName:normalizeTurnDisplayName(body.displayName)!,permit,...(imageMode?{imageProtocol:1 as const,...(images?{images}:{})}:{})}:undefined);
       if(!permit())return rejected();
       return reply(200,result);
      }finally{

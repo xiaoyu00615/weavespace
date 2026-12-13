@@ -630,6 +630,7 @@ function toPublicHttpError(err: unknown): HttpError {
 }
 
 const DEFAULT_PORT = 5177;
+import { AI_IMAGE_INPUT_BODY_BYTES } from '../../../packages/contracts/ai-image-input.ts';
 const DEFAULT_MAX_BODY = 1024 * 1024;
 const VITE_DEV_ORIGINS = ['http://127.0.0.1:5178', 'http://localhost:5178'];
 
@@ -2800,7 +2801,15 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
     }
 
     if (method === 'POST') {
-      const body = await readJsonBody(req, maxBodyBytes);
+      const imageSend=pathname==='/api/extensions/ai/send-images';
+      // Only this authenticated same-origin route has a larger JSON envelope.
+      // Never increase the limit for legacy or unrelated extensions.
+      if(imageSend){
+        requireSessionToken(req);
+        if(req.headers.origin===undefined)throw new HttpError(403,'ERR_PERMISSION_DENIED','扩展请求必须声明 Origin');
+        if(!localExtension||disposed){sendJson(res,501,{status:'unavailable'});return;}
+      }
+      const body = await readJsonBody(req, imageSend?AI_IMAGE_INPUT_BODY_BYTES:maxBodyBytes);
       rejectTrustedFields(body, mode);
 
       if(pathname.startsWith('/api/extensions/')){

@@ -26,6 +26,15 @@ napi_value result(napi_env env,const char* status,UINT w=0,UINT h=0){
  if(w&&h){napi_create_uint32(env,w,&v);napi_set_named_property(env,o,"width",v);napi_create_uint32(env,h,&v);napi_set_named_property(env,o,"height",v);}
  return o;
 }
+// Native-only diagnostic; fixed stage and HRESULT, never source bytes or paths.
+// Host's admission layer consumes status only.
+napi_value failure(napi_env env,const char* status,const char* stage,HRESULT hr){
+ napi_value o=result(env,status),v;
+ if(!o)return nullptr;
+ napi_create_string_utf8(env,stage,NAPI_AUTO_LENGTH,&v);napi_set_named_property(env,o,"stage",v);
+ napi_create_uint32(env,static_cast<uint32_t>(hr),&v);napi_set_named_property(env,o,"hresult",v);
+ return o;
+}
 }
 napi_value ValidateAiImage(napi_env env,napi_callback_info info){
  try{
@@ -49,20 +58,28 @@ napi_value ValidateAiImage(napi_env env,napi_callback_info info){
   if(FAILED(factory->CreateStream(stream.GetAddressOf()))||FAILED(stream->InitializeFromMemory(copy.data(),static_cast<DWORD>(size))))return result(env,"unavailable");
   ComPtr<IWICBitmapDecoder> decoder;
   if(FAILED(CoCreateInstance(*cls,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(decoder.GetAddressOf()))))return result(env,"unavailable");
-  if(FAILED(decoder->Initialize(stream.Get(),WICDecodeMetadataCacheOnDemand)))return result(env,"invalid");
+  HRESULT hr=decoder->Initialize(stream.Get(),WICDecodeMetadataCacheOnDemand);
+  if(FAILED(hr))return failure(env,"invalid","decoder-initialize",hr);
   GUID actual{};UINT frames=0,w=0,h=0;
-  if(FAILED(decoder->GetContainerFormat(&actual))||!IsEqualGUID(actual,*format)||
-    FAILED(decoder->GetFrameCount(&frames))||frames!=1)return result(env,"invalid");
+  hr=decoder->GetContainerFormat(&actual);
+  if(FAILED(hr)||!IsEqualGUID(actual,*format))return failure(env,"invalid","container-format",FAILED(hr)?hr:E_FAIL);
+  hr=decoder->GetFrameCount(&frames);
+  if(FAILED(hr)||frames!=1)return failure(env,"invalid","frame-count",FAILED(hr)?hr:E_FAIL);
   ComPtr<IWICBitmapFrameDecode> frame;
-  if(FAILED(decoder->GetFrame(0,frame.GetAddressOf()))||FAILED(frame->GetSize(&w,&h))||!w||!h)return result(env,"invalid");
+  hr=decoder->GetFrame(0,frame.GetAddressOf());
+  if(FAILED(hr))return failure(env,"invalid","frame-open",hr);
+  hr=frame->GetSize(&w,&h);
+  if(FAILED(hr)||!w||!h)return failure(env,"invalid","frame-size",FAILED(hr)?hr:E_FAIL);
   if(w>MaxEdge||h>MaxEdge||uint64_t(w)*h>MaxPixels)return result(env,"limit");
   ComPtr<IWICFormatConverter> converter;
   if(FAILED(factory->CreateFormatConverter(converter.GetAddressOf())))return result(env,"unavailable");
-  if(FAILED(converter->Initialize(frame.Get(),GUID_WICPixelFormat32bppBGRA,WICBitmapDitherTypeNone,nullptr,0,WICBitmapPaletteTypeCustom)))return result(env,"invalid");
+  hr=converter->Initialize(frame.Get(),GUID_WICPixelFormat32bppBGRA,WICBitmapDitherTypeNone,nullptr,0,WICBitmapPaletteTypeCustom);
+  if(FAILED(hr))return failure(env,"invalid","pixel-converter",hr);
   // Decode every pixel, not just metadata; output allocation bounded to 64 MiB.
   const UINT stride=w*4,bytes=stride*h;
   std::vector<BYTE> pixels(bytes);
-  if(FAILED(converter->CopyPixels(nullptr,stride,bytes,pixels.data())))return result(env,"invalid");
+  hr=converter->CopyPixels(nullptr,stride,bytes,pixels.data());
+  if(FAILED(hr))return failure(env,"invalid","copy-pixels",hr);
   return result(env,"ready",w,h);
  }catch(...){return result(env,"unavailable");}
 }
