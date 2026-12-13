@@ -77,8 +77,7 @@ test('DIAG03C2-R1-01 scheduled flush yields, coalesces and retains later arrival
  h.append(r.snapshot()[0]);let reads=0;const original=f.port.read;
  f.port.read=n=>{reads++;return original(n);};
  const first=h.flushScheduled();assert.equal(first,h.flushScheduled());assert.equal(reads,0);
- await new Promise<void>(resolve=>setImmediate(resolve));
- h.append(r.snapshot()[0]);
+ h.append(r.snapshot()[0]); // still before scheduled batch capture
  await first;assert.equal(h.health().state,'ready');assert.equal(h.health().written,2);assert.equal(h.health().queued,0);
  // Insert during actual scan, after the current batch has been captured.
  h.append(r.snapshot()[0]);let inserted=false;
@@ -99,4 +98,12 @@ test('DIAG03C2-R1-03 read fault during scan stops scheduled mutation and preserv
  const task=h.flushScheduled();f.put('unknown.txt',Buffer.from('keep'));
  assert.equal(h.reader.catalog(),null);await task;assert.equal(h.health().state,'degraded');assert.equal(f.stats().publications,0);assert.equal(f.stats().removals,0);
  r.logger.info('HOST_READY',{result:'READY'});assert.equal(r.snapshot().length,2);
+});
+
+test('DIAG03C2-R1-04 unknown inventory introduced between removals halts further mutation',async()=>{
+ const f=fixture(),r=recorder(),h=createDiagnosticHistory(f.port,r.runId,known,()=>now);
+ for(let i=0;i<2;i++){const a=segment(now-8*86400000);f.put(diagnosticSegmentName(a.id),a.bytes);}
+ const original=f.port.removeVerified;let injected=false;
+ f.port.removeVerified=(n,id,b)=>{original(n,id,b);if(!injected){injected=true;setImmediate(()=>f.put('foreign.txt',Buffer.from('keep')));}};
+ await h.flushScheduled();assert.equal(h.health().state,'degraded');assert.equal(f.stats().removals,1);assert.equal(f.stats().publications,0);assert.equal(f.files.size,2);assert.equal(f.files.get('foreign.txt')?.bytes.toString(),'keep');
 });

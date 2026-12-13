@@ -30,10 +30,10 @@ async function scheduledMeasure(history){
  const timer=setInterval(()=>{const now=performance.now();drift.push(Math.max(0,now-expected));expected=now+10;},10);
  try{
   const start=performance.now(),task=history.flushScheduled(),launchMs=round(performance.now()-start);
-  await task;
+  await task;const completionMs=round(performance.now()-began);
   // Capture the final slice if it delayed the interval.
   await delay(25);
-  return {ms:launchMs,completionMs:round(performance.now()-began-25),loopDelayMs:round(Math.max(0,...drift))};
+  return {ms:launchMs,completionMs,loopDelayMs:round(Math.max(0,...drift))};
  }finally{clearInterval(timer);}
 }
 function rowAt(rec,at){

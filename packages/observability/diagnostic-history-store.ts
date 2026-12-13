@@ -46,8 +46,9 @@ export function createDiagnosticHistory(port:DiagnosticHistoryPort,runId:string,
  function* reconcileSteps(incoming:{id:string;bytes:Buffer;info:DiagnosticSegmentInfo}|null):Generator<void,void,void>{
   const {entries,stages}=yield* scan();
   if(state!=='ready')throw Error('History no longer available');
-  const expected=new Set([...entries.map(e=>e.name),...stages.map(s=>s.name)]),actual=port.list();
-  if(actual.length!==expected.size||new Set(actual).size!==actual.length||actual.some(n=>!expected.has(n)))throw Error('History inventory changed during scan');
+  const expected=new Set([...entries.map(e=>e.name),...stages.map(s=>s.name)]);
+  const verifyNames=()=>{const actual=port.list();if(actual.length!==expected.size||new Set(actual).size!==actual.length||actual.some(n=>!expected.has(n)))throw Error('History inventory changed during maintenance');};
+  verifyNames();
   const plan=planDiagnosticRetention(entries.map(e=>e.info),incoming?.info??null,clock());
   if(plan.status!=='ready')throw Error('History retention unconfirmed');
   const remove=new Set(plan.remove);
@@ -61,24 +62,28 @@ export function createDiagnosticHistory(port:DiagnosticHistoryPort,runId:string,
   // phase, do not expose an intermediate inventory or treat our own removals as tamper.
   mutating=true;
   try{
-  for(const stage of stages){port.removeVerified(stage.name,stage.identity,stage.bytes);yield;}
+  for(const stage of stages){verifyNames();port.removeVerified(stage.name,stage.identity,stage.bytes);expected.delete(stage.name);yield;}
   for(const e of entries.filter(e=>remove.has(e.info.id))){
+   verifyNames();
    const current=port.read(e.name);
    if(current.identity!==e.identity||hash(current.bytes)!==e.digest)throw Error('History identity changed');
    port.removeVerified(e.name,e.identity,current.bytes);
-   yield;
+   expected.delete(e.name);yield;
   }
   const retained=entries.filter(e=>!remove.has(e.info.id));
   const total=512+retained.reduce((n,e)=>n+e.info.byteLength,0)+(incoming?.bytes.length??0);
   if(total>DIAGNOSTIC_RETENTION.maxTotalBytes||retained.length+(incoming?1:0)>MAX_SEGMENTS)throw Error('History capacity unavailable');
+  verifyNames();
   if(incoming){
    port.publish(incoming.id,incoming.bytes);
+   expected.add(diagnosticSegmentName(incoming.id));
    const confirmed=port.read(diagnosticSegmentName(incoming.id));
    if(!confirmed.bytes.equals(incoming.bytes))throw Error('History publication not confirmed');
    const decoded=decodeDiagnosticSegment(incoming.id,confirmed.bytes,knownPluginIds);
    retained.push({name:diagnosticSegmentName(incoming.id),identity:confirmed.identity,digest:hash(confirmed.bytes),info:decoded.info});
    written+=incoming.info.records;
   }
+  verifyNames();
   verified=retained;segments=retained.length;
   }finally{mutating=false;}
  }
