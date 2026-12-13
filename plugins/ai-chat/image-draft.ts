@@ -18,3 +18,10 @@ export async function readDraftImages(files:readonly File[],existing:readonly Ai
  }
  return Object.freeze(result);
 }
+
+/** Only a pre-admission Host codec result warrants this specific message. */
+export function imageCodecNotice(code:string|undefined):string|null{
+ if(code==='webp-codec-unavailable')return '本机 WebP 解码组件不可用。图片尚未发送，草稿已保留；请手动替换为 PNG 或 JPEG 后再发送。';
+ if(code==='webp-codec-unconfirmed')return '本机 WebP 解码能力未确认。图片尚未发送，草稿已保留；请手动替换为 PNG 或 JPEG 后再发送。';
+ return null;
+}

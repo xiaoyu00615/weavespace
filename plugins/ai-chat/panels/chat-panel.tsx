@@ -9,7 +9,7 @@ import {ConversationHistory} from '../components/conversation-history.tsx';
 import {summarizeSessionUsage} from '../../../packages/contracts/ai-session-usage.ts';
 import {selectAiContext} from '../../../packages/contracts/ai-context-selection.ts';
 import {SessionUsageFooter} from '../components/session-usage-footer.tsx';
-import {readDraftImages} from '../image-draft.ts';
+import {readDraftImages,imageCodecNotice} from '../image-draft.ts';
 import {ChatComposer} from '../components/chat-composer.tsx';
 import {ProjectPicker,SessionPicker,ModelPicker,SessionRename} from '../components/session-pickers.tsx';
 import {selectSessionModel} from '../session-navigation.ts';
@@ -238,7 +238,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
     const confirmed=await readHistory(port,r);
     if(same()){setHistoryState({key,history:confirmed});setPending(null);setHistoryReceipt(key);}
    }catch{if(same()){updatePending(t=>({...t,phase:'unconfirmed'}));setNotice('历史记录未确认，已暂停发送，请重试读取历史。');}return;}
-   if(same())setNotice(result.status==='completed'?'':result.status==='cancelled'?'已停止生成；历史已重新核对。':result.code==='image-context-limit'?'历史图片超过模型请求预算，请新建会话继续。':result.code==='capability'?'当前模型不支持图片输入。':'本次生成未完成，已重新核对历史。');
+   if(same())setNotice(result.status==='completed'?'':result.status==='cancelled'?'已停止生成；历史已重新核对。':result.code==='image-context-limit'?'历史图片超过模型请求预算，请新建会话继续。':result.code==='capability'?'当前模型不支持图片输入。':(imageCodecNotice(result.code)??'本次生成未完成，已重新核对历史。'));
   }catch{if(same()){updatePending(t=>({...t,phase:'unconfirmed'}));setNotice('通信异常，已暂停发送，请重试读取历史后核对。');}}
   finally{finish();if(active.current===controller){active.current=null;activeStop.current=null;}if(same())setBusy(false);}
  }

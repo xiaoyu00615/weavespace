@@ -4,6 +4,7 @@
  */
 import {randomUUID,createHash} from 'node:crypto';
 import {parseAiImageInput} from './ai-image-input.ts';
+import {checkIncomingWebpCodec} from '../../../packages/storage/ai-image-codec-probe.ts';
 import {parseTitleRename} from '../../../packages/storage/ai-session-title.ts';
 import {parseAiCatalog,type AiCatalogProfile} from '../../../packages/contracts/ai-model-catalog.ts';
 import type {ApprovedCatalogStore} from './ai-approved-catalog.ts';
@@ -283,6 +284,9 @@ export function createAiHostExtension(deps:AiHostDeps){
       const images=imageMode&&Object.hasOwn(body,'images')?parseAiImageInput({imageProtocol:body.imageProtocol,images:body.images}):undefined;
       if(images===null)return invalid();
       if(!permit()||controller.signal.aborted)return rejected();
+      const codec=images?checkIncomingWebpCodec(images,deps.config.native.validateImage?.bind(deps.config.native)):'ready';
+      if(!permit()||controller.signal.aborted)return rejected();
+      if(codec!=='ready')return reply(409,{status:'failed',code:codec==='unavailable'?'webp-codec-unavailable':'webp-codec-unconfirmed'});
       request.stream({type:'accepted',requestId,...(extended?{turnProtocol:1}:{}),...(imageMode?{imageProtocol:1}:{})});
       const result=await chat.send(ref,profileId,content,event=>{
        if(!permit()){controller.abort();throw Error('run authorization revoked');}

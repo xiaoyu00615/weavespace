@@ -72,3 +72,23 @@ test('E01 confirmed image-only history remains renderable with actual per-turn u
  const legacy=parseAiTurnHistory({revision:2,turns:[{...wire.turns[0],user:{...user,content:'question',chars:8,images:undefined}}].map(t=>{delete t.user.images;return t;})});
  assert.deepEqual(summarizeSessionUsage(legacy),summary);
 });
+
+
+test('COMPAT02B client preserves safe codec failure without replay or fake commit',async()=>{
+ const original=globalThis.fetch,calls=[],events=[];
+ globalThis.fetch=async(url,init)=>{
+  calls.push(url);
+  if(url.endsWith('/availability'))return Response.json({status:'APPLIED',available:true});
+  if(url.endsWith('/session-token'))return Response.json({token:'fixture'});
+  if(url.endsWith('/turn-capabilities'))return Response.json({status:'ready',turnProtocol:1,imageProtocol:1});
+  if(url.endsWith('/send-images'))return Response.json({status:'failed',code:'webp-codec-unavailable'},{status:409});
+  throw Error('unexpected route '+url);
+ };
+ try{
+  const part={mimeType:'image/webp',base64:'UklGRjQAAABXRUJQVlA4TCgAAAAvAkAAAC8gEEjaH3qN+RcQFPk/2vwHH0QCg0K2EeDQvQSncBH9j2MF'};
+  assert.deepEqual(await createAiClient(()=>true).imageTurns.send(ref,'vision','q',[part],e=>events.push(e),new AbortController().signal),{status:'failed',code:'webp-codec-unavailable'});
+  assert.deepEqual(events,[]);
+  assert.equal(calls.filter(x=>x.endsWith('/send-images')).length,1);
+  assert.equal(calls.filter(x=>x.endsWith('/send')).length,0);
+ }finally{globalThis.fetch=original;}
+});

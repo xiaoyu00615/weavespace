@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {readDraftImages} from '../../plugins/ai-chat/image-draft.ts';
+import {readDraftImages,imageCodecNotice} from '../../plugins/ai-chat/image-draft.ts';
 import {createAiWorkState} from '../../plugins/ai-chat/work-state.ts';
 import {canSubmitComposer} from '../../plugins/ai-chat/composer-policy.ts';
 import {pngFixture} from './helpers/ai-image-fixture.mjs';
@@ -28,4 +28,17 @@ test('D12 image-only submission and disabled model gate retain existing keyboard
  assert.equal(canSubmitComposer({...gate,imagesAllowed:false}),false);
  assert.equal(canSubmitComposer({...gate,draft:'with text',imagesAllowed:false}),false);
  assert.equal(canSubmitComposer({...gate,composing:true}),false);
+});
+
+
+test('COMPAT02B codec notices distinguish unavailable and unconfirmed while preserving draft',async()=>{
+ const work=createAiWorkState(),parts=await readDraftImages([new File([Buffer.from('UklGRjQAAABXRUJQVlA4TCgAAAAvAkAAAC8gEEjaH3qN+RcQFPk/2vwHH0QCg0K2EeDQvQSncBH9j2MF','base64')],'sample.webp',{type:'image/webp'})],[]);
+ assert.equal(work.setImageDraft(a,parts),true);
+ const before=work.imageDraft(a);
+ for(const code of ['webp-codec-unavailable','webp-codec-unconfirmed']){
+  assert.match(imageCodecNotice(code),/PNG 或 JPEG/);
+  assert.match(imageCodecNotice(code),/草稿已保留/);
+  assert.equal(work.imageDraft(a),before);
+ }
+ assert.equal(imageCodecNotice('unavailable'),null);
 });

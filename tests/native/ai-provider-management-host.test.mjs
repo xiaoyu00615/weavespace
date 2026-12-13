@@ -97,6 +97,22 @@ test('CFG06-H01 actual managed Host HTTP, project-independent settings, live mod
   assert.equal((await post('models',{projectId:'project-a'})).body.profiles[0].supportsImages,true);
   assert.equal((await post('send-images',{...body,images:[{...part,base64:'bad'}]})).status,400);
   assert.equal(calls.length,beforeImages);
+  // Exercise the actual decoder in a separate conversation, preserving the original PNG gate.
+  const webpRef=(await post('create',{projectId:'project-a'})).body.ref;
+  const webpPart={mimeType:'image/webp',base64:'UklGRjQAAABXRUJQVlA4TCgAAAAvAkAAAC8gEEjaH3qN+RcQFPk/2vwHH0QCg0K2EeDQvQSncBH9j2MF'};
+  const codec=native.validateImage('image/webp',Buffer.from(webpPart.base64,'base64'));
+  const webpCalls=calls.length;
+  const webpResult=await post('send-images',{...body,...webpRef,images:[webpPart]});
+  if(codec.status==='ready'){
+   assert.equal(webpResult.status,200);assert.equal(webpResult.body.at(-1).result.status,'completed');
+   assert.equal(calls.length,webpCalls+1);
+   assert.deepEqual((await post('read-turn-images',{...webpRef,revision:1})).body.images,[webpPart]);
+  }else{
+   assert.equal(webpResult.status,409);
+   assert.deepEqual(webpResult.body,{status:'failed',code:codec.status==='unavailable'?'webp-codec-unavailable':'webp-codec-unconfirmed'});
+   assert.equal(calls.length,webpCalls);assert.deepEqual((await post('read',webpRef)).body.messages,[]);
+  }
+  console.log('COMPAT02B HTTP_WEBP',codec.status,webpResult.status);
   const sent=await post('send-images',body);assert.equal(sent.status,200);
   assert.equal(sent.body[0].imageProtocol,1);assert.equal(sent.body.at(-1).result.status,'completed');
   assert.deepEqual(calls.at(-1).request.messages,[{role:'user',content:[{type:'image_url',image_url:{url:'data:image/png;base64,'+part.base64,detail:'auto'}}]}]);

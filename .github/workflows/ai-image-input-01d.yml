@@ -1,7 +1,7 @@
 name: WeaveSpace AI-IMAGE-01D image transport and context
 on:
   push:
-    branches: [wip/ai-image-input-01d-multimodal-chat, wip/plugin-catalog-integration-01]
+    branches: [wip/ai-image-input-01d-multimodal-chat, wip/plugin-catalog-integration-01, wip/image-compat-02b-admission]
 permissions:
   contents: read
 jobs:
@@ -24,7 +24,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm ci --prefix apps/shell
       - name: Image input wire contract
-        run: node --experimental-strip-types --test tests/native/ai-image-input-wire.test.mjs tests/native/ai-project-image-chat.test.mjs tests/native/ai-project-chat-runtime.test.mjs tests/native/ai-image-attachment-store.test.mjs tests/native/ai-renderer-client.test.mjs tests/native/ai-image-client.test.mjs tests/native/ai-image-draft.test.mjs tests/suites/195-ai-ux-04-composer.test.ts
+        run: node --experimental-strip-types --test tests/native/ai-image-input-wire.test.mjs tests/native/ai-image-codec-probe.test.mjs tests/native/ai-project-image-chat.test.mjs tests/native/ai-project-chat-runtime.test.mjs tests/native/ai-image-attachment-store.test.mjs tests/native/ai-renderer-client.test.mjs tests/native/ai-image-client.test.mjs tests/native/ai-image-draft.test.mjs tests/suites/195-ai-ux-04-composer.test.ts
       - name: Focused plugin catalog contract
         if: github.ref_name == 'wip/plugin-catalog-integration-01'
         run: node --experimental-strip-types --test tests/suites/23-plugin-catalog-categories.test.ts
