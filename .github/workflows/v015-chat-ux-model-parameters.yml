@@ -50,7 +50,8 @@ jobs:
             tests/suites/202-ai-model-parameter-suggestions.test.ts \
             tests/suites/203-ai-model-request-parameters.test.ts \
             tests/suites/204-ai-model-local-limits.test.ts \
-            tests/suites/205-ai-model-capacity-integration.test.ts 2>&1 | tee ai-ux-07-contract.tap
+            tests/suites/205-ai-model-capacity-integration.test.ts \
+            tests/suites/206-ai-model-parameter-editor.test.ts 2>&1 | tee ai-ux-07-contract.tap
       - name: Root, Host and Shell typecheck plus production build
         run: |
           npm run typecheck
@@ -142,6 +143,52 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: v015-composer-browser
+          path: |
+            ci-exits.log
+            ${{ runner.temp }}/ai-chat-managed-${{ github.run_id }}-${{ github.run_attempt }}/
+      - name: Source integrity
+        if: always()
+        shell: bash
+        run: git diff --exit-code HEAD --
+
+  provider-advanced-browser:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Fixed SHA and browser syntax
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node --check tests/browser/ai-provider-managed-v2.test.mjs
+          npm ci --ignore-scripts
+          npm ci --prefix apps/shell
+      - name: Managed Chrome approved provider advanced settings and capacity switching
+        shell: pwsh
+        env:
+          WS_CFG08_BROWSER: '1'
+        run: |
+          $owned = node --input-type=module -e "import {realpathSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';console.log(mkdtempSync(join(realpathSync.native(tmpdir()),'ws-ml04-browser-')))"
+          if ($LASTEXITCODE -ne 0 -or -not $owned) { throw 'TEMP setup failed' }
+          $env:WS_CI_OWNED_TEMP=$owned
+          $env:TEMP=$owned
+          $env:TMP=$owned
+          node tools/build-ai-session-native.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'session native build failed' }
+          node tools/build-ai-credential-native.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'credential native build failed' }
+          & .\tools\browser\run-ai-chat-managed.ps1
+      - name: Preserve advanced settings evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v015-provider-advanced-browser
           path: |
             ci-exits.log
             ${{ runner.temp }}/ai-chat-managed-${{ github.run_id }}-${{ github.run_attempt }}/

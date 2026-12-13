@@ -82,7 +82,7 @@ function imageSignature(mime:unknown,data:Uint8Array):mime is ModelImageMime{
 function normalize(messages:readonly ModelMessage[],supportsImages:boolean,limits?:AiInputLimits):readonly ModelMessage[]{
  if(!Array.isArray(messages)||messages.length===0||messages.length>(limits?.context.maxMessages??MAX_MESSAGES))throw new ModelServiceError('limit');
  let textBytes=0,imageBytes=0,imageCount=0;
- const normalized=messages.map(m=>{
+ const normalized:readonly ModelMessage[]=messages.map((m:ModelMessage)=>{
   if(!m||!['user','assistant','system'].includes(m.role))throw new ModelServiceError('protocol');
   if(typeof m.content==='string'){
    if(!m.content||!wellFormed(m.content))throw new ModelServiceError('protocol');
