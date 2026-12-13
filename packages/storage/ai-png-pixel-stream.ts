@@ -40,7 +40,9 @@ export function validatePngPixelStream(b:Buffer):boolean{
   if(!started||(color===3&&!palette))return false;
   const compressed=Buffer.concat(chunks);
   if(!compressed.length||!expected)return false;
-  const decoded=inflateSync(compressed,{maxOutputLength:expected,info:true});
+  // Node's type declaration does not model the info:true return shape.
+  const decoded:unknown=inflateSync(compressed,{maxOutputLength:expected,info:true});
+  if(!decoded||typeof decoded!=='object'||!('buffer' in decoded)||!Buffer.isBuffer(decoded.buffer)||!('engine' in decoded)||!decoded.engine||typeof decoded.engine!=='object'||!('bytesWritten' in decoded.engine))return false;
   const raster=decoded.buffer;
   if(raster.length!==expected||decoded.engine.bytesWritten!==compressed.length)return false;
   let offset=0;
