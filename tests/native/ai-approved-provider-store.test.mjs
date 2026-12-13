@@ -32,10 +32,14 @@ test('CFG03-W01 real Windows vault, V1 migration and V2 fresh process recovery',
   // A fresh process uses the actual native vault and same store; no key is logged or passed on argv.
   const source="import {loadBootstrapVault} from './tools/dev/v01-ai-bootstrap.mjs';import {createApprovedProviderStore} from './apps/server/src/ai-approved-provider-store.ts';import {providerCredentialTarget} from './packages/ai/provider-model-config.ts';import {createHash} from 'node:crypto';const s=createApprovedProviderStore(process.argv[1],loadBootstrapVault(process.cwd())).snapshot();const p=s.catalog.providers[0];const k=s.vault.read(providerCredentialTarget(s.storeScope,p));if(p.models[0].id!==process.argv[2]||!k||createHash('sha256').update(k).digest('hex')!==process.argv[3])process.exit(1);console.log('verified');";
   assert.match(execFileSync(process.execPath,['--experimental-strip-types','--input-type=module','-e',source,root,id,createHash('sha256').update(fixtureKey).digest('hex')],{cwd:repo,encoding:'utf8',timeout:15000}),/^verified\s*$/);
-  const next={version:2,providers:[{...snap.catalog.providers[0],models:[...snap.catalog.providers[0].models,{id:randomUUID(),modelId:'other-model',displayName:'Other',enabled:true}]}]};
+  const next={version:2,providers:[{...snap.catalog.providers[0],parameterDefaults:{maxOutputTokens:8192},models:[...snap.catalog.providers[0].models,{id:randomUUID(),modelId:'other-model',displayName:'Other',enabled:true,parameters:{maxOutputTokens:null,temperature:0}}]}]};
   assert.equal(store.save(next,[],snap.revision,()=>true).status,'ready');
   const reopened=createApprovedProviderStore(root,loadBootstrapVault(repo)).snapshot();
   assert.equal(reopened.catalog.providers[0].models.length,2);
+  assert.deepEqual(reopened.catalog.providers[0].parameterDefaults,{maxOutputTokens:8192});
+  assert.deepEqual(reopened.catalog.providers[0].models[1].parameters,{maxOutputTokens:null,temperature:0});
+  const verifyParams="import {loadBootstrapVault} from './tools/dev/v01-ai-bootstrap.mjs';import {createApprovedProviderStore} from './apps/server/src/ai-approved-provider-store.ts';const p=createApprovedProviderStore(process.argv[1],loadBootstrapVault(process.cwd())).snapshot().catalog.providers[0];if(p.parameterDefaults?.maxOutputTokens!==8192||p.models[1].parameters?.maxOutputTokens!==null||p.models[1].parameters?.temperature!==0)process.exit(1);console.log('verified parameters');";
+  assert.match(execFileSync(process.execPath,['--experimental-strip-types','--input-type=module','-e',verifyParams,root],{cwd:repo,encoding:'utf8',timeout:15000}),/^verified parameters\s*$/);
   assert.equal(reopened.vault.read(providerCredentialTarget(reopened.storeScope,reopened.catalog.providers[0])),fixtureKey);
  }finally{
   for(const k of owned)assert.equal(native.remove(k),true,'owned native fixture cleanup failed');

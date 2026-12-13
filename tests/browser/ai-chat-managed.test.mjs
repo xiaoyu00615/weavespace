@@ -195,8 +195,40 @@ try{
   await closeSettings();
  });
  await test('B03-new-session-and-confirmed-response',async()=>{
+  const setting='.ws-ai-chat__header button[aria-label="设置"]';
+  const rect=await ev(`(()=>{const e=document.querySelector(${JSON.stringify(setting)}),r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,w:r.width,h:r.height,svg:!!e.querySelector('svg'),name:e.getAttribute('aria-label')}})()`);
+  assert.equal(rect.svg,true);assert.equal(rect.name,'设置');assert.ok(rect.w<=32&&rect.h<=32);
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:rect.x,y:rect.y});
+  assert.equal(await ev("!!document.querySelector('.ws-ai-action-tooltip')"),false,'tooltip must not open immediately on mouse hover');
+  await wait("document.querySelector('.ws-ai-action-tooltip')?.textContent.includes('AI 对话设置')");
+  assert.equal(await ev("!!document.querySelector('.ws-ai-chat__header button[aria-describedby]')"),true);
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});await wait("!document.querySelector('.ws-ai-action-tooltip')");
+  const newButton=await ev("(()=>{const e=document.querySelector('.ws-ai-chat__sessions button[aria-label=新建会话]');return {svg:!!e?.querySelector('svg'),w:e?.getBoundingClientRect().width}})()");
+  assert.equal(newButton.svg,true);assert.ok(newButton.w<=32);
+  const navMeasure=async()=>ev(`(()=>{const nav=document.querySelector('.ws-ai-chat__navigation'),h=document.querySelector('.ws-ai-history-frame'),rect=e=>e.getBoundingClientRect();const p=rect(nav.querySelector('.ws-ai-chat__scope')),s=rect(nav.querySelector('.ws-ai-chat__sessions')),r=rect(nav);return {width:r.width,height:r.height,history:rect(h).height,project:{x:p.x,y:p.y,right:p.right,bottom:p.bottom},session:{x:s.x,y:s.y,right:s.right,bottom:s.bottom},controls:[...nav.querySelectorAll('select,button')].map(e=>{const q=rect(e);return {x:q.x,right:q.right,y:q.y,bottom:q.bottom,width:q.width}}),left:r.left,right:r.right,projectValue:nav.querySelector('.ws-ai-chat__scope select').value}})()`);
+  const nav=await navMeasure();assert.ok(nav.height<=64,'navigation is at most two compact rows');assert.equal(nav.projectValue,'project-a');
+  assert.ok(nav.controls.every(c=>c.width>0&&c.x>=nav.left-1&&c.right<=nav.right+1),'navigation controls remain inside their pane');
+  assert.ok(nav.project.bottom<=nav.session.y+1||nav.project.right<=nav.session.x+1,'project and session controls do not overlap');
+  const searchButton='.ws-ai-chat__scope button[aria-label="搜索项目"]';
+  await click(searchButton);await wait("!!document.querySelector('input[aria-label=搜索项目]')");
+  assert.equal(await ev("document.activeElement?.getAttribute('aria-label')"),'搜索项目');
+  await fill('input[aria-label="搜索项目"]','project-a');
+  const searchLayout=await navMeasure();assert.ok(Math.abs(searchLayout.height-nav.height)<=1&&Math.abs(searchLayout.history-nav.history)<=1,'search must not reflow conversation');
+  assert.equal(searchLayout.projectValue,'project-a');
+  await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27});
+  await wait("!document.querySelector('input[aria-label=搜索项目]')");assert.equal(await ev("document.activeElement?.getAttribute('aria-label')"),'搜索项目');
+  await shot('compact-navigation');
   await clickText(panel+' button','新建');await wait("!!document.querySelector('.ws-ai-chat__sessions select')?.value && !document.querySelector('.ws-ai-chat textarea')?.disabled");
+  const composerGeometry=async()=>ev(`(()=>{const f=document.querySelector('.ws-ai-chat__composer'),t=f.querySelector('.ws-ai-composer__toolbar'),a=f.querySelector('textarea'),m=f.querySelector('[role=meter]'),s=f.querySelector('.ws-ai-composer__send'),p=f.querySelector('.ws-ai-composer__model'),rect=e=>e.getBoundingClientRect(),tr=rect(t),fr=rect(f);return {height:fr.height,toolbar:tr.height,width:tr.width,textarea:rect(a).height,oneRow:[p,m,s].every(e=>{const r=rect(e);return r.top>=tr.top-1&&r.bottom<=tr.bottom+1&&r.left>=tr.left-1&&r.right<=tr.right+1}),used:m.dataset.aiInputUsed,limit:m.dataset.aiInputLimit,units:m.getAttribute('aria-valuetext'),footer:!!f.querySelector('.ws-ai-composer__footer'),sendSvg:!!s.querySelector('svg'),modelName:p.querySelector('select').selectedOptions[0].label,modelTitle:p.querySelector('select').title}})()`);
+  const idle=await composerGeometry();assert.ok(idle.height<=108&&idle.toolbar<=34&&idle.oneRow,'empty composer must fit compact one-row controls');
+  assert.equal(idle.footer,false);assert.equal(idle.sendSvg,true);assert.equal(idle.used,'0');assert.equal(idle.limit,'16384');assert.ok(idle.units.includes('非 Token'));assert.ok(idle.modelName.length>0&&idle.modelTitle.includes('browser-test'));
+  await shot('compact-composer-empty');
   await fill(panel+' textarea','浏览器验收问题');
+  // CDP Input.insertText completes before React necessarily commits its derived meter.
+  // Observe native value AND exact committed meter; a broken meter still fails with bounded timeout.
+  await wait("document.querySelector('.ws-ai-chat textarea')?.value==='浏览器验收问题'&&document.querySelector('.ws-ai-input-capacity')?.dataset.aiInputUsed==="+JSON.stringify(String('浏览器验收问题'.length)));
+  const typed=await composerGeometry();assert.equal(typed.used,String('浏览器验收问题'.length));assert.equal(typed.limit,idle.limit);assert.ok(typed.height<=108);
+  assert.equal(await ev("document.querySelector('.ws-ai-composer__send').disabled"),false);
   await clickText(panel+' button','发送');
   await wait("document.querySelector('.ws-ai-chat__message--assistant [data-ai-chars]')?.dataset.aiChars==='1'");
   assert.equal(await ev("document.querySelector('.ws-ai-chat__message--assistant [data-ai-chars]')?.textContent"),'1 字符','first streamed character is reflected immediately');
@@ -210,6 +242,7 @@ try{
   assert.equal(await ev("document.querySelector('.ws-ai-turn__metrics [data-ai-metric=output-tokens]')?.textContent.includes('输出 2')"),true,'provider output tokens must be rendered');
   assert.equal(await ev("document.querySelector('.ws-ai-turn__metrics [data-ai-metric=elapsed]')!==null"),true,'measured elapsed time must be rendered');
   assert.equal(await ev("document.querySelector('.ws-ai-chat__message--assistant [data-ai-chars]')?.getAttribute('data-ai-chars')"),'4','assistant character counter must reflect committed output');
+  assert.equal(await ev("[...document.querySelectorAll('[data-ai-turn-status=completed] article')].every(c=>!!c.querySelector('.ws-ai-message__header button[aria-label=复制原文] svg')&&!c.querySelector(':scope>.ws-ai-copy'))"),true);
   await shot('chat');
   assert.equal(await ev('document.querySelector(".ws-ai-chat__history").textContent.includes("浏览器验收问题")'),true);
  });
@@ -218,6 +251,11 @@ try{
   await wait("!document.querySelector('.ws-side-dock [aria-label=\"AI 对话\"]')");
   await togglePlugin(true);await openPanel();await wait(text('.ws-ai-chat__history','验收回复'));
   await send('Emulation.setDeviceMetricsOverride',{width:900,height:820,deviceScaleFactor:1,mobile:false});
+  await delay(100);
+  const narrowNav=await ev("(()=>{const n=document.querySelector('.ws-ai-chat__navigation'),r=n.getBoundingClientRect();return {height:r.height,width:r.width,inside:[...n.querySelectorAll('select,button')].every(e=>{const q=e.getBoundingClientRect();return q.width>0&&q.left>=r.left-1&&q.right<=r.right+1})}})()");
+  assert.ok(narrowNav.height<=64&&narrowNav.inside,'narrow navigation stays compact and within panel');
+  const narrowComposer=await ev("(()=>{const f=document.querySelector('.ws-ai-chat__composer'),r=f.getBoundingClientRect();return {height:r.height,inside:[...f.querySelectorAll('.ws-ai-composer__toolbar select,.ws-ai-composer__toolbar button,[role=meter]')].every(e=>{const q=e.getBoundingClientRect();return q.width>0&&q.left>=r.left-1&&q.right<=r.right+1})}})()");
+  assert.ok(narrowComposer.inside&&narrowComposer.height<=140,'narrow composer stays inside panel');
   await delay(200);
   assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true);
   await shot('narrow');await send('Emulation.clearDeviceMetricsOverride');
@@ -270,11 +308,13 @@ try{
   await click('.ws-side-dock__toggle');await wait("!document.querySelector('.ws-ai-chat')");
   const observedHistory=report.requests.filter(q=>historyReadPaths.includes(q.path)).at(-1)?.path;
    assert.ok(observedHistory,'active history route must be observed before fault injection');
-   const requestStart=report.requests.length,denialsBefore=readDenials;
+   const requestStart=report.requests.length,denialsBefore=readDenials,responseStart=report.responses.length;
    denyRead=true;await send('Fetch.enable',{patterns:historyReadPaths.map(path=>({urlPattern:'*'+path,requestStage:'Request'}))});
   try{
    await click('.ws-side-dock__toggle');await wait(exists(panel));
-   await wait(text(panel,'历史未确认 · 暂停发送'));
+   for(let i=0;i<120&&(readDenials<=denialsBefore||!report.responses.slice(responseStart).some(q=>q.path===observedHistory&&q.status===503));i++)await delay(100);
+   assert.ok(readDenials>denialsBefore&&report.responses.slice(responseStart).some(q=>q.path===observedHistory&&q.status===503),'fresh intercepted history response required');
+   await wait(text(panel,'历史未确认 · 暂停发送'));await wait(text(panel,'重试读取历史'));
    assert.equal(await ev(exists('[data-ai-session-summary="unconfirmed"]')),true);
    assert.equal(await ev(exists('[data-ai-context-preview="ready"]')),false);
    assert.equal(await ev("document.querySelector('.ws-ai-chat__sessions select').value"),second);
@@ -367,6 +407,14 @@ try{
   await wait("document.querySelector('[data-ai-session-usage=complete]')!==null");
   aiux07UsageSession=await ev("document.querySelector('.ws-ai-chat__sessions select').value");
   assert.equal(await ev("document.querySelector('[data-ai-session-summary=complete]')!==null"),true);
+  // Compact by default. Opening details must not shrink the scrollable history.
+  const collapsed=await ev("(()=>{const d=document.querySelector('.ws-ai-session-summary__details'),h=document.querySelector('.ws-ai-history-frame');return {open:d.open,height:d.getBoundingClientRect().height,history:h.getBoundingClientRect().height,detailVisible:!!d.querySelector('.ws-ai-session-summary__detail-body').getClientRects().length&&d.open}})()");
+  assert.equal(collapsed.open,false);assert.ok(collapsed.height<=32,'collapsed usage must be a single compact row');assert.equal(collapsed.detailVisible,false);
+  await click('.ws-ai-session-summary__compact');await wait("document.querySelector('.ws-ai-session-summary__details').open");
+  const expanded=await ev("(()=>{const d=document.querySelector('.ws-ai-session-summary__details'),h=document.querySelector('.ws-ai-history-frame');return {history:h.getBoundingClientRect().height,height:d.querySelector('.ws-ai-session-summary__detail-body').getBoundingClientRect().height,visible:!!d.querySelector('.ws-ai-session-summary__detail-body').getClientRects().length}})()");
+  assert.equal(expanded.visible,true);assert.ok(expanded.height>0);assert.ok(Math.abs(expanded.history-collapsed.history)<=1,'usage popover must not take conversation height');
+  await shot('compact-usage-expanded');
+  await click('.ws-ai-session-summary__compact');await wait("!document.querySelector('.ws-ai-session-summary__details').open");
   const summary=await ev("document.querySelector('.ws-ai-session-summary')?.textContent||''");
   assert.ok(summary.includes('输入 3')&&summary.includes('输出 2')&&summary.includes('合计 5 Token'));
   assert.ok(summary.includes('模型 Token 窗口：未提供'));

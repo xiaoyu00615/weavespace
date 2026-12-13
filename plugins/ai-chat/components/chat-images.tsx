@@ -2,11 +2,12 @@ import {useEffect,useRef,useState} from 'react';
 import type {AiImageWire} from '../../../packages/contracts/ai-image-input.ts';
 import type {ConversationMessage} from '../conversation-view.ts';
 import './chat-images.css';
+import {ChatActionButton} from './chat-action.tsx';
 const src=(p:AiImageWire)=>'data:'+p.mimeType+';base64,'+p.base64;
 export function ImagePicker({disabled,onFiles}:{disabled:boolean;onFiles(files:readonly File[]):void}){
  const input=useRef<HTMLInputElement>(null);
  return <><input ref={input} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden disabled={disabled} data-ai-image-input onChange={e=>{const files=Array.from(e.target.files??[]);e.target.value='';if(files.length&&!disabled)onFiles(files);}}/>
- <button type="button" className="ws-ai-image-add" aria-label="添加图片" title={disabled?'当前无法添加图片':'添加图片（PNG、JPEG、WebP）'} disabled={disabled} onClick={()=>input.current?.click()}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 3-3 5 5"/></svg></button></>;
+ <ChatActionButton icon="paperclip" className="ws-ai-image-add" label="添加图片" hint={disabled?'当前无法添加图片':'添加图片（PNG、JPEG、WebP）'} disabled={disabled} onClick={()=>input.current?.click()}/></>;
 }
 function ImagePreview({image,onClose}:{image:AiImageWire;onClose():void}){
  const dialog=useRef<HTMLDialogElement>(null);

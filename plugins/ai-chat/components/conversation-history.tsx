@@ -4,6 +4,7 @@ import type {AiImageWire} from '../../../packages/contracts/ai-image-input.ts';
 import type {AiModelVisual} from '../../../packages/contracts/ai-adapter-visual.ts';
 import {isNearConversationBottom,type ConversationRow} from '../conversation-view.ts';
 import {ConversationTurn} from './conversation-turn.tsx';
+import {ChatActionButton} from './chat-action.tsx';
 export function ConversationHistory({rows,visuals,empty,followSignal,readImages}:{rows:readonly ConversationRow[];visuals:readonly AiModelVisual[];empty:string;followSignal:number;readImages?:(revision:number)=>Promise<readonly AiImageWire[]>}){
  const list=useRef<HTMLDivElement>(null),follow=useRef(true),previousSignal=useRef(followSignal);
  const [away,setAway]=useState(false);
@@ -17,6 +18,6 @@ export function ConversationHistory({rows,visuals,empty,followSignal,readImages}
    {!rows.length&&<p className="ws-ai-chat__empty">{empty}</p>}
    {rows.map(row=><ConversationTurn key={row.key} row={row} visuals={visuals} readImages={readImages}/>)}
   </div>
-  {away&&<button className="ws-ai-history__bottom" type="button" onClick={bottom}>回到底部</button>}
+  {away&&<ChatActionButton className="ws-ai-history__bottom" icon="arrow-down" label="回到底部" hint="跳到最新消息并恢复自动跟随" onClick={bottom}/>}
  </div>;
 }

@@ -112,3 +112,24 @@ test('CFG03-07 explicit clear retains old snapshot but removes credential from n
  assert.equal(key(s.snapshot()!),null);
  assert.equal(key(old),'old-key');
 });
+
+
+test('ML02A-S01 approved parameter-only generations survive reopen, retain old key and reject stale/denied changes',t=>{
+ const f=fixture(t),s=f.build();
+ assert.equal(s.save(catalog(provider()),[set('old-key')],null,permit).status,'ready');
+ const old=s.snapshot()!,p=old.catalog.providers[0],target=providerCredentialTarget(old.storeScope,p);
+ const next={version:2,providers:[{...p,parameterDefaults:{maxInputChars:32768,maxOutputTokens:8192},models:p.models.map((m,i)=>i?m:{...m,parameters:{maxOutputTokens:null,temperature:0}})}]};
+ assert.equal(s.save(next,[],old.revision,()=>false).status,'denied');assert.equal(s.snapshot()!.revision,old.revision);
+ assert.equal(s.save(next,[],old.revision,permit).status,'ready');const loaded=f.build().snapshot()!;
+ assert.notEqual(loaded.revision,old.revision);assert.deepEqual(loaded.catalog,next);assert.equal(key(loaded),'old-key');assert.equal(key(old),'old-key');
+ assert.equal(providerCredentialTarget(loaded.storeScope,loaded.catalog.providers[0]),target);
+ assert.equal(s.save(old.catalog,[],old.revision,permit).status,'conflict');
+ assert.equal(s.save(old.catalog,[],loaded.revision,permit).status,'ready');assert.deepEqual(f.build().snapshot()!.catalog,old.catalog);assert.equal(key(f.build().snapshot()!),'old-key');
+});
+test('ML02A-S02 receipt failure and invalid parameters never replace the approved generation',t=>{
+ const f=fixture(t),s=f.build();s.save(catalog(provider()),[set('old-key')],null,permit);const old=s.snapshot()!;
+ const next={version:2,providers:[{...old.catalog.providers[0],parameterDefaults:{maxOutputTokens:4096}}]};
+ f.fault('receipt');assert.equal(s.save(next,[],old.revision,permit).status,'unavailable');assert.equal(s.snapshot()!.revision,old.revision);
+ f.fault('none');assert.equal(s.save({version:2,providers:[{...old.catalog.providers[0],parameterDefaults:{maxOutputTokens:-1}}]},[],old.revision,permit).status,'invalid');
+ assert.equal(s.snapshot()!.revision,old.revision);assert.equal(key(s.snapshot()!),'old-key');
+});

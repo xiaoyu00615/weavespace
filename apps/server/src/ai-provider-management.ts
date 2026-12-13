@@ -56,7 +56,8 @@ export function createProviderManagement(d:ProviderManagementDeps){
  }
  function state():AiProviderSettingsState{
   const s=snapshot(),catalog=s?.catalog??{version:2 as const,providers:[]};
-  return {catalog,...(d.approvalMode?{approvalMode}:{}),...(modeEditable?{approvalMode,approvalModeEditable:true,approvalModeRemembered:remembered()}:{}),revision:s?.revision??null,configuredProviderIds:s?catalog.providers.filter(p=>s.vault.read(providerCredentialTarget(s.storeScope,p))!==null).map(p=>p.id):[],canSave:true};
+  const approvedParameters=allowed(d.authorize)?models()?.listApprovedParameters(d.actorId)??[]:[];
+  return {catalog,approvedParameters,...(d.approvalMode?{approvalMode}:{}),...(modeEditable?{approvalMode,approvalModeEditable:true,approvalModeRemembered:remembered()}:{}),revision:s?.revision??null,configuredProviderIds:s?catalog.providers.filter(p=>s.vault.read(providerCredentialTarget(s.storeScope,p))!==null).map(p=>p.id):[],canSave:true};
  }
  const authorize=(permit:()=>boolean)=>allowed(d.authorize)&&allowed(permit);
  let cached:{revision:string;models:ReturnType<typeof createProviderModelConfig>}|null=null;
@@ -66,7 +67,7 @@ export function createProviderManagement(d:ProviderManagementDeps){
   const service=createProviderModelConfig({catalog:s.catalog,storeScope:s.storeScope,vault:s.vault,
    canManageProvider:actor=>actor===d.actorId&&allowed(d.authorize),canMutateCredential:()=>false,
    canUseModel:(actor,id)=>actor===d.actorId&&allowed(d.authorize)&&d.models.canUse(actor,id),
-   fetcher:d.models.fetcher,timeoutMs:d.models.timeoutMs,adapterResolver:d.adapterPlugins?.resolve,visualResolver:d.adapterPlugins?.resolveVisual});
+   fetcher:d.models.fetcher,timeoutMs:d.models.timeoutMs,adapterResolver:d.adapterPlugins?.resolve,visualResolver:d.adapterPlugins?.resolveVisual,parameterResolver:d.adapterPlugins?.resolveParameters});
   cached={revision:s.revision,models:service};return service;
  }
  async function save(raw:unknown,rawEdits:unknown,expected:unknown,permit:()=>boolean,signal:AbortSignal,onPhase?:(phase:AiProviderOperationPhase)=>void):Promise<AiProviderSettingsSaveResult>{

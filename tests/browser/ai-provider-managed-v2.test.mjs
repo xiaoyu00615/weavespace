@@ -132,6 +132,22 @@ try{
   await clickText('.ws-ai-provider-model button','agnes-3.0-flash');
   await clickText('.ws-ai-provider-model button','synthetic-two');
   await wait("document.querySelectorAll('[data-provider-model]').length===2");
+  // ML04: actual settings draft, per-field inheritance, preset and explicit auto.
+  assert.equal(await ev("[...document.querySelectorAll('[data-ai-advanced]')].every(d=>!d.open)"),true);
+  const defaults='[data-ai-advanced=provider]',first='[data-provider-model]:nth-of-type(1)'; 
+  await click(defaults+' summary');
+  async function choose(sel,value){await ev("(()=>{const e=document.querySelector("+JSON.stringify(sel)+");Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,"+JSON.stringify(String(value))+");e.dispatchEvent(new Event('change',{bubbles:true}));})()");}
+  await choose(defaults+' [data-ai-capacity-preset]','extended');
+  await wait("document.querySelector('[data-ai-advanced=provider] [data-ai-param-value=maxInputChars]').value==='32768'");
+  await wait(exists('[data-ai-parameter-bounded]'));
+  await choose(defaults+' [data-ai-param-preset=maxOutputTokens]',4096);
+  await click('[data-provider-model] [data-ai-advanced=model] summary');
+  const one='[data-provider-model] [data-ai-advanced=model]';
+  await fill(one+' [data-ai-param-value=maxInputChars]','128');
+  await click(one+' [data-ai-param-auto=maxOutputTokens]');
+  await choose(one+' [data-ai-param-preset=temperature]',0);
+  await wait("document.querySelector('[data-provider-model] [data-ai-param-auto=maxOutputTokens]').getAttribute('aria-pressed')==='true'&&document.querySelector('[data-provider-model] [data-ai-param-value=temperature]').value==='0'");
+  await wait(exists('[data-ai-parameter-rollback]'));await shot('advanced-parameters-draft');
   await click('[data-model-test]');await wait(text('[data-provider-probe-notice]','SSE_FRAME_AFTER_STOP'));
   await wait(text('[data-provider-probe-notice]','适配器：openai-compatible'));
   console.log('AI-AGNES-TAIL-B01 disabled plugin rejects observed Agnes trailer with precise diagnostic PASS');
@@ -144,6 +160,10 @@ try{
   await openPanel();
   await clickText(panel+' button','设置');
   await wait("document.querySelector('.ws-settings')?.open===true && document.querySelector('[data-provider-load-state]')?.dataset.providerLoadState==='ready'");
+  await click('[data-ai-advanced=provider] summary');await wait("document.querySelector('[data-ai-advanced=provider] [data-ai-param-value=maxInputChars]').value==='32768'");
+  await click('[data-provider-model] [data-ai-advanced=model] summary');await wait("document.querySelector('[data-provider-model] [data-ai-param-value=maxInputChars]').value==='128'&&document.querySelector('[data-provider-model] [data-ai-param-auto=maxOutputTokens]').getAttribute('aria-pressed')==='true'");
+  await wait("document.querySelector('[data-provider-model] [data-ai-parameter=maxOutputTokens] [data-ai-approved-source=user-model]')?.textContent.includes('自动')");
+  await shot('advanced-parameters-restored');
   await click('[data-model-test]');await wait(text('[data-provider-probe-notice]','连接测试通过'));
   await wait(text('[data-provider-probe-notice]','适配器：agnes-3.0-flash'));
   console.log('AI-AGNES-TAIL-B02 enabled plugin accepts observed Agnes trailer PASS');
@@ -155,6 +175,15 @@ try{
   await ev("(()=>{const e=document.querySelector('.ws-ai-composer__model select');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,"+JSON.stringify(id)+");e.dispatchEvent(new Event('change',{bubbles:true}));})()");
   await clickText(panel+' button','新建');
   await wait("!document.querySelector('.ws-ai-chat textarea').disabled&&!!document.querySelector('.ws-ai-chat__sessions select').value");
+  await wait("document.querySelector('.ws-ai-input-capacity')?.dataset.aiInputLimit==='128'");
+  const other=await ev("Array.from(document.querySelector('.ws-ai-composer__model select').options).find(o=>o.textContent.includes('synthetic-two')).value");
+  const chooseModel=async v=>{await ev("(()=>{const e=document.querySelector('.ws-ai-composer__model select');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,"+JSON.stringify(v)+");e.dispatchEvent(new Event('change',{bubbles:true}));})()");};
+  await chooseModel(other);await wait("document.querySelector('.ws-ai-input-capacity')?.dataset.aiInputLimit==='32768'");
+  const long='x'.repeat(200);await fill('.ws-ai-chat textarea',long);
+  await chooseModel(id);await wait("document.querySelector('.ws-ai-input-capacity')?.dataset.aiInputLimit==='128'&&document.querySelector('.ws-ai-composer__send').disabled");
+  assert.equal(await ev("document.querySelector('.ws-ai-chat textarea').value"),long);
+  await shot('advanced-oversize-draft-retained');
+  await ev("document.querySelector('.ws-ai-chat textarea').select()");
   await fill('.ws-ai-chat textarea','CFG08 browser question');
   await wait("!document.querySelector('.ws-ai-chat__composer button[type=submit]').disabled");
   await click('.ws-ai-chat__composer button[type=submit]');

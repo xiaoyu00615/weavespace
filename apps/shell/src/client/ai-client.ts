@@ -1,11 +1,13 @@
 import type {AiAdapterPluginInfo,AiAdapterPluginsPort,AiAdapterPluginChange} from '../../../../packages/contracts/ai-adapter-plugins.ts';
 import type {PluginManifest,PluginStatus} from '../../../../packages/contracts/types.ts';
 import {validateManifest} from '../../../../packages/plugin-runtime/index.ts';
+import {parseAiApprovedParameterViews} from '../../../../packages/contracts/ai-approved-parameter-view.ts';
 import {parseAiProviderCatalogV2} from '../../../../packages/contracts/ai-provider-catalog.ts';
 import {parseAiProviderProbeDiagnostic} from '../../../../packages/contracts/ai-provider-settings.ts';
 import type {AiProviderSettingsState,AiProviderSettingsPort,AiProviderSettingsSaveResult,AiProviderProbeResult,AiProviderProbeFailure,AiProviderOperationOptions,AiProviderOperationPhase,AiApprovalModeResult} from '../../../../packages/contracts/ai-provider-settings.ts';
 import {parseAiCatalog} from '../../../../packages/contracts/ai-model-catalog.ts';
 import {isAiImageMime,AI_IMAGE_INPUT_MAX_COUNT,AI_IMAGE_INPUT_MAX_BYTES,AI_IMAGE_INPUT_TOTAL_BYTES,type AiImageWire} from '../../../../packages/contracts/ai-image-input.ts';
+import {parseAiInputLimits} from '../../../../packages/contracts/ai-local-model-limits.ts';
 import type {AiClientPort,AiConversation,AiMessage,AiProfile,AiTurnResult,AiTurnEvent} from '../../../../packages/contracts/ai-client.ts';
 import {parseTitlePage,parseTitleEdit} from '../../../../packages/contracts/ai-session-title-view.ts';
 import {parseAiModelVisuals} from '../../../../packages/contracts/ai-adapter-visual.ts';
@@ -94,7 +96,7 @@ export function createAiClient(allowed:()=>boolean=()=>false,readDisplayName:()=
    new Set(s.configuredProviderIds).size!==s.configuredProviderIds.length)throw Error('配置状态异常');
   if(s.approvalMode!==undefined&&s.approvalMode!=='strict'&&s.approvalMode!=='personal')throw Error('批准模式异常');
   if(s.approvalModeEditable!==undefined&&typeof s.approvalModeEditable!=='boolean'||s.approvalModeRemembered!==undefined&&typeof s.approvalModeRemembered!=='boolean')throw Error('批准模式状态异常');
-  return {catalog,revision:s.revision,canSave:s.canSave,configuredProviderIds:s.configuredProviderIds as string[],...(s.approvalMode?{approvalMode:s.approvalMode}:{}),...(s.approvalModeEditable===true?{approvalModeEditable:true,approvalModeRemembered:s.approvalModeRemembered===true}:{})};
+  return {catalog,...(Object.hasOwn(s,'approvedParameters')?{approvedParameters:parseAiApprovedParameterViews(s.approvedParameters,catalog)}:{}),revision:s.revision,canSave:s.canSave,configuredProviderIds:s.configuredProviderIds as string[],...(s.approvalMode?{approvalMode:s.approvalMode}:{}),...(s.approvalModeEditable===true?{approvalModeEditable:true,approvalModeRemembered:s.approvalModeRemembered===true}:{})};
  };
  const pluginInfo=(value:unknown):AiAdapterPluginInfo=>{
   const v=object(value),m=object(v.manifest);
@@ -366,7 +368,7 @@ export function createAiClient(allowed:()=>boolean=()=>false,readDisplayName:()=
   async models(projectId){
    const b=await guardedJson('models',{projectId});
    if(!Array.isArray(b.profiles)||b.profiles.length>32)throw Error('模型列表异常');
-   const profiles=b.profiles.map((v):AiProfile=>{const p=object(v);if(typeof p.id!=='string'||typeof p.label!=='string'||typeof p.model!=='string'||p.supportsImages!==undefined&&typeof p.supportsImages!=='boolean')throw Error('模型格式异常');return {id:p.id,label:p.label,model:p.model,...(p.supportsImages===true?{supportsImages:true}:{})};});
+   const profiles=b.profiles.map((v):AiProfile=>{const p=object(v);if(typeof p.id!=='string'||typeof p.label!=='string'||typeof p.model!=='string'||p.supportsImages!==undefined&&typeof p.supportsImages!=='boolean')throw Error('模型格式异常');return {id:p.id,label:p.label,model:p.model,...(p.supportsImages===true?{supportsImages:true}:{}),...(Object.hasOwn(p,'inputLimits')?{inputLimits:parseAiInputLimits(p.inputLimits)}:{})};});
    if(b.groups===undefined)return profiles;
    if(!Array.isArray(b.groups)||b.groups.length>32)throw Error('服务商分组异常');
    const byId=new Map<string,{providerId:string;providerName:string}>(),groups=new Set<string>();

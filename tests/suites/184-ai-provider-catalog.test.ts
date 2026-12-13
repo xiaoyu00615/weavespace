@@ -60,3 +60,27 @@ test('CFG01-07 legacy V2 models default to text-only; image capability is an exp
  for(const value of ['true',1,null,{},[]])assert.throws(()=>parseAiProviderCatalogV2(catalog(provider('p1',[{...model(),supportsImages:value}]))));
  assert.throws(()=>parseAiProviderCatalogV2(catalog(provider('p1',[{...model(),supportsVision:true}]))));
 });
+
+
+test('ML02A-C01 old V2 and empty optional settings preserve legacy canonical bytes',()=>{
+ const old=parseAiProviderCatalogV2(catalog(provider()));
+ const empty=parseAiProviderCatalogV2(catalog({...provider(),parameterDefaults:{},models:[{...model(),parameters:{}}]}));
+ assert.deepEqual(empty,old);assert.equal(JSON.stringify(empty),JSON.stringify(old));
+ assert.equal(Object.hasOwn(old.providers[0],'parameterDefaults'),false);assert.equal(Object.hasOwn(old.providers[0].models[0],'parameters'),false);
+});
+test('ML02A-C02 per-provider defaults and model overrides roundtrip including explicit null and zero',()=>{
+ const v=parseAiProviderCatalogV2(catalog({...provider(),parameterDefaults:{maxInputChars:32768,maxOutputTokens:8192},models:[{...model(),parameters:{maxOutputTokens:null,temperature:0}},{...model('m2','other'),parameters:{maxOutputTokens:4096}}]}));
+ assert.deepEqual(v.providers[0].parameterDefaults,{maxInputChars:32768,maxOutputTokens:8192});
+ assert.deepEqual(v.providers[0].models[0].parameters,{maxOutputTokens:null,temperature:0});
+ assert.deepEqual(parseAiProviderCatalogV2(JSON.parse(JSON.stringify(v))),v);
+ assert.ok(Object.isFrozen(v.providers[0].parameterDefaults));assert.ok(Object.isFrozen(v.providers[0].models[0].parameters));
+});
+test('ML02A-C03 reject malformed, unknown and conflicting parameter fields without clipping',()=>{
+ for(const bad of [null,undefined,[],{apiKey:'secret'},{maxOutputTokens:'4096'},{maxInputChars:0},{temperature:3},{maxInputBytes:600000},{contextWindowTokens:4096,maxOutputTokens:8192}]){
+  assert.throws(()=>parseAiProviderCatalogV2(catalog({...provider(),parameterDefaults:bad})));
+  assert.throws(()=>parseAiProviderCatalogV2(catalog({...provider(),models:[{...model(),parameters:bad}]})));
+ }
+ assert.throws(()=>parseAiProviderCatalogV2(catalog({...provider(),parameterDefaults:{contextWindowTokens:4096},models:[{...model(),parameters:{maxOutputTokens:8192}}]})));
+ const getter=Object.defineProperty(provider(),'parameterDefaults',{enumerable:true,get(){throw Error('getter must not run');}});
+ assert.throws(()=>parseAiProviderCatalogV2(catalog(getter)),/Invalid AI provider catalog/);
+});

@@ -9,6 +9,7 @@ mkdirSync(dir,{recursive:true});
 const report={scope:'actual Shell + managed Host + native session storage; synthetic upstream/vault, no real provider',head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cases:[],snapshots:[],requests:[],responses:[]};
 let ws,seq=0,exit=2;
 let discardDecision=null,discardDialogs=0,stageDecision=null,stageDialogs=0,dialogError=null,denyRead=false,readDenials=0,denyCatalog=false,catalogDenials=0;
+const historyRoutes=['/api/extensions/ai/read-turns','/api/extensions/ai/read-image-turns','/api/extensions/ai/read'];
 const pending=new Map();
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const http=async path=>{const r=await fetch('http://127.0.0.1:'+port+path,{signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error('CDP HTTP '+r.status);return r.json()};
@@ -48,6 +49,21 @@ async function openPanel(){
  await click('#workbench-nav-projects');await wait(exists('.ws-side-dock [aria-label="AI 对话"]'));
  await click('.ws-side-dock [aria-label="AI 对话"]');await wait(exists(panel));
 }
+// Wait for the actual new denied response, not the transient loading banner.
+async function waitForHistoryDenial(path,denialsBefore,requestsBefore,responsesBefore){
+ for(let i=0;i<120;i++){
+  if(readDenials>denialsBefore&&report.responses.slice(responsesBefore).some(q=>q.path===path&&q.status===503))break;
+  await delay(100);
+ }
+ assert.ok(readDenials>denialsBefore,'fresh history denial required');
+ assert.ok(report.responses.slice(responsesBefore).some(q=>q.path===path&&q.status===503),'actual intercepted response required');
+ const reads=report.requests.slice(requestsBefore).filter(q=>historyRoutes.includes(q.path));
+ assert.ok(reads.some(q=>q.path===path),'active history endpoint must be requested');
+ assert.ok(reads.every(q=>q.path===path),'no history protocol fallback');
+ await wait("!!document.querySelector('.ws-ai-chat__actions button')&&Array.from(document.querySelectorAll('.ws-ai-chat__actions button')).some(e=>e.textContent==='重试读取历史')&&document.querySelector('.ws-ai-chat__composer')?.dataset.aiComposerState==='history-unconfirmed'&&!document.querySelector('.ws-ai-chat textarea')?.disabled");
+ await wait(text(panel,'历史未确认 · 暂停发送'));
+ assert.equal(await ev("document.querySelector('.ws-ai-chat button[type=submit]').disabled"),true);
+}
 async function togglePlugin(on){
  await click('#workbench-nav-plugins');
  await wait(exists('[data-plugin-select="weavespace.ai-chat"]'));
@@ -76,7 +92,7 @@ try{
    const id=m.params.requestId;
    if(denyCatalog&&new URL(m.params.request.url).pathname==='/api/extensions/ai/model-catalog-state'){
     catalogDenials++;void send('Fetch.fulfillRequest',{requestId:id,responseCode:503,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({status:'unavailable'})).toString('base64')});
-   }else if(denyRead&&['/api/extensions/ai/read-turns','/api/extensions/ai/read-image-turns'].includes(new URL(m.params.request.url).pathname)){
+   }else if(denyRead&&historyRoutes.includes(new URL(m.params.request.url).pathname)){
     readDenials++;
     void send('Fetch.fulfillRequest',{requestId:id,responseCode:503,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({status:'unavailable'})).toString('base64')});
    }else void send('Fetch.continueRequest',{requestId:id});
@@ -135,9 +151,14 @@ try{
  });
  await test('AIUX02-B04 read-turns failure blocks send; no downgrade or automatic replay',async()=>{
   await click('#workbench-nav-plugins');
-  denyRead=true;await send('Fetch.enable',{patterns:[{urlPattern:'*/api/extensions/ai/read-turns',requestStage:'Request'},{urlPattern:'*/api/extensions/ai/read-image-turns',requestStage:'Request'}]});
+  const observedHistory=report.requests.filter(q=>historyRoutes.includes(q.path)).at(-1)?.path;
+  assert.ok(observedHistory&&observedHistory!=='/api/extensions/ai/read','must observe actual turn-history protocol before fault injection');
+  const denialsBefore=readDenials,requestsBefore=report.requests.length,responsesBefore=report.responses.length;
+  denyRead=true;await send('Fetch.enable',{patterns:historyRoutes.map(path=>({urlPattern:'*'+path,requestStage:'Request'}))});
   try{
-   await openPanel();await wait(text(panel,'历史未确认 · 暂停发送'));assert.ok(readDenials>0);
+   await openPanel();
+   await waitForHistoryDenial(observedHistory,denialsBefore,requestsBefore,responsesBefore);
+   assert.ok(readDenials>denialsBefore,'fresh denial required');
    assert.equal(await ev("document.querySelector('.ws-ai-chat button[type=submit]').disabled"),true);
    const before=report.requests.filter(q=>q.path==='/api/extensions/ai/send').length;
    await ev("document.querySelector('.ws-ai-chat__composer').requestSubmit()");await delay(150);
@@ -176,9 +197,14 @@ try{
   await resize('End');await wait("document.querySelector('.ws-ai-chat').clientWidth>420");
   const check=()=>ev("(()=>{const g=document.querySelector('[data-ai-turn-status=completed]'),u=g.querySelector('.ws-ai-chat__message--user'),a=g.querySelector('.ws-ai-chat__message--assistant'),gr=g.getBoundingClientRect(),ur=u.getBoundingClientRect(),ar=a.getBoundingClientRect();return {user:getComputedStyle(u).backgroundColor,model:getComputedStyle(a).backgroundColor,inside:ur.right<=gr.right&&ar.left>=gr.left,align:ur.right>ar.right||ur.left>ar.left,overflow:document.querySelector('.ws-ai-chat__history').scrollWidth<=document.querySelector('.ws-ai-chat__history').clientWidth+1}})()");
   const wide=await check();assert.equal(wide.user,'rgb(239, 240, 242)');assert.equal(wide.model,'rgb(247, 247, 248)');assert.ok(wide.inside&&wide.align&&wide.overflow);
+  const compact=()=>ev("(()=>{const g=document.querySelector('[data-ai-turn-status=completed]');const cards=[...g.querySelectorAll('article')];return {gap:parseFloat(getComputedStyle(g).gap),padding:parseFloat(getComputedStyle(g).paddingTop),cards:cards.map(c=>{const h=c.querySelector('.ws-ai-message__header'),b=h.querySelector('button[aria-label=复制原文]'),r=c.getBoundingClientRect(),q=b.getBoundingClientRect();return {icon:!!b.querySelector('svg'),label:b.getAttribute('aria-label'),inside:q.left>=r.left-1&&q.right<=r.right+1,width:q.width,copyInHeader:!!h.querySelector('.ws-ai-copy'),bodyCopy:!!c.querySelector(':scope>.ws-ai-copy'),metadata:!!h.querySelector('[data-ai-chars]'),time:!!h.querySelector('time')}})}})()");
+  const compactWide=await compact();assert.ok(compactWide.gap<=8&&compactWide.padding<=7&&compactWide.cards.length===2);
+  for(const c of compactWide.cards)assert.ok(c.icon&&c.inside&&c.width<=28&&c.copyInHeader&&!c.bodyCopy&&c.metadata&&c.time);
+
   await shot('layout-wide');
   await resize('Home');await wait("document.querySelector('.ws-ai-chat').clientWidth<300");
-  const narrow=await check();assert.ok(narrow.inside&&narrow.overflow);await shot('layout-narrow');
+  const narrow=await check();assert.ok(narrow.inside&&narrow.overflow);
+  const compactNarrow=await compact();assert.ok(compactNarrow.cards.every(c=>c.inside&&c.copyInHeader&&c.icon&&c.metadata));await shot('layout-narrow');
   assert.equal(await ev("!!document.querySelector('.ws-ai-markdown script,.ws-ai-markdown img,.ws-ai-markdown iframe,.ws-ai-markdown a[href=\"/api/session-token\"]')"),false);
   assert.equal(await ev("!!window.__layoutInjected"),false);
   assert.equal(await ev("document.querySelector('.ws-ai-markdown a').getAttribute('rel')"),'noopener noreferrer');
@@ -192,12 +218,18 @@ try{
   await wait(text('.ws-ai-markdown__code','已复制'));
   const expected=await ev("document.querySelector('.ws-ai-markdown__code code').textContent");
   assert.equal(await ev('navigator.clipboard.readText()'),expected);
+  assert.equal(await ev("!!document.querySelector('.ws-ai-markdown__code button[aria-label=复制代码] svg')"),true);
+  const userText=await ev("document.querySelector('.ws-ai-chat__message--user .ws-ai-message__body').textContent");
+  await click('.ws-ai-chat__message--user .ws-ai-message__header button[aria-label=复制原文]');
+  await wait(text('.ws-ai-chat__message--user .ws-ai-message__header','已复制'));
+  assert.equal(await ev('navigator.clipboard.readText()'),userText,'copy user source exactly');
   await fill(panel+' textarea','layout-stream');
   await wait("!document.querySelector('.ws-ai-chat button[type=submit]')?.disabled");
   await click(panel+' button[type=submit]');
   await wait(exists('[data-ai-turn-status="streaming"] .ws-ai-chat__message--assistant [data-ai-chars="3"]'));
   await ev("document.querySelector('.ws-ai-chat__history').scrollTop=0");
   await wait(exists('.ws-ai-history__bottom'));
+  assert.equal(await ev("!!document.querySelector('.ws-ai-history__bottom[aria-label=回到底部] svg')"),true);
   await wait(exists('[data-ai-turn-status="streaming"] .ws-ai-chat__message--assistant [data-ai-chars="8"]'));
   assert.ok(await ev("document.querySelector('.ws-ai-chat__history').scrollTop<48"));
   await click('.ws-ai-history__bottom');
@@ -265,6 +297,10 @@ try{
  await test('AIUX04-B12 height grows, clamps, scrolls and shrinks; independent session draft',async()=>{
   const n=countSends(),height=()=>ev("document.querySelector('.ws-ai-chat textarea').getBoundingClientRect().height");
   await replaceDraft('short');await wait("document.querySelector('.ws-ai-chat textarea').getBoundingClientRect().height===48");
+  const cap=await ev("(()=>{const m=document.querySelector('.ws-ai-input-capacity'),f=document.querySelector('.ws-ai-chat__composer'),t=f.querySelector('.ws-ai-composer__toolbar');return {used:m.dataset.aiInputUsed,limit:m.dataset.aiInputLimit,height:f.getBoundingClientRect().height,toolbar:t.getBoundingClientRect().height,footer:!!f.querySelector('.ws-ai-composer__footer'),modelInRow:!!t.querySelector('.ws-ai-composer__model select'),text:m.getAttribute('aria-valuetext')}})()");
+  assert.equal(cap.used,'5');assert.equal(cap.limit,'16384');assert.equal(cap.footer,false);assert.equal(cap.modelInRow,true);assert.ok(cap.height<=108&&cap.toolbar<=34);assert.ok(cap.text.includes('非 Token'));
+  await ev("document.querySelector('.ws-ai-input-capacity').focus()");
+  assert.equal(await ev("document.activeElement?.getAttribute('role')"),'meter');
   await replaceDraft('one\ntwo\nthree\nfour');await wait("document.querySelector('.ws-ai-chat textarea').getBoundingClientRect().height>48");assert.ok(await height()<176);
   const long=Array.from({length:30},(_,i)=>'line '+i).join('\n');await replaceDraft(long);
   await wait("document.querySelector('.ws-ai-chat textarea').getBoundingClientRect().height===176");
@@ -299,9 +335,12 @@ try{
  });
  await test('AIUX04-B14 history unconfirmed allows input but all submit paths blocked; retry preserves draft',async()=>{
   const n=countSends();await click('#workbench-nav-plugins');
-  denyRead=true;await send('Fetch.enable',{patterns:[{urlPattern:'*/api/extensions/ai/read-turns',requestStage:'Request'},{urlPattern:'*/api/extensions/ai/read-image-turns',requestStage:'Request'}]});
+  const observedHistory=report.requests.filter(q=>historyRoutes.includes(q.path)).at(-1)?.path;
+  assert.ok(observedHistory&&observedHistory!=='/api/extensions/ai/read','must observe actual turn-history protocol before fault injection');
+  const denialsBefore=readDenials,requestsBefore=report.requests.length,responsesBefore=report.responses.length;
+  denyRead=true;await send('Fetch.enable',{patterns:historyRoutes.map(path=>({urlPattern:'*'+path,requestStage:'Request'}))});
   try{
-   await openPanel();await wait(text(panel,'历史未确认 · 暂停发送'));await ready();await replaceDraft('keep locked draft');await focus();await key();await key(2);
+   await openPanel();await waitForHistoryDenial(observedHistory,denialsBefore,requestsBefore,responsesBefore);await ready();await replaceDraft('keep locked draft');await focus();await key();await key(2);
    await ev("document.querySelector('.ws-ai-chat__composer').requestSubmit()");await delay(150);
    assert.equal(countSends(),n);assert.equal(await getDraft(),'keep locked draft');assert.equal(await ev("document.querySelector('.ws-ai-chat button[type=submit]').disabled"),true);
   }finally{denyRead=false;await send('Fetch.disable');}

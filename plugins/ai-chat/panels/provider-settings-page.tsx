@@ -2,6 +2,8 @@ import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {parseAiProviderCatalogV2,canonicalAiBaseUrl,type AiProviderCatalogV2,type AiProviderV2,type AiModelV2} from '../../../packages/contracts/ai-provider-catalog.ts';
 import {parseAiProviderProbeDiagnostic} from '../../../packages/contracts/ai-provider-settings.ts';
 import type {AiProviderKeyEdit,AiProviderSettingsPort,AiProviderSettingsState,AiProviderProbeRequest,AiProviderProbeFailure,AiProviderOperationPhase,AiProviderOperationOptions,AiProviderApprovalMode} from '../../../packages/contracts/ai-provider-settings.ts';
+import {parseAiApprovedParameterViews} from '../../../packages/contracts/ai-approved-parameter-view.ts';
+import {ModelParameterEditor} from '../components/model-parameter-editor.tsx';
 import type {AiWorkState} from '../work-state.ts';
 import './settings-page.css';
 import './provider-settings-page.css';
@@ -15,7 +17,7 @@ const readState=(s:AiProviderSettingsState):AiProviderSettingsState=>{
   !Array.isArray(s.configuredProviderIds)||new Set(s.configuredProviderIds).size!==s.configuredProviderIds.length||
   s.configuredProviderIds.some(id=>!catalog.providers.some(p=>p.id===id))||
   (s.revision===null&&catalog.providers.length!==0))throw Error('invalid state');
- return {...s,catalog};
+ return {...s,catalog,...(s.approvedParameters===undefined?{}:{approvedParameters:parseAiApprovedParameterViews(s.approvedParameters,catalog)})};
 };
 const probeFailure:Record<AiProviderProbeFailure,string>={denied:'未授权',cancelled:'本次批准已取消','approval-timeout':'等待 Windows 批准超时，请重新测试','approval-unavailable':'无法打开 Windows 批准窗口，请检查本机 Host',conflict:'配置版本已变化，请重新读取',invalid:'配置无效', 'missing-key':'请填写当前地址的 API Key',auth:'密钥认证失败 (401)',forbidden:'服务商拒绝请求 (403)', 'not-found':'接口或模型不存在 (404)', 'rate-limit':'请求受限或额度不足 (429)',payment:'需要付费或额度不足 (402)',network:'网络连接失败',timeout:'请求超时',protocol:'响应协议不兼容',provider:'服务商请求失败',unavailable:'连接未确认',limit:'响应超出限制',busy:'已有操作正在进行'};
 const failureText={conflict:'配置已变化，请核对已保存目录。当前草稿未覆盖。',denied:'Host 管理授权未确认。',invalid:'配置校验失败，请检查输入。',unavailable:'保存未确认，当前草稿保留。',unknown:'保存结果未知。请重新读取并核对，禁止自动重试。',cancelled:'已取消保存，当前草稿保留。','approval-timeout':'等待 Windows 批准超时，当前草稿保留。','approval-unavailable':'无法打开 Windows 批准窗口，当前草稿保留。'} as const;
@@ -235,6 +237,7 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
     <p>同一服务商的模型共享此密钥。改变请求地址会清除未保存密钥输入；旧地址密钥不会自动用于新地址。</p>
     <div className="ws-ai-provider-actions"><button type="button" disabled={busy||(!configured&&!edit)} onClick={()=>changeKey(current.id,{providerId:current.id,operation:'clear'})}>清除已保存密钥（待保存）</button>{edit?.operation==='clear'&&<button type="button" disabled={busy} onClick={()=>changeKey(current.id,undefined)}>撤销清除</button>}</div>
     <label className="ws-ai-provider-check"><input type="checkbox" checked={current.enabled} disabled={busy} onChange={e=>update(current.id,{enabled:e.target.checked})}/>启用服务商</label>
+    <ModelParameterEditor key={'provider:'+current.id} scope="provider" value={current.parameterDefaults} disabled={busy} onChange={v=>update(current.id,{parameterDefaults:v})}/>
     <div className="ws-ai-provider-heading"><h3>模型管理</h3><button type="button" disabled={busy||count>=32} onClick={()=>addModel(current)}>＋ 添加模型</button></div>
     <p className="ws-ai-provider-model-note">每个模型独立声明图片输入能力。默认关闭；开启前请确认服务商实际支持接收图片。</p>
     {port.probe&&<div className="ws-ai-provider-actions"><button type="button" data-provider-discover disabled={!canProbe} onClick={()=>void probe('discover')}>获取模型列表</button></div>}
@@ -245,6 +248,7 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
      <label>模型名称 / Model ID<input data-model-field="id" maxLength={256} disabled={busy} value={m.modelId} onChange={e=>editModel(current,m.id,{modelId:e.target.value})}/></label>
      <label>展示名称<input data-model-field="label" maxLength={128} disabled={busy} value={m.displayName} onChange={e=>editModel(current,m.id,{displayName:e.target.value})}/></label>
      <div className="ws-ai-provider-actions"><label className="ws-ai-provider-check"><input type="checkbox" checked={m.enabled} disabled={busy} onChange={e=>editModel(current,m.id,{enabled:e.target.checked})}/>启用模型</label><label className="ws-ai-provider-check"><input data-model-field="supports-images" type="checkbox" checked={m.supportsImages===true} disabled={busy} onChange={e=>editModel(current,m.id,{supportsImages:e.target.checked})}/>支持图片输入</label>{port.probe&&<button type="button" data-model-test disabled={!canProbe||!m.modelId.trim()} onClick={()=>void probe('test',m.modelId)}>{pending?.kind==='test'&&pending.target===m.modelId?'测试进行中…':'测试连接'}</button>}<button type="button" disabled={busy} onClick={()=>update(current.id,{models:current.models.filter(q=>q.id!==m.id)})}>移除模型</button></div>
+     <ModelParameterEditor scope="model" value={m.parameters} providerDefaults={current.parameterDefaults} approved={saved?.approvedParameters?.find(p=>p.profileId===m.id&&p.wireModel===m.modelId)} disabled={busy} onChange={v=>editModel(current,m.id,{parameters:v})}/>
      {modelResults.has(current.id+':'+m.modelId)&&<p role="status" className="ws-ai-provider-result" data-model-result={modelResults.get(current.id+':'+m.modelId)?.ok?'success':'error'}>{modelResults.get(current.id+':'+m.modelId)?.ok?'✓ ':'! '}{modelResults.get(current.id+':'+m.modelId)?.message}</p>}
     </div>)}
    </section>:<p>添加服务商后填写基础配置及模型。</p>}
@@ -255,6 +259,7 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
     <button type="button" data-provider-cancel onClick={stopOperation}>{pending.kind==='mode'?'取消等待':pending.kind==='save'?'停止等待':'取消测试'}</button>
    </div>}
    <p>{draft.dirty||keys.size?'有未保存修改。离开此页面会清除未保存的密钥，其他草稿在当前运行中保留。':'无未保存修改。'} {!normalized?'请填写完整且有效的基础配置和模型名称。':''}</p>
+   {catalog.providers.some(p=>Object.keys(p.parameterDefaults??{}).length||p.models.some(m=>Object.keys(m.parameters??{}).length))&&<p className="ws-ai-advanced__rollback" data-ai-parameter-rollback>高级参数保存后旧版严格解析器不兼容。若需回退，先在当前版本将所有高级参数恢复继承、保存并核对，再切换旧版。不要手动修改凭据或目录。</p>}
    <button type="button" data-provider-save disabled={!canSave} onClick={()=>void save()}>{pending?.kind==='save'?'保存处理中…':'保存配置'}</button>
    {notice&&<p role="status" data-provider-notice>{notice}</p>}
   </footer>

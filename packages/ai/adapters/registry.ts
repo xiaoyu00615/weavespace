@@ -5,6 +5,8 @@ export interface ChatAdapterContribution {
  readonly adapter:ChatFrameAdapter;
  /** Optional data-only presentation; does not grant transport authority. */
  readonly visual?:unknown;
+ /** Optional data-only defaults for the exact matched model; never authority or request parameters. */
+ readonly parameterSuggestions?:unknown;
  matches(endpoint:string,model:string):boolean;
 }
 export type ChatAdapterResolver=(endpoint:URL,model:string)=>ChatFrameAdapter;

@@ -1,6 +1,7 @@
 /** Trusted Host config only: endpoint cannot be supplied by chat messages or plugins. */
 import {ModelServiceError,type ModelAdapter,type ModelMessage} from './model-service.ts';
 import {ChatProtocolError} from './adapters/chat-protocol-error.ts';
+import {openAiChatRequestParameters} from './model-request-parameters.ts';
 import {resolveChatFrameAdapter,type ChatAdapterResolver} from './adapters/registry.ts';
 export {ChatProtocolError} from './adapters/chat-protocol-error.ts';
 const MAX_WIRE=2*1024*1024,MAX_FRAME=128*1024;
@@ -20,12 +21,14 @@ export function createChatCompletionsAdapter(endpoint:string,fetcher:typeof fetc
  return Object.freeze({
   async *stream(input:Parameters<ModelAdapter['stream']>[0]){
    const parser=resolve(url,input.model).createParser();
+   let options:ReturnType<typeof openAiChatRequestParameters>;
+   try{options=openAiChatRequestParameters(input.parameters);}catch{throw new ModelServiceError('configuration');}
    let response:Response;
    try{
     response=await fetcher(fixed,{
      method:'POST',redirect:'error',signal:input.signal,
      headers:{'Authorization':'Bearer '+input.credential,'Content-Type':'application/json','Accept':'text/event-stream'},
-     body:JSON.stringify({model:input.model,messages:wireMessages(input.messages),stream:true,n:1}),
+     body:JSON.stringify({model:input.model,messages:wireMessages(input.messages),stream:true,n:1,...options}),
     });
    }catch{throw new ModelServiceError(input.signal.aborted?'cancelled':'network');}
    if(!response.ok||!response.body||!response.headers.get('content-type')?.toLowerCase().startsWith('text/event-stream')){
