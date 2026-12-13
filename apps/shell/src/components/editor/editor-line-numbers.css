@@ -13,6 +13,9 @@
   min-width: 0;
   min-height: 0;
   width: 0;
+  /* Native textarea and the block mirror must resolve the same line advance.
+     Unitless 1.8 at 13px accumulates different subpixel rounding over wrapped lines. */
+  line-height: 24px;
 }
 
 .ws-line-editor__gutter {
