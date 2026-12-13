@@ -22,7 +22,8 @@
 | CHAT-UX-05 | 压缩消息与轮次间距，原文复制进入消息头，代码复制及回到底部使用统一图标，保留完整统计、Markdown 与滚动语义 | 实施候选 |
 | MODEL-LIMIT-02A | 兼容旧 V2 可选 `parameterDefaults` / `parameters`，严格校验、批准摘要、现有认证持久化/读回、Windows 新进程复核；仍不激活请求参数 | 实施候选 |
 | MODEL-LIMIT-02B | 已激活适配器数据型建议、精确匹配/冲突/停用回退、逐字段来源、Host 内授权模型候选投影 | 实施候选 |
-| MODEL-LIMIT-03 | Host + 存储 + 传输边界，真实协议参数及错误处理；先做 RED | 待实施 |
+| MODEL-LIMIT-03A | 实际 OpenAI-compatible Chat Completions JSON 请求参数；先冻结 RED 专项 | RED 候选 |
+| MODEL-LIMIT-03B | 请求超时与共享容量策略、Host/存储/传输边界，保持安全门禁 | 待实施 |
 | MODEL-LIMIT-04 | 高级设置折叠、预设、容量指示环，旧配置与草稿迁移/切换 | 待实施 |
 | CHAT-UX-06 | 窄宽屏/键盘/IME/图片/统计、历史未确认/负对照、集成验收 | 待实施 |
 
@@ -35,3 +36,7 @@
 ### 插件建议机制
 
 沿用可信内置注册、零权限请求和激活状态，不新增动态代码入口。建议为严格数据对象，仅匹配已批准 canonical endpoint + wire model；多适配器冲突或非法数据回退内置与用户配置，交叉参数不兼容时舍弃建议而非用户值。每次候选读取重新解析激活状态，用户字段不写回、不删除。Agnes 无经验证容量规格，暂不提供编造数值；专项使用合成建议验证真实插件生命周期。投影仅在 Host 内部，不开放 HTTP 或真实请求参数，MODEL-LIMIT-03/04 再接入。
+
+### MODEL-LIMIT-03A 冻结测试和边界
+
+现有通用 openai-chat-completions 协议先映射 `maxOutputTokens` → `max_tokens`、`temperature` → `temperature`、`topP` → `top_p`。未配置或显式 null 不发送，0 作为合法采样值保留；其他协议方言（如 max_completion_tokens）需独立可验证能力契约，不自动尝试替代字段、不自动重发。候选来源每次授权 run 解析一次；禁止 renderer 请求注入。真实上游拒绝按现有 provider 错误处理。保留 finish_reason=length 的 limit 状态、64KiB 输出、64KiB 单条存储、256KiB/128 条上下文及图像预算；不把 Token 当字节。超时、输入容量和更多协议方言另在 03B 或后续专项处理。测试使用合成上游，不能当作所有供应商兼容实证。
