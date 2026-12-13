@@ -29,7 +29,7 @@ jobs:
       - name: Conversation view, usage projection and renderer client contracts
         run: |
           set -o pipefail
-          node --experimental-strip-types --test tests/suites/194-ai-ux-03-conversation-view.test.ts tests/suites/199-ai-ux-06b-usage-display.test.ts tests/native/ai-renderer-client.test.mjs 2>&1 | tee ai-ux-06b.tap
+          node --experimental-strip-types --test tests/native/ai-model-service.test.mjs tests/native/ai-run-metrics.test.mjs tests/suites/194-ai-ux-03-conversation-view.test.ts tests/suites/199-ai-ux-06b-usage-display.test.ts tests/native/ai-renderer-client.test.mjs 2>&1 | tee ai-ux-06b.tap
       - name: Root, Host and Shell typecheck plus production build
         run: |
           npm ci --ignore-scripts
