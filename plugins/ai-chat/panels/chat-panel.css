@@ -65,6 +65,7 @@
 .ws-ai-composer__toolbar{position:relative;display:flex;align-items:center;gap:3px;min-width:0}
 .ws-ai-composer__spacer{flex:1 1 0;min-width:0}
 .ws-ai-composer__toolbar .ws-ai-composer__model{flex:1 1 0;min-width:0;max-width:100%}
+.ws-ai-composer__toolbar:has(.ws-ai-composer__model) .ws-ai-composer__spacer{flex:0 0 0}
 .ws-ai-composer__model .ws-ai-picker{position:relative;gap:0}
 .ws-ai-composer__model .ws-ai-picker__row{align-items:center;gap:2px}
 .ws-ai-chat .ws-ai-composer__model .ws-ai-picker__row label>span{display:none}
@@ -146,4 +147,4 @@
 .ws-ai-chat button.ws-ai-icon-button.ws-ai-composer__send{background:var(--text);color:var(--surface);border-color:var(--text);width:30px;height:30px;min-height:30px}
 .ws-ai-chat button.ws-ai-icon-button.ws-ai-composer__send:not(:disabled):hover{background:var(--muted);color:var(--surface);border-color:var(--muted)}
 .ws-ai-chat button.ws-ai-icon-button.ws-ai-composer__send:disabled{opacity:.38}
-@container (max-width:210px){.ws-ai-composer__toolbar{flex-wrap:wrap}.ws-ai-composer__toolbar .ws-ai-composer__model{flex:1 0 100%;order:-1}.ws-ai-composer__spacer{flex:1 1 0}.ws-ai-composer__model .ws-ai-picker__search{min-width:0}}
+@container (max-width:210px){.ws-ai-composer__toolbar{flex-wrap:wrap}.ws-ai-composer__toolbar .ws-ai-composer__model{flex:1 0 100%;order:-1}.ws-ai-composer__toolbar:has(.ws-ai-composer__model) .ws-ai-composer__spacer{flex:1 1 0}.ws-ai-composer__model .ws-ai-picker__search{min-width:0}}
