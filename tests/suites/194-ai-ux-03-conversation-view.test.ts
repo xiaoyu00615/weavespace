@@ -76,3 +76,9 @@ test('AIUX03-L07 Markdown supports basic structures and never outputs active ima
  assert.ok(s.includes('"href":"https://example.test/"'));assert.ok(!s.includes('"href":"/api/session-token"'));assert.ok(!s.includes('"href":"https://example.test/image.png"'));
  assert.ok(s.includes('<script>alert(1)</script>'));assert.ok(s.includes('console.log(1)'));
 });
+
+test('AIUX03-L08 oversized Markdown remains exact inert plaintext',async()=>{
+ const p=await markdown(),raw='[link](https://example.test/)'+ 'x'.repeat(33000);
+ const rows=p.parseChatMarkdown(raw);
+ assert.deepEqual(rows,[{kind:'paragraph',inlines:[{kind:'text',value:raw}]}]);
+});

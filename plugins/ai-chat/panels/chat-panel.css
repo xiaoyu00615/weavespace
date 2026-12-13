@@ -9,11 +9,6 @@
 .ws-ai-chat button{cursor:pointer;white-space:nowrap}
 .ws-ai-chat button:disabled,.ws-ai-chat select:disabled,.ws-ai-chat textarea:disabled{opacity:.45;cursor:default}
 .ws-ai-chat button:focus-visible,.ws-ai-chat select:focus-visible,.ws-ai-chat input:focus-visible,.ws-ai-chat textarea:focus-visible{outline:2px solid var(--text);outline-offset:2px}
-.ws-ai-chat__history{flex:1;min-height:100px;overflow:auto;display:flex;flex-direction:column;gap:12px;padding-block:8px;border-block:1px solid var(--border)}
-.ws-ai-chat__message{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;padding:9px;border:1px solid var(--border);border-radius:6px}
-.ws-ai-chat__message strong{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);margin-bottom:4px}
-.ws-ai-chat__message--user{margin-left:16px}
-.ws-ai-chat__message--assistant{margin-right:16px}
 .ws-ai-chat__empty,.ws-ai-chat__notice,.ws-ai-chat__settings p,.ws-ai-chat__actions span{color:var(--muted);line-height:1.5;margin:0;overflow-wrap:anywhere}
 .ws-ai-chat__composer,.ws-ai-chat__settings{display:flex;flex-direction:column;gap:8px}
 .ws-ai-chat textarea{resize:vertical;min-height:64px;max-height:180px}
@@ -25,3 +20,33 @@
 .ws-ai-chat__profile code{color:var(--muted);font-size:11px;white-space:normal;overflow-wrap:anywhere}
 
 .ws-ai-chat__message strong svg{flex:0 0 18px;width:18px;height:18px;}
+
+/* Plugin-local semantic chat colors; no changes to Shell or theme plugins. */
+.ws-ai-chat{--ws-chat-user:#eff0f2;--ws-chat-model:#f7f7f8;--ws-chat-turn:var(--surface);container-type:inline-size}
+.ws-ai-history-frame{position:relative;flex:1;min-height:100px;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+.ws-ai-chat__history{flex:1;min-height:0;min-width:0;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:8px 1px;overscroll-behavior:contain;overflow-anchor:none;border-block:1px solid var(--border)}
+.ws-ai-turn{flex:0 0 auto;display:flex;flex-direction:column;gap:12px;min-width:0;padding:12px;border:1px solid var(--border);border-radius:6px;background:var(--ws-chat-turn);box-sizing:border-box}
+.ws-ai-chat__message{box-sizing:border-box;width:fit-content;min-width:0;max-width:96%;display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:6px;overflow-wrap:anywhere;color:var(--text);font-size:14px;font-weight:400;line-height:1.65}
+.ws-ai-chat__message--user{align-self:flex-end;max-width:85%;background:var(--ws-chat-user)}
+.ws-ai-chat__message--assistant{align-self:flex-start;background:var(--ws-chat-model)}
+.ws-ai-message__header{display:flex;flex-direction:column;gap:2px;padding-bottom:6px;border-bottom:1px solid var(--border);min-width:0}
+.ws-ai-chat .ws-ai-message__name{display:flex;align-items:center;gap:6px;margin:0;font-size:14px;font-weight:600;color:var(--text);line-height:1.35}
+.ws-ai-message__name span{min-width:0;overflow-wrap:anywhere}
+.ws-ai-message__metadata{display:flex;flex-wrap:wrap;gap:2px 5px;font-size:11px;font-variant-numeric:tabular-nums;line-height:1.4;color:var(--muted)}
+.ws-ai-message__body{min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.ws-ai-turn__metrics{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 8px;border-top:1px solid var(--border);padding-top:6px;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.ws-ai-copy{display:flex;flex-wrap:wrap;align-items:center;gap:5px;color:var(--muted);font-size:11px;line-height:1.35}
+.ws-ai-chat .ws-ai-copy button{font-size:11px;padding:2px 6px;white-space:normal}
+.ws-ai-markdown{min-width:0;display:flex;flex-direction:column;gap:8px}
+.ws-ai-markdown p,.ws-ai-markdown ul,.ws-ai-markdown ol,.ws-ai-markdown blockquote,.ws-ai-markdown pre{margin:0;min-width:0}
+.ws-ai-markdown ul,.ws-ai-markdown ol{padding-inline-start:1.4em}
+.ws-ai-markdown__heading{font-weight:600;font-size:15px}
+.ws-ai-markdown blockquote{border-left:2px solid var(--border);padding-left:8px;color:var(--muted)}
+.ws-ai-markdown a{color:inherit;text-decoration:underline;overflow-wrap:anywhere}
+.ws-ai-markdown pre,.ws-ai-markdown__table{max-width:100%;min-width:0;overflow-x:auto;white-space:pre;overflow-wrap:normal}
+.ws-ai-markdown__code{min-width:0;max-width:100%;border:1px solid var(--border);border-radius:4px;padding:6px}
+.ws-ai-markdown table{border-collapse:collapse;white-space:nowrap;font-size:12px}
+.ws-ai-markdown td,.ws-ai-markdown th{border:1px solid var(--border);padding:5px 8px;text-align:left}
+.ws-ai-markdown code{font-family:ui-monospace,monospace;font-size:.9em}
+.ws-ai-chat .ws-ai-history__bottom{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);background:var(--surface);box-shadow:0 1px 4px #00000012}
+@container (max-width:360px){.ws-ai-turn{padding:8px;gap:10px}.ws-ai-chat__message--user,.ws-ai-chat__message--assistant{max-width:100%}.ws-ai-chat__message{padding:8px}}

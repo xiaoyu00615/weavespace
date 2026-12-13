@@ -1,16 +1,17 @@
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
-import type {AiClientPort,AiConversation,AiMessage,AiProfile,AiProject} from '../../../packages/contracts/ai-client.ts';
+import type {AiClientPort,AiConversation,AiProfile,AiProject} from '../../../packages/contracts/ai-client.ts';
 import './chat-panel.css';
 import type {AiWorkState} from '../work-state.ts';
-import {selectAiModelVisual,type AiModelVisual} from '../../../packages/contracts/ai-adapter-visual.ts';
-import {MessageIdentityIcon} from '../components/message-identity-icon.tsx';
+import {type AiModelVisual} from '../../../packages/contracts/ai-adapter-visual.ts';
+import {legacyAiTurnHistory,type AiTurnHistory} from '../../../packages/contracts/ai-turn-view.ts';
+import {buildConversationRows,type PendingConversationTurn} from '../conversation-view.ts';
+import {ConversationHistory} from '../components/conversation-history.tsx';
 const noVisuals:readonly AiModelVisual[]=[];
 const noSubscribe=(_listener:()=>void)=>()=>{};
 const zeroRevision=()=>0;
-async function readHistory(port:AiClientPort,ref:AiConversation):Promise<readonly AiMessage[]>{
- if(!port.turns)return port.read(ref);
- const history=await port.turns.read(ref);
- return history.turns.flatMap(t=>[t.user,t.assistant].flatMap(m=>m?[{role:m.role,content:m.content,displayLabel:m.role==='user'?m.displayName??'你':m.model?.label??'AI · 模型未记录',...(m.role==='assistant'&&m.model?{profileId:m.model.profileId,wireModel:m.model.wireModel}:{})}]:[]));
+const emptyHistory:AiTurnHistory=Object.freeze({revision:0,turns:Object.freeze([])});
+async function readHistory(port:AiClientPort,ref:AiConversation):Promise<AiTurnHistory>{
+ return port.turns?port.turns.read(ref):legacyAiTurnHistory(await port.read(ref));
 }
 
 export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWorkState;openSettings?:()=>void}){
@@ -25,8 +26,9 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
  const [profiles,setProfiles]=useState<readonly AiProfile[]>([]);
  const [modelStatus,setModelStatus]=useState<'loading'|'ready'|'error'>('loading');
  const [profile,setProfile]=useState('');
- const [messages,setMessages]=useState<readonly AiMessage[]>([]);
- const [partial,setPartial]=useState('');
+ const [historyState,setHistoryState]=useState<{key:string;history:AiTurnHistory}|null>(null);
+ const [pending,setPending]=useState<{key:string;turn:PendingConversationTurn}|null>(null);
+ const [followSignal,setFollowSignal]=useState(0);
  const [busy,setBusy]=useState(false);
  const [loading,setLoading]=useState(false);
  const [historyReceipt,setHistoryReceipt]=useState<string|null>(null);
@@ -65,7 +67,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
  },[port]);
  useEffect(()=>{
   let current=true;generation.current++;
-  active.current?.abort();setIds([]);setSelectionScope(undefined);setDataId(null);setSession('');setMessages([]);setProfiles([]);setProfile('');setModelStatus('loading');setPartial('');setNotice('');setHistoryReceipt(null);
+  active.current?.abort();setIds([]);setSelectionScope(undefined);setDataId(null);setSession('');setHistoryState(null);setProfiles([]);setProfile('');setModelStatus('loading');setPending(null);setNotice('');setHistoryReceipt(null);
   if(!project){setLoading(false);return()=>{current=false;};}
   work.rememberChatProject(project);
   setLoading(true);
@@ -77,11 +79,11 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
   return()=>{current=false;};
  },[port,project]);
  useEffect(()=>{
-  let current=true;historyGeneration.current++;setMessages([]);setPartial('');setHistoryReceipt(null);
+  let current=true;historyGeneration.current++;setHistoryState(null);setPending(null);setHistoryReceipt(null);
   if(!project||!dataId||!session){setHistoryLoading(false);return()=>{current=false;};}
   const ref={projectId:project,projectDataId:dataId,sessionId:session};
   setHistoryLoading(true);
-  void readHistory(port,ref).then(m=>{if(current){setMessages(m);setHistoryReceipt(JSON.stringify(ref));setNotice('');}}).catch(()=>{if(current)setNotice('无法确认会话历史，已暂停发送，请重试读取历史。');}).finally(()=>{if(current)setHistoryLoading(false);});
+  void readHistory(port,ref).then(m=>{if(current){setHistoryState({key:JSON.stringify(ref),history:m});setHistoryReceipt(JSON.stringify(ref));setNotice('');}}).catch(()=>{if(current)setNotice('无法确认会话历史，已暂停发送，请重试读取历史。');}).finally(()=>{if(current)setHistoryLoading(false);});
   return()=>{current=false;};
  },[port,project,dataId,session,historyRetry]);
  useEffect(()=>{
@@ -96,7 +98,11 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
  const locked=busy||loading||historyLoading||work.isBusy();
  function ref():AiConversation|null{return project&&dataId&&session?{projectId:project,projectDataId:dataId,sessionId:session}:null;}
  const conversation=ref();
- const historyConfirmed=conversation!==null&&historyReceipt===JSON.stringify(conversation);
+ const conversationKey=conversation?JSON.stringify(conversation):'';
+ const history=historyState?.key===conversationKey?historyState.history:emptyHistory;
+ const visiblePending=pending?.key===conversationKey?pending.turn:null;
+ const rows=buildConversationRows(history,visiblePending);
+ const historyConfirmed=conversation!==null&&historyReceipt===conversationKey&&historyState?.key===conversationKey;
  const draft=conversation?work.message(conversation):'';
  function setDraft(value:string){const r=ref();if(r)work.setMessage(r,value);}
  async function create(){
@@ -107,7 +113,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
    const r=await port.create(project);
    if(!live.current||generation.current!==g)return;
    work.rememberSelection(project,r.projectDataId,r.sessionId,profile,selectionScope);
-   setDataId(r.projectDataId);setIds(old=>[...new Set([...old,r.sessionId])]);setSession(r.sessionId);setMessages([]);setPartial('');
+   setDataId(r.projectDataId);setIds(old=>[...new Set([...old,r.sessionId])]);setSession(r.sessionId);setHistoryState(null);setPending(null);
   }catch{if(live.current&&generation.current===g)setNotice('新建会话未确认，请重新打开面板核对。');}
   finally{finish();if(live.current&&generation.current===g)setLoading(false);}
  }
@@ -117,23 +123,27 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
   const finish=work.begin();if(!finish)return;
   const original=draft;
   const controller=new AbortController();active.current=controller;
-  const h=historyGeneration.current;setBusy(true);setHistoryReceipt(null);setPartial('');setNotice('');
+  const h=historyGeneration.current,key=JSON.stringify(r),selected=profiles.find(p=>p.id===profile);
+  const initial:PendingConversationTurn={baseRevision:history.revision,content,userCommitted:false,partial:'',phase:'streaming',...(selected?{selectedModel:{profileId:selected.id,label:selected.label,wireModel:selected.model}}:{})};
+  setBusy(true);setHistoryReceipt(null);setPending({key,turn:initial});setFollowSignal(v=>v+1);setNotice('');
+  const updatePending=(fn:(turn:PendingConversationTurn)=>PendingConversationTurn)=>setPending(old=>old?.key===key?{key,turn:fn(old.turn)}:old);
   const same=()=>live.current&&historyGeneration.current===h&&scope.current.project===r.projectId&&scope.current.session===r.sessionId;
   try{
    const transport=port.turns??port;
    const result=await transport.send(r,profile,content,event=>{
     if(event.type==='user-committed')work.commitMessage(r,original);
     if(!same())return;
-    if(event.type==='user-committed')setMessages(old=>[...old,{role:'user',content}]);
-    if(event.type==='delta')setPartial(old=>old+event.text);
+    if(event.type==='accepted')updatePending(t=>({...t,requestId:event.requestId}));
+    if(event.type==='user-committed')updatePending(t=>({...t,userCommitted:true}));
+    if(event.type==='delta')updatePending(t=>({...t,partial:t.partial+event.text}));
    },controller.signal);
    if(!same())return;
    try{
     const confirmed=await readHistory(port,r);
-    if(same()){setMessages(confirmed);setPartial('');setHistoryReceipt(JSON.stringify(r));}
-   }catch{if(same())setNotice('历史记录未确认，已暂停发送，请重试读取历史。');return;}
+    if(same()){setHistoryState({key,history:confirmed});setPending(null);setHistoryReceipt(key);}
+   }catch{if(same()){updatePending(t=>({...t,phase:'unconfirmed'}));setNotice('历史记录未确认，已暂停发送，请重试读取历史。');}return;}
    if(same())setNotice(result.status==='completed'?'':result.status==='cancelled'?'已停止生成；历史已重新核对。':'本次生成未完成，已重新核对历史。');
-  }catch{if(same())setNotice('通信异常，已暂停发送，请重试读取历史后核对。');}
+  }catch{if(same()){updatePending(t=>({...t,phase:'unconfirmed'}));setNotice('通信异常，已暂停发送，请重试读取历史后核对。');}}
   finally{finish();if(active.current===controller)active.current=null;if(same())setBusy(false);}
  }
  return <section className="ws-ai-chat" aria-label="AI 对话">
@@ -151,11 +161,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
   {work.isBusy()&&!busy&&<p role="status">AI 操作尚未结束，暂不能发起新操作或停用插件。</p>}
    <div className="ws-ai-chat__sessions"><label>会话<select value={session} disabled={locked} onChange={e=>{setSession(e.target.value);work.rememberSelection(project,dataId,e.target.value,profile,selectionScope);}}><option value="">选择会话</option>{ids.map((id,i)=><option key={id} value={id}>会话 {i+1} · {id.slice(0,8)}</option>)}</select></label><button type="button" disabled={locked||!project} onClick={()=>void create()}>＋ 新建</button></div>
    {conversation&&!historyConfirmed&&!locked&&<div className="ws-ai-chat__actions"><span role="status">历史未确认 · 暂停发送</span><button type="button" onClick={()=>setHistoryRetry(v=>v+1)}>重试读取历史</button></div>}
-   <div className="ws-ai-chat__history" role="log" aria-label="聊天历史" aria-live="polite">
-    {!messages.length&&!partial&&<p className="ws-ai-chat__empty">{loading||historyLoading?'正在读取会话…':session?'开始与 AI 对话':'请新建或选择项目会话'}</p>}
-    {messages.map((m,i)=><article key={i} className={'ws-ai-chat__message ws-ai-chat__message--'+m.role}><strong><MessageIdentityIcon role={m.role} modelVisual={selectAiModelVisual(visualRows,m.profileId,m.wireModel)}/>{m.displayLabel??(m.role==='user'?'你':'AI')}</strong><div>{m.content}</div></article>)}
-    {partial&&<article className="ws-ai-chat__message ws-ai-chat__message--assistant"><strong><MessageIdentityIcon role="assistant" modelVisual={selectAiModelVisual(visualRows,profile,profiles.find(p=>p.id===profile)?.model)}/>AI · 生成中</strong><div>{partial}</div></article>}
-   </div>
+   <ConversationHistory key={conversationKey} rows={rows} visuals={visualRows} followSignal={followSignal} empty={loading||historyLoading?'正在读取会话…':session?'开始与 AI 对话':'请新建或选择项目会话'}/>
    <form className="ws-ai-chat__composer" onSubmit={e=>{e.preventDefault();void send();}}>
     <label className="ws-ai-chat__input-label">消息<textarea aria-label="输入消息" value={draft} onChange={e=>setDraft(e.target.value)} disabled={locked||!session} rows={3} maxLength={16384} placeholder="输入消息…"/></label>
     <div className="ws-ai-chat__actions"><span>项目内保存 · 文本对话</span>{busy?<button type="button" onClick={()=>active.current?.abort()}>停止生成</button>:<button type="submit" disabled={locked||(modelStatus!=='ready'||confirmedModelRevision!==modelRevision)||!session||!profile||!historyConfirmed||!draft.trim()}>发送</button>}</div>
