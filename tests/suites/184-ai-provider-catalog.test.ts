@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {parseAiProviderCatalogV2,planLegacyAiProviderCatalog,canonicalAiBaseUrl} from '../../packages/contracts/ai-provider-catalog.ts';
 import {normalizeAiEndpoint} from '../../packages/contracts/ai-model-catalog.ts';
-const model=(id='m1',modelId='wire-model')=>({id,modelId,displayName:'展示名称',enabled:true});
+const model=(id='m1',modelId='wire-model'):{id:string;modelId:string;displayName:string;enabled:boolean;[key:string]:unknown}=>({id,modelId,displayName:'展示名称',enabled:true});
 const provider=(id='p1',models=[model()])=>({id,name:'供应商',protocol:'openai-chat-completions',baseUrl:'https://example.com/v1/',enabled:true,models});
 const catalog=(...providers:unknown[])=>({version:2,providers});
 test('CFG01-01 provider owns multiple independent model names; empty provider is allowed',()=>{
