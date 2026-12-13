@@ -1,0 +1,40 @@
+name: WeaveSpace AI-UX-06 usage timing contract
+on:
+  push:
+    branches: [wip/ai-ux-06-usage-timing]
+permissions:
+  contents: read
+jobs:
+  contract:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Exact SHA
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Existing model service and actual usage timing contracts
+        run: |
+          set -o pipefail
+          node --experimental-strip-types --test tests/native/ai-model-service.test.mjs tests/native/ai-run-metrics.test.mjs 2>&1 | tee ai-ux-06.tap
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-ux-06-${{ matrix.os }}
+          path: ai-ux-06.tap
+      - name: Source integrity
+        if: always()
+        run: git diff --exit-code HEAD --
