@@ -5,6 +5,7 @@
  * acquire a trusted head and bounded fragment reader, and separately perform CAS.
  */
 import { createHash } from 'node:crypto';
+import {parseImageReferences,type ImageReference} from './ai-image-attachment.ts';
 
 export const MAX_SESSION_MESSAGE_BYTES = 64 * 1024;
 export const MAX_SESSION_SEGMENT_BYTES = 400 * 1024;
@@ -16,6 +17,8 @@ export interface SessionScope {
 export interface SessionMessage {
   readonly role:'user'|'assistant';
   readonly content:string;
+  /** Only V2 image-bearing user segments have this field. */
+  readonly images?:readonly ImageReference[];
 }
 export interface SessionAppendRequest {
   readonly mutationId:string;
@@ -32,7 +35,7 @@ export type SessionAppendPlan =
   | {readonly status:'duplicate';readonly digest:string;readonly revision:number}
   | Failure;
 interface Segment {
-  readonly version:1;
+  readonly version:1|2;
   readonly projectDataId:string;
   readonly sessionId:string;
   readonly revision:number;
@@ -80,21 +83,24 @@ function validUnicode(text:string):boolean{
   }
   return true;
 }
-function messageOf(value:unknown):SessionMessage|null{
-  const v=fields(value,['role','content']);
+export function parseSessionMessage(value:unknown):SessionMessage|null{
+  const plain=fields(value,['role','content']);
+  const v=plain??fields(value,['role','content','images']);
   if(!v||(v.role!=='user'&&v.role!=='assistant')||typeof v.content!=='string'||
-    v.content.length===0||v.content.length>MAX_SESSION_MESSAGE_BYTES||
+    v.content.length>MAX_SESSION_MESSAGE_BYTES||
     !validUnicode(v.content)||Buffer.byteLength(v.content,'utf8')>MAX_SESSION_MESSAGE_BYTES)return null;
-  return Object.freeze({role:v.role,content:v.content});
+  if(plain)return v.content.length?Object.freeze({role:v.role,content:v.content}):null;
+  const images=parseImageReferences(v.images);
+  return v.role==='user'&&images?Object.freeze({role:v.role,content:v.content,images}):null;
 }
 function requestOf(value:unknown):SessionAppendRequest|null{
   const v=fields(value,['mutationId','expectedHead','message']);
   if(!v||!uuid(v.mutationId)||!validHead(v.expectedHead))return null;
-  const message=messageOf(v.message);
+  const message=parseSessionMessage(v.message);
   return message?{mutationId:v.mutationId,expectedHead:v.expectedHead,message}:null;
 }
 function canonical(scope:SessionScope,revision:number,parent:string|null,mutationId:string,message:SessionMessage):Segment{
-  return {version:1,projectDataId:scope.projectDataId,sessionId:scope.sessionId,revision,parent,mutationId,message};
+  return {version:message.images?2:1,projectDataId:scope.projectDataId,sessionId:scope.sessionId,revision,parent,mutationId,message};
 }
 function decode(raw:unknown,digest:string,scope:SessionScope):Segment|null{
   // Both UTF-16 and UTF-8 bounds precede hashing/parsing; the actual I/O adapter
@@ -103,12 +109,12 @@ function decode(raw:unknown,digest:string,scope:SessionScope):Segment|null{
      Buffer.byteLength(raw,'utf8')>MAX_SESSION_SEGMENT_BYTES||!validUnicode(raw)||hash(raw)!==digest)return null;
   try{
     const v=fields(JSON.parse(raw),['version','projectDataId','sessionId','revision','parent','mutationId','message']);
-    if(!v||v.version!==1||v.projectDataId!==scope.projectDataId||v.sessionId!==scope.sessionId||
+    if(!v||(v.version!==1&&v.version!==2)||v.projectDataId!==scope.projectDataId||v.sessionId!==scope.sessionId||
        typeof v.revision!=='number'||!Number.isInteger(v.revision)||v.revision<1||v.revision>MAX_SESSION_SEGMENTS||
        !validHead(v.parent)||!uuid(v.mutationId))return null;
     if((v.revision===1)!==(v.parent===null))return null;
-    const message=messageOf(v.message);
-    if(!message)return null;
+    const message=parseSessionMessage(v.message);
+    if(!message||(v.version===2)!==!!message.images)return null;
     const s=canonical(scope,v.revision,v.parent,v.mutationId,message);
     // Exact canonical bytes also reject duplicate keys, whitespace, reordered
     // properties, alternate escaping, and alternate numeric representations.
@@ -152,7 +158,7 @@ export function planSessionAppend(scope:SessionScope,head:string|null,read:Sessi
   const previous=chain.entries.find(e=>e.segment.mutationId===input.mutationId);
   if(previous){
     const s=previous.segment;
-    if(s.parent!==input.expectedHead||s.message.role!==input.message.role||s.message.content!==input.message.content)return failure('conflict');
+    if(s.parent!==input.expectedHead||JSON.stringify(s.message)!==JSON.stringify(input.message))return failure('conflict');
     return Object.freeze({status:'duplicate',digest:previous.digest,revision:s.revision});
   }
   if(input.expectedHead!==head||chain.entries.length>=MAX_SESSION_SEGMENTS)return failure('conflict');

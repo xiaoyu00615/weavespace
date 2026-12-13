@@ -6,7 +6,7 @@
  */
 import type { SessionScope, SessionMessage } from './ai-session-transaction.ts';
 import {parseRunMetrics,type RunMetrics} from '../contracts/ai-run-metrics.ts';
-import { MAX_SESSION_MESSAGE_BYTES, MAX_SESSION_SEGMENTS } from './ai-session-transaction.ts';
+import { parseSessionMessage, MAX_SESSION_SEGMENTS } from './ai-session-transaction.ts';
 
 export const MAX_TURN_METADATA_BYTES=4096;
 export interface CommittedMessage {
@@ -81,9 +81,8 @@ function scopeOf(v:unknown):SessionScope|null{
 function commitOf(v:unknown):CommittedMessage|null{
  const r=fields(v,['digest','revision','message']);
  if(!r||!digest(r.digest)||typeof r.revision!=='number'||!Number.isInteger(r.revision)||r.revision<1||r.revision>MAX_SESSION_SEGMENTS)return null;
- const m=fields(r.message,['role','content']);
- if(!m||(m.role!=='user'&&m.role!=='assistant')||typeof m.content!=='string'||!m.content||m.content.length>MAX_SESSION_MESSAGE_BYTES||!wellFormed(m.content)||Buffer.byteLength(m.content,'utf8')>MAX_SESSION_MESSAGE_BYTES)return null;
- return Object.freeze({digest:r.digest,revision:r.revision,message:Object.freeze({role:m.role,content:m.content})});
+ const m=parseSessionMessage(r.message);
+ return m?Object.freeze({digest:r.digest,revision:r.revision,message:m}):null;
 }
 function modelOf(v:unknown):TurnModelSnapshot|null{
  const r=fields(v,['profileId','label','wireModel']);

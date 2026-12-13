@@ -12,6 +12,8 @@ import { MAX_SESSION_SEGMENT_BYTES, MAX_SESSION_SEGMENTS, recoverSession,
   type SessionRecovery } from './ai-session-transaction.ts';
 import { MAX_TURN_METADATA_BYTES, messageMetadataName, terminalMetadataName, encodeMessageMetadata, decodeMessageMetadata, encodeTerminalMetadata, decodeTerminalMetadata, encodeRunMetricsMetadata, decodeRunMetricsMetadata, runMetricsName, projectCommittedTurns, type StoredRunMetrics, type CommittedMessage, type CommittedTurn, type MessageMetadata, type TerminalMetadata } from './ai-turn-metadata.ts';
 
+import {prepareImages,imageDigest,matchesImageSignature,chunkName,IMAGE_CHUNK_BYTES,IMAGE_SESSION_MAX_BYTES,type ImageInput,type PreparedImage,type ImageReference} from './ai-image-attachment.ts';
+
 export interface SessionNativePort {
   readFile(parent:unknown,name:string,maxBytes:number):Buffer;
   createFile(parent:unknown,name:string,bytes:Buffer):unknown;
@@ -78,6 +80,8 @@ export function readStoredSession(c:SessionStoreContext):SessionRecovery{
   return {status:s.status==='unknown'?'unavailable':s.status};
 }
 export function appendStoredSession(c:SessionStoreContext,request:SessionAppendRequest):SessionStoreAppend{
+  if(!admitted(c,'append'))return fail('unavailable');
+  if(request?.message&&Object.hasOwn(request.message,'images'))return fail('invalid');
   const s=snapshot(c,'append');
   if(s.status!=='ready')return s;
   const plan=planSessionAppend(c.scope,s.head,d=>s.fragments.get(d)??null,request);
@@ -171,7 +175,21 @@ export function readStoredTurns(c:SessionStoreContext):StoredTurns{
   return Object.freeze({status:'ready',revision:s.recovery.revision,head:s.head,turns});
  }catch{return fail('unavailable');}
 }
+/** Explicit image append entry; caller is trusted Host, not renderer. */
+export function appendStoredImageTurn(c:SessionStoreContext,request:SessionAppendRequest,metadata:MessageMetadata,images:readonly ImageInput[]):SessionStoreAppend{
+ if(!admitted(c,'append'))return fail('unavailable');
+ if(request?.message?.role!=='user'||Object.hasOwn(request.message,'images'))return fail('invalid');
+ const prepared=prepareImages(images);
+ if(!prepared)return fail('invalid');
+ const enriched={...request,message:{...request.message,images:prepared.map(x=>x.reference)}};
+ return appendTurn(c,enriched,metadata,prepared);
+}
 export function appendStoredTurnMessage(c:SessionStoreContext,request:SessionAppendRequest,metadata:MessageMetadata):SessionStoreAppend{
+ if(!admitted(c,'append'))return fail('unavailable');
+ if(request?.message&&Object.hasOwn(request.message,'images'))return fail('invalid');
+ return appendTurn(c,request,metadata);
+}
+function appendTurn(c:SessionStoreContext,request:SessionAppendRequest,metadata:MessageMetadata,images?:readonly PreparedImage[]):SessionStoreAppend{
  const s=snapshot(c,'append');
  if(s.status!=='ready')return s;
  const plan=planSessionAppend(c.scope,s.head,d=>s.fragments.get(d)??null,request);
@@ -190,7 +208,9 @@ export function appendStoredTurnMessage(c:SessionStoreContext,request:SessionApp
   if(plan.status==='duplicate'){
    // Never retrofit a previously committed legacy message with new facts.
    const b=attachment(c,name,'append');
-   return b!==null&&b.equals(Buffer.from(raw,'utf8'))&&admitted(c,'append')?plan:fail('conflict');
+   if(b===null||!b.equals(Buffer.from(raw,'utf8'))||!admitted(c,'append'))return fail('conflict');
+   if(images){for(const image of images){const r=readImage(c,image.reference,'append');if(r.status!=='ready')return fail(r.status==='missing'?'conflict':r.status);if(!r.data.equals(image.data))return fail('conflict');}}
+   return admitted(c,'append')?plan:fail('unavailable');
   }
   if(normalized.role==='assistant'){
    const prior=rows[rows.length-1];
@@ -205,6 +225,11 @@ export function appendStoredTurnMessage(c:SessionStoreContext,request:SessionApp
    }
   }
  }catch{return fail('unavailable');}
+ if(images){
+  const used=rows.reduce((sum,row)=>sum+(row.message.images??[]).reduce((n,image)=>n+image.bytes,0),0);
+  if(used+images.reduce((n,image)=>n+image.reference.bytes,0)>IMAGE_SESSION_MAX_BYTES)return fail('invalid');
+  for(const image of images){const result=publishImage(c,image);if(result.status!=='published')return result;}
+ }
  const side=ensureAttachment(c,name,raw);
  if(side.status!=='published'&&side.status!=='duplicate')return side;
  // Attachment exists before the V1 CAS; a loser/crash can leave an orphan.
@@ -304,4 +329,61 @@ export function renameStoredSessionTitle(context:SessionStoreContext,input:Title
  const bytes=Buffer.from(raw,'utf8');
  const result=publishBytes(c,titleSlotName(revision)!,bytes,MAX_TITLE_RECORD_BYTES);
  return result.status==='published'?Object.freeze({status:'committed',revision,head:hash(bytes),title:r.title}):result;
+}
+
+
+// Binary objects remain in the pinned session namespace, never caller paths.
+type ImageRead={readonly status:'ready';readonly reference:ImageReference;readonly data:Buffer}|
+ {readonly status:'missing'|'conflict'|'unavailable'};
+function readImage(c:SessionStoreContext,ref:ImageReference,op:'read'|'append'):ImageRead{
+ if(!admitted(c,op))return {status:'unavailable'};
+ const chunks:Buffer[]=[];
+ try{
+  for(let i=0,offset=0;offset<ref.bytes;i++,offset+=IMAGE_CHUNK_BYTES){
+   if(!admitted(c,op))return {status:'unavailable'};
+   const size=Math.min(IMAGE_CHUNK_BYTES,ref.bytes-offset);
+   let b:Buffer;
+   try{b=c.port.readFile(c.parent,chunkName(ref,i),size);}
+   catch(e){return {status:!admitted(c,op)?'unavailable':code(e)==='ENOENT'?'missing':code(e)==='ERR_SIZE_LIMIT'?'conflict':'unavailable'};}
+   if(!admitted(c,op))return {status:'unavailable'};
+   if(!Buffer.isBuffer(b)||b.length!==size)return {status:'conflict'};
+   chunks.push(Buffer.from(b));
+  }
+  const data=Buffer.concat(chunks,ref.bytes);
+  if(imageDigest(data)!==ref.digest||!matchesImageSignature(ref.mimeType,data))return {status:'conflict'};
+  return admitted(c,op)?{status:'ready',reference:ref,data}:{status:'unavailable'};
+ }catch{return {status:'unavailable'};}
+}
+function publishImage(c:SessionStoreContext,image:PreparedImage):Published{
+ const {reference:ref,data}=image;
+ for(let i=0,offset=0;offset<data.length;i++,offset+=IMAGE_CHUNK_BYTES){
+  if(!admitted(c,'append'))return fail('unavailable');
+  const name=chunkName(ref,i),bytes=data.subarray(offset,offset+IMAGE_CHUNK_BYTES);
+  let existing:Buffer|undefined;
+  try{existing=c.port.readFile(c.parent,name,bytes.length);}
+  catch(e){if(code(e)!=='ENOENT')return fail('unavailable');}
+  if(!admitted(c,'append'))return fail('unavailable');
+  if(existing!==undefined){if(!Buffer.isBuffer(existing)||!existing.equals(bytes))return fail('conflict');continue;}
+  const result=publishBytes(c,name,bytes,IMAGE_CHUNK_BYTES);
+  if(result.status!=='published')return result;
+ }
+ const confirmed=readImage(c,ref,'append');
+ return confirmed.status==='ready'&&confirmed.data.equals(data)?{status:'published'}:fail(confirmed.status==='unavailable'?'unavailable':'conflict');
+}
+export type StoredTurnImages={readonly status:'ready';readonly images:readonly {readonly reference:ImageReference;readonly data:Buffer}[]}|{readonly status:'missing'|'conflict'|'unavailable'|'invalid'|'unknown'};
+/** Resolve only a committed message revision, not an arbitrary digest or filename.
+ * Missing/corrupt images are explicit errors; never return partial image sets. */
+export function readStoredTurnImages(c:SessionStoreContext,revision:number):StoredTurnImages{
+ if(!admitted(c,'read'))return fail('unavailable');
+ if(!Number.isSafeInteger(revision)||revision<1||revision>MAX_SESSION_SEGMENTS)return fail('invalid');
+ const s=snapshot(c,'read');if(s.status!=='ready')return s;
+ const message=s.recovery.messages[revision-1];
+ if(!message)return fail('invalid');
+ const images=[];
+ for(const ref of message.images??[]){
+  const r=readImage(c,ref,'read');
+  if(r.status!=='ready')return {status:r.status};
+  images.push(Object.freeze({reference:r.reference,data:r.data}));
+ }
+ return admitted(c,'read')?Object.freeze({status:'ready',images:Object.freeze(images)}):fail('unavailable');
 }
