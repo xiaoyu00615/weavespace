@@ -21,7 +21,9 @@ const empty=():SessionUsageSummary=>Object.freeze({
 
 /** Derive a truthful aggregate from validated per-turn provider Usage; never persist a second ledger. */
 export function summarizeSessionUsage(history:AiTurnHistory):SessionUsageSummary{
- const validated=parseAiTurnHistory(history);
+ // Usage is a projection of confirmed history, not a transport capability gate.
+ // Validate both text and image descriptors without changing legacy wire admission.
+ const validated=parseAiTurnHistory(history,true);
  // Legacy V1 is projected one message per row. Count the user row as one
  // unreported turn and its following assistant row as the same turn.
  const turns=validated.turns.filter(turn=>!(turn.status==='legacy'&&turn.assistant&&!turn.user));
