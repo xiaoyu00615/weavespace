@@ -84,7 +84,7 @@ function normalize(messages:readonly ModelMessage[],supportsImages:boolean):read
   }
   if(!Array.isArray(m.content)||m.content.length===0||m.content.length>MAX_PARTS_PER_MESSAGE)throw new ModelServiceError('protocol');
   let messageImages=0;
-  const parts=m.content.map(part=>{
+  const parts=m.content.map((part:unknown)=>{
    if(exactDataRecord(part,['type','text'])&&part.type==='text'){
     if(typeof part.text!=='string'||!part.text||!wellFormed(part.text))throw new ModelServiceError('protocol');
     textBytes+=Buffer.byteLength(part.text);if(textBytes>MAX_TEXT_INPUT)throw new ModelServiceError('limit');
