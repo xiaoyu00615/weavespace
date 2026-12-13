@@ -6,6 +6,7 @@ import { validateManifest } from '../../packages/plugin-runtime/manifest.ts';
 import type { PluginManifest } from '../../packages/contracts/types.ts';
 
 const BUILTIN_MANIFESTS = [
+  'plugins/profile/manifest.json',
   'plugins/ai-chat/manifest.json',
   'plugins/dsh-ai/manifest.json',
   'plugins/dock-status/manifest.json',

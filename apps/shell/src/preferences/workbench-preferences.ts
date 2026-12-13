@@ -27,6 +27,8 @@ const PERSISTABLE_PLUGIN_IDS = new Set([
   'weavespace.dock-status',
   AI_CHAT_PLUGIN_ID,
 ]);
+export const EXTENDED_PLUGIN_PREFERENCES_STORAGE_KEY = 'ws:preferences:v1:plugin-extensions';
+const EXTENDED_PERSISTABLE_PLUGIN_IDS = new Set(['weavespace.profile']);
 const MAX_PLUGIN_PREFERENCES_BYTES = 4096;
 const MIN_SIDEBAR_WIDTH = 1;
 const MAX_SIDEBAR_WIDTH = 560;
@@ -46,17 +48,17 @@ function exactKeys(value: Record<string, unknown>, keys: readonly string[]): boo
   return actual.length === keys.length && keys.every((key) => Object.prototype.hasOwnProperty.call(value, key));
 }
 
-function decodePluginOverrides(raw: string | null): Record<string, boolean> {
+function decodePluginOverrides(raw: string | null, allowed=PERSISTABLE_PLUGIN_IDS): Record<string, boolean> {
   if (raw === null || raw.length > MAX_PLUGIN_PREFERENCES_BYTES) return {};
   try {
     const root: unknown = JSON.parse(raw);
     if (!isRecord(root) || !exactKeys(root, ['version', 'overrides']) || root.version !== 1 ||
         !isRecord(root.overrides)) return {};
     const entries = Object.entries(root.overrides);
-    if (entries.length > PERSISTABLE_PLUGIN_IDS.size) return {};
+    if (entries.length > allowed.size) return {};
     const result: Record<string, boolean> = {};
     for (const [pluginId, enabled] of entries) {
-      if (!PERSISTABLE_PLUGIN_IDS.has(pluginId) || typeof enabled !== 'boolean') return {};
+      if (!allowed.has(pluginId) || typeof enabled !== 'boolean') return {};
       result[pluginId] = enabled;
     }
     return result;
@@ -66,11 +68,13 @@ function decodePluginOverrides(raw: string | null): Record<string, boolean> {
 }
 
 export function isPersistablePluginId(pluginId: string): boolean {
-  return PERSISTABLE_PLUGIN_IDS.has(pluginId);
+  return PERSISTABLE_PLUGIN_IDS.has(pluginId)||EXTENDED_PERSISTABLE_PLUGIN_IDS.has(pluginId);
 }
 
 export function createPluginPreferenceStore(storage: PreferenceStorage | null): PluginPreferenceStore {
   let overrides: Record<string, boolean> = {};
+  let extensions: Record<string, boolean> = {};
+  try{extensions=decodePluginOverrides(storage?.getItem(EXTENDED_PLUGIN_PREFERENCES_STORAGE_KEY)??null,EXTENDED_PERSISTABLE_PLUGIN_IDS);}catch{extensions={};}
   try {
     overrides = decodePluginOverrides(storage?.getItem(PLUGIN_PREFERENCES_STORAGE_KEY) ?? null);
   } catch {
@@ -79,17 +83,18 @@ export function createPluginPreferenceStore(storage: PreferenceStorage | null): 
 
   return {
     get(pluginId) {
-      return isPersistablePluginId(pluginId) ? overrides[pluginId] : undefined;
+      return EXTENDED_PERSISTABLE_PLUGIN_IDS.has(pluginId)?extensions[pluginId]:PERSISTABLE_PLUGIN_IDS.has(pluginId)?overrides[pluginId]:undefined;
     },
     set(pluginId, enabled) {
       if (!storage || !isPersistablePluginId(pluginId) ||
           (enabled !== undefined && typeof enabled !== 'boolean')) return false;
-      const next = { ...overrides };
+      const extended=EXTENDED_PERSISTABLE_PLUGIN_IDS.has(pluginId);
+      const next = { ...(extended?extensions:overrides) };
       if (enabled === undefined) delete next[pluginId];
       else next[pluginId] = enabled;
       try {
-        storage.setItem(PLUGIN_PREFERENCES_STORAGE_KEY, JSON.stringify({ version: 1, overrides: next }));
-        overrides = next;
+        storage.setItem(extended?EXTENDED_PLUGIN_PREFERENCES_STORAGE_KEY:PLUGIN_PREFERENCES_STORAGE_KEY, JSON.stringify({ version: 1, overrides: next }));
+        if(extended)extensions=next;else overrides = next;
         return true;
       } catch {
         return false;

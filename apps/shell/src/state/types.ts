@@ -24,7 +24,9 @@ export type AuxTab = 'ai' | 'tasks' | 'diagnostics';
  * 它和 `projects` 共用**同一个项目上下文**（`activeProjectId`），因此切换项目时
  * 回收区跟着换数据；切到 Demo/Live 时整块按模式重新判定，不沿用旧项目的记录。
  */
-export type NavKey = 'projects' | 'plugins' | 'trash' | 'diagnostics';
+export type CoreNavKey = 'projects' | 'plugins' | 'trash' | 'diagnostics';
+export type PluginNavKey = `plugin:${string}:${string}`;
+export type NavKey = CoreNavKey | PluginNavKey;
 
 /**
  * 资源与文档只描述**事实**（是目录/是文件/是链接、扩展名），

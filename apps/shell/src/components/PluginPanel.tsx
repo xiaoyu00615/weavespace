@@ -23,6 +23,7 @@ const STATUS_LABEL: Record<string, string> = {
 const CAPABILITY_LABELS: Record<string, string> = {
   'file.viewer': '文件查看器',
   'ai.model-adapter':'AI 模型适配器',
+  'workspace.primary-page': '一级页面',
   'workspace.side-panel': '右侧面板',
   'workspace.bottom-panel': '底部 Dock 面板',
 };

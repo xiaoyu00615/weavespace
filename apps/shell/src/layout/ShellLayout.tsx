@@ -13,6 +13,9 @@ import { SideDock } from '../components/side-dock/SideDock';
 import { SideDockResize } from '../components/side-dock/SideDockResize';
 import { ConflictBanner } from '../components/ConflictBanner';
 import { DocumentToolbar } from '../components/DocumentToolbar';
+import { useCapabilities, usePrimaryPages } from '../capabilities/CapabilityContext';
+import { isCoreNavKey, resolvePrimaryNavKey } from '../capabilities/primary-pages.ts';
+import { PrimaryPageContent } from '../components/PrimaryPageContent';
 import { GlobalNav } from '../components/GlobalNav';
 import { ProjectList } from '../components/ProjectList';
 import { ProjectTree } from '../components/ProjectTree';
@@ -33,7 +36,14 @@ import { useWorkspace } from '../state/WorkspaceContext';
  * 布局用 CSS Grid 表达，各区域是独立组件，可单独替换而不影响其余部分。
  */
 export function ShellLayout() {
-  const { state } = useWorkspace();
+  const { state, dispatch } = useWorkspace();
+  const {ready}=useCapabilities();
+  const primaryPages=usePrimaryPages();
+  const navKey=resolvePrimaryNavKey(primaryPages,state.navKey);
+  const primaryPage=primaryPages.find(p=>p.key===navKey);
+  useLayoutEffect(()=>{
+   if(ready&&navKey!==state.navKey){dispatch({type:'SET_NAV_KEY',key:navKey});document.getElementById('workbench-nav-projects')?.focus();}
+  },[ready,navKey,state.navKey,dispatch]);
   const quick = useQuickFile();
   const projectPreview = useProjectPreview();
   const { dialogRef, openCommands, closeCommands, restoreFocus } = useCommandPalette();
@@ -63,7 +73,7 @@ export function ShellLayout() {
     return () => observer.disconnect();
   }, []);
 
-  const onProjects = state.navKey === 'projects';
+  const onProjects = navKey === 'projects';
   // A removed separator may never receive lostpointercapture. Clear the parent-owned
   // drag transaction on hide/collapse, before the browser can paint stale resize state.
   useLayoutEffect(() => {
@@ -197,7 +207,7 @@ export function ShellLayout() {
           onResizing={setRightResizing} />}
         <StatusBar />
       </div>
-      {state.navKey !== 'projects' && <WorkbenchSectionPage key={state.navKey} section={state.navKey} />}
+      {navKey !== 'projects' && (isCoreNavKey(navKey)?<WorkbenchSectionPage key={navKey} section={navKey}/>:primaryPage?<PrimaryPageContent key={primaryPage.key} page={primaryPage}/>:null)}
       <CommandPalette dialogRef={dialogRef} closeCommands={closeCommands} restoreFocus={restoreFocus} />
     </div>
   );

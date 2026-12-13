@@ -1,8 +1,10 @@
 import { useTrash } from '../state/TrashContext.tsx';
 import { useWorkspace } from '../state/WorkspaceContext';
-import type { NavKey } from '../state/types';
+import type { CoreNavKey } from '../state/types';
+import { usePrimaryPages } from '../capabilities/CapabilityContext';
+import type { PrimaryPageContribution } from '../capabilities/primary-pages.ts';
 
-const NAV_ITEMS: ReadonlyArray<{ key: NavKey; label: string; hint: string }> = [
+const NAV_ITEMS: ReadonlyArray<{ key: CoreNavKey; label: string; hint: string }> = [
   { key: 'projects', label: '项目', hint: '项目与文件树' },
   // 回收区（UX-02C-03-P2-02）：按项目隔离；数量是真实记录数，未知时不显示
   { key: 'trash', label: '回收区', hint: '已移入回收区的文件（可恢复，不会永久删除）' },
@@ -34,6 +36,11 @@ export function GlobalNav({ onOpenCommands }: { onOpenCommands: () => void }) {
   const { state, dispatch } = useWorkspace();
   const { badge } = useTrash();
   const collapsed = state.navCollapsed;
+  const pages=usePrimaryPages();
+  function pluginItem(page:PrimaryPageContribution){
+   const active=state.navKey===page.key;
+   return <li key={page.key}><button type="button" data-primary-nav={page.key} className={active?'nav__item nav__item--active':'nav__item'} aria-current={active?'page':undefined} aria-label={page.title} title={page.title} onClick={()=>dispatch({type:'SET_NAV_KEY',key:page.key})}><svg className="nav__icon" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path d={page.iconPath??'M3 3H13V13H3Z M3 6H13'} fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round"/></svg><span className="nav__label" aria-hidden="true">{page.title}</span></button></li>;
+  }
 
   return (
     <nav className={collapsed ? 'nav nav--collapsed' : 'nav'} aria-label="全局导航">
@@ -77,6 +84,7 @@ export function GlobalNav({ onOpenCommands }: { onOpenCommands: () => void }) {
             </li>
           );
         })}
+        {pages.filter(p=>p.position==='top').map(pluginItem)}
       </ul>
 
       <button type="button" className="nav__item" id="workbench-command-trigger"
@@ -90,13 +98,14 @@ export function GlobalNav({ onOpenCommands }: { onOpenCommands: () => void }) {
         className="nav__toggle nav__item"
         onClick={() => dispatch({ type: 'TOGGLE_NAV' })}
         aria-expanded={!collapsed}
-        aria-controls="shell-navigation-items"
+        aria-controls="shell-navigation-items shell-navigation-bottom-items"
         aria-label={collapsed ? '展开导航' : '折叠导航'}
         title={collapsed ? '展开导航' : '折叠导航'}
       >
         <RailIcon name={collapsed ? 'expand' : 'collapse'} />
         <span className="nav__label" aria-hidden="true">收起导航</span>
       </button>
+      <ul className="nav__list nav__list--bottom" id="shell-navigation-bottom-items">{pages.filter(p=>p.position==='bottom').map(pluginItem)}</ul>
     </nav>
   );
 }

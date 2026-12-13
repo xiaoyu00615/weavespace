@@ -208,3 +208,19 @@ export interface LogRecord {
   durationMs?: number;
   [extra: string]: unknown;
 }
+
+/** Trusted bundled plugin primary page. No additional host authority is granted. */
+export interface PrimaryPageCapability {
+  readonly id: string;
+  readonly title: string;
+  readonly position: 'top' | 'bottom';
+  readonly order: number;
+  readonly apiVersion: 1;
+  readonly iconPath?: string;
+  render(): unknown;
+}
+
+/** Local display metadata only: not an actor ID, credential or model prompt. */
+export interface LocalProfile { readonly displayName: string; readonly bio: string }
+export interface LocalProfileReader { read(): LocalProfile; effectiveDisplayName(): string }
+export interface LocalProfileStore extends LocalProfileReader { save(value: LocalProfile): boolean }

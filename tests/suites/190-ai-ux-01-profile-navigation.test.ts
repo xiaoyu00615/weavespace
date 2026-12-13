@@ -105,3 +105,26 @@ test('AIUX01-P06 invalid or failed storage never reports success; malformed read
  assert.equal(p.createProfileStore(broken).save({displayName:'a',bio:''}),false);
  assert.equal(p.createProfileStore(null).save({displayName:'a',bio:''}),false);
 });
+
+
+test('AIUX01-P07 extension activation is independent of old V1 preference bytes',async()=>{
+ const p=await import('../../apps/shell/src/preferences/workbench-preferences.ts');
+ const s=new MemoryStorage();const first=p.createPluginPreferenceStore(s);
+ assert.equal(first.set('weavespace.image-viewer',false),true);
+ const old=s.getItem(p.PLUGIN_PREFERENCES_STORAGE_KEY);
+ assert.equal(first.set('weavespace.profile',false),true);
+ assert.equal(s.getItem(p.PLUGIN_PREFERENCES_STORAGE_KEY),old);
+ const next=p.createPluginPreferenceStore(s);
+ assert.equal(next.get('weavespace.profile'),false);
+ assert.equal(next.get('weavespace.image-viewer'),false);
+ assert.equal(next.set('weavespace.profile',true),true);
+ assert.equal(p.createPluginPreferenceStore(s).get('weavespace.profile'),true);
+ assert.equal(s.getItem(p.PLUGIN_PREFERENCES_STORAGE_KEY),old);
+ assert.equal(next.set(p.DSH_AGENT_PLUGIN_ID,true),false);
+});
+test('AIUX01-P08 malformed icon descriptors and throwing render are contained',async()=>{
+ const r=createPluginRuntime();
+ await add(r,'example.badicon',{...page(),iconPath:'<script>alert(1)</script>'});
+ await add(r,'example.goodicon',{...page(),iconPath:'M2 2H14V14H2Z'});
+ const n=await nav();assert.deepEqual(n.collectPrimaryPages(r).map(x=>x.key),['plugin:example.goodicon:page']);
+});

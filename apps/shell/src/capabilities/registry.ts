@@ -33,6 +33,12 @@ import { collectSidePanels, type SidePanelContribution } from './side-panels.ts'
 import dockStatusManifest from '../../../../plugins/dock-status/manifest.json';
 import { createDockStatusClientModule } from '../../../../plugins/dock-status/client.tsx';
 import { collectBottomPanels, type BottomPanelContribution } from './bottom-panels.ts';
+import profileManifest from '../../../../plugins/profile/manifest.json';
+import { createProfileClientModule } from '../../../../plugins/profile/client.tsx';
+import { createProfileStore } from '../../../../plugins/profile/profile-store.ts';
+import type { LocalProfileReader } from '../../../../packages/contracts/types.ts';
+import { collectPrimaryPages, type PrimaryPageContribution } from './primary-pages.ts';
+import type { PreferenceStorage } from '../preferences/workbench-preferences.ts';
 import aiChatManifest from '../../../../plugins/ai-chat/manifest.json';
 import { createAiChatClientModule } from '../../../../plugins/ai-chat/client.tsx';
 import { createAiClient } from '../client/ai-client.ts';
@@ -68,6 +74,8 @@ export type ViewerResolution =
 
 export interface ShellCapabilityRegistry {
   readonly runtime: PluginRuntime;
+  readonly profile: LocalProfileReader;
+  primaryPages(): readonly PrimaryPageContribution[];
   /**
    * 显式启动已登记插件（S10-A-R2）。
    *
@@ -120,6 +128,7 @@ export interface ShellCapabilityRegistryOptions {
   extraPlugins?: readonly { manifest: PluginManifest; module: PluginModule; activate?: boolean }[];
   /** User-owned activation overrides, stored separately from project/session data. */
   preferences?: PluginPreferenceStore;
+  profileStorage?: PreferenceStorage | null;
   /** 初始就停用的插件 id（用于验证回退路径）。 */
   disabled?: readonly string[];
 }
@@ -142,8 +151,11 @@ export function createShellCapabilityRegistry(
     try{const list=await aiClient.adapterPlugins.list();if(epoch===hostRefreshEpoch)hostPlugins=list.filter(p=>!runtime.status(p.manifest.id));}
     catch{if(epoch===hostRefreshEpoch)hostPlugins=[];}
   };
+  const profileStore=createProfileStore(options.profileStorage??null);
+  const profile:LocalProfileReader=Object.freeze({read:()=>profileStore.read(),effectiveDisplayName:()=>profileStore.effectiveDisplayName()});
   const plugins: RegistryPlugin[] = [
     ...BUILTIN_PLUGINS,
+    { manifest: profileManifest as PluginManifest, module: createProfileClientModule(profileStore), activate: true },
     { manifest: aiChatManifest as PluginManifest, module: createAiChatClientModule(aiClient), activate: false },
     { manifest: dshAgentManifest as PluginManifest, module: createDshAgentClientModule(createAgentClient(options.aiAllowed)), activate: false },
     ...(options.extraPlugins ?? []).map((p) => ({ ...p, activate: p.activate ?? true })),
@@ -175,6 +187,8 @@ export function createShellCapabilityRegistry(
 
   return {
     runtime,
+    profile,
+    primaryPages:()=>collectPrimaryPages(runtime),
     start() {
       if (!startPromise) {
         startPromise = Promise.all(autoStart.map((id) => runtime.activate(id))).then(

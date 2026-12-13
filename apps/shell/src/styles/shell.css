@@ -3208,3 +3208,7 @@ button {
 .docbar__file[data-doc-drop-active="after"] { box-shadow: inset -2px 0 currentColor; }
 .docbar__strip[data-doc-drop-active="tail"] { box-shadow: inset -2px 0 currentColor; }
 .docbar__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Generic contributed navigation entries below the collapse control. */
+.nav__list--bottom:empty { display: none; }
+.nav__list--bottom { flex: 0 0 auto; }

@@ -40,6 +40,7 @@ export function CapabilityProvider({ children }: { children: ReactNode }) {
   const [registry] = useState(() => createShellCapabilityRegistry({
     aiAllowed:()=>{const s=getState();return s.mode==='live'&&s.workspaceMode==='multi';},
     preferences:createPluginPreferenceStore(getBrowserPreferenceStorage()),
+    profileStorage:getBrowserPreferenceStorage(),
   }));
   const [ready, setReady] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -144,4 +145,10 @@ export function useBottomPanels() {
 export function useSidePanels() {
   const { registry, revision, ready } = useCapabilities();
   return useMemo(() => ready ? registry.sidePanels() : [], [registry, revision, ready]);
+}
+
+/** Primary pages follow the same active-owner lifecycle as Dock surfaces. */
+export function usePrimaryPages(){
+ const {registry,revision,ready}=useCapabilities();
+ return useMemo(()=>ready?registry.primaryPages():[],[registry,revision,ready]);
 }

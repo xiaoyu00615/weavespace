@@ -1,0 +1,17 @@
+{
+  "id": "weavespace.profile",
+  "displayName": "个人资料",
+  "description": "设置本机显示名称及可选简介，供支持个人资料的插件读取；无需登录。",
+  "version": "0.1.0",
+  "apiVersion": "0.1",
+  "fileExtensions": [],
+  "provides": [
+    "workspace.primary-page"
+  ],
+  "requires": [],
+  "requestedPermissions": [],
+  "activationEvents": [],
+  "entrypoints": {
+    "client": "./client.tsx"
+  }
+}

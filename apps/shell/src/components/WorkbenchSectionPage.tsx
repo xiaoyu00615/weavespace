@@ -2,11 +2,11 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { checkLocalDiagnostics, hostIdentityStatus, type DiagnosticsResult, type CheckResult } from '../client/local-diagnostics.ts';
 import { useCapabilities } from '../capabilities/CapabilityContext';
 import { useWorkspace } from '../state/WorkspaceContext';
-import type { NavKey } from '../state/types';
+import type { CoreNavKey } from '../state/types';
 import { PluginPanel } from './PluginPanel';
 import { TrashPanel } from './TrashPanel';
 
-type SectionKey = Exclude<NavKey, 'projects'>;
+type SectionKey = Exclude<CoreNavKey, 'projects'>;
 
 const SECTIONS: Record<SectionKey, { title: string; description: string }> = {
   trash: { title: '回收区', description: '查看当前项目的回收记录，并将可以恢复的项目放回原位置。' },
