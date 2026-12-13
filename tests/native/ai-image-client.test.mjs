@@ -102,3 +102,24 @@ test('AI availability is denied locally in Demo without probing the managed Host
   assert.equal(calls,0);
  }finally{globalThis.fetch=original;}
 });
+
+
+test('MERGE-FIX-02 unavailable Host prevents provider API negotiation and credential UI routing',async()=>{
+ const {resolveAiSettingsRoute}=await import('../../plugins/ai-chat/settings-route.ts');
+ let calls=0;const providerSettings={supported:async()=>{calls++;return true;}};
+ for(const state of ['not-allowed','unavailable'])assert.equal(await resolveAiSettingsRoute({availability:async()=>state,providerSettings}),'unavailable');
+ assert.equal(await resolveAiSettingsRoute({availability:async()=>{throw Error('offline');},providerSettings}),'unconfirmed');
+ assert.equal(calls,0);
+ const original=globalThis.fetch;let requests=0;
+ globalThis.fetch=async()=>{requests++;throw Error('unexpected request');};
+ try{assert.equal(await resolveAiSettingsRoute(createAiClient(()=>false)),'unavailable');assert.equal(requests,0);}
+ finally{globalThis.fetch=original;}
+});
+test('MERGE-FIX-02 confirmed Host negotiates modern or explicitly unsupported legacy API',async()=>{
+ const {resolveAiSettingsRoute}=await import('../../plugins/ai-chat/settings-route.ts');
+ const availability=async()=> 'available';
+ assert.equal(await resolveAiSettingsRoute({availability,providerSettings:{supported:async()=>true}}),'provider');
+ assert.equal(await resolveAiSettingsRoute({availability,providerSettings:{supported:async()=>false}}),'legacy');
+ assert.equal(await resolveAiSettingsRoute({availability}),'legacy');
+ assert.equal(await resolveAiSettingsRoute({availability,providerSettings:{supported:async()=>{throw Error('connection');}}}),'unconfirmed');
+});

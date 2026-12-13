@@ -6,17 +6,23 @@ import {ChatPanel} from './panels/chat-panel.tsx';
 import {ProviderSettingsPage} from './panels/provider-settings-page.tsx';
 import {AiSettingsPage} from './panels/settings-page.tsx';
 import {createAiWorkState,type AiWorkState} from './work-state.ts';
+import {resolveAiSettingsRoute,type AiSettingsRoute} from './settings-route.ts';
 
 function Settings({port,work}:{port:AiClientPort;work:AiWorkState}){
- const [legacy,setLegacy]=useState<boolean|null>(port.providerSettings?.supported?null:!port.providerSettings);
+ const [route,setRoute]=useState<AiSettingsRoute|null>(null);
+ const [retry,setRetry]=useState(0);
  useEffect(()=>{
   let live=true;
-  if(!port.providerSettings?.supported){setLegacy(!port.providerSettings);return;}
-  void port.providerSettings.supported().then(ok=>{if(live)setLegacy(!ok);}).catch(()=>{if(live)setLegacy(false);});
+  setRoute(null);
+  void resolveAiSettingsRoute(port).then(next=>{if(live)setRoute(next);});
   return()=>{live=false;};
- },[port]);
- if(legacy===null)return <p role="status">正在确认设置接口…</p>;
- return !legacy&&port.providerSettings?<ProviderSettingsPage port={port.providerSettings} work={work}/>:<AiSettingsPage port={port} work={work}/>;
+ },[port,retry]);
+ if(route===null)return <p role="status">正在确认设置接口…</p>;
+ if(route==='unavailable'||route==='unconfirmed')return <div className="ws-ai-settings" aria-label="AI 对话设置">
+  <p role="status">{route==='unavailable'?'普通 AI Host 未启用或当前工作区不支持 AI。保存文档、正常关闭后，使用相同 store 运行 npm run dev:ai。首次授权才运行 npm run dev:ai:init。':'无法确认 AI 设置接口。请检查当前工作区与 Host 后重试。'}</p>
+  <button type="button" onClick={()=>{setRoute(null);setRetry(n=>n+1);}}>重新检查 Host</button>
+ </div>;
+ return route==='provider'&&port.providerSettings?<ProviderSettingsPage port={port.providerSettings} work={work}/>:<AiSettingsPage port={port} work={work}/>;
 }
 export function createAiChatClientModule(port:AiClientPort):PluginModule{
  const beforeUnload=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
