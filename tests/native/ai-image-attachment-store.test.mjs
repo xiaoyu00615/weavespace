@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {deflateSync} from 'node:zlib';
+import {validatePngPixelStream} from '../../packages/storage/ai-png-pixel-stream.ts';
 import {pngFixture,pngChunk} from './helpers/ai-image-fixture.mjs';
 import {randomUUID,createHash} from 'node:crypto';
 import {appendStoredImageTurn,appendStoredSession,appendStoredTurnMessage,readStoredSession,readStoredTurns,readStoredTurnImages} from '../../packages/storage/ai-session-store.ts';
@@ -132,4 +134,34 @@ test('IC10 exhausted or corrupt reservation journal prevents chunk publication',
  f.files.delete('attachment-budget-001.json');
  assert.equal(appendStoredImageTurn(c,q,m,input(b)).status,'conflict');
  assert.equal(readStoredSession(c).revision,0);
+});
+
+test('IC11 PNG raster admission independently rejects malformed compression, wrong lengths, filters and trailing compressed bytes',()=>{
+ const raw=pngFixture(1,1),header=raw.subarray(0,33),end=raw.subarray(-12);
+ const replace=(compressed)=>Buffer.concat([header,pngChunk('IDAT',compressed),end]);
+ const legal=deflateSync(Buffer.from([0,12,34,56]));
+ assert.equal(validatePngPixelStream(raw),true);
+ assert.equal(validatePngPixelStream(replace(legal)),true);
+ for(const bad of [Buffer.from([0,1,2,3,4]),deflateSync(Buffer.from([0,1,2])),deflateSync(Buffer.from([0,1,2,3,4])),deflateSync(Buffer.from([5,1,2,3])),Buffer.concat([legal,Buffer.from([0,1])]),legal.subarray(0,-1)]){
+  const data=replace(bad);assert.equal(validatePngPixelStream(data),false);
+  const f=fixture(),q=request('malformed'),m=metadata(q);
+  let called=false;const port={...f.context.port,validateImage(){called=true;return {status:'ready',width:1,height:1};}};
+  assert.equal(appendStoredImageTurn({...f.context,port},q,m,input(data)).status,'invalid');
+  assert.equal(called,false);
+  assert.equal(f.files.size,0);
+ }
+});
+test('IC12 valid Adam7 stream and palette PNG admission, invalid color-depth combinations rejected',()=>{
+ const signature=Buffer.from([137,80,78,71,13,10,26,10]);
+ const header=(w,h,depth,color,interlace)=>{const b=Buffer.alloc(13);b.writeUInt32BE(w);b.writeUInt32BE(h,4);b[8]=depth;b[9]=color;b[12]=interlace;return pngChunk('IHDR',b);};
+ const end=pngChunk('IEND',Buffer.alloc(0));
+ // 3x3 Adam7 grayscale 8-bit: passes 1,4,5,6,7 contribute one, one, two, two, three pixels.
+ const adam=Buffer.from([0,1,0,2,0,3,4,0,5,0,6,0,7,8,9]);
+ const image=(head,pixels,extra=[])=>Buffer.concat([signature,head,...extra,pngChunk('IDAT',deflateSync(pixels)),end]);
+ assert.equal(validatePngPixelStream(image(header(3,3,8,0,1),adam)),true);
+ assert.equal(validatePngPixelStream(image(header(3,3,8,0,1),adam.subarray(0,-1))),false);
+ const indexed=header(1,1,1,3,0),palette=pngChunk('PLTE',Buffer.from([0,0,0,255,255,255]));
+ assert.equal(validatePngPixelStream(image(indexed,Buffer.from([0,0]),[palette])),true);
+ assert.equal(validatePngPixelStream(image(indexed,Buffer.from([0,0]))),false);
+ assert.equal(validatePngPixelStream(image(header(1,1,4,2,0),Buffer.from([0,0,0]))),false);
 });
