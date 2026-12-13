@@ -87,3 +87,11 @@ test('F05T-11 toolbar internal groups preserve horizontal flex and project ellip
  assert.match(source,/\.toolbar__left,\s*\.toolbar__right\s*\{[^}]*display:\s*flex[^}]*align-items:\s*center[^}]*flex-wrap:\s*nowrap/);
  assert.match(source,/\.toolbar__project\s*\{[^}]*min-width:\s*0[^}]*overflow:\s*hidden[^}]*text-overflow:\s*ellipsis[^}]*white-space:\s*nowrap/);
 });
+
+
+test('F05T-12 document Markdown preview fills its pane without fixed character width',()=>{
+ const source=css();
+ assert.match(source,/\.preview \.markdown\s*\{[^}]*width:\s*100%[^}]*min-width:\s*0[^}]*max-width:\s*none/);
+ assert.doesNotMatch(source,/\.preview \.markdown\s*\{[^}]*max-width:\s*76ch/);
+ assert.match(source,/\.preview \.markdown pre\s*\{[^}]*max-width:\s*100%[^}]*overflow-x:\s*auto/);
+});

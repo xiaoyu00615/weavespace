@@ -70,7 +70,17 @@ try {
     Set-Content -LiteralPath $doc -Value '# Dock owned fixture' -Encoding utf8NoBOM
     Set-Content -LiteralPath (Join-Path $fixture 'dock-second.md') -Value '# Second owned fixture' -Encoding utf8NoBOM
     Set-Content -LiteralPath (Join-Path $fixture 'dock-third.md') -Value '# Third owned fixture' -Encoding utf8NoBOM
-    Set-Content -LiteralPath (Join-Path $fixture 'dock-fourth-a-long-filename-for-horizontal-overflow.md') -Value '# Fourth owned fixture' -Encoding utf8NoBOM
+    # Existing fixture identity/count stays unchanged. Exercise a paragraph and a deliberately wide fenced block.
+    $previewFixture = @(
+      '# Fourth owned fixture'
+      ''
+      ('Markdown preview content follows the pane width. 中文预览内容随窗格宽度调整。 ' * 12)
+      ''
+      '```text'
+      ('preview-code-content-' * 140)
+      '```'
+    )
+    Set-Content -LiteralPath (Join-Path $fixture 'dock-fourth-a-long-filename-for-horizontal-overflow.md') -Value $previewFixture -Encoding utf8NoBOM
     foreach ($folder in @('left','right')) {
       $folderPath = Join-Path $fixture $folder
       New-Item -ItemType Directory -Path $folderPath | Out-Null
@@ -164,7 +174,18 @@ try {
       if ($fixtureBeforeJson -cne $fixtureAfterJson) { throw 'Adaptive toolbar browser test changed or added fixture files' }
       if ($rc -ne 0) { throw "Browser 161 failed: $rc" }
       $adaptiveReport = Get-Content -Raw (Join-Path $ev 'browser161-toolbar.json') | ConvertFrom-Json
-      if ($adaptiveReport.head -ne $actual -or $adaptiveReport.exit -ne 0 -or $adaptiveReport.cases.Count -ne 6 -or @($adaptiveReport.cases | Where-Object { $_.ok -ne $true }).Count -ne 0 -or $adaptiveReport.browser -notmatch '^Chrome/') { throw 'Incomplete Browser 161 evidence' }
+      $expectedAdaptiveCases = @(
+        'H01-wide-toolbar-and-document-quick-select-share-one-row',
+        'H02-multi-document-quick-select-scroll-and-same-name-origin',
+        'H03-document-management-menu-escape-outside-and-close-semantics',
+        'H04-narrow-container-query-second-row-no-page-overflow',
+        'H05-quick-file-readonly-removes-save-and-doc-switch-exits-preview',
+        'H06-no-save-or-edit-request-and-live-source-guards-still-present',
+        'H07-markdown-preview-fills-resizable-split-pane'
+      )
+      $actualAdaptiveCases = @($adaptiveReport.cases | ForEach-Object { $_.id })
+      $adaptiveCaseDiff = @(Compare-Object -ReferenceObject ($expectedAdaptiveCases | Sort-Object) -DifferenceObject ($actualAdaptiveCases | Sort-Object) -CaseSensitive)
+      if ($adaptiveReport.head -ne $actual -or $adaptiveReport.exit -ne 0 -or $adaptiveReport.cases.Count -ne $expectedAdaptiveCases.Count -or $adaptiveCaseDiff.Count -ne 0 -or @($adaptiveReport.cases | Where-Object { $_.ok -ne $true }).Count -ne 0 -or $adaptiveReport.browser -notmatch '^Chrome/') { throw 'Incomplete Browser 161 evidence' }
     }
   }
 } finally {

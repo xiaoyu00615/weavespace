@@ -1422,10 +1422,20 @@ button {
 }
 
 .preview .markdown {
-  max-width: 76ch;
+  /* A document viewer follows its own pane, not a fixed reading-column measure. */
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
   padding: clamp(14px, 4cqi, 30px);
   font-size: 14px;
   line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.preview .markdown pre {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-wrap: normal;
 }
 .preview .markdown > :first-child { margin-top: 0; }
 .preview .markdown h1 { font-size: clamp(20px, 5.6cqi, 30px); letter-spacing: -.025em; }

@@ -52,7 +52,38 @@ try{
  await test('H04-narrow-container-query-second-row-no-page-overflow',async()=>{await send('Emulation.setDeviceMetricsOverride',{width:800,height:900,deviceScaleFactor:1,mobile:false});await wait("getComputedStyle(document.querySelector('.toolbar')).gridTemplateAreas.includes('documents documents')");const s=await snapshot('narrow');assert.equal(s.gridAreas,'"context actions" "documents documents"');assert.ok(s.documents.y>s.left.y+4);assert.ok(s.right.x+s.right.w<=s.main.x+s.main.w+1);assert.ok(s.viewport.scrollWidth<=s.viewport.w,'no page-level horizontal overflow');assert.equal(s.docCount,6);await assertHorizontalGroups();await shot('narrow');});
  await test('H05-quick-file-readonly-removes-save-and-doc-switch-exits-preview',async()=>{const ok=await ev("(()=>{const i=document.querySelector('.quick__input');if(!i)return false;const d=new DataTransfer();d.items.add(new File(['temporary quick preview'],'toolbar-quick-file.md',{type:'text/markdown'}));i.files=d.files;i.dispatchEvent(new Event('change',{bubbles:true}));return true})()");assert.equal(ok,true,'Quick File input exists');await wait("document.querySelector('.quick__file-name')?.textContent==='toolbar-quick-file.md'");const quickAction=await ev("document.querySelector('.quick__actions button:first-child')?.textContent?.trim()??null");if(quickAction==='查看')await click('.quick__actions button:first-child');else assert.equal(quickAction,'收起预览','selected Quick File should already be active or offer 查看');await wait("document.querySelector('.toolbar__readonly')?.textContent==='只读预览' && !document.querySelector('.toolbar__save')");let s=await snapshot('quick-file-readonly');assert.equal(s.readonly,'只读预览');assert.equal(s.saveButton,false);await click('.docbar__file');await wait("!!document.querySelector('.toolbar__save') && !document.querySelector('.toolbar__readonly')");s=await snapshot('quick-file-exited');assert.equal(s.saveButton,true);assert.equal(s.readonly,null);await shot('quick-file');});
  await test('H06-no-save-or-edit-request-and-live-source-guards-still-present',async()=>{assert.equal(report.requests.filter(x=>x.path==='/api/save'||x.path==='/api/edit').length,0);const s=await snapshot('final');assert.equal(s.docCount,6);assert.equal(s.saveButton,true);assert.ok(s.editor?.includes('Dock owned fixture')||s.editor?.includes('Second owned fixture')||s.editor?.includes('Third owned fixture'));});
- exit=report.cases.length===6&&report.cases.every(x=>x.ok)?0:1;
+ await test('H07-markdown-preview-fills-resizable-split-pane',async()=>{
+  await send('Emulation.setDeviceMetricsOverride',{width:1900,height:900,deviceScaleFactor:1,mobile:false});
+  await wait("innerWidth===1900");
+  await click('.docbar__file[title*="dock-fourth-a-long-filename-for-horizontal-overflow.md"]');
+  await wait("document.querySelector('.pane--active .editor__area')?.value.includes('Fourth owned fixture')");
+  const before=await ev("document.querySelector('.pane--active .editor__area').value");
+  // Real production split action, then use the same document's second view in preview mode.
+  await click('.pane--active button[aria-label="向右分屏"]');
+  await wait("document.querySelectorAll('.workspace .pane').length===2");
+  const right=await ev("(()=>{const a=[...document.querySelectorAll('.workspace .pane')].sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left);return a[1].dataset.groupId})()");
+  const left=await ev("(()=>{const a=[...document.querySelectorAll('.workspace .pane')].sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left);return a[0].dataset.groupId})()");
+  const selector=id=>'.pane[data-group-id='+JSON.stringify(id)+']';
+  const target=selector(right);
+  // Split may inherit editor mode. Switch through the real mode controls.
+  const opened=await ev(`(()=>{const p=document.querySelector(${JSON.stringify(target)});const x=[...p.querySelectorAll('.pane__mode')].find(b=>b.textContent==='预览'&&b.getClientRects().length);if(!x)return false;x.click();return true})()`);
+  assert.equal(opened,true,'right pane preview control');
+  await wait("!!document.querySelector("+JSON.stringify(target+" .preview .markdown pre")+")");
+  const read=async label=>{const s=await ev(`(()=>{const pane=document.querySelector(${JSON.stringify(target)}),paper=pane.querySelector('.preview__paper'),md=paper.querySelector('.markdown'),pre=md.querySelector('pre'),rect=e=>e.getBoundingClientRect(),style=getComputedStyle(md);return {paperWidth:paper.clientWidth,paperScroll:paper.scrollWidth,contentWidth:rect(md).width,contentLeft:rect(md).left-paper.getBoundingClientRect().left,paddingLeft:parseFloat(style.paddingLeft),paddingRight:parseFloat(style.paddingRight),preWidth:rect(pre).width,preClient:pre.clientWidth,preScroll:pre.scrollWidth,code:pre.textContent,paragraph:md.querySelector('p').textContent,editor:document.querySelector(${JSON.stringify(selector(left)+" .editor__area")})?.value,viewport:innerWidth,pageScroll:document.documentElement.scrollWidth}})()`);report.snapshots.push({label,...s});return s;};
+  const verify=s=>{assert.ok(Math.abs(s.contentWidth-s.paperWidth)<=2,'Markdown must fill the available paper width');assert.ok(Math.abs(s.contentLeft)<=2);assert.ok(s.paddingLeft>0&&s.paddingRight>0);assert.ok(Math.abs(s.preWidth-(s.contentWidth-s.paddingLeft-s.paddingRight))<=2,'code block fills content width');assert.ok(s.preScroll>s.preClient,'wide code scrolls inside its own block');assert.ok(s.paperScroll<=s.paperWidth+1,'code must not widen preview paper');assert.ok(s.pageScroll<=s.viewport+1);assert.equal(s.editor,before);assert.ok(s.paragraph.includes('中文预览'));};
+  const balanced=await read('preview-balanced');verify(balanced);
+  // Real separator keyboard input, not direct CSS injection; widen the preview.
+  const split='.workspace [role="separator"][aria-label="调整左右比例"]';
+  await ev("document.querySelector("+JSON.stringify(split)+").focus()");
+  for(let i=0;i<6;i++){await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'ArrowLeft',code:'ArrowLeft',windowsVirtualKeyCode:37,nativeVirtualKeyCode:37});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowLeft',code:'ArrowLeft',windowsVirtualKeyCode:37,nativeVirtualKeyCode:37});}
+  await wait("document.querySelector("+JSON.stringify(target+" .preview__paper")+")?.clientWidth>"+(balanced.paperWidth+40));
+  const wide=await read('preview-wide');verify(wide);assert.ok(wide.contentWidth>balanced.contentWidth+40);assert.equal(wide.code,balanced.code);await shot('preview-wide');
+  for(let i=0;i<12;i++){await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39,nativeVirtualKeyCode:39});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39,nativeVirtualKeyCode:39});}
+  await wait("document.querySelector("+JSON.stringify(target+" .preview__paper")+")?.clientWidth<"+(wide.paperWidth-40));
+  const narrow=await read('preview-narrow');verify(narrow);assert.ok(narrow.contentWidth<wide.contentWidth-40);assert.equal(narrow.code,balanced.code);await shot('preview-narrow');
+  assert.equal(report.requests.filter(x=>x.path==='/api/save'||x.path==='/api/edit').length,0);
+ });
+ exit=report.cases.length===7&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'browser161-toolbar.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);
