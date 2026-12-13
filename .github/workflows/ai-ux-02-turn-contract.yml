@@ -1,0 +1,40 @@
+name: WeaveSpace AI-UX-02 turn metadata contract
+on:
+  push:
+    branches: [wip/ai-ux-02-turn-contract]
+permissions:
+  contents: read
+jobs:
+  contract:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Exact SHA
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Original V1 transaction and new turn metadata contract
+        run: |
+          set -o pipefail
+          node --experimental-strip-types --test tests/suites/167-ai-f02-session-transaction.test.ts tests/suites/191-ai-ux-02-turn-metadata.test.ts 2>&1 | tee ai-ux-02-contract.tap
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-ux-02-contract-${{ matrix.os }}
+          path: ai-ux-02-contract.tap
+      - name: Source integrity
+        if: always()
+        run: git diff --exit-code HEAD --
