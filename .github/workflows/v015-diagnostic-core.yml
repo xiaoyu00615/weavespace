@@ -57,7 +57,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          node --experimental-strip-types --test tests/suites/00-observability.test.ts tests/suites/02-plugin-lifecycle.test.ts tests/suites/03-plugin-crash.test.ts tests/suites/207-diagnostic-projection.test.ts tests/suites/208-diagnostic-host-events.test.ts tests/suites/209-diagnostic-business-events.test.ts tests/suites/210-diagnostic-shell-preflight.test.ts tests/suites/211-diagnostic-history-segment.test.ts tests/suites/212-diagnostic-history-store.test.ts tests/suites/213-diagnostic-reader.test.ts tests/suites/24-s11a-g0-r1-host-mapping.test.ts tests/suites/87-s11ux02c03p2-trash-host.test.ts tests/suites/188-ai-provider-management.test.ts tests/suites/193-ai-ux-02a-adapter-visual-host.test.ts 2>&1 | tee diagnostic-contract.tap
+          node --experimental-strip-types --test tests/suites/00-observability.test.ts tests/suites/02-plugin-lifecycle.test.ts tests/suites/03-plugin-crash.test.ts tests/suites/207-diagnostic-projection.test.ts tests/suites/208-diagnostic-host-events.test.ts tests/suites/209-diagnostic-business-events.test.ts tests/suites/210-diagnostic-shell-preflight.test.ts tests/suites/211-diagnostic-history-segment.test.ts tests/suites/212-diagnostic-history-store.test.ts tests/suites/213-diagnostic-reader.test.ts tests/suites/214-diagnostic-client.test.ts tests/suites/24-s11a-g0-r1-host-mapping.test.ts tests/suites/87-s11ux02c03p2-trash-host.test.ts tests/suites/188-ai-provider-management.test.ts tests/suites/193-ai-ux-02a-adapter-visual-host.test.ts 2>&1 | tee diagnostic-contract.tap
       - name: Typecheck
         run: npm run typecheck
       - name: Shell application typecheck and production build

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import {HostDiagnosticQuery} from '../diagnostics/HostDiagnosticQuery.tsx';
 import {LocalDiagnosticSnapshot} from '../diagnostics/LocalDiagnosticSnapshot.tsx';
 import { WorkbenchPageFrame } from './WorkbenchPageFrame.tsx';
 import { checkLocalDiagnostics, hostIdentityStatus, type DiagnosticsResult, type CheckResult } from '../client/local-diagnostics.ts';
@@ -74,6 +75,7 @@ function DiagnosticsSummary() {
         </dl>
       </section>
       <LocalConnectionCheck key={JSON.stringify([state.mode,state.workspaceMode,state.workspaceKey])} workspaceKey={state.workspaceKey} live={state.mode==='live'&&state.workspaceMode==='multi'}/>
+      <HostDiagnosticQuery key={JSON.stringify([state.mode,state.workspaceMode,state.workspaceKey])}/>
       {ready&&registry.diagnostics&&<LocalDiagnosticSnapshot diagnostics={registry.diagnostics}/>}
       <section className="workbench-page__card" aria-label="最近提示">
         <h2>最近提示</h2>
