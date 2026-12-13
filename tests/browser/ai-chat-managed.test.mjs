@@ -308,11 +308,13 @@ try{
   await click('.ws-side-dock__toggle');await wait("!document.querySelector('.ws-ai-chat')");
   const observedHistory=report.requests.filter(q=>historyReadPaths.includes(q.path)).at(-1)?.path;
    assert.ok(observedHistory,'active history route must be observed before fault injection');
-   const requestStart=report.requests.length,denialsBefore=readDenials;
+   const requestStart=report.requests.length,denialsBefore=readDenials,responseStart=report.responses.length;
    denyRead=true;await send('Fetch.enable',{patterns:historyReadPaths.map(path=>({urlPattern:'*'+path,requestStage:'Request'}))});
   try{
    await click('.ws-side-dock__toggle');await wait(exists(panel));
-   await wait(text(panel,'历史未确认 · 暂停发送'));
+   for(let i=0;i<120&&(readDenials<=denialsBefore||!report.responses.slice(responseStart).some(q=>q.path===observedHistory&&q.status===503));i++)await delay(100);
+   assert.ok(readDenials>denialsBefore&&report.responses.slice(responseStart).some(q=>q.path===observedHistory&&q.status===503),'fresh intercepted history response required');
+   await wait(text(panel,'历史未确认 · 暂停发送'));await wait(text(panel,'重试读取历史'));
    assert.equal(await ev(exists('[data-ai-session-summary="unconfirmed"]')),true);
    assert.equal(await ev(exists('[data-ai-context-preview="ready"]')),false);
    assert.equal(await ev("document.querySelector('.ws-ai-chat__sessions select').value"),second);

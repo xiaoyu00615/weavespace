@@ -2,7 +2,7 @@ import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import type {AiClientPort,AiConversation,AiProfile,AiProject} from '../../../packages/contracts/ai-client.ts';
 import './chat-panel.css';
 import {ChatActionButton} from '../components/chat-action.tsx';
-import {CURRENT_COMPOSER_INPUT_LIMIT} from '../composer-policy.ts';
+import {AI_DEFAULT_INPUT_LIMITS,draftFitsAiInput} from '../../../packages/contracts/ai-local-model-limits.ts';
 import type {AiWorkState} from '../work-state.ts';
 import {type AiModelVisual} from '../../../packages/contracts/ai-adapter-visual.ts';
 import {legacyAiTurnHistory,type AiTurnHistory} from '../../../packages/contracts/ai-turn-view.ts';
@@ -121,6 +121,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
  const rows=buildConversationRows(history,visiblePending);
  const historyConfirmed=conversation!==null&&historyReceipt===conversationKey&&historyState?.key===conversationKey;
  const draft=conversation?work.message(conversation):'';
+ const inputLimits=profiles.find(p=>p.id===profile)?.inputLimits??AI_DEFAULT_INPUT_LIMITS;
  const images=conversation?work.imageDraft(conversation):[];
  const imageMode=imageCapability?.project===project&&imageCapability.ready;
  const imagesAllowed=!!imageMode&&modelStatus==='ready'&&confirmedModelRevision===modelRevision&&profiles.some(p=>p.id===profile&&p.supportsImages===true);
@@ -140,7 +141,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
  const sessionUsage=historyConfirmed?summarizeSessionUsage(history):null;
  let contextPreview=null,contextPreviewError=false;
  if(historyConfirmed){
-  try{contextPreview=selectAiContext(contextHistory,draft.trim()).preview;}
+  try{contextPreview=selectAiContext(contextHistory,draft.trim(),inputLimits.context).preview;}
   catch{contextPreviewError=true;}
  }
  const titleKey=JSON.stringify([project,dataId,ids,titleRetry]);
@@ -216,7 +217,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
  }
  async function send(){
   const r=ref(),original=r?work.message(r):'',content=original.trim();
-  if(!r||(!content&&!images.length)||(images.length>0&&!imagesAllowed)||(historicalImages&&!imagesAllowed)||original.length>CURRENT_COMPOSER_INPUT_LIMIT||!profile||(modelStatus!=='ready'||confirmedModelRevision!==modelRevision)||locked||!historyConfirmed||active.current)return;
+  if(!r||(!content&&!images.length)||(images.length>0&&!imagesAllowed)||(historicalImages&&!imagesAllowed)||!draftFitsAiInput(original,inputLimits)||!profile||(modelStatus!=='ready'||confirmedModelRevision!==modelRevision)||locked||!historyConfirmed||active.current)return;
   const finish=work.begin();if(!finish)return;
   const controller=new AbortController(),stop=new AbortController();active.current=controller;activeStop.current=stop;
   const h=historyGeneration.current,key=JSON.stringify(r),selected=profiles.find(p=>p.id===profile);
@@ -266,6 +267,6 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
    <ConversationHistory key={'history:'+conversationKey} rows={rows} visuals={visualRows} readImages={conversation&&imageMode&&port.imageTurns?revision=>port.imageTurns!.readImages(conversation,revision):undefined} followSignal={followSignal} empty={loading||historyLoading?'正在读取会话…':session?'开始与 AI 对话':'请新建或选择项目会话'}/>
   <SessionUsageFooter hasSession={!!conversation} historyLoading={historyLoading} historyConfirmed={historyConfirmed} summary={sessionUsage} preview={contextPreview} previewError={contextPreviewError}/>
   {notice&&<p className="ws-ai-chat__notice" role="status">{notice}</p>}
-   <ChatComposer key={'composer:'+conversationKey} draft={draft} images={images} imagesAllowed={imagesAllowed} imageNotice={(images.length||historicalImages)&&!imagesAllowed?'当前模型或 Host 不支持图片输入；图片草稿仍保留。':imageNotice?.key===conversationKey?imageNotice.text:undefined} onImages={port.imageTurns?files=>void addImages(files):undefined} onRemoveImage={i=>{if(conversation&&!locked)work.setImageDraft(conversation,images.filter((_,j)=>i!==j));}} modelPicker={<ModelPicker profiles={profiles} value={profile} disabled={locked||modelStatus!=='ready'||confirmedModelRevision!==modelRevision} onChange={chooseModel}/>} inputDisabled={locked||!session} sendDisabled={(historicalImages&&!imagesAllowed)||locked||modelStatus!=='ready'||confirmedModelRevision!==modelRevision||!session||!profile||!historyConfirmed} busy={busy} historyUnconfirmed={!!conversation&&!historyConfirmed&&!locked} onDraft={setDraft} onSend={()=>void send()} onStop={()=>port.explicitStop?activeStop.current?.abort():active.current?.abort()}/>
+   <ChatComposer key={'composer:'+conversationKey} draft={draft} inputLimits={inputLimits} images={images} imagesAllowed={imagesAllowed} imageNotice={(images.length||historicalImages)&&!imagesAllowed?'当前模型或 Host 不支持图片输入；图片草稿仍保留。':imageNotice?.key===conversationKey?imageNotice.text:undefined} onImages={port.imageTurns?files=>void addImages(files):undefined} onRemoveImage={i=>{if(conversation&&!locked)work.setImageDraft(conversation,images.filter((_,j)=>i!==j));}} modelPicker={<ModelPicker profiles={profiles} value={profile} disabled={locked||modelStatus!=='ready'||confirmedModelRevision!==modelRevision} onChange={chooseModel}/>} inputDisabled={locked||!session} sendDisabled={(historicalImages&&!imagesAllowed)||locked||modelStatus!=='ready'||confirmedModelRevision!==modelRevision||!session||!profile||!historyConfirmed} busy={busy} historyUnconfirmed={!!conversation&&!historyConfirmed&&!locked} onDraft={setDraft} onSend={()=>void send()} onStop={()=>port.explicitStop?activeStop.current?.abort():active.current?.abort()}/>
  </section>;
 }

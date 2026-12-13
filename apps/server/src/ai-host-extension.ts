@@ -242,7 +242,7 @@ export function createAiHostExtension(deps:AiHostDeps){
       services.models.list(deps.actorId).map(p=>({profileId:p.id,wireModel:p.model,source:'default' as const,visual:defaultAiAdapterVisual()}));
      return permit()?reply(200,{status:'ready',visuals:rows}):rejected();
     }
-    if(path==='/api/extensions/ai/models')return reply(200,{status:'ready',profiles:manager?manager.models()?.list(deps.actorId)??[]:services.models.list(deps.actorId),...(manager?{groups:manager.modelGroups()}: {})});
+    if(path==='/api/extensions/ai/models')return reply(200,{status:'ready',profiles:manager?manager.models()?.listWithLimits(deps.actorId)??[]:services.models.list(deps.actorId),...(manager?{groups:manager.modelGroups()}: {})});
     if(path==='/api/extensions/ai/model-catalog-state'){
      if(!request.isAuthorized()||!allowProject(projectId))return rejected();
      return reply(200,{status:'ready',...catalogState()});

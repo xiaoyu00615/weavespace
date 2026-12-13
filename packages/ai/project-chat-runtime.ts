@@ -13,7 +13,8 @@ import type {SessionAppendRequest,SessionMessage,SessionRecovery} from '../stora
 import type {MessageMetadata,TerminalMetadata,TurnModelSnapshot} from '../storage/ai-turn-metadata.ts';
 import type {SessionStoreAppend,TerminalWrite,StoredTurnImages} from '../storage/ai-session-store.ts';
 import {parseRunMetrics,type RunMetrics} from '../contracts/ai-run-metrics.ts';
-import {AI_CONTEXT_MAX_DRAFT_BYTES,selectAiContext} from '../contracts/ai-context-selection.ts';
+import {draftFitsAiInput,type AiInputLimits} from '../contracts/ai-local-model-limits.ts';
+import {AI_CONTEXT_MAX_DRAFT_BYTES,selectAiContext,type AiContextBudget} from '../contracts/ai-context-selection.ts';
 import type {ModelEvent,ModelMessage,ModelFailure} from './model-service.ts';
 import {prepareImages,type ImageInput} from '../storage/ai-image-attachment.ts';
 import {resolveImageContext,ImageContextError} from './project-image-context.ts';
@@ -31,6 +32,7 @@ export type ModelRunResult=
  | {readonly status:'completed';readonly runId:string;readonly text:string;readonly metrics?:RunMetrics}
  | {readonly status:'failed'|'cancelled';readonly runId:string;readonly code?:ModelFailure;readonly metrics?:RunMetrics};
 export interface ProjectChatModel {
+ prepareRun?(actorId:string,profileId:string):{readonly inputLimits:AiInputLimits;run(messages:readonly ModelMessage[],emit:(event:ModelEvent)=>void,signal?:AbortSignal,permit?:()=>boolean):Promise<ModelRunResult>}|null;
  list?(actorId:string):readonly {id:string;label:string;model:string;supportsImages?:boolean}[];
  run(actorId:string,profileId:string,messages:readonly ModelMessage[],emit:(event:ModelEvent)=>void,signal?:AbortSignal,permit?:()=>boolean):Promise<ModelRunResult>;
  cancel(actorId:string,runId:string):boolean;
@@ -68,8 +70,8 @@ function validRef(ref:ProjectConversationRef):boolean{
   typeof ref.projectDataId==='string'&&UUID.test(ref.projectDataId)&&
   typeof ref.sessionId==='string'&&UUID.test(ref.sessionId);
 }
-function context(history:readonly SessionMessage[],current:string):readonly ModelMessage[]{
- return selectAiContext(history,current).messages;
+function context(history:readonly SessionMessage[],current:string,budget?:AiContextBudget):readonly ModelMessage[]{
+ return selectAiContext(history,current,budget).messages;
 }
 export function normalizeTurnDisplayName(value:unknown):string|null{
  if(typeof value!=='string'||value.length>128||!unicode(value)||/[\u0000-\u001f\u007f-\u009f]/.test(value))return null;
@@ -113,6 +115,15 @@ export function createProjectChatRuntime(deps:ProjectChatDeps){
      incoming=Object.freeze(prepared.map(x=>Object.freeze({mimeType:x.reference.mimeType,data:x.data})));
     }
     displayName=name;turnId=turn.turnId;startedAt=new Date().toISOString();
+   }
+   // Managed models snapshot approved limits before any history or user append.
+   let prepared:ReturnType<NonNullable<ProjectChatModel['prepareRun']>>=null;
+   if(deps.models.prepareRun){
+    if(signal?.aborted)return {status:'cancelled'};
+    if(!allowed())return {status:'unavailable'};
+    try{prepared=deps.models.prepareRun(deps.actorId,profileId);}catch{return {status:'unavailable'};}
+    if(!prepared||!allowed())return {status:'unavailable'};
+    if(!draftFitsAiInput(content,prepared.inputLimits))return {status:'failed',stage:'model',code:'limit'};
    }
    const key=JSON.stringify([ref.projectId,ref.projectDataId,ref.sessionId]);
    if(locks.has(key)||locks.size>=MAX_ACTIVE)return {status:'busy'};
@@ -159,7 +170,7 @@ export function createProjectChatRuntime(deps:ProjectChatDeps){
     let messages:readonly ModelMessage[];
     try{
      messages=imageMode?await resolveImageContext(recovered.messages,content,incoming,supportsImages,
-      revision=>deps.sessions.readTurnImages!(ref,revision,allowed),()=>allowed()&&!controller.signal.aborted):context(recovered.messages,content);
+      revision=>deps.sessions.readTurnImages!(ref,revision,allowed),()=>allowed()&&!controller.signal.aborted,prepared?.inputLimits.context):context(recovered.messages,content,prepared?.inputLimits.context);
     }catch(e){
      if(controller.signal.aborted)return {status:'cancelled'};
      return await fail('read',e instanceof ImageContextError?e.code:'invalid-history');
@@ -182,13 +193,14 @@ export function createProjectChatRuntime(deps:ProjectChatDeps){
     if(!allowed())return {status:'unavailable'};
     let completedEvent:ModelEvent|undefined,result:ModelRunResult;
     try{
-     result=await deps.models.run(deps.actorId,profileId,messages,event=>{
+     const onModelEvent=(event:ModelEvent)=>{
       if(event.type==='started'){
        runId=event.runId;active.set(runId,{controller,actorId:deps.actorId});
       }
       if(event.type==='completed'){completedEvent=event;return;}
       emit({version:1,type:'model',event});
-     },controller.signal,turn?allowed:undefined);
+     };
+     result=await (prepared?prepared.run(messages,onModelEvent,controller.signal,turn?allowed:undefined):deps.models.run(deps.actorId,profileId,messages,onModelEvent,controller.signal,turn?allowed:undefined));
     }catch{
      if(controller.signal.aborted)return await cancelled();
      return await fail('model','unavailable');

@@ -5,7 +5,7 @@
 import {randomUUID} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
 import {modelRequestParameters,type ModelRequestParameters} from './model-request-parameters.ts';
-import {effectiveModelTimeout,AI_MODEL_DEFAULT_TIMEOUT_MS,AI_MODEL_HARD_TIMEOUT_MS} from '../contracts/ai-local-model-limits.ts';
+import {effectiveModelTimeout,AI_MODEL_DEFAULT_TIMEOUT_MS,AI_MODEL_HARD_TIMEOUT_MS,parseAiInputLimits,draftFitsAiInput,type AiInputLimits} from '../contracts/ai-local-model-limits.ts';
 import {parseNormalizedProviderUsage,type RunMetrics,type ProviderUsage} from '../contracts/ai-run-metrics.ts';
 export type ModelImageMime='image/jpeg'|'image/png'|'image/webp';
 export type ModelContentPart=
@@ -39,6 +39,7 @@ export type ModelEvent =
  | {readonly version:1;readonly runId:string;readonly sequence:number;readonly type:'completed'}
  | {readonly version:1;readonly runId:string;readonly sequence:number;readonly type:'failed';readonly code:ModelFailure}
  | {readonly version:1;readonly runId:string;readonly sequence:number;readonly type:'cancelled'};
+export interface ModelRunConfiguration {readonly parameters:ModelRequestParameters;readonly timeoutMs:number|null;readonly inputLimits?:AiInputLimits}
 export interface ModelServiceDeps {
  readonly profiles:readonly ModelProfile[];
  readonly adapters:ReadonlyMap<string,ModelAdapter>;
@@ -48,7 +49,7 @@ export interface ModelServiceDeps {
  /** Trusted configuration only; never sourced from message or renderer input. */
  readonly requestParameters?:(profileId:string)=>ModelRequestParameters;
  /** Alternative unified configuration snapshot, evaluated once before credential access. */
- readonly runConfiguration?:(profileId:string)=>Readonly<{parameters:ModelRequestParameters;timeoutMs:number|null}>;
+ readonly runConfiguration?:(profileId:string)=>ModelRunConfiguration;
  readonly clock?:{readonly now:()=>number;readonly utc:()=>string};
 }
 const MAX_MESSAGES=128,MAX_TEXT_INPUT=256*1024,MAX_IMAGE_BYTES=5*1024*1024,MAX_TOTAL_IMAGE_BYTES=10*1024*1024;
@@ -78,14 +79,14 @@ function imageSignature(mime:unknown,data:Uint8Array):mime is ModelImageMime{
  if(mime==='image/webp')return data.byteLength>=12&&ascii(data,0,'RIFF')&&ascii(data,8,'WEBP');
  return false;
 }
-function normalize(messages:readonly ModelMessage[],supportsImages:boolean):readonly ModelMessage[]{
- if(!Array.isArray(messages)||messages.length===0||messages.length>MAX_MESSAGES)throw new ModelServiceError('limit');
+function normalize(messages:readonly ModelMessage[],supportsImages:boolean,limits?:AiInputLimits):readonly ModelMessage[]{
+ if(!Array.isArray(messages)||messages.length===0||messages.length>(limits?.context.maxMessages??MAX_MESSAGES))throw new ModelServiceError('limit');
  let textBytes=0,imageBytes=0,imageCount=0;
  const normalized=messages.map(m=>{
   if(!m||!['user','assistant','system'].includes(m.role))throw new ModelServiceError('protocol');
   if(typeof m.content==='string'){
    if(!m.content||!wellFormed(m.content))throw new ModelServiceError('protocol');
-   textBytes+=Buffer.byteLength(m.content);if(textBytes>MAX_TEXT_INPUT)throw new ModelServiceError('limit');
+   textBytes+=Buffer.byteLength(m.content);if(textBytes>(limits?.context.maxBytes??MAX_TEXT_INPUT))throw new ModelServiceError('limit');
    return Object.freeze({role:m.role,content:m.content});
   }
   if(!Array.isArray(m.content)||m.content.length===0||m.content.length>MAX_PARTS_PER_MESSAGE)throw new ModelServiceError('protocol');
@@ -93,7 +94,7 @@ function normalize(messages:readonly ModelMessage[],supportsImages:boolean):read
   const parts=m.content.map((part:unknown)=>{
    if(exactDataRecord(part,['type','text'])&&part.type==='text'){
     if(typeof part.text!=='string'||!part.text||!wellFormed(part.text))throw new ModelServiceError('protocol');
-    textBytes+=Buffer.byteLength(part.text);if(textBytes>MAX_TEXT_INPUT)throw new ModelServiceError('limit');
+    textBytes+=Buffer.byteLength(part.text);if(textBytes>(limits?.context.maxBytes??MAX_TEXT_INPUT))throw new ModelServiceError('limit');
     return Object.freeze({type:'text' as const,text:part.text});
    }
    if(exactDataRecord(part,['type','mimeType','data'])&&part.type==='image'){
@@ -110,6 +111,7 @@ function normalize(messages:readonly ModelMessage[],supportsImages:boolean):read
   });
   return Object.freeze({role:m.role,content:Object.freeze(parts)});
  });
+ if(limits){const last=normalized.at(-1);if(last?.role==='user'){const text=typeof last.content==='string'?last.content:last.content.filter(p=>p.type==='text').map(p=>p.text).join('');if(!draftFitsAiInput(text,limits))throw new ModelServiceError('limit');}}
  return Object.freeze(normalized);
 }
 function abortable<T>(promise:Promise<T>,signal:AbortSignal):Promise<T>{
@@ -137,7 +139,7 @@ export function createModelService(deps:ModelServiceDeps){
  return Object.freeze({
   list(actorId:string){return [...profiles.values()].filter(p=>allowed(actorId,p.id)).map(p=>Object.freeze({id:p.id,label:p.label,model:p.model,...(p.supportsImages?{supportsImages:true}:{})}));},
   cancel(actorId:string,runId:string){const r=active.get(runId);if(!r||r.actorId!==actorId)return false;r.controller.abort();return true;},
-  async run(actorId:string,profileId:string,messages:readonly ModelMessage[],emit:(event:ModelEvent)=>void,signal?:AbortSignal,permit?:()=>boolean){
+  async run(actorId:string,profileId:string,messages:readonly ModelMessage[],emit:(event:ModelEvent)=>void,signal?:AbortSignal,permit?:()=>boolean,prepared?:ModelRunConfiguration){
    const runId=randomUUID();let sequence=0,output='',timedOut=false,registered=false;
    let metricStart:{tick:number;utc:string}|null=null,firstVisibleTick:number|null=null;
    let usage:ProviderUsage|null=null,usageReported=false,usageInvalid=false,usageOpen=false;
@@ -168,12 +170,13 @@ export function createModelService(deps:ModelServiceDeps){
     const profile=profiles.get(profileId);
     if(!profile)throw new ModelServiceError('configuration');
     if(active.size>=MAX_RUNS)throw new ModelServiceError('limit');
-    const normalized=normalize(messages,profile.supportsImages===true);
-    let parameters:ModelRequestParameters|undefined,runTimeout=timeout;
+    let parameters:ModelRequestParameters|undefined,runTimeout=timeout,inputLimits:AiInputLimits|undefined;
     try{
-     if(deps.runConfiguration){const c=deps.runConfiguration(profile.id);parameters=modelRequestParameters(c.parameters);runTimeout=effectiveModelTimeout(c.timeoutMs,timeout);}
+     if(deps.runConfiguration){const c=prepared??deps.runConfiguration(profile.id);parameters=modelRequestParameters(c.parameters);runTimeout=effectiveModelTimeout(c.timeoutMs,timeout);if(c.inputLimits!==undefined)inputLimits=parseAiInputLimits(c.inputLimits);}
+     else if(prepared)throw Error('unexpected prepared configuration');
      else if(deps.requestParameters)parameters=modelRequestParameters(deps.requestParameters(profile.id));
     }catch{throw new ModelServiceError('configuration');}
+    const normalized=normalize(messages,profile.supportsImages===true,inputLimits);
     check();
     if(signal?.aborted)controller.abort();
     signal?.addEventListener('abort',forward,{once:true});

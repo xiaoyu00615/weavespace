@@ -2,7 +2,7 @@
  * This stage retains the current persisted message format and transport bounds.
  * The effective budget is a candidate for the next Host/renderer admission integration.
  */
-import {AI_CONTEXT_MAX_BYTES,AI_CONTEXT_MAX_DRAFT_BYTES,AI_CONTEXT_MAX_MESSAGES,type AiContextBudget} from './ai-context-selection.ts';
+import {AI_CONTEXT_MAX_BYTES,AI_CONTEXT_MAX_DRAFT_BYTES,AI_CONTEXT_MAX_MESSAGES,validateAiContextBudget,type AiContextBudget} from './ai-context-selection.ts';
 import {AI_MODEL_PARAMETER_DEFAULTS,parseAiModelParameterOverrides,type AiModelParameters} from './ai-model-parameters.ts';
 export const AI_MODEL_DEFAULT_TIMEOUT_MS=120000;
 export const AI_MODEL_HARD_TIMEOUT_MS=300000;
@@ -34,4 +34,23 @@ export function resolveLocalModelLimits(values:AiModelParameters,fallback=AI_MOD
  const timeoutMs=effectiveModelTimeout(v.timeoutMs,fallback);
  if(v.timeoutMs!==null&&timeoutMs!==v.timeoutMs)limited.push('timeoutMs');
  return Object.freeze({maxInputChars,context:Object.freeze({maxBytes,maxMessages,maxDraftBytes}),timeoutMs,limited:Object.freeze(limited)});
+}
+
+/** Renderer-safe local input/context bounds only; not provider token capabilities. */
+export interface AiInputLimits {readonly maxInputChars:number;readonly context:AiContextBudget}
+export const AI_DEFAULT_INPUT_LIMITS:AiInputLimits=Object.freeze({maxInputChars:AI_MODEL_PARAMETER_DEFAULTS.maxInputChars,context:Object.freeze({maxMessages:AI_CONTEXT_MAX_MESSAGES,maxBytes:AI_CONTEXT_MAX_BYTES,maxDraftBytes:AI_CONTEXT_MAX_DRAFT_BYTES})});
+export function parseAiInputLimits(raw:unknown):AiInputLimits{
+ const data=(v:unknown,keys:string[])=>{
+  if(!v||typeof v!=='object'||Array.isArray(v)||![Object.prototype,null].includes(Object.getPrototypeOf(v))||Reflect.ownKeys(v).length!==keys.length)throw new TypeError('Invalid input limits');
+  const out:Record<string,unknown>={};for(const k of keys){const d=Object.getOwnPropertyDescriptor(v,k);if(!d||!d.enumerable||!('value' in d))throw new TypeError('Invalid input limits');out[k]=d.value;}return out;
+ };
+ const r=data(raw,['maxInputChars','context']),c=data(r.context,['maxMessages','maxBytes','maxDraftBytes']);
+ if(typeof r.maxInputChars!=='number'||!Number.isSafeInteger(r.maxInputChars)||r.maxInputChars<1||r.maxInputChars>AI_LOCAL_MODEL_CEILINGS.maxInputChars)throw new RangeError('Invalid input chars');
+ return Object.freeze({maxInputChars:r.maxInputChars,context:validateAiContextBudget(c as unknown as AiContextBudget)});
+}
+export function modelInputLimits(v:LocalModelLimits):AiInputLimits{return parseAiInputLimits({maxInputChars:v.maxInputChars,context:v.context});}
+export function draftFitsAiInput(draft:string,limits:AiInputLimits=AI_DEFAULT_INPUT_LIMITS):boolean{
+ if(typeof draft!=='string'||draft.length>limits.maxInputChars||new TextEncoder().encode(draft).length>limits.context.maxDraftBytes)return false;
+ for(let i=0;i<draft.length;i++){const c=draft.charCodeAt(i);if(c>=0xd800&&c<=0xdbff){const n=draft.charCodeAt(++i);if(!(n>=0xdc00&&n<=0xdfff))return false;}else if(c>=0xdc00&&c<=0xdfff)return false;}
+ return true;
 }

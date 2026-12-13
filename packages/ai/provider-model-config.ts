@@ -9,9 +9,10 @@ import {defaultAiAdapterVisual,parseAiAdapterVisual,type AiModelVisual} from '..
 import type {ResolvedAdapterVisual} from './adapters/visual-registry.ts';
 import type {ChatAdapterResolver} from './adapters/registry.ts';
 import {resolveModelParameterCandidate,type AdapterParameterResolver,type ModelParameterCandidate} from './adapters/parameter-registry.ts';
+import {resolveLocalModelLimits,modelInputLimits} from '../contracts/ai-local-model-limits.ts';
 import type {AiModelParameterOverrides} from '../contracts/ai-model-parameters.ts';
 import {createChatCompletionsAdapter} from './chat-completions-adapter.ts';
-import {createModelService,ModelServiceError,type ModelProfile,type ModelAdapter,type ModelMessage,type ModelEvent} from './model-service.ts';
+import {createModelService,ModelServiceError,type ModelRunConfiguration,type ModelProfile,type ModelAdapter,type ModelMessage,type ModelEvent} from './model-service.ts';
 export interface ProviderModelDeps {
  readonly catalog:unknown;
  /** Stable trusted store identity; never supplied by a request. */
@@ -70,17 +71,26 @@ export function createProviderModelConfig(deps:ProviderModelDeps){
   return resolveModelParameterCandidate(own.provider,own.model,suggestion);
  };
  const wireModels=new Map(profiles.map(p=>[p.id,p.model]));
- const service=createModelService({profiles,adapters,credential:async target=>deps.vault.read(target),allow:use,timeoutMs:deps.timeoutMs,
-  runConfiguration:id=>{
-   const wire=wireModels.get(id);if(!wire)throw new ModelServiceError('configuration');
-   const {maxOutputTokens,temperature,topP,timeoutMs}=parameterCandidate(id,wire).values;
-   return {parameters:{maxOutputTokens,temperature,topP},timeoutMs};
-  }});
+ const runConfiguration=(id:string):ModelRunConfiguration=>{
+  const wire=wireModels.get(id);if(!wire)throw new ModelServiceError('configuration');
+  const values=parameterCandidate(id,wire).values;
+  const {maxOutputTokens,temperature,topP,timeoutMs}=values;
+  return Object.freeze({parameters:Object.freeze({maxOutputTokens,temperature,topP}),timeoutMs,inputLimits:modelInputLimits(resolveLocalModelLimits(values,deps.timeoutMs))});
+ };
+ const service=createModelService({profiles,adapters,credential:async target=>deps.vault.read(target),allow:use,timeoutMs:deps.timeoutMs,runConfiguration});
  const revisions=new Map<string,number>();
  const bump=(p:string)=>revisions.set(p,(revisions.get(p)??0)+1);
  return Object.freeze({
   catalogFor(actor:string){return Object.freeze({version:2 as const,providers:Object.freeze(catalog.providers.filter(p=>manage(actor,p.id)))});},
   list:(actor:string)=>service.list(actor),
+  listWithLimits(actor:string){return Object.freeze(service.list(actor).filter(p=>use(actor,p.id)).map(p=>Object.freeze({...p,inputLimits:runConfiguration(p.id).inputLimits!})).filter(p=>use(actor,p.id)));},
+  /** Bind a single trusted snapshot to the admitted conversation before history selection. */
+  prepareRun(actor:string,id:string){
+   if(!use(actor,id))return null;
+   const c=runConfiguration(id);
+   if(!use(actor,id))return null;
+   return Object.freeze({inputLimits:c.inputLimits!,run(messages:readonly ModelMessage[],emit:(event:ModelEvent)=>void,signal?:AbortSignal,permit?:()=>boolean){return service.run(actor,id,messages,emit,signal,permit,c);}});
+  },
   // Host-only read projection. No request-supplied endpoints, credential access, writes or transport.
   // Resolve current activation on every read, even when the approved model service is cached.
   listParameterCandidates(actor:string):readonly (ModelParameterCandidate&{readonly profileId:string;readonly wireModel:string})[]{

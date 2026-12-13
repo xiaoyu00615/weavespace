@@ -6,6 +6,7 @@ import {parseAiProviderProbeDiagnostic} from '../../../../packages/contracts/ai-
 import type {AiProviderSettingsState,AiProviderSettingsPort,AiProviderSettingsSaveResult,AiProviderProbeResult,AiProviderProbeFailure,AiProviderOperationOptions,AiProviderOperationPhase,AiApprovalModeResult} from '../../../../packages/contracts/ai-provider-settings.ts';
 import {parseAiCatalog} from '../../../../packages/contracts/ai-model-catalog.ts';
 import {isAiImageMime,AI_IMAGE_INPUT_MAX_COUNT,AI_IMAGE_INPUT_MAX_BYTES,AI_IMAGE_INPUT_TOTAL_BYTES,type AiImageWire} from '../../../../packages/contracts/ai-image-input.ts';
+import {parseAiInputLimits} from '../../../../packages/contracts/ai-local-model-limits.ts';
 import type {AiClientPort,AiConversation,AiMessage,AiProfile,AiTurnResult,AiTurnEvent} from '../../../../packages/contracts/ai-client.ts';
 import {parseTitlePage,parseTitleEdit} from '../../../../packages/contracts/ai-session-title-view.ts';
 import {parseAiModelVisuals} from '../../../../packages/contracts/ai-adapter-visual.ts';
@@ -366,7 +367,7 @@ export function createAiClient(allowed:()=>boolean=()=>false,readDisplayName:()=
   async models(projectId){
    const b=await guardedJson('models',{projectId});
    if(!Array.isArray(b.profiles)||b.profiles.length>32)throw Error('模型列表异常');
-   const profiles=b.profiles.map((v):AiProfile=>{const p=object(v);if(typeof p.id!=='string'||typeof p.label!=='string'||typeof p.model!=='string'||p.supportsImages!==undefined&&typeof p.supportsImages!=='boolean')throw Error('模型格式异常');return {id:p.id,label:p.label,model:p.model,...(p.supportsImages===true?{supportsImages:true}:{})};});
+   const profiles=b.profiles.map((v):AiProfile=>{const p=object(v);if(typeof p.id!=='string'||typeof p.label!=='string'||typeof p.model!=='string'||p.supportsImages!==undefined&&typeof p.supportsImages!=='boolean')throw Error('模型格式异常');return {id:p.id,label:p.label,model:p.model,...(p.supportsImages===true?{supportsImages:true}:{}),...(Object.hasOwn(p,'inputLimits')?{inputLimits:parseAiInputLimits(p.inputLimits)}:{})};});
    if(b.groups===undefined)return profiles;
    if(!Array.isArray(b.groups)||b.groups.length>32)throw Error('服务商分组异常');
    const byId=new Map<string,{providerId:string;providerName:string}>(),groups=new Set<string>();

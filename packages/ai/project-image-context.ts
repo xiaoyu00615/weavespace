@@ -1,5 +1,5 @@
 /** Internal image-aware context. No URL, path or renderer-provided historical bytes. */
-import {selectAiContext} from '../contracts/ai-context-selection.ts';
+import {selectAiContext,type AiContextBudget} from '../contracts/ai-context-selection.ts';
 import type {SessionMessage} from '../storage/ai-session-transaction.ts';
 import type {StoredTurnImages} from '../storage/ai-session-store.ts';
 import {imageDigest,IMAGE_TURN_MAX_BYTES,type ImageInput} from '../storage/ai-image-attachment.ts';
@@ -16,8 +16,8 @@ function userMessage(content:string,images:readonly ImageInput[]):ModelMessage{
  return {role:'user',content:parts};
 }
 export async function resolveImageContext(history:readonly SessionMessage[],draft:string,incoming:readonly ImageInput[],supportsImages:boolean,
- read:(revision:number)=>Promise<StoredTurnImages>,permit:()=>boolean):Promise<readonly ModelMessage[]>{
- const selected=selectAiContext(history,draft).preview.includedHistoryMessages;
+ read:(revision:number)=>Promise<StoredTurnImages>,permit:()=>boolean,budget?:AiContextBudget):Promise<readonly ModelMessage[]>{
+ const selected=selectAiContext(history,draft,budget).preview.includedHistoryMessages;
  const offset=history.length-selected;
  const tail=history.slice(offset);
  let count=incoming.length,bytes=incoming.reduce((n,x)=>n+x.data.byteLength,0);
