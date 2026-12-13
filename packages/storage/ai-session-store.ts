@@ -8,6 +8,7 @@ import { TextDecoder } from 'node:util';
 import { MAX_SESSION_SEGMENT_BYTES, MAX_SESSION_SEGMENTS, recoverSession,
   planSessionAppend, type SessionScope, type SessionAppendRequest,
   type SessionRecovery } from './ai-session-transaction.ts';
+import { MAX_TURN_METADATA_BYTES, messageMetadataName, terminalMetadataName, encodeMessageMetadata, decodeMessageMetadata, encodeTerminalMetadata, projectCommittedTurns, type CommittedMessage, type CommittedTurn, type MessageMetadata, type TerminalMetadata } from './ai-turn-metadata.ts';
 
 export interface SessionNativePort {
   readFile(parent:unknown,name:string,maxBytes:number):Buffer;
@@ -82,24 +83,29 @@ export function appendStoredSession(c:SessionStoreContext,request:SessionAppendR
     return admitted(c,'append')?plan:fail('unavailable');
   }
   if(plan.status!=='prepared')return plan;
+  const published=publishBytes(c,slot(plan.revision),Buffer.from(plan.segment,'utf8'),MAX_SESSION_SEGMENT_BYTES);
+  return published.status==='published'?Object.freeze({status:'committed',digest:plan.digest,revision:plan.revision}):published;
+}
+/** Existing publication protocol, shared with deterministic metadata files. */
+type Published={readonly status:'published'}|Failure;
+function publishBytes(c:SessionStoreContext,name:string,bytes:Buffer,maxBytes:number):Published{
   if(!admitted(c,'append'))return fail('unavailable');
   let stage:unknown;
   let staged=false,attempted=false,accepted=false,closed=false;
   try{
-    const bytes=Buffer.from(plan.segment,'utf8');
     stage=c.port.createFile(c.parent,'stage-'+randomUUID()+'.tmp',bytes);
     staged=true;
     if(!admitted(c,'append'))return fail('unavailable');
     attempted=true;
     // Fixed revision slot is the CAS: never overwrite, never retry on uncertainty.
-    if(c.port.publishNoReplace(c.parent,stage,slot(plan.revision))!==true)return fail('unknown');
+    if(c.port.publishNoReplace(c.parent,stage,name)!==true)return fail('unknown');
     accepted=true;
     if(c.port.close(stage)!==true)return fail('unknown');
     closed=true;
     if(!admitted(c,'append'))return fail('unknown');
-    const actual=c.port.readFile(c.parent,slot(plan.revision),MAX_SESSION_SEGMENT_BYTES);
+    const actual=c.port.readFile(c.parent,name,maxBytes);
     if(!Buffer.isBuffer(actual)||!actual.equals(bytes)||!admitted(c,'append'))return fail('unknown');
-    return Object.freeze({status:'committed',digest:plan.digest,revision:plan.revision});
+    return Object.freeze({status:'published'});
   }catch(e){
     if(attempted)return fail(!accepted&&code(e)==='EEXIST'?'conflict':'unknown');
     return fail('unavailable');
@@ -110,4 +116,114 @@ export function appendStoredSession(c:SessionStoreContext,request:SessionAppendR
       try{c.port.close(stage);}catch{/* no second mutation */ }
     }
   }
+}
+
+
+/** Extended read/write port; old V1 API remains unchanged. */
+export type StoredTurns = {readonly status:'ready';readonly revision:number;readonly head:string|null;readonly turns:readonly CommittedTurn[]} | Failure;
+export type TerminalWrite = {readonly status:'committed'|'duplicate'}|Failure;
+function committed(s:Snapshot):readonly CommittedMessage[]{
+ // snapshot validates revision, parent, hash, canonical bytes and complete
+ // recovered history before returning. Map insertion order is slot order.
+ return Object.freeze([...s.fragments.keys()].map((digest,i)=>Object.freeze({digest,revision:i+1,message:s.recovery.messages[i]})));
+}
+function attachment(c:SessionStoreContext,name:string,op:'read'|'append'):Buffer|null{
+ if(!admitted(c,op))throw Error('authority unavailable');
+ let value:Buffer;
+ try{value=c.port.readFile(c.parent,name,MAX_TURN_METADATA_BYTES);}
+ catch(e){if(code(e)==='ENOENT'){if(!admitted(c,op))throw Error('authority unavailable');return null;}throw e;}
+ if(!admitted(c,op)||!Buffer.isBuffer(value)||value.length>MAX_TURN_METADATA_BYTES)throw Error('metadata unavailable');
+ return value;
+}
+function readMetadata(c:SessionStoreContext,commit:CommittedMessage):MessageMetadata|null{
+ const b=attachment(c,messageMetadataName(commit.digest)!,'append');
+ return b===null?null:decodeMessageMetadata(c.scope,commit,utf8.decode(b));
+}
+function sameModel(a:MessageMetadata,b:MessageMetadata):boolean{
+ return a.model.profileId===b.model.profileId&&a.model.label===b.model.label&&a.model.wireModel===b.model.wireModel;
+}
+/** Exact existing bytes permit an explicit identical retry; never overwrite,
+ *  auto-retry a publication, or repair a foreign/conflicting file. */
+function ensureAttachment(c:SessionStoreContext,name:string,raw:string):Published|{readonly status:'duplicate'}{
+ let existing:Buffer|null;
+ try{existing=attachment(c,name,'append');}catch{return fail('unavailable');}
+ const bytes=Buffer.from(raw,'utf8');
+ if(existing!==null)return existing.equals(bytes)&&admitted(c,'append')?{status:'duplicate'}:fail('conflict');
+ return publishBytes(c,name,bytes,MAX_TURN_METADATA_BYTES);
+}
+export function readStoredTurns(c:SessionStoreContext):StoredTurns{
+ const s=snapshot(c,'read');
+ if(s.status!=='ready')return s;
+ // Authority failure is sticky within this read, even if a later check
+ // happens to succeed; do not return any content after revocation.
+ let denied=false;
+ const checked=():boolean=>{if(denied||!admitted(c,'read')){denied=true;return false;}return true;};
+ try{
+  const turns=projectCommittedTurns(c.scope,committed(s),name=>{
+   if(!checked())throw Error('authority unavailable');
+   try{const b=attachment({...c,authorized:checked},name,'read');return b===null?null:utf8.decode(b);}
+   finally{if(!checked())throw Error('authority unavailable');}
+  });
+  if(!checked())return fail('unavailable');
+  return Object.freeze({status:'ready',revision:s.recovery.revision,head:s.head,turns});
+ }catch{return fail('unavailable');}
+}
+export function appendStoredTurnMessage(c:SessionStoreContext,request:SessionAppendRequest,metadata:MessageMetadata):SessionStoreAppend{
+ const s=snapshot(c,'append');
+ if(s.status!=='ready')return s;
+ const plan=planSessionAppend(c.scope,s.head,d=>s.fragments.get(d)??null,request);
+ if(plan.status!=='prepared'&&plan.status!=='duplicate')return plan;
+ const rows=committed(s);
+ // For prepared plans use the canonical message, not a second evaluation of
+ // caller properties; for duplicate plans use the actual recovered message.
+ const commit:CommittedMessage=plan.status==='duplicate'?rows[plan.revision-1]:
+  {digest:plan.digest,revision:plan.revision,message:JSON.parse(plan.segment).message};
+ const raw=encodeMessageMetadata(c.scope,commit,metadata);
+ if(raw===null)return fail('invalid');
+ const normalized=decodeMessageMetadata(c.scope,commit,raw);
+ if(!normalized)return fail('invalid');
+ const name=messageMetadataName(commit.digest)!;
+ try{
+  if(plan.status==='duplicate'){
+   // Never retrofit a previously committed legacy message with new facts.
+   const b=attachment(c,name,'append');
+   return b!==null&&b.equals(Buffer.from(raw,'utf8'))&&admitted(c,'append')?plan:fail('conflict');
+  }
+  if(normalized.role==='assistant'){
+   const prior=rows[rows.length-1];
+   if(!prior||prior.digest!==normalized.userDigest||prior.message.role!=='user')return fail('conflict');
+   const m=readMetadata(c,prior);
+   if(m?.role!=='user'||m.turnId!==normalized.turnId||!sameModel(m,normalized))return fail('conflict');
+  }else{
+   for(const prior of rows){
+    if(prior.message.role!=='user')continue;
+    const m=readMetadata(c,prior);
+    if(m?.role==='user'&&m.turnId===normalized.turnId)return fail('conflict');
+   }
+  }
+ }catch{return fail('unavailable');}
+ const side=ensureAttachment(c,name,raw);
+ if(side.status!=='published'&&side.status!=='duplicate')return side;
+ // Attachment exists before the V1 CAS; a loser/crash can leave an orphan.
+ // Readers only derive names from verified committed digest, never enumerate.
+ if(!admitted(c,'append'))return fail('unavailable');
+ const published=publishBytes(c,slot(plan.revision),Buffer.from(plan.segment,'utf8'),MAX_SESSION_SEGMENT_BYTES);
+ return published.status==='published'?Object.freeze({status:'committed',digest:plan.digest,revision:plan.revision}):published;
+}
+export function writeStoredTurnTerminal(c:SessionStoreContext,userDigest:string,terminal:TerminalMetadata):TerminalWrite{
+ if(terminalMetadataName(userDigest)===null)return fail('invalid');
+ const s=snapshot(c,'append');
+ if(s.status!=='ready')return s;
+ const user=committed(s).find(x=>x.digest===userDigest&&x.message.role==='user');
+ if(!user)return fail('conflict');
+ const raw=encodeTerminalMetadata(c.scope,user,terminal);
+ if(raw===null)return fail('invalid');
+ try{
+  const m=readMetadata(c,user);
+  // Only an already committed attributed user can receive a terminal.
+  const canonical=JSON.parse(raw).metadata as TerminalMetadata;
+  if(m?.role!=='user'||m.turnId!==canonical.turnId)return fail('conflict');
+ }catch{return fail('unavailable');}
+ const published=ensureAttachment(c,terminalMetadataName(userDigest)!,raw);
+ return published.status==='published'?{status:'committed'}:published;
 }
