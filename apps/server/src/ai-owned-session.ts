@@ -7,7 +7,7 @@ import { TextDecoder } from 'node:util';
 import type { ProjectRuntime } from './project-runtime.ts';
 import type { PermissionService } from '../../../packages/permission/index.ts';
 import { encodeExactIdentity, matchRecord, parseStoredIdentity } from '../../../packages/storage/exact-identity.ts';
-import { readStoredSession, appendStoredSession, readStoredTurns, appendStoredTurnMessage, writeStoredTurnTerminal, readStoredSessionTitle, renameStoredSessionTitle, type StoredSessionTitle, type SessionTitleRename, type SessionNativePort, type SessionStoreAppend, type StoredTurns, type TerminalWrite } from '../../../packages/storage/ai-session-store.ts';
+import { readStoredSession, appendStoredSession, readStoredTurns, appendStoredTurnMessage, writeStoredTurnTerminal, readStoredSessionTitle, renameStoredSessionTitle, writeStoredRunMetrics, type RunMetricsWrite, type StoredSessionTitle, type SessionTitleRename, type SessionNativePort, type SessionStoreAppend, type StoredTurns, type TerminalWrite } from '../../../packages/storage/ai-session-store.ts';
 import type { SessionAppendRequest, SessionRecovery } from '../../../packages/storage/ai-session-transaction.ts';
 
 interface NativeInfo {
@@ -42,15 +42,17 @@ export interface OwnedSessionHostDeps {
   readonly resolveBinding:(projectId:string,sessionId:string,op:'read'|'append')=>OwnedSessionBinding|null;
 }
 type Operation = {readonly kind:'read'}|{readonly kind:'append';readonly request:SessionAppendRequest};
+import type {RunMetrics} from '../../../packages/contracts/ai-run-metrics.ts';
 import type { MessageMetadata, TerminalMetadata } from '../../../packages/storage/ai-turn-metadata.ts';
 export type ExtendedSessionOperation =
  | {readonly kind:'read';readonly turns:true}
  | {readonly kind:'append';readonly request:SessionAppendRequest;readonly metadata:MessageMetadata}
- | {readonly kind:'append';readonly userDigest:string;readonly terminal:TerminalMetadata};
+ | {readonly kind:'append';readonly userDigest:string;readonly terminal:TerminalMetadata}
+ | {readonly kind:'append';readonly userDigest:string;readonly turnId:string;readonly runId:string;readonly assistantDigest:string|null;readonly metrics:RunMetrics};
 type Outcome = SessionRecovery|SessionStoreAppend;
 import type {TitleRenameRequest} from '../../../packages/storage/ai-session-title.ts';
 export type TitleSessionOperation={readonly kind:'read';readonly title:true}|{readonly kind:'append';readonly rename:TitleRenameRequest};
-type ExtendedOutcome=Outcome|StoredTurns|TerminalWrite|StoredSessionTitle|SessionTitleRename;
+type ExtendedOutcome=Outcome|StoredTurns|TerminalWrite|RunMetricsWrite|StoredSessionTitle|SessionTitleRename;
 const uuid=(v:unknown):v is string=>typeof v==='string'&&v.length===36&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(v);
 const denied=()=>({status:'unavailable'} as const);
 const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
@@ -153,6 +155,7 @@ async function runOwnedSessionOperation(deps:OwnedSessionHostDeps,projectId:stri
         result=op.kind==='read'?('title' in op?readStoredSessionTitle(context):'turns' in op?readStoredTurns(context):readStoredSession(context)):
           'rename' in op?renameStoredSessionTitle(context,op.rename):
           'terminal' in op?writeStoredTurnTerminal(context,op.userDigest,op.terminal):
+          'metrics' in op?writeStoredRunMetrics(context,op.userDigest,op.turnId,op.runId,op.assistantDigest,op.metrics):
           'metadata' in op?appendStoredTurnMessage(context,op.request,op.metadata):appendStoredSession(context,op.request);
         if(!guard())result=op.kind==='append'&&(result.status==='committed'||result.status==='unknown')?{status:'unknown'}:denied();
       }catch{

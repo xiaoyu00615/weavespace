@@ -12,6 +12,7 @@ export interface ProjectConversationRef {
 import type {SessionAppendRequest,SessionMessage,SessionRecovery} from '../storage/ai-session-transaction.ts';
 import type {MessageMetadata,TerminalMetadata,TurnModelSnapshot} from '../storage/ai-turn-metadata.ts';
 import type {SessionStoreAppend,TerminalWrite} from '../storage/ai-session-store.ts';
+import {parseRunMetrics,type RunMetrics} from '../contracts/ai-run-metrics.ts';
 import type {ModelEvent,ModelMessage,ModelFailure} from './model-service.ts';
 
 export interface ProjectConversationStore {
@@ -19,10 +20,11 @@ export interface ProjectConversationStore {
  append(ref:ProjectConversationRef,request:SessionAppendRequest):Promise<SessionRecovery|SessionStoreAppend>;
  appendTurn?(ref:ProjectConversationRef,request:SessionAppendRequest,metadata:MessageMetadata,permit:()=>boolean):Promise<SessionStoreAppend>;
  writeTerminal?(ref:ProjectConversationRef,userDigest:string,terminal:TerminalMetadata,permit:()=>boolean):Promise<TerminalWrite>;
+ writeRunMetrics?(ref:ProjectConversationRef,userDigest:string,turnId:string,runId:string,assistantDigest:string|null,metrics:RunMetrics,permit:()=>boolean):Promise<{readonly status:'committed'|'duplicate'|'conflict'|'unavailable'|'unknown'|'invalid}>;
 }
 export type ModelRunResult=
- | {readonly status:'completed';readonly runId:string;readonly text:string}
- | {readonly status:'failed'|'cancelled';readonly runId:string;readonly code?:ModelFailure};
+ | {readonly status:'completed';readonly runId:string;readonly text:string;readonly metrics?:RunMetrics}
+ | {readonly status:'failed'|'cancelled';readonly runId:string;readonly code?:ModelFailure;readonly metrics?:RunMetrics};
 export interface ProjectChatModel {
  list?(actorId:string):readonly {id:string;label:string;model:string}[];
  run(actorId:string,profileId:string,messages:readonly ModelMessage[],emit:(event:ModelEvent)=>void,signal?:AbortSignal,permit?:()=>boolean):Promise<ModelRunResult>;
@@ -114,19 +116,28 @@ export function createProjectChatRuntime(deps:ProjectChatDeps){
    if(signal?.aborted)controller.abort();
    const emit=(event:ProjectChatEvent)=>notify(onEvent,event,controller);
    let confirmedUser:string|undefined;
-   const terminal=async(status:TerminalMetadata['status'],stage:TerminalMetadata['stage'],code?:string)=>{
-    if(!turnId||!confirmedUser||!deps.sessions.writeTerminal||!allowed())return;
+   const terminal=async(status:TerminalMetadata['status'],stage:TerminalMetadata['stage'],code?:string):Promise<boolean>=>{
+    if(!turnId||!confirmedUser||!deps.sessions.writeTerminal||!allowed())return false;
     // A failed or revoked terminal write cannot fabricate durable state, and
     // must not mask the original result. No retry or bypass of request permit.
     const safeCode=code&&/^[a-z][a-z0-9-]{0,63}$/.test(code)?code:undefined;
-    try{await deps.sessions.writeTerminal(ref,confirmedUser,{turnId,status,stage,at:new Date().toISOString(),...(safeCode?{code:safeCode}:{})},allowed);}catch{}
+    try{const r=await deps.sessions.writeTerminal(ref,confirmedUser,{turnId,status,stage,at:new Date().toISOString(),...(safeCode?{code:safeCode}:{})},allowed);return r.status==='committed'||r.status==='duplicate';}catch{return false;}
    };
-   const fail=async(stage:'read'|'user-append'|'model'|'assistant-append',code:string):Promise<ProjectChatResult>=>{
-    if(stage==='model'||stage==='assistant-append')await terminal(stage==='assistant-append'&&(code==='unknown'||code==='unavailable')?'unconfirmed':'failed',stage,code);
+   const persistMetrics=async(value:unknown,runId:string|undefined,assistantDigest:string|null):Promise<void>=>{
+    if(!turnId||!confirmedUser||!runId||!deps.sessions.writeRunMetrics||!allowed())return;
+    const metrics=parseRunMetrics(value);if(!metrics)return;
+    try{await deps.sessions.writeRunMetrics(ref,confirmedUser,turnId,runId,assistantDigest,metrics,allowed);}catch{/* metrics uncertainty never changes the committed chat result */}
+   };
+   const fail=async(stage:'read'|'user-append'|'model'|'assistant-append',code:string,metrics?:RunMetrics,metricsRunId?:string):Promise<ProjectChatResult>=>{
+    if(stage==='model'||stage==='assistant-append'){
+     const recorded=await terminal(stage==='assistant-append'&&(code==='unknown'||code==='unavailable')?'unconfirmed':'failed',stage,code);
+     if(recorded&&metrics)await persistMetrics(metrics,metricsRunId,null);
+    }
     emit({version:1,type:'turn-failed',stage,code});return {status:'failed',stage,code};
    };
-   const cancelled=async(notify=true):Promise<ProjectChatResult>=>{
-    await terminal('cancelled','cancel');
+   const cancelled=async(notify=true,metrics?:RunMetrics,metricsRunId?:string):Promise<ProjectChatResult>=>{
+    const recorded=await terminal('cancelled','cancel');
+    if(recorded&&metrics)await persistMetrics(metrics,metricsRunId,null);
     if(notify)emit({version:1,type:'turn-cancelled'});
     return {status:'cancelled'};
    };
@@ -167,9 +178,9 @@ export function createProjectChatRuntime(deps:ProjectChatDeps){
      return await fail('model','unavailable');
     }
     if(result.status==='cancelled'||controller.signal.aborted){
-     return await cancelled();
+     return await cancelled(true,result.metrics,result.runId);
     }
-    if(result.status!=='completed')return await fail('model',result.code??'provider');
+    if(result.status!=='completed')return await fail('model',result.code??'provider',result.metrics,result.runId);
     if(Buffer.byteLength(result.text,'utf8')>MAX_USER_BYTES||!unicode(result.text)||!result.text)return await fail('model','invalid-output');
     let assistant:SessionRecovery|SessionStoreAppend;
     try{
@@ -177,9 +188,10 @@ export function createProjectChatRuntime(deps:ProjectChatDeps){
      assistant=turnId&&snapshot?
       await deps.sessions.appendTurn!(ref,request,{turnId,role:'assistant',userDigest:user.digest,model:snapshot,at:new Date().toISOString(),chars:Array.from(result.text).length},allowed):
       await deps.sessions.append(ref,request);
-    }catch{return await fail('assistant-append','unavailable');}
-    if(assistant.status!=='committed'&&assistant.status!=='duplicate')return await fail('assistant-append',assistant.status);
+    }catch{return await fail('assistant-append','unavailable',result.metrics,result.runId);}
+    if(assistant.status!=='committed'&&assistant.status!=='duplicate')return await fail('assistant-append',assistant.status,result.metrics,result.runId);
     emit({version:1,type:'assistant-committed',revision:assistant.revision});
+    if(result.metrics)await persistMetrics(result.metrics,result.runId,assistant.digest);
     if(completedEvent)emit({version:1,type:'model',event:completedEvent});
     return {status:'completed',runId:result.runId,userRevision:user.revision,assistantRevision:assistant.revision};
    }catch{

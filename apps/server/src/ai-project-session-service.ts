@@ -6,9 +6,10 @@
 import {provisionOwnedSession,type ProvisionDeps} from './ai-session-provision.ts';
 import {runOwnedSession,runOwnedSessionWithTurns,runOwnedSessionWithTitle,type TitleSessionOperation,type ExtendedSessionOperation} from './ai-owned-session.ts';
 import type {SessionAppendRequest,SessionRecovery} from '../../../packages/storage/ai-session-transaction.ts';
-import type {SessionStoreAppend,StoredTurns,TerminalWrite,StoredSessionTitle,SessionTitleRename} from '../../../packages/storage/ai-session-store.ts';
+import type {SessionStoreAppend,StoredTurns,TerminalWrite,RunMetricsWrite,StoredSessionTitle,SessionTitleRename} from '../../../packages/storage/ai-session-store.ts';
 import type {MessageMetadata,TerminalMetadata} from '../../../packages/storage/ai-turn-metadata.ts';
 
+import type {RunMetrics} from '../../../packages/contracts/ai-run-metrics.ts';
 import type {TitleRenameRequest} from '../../../packages/storage/ai-session-title.ts';
 
 export interface ProjectConversationRef{
@@ -76,6 +77,10 @@ export function createProjectSessionService(deps:ProjectSessionServiceDeps){
   async appendTurn(ref:ProjectConversationRef,request:SessionAppendRequest,metadata:MessageMetadata,requestPermit:()=>boolean):Promise<SessionStoreAppend>{
    const r=await operate(ref,{kind:'append',request,metadata},requestPermit);
    return r.status==='ready'||((r.status==='committed'||r.status==='duplicate')&&!('digest' in r))?unavailable:r as SessionStoreAppend;
+  },
+  async writeRunMetrics(ref:ProjectConversationRef,userDigest:string,turnId:string,runId:string,assistantDigest:string|null,metrics:RunMetrics,requestPermit:()=>boolean):Promise<RunMetricsWrite>{
+   const r=await operate(ref,{kind:'append',userDigest,turnId,runId,assistantDigest,metrics},requestPermit);
+   return r.status==='committed'||r.status==='duplicate'?{status:r.status}:r.status==='conflict'||r.status==='invalid'||r.status==='unavailable'||r.status==='unknown'?{status:r.status}:unavailable;
   },
   async writeTerminal(ref:ProjectConversationRef,userDigest:string,terminal:TerminalMetadata,requestPermit:()=>boolean):Promise<TerminalWrite>{
    const r=await operate(ref,{kind:'append',userDigest,terminal},requestPermit);

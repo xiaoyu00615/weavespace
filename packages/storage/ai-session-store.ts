@@ -5,11 +5,12 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { TextDecoder } from 'node:util';
+import {parseRunMetrics,type RunMetrics} from '../contracts/ai-run-metrics.ts';
 import {MAX_TITLE_REVISIONS,MAX_TITLE_RECORD_BYTES,titleSlotName,titleScope,parseTitleRename,encodeSessionTitle,decodeSessionTitle,type TitleRecord,type TitleRenameRequest} from './ai-session-title.ts';
 import { MAX_SESSION_SEGMENT_BYTES, MAX_SESSION_SEGMENTS, recoverSession,
   planSessionAppend, type SessionScope, type SessionAppendRequest,
   type SessionRecovery } from './ai-session-transaction.ts';
-import { MAX_TURN_METADATA_BYTES, messageMetadataName, terminalMetadataName, encodeMessageMetadata, decodeMessageMetadata, encodeTerminalMetadata, projectCommittedTurns, type CommittedMessage, type CommittedTurn, type MessageMetadata, type TerminalMetadata } from './ai-turn-metadata.ts';
+import { MAX_TURN_METADATA_BYTES, messageMetadataName, terminalMetadataName, encodeMessageMetadata, decodeMessageMetadata, encodeTerminalMetadata, encodeRunMetricsMetadata, decodeRunMetricsMetadata, runMetricsName, projectCommittedTurns, type StoredRunMetrics, type CommittedMessage, type CommittedTurn, type MessageMetadata, type TerminalMetadata } from './ai-turn-metadata.ts';
 
 export interface SessionNativePort {
   readFile(parent:unknown,name:string,maxBytes:number):Buffer;
@@ -123,6 +124,7 @@ function publishBytes(c:SessionStoreContext,name:string,bytes:Buffer,maxBytes:nu
 /** Extended read/write port; old V1 API remains unchanged. */
 export type StoredTurns = {readonly status:'ready';readonly revision:number;readonly head:string|null;readonly turns:readonly CommittedTurn[]} | Failure;
 export type TerminalWrite = {readonly status:'committed'|'duplicate'}|Failure;
+export type RunMetricsWrite = {readonly status:'committed'|'duplicate'}|Failure;
 function committed(s:Snapshot):readonly CommittedMessage[]{
  // snapshot validates revision, parent, hash, canonical bytes and complete
  // recovered history before returning. Map insertion order is slot order.
@@ -210,6 +212,29 @@ export function appendStoredTurnMessage(c:SessionStoreContext,request:SessionApp
  if(!admitted(c,'append'))return fail('unavailable');
  const published=publishBytes(c,slot(plan.revision),Buffer.from(plan.segment,'utf8'),MAX_SESSION_SEGMENT_BYTES);
  return published.status==='published'?Object.freeze({status:'committed',digest:plan.digest,revision:plan.revision}):published;
+}
+export function writeStoredRunMetrics(c:SessionStoreContext,userDigest:string,turnId:string,runId:string,assistantDigest:string|null,metrics:RunMetrics):RunMetricsWrite{
+ if(!/^[0-9a-f]{64}$/.test(userDigest)||!/^([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/.test(turnId)||!/^([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/.test(runId)||!(assistantDigest===null||/^[0-9a-f]{64}$/.test(assistantDigest))||!parseRunMetrics(metrics))return fail('invalid');
+ const s=snapshot(c,'append');if(s.status!=='ready')return s;
+ const rows=committed(s),user=rows.find(x=>x.digest===userDigest&&x.message.role==='user');
+ if(!user)return fail('conflict');
+ try{
+  const metadata=readMetadata(c,user);if(metadata?.role!=='user'||metadata.turnId!==turnId)return fail('conflict');
+  if(assistantDigest!==null){
+   const next=rows[user.revision];
+   if(!next||next.digest!==assistantDigest||next.message.role!=='assistant')return fail('conflict');
+   const assistant=readMetadata(c,next);
+   if(assistant?.role!=='assistant'||assistant.turnId!==turnId||assistant.userDigest!==userDigest||!sameModel(metadata,assistant))return fail('conflict');
+  }else{
+   const bytes=attachment(c,terminalMetadataName(userDigest)!,'append');
+   const terminal=bytes?decodeTerminalMetadata(c.scope,user,utf8.decode(bytes)):null;
+   if(!terminal||terminal.turnId!==turnId)return fail('conflict');
+  }
+ }catch{return fail('unavailable');}
+ const raw=encodeRunMetricsMetadata(c.scope,user,{turnId,runId,assistantDigest,metrics});
+ if(!raw)return fail('invalid');
+ const published=ensureAttachment(c,runMetricsName(userDigest)!,raw);
+ return published.status==='published'?Object.freeze({status:'committed'}):published;
 }
 export function writeStoredTurnTerminal(c:SessionStoreContext,userDigest:string,terminal:TerminalMetadata):TerminalWrite{
  if(terminalMetadataName(userDigest)===null)return fail('invalid');

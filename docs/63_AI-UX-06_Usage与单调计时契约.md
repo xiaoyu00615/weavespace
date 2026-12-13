@@ -17,3 +17,6 @@ U01 标准 fragmented UTF8 + usage trailer，正文、事件序列不变；U02 A
 
 ## 首轮 RED 结果及第一阶段实现
 Run 49060142182 / commit 37875e29：Win 150909536680、Ubuntu 150909537043，原 M01—M08 8/8，新增 U01—U08 0/8，全部因缺少真实 ModelService metrics / contract，属于预期 RED，0 skip/todo；Artifacts 16653905578 /16653402145。生产改动：新增严格 data-only metrics contract；标准及 Agnes 尾帧通过 [DONE] 才投影 Usage；adapter 可选 reportUsage，不改 SSE 正文与 ModelEvent；ModelService 在首个 adapter.next 前计时，以 performance.now 单调计时，失败/取消保留已知时长但 usage=null，旧适配器无 usage 即 null。新 U01—U08 保留作为 GREEN 目标。下一阶段接入 ProjectChatRuntime 和 sidecar 存储，尚未完成 Host 持久化与 renderer。
+
+## 首轮实现状态
+Run 49060839860 / 3e9145e：Windows 150911796216、Ubuntu 150911796387，原 M01—M08 + U01—U08 各16/16，0 fail/skip/todo。新增 sidecar 设计：以已提交 user digest 定位，成功时强制绑定紧邻 assistant digest；失败/取消时要求已确认 terminal。旧 V1 正文、message/terminal sidecar 不变。Host/renderer contracts 将增加可选 metrics 字段，只有经过严格 codec 的完整记录才返回。新增实现尚待后续 native/Host 集成测试。

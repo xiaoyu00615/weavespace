@@ -48,7 +48,7 @@ function turnViewMessage(row:ProjectedMessage):AiTurnMessage{
   ...(m?{turnId:m.turnId,at:m.at,model:{profileId:m.model.profileId,label:m.model.label,wireModel:m.model.wireModel},...(m.role==='user'?{displayName:m.displayName}:{})}:{})};
 }
 function turnView(t:CommittedTurn):AiConversationTurn{
- return {turnId:t.turnId,status:t.status,...(t.user?{user:turnViewMessage(t.user)}:{}),...(t.assistant?{assistant:turnViewMessage(t.assistant)}:{})};
+ return {turnId:t.turnId,status:t.status,...(t.user?{user:turnViewMessage(t.user)}:{}),...(t.assistant?{assistant:turnViewMessage(t.assistant)}:{}),...(t.metrics?{metrics:t.metrics}:{})};
 }
 export function createAiHostExtension(deps:AiHostDeps){
  const roots=new Map<string,string>();

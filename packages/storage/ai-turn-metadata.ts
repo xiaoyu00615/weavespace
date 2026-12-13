@@ -5,6 +5,7 @@
  * that a supplied digest was actually committed. It never mutates V1 data.
  */
 import type { SessionScope, SessionMessage } from './ai-session-transaction.ts';
+import {parseRunMetrics,type RunMetrics} from '../contracts/ai-run-metrics.ts';
 import { MAX_SESSION_MESSAGE_BYTES, MAX_SESSION_SEGMENTS } from './ai-session-transaction.ts';
 
 export const MAX_TURN_METADATA_BYTES=4096;
@@ -20,6 +21,7 @@ interface MessageBase {
 export type MessageMetadata =
  | (MessageBase & {readonly role:'user';readonly displayName:string})
  | (MessageBase & {readonly role:'assistant';readonly userDigest:string});
+export interface StoredRunMetrics {readonly turnId:string;readonly runId:string;readonly assistantDigest:string|null;readonly metrics:RunMetrics}
 export interface TerminalMetadata {
  readonly turnId:string;
  readonly status:'failed'|'cancelled'|'unconfirmed';
@@ -40,6 +42,8 @@ export interface CommittedTurn {
  readonly assistant?:ProjectedMessage;
  readonly terminal?:TerminalMetadata;
  readonly terminalState?:MetadataState;
+ readonly metrics?:RunMetrics;
+ readonly metricsState?:MetadataState;
 }
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const DIGEST=/^[0-9a-f]{64}$/;
@@ -104,11 +108,11 @@ function terminalOf(v:unknown,c:CommittedMessage):TerminalMetadata|null{
  if(Object.hasOwn(r,'code')&&(typeof r.code!=='string'||!CODE.test(r.code)))return null;
  return Object.freeze({turnId:r.turnId,status:r.status,at:r.at,stage:r.stage,...(typeof r.code==='string'?{code:r.code}:{})});
 }
-function envelope(scope:SessionScope,c:CommittedMessage,metadata:MessageMetadata|TerminalMetadata,kind:'message'|'terminal'):string|null{
+function envelope(scope:SessionScope,c:CommittedMessage,metadata:MessageMetadata|TerminalMetadata,kind:'message'|'terminal'|'metrics'):string|null{
  const raw=JSON.stringify({version:1,kind,projectDataId:scope.projectDataId,sessionId:scope.sessionId,digest:c.digest,revision:c.revision,metadata});
  return Buffer.byteLength(raw,'utf8')<=MAX_TURN_METADATA_BYTES?raw:null;
 }
-function parseEnvelope(scope:SessionScope,c:CommittedMessage,raw:unknown,kind:'message'|'terminal'):Record<string,unknown>|null{
+function parseEnvelope(scope:SessionScope,c:CommittedMessage,raw:unknown,kind:'message'|'terminal'|'metrics'):Record<string,unknown>|null{
  if(typeof raw!=='string'||!raw||raw.length>MAX_TURN_METADATA_BYTES||!wellFormed(raw)||Buffer.byteLength(raw,'utf8')>MAX_TURN_METADATA_BYTES)return null;
  const r=fields(JSON.parse(raw),['version','kind','projectDataId','sessionId','digest','revision','metadata']);
  return r&&r.version===1&&r.kind===kind&&r.projectDataId===scope.projectDataId&&r.sessionId===scope.sessionId&&r.digest===c.digest&&r.revision===c.revision?r:null;
@@ -126,6 +130,20 @@ export function encodeTerminalMetadata(scope:SessionScope,c:CommittedMessage,val
 }
 export function decodeTerminalMetadata(scope:SessionScope,c:CommittedMessage,raw:string):TerminalMetadata|null{
  try{const s=scopeOf(scope),m=commitOf(c);if(!s||!m)return null;const r=parseEnvelope(s,m,raw,'terminal');if(!r)return null;const v=terminalOf(r.metadata,m);return v&&envelope(s,m,v,'terminal')===raw?v:null;}catch{return null;}
+}
+function runMetricsOf(v:unknown,c:CommittedMessage):StoredRunMetrics|null{
+ if(c.message.role!=='user')return null;
+ const r=fields(v,['turnId','runId','assistantDigest','metrics']);
+ if(!r||!uuid(r.turnId)||!uuid(r.runId)||!(r.assistantDigest===null||digest(r.assistantDigest)))return null;
+ const metrics=parseRunMetrics(r.metrics);if(!metrics)return null;
+ return Object.freeze({turnId:r.turnId,runId:r.runId,assistantDigest:r.assistantDigest as string|null,metrics});
+}
+export function runMetricsName(d:string):string|null{return digest(d)?'turn-metrics-'+d+'.json':null;}
+export function encodeRunMetricsMetadata(scope:SessionScope,c:CommittedMessage,value:unknown):string|null{
+ try{const s=scopeOf(scope),m=commitOf(c);if(!s||!m||m.message.role!=='user')return null;const v=runMetricsOf(value,m);return v?envelope(s,m,v,'metrics'):null;}catch{return null;}
+}
+export function decodeRunMetricsMetadata(scope:SessionScope,c:CommittedMessage,raw:string):StoredRunMetrics|null{
+ try{const s=scopeOf(scope),m=commitOf(c);if(!s||!m||m.message.role!=='user')return null;const r=parseEnvelope(s,m,raw,'metrics');if(!r)return null;const v=runMetricsOf(r.metadata,m);return v&&envelope(s,m,v,'metrics')===raw?v:null;}catch{return null;}
 }
 function readAttachment<T>(name:string,read:(name:string)=>string|null,decode:(raw:string)=>T|null):{value:T|null;state:MetadataState}{
  try{
@@ -179,10 +197,14 @@ export function projectCommittedTurns(scope:SessionScope,commits:readonly Commit
   const terminalState=t.value&&!terminal?'invalid':t.state;
   const next=rows[i+1],a=next?.metadata;
   if(a?.role==='assistant'&&a.turnId===m.turnId&&a.userDigest===row.commit.digest&&sameModel(a.model,m.model)&&next.commit.revision===row.commit.revision+1){
-   out.push(Object.freeze({turnId:m.turnId,status:'completed',user:row,assistant:next,terminalState}));
+   const metric=readAttachment(runMetricsName(row.commit.digest)!,read,raw=>decodeRunMetricsMetadata(s,row.commit,raw));
+   const valid=metric.value?.turnId===m.turnId&&metric.value.assistantDigest===next.commit.digest?metric.value:null;
+   out.push(Object.freeze({turnId:m.turnId,status:'completed',user:row,assistant:next,terminalState,...(valid?{metrics:valid.metrics}:metric.state!=='missing'?{metricsState:metric.state==='recorded'?'invalid':metric.state}:{})}));
    i++;
   }else{
-   out.push(Object.freeze({turnId:m.turnId,status:terminal?.status??'unknown',user:row,terminalState,...(terminal?{terminal}:{})}));
+   const metric=terminal?readAttachment(runMetricsName(row.commit.digest)!,read,raw=>decodeRunMetricsMetadata(s,row.commit,raw)):null;
+   const valid=metric?.value?.turnId===m.turnId&&metric.value.assistantDigest===null?metric.value:null;
+   out.push(Object.freeze({turnId:m.turnId,status:terminal?.status??'unknown',user:row,terminalState,...(terminal?{terminal}:{}),...(valid?{metrics:valid.metrics}:metric&&metric.state!=='missing'?{metricsState:metric.state==='recorded'?'invalid':metric.state}:{})}));
   }
  }
  return Object.freeze(out);
