@@ -11,7 +11,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -65,6 +65,27 @@ jobs:
           npm ci --prefix apps/shell
           npm --prefix apps/shell run typecheck
           npm run build:shell
+      - name: Real production Chrome diagnostic observations
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:WS_PROFILE_EVIDENCE = Join-Path (Get-Location) 'diag-browser-evidence'
+          node tests/browser/190-ai-ux-01-profile-navigation.test.mjs 2>&1 | Tee-Object -FilePath diag-browser.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build pinned native AI dependencies
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          node tools/build-ai-session-native.mjs 2>&1 | Tee-Object -FilePath diag-native-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tools/build-ai-credential-native.mjs 2>&1 | Tee-Object -FilePath diag-vault-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Actual AI Host HTTP and native session evidence
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          node --experimental-strip-types --test tests/native/ai-host-registration.test.mjs tests/native/ai-provider-management-host.test.mjs 2>&1 | Tee-Object -FilePath diag-ai.tap
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Cleanup owned TEMP
         if: always() && !cancelled() && runner.os == 'Windows'
         shell: pwsh
@@ -88,6 +109,11 @@ jobs:
             ci-temp-check.log
             ci-cleanup.log
             ci-exits.log
+            diag-browser-evidence/
+            diag-browser.log
+            diag-native-build.log
+            diag-vault-build.log
+            diag-ai.tap
       - name: Source integrity
         if: always()
         run: git diff --exit-code HEAD --
