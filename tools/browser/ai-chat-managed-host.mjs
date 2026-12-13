@@ -97,7 +97,7 @@ const vault={read:k=>keys.get(k)??null,write:(k,v)=>{keys.set(k,v);return true;}
 const models={catalog:process.env.WS_AIUX05_BROWSER==='1'?[profile,{...profile,id:'browser-test-two',label:'Browser second',model:'synthetic-two'}]:[profile],vault,canUse:()=>true,canManage:()=>true,
  fetcher:async(_url,init)=>{
   if(init.headers.Authorization!=='Bearer synthetic-browser-key')return new Response('denied',{status:401});
-  if(process.env.WS_AIUX03_BROWSER==='1'||process.env.WS_AIUX04_BROWSER==='1'||process.env.WS_AIUX05_BROWSER==='1'){
+  if(process.env.WS_AIUX03_BROWSER==='1'||process.env.WS_AIUX04_BROWSER==='1'||process.env.WS_AIUX05_BROWSER==='1'||process.env.WS_AIUX06B_BROWSER==='1'){
    const request=JSON.parse(String(init.body)),last=request.messages.at(-1)?.content??'';
    if(last==='layout-fail')return new Response('synthetic unavailable',{status:503});
    if(last==='layout-markdown'||last==='layout-stream'||last==='composer-stop'){

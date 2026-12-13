@@ -194,6 +194,11 @@ try{
   await clickText(panel+' button','发送');
   await wait(text('.ws-ai-chat__history','验收回复'));
   await wait("document.querySelector('.ws-ai-chat textarea')?.value==='' && !document.querySelector('.ws-ai-chat textarea')?.disabled && !document.querySelector('.ws-ai-chat__message--assistant strong')?.textContent.includes('生成中')");
+  await wait("document.querySelector('.ws-ai-turn__metrics[data-ai-metrics-state=recorded] [data-ai-metric=total-tokens]')?.textContent.includes('5')");
+  assert.equal(await ev("document.querySelector('.ws-ai-turn__metrics [data-ai-metric=input-tokens]')?.textContent.includes('输入 3')"),true,'provider input tokens must be rendered');
+  assert.equal(await ev("document.querySelector('.ws-ai-turn__metrics [data-ai-metric=output-tokens]')?.textContent.includes('输出 2')"),true,'provider output tokens must be rendered');
+  assert.equal(await ev("document.querySelector('.ws-ai-turn__metrics [data-ai-metric=elapsed]')!==null"),true,'measured elapsed time must be rendered');
+  assert.equal(await ev("document.querySelector('.ws-ai-chat__message--assistant [data-ai-chars]')?.getAttribute('data-ai-chars')"),'4','assistant character counter must reflect committed output');
   await shot('chat');
   assert.equal(await ev('document.querySelector(".ws-ai-chat__history").textContent.includes("浏览器验收问题")'),true);
  });
@@ -287,13 +292,15 @@ try{
   assert.equal(await ev("JSON.parse(localStorage.getItem('ws:preferences:v1:plugins')).overrides['weavespace.ai-chat']"),true);
   const sessions=await ev("Array.from(document.querySelector('.ws-ai-chat__sessions select').options).map(x=>x.value).filter(Boolean)");
   assert.equal(sessions.length,2);
-  const histories=[];
+  const histories=[],metricSnapshots=[];
   for(const session of sessions){
    await ev("(()=>{const e=document.querySelector('.ws-ai-chat__sessions select');const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(e,"+JSON.stringify(session)+");e.dispatchEvent(new Event('change',{bubbles:true}));})()");
    await wait("document.querySelector('.ws-ai-chat__sessions select').value==="+JSON.stringify(session)+"&&document.querySelectorAll('.ws-ai-chat__history article').length===2&&!document.querySelector('.ws-ai-chat textarea').disabled");
    histories.push(await ev("document.querySelector('.ws-ai-chat__history').textContent"));
+   metricSnapshots.push(await ev("Array.from(document.querySelectorAll('.ws-ai-turn__metrics'),e=>({state:e.dataset.aiMetricsState,text:e.textContent}))"));
   }
   assert.ok(histories.some(h=>h.includes('浏览器验收问题')));assert.ok(histories.some(h=>h.includes('第二个会话的草稿')));
+  assert.ok(metricSnapshots.flat().some(m=>m.state==='recorded'&&m.text.includes('输入 3')&&m.text.includes('输出 2')&&m.text.includes('合计 5')),'reopened session must restore provider usage sidecar');
   await shot('reloaded-project-history');
  });
  await test('B09-modal-model-stage-confirmed-pending-not-active',async()=>{

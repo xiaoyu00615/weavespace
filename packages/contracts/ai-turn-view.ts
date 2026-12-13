@@ -6,9 +6,10 @@ export interface AiTurnMessage {
  readonly at?:string;readonly displayName?:string;readonly model?:AiTurnModel;readonly turnId?:string;
 }
 import {parseRunMetrics,type RunMetrics} from './ai-run-metrics.ts';
+export type AiTurnMetricsState='recorded'|'missing'|'invalid'|'unavailable';
 export interface AiConversationTurn {
  readonly turnId:string|null;readonly status:'completed'|'failed'|'cancelled'|'unconfirmed'|'unknown'|'legacy';
- readonly user?:AiTurnMessage;readonly assistant?:AiTurnMessage;readonly metrics?:RunMetrics;
+ readonly user?:AiTurnMessage;readonly assistant?:AiTurnMessage;readonly metrics?:RunMetrics;readonly metricsState?:AiTurnMetricsState;
 }
 export interface AiTurnHistory {readonly revision:number;readonly turns:readonly AiConversationTurn[]}
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -36,20 +37,23 @@ export function parseAiTurnHistory(value:unknown):AiTurnHistory{
  if(typeof r.revision!=='number'||!Number.isInteger(r.revision)||r.revision<0||r.revision>512||!Array.isArray(r.turns)||r.turns.length>512)return bad();
  let revision=0;const turns:AiConversationTurn[]=[];
  for(const raw of r.turns){
-  const t=obj(raw);exact(t,['turnId','status',...(Object.hasOwn(t,'user')?['user']:[]),...(Object.hasOwn(t,'assistant')?['assistant']:[]),...(Object.hasOwn(t,'metrics')?['metrics']:[])]);
+  const t=obj(raw);exact(t,['turnId','status',...(Object.hasOwn(t,'user')?['user']:[]),...(Object.hasOwn(t,'assistant')?['assistant']:[]),...(Object.hasOwn(t,'metrics')?['metrics']:[]),...(Object.hasOwn(t,'metricsState')?['metricsState']:[])]);
   if(!(t.turnId===null||uuid(t.turnId))||typeof t.status!=='string'||!statuses.has(t.status))return bad();
   const user=Object.hasOwn(t,'user')?message(t.user,'user',++revision):undefined;
   const assistant=Object.hasOwn(t,'assistant')?message(t.assistant,'assistant',++revision):undefined;
   if(!user&&!assistant||revision>512)return bad();
   if((user?.turnId??assistant?.turnId??null)!==t.turnId)return bad();
   const metrics=Object.hasOwn(t,'metrics')?parseRunMetrics(t.metrics):undefined;if(Object.hasOwn(t,'metrics')&&!metrics)return bad();
+  const metricsState=Object.hasOwn(t,'metricsState')?t.metricsState:undefined;
+  if(metricsState!==undefined&&(typeof metricsState!=='string'||!states.has(metricsState)))return bad();
+  if(metrics&&metricsState!==undefined&&metricsState!=='recorded'||!metrics&&metricsState==='recorded')return bad();
   if(t.status==='completed'){
    if(!user||!assistant||!user.model||!assistant.model||user.turnId!==assistant.turnId||user.model.profileId!==assistant.model.profileId||user.model.label!==assistant.model.label||user.model.wireModel!==assistant.model.wireModel)return bad();
   }else if(user&&assistant)return bad();
   if(['failed','cancelled','unconfirmed'].includes(t.status)&&(!user||user.metadataState!=='recorded'))return bad();
   if(t.status==='legacy'&&(user??assistant)?.metadataState!=='missing')return bad();
   if(metrics&&t.status!=='completed'&&t.status!=='failed'&&t.status!=='cancelled'&&t.status!=='unconfirmed')return bad();
-  turns.push(Object.freeze({turnId:t.turnId,status:t.status as AiConversationTurn['status'],...(user?{user}:{}),...(assistant?{assistant}:{}),...(metrics?{metrics}:{})}));
+  turns.push(Object.freeze({turnId:t.turnId,status:t.status as AiConversationTurn['status'],...(user?{user}:{}),...(assistant?{assistant}:{}),...(metrics?{metrics}:{}),...(metricsState?{metricsState:metricsState as AiTurnMetricsState}:{})}));
  }
  if(revision!==r.revision)return bad();
  return Object.freeze({revision,turns:Object.freeze(turns)});
