@@ -13,7 +13,7 @@ test('DIAG02B1-01 real Host open/edit/save and stale conflict are command facts;
  try{
   await writeFile(join(root,name),'before','utf8');
   server=await createShellServer({rootDir:root,port:0,diagnosticLogger:r.logger});
-  const post=async(path:string,data:unknown)=>{const res=await fetch(server!.url+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)});return {http:res.status,body:await res.json()};};
+  const post=async(path:string,data:unknown)=>{const res=await fetch(server!.url+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)});return {http:res.status,body:await res.json() as {status:string;document:{sessionId:string;viewId:string;baseVersion:string}}};};
   const opened=await post('/api/open',{path:name});assert.equal(opened.http,200);
   const {sessionId,viewId,baseVersion}=opened.body.document;
   assert.equal((await post('/api/edit',{sessionId,viewId,buffer:body})).http,200);
