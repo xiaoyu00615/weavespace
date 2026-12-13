@@ -10,6 +10,8 @@ const report={scope:'actual Shell + managed Host + native session storage; synth
 let ws,seq=0,exit=2;
 let discardDecision=null,discardDialogs=0,stageDecision=null,stageDialogs=0,dialogError=null,denyRead=false,readDenials=0,denyCatalog=false,catalogDenials=0;
 let aiux07UsageSession=null;
+const historyReadPaths=['/api/extensions/ai/read-turns','/api/extensions/ai/read-image-turns','/api/extensions/ai/read'];
+const turnSendPaths=['/api/extensions/ai/send','/api/extensions/ai/send-images'];
 const pending=new Map();
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const http=async path=>{const r=await fetch('http://127.0.0.1:'+port+path,{signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error('CDP HTTP '+r.status);return r.json()};
@@ -71,7 +73,7 @@ try{
    const id=m.params.requestId;
    if(denyCatalog&&new URL(m.params.request.url).pathname==='/api/extensions/ai/model-catalog-state'){
     catalogDenials++;void send('Fetch.fulfillRequest',{requestId:id,responseCode:503,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({status:'unavailable'})).toString('base64')});
-   }else if(denyRead&&new URL(m.params.request.url).pathname==='/api/extensions/ai/read-turns'){
+   }else if(denyRead&&historyReadPaths.includes(new URL(m.params.request.url).pathname)){
     readDenials++;
     void send('Fetch.fulfillRequest',{requestId:id,responseCode:503,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({status:'unavailable'})).toString('base64')});
    }else void send('Fetch.continueRequest',{requestId:id});
@@ -265,7 +267,10 @@ try{
   assert.ok(second&&second!==first);
   await fill(panel+' textarea','第二个会话的草稿');
   await click('.ws-side-dock__toggle');await wait("!document.querySelector('.ws-ai-chat')");
-  denyRead=true;await send('Fetch.enable',{patterns:[{urlPattern:'*/api/extensions/ai/read-turns',requestStage:'Request'}]});
+  const observedHistory=report.requests.filter(q=>historyReadPaths.includes(q.path)).at(-1)?.path;
+   assert.ok(observedHistory,'active history route must be observed before fault injection');
+   const requestStart=report.requests.length,denialsBefore=readDenials;
+   denyRead=true;await send('Fetch.enable',{patterns:historyReadPaths.map(path=>({urlPattern:'*'+path,requestStage:'Request'}))});
   try{
    await click('.ws-side-dock__toggle');await wait(exists(panel));
    await wait(text(panel,'历史未确认 · 暂停发送'));
@@ -274,11 +279,12 @@ try{
    assert.equal(await ev("document.querySelector('.ws-ai-chat__sessions select').value"),second);
    assert.equal(await ev("document.querySelector('.ws-ai-chat textarea').value"),'第二个会话的草稿');
    assert.equal(await ev("document.querySelector('.ws-ai-chat button[type=submit]').disabled"),true);
-   assert.ok(readDenials>0);
-   assert.ok(report.requests.some(q=>q.path==='/api/extensions/ai/read-turns'),'the current turn-history endpoint must be intercepted');
-   const before=report.requests.filter(q=>q.path==='/api/extensions/ai/send').length;
+   assert.ok(readDenials>denialsBefore,'history denial must occur in this fault injection');
+   assert.ok(report.requests.slice(requestStart).some(q=>q.path===observedHistory),'the observed active turn-history endpoint must be intercepted again');
+    assert.ok(report.requests.slice(requestStart).filter(q=>historyReadPaths.includes(q.path)).every(q=>q.path===observedHistory),'history failure must not silently fall back to another protocol');
+   const before=report.requests.filter(q=>turnSendPaths.includes(q.path)).length;
    await ev("document.querySelector('.ws-ai-chat__composer').requestSubmit()");
-   await delay(150);assert.equal(report.requests.filter(q=>q.path==='/api/extensions/ai/send').length,before);
+   await delay(150);assert.equal(report.requests.filter(q=>turnSendPaths.includes(q.path)).length,before);
    await shot('history-fail-closed');
   }finally{denyRead=false;await send('Fetch.disable');}
   await clickText(panel+' button','重试读取历史');
