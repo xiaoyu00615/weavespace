@@ -99,9 +99,24 @@ try{
   await wait('document.querySelector("#workbench-nav-'+key+'")?.getAttribute("aria-current")==="page"');
   assert.equal(await ev('document.querySelector(".project-workspace").hidden'),key!=='projects');
  }
- await openProfile();await click('.nav__toggle');await wait('!!document.querySelector(".nav--collapsed")');
- assert.equal(await ev(q(nav)+'.getAttribute("aria-label")'),'个人资料');
- await screenshot('B04-collapsed');await click('.nav__toggle');await wait('!document.querySelector(".nav--collapsed")');pass('B04');
+ await openProfile();
+ // Compare actual glyph boxes rather than button centers: the buttons are
+ // intentionally different widths. Include core, plugin, brand and toggle.
+ const geometry=()=>ev("(()=>{const nav=document.querySelector('.nav'),rect=nav.getBoundingClientRect();const nodes=[...nav.querySelectorAll('.nav__mark,.nav__icon')];return {width:rect.width,icons:nodes.map(e=>{const r=e.getBoundingClientRect();return {id:e.closest('button')?.id||e.closest('button')?.getAttribute('aria-label')?.replace(/展开导航|折叠导航/,'toggle')||'brand',x:r.x,y:r.y,w:r.width,h:r.height}})}})()");
+ const same=(a,b)=>{assert.equal(b.icons.length,a.icons.length);for(let i=0;i<a.icons.length;i++){const x=a.icons[i],y=b.icons[i];assert.equal(y.id,x.id);for(const key of ['x','y','w','h'])assert.ok(Math.abs(x[key]-y[key])<=0.5,JSON.stringify({id:x.id,key,expanded:x[key],other:y[key]}));}};
+ const expanded=await geometry();assert.ok(expanded.icons.length>=8);
+ await screenshot('B04-expanded');
+ for(let i=0;i<3;i++){
+  await click('.nav__toggle');await wait('!!document.querySelector(".nav--collapsed")');
+  const collapsed=await geometry();assert.ok(collapsed.width<expanded.width);same(expanded,collapsed);
+  assert.equal(await ev(q(nav)+'.getAttribute("aria-label")'),'个人资料');
+  assert.equal(await ev(q(nav)+'.getAttribute("aria-current")'),'page');
+  assert.equal(await ev('document.querySelector(".nav__toggle").getAttribute("aria-expanded")'),'false');
+  if(i===0)await screenshot('B04-collapsed');
+  await click('.nav__toggle');await wait('!document.querySelector(".nav--collapsed")');
+  const restored=await geometry();assert.equal(restored.width,expanded.width);same(expanded,restored);
+ }
+ await screenshot('B04-restored');pass('B04',{scope:'three real toggle cycles, stable brand/core/plugin/toggle glyph rectangles',expanded});
  await plugin();await click('[data-plugin-select="weavespace.image-viewer"]');await wait('!!'+q('[data-plugin="weavespace.image-viewer"]'));
  const img='[data-plugin="weavespace.image-viewer"]';
  assert.equal(await ev(q(img)+'.dataset.active'),'true');await click(img);await wait(q(img)+'?.dataset.active==="false"');
