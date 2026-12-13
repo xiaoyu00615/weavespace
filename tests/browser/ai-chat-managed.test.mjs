@@ -70,7 +70,7 @@ try{
    const id=m.params.requestId;
    if(denyCatalog&&new URL(m.params.request.url).pathname==='/api/extensions/ai/model-catalog-state'){
     catalogDenials++;void send('Fetch.fulfillRequest',{requestId:id,responseCode:503,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({status:'unavailable'})).toString('base64')});
-   }else if(denyRead&&new URL(m.params.request.url).pathname==='/api/extensions/ai/read'){
+   }else if(denyRead&&new URL(m.params.request.url).pathname==='/api/extensions/ai/read-turns'){
     readDenials++;
     void send('Fetch.fulfillRequest',{requestId:id,responseCode:503,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({status:'unavailable'})).toString('base64')});
    }else void send('Fetch.continueRequest',{requestId:id});
@@ -262,7 +262,7 @@ try{
   assert.ok(second&&second!==first);
   await fill(panel+' textarea','第二个会话的草稿');
   await click('.ws-side-dock__toggle');await wait("!document.querySelector('.ws-ai-chat')");
-  denyRead=true;await send('Fetch.enable',{patterns:[{urlPattern:'*/api/extensions/ai/read',requestStage:'Request'}]});
+  denyRead=true;await send('Fetch.enable',{patterns:[{urlPattern:'*/api/extensions/ai/read-turns',requestStage:'Request'}]});
   try{
    await click('.ws-side-dock__toggle');await wait(exists(panel));
    await wait(text(panel,'历史未确认 · 暂停发送'));
@@ -270,6 +270,7 @@ try{
    assert.equal(await ev("document.querySelector('.ws-ai-chat textarea').value"),'第二个会话的草稿');
    assert.equal(await ev("document.querySelector('.ws-ai-chat button[type=submit]').disabled"),true);
    assert.ok(readDenials>0);
+   assert.ok(report.requests.some(q=>q.path==='/api/extensions/ai/read-turns'),'the current turn-history endpoint must be intercepted');
    const before=report.requests.filter(q=>q.path==='/api/extensions/ai/send').length;
    await ev("document.querySelector('.ws-ai-chat__composer').requestSubmit()");
    await delay(150);assert.equal(report.requests.filter(q=>q.path==='/api/extensions/ai/send').length,before);
