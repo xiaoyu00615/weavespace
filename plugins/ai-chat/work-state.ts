@@ -1,6 +1,7 @@
 import {createSessionPreferences} from './session-preferences.ts';
 import {createAiSelectionPreferences,type SelectionStorage} from './selection-preferences.ts';
 import type {AiProviderCatalogV2} from '../../packages/contracts/ai-provider-catalog.ts';
+import {AI_IMAGE_INPUT_MAX_COUNT,AI_IMAGE_INPUT_MAX_BYTES,AI_IMAGE_INPUT_TOTAL_BYTES,type AiImageWire} from '../../packages/contracts/ai-image-input.ts';
 import type {AiConversation} from '../../packages/contracts/ai-client.ts';
 import type {AiCatalogProfile,EndpointFormat} from '../../packages/contracts/ai-model-catalog.ts';
 
@@ -20,6 +21,9 @@ export function createAiWorkState(onGuardChange:(blocked:boolean)=>void=()=>{},s
  const preferences=createAiSelectionPreferences(storage);
  const sessionPreferences=createSessionPreferences(storage);
  const messages=new Map<string,string>();
+ const images=new Map<string,readonly AiImageWire[]>();
+ const emptyImages:readonly AiImageWire[]=Object.freeze([]);
+ const bytes=(parts:readonly AiImageWire[])=>parts.reduce((n,p)=>n+p.base64.length/4*3-(p.base64.endsWith('==')?2:p.base64.endsWith('=')?1:0),0);
  const catalogs=new Map<string,CatalogDraft>();
  let providerDraft=emptyProviderDraft();
  let transientKeyDraft=false;
@@ -31,7 +35,7 @@ export function createAiWorkState(onGuardChange:(blocked:boolean)=>void=()=>{},s
  let catalogReset=0;
  let chatProject='';
  let operation:object|null=null;
- const hasDrafts=()=>messages.size>0||[...catalogs.values()].some(hasCatalogDraft)||providerDraft.dirty||transientKeyDraft;
+ const hasDrafts=()=>messages.size>0||images.size>0||[...catalogs.values()].some(hasCatalogDraft)||providerDraft.dirty||transientKeyDraft;
  const canDeactivate=()=>operation===null&&!hasDrafts();
  function changed(){
   revision++;
@@ -54,6 +58,14 @@ export function createAiWorkState(onGuardChange:(blocked:boolean)=>void=()=>{},s
    const ticket={};operation=ticket;changed();
    return()=>{if(operation===ticket){operation=null;changed();}};
   },
+  imageDraft(ref:AiConversation){return images.get(conversationKey(ref))??emptyImages;},
+  setImageDraft(ref:AiConversation,parts:readonly AiImageWire[]){
+   const key=conversationKey(ref),size=bytes(parts);
+   if(parts.length>AI_IMAGE_INPUT_MAX_COUNT||parts.some(p=>bytes([p])<1||bytes([p])>AI_IMAGE_INPUT_MAX_BYTES)||size>AI_IMAGE_INPUT_TOTAL_BYTES||size+[...images].filter(([k])=>k!==key).reduce((n,[,v])=>n+bytes(v),0)>32*1024*1024)return false;
+   if(parts.length)images.set(key,Object.freeze(parts.map(p=>Object.freeze({...p}))));else images.delete(key);
+   changed();return true;
+  },
+  commitImages(ref:AiConversation,original:readonly AiImageWire[]){const key=conversationKey(ref);if(images.get(key)===original){images.delete(key);changed();}},
   message(ref:AiConversation){return messages.get(conversationKey(ref))??'';},
   setMessage(ref:AiConversation,value:string){
    const key=conversationKey(ref);
@@ -83,7 +95,7 @@ export function createAiWorkState(onGuardChange:(blocked:boolean)=>void=()=>{},s
   setCatalog(projectId:string,value:CatalogDraft){catalogs.set(projectId,value);changed();},
   discardDrafts(){
    if(operation)return false;
-   messages.clear();catalogs.clear();providerDraft=emptyProviderDraft();transientKeyDraft=false;catalogReset++;changed();return true;
+   messages.clear();images.clear();catalogs.clear();providerDraft=emptyProviderDraft();transientKeyDraft=false;catalogReset++;changed();return true;
   },
   resetClean(){
    if(!canDeactivate())return false;

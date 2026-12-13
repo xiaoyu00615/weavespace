@@ -266,10 +266,10 @@ export function createAiHostExtension(deps:AiHostDeps){
      const model=boundModels.list(deps.actorId).find(p=>p.id===profileId);
      if(!model)return rejected();
      if(imageMode&&typeof deps.config.native.validateImage!=='function')return reply(409,{status:'unavailable'});
-     if(imageMode&&Object.hasOwn(body,'images')&&(!('supportsImages' in model)||model.supportsImages!==true))return reply(409,{status:'failed',code:'capability'});
      const chat=manager?createProjectChatRuntime({actorId:deps.actorId,sessions:services.sessions,models:boundModels}):services.chat;
      const found=await index(projectId);
      if(found.status!=='ready'||found.projectDataId!==ref.projectDataId||!found.sessionIds.includes(ref.sessionId)||!permit())return rejected();
+     if(imageMode&&Object.hasOwn(body,'images')&&(!('supportsImages' in model)||model.supportsImages!==true))return reply(409,{status:'failed',code:'capability'});
      if(active.size+(manager?.isProbing()?1:0)>=4||[...active.values()].some(r=>r.projectId===projectId&&r.sessionId===ref.sessionId))return reply(409,{status:'busy'});
      const controller=new AbortController(),requestId=randomUUID();
      const forward=()=>controller.abort();
