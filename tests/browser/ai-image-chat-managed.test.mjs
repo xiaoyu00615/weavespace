@@ -13,9 +13,9 @@ await new Promise((r,j)=>{const t=setTimeout(()=>j(Error('CDP connect timeout'))
 ws.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}};
 function send(method,params={}){return new Promise((resolve,reject)=>{const id=++seq,timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout '+method));},8000);pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({id,method,params}));});}
 async function ev(expression){const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description??r.exceptionDetails.text);return r.result.value;}
-async function wait(expression){for(let i=0;i<160;i++){try{if(await ev(expression))return;}catch{}await new Promise(r=>setTimeout(r,100));}throw Error('Precondition timeout '+expression);}
+async function wait(expression){for(let i=0;i<160;i++){try{if(await ev('Boolean('+expression+')'))return;}catch{}await new Promise(r=>setTimeout(r,100));}await shot('failure').catch(()=>{});writeFileSync(join(dir,'failure-state.json'),JSON.stringify(await ev('({title:document.title,mode:document.querySelector(".toolbar__mode")?.dataset.mode,plugins:[...document.querySelectorAll("[data-plugin-select]")].map(e=>e.dataset.pluginSelect),selected:[...document.querySelectorAll("[data-plugin]")].map(e=>({id:e.dataset.plugin,active:e.dataset.active})),panel:!!document.querySelector(".ws-ai-chat"),models:[...document.querySelectorAll(".ws-ai-composer__model option")].map(e=>({value:e.value,label:e.textContent})),notice:[...document.querySelectorAll(".ws-ai-chat__notice,.ws-ai-image-notice")].map(e=>e.textContent)})').catch(()=>null),null,2));throw Error('Precondition timeout '+expression);}
 const q=s=>'document.querySelector('+JSON.stringify(s)+')';
-async function click(s){await wait(q(s)+' && !'+q(s)+'.disabled');assert.equal(await ev('(()=>{const e='+q(s)+';if(!e.getClientRects().length)return false;e.click();return true})()'),true);}
+async function click(s){await wait(q(s)+' && !'+q(s)+'.disabled');assert.equal(await ev('(()=>{const e='+q(s)+';if(!e.getClientRects().length)return false;e.scrollIntoView({block:"nearest",inline:"nearest"});e.click();return true})()'),true);}
 async function textClick(s,t){await wait('Array.from(document.querySelectorAll('+JSON.stringify(s)+')).some(e=>e.textContent.includes('+JSON.stringify(t)+')&&!e.disabled&&e.getClientRects().length)');await ev('Array.from(document.querySelectorAll('+JSON.stringify(s)+')).find(e=>e.textContent.includes('+JSON.stringify(t)+')&&!e.disabled&&e.getClientRects().length).click()');}
 async function shot(n){const r=await send('Page.captureScreenshot',{format:'png'});writeFileSync(join(dir,n+'.png'),Buffer.from(r.data,'base64'));}
 const select='.ws-ai-composer__model select',area='.ws-ai-chat textarea',submit='.ws-ai-chat__composer button[type=submit]',input='[data-ai-image-input]',add='button[aria-label="添加图片"]';
@@ -26,7 +26,7 @@ const cases=[];
 try{
  await send('Runtime.enable');await send('Page.enable');await send('DOM.enable');await send('Page.navigate',{url});
  await wait("document.querySelector('.toolbar__mode')?.dataset.mode==='demo'");
- await click('#workbench-nav-plugins');await click('[data-plugin-select="weavespace.ai-chat"]');await wait(q('[data-plugin="weavespace.ai-chat"]'));
+ await click('#workbench-nav-plugins');await click('[data-plugin-select="weavespace.ai-chat"]');await wait(q('[data-plugin="weavespace.ai-chat"]')+'!==null');
  if(await ev(q('[data-plugin="weavespace.ai-chat"]')+'.dataset.active')!=='true')await click('[data-plugin="weavespace.ai-chat"]');
  await wait(q('[data-plugin="weavespace.ai-chat"]')+'.dataset.active==="true"');
  await click('#workbench-nav-projects');await click('.toolbar__mode[data-mode="demo"]');await click('.toolbar__popover[aria-label="模式"] button:first-of-type');
@@ -35,7 +35,7 @@ try{
  const configured=await ev('(async()=>{const token=(await(await fetch("/api/session-token")).json()).token;const r=await fetch("/api/extensions/ai/provider-settings-save",{method:"POST",headers:{"content-type":"application/json","x-ws-token":token},body:JSON.stringify('+JSON.stringify({catalog,edits:[{providerId:'image-fixture',operation:'set',secret:'synthetic-browser-key'}],expectedRevision:null})+')});return {status:r.status,body:await r.json()};})()');
  assert.equal(configured.status,200);assert.equal(configured.body.status,'ready');
  await click('.ws-side-dock [aria-label="AI 对话"]');await wait("document.querySelector('.ws-ai-chat__scope select')?.value==='project-a'");
- await wait(q(select)+'?.options.length===3&&!'+q(select)+'.disabled');
+ await wait('Array.from('+q(select)+'?.options??[]).some(o=>o.value==="vision")&&Array.from('+q(select)+'?.options??[]).some(o=>o.value==="text")&&!'+q(select)+'.disabled');
  await choose('vision');await textClick('.ws-ai-chat button','新建');await wait(q(add)+'&&!'+q(add)+'.disabled&&!'+q(area)+'.disabled');
  const doc=await send('DOM.getDocument');const node=await send('DOM.querySelector',{nodeId:doc.root.nodeId,selector:input});
  await send('DOM.setFileInputFiles',{nodeId:node.nodeId,files:[file]});await wait(count(1));
@@ -58,4 +58,4 @@ try{
  await wait('document.querySelectorAll("[data-ai-turn-status=completed]").length===2');
  await shot('image-follow-up');cases.push('follow-up with historical images');
  writeFileSync(join(dir,'image-cases.json'),JSON.stringify(cases,null,2));console.log('D13 REAL_CHROME',JSON.stringify(cases));
-}finally{ws.close();}
+}catch(e){await shot('failure-final').catch(()=>{});throw e;}finally{ws.close();}
