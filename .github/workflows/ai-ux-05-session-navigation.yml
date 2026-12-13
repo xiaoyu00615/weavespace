@@ -20,6 +20,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22.23.5'
@@ -44,6 +45,18 @@ jobs:
           node tools/build-ai-session-native.mjs 2>&1 | tee ai-ux-05-native-build.log
           node tools/build-ai-credential-native.mjs 2>&1 | tee ai-ux-05-credential-build.log
           node --experimental-strip-types --test tests/native/ai-session-title-http.test.mjs tests/native/ai-project-session-service.test.mjs tests/native/ai-turn-metadata-store.test.mjs tests/native/ai-host-registration.test.mjs 2>&1 | tee ai-ux-05-native.tap
+      - name: Actual managed Chrome navigation gate
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WS_AIUX05_BROWSER: '1'
+        run: |
+          $owned = node --input-type=module -e "import {realpathSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';console.log(mkdtempSync(join(realpathSync.native(tmpdir()),'ws-aiux05-browser-')))"
+          if ($LASTEXITCODE -ne 0 -or -not $owned) { throw 'TEMP setup failed' }
+          $env:WS_CI_OWNED_TEMP=$owned
+          $env:TEMP=$owned
+          $env:TMP=$owned
+          & .\tools\browser\run-ai-chat-managed.ps1
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -54,6 +67,8 @@ jobs:
             ai-ux-05-native-build.log
             ai-ux-05-credential-build.log
             ai-ux-05-native.tap
+            ci-exits.log
+            ${{ runner.temp }}/ai-chat-managed-${{ github.run_id }}-${{ github.run_attempt }}/
       - name: Source integrity
         if: always()
         run: git diff --exit-code HEAD --

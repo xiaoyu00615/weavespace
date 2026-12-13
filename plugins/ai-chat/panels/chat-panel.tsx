@@ -137,6 +137,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
  },[port,titleKey]);
  useEffect(()=>{
   if(historyConfirmed&&dataId&&session&&ids.includes(session)){
+   if(work.sessionPreferences.model(selectionScope,project,dataId,session)===undefined)work.sessionPreferences.setModel(selectionScope,project,dataId,session,profile);
    work.sessionPreferences.visit(selectionScope,project,dataId,session,ids);
    setRecentRevision(v=>v+1);
   }
@@ -158,10 +159,10 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
   const r=ref(),row=titleRows.find(t=>t.sessionId===session);
   if(locked||!r||!port.sessionTitles||row?.status!=='ready'||row.revision>=64)return false;
   const finish=work.begin();if(!finish)return false;
-  const key=conversationKey;
+  const g=generation.current;
   try{
    const result=await port.sessionTitles.rename(r,{expectedRevision:row.revision,expectedHead:row.head,mutationId:crypto.randomUUID(),title});
-   if(!live.current||JSON.stringify(ref())!==key||scope.current.project!==r.projectId||scope.current.session!==r.sessionId)return false;
+   if(!live.current||generation.current!==g||scope.current.project!==r.projectId||scope.current.session!==r.sessionId)return false;
    setTitleRetry(v=>v+1);
    if(result.status==='committed'||result.status==='duplicate')return true;
    setNotice(result.status==='limit'?'标题修改次数达到上限。':'标题未确认，请核对后再修改。');return false;
