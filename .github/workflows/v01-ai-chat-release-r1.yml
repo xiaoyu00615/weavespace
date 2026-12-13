@@ -18,6 +18,7 @@ on:
       - wip/rel-final-04d-r2-unified-candidate
       - release/v0.1-mainline-docs
       - main
+      - candidate/v0.1.5-personal
       - fix/v01-restore-plugin-manager
       - fix/v01-audit-f01-plugin-regression
       - fix/v01-audit-f03-ai-lifecycle
@@ -228,6 +229,8 @@ jobs:
         env:
           WS_FOCUS157: '1'
           WS_DOCK158: '1'
+          WS_LINES160: '1'
+          WS_ADAPTIVE161: '1'
           WS_SIDE162_LIVE: '1'
           WS_RELEASE_BROWSER_SCRIPT: ${{ matrix.script }}
         run: |
@@ -381,6 +384,12 @@ jobs:
           node --test --test-reporter=tap tests/suites/156-ui-f04-02-bottom-panel.test.ts 2>&1 | Tee-Object -FilePath ci-dock-contract.tap
           $rc = $LASTEXITCODE
           "dock-contract=$rc" >> ci-exits.log
+          exit $rc
+      - name: Run editor line-number and adaptive toolbar contracts
+        run: |
+          node --test --test-reporter=tap tests/suites/158-ui-f04-04-line-numbers.test.ts tests/suites/159-ui-f04-05-adaptive-toolbar.test.ts 2>&1 | Tee-Object -FilePath ci-editor-toolbar-contract.tap
+          $rc = $LASTEXITCODE
+          "editor-toolbar-contract=$rc" >> ci-exits.log
           exit $rc
       - name: Run frozen C07 Provider contract and additional safety controls
         run: |
