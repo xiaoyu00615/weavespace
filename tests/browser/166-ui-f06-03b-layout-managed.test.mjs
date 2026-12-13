@@ -648,18 +648,21 @@ try{
   assert.deepEqual(await ev("[...document.querySelectorAll('.ws-settings [role=tab]')].map(e=>e.textContent.trim().slice(1))"),names);
   assert.equal(await ev("document.querySelector('.ws-settings [role=tab][aria-selected=true]').textContent.trim().slice(1)"),await ev(`document.querySelector('${dock}[aria-selected=true]').getAttribute('aria-label')`));
   assert.equal(await ev("document.querySelector('.ws-settings [role=tabpanel]:not([hidden])').textContent.includes('暂无设置')"),true);
-  // Settings pages are mounted only for the selected entry; explicitly return to AI Chat
-  // before asserting its Demo-mode status. This must not change the Dock selection.
+  // Settings pages are mounted only for the selected entry. Visit AI Chat explicitly,
+  // verify its unavailable state and absence of credential controls, then switch back
+  // to the empty slot. Settings selection must never alter the Dock selection.
   await click('[data-settings-key="weavespace.ai-chat:ai-chat"]');
   await wait("document.querySelector('.ws-ai-settings')?.textContent.includes('普通 AI Host 未启用')===true");
+  assert.equal(await ev("!!document.querySelector('.ws-ai-settings input[type=password]')"),false,'unavailable Host cannot configure credentials');
+  await shot('settings-ai-unavailable');
   await ev("document.querySelector('.ws-settings [role=tab][aria-selected=true]').focus()");
   await send('Input.dispatchKeyEvent',{type:'keyDown',key:'End',code:'End',windowsVirtualKeyCode:35});
   await send('Input.dispatchKeyEvent',{type:'keyUp',key:'End',code:'End',windowsVirtualKeyCode:35});
   await wait("document.querySelector('.ws-settings [role=tab]:last-child').getAttribute('aria-selected')==='true'");
   assert.equal(await state(),before,'settings selection must never select a Dock panel or alter documents');
-  await wait("document.querySelector('.ws-ai-settings')?.textContent.includes('普通 AI Host 未启用')===true");
-  assert.equal(await ev("!!document.querySelector('.ws-ai-settings input[type=password]')"),false,'unavailable Host cannot configure credentials');
-  await shot('settings-ai-unavailable');
+  assert.equal(await ev("document.querySelector('.ws-settings [role=tabpanel]:not([hidden])').textContent.includes('暂无设置')"),true,'empty slot is restored independently');
+  assert.equal(await ev("!!document.querySelector('.ws-ai-settings')"),false,'inactive settings page is unmounted');
+  await shot('settings-empty-slot');
   await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
   await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
   await wait("!document.querySelector('.ws-settings').open&&document.activeElement.classList.contains('ws-side-dock__settings')");
