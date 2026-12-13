@@ -103,8 +103,8 @@ try{
    await wait('document.querySelector('+JSON.stringify(selector)+')?.dataset.active==='+JSON.stringify(String(enabled)));
   }
   await setAdapter(false);
-  await openPanel();await wait("document.querySelector('.ws-ai-composer__model select')?.value==='project-a'");
-  assert.deepEqual(await ev("Array.from(document.querySelector('.ws-ai-composer__model select').options,o=>o.value)"),['','project-a']);
+  await openPanel();await wait("document.querySelector('.ws-ai-chat__scope select')?.value==='project-a'");
+  assert.deepEqual(await ev("Array.from(document.querySelector('.ws-ai-chat__scope select').options,o=>o.value)"),['','project-a']);
   await clickText(panel+' button','设置');
   await wait("document.querySelector('.ws-settings')?.open===true && document.querySelector('[data-provider-load-state]')?.dataset.providerLoadState==='ready'");
   assert.deepEqual(await ev("[...document.querySelectorAll('.ws-settings [role=tab]')].map(x=>x.textContent.trim().slice(1))"),await ev("[...document.querySelectorAll('.ws-side-dock__tabs [role=tab]')].map(x=>x.getAttribute('aria-label'))"));
@@ -155,9 +155,9 @@ try{
   console.log('AI-ADAPTER-PLUGIN-B01 Host plugin toggle changes actual probe adapter without editing credentials or models PASS');
   await click('[data-settings-close]');await wait("!document.querySelector('.ws-settings').open");
   const modelSelect=".ws-ai-composer__model select";
-  await wait("document.querySelectorAll('.ws-ai-composer__model select')[1]?.options.length===3&&!document.querySelectorAll('.ws-ai-composer__model select')[1].disabled");
-  const id=await ev("Array.from(document.querySelectorAll('.ws-ai-composer__model select')[1].options).find(o=>o.textContent.includes('agnes-3.0-flash')).value");
-  await ev("(()=>{const e=document.querySelectorAll('.ws-ai-composer__model select')[1];Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,"+JSON.stringify(id)+");e.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  await wait("document.querySelector('.ws-ai-composer__model select')?.options.length===3&&!document.querySelector('.ws-ai-composer__model select').disabled");
+  const id=await ev("Array.from(document.querySelector('.ws-ai-composer__model select').options).find(o=>o.textContent.includes('agnes-3.0-flash')).value");
+  await ev("(()=>{const e=document.querySelector('.ws-ai-composer__model select');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,"+JSON.stringify(id)+");e.dispatchEvent(new Event('change',{bubbles:true}));})()");
   await clickText(panel+' button','新建');
   await wait("!document.querySelector('.ws-ai-chat textarea').disabled&&!!document.querySelector('.ws-ai-chat__sessions select').value");
   await fill('.ws-ai-chat textarea','CFG08 browser question');
@@ -169,7 +169,7 @@ try{
   await send('Page.reload',{ignoreCache:true});
   await wait("performance.timeOrigin!=="+JSON.stringify(old)+"&&window.__wsLifecycle?.()?.mode==='live'&&!!document.querySelector('#workbench-nav-projects')");
   await openPanel();
-  await wait("document.querySelectorAll('.ws-ai-composer__model select')[1]?.value==="+JSON.stringify(id)+"&&document.querySelector('.ws-ai-chat__history').textContent.includes('验收回复')");
+  await wait("document.querySelector('.ws-ai-composer__model select')?.value==="+JSON.stringify(id)+"&&document.querySelector('.ws-ai-chat__history').textContent.includes('验收回复')");
   assert.ok(report.responses.some(r=>r.path==='/api/extensions/ai/provider-settings-save'&&r.status===200));
   assert.ok(report.responses.some(r=>r.path==='/api/extensions/ai/send'&&r.status===200));
   assert.equal(report.requests.filter(r=>r.path==='/api/extensions/ai/provider-settings-save').length,1);
