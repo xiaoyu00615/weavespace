@@ -1,0 +1,41 @@
+name: WeaveSpace AI-UX-07 session usage and context contract
+on:
+  push:
+    branches: [wip/ai-ux-07-session-usage-context]
+permissions:
+  contents: read
+jobs:
+  contract:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Exact SHA
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: AI-UX-07 RED contract tests
+        run: |
+          set -o pipefail
+          node --experimental-strip-types --test tests/suites/200-ai-ux-07-session-usage-context.test.ts 2>&1 | tee ai-ux-07-red.tap
+      - name: Preserve RED evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-ux-07-red-${{ matrix.os }}
+          path: ai-ux-07-red.tap
+      - name: Source integrity
+        if: always()
+        run: git diff --exit-code HEAD --
