@@ -100,6 +100,13 @@ const models={catalog:process.env.WS_AIUX05_BROWSER==='1'?[profile,{...profile,i
   if(process.env.WS_AIUX03_BROWSER==='1'||process.env.WS_AIUX04_BROWSER==='1'||process.env.WS_AIUX05_BROWSER==='1'||process.env.WS_AIUX06B_BROWSER==='1'){
    const request=JSON.parse(String(init.body)),last=request.messages.at(-1)?.content??'';
    if(last==='layout-fail')return new Response('synthetic unavailable',{status:503});
+   if(process.env.WS_AIUX06B_BROWSER==='1'&&last==='浏览器验收问题'){
+    const parts=['验','收','回复'],frame=value=>'data: '+JSON.stringify(value)+'\n\n';let timer;
+    return new Response(new ReadableStream({
+     start(controller){let i=0;const next=()=>{if(init.signal?.aborted){try{controller.close();}catch{}return;}if(i<parts.length){controller.enqueue(new TextEncoder().encode(frame({choices:[{index:0,delta:{content:parts[i++]},finish_reason:null}]})));timer=setTimeout(next,250);}else{controller.enqueue(new TextEncoder().encode(frame({choices:[{index:0,delta:{},finish_reason:'stop'}]})+frame({choices:[],usage:{prompt_tokens:3,completion_tokens:2,total_tokens:5}})+'data: [DONE]\\n\\n'));controller.close();}};next();},
+     cancel(){clearTimeout(timer);}
+    }),{headers:{'content-type':'text/event-stream'}});
+   }
    if(last==='layout-markdown'||last==='layout-stream'||last==='composer-stop'){
     const markdown=['# 标题','', '**粗体** [安全链接](https://example.test/) [危险](/api/session-token)','', '- 列表一','- 列表二','','| A | B |','| --- | --- |','| long | '+ 'x'.repeat(160)+' |','','\x60\x60\x60js','const sample = "'+'x'.repeat(260)+'";','\x60\x60\x60','','<script>window.__layoutInjected=true</script>','![remote](https://example.test/image.png)'].join('\n');
     const parts=last==='layout-markdown'?[markdown]:['流式😀','继续生成😀','最后回复'];

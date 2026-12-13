@@ -192,6 +192,10 @@ try{
   await clickText(panel+' button','新建');await wait("!!document.querySelector('.ws-ai-chat__sessions select')?.value && !document.querySelector('.ws-ai-chat textarea')?.disabled");
   await fill(panel+' textarea','浏览器验收问题');
   await clickText(panel+' button','发送');
+  await wait("document.querySelector('.ws-ai-chat__message--assistant [data-ai-chars]')?.dataset.aiChars==='1'");
+  assert.equal(await ev("document.querySelector('.ws-ai-chat__message--assistant [data-ai-chars]')?.textContent"),'1 字符','first streamed character is reflected immediately');
+  await wait("document.querySelector('.ws-ai-chat__message--assistant [data-ai-chars]')?.dataset.aiChars==='2'");
+  assert.equal(await ev("document.querySelector('.ws-ai-chat__message--assistant [data-ai-chars]')?.textContent"),'2 字符','streamed character count accumulates');
   await wait(text('.ws-ai-chat__history','验收回复'));
   await wait("document.querySelector('.ws-ai-chat textarea')?.value==='' && !document.querySelector('.ws-ai-chat textarea')?.disabled && !document.querySelector('.ws-ai-chat__message--assistant strong')?.textContent.includes('生成中')");
   await wait("document.querySelector('.ws-ai-turn__metrics[data-ai-metrics-state=recorded] [data-ai-metric=total-tokens]')?.textContent.includes('5')");
