@@ -99,6 +99,28 @@ try{
   await wait('document.querySelector("#workbench-nav-'+key+'")?.getAttribute("aria-current")==="page"');
   assert.equal(await ev('document.querySelector(".project-workspace").hidden'),key!=='projects');
  }
+ // PAGE-01: actual allocated viewport, not a window-width guess.
+ for(const viewport of [{width:1600,height:900},{width:1024,height:660},{width:800,height:560}]){
+  await p.send('Emulation.setDeviceMetricsOverride',{...viewport,deviceScaleFactor:1,mobile:false});
+  await click('#workbench-nav-plugins');
+  await wait('!!document.querySelector(".plugin-manager__cards")');
+  const frame=()=>ev("(()=>{const p=document.querySelector('.workbench-page'),i=p.querySelector('.workbench-page__inner'),b=p.querySelector('.workbench-page__body'),r=p.getBoundingClientRect(),h=p.querySelector('header').getBoundingClientRect();return {w:r.width,h:r.height,client:p.clientHeight,scroll:p.scrollHeight,inner:i.clientWidth,body:b.getBoundingClientRect().width,bodyHeight:b.clientHeight,headerY:h.y,windowScroll:document.documentElement.scrollHeight-document.documentElement.clientHeight}})()");
+  const g=await frame();assert.ok(g.body/g.w>=.91&&g.scroll<=g.client+1&&g.windowScroll<=1&&g.bodyHeight>80,JSON.stringify({viewport,g}));
+  const grid=await ev("(()=>{const e=document.querySelector('.plugin-manager__cards');return {client:e.clientHeight,scroll:e.scrollHeight,overflow:getComputedStyle(e).overflowY}})()");
+  assert.equal(grid.overflow,'auto');
+  if(viewport.width===800)assert.ok(grid.scroll>grid.client);
+  await ev("document.querySelector('.plugin-manager__cards').scrollTop=99999");
+  assert.equal((await frame()).headerY,g.headerY);
+  await click('[data-plugin-view=list]');
+  const panes=await ev("(()=>{const a=document.querySelector('.plugin-manager__list'),b=document.querySelector('.plugin-manager__detail');return [a,b].map(e=>({h:e.clientHeight,overflow:getComputedStyle(e).overflowY}))})()");
+  assert.ok(panes.every(p=>p.h>0&&p.overflow==='auto'),JSON.stringify(panes));
+  await screenshot('PAGE01-'+viewport.width+'-plugins');
+  await click('#workbench-nav-trash');await wait('!!document.querySelector(".trash")');assert.ok((await frame()).scroll<=(await frame()).client+1);
+  await click('#workbench-nav-diagnostics');await wait('!!document.querySelector("[data-diagnostics-check]")');assert.ok((await frame()).scroll<=(await frame()).client+1);
+  await openProfile();assert.ok((await frame()).scroll<=(await frame()).client+1);
+  await click('.workbench-page__back');await wait('!document.querySelector(".workbench-page")&&!document.querySelector(".project-workspace").hidden');
+ }
+ await p.send('Emulation.clearDeviceMetricsOverride');
  await openProfile();
  // Compare actual glyph boxes rather than button centers: the buttons are
  // intentionally different widths. Include core, plugin, brand and toggle.

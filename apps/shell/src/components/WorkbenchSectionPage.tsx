@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { WorkbenchPageFrame } from './WorkbenchPageFrame.tsx';
 import { checkLocalDiagnostics, hostIdentityStatus, type DiagnosticsResult, type CheckResult } from '../client/local-diagnostics.ts';
 import { useCapabilities } from '../capabilities/CapabilityContext';
 import { useWorkspace } from '../state/WorkspaceContext';
@@ -81,31 +82,9 @@ function DiagnosticsSummary() {
 }
 
 /** 一级页面只替换可见区域；项目工作台的组件和状态由 Shell 保留。 */
-export function WorkbenchSectionPage({ section }: { section: SectionKey }) {
-  const { dispatch } = useWorkspace();
-  const titleId = useId();
-  const heading = useRef<HTMLHeadingElement>(null);
-  const { title, description } = SECTIONS[section];
-
-  useEffect(() => {
-    heading.current?.focus({ preventScroll: true });
-  }, [section]);
-
-  return (
-    <main className="workbench-page" aria-labelledby={titleId}>
-      <div className="workbench-page__inner">
-        <header className="workbench-page__header">
-          <div>
-            <h1 id={titleId} ref={heading} tabIndex={-1}>{title}</h1>
-            <p>{description}</p>
-          </div>
-          <button type="button" className="chip" onClick={() => {
-            document.getElementById('workbench-nav-projects')?.focus();
-            dispatch({ type: 'SET_NAV_KEY', key: 'projects' });
-          }}>返回项目</button>
-        </header>
-        {section === 'trash' ? <TrashPanel /> : section === 'plugins' ? <PluginPanel /> : <DiagnosticsSummary />}
-      </div>
-    </main>
-  );
+export function WorkbenchSectionPage({section}:{section:SectionKey}){
+ const {title,description}=SECTIONS[section];
+ return <WorkbenchPageFrame title={title} description={description} identity={section} kind={section==='plugins'||section==='trash'?section:'standard'}>
+  {section==='trash'?<TrashPanel/>:section==='plugins'?<PluginPanel/>:<DiagnosticsSummary/>}
+ </WorkbenchPageFrame>;
 }

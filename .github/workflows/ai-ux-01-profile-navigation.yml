@@ -1,7 +1,7 @@
 name: WeaveSpace AI-UX-01 primary page and profile
 on:
   push:
-    branches: [wip/ai-ux-01-profile-navigation, wip/v015-nav-fixed-icons]
+    branches: [wip/ai-ux-01-profile-navigation, wip/v015-nav-fixed-icons, wip/v015-responsive-pages]
 permissions:
   contents: read
 jobs:
@@ -32,7 +32,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          node --experimental-strip-types --test tests/suites/190-ai-ux-01-profile-navigation.test.ts tests/suites/172-workbench-preferences.test.ts tests/suites/161-ui-f06-01-side-panel-contract.test.ts tests/suites/183-settings-center-contract.test.ts tests/suites/155-ui-f04-command-palette.test.ts tests/suites/23-plugin-catalog-metadata.test.ts 2>&1 | tee ai-ux-01.tap
+          node --experimental-strip-types --test tests/suites/190-ai-ux-01-profile-navigation.test.ts tests/suites/172-workbench-preferences.test.ts tests/suites/161-ui-f06-01-side-panel-contract.test.ts tests/suites/183-settings-center-contract.test.ts tests/suites/155-ui-f04-command-palette.test.ts tests/suites/23-plugin-catalog-metadata.test.ts tests/suites/23-plugin-catalog-categories.test.ts tests/suites/95-s11ux02c03p2-trash-ui-logic.test.ts 2>&1 | tee ai-ux-01.tap
       - name: Root and Shell typecheck, Shell build
         shell: bash
         run: |
