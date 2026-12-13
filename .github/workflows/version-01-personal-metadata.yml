@@ -1,0 +1,34 @@
+name: WeaveSpace VERSION-01 personal candidate metadata
+on:
+  push:
+    branches: [wip/version-01-personal-metadata]
+permissions:
+  contents: read
+jobs:
+  metadata:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Matching candidate metadata
+        run: node --experimental-strip-types --test tests/suites/24-product-version-metadata.test.ts
+      - run: npm ci --ignore-scripts
+      - run: npm ci --prefix apps/shell
+      - run: npm run typecheck
+      - run: npm run typecheck:apps
+      - run: npm run build:shell
+      - name: Development launcher regression
+        run: npm run test:dev-launcher
+      - name: Source integrity
+        if: always() && !cancelled()
+        run: git diff --exit-code HEAD --
