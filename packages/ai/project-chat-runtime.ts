@@ -11,15 +11,19 @@ export interface ProjectConversationRef {
 }
 import type {SessionAppendRequest,SessionMessage,SessionRecovery} from '../storage/ai-session-transaction.ts';
 import type {MessageMetadata,TerminalMetadata,TurnModelSnapshot} from '../storage/ai-turn-metadata.ts';
-import type {SessionStoreAppend,TerminalWrite} from '../storage/ai-session-store.ts';
+import type {SessionStoreAppend,TerminalWrite,StoredTurnImages} from '../storage/ai-session-store.ts';
 import {parseRunMetrics,type RunMetrics} from '../contracts/ai-run-metrics.ts';
 import {AI_CONTEXT_MAX_DRAFT_BYTES,selectAiContext} from '../contracts/ai-context-selection.ts';
 import type {ModelEvent,ModelMessage,ModelFailure} from './model-service.ts';
+import {prepareImages,type ImageInput} from '../storage/ai-image-attachment.ts';
+import {resolveImageContext,ImageContextError} from './project-image-context.ts';
 
 export interface ProjectConversationStore {
  read(ref:ProjectConversationRef,permit?:()=>boolean):Promise<SessionRecovery|SessionStoreAppend>;
  append(ref:ProjectConversationRef,request:SessionAppendRequest):Promise<SessionRecovery|SessionStoreAppend>;
  appendTurn?(ref:ProjectConversationRef,request:SessionAppendRequest,metadata:MessageMetadata,permit:()=>boolean):Promise<SessionStoreAppend>;
+ appendImageTurn?(ref:ProjectConversationRef,request:SessionAppendRequest,metadata:MessageMetadata,images:readonly ImageInput[],permit:()=>boolean):Promise<SessionStoreAppend>;
+ readTurnImages?(ref:ProjectConversationRef,revision:number,permit:()=>boolean):Promise<StoredTurnImages>;
  writeTerminal?(ref:ProjectConversationRef,userDigest:string,terminal:TerminalMetadata,permit:()=>boolean):Promise<TerminalWrite>;
  writeRunMetrics?(ref:ProjectConversationRef,userDigest:string,turnId:string,runId:string,assistantDigest:string|null,metrics:RunMetrics,permit:()=>boolean):Promise<{readonly status:'committed'|'duplicate'|'conflict'|'unavailable'|'unknown'|'invalid'}>;
 }
@@ -27,7 +31,7 @@ export type ModelRunResult=
  | {readonly status:'completed';readonly runId:string;readonly text:string;readonly metrics?:RunMetrics}
  | {readonly status:'failed'|'cancelled';readonly runId:string;readonly code?:ModelFailure;readonly metrics?:RunMetrics};
 export interface ProjectChatModel {
- list?(actorId:string):readonly {id:string;label:string;model:string}[];
+ list?(actorId:string):readonly {id:string;label:string;model:string;supportsImages?:boolean}[];
  run(actorId:string,profileId:string,messages:readonly ModelMessage[],emit:(event:ModelEvent)=>void,signal?:AbortSignal,permit?:()=>boolean):Promise<ModelRunResult>;
  cancel(actorId:string,runId:string):boolean;
 }
@@ -38,7 +42,7 @@ export type ProjectChatEvent=
  | {readonly version:1;readonly type:'turn-failed';readonly stage:'read'|'user-append'|'model'|'assistant-append';readonly code?:string}
  | {readonly version:1;readonly type:'turn-cancelled'};
 /** Trusted Host admission; displayName alone is untrusted presentation text. */
-export interface TurnAdmission {readonly turnId:string;readonly displayName:string;readonly permit:()=>boolean}
+export interface TurnAdmission {readonly turnId:string;readonly displayName:string;readonly permit:()=>boolean;readonly imageProtocol?:1;readonly images?:readonly ImageInput[]}
 export interface ProjectChatDeps {
  readonly actorId:string;
  readonly sessions:ProjectConversationStore;
@@ -83,10 +87,14 @@ export function createProjectChatRuntime(deps:ProjectChatDeps){
    current.controller.abort();deps.models.cancel(deps.actorId,runId);return true;
   },
   async send(ref:ProjectConversationRef,profileId:string,content:string,onEvent:(event:ProjectChatEvent)=>void,signal?:AbortSignal,turn?:TurnAdmission):Promise<ProjectChatResult>{
+   const imageMode=turn?.imageProtocol===1;
+   if(turn?.images!==undefined&&!imageMode)return {status:'invalid'};
    if(!validRef(ref)||typeof profileId!=='string'||!/^[a-zA-Z0-9._-]{1,128}$/.test(profileId)||
-      typeof content!=='string'||content.length===0||!unicode(content)||Buffer.byteLength(content,'utf8')>MAX_USER_BYTES||
+      typeof content!=='string'||(content.length===0&&!(imageMode&&turn?.images?.length))||!unicode(content)||Buffer.byteLength(content,'utf8')>MAX_USER_BYTES||
       typeof onEvent!=='function')return {status:'invalid'};
    let snapshot:TurnModelSnapshot|undefined,displayName:string|undefined,turnId:string|undefined,startedAt:string|undefined;
+   let supportsImages=false;
+   let incoming:readonly ImageInput[]=[];
    const allowed=()=>{try{return !turn||turn.permit()===true;}catch{return false;}};
    if(turn){
     const name=normalizeTurnDisplayName(turn.displayName);
@@ -95,8 +103,15 @@ export function createProjectChatRuntime(deps:ProjectChatDeps){
     try{
      const profile=deps.models.list(deps.actorId).find(p=>p.id===profileId);
      if(!profile)return {status:'unavailable'};
+     supportsImages=profile.supportsImages===true;
      snapshot=Object.freeze({profileId:profile.id,label:profile.label,wireModel:profile.model});
     }catch{return {status:'unavailable'};}
+    if(imageMode&&(!deps.sessions.appendImageTurn||!deps.sessions.readTurnImages))return {status:'unavailable'};
+    if(turn.images!==undefined){
+     if(!supportsImages)return {status:'failed',stage:'model',code:'capability'};
+     const prepared=prepareImages(turn.images);if(!prepared)return {status:'invalid'};
+     incoming=Object.freeze(prepared.map(x=>Object.freeze({mimeType:x.reference.mimeType,data:x.data})));
+    }
     displayName=name;turnId=turn.turnId;startedAt=new Date().toISOString();
    }
    const key=JSON.stringify([ref.projectId,ref.projectDataId,ref.sessionId]);
@@ -139,18 +154,26 @@ export function createProjectChatRuntime(deps:ProjectChatDeps){
     let recovered:Awaited<ReturnType<ProjectConversationStore['read']>>;
     try{recovered=await deps.sessions.read(ref,turn?allowed:undefined);}catch{return await fail('read','unavailable');}
     if(recovered.status!=='ready')return await fail('read',recovered.status);
-    // Until image-aware context is integrated, never silently drop committed images.
-    if(recovered.messages.some(m=>m.images?.length))return await fail('read','image-context-unavailable');
+    // Legacy clients must not silently omit images they cannot display.
+    if(!imageMode&&recovered.messages.some(m=>m.images?.length))return await fail('read','image-context-unavailable');
     let messages:readonly ModelMessage[];
-    try{messages=context(recovered.messages,content);}catch{return await fail('read','invalid-history');}
+    try{
+     messages=imageMode?await resolveImageContext(recovered.messages,content,incoming,supportsImages,
+      revision=>deps.sessions.readTurnImages!(ref,revision,allowed),()=>allowed()&&!controller.signal.aborted):context(recovered.messages,content);
+    }catch(e){
+     if(controller.signal.aborted)return {status:'cancelled'};
+     return await fail('read',e instanceof ImageContextError?e.code:'invalid-history');
+    }
     if(controller.signal.aborted)return {status:'cancelled'};
     if(!allowed())return {status:'unavailable'};
     let user:SessionRecovery|SessionStoreAppend;
     try{
      const request:SessionAppendRequest={mutationId:randomUUID(),expectedHead:recovered.head,message:Object.freeze({role:'user',content})};
-     user=turnId&&snapshot&&startedAt&&displayName!==undefined?
-      await deps.sessions.appendTurn!(ref,request,{turnId,role:'user',displayName,model:snapshot,at:startedAt,chars:Array.from(content).length},allowed):
-      await deps.sessions.append(ref,request);
+     if(turnId&&snapshot&&startedAt&&displayName!==undefined){
+      const metadata:MessageMetadata={turnId,role:'user',displayName,model:snapshot,at:startedAt,chars:Array.from(content).length};
+      user=incoming.length?await deps.sessions.appendImageTurn!(ref,request,metadata,incoming,allowed):
+       await deps.sessions.appendTurn!(ref,request,metadata,allowed);
+     }else user=await deps.sessions.append(ref,request);
     }catch{return await fail('user-append','unavailable');}
     if(user.status!=='committed'&&user.status!=='duplicate')return await fail('user-append',user.status);
     confirmedUser=user.digest;
