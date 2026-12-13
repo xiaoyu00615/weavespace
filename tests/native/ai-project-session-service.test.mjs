@@ -71,3 +71,24 @@ test('P05 actual owned project service writes and reopens per-turn usage sidecar
  assert.equal(history.status,'ready');assert.equal(history.turns[0].status,'completed');assert.deepEqual(history.turns[0].metrics,metrics);
  assert.ok(readdirSync(join(f.owner,'ai','sessions',f.sessionId)).some(x=>x.startsWith('turn-metrics-')));
 }));
+
+test('P06 image chunks use actual owned native namespace, survive reopening and fail on missing or foreign scope',async()=>fixture(async f=>{
+ const created=await f.service.create(f.p,f.sessionId,null);assert.equal(created.status,'ready');
+ const ref=created.ref,request={mutationId:randomUUID(),expectedHead:null,message:{role:'user',content:''}};
+ const metadata={turnId:randomUUID(),role:'user',displayName:'Tester',model:{profileId:'vision',label:'Vision',wireModel:'vision'},at:'2026-12-13T00:00:00.000Z',chars:0};
+ const image=Buffer.alloc(500*1024,0x42);Buffer.from([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1]).copy(image);
+ const result=await f.service.appendImageTurn(ref,request,metadata,[{mimeType:'image/png',data:image}],()=>true);
+ assert.equal(result.status,'committed');
+ const s=createProjectSessionService(f.deps);
+ const history=await s.readTurns(ref,()=>true);assert.equal(history.status,'ready');assert.equal(history.turns[0].user.commit.message.images[0].bytes,image.length);
+ const restored=await s.readTurnImages(ref,1,()=>true);assert.equal(restored.status,'ready');assert.deepEqual(restored.images[0].data,image);
+ assert.equal((await s.readTurnImages({...ref,projectDataId:randomUUID()},1,()=>true)).status,'unavailable');
+ const other=await s.create(f.p,randomUUID(),ref.projectDataId);assert.equal(other.status,'ready');
+ assert.equal((await s.readTurnImages(other.ref,1,()=>true)).status,'invalid');
+ assert.equal((await s.readTurnImages(ref,1,()=>false)).status,'unavailable');
+ const dir=join(f.owner,'ai','sessions',f.sessionId),chunks=readdirSync(dir).filter(x=>x.startsWith('image-'));
+ assert.equal(chunks.length,2);
+ rmSync(join(dir,chunks[0]));
+ assert.deepEqual(await s.readTurnImages(ref,1,()=>true),{status:'missing'});
+ assert.equal((await s.read(ref)).messages[0].images.length,1);
+}));
