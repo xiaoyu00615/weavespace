@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import {createModelService} from '../../packages/ai/model-service.ts';
 import {createProviderModelConfig} from '../../packages/ai/provider-model-config.ts';
 import {createChatCompletionsAdapter} from '../../packages/ai/chat-completions-adapter.ts';
+import {openAiCompatibleAdapter} from '../../packages/ai/adapters/openai-compatible.ts';
 
 const secret='fixture-multimodal-secret';
 const profile={id:'vision',label:'Vision',model:'vision-model',adapterId:'provider',credentialId:'credential',supportsImages:true};
@@ -92,8 +93,8 @@ test('MM05 JPEG, PNG and WebP signatures are accepted by the Host input contract
  assert.deepEqual(seen,[1,1,1]);
 });
 
-test('MM06 Chat Completions adapter serializes text and image bytes as OpenAI image_url data URLs',async()=>{
- const source=png(),base64=Buffer.from(source).toString('base64');
+test('MM06 Chat Completions adapter serializes text and image bytes as OpenAI image_url data URLs and retains provider parser resolution',async()=>{
+ const source=png(),base64=Buffer.from(source).toString('base64');let resolverCalls=0;
  const adapter=createChatCompletionsAdapter(endpoint,async(url,init)=>{
   assert.equal(url,endpoint);
   const body=JSON.parse(init.body);
@@ -104,10 +105,16 @@ test('MM06 Chat Completions adapter serializes text and image bytes as OpenAI im
   assert.equal(body.stream,true);
   assert.equal(body.n,1);
   return response();
+ },(url,model)=>{
+  resolverCalls++;
+  assert.equal(url.href,endpoint);
+  assert.equal(model,'vision-model');
+  return openAiCompatibleAdapter;
  });
  const result=await service(adapter).run('local','vision',[{role:'user',content:[text(),image(source)]}],()=>{});
  assert.equal(result.status,'completed');
  assert.equal(result.text,'A cat');
+ assert.equal(resolverCalls,1);
 });
 
 test('MM07 provider capability comes from trusted V2 catalog and gates execution before vault access',async()=>{
@@ -139,4 +146,11 @@ test('MM08 text-only request wire format remains byte-for-byte shape compatible'
  });
  const result=await service(adapter).run('local','vision',[{role:'user',content:'hello'}],()=>{});
  assert.equal(result.status,'completed');
+});
+
+test('MM09 model capability metadata is a strict trusted boolean',()=>{
+ const adapter={async *stream(){yield 'unexpected';}};
+ for(const supportsImages of ['true',1,null,{},[]]){
+  assert.throws(()=>createModelService({profiles:[{...profile,supportsImages}],adapters:new Map([['provider',adapter]]),credential:async()=>secret,allow:()=>true}),{code:'configuration'});
+ }
 });
