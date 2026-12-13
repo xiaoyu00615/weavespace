@@ -76,7 +76,7 @@ try{
    const id=m.params.requestId;
    if(denyCatalog&&new URL(m.params.request.url).pathname==='/api/extensions/ai/model-catalog-state'){
     catalogDenials++;void send('Fetch.fulfillRequest',{requestId:id,responseCode:503,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({status:'unavailable'})).toString('base64')});
-   }else if(denyRead&&new URL(m.params.request.url).pathname==='/api/extensions/ai/read-turns'){
+   }else if(denyRead&&['/api/extensions/ai/read-turns','/api/extensions/ai/read-image-turns'].includes(new URL(m.params.request.url).pathname)){
     readDenials++;
     void send('Fetch.fulfillRequest',{requestId:id,responseCode:503,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({status:'unavailable'})).toString('base64')});
    }else void send('Fetch.continueRequest',{requestId:id});
@@ -135,7 +135,7 @@ try{
  });
  await test('AIUX02-B04 read-turns failure blocks send; no downgrade or automatic replay',async()=>{
   await click('#workbench-nav-plugins');
-  denyRead=true;await send('Fetch.enable',{patterns:[{urlPattern:'*/api/extensions/ai/read-turns',requestStage:'Request'}]});
+  denyRead=true;await send('Fetch.enable',{patterns:[{urlPattern:'*/api/extensions/ai/read-turns',requestStage:'Request'},{urlPattern:'*/api/extensions/ai/read-image-turns',requestStage:'Request'}]});
   try{
    await openPanel();await wait(text(panel,'历史未确认 · 暂停发送'));assert.ok(readDenials>0);
    assert.equal(await ev("document.querySelector('.ws-ai-chat button[type=submit]').disabled"),true);
@@ -154,7 +154,7 @@ try{
   assert.deepEqual(await names(),['鱼玖','Browser test','新名称','Browser test']);
   assert.equal(await ev(exists('.ws-side-dock [aria-label="DSH Agent"]')),false);
   assert.equal(report.requests.filter(q=>q.path==='/api/extensions/ai/send').length,2);
-  assert.ok(report.responses.some(q=>q.path==='/api/extensions/ai/read-turns'&&q.status===200));await shot('restored');
+  assert.ok(report.responses.some(q=>['/api/extensions/ai/read-turns','/api/extensions/ai/read-image-turns'].includes(q.path)&&q.status===200));await shot('restored');
  });
 
  const groups=()=>ev("Array.from(document.querySelectorAll('[data-ai-turn]'),e=>({status:e.dataset.aiTurnStatus,roles:Array.from(e.querySelectorAll('article'),a=>a.classList.contains('ws-ai-chat__message--user')?'user':'assistant')}))");
@@ -299,7 +299,7 @@ try{
  });
  await test('AIUX04-B14 history unconfirmed allows input but all submit paths blocked; retry preserves draft',async()=>{
   const n=countSends();await click('#workbench-nav-plugins');
-  denyRead=true;await send('Fetch.enable',{patterns:[{urlPattern:'*/api/extensions/ai/read-turns',requestStage:'Request'}]});
+  denyRead=true;await send('Fetch.enable',{patterns:[{urlPattern:'*/api/extensions/ai/read-turns',requestStage:'Request'},{urlPattern:'*/api/extensions/ai/read-image-turns',requestStage:'Request'}]});
   try{
    await openPanel();await wait(text(panel,'历史未确认 · 暂停发送'));await ready();await replaceDraft('keep locked draft');await focus();await key();await key(2);
    await ev("document.querySelector('.ws-ai-chat__composer').requestSubmit()");await delay(150);

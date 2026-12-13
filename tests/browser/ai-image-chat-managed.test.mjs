@@ -36,7 +36,19 @@ try{
  assert.equal(configured.status,200);assert.equal(configured.body.status,'ready');
  await click('.ws-side-dock [aria-label="AI 对话"]');await wait("document.querySelector('.ws-ai-chat__scope select')?.value==='project-a'");
  await wait('Array.from('+q(select)+'?.options??[]).some(o=>o.value==="vision")&&Array.from('+q(select)+'?.options??[]).some(o=>o.value==="text")&&!'+q(select)+'.disabled');
- await choose('vision');await textClick('.ws-ai-chat button','新建');await wait(q(add)+'&&!'+q(add)+'.disabled&&!'+q(area)+'.disabled');
+ // Toggle the actual persisted model checkbox, not a mocked client flag.
+ await textClick('.ws-ai-chat button','设置');await wait('document.querySelector(".ws-settings")?.open&&document.querySelector("[data-provider-load-state]")?.dataset.providerLoadState==="ready"');
+ const checkbox='[data-provider-model="vision"] [data-model-field="supports-images"]';
+ await wait(q(checkbox)+'?.checked===true');await click(checkbox);
+ await click('[data-provider-save]');await wait('document.querySelector("[data-provider-notice]")?.textContent.includes("已保存")');
+ await click('[data-settings-close]');await wait('!document.querySelector(".ws-settings").open');
+ await choose('vision');await textClick('.ws-ai-chat button','新建');await wait(q(add)+'?.disabled===true&&!'+q(area)+'.disabled');
+ await textClick('.ws-ai-chat button','设置');await wait('document.querySelector(".ws-settings")?.open&&document.querySelector("[data-provider-load-state]")?.dataset.providerLoadState==="ready"');
+ await wait(q(checkbox)+'?.checked===false');await click(checkbox);
+ await click('[data-provider-save]');await wait('document.querySelector("[data-provider-notice]")?.textContent.includes("已保存")');
+ await click('[data-settings-close]');await wait('!document.querySelector(".ws-settings").open');
+ cases.push('persisted model image checkbox disabled and enabled in settings');
+await wait(q(add)+'&&!'+q(add)+'.disabled&&!'+q(area)+'.disabled');
  const doc=await send('DOM.getDocument');const node=await send('DOM.querySelector',{nodeId:doc.root.nodeId,selector:input});
  await send('DOM.setFileInputFiles',{nodeId:node.nodeId,files:[file]});await wait(count(1));
  const inject='(()=>{const data=new DataTransfer(),bytes=Uint8Array.from(atob('+JSON.stringify(base64)+'),c=>c.charCodeAt(0));data.items.add(new File([bytes],"paste.png",{type:"image/png"}));'+q(area)+'.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}));})()';
@@ -57,5 +69,20 @@ try{
  await ev(q(area)+'.focus()');await send('Input.insertText',{text:'follow up'});await click(submit);
  await wait('document.querySelectorAll("[data-ai-turn-status=completed]").length===2');
  await shot('image-follow-up');cases.push('follow-up with historical images');
+ const previousSession=await ev('document.querySelector(".ws-ai-chat__sessions select").value');
+ await send('Page.reload');await wait('document.querySelector(".toolbar__mode")?.dataset.mode==="demo"||document.querySelector(".toolbar__mode")?.dataset.mode==="live"');
+ if(await ev('document.querySelector(".toolbar__mode").dataset.mode')==='demo'){
+  await click('.toolbar__mode[data-mode="demo"]');await click('.toolbar__popover[aria-label="模式"] button:first-of-type');
+ }
+ await wait("window.__wsLifecycle?.()?.mode==='live' && window.__wsLifecycle?.()?.workspaceKey");
+ await click('#workbench-nav-projects');
+ if(!await ev('!!document.querySelector(".ws-ai-chat")'))await click('.ws-side-dock [aria-label="AI 对话"]');
+ await wait('document.querySelector(".ws-ai-chat__sessions select")?.value==='+JSON.stringify(previousSession)+' && document.querySelectorAll("[data-ai-turn-status=completed]").length===2');
+ await click('[data-ai-message-images] button');await wait('document.querySelectorAll("[data-ai-message-images] img").length===2 && Array.from(document.querySelectorAll("[data-ai-message-images] img")).every(x=>x.complete&&x.naturalWidth===20)');
+ await shot('image-reopened');cases.push('renderer restart restores selected conversation and original images');
+ await textClick('.ws-ai-chat button','新建');await wait('!'+q(area)+'.disabled');await choose('text');await wait(q(add)+'.disabled');
+ await ev(q(area)+'.focus()');await send('Input.insertText',{text:'plain text regression'});await click(submit);
+ await wait('document.querySelectorAll("[data-ai-turn-status=completed]").length===1');assert.equal(await ev('document.querySelectorAll("[data-ai-message-images]").length'),0);
+ cases.push('new text-model session preserves plain text chat');
  writeFileSync(join(dir,'image-cases.json'),JSON.stringify(cases,null,2));console.log('D13 REAL_CHROME',JSON.stringify(cases));
 }catch(e){await shot('failure-final').catch(()=>{});throw e;}finally{ws.close();}
