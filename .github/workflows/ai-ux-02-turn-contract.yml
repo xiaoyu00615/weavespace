@@ -29,6 +29,10 @@ jobs:
         run: |
           set -o pipefail
           node --experimental-strip-types --test tests/suites/167-ai-f02-session-transaction.test.ts tests/suites/191-ai-ux-02-turn-metadata.test.ts 2>&1 | tee ai-ux-02-contract.tap
+      - name: Root typecheck
+        run: |
+          npm ci --ignore-scripts
+          npm run typecheck
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4

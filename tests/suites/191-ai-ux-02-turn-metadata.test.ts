@@ -126,3 +126,35 @@ test('AIUX02-P07 terminal validation and real committed assistant overrides unce
  assert.equal(p.projectCommittedTurns(scope,l.commits.slice(0,1),s.read)[0].status,'unconfirmed');
  assert.equal(p.projectCommittedTurns(scope,l.commits,s.read)[0].status,'completed');
 });
+
+test('AIUX02-P08 duplicate turn identities and model mismatch cannot be paired',async()=>{
+ const p=await port(),l=ledger(),s=side(p);
+ const a=l.append('user','a'),b=l.append('assistant','b'),c=l.append('user','c'),d=l.append('assistant','d');
+ s.message(a,user(a,101));s.message(b,assistant(b,a,101));s.message(c,user(c,101));s.message(d,assistant(d,c,101,B));
+ s.terminal(a,{turnId:id(101),status:'failed',at:later,stage:'model',code:'provider'});
+ const t=p.projectCommittedTurns(scope,l.commits,s.read);
+ assert.equal(t.length,4);assert.ok(t.every(x=>x.status==='unknown'));
+ assert.ok(t.every(x=>!(x.user&&x.assistant)));
+ const l2=ledger(),s2=side(p),e=l2.append('user','e'),f=l2.append('assistant','f');
+ s2.message(e,user(e,201,A));s2.message(f,assistant(f,e,201,B));
+ assert.deepEqual(p.projectCommittedTurns(scope,l2.commits,s2.read).map(x=>x.status),['unknown','unknown']);
+});
+test('AIUX02-P09 bad chain rejected before metadata reads; valid missing and invalid are distinct',async()=>{
+ const p=await port(),l=ledger(),s=side(p),a=l.append('user','a'),b=l.append('assistant','b');
+ for(const rows of [[b,a],[a,a],[{...a,revision:2}]]){
+  assert.throws(()=>p.projectCommittedTurns(scope,rows,s.read),/invalid committed chain/);
+ }
+ assert.equal(s.reads.length,0);
+ s.files.set(p.messageMetadataName(b.digest)!,'invalid');
+ assert.deepEqual(p.projectCommittedTurns(scope,l.commits,s.read).map(x=>x.status),['legacy','unknown']);
+});
+test('AIUX02-P10 metadata invalid terminal does not fabricate state; immutable projection',async()=>{
+ const p=await port(),l=ledger(),s=side(p),a=l.append('user','a');
+ s.message(a,user(a,101));
+ s.terminal(a,{turnId:id(102),status:'failed',at:later,stage:'model',code:'provider'});
+ const rows=p.projectCommittedTurns(scope,l.commits,s.read);
+ assert.equal(rows[0].status,'unknown');
+ assert.ok(Object.isFrozen(rows)&&Object.isFrozen(rows[0])&&Object.isFrozen(rows[0].user)&&Object.isFrozen(rows[0].user?.commit)&&Object.isFrozen(rows[0].user?.metadata));
+ assert.equal(p.encodeTerminalMetadata(scope,a,{turnId:id(101),status:'cancelled',at:later,stage:'model'}),null);
+ assert.equal(p.encodeTerminalMetadata(scope,a,{turnId:id(101),status:'failed',at:later,stage:'cancel'}),null);
+});
