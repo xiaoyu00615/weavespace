@@ -43,13 +43,14 @@ function exact(body:Record<string,unknown>,keys:readonly string[]):boolean{
 import {defaultAiAdapterVisual} from '../../../packages/contracts/ai-adapter-visual.ts';
 import type {CommittedTurn,ProjectedMessage} from '../../../packages/storage/ai-turn-metadata.ts';
 import type {AiConversationTurn,AiTurnMessage} from '../../../packages/contracts/ai-turn-view.ts';
-function turnViewMessage(row:ProjectedMessage):AiTurnMessage{
+function turnViewMessage(row:ProjectedMessage,images=false):AiTurnMessage{
  const {commit,metadata:m,metadataState}=row;
  return {revision:commit.revision,role:commit.message.role,content:commit.message.content,chars:Array.from(commit.message.content).length,metadataState,
+  ...(images&&commit.message.images?.length?{images:commit.message.images.map(({mimeType,bytes})=>({mimeType,bytes}))}:{}),
   ...(m?{turnId:m.turnId,at:m.at,model:{profileId:m.model.profileId,label:m.model.label,wireModel:m.model.wireModel},...(m.role==='user'?{displayName:m.displayName}:{})}:{})};
 }
-function turnView(t:CommittedTurn):AiConversationTurn{
- return {turnId:t.turnId,status:t.status,...(t.user?{user:turnViewMessage(t.user)}:{}),...(t.assistant?{assistant:turnViewMessage(t.assistant)}:{}),...(t.metrics?{metrics:t.metrics}:{}),metricsState:t.metrics?'recorded':t.metricsState??'missing'};
+function turnView(t:CommittedTurn,images=false):AiConversationTurn{
+ return {turnId:t.turnId,status:t.status,...(t.user?{user:turnViewMessage(t.user,images)}:{}),...(t.assistant?{assistant:turnViewMessage(t.assistant)}:{}),...(t.metrics?{metrics:t.metrics}:{}),metricsState:t.metrics?'recorded':t.metricsState??'missing'};
 }
 export function createAiHostExtension(deps:AiHostDeps){
  const roots=new Map<string,string>();
@@ -143,7 +144,7 @@ export function createAiHostExtension(deps:AiHostDeps){
      return null;
     }catch{return reply(409,{status:'unavailable'});}
    }
-   if(!['/api/extensions/ai/projects','/api/extensions/ai/list','/api/extensions/ai/create','/api/extensions/ai/read','/api/extensions/ai/read-turns','/api/extensions/ai/session-titles','/api/extensions/ai/rename-session','/api/extensions/ai/turn-capabilities','/api/extensions/ai/models','/api/extensions/ai/model-visuals','/api/extensions/ai/model-catalog','/api/extensions/ai/model-catalog-state','/api/extensions/ai/model-catalog-stage','/api/extensions/ai/send','/api/extensions/ai/send-images','/api/extensions/ai/cancel','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test','/api/extensions/ai/agent-status'].includes(path))return null;
+   if(!['/api/extensions/ai/projects','/api/extensions/ai/list','/api/extensions/ai/create','/api/extensions/ai/read','/api/extensions/ai/read-turns','/api/extensions/ai/read-image-turns','/api/extensions/ai/read-turn-images','/api/extensions/ai/session-titles','/api/extensions/ai/rename-session','/api/extensions/ai/turn-capabilities','/api/extensions/ai/models','/api/extensions/ai/model-visuals','/api/extensions/ai/model-catalog','/api/extensions/ai/model-catalog-state','/api/extensions/ai/model-catalog-stage','/api/extensions/ai/send','/api/extensions/ai/send-images','/api/extensions/ai/cancel','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test','/api/extensions/ai/agent-status'].includes(path))return null;
    if(!request.isAuthorized())return rejected();
    // Enumeration is read-only, uses the same current admission check as every
    // AI operation, and returns IDs only (never root paths or identity tokens).
@@ -200,7 +201,9 @@ export function createAiHostExtension(deps:AiHostDeps){
     if(!exact(body,['projectId','projectDataId','sessionIds'])||!uuid(body.projectDataId)||!Array.isArray(body.sessionIds)||body.sessionIds.length<1||body.sessionIds.length>8||!body.sessionIds.every(uuid)||new Set(body.sessionIds).size!==body.sessionIds.length)return invalid();
    }else if(path==='/api/extensions/ai/rename-session'){
     if(!exact(body,['projectId','projectDataId','sessionId','rename'])||!uuid(body.projectDataId)||!uuid(body.sessionId)||!parseTitleRename(body.rename))return invalid();
-   }else if(path==='/api/extensions/ai/read'||path==='/api/extensions/ai/read-turns'){
+   }else if(path==='/api/extensions/ai/read-turn-images'){
+    if(!exact(body,['projectId','projectDataId','sessionId','revision'])||!uuid(body.projectDataId)||!uuid(body.sessionId)||typeof body.revision!=='number'||!Number.isSafeInteger(body.revision)||body.revision<1||body.revision>512)return invalid();
+   }else if(path==='/api/extensions/ai/read'||path==='/api/extensions/ai/read-turns'||path==='/api/extensions/ai/read-image-turns'){
     if(!exact(body,['projectId','projectDataId','sessionId'])||!uuid(body.projectDataId)||!uuid(body.sessionId))return invalid();
    }else if(!exact(body,['projectId']))return invalid();
    if(!allowProject(projectId))return rejected();
@@ -330,12 +333,21 @@ export function createAiHostExtension(deps:AiHostDeps){
      if(!permit())return rejected();
      return reply(r.status==='committed'||r.status==='duplicate'?200:r.status==='unknown'?202:r.status==='invalid'?400:409,r);
     }
-    if(path==='/api/extensions/ai/read-turns'){
+    if(path==='/api/extensions/ai/read-turn-images'){
+     const permit=()=>request.isAuthorized()&&!request.signal.aborted&&allowProject(projectId);
+     if(!permit())return rejected();
+     const result=await services.sessions.readTurnImages({projectId,projectDataId,sessionId},body.revision as number,permit);
+     if(!permit())return rejected();
+     if(result.status!=='ready')return reply(409,{status:'unavailable'});
+     return reply(200,{status:'ready',images:result.images.map(x=>({mimeType:x.reference.mimeType,base64:x.data.toString('base64')}))});
+    }
+    if(path==='/api/extensions/ai/read-turns'||path==='/api/extensions/ai/read-image-turns'){
+     const imageMode=path==='/api/extensions/ai/read-image-turns';
      const permit=()=>request.isAuthorized()&&allowProject(projectId);
      const result=await services.sessions.readTurns({projectId,projectDataId,sessionId},permit);
      if(!permit()||result.status!=='ready')return rejected();
-     if(result.turns.some(t=>t.user?.commit.message.images?.length))return reply(409,{status:'unavailable'});
-     return reply(200,{status:'ready',revision:result.revision,turns:result.turns.map(turnView)});
+     if(!imageMode&&result.turns.some(t=>t.user?.commit.message.images?.length))return reply(409,{status:'unavailable'});
+     return reply(200,{status:'ready',revision:result.revision,turns:result.turns.map(t=>turnView(t,imageMode))});
     }
     const result=await services.sessions.read({projectId,projectDataId,sessionId});
     if(!allowProject(projectId))return rejected();

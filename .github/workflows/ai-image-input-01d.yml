@@ -21,9 +21,14 @@ jobs:
         with:
           node-version: '22.23.5'
       - run: npm ci --ignore-scripts
+      - run: npm ci --prefix apps/shell
       - name: Image input wire contract
-        run: node --experimental-strip-types --test tests/native/ai-image-input-wire.test.mjs tests/native/ai-project-image-chat.test.mjs tests/native/ai-project-chat-runtime.test.mjs tests/native/ai-image-attachment-store.test.mjs
+        run: node --experimental-strip-types --test tests/native/ai-image-input-wire.test.mjs tests/native/ai-project-image-chat.test.mjs tests/native/ai-project-chat-runtime.test.mjs tests/native/ai-image-attachment-store.test.mjs tests/native/ai-renderer-client.test.mjs tests/native/ai-image-client.test.mjs
       - name: Root typecheck
         run: npm run typecheck
       - name: Host typecheck
         run: npm --prefix apps/server run typecheck
+      - name: Shell typecheck and build
+        run: |
+          npm --prefix apps/shell run typecheck
+          npm run build:shell

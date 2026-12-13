@@ -5,6 +5,7 @@ import {parseAiProviderCatalogV2} from '../../../../packages/contracts/ai-provid
 import {parseAiProviderProbeDiagnostic} from '../../../../packages/contracts/ai-provider-settings.ts';
 import type {AiProviderSettingsState,AiProviderSettingsPort,AiProviderSettingsSaveResult,AiProviderProbeResult,AiProviderProbeFailure,AiProviderOperationOptions,AiProviderOperationPhase,AiApprovalModeResult} from '../../../../packages/contracts/ai-provider-settings.ts';
 import {parseAiCatalog} from '../../../../packages/contracts/ai-model-catalog.ts';
+import {isAiImageMime,AI_IMAGE_INPUT_MAX_COUNT,AI_IMAGE_INPUT_MAX_BYTES,AI_IMAGE_INPUT_TOTAL_BYTES,type AiImageWire} from '../../../../packages/contracts/ai-image-input.ts';
 import type {AiClientPort,AiConversation,AiMessage,AiProfile,AiTurnResult,AiTurnEvent} from '../../../../packages/contracts/ai-client.ts';
 import {parseTitlePage,parseTitleEdit} from '../../../../packages/contracts/ai-session-title-view.ts';
 import {parseAiModelVisuals} from '../../../../packages/contracts/ai-adapter-visual.ts';
@@ -155,7 +156,7 @@ export function createAiClient(allowed:()=>boolean=()=>false,readDisplayName:()=
    return {status:typeof b.status==='string'&&statuses.includes(b.status as AiProviderProbeFailure)?b.status:'unavailable',...(diagnostic?{diagnostic}:{})} as AiProviderProbeResult;
   }
  };
- const send=async(ref:AiConversation,profileId:string,content:string,emit:(event:AiTurnEvent)=>void,signal:AbortSignal,displayName?:string,stopSignal?:AbortSignal):Promise<AiTurnResult>=>{
+ const send=async(ref:AiConversation,profileId:string,content:string,emit:(event:AiTurnEvent)=>void,signal:AbortSignal,displayName?:string,stopSignal?:AbortSignal,images?:readonly AiImageWire[]):Promise<AiTurnResult>=>{
    let reader:ReadableStreamDefaultReader<Uint8Array>|undefined;
    const forced=new AbortController(),transportSignal=AbortSignal.any([signal,forced.signal]);
    let requestId:string|null=null,tokenForRun:string|undefined,stopRequested=false,cancelStarted=false,finished=false;
@@ -188,7 +189,10 @@ export function createAiClient(allowed:()=>boolean=()=>false,readDisplayName:()=
     if(signal.aborted||stopRequested)return {status:'cancelled'};
     await ensureHost();const t=await token();ensure();if(signal.aborted||stopRequested)return {status:'cancelled'};
     tokenForRun=t;
-    const r=await request('send',{...ref,profileId,content,...(displayName===undefined?{}:{turnProtocol:1,displayName})},t,transportSignal);
+    const r=await request(images===undefined?'send':'send-images',{...ref,profileId,content,...(displayName===undefined?{}:{turnProtocol:1,displayName}),...(images===undefined?{}:{imageProtocol:1,...(images.length?{images}:{})})},t,transportSignal);
+    if(images!==undefined&&!r.headers.get('content-type')?.startsWith('application/x-ndjson')){
+     const z=object(await r.json());ensure();return typeof z.status==='string'&&terminal.has(z.status)&&z.status!=='completed'?{status:z.status as AiTurnResult['status'],...(typeof z.code==='string'&&/^[a-z][a-z0-9-]{0,63}$/.test(z.code)?{code:z.code}:{})}:{status:'unavailable'};
+    }
     if(!r.ok||!r.body||!r.headers.get('content-type')?.startsWith('application/x-ndjson'))return {status:'unavailable'};
     reader=r.body.getReader();
     const decoder=new TextDecoder('utf-8',{fatal:true});let buffer='',total=0,result:AiTurnResult|null=null;
@@ -204,12 +208,12 @@ export function createAiClient(allowed:()=>boolean=()=>false,readDisplayName:()=
       const line=buffer.slice(0,i);buffer=buffer.slice(i+1);
       if(!line||line.length>512*1024||result)throw Error('stream protocol');
       const f=object(JSON.parse(line));
-      if(f.type==='accepted'&&!requestId&&uuid(f.requestId)&&(displayName===undefined?f.turnProtocol===undefined:f.turnProtocol===1)){requestId=f.requestId;event({type:'accepted',requestId});sendCancel();continue;}
+      if(f.type==='accepted'&&!requestId&&uuid(f.requestId)&&(displayName===undefined?f.turnProtocol===undefined:f.turnProtocol===1)&&(images===undefined?f.imageProtocol===undefined:f.imageProtocol===1)){requestId=f.requestId;event({type:'accepted',requestId});sendCancel();continue;}
       if(!requestId)throw Error('stream admission');
       if(f.type==='result'){
        const z=object(f.result);
        if(typeof z.status!=='string'||!terminal.has(z.status)||z.status==='completed'&&!committed)throw Error('stream completion');
-       result={status:z.status as AiTurnResult['status']};continue;
+       result={status:z.status as AiTurnResult['status'],...(images!==undefined&&typeof z.code==='string'&&/^[a-z][a-z0-9-]{0,63}$/.test(z.code)?{code:z.code}:{})};continue;
       }
       if(f.type!=='event')throw Error('stream event');
       const v=object(f.event);
@@ -243,8 +247,51 @@ export function createAiClient(allowed:()=>boolean=()=>false,readDisplayName:()=
   if(!r.ok||b.status!=='ready'||b.turnProtocol!==1)throw Error('会话协议未确认');
   return true;
  };
+ const supportsImageTurns=async(projectId:string,signal?:AbortSignal):Promise<boolean>=>{
+  signal?.throwIfAborted();await ensureHost();const t=await token();ensure();signal?.throwIfAborted();
+  const deadline=AbortSignal.timeout(JSON_TIMEOUT);
+  const response=await request('turn-capabilities',{projectId},t,signal?AbortSignal.any([signal,deadline]):deadline);
+  ensure();signal?.throwIfAborted();
+  if(response.status===404)return false;
+  const b=object(await response.json());ensure();signal?.throwIfAborted();
+  if(!response.ok||b.status!=='ready'||b.turnProtocol!==1||b.imageProtocol!==undefined&&b.imageProtocol!==1)throw Error('图片协议未确认');
+  return b.imageProtocol===1;
+ };
+ function imageParts(value:unknown,allowEmpty=false):readonly AiImageWire[]{
+  if(!Array.isArray(value)||(!allowEmpty&&!value.length)||value.length>AI_IMAGE_INPUT_MAX_COUNT)throw Error('图片附件格式异常');
+  let total=0;
+  return Object.freeze(value.map(raw=>{
+   const p=object(raw);
+   if(Object.keys(p).length!==2||!isAiImageMime(p.mimeType)||typeof p.base64!=='string')throw Error('图片附件格式异常');
+   const b=p.base64,n=b.length;
+   if(!n||n%4||n>4*Math.ceil(AI_IMAGE_INPUT_MAX_BYTES/3))throw Error('图片附件大小异常');
+   const pad=b.endsWith('==')?2:b.endsWith('=')?1:0,bytes=n/4*3-pad;
+   if(bytes<1||bytes>AI_IMAGE_INPUT_MAX_BYTES||(total+=bytes)>AI_IMAGE_INPUT_TOTAL_BYTES)throw Error('图片附件大小异常');
+   for(let i=0;i<n-pad;i++){const c=b.charCodeAt(i);if(!(c>=65&&c<=90||c>=97&&c<=122||c>=48&&c<=57||c===43||c===47))throw Error('图片附件编码异常');}
+   return Object.freeze({mimeType:p.mimeType,base64:b});
+  }));
+ }
  const port:AiClientPort={
   explicitStop:true,providerSettings,adapterPlugins,
+  imageTurns:{
+   supports:supportsImageTurns,
+   async send(ref,profileId,content,images,emit,signal,stopSignal){
+    try{
+     if(signal.aborted||stopSignal?.aborted)return {status:'cancelled'};
+     const name=readDisplayName(),parts=imageParts(images,true);
+     if(!await supportsImageTurns(ref.projectId,signal))return {status:'unavailable'};
+     return await send(ref,profileId,content,emit,signal,name,stopSignal,parts);
+    }catch{return {status:signal.aborted?'cancelled':'unavailable'};}
+   },
+   async read(ref){
+    if(!await supportsImageTurns(ref.projectId))throw Error('图片协议未确认');
+    const b=await guardedJson('read-image-turns',ref);return parseAiTurnHistory({revision:b.revision,turns:b.turns},true);
+   },
+   async readImages(ref,revision){
+    if(!Number.isSafeInteger(revision)||revision<1||revision>512||!await supportsImageTurns(ref.projectId))throw Error('图片协议未确认');
+    const b=await guardedJson('read-turn-images',{...ref,revision});return imageParts(b.images,true);
+   }
+  },
   sessionTitles:{
    async list(projectId,projectDataId,sessionIds){
     await ensureHost();const t=await token();ensure();

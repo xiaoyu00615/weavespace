@@ -4,6 +4,13 @@ import type {AiCatalogProfile} from './ai-model-catalog.ts';
 import type {AiModelVisual} from './ai-adapter-visual.ts';
 import type {SessionTitleView,SessionTitleEdit,SessionTitleEditResult} from './ai-session-title-view.ts';
 import type {AiTurnHistory} from './ai-turn-view.ts';
+import type {AiImageWire} from './ai-image-input.ts';
+export interface AiImageTurnsPort {
+ supports(projectId:string,signal?:AbortSignal):Promise<boolean>;
+ send(ref:AiConversation,profileId:string,content:string,images:readonly AiImageWire[],emit:(event:AiTurnEvent)=>void,signal:AbortSignal,stopSignal?:AbortSignal):Promise<AiTurnResult>;
+ read(ref:AiConversation):Promise<AiTurnHistory>;
+ readImages(ref:AiConversation,revision:number):Promise<readonly AiImageWire[]>;
+}
 export interface AiConversationTurnsPort {
  read(ref:AiConversation):Promise<AiTurnHistory>;
  send(ref:AiConversation,profileId:string,content:string,emit:(event:AiTurnEvent)=>void,signal:AbortSignal,stopSignal?:AbortSignal):Promise<AiTurnResult>;
@@ -26,6 +33,7 @@ export interface AiClientPort {
  readonly providerSettings?:AiProviderSettingsPort;
  readonly adapterPlugins?:AiAdapterPluginsPort;
  readonly turns?:AiConversationTurnsPort;
+ readonly imageTurns?:AiImageTurnsPort;
  /** Explicit user stop leaves the admitted stream alive until its terminal result; lifecycle abort remains separate. */
  readonly explicitStop?:true;
  readonly sessionTitles?:{list(projectId:string,projectDataId:string,sessionIds:readonly string[]):Promise<readonly SessionTitleView[]|null>;rename(ref:AiConversation,edit:SessionTitleEdit):Promise<SessionTitleEditResult>};
