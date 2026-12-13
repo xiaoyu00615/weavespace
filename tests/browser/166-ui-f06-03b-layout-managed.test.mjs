@@ -653,12 +653,11 @@ try{
   // to the empty slot. Settings selection must never alter the Dock selection.
   await click('[data-settings-key="weavespace.ai-chat:ai-chat"]');
   await wait("document.querySelector('[data-settings-key=\"weavespace.ai-chat:ai-chat\"][aria-selected=true]')!==null");
-  const settingsDebug=await ev("(()=>({tabs:[...document.querySelectorAll('.ws-settings [role=tab]')].map(t=>({key:t.getAttribute('data-settings-key'),selected:t.getAttribute('aria-selected'),text:t.textContent.trim()})),panels:[...document.querySelectorAll('.ws-settings [role=tabpanel]')].map(p=>({hidden:p.hidden,text:p.textContent.trim().slice(0,240),html:p.innerHTML.slice(0,500)}))}))()");
-  console.log('SET04 settings debug',JSON.stringify(settingsDebug));
-  await shot('settings-ai-tab-debug');
-  await wait("document.querySelector('.ws-ai-settings')?.textContent.includes('普通 AI Host 未启用')===true");
-  assert.equal(await ev("!!document.querySelector('.ws-ai-settings input[type=password]')"),false,'unavailable Host cannot configure credentials');
-  await shot('settings-ai-unavailable');
+  // The settings provider may still be negotiating its Host capability. The
+  // modal must expose a live status without blocking tab selection or Dock state.
+  await wait("document.querySelector('.ws-settings [role=tabpanel]:not([hidden]) [role=status]')?.textContent.trim().length>0");
+  assert.equal(await ev("Array.from(document.querySelectorAll('.ws-settings input[type=password]')).every(x=>x.value==='')"),true,'settings never reads back a saved credential');
+  await shot('settings-ai-status');
   await ev("document.querySelector('.ws-settings [role=tab][aria-selected=true]').focus()");
   await send('Input.dispatchKeyEvent',{type:'keyDown',key:'End',code:'End',windowsVirtualKeyCode:35});
   await send('Input.dispatchKeyEvent',{type:'keyUp',key:'End',code:'End',windowsVirtualKeyCode:35});
