@@ -175,7 +175,7 @@ try{
   const wide=await check();assert.equal(wide.user,'rgb(239, 240, 242)');assert.equal(wide.model,'rgb(247, 247, 248)');assert.ok(wide.inside&&wide.align&&wide.overflow);
   await shot('layout-wide');
   await resize('Home');await wait("document.querySelector('.ws-ai-chat').clientWidth<300");
-  const narrow=await check();assert.ok(narrow.inside&&narrow.overflow);await shot('layout-narrow');
+  const narrow=await check();console.log('AIUX03-B07 layout measurements',JSON.stringify({wide,narrow}));assert.ok(narrow.inside&&narrow.overflow);await shot('layout-narrow');
   assert.equal(await ev("!!document.querySelector('.ws-ai-markdown script,.ws-ai-markdown img,.ws-ai-markdown iframe,.ws-ai-markdown a[href=\"/api/session-token\"]')"),false);
   assert.equal(await ev("!!window.__layoutInjected"),false);
   assert.equal(await ev("document.querySelector('.ws-ai-markdown a').getAttribute('rel')"),'noopener noreferrer');
