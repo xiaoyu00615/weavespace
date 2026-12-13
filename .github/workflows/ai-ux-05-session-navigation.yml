@@ -28,7 +28,7 @@ jobs:
       - name: Original selection and work-state plus session navigation
         run: |
           set -o pipefail
-          node --experimental-strip-types --test tests/suites/189-ai-selection-preferences.test.ts tests/suites/170-ai-work-state.test.ts tests/suites/196-ai-ux-05-session-navigation.test.ts tests/suites/197-ai-ux-05-session-title.test.ts 2>&1 | tee ai-ux-05.tap
+          node --experimental-strip-types --test tests/suites/189-ai-selection-preferences.test.ts tests/suites/170-ai-work-state.test.ts tests/suites/196-ai-ux-05-session-navigation.test.ts tests/suites/197-ai-ux-05-session-title.test.ts tests/suites/198-ai-ux-05-session-preferences.test.ts tests/native/ai-renderer-client.test.mjs 2>&1 | tee ai-ux-05.tap
       - name: Typecheck and build
         run: |
           npm ci --ignore-scripts

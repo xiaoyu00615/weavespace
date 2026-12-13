@@ -7,6 +7,9 @@ import {legacyAiTurnHistory,type AiTurnHistory} from '../../../packages/contract
 import {buildConversationRows,type PendingConversationTurn} from '../conversation-view.ts';
 import {ConversationHistory} from '../components/conversation-history.tsx';
 import {ChatComposer} from '../components/chat-composer.tsx';
+import {ProjectPicker,SessionPicker,ModelPicker,SessionRename} from '../components/session-pickers.tsx';
+import {selectSessionModel} from '../session-navigation.ts';
+import type {SessionTitleView} from '../../../packages/contracts/ai-session-title-view.ts';
 const noVisuals:readonly AiModelVisual[]=[];
 const noSubscribe=(_listener:()=>void)=>()=>{};
 const zeroRevision=()=>0;
@@ -23,6 +26,8 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
  const [selectionScope,setSelectionScope]=useState<string|undefined>();
  const [dataId,setDataId]=useState<string|null>(null);
  const [ids,setIds]=useState<readonly string[]>([]);
+ const [titleState,setTitleState]=useState<{key:string;rows:readonly SessionTitleView[];loading:boolean;legacy:boolean}|null>(null);
+ const [titleRetry,setTitleRetry]=useState(0),[recentRevision,setRecentRevision]=useState(0);
  const [session,setSession]=useState('');
  const [profiles,setProfiles]=useState<readonly AiProfile[]>([]);
  const [modelStatus,setModelStatus]=useState<'loading'|'ready'|'error'>('loading');
@@ -76,7 +81,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
   void Promise.all([port.list(project),port.models(project)]).then(([list,models])=>{
    if(!current)return;
    const selected=work.selection(project,list.projectDataId,list.sessionIds,models.map(m=>m.id),list.selectionScope);
-   setSelectionScope(list.selectionScope);setDataId(list.projectDataId);setIds(list.sessionIds);setSession(selected.sessionId);setProfiles(models);setProfile(selected.profileId);setConfirmedModelRevision(modelRevision);setModelStatus('ready');
+   setSelectionScope(list.selectionScope);setDataId(list.projectDataId);setIds(list.sessionIds);setSession(selected.sessionId);setProfiles(models);setProfile(list.projectDataId&&selected.sessionId?selectSessionModel(work.sessionPreferences.model(list.selectionScope,project,list.projectDataId,selected.sessionId)??selected.profileId,models.map(m=>m.id)):selected.profileId);setConfirmedModelRevision(modelRevision);setModelStatus('ready');
   }).catch(()=>{if(current){setModelStatus('error');setNotice('当前项目的 AI 服务不可用或未授权。');}}).finally(()=>{if(current)setLoading(false);});
   return()=>{current=false;};
  },[port,project]);
@@ -106,6 +111,62 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
  const rows=buildConversationRows(history,visiblePending);
  const historyConfirmed=conversation!==null&&historyReceipt===conversationKey&&historyState?.key===conversationKey;
  const draft=conversation?work.message(conversation):'';
+ const titleKey=JSON.stringify([project,dataId,ids,titleRetry]);
+ const titleRows=titleState?.key===titleKey?titleState.rows:[];
+ const titleLoading=!!dataId&&ids.length>0&&(titleState?.key!==titleKey||titleState.loading);
+ const titleLegacy=titleState?.key===titleKey&&titleState.legacy;
+ useEffect(()=>{
+  let current=true;
+  if(!project||!dataId||!ids.length||!port.sessionTitles){setTitleState({key:titleKey,rows:[],loading:false,legacy:!port.sessionTitles});return;}
+  setTitleState({key:titleKey,rows:[],loading:true,legacy:false});
+  void(async()=>{
+   const rows:SessionTitleView[]=[];
+   // Read selected page first, then bounded sequential pages. Never enumerate chat contents.
+   const ordered=[...(ids.includes(session)?[session]:[]),...ids.filter(id=>id!==session)];
+   for(let i=0;i<ordered.length;i+=8){
+    if(!current)return;const page=ordered.slice(i,i+8);
+    let values:readonly SessionTitleView[]|null;
+    try{values=await port.sessionTitles!.list(project,dataId,page);}
+    catch{values=page.map(sessionId=>({sessionId,status:'unconfirmed'} as const));}
+    if(!current)return;
+    if(values===null){setTitleState({key:titleKey,rows:[],loading:false,legacy:true});return;}
+    rows.push(...values);setTitleState({key:titleKey,rows:[...rows],loading:i+8<ordered.length,legacy:false});
+   }
+  })();
+  return()=>{current=false;};
+ },[port,titleKey]);
+ useEffect(()=>{
+  if(historyConfirmed&&dataId&&session&&ids.includes(session)){
+   work.sessionPreferences.visit(selectionScope,project,dataId,session,ids);
+   setRecentRevision(v=>v+1);
+  }
+ },[historyConfirmed,conversationKey,selectionScope]);
+ const recent= dataId?work.sessionPreferences.recent(selectionScope,project,dataId,ids):[];
+ void recentRevision;
+ function chooseSession(id:string){
+  if(locked||!dataId||!ids.includes(id)&&id!=='')return;
+  const saved=work.sessionPreferences.model(selectionScope,project,dataId,id);
+  const chosen=selectSessionModel(saved??profile,profiles.map(m=>m.id));
+  setSession(id);setProfile(chosen);work.rememberSelection(project,dataId,id,chosen,selectionScope);
+ }
+ function chooseModel(id:string){
+  if(locked||modelStatus!=='ready'||confirmedModelRevision!==modelRevision||id!==''&&!profiles.some(m=>m.id===id))return;
+  setProfile(id);work.rememberSelection(project,dataId,session,id,selectionScope);
+  if(dataId&&session)work.sessionPreferences.setModel(selectionScope,project,dataId,session,id);
+ }
+ async function renameTitle(title:string):Promise<boolean>{
+  const r=ref(),row=titleRows.find(t=>t.sessionId===session);
+  if(locked||!r||!port.sessionTitles||row?.status!=='ready'||row.revision>=64)return false;
+  const finish=work.begin();if(!finish)return false;
+  const key=conversationKey;
+  try{
+   const result=await port.sessionTitles.rename(r,{expectedRevision:row.revision,expectedHead:row.head,mutationId:crypto.randomUUID(),title});
+   if(!live.current||JSON.stringify(ref())!==key||scope.current.project!==r.projectId||scope.current.session!==r.sessionId)return false;
+   setTitleRetry(v=>v+1);
+   if(result.status==='committed'||result.status==='duplicate')return true;
+   setNotice(result.status==='limit'?'标题修改次数达到上限。':'标题未确认，请核对后再修改。');return false;
+  }finally{finish();}
+ }
  function setDraft(value:string){const r=ref();if(r)work.setMessage(r,value);}
  async function create(){
   if(locked||!project)return;
@@ -115,6 +176,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
    const r=await port.create(project);
    if(!live.current||generation.current!==g)return;
    work.rememberSelection(project,r.projectDataId,r.sessionId,profile,selectionScope);
+   work.sessionPreferences.setModel(selectionScope,project,r.projectDataId,r.sessionId,profile);
    setDataId(r.projectDataId);setIds(old=>[...new Set([...old,r.sessionId])]);setSession(r.sessionId);setHistoryState(null);setPending(null);
   }catch{if(live.current&&generation.current===g)setNotice('新建会话未确认，请重新打开面板核对。');}
   finally{finish();if(live.current&&generation.current===g)setLoading(false);}
@@ -150,8 +212,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
  return <section className="ws-ai-chat" aria-label="AI 对话">
   <header className="ws-ai-chat__header"><h2>AI 对话</h2><button type="button" aria-haspopup="dialog" disabled={!openSettings} onClick={openSettings}>设置</button></header>
   <div className="ws-ai-chat__scope">
-   <label>项目<select value={project} disabled={locked} onChange={e=>setProject(e.target.value)}><option value="">{projectStatus==='loading'?'正在读取授权项目…':projectStatus==='error'?'授权列表不可用':projects.length===0?'暂无已授权项目':'选择项目'}</option>{projects.map(p=><option key={p.projectId} value={p.projectId}>{p.name}</option>)}</select></label>
-   <label>模型<select value={profile} disabled={locked||(modelStatus!=='ready'||confirmedModelRevision!==modelRevision)} onChange={e=>{setProfile(e.target.value);work.rememberSelection(project,dataId,session,e.target.value,selectionScope);}}><option value="">选择模型</option>{profiles.filter(p=>!p.providerId).map(p=><option key={p.id} value={p.id}>{p.label} · {p.model}</option>)}{[...new Map(profiles.filter(p=>p.providerId).map(p=>[p.providerId!,p.providerName??p.providerId!])).entries()].map(([id,name])=><optgroup key={id} label={name}>{profiles.filter(p=>p.providerId===id).map(p=><option key={p.id} value={p.id}>{p.label} · {p.model}</option>)}</optgroup>)}</select></label>
+   <ProjectPicker key={project} projects={projects} value={project} disabled={locked} onChange={id=>{if(!locked&&(id===''||projects.some(p=>p.projectId===id))){setDataId(null);setIds([]);setSession('');setProfiles([]);setProfile('');setHistoryReceipt(null);setProject(id);}}} placeholder={projectStatus==='loading'?'正在读取授权项目…':projectStatus==='error'?'授权列表不可用':projects.length===0?'暂无已授权项目':'选择项目'}/>
   </div>
   {projectStatus==='error'&&<p className="ws-ai-chat__notice" role="status">无法确认 AI 项目授权列表，请检查 Host 配置后重新打开面板。</p>}
   {projectStatus==='unavailable'&&<p className="ws-ai-chat__notice" role="status">当前 Host 未启用普通 AI。请打开设置查看启动说明。</p>}
@@ -160,10 +221,12 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
   {modelStatus==='ready'&&profiles.length>0&&!profile&&<p role="status">请选择可用模型；之前的模型可能已停用或移除。</p>}
   {work.hasDrafts()&&<div className="ws-ai-chat__actions"><span>有未提交草稿 · 当前页面内保留</span><button type="button" disabled={locked} onClick={()=>{if(window.confirm('放弃所有未发送消息和未提交供应商草稿？已确认会话、已批准配置及密钥不会删除。'))work.discardDrafts();}}>放弃全部草稿</button></div>}
   {work.isBusy()&&!busy&&<p role="status">AI 操作尚未结束，暂不能发起新操作或停用插件。</p>}
-   <div className="ws-ai-chat__sessions"><label>会话<select value={session} disabled={locked} onChange={e=>{setSession(e.target.value);work.rememberSelection(project,dataId,e.target.value,profile,selectionScope);}}><option value="">选择会话</option>{ids.map((id,i)=><option key={id} value={id}>会话 {i+1} · {id.slice(0,8)}</option>)}</select></label><button type="button" disabled={locked||!project} onClick={()=>void create()}>＋ 新建</button></div>
+   <div className="ws-ai-chat__sessions"><SessionPicker key={JSON.stringify([project,dataId])} ids={ids} titles={titleRows} recent={recent} value={session} disabled={locked||!project} onChange={chooseSession} loading={titleLoading}/><button type="button" disabled={locked||!project} onClick={()=>void create()}>＋ 新建</button><SessionRename key={'rename:'+conversationKey} row={titleRows.find(t=>t.sessionId===session)} disabled={locked||titleLegacy} onRename={renameTitle}/></div>
+   {titleLegacy&&<span className="ws-ai-chat__notice">当前 Host 不支持会话标题。</span>}
+   {!titleLoading&&titleRows.some(t=>t.status==='unconfirmed')&&<div className="ws-ai-chat__actions"><span>部分会话标题未确认</span><button type="button" disabled={locked} onClick={()=>setTitleRetry(v=>v+1)}>重读标题</button></div>}
    {conversation&&!historyConfirmed&&!locked&&<div className="ws-ai-chat__actions"><span role="status">历史未确认 · 暂停发送</span><button type="button" onClick={()=>setHistoryRetry(v=>v+1)}>重试读取历史</button></div>}
    <ConversationHistory key={'history:'+conversationKey} rows={rows} visuals={visualRows} followSignal={followSignal} empty={loading||historyLoading?'正在读取会话…':session?'开始与 AI 对话':'请新建或选择项目会话'}/>
-   <ChatComposer key={'composer:'+conversationKey} draft={draft} inputDisabled={locked||!session} sendDisabled={locked||modelStatus!=='ready'||confirmedModelRevision!==modelRevision||!session||!profile||!historyConfirmed} busy={busy} historyUnconfirmed={!!conversation&&!historyConfirmed&&!locked} onDraft={setDraft} onSend={()=>void send()} onStop={()=>port.explicitStop?activeStop.current?.abort():active.current?.abort()}/>
+   <ChatComposer key={'composer:'+conversationKey} draft={draft} modelPicker={<ModelPicker profiles={profiles} value={profile} disabled={locked||modelStatus!=='ready'||confirmedModelRevision!==modelRevision} onChange={chooseModel}/>} inputDisabled={locked||!session} sendDisabled={locked||modelStatus!=='ready'||confirmedModelRevision!==modelRevision||!session||!profile||!historyConfirmed} busy={busy} historyUnconfirmed={!!conversation&&!historyConfirmed&&!locked} onDraft={setDraft} onSend={()=>void send()} onStop={()=>port.explicitStop?activeStop.current?.abort():active.current?.abort()}/>
   {notice&&<p className="ws-ai-chat__notice" role="status">{notice}</p>}
  </section>;
 }

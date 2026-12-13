@@ -1,3 +1,4 @@
+import {createSessionPreferences} from './session-preferences.ts';
 import {createAiSelectionPreferences,type SelectionStorage} from './selection-preferences.ts';
 import type {AiProviderCatalogV2} from '../../packages/contracts/ai-provider-catalog.ts';
 import type {AiConversation} from '../../packages/contracts/ai-client.ts';
@@ -17,6 +18,7 @@ const conversationKey=(r:AiConversation)=>JSON.stringify([r.projectId,r.projectD
 /** Drafts remain in memory; only nonsecret scoped selection hints may be persisted. */
 export function createAiWorkState(onGuardChange:(blocked:boolean)=>void=()=>{},storage?:SelectionStorage){
  const preferences=createAiSelectionPreferences(storage);
+ const sessionPreferences=createSessionPreferences(storage);
  const messages=new Map<string,string>();
  const catalogs=new Map<string,CatalogDraft>();
  let providerDraft=emptyProviderDraft();
@@ -37,6 +39,7 @@ export function createAiWorkState(onGuardChange:(blocked:boolean)=>void=()=>{},s
   for(const listener of [...listeners])listener();
  }
  return {
+  sessionPreferences,
   revision:()=>revision,
   modelRevision:()=>modelRevision,
   notifyModelsChanged(){modelRevision++;changed();},

@@ -6,6 +6,7 @@ import {parseAiProviderProbeDiagnostic} from '../../../../packages/contracts/ai-
 import type {AiProviderSettingsState,AiProviderSettingsPort,AiProviderSettingsSaveResult,AiProviderProbeResult,AiProviderProbeFailure,AiProviderOperationOptions,AiProviderOperationPhase,AiApprovalModeResult} from '../../../../packages/contracts/ai-provider-settings.ts';
 import {parseAiCatalog} from '../../../../packages/contracts/ai-model-catalog.ts';
 import type {AiClientPort,AiConversation,AiMessage,AiProfile,AiTurnResult,AiTurnEvent} from '../../../../packages/contracts/ai-client.ts';
+import {parseTitlePage,parseTitleEdit} from '../../../../packages/contracts/ai-session-title-view.ts';
 import {parseAiModelVisuals} from '../../../../packages/contracts/ai-adapter-visual.ts';
 import {parseAiTurnHistory,legacyAiTurnHistory} from '../../../../packages/contracts/ai-turn-view.ts';
 import {createLiveClient,probeAiHostAvailability} from './client-api.ts';
@@ -244,6 +245,24 @@ export function createAiClient(allowed:()=>boolean=()=>false,readDisplayName:()=
  };
  const port:AiClientPort={
   explicitStop:true,providerSettings,adapterPlugins,
+  sessionTitles:{
+   async list(projectId,projectDataId,sessionIds){
+    await ensureHost();const t=await token();ensure();
+    const r=await request('session-titles',{projectId,projectDataId,sessionIds},t,AbortSignal.timeout(JSON_TIMEOUT));ensure();
+    if(r.status===404)return null;
+    const rows=parseTitlePage(await r.json(),projectDataId,sessionIds);ensure();
+    if(!r.ok||!rows)throw Error('会话标题未确认');return rows;
+   },
+   async rename(ref,edit){
+    try{await ensureHost();const t=await token();ensure();
+     const r=await request('rename-session',{...ref,rename:edit},t,AbortSignal.timeout(JSON_TIMEOUT));ensure();
+     if(r.status===404)return {status:'unavailable'};
+     const result=parseTitleEdit(await r.json(),edit);ensure();
+     if(!result||((result.status==='committed'||result.status==='duplicate')&&!r.ok))return {status:'unknown'};
+     return result;
+    }catch{return {status:'unknown'};}
+   }
+  },
   modelVisuals:{
    revision:()=>visualRevision,
    subscribe(listener){visualListeners.add(listener);return ()=>{visualListeners.delete(listener);};},

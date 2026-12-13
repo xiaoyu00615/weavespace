@@ -269,3 +269,29 @@ test('AIUX04-C05 denied cancel never fabricates cancelled terminal or retries se
   assert.equal(r.status,'unavailable');assert.equal(calls.filter(x=>x.url.endsWith('/cancel')).length,1);assert.equal(calls.filter(x=>x.url.endsWith('/send')).length,1);
  }finally{globalThis.fetch=original;}
 });
+
+test('AIUX05-C01 title page exact scope and order, explicit old Host fallback, no rename replay',async()=>{
+ const original=globalThis.fetch,calls=[];let mode='ready';
+ const edit={expectedRevision:0,expectedHead:null,mutationId:randomUUID(),title:'标题'};
+ globalThis.fetch=async(url,init)=>{
+  calls.push({url,init});
+  if(url.endsWith('/availability'))return Response.json({status:'APPLIED',available:true});
+  if(url==='/api/session-token')return Response.json({token:'synthetic'});
+  if(url.endsWith('/session-titles')){
+   assert.deepEqual(JSON.parse(init.body),{projectId:ref.projectId,projectDataId:ref.projectDataId,sessionIds:[ref.sessionId]});
+   if(mode==='legacy')return Response.json({status:'unavailable'},{status:404});
+   return Response.json({status:'ready',projectDataId:mode==='foreign'?randomUUID():ref.projectDataId,titles:[{sessionId:ref.sessionId,status:'ready',revision:0,head:null,title:null}]});
+  }
+  if(url.endsWith('/rename-session')){assert.deepEqual(JSON.parse(init.body),{...ref,rename:edit});return Response.json(mode==='lost'?{status:'committed',revision:2,head:'a'.repeat(64),title:edit.title}:{status:'committed',revision:1,head:'a'.repeat(64),title:edit.title});}
+  throw Error('unexpected route');
+ };
+ try{
+  const port=createAiClient(()=>true);
+  assert.deepEqual(await port.sessionTitles.list(ref.projectId,ref.projectDataId,[ref.sessionId]),[{sessionId:ref.sessionId,status:'ready',revision:0,head:null,title:null}]);
+  mode='foreign';await assert.rejects(port.sessionTitles.list(ref.projectId,ref.projectDataId,[ref.sessionId]));
+  mode='legacy';assert.equal(await port.sessionTitles.list(ref.projectId,ref.projectDataId,[ref.sessionId]),null);
+  mode='ready';assert.equal((await port.sessionTitles.rename(ref,edit)).status,'committed');
+  mode='lost';assert.equal((await port.sessionTitles.rename(ref,edit)).status,'unknown');
+  assert.equal(calls.filter(x=>x.url.endsWith('/rename-session')).length,2);
+ }finally{globalThis.fetch=original;}
+});

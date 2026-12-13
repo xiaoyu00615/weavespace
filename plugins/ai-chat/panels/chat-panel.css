@@ -64,3 +64,18 @@
 .ws-ai-composer__send svg{flex:0 0 18px}
 .ws-ai-composer__footer{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
 @container (max-width:220px){.ws-ai-composer__toolbar{flex-wrap:wrap}.ws-ai-composer__send{margin-left:auto}}
+
+/* AI Chat plugin navigation; native selects retain keyboard accessibility. */
+.ws-ai-picker{min-width:0;flex:1;display:flex;flex-direction:column;gap:4px}
+.ws-ai-picker__row{display:flex;align-items:flex-end;gap:4px;min-width:0}
+.ws-ai-picker__row label{flex:1;min-width:0}
+.ws-ai-picker__row label span{font-size:11px}
+.ws-ai-chat .ws-ai-picker__row button{display:flex;align-items:center;justify-content:center;padding:6px;min-height:30px}
+.ws-ai-picker__search{display:flex;flex-direction:column;gap:3px;color:var(--muted);font-size:11px}
+.ws-ai-chat__sessions{align-items:flex-end;flex-wrap:wrap;gap:4px}
+.ws-ai-chat__sessions .ws-ai-picker{flex:1 1 120px}
+.ws-ai-rename{min-width:0;position:relative}
+.ws-ai-rename__form{position:absolute;z-index:5;right:0;top:100%;width:min(240px,75cqw);display:flex;flex-wrap:wrap;gap:5px;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:8px;box-sizing:border-box}
+.ws-ai-composer__model{min-width:0}
+.ws-ai-composer__model .ws-ai-picker__row label{flex-direction:row;align-items:center;gap:5px}
+.ws-ai-composer__model .ws-ai-picker__row select{flex:1;min-width:0}
