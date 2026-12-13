@@ -59,6 +59,25 @@ try{
    assert.ok(s.frames.every(f=>f.state==='ready'&&f.count===94),'normal 94-line Markdown must display every logical line number at every tested width');
    assert.ok(Math.abs(Math.max(s.clientHeight,s.mirrorHeight)-s.scrollHeight)<=2,'mirror and native textarea height must agree; do not loosen the geometry guard');
   }
+  // Exercise the public inherited typography token while the pane stays mounted.
+  // Do not manually trigger the observer or font events: live style changes must
+  // cause real geometry remeasurement, and ordinary Markdown may not hide labels.
+  for(const width of [1200,850,700]){
+   await send('Emulation.setDeviceMetricsOverride',{width,height:820,deviceScaleFactor:1,mobile:false});
+   await wait("innerWidth==="+width);
+   for(const size of [11,13,15.5,18,21]){
+    const expected=Math.ceil(size*1.8);
+    await ev("document.querySelector('.ws-line-editor').style.setProperty('--ws-editor-font-size',"+JSON.stringify(size+'px')+")");
+    await wait(`(()=>{const w=document.querySelector('.ws-line-editor'),e=w.querySelector('.editor__area'),m=w.querySelector('.ws-line-editor__mirror'),n=w.querySelector('[data-line]');return w.dataset.lineNumbers==='ready'&&w.querySelectorAll('[data-line]').length===94&&parseFloat(getComputedStyle(e).fontSize)===${size}&&parseFloat(getComputedStyle(e).lineHeight)===${expected}&&parseFloat(getComputedStyle(m).fontSize)===${size}&&parseFloat(getComputedStyle(m).lineHeight)===${expected}&&parseFloat(n.style.height)===${expected}})()`);
+    const s=await ev(`(async()=>{const w=document.querySelector('.ws-line-editor'),e=w.querySelector('.editor__area'),m=w.querySelector('.ws-line-editor__mirror');e.scrollTop=e.scrollHeight;const frames=[];for(let i=0;i<30;i++){await new Promise(requestAnimationFrame);const labels=w.querySelector('.ws-line-editor__labels');frames.push({width:e.clientWidth,scroll:e.scrollTop,state:w.dataset.lineNumbers,count:w.querySelectorAll('[data-line]').length,transform:labels?.style.transform});}return {frames,value:e.value,lineHeight:parseFloat(getComputedStyle(e).lineHeight),fontSize:parseFloat(getComputedStyle(e).fontSize),gutterFont:parseFloat(getComputedStyle(w.querySelector('.ws-line-editor__gutter')).fontSize),mirrorHeight:m.getBoundingClientRect().height,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight};})()`);
+    report.snapshots.push({label:'live-font-'+width+'-'+size,...s});
+    assert.equal(s.value,mixed);assert.equal(s.fontSize,size);assert.equal(s.lineHeight,expected);assert.ok(Math.abs(s.gutterFont-size*0.92)<0.1);
+    assert.ok(Math.abs(Math.max(s.clientHeight,s.mirrorHeight)-s.scrollHeight)<=2,'live font change retains accurate geometry');
+    assert.ok(s.frames.every(f=>f.state==='ready'&&f.count===94&&f.width===s.frames[0].width&&f.scroll===s.frames[0].scroll&&f.transform==='translateY('+(-f.scroll)+'px)'),'all line numbers remain visible, stable and scroll-synchronized');
+   }
+  }
+  await ev("document.querySelector('.ws-line-editor').style.removeProperty('--ws-editor-font-size')");
+  await wait("document.querySelector('.ws-line-editor')?.dataset.lineNumbers==='ready'&&parseFloat(getComputedStyle(document.querySelector('.editor__area')).fontSize)===13&&parseFloat(getComputedStyle(document.querySelector('.ws-line-editor__mirror')).fontSize)===13");
   assert.equal(report.requests.filter(q=>q.path==='/api/save').length,0);
  });
  await test('L06-oversized-document-hides-gutter-but-remains-editable',async()=>{const large='\n'.repeat(10000);await ev("(()=>{const e=document.querySelector('.editor__area'),set=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;e.focus();set.call(e,"+JSON.stringify(large)+");e.dispatchEvent(new Event('input',{bubbles:true}));return true})()");await wait("document.querySelector('.editor__area')?.value.length===10000&&document.querySelector('.ws-line-editor')?.dataset.lineNumbers==='limited'");await send('Input.insertText',{text:'X'});await wait("document.querySelector('.editor__area')?.value.length===10001&&document.querySelector('.ws-line-editor')?.dataset.lineNumbers==='limited'");const s=await snap('oversized');assert.equal(s.ready,'limited');assert.equal(s.gutter,false);assert.equal(s.mirrorHeight,null);assert.equal(s.disabled,false);assert.equal(s.value.length,10001);assert.equal(s.dirty,true);assert.equal(report.requests.filter(q=>q.path==='/api/save').length,0);});

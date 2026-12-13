@@ -55,7 +55,13 @@ test('F04L-06 gutter reservation is independent of measurement success',()=>{
 });
 
 
-test('F04L-07 native editor uses explicit integer CSS-pixel line height to prevent cumulative mirror drift',()=>{
+test('F04L-07 typography derives integer line advance from an inherited editor font-size preference',()=>{
  const s=source('apps/shell/src/components/editor/editor-line-numbers.css');
- assert.match(s,/\.ws-line-editor > \.editor__area\s*\{[^}]*line-height:\s*24px\s*;/);
+ assert.match(s,/\.ws-line-editor\s*\{[^}]*font-size:\s*var\(--ws-editor-font-size,\s*13px\)/);
+ assert.match(s,/\.ws-line-editor > \.editor__area\s*\{[^}]*font-size:\s*inherit[^}]*line-height:\s*round\(up,\s*1\.8em,\s*1px\)/);
+ assert.doesNotMatch(s,/\.ws-line-editor > \.editor__area\s*\{[^}]*line-height:\s*\d+(?:\.\d+)?px/);
+ assert.match(s,/\.ws-line-editor__gutter\s*\{[^}]*font:\s*0\.92em/);
+ const measure=source('apps/shell/src/components/editor/measure-line-gutter.ts');
+ assert.match(measure,/'font-size'/);
+ assert.match(measure,/'line-height'/);
 });

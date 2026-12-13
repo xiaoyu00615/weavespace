@@ -6,6 +6,9 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  /* Local typography contract: a future editor preference may set this inherited
+     variable on any workbench/editor scope, without touching document data. */
+  font-size: var(--ws-editor-font-size, 13px);
 }
 
 .ws-line-editor > .editor__area {
@@ -13,9 +16,10 @@
   min-width: 0;
   min-height: 0;
   width: 0;
-  /* Native textarea and the block mirror must resolve the same line advance.
-     Unitless 1.8 at 13px accumulates different subpixel rounding over wrapped lines. */
-  line-height: 24px;
+  font-size: inherit;
+  /* Round the line advance, not the font size. Both native textarea and mirror
+     then use the same integral CSS-pixel line height for any configured size. */
+  line-height: round(up, 1.8em, 1px);
 }
 
 .ws-line-editor__gutter {
@@ -28,7 +32,7 @@
   background: var(--surface);
   border-right: 1px solid var(--border);
   color: var(--muted);
-  font: 12px/1.8 var(--mono);
+  font: 0.92em/1.8 var(--mono);
   font-variant-numeric: tabular-nums;
 }
 
