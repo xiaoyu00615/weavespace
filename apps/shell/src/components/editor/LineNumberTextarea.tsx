@@ -102,12 +102,15 @@ export function LineNumberTextarea({
       className="ws-line-editor"
       data-line-numbers={ready ? 'ready' : model.available ? 'measuring' : 'limited'}
     >
-      {ready && geometry && (
+      {/* Reserve the gutter for every eligible document before measurement. Hiding
+          only labels on failure prevents textarea-width/soft-wrap/ResizeObserver feedback. */}
+      {model.available && (
         <div
           className="ws-line-editor__gutter"
           aria-hidden="true"
           style={{ width: 'calc(' + model.digits + 'ch + 18px)' }}
         >
+          {ready && geometry && (
           <div ref={labels} className="ws-line-editor__labels">
             {geometry.tops.map((top, index) => (
               <span
@@ -125,6 +128,7 @@ export function LineNumberTextarea({
               </span>
             ))}
           </div>
+          )}
         </div>
       )}
 

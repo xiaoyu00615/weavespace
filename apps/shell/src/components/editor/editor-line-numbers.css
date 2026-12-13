@@ -16,6 +16,7 @@
 }
 
 .ws-line-editor__gutter {
+  /* Stable width even when the mirror cannot confirm line positions. */
   flex: none;
   position: relative;
   overflow: hidden;
