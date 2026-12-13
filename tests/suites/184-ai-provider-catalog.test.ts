@@ -49,3 +49,14 @@ test('CFG01-06 reject over-limit catalogs, malformed version and invalid labels'
  assert.throws(()=>parseAiProviderCatalogV2(catalog({...provider(),name:'   '})));
  assert.deepEqual(parseAiProviderCatalogV2(catalog()),{version:2,providers:[]});
 });
+
+test('CFG01-07 legacy V2 models default to text-only; image capability is an explicit strict boolean',()=>{
+ const legacy=parseAiProviderCatalogV2(catalog(provider('p1',[model(),model('m2','wire-two')])));
+ assert.deepEqual(legacy.providers[0].models.map(m=>m.supportsImages),[false,false]);
+ const configured=parseAiProviderCatalogV2(catalog(provider('p1',[
+  {...model(),supportsImages:true},{...model('m2','wire-two'),supportsImages:false}
+ ])));
+ assert.deepEqual(configured.providers[0].models.map(m=>m.supportsImages),[true,false]);
+ for(const value of ['true',1,null,{},[]])assert.throws(()=>parseAiProviderCatalogV2(catalog(provider('p1',[{...model(),supportsImages:value}]))));
+ assert.throws(()=>parseAiProviderCatalogV2(catalog(provider('p1',[{...model(),supportsVision:true}]))));
+});

@@ -7,6 +7,8 @@ export interface AiModelV2 {
  readonly modelId:string;
  readonly displayName:string;
  readonly enabled:boolean;
+ /** User-declared model capability; false by default for legacy catalogs. */
+ readonly supportsImages:boolean;
 }
 export interface AiProviderV2 {
  readonly id:string;
@@ -57,11 +59,15 @@ export function parseAiProviderCatalogV2(raw:unknown):AiProviderCatalogV2{
   providerIds.add(providerId);
   const wireIds=new Set<string>();
   const models=p.models.map(value=>{
-   const m=record(value,['id','modelId','displayName','enabled']);
+   const modelKeys=value&&typeof value==='object'&&!Array.isArray(value)&&Object.hasOwn(value,'supportsImages')
+    ? ['id','modelId','displayName','enabled','supportsImages']
+    : ['id','modelId','displayName','enabled'];
+   const m=record(value,modelKeys);
    const stableId=id(m.id),modelId=label(m.modelId,256);
    if(modelIds.has(stableId)||wireIds.has(modelId)||++modelCount>32)throw invalid();
    modelIds.add(stableId);wireIds.add(modelId);
-   return Object.freeze({id:stableId,modelId,displayName:label(m.displayName,128),enabled:flag(m.enabled)});
+   return Object.freeze({id:stableId,modelId,displayName:label(m.displayName,128),enabled:flag(m.enabled),
+    supportsImages:Object.hasOwn(m,'supportsImages')?flag(m.supportsImages):false});
   });
   return Object.freeze({id:providerId,name:label(p.name,128),protocol:'openai-chat-completions' as const,
    baseUrl:canonicalAiBaseUrl(p.baseUrl),enabled:flag(p.enabled),models:Object.freeze(models)});

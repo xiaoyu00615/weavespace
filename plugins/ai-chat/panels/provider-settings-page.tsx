@@ -128,7 +128,7 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
   change({version:2,providers:[...catalog.providers,{id,name:'',protocol:'openai-chat-completions',baseUrl:'',enabled:true,models:[]}]});
   setSelected(id);
  }
- function addModel(p:AiProviderV2){update(p.id,{models:[...p.models,{id:crypto.randomUUID(),modelId:'',displayName:'',enabled:true}]});}
+ function addModel(p:AiProviderV2){update(p.id,{models:[...p.models,{id:crypto.randomUUID(),modelId:'',displayName:'',enabled:true,supportsImages:false}]});}
  function editModel(p:AiProviderV2,id:string,patch:Partial<AiModelV2>){update(p.id,{models:p.models.map(m=>m.id===id?{...m,...patch}:m)});}
  function removeProvider(p:AiProviderV2){
   if(!window.confirm('移除此服务商及其模型？保存后不再可选，不删除历史会话。'))return;
@@ -202,7 +202,7 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
  function addDiscovered(id:string){
   if(!current||busy||count>=32||current.models.some(m=>m.modelId===id))return;
   const models=discovery?.models??[];
-  update(current.id,{models:[...current.models,{id:crypto.randomUUID(),modelId:id,displayName:id.slice(0,128),enabled:true}]});
+  update(current.id,{models:[...current.models,{id:crypto.randomUUID(),modelId:id,displayName:id.slice(0,128),enabled:true,supportsImages:false}]});
   setDiscovery({providerId:current.id,models});
  }
  return <div className="ws-ai-settings ws-ai-provider-settings" aria-label="AI 对话设置">
@@ -236,14 +236,15 @@ export function ProviderSettingsPage({port,work}:{port:AiProviderSettingsPort;wo
     <div className="ws-ai-provider-actions"><button type="button" disabled={busy||(!configured&&!edit)} onClick={()=>changeKey(current.id,{providerId:current.id,operation:'clear'})}>清除已保存密钥（待保存）</button>{edit?.operation==='clear'&&<button type="button" disabled={busy} onClick={()=>changeKey(current.id,undefined)}>撤销清除</button>}</div>
     <label className="ws-ai-provider-check"><input type="checkbox" checked={current.enabled} disabled={busy} onChange={e=>update(current.id,{enabled:e.target.checked})}/>启用服务商</label>
     <div className="ws-ai-provider-heading"><h3>模型管理</h3><button type="button" disabled={busy||count>=32} onClick={()=>addModel(current)}>＋ 添加模型</button></div>
+    <p className="ws-ai-provider-model-note">每个模型独立声明图片输入能力。默认关闭；开启前请确认服务商实际支持接收图片。</p>
     {port.probe&&<div className="ws-ai-provider-actions"><button type="button" data-provider-discover disabled={!canProbe} onClick={()=>void probe('discover')}>获取模型列表</button></div>}
     {discovery?.providerId===current.id&&<div className="ws-ai-provider-model" aria-label="可添加模型">{discovery.models.map(id=><button type="button" key={id} disabled={busy||count>=32||current.models.some(m=>m.modelId===id)} onClick={()=>addDiscovered(id)}>＋ {id}</button>)}</div>}
     {probeNotice&&<p role="status" data-provider-probe-notice>{probeNotice}</p>}
     {!current.models.length&&<p>暂无模型，可以先保存服务商，也可以手动添加模型。</p>}
-    {current.models.map(m=><div key={m.id} className="ws-ai-provider-model" data-provider-model={m.id}>
+    {current.models.map(m=><div key={m.id} className="ws-ai-provider-model" data-provider-model={m.id} data-model-supports-images={m.supportsImages===true?'true':'false'}>
      <label>模型名称 / Model ID<input data-model-field="id" maxLength={256} disabled={busy} value={m.modelId} onChange={e=>editModel(current,m.id,{modelId:e.target.value})}/></label>
      <label>展示名称<input data-model-field="label" maxLength={128} disabled={busy} value={m.displayName} onChange={e=>editModel(current,m.id,{displayName:e.target.value})}/></label>
-     <div className="ws-ai-provider-actions"><label className="ws-ai-provider-check"><input type="checkbox" checked={m.enabled} disabled={busy} onChange={e=>editModel(current,m.id,{enabled:e.target.checked})}/>启用模型</label>{port.probe&&<button type="button" data-model-test disabled={!canProbe||!m.modelId.trim()} onClick={()=>void probe('test',m.modelId)}>{pending?.kind==='test'&&pending.target===m.modelId?'测试进行中…':'测试连接'}</button>}<button type="button" disabled={busy} onClick={()=>update(current.id,{models:current.models.filter(q=>q.id!==m.id)})}>移除模型</button></div>
+     <div className="ws-ai-provider-actions"><label className="ws-ai-provider-check"><input type="checkbox" checked={m.enabled} disabled={busy} onChange={e=>editModel(current,m.id,{enabled:e.target.checked})}/>启用模型</label><label className="ws-ai-provider-check"><input data-model-field="supports-images" type="checkbox" checked={m.supportsImages===true} disabled={busy} onChange={e=>editModel(current,m.id,{supportsImages:e.target.checked})}/>支持图片输入</label>{port.probe&&<button type="button" data-model-test disabled={!canProbe||!m.modelId.trim()} onClick={()=>void probe('test',m.modelId)}>{pending?.kind==='test'&&pending.target===m.modelId?'测试进行中…':'测试连接'}</button>}<button type="button" disabled={busy} onClick={()=>update(current.id,{models:current.models.filter(q=>q.id!==m.id)})}>移除模型</button></div>
      {modelResults.has(current.id+':'+m.modelId)&&<p role="status" className="ws-ai-provider-result" data-model-result={modelResults.get(current.id+':'+m.modelId)?.ok?'success':'error'}>{modelResults.get(current.id+':'+m.modelId)?.ok?'✓ ':'! '}{modelResults.get(current.id+':'+m.modelId)?.message}</p>}
     </div>)}
    </section>:<p>添加服务商后填写基础配置及模型。</p>}

@@ -86,3 +86,13 @@ test('CFG02-06 actual model test uses shared credential, rejects authorization r
  assert.equal(s.credentialStatus('admin','p').status,'denied');
  assert.equal(f.calls.length,2);
 });
+
+test('CFG02-07 model image capability survives the trusted catalog snapshot without rotating provider credentials',()=>{
+ const plain=parseAiProviderCatalogV2({version:2,providers:catalog.providers});
+ const visual=parseAiProviderCatalogV2({version:2,providers:catalog.providers.map(p=>p.id==='p'?{...p,models:p.models.map((m,i)=>({...m,supportsImages:i===0}))}:p)});
+ assert.deepEqual(visual.providers[0].models.map(m=>m.supportsImages),[true,false,false]);
+ assert.deepEqual(visual.providers[1].models.map(m=>m.supportsImages),[false,false,false]);
+ assert.equal(providerCredentialTarget('store-a',visual.providers[0]),providerCredentialTarget('store-a',plain.providers[0]));
+ const s=fixture().build(visual);
+ assert.deepEqual(s.catalogFor('admin').providers[0].models.map(m=>m.supportsImages),[true,false,false]);
+});

@@ -116,3 +116,15 @@ test('AI-MODE-03 mode switch cannot self-approve, remember is verified, strict r
  assert.equal(f.modeApprovals(),3);
  f.revoke();assert.equal((await m.changeApprovalMode('strict',false,'personal',permit,signal())).status,'denied');
 });
+
+test('AI-IMAGE-01A approval preview explicitly includes image capability and never includes credentials',async t=>{
+ const f=fixture(t),m=f.build();
+ const current=catalog().providers[0];
+ const next={version:2,providers:[{...current,models:[{...current.models[0],supportsImages:true}]}]};
+ assert.equal((await m.save(next,[key('p','fixture-image-secret')],null,permit,signal())).status,'ready');
+ assert.equal(f.approvals.length,1);
+ const preview=providerSaveApprovalText(f.approvals[0]);
+ const parsed=JSON.parse(preview);
+ assert.equal(parsed.providers[0].models[0].supportsImages,true);
+ assert.ok(!preview.includes('fixture-image-secret'));
+});
