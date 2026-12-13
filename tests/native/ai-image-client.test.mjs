@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {randomUUID} from 'node:crypto';
 import {createAiClient} from '../../apps/shell/src/client/ai-client.ts';
+import {parseAiTurnHistory} from '../../packages/contracts/ai-turn-view.ts';
+import {summarizeSessionUsage} from '../../packages/contracts/ai-session-usage.ts';
+import {buildConversationRows} from '../../plugins/ai-chat/conversation-view.ts';
 import {pngFixture} from './helpers/ai-image-fixture.mjs';
 const ref={projectId:'p',projectDataId:randomUUID(),sessionId:randomUUID()},id=randomUUID();
 const image={mimeType:'image/png',base64:pngFixture(2,2).toString('base64')};
@@ -44,4 +47,28 @@ test('D08 absent image protocol never falls back or replays, lost stream is unco
    assert.equal(calls.filter(x=>x.endsWith('/send')).length,0);
   }
  }finally{globalThis.fetch=original;}
+});
+
+test('E01 confirmed image-only history remains renderable with actual per-turn usage',()=>{
+ const turnId=randomUUID(),at='2026-12-13T10:00:00.000Z',model={profileId:'vision',label:'Vision',wireModel:'vision'};
+ const images=[{mimeType:'image/png',bytes:200},{mimeType:'image/png',bytes:200}];
+ const user={revision:1,role:'user',content:'',chars:0,metadataState:'recorded',displayName:'User',at,model,turnId,images};
+ const assistant={revision:2,role:'assistant',content:'answer',chars:6,metadataState:'recorded',at,model,turnId};
+ const metrics={version:1,startedAt:at,endedAt:at,elapsedMs:100,firstVisibleMs:20,usage:{inputTokens:3,outputTokens:2,totalTokens:5}};
+ const wire={revision:2,turns:[{turnId,status:'completed',user,assistant,metrics,metricsState:'recorded'}]};
+ const history=parseAiTurnHistory(wire,true);
+ assert.throws(()=>parseAiTurnHistory(wire),/Invalid conversation turn response/,'legacy transport must still reject image history');
+ const rows=buildConversationRows(history);
+ assert.deepEqual(rows[0].user.images,images);
+ assert.equal(rows[0].status,'completed');
+ const summary=summarizeSessionUsage(history);
+ assert.equal(summary.status,'complete');
+ assert.equal(summary.totalTurns,1);
+ assert.equal(summary.inputTokens,3);
+ assert.equal(summary.outputTokens,2);
+ assert.equal(summary.totalTokens,5);
+ const malformed=structuredClone(wire);malformed.turns[0].user.images[0].bytes=0;
+ assert.throws(()=>summarizeSessionUsage(malformed),/Invalid conversation turn response/);
+ const legacy=parseAiTurnHistory({revision:2,turns:[{...wire.turns[0],user:{...user,content:'question',chars:8,images:undefined}}].map(t=>{delete t.user.images;return t;})});
+ assert.deepEqual(summarizeSessionUsage(legacy),summary);
 });
