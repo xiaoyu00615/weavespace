@@ -3,8 +3,10 @@ import { test } from 'node:test';
 import {
   PLUGIN_CATEGORIES,
   filterPluginCatalog,
+  getPluginCategoryId,
   getPluginCategoryIds,
   getPluginCategoryCounts,
+  getVisiblePluginCategories,
   type PluginCatalogEntry,
 } from '../../apps/shell/src/components/plugin-catalog/catalog-model.ts';
 
@@ -60,37 +62,48 @@ const plugins: PluginCatalogEntry[] = [
 ];
 
 test('PLUGIN-CATALOG-01 分类由能力声明推导，并保持确定顺序', () => {
-  assert.deepEqual(
-    getPluginCategoryIds(['workspace.settings-page', 'file.viewer', 'workspace.side-panel', 'future.capability']),
-    ['files', 'side-panels', 'settings', 'other'],
-  );
+  assert.equal(getPluginCategoryId(['workspace.settings-page', 'file.viewer', 'workspace.side-panel']), 'files');
+  assert.equal(getPluginCategoryId(['workspace.side-panel', 'workspace.settings-page']), 'side-panels');
+  assert.equal(getPluginCategoryId(['ai.model-adapter', 'workspace.side-panel']), 'ai-extensions');
   assert.deepEqual(getPluginCategoryIds([]), ['other']);
   assert.deepEqual(getPluginCategoryIds(['file.viewer', 'file.viewer']), ['files']);
 });
 
-test('PLUGIN-CATALOG-02 已知能力覆盖全部插件区域，设置能力单独分类', () => {
+test('PLUGIN-CATALOG-02 已知工作区域各有独立分类，设置贡献不重复占用主分类', () => {
   assert.deepEqual(
     PLUGIN_CATEGORIES.map((category) => category.id),
     ['files', 'workspace-pages', 'side-panels', 'bottom-dock', 'ai-extensions', 'settings', 'other'],
   );
-  assert.deepEqual(getPluginCategoryIds(['workspace.primary-page']), ['workspace-pages']);
-  assert.deepEqual(getPluginCategoryIds(['workspace.bottom-panel']), ['bottom-dock']);
-  assert.deepEqual(getPluginCategoryIds(['ai.model-adapter']), ['ai-extensions']);
-  assert.deepEqual(getPluginCategoryIds(['workspace.side-panel', 'workspace.settings-page']), ['side-panels', 'settings']);
+  assert.equal(getPluginCategoryId(['workspace.primary-page']), 'workspace-pages');
+  assert.equal(getPluginCategoryId(['workspace.bottom-panel']), 'bottom-dock');
+  assert.equal(getPluginCategoryId(['ai.model-adapter']), 'ai-extensions');
+  assert.equal(getPluginCategoryId(['workspace.settings-page']), 'settings');
+  assert.equal(getPluginCategoryId(['workspace.side-panel', 'workspace.settings-page']), 'side-panels');
 });
 
-test('PLUGIN-CATALOG-03 分类计数按插件去重，支持一个插件属于多个区域', () => {
+test('PLUGIN-CATALOG-03 每个插件只计入一个主分类，分类总数与插件总数一致', () => {
   const counts = getPluginCategoryCounts(plugins);
   assert.equal(counts.all, 6);
   assert.equal(counts.files, 1);
   assert.equal(counts['side-panels'], 1);
-  assert.equal(counts.settings, 1);
+  assert.equal(counts.settings, 0);
   assert.equal(counts['workspace-pages'], 1);
   assert.equal(counts['bottom-dock'], 1);
   assert.equal(counts.other, 2);
+  assert.equal(
+    PLUGIN_CATEGORIES.reduce((total, category) => total + counts[category.id], 0),
+    counts.all,
+  );
 });
 
-test('PLUGIN-CATALOG-04 分类、状态和搜索条件组合过滤且不重复插件', () => {
+test('PLUGIN-CATALOG-04 分类导航只显示有插件的区域并保持预设顺序', () => {
+  assert.deepEqual(
+    getVisiblePluginCategories(plugins).map((category) => category.id),
+    ['files', 'workspace-pages', 'side-panels', 'bottom-dock', 'other'],
+  );
+});
+
+test('PLUGIN-CATALOG-05 分类、状态和搜索条件组合过滤且不重复插件', () => {
   const results = filterPluginCatalog(plugins, {
     category: 'side-panels',
     status: 'enabled',
@@ -107,13 +120,23 @@ test('PLUGIN-CATALOG-04 分类、状态和搜索条件组合过滤且不重复�
   );
 });
 
-test('PLUGIN-CATALOG-05 搜索覆盖名称、标识、简介、能力与文件扩展名且不区分大小写', () => {
+test('PLUGIN-CATALOG-06 搜索覆盖名称、标识、简介、能力与文件扩展名且不区分大小写', () => {
   assert.equal(filterPluginCatalog(plugins, { category: 'all', status: 'all', query: 'MARKDOWN' })[0]?.pluginId, 'weavespace.markdown');
   assert.equal(filterPluginCatalog(plugins, { category: 'all', status: 'all', query: 'future.experimental-capability' })[0]?.pluginId, 'third-party.experimental');
   assert.equal(filterPluginCatalog(plugins, { category: 'all', status: 'all', query: '.MARKDOWN' })[0]?.pluginId, 'weavespace.markdown');
 });
 
-test('PLUGIN-CATALOG-06 未知能力归入其他扩展，不会丢失或伪造已知分类', () => {
-  assert.deepEqual(getPluginCategoryIds(['future.experimental-capability']), ['other']);
-  assert.deepEqual(getPluginCategoryIds(['workspace.side-panel', 'future.experimental-capability']), ['side-panels', 'other']);
+test('PLUGIN-CATALOG-07 未知能力与无能力插件归入其他扩展，不会丢失', () => {
+  assert.equal(getPluginCategoryId(['future.experimental-capability']), 'other');
+  assert.equal(getPluginCategoryId([]), 'other');
+  assert.equal(getPluginCategoryId(['workspace.side-panel', 'future.experimental-capability']), 'side-panels');
+});
+
+test('PLUGIN-CATALOG-08 重复插件身份不会造成列表与计数重复', () => {
+  const duplicated = [...plugins, plugins[0]];
+  assert.equal(getPluginCategoryCounts(duplicated).all, plugins.length);
+  assert.equal(
+    filterPluginCatalog(duplicated, { category: 'all', status: 'all', query: '' }).length,
+    plugins.length,
+  );
 });
