@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {createRequire} from 'node:module';
+import {randomUUID} from 'node:crypto';
+import {mkdtempSync,mkdirSync,realpathSync,rmSync,readFileSync,writeFileSync,readdirSync,existsSync,linkSync,symlinkSync,renameSync} from 'node:fs';
+import {join,resolve} from 'node:path';
+import {tmpdir} from 'node:os';
+import {createFileProjectStore} from '../../apps/server/src/store/index.ts';
+import {createShellServer} from '../../apps/server/src/server.ts';
+import {createDiagnosticRecorder} from '../../packages/observability/index.ts';
+import {createDiagnosticHistory} from '../../packages/observability/diagnostic-history-store.ts';
+import {decodeDiagnosticSegment,encodeDiagnosticSegment,diagnosticSegmentName} from '../../packages/observability/diagnostic-history-segment.ts';
+const native=createRequire(import.meta.url)(resolve('packages/observability/native/windows/build/Release/diagnostic_history_native.node'));
+const base=()=>mkdtempSync(join(realpathSync.native(tmpdir()),'ws-diag-native-'));
+const known=new Set();
+function segment(at=Date.now()){
+ const r=createDiagnosticRecorder([],{clock:()=>new Date(at)}),id=randomUUID();
+ r.logger.info('HOST_READY',{result:'READY',content:'private-canary'});
+ return {id,bytes:encodeDiagnosticSegment(id,r.runId,r.snapshot(),known),r};
+}
+test('DIAG03A2-N01 actual Store lock, private native publication, no replace, reopen and exact deletion',()=>{
+ const root=base();let store,port;
+ try{
+  store=createFileProjectStore({dir:root});
+  assert.throws(()=>native.openHistory(root,'wrong-receipt'));
+  assert.equal(existsSync(join(root,'diagnostics-v1')),false);
+  port=store.openDiagnosticHistory();assert.ok(port);
+  assert.throws(()=>rmSync(join(root,'workspace.lock')));
+  const a=segment();port.publish(a.id,a.bytes);
+  const name=diagnosticSegmentName(a.id),x=port.read(name);assert.deepEqual(x.bytes,a.bytes);
+  assert.throws(()=>port.removeVerified(name,'0:0:0',x.bytes));
+  assert.throws(()=>port.removeVerified(name,x.identity,Buffer.from('wrong')));
+  assert.throws(()=>port.read('../workspace.json'));
+  assert.throws(()=>port.publish(a.id,a.bytes));
+  store.close();store=undefined;
+  assert.throws(()=>port.list());assert.equal(existsSync(join(root,'workspace.lock')),false);
+  store=createFileProjectStore({dir:root});port=store.openDiagnosticHistory();assert.ok(port);
+  // Failed no-replace left one owned stage; controller recovers it.
+  const history=createDiagnosticHistory(port,'run-'+randomUUID(),known);
+  assert.equal(history.health().state,'ready');assert.deepEqual(port.list(),[name]);
+  const y=port.read(name);assert.equal(y.identity,x.identity);assert.deepEqual(y.bytes,a.bytes);
+  port.removeVerified(name,y.identity,y.bytes);assert.deepEqual(port.list(),[]);
+  history.close();
+ }finally{store?.close();rmSync(root,{recursive:true,force:true});}
+});
+test('DIAG03A2-N02 actual managed Host close flush, restart, seven-day deletion, independent run and privacy',async()=>{
+ const root=base();let server,store;
+ try{
+  store=createFileProjectStore({dir:root});const p=store.openDiagnosticHistory();assert.ok(p);
+  const old=segment(Date.now()-8*86400000);p.publish(old.id,old.bytes);store.close();store=undefined;
+  const r=createDiagnosticRecorder([]);
+  r.logger.info('HOST_STARTING',{result:'STARTING',path:root});
+  server=await createShellServer({managedStore:{dir:root},port:0,diagnosticLogger:r.logger,diagnosticRecorder:r});
+  r.logger.info('HOST_READY',{result:'READY',content:'private-canary'});
+  assert.equal((await fetch(server.url+'/api/session-token')).status,200);
+  await server.close();server=undefined;
+  store=createFileProjectStore({dir:root});const next=store.openDiagnosticHistory();assert.ok(next);
+  assert.equal(next.list().length,1);assert.ok(!next.list().includes(diagnosticSegmentName(old.id)));
+  const name=next.list()[0],id=name.slice(13,-6),x=next.read(name);
+  const rows=decodeDiagnosticSegment(id,x.bytes,known).rows;
+  assert.deepEqual(rows.map(x=>x.event),['HOST_STARTING','HOST_READY']);
+  assert.ok(rows.every(x=>x.runId===r.runId));assert.equal(x.bytes.toString().includes('private-canary'),false);assert.equal(x.bytes.toString().includes(root),false);
+ }finally{await server?.close();store?.close();rmSync(root,{recursive:true,force:true});}
+});
+test('DIAG03A2-N03 foreign directory, junction, owner marker mismatch and hardlink fail closed',()=>{
+ const root=base(),outside=base();let store;
+ try{
+  const dir=join(root,'diagnostics-v1');
+  mkdirSync(dir);writeFileSync(join(dir,'sentinel'),'foreign');
+  store=createFileProjectStore({dir:root});assert.equal(store.openDiagnosticHistory(),undefined);store.close();store=undefined;
+  assert.equal(readFileSync(join(dir,'sentinel'),'utf8'),'foreign');rmSync(dir,{recursive:true});
+  symlinkSync(outside,dir,'junction');
+  store=createFileProjectStore({dir:root});assert.equal(store.openDiagnosticHistory(),undefined);store.close();store=undefined;
+  rmSync(dir,{recursive:true});assert.deepEqual(readdirSync(outside),[]);
+  store=createFileProjectStore({dir:root});const p=store.openDiagnosticHistory();assert.ok(p);
+  const a=segment();p.publish(a.id,a.bytes);const name=diagnosticSegmentName(a.id);
+  store.close();store=undefined;
+  linkSync(join(dir,name),join(outside,'hardlink'));
+  store=createFileProjectStore({dir:root});const q=store.openDiagnosticHistory();assert.ok(q);
+  assert.throws(()=>q.read(name));
+  const history=createDiagnosticHistory(q,'run-'+randomUUID(),known);assert.equal(history.health().state,'degraded');
+  assert.deepEqual(readFileSync(join(outside,'hardlink')),a.bytes);
+  store.close();store=undefined;rmSync(join(outside,'hardlink'));
+  writeFileSync(join(dir,'owner-v1'),'wrong-owner');
+  store=createFileProjectStore({dir:root});assert.equal(store.openDiagnosticHistory(),undefined);
+  assert.deepEqual(readFileSync(join(dir,name)),a.bytes);
+ }finally{store?.close();rmSync(root,{recursive:true,force:true});rmSync(outside,{recursive:true,force:true});}
+});
+test('DIAG03A2-N04 invalid ownership leaves Host usable and no foreign mutation',async()=>{
+ const root=base();let server;
+ try{
+  mkdirSync(join(root,'diagnostics-v1'));writeFileSync(join(root,'diagnostics-v1','sentinel'),'foreign');
+  const r=createDiagnosticRecorder([]);
+  server=await createShellServer({managedStore:{dir:root},port:0,diagnosticLogger:r.logger,diagnosticRecorder:r});
+  r.logger.info('HOST_READY',{result:'READY'});
+  assert.equal((await fetch(server.url+'/api/session-token')).status,200);
+  assert.equal(r.snapshot().at(-1).event,'HOST_READY');
+  await server.close();server=undefined;
+  assert.equal(readFileSync(join(root,'diagnostics-v1','sentinel'),'utf8'),'foreign');
+  assert.equal(existsSync(join(root,'workspace.lock')),false);
+ }finally{await server?.close();rmSync(root,{recursive:true,force:true});}
+});

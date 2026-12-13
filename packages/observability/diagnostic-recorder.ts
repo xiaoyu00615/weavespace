@@ -5,6 +5,7 @@
 import {randomUUID} from 'node:crypto';
 import {createLogger,type LogFields,type Logger} from './logger.ts';
 import {createProjectedDiagnosticBuffer} from './diagnostic-buffer.ts';
+import {createDiagnosticHistory,type DiagnosticHistory} from './diagnostic-history-store.ts';
 import type {DiagnosticResult,DiagnosticEventName} from '../contracts/diagnostic-event.ts';
 import {startMonotonic,runWithTrace,newOperationId} from './trace.ts';
 const outcomes=Object.freeze({completed:'COMPLETED',failed:'FAILED',ready:'READY',conflict:'CONFLICT',busy:'BUSY',invalid:'INVALID',denied:'DENIED',unavailable:'UNAVAILABLE',unknown:'UNKNOWN',cancelled:'CANCELLED','approval-timeout':'APPROVAL_TIMEOUT','approval-unavailable':'APPROVAL_UNAVAILABLE'} as const);
@@ -14,8 +15,16 @@ export function diagnosticResult(status:string):DiagnosticResult{
 export function createDiagnosticRecorder(knownPluginIds:readonly string[],options:{maxRecords?:number;maxBytes?:number;clock?:()=>Date}={}){
  const runId='run-'+randomUUID(),scope={runId,knownPluginIds:new Set(knownPluginIds)};
  const buffer=createProjectedDiagnosticBuffer(scope,options);
- const logger=createLogger({module:'host',runId,clock:options.clock,sinks:[{name:'diagnostic-projected-memory',write:buffer.append}]});
- return Object.freeze({runId,logger,snapshot:buffer.snapshot,health:buffer.health});
+ let history:DiagnosticHistory|undefined;
+ const logger=createLogger({module:'host',runId,clock:options.clock,sinks:[{name:'diagnostic-projected-memory',write(raw){const row=buffer.append(raw);if(row)try{history?.append(row);}catch{}}}]});
+ return Object.freeze({runId,logger,snapshot:buffer.snapshot,health:buffer.health,
+  attachHistory(next:DiagnosticHistory){
+   if(history)throw Error('Diagnostic history already attached');
+   history=next;for(const row of buffer.snapshot())next.append(row);
+   return ()=>{if(history===next)history=undefined;};
+  },
+  createHistory(port:import('./diagnostic-history-store.ts').DiagnosticHistoryPort){return createDiagnosticHistory(port,runId,scope.knownPluginIds);}
+ });
 }
 /** Observation cannot turn a successful business action into a failure. */
 export function observeDiagnostic(logger:Logger|undefined,fields:LogFields):void{

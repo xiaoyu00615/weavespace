@@ -44,7 +44,7 @@ try{
 }
 const server = await observeHostStart(diagnostics.logger,async()=>
   args.mode === 'managed'
-    ? createShellServer({ managedStore: { dir: resolve(args.storeDir) }, port: args.port, diagnosticLogger:diagnostics.logger, ...(createLocalExtension?{createLocalExtension}:{}) })
+    ? createShellServer({ managedStore: { dir: resolve(args.storeDir) }, port: args.port, diagnosticLogger:diagnostics.logger, diagnosticRecorder:diagnostics, ...(createLocalExtension?{createLocalExtension}:{}) })
     : args.mode === 'multi'
       ? createShellServer({ workspacePath: resolve(args.workspacePath), port: args.port, diagnosticLogger:diagnostics.logger })
       : createShellServer({ rootDir: resolve(args.rootDir), port: args.port, diagnosticLogger:diagnostics.logger }));

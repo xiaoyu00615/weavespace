@@ -80,6 +80,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tools/build-ai-credential-native.mjs 2>&1 | Tee-Object -FilePath diag-vault-build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build independent native diagnostic history
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          node tools/build-diagnostic-history-native.mjs 2>&1 | Tee-Object -FilePath diag-history-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Actual Store-owned diagnostic history
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          node --experimental-strip-types --test tests/native/diagnostic-history-native.test.mjs 2>&1 | Tee-Object -FilePath diag-history.tap
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Actual AI Host HTTP and native session evidence
         if: runner.os == 'Windows'
         shell: pwsh
@@ -114,6 +126,8 @@ jobs:
             diag-native-build.log
             diag-vault-build.log
             diag-ai.tap
+            diag-history-build.log
+            diag-history.tap
       - name: Source integrity
         if: always()
         run: git diff --exit-code HEAD --

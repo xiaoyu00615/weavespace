@@ -161,6 +161,8 @@ export interface LocalHostExtensionDeps {
 export interface ShellServerOptions {
   /** Trusted internal diagnostic sink; never supplied by a request. */
   readonly diagnosticLogger?: Logger;
+  /** Host-owned recorder, not renderer input. Only managed real Store can persist. */
+  readonly diagnosticRecorder?: ReturnType<typeof import('../../../packages/observability/index.ts').createDiagnosticRecorder>;
   /** Optional trusted local extension, composed once by startup. */
   readonly createLocalExtension?: (deps:LocalHostExtensionDeps)=>LocalHostExtension;
   /** Trusted internal extension seam, never supplied by an HTTP request. */
@@ -4453,6 +4455,19 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
     throw err;
   }
 
+  // Attach only after listen success and actual Store lock acquisition.
+  let stopHistory: (()=>void)|undefined;
+  try{
+    const recorder=options.diagnosticRecorder;
+    if(recorder&&recorder.logger===options.diagnosticLogger&&managedFileStore){
+      const port=managedFileStore.openDiagnosticHistory?.();
+      if(port){
+        const history=recorder.createHistory(port),detach=recorder.attachHistory(history);
+        const timer=setInterval(()=>history.flush(),30000);timer.unref();
+        stopHistory=()=>{clearInterval(timer);detach();history.close();};
+      }
+    }
+  }catch{/* unavailable history is memory-only; never blocks Host */}
   const address = server.address() as AddressInfo;
   const host = address.address === '::1' ? '[::1]' : address.address;
 
@@ -4469,6 +4484,7 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
       disposed = true;
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
+      try{stopHistory?.();}catch{/* history never prevents Store lock release */}
       managedFileStore?.close();
       managedFileStore = undefined;
     },

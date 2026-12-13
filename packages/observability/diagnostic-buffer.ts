@@ -7,13 +7,13 @@ export function createProjectedDiagnosticBuffer(scope:DiagnosticProjectionScope,
  const records:{row:DiagnosticEvent;bytes:number}[]=[];let bytes=0,dropped=0,rejected=0;
  const encoder=new TextEncoder();
  return Object.freeze({
-  append(raw:unknown):void{
+  append(raw:unknown):DiagnosticEvent|undefined{
    try{
     const row=projectDiagnosticEvent(raw,scope);if(!row){rejected++;return;}
     const size=encoder.encode(JSON.stringify(row)).byteLength+1;
     if(size>DIAGNOSTIC_RETENTION.maxRecordBytes||size>maxBytes){dropped++;return;}
     while(records.length&&(records.length>=maxRecords||bytes+size>maxBytes)){bytes-=records.shift()!.bytes;dropped++;}
-    records.push({row,bytes:size});bytes+=size;
+    records.push({row,bytes:size});bytes+=size;return row;
    }catch{rejected++;}
   },
   snapshot:()=>Object.freeze(records.map(r=>r.row)),

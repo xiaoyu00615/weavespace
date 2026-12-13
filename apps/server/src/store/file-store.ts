@@ -16,6 +16,8 @@
  * - 本模块不删除/移动任何项目目录内容。
  */
 import { randomUUID } from 'node:crypto';
+import {openOwnedDiagnosticHistory} from '../diagnostic-history-native.ts';
+import type {DiagnosticHistoryPort} from '../../../../packages/observability/diagnostic-history-store.ts';
 import { hostname } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ERROR_CODES } from '../../../../packages/contracts/index.ts';
@@ -96,6 +98,8 @@ function requireExactCurrentIdentity(value: unknown, message: string): void {
 
 export interface FileProjectStore {
   readonly durability: 'durable';
+  /** Internal-only diagnostic capability derived from this Store's actual lock. */
+  openDiagnosticHistory?(): DiagnosticHistoryPort|undefined;
   load(): readonly StoredProjectRecord[];
   loadState(): StoreLoadState;
   /** 历史签发集合（含已撤销）：Runtime 重启时继承，保证 id 不复用。 */
@@ -372,14 +376,16 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
   io.mkdirp(dir);
 
   // ---- 单实例锁（先于任何读写，避免两个写者交错）----
-  const lockToken = acquireLock();
+  const lockReceipt = acquireLock();
+  const lockToken=lockReceipt.token;
+  let diagnosticPort:DiagnosticHistoryPort|undefined;
 
   let closed = false;
   let state: StoreLoadState;
   let current: ConfigState;
   let projects: readonly StoredProjectRecord[];
 
-  function acquireLock(): string {
+  function acquireLock(): {token:string;payload:string} {
     const token = randomUUID();
     const payload = JSON.stringify({
       pid: process.pid,
@@ -390,7 +396,7 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
         io.createExclusive(LOCK_PATH, payload);
-        return token;
+        return {token,payload};
       } catch {
         const existing = io.readText(LOCK_PATH);
         if (!isStaleLock(existing)) {
@@ -867,6 +873,11 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
 
   return {
     durability: 'durable',
+    openDiagnosticHistory(){
+      if(closed||options.io)return undefined;
+      if(!diagnosticPort)diagnosticPort=openOwnedDiagnosticHistory(dir,lockReceipt.payload);
+      return diagnosticPort;
+    },
 
     load() {
       assertOpen();
@@ -1836,6 +1847,8 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
     close() {
       if (closed) return;
       closed = true;
+      try{diagnosticPort?.close();}catch{/* diagnostics never changes Store close */}
+      diagnosticPort=undefined;
       releaseLock();
     },
   };
