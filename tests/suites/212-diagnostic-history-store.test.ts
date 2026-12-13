@@ -70,3 +70,33 @@ test('DIAG03A2-C05 unsupported or injected Store does not imply disk capability'
  try{store=createFileProjectStore({dir:root,io:createNodeStoreIo()});assert.equal(store.openDiagnosticHistory?.(),undefined);assert.equal(existsSync(join(root,'diagnostics-v1')),false);}
  finally{store?.close();rmSync(root,{recursive:true,force:true});}
 });
+
+test('DIAG03C2-R1-01 scheduled flush yields, coalesces and retains later arrivals',async()=>{
+ const f=fixture(),r=recorder(),h=createDiagnosticHistory(f.port,r.runId,known,()=>now);
+ for(let i=0;i<5;i++){const a=segment();f.put(diagnosticSegmentName(a.id),a.bytes);}
+ h.append(r.snapshot()[0]);let reads=0;const original=f.port.read;
+ f.port.read=n=>{reads++;return original(n);};
+ const first=h.flushScheduled();assert.equal(first,h.flushScheduled());assert.equal(reads,0);
+ await new Promise<void>(resolve=>setImmediate(resolve));
+ h.append(r.snapshot()[0]);
+ await first;assert.equal(h.health().state,'ready');assert.equal(h.health().written,2);assert.equal(h.health().queued,0);
+ // Insert during actual scan, after the current batch has been captured.
+ h.append(r.snapshot()[0]);let inserted=false;
+ f.port.read=n=>{if(!inserted){inserted=true;setImmediate(()=>h.append(r.snapshot()[0]));}return original(n);};
+ await h.flushScheduled();assert.equal(h.health().written,3);assert.equal(h.health().queued,1);
+ await h.closeScheduled();assert.equal(h.health().written,4);assert.equal(f.stats().closed,true);
+});
+test('DIAG03C2-R1-02 complete scan precedes mutation; foreign addition blocks all removal',async()=>{
+ const f=fixture(),r=recorder(),old=segment(now-8*86400000),h=createDiagnosticHistory(f.port,r.runId,known,()=>now);
+ f.put(diagnosticSegmentName(old.id),old.bytes);
+ let inserted=false;const original=f.port.read;
+ f.port.read=n=>{if(!inserted){inserted=true;setImmediate(()=>f.put('foreign.txt',Buffer.from('keep')));}return original(n);};
+ await h.flushScheduled();assert.equal(h.health().state,'degraded');assert.equal(f.stats().removals,0);assert.equal(f.files.size,2);
+});
+test('DIAG03C2-R1-03 read fault during scan stops scheduled mutation and preserves live events',async()=>{
+ const f=fixture(),r=recorder(),a=segment();f.put(diagnosticSegmentName(a.id),a.bytes);
+ const h=createDiagnosticHistory(f.port,r.runId,known,()=>now);r.attachHistory(h);
+ const task=h.flushScheduled();f.put('unknown.txt',Buffer.from('keep'));
+ assert.equal(h.reader.catalog(),null);await task;assert.equal(h.health().state,'degraded');assert.equal(f.stats().publications,0);assert.equal(f.stats().removals,0);
+ r.logger.info('HOST_READY',{result:'READY'});assert.equal(r.snapshot().length,2);
+});

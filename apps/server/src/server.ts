@@ -4473,15 +4473,15 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
   }
 
   // Attach only after listen success and actual Store lock acquisition.
-  let stopHistory: (()=>void)|undefined;
+  let stopHistory: (()=>Promise<void>)|undefined;
   try{
     const recorder=options.diagnosticRecorder;
     if(recorder&&recorder.logger===options.diagnosticLogger&&managedFileStore){
       const port=managedFileStore.openDiagnosticHistory?.();
       if(port){
         const history=recorder.createHistory(port),detach=recorder.attachHistory(history);
-        const timer=setInterval(()=>history.flush(),30000);timer.unref();
-        stopHistory=()=>{clearInterval(timer);detach();history.close();};
+        const timer=setInterval(()=>{void history.flushScheduled();},30000);timer.unref();
+        stopHistory=async()=>{clearInterval(timer);detach();await history.closeScheduled();};
       }
     }
   }catch{/* unavailable history is memory-only; never blocks Host */}
@@ -4502,7 +4502,7 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       diagnosticReader?.close();
-      try{stopHistory?.();}catch{/* history never prevents Store lock release */}
+      try{await stopHistory?.();}catch{/* history never prevents Store lock release */}
       managedFileStore?.close();
       managedFileStore = undefined;
     },

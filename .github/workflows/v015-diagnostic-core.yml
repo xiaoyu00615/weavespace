@@ -112,7 +112,7 @@ jobs:
         shell: pwsh
         run: |
           $env:WS_DIAG_PERF_EVIDENCE = Join-Path (Get-Location) 'diag-performance.json'
-          node --experimental-strip-types --test tests/native/216-diagnostic-history-performance.test.mjs 2>&1 | Tee-Object -FilePath diag-performance.tap
+          node --experimental-strip-types --test tests/native/217-diagnostic-history-scheduled-performance.test.mjs 2>&1 | Tee-Object -FilePath diag-performance.tap
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Cleanup owned TEMP
         if: always() && !cancelled() && runner.os == 'Windows'

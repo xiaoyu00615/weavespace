@@ -21,8 +21,10 @@ type Stage={name:string;identity:string;bytes:Buffer};
 export function createDiagnosticHistory(port:DiagnosticHistoryPort,runId:string,knownPluginIds:ReadonlySet<string>,clock:()=>number=Date.now){
  let state:'ready'|'degraded'|'closed'='ready',queue:DiagnosticEvent[]=[],queuedBytes=0,dropped=0,written=0,segments=0;
  let verified:Entry[]=[];
+ let scheduled:Promise<void>|undefined,active:Generator<void,void,void>|undefined,mutating=false;
+ const yieldLoop=()=>new Promise<void>(resolve=>setImmediate(resolve));
  const fault=()=>{if(state==='ready'){state='degraded';dropped+=queue.length;queue=[];queuedBytes=0;verified=[];try{port.close();}catch{}}};
- function scan(){
+ function* scan():Generator<void,{entries:Entry[];stages:Stage[]},void>{
   const names=port.list();
   if(names.length>DIAGNOSTIC_SEGMENT_COUNT||new Set(names).size!==names.length)throw Error('Invalid history inventory');
   const entries:Entry[]=[],stages:Stage[]=[];let bytes=512; // reserved owner marker
@@ -36,12 +38,16 @@ export function createDiagnosticHistory(port:DiagnosticHistoryPort,runId:string,
    if(bytes>DIAGNOSTIC_RETENTION.maxTotalBytes)throw Error('History capacity unconfirmed');
    if(final){const decoded=decodeDiagnosticSegment(final[1],x.bytes,knownPluginIds);entries.push({name,identity:x.identity,digest:hash(x.bytes),info:decoded.info});}
    else stages.push({name,identity:x.identity,bytes:x.bytes});
+   yield; // at most one bounded native read/decode before returning to the loop
   }
   if(entries.length>MAX_SEGMENTS||stages.length>1)throw Error('History inventory limit');
   return {entries,stages};
  }
- function reconcile(incoming:{id:string;bytes:Buffer;info:DiagnosticSegmentInfo}|null){
-  const {entries,stages}=scan();
+ function* reconcileSteps(incoming:{id:string;bytes:Buffer;info:DiagnosticSegmentInfo}|null):Generator<void,void,void>{
+  const {entries,stages}=yield* scan();
+  if(state!=='ready')throw Error('History no longer available');
+  const expected=new Set([...entries.map(e=>e.name),...stages.map(s=>s.name)]),actual=port.list();
+  if(actual.length!==expected.size||new Set(actual).size!==actual.length||actual.some(n=>!expected.has(n)))throw Error('History inventory changed during scan');
   const plan=planDiagnosticRetention(entries.map(e=>e.info),incoming?.info??null,clock());
   if(plan.status!=='ready')throw Error('History retention unconfirmed');
   const remove=new Set(plan.remove);
@@ -51,11 +57,16 @@ export function createDiagnosticHistory(port:DiagnosticHistoryPort,runId:string,
   }
   // No mutation until every inventory entry has been verified. Stages are
   // never exposed as published history, even if their bytes decode.
-  for(const stage of stages)port.removeVerified(stage.name,stage.identity,stage.bytes);
+  // Keep the prior read catalog available during scanning. During a mutation
+  // phase, do not expose an intermediate inventory or treat our own removals as tamper.
+  mutating=true;
+  try{
+  for(const stage of stages){port.removeVerified(stage.name,stage.identity,stage.bytes);yield;}
   for(const e of entries.filter(e=>remove.has(e.info.id))){
    const current=port.read(e.name);
    if(current.identity!==e.identity||hash(current.bytes)!==e.digest)throw Error('History identity changed');
    port.removeVerified(e.name,e.identity,current.bytes);
+   yield;
   }
   const retained=entries.filter(e=>!remove.has(e.info.id));
   const total=512+retained.reduce((n,e)=>n+e.info.byteLength,0)+(incoming?.bytes.length??0);
@@ -69,6 +80,10 @@ export function createDiagnosticHistory(port:DiagnosticHistoryPort,runId:string,
    written+=incoming.info.records;
   }
   verified=retained;segments=retained.length;
+  }finally{mutating=false;}
+ }
+ function reconcile(incoming:{id:string;bytes:Buffer;info:DiagnosticSegmentInfo}|null){
+  for(const _ of reconcileSteps(incoming)){/* startup/close synchronous compatibility */}
  }
  try{reconcile(null);}catch{fault();}
  function append(row:DiagnosticEvent){
@@ -82,7 +97,7 @@ export function createDiagnosticHistory(port:DiagnosticHistoryPort,runId:string,
   }catch{dropped++;}
  }
  function flush(){
-  if(state!=='ready')return;
+  if(state!=='ready'||scheduled)return;
   try{
    if(queue.length===0){reconcile(null);return;}
    const id=randomUUID(),bytes=encodeDiagnosticSegment(id,runId,queue,knownPluginIds);
@@ -90,10 +105,58 @@ export function createDiagnosticHistory(port:DiagnosticHistoryPort,runId:string,
    reconcile({id,bytes,info});queue=[];queuedBytes=0;
   }catch{fault();}
  }
+ // Production maintenance is cooperative and single-flight. Keep the queue
+ // prefix reserved until publication is confirmed; later arrivals stay bounded.
+ function flushScheduled():Promise<void>{
+  if(scheduled)return scheduled;
+  if(state!=='ready')return Promise.resolve();
+  const work=async()=>{
+   await yieldLoop();
+   if(state!=='ready')return;
+   try{
+    const count=queue.length;
+    const consumedBytes=queuedBytes;
+    let incoming:{id:string;bytes:Buffer;info:DiagnosticSegmentInfo}|null=null;
+    if(count){
+     const id=randomUUID(),bytes=encodeDiagnosticSegment(id,runId,queue.slice(0,count),knownPluginIds);
+     incoming={id,bytes,info:decodeDiagnosticSegment(id,bytes,knownPluginIds).info};
+    }
+    // Yield after encoding too, before beginning the inventory scan.
+    await yieldLoop();
+    if(state!=='ready')return;
+    const steps=reconcileSteps(incoming);active=steps;
+    try{
+     for(;;){
+      if(state!=='ready')break;
+      if(steps.next().done){
+       queue.splice(0,count);queuedBytes-=consumedBytes;
+       break;
+      }
+      await yieldLoop();
+     }
+    }finally{steps.return();if(active===steps)active=undefined;}
+   }catch{fault();}
+  };
+  scheduled=work().finally(()=>{scheduled=undefined;});
+  return scheduled;
+ }
+ async function closeScheduled(){
+  // Caller stops the timer and detaches the recorder first.
+  await scheduled;
+  close();
+ }
+ function close(){
+  if(state!=='ready')return;
+  // Direct synchronous close is reserved for callers without active maintenance.
+  // Never release the owned port while scheduled work can still mutate it.
+  if(scheduled)throw Error('Await closeScheduled during diagnostic maintenance');
+  flush();
+  if(state==='ready'){state='closed';try{port.close();}catch{}}
+ }
  // A read never reconciles, publishes, deletes, or reads a stage.
  // Use the last verified inventory; every selected file is revalidated.
  function catalog(){
-  if(state!=='ready')return null;
+  if(state!=='ready'||mutating)return null;
   try{
    const names=port.list(),expected=new Set(verified.map(e=>e.name));
    if(names.length!==expected.size||new Set(names).size!==names.length||names.some(n=>!expected.has(n)))throw Error('History inventory changed');
@@ -113,9 +176,9 @@ export function createDiagnosticHistory(port:DiagnosticHistoryPort,runId:string,
   }catch{fault();return null;}
  }
  return Object.freeze({
-  append,flush,reader:Object.freeze({catalog,readSegment}),
+  append,flush,flushScheduled,closeScheduled,reader:Object.freeze({catalog,readSegment}),
   health:()=>Object.freeze({state,queued:queue.length,dropped,written,segments}),
-  close(){if(state==='ready'){flush();if(state==='ready'){state='closed';try{port.close();}catch{}}}}
+  close
  });
 }
 export type DiagnosticHistory=ReturnType<typeof createDiagnosticHistory>;
