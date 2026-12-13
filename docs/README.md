@@ -45,8 +45,9 @@
 - [64 AI-UX-06B 对话统计展示契约](64_AI-UX-06B_对话统计展示契约.md)：逐轮 Usage、计时、旧会话与未知/无效统计展示规则。
 - [65 AI-UX-06B 研发证据与验收报告](65_AI-UX-06B_研发证据与验收报告.md)：当前集成研发链的固定 SHA、Windows/Ubuntu CI、原生持久化和真实 Managed Chrome 验收证据。
 - [66 AI-UX-07 会话累计用量与上下文预览契约](66_AI-UX-07_会话累计用量与上下文预览契约.md)：累计 Usage 的完整性、上下文预览算法、模型窗口可信来源与 RED 验收范围。
+- [67 AI-UX-07 研发证据与验收报告](67_AI-UX-07_研发证据与验收报告.md)：固定 SHA、RED/GREEN、跨平台契约、Windows 原生、Managed Chrome B01—B13 及未覆盖边界。
 
-当前集成研发链：AI-UX-00 → 01 → 02 → 02A → 03 → 04 → 05 → 06 → 06B。AI-UX-07 已建立独立分支，当前先冻结会话累计 Usage 与上下文预览契约并建立 RED；尚未修改生产代码。AI-UX-08（独立最终验收和交付候选）仍待 AI-UX-07 完成后执行。当前不合并 main、不发布、不启用 DSH。
+当前集成研发链：AI-UX-00 → 01 → 02 → 02A → 03 → 04 → 05 → 06 → 06B → 07。AI-UX-07 已在独立分支 `wip/ai-ux-07-session-usage-context` 固定代码 SHA `222d186d0b9470046c518d03b512a159b3134faa` 完成实现、Windows/Ubuntu、Windows 原生与 Managed Chrome B01—B13 验收。未合并 main、未创建 PR、未发布、DSH 仍关闭。下一项为 AI-UX-08 独立最终审计与交付候选复核；真实供应商 API Key/计费验证和模型 Token 窗口容量仍未验证。
 
 ## 当前 AI 修复与长期诊断规范
 
