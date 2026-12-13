@@ -97,16 +97,16 @@ const vault={read:k=>keys.get(k)??null,write:(k,v)=>{keys.set(k,v);return true;}
 const models={catalog:[profile],vault,canUse:()=>true,canManage:()=>true,
  fetcher:async(_url,init)=>{
   if(init.headers.Authorization!=='Bearer synthetic-browser-key')return new Response('denied',{status:401});
-  if(process.env.WS_AIUX03_BROWSER==='1'){
+  if(process.env.WS_AIUX03_BROWSER==='1'||process.env.WS_AIUX04_BROWSER==='1'){
    const request=JSON.parse(String(init.body)),last=request.messages.at(-1)?.content??'';
    if(last==='layout-fail')return new Response('synthetic unavailable',{status:503});
-   if(last==='layout-markdown'||last==='layout-stream'){
+   if(last==='layout-markdown'||last==='layout-stream'||last==='composer-stop'){
     const markdown=['# 标题','', '**粗体** [安全链接](https://example.test/) [危险](/api/session-token)','', '- 列表一','- 列表二','','| A | B |','| --- | --- |','| long | '+ 'x'.repeat(160)+' |','','\x60\x60\x60js','const sample = "'+'x'.repeat(260)+'";','\x60\x60\x60','','<script>window.__layoutInjected=true</script>','![remote](https://example.test/image.png)'].join('\n');
     const parts=last==='layout-markdown'?[markdown]:['流式😀','继续生成😀','最后回复'];
     let timer;
     const frame=value=>'data: '+JSON.stringify(value)+'\n\n';
     return new Response(new ReadableStream({
-     start(controller){let i=0;const next=()=>{if(init.signal?.aborted){try{controller.close();}catch{}return;}if(i<parts.length){controller.enqueue(new TextEncoder().encode(frame({choices:[{index:0,delta:{content:parts[i++]},finish_reason:null}]})));timer=setTimeout(next,last==='layout-stream'?900:25);}else{controller.enqueue(new TextEncoder().encode(frame({choices:[{index:0,delta:{},finish_reason:'stop'}]})+'data: [DONE]\n\n'));controller.close();}};next();},
+     start(controller){let i=0;const next=()=>{if(init.signal?.aborted){try{controller.close();}catch{}return;}if(i<parts.length){controller.enqueue(new TextEncoder().encode(frame({choices:[{index:0,delta:{content:parts[i++]},finish_reason:null}]})));timer=setTimeout(next,last==='composer-stop'?3500:last==='layout-stream'?900:25);}else{controller.enqueue(new TextEncoder().encode(frame({choices:[{index:0,delta:{},finish_reason:'stop'}]})+'data: [DONE]\n\n'));controller.close();}};next();},
      cancel(){clearTimeout(timer);}
     }),{headers:{'content-type':'text/event-stream'}});
    }

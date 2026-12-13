@@ -6,6 +6,7 @@ import {type AiModelVisual} from '../../../packages/contracts/ai-adapter-visual.
 import {legacyAiTurnHistory,type AiTurnHistory} from '../../../packages/contracts/ai-turn-view.ts';
 import {buildConversationRows,type PendingConversationTurn} from '../conversation-view.ts';
 import {ConversationHistory} from '../components/conversation-history.tsx';
+import {ChatComposer} from '../components/chat-composer.tsx';
 const noVisuals:readonly AiModelVisual[]=[];
 const noSubscribe=(_listener:()=>void)=>()=>{};
 const zeroRevision=()=>0;
@@ -118,10 +119,9 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
   finally{finish();if(live.current&&generation.current===g)setLoading(false);}
  }
  async function send(){
-  const r=ref(),content=draft.trim();
-  if(!r||!content||!profile||(modelStatus!=='ready'||confirmedModelRevision!==modelRevision)||locked||!historyConfirmed||active.current)return;
+  const r=ref(),original=r?work.message(r):'',content=original.trim();
+  if(!r||!content||original.length>16384||!profile||(modelStatus!=='ready'||confirmedModelRevision!==modelRevision)||locked||!historyConfirmed||active.current)return;
   const finish=work.begin();if(!finish)return;
-  const original=draft;
   const controller=new AbortController();active.current=controller;
   const h=historyGeneration.current,key=JSON.stringify(r),selected=profiles.find(p=>p.id===profile);
   const initial:PendingConversationTurn={baseRevision:history.revision,content,userCommitted:false,partial:'',phase:'streaming',...(selected?{selectedModel:{profileId:selected.id,label:selected.label,wireModel:selected.model}}:{})};
@@ -162,10 +162,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
    <div className="ws-ai-chat__sessions"><label>会话<select value={session} disabled={locked} onChange={e=>{setSession(e.target.value);work.rememberSelection(project,dataId,e.target.value,profile,selectionScope);}}><option value="">选择会话</option>{ids.map((id,i)=><option key={id} value={id}>会话 {i+1} · {id.slice(0,8)}</option>)}</select></label><button type="button" disabled={locked||!project} onClick={()=>void create()}>＋ 新建</button></div>
    {conversation&&!historyConfirmed&&!locked&&<div className="ws-ai-chat__actions"><span role="status">历史未确认 · 暂停发送</span><button type="button" onClick={()=>setHistoryRetry(v=>v+1)}>重试读取历史</button></div>}
    <ConversationHistory key={conversationKey} rows={rows} visuals={visualRows} followSignal={followSignal} empty={loading||historyLoading?'正在读取会话…':session?'开始与 AI 对话':'请新建或选择项目会话'}/>
-   <form className="ws-ai-chat__composer" onSubmit={e=>{e.preventDefault();void send();}}>
-    <label className="ws-ai-chat__input-label">消息<textarea aria-label="输入消息" value={draft} onChange={e=>setDraft(e.target.value)} disabled={locked||!session} rows={3} maxLength={16384} placeholder="输入消息…"/></label>
-    <div className="ws-ai-chat__actions"><span>项目内保存 · 文本对话</span>{busy?<button type="button" onClick={()=>active.current?.abort()}>停止生成</button>:<button type="submit" disabled={locked||(modelStatus!=='ready'||confirmedModelRevision!==modelRevision)||!session||!profile||!historyConfirmed||!draft.trim()}>发送</button>}</div>
-   </form>
+   <ChatComposer key={conversationKey} draft={draft} inputDisabled={locked||!session} sendDisabled={locked||modelStatus!=='ready'||confirmedModelRevision!==modelRevision||!session||!profile||!historyConfirmed} busy={busy} historyUnconfirmed={!!conversation&&!historyConfirmed&&!locked} onDraft={setDraft} onSend={()=>void send()} onStop={()=>active.current?.abort()}/>
   {notice&&<p className="ws-ai-chat__notice" role="status">{notice}</p>}
  </section>;
 }
