@@ -1,7 +1,7 @@
 name: WeaveSpace AI-IMAGE-01D image transport and context
 on:
   push:
-    branches: [wip/ai-image-input-01d-multimodal-chat, wip/plugin-catalog-integration-01, wip/image-compat-02b-admission]
+    branches: [wip/ai-image-input-01d-multimodal-chat, wip/plugin-catalog-integration-01, wip/image-compat-02b-admission, candidate/v0.1.5-personal]
 permissions:
   contents: read
 jobs:

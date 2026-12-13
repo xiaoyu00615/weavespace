@@ -1,7 +1,7 @@
 name: WeaveSpace ARCH-CONTRACT-DEBT-01
 on:
   push:
-    branches: [wip/arch-contract-debt-01]
+    branches: [wip/arch-contract-debt-01, candidate/v0.1.5-personal]
 permissions:
   contents: read
 jobs:

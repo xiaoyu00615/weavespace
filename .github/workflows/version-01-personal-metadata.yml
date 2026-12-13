@@ -1,7 +1,7 @@
 name: WeaveSpace VERSION-01 personal candidate metadata
 on:
   push:
-    branches: [wip/version-01-personal-metadata]
+    branches: [wip/version-01-personal-metadata, candidate/v0.1.5-personal]
 permissions:
   contents: read
 jobs:

@@ -1,7 +1,7 @@
 name: WeaveSpace AUTH-01 project grant contract
 on:
   push:
-    branches: [wip/auth-01-project-grant-contract]
+    branches: [wip/auth-01-project-grant-contract, candidate/v0.1.5-personal]
 permissions:
   contents: read
 jobs:

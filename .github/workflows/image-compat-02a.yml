@@ -1,7 +1,7 @@
 name: WeaveSpace IMAGE-COMPAT-02A codec diagnostics
 on:
   push:
-    branches: [wip/image-compat-02a-codec-diagnostics]
+    branches: [wip/image-compat-02a-codec-diagnostics, candidate/v0.1.5-personal]
 permissions:
   contents: read
 jobs:
