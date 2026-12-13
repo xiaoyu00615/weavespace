@@ -40,7 +40,19 @@ const q=s=>'document.querySelector('+JSON.stringify(s)+')';
 let browser,cdp,p,url;
 async function ev(expression){const r=await p.send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value;}
 const wait=(expr,label=expr)=>until(()=>ev(expr),label);
-async function click(sel){await wait('!!'+q(sel)+'&&!'+q(sel)+'.disabled');const box=await ev('(()=>{const r='+q(sel)+'.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height}})()');assert.ok(box.w>0&&box.h>0,sel);await p.send('Input.dispatchMouseEvent',{type:'mousePressed',x:box.x,y:box.y,button:'left',clickCount:1});await p.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:box.x,y:box.y,button:'left',clickCount:1});}
+async function click(sel){
+ await wait('!!'+q(sel)+'&&!'+q(sel)+'.disabled');
+ // A mounted plugin row can be below the scrollable list viewport. Scroll first,
+ // then require the real hit target to be this element or its descendant.
+ await ev(q(sel)+'.scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"})');
+ const probe='(()=>{const el='+q(sel)+';if(!el||el.disabled)return null;const r=el.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;const hit=document.elementFromPoint(x,y);return {x,y,w:r.width,h:r.height,hit:!!hit&&el.contains(hit),target:hit?.tagName??null,targetClass:String(hit?.className??"")}})()';
+ let box;
+ try{box=await until(async()=>{const b=await ev(probe);return b?.hit&&b.w>0&&b.h>0?b:null;},'visible native click target '+sel);}
+ catch(e){console.log(JSON.stringify({event:'click-hit-test-failed',selector:sel,probe:await ev(probe)}));throw e;}
+ console.log(JSON.stringify({event:'native-click',selector:sel,...box}));
+ await p.send('Input.dispatchMouseEvent',{type:'mousePressed',x:box.x,y:box.y,button:'left',clickCount:1});
+ await p.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:box.x,y:box.y,button:'left',clickCount:1});
+}
 async function fill(sel,value){await click(sel);await p.send('Input.dispatchKeyEvent',{type:'keyDown',key:'a',code:'KeyA',modifiers:2,windowsVirtualKeyCode:65});await p.send('Input.dispatchKeyEvent',{type:'keyUp',key:'a',code:'KeyA',modifiers:2,windowsVirtualKeyCode:65});await p.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8});await p.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8});if(value)await p.send('Input.insertText',{text:value});assert.equal(await ev(q(sel)+'.value'),value);}
 async function screenshot(id){const shot=await p.send('Page.captureScreenshot',{format:'png'});writeFileSync(join(evidence,id+'.png'),Buffer.from(shot.data,'base64'));}
 function pass(id,details={}){const row={id,ok:true,...details};results.push(row);console.log(JSON.stringify(row));}
@@ -89,7 +101,7 @@ try{
  }
  await openProfile();await click('.nav__toggle');await wait('!!document.querySelector(".nav--collapsed")');
  assert.equal(await ev(q(nav)+'.getAttribute("aria-label")'),'个人资料');
- await screenshot('B04-collapsed');await click('.nav__toggle');pass('B04');
+ await screenshot('B04-collapsed');await click('.nav__toggle');await wait('!document.querySelector(".nav--collapsed")');pass('B04');
  await plugin();await click('[data-plugin-select="weavespace.image-viewer"]');await wait('!!'+q('[data-plugin="weavespace.image-viewer"]'));
  const img='[data-plugin="weavespace.image-viewer"]';
  assert.equal(await ev(q(img)+'.dataset.active'),'true');await click(img);await wait(q(img)+'?.dataset.active==="false"');
@@ -108,6 +120,9 @@ try{
  assert.equal(await ev(q(name)+'.value'),'');assert.equal(await ev('document.querySelector(".ws-profile__identity h2").textContent'),'你');assert.equal(await ev(q(bio)+'.value'),'本机测试简介');
  pass('B07');await closeBrowser();
  assert.deepEqual(results.map(x=>x.id),['B01','B02','B03','B04','B05','B06','B07']);
+}catch(error){
+ try{if(p)await screenshot('failure-state');}catch{/* preserve original failure */}
+ throw error;
 }finally{
  writeFileSync(join(evidence,'assertions.json'),JSON.stringify({sha:process.env.GITHUB_SHA,scope:'production Shell / Demo / same-origin persistent isolated Chrome profile / CDP',results},null,2));
  p?.ws.close();
