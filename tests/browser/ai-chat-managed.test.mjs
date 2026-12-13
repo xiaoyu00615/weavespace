@@ -9,6 +9,7 @@ mkdirSync(dir,{recursive:true});
 const report={scope:'actual Shell + managed Host + native session storage; synthetic upstream/vault, no real provider',head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cases:[],snapshots:[],requests:[],responses:[]};
 let ws,seq=0,exit=2;
 let discardDecision=null,discardDialogs=0,stageDecision=null,stageDialogs=0,dialogError=null,denyRead=false,readDenials=0,denyCatalog=false,catalogDenials=0;
+let aiux07UsageSession=null;
 const pending=new Map();
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const http=async path=>{const r=await fetch('http://127.0.0.1:'+port+path,{signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error('CDP HTTP '+r.status);return r.json()};
@@ -266,6 +267,8 @@ try{
   try{
    await click('.ws-side-dock__toggle');await wait(exists(panel));
    await wait(text(panel,'历史未确认 · 暂停发送'));
+   assert.equal(await ev(exists('[data-ai-session-summary="unconfirmed"]')),true);
+   assert.equal(await ev(exists('[data-ai-context-preview="ready"]')),false);
    assert.equal(await ev("document.querySelector('.ws-ai-chat__sessions select').value"),second);
    assert.equal(await ev("document.querySelector('.ws-ai-chat textarea').value"),'第二个会话的草稿');
    assert.equal(await ev("document.querySelector('.ws-ai-chat button[type=submit]').disabled"),true);
@@ -353,6 +356,7 @@ try{
  await test('B10-session-usage-and-context-preview-stay-truthful-and-keep-composer-at-bottom',async()=>{
   await openPanel();
   await wait("document.querySelector('[data-ai-session-usage=complete]')!==null");
+  aiux07UsageSession=await ev("document.querySelector('.ws-ai-chat__sessions select').value");
   assert.equal(await ev("document.querySelector('[data-ai-session-summary=complete]')!==null"),true);
   const summary=await ev("document.querySelector('.ws-ai-session-summary')?.textContent||''");
   assert.ok(summary.includes('输入 3')&&summary.includes('输出 2')&&summary.includes('合计 5 Token'));
@@ -375,7 +379,39 @@ try{
   await wait("document.querySelector('.ws-ai-chat textarea')?.value==='' ");
   await shot('session-usage-context');
  });
- exit=report.cases.length===10&&report.cases.every(x=>x.ok)?0:1;
+
+ await test('B11-session-cumulative-usage-adds-multiple-reported-turns',async()=>{
+  await fill(panel+' textarea','usage-second-turn');
+  await clickText(panel+' button','发送');
+  await wait("document.querySelector('[data-ai-session-usage="complete"]')?.textContent.includes('合计 10')&&document.querySelector('[data-ai-session-usage="complete"]')?.textContent.includes('已报告 2/2 轮')");
+  assert.equal(await ev(text('[data-ai-session-usage]','输入 6')),true);
+  assert.equal(await ev(text('[data-ai-session-usage]','输出 4')),true);
+  assert.equal(await ev(text('[data-ai-session-usage]','合计 10')),true);
+  await shot('session-usage-two-reported-turns');
+ });
+ await test('B12-missing-provider-usage-produces-partial-not-zero',async()=>{
+  await fill(panel+' textarea','usage-no-tail');
+  await clickText(panel+' button','发送');
+  await wait(text('.ws-ai-chat__history','无 Usage 回复'));
+  await wait("document.querySelector('[data-ai-session-usage="partial"]')?.textContent.includes('已报告 2/3 轮')");
+  assert.equal(await ev(text('[data-ai-session-usage]','输入 6')),true);
+  assert.equal(await ev(text('[data-ai-session-usage]','输出 4')),true);
+  assert.equal(await ev(text('[data-ai-session-usage]','合计 10')),true);
+  assert.equal(await ev(text('[data-ai-session-usage]','未报告 1')),true);
+  await shot('session-usage-partial-not-zero');
+ });
+ await test('B13-partial-session-usage-survives-reload',async()=>{
+  const old=await ev('performance.timeOrigin');
+  await send('Page.reload',{ignoreCache:true});
+  await wait("performance.timeOrigin!=="+JSON.stringify(old)+"&&window.__wsLifecycle?.()?.mode==='live'&&!!document.querySelector('#workbench-nav-projects')");
+  await openPanel();
+  await ev("(()=>{const e=document.querySelector('.ws-ai-chat__sessions select');const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(e,"+JSON.stringify(aiux07UsageSession)+");e.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  await wait("document.querySelector('.ws-ai-chat__sessions select')?.value==="+JSON.stringify(aiux07UsageSession)+"&&document.querySelector('[data-ai-session-usage="partial"]')?.textContent.includes('已报告 2/3 轮')");
+  assert.equal(await ev(text('[data-ai-session-usage]','合计 10')),true);
+  assert.equal(await ev(text('[data-ai-session-usage]','未报告 1')),true);
+  await shot('session-usage-partial-after-reload');
+ });
+ exit=report.cases.length===13&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'ai-chat-browser.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);

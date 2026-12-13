@@ -100,6 +100,12 @@ const models={catalog:process.env.WS_AIUX05_BROWSER==='1'?[profile,{...profile,i
   if(process.env.WS_AIUX03_BROWSER==='1'||process.env.WS_AIUX04_BROWSER==='1'||process.env.WS_AIUX05_BROWSER==='1'||process.env.WS_AIUX06B_BROWSER==='1'){
    const request=JSON.parse(String(init.body)),last=request.messages.at(-1)?.content??'';
    if(last==='layout-fail')return new Response('synthetic unavailable',{status:503});
+   if(last==='usage-no-tail'){
+    const frame=value=>'data: '+JSON.stringify(value)+'\\n\\n';
+    const body=frame({choices:[{index:0,delta:{content:'无 Usage 回复'},finish_reason:null}]})+
+     frame({choices:[{index:0,delta:{},finish_reason:'stop'}]})+'data: [DONE]\\n\\n';
+    return new Response(body,{headers:{'content-type':'text/event-stream'}});
+   }
    if(process.env.WS_AIUX06B_BROWSER==='1'&&last==='浏览器验收问题'){
     const parts=['验','收','回复'],frame=value=>'data: '+JSON.stringify(value)+'\n\n';let timer;
     return new Response(new ReadableStream({
