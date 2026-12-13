@@ -112,3 +112,24 @@ test('IC08 missing decoder, rejected decode and aggregate pixels cause no public
  assert.deepEqual(readStoredTurnImages({...c,port:{...c.port,validateImage:undefined}},1),{status:'unavailable'});
  assert.deepEqual(readStoredTurnImages({...c,port:{...c.port,validateImage:()=>({status:'invalid'})}},1),{status:'conflict'});
 });
+
+test('IC09 unsuccessful image writes are conservatively charged, retry receives new reservation, exact committed retry does not',()=>{
+ const f=fixture(),c=f.context,q=request('retry'),m=metadata(q),b=pngFixture(1,1);
+ const port={...c.port,publishNoReplace(...args){if(args[2].startsWith('image-'))throw Error('uncertain');return c.port.publishNoReplace(...args);}};
+ assert.equal(appendStoredImageTurn({...c,port},q,m,input(b)).status,'unknown');
+ assert.equal(readStoredSession(c).revision,0);
+ assert.ok(f.files.has('attachment-budget-001.json'));
+ assert.equal(appendStoredImageTurn(c,q,m,input(b)).status,'committed');
+ assert.ok(f.files.has('attachment-budget-002.json'));
+ assert.equal(appendStoredImageTurn(c,q,m,input(b)).status,'duplicate');
+ assert.equal(f.files.has('attachment-budget-003.json'),false);
+});
+test('IC10 exhausted or corrupt reservation journal prevents chunk publication',()=>{
+ const f=fixture(),c=f.context,q=request('budget'),m=metadata(q),b=pngFixture(1,1);
+ for(let i=1;i<=26;i++)f.files.set('attachment-budget-'+String(i).padStart(3,'0')+'.json',Buffer.from(JSON.stringify({version:1,...c.scope,slot:i,digest:'a'.repeat(64),bytes:10*1024*1024})));
+ assert.equal(appendStoredImageTurn(c,q,m,input(b)).status,'invalid');
+ assert.equal([...f.files.keys()].some(n=>n.startsWith('image-')),false);
+ f.files.delete('attachment-budget-001.json');
+ assert.equal(appendStoredImageTurn(c,q,m,input(b)).status,'conflict');
+ assert.equal(readStoredSession(c).revision,0);
+});

@@ -12,7 +12,9 @@ import { MAX_SESSION_SEGMENT_BYTES, MAX_SESSION_SEGMENTS, recoverSession,
   type SessionRecovery } from './ai-session-transaction.ts';
 import { MAX_TURN_METADATA_BYTES, messageMetadataName, terminalMetadataName, encodeMessageMetadata, decodeMessageMetadata, encodeTerminalMetadata, decodeTerminalMetadata, encodeRunMetricsMetadata, decodeRunMetricsMetadata, runMetricsName, projectCommittedTurns, type StoredRunMetrics, type CommittedMessage, type CommittedTurn, type MessageMetadata, type TerminalMetadata } from './ai-turn-metadata.ts';
 
-import {prepareImages,imageDigest,matchesImageSignature,chunkName,IMAGE_CHUNK_BYTES,IMAGE_SESSION_MAX_BYTES,type ImageInput,type PreparedImage,type ImageReference,validateDecodedImages,type ImageDecoder} from './ai-image-attachment.ts';
+import {prepareImages,imageDigest,matchesImageSignature,chunkName,IMAGE_CHUNK_BYTES,type ImageInput,type PreparedImage,type ImageReference,validateDecodedImages,type ImageDecoder} from './ai-image-attachment.ts';
+
+import {planImageBudget,IMAGE_BUDGET_RECORD_BYTES} from './ai-image-write-budget.ts';
 
 export interface SessionNativePort {
   /** Host platform decoder; absence fails closed for images only. */
@@ -231,8 +233,8 @@ function appendTurn(c:SessionStoreContext,request:SessionAppendRequest,metadata:
   }
  }catch{return fail('unavailable');}
  if(images){
-  const used=rows.reduce((sum,row)=>sum+(row.message.images??[]).reduce((n,image)=>n+image.bytes,0),0);
-  if(used+images.reduce((n,image)=>n+image.reference.bytes,0)>IMAGE_SESSION_MAX_BYTES)return fail('invalid');
+  const reservation=reserveImageBudget(c,rows,plan.digest,images.reduce((n,image)=>n+image.reference.bytes,0));
+  if(reservation.status!=='published')return reservation;
   for(const image of images){const result=publishImage(c,image);if(result.status!=='published')return result;}
  }
  const side=ensureAttachment(c,name,raw);
@@ -396,4 +398,19 @@ export function readStoredTurnImages(c:SessionStoreContext,revision:number):Stor
   if(decoded!=='ready')return fail(decoded==='invalid'?'conflict':'unavailable');
  }
  return admitted(c,'read')?Object.freeze({status:'ready',images:Object.freeze(images)}):fail('unavailable');
+}
+
+/** Reserve the worst-case binary bytes before any chunk is written.
+ * Failed and uncertain writes remain charged; never enumerate or delete them.
+ * Concurrent reservations use the same native no-replace slot CAS. */
+function reserveImageBudget(c:SessionStoreContext,rows:readonly CommittedMessage[],digest:string,bytes:number):Published{
+ let denied=false;
+ const check=()=>{if(denied||!admitted(c,'append')){denied=true;return false;}return true;};
+ const plan=planImageBudget(c.scope,rows,digest,bytes,name=>{
+  if(!check())throw Error('authority unavailable');
+  try{const b=c.port.readFile(c.parent,name,IMAGE_BUDGET_RECORD_BYTES);if(!check())throw Error('authority unavailable');return b;}
+  catch(e){if(!check())throw Error('authority unavailable');if(code(e)==='ENOENT')return null;throw e;}
+ });
+ if(!check())return fail('unavailable');
+ return plan.status==='prepared'?publishBytes(c,plan.name,plan.bytes,IMAGE_BUDGET_RECORD_BYTES):fail(plan.status);
 }
