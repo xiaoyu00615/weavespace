@@ -55,6 +55,8 @@ export function createChatCompletionsAdapter(endpoint:string,fetcher:typeof fetc
      if(buffer.length>MAX_FRAME)throw new ModelServiceError('limit');
     }
     if(!parser.isDone())throw new ChatProtocolError('SSE_MISSING_DONE');
+    const usage=parser.usage();
+    if(usage&&!input.signal.aborted)input.reportUsage?.(usage);
    }catch(e){
     if(e instanceof ModelServiceError)throw e;
     if(input.signal.aborted)throw new ModelServiceError('cancelled');

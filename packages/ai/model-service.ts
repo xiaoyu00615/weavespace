@@ -3,6 +3,8 @@
  * Providers and credentials are registered by trusted Host composition.
  */
 import {randomUUID} from 'node:crypto';
+import {performance} from 'node:perf_hooks';
+import {parseNormalizedProviderUsage,type RunMetrics,type ProviderUsage} from '../contracts/ai-run-metrics.ts';
 export interface ModelMessage {
  readonly role:'user'|'assistant'|'system';
  readonly content:string;
@@ -20,7 +22,7 @@ export class ModelServiceError extends Error {
  constructor(code:ModelFailure){super(code);this.code=code;}
 }
 export interface ModelAdapter {
- stream(input:{model:string;messages:readonly ModelMessage[];credential:string;signal:AbortSignal}):AsyncIterable<string>;
+ stream(input:{model:string;messages:readonly ModelMessage[];credential:string;signal:AbortSignal;reportUsage?:(usage:ProviderUsage)=>void}):AsyncIterable<string>;
 }
 export type ModelEvent =
  | {readonly version:1;readonly runId:string;readonly sequence:number;readonly type:'started'}
@@ -34,6 +36,7 @@ export interface ModelServiceDeps {
  readonly credential:(id:string)=>Promise<string|null>;
  readonly allow:(actorId:string,profileId:string)=>boolean;
  readonly timeoutMs?:number;
+ readonly clock?:{readonly now:()=>number;readonly utc:()=>string};
 }
 const MAX_MESSAGES=128,MAX_INPUT=256*1024,MAX_OUTPUT=64*1024,MAX_RUNS=4;
 const id=(v:unknown):v is string=>typeof v==='string'&&/^[a-zA-Z0-9._-]{1,128}$/.test(v);
@@ -80,9 +83,19 @@ export function createModelService(deps:ModelServiceDeps){
   cancel(actorId:string,runId:string){const r=active.get(runId);if(!r||r.actorId!==actorId)return false;r.controller.abort();return true;},
   async run(actorId:string,profileId:string,messages:readonly ModelMessage[],emit:(event:ModelEvent)=>void,signal?:AbortSignal,permit?:()=>boolean){
    const runId=randomUUID();let sequence=0,output='',timedOut=false,registered=false;
+   let metricStart:{tick:number;utc:string}|null=null,firstVisibleTick:number|null=null;
+   let usage:ProviderUsage|null=null,usageReported=false,usageInvalid=false,usageOpen=false;
    const controller=new AbortController();
    let timer:ReturnType<typeof setTimeout>|undefined;
    let iterator:AsyncIterator<string>|undefined;
+   const clock=deps.clock??{now:()=>performance.now(),utc:()=>new Date().toISOString()};
+   const sample=()=>{try{const tick=clock.now(),utc=clock.utc();return Number.isFinite(tick)&&tick>=0&&typeof utc==='string'&&Number.isFinite(Date.parse(utc))&&new Date(utc).toISOString()===utc?{tick,utc}:null;}catch{return null;}};
+   const finishMetrics=(successful:boolean):RunMetrics|undefined=>{
+    if(!metricStart)return undefined;const end=sample();if(!end||end.tick<metricStart.tick)return undefined;
+    const elapsedMs=Math.floor(end.tick-metricStart.tick);
+    const first=firstVisibleTick!==null&&firstVisibleTick>=metricStart.tick&&firstVisibleTick<=end.tick?Math.floor(firstVisibleTick-metricStart.tick):null;
+    return Object.freeze({version:1,startedAt:metricStart.utc,endedAt:end.utc,elapsedMs,firstVisibleMs:first,usage:successful&&!usageInvalid?usage:null});
+   };
    const forward=()=>controller.abort();
    const event=(value:Omit<Extract<ModelEvent,{type:'started'}>,'version'|'runId'|'sequence'>|
     Omit<Extract<ModelEvent,{type:'delta'}>,'version'|'runId'|'sequence'>|
@@ -108,24 +121,35 @@ export function createModelService(deps:ModelServiceDeps){
     const secret=await abortable(Promise.resolve().then(()=>deps.credential(profile.credentialId)),controller.signal);
     check();
     if(typeof secret!=='string'||!secret||secret.length>8192||/[\r\n\0]/.test(secret))throw new ModelServiceError('configuration');
-    iterator=adapters.get(profile.adapterId)!.stream({model:profile.model,messages:normalized,credential:secret,signal:controller.signal})[Symbol.asyncIterator]();
+    const reportUsage=(value:ProviderUsage)=>{
+     if(!usageOpen||controller.signal.aborted)return;
+     if(usageReported){usageInvalid=true;usage=null;return;}
+     usageReported=true;const parsed=parseNormalizedProviderUsage(value);
+     if(parsed)usage=parsed;else{usageInvalid=true;usage=null;}
+    };
+    iterator=adapters.get(profile.adapterId)!.stream({model:profile.model,messages:normalized,credential:secret,signal:controller.signal,reportUsage})[Symbol.asyncIterator]();
+    metricStart=sample();usageOpen=true;
     while(true){
      check();
      const item=await abortable(Promise.resolve(iterator.next()),controller.signal);
      check();
-     if(item.done)break;
+     if(item.done){usageOpen=false;break;}
      if(typeof item.value!=='string'||!wellFormed(item.value))throw new ModelServiceError('protocol');
      if(!item.value)continue;
      if(Buffer.byteLength(output)+Buffer.byteLength(item.value)>MAX_OUTPUT)throw new ModelServiceError('limit');
+     if(firstVisibleTick===null){try{const tick=clock.now();if(Number.isFinite(tick)&&metricStart&&tick>=metricStart.tick)firstVisibleTick=tick;}catch{/* timing is optional */}}
      output+=item.value;event({type:'delta',text:item.value});
     }
     check();
     event({type:'completed'});
-    return Object.freeze({status:'completed' as const,runId,text:output});
+    const metrics=finishMetrics(true);
+    return Object.freeze({status:'completed' as const,runId,text:output,...(metrics?{metrics}:{})});
    }catch(e){
     const code:ModelFailure=timedOut?'timeout':controller.signal.aborted?'cancelled':e instanceof ModelServiceError?e.code:'provider';
+    usageOpen=false;
     try{event(code==='cancelled'?{type:'cancelled'}:{type:'failed',code});}catch{/* no retry on disconnected consumer */}
-    return Object.freeze({status:code==='cancelled'?'cancelled' as const:'failed' as const,runId,code});
+    const metrics=finishMetrics(false);
+    return Object.freeze({status:code==='cancelled'?'cancelled' as const:'failed' as const,runId,code,...(metrics?{metrics}:{})});
    }finally{
     if(timer!==undefined)clearTimeout(timer);
     controller.abort();

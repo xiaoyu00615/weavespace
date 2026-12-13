@@ -13,3 +13,7 @@ openai-compatible.ts 的 isUsageTail 已验证 prompt_tokens/completion_tokens/t
 
 ## 第一轮 RED 门禁 U01—U08
 U01 标准 fragmented UTF8 + usage trailer，正文、事件序列不变；U02 Agnes singleton + 额外字段，仅严格匹配 adapter；U03 无 usage 区分0，真实0保留；U04 非法/重复/缺失 DONE/工具尾帧仍失败，失败 usage unknown；U05 注入单调计时，隐藏 reasoning/空 delta 不算首字；U06 cancellation、失败保留已知 timing；U07 旧/可选 adapter callback 与 duplicate/invalid 处理，不能混入正文；U08 strict metrics decoder (unknown/extra/invalid)。原 M01—M08、adapter registry 回归保留；先跑首次 RED，再生产实现。不可提前声称通过。
+
+
+## 首轮 RED 结果及第一阶段实现
+Run 49060142182 / commit 37875e29：Win 150909536680、Ubuntu 150909537043，原 M01—M08 8/8，新增 U01—U08 0/8，全部因缺少真实 ModelService metrics / contract，属于预期 RED，0 skip/todo；Artifacts 16653905578 /16653402145。生产改动：新增严格 data-only metrics contract；标准及 Agnes 尾帧通过 [DONE] 才投影 Usage；adapter 可选 reportUsage，不改 SSE 正文与 ModelEvent；ModelService 在首个 adapter.next 前计时，以 performance.now 单调计时，失败/取消保留已知时长但 usage=null，旧适配器无 usage 即 null。新 U01—U08 保留作为 GREEN 目标。下一阶段接入 ProjectChatRuntime 和 sidecar 存储，尚未完成 Host 持久化与 renderer。

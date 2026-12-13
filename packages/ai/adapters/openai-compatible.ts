@@ -1,5 +1,6 @@
 import {ModelServiceError} from '../model-service.ts';
 import {ChatProtocolError} from './chat-protocol-error.ts';
+import {parseProviderUsage,type ProviderUsage} from '../../contracts/ai-run-metrics.ts';
 export type ChatFramePolicy={
  readonly id:string;
  readonly acceptUsageTail:(frame:Readonly<{choices?:unknown;usage?:unknown}>)=>boolean;
@@ -10,12 +11,12 @@ const counter=(v:unknown)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
 export function isUsageTail(frame:Readonly<{choices?:unknown;usage?:unknown}>):boolean{
  if(!Array.isArray(frame.choices)||frame.choices.length!==0||!frame.usage||typeof frame.usage!=='object'||Array.isArray(frame.usage))return false;
  const u=frame.usage as Record<string,unknown>;
- return counter(u.prompt_tokens)&&counter(u.completion_tokens)&&counter(u.total_tokens);
+ return parseProviderUsage(u)!==null;
 }
 export const openAiCompatiblePolicy:ChatFramePolicy=Object.freeze({id:'openai-compatible',acceptUsageTail:isUsageTail});
 /** Per-request state, independent from transport and model configuration. */
 export function createChatFrameParser(policy:ChatFramePolicy){
- let finished=false,done=false,tailSeen=false;
+ let finished=false,done=false,tailSeen=false,reportedUsage:ProviderUsage|null=null;
  function parseFrame(raw:string):string|null{
     if(raw==='[DONE]'){
      if(!finished)throw new ChatProtocolError('SSE_DONE_BEFORE_STOP');
@@ -28,7 +29,7 @@ export function createChatFrameParser(policy:ChatFramePolicy){
     const frame=parsed as {error?:unknown;choices?:unknown;usage?:unknown};
     if(frame.error)throw new ChatProtocolError('SSE_REMOTE_ERROR');
     if(finished){
-     if(!tailSeen&&policy.acceptUsageTail(frame)){tailSeen=true;return null;}
+     if(!tailSeen&&policy.acceptUsageTail(frame)){tailSeen=true;reportedUsage=parseProviderUsage(frame.usage);return null;}
      throw new ChatProtocolError('SSE_FRAME_AFTER_STOP');
     }
     if(!Array.isArray(frame.choices)||frame.choices.length!==1)throw new ChatProtocolError('SSE_CHOICES');
@@ -49,10 +50,10 @@ export function createChatFrameParser(policy:ChatFramePolicy){
     return typeof delta.content==='string'?delta.content:null;
    }
 
- return Object.freeze({parseFrame,isDone:()=>done});
+ return Object.freeze({parseFrame,isDone:()=>done,usage:()=>done?reportedUsage:null});
 }
 export interface ChatFrameAdapter {
  readonly id:string;
- createParser():{parseFrame(raw:string):string|null;isDone():boolean};
+ createParser():{parseFrame(raw:string):string|null;isDone():boolean;usage():ProviderUsage|null};
 }
 export const openAiCompatibleAdapter:ChatFrameAdapter=Object.freeze({id:openAiCompatiblePolicy.id,createParser:()=>createChatFrameParser(openAiCompatiblePolicy)});
