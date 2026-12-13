@@ -35,6 +35,8 @@ jobs:
             tests/native/ai-model-service.test.mjs \
             tests/native/ai-run-metrics.test.mjs \
             tests/native/ai-project-chat-runtime.test.mjs \
+            tests/suites/170-ai-work-state.test.ts \
+            tests/suites/195-ai-ux-04-composer.test.ts \
             tests/suites/194-ai-ux-03-conversation-view.test.ts \
             tests/suites/199-ai-ux-06b-usage-display.test.ts \
             tests/suites/200-ai-ux-07-session-usage-context.test.ts \
@@ -88,4 +90,50 @@ jobs:
             ${{ runner.temp }}/ai-chat-managed-${{ github.run_id }}-${{ github.run_attempt }}/
       - name: Source integrity
         if: always()
+        run: git diff --exit-code HEAD --
+
+  composer-browser:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Fixed SHA and browser syntax
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node --check tests/browser/ai-chat-composer-managed.test.mjs
+          npm ci --ignore-scripts
+          npm ci --prefix apps/shell
+      - name: Managed Chrome composer keyboard, IME, height and stop regression
+        shell: pwsh
+        env:
+          WS_AIUX04_BROWSER: '1'
+        run: |
+          $owned = node --input-type=module -e "import {realpathSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';console.log(mkdtempSync(join(realpathSync.native(tmpdir()),'ws-aiux04-browser-')))"
+          if ($LASTEXITCODE -ne 0 -or -not $owned) { throw 'TEMP setup failed' }
+          $env:WS_CI_OWNED_TEMP=$owned
+          $env:TEMP=$owned
+          $env:TMP=$owned
+          node tools/build-ai-session-native.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'session native build failed' }
+          node tools/build-ai-credential-native.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'credential native build failed' }
+          & .\tools\browser\run-ai-chat-managed.ps1
+      - name: Preserve independent composer evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v015-composer-browser
+          path: |
+            ci-exits.log
+            ${{ runner.temp }}/ai-chat-managed-${{ github.run_id }}-${{ github.run_attempt }}/
+      - name: Source integrity
+        if: always()
+        shell: bash
         run: git diff --exit-code HEAD --

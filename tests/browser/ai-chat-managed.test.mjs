@@ -219,7 +219,13 @@ try{
   await wait("!document.querySelector('input[aria-label=搜索项目]')");assert.equal(await ev("document.activeElement?.getAttribute('aria-label')"),'搜索项目');
   await shot('compact-navigation');
   await clickText(panel+' button','新建');await wait("!!document.querySelector('.ws-ai-chat__sessions select')?.value && !document.querySelector('.ws-ai-chat textarea')?.disabled");
+  const composerGeometry=async()=>ev(`(()=>{const f=document.querySelector('.ws-ai-chat__composer'),t=f.querySelector('.ws-ai-composer__toolbar'),a=f.querySelector('textarea'),m=f.querySelector('[role=meter]'),s=f.querySelector('.ws-ai-composer__send'),p=f.querySelector('.ws-ai-composer__model'),rect=e=>e.getBoundingClientRect(),tr=rect(t),fr=rect(f);return {height:fr.height,toolbar:tr.height,width:tr.width,textarea:rect(a).height,oneRow:[p,m,s].every(e=>{const r=rect(e);return r.top>=tr.top-1&&r.bottom<=tr.bottom+1&&r.left>=tr.left-1&&r.right<=tr.right+1}),used:m.dataset.aiInputUsed,limit:m.dataset.aiInputLimit,units:m.getAttribute('aria-valuetext'),footer:!!f.querySelector('.ws-ai-composer__footer'),sendSvg:!!s.querySelector('svg'),modelName:p.querySelector('select').selectedOptions[0].label,modelTitle:p.querySelector('select').title}})()`);
+  const idle=await composerGeometry();assert.ok(idle.height<=108&&idle.toolbar<=34&&idle.oneRow,'empty composer must fit compact one-row controls');
+  assert.equal(idle.footer,false);assert.equal(idle.sendSvg,true);assert.equal(idle.used,'0');assert.equal(idle.limit,'16384');assert.ok(idle.units.includes('非 Token'));assert.ok(idle.modelName.length>0&&idle.modelTitle.includes('browser-test'));
+  await shot('compact-composer-empty');
   await fill(panel+' textarea','浏览器验收问题');
+  const typed=await composerGeometry();assert.equal(typed.used,String('浏览器验收问题'.length));assert.equal(typed.limit,idle.limit);assert.ok(typed.height<=108);
+  assert.equal(await ev("document.querySelector('.ws-ai-composer__send').disabled"),false);
   await clickText(panel+' button','发送');
   await wait("document.querySelector('.ws-ai-chat__message--assistant [data-ai-chars]')?.dataset.aiChars==='1'");
   assert.equal(await ev("document.querySelector('.ws-ai-chat__message--assistant [data-ai-chars]')?.textContent"),'1 字符','first streamed character is reflected immediately');
@@ -244,6 +250,8 @@ try{
   await delay(100);
   const narrowNav=await ev("(()=>{const n=document.querySelector('.ws-ai-chat__navigation'),r=n.getBoundingClientRect();return {height:r.height,width:r.width,inside:[...n.querySelectorAll('select,button')].every(e=>{const q=e.getBoundingClientRect();return q.width>0&&q.left>=r.left-1&&q.right<=r.right+1})}})()");
   assert.ok(narrowNav.height<=64&&narrowNav.inside,'narrow navigation stays compact and within panel');
+  const narrowComposer=await ev("(()=>{const f=document.querySelector('.ws-ai-chat__composer'),r=f.getBoundingClientRect();return {height:r.height,inside:[...f.querySelectorAll('.ws-ai-composer__toolbar select,.ws-ai-composer__toolbar button,[role=meter]')].every(e=>{const q=e.getBoundingClientRect();return q.width>0&&q.left>=r.left-1&&q.right<=r.right+1})}})()");
+  assert.ok(narrowComposer.inside&&narrowComposer.height<=140,'narrow composer stays inside panel');
   await delay(200);
   assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true);
   await shot('narrow');await send('Emulation.clearDeviceMetricsOverride');

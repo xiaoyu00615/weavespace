@@ -2,6 +2,7 @@ import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import type {AiClientPort,AiConversation,AiProfile,AiProject} from '../../../packages/contracts/ai-client.ts';
 import './chat-panel.css';
 import {ChatActionButton} from '../components/chat-action.tsx';
+import {CURRENT_COMPOSER_INPUT_LIMIT} from '../composer-policy.ts';
 import type {AiWorkState} from '../work-state.ts';
 import {type AiModelVisual} from '../../../packages/contracts/ai-adapter-visual.ts';
 import {legacyAiTurnHistory,type AiTurnHistory} from '../../../packages/contracts/ai-turn-view.ts';
@@ -215,7 +216,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
  }
  async function send(){
   const r=ref(),original=r?work.message(r):'',content=original.trim();
-  if(!r||(!content&&!images.length)||(images.length>0&&!imagesAllowed)||(historicalImages&&!imagesAllowed)||original.length>16384||!profile||(modelStatus!=='ready'||confirmedModelRevision!==modelRevision)||locked||!historyConfirmed||active.current)return;
+  if(!r||(!content&&!images.length)||(images.length>0&&!imagesAllowed)||(historicalImages&&!imagesAllowed)||original.length>CURRENT_COMPOSER_INPUT_LIMIT||!profile||(modelStatus!=='ready'||confirmedModelRevision!==modelRevision)||locked||!historyConfirmed||active.current)return;
   const finish=work.begin();if(!finish)return;
   const controller=new AbortController(),stop=new AbortController();active.current=controller;activeStop.current=stop;
   const h=historyGeneration.current,key=JSON.stringify(r),selected=profiles.find(p=>p.id===profile);

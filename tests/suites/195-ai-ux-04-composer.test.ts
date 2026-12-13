@@ -56,3 +56,16 @@ test('AIUX04-K06 blocked history allows draft edits but not submission; no cross
  assert.equal(p.canSubmitComposer({draft:w.message(a),inputDisabled:false,sendDisabled:true,busy:false,composing:false}),false);
  w.setMessage(a,'changed');w.commitMessage(a,'draft');assert.equal(w.message(a),'changed');assert.equal(w.message(b),'other');
 });
+
+
+test('CHATUX04-C01 current capacity uses the single default and counts UTF-16 rather than tokens',async()=>{
+ const {composerInputCapacity,CURRENT_COMPOSER_INPUT_LIMIT}=await import('../../plugins/ai-chat/composer-policy.ts');
+ const {AI_MODEL_PARAMETER_DEFAULTS}=await import('../../packages/contracts/ai-model-parameters.ts');
+ assert.equal(CURRENT_COMPOSER_INPUT_LIMIT,AI_MODEL_PARAMETER_DEFAULTS.maxInputChars);
+ assert.deepEqual(composerInputCapacity('中😀'),{used:3,maxChars:16384,fraction:3/16384,near:false,over:false});
+ assert.deepEqual(composerInputCapacity(''),{used:0,maxChars:16384,fraction:0,near:false,over:false});
+ assert.deepEqual(composerInputCapacity('abc',2),{used:3,maxChars:2,fraction:1,near:true,over:true});
+ assert.equal(composerInputCapacity('x'.repeat(14745)).near,false);assert.equal(composerInputCapacity('x'.repeat(14746)).near,true);
+ assert.equal(composerInputCapacity('x'.repeat(16384)).over,false);assert.equal(composerInputCapacity('x'.repeat(16385)).over,true);
+ for(const n of [0,-1,NaN,2.5,Infinity])assert.throws(()=>composerInputCapacity('a',n),RangeError);
+});

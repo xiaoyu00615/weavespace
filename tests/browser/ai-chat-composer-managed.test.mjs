@@ -265,6 +265,10 @@ try{
  await test('AIUX04-B12 height grows, clamps, scrolls and shrinks; independent session draft',async()=>{
   const n=countSends(),height=()=>ev("document.querySelector('.ws-ai-chat textarea').getBoundingClientRect().height");
   await replaceDraft('short');await wait("document.querySelector('.ws-ai-chat textarea').getBoundingClientRect().height===48");
+  const cap=await ev("(()=>{const m=document.querySelector('.ws-ai-input-capacity'),f=document.querySelector('.ws-ai-chat__composer'),t=f.querySelector('.ws-ai-composer__toolbar');return {used:m.dataset.aiInputUsed,limit:m.dataset.aiInputLimit,height:f.getBoundingClientRect().height,toolbar:t.getBoundingClientRect().height,footer:!!f.querySelector('.ws-ai-composer__footer'),modelInRow:!!t.querySelector('.ws-ai-composer__model select'),text:m.getAttribute('aria-valuetext')}})()");
+  assert.equal(cap.used,'5');assert.equal(cap.limit,'16384');assert.equal(cap.footer,false);assert.equal(cap.modelInRow,true);assert.ok(cap.height<=108&&cap.toolbar<=34);assert.ok(cap.text.includes('非 Token'));
+  await ev("document.querySelector('.ws-ai-input-capacity').focus()");
+  assert.equal(await ev("document.activeElement?.getAttribute('role')"),'meter');
   await replaceDraft('one\ntwo\nthree\nfour');await wait("document.querySelector('.ws-ai-chat textarea').getBoundingClientRect().height>48");assert.ok(await height()<176);
   const long=Array.from({length:30},(_,i)=>'line '+i).join('\n');await replaceDraft(long);
   await wait("document.querySelector('.ws-ai-chat textarea').getBoundingClientRect().height===176");

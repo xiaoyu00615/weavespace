@@ -4,7 +4,7 @@ import {ChatActionButton,ChatIcon} from './chat-action.tsx';
 import type {AiProfile,AiProject} from '../../../packages/contracts/ai-client.ts';
 import type {SessionTitleView} from '../../../packages/contracts/ai-session-title-view.ts';
 import {buildSessionNavigation,filterModelNavigation,normalizeSessionTitle} from '../session-navigation.ts';
-function Picker({label,value,onChange,disabled,placeholder,children,search,onSearch,note}:{label:string;value:string;onChange(v:string):void;disabled:boolean;placeholder:string;children:ReactNode;search:string;onSearch(v:string):void;note?:string}){
+function Picker({label,value,onChange,disabled,placeholder,children,search,onSearch,note,selectedTitle}:{label:string;value:string;onChange(v:string):void;disabled:boolean;placeholder:string;children:ReactNode;search:string;onSearch(v:string):void;note?:string;selectedTitle?:string}){
  const [open,setOpen]=useState(false),button=useRef<HTMLButtonElement>(null),input=useRef<HTMLInputElement>(null),root=useRef<HTMLDivElement>(null);
  const compact=label!=='模型';
  useEffect(()=>{if(open&&!disabled)input.current?.focus();},[open,disabled]);
@@ -17,7 +17,7 @@ function Picker({label,value,onChange,disabled,placeholder,children,search,onSea
   return()=>document.removeEventListener('pointerdown',dismiss,true);
  },[open,onSearch]);
  return <div ref={root} className={compact?"ws-ai-picker ws-ai-picker--compact":"ws-ai-picker"} data-ai-picker={label} onKeyDown={e=>{if(open&&e.key==='Escape'&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.stopPropagation();e.preventDefault();close();}}}>
-  <div className="ws-ai-picker__row"><label>{compact?<ChatIcon name={label==='项目'?'folder':'message'}/>:<span>{label}</span>}<select aria-label={label} value={value} disabled={disabled} onChange={e=>{onChange(e.target.value);if(open)close();}}><option value="">{placeholder}</option>{children}</select></label>
+  <div className="ws-ai-picker__row"><label>{compact?<ChatIcon name={label==='项目'?'folder':'message'}/>:<span>{label}</span>}<select aria-label={label} title={selectedTitle} value={value} disabled={disabled} onChange={e=>{onChange(e.target.value);if(open)close();}}><option value="">{placeholder}</option>{children}</select></label>
    <ChatActionButton buttonRef={button} icon="search" label={'搜索'+label} aria-expanded={open} disabled={disabled} onClick={()=>open?close():setOpen(true)}/></div>
   {open&&<div className="ws-ai-picker__search"><input ref={input} aria-label={'搜索'+label} value={search} maxLength={128} placeholder={'搜索'+label+'…'} onChange={e=>onSearch(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229)e.preventDefault();}}/>{note&&<span role="status">{note}</span>}</div>}
  </div>;
@@ -35,8 +35,10 @@ export function SessionPicker({ids,titles,recent,value,disabled,onChange,loading
 }
 export function ModelPicker({profiles,value,disabled,onChange}:{profiles:readonly AiProfile[];value:string;disabled:boolean;onChange(v:string):void}){
  const [q,setQ]=useState('');const all=filterModelNavigation(profiles),matched=filterModelNavigation(profiles,q),rows=all.filter(p=>p.id===value||matched.some(m=>m.id===p.id));
- const option=(p:AiProfile)=><option key={p.id} value={p.id}>{p.label} · {p.model} · {p.id}</option>;
- return <Picker label="模型" value={value} disabled={disabled} onChange={onChange} placeholder="选择模型" search={q} onSearch={setQ} note={q&&matched.length===0?'未找到匹配模型':undefined}>{rows.filter(p=>!p.providerId).map(option)}{[...new Map(rows.filter(p=>p.providerId).map(p=>[p.providerId!,p.providerName??p.providerId!])).entries()].map(([id,name])=><optgroup key={id} label={name}>{rows.filter(p=>p.providerId===id).map(option)}</optgroup>)}</Picker>;
+ const full=(p:AiProfile)=>[p.label,p.providerName,p.model,p.id].filter(Boolean).join(' · ');
+ const option=(p:AiProfile)=><option key={p.id} value={p.id} label={all.filter(x=>x.label===p.label).length>1?full(p):p.label} title={full(p)}>{full(p)}</option>;
+ const selected=all.find(p=>p.id===value);
+ return <Picker label="模型" selectedTitle={selected?full(selected):undefined} value={value} disabled={disabled} onChange={onChange} placeholder="选择模型" search={q} onSearch={setQ} note={q&&matched.length===0?'未找到匹配模型':undefined}>{rows.filter(p=>!p.providerId).map(option)}{[...new Map(rows.filter(p=>p.providerId).map(p=>[p.providerId!,p.providerName??p.providerId!])).entries()].map(([id,name])=><optgroup key={id} label={name}>{rows.filter(p=>p.providerId===id).map(option)}</optgroup>)}</Picker>;
 }
 export function SessionRename({row,disabled,onRename}:{row:SessionTitleView|undefined;disabled:boolean;onRename(title:string):Promise<boolean>}){
  const [open,setOpen]=useState(false),[draft,setDraft]=useState(''),[saving,setSaving]=useState(false),[error,setError]=useState('');
