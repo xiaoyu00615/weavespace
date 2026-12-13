@@ -29,6 +29,10 @@ jobs:
         run: |
           set -o pipefail
           node --experimental-strip-types --test tests/suites/185-ai-provider-model-config.test.ts tests/suites/192-ai-ux-02a-adapter-visual.test.ts 2>&1 | tee ai-ux-02a.tap
+      - name: Root typecheck
+        run: |
+          npm ci --ignore-scripts
+          npm run typecheck
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4

@@ -79,3 +79,19 @@ test('AIUX02A-V07 current activation changes icon, never alters source identity 
  const again=p.resolveAdapterVisual(endpoint,snapshot.wireModel,[plugin]);
  assert.equal(first.source,'plugin');assert.equal(off.source,'default');assert.deepEqual(first,again);assert.equal(JSON.stringify(snapshot),before);
 });
+
+test('AIUX02A-V08 global command ceiling, sparse arrays and command accessors',async()=>{
+ const p=await codec(),v=visual(),s=pathShape();let reads=0;
+ const command=Object.defineProperty(['M',2,3],1,{enumerable:true,get(){reads++;return 2;}});
+ const sparse=new Array(2);sparse[1]=s;
+ for(const shapes of [sparse,[{...s,commands:[command]}],Array.from({length:3},()=>({...s,commands:Array.from({length:22},()=>['M',1,2])}))])assert.equal(p.parseAiAdapterVisual({...v,icon:{...v.icon,shapes}}),null);
+ assert.equal(reads,0);
+});
+test('AIUX02A-V09 invalid builtin and getter contribution safely default without executing getter',async()=>{
+ const p=await registry();let reads=0;
+ const getter=Object.defineProperty({matches:match},'visual',{get(){reads++;return visual();}});
+ assert.equal(p.resolveAdapterVisual(endpoint,model,[getter]).diagnostic,'invalid');
+ assert.equal(reads,0);
+ assert.equal(p.resolveAdapterVisual(endpoint,model,[],[builtin,{...builtin}]).diagnostic,'conflict');
+ assert.equal(p.resolveAdapterVisual(endpoint,model,[{matches:match,visual:null}],[builtin]).source,'default');
+});

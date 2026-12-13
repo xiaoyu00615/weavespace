@@ -21,3 +21,6 @@ packages/contracts/ai-adapter-visual.ts（无 Node/DOM 依赖，Host 与 Rendere
  
 ## 阶段门禁
 V01—V07 纯契约首次 RED；随后补真实 Host lifecycle / 精确 owner、真实 catalog endpoint/model 映射、旧 Host 与 Renderer、实时启停/重启、历史名称不变、真实 Chrome 安全渲染。独立新分支，不合 main、不发布；不启用 DSH。原阶段验证代码与断言不降级。
+
+## 首次 RED 与纯契约实现
+固定 SHA 9c52677745a36210a4961f7aed38acd5d4d20031 / Run 49053550067，Windows 150888015590、Ubuntu 150888015918 原始日志均 13 tests / 6 pass / 7 fail / 0 skip / 0 todo。原 provider-model 配置 6/6，V01—V07 仅因缺 visual codec/registry 预期失败；Artifact 16650497415 / 16651045686。新增共享 data-only SVG codec、默认 robot、独立 resolver；深冻结、严格属性与坐标、全图命令限额、显式 fallback/diagnostic；V08—V09 新增稀疏数组/访问器/全局预算与 builtin 冲突负对照。原 V01—V07 未变。未接入实际 Host、Agnes、Shell，不声称图标已显示或插件启停通过。CI 待核验。
