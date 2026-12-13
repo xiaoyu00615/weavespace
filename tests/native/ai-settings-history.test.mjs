@@ -19,7 +19,7 @@ test('HF09-02 selection hints are scoped by verified project data identity and m
  assert.deepEqual(work.selection('p','data-one',['s1','s2'],['m1','m2']),{sessionId:'s2',profileId:'m2'});
  assert.deepEqual(work.selection('p','data-two',['s1','s2'],['m1','m2']),{sessionId:'s1',profileId:'m1'});
  assert.deepEqual(work.selection('q','data-one',['s1','s2'],['m1','m2']),{sessionId:'s1',profileId:'m1'});
- assert.deepEqual(work.selection('p','data-one',['s1'],['m1']),{sessionId:'s1',profileId:'m1'});
+ assert.deepEqual(work.selection('p','data-one',['s1'],['m1']),{sessionId:'s1',profileId:''},'an explicitly saved model that is no longer available must fail closed instead of silently switching providers');
  assert.equal(work.canDeactivate(),true,'selection hints do not create drafts');
  assert.equal(work.resetClean(),true);
  assert.deepEqual(work.selection('p','data-one',['s1','s2'],['m1','m2']),{sessionId:'s2',profileId:'m2'});

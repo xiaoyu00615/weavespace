@@ -45,6 +45,7 @@ jobs:
             tests/suites/187-ai-provider-probe.test.ts \
             tests/suites/188-ai-provider-management.test.ts \
             tests/suites/189-ai-selection-preferences.test.ts \
+            tests/native/ai-settings-history.test.mjs \
             tests/suites/190-ai-ux-01-profile-navigation.test.ts \
             tests/suites/191-ai-ux-02-turn-metadata.test.ts \
             tests/suites/192-ai-ux-02a-adapter-visual.test.ts \
@@ -93,7 +94,7 @@ jobs:
             tests/native/ai-run-metrics.test.mjs \
             tests/native/ai-approved-provider-store.test.mjs \
             tests/native/ai-provider-approval-process.test.mjs \
-            tests/native/ai-settings-history.test.mjs 2>&1 | tee ai-ux-08-native.tap
+            tests/native/ai-provider-approval-process.test.mjs 2>&1 | tee ai-ux-08-native.tap
       - name: Fixed old Host and V1 session compatibility
         if: runner.os == 'Windows'
         shell: pwsh
