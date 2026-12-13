@@ -53,3 +53,54 @@ export function chunkName(ref:ImageReference,index:number):string{
  if(!digest(ref.digest)||!Number.isSafeInteger(index)||index<0||index>=Math.ceil(ref.bytes/IMAGE_CHUNK_BYTES))throw Error('invalid chunk');
  return 'image-'+ref.digest+'-'+String(index).padStart(3,'0')+'.bin';
 }
+
+/** Structural admission before invoking a platform decoder. Bounded by input size.
+ * Original bytes are preserved; this is not metadata stripping or sanitization. */
+export const IMAGE_MAX_EDGE=8192, IMAGE_MAX_PIXELS=16*1024*1024, IMAGE_TURN_MAX_PIXELS=32*1024*1024;
+const crcTable=Uint32Array.from({length:256},(_,i)=>{let c=i;for(let j=0;j<8;j++)c=c&1?0xedb88320^(c>>>1):c>>>1;return c>>>0;});
+function crc(b:Buffer,start:number,end:number):number{let c=0xffffffff;for(let i=start;i<end;i++)c=crcTable[(c^b[i])&255]^(c>>>8);return (c^0xffffffff)>>>0;}
+export function imageContainerValid(type:ImageMime,b:Buffer):boolean{
+ if(b.length>IMAGE_MAX_BYTES||!matchesImageSignature(type,b))return false;
+ if(type==='image/png'){
+  let pos=8,idat=false,ihdr=false;
+  while(pos+12<=b.length){
+   const len=b.readUInt32BE(pos),end=pos+12+len;if(end>b.length)return false;
+   const name=b.toString('latin1',pos+4,pos+8);
+   if(!/^[A-Za-z]{4}$/.test(name)||crc(b,pos+4,end-4)!==b.readUInt32BE(end-4))return false;
+   if(!ihdr){if(name!=='IHDR'||len!==13)return false;ihdr=true;const w=b.readUInt32BE(pos+8),h=b.readUInt32BE(pos+12);if(!w||!h||w>IMAGE_MAX_EDGE||h>IMAGE_MAX_EDGE||w*h>IMAGE_MAX_PIXELS)return false;}
+   else if(name==='IHDR')return false;
+   if(name==='acTL'||name==='fcTL'||name==='fdAT')return false;
+   if(name==='IDAT')idat=true;
+   if(name==='IEND')return len===0&&idat&&end===b.length;
+   pos=end;
+  }
+  return false;
+ }
+ if(type==='image/jpeg')return b[b.length-2]===255&&b[b.length-1]===217;
+ if(b.readUInt32LE(4)!==b.length-8)return false;
+ let pos=12,frames=0;
+ while(pos+8<=b.length){
+  const kind=b.toString('latin1',pos,pos+4),len=b.readUInt32LE(pos+4),end=pos+8+len+(len%2);
+  if(end>b.length||kind==='ANIM'||kind==='ANMF')return false;
+  if(kind==='VP8X'&&(len!==10||(b[pos+8]&2)!==0))return false;
+  if(kind==='VP8 '||kind==='VP8L')frames++;
+  pos=end;
+ }
+ return pos===b.length&&frames===1;
+}
+export type ImageDecodeResult={readonly status:'ready';readonly width:number;readonly height:number}|{readonly status:'invalid'|'limit'|'unavailable'};
+export type ImageDecoder=(mime:ImageMime,bytes:Buffer)=>ImageDecodeResult;
+export function validateDecodedImages(images:readonly PreparedImage[],decoder:ImageDecoder|undefined):'ready'|'invalid'|'unavailable'{
+ if(!decoder)return 'unavailable';
+ let pixels=0;
+ try{
+  for(const image of images){
+   if(!imageContainerValid(image.reference.mimeType,image.data))return 'invalid';
+   const r=decoder(image.reference.mimeType,Buffer.from(image.data));
+   if(r?.status==='unavailable')return 'unavailable';
+   if(r?.status!=='ready'||!Number.isSafeInteger(r.width)||!Number.isSafeInteger(r.height)||r.width<1||r.height<1||r.width>IMAGE_MAX_EDGE||r.height>IMAGE_MAX_EDGE||r.width*r.height>IMAGE_MAX_PIXELS)return 'invalid';
+   pixels+=r.width*r.height;if(pixels>IMAGE_TURN_MAX_PIXELS)return 'invalid';
+  }
+  return 'ready';
+ }catch{return 'unavailable';}
+}

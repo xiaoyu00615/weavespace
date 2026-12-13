@@ -12,9 +12,11 @@ import { MAX_SESSION_SEGMENT_BYTES, MAX_SESSION_SEGMENTS, recoverSession,
   type SessionRecovery } from './ai-session-transaction.ts';
 import { MAX_TURN_METADATA_BYTES, messageMetadataName, terminalMetadataName, encodeMessageMetadata, decodeMessageMetadata, encodeTerminalMetadata, decodeTerminalMetadata, encodeRunMetricsMetadata, decodeRunMetricsMetadata, runMetricsName, projectCommittedTurns, type StoredRunMetrics, type CommittedMessage, type CommittedTurn, type MessageMetadata, type TerminalMetadata } from './ai-turn-metadata.ts';
 
-import {prepareImages,imageDigest,matchesImageSignature,chunkName,IMAGE_CHUNK_BYTES,IMAGE_SESSION_MAX_BYTES,type ImageInput,type PreparedImage,type ImageReference} from './ai-image-attachment.ts';
+import {prepareImages,imageDigest,matchesImageSignature,chunkName,IMAGE_CHUNK_BYTES,IMAGE_SESSION_MAX_BYTES,type ImageInput,type PreparedImage,type ImageReference,validateDecodedImages,type ImageDecoder} from './ai-image-attachment.ts';
 
 export interface SessionNativePort {
+  /** Host platform decoder; absence fails closed for images only. */
+  validateImage?:ImageDecoder;
   readFile(parent:unknown,name:string,maxBytes:number):Buffer;
   createFile(parent:unknown,name:string,bytes:Buffer):unknown;
   publishNoReplace(parent:unknown,stage:unknown,name:string):boolean;
@@ -181,6 +183,9 @@ export function appendStoredImageTurn(c:SessionStoreContext,request:SessionAppen
  if(request?.message?.role!=='user'||Object.hasOwn(request.message,'images'))return fail('invalid');
  const prepared=prepareImages(images);
  if(!prepared)return fail('invalid');
+ const decoded=validateDecodedImages(prepared,c.port.validateImage?.bind(c.port));
+ if(!admitted(c,'append'))return fail('unavailable');
+ if(decoded!=='ready')return fail(decoded);
  const enriched={...request,message:{...request.message,images:prepared.map(x=>x.reference)}};
  return appendTurn(c,enriched,metadata,prepared);
 }
@@ -384,6 +389,11 @@ export function readStoredTurnImages(c:SessionStoreContext,revision:number):Stor
   const r=readImage(c,ref,'read');
   if(r.status!=='ready')return {status:r.status};
   images.push(Object.freeze({reference:r.reference,data:r.data}));
+ }
+ if(images.length){
+  const decoded=validateDecodedImages(images,c.port.validateImage?.bind(c.port));
+  if(!admitted(c,'read'))return fail('unavailable');
+  if(decoded!=='ready')return fail(decoded==='invalid'?'conflict':'unavailable');
  }
  return admitted(c,'read')?Object.freeze({status:'ready',images:Object.freeze(images)}):fail('unavailable');
 }
