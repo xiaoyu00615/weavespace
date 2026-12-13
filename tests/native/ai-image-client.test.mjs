@@ -92,3 +92,13 @@ test('COMPAT02B client preserves safe codec failure without replay or fake commi
   assert.equal(calls.filter(x=>x.endsWith('/send')).length,0);
  }finally{globalThis.fetch=original;}
 });
+
+
+test('AI availability is denied locally in Demo without probing the managed Host',async()=>{
+ const original=globalThis.fetch;let calls=0;
+ globalThis.fetch=async()=>{calls++;throw Error('Demo must not make an AI Host request');};
+ try{
+  assert.equal(await createAiClient(()=>false).availability(),'not-allowed');
+  assert.equal(calls,0);
+ }finally{globalThis.fetch=original;}
+});

@@ -514,7 +514,7 @@ test('ACT08 authorization lost during native approval prevents persistence',asyn
 
 test('AIUX02-W04 real HTTP capability, versioned send, legacy read and restart',async()=>fixture(async f=>{
  const q={projectId:f.A.projectId};
- assert.deepEqual(await f.post('turn-capabilities',q),{status:200,body:{status:'ready',turnProtocol:1}});
+ assert.deepEqual(await f.post('turn-capabilities',q),{status:200,body:{status:'ready',turnProtocol:1,imageProtocol:1}});
  assert.equal((await f.post('turn-capabilities',{projectId:f.B.projectId})).status,403);
  const c=await f.post('create',q);assert.equal(c.status,200);const ref=c.body.ref;
  const body={...ref,profileId:'test',content:'你好😀',turnProtocol:1,displayName:'鱼玖'};
