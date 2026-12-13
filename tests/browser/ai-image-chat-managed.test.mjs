@@ -47,7 +47,20 @@ const cases=[];
 try{
  await send('Runtime.enable');await send('Page.enable');await send('DOM.enable');await send('Network.enable');await send('Page.navigate',{url});
  await wait("document.querySelector('.toolbar__mode')?.dataset.mode==='demo'");
- await click('#workbench-nav-plugins');await click('[data-plugin-select="weavespace.ai-chat"]');await wait(q('[data-plugin="weavespace.ai-chat"]')+'!==null');
+ await click('#workbench-nav-plugins');
+ if(process.env.WS_PLUGIN_CATALOG_INTEGRATION==='1'){
+  const ai='[data-plugin-select="weavespace.ai-chat"]',category='[data-plugin-category="side-panels"]';
+  await wait(q(ai)+'!==null');
+  await click(category);await wait(q(ai)+'!==null && '+q('[data-plugin-select="weavespace.markdown"]')+'===null');
+  await click('[data-plugin-view="list"]');await click(ai);
+  await wait(q('[aria-label="插件详细介绍"]')+'!==null && '+q('[data-plugin="weavespace.ai-chat"]')+'!==null');
+  await shot('catalog-list-ai');
+  await click('[data-plugin-view="cards"]');await wait(q('[aria-label="插件卡片列表"]')+'!==null && '+q(ai)+'!==null');
+  await click('[data-plugin-category="all"]');await wait(q('[data-plugin-select="weavespace.markdown"]')+'!==null');
+  await shot('catalog-cards-all');
+  cases.push('catalog category and card/list mode preserve AI plugin identity');
+ }
+ await click('[data-plugin-select="weavespace.ai-chat"]');await wait(q('[data-plugin="weavespace.ai-chat"]')+'!==null');
  if(await ev(q('[data-plugin="weavespace.ai-chat"]')+'.dataset.active')!=='true')await click('[data-plugin="weavespace.ai-chat"]');
  await wait(q('[data-plugin="weavespace.ai-chat"]')+'.dataset.active==="true"');
  await click('#workbench-nav-projects');await click('.toolbar__mode[data-mode="demo"]');await click('.toolbar__popover[aria-label="模式"] button:first-of-type');

@@ -1,7 +1,7 @@
 name: WeaveSpace AI-IMAGE-01D image transport and context
 on:
   push:
-    branches: [wip/ai-image-input-01d-multimodal-chat]
+    branches: [wip/ai-image-input-01d-multimodal-chat, wip/plugin-catalog-integration-01]
 permissions:
   contents: read
 jobs:
@@ -25,6 +25,9 @@ jobs:
       - run: npm ci --prefix apps/shell
       - name: Image input wire contract
         run: node --experimental-strip-types --test tests/native/ai-image-input-wire.test.mjs tests/native/ai-project-image-chat.test.mjs tests/native/ai-project-chat-runtime.test.mjs tests/native/ai-image-attachment-store.test.mjs tests/native/ai-renderer-client.test.mjs tests/native/ai-image-client.test.mjs tests/native/ai-image-draft.test.mjs tests/suites/195-ai-ux-04-composer.test.ts
+      - name: Focused plugin catalog contract
+        if: github.ref_name == 'wip/plugin-catalog-integration-01'
+        run: node --experimental-strip-types --test tests/suites/23-plugin-catalog-categories.test.ts
       - name: Root typecheck
         run: npm run typecheck
       - name: Host typecheck
@@ -44,6 +47,7 @@ jobs:
         shell: pwsh
         env:
           WS_AI_IMAGE_BROWSER: '1'
+          WS_PLUGIN_CATALOG_INTEGRATION: ${{ github.ref_name == 'wip/plugin-catalog-integration-01' && '1' || '0' }}
           WS_CFG08_BROWSER: '1'
         run: |
           $env:WS_CI_OWNED_TEMP = Join-Path $env:RUNNER_TEMP ("ws-ai-image-owned-" + $env:GITHUB_RUN_ID + "-" + $env:GITHUB_RUN_ATTEMPT)
