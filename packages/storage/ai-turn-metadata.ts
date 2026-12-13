@@ -108,7 +108,7 @@ function terminalOf(v:unknown,c:CommittedMessage):TerminalMetadata|null{
  if(Object.hasOwn(r,'code')&&(typeof r.code!=='string'||!CODE.test(r.code)))return null;
  return Object.freeze({turnId:r.turnId,status:r.status,at:r.at,stage:r.stage,...(typeof r.code==='string'?{code:r.code}:{})});
 }
-function envelope(scope:SessionScope,c:CommittedMessage,metadata:MessageMetadata|TerminalMetadata,kind:'message'|'terminal'|'metrics'):string|null{
+function envelope(scope:SessionScope,c:CommittedMessage,metadata:MessageMetadata|TerminalMetadata|StoredRunMetrics,kind:'message'|'terminal'|'metrics'):string|null{
  const raw=JSON.stringify({version:1,kind,projectDataId:scope.projectDataId,sessionId:scope.sessionId,digest:c.digest,revision:c.revision,metadata});
  return Buffer.byteLength(raw,'utf8')<=MAX_TURN_METADATA_BYTES?raw:null;
 }

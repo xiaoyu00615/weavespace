@@ -10,7 +10,7 @@ import {MAX_TITLE_REVISIONS,MAX_TITLE_RECORD_BYTES,titleSlotName,titleScope,pars
 import { MAX_SESSION_SEGMENT_BYTES, MAX_SESSION_SEGMENTS, recoverSession,
   planSessionAppend, type SessionScope, type SessionAppendRequest,
   type SessionRecovery } from './ai-session-transaction.ts';
-import { MAX_TURN_METADATA_BYTES, messageMetadataName, terminalMetadataName, encodeMessageMetadata, decodeMessageMetadata, encodeTerminalMetadata, encodeRunMetricsMetadata, decodeRunMetricsMetadata, runMetricsName, projectCommittedTurns, type StoredRunMetrics, type CommittedMessage, type CommittedTurn, type MessageMetadata, type TerminalMetadata } from './ai-turn-metadata.ts';
+import { MAX_TURN_METADATA_BYTES, messageMetadataName, terminalMetadataName, encodeMessageMetadata, decodeMessageMetadata, encodeTerminalMetadata, decodeTerminalMetadata, encodeRunMetricsMetadata, decodeRunMetricsMetadata, runMetricsName, projectCommittedTurns, type StoredRunMetrics, type CommittedMessage, type CommittedTurn, type MessageMetadata, type TerminalMetadata } from './ai-turn-metadata.ts';
 
 export interface SessionNativePort {
   readFile(parent:unknown,name:string,maxBytes:number):Buffer;

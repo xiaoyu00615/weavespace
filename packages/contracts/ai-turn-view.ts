@@ -5,7 +5,7 @@ export interface AiTurnMessage {
  readonly metadataState:'recorded'|'missing'|'invalid'|'unavailable';
  readonly at?:string;readonly displayName?:string;readonly model?:AiTurnModel;readonly turnId?:string;
 }
-import type {RunMetrics} from './ai-run-metrics.ts';
+import {parseRunMetrics,type RunMetrics} from './ai-run-metrics.ts';
 export interface AiConversationTurn {
  readonly turnId:string|null;readonly status:'completed'|'failed'|'cancelled'|'unconfirmed'|'unknown'|'legacy';
  readonly user?:AiTurnMessage;readonly assistant?:AiTurnMessage;readonly metrics?:RunMetrics;
