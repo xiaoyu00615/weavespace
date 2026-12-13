@@ -38,6 +38,8 @@ export function createShellDiagnostics(bundledIds:readonly string[]){
     return value;
    }catch(error){emit('PLUGIN_CHANGE_RESULT',{pluginId,action,result:'UNKNOWN',level:'ERROR'});throw error;}
   },
+  // Return a copy of the original trusted bundled IDs, not log-derived IDs.
+  exportPluginIds:()=>new Set(knownPluginIds),
   snapshot:()=>buffer?.snapshot()??Object.freeze([]),
   health:()=>buffer?.health()??Object.freeze({records:0,bytes:0,dropped:0,rejected:0})
  });

@@ -55,3 +55,5 @@
 .diag-empty {padding:22px 12px;text-align:center;color:var(--muted);font-size:12px}
 @container workbench-page (max-width:900px){.diag-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.diag-results{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(140px,1fr) minmax(85px,35%);min-height:230px}.diag-detail{border-inline-start:0;border-top:1px solid var(--border)}}
 @container workbench-page (max-width:480px){.diag-tabs{gap:10px}.diag-metrics{gap:8px}.diag-metrics section{padding:10px}.diag-filter-row label{flex-basis:105px}}
+
+.diag-export{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}.diag-export span{font-size:12px;color:var(--muted);overflow-wrap:anywhere}.diag-export .chip:disabled{opacity:.48;cursor:not-allowed}

@@ -5,7 +5,7 @@ import {rootTokenOf} from '../../packages/storage/index.ts';
 import {createDiagnosticRecorder,observeHostStart,observeHostStop} from '../../packages/observability/index.ts';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {mkdtempSync,readFileSync,existsSync,mkdirSync,writeFileSync,rmSync,openSync,closeSync} from 'node:fs';
+import {mkdtempSync,readFileSync,existsSync,mkdirSync,writeFileSync,rmSync,openSync,closeSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createServer} from 'node:net';
@@ -184,6 +184,20 @@ try{
  await click('[data-diagnostic-tab=live]');await wait(q(state)+'?.dataset.hostDiagnosticState==="idle"');assert.deepEqual(await snapshot(),[]);await click('[data-diagnostic-tab=overview]');
  await p.send('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});await p.send('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});await wait(q('[data-diagnostic-tab=live]')+'.getAttribute("aria-selected")==="true"');
  await screenshot('UI01B-keyboard');pass('UI01B',{scope:'event/result/run filters, invalid draft, active source disposal, shell snapshot, keyboard tabs'});
+ // Actual user download into an owned temporary folder; no intercepted Blob or fake API.
+ const downloadDir=join(temp,'diagnostic-downloads');mkdirSync(downloadDir);
+ const browserEndpoint=(await(await fetch('http://127.0.0.1:'+cdp+'/json/version')).json()).webSocketDebuggerUrl;
+ const downloadControl=await connect(browserEndpoint);
+ try{
+  await downloadControl.send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:downloadDir});
+  await wait(q(state)+'?.dataset.hostDiagnosticState==="idle"');assert.equal(await ev(q('[data-diagnostic-export]')+'.disabled'),true);
+  await click(startQuery);await ready();await click(pause);
+  const expected=await snapshot(),exportRequests=await requests();await click('[data-diagnostic-export]');
+  const name=await until(()=>readdirSync(downloadDir).find(n=>/^weavespace-diagnostics-live-.*\.json$/.test(n)),'actual diagnostic JSON download');
+  const exported=JSON.parse(readFileSync(join(downloadDir,name),'utf8'));assert.equal(exported.kind,'weavespace-diagnostic-snapshot');assert.equal(exported.source,'live');assert.equal(exported.scope,'loaded-filtered-rows');assert.equal(exported.partial,true);assert.equal(exported.count,expected.length);assert.deepEqual(exported.records.map(r=>r.event),expected.map(r=>r.event));assertPrivate(exported);assert.equal(await requests(),exportRequests);
+  await choose(level,'ERROR');assert.equal(await ev(q('[data-diagnostic-export]')+'.disabled'),true);
+  pass('DIAG04A-BROWSER',{scope:'actual browser download, loaded snapshot order, no extra request, privacy and dirty filter denial',count:exported.count});
+ }finally{downloadControl.ws.close();}
  await closeBrowser();await closeHost();
  assert.ok(existsSync(join(storeDir,'diagnostics-v1','owner-v1'))&&!existsSync(join(storeDir,'workspace.lock')));
  console.log('DIAG03C-BROWSER real managed Host native history pause resume filters privacy viewport PASS');
