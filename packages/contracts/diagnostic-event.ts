@@ -10,13 +10,13 @@ export const DIAGNOSTIC_EVENT_RULES=Object.freeze({
  HOST_STARTING:'host',HOST_READY:'host',HOST_START_FAILED:'host',HOST_STOPPING:'host',HOST_STOPPED:'host',HOST_STOP_FAILED:'host',
  SHELL_READY:'shell',NAVIGATION_CHANGED:'shell',
  PLUGIN_REGISTERED:'plugin',PLUGIN_BLOCKED:'plugin',PLUGIN_ACTIVATED:'plugin',PLUGIN_FAILED:'plugin',PLUGIN_DEACTIVATE_BLOCKED:'plugin',PLUGIN_DEACTIVATED:'plugin',PLUGIN_DEACTIVATE_FAILED:'plugin',
- CONFIG_APPROVAL:'configuration',CONFIG_SAVE_RESULT:'configuration',
+ CONFIG_APPROVAL:'configuration',CONFIG_SAVE_RESULT:'configuration',CONFIG_MODE_RESULT:'configuration',PLUGIN_CHANGE_RESULT:'plugin',
  COMMAND_REJECTED:'command',COMMAND_COMPLETED:'command',COMMAND_DEDUPLICATED:'command',
  AI_REQUEST_RESULT:'ai',FILE_OPERATION_RESULT:'file',
 } as const);
 export type DiagnosticEventName=keyof typeof DIAGNOSTIC_EVENT_RULES;
 export type DiagnosticModule=typeof DIAGNOSTIC_EVENT_RULES[DiagnosticEventName];
-export const DIAGNOSTIC_RESULTS=Object.freeze(['APPLIED','REJECTED','FAILED','UNKNOWN','CANCELLED','DENIED','READY','UNAVAILABLE','CONFLICT','INVALID','COMPLETED','REGISTERED','BLOCKED_DEPENDENCY','ACTIVE','QUARANTINED','INACTIVE','STARTING','STOPPING','STOPPED'] as const);
+export const DIAGNOSTIC_RESULTS=Object.freeze(['APPLIED','REJECTED','FAILED','UNKNOWN','CANCELLED','DENIED','READY','UNAVAILABLE','CONFLICT','INVALID','COMPLETED','REGISTERED','BLOCKED_DEPENDENCY','ACTIVE','QUARANTINED','INACTIVE','STARTING','STOPPING','STOPPED','APPROVED','APPROVAL_TIMEOUT','APPROVAL_UNAVAILABLE','BUSY'] as const);
 export type DiagnosticResult=typeof DIAGNOSTIC_RESULTS[number];
 export type DiagnosticCommand='document.open'|'document.applyEdit'|'document.save';
 export type DiagnosticDestination='projects'|'trash'|'plugins'|'diagnostics'|'profile'|'extension';
@@ -35,4 +35,5 @@ export interface DiagnosticEvent {
  readonly pluginId?:string;
  readonly commandType?:DiagnosticCommand;
  readonly destination?:DiagnosticDestination;
+ readonly action?:'enable'|'disable'|'provider-save'|'approval-mode';
 }

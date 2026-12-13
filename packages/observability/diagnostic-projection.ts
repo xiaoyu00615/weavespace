@@ -42,9 +42,12 @@ export function projectDiagnosticEvent(raw:unknown,scope:DiagnosticProjectionSco
    if(!result||!['APPLIED','REJECTED','FAILED','UNKNOWN'].includes(result))return null;
    if(name==='COMMAND_REJECTED'&&result!=='REJECTED')return null;
   }
-  if(['CONFIG_APPROVAL','CONFIG_SAVE_RESULT','AI_REQUEST_RESULT','FILE_OPERATION_RESULT'].includes(name)&&result===undefined)return null;
+  if(['CONFIG_APPROVAL','CONFIG_SAVE_RESULT','CONFIG_MODE_RESULT','PLUGIN_CHANGE_RESULT','AI_REQUEST_RESULT','FILE_OPERATION_RESULT'].includes(name)&&result===undefined)return null;
   const trace=data(raw,'traceId'),op=data(raw,'operationId'),duration=data(raw,'durationMs'),error=data(raw,'errorCode'),plugin=data(raw,'pluginId'),command=data(raw,'commandType'),destination=data(raw,'destination');
-  const row:DiagnosticEvent={schemaVersion:1,timestamp,level,module,event:name,runId:scope.runId,
+  const action=data(raw,'action');
+  const safeAction=name==='PLUGIN_CHANGE_RESULT'&&(action==='enable'||action==='disable')||name==='CONFIG_APPROVAL'&&(action==='provider-save'||action==='approval-mode')||name==='CONFIG_SAVE_RESULT'&&action==='provider-save'||name==='CONFIG_MODE_RESULT'&&action==='approval-mode'?action:undefined;
+  const diagnosticLevel:LogLevel=name==='PLUGIN_FAILED'||name==='PLUGIN_DEACTIVATE_FAILED'?'ERROR':name==='PLUGIN_BLOCKED'||name==='PLUGIN_DEACTIVATE_BLOCKED'?'WARN':level;
+  const row:DiagnosticEvent={schemaVersion:1,timestamp,level:diagnosticLevel,module,event:name,runId:scope.runId,
    ...(typeof trace==='string'&&tracePattern.test(trace)?{traceId:trace}:{}),
    ...(typeof op==='string'&&opPattern.test(op)?{operationId:op}:{}),
    ...(result!==undefined?{result}:{}),
@@ -53,6 +56,7 @@ export function projectDiagnosticEvent(raw:unknown,scope:DiagnosticProjectionSco
    ...(module==='plugin'&&typeof plugin==='string'&&plugin.length<=128&&/^[a-z0-9][a-z0-9.-]*$/.test(plugin)&&scope.knownPluginIds.has(plugin)?{pluginId:plugin}:{}),
    ...(module==='command'&&member(command,commands)?{commandType:command}:{}),
    ...(name==='NAVIGATION_CHANGED'&&member(destination,destinations)?{destination}:{}),
+   ...(safeAction!==undefined?{action:safeAction}:{}),
   };
   return Object.freeze(row);
  }catch{return null;}

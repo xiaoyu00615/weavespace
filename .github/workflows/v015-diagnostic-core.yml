@@ -29,7 +29,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          node --experimental-strip-types --test tests/suites/00-observability.test.ts tests/suites/02-plugin-lifecycle.test.ts tests/suites/03-plugin-crash.test.ts tests/suites/207-diagnostic-projection.test.ts 2>&1 | tee diagnostic-contract.tap
+          node --experimental-strip-types --test tests/suites/00-observability.test.ts tests/suites/02-plugin-lifecycle.test.ts tests/suites/03-plugin-crash.test.ts tests/suites/207-diagnostic-projection.test.ts tests/suites/208-diagnostic-host-events.test.ts tests/suites/188-ai-provider-management.test.ts tests/suites/193-ai-ux-02a-adapter-visual-host.test.ts 2>&1 | tee diagnostic-contract.tap
       - name: Typecheck
         run: npm run typecheck
       - name: Preserve evidence

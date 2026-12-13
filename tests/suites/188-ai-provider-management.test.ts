@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {parseAiApprovedParameterViews} from '../../packages/contracts/ai-approved-parameter-view.ts';
+import {createDiagnosticRecorder,type Logger} from '../../packages/observability/index.ts';
 import {test,type TestContext} from 'node:test';
 import {mkdtempSync,rmSync,realpathSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -16,7 +17,7 @@ const signal=()=>new AbortController().signal;
 const permit=()=>true;
 const catalog=(url='https://example.test/v1',wire='wire-a')=>({version:2,providers:[{id:'p',name:'Provider',protocol:'openai-chat-completions',baseUrl:url,enabled:true,models:[{id:'m',modelId:wire,displayName:'Model',enabled:true}]}]});
 const key=(providerId:string,secret:string)=>({providerId,operation:'set',secret});
-function fixture(t:TestContext,legacyMode=false,approvalMode?:'personal'|'strict',editable=false){
+function fixture(t:TestContext,legacyMode=false,approvalMode?:'personal'|'strict',editable=false,diagnosticLogger?:Logger){
  const root=mkdtempSync(join(realpathSync.native(tmpdir()),'ws-cfg06-'));
  t.after(()=>rmSync(root,{recursive:true,force:true}));
  const keys=new Map<string,string>(),vault={read:(k:string)=>keys.get(k)??null,write:(k:string,v:string)=>{keys.set(k,v);return true;},remove:(k:string)=>keys.delete(k)};
@@ -31,7 +32,7 @@ function fixture(t:TestContext,legacyMode=false,approvalMode?:'personal'|'strict
  };
  let decision=true,modeApprovals=0;
  const preference=createApprovalPreference(root,vault);
- const build=()=>createProviderManagement({store,legacy,models:{catalog:legacyMode?[old]:[],vault,canUse:()=>true,canManage:()=>true,fetcher},storeScope:process.platform==='win32'?root.toLowerCase():root,actorId:'actor',authorize:()=>authorized,approvalMode:editable?(approvalMode??preference.read()):approvalMode,...(editable?{modePreference:preference,approveMode:async()=>{modeApprovals++;return decision;}}:{}),approveSave:async d=>{approvals.push(d);return approve;},approveProbe:async()=>{if(approvalMode==='personal')throw Error('personal must not invoke native approval');return true;}});
+ const build=()=>createProviderManagement({store,legacy,diagnosticLogger,models:{catalog:legacyMode?[old]:[],vault,canUse:()=>true,canManage:()=>true,fetcher},storeScope:process.platform==='win32'?root.toLowerCase():root,actorId:'actor',authorize:()=>authorized,approvalMode:editable?(approvalMode??preference.read()):approvalMode,...(editable?{modePreference:preference,approveMode:async()=>{modeApprovals++;return decision;}}:{}),approveSave:async d=>{approvals.push(d);return approve;},approveProbe:async()=>{if(approvalMode==='personal')throw Error('personal must not invoke native approval');return true;}});
  return {build,store,legacy,requests,approvals,preference,modeApprovals:()=>modeApprovals,denyMode:()=>{decision=false;},allowMode:()=>{decision=true;},denyApproval:()=>{approve=false},revoke:()=>{authorized=false}};
 }
 test('CFG06-01 confirmed save changes next model request without recreating Host manager',async t=>{
@@ -146,3 +147,16 @@ test('ML02A-M01 management approval shows provider/model settings and confirmed 
  // ML03A activates approved sampling options, while explicit null still omits inherited max_tokens.
  const body=f.requests.at(-1)?.body as Record<string,unknown>;assert.equal(body.temperature,0);assert.equal(Object.hasOwn(body,'max_tokens'),false);assert.equal(Object.hasOwn(body,'max_completion_tokens'),false);
 });
+
+ test('DIAG02A-04 actual approved provider saves and rejected approval emit only terminal facts',async t=>{
+ const r=createDiagnosticRecorder([]),f=fixture(t,false,'strict',false,r.logger),m=f.build();
+ const secret='private-canary-key-2401';
+ assert.equal((await m.save(catalog(),[key('p',secret)],null,permit,signal())).status,'ready');
+ const revision=m.state().revision;
+ f.denyApproval();assert.equal((await m.save(catalog(),[],revision,permit,signal())).status,'cancelled');
+ assert.equal((await m.save(catalog(),[],null,permit,signal())).status,'conflict');
+ assert.equal((await m.save(catalog(),[],revision,()=>false,signal())).status,'denied');
+ const rows=r.snapshot();assert.deepEqual(rows.map(x=>[x.event,x.result]),[['CONFIG_APPROVAL','APPROVED'],['CONFIG_SAVE_RESULT','READY'],['CONFIG_APPROVAL','CANCELLED'],['CONFIG_SAVE_RESULT','CANCELLED'],['CONFIG_SAVE_RESULT','CONFLICT'],['CONFIG_SAVE_RESULT','DENIED']]);
+ assert.equal(rows[0].operationId,rows[1].operationId);assert.equal(rows[2].operationId,rows[3].operationId);assert.notEqual(rows[0].operationId,rows[2].operationId);
+ assert.equal(m.state().revision,revision);assert.ok(!JSON.stringify(rows).includes(secret)&&!JSON.stringify(rows).includes('example.test')&&!JSON.stringify(rows).includes('wire-a'));
+ });

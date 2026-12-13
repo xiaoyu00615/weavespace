@@ -14,6 +14,7 @@ import type {CredentialVault} from '../../../packages/ai/global-model-config.ts'
 import {createAdapterPluginHost,createAdapterPluginPreference} from './ai-adapter-plugins.ts';
 import {createApprovalPreference} from './ai-approval-preference.ts';
 import type {ProviderApprovalOutcome} from './ai-provider-native-approval.ts';
+import type {Logger} from '../../../packages/observability/index.ts';
 import type {AiProviderApprovalMode} from '../../../packages/contracts/ai-provider-settings.ts';
 /** Personal mode is an explicit local startup choice, only for marked development Stores.
  * Marker is an environment guard, not protection against malicious same-user native code.
@@ -33,7 +34,7 @@ const loadNative=createRequire(import.meta.url);
 function exact(value:unknown,keys:string[]):value is Record<string,unknown>{
  return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===keys.length&&keys.every(k=>Object.hasOwn(value,k));
 }
-export function readAiStartup(raw:string|undefined,platform=process.platform,load:Loader=loadNative,storeDir?:string,enableProviderV2=false,requestedApprovalMode:AiProviderApprovalMode|'auto'='strict',terminalApproval?:(remember:boolean,signal:AbortSignal)=>Promise<ProviderApprovalOutcome>):
+export function readAiStartup(raw:string|undefined,platform=process.platform,load:Loader=loadNative,storeDir?:string,enableProviderV2=false,requestedApprovalMode:AiProviderApprovalMode|'auto'='strict',terminalApproval?:(remember:boolean,signal:AbortSignal)=>Promise<ProviderApprovalOutcome>,diagnosticLogger?:Logger):
  ((deps:LocalHostExtensionDeps)=>LocalHostExtension)|undefined {
  const startupMode=validateApprovalMode(requestedApprovalMode==='auto'?'personal':requestedApprovalMode,storeDir,enableProviderV2);
  if(raw===undefined)return undefined;
@@ -71,7 +72,8 @@ export function readAiStartup(raw:string|undefined,platform=process.platform,loa
   const approvalMode=requestedApprovalMode==='auto'?preference?.read()??'strict':startupMode;
   const providerManagement=providerStore&&storeDir&&approved?createProviderManagement({
    store:providerStore,legacy:approved,models,
-   adapterPlugins:createAdapterPluginHost(createAdapterPluginPreference(storeDir,vault)),
+   adapterPlugins:createAdapterPluginHost(createAdapterPluginPreference(storeDir,vault),undefined,diagnosticLogger),
+   diagnosticLogger,
    storeScope:realpathSync.native(resolve(storeDir)).toLowerCase(),actorId:deps.actorId,
    authorize:()=>!deps.isDisposed(),approvalMode,...(preference&&terminalApproval?{modePreference:preference,approveMode:terminalApproval}:{}),approveSave:approveProviderSaveOnWindows,approveProbe:approveProviderProbeOnWindows,
   }):undefined;

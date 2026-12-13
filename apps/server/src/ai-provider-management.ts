@@ -1,5 +1,6 @@
 /** Trusted V2 configuration coordinator. Only Host composes it under managed-store lock. */
 import {createHash} from 'node:crypto';
+import {observeDiagnostic,observeDiagnosticOperation,diagnosticResult,type Logger} from '../../../packages/observability/index.ts';
 import {parseAiProviderCatalogV2,planLegacyAiProviderCatalog,type AiProviderCatalogV2} from '../../../packages/contracts/ai-provider-catalog.ts';
 import {normalizeAiEndpoint,parseAiCatalog} from '../../../packages/contracts/ai-model-catalog.ts';
 import type {AiProviderKeyEdit,AiProviderSettingsState,AiProviderSettingsSaveResult,AiProviderOperationPhase,AiProviderApprovalMode,AiApprovalModeResult} from '../../../packages/contracts/ai-provider-settings.ts';
@@ -22,6 +23,7 @@ export interface ProviderManagementDeps{
  readonly actorId:string;
  readonly authorize:()=>boolean;
  readonly adapterPlugins?:ReturnType<typeof createAdapterPluginHost>;
+ readonly diagnosticLogger?:Logger;
  readonly approvalMode?:AiProviderApprovalMode;
  readonly modePreference?:{read():AiProviderApprovalMode;save(mode:AiProviderApprovalMode):boolean};
  readonly approveMode?:(remember:boolean,signal:AbortSignal)=>Promise<ProviderApprovalOutcome>;
@@ -94,6 +96,8 @@ export function createProviderManagement(d:ProviderManagementDeps){
    if(approvalMode==='strict'){
     onPhase?.('approval');
     const approval=await d.approveSave(details,signal);
+    const approvalResult=approval===true?'APPROVED':approval===false?'CANCELLED':diagnosticResult(approval);
+    observeDiagnostic(d.diagnosticLogger,{event:'CONFIG_APPROVAL',action:'provider-save',result:approvalResult,level:approval===true?'INFO':'WARN'});
     if(approval!==true)return {status:approval===false?'cancelled':approval};
    }
    const permitted=()=>authorize(permit)&&!signal.aborted;
@@ -121,6 +125,7 @@ export function createProviderManagement(d:ProviderManagementDeps){
   state,models,adapterPlugins:d.adapterPlugins,
   effectiveApprovalMode:()=>approvalMode,
   async changeApprovalMode(mode:unknown,remember:unknown,expected:unknown,permit:()=>boolean,signal:AbortSignal):Promise<AiApprovalModeResult>{
+   return observeDiagnosticOperation(d.diagnosticLogger,'CONFIG_MODE_RESULT',{action:'approval-mode'},async():Promise<AiApprovalModeResult>=>{
    if(!authorize(permit)||signal.aborted||!modeEditable)return {status:'denied'};
    if((mode!=='personal'&&mode!=='strict')||typeof remember!=='boolean'||(expected!=='strict'&&expected!=='personal'))return {status:'invalid'};
    if(busy||probing)return {status:'busy'};
@@ -135,6 +140,7 @@ export function createProviderManagement(d:ProviderManagementDeps){
     }
     if(approvalMode!=='personal'||remember&&!remembered()){
      const approved=await d.approveMode!(remember,signal);
+     observeDiagnostic(d.diagnosticLogger,{event:'CONFIG_APPROVAL',action:'approval-mode',result:approved===true?'APPROVED':approved===false?'CANCELLED':diagnosticResult(approved),level:approved===true?'INFO':'WARN'});
      if(approved!==true)return {status:approved===false?'cancelled':approved};
     }
     if(!authorize(permit)||signal.aborted)return {status:'denied'};
@@ -143,11 +149,12 @@ export function createProviderManagement(d:ProviderManagementDeps){
     return {status:'ready',mode:approvalMode,remembered:remembered()};
    }catch{return {status:'unavailable'};}
    finally{busy=false;}
+   },value=>diagnosticResult(value.status));
   },
   selectionScope:()=>digest(JSON.stringify(['weavespace-ai-selection-v1',d.storeScope])),
   modelGroups(){const s=snapshot(),visible=new Set(models()?.list(d.actorId).map(m=>m.id)??[]);return (s?.catalog.providers??[]).filter(p=>p.enabled).map(p=>({id:p.id,name:p.name,modelIds:p.models.filter(m=>m.enabled&&visible.has(m.id)).map(m=>m.id)})).filter(p=>p.modelIds.length>0);},
   isProbing:()=>probing,
-  save,
+  save:(...args:Parameters<typeof save>)=>observeDiagnosticOperation(d.diagnosticLogger,'CONFIG_SAVE_RESULT',{action:'provider-save'},()=>save(...args),value=>diagnosticResult(value.status)),
   async probe(raw:unknown,permit:()=>boolean,signal:AbortSignal,onPhase?:(phase:AiProviderOperationPhase)=>void){
    if(!authorize(permit)||signal.aborted)return {status:'denied'} as const;
    if(busy||probing)return {status:'busy'} as const;
