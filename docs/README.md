@@ -47,8 +47,9 @@
 - [66 AI-UX-07 会话累计用量与上下文预览契约](66_AI-UX-07_会话累计用量与上下文预览契约.md)：累计 Usage 的完整性、上下文预览算法、模型窗口可信来源与 RED 验收范围。
 - [67 AI-UX-07 研发证据与验收报告](67_AI-UX-07_研发证据与验收报告.md)：固定 SHA、RED/GREEN、跨平台契约、Windows 原生、Managed Chrome B01—B13 及未覆盖边界。
 - [68 AI-UX-08 独立最终验收任务书](68_AI-UX-08_独立最终验收任务书.md)：AI-UX-00—07 全链回归、旧 Host/旧会话兼容、插件生命周期、严格/个人两种批准模式及交付边界。
+- [69 AI-UX-08 最终审计与验收报告](69_AI-UX-08_最终审计与验收报告.md)：模块架构、Windows/Ubuntu 全链回归、Windows 原生、旧 Host、浏览器、Strict/Personal 双模式和本机未验收边界。
 
-当前集成研发链：AI-UX-00 → 01 → 02 → 02A → 03 → 04 → 05 → 06 → 06B → 07 → 08。AI-UX-07 已在独立分支 `wip/ai-ux-07-session-usage-context` 固定代码 SHA `222d186d0b9470046c518d03b512a159b3134faa` 完成实现、Windows/Ubuntu、Windows 原生与 Managed Chrome B01—B13 验收。AI-UX-08 正在独立分支 `wip/ai-ux-08-final-acceptance` 从固定父 SHA `4088e461a64de1c3be5f2983d5533025dbf92716` 进行全链集成复核；不合并 main、不创建 PR、不发布、DSH 仍关闭。真实供应商 API Key/计费验证、真实 Windows 桌面批准和模型 Token 窗口容量仍未验证。
+当前集成研发链：AI-UX-00 → 01 → 02 → 02A → 03 → 04 → 05 → 06 → 06B → 07 → 08。AI-UX-07 固定功能 SHA `222d186d0b9470046c518d03b512a159b3134faa` 已完成。AI-UX-08 全链自动化验收已在独立分支 `wip/ai-ux-08-final-acceptance` 的候选代码 SHA `1c1cf0ba5a1238d07a3b72e76fc16591fd690627` 通过 Windows/Ubuntu、原生、旧 Host、Provider、Managed Chrome 与双批准模式门禁（Run `49075437520`）；完整结论见 [69 AI-UX-08 最终审计与验收报告](69_AI-UX-08_最终审计与验收报告.md)。当前分支仍独立，未合并 main、未创建 PR、未发布，DSH 仍关闭。真实供应商 API Key/计费验证、真实 Windows 桌面批准和用户本机 LOCAL_VERIFIED 仍未执行；模型 Token 窗口容量仍无可信来源。
 
 ## 当前 AI 修复与长期诊断规范
 
