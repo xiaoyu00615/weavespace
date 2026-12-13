@@ -1,4 +1,6 @@
 
+import type {AiImageWire} from '../../../packages/contracts/ai-image-input.ts';
+import {MessageImages} from './chat-images.tsx';
 import {selectAiModelVisual,type AiModelVisual} from '../../../packages/contracts/ai-adapter-visual.ts';
 import {formatMetricCount,formatMetricDuration,type ConversationMessage,type ConversationRow} from '../conversation-view.ts';
 import {MessageIdentityIcon} from './message-identity-icon.tsx';
@@ -9,8 +11,8 @@ function Identity({message,visuals}:{message:ConversationMessage;visuals:readonl
   <div className="ws-ai-message__metadata"><span data-ai-chars={message.chars} aria-label={message.chars+' 字符'}>{formatMetricCount(message.chars)} 字符</span><span aria-hidden="true">·</span>{message.at?<time dateTime={message.at}>{new Date(message.at).toLocaleString()}</time>:<span>时间未记录</span>}{!message.confirmed&&<span>· 待核对</span>}</div>
  </header>;
 }
-export function UserMessage({message}:{message:ConversationMessage}){
- return <article className="ws-ai-chat__message ws-ai-chat__message--user"><Identity message={message} visuals={[]}/><div className="ws-ai-message__body">{message.content}</div><CopyText content={message.content}/></article>;
+export function UserMessage({message,readImages}:{message:ConversationMessage;readImages?:(revision:number)=>Promise<readonly AiImageWire[]>}){
+ return <article className="ws-ai-chat__message ws-ai-chat__message--user"><Identity message={message} visuals={[]}/><MessageImages message={message} readImages={readImages}/>{message.content&&<><div className="ws-ai-message__body">{message.content}</div><CopyText content={message.content}/></>}</article>;
 }
 export function ModelMessage({message,visuals}:{message:ConversationMessage;visuals:readonly AiModelVisual[]}){
  return <article className="ws-ai-chat__message ws-ai-chat__message--assistant"><Identity message={message} visuals={visuals}/><div className="ws-ai-message__body">{message.confirmed?<ChatMarkdown source={message.content}/>:message.content}</div>{message.confirmed&&<CopyText content={message.content}/>}</article>;
@@ -48,9 +50,9 @@ export function TurnMetrics({row}:{row:ConversationRow}){
   </div>
  </footer>;
 }
-export function ConversationTurn({row,visuals}:{row:ConversationRow;visuals:readonly AiModelVisual[]}){
+export function ConversationTurn({row,visuals,readImages}:{row:ConversationRow;visuals:readonly AiModelVisual[];readImages?:(revision:number)=>Promise<readonly AiImageWire[]>}){
  return <section className="ws-ai-turn" data-ai-turn={row.key} data-ai-turn-status={row.status} aria-label="对话轮次">
-  {row.user&&<UserMessage message={row.user}/>}
+  {row.user&&<UserMessage message={row.user} readImages={readImages}/>}
   {row.assistant&&<ModelMessage message={row.assistant} visuals={visuals}/>}
   <TurnMetrics row={row}/>
  </section>;
