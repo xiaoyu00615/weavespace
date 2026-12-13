@@ -20,3 +20,7 @@ Run 49060142182 / commit 37875e29：Win 150909536680、Ubuntu 150909537043，原
 
 ## 首轮实现状态
 Run 49060839860 / 3e9145e：Windows 150911796216、Ubuntu 150911796387，原 M01—M08 + U01—U08 各16/16，0 fail/skip/todo。新增 sidecar 设计：以已提交 user digest 定位，成功时强制绑定紧邻 assistant digest；失败/取消时要求已确认 terminal。旧 V1 正文、message/terminal sidecar 不变。Host/renderer contracts 将增加可选 metrics 字段，只有经过严格 codec 的完整记录才返回。新增实现尚待后续 native/Host 集成测试。
+
+
+## 第二阶段 sidecar 原生持久化验收补充
+当前实现将统计写入 turn-metrics-<user-commit-sha256>.json 独立 sidecar；不修改 V1 会话正文或 message/terminal sidecar。成功轮次必须绑定已提交的紧邻 assistant digest；失败/取消轮次必须先存在匹配的 terminal。精确重试返回 duplicate，冲突数据不可覆盖，损坏记录只标记 invalid，不影响已提交消息。新增 AIUX06-S11—S16 原生 NTFS 测试及 P05 Host service 端到端持久化测试；工作流增加 Windows native build/store/owned-session/project-runtime 回归和两平台 root/server typecheck。上述新门禁尚未运行前不得把第二阶段标记为通过。

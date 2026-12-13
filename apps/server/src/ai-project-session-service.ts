@@ -40,7 +40,7 @@ export function createProjectSessionService(deps:ProjectSessionServiceDeps){
    if(resolved.status!=='ready')return resolved;
    const owned={...deps,resolveBinding:(p:string,s:string,k:'read'|'append')=>p===stable.projectId&&s===stable.sessionId&&k===op.kind&&currentPermit(p,s,k)?resolved.binding:null};
    if('title' in op||'rename' in op)return await runOwnedSessionWithTitle(owned,stable.projectId,stable.sessionId,op);
-   if('turns' in op||'metadata' in op||'terminal' in op)return await runOwnedSessionWithTurns(owned,stable.projectId,stable.sessionId,op);
+   if('turns' in op||'metadata' in op||'terminal' in op||'metrics' in op)return await runOwnedSessionWithTurns(owned,stable.projectId,stable.sessionId,op);
    return await runOwnedSession(owned,stable.projectId,stable.sessionId,op);
   }catch{return unavailable;}
  }

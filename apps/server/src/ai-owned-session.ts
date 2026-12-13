@@ -80,7 +80,7 @@ function sameBinding(a:OwnedSessionBinding,b:OwnedSessionBinding|null):boolean{
 export async function runOwnedSession(deps:OwnedSessionHostDeps,projectId:string,sessionId:string,op:Operation):Promise<Outcome>{
  return await runOwnedSessionOperation(deps,projectId,sessionId,op) as Outcome;
 }
-export async function runOwnedSessionWithTurns(deps:OwnedSessionHostDeps,projectId:string,sessionId:string,op:ExtendedSessionOperation):Promise<StoredTurns|SessionStoreAppend|TerminalWrite>{
+export async function runOwnedSessionWithTurns(deps:OwnedSessionHostDeps,projectId:string,sessionId:string,op:ExtendedSessionOperation):Promise<StoredTurns|SessionStoreAppend|TerminalWrite|RunMetricsWrite>{
  return await runOwnedSessionOperation(deps,projectId,sessionId,op) as StoredTurns|SessionStoreAppend|TerminalWrite;
 }
 export async function runOwnedSessionWithTitle(deps:OwnedSessionHostDeps,projectId:string,sessionId:string,op:TitleSessionOperation):Promise<StoredSessionTitle|SessionTitleRename>{

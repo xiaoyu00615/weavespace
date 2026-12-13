@@ -7,9 +7,9 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {execFileSync} from 'node:child_process';
-import {readStoredSession,appendStoredSession,readStoredTurns,appendStoredTurnMessage,writeStoredTurnTerminal} from '../../packages/storage/ai-session-store.ts';
+import {readStoredSession,appendStoredSession,readStoredTurns,appendStoredTurnMessage,writeStoredTurnTerminal,writeStoredRunMetrics} from '../../packages/storage/ai-session-store.ts';
 import {planSessionAppend} from '../../packages/storage/ai-session-transaction.ts';
-import {messageMetadataName,terminalMetadataName} from '../../packages/storage/ai-turn-metadata.ts';
+import {messageMetadataName,terminalMetadataName,runMetricsName} from '../../packages/storage/ai-turn-metadata.ts';
 const native=createRequire(import.meta.url)(resolve('packages/storage/native/windows/build/Release/ai_session_native.node'));
 // Node-API napi_default exports need not be enumerable. Do not spread native.
 const nativePort={readFile:native.readFile,createFile:native.createFile,publishNoReplace:native.publishNoReplace,discardStagedFile:native.discardStagedFile,close:native.close};
@@ -155,3 +155,65 @@ test('AIUX02-S10 real pre-change V1 source reads and writes mixed history withou
   });
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+
+const runMetrics=()=>({version:1,startedAt:at,endedAt:later,elapsedMs:1000,firstVisibleMs:120,usage:{inputTokens:10,outputTokens:5,totalTokens:15}});
+test('AIUX06-S11 actual native sidecar binds exact committed user and assistant and survives fresh handle',()=>fixture((c,dir)=>{
+ const a=putUser(c),q=req(a.receipt.digest,'assistant','answer');
+ const b=committed(appendStoredTurnMessage(c,q,assistant(q,a.receipt,a.m.turnId)));
+ const m=runMetrics(),runId=randomUUID();
+ assert.deepEqual(writeStoredRunMetrics(c,a.receipt.digest,a.m.turnId,runId,b.digest,m),{status:'committed'});
+ assert.deepEqual(writeStoredRunMetrics(c,a.receipt.digest,a.m.turnId,runId,b.digest,m),{status:'duplicate'});
+ assert.equal(readdirSync(dir).filter(x=>x.startsWith('turn-metrics-')).length,1);
+ const h=native.openDirectory(dir);
+ try{
+  const turns=ready({...c,parent:h}).turns;
+  assert.equal(turns[0].status,'completed');assert.deepEqual(turns[0].metrics,m);
+  assert.equal(turns[0].metricsState,undefined);
+ }finally{native.close(h);}
+}));
+test('AIUX06-S12 failed/cancelled metrics require an already committed terminal and remain distinct',()=>fixture(c=>{
+ const a=putUser(c),m=runMetrics(),runId=randomUUID();
+ assert.equal(writeStoredRunMetrics(c,a.receipt.digest,a.m.turnId,runId,null,m).status,'conflict');
+ committed(writeStoredTurnTerminal(c,a.receipt.digest,term(a.m.turnId,'failed')));
+ assert.deepEqual(writeStoredRunMetrics(c,a.receipt.digest,a.m.turnId,runId,null,m),{status:'committed'});
+ const turns=ready(c).turns;assert.equal(turns[0].status,'failed');assert.deepEqual(turns[0].metrics,m);
+}));
+test('AIUX06-S13 metrics reject wrong user/turn/assistant, malformed run identity and invalid counters',()=>fixture((c,dir)=>{
+ const a=putUser(c),q=req(a.receipt.digest,'assistant','answer');
+ const b=committed(appendStoredTurnMessage(c,q,assistant(q,a.receipt,a.m.turnId)));
+ const m=runMetrics(),runId=randomUUID();
+ assert.equal(writeStoredRunMetrics(c,'f'.repeat(64),a.m.turnId,runId,b.digest,m).status,'conflict');
+ assert.equal(writeStoredRunMetrics(c,a.receipt.digest,randomUUID(),runId,b.digest,m).status,'conflict');
+ assert.equal(writeStoredRunMetrics(c,a.receipt.digest,a.m.turnId,runId,'e'.repeat(64),m).status,'conflict');
+ assert.equal(writeStoredRunMetrics(c,a.receipt.digest,a.m.turnId,'bad',b.digest,m).status,'invalid');
+ assert.equal(writeStoredRunMetrics(c,a.receipt.digest,a.m.turnId,runId,b.digest,{...m,elapsedMs:-1}).status,'invalid');
+ assert.equal(readdirSync(dir).filter(x=>x.startsWith('turn-metrics-')).length,0);
+}));
+test('AIUX06-S14 existing metrics are immutable: exact retry duplicate, conflicting rewrite rejected',()=>fixture((c,dir)=>{
+ const a=putUser(c),q=req(a.receipt.digest,'assistant','answer');
+ const b=committed(appendStoredTurnMessage(c,q,assistant(q,a.receipt,a.m.turnId)));
+ const m=runMetrics(),runId=randomUUID();
+ committed(writeStoredRunMetrics(c,a.receipt.digest,a.m.turnId,runId,b.digest,m));
+ const name=runMetricsName(a.receipt.digest),before=readFileSync(join(dir,name));
+ assert.equal(writeStoredRunMetrics(c,a.receipt.digest,a.m.turnId,runId,b.digest,{...m,elapsedMs:999}).status,'conflict');
+ assert.deepEqual(readFileSync(join(dir,name)),before);
+ assert.deepEqual(ready(c).turns[0].metrics,m);
+}));
+test('AIUX06-S15 corrupt metrics sidecar is marked invalid and never changes committed V1 content',()=>fixture((c,dir)=>{
+ const a=putUser(c),q=req(a.receipt.digest,'assistant','answer');
+ const b=committed(appendStoredTurnMessage(c,q,assistant(q,a.receipt,a.m.turnId)));
+ committed(writeStoredRunMetrics(c,a.receipt.digest,a.m.turnId,randomUUID(),b.digest,runMetrics()));
+ writeFileSync(join(dir,runMetricsName(a.receipt.digest)),'{corrupt');
+ const turns=ready(c).turns;
+ assert.equal(turns[0].status,'completed');assert.equal(turns[0].metrics,undefined);assert.equal(turns[0].metricsState,'invalid');
+ assert.deepEqual(readStoredSession(c).messages,[a.r.message,q.message]);
+}));
+test('AIUX06-S16 revoked authority prevents metrics write and read without exposing data',()=>fixture(c=>{
+ const a=putUser(c),q=req(a.receipt.digest,'assistant','answer');
+ const b=committed(appendStoredTurnMessage(c,q,assistant(q,a.receipt,a.m.turnId)));
+ const denied={...c,authorized:()=>false};
+ assert.equal(writeStoredRunMetrics(denied,a.receipt.digest,a.m.turnId,randomUUID(),b.digest,runMetrics()).status,'unavailable');
+ assert.equal(readStoredTurns(denied).status,'unavailable');
+ assert.equal(ready(c).turns[0].metrics,undefined);
+}));
