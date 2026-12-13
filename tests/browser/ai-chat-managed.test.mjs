@@ -199,6 +199,7 @@ try{
   await wait(text('.ws-ai-chat__history','验收回复'));
   await wait("document.querySelector('.ws-ai-chat textarea')?.value==='' && !document.querySelector('.ws-ai-chat textarea')?.disabled && !document.querySelector('.ws-ai-chat__message--assistant strong')?.textContent.includes('生成中')");
   await wait("document.querySelector('.ws-ai-turn__metrics[data-ai-metrics-state=recorded] [data-ai-metric=total-tokens]')?.textContent.includes('5')");
+  assert.equal(await ev("document.querySelector('.ws-ai-turn__metrics .ws-ai-turn__status')?.textContent"),'已完成','the streamed response must finish successfully before usage is accepted');
   assert.equal(await ev("document.querySelector('.ws-ai-turn__metrics [data-ai-metric=input-tokens]')?.textContent.includes('输入 3')"),true,'provider input tokens must be rendered');
   assert.equal(await ev("document.querySelector('.ws-ai-turn__metrics [data-ai-metric=output-tokens]')?.textContent.includes('输出 2')"),true,'provider output tokens must be rendered');
   assert.equal(await ev("document.querySelector('.ws-ai-turn__metrics [data-ai-metric=elapsed]')!==null"),true,'measured elapsed time must be rendered');
