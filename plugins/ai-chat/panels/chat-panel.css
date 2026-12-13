@@ -54,7 +54,7 @@
 .ws-ai-markdown td,.ws-ai-markdown th{border:1px solid var(--border);padding:5px 8px;text-align:left}
 .ws-ai-markdown code{font-family:ui-monospace,monospace;font-size:.9em}
 .ws-ai-chat .ws-ai-history__bottom{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);background:var(--surface);box-shadow:0 1px 4px #00000012}
-@container (max-width:360px){.ws-ai-turn{padding:8px;gap:10px}.ws-ai-chat__message--user,.ws-ai-chat__message--assistant{max-width:100%}.ws-ai-chat__message{padding:8px}.ws-ai-turn__metrics{align-items:flex-start}.ws-ai-turn__stats{flex:1 1 100%;justify-content:flex-start}.ws-ai-turn__metric{white-space:normal;overflow-wrap:anywhere}}
+@container (max-width:360px){.ws-ai-turn{padding:8px;gap:10px}.ws-ai-chat__message--user{align-self:flex-end;max-width:85%}.ws-ai-chat__message--assistant{align-self:flex-start;max-width:96%}.ws-ai-chat__message{padding:8px}.ws-ai-turn__metrics{align-items:flex-start}.ws-ai-turn__stats{flex:1 1 100%;justify-content:flex-start}.ws-ai-turn__metric{white-space:normal;overflow-wrap:anywhere}}
 
 /* Independent composer. Native text editing and compact gray/white toolbar. */
 .ws-ai-chat__composer{flex:0 0 auto;min-width:0;gap:4px}
