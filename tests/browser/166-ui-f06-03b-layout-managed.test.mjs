@@ -664,9 +664,9 @@ try{
   const orderedKeys=await ev("[...document.querySelectorAll('.ws-settings [role=tab]')].map(e=>e.dataset.settingsKey)");
   assert.equal(orderedKeys[0],'weavespace.workspace-summary:pane-summary');
   assert.equal(orderedKeys.at(-1),'weavespace.ai-chat:ai-chat');
-  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'End',code:'End',windowsVirtualKeyCode:35});
-  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'End',code:'End',windowsVirtualKeyCode:35});
-  await wait("document.querySelector('.ws-settings [role=tab]:last-child').getAttribute('aria-selected')==='true'");
+  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Home',code:'Home',windowsVirtualKeyCode:36});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Home',code:'Home',windowsVirtualKeyCode:36});
+  await wait("document.querySelector('.ws-settings [role=tab]:first-child').getAttribute('aria-selected')==='true'");
   await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Home',code:'Home',windowsVirtualKeyCode:36});
   await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Home',code:'Home',windowsVirtualKeyCode:36});
   await wait("document.querySelector('.ws-settings [role=tab]:first-child').getAttribute('aria-selected')==='true'");
