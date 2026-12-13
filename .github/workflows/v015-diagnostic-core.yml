@@ -107,6 +107,13 @@ jobs:
         run: |
           node --experimental-strip-types --test tests/native/ai-host-registration.test.mjs tests/native/ai-provider-management-host.test.mjs 2>&1 | Tee-Object -FilePath diag-ai.tap
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Near-capacity native diagnostic performance
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:WS_DIAG_PERF_EVIDENCE = Join-Path (Get-Location) 'diag-performance.json'
+          node --experimental-strip-types --test tests/native/216-diagnostic-history-performance.test.mjs 2>&1 | Tee-Object -FilePath diag-performance.tap
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Cleanup owned TEMP
         if: always() && !cancelled() && runner.os == 'Windows'
         shell: pwsh
@@ -139,6 +146,8 @@ jobs:
             diag-history.tap
             diag-managed-evidence/
             diag-managed-browser.log
+            diag-performance.json
+            diag-performance.tap
       - name: Source integrity
         if: always()
         run: git diff --exit-code HEAD --
