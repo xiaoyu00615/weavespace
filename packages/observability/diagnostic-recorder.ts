@@ -7,7 +7,7 @@ import {createLogger,type LogFields,type Logger} from './logger.ts';
 import {projectDiagnosticEvent} from './diagnostic-projection.ts';
 import {DIAGNOSTIC_RETENTION,type DiagnosticEvent,type DiagnosticResult,type DiagnosticEventName} from '../contracts/diagnostic-event.ts';
 import {startMonotonic,runWithTrace,newOperationId} from './trace.ts';
-const outcomes=Object.freeze({ready:'READY',conflict:'CONFLICT',busy:'BUSY',invalid:'INVALID',denied:'DENIED',unavailable:'UNAVAILABLE',unknown:'UNKNOWN',cancelled:'CANCELLED','approval-timeout':'APPROVAL_TIMEOUT','approval-unavailable':'APPROVAL_UNAVAILABLE'} as const);
+const outcomes=Object.freeze({completed:'COMPLETED',failed:'FAILED',ready:'READY',conflict:'CONFLICT',busy:'BUSY',invalid:'INVALID',denied:'DENIED',unavailable:'UNAVAILABLE',unknown:'UNKNOWN',cancelled:'CANCELLED','approval-timeout':'APPROVAL_TIMEOUT','approval-unavailable':'APPROVAL_UNAVAILABLE'} as const);
 export function diagnosticResult(status:string):DiagnosticResult{
  return Object.hasOwn(outcomes,status)?outcomes[status as keyof typeof outcomes]:'UNKNOWN';
 }
@@ -39,7 +39,7 @@ export async function observeDiagnosticOperation<T>(logger:Logger|undefined,even
   try{
    const value=await action();
    let outcome:DiagnosticResult='UNKNOWN';try{outcome=result(value);}catch{/* observation only */}
-   observeDiagnostic(logger,{...fields,event,level:outcome==='READY'||outcome==='APPROVED'?'INFO':outcome==='FAILED'?'ERROR':'WARN',result:outcome,durationMs:elapsed()});
+   observeDiagnostic(logger,{...fields,event,level:outcome==='READY'||outcome==='APPROVED'||outcome==='COMPLETED'||outcome==='APPLIED'?'INFO':outcome==='FAILED'?'ERROR':'WARN',result:outcome,durationMs:elapsed()});
    return value;
   }catch(error){observeDiagnostic(logger,{...fields,event,level:'ERROR',result:'UNKNOWN',durationMs:elapsed()});throw error;}
  });

@@ -144,14 +144,14 @@ export function createCommandBus(options: CommandBusOptions): CommandBus {
     commandId: string;
     extra?: Record<string, unknown>;
   }): void {
-    logger?.log({
+    try { logger?.log({
       ...entry,
       ...(entry.extra ?? {}),
       level: 'INFO',
       kind: 'AUDIT',
       event: entry.event,
       operationId: currentTrace()?.operationId,
-    });
+    }); } catch { /* diagnostics cannot change command receipts or effects */ }
   }
 
   async function run(envelope: CommandEnvelope, target: ResolvedTarget): Promise<HandlerOutcome> {

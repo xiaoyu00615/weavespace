@@ -44,10 +44,10 @@ try{
 }
 const server = await observeHostStart(diagnostics.logger,async()=>
   args.mode === 'managed'
-    ? createShellServer({ managedStore: { dir: resolve(args.storeDir) }, port: args.port, ...(createLocalExtension?{createLocalExtension}:{}) })
+    ? createShellServer({ managedStore: { dir: resolve(args.storeDir) }, port: args.port, diagnosticLogger:diagnostics.logger, ...(createLocalExtension?{createLocalExtension}:{}) })
     : args.mode === 'multi'
-      ? createShellServer({ workspacePath: resolve(args.workspacePath), port: args.port })
-      : createShellServer({ rootDir: resolve(args.rootDir), port: args.port }));
+      ? createShellServer({ workspacePath: resolve(args.workspacePath), port: args.port, diagnosticLogger:diagnostics.logger })
+      : createShellServer({ rootDir: resolve(args.rootDir), port: args.port, diagnosticLogger:diagnostics.logger }));
 
 // Multi 日志不打印任何项目根，避免把本机路径写进可分享的运行日志
 process.stdout.write(

@@ -42,10 +42,10 @@ export function projectDiagnosticEvent(raw:unknown,scope:DiagnosticProjectionSco
    if(!result||!['APPLIED','REJECTED','FAILED','UNKNOWN'].includes(result))return null;
    if(name==='COMMAND_REJECTED'&&result!=='REJECTED')return null;
   }
-  if(['CONFIG_APPROVAL','CONFIG_SAVE_RESULT','CONFIG_MODE_RESULT','PLUGIN_CHANGE_RESULT','AI_REQUEST_RESULT','FILE_OPERATION_RESULT'].includes(name)&&result===undefined)return null;
+  if(['CONFIG_APPROVAL','CONFIG_SAVE_RESULT','CONFIG_MODE_RESULT','PLUGIN_CHANGE_RESULT','AI_REQUEST_RESULT','FILE_OPERATION_RESULT','FILE_OPERATION_REPLAY'].includes(name)&&result===undefined)return null;
   const trace=data(raw,'traceId'),op=data(raw,'operationId'),duration=data(raw,'durationMs'),error=data(raw,'errorCode'),plugin=data(raw,'pluginId'),command=data(raw,'commandType'),destination=data(raw,'destination');
   const action=data(raw,'action');
-  const safeAction=name==='PLUGIN_CHANGE_RESULT'&&(action==='enable'||action==='disable')||name==='CONFIG_APPROVAL'&&(action==='provider-save'||action==='approval-mode')||name==='CONFIG_SAVE_RESULT'&&action==='provider-save'||name==='CONFIG_MODE_RESULT'&&action==='approval-mode'?action:undefined;
+  const safeAction=name==='PLUGIN_CHANGE_RESULT'&&(action==='enable'||action==='disable')||name==='CONFIG_APPROVAL'&&(action==='provider-save'||action==='approval-mode')||name==='CONFIG_SAVE_RESULT'&&action==='provider-save'||name==='CONFIG_MODE_RESULT'&&action==='approval-mode'||name==='FILE_OPERATION_RESULT'&&member(action,['create-file','create-directory','rename','move','copy','trash','restore'] as const)||name==='FILE_OPERATION_REPLAY'&&action==='trash'||name==='AI_REQUEST_RESULT'&&member(action,['send-text','send-images','cancel-request'] as const)?action:undefined;
   const diagnosticLevel:LogLevel=name==='PLUGIN_FAILED'||name==='PLUGIN_DEACTIVATE_FAILED'?'ERROR':name==='PLUGIN_BLOCKED'||name==='PLUGIN_DEACTIVATE_BLOCKED'?'WARN':level;
   const row:DiagnosticEvent={schemaVersion:1,timestamp,level:diagnosticLevel,module,event:name,runId:scope.runId,
    ...(typeof trace==='string'&&tracePattern.test(trace)?{traceId:trace}:{}),

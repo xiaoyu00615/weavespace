@@ -12,7 +12,7 @@ export const DIAGNOSTIC_EVENT_RULES=Object.freeze({
  PLUGIN_REGISTERED:'plugin',PLUGIN_BLOCKED:'plugin',PLUGIN_ACTIVATED:'plugin',PLUGIN_FAILED:'plugin',PLUGIN_DEACTIVATE_BLOCKED:'plugin',PLUGIN_DEACTIVATED:'plugin',PLUGIN_DEACTIVATE_FAILED:'plugin',
  CONFIG_APPROVAL:'configuration',CONFIG_SAVE_RESULT:'configuration',CONFIG_MODE_RESULT:'configuration',PLUGIN_CHANGE_RESULT:'plugin',
  COMMAND_REJECTED:'command',COMMAND_COMPLETED:'command',COMMAND_DEDUPLICATED:'command',
- AI_REQUEST_RESULT:'ai',FILE_OPERATION_RESULT:'file',
+ AI_REQUEST_RESULT:'ai',FILE_OPERATION_RESULT:'file',FILE_OPERATION_REPLAY:'file',
 } as const);
 export type DiagnosticEventName=keyof typeof DIAGNOSTIC_EVENT_RULES;
 export type DiagnosticModule=typeof DIAGNOSTIC_EVENT_RULES[DiagnosticEventName];
@@ -35,5 +35,5 @@ export interface DiagnosticEvent {
  readonly pluginId?:string;
  readonly commandType?:DiagnosticCommand;
  readonly destination?:DiagnosticDestination;
- readonly action?:'enable'|'disable'|'provider-save'|'approval-mode';
+ readonly action?:'enable'|'disable'|'provider-save'|'approval-mode'|'create-file'|'create-directory'|'rename'|'move'|'copy'|'trash'|'restore'|'send-text'|'send-images'|'cancel-request';
 }

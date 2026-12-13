@@ -29,6 +29,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { basename } from 'node:path';
+import { observeDiagnostic, observeDiagnosticOperation, diagnosticResult, type Logger } from '../../../packages/observability/index.ts';
+import type { DiagnosticResult } from '../../../packages/contracts/diagnostic-event.ts';
 import { createCommandBus, type CommandBus } from '../../../packages/command/index.ts';
 import { ERROR_CODES, type ErrorCode } from '../../../packages/contracts/index.ts';
 import { createDocumentService, type DocumentService } from '../../../packages/document/index.ts';
@@ -157,6 +159,8 @@ export interface LocalHostExtensionDeps {
   readonly isDisposed:()=>boolean;
 }
 export interface ShellServerOptions {
+  /** Trusted internal diagnostic sink; never supplied by a request. */
+  readonly diagnosticLogger?: Logger;
   /** Optional trusted local extension, composed once by startup. */
   readonly createLocalExtension?: (deps:LocalHostExtensionDeps)=>LocalHostExtension;
   /** Trusted internal extension seam, never supplied by an HTTP request. */
@@ -692,9 +696,10 @@ function sendJson(res: ServerResponse, statusCode: number, body: unknown): void 
  * - `pending` / `restoring` → 202 UNKNOWN（不得声称成功，也不再碰磁盘）；
  * - `aborted` / `conflicted` / `missing` → 409，明确指出这次删除没有成功。
  */
-function sendTrashReplay(res: ServerResponse, record: ConfigTrashEntry): void {
+function sendTrashReplay(res: ServerResponse, record: ConfigTrashEntry, logger?: Logger): void {
   const entry = toTrashEntryDto(record);
   const outcome = trashOutcomeOf(record.state);
+  observeDiagnostic(logger,{event:'FILE_OPERATION_REPLAY',action:'trash',result:outcome==='trashed'?'APPLIED':outcome==='unknown'?'UNKNOWN':'REJECTED'});
   if (outcome === 'trashed') {
     sendJson(res, 200, {
       status: 'APPLIED',
@@ -1074,10 +1079,16 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
   const projectAuthority: { assertUsable(projectId: string): ProjectHandle } | undefined =
     runtime ?? registry;
 
+  function recordFileResult(action:'create-file'|'create-directory'|'rename'|'move'|'copy'|'trash'|'restore',status:string):void {
+    const result:DiagnosticResult=status==='APPLIED'||status==='REJECTED'||status==='FAILED'||status==='UNKNOWN'?status:'UNKNOWN';
+    observeDiagnostic(options.diagnosticLogger,{event:'FILE_OPERATION_RESULT',action,result,level:result==='APPLIED'?'INFO':result==='FAILED'?'ERROR':'WARN'});
+  }
+
   const bus: CommandBus = createCommandBus({
     document,
     permission,
     resolveProvider: resolveProviderById,
+    logger: options.diagnosticLogger,
     ...(mode === 'multi' && projectAuthority
       ? {
           requireProjectId: true,
@@ -2833,7 +2844,13 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
         const raw=req.headers['x-ws-token'];
         const clientKey=createHash('sha256').update(Array.isArray(raw)?raw[0]??'':raw??'').digest('hex');
         try{
-          const result=await localExtension.handlePost(pathname,body,{clientKey,isAuthorized:()=>!disposed&&!abort.signal.aborted&&tokenStore.validate(Array.isArray(raw)?raw[0]:raw),signal:abort.signal,stream});
+          const invoke=()=>localExtension!.handlePost(pathname,body,{clientKey,isAuthorized:()=>!disposed&&!abort.signal.aborted&&tokenStore.validate(Array.isArray(raw)?raw[0]:raw),signal:abort.signal,stream});
+          const aiAction=pathname==='/api/extensions/ai/send'?'send-text':pathname==='/api/extensions/ai/send-images'?'send-images':pathname==='/api/extensions/ai/cancel'?'cancel-request':undefined;
+          const result=aiAction?await observeDiagnosticOperation(options.diagnosticLogger,'AI_REQUEST_RESULT',{action:aiAction},invoke,value=>{
+            const payload=value?.body;
+            const status=payload&&typeof payload==='object'?Object.getOwnPropertyDescriptor(payload,'status')?.value:undefined;
+            return typeof status==='string'?diagnosticResult(status):'UNKNOWN';
+          }):await invoke();
           if(res.destroyed||res.writableEnded)return;
           if(streaming){
             if(!abort.signal.aborted)stream({type:'result',result:result?.body??{status:'unavailable'}});
@@ -2895,6 +2912,7 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
           actorId,
           withDiskOp: <T,>(fn: () => Promise<T>) => withDiskOp(request.projectId, fn),
         });
+        recordFileResult(createKind==='file'?'create-file':'create-directory',outcome.status);
         if (outcome.status === 'UNKNOWN') {
           sendJson(res, 202, {
             status: 'UNKNOWN',
@@ -3102,6 +3120,7 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
           withStructureChange: <T,>(fn: (capability: StructureChangeCapability) => Promise<T>) =>
             runtime.withStructureChange(request.projectId, fn),
         });
+        recordFileResult(structureKind,outcome.status);
         const targetPath = request.targetParentDir === ''
           ? request.targetName
           : `${request.targetParentDir}/${request.targetName}`;
@@ -3275,7 +3294,7 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
           ) {
             throw new HttpError(409, 'ERR_OP_ID_CONFLICT', '该操作编号已用于另一次回收，请重新发起');
           }
-          sendTrashReplay(res, replay);
+          sendTrashReplay(res, replay, options.diagnosticLogger);
           return;
         }
 
@@ -3400,9 +3419,10 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
         }
 
         if (attempt.kind === 'REPLAY') {
-          sendTrashReplay(res, attempt.record);
+          sendTrashReplay(res, attempt.record, options.diagnosticLogger);
           return;
         }
+        recordFileResult('trash',attempt.kind);
         if (attempt.kind === 'UNKNOWN') {
           sendJson(res, 202, {
             status: 'UNKNOWN',
@@ -3582,6 +3602,7 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
           );
         }
 
+        recordFileResult('restore',attempt.kind);
         if (attempt.kind === 'UNKNOWN') {
           sendJson(res, 202, {
             status: 'UNKNOWN',
