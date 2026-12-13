@@ -383,7 +383,7 @@ try{
  await test('B11-session-cumulative-usage-adds-multiple-reported-turns',async()=>{
   await fill(panel+' textarea','usage-second-turn');
   await clickText(panel+' button','发送');
-  await wait("document.querySelector('[data-ai-session-usage="complete"]')?.textContent.includes('合计 10')&&document.querySelector('[data-ai-session-usage="complete"]')?.textContent.includes('已报告 2/2 轮')");
+  await wait("document.querySelector('[data-ai-session-usage=\"complete\"]')?.textContent.includes('合计 10')&&document.querySelector('[data-ai-session-usage=\"complete\"]')?.textContent.includes('已报告 2/2 轮')");
   assert.equal(await ev(text('[data-ai-session-usage]','输入 6')),true);
   assert.equal(await ev(text('[data-ai-session-usage]','输出 4')),true);
   assert.equal(await ev(text('[data-ai-session-usage]','合计 10')),true);
@@ -393,7 +393,7 @@ try{
   await fill(panel+' textarea','usage-no-tail');
   await clickText(panel+' button','发送');
   await wait(text('.ws-ai-chat__history','无 Usage 回复'));
-  await wait("document.querySelector('[data-ai-session-usage="partial"]')?.textContent.includes('已报告 2/3 轮')");
+  await wait("document.querySelector('[data-ai-session-usage=\"partial\"]')?.textContent.includes('已报告 2/3 轮')");
   assert.equal(await ev(text('[data-ai-session-usage]','输入 6')),true);
   assert.equal(await ev(text('[data-ai-session-usage]','输出 4')),true);
   assert.equal(await ev(text('[data-ai-session-usage]','合计 10')),true);
@@ -406,7 +406,7 @@ try{
   await wait("performance.timeOrigin!=="+JSON.stringify(old)+"&&window.__wsLifecycle?.()?.mode==='live'&&!!document.querySelector('#workbench-nav-projects')");
   await openPanel();
   await ev("(()=>{const e=document.querySelector('.ws-ai-chat__sessions select');const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(e,"+JSON.stringify(aiux07UsageSession)+");e.dispatchEvent(new Event('change',{bubbles:true}));})()");
-  await wait("document.querySelector('.ws-ai-chat__sessions select')?.value==="+JSON.stringify(aiux07UsageSession)+"&&document.querySelector('[data-ai-session-usage="partial"]')?.textContent.includes('已报告 2/3 轮')");
+  await wait("document.querySelector('.ws-ai-chat__sessions select')?.value==="+JSON.stringify(aiux07UsageSession)+"&&document.querySelector('[data-ai-session-usage=\"partial\"]')?.textContent.includes('已报告 2/3 轮')");
   assert.equal(await ev(text('[data-ai-session-usage]','合计 10')),true);
   assert.equal(await ev(text('[data-ai-session-usage]','未报告 1')),true);
   await shot('session-usage-partial-after-reload');
