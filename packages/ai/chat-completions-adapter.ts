@@ -3,7 +3,7 @@ import {ModelServiceError,type ModelAdapter,type ModelMessage} from './model-ser
 import {ChatProtocolError} from './adapters/chat-protocol-error.ts';
 import {resolveChatFrameAdapter,type ChatAdapterResolver} from './adapters/registry.ts';
 export {ChatProtocolError} from './adapters/chat-protocol-error.ts';
-const MAX_WIRE=12*1024*1024,MAX_FRAME=128*1024;
+const MAX_WIRE=2*1024*1024,MAX_FRAME=128*1024;
 function wireMessages(messages:readonly ModelMessage[]):readonly unknown[]{
  return messages.map(message=>typeof message.content==='string'
   ? {role:message.role,content:message.content}

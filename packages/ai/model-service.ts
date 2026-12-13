@@ -67,7 +67,7 @@ function ascii(data:Uint8Array,offset:number,value:string):boolean{
  return true;
 }
 function imageSignature(mime:unknown,data:Uint8Array):mime is ModelImageMime{
- if(mime==='image/png')return data.byteLength>=24&&data[0]===0x89&&ascii(data,1,'PNG\\r\\n\\x1a\\n')&&ascii(data,12,'IHDR');
+ if(mime==='image/png')return data.byteLength>=24&&data[0]===0x89&&data[1]===0x50&&data[2]===0x4e&&data[3]===0x47&&data[4]===0x0d&&data[5]===0x0a&&data[6]===0x1a&&data[7]===0x0a&&ascii(data,12,'IHDR');
  if(mime==='image/jpeg')return data.byteLength>=4&&data[0]===0xff&&data[1]===0xd8&&data[2]===0xff;
  if(mime==='image/webp')return data.byteLength>=12&&ascii(data,0,'RIFF')&&ascii(data,8,'WEBP');
  return false;
