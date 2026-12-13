@@ -18,7 +18,8 @@ export async function probeDevEndpoint(port,path,timeoutMs=1000){
   if(b.mode!=='live'||!['multi','legacy'].includes(b.workspaceMode))return result('invalid-response');
   if(b.workspaceMode!=='multi')return result('legacy');
   if(b.workspaceKey!==undefined&&(typeof b.workspaceKey!=='string'||!(/^[a-f0-9]{64}$/.test(b.workspaceKey))))return result('invalid-response');
-  return result('ready',{workspaceKey:b.workspaceKey??null});
+  const diagnosticHistory=['ready','memory-only','degraded'].includes(b.diagnosticHistory)?b.diagnosticHistory:'unconfirmed';
+  return result('ready',{workspaceKey:b.workspaceKey??null,diagnosticHistory});
  }catch(e){
   return result(e?.name==='TimeoutError'||e?.name==='AbortError'?'timeout':'unreachable');
  }

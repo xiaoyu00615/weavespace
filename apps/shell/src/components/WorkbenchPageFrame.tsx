@@ -1,7 +1,7 @@
 import {useEffect,useId,useRef,type ReactNode} from 'react';
 import {useWorkspace} from '../state/WorkspaceContext';
 /** Shared viewport frame for core and contributed pages; content owns its scrolling. */
-export function WorkbenchPageFrame({title,description,identity,kind='standard',primaryKey,children}:{title:string;description?:string;identity:string;kind?:'standard'|'plugins'|'trash';primaryKey?:string;children:ReactNode}){
+export function WorkbenchPageFrame({title,description,identity,kind='standard',primaryKey,children}:{title:string;description?:string;identity:string;kind?:'standard'|'plugins'|'trash'|'diagnostics';primaryKey?:string;children:ReactNode}){
  const {dispatch}=useWorkspace(),id=useId(),heading=useRef<HTMLHeadingElement>(null);
  useEffect(()=>{heading.current?.focus({preventScroll:true});},[identity]);
  return <main className="workbench-page" aria-labelledby={id} data-primary-page={primaryKey} data-page-kind={kind}>

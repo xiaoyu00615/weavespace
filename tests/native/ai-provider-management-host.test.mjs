@@ -6,6 +6,7 @@ import {createRequire} from 'node:module';
 import {mkdtempSync,realpathSync,mkdirSync,rmSync,writeFileSync,readFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
+import {createDiagnosticRecorder} from '../../packages/observability/index.ts';
 import {createShellServer} from '../../apps/server/src/server.ts';
 import {createAiHostExtension} from '../../apps/server/src/ai-host-extension.ts';
 import {createApprovedCatalogStore} from '../../apps/server/src/ai-approved-catalog.ts';
@@ -22,9 +23,10 @@ test('CFG06-H01 actual managed Host HTTP, project-independent settings, live mod
  const project={projectId:'project-a',name:'Fixture',rootDir:dir,canonicalRoot:info.canonicalRoot,rootToken:info.rootToken,grantedAt:new Date().toISOString(),grantSource:'os-dialog'};
  writeFileSync(join(store,'workspace.json'),serializeConfig({version:5,commitSeq:0,issuedIds:[project.projectId],revoked:[],projects:[project],hidden:[],trash:[],metadata:[]}));
  const values=new Map(),vault={read:k=>values.get(k)??null,write:(k,v)=>{values.set(k,v);return true;},remove:k=>values.delete(k)};
+ const diagnostics=createDiagnosticRecorder([]);
  let server,approved=false,grants=[],calls=[],probeApproval=true;
  async function start(){
-  server=await createShellServer({port:0,managedStore:{dir:store},createLocalExtension:deps=>{
+  server=await createShellServer({port:0,managedStore:{dir:store},diagnosticLogger:diagnostics.logger,createLocalExtension:deps=>{
    const models={catalog:[],vault,canUse:a=>a===deps.actorId,canManage:a=>a===deps.actorId,fetcher:async(url,init)=>{
     calls.push({url:String(url),auth:new Headers(init.headers).get('authorization'),...(init.method==='POST'&&init.body?{request:JSON.parse(init.body)}:{})});
     return init.method==='GET'?Response.json({data:[{id:'wire-a'}]}):new Response('data: {"choices":[{"index":0,"delta":{"content":"OK"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
@@ -87,7 +89,9 @@ test('CFG06-H01 actual managed Host HTTP, project-independent settings, live mod
   const ref=fresh.body.ref,body={...ref,profileId:'m',content:'',turnProtocol:1,displayName:'User',imageProtocol:1,images:[part]};
   assert.equal((await post('turn-capabilities',{projectId:'project-a'})).body.imageProtocol,1);
   const beforeImages=calls.length;
+  const diagBefore=diagnostics.snapshot().length;
   for(const opts of [{noToken:true},{origin:'https://other.test'}])assert.equal((await post('send-images',body,opts)).status,403);
+  assert.equal(diagnostics.snapshot().length,diagBefore,'unauthenticated preflight is not a business terminal');
   assert.equal((await post('send-images',{...body,projectDataId:randomUUID()})).status,403);
   assert.equal((await post('send-images',body)).body.code,'capability');
   assert.equal(calls.length,beforeImages);
@@ -131,6 +135,10 @@ test('CFG06-H01 actual managed Host HTTP, project-independent settings, live mod
   assert.deepEqual(calls.at(-1).request.messages.at(-1),{role:'user',content:'follow up'});
   assert.deepEqual((await post('read-turn-images',{...ref,revision:1})).body.images,[part]);
   assert.equal(readFileSync(join(dir,'doc.md'),'utf8'),'original');
+  const rows=diagnostics.snapshot().filter(x=>x.event==='AI_REQUEST_RESULT'&&x.action==='send-images');
+  assert.deepEqual(rows.map(x=>x.result),['UNAVAILABLE','FAILED','INVALID',codec.status==='ready'?'COMPLETED':'FAILED','COMPLETED','COMPLETED']);
+  for(const secret of ['fixture-key','wire-b','follow up',ref.sessionId,ref.projectDataId,part.base64.slice(0,80),webpPart.base64,dir])assert.equal(JSON.stringify(rows).includes(secret),false);
+  console.log('DIAG02B-AI04 real image upload, admission, follow-up and redaction PASS');
   console.log('D09 REAL_HOST_HTTP image-only send, denied admission, scoped read, restart and follow-up PASS');
  }finally{if(server)await server.close();rmSync(base,{recursive:true,force:true});}
 });

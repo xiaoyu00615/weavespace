@@ -13,6 +13,7 @@
     "start:server": "npm --prefix apps/server run start",
     "typecheck:apps": "npm --prefix apps/shell run typecheck && npm --prefix apps/server run typecheck",
     "build:ai-native": "node tools/build-ai-session-native.mjs",
+    "build:diagnostic-native": "node tools/build-diagnostic-history-native.mjs",
     "dev": "node tools/dev/v01-launcher.mjs all",
     "dev:host": "node tools/dev/v01-launcher.mjs host",
     "dev:ui": "node tools/dev/v01-launcher.mjs shell",

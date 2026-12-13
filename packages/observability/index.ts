@@ -22,3 +22,7 @@ export {
   utcNow,
   type TraceContext,
 } from './trace.ts';
+
+export {projectDiagnosticEvent,type DiagnosticProjectionScope} from './diagnostic-projection.ts';
+
+export {createDiagnosticRecorder,observeDiagnostic,observeDiagnosticOperation,observeHostStart,observeHostStop,diagnosticResult} from './diagnostic-recorder.ts';

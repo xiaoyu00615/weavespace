@@ -1,6 +1,6 @@
 /** Explicit, read-only local health checks. Never requests a session token or provider. */
 export type CheckState='ready'|'disabled'|'legacy'|'http-error'|'invalid-response'|'timeout'|'unreachable'|'cancelled';
-export interface CheckResult {state:CheckState; elapsedMs:number; httpStatus?:number; workspaceKey?:string|null}
+export interface CheckResult {state:CheckState; elapsedMs:number; httpStatus?:number; workspaceKey?:string|null; diagnosticHistory?:'ready'|'memory-only'|'degraded'|'unconfirmed'}
 export interface DiagnosticsResult {host:CheckResult; ai:CheckResult}
 type Fetcher=typeof fetch;
 export async function probeLocalHealth(path:'/api/health'|'/api/extensions/ai/availability',signal:AbortSignal,fetcher:Fetcher=fetch,timeoutMs=3000):Promise<CheckResult>{
@@ -22,7 +22,8 @@ export async function probeLocalHealth(path:'/api/health'|'/api/extensions/ai/av
   if(b.mode!=='live'||!['multi','legacy'].includes(String(b.workspaceMode)))return result('invalid-response');
   if(b.workspaceMode==='legacy')return result('legacy');
   if(b.workspaceKey!==undefined&&(typeof b.workspaceKey!=='string'||!/^[a-f0-9]{64}$/.test(b.workspaceKey)))return result('invalid-response');
-  return result('ready',{workspaceKey:(b.workspaceKey as string|undefined)??null});
+  const diagnosticHistory=b.diagnosticHistory==='ready'||b.diagnosticHistory==='memory-only'||b.diagnosticHistory==='degraded'?b.diagnosticHistory:'unconfirmed';
+  return result('ready',{workspaceKey:(b.workspaceKey as string|undefined)??null,diagnosticHistory});
  }catch{return result(signal.aborted?'cancelled':timeout.aborted?'timeout':'unreachable');}
 }
 export async function checkLocalDiagnostics(signal:AbortSignal,fetcher:Fetcher=fetch):Promise<DiagnosticsResult>{

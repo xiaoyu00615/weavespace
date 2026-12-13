@@ -1,5 +1,6 @@
 /** Trusted Host composition of bundled adapter plugins. No dynamic code loading. */
 import {createHash} from 'node:crypto';
+import {observeDiagnosticOperation,diagnosticResult,type Logger} from '../../../packages/observability/index.ts';
 import {realpathSync,lstatSync} from 'node:fs';
 import {createPluginRuntime,type PluginModule} from '../../../packages/plugin-runtime/index.ts';
 import type {PluginManifest} from '../../../packages/contracts/types.ts';
@@ -25,8 +26,8 @@ export function createAdapterPluginPreference(dir:string,vault:CredentialVault):
  };
 }
 type Entry={manifest:PluginManifest;module:PluginModule;defaultEnabled:boolean};
-export function createAdapterPluginHost(preference:AdapterPluginPreference,entries:readonly Entry[]=[{manifest:agnesManifest,module:createAgnesAdapterModule(),defaultEnabled:true}]){
- const runtime=createPluginRuntime(),errors=new Map<string,string>();
+export function createAdapterPluginHost(preference:AdapterPluginPreference,entries:readonly Entry[]=[{manifest:agnesManifest,module:createAgnesAdapterModule(),defaultEnabled:true}],diagnosticLogger?:Logger){
+ const runtime=createPluginRuntime({logger:diagnosticLogger}),errors=new Map<string,string>();
  const admitted=new Map<string,Entry>();
  for(const e of entries){
   if(!e.manifest.provides.includes(AI_MODEL_ADAPTER_CAPABILITY)||e.manifest.requestedPermissions.length)throw Error('invalid adapter plugin contribution');
@@ -58,6 +59,7 @@ export function createAdapterPluginHost(preference:AdapterPluginPreference,entri
   resolveParameters(endpoint:URL,model:string){return resolveAdapterParameterSuggestion(endpoint,model,activeContributions());},
   async list(){await ready;return [...admitted.keys()].map(id=>info(id)!);},
   async setEnabled(id:unknown,enabled:unknown,expected:unknown,permit:()=>boolean):Promise<AiAdapterPluginChange>{
+   return observeDiagnosticOperation(diagnosticLogger,'PLUGIN_CHANGE_RESULT',{...(typeof id==='string'&&admitted.has(id)?{pluginId:id}:{}),...(typeof enabled==='boolean'?{action:enabled?'enable':'disable'}:{})},async():Promise<AiAdapterPluginChange>=>{
    await ready;
    if(!permit())return {status:'denied'};
    if(typeof id!=='string'||!admitted.has(id)||typeof enabled!=='boolean'||typeof expected!=='boolean')return {status:'invalid'};
@@ -84,6 +86,7 @@ export function createAdapterPluginHost(preference:AdapterPluginPreference,entri
     return {status:'ready',plugin:info(id)};
    }catch{errors.set(id,'ERR_ADAPTER_LIFECYCLE');return {status:'unavailable',plugin:info(id)};}
    finally{busy=false;}
+   },value=>diagnosticResult(value.status));
   }
  });
 }

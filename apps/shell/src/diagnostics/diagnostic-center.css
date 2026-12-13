@@ -1,0 +1,59 @@
+/* Scoped to the diagnostics destination; theme roles remain shared. */
+.workbench-page[data-page-kind=diagnostics] .workbench-page__body {display:flex;flex-direction:column;overflow:hidden;scrollbar-gutter:auto}
+.diag-center {display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;gap:12px}
+.diag-tabs {display:flex;gap:18px;border-bottom:1px solid var(--border);overflow-x:auto;flex:none}
+.diag-tabs button {border:0;border-bottom:2px solid transparent;background:transparent;color:var(--muted);padding:9px 5px;white-space:nowrap;cursor:pointer}
+.diag-tabs button[aria-selected=true] {border-bottom-color:var(--accent);color:var(--text);font-weight:600}
+.diag-center button:focus-visible,.diag-center input:focus-visible,.diag-center select:focus-visible,.diag-advanced summary:focus-visible {outline:2px solid var(--ws-workbench-keyboard-focus);outline-offset:-2px}
+.diag-content {flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain}
+.diag-content:not(.diag-content--overview){display:flex;flex-direction:column}
+.diag-overview {display:grid;gap:12px}
+.diag-overview .workbench-page__card {margin:0}
+.diag-overview .workbench-page__facts {margin-top:14px}
+.diag-overview [data-diagnostics-check]{margin-top:12px}
+.diag-metrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.diag-metrics section {border:1px solid var(--border);border-radius:8px;padding:14px 16px;display:grid;gap:6px;min-width:0}
+.diag-metrics span,.diag-metrics small,.diag-muted {color:var(--muted);font-size:12px}
+.diag-metrics strong {font-size:clamp(18px,2.1cqi,26px);font-weight:600;overflow-wrap:anywhere}
+.diag-metrics strong small {font-size:14px;font-weight:400}
+.diag-guide .diag-actions {margin-top:12px}
+.diag-query {flex:1;min-width:0;min-height:320px;display:flex;flex-direction:column;gap:10px}
+.diag-query-head {display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex:none}
+.diag-query-head h2,.diag-detail h3 {font-size:15px;margin:0}
+.diag-query-head p {margin:4px 0 0;color:var(--muted);font-size:12px}
+.diag-source-tag {border:1px solid var(--border);border-radius:5px;padding:3px 8px;font-size:12px;white-space:nowrap}
+.diag-filters {border:1px solid var(--border);border-radius:6px;padding:10px;flex:none;min-width:0}
+.diag-filter-row {display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;min-width:0}
+.diag-filter-row label {display:grid;gap:3px;flex:1 1 120px;min-width:0;font-size:12px;color:var(--muted)}
+.diag-filter-row select,.diag-filter-row input {width:100%;min-width:0;min-height:32px;border:1px solid var(--border);border-radius:5px;padding:5px 7px;color:var(--text);background:var(--surface);font:inherit}
+.diag-advanced {margin-top:8px;color:var(--muted);font-size:12px}
+.diag-advanced summary {cursor:pointer}
+.diag-advanced .diag-filter-row {margin-top:8px}
+.diag-actions {display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:none}
+.diag-primary {background:var(--accent);color:var(--surface);border:1px solid var(--accent);border-radius:5px;padding:6px 12px;min-height:32px;cursor:pointer}
+.diag-primary:disabled,.diag-actions button:disabled {opacity:.48;cursor:not-allowed}
+.diag-query-status {display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:12px;flex:none}
+.diag-query-status[data-host-diagnostic-state=gap],.diag-query-status[data-host-diagnostic-state=stale],.diag-query-status[data-host-diagnostic-state=unavailable]{color:var(--warn)}
+.diag-results {flex:1;min-height:140px;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,29%);border:1px solid var(--border);border-radius:7px;overflow:hidden}
+.diag-table-scroll {min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.diag-table {width:100%;min-width:510px;border-collapse:separate;border-spacing:0;font-size:12px;text-align:left}
+.diag-table th {position:sticky;top:0;z-index:1;background:var(--surface-alt);color:var(--muted);font-weight:550;text-align:left;padding:8px 10px;border-bottom:1px solid var(--border)}
+.diag-table td {padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:middle;overflow-wrap:anywhere}
+.diag-table tr[data-selected=true] td {background:var(--accent-soft)}
+.diag-table small {display:block;color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+.diag-mono {font-family:var(--mono);font-size:11px}
+.diag-event-button {border:0;background:transparent;text-align:left;padding:0;cursor:pointer;font:inherit;color:var(--text);max-width:100%;overflow-wrap:anywhere}
+.diag-event-button:hover {text-decoration:underline}
+.diag-level {display:inline-block;padding:2px 5px;border:1px solid var(--border);border-radius:4px;font-family:var(--mono);font-size:10px}
+.diag-level[data-level=WARN],.diag-level[data-level=ERROR] {color:var(--warn);border-color:currentColor}
+.diag-detail {min-width:0;min-height:0;overflow:auto;padding:12px;border-inline-start:1px solid var(--border);background:var(--surface)}
+.diag-detail-head {display:flex;justify-content:space-between;gap:8px;align-items:center}
+.diag-detail-title {font-size:14px;font-weight:600;margin:12px 0 4px}
+.diag-detail dl {display:grid;gap:10px;margin:12px 0}
+.diag-detail dt {font-size:11px;color:var(--muted)}
+.diag-detail dd {margin:2px 0 0;font-family:var(--mono);font-size:11px;overflow-wrap:anywhere}
+.diag-empty {padding:22px 12px;text-align:center;color:var(--muted);font-size:12px}
+@container workbench-page (max-width:900px){.diag-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.diag-results{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(140px,1fr) minmax(85px,35%);min-height:230px}.diag-detail{border-inline-start:0;border-top:1px solid var(--border)}}
+@container workbench-page (max-width:480px){.diag-tabs{gap:10px}.diag-metrics{gap:8px}.diag-metrics section{padding:10px}.diag-filter-row label{flex-basis:105px}}
+
+.diag-export{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}.diag-export span{font-size:12px;color:var(--muted);overflow-wrap:anywhere}.diag-export .chip:disabled{opacity:.48;cursor:not-allowed}

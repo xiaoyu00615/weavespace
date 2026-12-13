@@ -14,6 +14,8 @@
  * 本文件只负责「解析 → 建服务 → 打日志 → 信号关闭」。
  */
 import { resolve } from 'node:path';
+import {createDiagnosticRecorder,observeHostStart,observeHostStop} from '../../../packages/observability/index.ts';
+import agnesManifest from '../../../plugins/agnes-adapter/manifest.json' with {type:'json'};
 import { createShellServer } from './server.ts';
 import {approvePersonalInTerminal} from './ai-terminal-approval.ts';
 import {readAiStartup} from './ai-startup.ts';
@@ -32,18 +34,20 @@ try {
   process.exit(2);
 }
 
+// Process-owned diagnostic buffer; never receives arbitrary browser payloads.
+const diagnostics=createDiagnosticRecorder([agnesManifest.id]);
 let createLocalExtension:ReturnType<typeof readAiStartup>;
 try{
-  if(args.mode==='managed')createLocalExtension=readAiStartup(process.env.WS_AI_HOST_CONFIG,process.platform,undefined,resolve(args.storeDir),true,args.aiApprovalMode??'strict',args.aiApprovalMode!==undefined&&process.connected?approvePersonalInTerminal:undefined);
+  if(args.mode==='managed')createLocalExtension=readAiStartup(process.env.WS_AI_HOST_CONFIG,process.platform,undefined,resolve(args.storeDir),true,args.aiApprovalMode??'strict',args.aiApprovalMode!==undefined&&process.connected?approvePersonalInTerminal:undefined,diagnostics.logger);
 }catch{
   process.stderr.write('[extension] AI startup configuration unavailable; base workspace remains enabled\n');
 }
-const server =
+const server = await observeHostStart(diagnostics.logger,async()=>
   args.mode === 'managed'
-    ? await createShellServer({ managedStore: { dir: resolve(args.storeDir) }, port: args.port, ...(createLocalExtension?{createLocalExtension}:{}) })
+    ? createShellServer({ managedStore: { dir: resolve(args.storeDir) }, port: args.port, diagnosticLogger:diagnostics.logger, diagnosticRecorder:diagnostics, ...(createLocalExtension?{createLocalExtension}:{}) })
     : args.mode === 'multi'
-      ? await createShellServer({ workspacePath: resolve(args.workspacePath), port: args.port })
-      : await createShellServer({ rootDir: resolve(args.rootDir), port: args.port });
+      ? createShellServer({ workspacePath: resolve(args.workspacePath), port: args.port, diagnosticLogger:diagnostics.logger })
+      : createShellServer({ rootDir: resolve(args.rootDir), port: args.port, diagnosticLogger:diagnostics.logger }));
 
 // Multi 日志不打印任何项目根，避免把本机路径写进可分享的运行日志
 process.stdout.write(
@@ -63,7 +67,7 @@ const shutdown = async (signal: string): Promise<void> => {
   if (shuttingDown) return;
   shuttingDown = true;
   process.stdout.write(`[s9b] ${signal} 收到，正在关闭...\n`);
-  await server.close();
+  await observeHostStop(diagnostics.logger,()=>server.close());
   process.exit(0);
 };
 process.on('SIGINT', () => void shutdown('SIGINT'));

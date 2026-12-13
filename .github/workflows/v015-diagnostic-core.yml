@@ -1,0 +1,159 @@
+name: WeaveSpace DIAG-CORE diagnostic contracts
+on:
+  push:
+    branches: [wip/v015-diagnostic-core]
+permissions:
+  contents: read
+jobs:
+  contract:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Exact SHA and install
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          npm ci --ignore-scripts
+      - name: Establish owned canonical TEMP
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $actual = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $actual -ne $env:GITHUB_SHA) { throw 'Checkout SHA mismatch' }
+          $nodeVersion = node --version
+          if ($LASTEXITCODE -ne 0 -or $nodeVersion -ne 'v22.23.5') { throw 'Unexpected Node version' }
+          $npmVersion = npm --version
+          if ($LASTEXITCODE -ne 0) { throw 'npm unavailable' }
+          $info = node --input-type=module -e "import {realpathSync,mkdtempSync,statSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';const old=tmpdir(),native=realpathSync.native(old),owned=mkdtempSync(join(native,'ws-diag-gate-')),s=statSync(owned,{bigint:true}),p=statSync(old,{bigint:true});if(s.dev!==p.dev)throw Error('volume changed');console.log(JSON.stringify({old,native,owned,dev:s.dev.toString(),ino:s.ino.toString(),birthtimeNs:s.birthtimeNs.toString()}))"
+          if ($LASTEXITCODE -ne 0 -or -not $info) { throw 'TEMP creation failed' }
+          $row = $info | ConvertFrom-Json
+          $owned = $row.owned
+          "WS_CI_OWNED_TEMP=$owned" >> $env:GITHUB_ENV
+          "WS_CI_OWNED_TEMP_TOKEN=$($row.dev):$($row.ino):$($row.birthtimeNs)" >> $env:GITHUB_ENV
+          "TEMP=$owned" >> $env:GITHUB_ENV
+          "TMP=$owned" >> $env:GITHUB_ENV
+          $header = [ordered]@{ sha=$actual; node=$nodeVersion; npm=$npmVersion; runner=$env:RUNNER_OS; os=[System.Environment]::OSVersion.VersionString; cwd=(Get-Location).Path; temp=$row }
+          $header | ConvertTo-Json -Depth 6 | Tee-Object -FilePath ci-environment.json
+          Get-CimInstance Win32_LogicalDisk | Select-Object DeviceID,FileSystem,DriveType | ConvertTo-Json | Tee-Object -FilePath ci-volumes.json
+      - name: Verify canonical TEMP
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          node --input-type=module -e "import {tmpdir} from 'node:os';import {realpathSync} from 'node:fs';const p=tmpdir();console.log(JSON.stringify({actual:p,native:realpathSync.native(p),owned:process.env.WS_CI_OWNED_TEMP}));if(p!==process.env.WS_CI_OWNED_TEMP||p.toLowerCase()!==realpathSync.native(p).toLowerCase())process.exitCode=1" 2>&1 | Tee-Object -FilePath ci-temp-check.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Existing observability and strict projection
+        shell: bash
+        run: |
+          set -o pipefail
+          node --experimental-strip-types --test tests/suites/00-observability.test.ts tests/suites/02-plugin-lifecycle.test.ts tests/suites/03-plugin-crash.test.ts tests/suites/207-diagnostic-projection.test.ts tests/suites/208-diagnostic-host-events.test.ts tests/suites/209-diagnostic-business-events.test.ts tests/suites/210-diagnostic-shell-preflight.test.ts tests/suites/211-diagnostic-history-segment.test.ts tests/suites/212-diagnostic-history-store.test.ts tests/suites/213-diagnostic-reader.test.ts tests/suites/214-diagnostic-client.test.ts tests/suites/218-diagnostic-export.test.ts tests/suites/24-s11a-g0-r1-host-mapping.test.ts tests/suites/87-s11ux02c03p2-trash-host.test.ts tests/suites/188-ai-provider-management.test.ts tests/suites/193-ai-ux-02a-adapter-visual-host.test.ts 2>&1 | tee diagnostic-contract.tap
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Shell application typecheck and production build
+        run: |
+          npm ci --prefix apps/shell
+          npm --prefix apps/shell run typecheck
+          npm run build:shell
+      - name: Real production Chrome diagnostic observations
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:WS_PROFILE_EVIDENCE = Join-Path (Get-Location) 'diag-browser-evidence'
+          node tests/browser/190-ai-ux-01-profile-navigation.test.mjs 2>&1 | Tee-Object -FilePath diag-browser.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build pinned native AI dependencies
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          node tools/build-ai-session-native.mjs 2>&1 | Tee-Object -FilePath diag-native-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tools/build-ai-credential-native.mjs 2>&1 | Tee-Object -FilePath diag-vault-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build independent native diagnostic history
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          node tools/build-diagnostic-history-native.mjs 2>&1 | Tee-Object -FilePath diag-history-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Actual Store-owned diagnostic history
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          node --experimental-strip-types --test tests/native/diagnostic-history-native.test.mjs 2>&1 | Tee-Object -FilePath diag-history.tap
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Real managed Chrome and native diagnostic history integration
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:WS_DIAG_MANAGED_EVIDENCE = Join-Path (Get-Location) 'diag-managed-evidence'
+          node --check tests/browser/215-diagnostic-managed-browser.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --experimental-strip-types tests/browser/215-diagnostic-managed-browser.test.mjs 2>&1 | Tee-Object -FilePath diag-managed-browser.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Actual AI Host HTTP and native session evidence
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          node --experimental-strip-types --test tests/native/ai-host-registration.test.mjs tests/native/ai-provider-management-host.test.mjs 2>&1 | Tee-Object -FilePath diag-ai.tap
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Actual development launcher diagnostic integration
+        shell: bash
+        run: |
+          set -o pipefail
+          node --test tests/dev/v015-diagnostic-launcher.test.mjs 2>&1 | tee diag-launcher.tap
+      - name: Near-capacity native diagnostic performance
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:WS_DIAG_PERF_EVIDENCE = Join-Path (Get-Location) 'diag-performance.json'
+          node --experimental-strip-types --test tests/native/217-diagnostic-history-scheduled-performance.test.mjs 2>&1 | Tee-Object -FilePath diag-performance.tap
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Cleanup owned TEMP
+        if: always() && !cancelled() && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = $env:WS_CI_OWNED_TEMP
+          if (-not $p) { Write-Host 'No owned TEMP recorded'; exit 0 }
+          if ((Split-Path -Leaf $p) -notmatch '^ws-diag-gate-[A-Za-z0-9]+$') { throw 'Unexpected owned TEMP name' }
+          node --input-type=module -e "import {lstatSync,realpathSync,rmSync} from 'node:fs';const p=process.env.WS_CI_OWNED_TEMP,s=lstatSync(p,{bigint:true}),token=[s.dev,s.ino,s.birthtimeNs].join(':');if(!s.isDirectory()||s.isSymbolicLink()||realpathSync.native(p).toLowerCase()!==p.toLowerCase()||token!==process.env.WS_CI_OWNED_TEMP_TOKEN)throw Error('Owned TEMP identity changed; refusing cleanup');rmSync(p,{recursive:true});console.log('Removed identity-verified owned TEMP: '+p)" 2>&1 | Tee-Object -FilePath ci-cleanup.log
+          $rc = $LASTEXITCODE
+          "cleanup=$rc" | Tee-Object -FilePath ci-exits.log -Append
+          exit $rc
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostic-contract-${{ matrix.os }}
+          path: |
+            diagnostic-contract.tap
+            ci-environment.json
+            ci-volumes.json
+            ci-temp-check.log
+            ci-cleanup.log
+            ci-exits.log
+            diag-browser-evidence/
+            diag-browser.log
+            diag-native-build.log
+            diag-vault-build.log
+            diag-ai.tap
+            diag-history-build.log
+            diag-history.tap
+            diag-managed-evidence/
+            diag-managed-browser.log
+            diag-performance.json
+            diag-performance.tap
+            diag-launcher.tap
+      - name: Source integrity
+        if: always()
+        run: git diff --exit-code HEAD --

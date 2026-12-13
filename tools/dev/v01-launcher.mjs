@@ -72,6 +72,8 @@ async function doctor(c) {
     checks:{host:publicProbe(d.host),proxy:publicProbe(d.proxy),shell:publicProbe(d.ui),ai:publicProbe(d.ai)},
     proxyStatus:d.proxyStatus,
     workspaceLockPresent:existsSync(join(c.store,'workspace.lock')),
+    diagnosticNativeFilePresent: existsSync(join(root,'packages/observability/native/windows/build/Release/diagnostic_history_native.node')),
+    diagnosticHistory:d.host.diagnosticHistory??'unconfirmed',
     aiConfigSpecified: !!c.aiConfig, aiConfigExists: !!c.aiConfig && existsSync(c.aiConfig)
   }, null, 2));
   // Diagnostic observations only; no secrets, no claim of ownership, no repair.
@@ -152,6 +154,11 @@ export async function run(c) {
     if (requested) return;
     if (h.state!=='ready' || host?.closed) throw Error('Managed Host not ready on ' + url(c.hostPort)+' | '+(host?.closed?'owned process exited '+String(host.code):h.state)+' | run npm run dev:doctor with the same store and ports; do not delete workspace.lock');
     console.log('Host ready after '+elapsed()+' ms');
+    if(withHost){
+      const history=h.diagnosticHistory??'unconfirmed';
+      console.log('DIAGNOSTIC HISTORY: '+history);
+      if(history!=='ready')console.log('Diagnostic history not confirmed; live observations remain independent. On Windows, close Host normally and run npm run build:diagnostic-native if the module is missing. Do not delete history files or workspace.lock to repair permissions.');
+    }
     if (withShell) {
       shell = child([vite, ...(c.mode === 'preview' ? ['preview'] : []), '--host', '127.0.0.1', '--port', String(c.shellPort), '--strictPort'], shellDir, childEnv(process.env, c.hostPort));
       console.log('Shell PID: ' + shell.p.pid);

@@ -75,6 +75,11 @@ async function closeBrowser(){
  await Promise.race([exited,delay(10000)]);
  assert.ok(browser.exitCode!==null||browser.signalCode!==null,'Chrome process must exit before restart');
 }
+async function observeLocalDiagnostics(){
+ await click('#workbench-nav-diagnostics');await click('[data-diagnostic-tab=shell]');await click('[data-shell-diagnostic-refresh]');
+ await wait('!!document.querySelector("[data-shell-diagnostic-snapshot]")');
+ return ev("Array.from(document.querySelectorAll('[data-shell-diagnostic-event]'),e=>({...e.dataset}))");
+}
 async function openProfile(){await click(nav);await wait('!!'+q(page)+'&&!!'+q(name));assert.equal(await ev('document.querySelector(".project-workspace").hidden'),true);}
 async function plugin(){await click('#workbench-nav-plugins');await click(select);await wait('!!'+q(toggle));}
 async function setActive(value){await plugin();const before=await ev(q(toggle)+'.dataset.active');assert.notEqual(before,String(value));await click(toggle);await wait(q(toggle)+'?.dataset.active==='+JSON.stringify(String(value)));await wait((value?'!!':'!')+q(nav));}
@@ -146,11 +151,25 @@ try{
  await setActive(false);
  assert.equal(await ev('localStorage.getItem("ws:preferences:v1:plugins")'),old);
  assert.equal(await ev('JSON.parse(localStorage.getItem("ws:preferences:v1:local-profile")).displayName'),'鱼玖');
+ const diagBefore=await observeLocalDiagnostics();
+ assert.ok(diagBefore.length>0&&diagBefore.every(r=>r.source==='shell'&&r.run===diagBefore[0].run));
+ assert.match(diagBefore[0].run,/^run-[0-9a-f-]{36}$/);
+ assert.equal(diagBefore.at(-1).shellDiagnosticEvent,'NAVIGATION_CHANGED');assert.equal(diagBefore.at(-1).destination,'diagnostics');
+ assert.ok(diagBefore.some(r=>r.shellDiagnosticEvent==='PLUGIN_DEACTIVATED'&&r.pluginId==='weavespace.profile'&&r.result==='INACTIVE'));
+ assert.ok(diagBefore.some(r=>r.shellDiagnosticEvent==='PLUGIN_CHANGE_RESULT'&&r.pluginId==='weavespace.profile'&&r.action==='disable'&&r.result==='READY'));
+ for(const secret of ['鱼玖','本机测试简介'])assert.equal(JSON.stringify(diagBefore).includes(secret),false);
+ writeFileSync(join(evidence,'diag-shell-before.json'),JSON.stringify(diagBefore,null,2));await screenshot('DIAG02B-shell');
  pass('B05');
  await closeBrowser();await launch('chrome-2');await plugin();
  assert.equal(await ev(q(toggle)+'.dataset.active'),'false');assert.equal(await ev('!!'+q(nav)),false);
  assert.equal(await ev('localStorage.getItem("ws:preferences:v1:plugins")'),old);
  await setActive(true);await openProfile();assert.equal(await ev(q(name)+'.value'),'鱼玖');assert.equal(await ev(q(bio)+'.value'),'本机测试简介');pass('B06');
+ const diagAfter=await observeLocalDiagnostics();
+ assert.ok(diagAfter.length>0&&diagAfter.every(r=>r.source==='shell'&&r.run===diagAfter[0].run&&r.run!==diagBefore[0].run));
+ assert.ok(diagAfter.some(r=>r.shellDiagnosticEvent==='PLUGIN_CHANGE_RESULT'&&r.pluginId==='weavespace.profile'&&r.action==='enable'&&r.result==='READY'));
+ assert.ok(!diagAfter.some(r=>r.shellDiagnosticEvent==='PLUGIN_CHANGE_RESULT'&&r.pluginId==='weavespace.profile'&&r.action==='disable'));
+ writeFileSync(join(evidence,'diag-shell-after.json'),JSON.stringify(diagAfter,null,2));await openProfile();
+ console.log('DIAG02B-BROWSER real navigation, toggle, isolated run and privacy PASS');
  await fill(name,'');await click(save);await wait('document.querySelector("[data-profile-feedback]")?.dataset.profileFeedback==="saved"');
  assert.equal(await ev('document.querySelector(".ws-profile__identity h2").textContent'),'你');
  await screenshot('B07-empty-name');await closeBrowser();await launch('chrome-3');await openProfile();

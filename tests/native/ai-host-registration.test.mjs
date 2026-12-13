@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {randomUUID,createHash} from 'node:crypto';
+import {createDiagnosticRecorder} from '../../packages/observability/index.ts';
 import {createShellServer} from '../../apps/server/src/server.ts';
 import {createProjectRuntime} from '../../apps/server/src/project-runtime.ts';
 import {inspectProjectRoot} from '../../packages/project-registry/index.ts';
@@ -23,7 +24,7 @@ function entry(projectId,rootDir){
  return {projectId,name:projectId,rootDir,canonicalRoot:r.canonicalRoot,rootToken:r.rootToken,grantedAt:new Date().toISOString(),grantSource:'os-dialog'};
 }
 async function fixture(fn,modelDeps,hostFetcher,catalogActivation){
- const base=mkdtempSync(join(temp,'ws-ai-host-registration-'));let server,runtime;
+ const base=mkdtempSync(join(temp,'ws-ai-host-registration-'));let server,runtime;const diagnostics=createDiagnosticRecorder([]);
  try{
   const a=join(base,'a'),b=join(base,'b');mkdirSync(a);mkdirSync(b);
   writeFileSync(join(a,'doc.md'),'original');
@@ -36,7 +37,7 @@ async function fixture(fn,modelDeps,hostFetcher,catalogActivation){
    const createLocalExtension=modelDeps?(deps=>createAiHostExtension({...deps,config:{native,projects:config.projects,models:modelDeps,catalogActivation}})):readAiStartup(raw);
    const previousFetch=globalThis.fetch;
    if(hostFetcher)globalThis.fetch=hostFetcher;
-   try{server=await createShellServer({port:0,managed,createLocalExtension});}
+   try{server=await createShellServer({port:0,managed,createLocalExtension,diagnosticLogger:diagnostics.logger});}
    finally{if(hostFetcher)globalThis.fetch=previousFetch;}
    token=(await (await fetch(server.url+'/api/session-token')).json()).token;assert.ok(token);
   }
@@ -57,7 +58,7 @@ async function fixture(fn,modelDeps,hostFetcher,catalogActivation){
    return {status:res.status,body:await res.json()};
   }
   await start();
-  await fn({a,b,A,B,config,post,request,availability,restartWithoutAi,async newToken(){return (await (await fetch(server.url+'/api/session-token')).json()).token;},get runtime(){return runtime;},async restart(raw){await server.close();await start(raw);}});
+  await fn({a,b,A,B,config,post,request,availability,diagnostics,restartWithoutAi,async newToken(){return (await (await fetch(server.url+'/api/session-token')).json()).token;},get runtime(){return runtime;},async restart(raw){await server.close();await start(raw);}});
  }finally{if(server)await server.close();rmSync(base,{recursive:true,force:true});}
 }
 test('R01 native enumeration is repeatable, handle-bound and bounded',()=>{
@@ -143,6 +144,11 @@ test('T01 real HTTP streams model deltas and final confirmed persisted turn',asy
  assert.ok(events.some(x=>x.event?.event?.type==='delta'&&x.event.event.text==='hello'));
  assert.equal(events.at(-1).result.status,'completed');
  assert.ok(!JSON.stringify(events).includes('synthetic-only-key'));
+ const diag=f.diagnostics.snapshot().filter(x=>x.event==='AI_REQUEST_RESULT');
+ assert.deepEqual(diag.map(x=>[x.action,x.result]),[['send-text','COMPLETED']]);
+ assert.ok(diag[0].operationId&&diag[0].durationMs>=0);
+ for(const secret of ['synthetic-only-key','question','hello',created.body.ref.sessionId,created.body.ref.projectDataId,f.a,f.A.projectId])assert.equal(JSON.stringify(diag).includes(secret),false);
+ console.log('DIAG02B-AI01 actual HTTP completed and redacted PASS');
  await f.restart();
  assert.deepEqual((await f.post('read',created.body.ref)).body.messages,[{role:'user',content:'question'},{role:'assistant',content:'hello'}]);
 },modelConfig(async()=>reply())));
@@ -170,6 +176,11 @@ test('T03 cancel is bound to originating token and conversation, preserves user 
   const rest=await reader.all();assert.equal(rest.at(-1).result.status,'cancelled');
   assert.equal(aborted,true);
   assert.deepEqual((await f.post('read',ref)).body.messages,[{role:'user',content:'cancel me'}]);
+  const diag=f.diagnostics.snapshot().filter(x=>x.event==='AI_REQUEST_RESULT');
+  assert.deepEqual(diag.filter(x=>x.action==='cancel-request').map(x=>x.result),['UNAVAILABLE','UNAVAILABLE','CANCELLED']);
+  assert.deepEqual(diag.filter(x=>x.action==='send-text').map(x=>x.result),['CANCELLED']);
+  for(const secret of ['cancel me','partial',first.requestId,ref.sessionId,ref.projectDataId])assert.equal(JSON.stringify(diag).includes(secret),false);
+  console.log('DIAG02B-AI02 actual HTTP cancellation and denied ownership PASS');
  },modelConfig(async(_url,init)=>new Response(new ReadableStream({start(c){
   c.enqueue(Buffer.from('data: {"choices":[{"index":0,"delta":{"content":"partial"},"finish_reason":null}]}\n\n'));
   init.signal.addEventListener('abort',()=>{aborted=true;try{c.close();}catch{}},{once:true});
@@ -180,6 +191,10 @@ test('T04 failed provider returns failed turn; no assistant message persisted',a
  const res=await f.request('send',{...ref,profileId:'test',content:'question'});
  const events=await streamReader(res).all();assert.equal(events.at(-1).result.status,'failed');
  assert.deepEqual((await f.post('read',ref)).body.messages,[{role:'user',content:'question'}]);
+ const diag=f.diagnostics.snapshot().filter(x=>x.event==='AI_REQUEST_RESULT');
+ assert.deepEqual(diag.map(x=>[x.action,x.result]),[['send-text','FAILED']]);
+ for(const secret of ['private-provider-error','synthetic-only-key','question',ref.sessionId])assert.equal(JSON.stringify(diag).includes(secret),false);
+ console.log('DIAG02B-AI03 actual provider failure and redaction PASS');
 },modelConfig(async()=>new Response('private-provider-error',{status:401}))));
 
 test('T05 credential settings are write-only, restricted to known profile and project',async()=>{
