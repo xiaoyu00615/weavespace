@@ -239,6 +239,7 @@ try{
   assert.equal(await ev("document.querySelector('.ws-ai-turn__metrics [data-ai-metric=output-tokens]')?.textContent.includes('输出 2')"),true,'provider output tokens must be rendered');
   assert.equal(await ev("document.querySelector('.ws-ai-turn__metrics [data-ai-metric=elapsed]')!==null"),true,'measured elapsed time must be rendered');
   assert.equal(await ev("document.querySelector('.ws-ai-chat__message--assistant [data-ai-chars]')?.getAttribute('data-ai-chars')"),'4','assistant character counter must reflect committed output');
+  assert.equal(await ev("[...document.querySelectorAll('[data-ai-turn-status=completed] article')].every(c=>!!c.querySelector('.ws-ai-message__header button[aria-label=复制原文] svg')&&!c.querySelector(':scope>.ws-ai-copy'))"),true);
   await shot('chat');
   assert.equal(await ev('document.querySelector(".ws-ai-chat__history").textContent.includes("浏览器验收问题")'),true);
  });

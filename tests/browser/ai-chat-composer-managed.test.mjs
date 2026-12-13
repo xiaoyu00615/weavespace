@@ -176,9 +176,14 @@ try{
   await resize('End');await wait("document.querySelector('.ws-ai-chat').clientWidth>420");
   const check=()=>ev("(()=>{const g=document.querySelector('[data-ai-turn-status=completed]'),u=g.querySelector('.ws-ai-chat__message--user'),a=g.querySelector('.ws-ai-chat__message--assistant'),gr=g.getBoundingClientRect(),ur=u.getBoundingClientRect(),ar=a.getBoundingClientRect();return {user:getComputedStyle(u).backgroundColor,model:getComputedStyle(a).backgroundColor,inside:ur.right<=gr.right&&ar.left>=gr.left,align:ur.right>ar.right||ur.left>ar.left,overflow:document.querySelector('.ws-ai-chat__history').scrollWidth<=document.querySelector('.ws-ai-chat__history').clientWidth+1}})()");
   const wide=await check();assert.equal(wide.user,'rgb(239, 240, 242)');assert.equal(wide.model,'rgb(247, 247, 248)');assert.ok(wide.inside&&wide.align&&wide.overflow);
+  const compact=()=>ev("(()=>{const g=document.querySelector('[data-ai-turn-status=completed]');const cards=[...g.querySelectorAll('article')];return {gap:parseFloat(getComputedStyle(g).gap),padding:parseFloat(getComputedStyle(g).paddingTop),cards:cards.map(c=>{const h=c.querySelector('.ws-ai-message__header'),b=h.querySelector('button[aria-label=复制原文]'),r=c.getBoundingClientRect(),q=b.getBoundingClientRect();return {icon:!!b.querySelector('svg'),label:b.getAttribute('aria-label'),inside:q.left>=r.left-1&&q.right<=r.right+1,width:q.width,copyInHeader:!!h.querySelector('.ws-ai-copy'),bodyCopy:!!c.querySelector(':scope>.ws-ai-copy'),metadata:!!h.querySelector('[data-ai-chars]'),time:!!h.querySelector('time')}})}})()");
+  const compactWide=await compact();assert.ok(compactWide.gap<=8&&compactWide.padding<=7&&compactWide.cards.length===2);
+  for(const c of compactWide.cards)assert.ok(c.icon&&c.inside&&c.width<=28&&c.copyInHeader&&!c.bodyCopy&&c.metadata&&c.time);
+
   await shot('layout-wide');
   await resize('Home');await wait("document.querySelector('.ws-ai-chat').clientWidth<300");
-  const narrow=await check();assert.ok(narrow.inside&&narrow.overflow);await shot('layout-narrow');
+  const narrow=await check();assert.ok(narrow.inside&&narrow.overflow);
+  const compactNarrow=await compact();assert.ok(compactNarrow.cards.every(c=>c.inside&&c.copyInHeader&&c.icon&&c.metadata));await shot('layout-narrow');
   assert.equal(await ev("!!document.querySelector('.ws-ai-markdown script,.ws-ai-markdown img,.ws-ai-markdown iframe,.ws-ai-markdown a[href=\"/api/session-token\"]')"),false);
   assert.equal(await ev("!!window.__layoutInjected"),false);
   assert.equal(await ev("document.querySelector('.ws-ai-markdown a').getAttribute('rel')"),'noopener noreferrer');
@@ -192,12 +197,18 @@ try{
   await wait(text('.ws-ai-markdown__code','已复制'));
   const expected=await ev("document.querySelector('.ws-ai-markdown__code code').textContent");
   assert.equal(await ev('navigator.clipboard.readText()'),expected);
+  assert.equal(await ev("!!document.querySelector('.ws-ai-markdown__code button[aria-label=复制代码] svg')"),true);
+  const userText=await ev("document.querySelector('.ws-ai-chat__message--user .ws-ai-message__body').textContent");
+  await click('.ws-ai-chat__message--user .ws-ai-message__header button[aria-label=复制原文]');
+  await wait(text('.ws-ai-chat__message--user .ws-ai-message__header','已复制'));
+  assert.equal(await ev('navigator.clipboard.readText()'),userText,'copy user source exactly');
   await fill(panel+' textarea','layout-stream');
   await wait("!document.querySelector('.ws-ai-chat button[type=submit]')?.disabled");
   await click(panel+' button[type=submit]');
   await wait(exists('[data-ai-turn-status="streaming"] .ws-ai-chat__message--assistant [data-ai-chars="3"]'));
   await ev("document.querySelector('.ws-ai-chat__history').scrollTop=0");
   await wait(exists('.ws-ai-history__bottom'));
+  assert.equal(await ev("!!document.querySelector('.ws-ai-history__bottom[aria-label=回到底部] svg')"),true);
   await wait(exists('[data-ai-turn-status="streaming"] .ws-ai-chat__message--assistant [data-ai-chars="8"]'));
   assert.ok(await ev("document.querySelector('.ws-ai-chat__history').scrollTop<48"));
   await click('.ws-ai-history__bottom');

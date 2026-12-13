@@ -5,17 +5,17 @@ import {selectAiModelVisual,type AiModelVisual} from '../../../packages/contract
 import {formatMetricCount,formatMetricDuration,type ConversationMessage,type ConversationRow} from '../conversation-view.ts';
 import {MessageIdentityIcon} from './message-identity-icon.tsx';
 import {ChatMarkdown,CopyText} from './chat-markdown.tsx';
-function Identity({message,visuals}:{message:ConversationMessage;visuals:readonly AiModelVisual[]}){
+function Identity({message,visuals,copy}:{message:ConversationMessage;visuals:readonly AiModelVisual[];copy:boolean}){
  return <header className="ws-ai-message__header">
-  <strong className="ws-ai-message__name"><MessageIdentityIcon role={message.role} modelVisual={selectAiModelVisual(visuals,message.profileId,message.wireModel)}/><span>{message.label}</span></strong>
+  <div className="ws-ai-message__identity"><strong className="ws-ai-message__name"><MessageIdentityIcon role={message.role} modelVisual={selectAiModelVisual(visuals,message.profileId,message.wireModel)}/><span>{message.label}</span></strong>{copy&&<CopyText content={message.content}/>}</div>
   <div className="ws-ai-message__metadata"><span data-ai-chars={message.chars} aria-label={message.chars+' 字符'}>{formatMetricCount(message.chars)} 字符</span><span aria-hidden="true">·</span>{message.at?<time dateTime={message.at}>{new Date(message.at).toLocaleString()}</time>:<span>时间未记录</span>}{!message.confirmed&&<span>· 待核对</span>}</div>
  </header>;
 }
 export function UserMessage({message,readImages}:{message:ConversationMessage;readImages?:(revision:number)=>Promise<readonly AiImageWire[]>}){
- return <article className="ws-ai-chat__message ws-ai-chat__message--user"><Identity message={message} visuals={[]}/><MessageImages message={message} readImages={readImages}/>{message.content&&<><div className="ws-ai-message__body">{message.content}</div><CopyText content={message.content}/></>}</article>;
+ return <article className="ws-ai-chat__message ws-ai-chat__message--user"><Identity message={message} visuals={[]} copy={!!message.content}/><MessageImages message={message} readImages={readImages}/>{message.content&&<div className="ws-ai-message__body">{message.content}</div>}</article>;
 }
 export function ModelMessage({message,visuals}:{message:ConversationMessage;visuals:readonly AiModelVisual[]}){
- return <article className="ws-ai-chat__message ws-ai-chat__message--assistant"><Identity message={message} visuals={visuals}/><div className="ws-ai-message__body">{message.confirmed?<ChatMarkdown source={message.content}/>:message.content}</div>{message.confirmed&&<CopyText content={message.content}/>}</article>;
+ return <article className="ws-ai-chat__message ws-ai-chat__message--assistant"><Identity message={message} visuals={visuals} copy={message.confirmed}/><div className="ws-ai-message__body">{message.confirmed?<ChatMarkdown source={message.content}/>:message.content}</div></article>;
 }
 const statusLabels:Record<ConversationRow['status'],string>={completed:'已完成',failed:'生成失败',cancelled:'已取消',unconfirmed:'结果未确认',unknown:'状态未确认',legacy:'旧版记录',streaming:'正在生成'};
 function MetricIcon({kind}:{kind:'clock'|'first'|'tokens'}){

@@ -1,10 +1,11 @@
 
 import {useMemo,useState,type ReactNode} from 'react';
+import {ChatActionButton} from './chat-action.tsx';
 import type {Inline,Block} from '../../../packages/markdown/blocks.ts';
 import {parseChatMarkdown} from '../chat-markdown.ts';
 export function CopyText({content,label='复制原文'}:{content:string;label?:string}){
  const [state,setState]=useState<'idle'|'copied'|'error'>('idle');
- return <span className="ws-ai-copy"><button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(content);setState('copied');}catch{setState('error');}}}>{label}</button><span role="status">{state==='copied'?'已复制':state==='error'?'复制失败，请手动选择文本':''}</span></span>;
+ return <span className="ws-ai-copy"><ChatActionButton icon={state==='copied'?'check':'copy'} label={label} hint={state==='copied'?'已复制 · 再次点击复制':state==='error'?'复制失败 · 再试一次':label} onClick={async()=>{try{await navigator.clipboard.writeText(content);setState('copied');}catch{setState('error');}}}/><span role="status">{state==='copied'?'已复制':state==='error'?'复制失败，请手动选择文本':''}</span></span>;
 }
 function inline(nodes:Inline[]):ReactNode[]{
  return nodes.map((n,i)=>{
