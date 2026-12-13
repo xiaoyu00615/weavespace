@@ -1,9 +1,9 @@
 /**
  * Pure data model for the plugin catalog.
  *
- * Categories are derived from plugin capability declarations rather than a
- * second, manually maintained plugin-to-category registry. A plugin may
- * appear in more than one category, but remains a single catalog entry.
+ * Each installable plugin has one primary catalog home, derived from the
+ * capabilities it contributes. Secondary contributions remain visible in its
+ * detail view; they do not duplicate the plugin across categories.
  */
 
 export const PLUGIN_CATEGORIES = [
@@ -54,6 +54,7 @@ export const PLUGIN_CATEGORIES = [
 export type PluginCategoryId = (typeof PLUGIN_CATEGORIES)[number]['id'];
 export type PluginCategoryFilter = 'all' | PluginCategoryId;
 export type PluginStatusFilter = 'all' | 'enabled' | 'disabled';
+export type PluginViewMode = 'cards' | 'list';
 
 export interface PluginCatalogEntry {
   readonly pluginId: string;
@@ -72,50 +73,49 @@ export interface PluginCatalogFilters {
 
 export type PluginCategoryCounts = Readonly<Record<PluginCategoryId, number> & { all: number }>;
 
-const CAPABILITY_CATEGORY: Readonly<Record<string, PluginCategoryId>> = Object.freeze({
-  'file.viewer': 'files',
-  'workspace.primary-page': 'workspace-pages',
-  'workspace.side-panel': 'side-panels',
-  'workspace.bottom-panel': 'bottom-dock',
-  'ai.model-adapter': 'ai-extensions',
-  'workspace.settings-page': 'settings',
-});
-
 /**
- * Return category IDs in the catalog's stable display order.
- *
- * Unknown capabilities are retained under "other". Empty capability lists
- * also resolve to "other", so a plugin never disappears from the catalog.
+ * Primary-category precedence is explicit and stable. A plugin that contributes
+ * several surfaces appears once, under its most specific product area.
+ * Settings is a fallback category only when no primary workspace area exists.
  */
-export function getPluginCategoryIds(capabilities: readonly string[]): PluginCategoryId[] {
-  const matches = new Set<PluginCategoryId>();
-  for (const capability of capabilities) {
-    matches.add(CAPABILITY_CATEGORY[capability] ?? 'other');
-  }
-  if (matches.size === 0) matches.add('other');
-  return PLUGIN_CATEGORIES
-    .filter((category) => matches.has(category.id))
-    .map((category) => category.id);
+const PRIMARY_CATEGORY_RULES: ReadonlyArray<{
+  id: PluginCategoryId;
+  capability: string;
+}> = [
+  { id: 'files', capability: 'file.viewer' },
+  { id: 'workspace-pages', capability: 'workspace.primary-page' },
+  { id: 'ai-extensions', capability: 'ai.model-adapter' },
+  { id: 'side-panels', capability: 'workspace.side-panel' },
+  { id: 'bottom-dock', capability: 'workspace.bottom-panel' },
+  { id: 'settings', capability: 'workspace.settings-page' },
+];
+
+/** Return the single primary category derived from the plugin's manifest. */
+export function getPluginCategoryId(capabilities: readonly string[]): PluginCategoryId {
+  const match = PRIMARY_CATEGORY_RULES.find((rule) => capabilities.includes(rule.capability));
+  return match?.id ?? 'other';
 }
 
-/** Count unique plugin IDs; a multi-capability plugin counts once per category. */
+/** Compatibility helper for consumers that prefer a collection-shaped result. */
+export function getPluginCategoryIds(capabilities: readonly string[]): PluginCategoryId[] {
+  return [getPluginCategoryId(capabilities)];
+}
+
+/** Count unique plugins; every plugin belongs to exactly one primary category. */
 export function getPluginCategoryCounts(
   plugins: readonly PluginCatalogEntry[],
 ): PluginCategoryCounts {
   const counts = {} as Record<PluginCategoryId, number>;
-  for (const category of PLUGIN_CATEGORIES) {
-    const pluginIds = new Set<string>();
-    for (const plugin of plugins) {
-      if (getPluginCategoryIds(plugin.capabilities).includes(category.id)) {
-        pluginIds.add(plugin.pluginId);
-      }
-    }
-    counts[category.id] = pluginIds.size;
+  for (const category of PLUGIN_CATEGORIES) counts[category.id] = 0;
+
+  const seen = new Set<string>();
+  for (const plugin of plugins) {
+    if (seen.has(plugin.pluginId)) continue;
+    seen.add(plugin.pluginId);
+    counts[getPluginCategoryId(plugin.capabilities)] += 1;
   }
-  return {
-    all: new Set(plugins.map((plugin) => plugin.pluginId)).size,
-    ...counts,
-  };
+
+  return { all: seen.size, ...counts };
 }
 
 /** Hide empty category navigation entries while preserving the stable order. */
@@ -126,27 +126,28 @@ export function getVisiblePluginCategories(
   return PLUGIN_CATEGORIES.filter((category) => counts[category.id] > 0);
 }
 
-/**
- * Apply category, activation-state and text filters in one deterministic pass.
- * The source order is preserved and no plugin is duplicated for multi-category
- * membership.
- */
+/** Apply category, activation-state and text filters in one deterministic pass. */
 export function filterPluginCatalog<T extends PluginCatalogEntry>(
   plugins: readonly T[],
   filters: PluginCatalogFilters,
 ): T[] {
   const query = filters.query.trim().toLocaleLowerCase();
+  const seen = new Set<string>();
+
   return plugins.filter((plugin) => {
+    if (seen.has(plugin.pluginId)) return false;
+    seen.add(plugin.pluginId);
+
     if (
       filters.category !== 'all' &&
-      !getPluginCategoryIds(plugin.capabilities).includes(filters.category)
+      getPluginCategoryId(plugin.capabilities) !== filters.category
     ) {
       return false;
     }
 
     if (
-      filters.status === 'enabled' && plugin.status !== 'ACTIVE' ||
-      filters.status === 'disabled' && plugin.status === 'ACTIVE'
+      (filters.status === 'enabled' && plugin.status !== 'ACTIVE') ||
+      (filters.status === 'disabled' && plugin.status === 'ACTIVE')
     ) {
       return false;
     }
