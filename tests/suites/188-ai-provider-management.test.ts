@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {parseAiApprovedParameterViews} from '../../packages/contracts/ai-approved-parameter-view.ts';
 import {test,type TestContext} from 'node:test';
 import {mkdtempSync,rmSync,realpathSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -138,6 +139,8 @@ test('ML02A-M01 management approval shows provider/model settings and confirmed 
  assert.deepEqual(m.state().catalog,next);assert.deepEqual(f.build().state().catalog,next);assert.deepEqual(m.state().configuredProviderIds,['p']);
  const approved=JSON.parse(providerSaveApprovalText(f.approvals.at(-1)!));assert.deepEqual(approved.providers[0].parameterDefaults,next.providers[0].parameterDefaults);assert.deepEqual(approved.providers[0].models[0].parameters,next.providers[0].models[0].parameters);
  assert.ok(!JSON.stringify(approved).includes('fixture-a'));
+ const view=m.state().approvedParameters!;assert.equal(view.length,1);assert.equal(view[0].values.maxOutputTokens,null);assert.equal(view[0].sources.maxOutputTokens,'user-model');assert.equal(view[0].sources.contextWindowTokens,'user-provider');assert.equal(view[0].sources.maxInputChars,'builtin');assert.deepEqual(parseAiApprovedParameterViews(JSON.parse(JSON.stringify(view)),m.state().catalog),view);assert.ok(!JSON.stringify(view).includes('fixture-a'));
+ assert.throws(()=>parseAiApprovedParameterViews([{...view[0],profileId:'unapproved'}],m.state().catalog));assert.throws(()=>parseAiApprovedParameterViews([{...view[0],sources:{...view[0].sources,maxOutputTokens:'plugin'}}],m.state().catalog));
  assert.equal((await m.models()!.run('actor','m',[{role:'user',content:'hello'}],()=>{})).status,'completed');
  assert.equal(f.requests.at(-1)?.auth,'Bearer fixture-a');
  // ML03A activates approved sampling options, while explicit null still omits inherited max_tokens.

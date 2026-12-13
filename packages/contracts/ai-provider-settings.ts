@@ -1,3 +1,4 @@
+import type {AiApprovedParameterView} from './ai-approved-parameter-view.ts';
 import type {AiProviderProtocol} from './ai-provider-catalog.ts';
 import type {AiProviderCatalogV2} from './ai-provider-catalog.ts';
 /** Renderer-safe management port; independent of project selection.
@@ -10,6 +11,7 @@ export interface AiProviderSettingsState {
  readonly approvalMode?:AiProviderApprovalMode;
  readonly approvalModeEditable?:boolean;
  readonly approvalModeRemembered?:boolean;
+ readonly approvedParameters?:readonly AiApprovedParameterView[];
  readonly catalog:AiProviderCatalogV2;
  readonly revision:string|null;
  readonly configuredProviderIds:readonly string[];

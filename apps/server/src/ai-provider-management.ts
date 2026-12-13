@@ -56,7 +56,8 @@ export function createProviderManagement(d:ProviderManagementDeps){
  }
  function state():AiProviderSettingsState{
   const s=snapshot(),catalog=s?.catalog??{version:2 as const,providers:[]};
-  return {catalog,...(d.approvalMode?{approvalMode}:{}),...(modeEditable?{approvalMode,approvalModeEditable:true,approvalModeRemembered:remembered()}:{}),revision:s?.revision??null,configuredProviderIds:s?catalog.providers.filter(p=>s.vault.read(providerCredentialTarget(s.storeScope,p))!==null).map(p=>p.id):[],canSave:true};
+  const approvedParameters=allowed(d.authorize)?models()?.listApprovedParameters(d.actorId)??[]:[];
+  return {catalog,approvedParameters,...(d.approvalMode?{approvalMode}:{}),...(modeEditable?{approvalMode,approvalModeEditable:true,approvalModeRemembered:remembered()}:{}),revision:s?.revision??null,configuredProviderIds:s?catalog.providers.filter(p=>s.vault.read(providerCredentialTarget(s.storeScope,p))!==null).map(p=>p.id):[],canSave:true};
  }
  const authorize=(permit:()=>boolean)=>allowed(d.authorize)&&allowed(permit);
  let cached:{revision:string;models:ReturnType<typeof createProviderModelConfig>}|null=null;

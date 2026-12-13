@@ -162,6 +162,7 @@ try{
   await wait("document.querySelector('.ws-settings')?.open===true && document.querySelector('[data-provider-load-state]')?.dataset.providerLoadState==='ready'");
   await click('[data-ai-advanced=provider] summary');await wait("document.querySelector('[data-ai-advanced=provider] [data-ai-param-value=maxInputChars]').value==='32768'");
   await click('[data-provider-model] [data-ai-advanced=model] summary');await wait("document.querySelector('[data-provider-model] [data-ai-param-value=maxInputChars]').value==='128'&&document.querySelector('[data-provider-model] [data-ai-param-auto=maxOutputTokens]').getAttribute('aria-pressed')==='true'");
+  await wait("document.querySelector('[data-provider-model] [data-ai-parameter=maxOutputTokens] [data-ai-approved-source=user-model]')?.textContent.includes('自动')");
   await shot('advanced-parameters-restored');
   await click('[data-model-test]');await wait(text('[data-provider-probe-notice]','连接测试通过'));
   await wait(text('[data-provider-probe-notice]','适配器：agnes-3.0-flash'));

@@ -66,7 +66,7 @@ test('CFG06-H01 actual managed Host HTTP, project-independent settings, live mod
   assert.deepEqual((await post('provider-settings-probe',{probe,progress:true})).body,[{type:'provider-phase',phase:'approval'},{type:'provider-phase',phase:'connecting'},{type:'result',result:{status:'ready',operation:'discover',models:['wire-a']}}]);
   assert.equal((await post('provider-settings-save',save)).body.status,'conflict');
   await server.close();server=undefined;grants=[{projectId:'project-a',rootToken:info.rootToken}];await start();
-  assert.deepEqual((await post('models',{projectId:'project-a'})).body.profiles,[{id:'m',label:'Model A',model:'wire-a'}]);
+  assert.deepEqual((await post('models',{projectId:'project-a'})).body.profiles,[{id:'m',label:'Model A',model:'wire-a',inputLimits:{maxInputChars:16384,context:{maxMessages:128,maxBytes:262144,maxDraftBytes:65536}}}]);
   assert.equal((await post('model-catalog-stage',{projectId:'project-a',catalog:[]})).status,409);
   assert.equal((await post('credential-set',{projectId:'project-a',profileId:'m',secret:'other'})).status,409);
   const created=await post('create',{projectId:'project-a'});assert.equal(created.status,200);
@@ -75,7 +75,7 @@ test('CFG06-H01 actual managed Host HTTP, project-independent settings, live mod
   const changed=await post('provider-settings-save',{catalog:next,edits:[],expectedRevision:first.body.state.revision,progress:true});assert.equal(changed.status,200);
   assert.deepEqual(changed.body.slice(0,2),[{type:'provider-phase',phase:'approval'},{type:'provider-phase',phase:'persisting'}]);
   assert.equal(changed.body[2].type,'result');assert.equal(changed.body[2].result.status,'ready');
-  assert.deepEqual((await post('models',{projectId:'project-a'})).body.profiles,[{id:'m',label:'Model B',model:'wire-b'}]);
+  assert.deepEqual((await post('models',{projectId:'project-a'})).body.profiles,[{id:'m',label:'Model B',model:'wire-b',inputLimits:{maxInputChars:16384,context:{maxMessages:128,maxBytes:262144,maxDraftBytes:65536}}}]);
   const nextTurn=await post('send',{...created.body.ref,profileId:'m',content:'second'});assert.equal(nextTurn.body.at(-1).result.status,'completed');
   assert.deepEqual((await post('read',created.body.ref)).body.messages.map(m=>m.content),['first','OK','second','OK']);
   assert.equal(calls.length,4);assert.ok(calls.every(c=>c.auth==='Bearer fixture-key'));

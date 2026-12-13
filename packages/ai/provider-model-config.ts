@@ -9,6 +9,7 @@ import {defaultAiAdapterVisual,parseAiAdapterVisual,type AiModelVisual} from '..
 import type {ResolvedAdapterVisual} from './adapters/visual-registry.ts';
 import type {ChatAdapterResolver} from './adapters/registry.ts';
 import {resolveModelParameterCandidate,type AdapterParameterResolver,type ModelParameterCandidate} from './adapters/parameter-registry.ts';
+import type {AiApprovedParameterView} from '../contracts/ai-approved-parameter-view.ts';
 import {resolveLocalModelLimits,modelInputLimits} from '../contracts/ai-local-model-limits.ts';
 import type {AiModelParameterOverrides} from '../contracts/ai-model-parameters.ts';
 import {createChatCompletionsAdapter} from './chat-completions-adapter.ts';
@@ -97,6 +98,9 @@ export function createProviderModelConfig(deps:ProviderModelDeps){
    return Object.freeze(service.list(actor).filter(p=>use(actor,p.id)).map(p=>{
     return Object.freeze({profileId:p.id,wireModel:p.model,...parameterCandidate(p.id,p.model)});
    }).filter(p=>use(actor,p.profileId)));
+  },
+  listApprovedParameters(actor:string):readonly AiApprovedParameterView[]{
+   return Object.freeze(service.list(actor).filter(p=>use(actor,p.id)).map(p=>{const c=parameterCandidate(p.id,p.model);return Object.freeze({profileId:p.id,wireModel:p.model,...c,timeoutMs:resolveLocalModelLimits(c.values,deps.timeoutMs).timeoutMs});}).filter(p=>use(actor,p.profileId)));
   },
   // Re-evaluate activation on every read, including a cached model service.
   // No credential read, transport call or renderer-supplied endpoint.

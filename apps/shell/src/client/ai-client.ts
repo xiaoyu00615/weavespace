@@ -1,6 +1,7 @@
 import type {AiAdapterPluginInfo,AiAdapterPluginsPort,AiAdapterPluginChange} from '../../../../packages/contracts/ai-adapter-plugins.ts';
 import type {PluginManifest,PluginStatus} from '../../../../packages/contracts/types.ts';
 import {validateManifest} from '../../../../packages/plugin-runtime/index.ts';
+import {parseAiApprovedParameterViews} from '../../../../packages/contracts/ai-approved-parameter-view.ts';
 import {parseAiProviderCatalogV2} from '../../../../packages/contracts/ai-provider-catalog.ts';
 import {parseAiProviderProbeDiagnostic} from '../../../../packages/contracts/ai-provider-settings.ts';
 import type {AiProviderSettingsState,AiProviderSettingsPort,AiProviderSettingsSaveResult,AiProviderProbeResult,AiProviderProbeFailure,AiProviderOperationOptions,AiProviderOperationPhase,AiApprovalModeResult} from '../../../../packages/contracts/ai-provider-settings.ts';
@@ -95,7 +96,7 @@ export function createAiClient(allowed:()=>boolean=()=>false,readDisplayName:()=
    new Set(s.configuredProviderIds).size!==s.configuredProviderIds.length)throw Error('配置状态异常');
   if(s.approvalMode!==undefined&&s.approvalMode!=='strict'&&s.approvalMode!=='personal')throw Error('批准模式异常');
   if(s.approvalModeEditable!==undefined&&typeof s.approvalModeEditable!=='boolean'||s.approvalModeRemembered!==undefined&&typeof s.approvalModeRemembered!=='boolean')throw Error('批准模式状态异常');
-  return {catalog,revision:s.revision,canSave:s.canSave,configuredProviderIds:s.configuredProviderIds as string[],...(s.approvalMode?{approvalMode:s.approvalMode}:{}),...(s.approvalModeEditable===true?{approvalModeEditable:true,approvalModeRemembered:s.approvalModeRemembered===true}:{})};
+  return {catalog,...(Object.hasOwn(s,'approvedParameters')?{approvedParameters:parseAiApprovedParameterViews(s.approvedParameters,catalog)}:{}),revision:s.revision,canSave:s.canSave,configuredProviderIds:s.configuredProviderIds as string[],...(s.approvalMode?{approvalMode:s.approvalMode}:{}),...(s.approvalModeEditable===true?{approvalModeEditable:true,approvalModeRemembered:s.approvalModeRemembered===true}:{})};
  };
  const pluginInfo=(value:unknown):AiAdapterPluginInfo=>{
   const v=object(value),m=object(v.manifest);
