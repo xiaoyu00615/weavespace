@@ -113,7 +113,7 @@ test('BOOT06 real Windows vault and Managed Host: repeat startup, catalog recove
    const settings=await post('provider-settings-read',{});
    assert.equal(settings.status,200);
    assert.equal(settings.body.state.revision,'legacy:'+pending.body.revision);
-   assert.deepEqual(settings.body.state.catalog.providers,[{id:profile.id,name:profile.label,protocol:'openai-chat-completions',baseUrl:'https://example.test/v1',enabled:true,models:[{id:profile.id,modelId:profile.model,displayName:profile.label,enabled:true}]}]);
+   assert.deepEqual(settings.body.state.catalog.providers,[{id:profile.id,name:profile.label,protocol:'openai-chat-completions',baseUrl:'https://example.test/v1',enabled:true,models:[{id:profile.id,modelId:profile.model,displayName:profile.label,enabled:true,supportsImages:false}]}]);
    assert.deepEqual(await post('models',{projectId:'project-a'}),{status:200,body:{status:'ready',profiles:[{id:profile.id,label:profile.label,model:profile.model}],groups:[{id:profile.id,name:profile.label,modelIds:[profile.id]}]}});
    assert.equal((await post('model-catalog-state',{projectId:'project-a'})).status,409);
    assert.deepEqual(await post('provider-settings-read',{}),settings);
@@ -125,7 +125,7 @@ test('BOOT06 real Windows vault and Managed Host: repeat startup, catalog recove
   }
   // Seed only via the trusted fixture store with the real Windows vault. No user key or actual external provider.
   const v2=createApprovedProviderStore(store,wrapped);
-  const next={version:2,providers:[{id:'fixture',name:'Fixture V2',protocol:'openai-chat-completions',baseUrl:'https://example.test/v1',enabled:true,models:[{id:'fixture',modelId:'synthetic',displayName:'Fixture',enabled:true},{id:'fixture-two',modelId:'synthetic-two',displayName:'Fixture Two',enabled:true}]}]};
+  const next={version:2,providers:[{id:'fixture',name:'Fixture V2',protocol:'openai-chat-completions',baseUrl:'https://example.test/v1',enabled:true,models:[{id:'fixture',modelId:'synthetic',displayName:'Fixture',enabled:true,supportsImages:true},{id:'fixture-two',modelId:'synthetic-two',displayName:'Fixture Two',enabled:true,supportsImages:false}]}]};
   const saved=v2.save(next,[{providerId:'fixture',operation:'set',secret:'synthetic-v2-bootstrap-key'}],null,()=>true);
   assert.equal(saved.status,'ready');
   assert.deepEqual(inspectDevAi(root,store).catalog,{state:'verified',providerCount:1,modelCount:2,version:2});
@@ -142,7 +142,7 @@ test('BOOT06 real Windows vault and Managed Host: repeat startup, catalog recove
   boot.save(buildAiHostConfig({storeDir:store,projectIds:['project-a'],catalog:[],allowEmpty:true}));
   s=await launch('ai-host');
   assert.deepEqual(await post('provider-settings-read',{}),restored);
-  assert.deepEqual((await post('models',{projectId:'project-a'})).body,{status:'ready',profiles:[{id:'fixture',label:'Fixture',model:'synthetic'},{id:'fixture-two',label:'Fixture Two',model:'synthetic-two'}],groups:[{id:'fixture',name:'Fixture V2',modelIds:['fixture','fixture-two']}]});
+  assert.deepEqual((await post('models',{projectId:'project-a'})).body,{status:'ready',profiles:[{id:'fixture',label:'Fixture',model:'synthetic',supportsImages:true},{id:'fixture-two',label:'Fixture Two',model:'synthetic-two'}],groups:[{id:'fixture',name:'Fixture V2',modelIds:['fixture','fixture-two']}]});
   assert.equal((await post('models',{projectId:'project-b'})).status,403);
   assert.equal(await stop(s),0);
   // Explicit personal mode on the same actual launcher/Store, no real provider call.
@@ -191,7 +191,11 @@ test('BOOT06 real Windows vault and Managed Host: repeat startup, catalog recove
   assert.deepEqual((await temporary).body,{status:'ready',mode:'personal',remembered:false});
   assert.equal(vault.read(preferenceTarget),'v1:strict');assert.equal(await stop(s),0);
   s=await launch('ai-host');assert.equal((await post('provider-settings-read',{})).body.state.approvalMode,'strict');
-  assert.deepEqual((await post('provider-settings-read',{})).body.state.catalog,changed);assert.equal(await stop(s),0);
+  assert.deepEqual((await post('provider-settings-read',{})).body.state.catalog,changed);
+  assert.deepEqual((await post('models',{projectId:'project-a'})).body.profiles,[{id:'fixture',label:'Fixture',model:'synthetic',supportsImages:true},{id:'fixture-two',label:'Fixture Two',model:'synthetic-two'}]);
+  assert.equal((await post('models',{projectId:'project-b'})).status,403);
+  console.log('MERGE-FIX-03 BOOT06 legacy default false and explicit mixed image capabilities recovered across real launcher restarts');
+  assert.equal(await stop(s),0);
   console.log('AI-MODE-PAGE-BOOT: real terminal deny/approve, persistent restore, strict revocation, session-only restore PASS');
   console.log('AI-MODE-BOOT: real launcher personal save and explicit strict restart retain configuration without mode leakage PASS');
   console.log('CFG08-BOOT: real launcher V2 native vault recovery and explicit zero-project mode PASS');
