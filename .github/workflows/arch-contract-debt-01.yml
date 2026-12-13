@@ -67,3 +67,65 @@ jobs:
       - run: npm ci --prefix apps/shell
       - run: npm --prefix apps/shell run typecheck
       - run: npm run build:shell
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [local-lifecycle, host-adapter]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - run: npm ci --ignore-scripts
+      - run: npm ci --prefix apps/shell
+      - name: Build Windows native modules
+        if: matrix.scope == 'host-adapter'
+        shell: pwsh
+        run: |
+          node tools/build-ai-session-native.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tools/build-ai-credential-native.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Local lifecycle real Chrome contract in cards and list
+        if: matrix.scope == 'local-lifecycle'
+        shell: pwsh
+        run: |
+          & .\tools\browser\run-ui-f06-03a-lifecycle.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Managed Host adapter and model visual real Chrome contract
+        if: matrix.scope == 'host-adapter'
+        shell: pwsh
+        env:
+          WS_AIUX02A_BROWSER: '1'
+          WS_CFG08_BROWSER: '1'
+        run: |
+          $env:WS_CI_OWNED_TEMP = Join-Path $env:RUNNER_TEMP ("ws-arch-host-" + $env:GITHUB_RUN_ID + "-" + $env:GITHUB_RUN_ATTEMPT)
+          New-Item -ItemType Directory -Path $env:WS_CI_OWNED_TEMP | Out-Null
+          try {
+            & .\tools\browser\run-ai-chat-managed.ps1
+            if ($LASTEXITCODE -ne 0) { throw 'Managed browser failed' }
+          } finally {
+            Remove-Item -LiteralPath $env:WS_CI_OWNED_TEMP -Recurse -Force -ErrorAction SilentlyContinue
+          }
+      - name: Preserve browser reports and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arch-browser-${{ matrix.scope }}
+          path: |
+            ${{ runner.temp }}/lifecycle-browser-${{ github.run_id }}-${{ github.run_attempt }}/*.png
+            ${{ runner.temp }}/lifecycle-browser-${{ github.run_id }}-${{ github.run_attempt }}/*.json
+            ${{ runner.temp }}/lifecycle-browser-${{ github.run_id }}-${{ github.run_attempt }}/*.log
+            ${{ runner.temp }}/ai-chat-managed-${{ github.run_id }}-${{ github.run_attempt }}/*.png
+            ${{ runner.temp }}/ai-chat-managed-${{ github.run_id }}-${{ github.run_attempt }}/*.json
+            ${{ runner.temp }}/ai-chat-managed-${{ github.run_id }}-${{ github.run_attempt }}/*.log
+          if-no-files-found: warn
+      - name: Tracked source integrity
+        if: always() && !cancelled()
+        run: git diff --exit-code HEAD --

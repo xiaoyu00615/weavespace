@@ -22,7 +22,7 @@ async function test(id,fn){try{await fn();report.cases.push({id,ok:true});consol
 const button='[data-plugin="review.lifecycle"]';
 const tab='.ws-side-dock [role=tab][aria-label="Lifecycle"]';
 const exists=sel=>"!!document.querySelector("+JSON.stringify(sel)+")";
-const status=(s)=>"document.querySelector("+JSON.stringify(button)+")?.closest('.plugin-manager__actions')?.querySelector('.plugin-manager__status')?.textContent.includes("+JSON.stringify(s)+")";
+const status=(s)=>"document.querySelector("+JSON.stringify(button)+")?.closest('.plugin-manager__card, .plugin-manager__detail-header')?.querySelector('.plugin-manager__status')?.textContent.includes("+JSON.stringify(s)+")";
 const disabled=()=>ev("document.querySelector("+JSON.stringify(button)+").disabled");
 const outcome=(s)=>"document.querySelector('#outcome')?.textContent==="+JSON.stringify(s);
 try{
@@ -61,6 +61,9 @@ try{
    assert.equal(await disabled(),false);
  });
  await test('A04-existing-plugin-page-toggle-shares-runtime-subscription',async()=>{
+   // Catalog now offers two views; previous cases exercise the default card mode.
+   await click('[data-plugin-view="list"]');await click('[data-plugin-select="review.lifecycle"]');
+   await wait(exists('[aria-label="插件详细介绍"]'));await wait(status('已停用'));
    await click(button);await wait(status('启用中'));assert.equal(await disabled(),true);
    await click('#release-start');await wait(status('已启用'));await wait(exists(tab));assert.equal(await disabled(),false);
  });
