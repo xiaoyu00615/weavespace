@@ -214,7 +214,9 @@ try{
  // Input.insertText inserts at the caret; an empty insert does not clear.
  // Replace via actual native select-all/delete; verify the resulting value.
  const replaceDraft=async value=>{
+  await wait("!!document.querySelector('.ws-ai-chat textarea')&&!document.querySelector('.ws-ai-chat textarea').disabled");
   await ev('document.querySelector('+JSON.stringify(input)+').focus()');
+  assert.equal(await ev('document.activeElement===document.querySelector('+JSON.stringify(input)+')'),true,'draft edit target has actual focus');
   await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'a',code:'KeyA',windowsVirtualKeyCode:65,nativeVirtualKeyCode:65,modifiers:2});
   await send('Input.dispatchKeyEvent',{type:'keyUp',key:'a',code:'KeyA',windowsVirtualKeyCode:65,nativeVirtualKeyCode:65,modifiers:2});
   await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8,nativeVirtualKeyCode:8});
@@ -272,9 +274,12 @@ try{
   await clickText(panel+' button','新建');await wait("document.querySelector('.ws-ai-chat__sessions select').value!=="+JSON.stringify(first)+"&&!document.querySelector('.ws-ai-chat textarea').disabled");
   assert.equal(await getDraft(),'');await replaceDraft('other draft');
   const second=await ev("document.querySelector('.ws-ai-chat__sessions select').value");
-  const select=async id=>{await ev("(()=>{const e=document.querySelector('.ws-ai-chat__sessions select');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,"+JSON.stringify(id)+");e.dispatchEvent(new Event('change',{bubbles:true}));})()");await ready();};
-  await select(first);await wait("document.querySelector('.ws-ai-chat textarea').value==='session draft'");await assertUniqueChat();await select(second);await wait("document.querySelector('.ws-ai-chat textarea').value==='other draft'");await assertUniqueChat();
-  await replaceDraft('');await select(first);await replaceDraft('');assert.equal(countSends(),n);
+  const select=async(id,expected)=>{await ev("(()=>{const e=document.querySelector('.ws-ai-chat__sessions select');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,"+JSON.stringify(id)+");e.dispatchEvent(new Event('change',{bubbles:true}));})()");
+   await wait("document.querySelector('.ws-ai-chat__sessions select').value==="+JSON.stringify(id)+"&&document.querySelector('.ws-ai-chat textarea').value==="+JSON.stringify(expected)+"&&!document.querySelector('.ws-ai-chat textarea').disabled&&!document.querySelector('.ws-ai-chat__history').textContent.includes('正在读取会话')&&!document.querySelector('.ws-ai-chat').textContent.includes('历史未确认 · 暂停发送')");
+   await assertUniqueChat();
+  };
+  await select(first,'session draft');await wait("document.querySelector('.ws-ai-chat textarea').value==='session draft'");await assertUniqueChat();await select(second,'other draft');await wait("document.querySelector('.ws-ai-chat textarea').value==='other draft'");await assertUniqueChat();
+  await replaceDraft('');await select(first,'session draft');await replaceDraft('');assert.equal(countSends(),n);
  });
  await test('AIUX04-B13 stop generation and confirm persisted user; next send allowed',async()=>{
   const n=countSends();await replaceDraft('composer-stop');await focus();await key();
