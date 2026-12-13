@@ -43,7 +43,7 @@ export function createDiagnosticSession(client:DiagnosticClient,initial:Diagnost
   }catch{if(pending===op&&!disposed&&!op.signal.aborted)emit({phase:'network',paused:true});}
   finally{if(pending===op)pending=null;}
  }
- function pause(){if(disposed)return;cancel();emit({paused:true,...(state.phase==='loading'?{phase:'ready' as const}:{})});}
+ function pause(){if(disposed)return;cancel();emit({paused:true,...(state.phase==='loading'?{phase:state.runId?'ready' as const:'idle' as const}:{})});}
  function start(query:DiagnosticQuery){if(disposed)return;cancel();client.reset();cursor=null;emit({...empty(query),paused:query.source!=='live'});void next();}
  function resume(){if(disposed||['stale','gap','denied'].includes(state.phase))return;emit({paused:state.query.source!=='live'});void next();}
  return Object.freeze({snapshot:()=>state,start,next,pause,resume,invalidate,dispose(){disposed=true;cancel();client.reset();cursor=null;state=empty(state.query);}});

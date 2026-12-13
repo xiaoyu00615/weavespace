@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import {createDiagnosticRecorder} from '../../packages/observability/index.ts';
 import {createDiagnosticClient,parseDiagnosticPage,type DiagnosticQuery,type DiagnosticPage,type DiagnosticClient} from '../../apps/shell/src/client/diagnostic-client.ts';
 import {createDiagnosticSession} from '../../apps/shell/src/diagnostics/diagnostic-session.ts';
+import {buildDiagnosticQuery,emptyFilters} from '../../apps/shell/src/diagnostics/diagnostic-filter-model.ts';
 const key='a'.repeat(64),token='t'.repeat(43),cursor='c'.repeat(43),query:DiagnosticQuery={source:'live',limit:100};
 const rec=createDiagnosticRecorder([]);rec.logger.info('HOST_READY',{result:'READY',content:'private-canary'});
 const row=rec.snapshot()[0];
@@ -44,7 +45,7 @@ test('DIAG03B2-04 pause cancels late response, resume same cursor, filters reset
  const pending:{resolve:(v:DiagnosticPage)=>void;signal:AbortSignal;cursor:string|null}[]=[];let resets=0,allowed=true;
  const client:DiagnosticClient={reset(){resets++;},read(_q,c,signal){return new Promise(resolve=>pending.push({resolve,signal,cursor:c}));}};
  const s=createDiagnosticSession(client,query,()=>{},()=>allowed);
- s.start(query);assert.equal(pending.length,1);s.pause();assert.equal(pending[0].signal.aborted,true);
+ s.start(query);assert.equal(pending.length,1);s.pause();assert.equal(pending[0].signal.aborted,true);assert.equal(s.snapshot().phase,'idle');
  pending[0].resolve(ready());await tick();assert.equal(s.snapshot().rows.length,0);
  s.resume();pending[1].resolve(ready());await tick();assert.equal(s.snapshot().rows.length,1);
  const advance=s.next();assert.equal(pending[2].cursor,cursor);s.start({...query,level:'WARN'});assert.equal(pending[2].signal.aborted,true);assert.equal(pending[3].cursor,null);
@@ -60,4 +61,18 @@ test('DIAG03B2-05 gap/stale pauses and requires restart; view bounded without co
  page={status:'gap'};await s.next();assert.equal(s.snapshot().phase,'gap');assert.equal(s.snapshot().paused,true);
  const before=requests;s.resume();await s.next();assert.equal(requests,before);
  page=ready();s.start(query);await tick();assert.equal(s.snapshot().rows.length,1);assert.equal(s.snapshot().clipped,0);s.dispose();
+});
+
+test('DIAGUI01B-01 complete filter model admits canonical values, rejects invalid combinations and local dates',()=>{
+ const draft={...emptyFilters(),level:'INFO',module:'file',event:'FILE_OPERATION_RESULT',result:'APPLIED',runId:rec.runId,traceId:'trace-00000000-0000-4000-8000-000000000000',from:'2026-12-12T12:00',to:'2026-12-13T12:00'};
+ assert.deepEqual(buildDiagnosticQuery('history',draft),{source:'history',limit:100,level:'INFO',module:'file',event:'FILE_OPERATION_RESULT',result:'APPLIED',runId:rec.runId,traceId:draft.traceId,from:new Date(draft.from).toISOString(),to:new Date(draft.to).toISOString()});
+ for(const patch of [{module:'shell'},{event:'SHELL_READY'},{event:'HOST_READY'},{level:'secret'},{result:'anything'},{runId:'invalid'},{traceId:'invalid'},{from:'2026-02-30T12:00'},{from:'2026-12-14T12:00'},{from:'2026-12-12T12:00Z'}])assert.equal(buildDiagnosticQuery('history',{...draft,...patch}),null);
+ assert.deepEqual(buildDiagnosticQuery('live',emptyFilters()),query);
+});
+test('DIAGUI01B-02 transport failure is distinct from malformed response',async()=>{
+ const options={workspaceKey:key,allowed:()=>true,knownPluginIds:new Set<string>()};
+ const offline:typeof fetch=async()=>{throw new TypeError('fixture transport failure');};
+ assert.equal((await createDiagnosticClient({...options,fetcher:offline}).read(query,null,new AbortController().signal)).status,'network');
+ const malformed:typeof fetch=async()=>new Response('{invalid',{headers:{'content-type':'application/json'}});
+ assert.equal((await createDiagnosticClient({...options,fetcher:malformed}).read(query,null,new AbortController().signal)).status,'invalid');
 });

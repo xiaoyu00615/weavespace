@@ -175,6 +175,15 @@ try{
   const layout=await ev('(()=>{const t=document.querySelector(".diag-table-scroll"),d=document.querySelector(".diag-detail"),h=document.querySelector(".diag-table th"),a=t.getBoundingClientRect(),b=d.getBoundingClientRect();return {overflow:getComputedStyle(t).overflowY,sticky:getComputedStyle(h).position,side:b.left>=a.right-1,bottom:b.top>=a.bottom-1}})()');assert.equal(layout.overflow,'auto');assert.equal(layout.sticky,'sticky');assert.ok(viewport.width===800?layout.bottom:layout.side,JSON.stringify(layout));await screenshot('C04-'+viewport.width);
  }
  await p.send('Emulation.clearDeviceMetricsOverride');pass('C04',{scope:'leave/reenter and responsive viewport'});
+ await choose(moduleSelect,'file');await choose('[data-diagnostic-filter-event]','FILE_OPERATION_RESULT');await choose('[data-diagnostic-filter-result]','APPLIED');await click(startQuery);await ready();await click(pause);
+ assert.equal((await snapshot()).length,3);
+ await click('.diag-advanced summary');await fill('[data-diagnostic-filter-run]','invalid');assert.equal(await ev(q(startQuery)+'.disabled'),true);assert.deepEqual(await snapshot(),[]);
+ await fill('[data-diagnostic-filter-run]',currentRun);await click(startQuery);await ready();assert.equal((await snapshot()).length,3);
+ await click('[data-diagnostic-tab=shell]');await wait('!'+q(panel));const tabRequests=await requests();await delay(3200);assert.equal(await requests(),tabRequests);
+ await click('[data-shell-diagnostic-refresh]');await wait('!!document.querySelector("[data-shell-diagnostic-snapshot]")');assert.ok(await ev('document.querySelectorAll("[data-shell-diagnostic-event]").length>0'));
+ await click('[data-diagnostic-tab=live]');await wait(q(state)+'?.dataset.hostDiagnosticState==="idle"');assert.deepEqual(await snapshot(),[]);await click('[data-diagnostic-tab=overview]');
+ await p.send('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});await p.send('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});await wait(q('[data-diagnostic-tab=live]')+'.getAttribute("aria-selected")==="true"');
+ await screenshot('UI01B-keyboard');pass('UI01B',{scope:'event/result/run filters, invalid draft, active source disposal, shell snapshot, keyboard tabs'});
  await closeBrowser();await closeHost();
  assert.ok(existsSync(join(storeDir,'diagnostics-v1','owner-v1'))&&!existsSync(join(storeDir,'workspace.lock')));
  console.log('DIAG03C-BROWSER real managed Host native history pause resume filters privacy viewport PASS');

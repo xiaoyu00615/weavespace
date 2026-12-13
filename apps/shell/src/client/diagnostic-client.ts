@@ -39,6 +39,7 @@ async function boundedJson(response:Response,max:number,signal:AbortSignal):Prom
   signal.throwIfAborted();return JSON.parse(text+decoder.decode());
  }finally{try{await reader.cancel();}catch{}reader.releaseLock();}
 }
+class DiagnosticTransportError extends Error{}
 export function createDiagnosticClient(options:{workspaceKey:string|null;allowed:()=>boolean;knownPluginIds:ReadonlySet<string>;fetcher?:typeof fetch;timeoutMs?:number}){
  const fetcher=options.fetcher??fetch;
  let token:string|undefined,generation=0;
@@ -51,19 +52,20 @@ export function createDiagnosticClient(options:{workspaceKey:string|null;allowed
    const common={credentials:'same-origin' as const,cache:'no-store' as const,redirect:'error' as const,signal};
    // Health is identity evidence, not authorization. The actual query still
    // requires the Host's managed Store gate and session token.
-   const health=await fetcher('/api/health',common);guard();
+   const request:typeof fetch=async(input,init)=>{try{return await fetcher(input,init);}catch{throw new DiagnosticTransportError();}};
+   const health=await request('/api/health',common);guard();
    if(!health.ok){await health.body?.cancel();return failure('unavailable');}
    const h=object(await boundedJson(health,16384,signal));guard();
    if(!h||h.status!=='APPLIED'||h.mode!=='live'||h.workspaceMode!=='multi'||(h.workspaceKey??null)!==options.workspaceKey)return failure('denied');
    if(!token){
     if(cursor)return failure('stale');
-    const response=await fetcher('/api/session-token',common);guard();
+    const response=await request('/api/session-token',common);guard();
     if(!response.ok){await response.body?.cancel();return failure('denied');}
     const b=object(await boundedJson(response,16384,signal));guard();
     if(!b||b.status!=='APPLIED'||typeof b.token!=='string'||!cursorPattern.test(b.token))return failure('invalid');
     token=b.token;
    }
-   const response=await fetcher('/api/diagnostics/read',{...common,method:'POST',headers:{'content-type':'application/json','x-ws-token':token},
+   const response=await request('/api/diagnostics/read',{...common,method:'POST',headers:{'content-type':'application/json','x-ws-token':token},
     body:JSON.stringify({...query,workspaceKey:options.workspaceKey,...(cursor?{cursor}:{})})});guard();
    if(!response.ok){
     if(response.status===403){await response.body?.cancel();return failure('denied');}
@@ -72,7 +74,7 @@ export function createDiagnosticClient(options:{workspaceKey:string|null;allowed
     await response.body?.cancel();return failure('invalid');
    }
    const result=parseDiagnosticPage(await boundedJson(response,512*1024,signal),query,options.knownPluginIds);guard();return result;
-  }catch{return failure(outer.aborted||epoch!==generation?'cancelled':!options.allowed()?'denied':signal.aborted?'network':'invalid');}
+  }catch(error){return failure(outer.aborted||epoch!==generation?'cancelled':!options.allowed()?'denied':signal.aborted||error instanceof DiagnosticTransportError?'network':'invalid');}
  }
  return Object.freeze({read,reset});
 }

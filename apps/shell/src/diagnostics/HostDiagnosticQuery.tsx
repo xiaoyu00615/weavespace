@@ -4,7 +4,8 @@ import {createDiagnosticSession,type DiagnosticSessionState} from './diagnostic-
 import {useWorkspace} from '../state/WorkspaceContext.tsx';
 import agnesManifest from '../../../../plugins/agnes-adapter/manifest.json';
 import {DiagnosticEventTable} from './DiagnosticEventTable.tsx';
-import {DiagnosticFilters,buildDiagnosticQuery,emptyFilters,type FilterDraft} from './DiagnosticFilters.tsx';
+import {DiagnosticFilters} from './DiagnosticFilters.tsx';
+import {buildDiagnosticQuery,emptyFilters,type FilterDraft} from './diagnostic-filter-model.ts';
 const labels:Record<DiagnosticSessionState['phase'],string>={idle:'尚未读取',loading:'正在读取',ready:'读取成功',invalid:'响应格式异常',denied:'工作区或会话身份未确认',stale:'游标失效，请重新读取',gap:'部分日志已淘汰，请重新读取',unavailable:'该来源暂不可用',network:'网络异常，可手动重试',cancelled:'读取已取消'};
 
 export function HostDiagnosticQuery({source}:{source:DiagnosticQuery['source']}){
@@ -22,8 +23,10 @@ export function HostDiagnosticQuery({source}:{source:DiagnosticQuery['source']})
   const session=createDiagnosticSession(createDiagnosticClient({workspaceKey:state.workspaceKey,allowed,knownPluginIds:new Set([agnesManifest.id])}),{source,limit:100},setView,allowed);
   control.current=session;setView(session.snapshot());
   const unsubscribe=subscribe(()=>{if(!same()){valid=false;session.invalidate();}});
-  const timer=setInterval(()=>{const v=session.snapshot();if(v.query.source==='live'&&!v.paused&&v.phase==='ready')void session.next();},3000);
-  return ()=>{valid=false;clearInterval(timer);unsubscribe();session.dispose();if(control.current===session)control.current=null;};
+  const visibility=()=>{if(document.hidden&&!session.snapshot().paused)session.pause();};
+  document.addEventListener('visibilitychange',visibility);
+  const timer=setInterval(()=>{const v=session.snapshot();if(!document.hidden&&v.query.source==='live'&&!v.paused&&v.phase==='ready')void session.next();},3000);
+  return ()=>{valid=false;clearInterval(timer);document.removeEventListener('visibilitychange',visibility);unsubscribe();session.dispose();if(control.current===session)control.current=null;};
  },[key,enabled,getState,subscribe,state.workspaceKey,source]);
  const query=buildDiagnosticQuery(source,draft);
  const dirty=!!view&&JSON.stringify(query)!==JSON.stringify(view.query);
@@ -31,7 +34,7 @@ export function HostDiagnosticQuery({source}:{source:DiagnosticQuery['source']})
  function change(k:keyof FilterDraft,v:string){control.current?.pause();setDraft(d=>({...d,[k]:v,...(k==='module'?{event:''}:{})}));}
  function reset(){control.current?.pause();setDraft(emptyFilters());}
  return <section className="diag-query" aria-label="Host 日志查询" data-host-diagnostic-query>
-  <header className="diag-query-head"><div><h2>{source==='live'?'Host 实时日志':'Host 历史记录'}</h2><p>{source==='live'?'当前 Host 运行内存 · 主动读取后每 3 秒刷新':'本机已确认写入的分段 · 手动分页 · 轮转时可能暂不可读'}</p></div><span className="diag-source-tag">{source==='live'?'实时':'历史'}</span></header>
+  <header className="diag-query-head"><div><h2>{source==='live'?'Host 实时日志':'Host 历史记录'}</h2><p>{source==='live'?'当前 Host 运行内存 · 主动读取后每 3 秒刷新 · 后台自动暂停':'本机已确认写入的分段 · 手动分页 · 轮转时可能暂不可读'}</p></div><span className="diag-source-tag">{source==='live'?'实时':'历史'}</span></header>
   {!enabled?<p className="diag-empty" data-host-diagnostic-state="disabled">当前不是实时多项目工作区。返回项目并切换真实文件模式后再读取。</p>:<>
    <DiagnosticFilters draft={draft} change={change} reset={reset}/>
    <div className="diag-actions">
