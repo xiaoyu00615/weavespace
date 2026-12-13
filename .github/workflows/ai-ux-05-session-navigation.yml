@@ -28,7 +28,7 @@ jobs:
       - name: Original selection and work-state plus session navigation
         run: |
           set -o pipefail
-          node --experimental-strip-types --test tests/suites/189-ai-selection-preferences.test.ts tests/suites/170-ai-work-state.test.ts tests/suites/196-ai-ux-05-session-navigation.test.ts 2>&1 | tee ai-ux-05.tap
+          node --experimental-strip-types --test tests/suites/189-ai-selection-preferences.test.ts tests/suites/170-ai-work-state.test.ts tests/suites/196-ai-ux-05-session-navigation.test.ts tests/suites/197-ai-ux-05-session-title.test.ts 2>&1 | tee ai-ux-05.tap
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
