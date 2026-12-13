@@ -1,30 +1,37 @@
 
 import {useEffect,useRef,useState,type ReactNode} from 'react';
-import {ChatActionButton} from './chat-action.tsx';
+import {ChatActionButton,ChatIcon} from './chat-action.tsx';
 import type {AiProfile,AiProject} from '../../../packages/contracts/ai-client.ts';
 import type {SessionTitleView} from '../../../packages/contracts/ai-session-title-view.ts';
 import {buildSessionNavigation,filterModelNavigation,normalizeSessionTitle} from '../session-navigation.ts';
 function Picker({label,value,onChange,disabled,placeholder,children,search,onSearch,note}:{label:string;value:string;onChange(v:string):void;disabled:boolean;placeholder:string;children:ReactNode;search:string;onSearch(v:string):void;note?:string}){
- const [open,setOpen]=useState(false),button=useRef<HTMLButtonElement>(null),input=useRef<HTMLInputElement>(null);
+ const [open,setOpen]=useState(false),button=useRef<HTMLButtonElement>(null),input=useRef<HTMLInputElement>(null),root=useRef<HTMLDivElement>(null);
+ const compact=label!=='模型';
  useEffect(()=>{if(open&&!disabled)input.current?.focus();},[open,disabled]);
  useEffect(()=>{if(disabled){setOpen(false);onSearch('');}},[disabled]);
  const close=()=>{setOpen(false);onSearch('');button.current?.focus();};
- return <div className="ws-ai-picker" data-ai-picker={label} onKeyDown={e=>{if(open&&e.key==='Escape'&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.stopPropagation();e.preventDefault();close();}}}>
-  <div className="ws-ai-picker__row"><label><span>{label}</span><select aria-label={label} value={value} disabled={disabled} onChange={e=>{onChange(e.target.value);if(open)close();}}><option value="">{placeholder}</option>{children}</select></label>
+ useEffect(()=>{
+  if(!open)return;
+  const dismiss=(e:PointerEvent)=>{if(e.target instanceof Node&&!root.current?.contains(e.target)){setOpen(false);onSearch('');}};
+  document.addEventListener('pointerdown',dismiss,true);
+  return()=>document.removeEventListener('pointerdown',dismiss,true);
+ },[open,onSearch]);
+ return <div ref={root} className={compact?"ws-ai-picker ws-ai-picker--compact":"ws-ai-picker"} data-ai-picker={label} onKeyDown={e=>{if(open&&e.key==='Escape'&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.stopPropagation();e.preventDefault();close();}}}>
+  <div className="ws-ai-picker__row"><label>{compact?<ChatIcon name={label==='项目'?'folder':'message'}/>:<span>{label}</span>}<select aria-label={label} value={value} disabled={disabled} onChange={e=>{onChange(e.target.value);if(open)close();}}><option value="">{placeholder}</option>{children}</select></label>
    <ChatActionButton buttonRef={button} icon="search" label={'搜索'+label} aria-expanded={open} disabled={disabled} onClick={()=>open?close():setOpen(true)}/></div>
   {open&&<div className="ws-ai-picker__search"><input ref={input} aria-label={'搜索'+label} value={search} maxLength={128} placeholder={'搜索'+label+'…'} onChange={e=>onSearch(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229)e.preventDefault();}}/>{note&&<span role="status">{note}</span>}</div>}
  </div>;
 }
 export function ProjectPicker({projects,value,disabled,onChange,placeholder}:{projects:readonly AiProject[];value:string;disabled:boolean;onChange(v:string):void;placeholder:string}){
  const [q,setQ]=useState('');const rows=projects.filter(p=>p.projectId===value||q.trim().normalize('NFKC').toLowerCase().split(/\s+/).every(t=>(p.name+' '+p.projectId).normalize('NFKC').toLowerCase().includes(t)));
- return <Picker label="项目" value={value} disabled={disabled} onChange={onChange} placeholder={placeholder} search={q} onSearch={setQ}>{rows.map(p=><option key={p.projectId} value={p.projectId}>{p.name} · {p.projectId.slice(0,8)}</option>)}</Picker>;
+ return <Picker label="项目" value={value} disabled={disabled} onChange={onChange} placeholder={placeholder} search={q} onSearch={setQ}>{rows.map(p=><option key={p.projectId} value={p.projectId} title={p.name+' · '+p.projectId}>{p.name}{projects.filter(x=>x.name===p.name).length>1?' · '+p.projectId:''}</option>)}</Picker>;
 }
 export function SessionPicker({ids,titles,recent,value,disabled,onChange,loading}:{ids:readonly string[];titles:readonly SessionTitleView[];recent:readonly string[];value:string;disabled:boolean;onChange(v:string):void;loading:boolean}){
  const [q,setQ]=useState('');
  const names=titles.flatMap(t=>t.status==='ready'&&t.title!==null?[{sessionId:t.sessionId,title:t.title}]:[]);
  const all=buildSessionNavigation(ids,names,recent),matched=buildSessionNavigation(ids,names,recent,q);
  const rows=all.filter(r=>r.sessionId===value||matched.some(m=>m.sessionId===r.sessionId));
- return <Picker label="会话" value={value} disabled={disabled} onChange={onChange} placeholder="选择会话" search={q} onSearch={setQ} note={loading?'正在读取标题，搜索结果尚不完整':q&&matched.length===0?'未找到已确认的匹配项':undefined}>{rows.map(r=><option key={r.sessionId} value={r.sessionId}>{r.label} · {r.hint.slice(0,8)}{r.recent?' · 最近':''}</option>)}</Picker>;
+ return <Picker label="会话" value={value} disabled={disabled} onChange={onChange} placeholder="选择会话" search={q} onSearch={setQ} note={loading?'正在读取标题，搜索结果尚不完整':q&&matched.length===0?'未找到已确认的匹配项':undefined}>{rows.map(r=><option key={r.sessionId} value={r.sessionId} title={r.label+' · '+r.hint}>{r.label}{all.filter(x=>x.label===r.label).length>1?' · '+r.hint:''}</option>)}</Picker>;
 }
 export function ModelPicker({profiles,value,disabled,onChange}:{profiles:readonly AiProfile[];value:string;disabled:boolean;onChange(v:string):void}){
  const [q,setQ]=useState('');const all=filterModelNavigation(profiles),matched=filterModelNavigation(profiles,q),rows=all.filter(p=>p.id===value||matched.some(m=>m.id===p.id));
