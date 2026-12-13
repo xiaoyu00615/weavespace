@@ -62,6 +62,9 @@ export function CapabilityProvider({ children }: { children: ReactNode }) {
     const unsubscribe = registry.runtime.subscribeLifecycle(() => {
       if (alive) setRevision((value) => value + 1);
     });
+    const unsubscribeHost = registry.subscribeHostPlugins?.(() => {
+      if (alive) setRevision((value) => value + 1);
+    });
     // 显式启动（注册表构造阶段不激活任何插件）。start() 内部缓存 Promise，
     // StrictMode 重放 effect 只会复用同一次启动，不会重复初始化插件。
     void registry.start().then(() => {
@@ -72,13 +75,12 @@ export function CapabilityProvider({ children }: { children: ReactNode }) {
     return () => {
       alive = false;
       unsubscribe();
+      unsubscribeHost?.();
     };
   }, [registry]);
 
   useEffect(()=>{
-    let alive=true;
-    void registry.refreshHostPlugins?.().then(()=>{if(alive)setRevision(v=>v+1);});
-    return ()=>{alive=false;};
+    void registry.refreshHostPlugins?.();
   },[registry,state.mode,state.workspaceMode,state.workspaceKey]);
 
   const value = useMemo<CapabilityContextValue>(
@@ -86,11 +88,10 @@ export function CapabilityProvider({ children }: { children: ReactNode }) {
       registry,
       ready,
       revision,
-      async setEnabled(pluginId,enabled){const result=await registry.setEnabled(pluginId,enabled);setRevision(v=>v+1);return result;},
-      async refreshHostPlugins(){await registry.refreshHostPlugins?.();setRevision(v=>v+1);},
+      setEnabled: (pluginId, enabled) => registry.setEnabled(pluginId, enabled),
+      async refreshHostPlugins(){await registry.refreshHostPlugins?.();},
       async toggle(pluginId, enabled) {
         const result = await registry.setEnabled(pluginId, enabled);
-        setRevision(v=>v+1);
         if (!result.ok) {
           setNotice(
             result.reason ??

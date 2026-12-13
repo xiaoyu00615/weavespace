@@ -15,6 +15,7 @@ import {
   type PluginModule,
   type PluginRuntime,
 } from '../../../../packages/plugin-runtime/index.ts';
+import { createHostPluginSnapshot } from './host-plugin-snapshot.ts';
 import type { AiAdapterPluginInfo } from '../../../../packages/contracts/ai-adapter-plugins.ts';
 import type { PluginManifest, PluginStatus, ViewerCapability } from '../../../../packages/contracts/types.ts';
 import markdownManifest from '../../../../plugins/markdown/manifest.json';
@@ -86,6 +87,8 @@ export interface ShellCapabilityRegistry {
   list(): ShellPluginInfo[];
   /** Refresh Host-owned plugin facts, not a browser activation preference. */
   refreshHostPlugins?(): Promise<void>;
+  /** Host snapshot publication is independent of local runtime lifecycle. */
+  subscribeHostPlugins?(listener:()=>void):()=>void;
   isActive(pluginId: string): boolean;
   /** 启用/停用某个插件（停用只影响它提供的能力）。 */
   setEnabled(pluginId: string, enabled: boolean): Promise<{ ok: boolean; errorCode?: string; reason?: string }>;
@@ -145,14 +148,11 @@ export function createShellCapabilityRegistry(
   const profileStore=createProfileStore(options.profileStorage??null);
   const profile:LocalProfileReader=Object.freeze({read:()=>profileStore.read(),effectiveDisplayName:()=>profileStore.effectiveDisplayName()});
   const aiClient=createAiClient(options.aiAllowed,()=>profile.effectiveDisplayName());
-  let hostPlugins:readonly AiAdapterPluginInfo[]=[];
-  let hostRefreshEpoch=0;
-  const refreshHostPlugins=async()=>{
-    const epoch=++hostRefreshEpoch;
-    if(!options.aiAllowed?.()||!aiClient.adapterPlugins){hostPlugins=[];return;}
-    try{const list=await aiClient.adapterPlugins.list();if(epoch===hostRefreshEpoch)hostPlugins=list.filter(p=>!runtime.status(p.manifest.id));}
-    catch{if(epoch===hostRefreshEpoch)hostPlugins=[];}
-  };
+  const hostSnapshot=createHostPluginSnapshot<AiAdapterPluginInfo>(
+    ()=>!!options.aiAllowed?.()&&!!aiClient.adapterPlugins,
+    async()=> (await aiClient.adapterPlugins!.list()).filter(p=>!runtime.status(p.manifest.id)),
+  );
+  const refreshHostPlugins=hostSnapshot.refresh;
   const plugins: RegistryPlugin[] = [
     ...BUILTIN_PLUGINS,
     { manifest: profileManifest as PluginManifest, module: createProfileClientModule(profileStore), activate: true },
@@ -199,6 +199,7 @@ export function createShellCapabilityRegistry(
     },
 
     refreshHostPlugins,
+    subscribeHostPlugins:hostSnapshot.subscribe,
     list() {
       const local:ShellPluginInfo[]=runtime.list().map((record) => {
         const manifest = manifestOf(record.pluginId);
@@ -218,21 +219,21 @@ export function createShellCapabilityRegistry(
           ...(record.lastErrorMessage ? { errorMessage: record.lastErrorMessage } : {}),
         };
       });
-      const hosted:ShellPluginInfo[]=hostPlugins.map(({manifest:m,status,errorCode})=>({pluginId:m.id,version:m.version,apiVersion:m.apiVersion,status,capabilities:[...m.provides],fileExtensions:[...m.fileExtensions],requires:[...m.requires],requestedPermissions:[...m.requestedPermissions],entrypoints:{...m.entrypoints},displayName:m.displayName,description:m.description,...(errorCode?{errorCode}:{})}));
+      const hosted:ShellPluginInfo[]=hostSnapshot.list().map(({manifest:m,status,errorCode})=>({pluginId:m.id,version:m.version,apiVersion:m.apiVersion,status,capabilities:[...m.provides],fileExtensions:[...m.fileExtensions],requires:[...m.requires],requestedPermissions:[...m.requestedPermissions],entrypoints:{...m.entrypoints},displayName:m.displayName,description:m.description,...(errorCode?{errorCode}:{})}));
       return [...local,...hosted];
     },
 
     isActive(pluginId) {
-      return runtime.status(pluginId)?.status === 'ACTIVE'||hostPlugins.some(p=>p.manifest.id===pluginId&&p.status==='ACTIVE');
+      return runtime.status(pluginId)?.status === 'ACTIVE'||hostSnapshot.list().some(p=>p.manifest.id===pluginId&&p.status==='ACTIVE');
     },
 
     async setEnabled(pluginId, enabled) {
-      const hosted=hostPlugins.find(p=>p.manifest.id===pluginId);
+      const hosted=hostSnapshot.list().find(p=>p.manifest.id===pluginId);
       if(hosted&&aiClient.adapterPlugins){
         try{
           const result=await aiClient.adapterPlugins.setEnabled(pluginId,enabled,hosted.status==='ACTIVE');
           await refreshHostPlugins();
-          if(result.status==='ready'&&hostPlugins.some(p=>p.manifest.id===pluginId&&(p.status==='ACTIVE')===enabled))return {ok:true};
+          if(result.status==='ready'&&hostSnapshot.list().some(p=>p.manifest.id===pluginId&&(p.status==='ACTIVE')===enabled))return {ok:true};
           const reasons:Record<string,string>={busy:'当前 AI 请求尚未结束，请完成后再切换适配器',conflict:'适配器状态已变化，请重新核对',denied:'Host 拒绝适配器启停',invalid:'适配器操作无效',unavailable:'适配器启停未确认，请刷新后核对'};
           return {ok:false,errorCode:result.plugin?.errorCode??'ERR_ADAPTER_PLUGIN_'+result.status.toUpperCase(),reason:reasons[result.status]??'适配器状态未确认，请刷新后核对'};
         }catch{await refreshHostPlugins();return {ok:false,errorCode:'ERR_ADAPTER_PLUGIN_UNCONFIRMED',reason:'适配器启停结果未确认，请核对 Host 状态后再试'};}

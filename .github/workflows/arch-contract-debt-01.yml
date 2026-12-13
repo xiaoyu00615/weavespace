@@ -46,6 +46,9 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Original lifecycle contract
         run: node --experimental-strip-types --test tests/suites/163-ui-f06-03a-lifecycle.test.ts
+      - name: Host snapshot event and stale response controls
+        if: always() && !cancelled()
+        run: node --experimental-strip-types --test tests/suites/164-host-plugin-snapshot.test.ts
       - name: Runtime and adapter controls
         if: always() && !cancelled()
         run: node --experimental-strip-types --test tests/suites/02-plugin-lifecycle.test.ts tests/suites/03-plugin-crash.test.ts tests/suites/192-ai-ux-02a-adapter-visual.test.ts tests/suites/193-ai-ux-02a-adapter-visual-host.test.ts
