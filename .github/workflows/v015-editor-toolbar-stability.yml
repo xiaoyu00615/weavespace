@@ -1,7 +1,7 @@
 name: WeaveSpace V0.1.5 editor and toolbar stability
 on:
   push:
-    branches: ['fix/v015-editor-toolbar-stability']
+    branches: ['fix/v015-editor-toolbar-stability', 'fix/v015-line-number-visibility']
 permissions:
   contents: read
 jobs:
