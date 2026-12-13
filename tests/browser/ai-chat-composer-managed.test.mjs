@@ -99,6 +99,9 @@ try{
   await wait('document.querySelector("[data-profile-feedback]")?.dataset.profileFeedback==="saved"');
  };
  const history='.ws-ai-chat__history';
+ const assertUniqueChat=async()=>{
+  assert.deepEqual(await ev("['.ws-ai-chat','.ws-ai-chat__history','.ws-ai-chat__composer','.ws-ai-chat textarea'].map(s=>document.querySelectorAll(s).length)"),[1,1,1,1],'one mounted chat history and composer per selected conversation');
+ };
  const names=()=>ev('Array.from(document.querySelectorAll(".ws-ai-chat__history article strong"),x=>x.textContent)');
  const sendMessage=async(value)=>{
   await wait("!document.querySelector('.ws-ai-chat textarea')?.disabled");
@@ -121,7 +124,7 @@ try{
   await clickText(panel+' button','新建');await wait("!!document.querySelector('.ws-ai-chat__sessions select')?.value&&!document.querySelector('.ws-ai-chat textarea')?.disabled");
  });
  await test('AIUX02-B02 first actual turn saved and displayed with send-time user/model names',async()=>{
-  await sendMessage('第一轮😀');await wait(text(history,'验收回复'));
+  await assertUniqueChat();await sendMessage('第一轮😀');await wait(text(history,'验收回复'));await assertUniqueChat();
   assert.deepEqual(await names(),['鱼玖','Browser test']);await shot('first-turn');
  });
  await test('AIUX02-B03 rename only affects later messages; prior name remains',async()=>{
@@ -257,7 +260,7 @@ try{
   assert.equal(await getDraft(),'');await fill(input,'other draft');
   const second=await ev("document.querySelector('.ws-ai-chat__sessions select').value");
   const select=async id=>{await ev("(()=>{const e=document.querySelector('.ws-ai-chat__sessions select');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,"+JSON.stringify(id)+");e.dispatchEvent(new Event('change',{bubbles:true}));})()");await ready();};
-  await select(first);await wait("document.querySelector('.ws-ai-chat textarea').value==='session draft'");await select(second);await wait("document.querySelector('.ws-ai-chat textarea').value==='other draft'");
+  await select(first);await wait("document.querySelector('.ws-ai-chat textarea').value==='session draft'");await assertUniqueChat();await select(second);await wait("document.querySelector('.ws-ai-chat textarea').value==='other draft'");await assertUniqueChat();
   await fill(input,'');await select(first);await fill(input,'');assert.equal(countSends(),n);
  });
  await test('AIUX04-B13 stop generation and confirm persisted user; next send allowed',async()=>{
