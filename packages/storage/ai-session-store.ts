@@ -5,6 +5,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { TextDecoder } from 'node:util';
+import {MAX_TITLE_REVISIONS,MAX_TITLE_RECORD_BYTES,titleSlotName,titleScope,parseTitleRename,encodeSessionTitle,decodeSessionTitle,type TitleRecord,type TitleRenameRequest} from './ai-session-title.ts';
 import { MAX_SESSION_SEGMENT_BYTES, MAX_SESSION_SEGMENTS, recoverSession,
   planSessionAppend, type SessionScope, type SessionAppendRequest,
   type SessionRecovery } from './ai-session-transaction.ts';
@@ -226,4 +227,56 @@ export function writeStoredTurnTerminal(c:SessionStoreContext,userDigest:string,
  }catch{return fail('unavailable');}
  const published=ensureAttachment(c,terminalMetadataName(userDigest)!,raw);
  return published.status==='published'?{status:'committed'}:published;
+}
+
+/** Independent title journal. Same owned pin/publication authority, never scans body. */
+export type StoredSessionTitle=Readonly<{status:'ready';revision:number;head:string|null;title:string|null}>|Failure;
+export type SessionTitleRename=Readonly<{status:'committed'|'duplicate';revision:number;head:string;title:string}>|Failure|{readonly status:'limit'};
+type TitleSnapshot={status:'ready';revision:number;head:string|null;title:string|null;latest:TitleRecord|null;mutations:Set<string>};
+function stickyTitleContext(c:SessionStoreContext):SessionStoreContext{
+ let denied=false;
+ return {...c,authorized:op=>{if(denied||!admitted(c,op)){denied=true;return false;}return true;}};
+}
+function titleSnapshot(c:SessionStoreContext,op:'read'|'append'):TitleSnapshot|Failure{
+ if(!admitted(c,op))return fail('unavailable');
+ if(!titleScope(c.scope))return fail('invalid');
+ let latest:TitleRecord|null=null,head:string|null=null,gap=false;
+ const mutations=new Set<string>();
+ for(let n=1;n<=MAX_TITLE_REVISIONS+1;n++){
+  if(!admitted(c,op))return fail('unavailable');
+  let bytes:Buffer;
+  try{bytes=c.port.readFile(c.parent,titleSlotName(n)!,MAX_TITLE_RECORD_BYTES);}
+  catch(e){if(!admitted(c,op))return fail('unavailable');if(code(e)==='ENOENT'){gap=true;continue;}return fail('unavailable');}
+  if(!admitted(c,op))return fail('unavailable');
+  if(gap||n>MAX_TITLE_REVISIONS||!Buffer.isBuffer(bytes)||!bytes.length||bytes.length>MAX_TITLE_RECORD_BYTES)return fail('conflict');
+  let row:TitleRecord|null;
+  try{row=decodeSessionTitle(c.scope,n,utf8.decode(bytes));}catch{return fail('conflict');}
+  if(!row||row.parent!==head||mutations.has(row.mutationId))return fail('conflict');
+  latest=row;head=hash(bytes);mutations.add(row.mutationId);
+ }
+ if(!admitted(c,op))return fail('unavailable');
+ return {status:'ready',revision:latest?.revision??0,head,title:latest?.title??null,latest,mutations};
+}
+export function readStoredSessionTitle(context:SessionStoreContext):StoredSessionTitle{
+ const c=stickyTitleContext(context),s=titleSnapshot(c,'read');
+ return s.status==='ready'?Object.freeze({status:'ready',revision:s.revision,head:s.head,title:s.title}):s;
+}
+export function renameStoredSessionTitle(context:SessionStoreContext,input:TitleRenameRequest):SessionTitleRename{
+ const c=stickyTitleContext(context);
+ if(!admitted(c,'append'))return fail('unavailable');
+ const r=parseTitleRename(input);if(!r)return fail('invalid');
+ const s=titleSnapshot(c,'append');if(s.status!=='ready')return s;
+ if(s.mutations.has(r.mutationId)){
+  const latest=s.latest!;
+  if(latest.mutationId===r.mutationId&&latest.title===r.title&&latest.revision===r.expectedRevision+1&&latest.parent===r.expectedHead)
+   return admitted(c,'append')?Object.freeze({status:'duplicate',revision:latest.revision,head:s.head!,title:latest.title}):fail('unavailable');
+  return fail('conflict');
+ }
+ if(s.revision!==r.expectedRevision||s.head!==r.expectedHead)return fail('conflict');
+ if(s.revision>=MAX_TITLE_REVISIONS)return Object.freeze({status:'limit'});
+ const revision=s.revision+1,raw=encodeSessionTitle(c.scope,{revision,parent:s.head,mutationId:r.mutationId,title:r.title});
+ if(raw===null)return fail('invalid');
+ const bytes=Buffer.from(raw,'utf8');
+ const result=publishBytes(c,titleSlotName(revision)!,bytes,MAX_TITLE_RECORD_BYTES);
+ return result.status==='published'?Object.freeze({status:'committed',revision,head:hash(bytes),title:r.title}):result;
 }

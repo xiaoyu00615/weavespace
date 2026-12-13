@@ -88,3 +88,16 @@ test('AIUX05-T06 bounded journal capacity, overflow detection and no overwrite',
  assert.equal(f.writes(),64);f.files.set('title-000065.json',Buffer.from('overflow'));
  assert.equal(p.readStoredSessionTitle(f.c).status,'conflict');
 });
+
+test('AIUX05-T07 accessor fields and invalid UTF8 are rejected; no hidden mutation',async()=>{
+ const c=await codec(),p=await store(),f=fixture();let touched=false;
+ const input={...record};Object.defineProperty(input,'title',{enumerable:true,get(){touched=true;return 'unsafe';}});
+ assert.equal(c.encodeSessionTitle(scope,input),null);assert.equal(touched,false);
+ f.files.set('title-000001.json',Buffer.from([0xc0,0xaf]));
+ assert.equal(p.readStoredSessionTitle(f.c).status,'conflict');assert.equal(f.writes(),0);
+});
+test('AIUX05-T08 authority loss mid-read is sticky and no title is projected',async()=>{
+ const p=await store(),f=fixture();assert.equal(p.renameStoredSessionTitle(f.c,first).status,'committed');
+ let checks=0;const context={...f.c,authorized:()=>++checks!==4};
+ assert.equal(p.readStoredSessionTitle(context).status,'unavailable');assert.equal(f.writes(),1);
+});
