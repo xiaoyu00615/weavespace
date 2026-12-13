@@ -10,7 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest]
-    runs-on: \${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     defaults:
       run:
@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: \${{ github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-node@v4
@@ -81,7 +81,6 @@ jobs:
             tests/native/ai-session-store.test.mjs \
             tests/native/ai-turn-metadata-store.test.mjs \
             tests/native/ai-session-title-http.test.mjs \
-            tests/native/ai-turn-metadata-store.test.mjs \
             tests/native/ai-project-session-service.test.mjs \
             tests/native/ai-owned-session.test.mjs \
             tests/native/ai-project-chat-runtime.test.mjs \
@@ -119,7 +118,7 @@ jobs:
       - name: AI-UX-01 production Shell profile restart gate
         if: runner.os == 'Windows'
         env:
-          WS_PROFILE_EVIDENCE: \${{ runner.temp }}/ai-ux-08-profile-\${{ github.run_id }}-\${{ github.run_attempt }}
+          WS_PROFILE_EVIDENCE: ${{ runner.temp }}/ai-ux-08-profile-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -o pipefail
           node tests/browser/190-ai-ux-01-profile-navigation.test.mjs 2>&1 | tee ai-ux-08-profile-browser.log
@@ -182,7 +181,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ai-ux-08-integrated-\${{ matrix.os }}
+          name: ai-ux-08-integrated-${{ matrix.os }}
           path: |
             ai-ux-08-contract.tap
             ai-ux-08-launcher-contract.tap
@@ -195,8 +194,8 @@ jobs:
             ai-ux-08-provider-editor-browser.log
             ai-ux-08-provider-editor-evidence/
             ci-exits.log
-            \${{ runner.temp }}/ai-ux08-*/
-            \${{ runner.temp }}/ai-ux-08-profile-\${{ github.run_id }}-\${{ github.run_attempt }}/
+            ${{ runner.temp }}/ai-ux08-*/
+            ${{ runner.temp }}/ai-ux-08-profile-${{ github.run_id }}-${{ github.run_attempt }}/
       - name: Source integrity
         if: always()
         run: git diff --exit-code HEAD --
