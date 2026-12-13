@@ -48,8 +48,8 @@ export function createProjectSessionService(deps:ProjectSessionServiceDeps){
    if(result.status!=='ready')return result;
    return {status:'ready' as const,ref:Object.freeze({projectId,projectDataId:result.binding.projectDataId,sessionId})};
   },
-  async read(ref:ProjectConversationRef):Promise<SessionRecovery|SessionStoreAppend>{
-   const result=await operate(ref,{kind:'read'});
+  async read(ref:ProjectConversationRef,requestPermit?:()=>boolean):Promise<SessionRecovery|SessionStoreAppend>{
+   const result=await operate(ref,{kind:'read'},requestPermit);
    return result.status==='ready'&&'messages' in result?result:result.status==='conflict'||result.status==='invalid'||result.status==='unavailable'?{status:result.status}:unavailable;
   },
   async append(ref:ProjectConversationRef,request:SessionAppendRequest):Promise<SessionStoreAppend>{

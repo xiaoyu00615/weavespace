@@ -15,7 +15,7 @@ import type {SessionStoreAppend,TerminalWrite} from '../storage/ai-session-store
 import type {ModelEvent,ModelMessage,ModelFailure} from './model-service.ts';
 
 export interface ProjectConversationStore {
- read(ref:ProjectConversationRef):Promise<SessionRecovery|SessionStoreAppend>;
+ read(ref:ProjectConversationRef,permit?:()=>boolean):Promise<SessionRecovery|SessionStoreAppend>;
  append(ref:ProjectConversationRef,request:SessionAppendRequest):Promise<SessionRecovery|SessionStoreAppend>;
  appendTurn?(ref:ProjectConversationRef,request:SessionAppendRequest,metadata:MessageMetadata,permit:()=>boolean):Promise<SessionStoreAppend>;
  writeTerminal?(ref:ProjectConversationRef,userDigest:string,terminal:TerminalMetadata,permit:()=>boolean):Promise<TerminalWrite>;
@@ -135,10 +135,10 @@ export function createProjectChatRuntime(deps:ProjectChatDeps){
     if(controller.signal.aborted)return {status:'cancelled'};
     if(!allowed())return {status:'unavailable'};
     let recovered:Awaited<ReturnType<ProjectConversationStore['read']>>;
-    try{recovered=await deps.sessions.read(ref);}catch{return fail('read','unavailable');}
-    if(recovered.status!=='ready')return fail('read',recovered.status);
+    try{recovered=await deps.sessions.read(ref,turn?allowed:undefined);}catch{return await fail('read','unavailable');}
+    if(recovered.status!=='ready')return await fail('read',recovered.status);
     let messages:readonly ModelMessage[];
-    try{messages=context(recovered.messages,content);}catch{return fail('read','invalid-history');}
+    try{messages=context(recovered.messages,content);}catch{return await fail('read','invalid-history');}
     if(controller.signal.aborted)return {status:'cancelled'};
     if(!allowed())return {status:'unavailable'};
     let user:SessionRecovery|SessionStoreAppend;
@@ -147,11 +147,11 @@ export function createProjectChatRuntime(deps:ProjectChatDeps){
      user=turnId&&snapshot&&startedAt&&displayName!==undefined?
       await deps.sessions.appendTurn!(ref,request,{turnId,role:'user',displayName,model:snapshot,at:startedAt,chars:Array.from(content).length},allowed):
       await deps.sessions.append(ref,request);
-    }catch{return fail('user-append','unavailable');}
-    if(user.status!=='committed'&&user.status!=='duplicate')return fail('user-append',user.status);
+    }catch{return await fail('user-append','unavailable');}
+    if(user.status!=='committed'&&user.status!=='duplicate')return await fail('user-append',user.status);
     confirmedUser=user.digest;
-    if(!emit({version:1,type:'message-accepted',revision:user.revision}))return cancelled(false);
-    if(controller.signal.aborted)return cancelled(false);
+    if(!emit({version:1,type:'message-accepted',revision:user.revision}))return await cancelled(false);
+    if(controller.signal.aborted)return await cancelled(false);
     if(!allowed())return {status:'unavailable'};
     let completedEvent:ModelEvent|undefined,result:ModelRunResult;
     try{
@@ -163,27 +163,27 @@ export function createProjectChatRuntime(deps:ProjectChatDeps){
       emit({version:1,type:'model',event});
      },controller.signal,turn?allowed:undefined);
     }catch{
-     if(controller.signal.aborted)return cancelled();
-     return fail('model','unavailable');
+     if(controller.signal.aborted)return await cancelled();
+     return await fail('model','unavailable');
     }
     if(result.status==='cancelled'||controller.signal.aborted){
-     return cancelled();
+     return await cancelled();
     }
-    if(result.status!=='completed')return fail('model',result.code??'provider');
-    if(Buffer.byteLength(result.text,'utf8')>MAX_USER_BYTES||!unicode(result.text)||!result.text)return fail('model','invalid-output');
+    if(result.status!=='completed')return await fail('model',result.code??'provider');
+    if(Buffer.byteLength(result.text,'utf8')>MAX_USER_BYTES||!unicode(result.text)||!result.text)return await fail('model','invalid-output');
     let assistant:SessionRecovery|SessionStoreAppend;
     try{
      const request:SessionAppendRequest={mutationId:randomUUID(),expectedHead:user.digest,message:Object.freeze({role:'assistant',content:result.text})};
      assistant=turnId&&snapshot?
       await deps.sessions.appendTurn!(ref,request,{turnId,role:'assistant',userDigest:user.digest,model:snapshot,at:new Date().toISOString(),chars:Array.from(result.text).length},allowed):
       await deps.sessions.append(ref,request);
-    }catch{return fail('assistant-append','unavailable');}
-    if(assistant.status!=='committed'&&assistant.status!=='duplicate')return fail('assistant-append',assistant.status);
+    }catch{return await fail('assistant-append','unavailable');}
+    if(assistant.status!=='committed'&&assistant.status!=='duplicate')return await fail('assistant-append',assistant.status);
     emit({version:1,type:'assistant-committed',revision:assistant.revision});
     if(completedEvent)emit({version:1,type:'model',event:completedEvent});
     return {status:'completed',runId:result.runId,userRevision:user.revision,assistantRevision:assistant.revision};
    }catch{
-    if(controller.signal.aborted)return cancelled();
+    if(controller.signal.aborted)return await cancelled();
     return {status:'unavailable'};
    }finally{
     signal?.removeEventListener('abort',forward);

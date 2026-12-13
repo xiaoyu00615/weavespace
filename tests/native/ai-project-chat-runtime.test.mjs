@@ -90,3 +90,22 @@ test('C09 event consumer disconnect cancels model and leaves only accepted user 
  const f=fixture({model});const r=await f.runtime.send(ref,'model-main','q',e=>{if(e.type==='model')throw Error('consumer closed');});
  assert.deepEqual(r,{status:'cancelled'});assert.deepEqual(f.messages,[{role:'user',content:'q'}]);
 });
+
+test('AIUX02-H06 conversation lock remains held until failure terminal write settles',async()=>{
+ let release,enter;
+ const blocked=new Promise(r=>release=r),entered=new Promise(r=>enter=r);
+ const sessions={
+  async read(){return {status:'ready',revision:0,head:null,messages:[]};},
+  async append(){assert.fail('legacy append');},
+  async appendTurn(_ref,_request,meta){assert.equal(meta.role,'user');return {status:'committed',digest:'a'.repeat(64),revision:1};},
+  async writeTerminal(_ref,digest,terminal){assert.equal(digest,'a'.repeat(64));assert.equal(terminal.status,'failed');enter();await blocked;return {status:'committed'};}
+ };
+ const models={list:()=>[{id:'model',label:'Actual',model:'wire'}],async run(){return {status:'failed',runId:'r',code:'network'};},cancel(){return true;}};
+ const chat=createProjectChatRuntime({actorId:'host',sessions,models});
+ const admission=()=>({turnId:randomUUID(),displayName:'name',permit:()=>true});
+ const first=chat.send(ref,'model','one',()=>{},undefined,admission());
+ await entered;
+ try{assert.deepEqual(await chat.send(ref,'model','two',()=>{},undefined,admission()),{status:'busy'});}
+ finally{release();}
+ assert.equal((await first).status,'failed');
+});
