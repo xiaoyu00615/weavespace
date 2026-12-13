@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import type {AiClientPort,AiConversation,AiProfile,AiProject} from '../../../packages/contracts/ai-client.ts';
 import './chat-panel.css';
+import {ChatActionButton} from '../components/chat-action.tsx';
 import type {AiWorkState} from '../work-state.ts';
 import {type AiModelVisual} from '../../../packages/contracts/ai-adapter-visual.ts';
 import {legacyAiTurnHistory,type AiTurnHistory} from '../../../packages/contracts/ai-turn-view.ts';
@@ -243,7 +244,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
   finally{finish();if(active.current===controller){active.current=null;activeStop.current=null;}if(same())setBusy(false);}
  }
  return <section className="ws-ai-chat" aria-label="AI 对话">
-  <header className="ws-ai-chat__header"><h2>AI 对话</h2><button type="button" aria-haspopup="dialog" disabled={!openSettings} onClick={openSettings}>设置</button></header>
+  <header className="ws-ai-chat__header"><h2>AI 对话</h2><ChatActionButton icon="settings" label="设置" hint="AI 对话设置 · 模型与服务商" aria-haspopup="dialog" disabled={!openSettings} onClick={openSettings}/></header>
   <div className="ws-ai-chat__scope">
    <ProjectPicker key={project} projects={projects} value={project} disabled={locked} onChange={id=>{if(!locked&&(id===''||projects.some(p=>p.projectId===id))){setDataId(null);setIds([]);setSession('');setProfiles([]);setProfile('');setHistoryReceipt(null);setProject(id);}}} placeholder={projectStatus==='loading'?'正在读取授权项目…':projectStatus==='error'?'授权列表不可用':projects.length===0?'暂无已授权项目':'选择项目'}/>
   </div>
@@ -254,7 +255,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
   {modelStatus==='ready'&&profiles.length>0&&!profile&&<p role="status">请选择可用模型；之前的模型可能已停用或移除。</p>}
   {work.hasDrafts()&&<div className="ws-ai-chat__actions"><span>有未提交草稿 · 当前页面内保留</span><button type="button" disabled={locked} onClick={()=>{if(window.confirm('放弃所有未发送消息和未提交供应商草稿？已确认会话、已批准配置及密钥不会删除。'))work.discardDrafts();}}>放弃全部草稿</button></div>}
   {work.isBusy()&&!busy&&<p role="status">AI 操作尚未结束，暂不能发起新操作或停用插件。</p>}
-   <div className="ws-ai-chat__sessions"><SessionPicker key={JSON.stringify([project,dataId])} ids={ids} titles={titleRows} recent={recent} value={session} disabled={locked||!project} onChange={chooseSession} loading={titleLoading}/><button type="button" disabled={locked||!project} onClick={()=>void create()}>＋ 新建</button><SessionRename key={'rename:'+conversationKey} row={titleRows.find(t=>t.sessionId===session)} disabled={locked||titleLegacy} onRename={renameTitle}/></div>
+   <div className="ws-ai-chat__sessions"><SessionPicker key={JSON.stringify([project,dataId])} ids={ids} titles={titleRows} recent={recent} value={session} disabled={locked||!project} onChange={chooseSession} loading={titleLoading}/><ChatActionButton icon="plus" label="新建会话" legacyText="＋ 新建" hint="在当前项目中创建新会话" disabled={locked||!project} onClick={()=>void create()}/><SessionRename key={'rename:'+conversationKey} row={titleRows.find(t=>t.sessionId===session)} disabled={locked||titleLegacy} onRename={renameTitle}/></div>
    {titleLegacy&&<span className="ws-ai-chat__notice">当前 Host 不支持会话标题。</span>}
    {!titleLoading&&titleRows.some(t=>t.status==='unconfirmed')&&<div className="ws-ai-chat__actions"><span>部分会话标题未确认</span><button type="button" disabled={locked} onClick={()=>setTitleRetry(v=>v+1)}>重读标题</button></div>}
    {conversation&&!historyConfirmed&&!locked&&<div className="ws-ai-chat__actions"><span role="status">历史未确认 · 暂停发送</span><button type="button" onClick={()=>setHistoryRetry(v=>v+1)}>重试读取历史</button></div>}

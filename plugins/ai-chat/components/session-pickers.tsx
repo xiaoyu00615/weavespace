@@ -1,5 +1,6 @@
 
 import {useEffect,useRef,useState,type ReactNode} from 'react';
+import {ChatActionButton} from './chat-action.tsx';
 import type {AiProfile,AiProject} from '../../../packages/contracts/ai-client.ts';
 import type {SessionTitleView} from '../../../packages/contracts/ai-session-title-view.ts';
 import {buildSessionNavigation,filterModelNavigation,normalizeSessionTitle} from '../session-navigation.ts';
@@ -10,7 +11,7 @@ function Picker({label,value,onChange,disabled,placeholder,children,search,onSea
  const close=()=>{setOpen(false);onSearch('');button.current?.focus();};
  return <div className="ws-ai-picker" data-ai-picker={label} onKeyDown={e=>{if(open&&e.key==='Escape'&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.stopPropagation();e.preventDefault();close();}}}>
   <div className="ws-ai-picker__row"><label><span>{label}</span><select aria-label={label} value={value} disabled={disabled} onChange={e=>{onChange(e.target.value);if(open)close();}}><option value="">{placeholder}</option>{children}</select></label>
-   <button ref={button} type="button" aria-label={'搜索'+label} title={'搜索'+label} aria-expanded={open} disabled={disabled} onClick={()=>open?close():setOpen(true)}><svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M16 16L21 21"/></svg></button></div>
+   <ChatActionButton buttonRef={button} icon="search" label={'搜索'+label} aria-expanded={open} disabled={disabled} onClick={()=>open?close():setOpen(true)}/></div>
   {open&&<div className="ws-ai-picker__search"><input ref={input} aria-label={'搜索'+label} value={search} maxLength={128} placeholder={'搜索'+label+'…'} onChange={e=>onSearch(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229)e.preventDefault();}}/>{note&&<span role="status">{note}</span>}</div>}
  </div>;
 }
@@ -37,7 +38,7 @@ export function SessionRename({row,disabled,onRename}:{row:SessionTitleView|unde
  const close=()=>{setOpen(false);setError('');requestAnimationFrame(()=>trigger.current?.focus());};
  const title=normalizeSessionTitle(draft);
  return <div className="ws-ai-rename">
-  <button ref={trigger} type="button" aria-label="重命名会话" disabled={disabled||row?.status!=='ready'||row.revision>=64} onClick={()=>{setDraft(row?.status==='ready'?row.title??'':'');setError('');setOpen(true);}}>改名</button>
+  <ChatActionButton buttonRef={trigger} icon="pencil" label="重命名会话" legacyText="改名" disabled={disabled||row?.status!=='ready'||row.revision>=64} onClick={()=>{setDraft(row?.status==='ready'?row.title??'':'');setError('');setOpen(true);}}/>
   {open&&<form className="ws-ai-rename__form" aria-label="重命名会话" onKeyDown={e=>{if(e.key==='Escape'&&!saving&&!e.nativeEvent.isComposing){e.preventDefault();e.stopPropagation();close();}}} onSubmit={async e=>{e.preventDefault();if(disabled||saving||admitted.current||!title||row?.status!=='ready'||title===row.title)return;admitted.current=true;setSaving(true);setError('');try{if(await onRename(title))close();else setError('保存未确认，请核对标题后再提交。');}catch{setError('保存未确认，请核对标题后再提交。');}finally{admitted.current=false;setSaving(false);}}}>
    <input ref={field} aria-label="会话标题" maxLength={160} value={draft} disabled={saving} onChange={e=>setDraft(e.target.value)}/>
    <button type="submit" disabled={disabled||saving||!title||row?.status!=='ready'||title===row.title}>保存标题</button><button type="button" disabled={saving} onClick={close}>取消</button>

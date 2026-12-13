@@ -195,6 +195,16 @@ try{
   await closeSettings();
  });
  await test('B03-new-session-and-confirmed-response',async()=>{
+  const setting='.ws-ai-chat__header button[aria-label="设置"]';
+  const rect=await ev(`(()=>{const e=document.querySelector(${JSON.stringify(setting)}),r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,w:r.width,h:r.height,svg:!!e.querySelector('svg'),name:e.getAttribute('aria-label')}})()`);
+  assert.equal(rect.svg,true);assert.equal(rect.name,'设置');assert.ok(rect.w<=32&&rect.h<=32);
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:rect.x,y:rect.y});
+  assert.equal(await ev("!!document.querySelector('.ws-ai-action-tooltip')"),false,'tooltip must not open immediately on mouse hover');
+  await wait("document.querySelector('.ws-ai-action-tooltip')?.textContent.includes('AI 对话设置')");
+  assert.equal(await ev("!!document.querySelector('.ws-ai-chat__header button[aria-describedby]')"),true);
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});await wait("!document.querySelector('.ws-ai-action-tooltip')");
+  const newButton=await ev("(()=>{const e=document.querySelector('.ws-ai-chat__sessions button[aria-label=新建会话]');return {svg:!!e?.querySelector('svg'),w:e?.getBoundingClientRect().width}})()");
+  assert.equal(newButton.svg,true);assert.ok(newButton.w<=32);
   await clickText(panel+' button','新建');await wait("!!document.querySelector('.ws-ai-chat__sessions select')?.value && !document.querySelector('.ws-ai-chat textarea')?.disabled");
   await fill(panel+' textarea','浏览器验收问题');
   await clickText(panel+' button','发送');
