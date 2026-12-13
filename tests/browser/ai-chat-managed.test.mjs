@@ -86,7 +86,7 @@ try{
   await wait(exists('[data-plugin-select="weavespace.ai-chat"]'));
   assert.equal(await ev(exists('.plugin-manager__sidebar')),true);
   assert.equal(await ev(exists('.plugin-manager__detail')),true);
-  const expectedPlugins=['weavespace.ai-chat','weavespace.dock-status','weavespace.dsh-ai','weavespace.image-viewer','weavespace.markdown','weavespace.plaintext','weavespace.workspace-summary'].sort();
+  const expectedPlugins=['weavespace.ai-chat','weavespace.dock-status','weavespace.dsh-ai','weavespace.image-viewer','weavespace.markdown','weavespace.plaintext','weavespace.profile','weavespace.workspace-summary'].sort();
   const pluginIds=()=>ev("Array.from(document.querySelectorAll('[data-plugin-select]'),e=>e.getAttribute('data-plugin-select')).sort()");
   assert.deepEqual(await pluginIds(),expectedPlugins);
   await click('[data-plugin-select="weavespace.ai-chat"]');
