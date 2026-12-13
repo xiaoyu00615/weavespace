@@ -128,3 +128,18 @@ test('AI-IMAGE-01A approval preview explicitly includes image capability and nev
  assert.equal(parsed.providers[0].models[0].supportsImages,true);
  assert.ok(!preview.includes('fixture-image-secret'));
 });
+
+
+test('ML02A-M01 management approval shows provider/model settings and confirmed readback; runtime still unchanged',async t=>{
+ const f=fixture(t),m=f.build();assert.equal((await m.save(catalog(),[key('p','fixture-a')],null,permit,signal())).status,'ready');
+ const old=m.state(),p=old.catalog.providers[0];
+ const next={version:2,providers:[{...p,parameterDefaults:{maxOutputTokens:8192,contextWindowTokens:65536},models:[{...p.models[0],parameters:{maxOutputTokens:null,temperature:0}}]}]};
+ const r=await m.save(next,[],old.revision,permit,signal());assert.equal(r.status,'ready');
+ assert.deepEqual(m.state().catalog,next);assert.deepEqual(f.build().state().catalog,next);assert.deepEqual(m.state().configuredProviderIds,['p']);
+ const approved=JSON.parse(providerSaveApprovalText(f.approvals.at(-1)!));assert.deepEqual(approved.providers[0].parameterDefaults,next.providers[0].parameterDefaults);assert.deepEqual(approved.providers[0].models[0].parameters,next.providers[0].models[0].parameters);
+ assert.ok(!JSON.stringify(approved).includes('fixture-a'));
+ assert.equal((await m.models()!.run('actor','m',[{role:'user',content:'hello'}],()=>{})).status,'completed');
+ assert.equal(f.requests.at(-1)?.auth,'Bearer fixture-a');
+ // Deliberately data-only until MODEL-LIMIT-03: approved metadata does not alter wire requests.
+ const body=f.requests.at(-1)?.body as Record<string,unknown>;assert.equal(Object.hasOwn(body,'temperature'),false);assert.equal(Object.hasOwn(body,'max_tokens'),false);assert.equal(Object.hasOwn(body,'max_completion_tokens'),false);
+});

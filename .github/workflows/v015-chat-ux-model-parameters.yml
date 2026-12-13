@@ -40,6 +40,10 @@ jobs:
             tests/suites/194-ai-ux-03-conversation-view.test.ts \
             tests/suites/199-ai-ux-06b-usage-display.test.ts \
             tests/suites/200-ai-ux-07-session-usage-context.test.ts \
+            tests/suites/184-ai-provider-catalog.test.ts \
+            tests/suites/185-ai-provider-model-config.test.ts \
+            tests/suites/186-ai-approved-provider-store.test.ts \
+            tests/suites/188-ai-provider-management.test.ts \
             tests/suites/201-ai-model-parameters.test.ts 2>&1 | tee ai-ux-07-contract.tap
       - name: Root, Host and Shell typecheck plus production build
         run: |
@@ -60,6 +64,8 @@ jobs:
             tests/native/ai-owned-session.test.mjs \
             tests/native/ai-project-chat-runtime.test.mjs \
             tests/native/ai-project-chat-e2e.test.mjs \
+            tests/native/ai-approved-provider-store.test.mjs \
+            tests/native/ai-provider-management-host.test.mjs \
             tests/native/ai-host-registration.test.mjs 2>&1 | tee ai-ux-07-native.tap
       - name: Browser test syntax preflight
         if: runner.os == 'Windows'
