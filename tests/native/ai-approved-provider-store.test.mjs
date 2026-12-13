@@ -39,7 +39,7 @@ test('CFG03-W01 real Windows vault, V1 migration and V2 fresh process recovery',
   assert.deepEqual(reopened.catalog.providers[0].parameterDefaults,{maxOutputTokens:8192});
   assert.deepEqual(reopened.catalog.providers[0].models[1].parameters,{maxOutputTokens:null,temperature:0});
   const verifyParams="import {loadBootstrapVault} from './tools/dev/v01-ai-bootstrap.mjs';import {createApprovedProviderStore} from './apps/server/src/ai-approved-provider-store.ts';const p=createApprovedProviderStore(process.argv[1],loadBootstrapVault(process.cwd())).snapshot().catalog.providers[0];if(p.parameterDefaults?.maxOutputTokens!==8192||p.models[1].parameters?.maxOutputTokens!==null||p.models[1].parameters?.temperature!==0)process.exit(1);console.log('verified parameters');";
-  assert.match(execFileSync(process.execPath,['--experimental-strip-types','--input-type=module','-e',verifyParams,root],{cwd:repo,encoding:'utf8',timeout:15000}),/^verified parameters\\s*$/);
+  assert.match(execFileSync(process.execPath,['--experimental-strip-types','--input-type=module','-e',verifyParams,root],{cwd:repo,encoding:'utf8',timeout:15000}),/^verified parameters\s*$/);
   assert.equal(reopened.vault.read(providerCredentialTarget(reopened.storeScope,reopened.catalog.providers[0])),fixtureKey);
  }finally{
   for(const k of owned)assert.equal(native.remove(k),true,'owned native fixture cleanup failed');
