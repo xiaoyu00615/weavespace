@@ -1,0 +1,23 @@
+# AI-UX-02A — 适配器静态 SVG 视觉贡献 PRE / RED
+2026-12-13；父基线 9ecaaf8010cf7da3604ccba84cb5ea6cba6e1797；状态 PRE_CONTRACT_RED_PENDING。未实现生产代码。
+
+## AI-UX-02 交接冻结
+固定 SHA 9ecaaf8010cf7da3604ccba84cb5ea6cba6e1797，Run 49053138473；Windows 150886682128 / Ubuntu 150886681956：契约各 22/22，Windows 集成 96/96、旧 Host HTTP RB01 1/1、实际 Managed Shell Chrome B01—B05 5/5，0 fail/skip/todo（Linux 不跑 Windows 专项为计划平台范围），根/Host/Shell typecheck 与 build、源码完整性成功。Artifact 16649919452 / 16650541511（元数据与原始断言日志核验，未独立下载截图字节）。B01—B05 实际资料保存、Demo 零请求、发送名称快照、改名不改历史、历史失败禁止发送、刷新恢复、DSH 默认关闭。RB01 使用真实固定旧版源码与当前 native 注入，不声称旧二进制验证。合成上游，不使用用户密钥或额度。首轮 Storage S03—S06 失败及夹具修复原证据保留。AI-UX-02 研发门禁通过；本机集成体验留后续。
+
+## 只读调查与边界
+- packages/ai/adapters/registry.ts 当前 ChatAdapterContribution={adapter,matches}，精确匹配优先 ACTIVE 可信贡献，多个匹配 SSE_ADAPTER_CONFLICT；无匹配 OpenAI compatible。
+- apps/server/src/ai-adapter-plugins.ts 只加载随包可信模块；runtime 精确 provider 解析并验证归属；启停持久化、预期状态 CAS 与 busy 已存在。Agnes 匹配 HTTPS、无 port、精确 path/hostname、精确 agnes-3.0-flash。Shell 不 import Agnes。
+- provider-model-config.ts 以批准的 V2 catalog 真实 endpoint/model 创建 transport adapter，list(actor) 只返回可用 model id/label/model；manager.models() 按 catalog revision 缓存，适配器启停不能让视觉投影陈旧。legacy global-model-config 使用内置 transport，不应冒充启用了匹配插件。
+- AI-UX-02 历史仅保存 profileId/label/wireModel，不存 endpoint 或视觉；不重写历史，不按名字/模糊模型名选择图标。当前授权 catalog 的 profileId 与 wireModel 必须精确一致，再由 Host 用当前真实 endpoint/model 计算视觉；模型删除/变更、不可用时回退默认。若相同 id/wireModel 被重用于新 endpoint，图标代表当前注册状态而非历史服务商证明，历史名称永远使用原快照。后续若需要不可变历史服务商身份需独立契约，不在本期偷偷新增。
+- 不改 parser、模型协议、provider credential、会话结构或 DSH，不新增动态外部插件加载。不把图标元数据当权限。只暴露最小展示数据，不能暴露 endpoint、secret、完整 catalog、插件代码。用可选独立 visual capability/接口，旧 Host 不支持使用默认；错误仅影响图标展示，不影响正文或模型授权，传输冲突仍按原规则拒绝，不通过视觉回退掩盖运输冲突。
+ 
+## 冻结第一阶段接口
+packages/contracts/ai-adapter-visual.ts（无 Node/DOM 依赖，Host 与 Renderer 复用严格校验）
+- parseAiAdapterVisual(value:unknown):AiAdapterVisual|null，输入纯对象，{version:1,displayName?:string,description?:string,icon:{viewBox:[0,0,24,24],shapes:[...]}}。displayName 1—128、description 1—240 Unicode code points，trim、合法 Unicode、禁止控制字符。未知键、原型、符号、非枚举属性/访问器（不求值）、稀疏/额外数组属性均拒绝。输出深度冻结新对象，不返回原始引用。
+- icon 固定 24x24；1—8 shapes；只允许 path/circle/rect；统一 theme currentColor / none，strokeWidth 0.5—3（不允许 both none）。每个 shape 共同必填 kind,fill,stroke,strokeWidth；circle cx,cy,r；rect x,y,width,height,rx；path commands 为数组，每个命令为 [M,x,y]、[L,x,y]、[C,x1,y1,x2,y2,x,y]、[Q,x1,y1,x,y]、[Z]，明确大写白名单、首条 M、无裸 SVG path/字符串属性。每 shape <=32 commands，icon <=64 commands，所有数值有限、范围 [0,24]，圆/矩形包围盒在画布内，尺寸正值，rx <= min(width,height)/2；拒绝 -0/NaN/Infinity、无效 arity、越界。SVG 无 raw HTML、style、href、url、动画、filter、foreignObject、script、事件、任意 attribute 扩展。渲染阶段 React JSX 固定元素/属性，path 仅从验证后数字命令序列生成，不用 dangerouslySetInnerHTML；Host 与 Shell 双校验。
+- defaultAiAdapterVisual():AiAdapterVisual，固定灰白主题 robot icon，名称不覆盖已保存 model.label；用户图标使用通用 Profile SVG（02A 不改 Profile 数据）。
+- packages/ai/adapters/visual-registry.ts resolveAdapterVisual(endpoint:URL,model:string,active:readonly VisualContribution[],builtins?:readonly VisualContribution[]):{source:'plugin'|'builtin'|'default',visual:AiAdapterVisual,diagnostic?:'conflict'|'invalid'}。贡献 {matches(endpointHref,model):boolean,visual?:unknown}；仅 Host 已激活且 owner 精确匹配列表。唯一匹配且有效视觉 > 唯一有效 builtin > 默认；多个匹配冲突或 matcher 抛异常、命中后恶意视觉 => 安全默认并标 diagnostic；无视觉贡献的唯一匹配可回退 builtin；不允许安装顺序决定结果，不调用 adapter parser/transport，不访问 vault。视觉独立，不改变 resolveChatFrameAdapter 的 SSE_ADAPTER_CONFLICT 行为。
+- contextWindow/capabilities/usageMapping 不在此阶段扩展：没有真实依据不得虚构，留给 06/07 正式语义。Agnes 专属标记采用内部自定义几何，不声称是官方商标/品牌授权，后续可更换。
+ 
+## 阶段门禁
+V01—V07 纯契约首次 RED；随后补真实 Host lifecycle / 精确 owner、真实 catalog endpoint/model 映射、旧 Host 与 Renderer、实时启停/重启、历史名称不变、真实 Chrome 安全渲染。独立新分支，不合 main、不发布；不启用 DSH。原阶段验证代码与断言不降级。
