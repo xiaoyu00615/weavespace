@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {pngFixture,pngChunk} from './helpers/ai-image-fixture.mjs';
 import {randomUUID,createHash} from 'node:crypto';
 import {appendStoredImageTurn,appendStoredSession,appendStoredTurnMessage,readStoredSession,readStoredTurns,readStoredTurnImages} from '../../packages/storage/ai-session-store.ts';
 import {IMAGE_CHUNK_BYTES,prepareImages,chunkName} from '../../packages/storage/ai-image-attachment.ts';
@@ -8,6 +9,7 @@ const hash=b=>createHash('sha256').update(b).digest('hex');
 function fixture(){
  const files=new Map(),calls=[];let allowed=true;
  const port={
+  validateImage(_mime,_bytes){return {status:'ready',width:1,height:1};}, // explicit trusted fake; real decoder is separately tested on Windows
   readFile(parent,name,max){calls.push(['read',name]);const b=files.get(name);if(!b)throw Object.assign(Error('missing'),{code:'ENOENT'});if(b.length>max)throw Object.assign(Error('large'),{code:'ERR_SIZE_LIMIT'});return Buffer.from(b);},
   createFile(parent,name,data){assert.ok(data.length<=400*1024);calls.push(['stage',name]);const stage={name,data:Buffer.from(data)};files.set(name,stage.data);return stage;},
   publishNoReplace(parent,stage,name){calls.push(['publish',name]);if(files.has(name))throw Object.assign(Error('exists'),{code:'EEXIST'});files.set(name,stage.data);files.delete(stage.name);return true;},
@@ -15,8 +17,8 @@ function fixture(){
  };
  return {files,calls,context:{port,parent:{},scope:{projectDataId:randomUUID(),sessionId:randomUUID()},authorized:()=>allowed},deny(){allowed=false;}};
 }
-// Synthetic signature-bearing storage fixtures: not full decoder fixtures.
-function png(size=IMAGE_CHUNK_BYTES+37,fill=0x53){const b=Buffer.alloc(size,fill);Buffer.from([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1]).copy(b);return b;}
+// Exact-length PNG containers for chunk boundary tests, padded with a private ancillary chunk.
+function png(size=IMAGE_CHUNK_BYTES+37,fill=0x53){const base=pngFixture(1,1,fill);if(size<base.length+12)return base;return Buffer.concat([base.subarray(0,-12),pngChunk('vpAg',Buffer.alloc(size-base.length-12,fill)),base.subarray(-12)]);}
 function request(content='',expectedHead=null){return {mutationId:randomUUID(),expectedHead,message:{role:'user',content}};}
 function metadata(q){return {turnId:randomUUID(),role:'user',displayName:'Tester',model:{profileId:'vision',label:'Vision',wireModel:'vision'},at:'2026-12-13T00:00:00.000Z',chars:Array.from(q.message.content).length};}
 const input=b=>[{mimeType:'image/png',data:b}];
@@ -43,7 +45,7 @@ test('IC01 V1 text bytes preserved; image-only V2 commit anchors ordered descrip
  assert.equal(appendStoredImageTurn(c,next,m,input(png(image.length,0x54))).status,'conflict');
 });
 test('IC02 missing, truncated or altered chunks never return partial data',()=>{
- const f=fixture(),c=f.context,q=request('two'),m=metadata(q),a=png(),b=png(30,99);
+ const f=fixture(),c=f.context,q=request('two'),m=metadata(q),a=png(),b=pngFixture(1,1,99);
  assert.equal(appendStoredImageTurn(c,q,m,[...input(a),...input(b)]).status,'committed');
  const ref=prepareImages(input(b))[0].reference,name=chunkName(ref,0);
  f.files.delete(name);
@@ -95,4 +97,18 @@ test('IC07 current text-only runtime cannot silently omit historical images',asy
  const chat=createProjectChatRuntime({actorId:'host',sessions:{async read(){return readStoredSession(c);},async append(){assert.fail('no append');}},models:{async run(){assert.fail('no network');},cancel(){return false;}}});
  const ref={projectId:'p',...c.scope};
  assert.deepEqual(await chat.send(ref,'model','follow up',()=>{}),{status:'failed',stage:'read',code:'image-context-unavailable'});
+});
+
+test('IC08 missing decoder, rejected decode and aggregate pixels cause no publication; read refuses unavailable decoder',()=>{
+ const f=fixture(),c=f.context,q=request('test'),m=metadata(q),b=pngFixture(1,1);
+ for(const [decoder,status] of [[undefined,'unavailable'],[()=>({status:'invalid'}),'invalid'],[()=>({status:'ready',width:9000,height:1}),'invalid']]){
+  assert.equal(appendStoredImageTurn({...c,port:{...c.port,validateImage:decoder}},q,m,input(b)).status,status);
+  assert.equal(f.files.size,0);
+ }
+ const big=()=>({status:'ready',width:4096,height:4096});
+ assert.equal(appendStoredImageTurn({...c,port:{...c.port,validateImage:big}},q,m,[...input(b),...input(b),...input(b)]).status,'invalid');
+ assert.equal(f.files.size,0);
+ assert.equal(appendStoredImageTurn(c,q,m,input(b)).status,'committed');
+ assert.deepEqual(readStoredTurnImages({...c,port:{...c.port,validateImage:undefined}},1),{status:'unavailable'});
+ assert.deepEqual(readStoredTurnImages({...c,port:{...c.port,validateImage:()=>({status:'invalid'})}},1),{status:'conflict'});
 });

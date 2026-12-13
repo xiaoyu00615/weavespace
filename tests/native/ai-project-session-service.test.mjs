@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {pngFixture} from './helpers/ai-image-fixture.mjs';
 import {createRequire} from 'node:module';
 import {randomUUID} from 'node:crypto';
 import {mkdtempSync,mkdirSync,realpathSync,rmSync,writeFileSync,readFileSync,lstatSync,readdirSync,existsSync} from 'node:fs';
@@ -76,7 +77,7 @@ test('P06 image chunks use actual owned native namespace, survive reopening and 
  const created=await f.service.create(f.p,f.sessionId,null);assert.equal(created.status,'ready');
  const ref=created.ref,request={mutationId:randomUUID(),expectedHead:null,message:{role:'user',content:''}};
  const metadata={turnId:randomUUID(),role:'user',displayName:'Tester',model:{profileId:'vision',label:'Vision',wireModel:'vision'},at:'2026-12-13T00:00:00.000Z',chars:0};
- const image=Buffer.alloc(500*1024,0x42);Buffer.from([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1]).copy(image);
+ const image=pngFixture(400,420,0x42);assert.ok(image.length>256*1024&&image.length<=512*1024);
  const result=await f.service.appendImageTurn(ref,request,metadata,[{mimeType:'image/png',data:image}],()=>true);
  assert.equal(result.status,'committed');
  const s=createProjectSessionService(f.deps);
