@@ -653,15 +653,23 @@ try{
   // to the empty slot. Settings selection must never alter the Dock selection.
   await click('[data-settings-key="weavespace.ai-chat:ai-chat"]');
   await wait("document.querySelector('[data-settings-key=\"weavespace.ai-chat:ai-chat\"][aria-selected=true]')!==null");
-  // The settings provider may still be negotiating its Host capability. The
-  // modal must expose a live status without blocking tab selection or Dock state.
-  await wait("document.querySelector('.ws-settings [role=tabpanel]:not([hidden]) [role=status]')?.textContent.trim().length>0");
-  assert.equal(await ev("Array.from(document.querySelectorAll('.ws-settings input[type=password]')).every(x=>x.value==='')"),true,'settings never reads back a saved credential');
+  // This fixture has no ordinary AI Host. Require the actual unavailable state,
+  // not the transient negotiation screen or an empty password input.
+  await wait("document.querySelector('.ws-ai-settings')?.textContent.includes('普通 AI Host 未启用')===true");
+  assert.equal(await ev("!!document.querySelector('.ws-settings input[type=password]')"),false,'unavailable Host cannot configure credentials');
   await shot('settings-ai-status');
   await ev("document.querySelector('.ws-settings [role=tab][aria-selected=true]').focus()");
+  // The initial empty summary slot precedes AI Chat in the actual Dock order.
+  // End selects the last slot, Home selects the first; assert both exact identities.
+  const orderedKeys=await ev("[...document.querySelectorAll('.ws-settings [role=tab]')].map(e=>e.dataset.settingsKey)");
+  assert.equal(orderedKeys[0],'weavespace.workspace-summary:pane-summary');
+  assert.equal(orderedKeys.at(-1),'weavespace.ai-chat:ai-chat');
   await send('Input.dispatchKeyEvent',{type:'keyDown',key:'End',code:'End',windowsVirtualKeyCode:35});
   await send('Input.dispatchKeyEvent',{type:'keyUp',key:'End',code:'End',windowsVirtualKeyCode:35});
   await wait("document.querySelector('.ws-settings [role=tab]:last-child').getAttribute('aria-selected')==='true'");
+  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Home',code:'Home',windowsVirtualKeyCode:36});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Home',code:'Home',windowsVirtualKeyCode:36});
+  await wait("document.querySelector('.ws-settings [role=tab]:first-child').getAttribute('aria-selected')==='true'");
   assert.equal(await state(),before,'settings selection must never select a Dock panel or alter documents');
   assert.equal(await ev("document.querySelector('.ws-settings [role=tabpanel]:not([hidden])').textContent.includes('暂无设置')"),true,'empty slot is restored independently');
   assert.equal(await ev("!!document.querySelector('.ws-ai-settings')"),false,'inactive settings page is unmounted');
