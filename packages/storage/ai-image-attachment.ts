@@ -1,5 +1,6 @@
 /** Host-internal bounded image descriptors; no filesystem or network authority. */
 import {createHash} from 'node:crypto';
+import {validatePngPixelStream} from './ai-png-pixel-stream.ts';
 export const IMAGE_MAX_BYTES=5*1024*1024, IMAGE_TURN_MAX_BYTES=10*1024*1024, IMAGE_TURN_MAX_COUNT=4;
 export const IMAGE_CHUNK_BYTES=256*1024, IMAGE_SESSION_MAX_BYTES=256*1024*1024;
 export type ImageMime='image/png'|'image/jpeg'|'image/webp';
@@ -96,6 +97,7 @@ export function validateDecodedImages(images:readonly PreparedImage[],decoder:Im
  try{
   for(const image of images){
    if(!imageContainerValid(image.reference.mimeType,image.data))return 'invalid';
+   if(image.reference.mimeType==='image/png'&&!validatePngPixelStream(image.data))return 'invalid';
    const r=decoder(image.reference.mimeType,Buffer.from(image.data));
    if(r?.status==='unavailable')return 'unavailable';
    if(r?.status!=='ready'||!Number.isSafeInteger(r.width)||!Number.isSafeInteger(r.height)||r.width<1||r.height<1||r.width>IMAGE_MAX_EDGE||r.height>IMAGE_MAX_EDGE||r.width*r.height>IMAGE_MAX_PIXELS)return 'invalid';
