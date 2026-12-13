@@ -107,6 +107,11 @@ jobs:
         run: |
           node --experimental-strip-types --test tests/native/ai-host-registration.test.mjs tests/native/ai-provider-management-host.test.mjs 2>&1 | Tee-Object -FilePath diag-ai.tap
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Actual development launcher diagnostic integration
+        shell: bash
+        run: |
+          set -o pipefail
+          node --test tests/dev/v015-diagnostic-launcher.test.mjs 2>&1 | tee diag-launcher.tap
       - name: Near-capacity native diagnostic performance
         if: runner.os == 'Windows'
         shell: pwsh
@@ -148,6 +153,7 @@ jobs:
             diag-managed-browser.log
             diag-performance.json
             diag-performance.tap
+            diag-launcher.tap
       - name: Source integrity
         if: always()
         run: git diff --exit-code HEAD --

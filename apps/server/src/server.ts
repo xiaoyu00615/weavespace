@@ -1069,6 +1069,7 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
   /** 选择器任务结束时若 Host 已关闭，结果直接丢弃（不得再写 Store）。 */
   let disposed = false;
   const diagnosticReader=managedFileStore&&!options.managedStore?.storeIo&&options.diagnosticRecorder&&options.diagnosticRecorder.logger===options.diagnosticLogger?createDiagnosticReader(options.diagnosticRecorder):undefined;
+  let diagnosticHistoryState:()=> 'ready'|'memory-only'|'degraded'=()=> 'memory-only';
   let localExtension:LocalHostExtension|undefined;
   if(runtime&&options.createLocalExtension){
     try{localExtension=options.createLocalExtension({actorId,runtime,permission,isDisposed:()=>disposed});}
@@ -1854,6 +1855,7 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
         mode: 'live',
         workspaceMode: mode,
         ...(key ? { workspaceKey: key } : {}),
+        ...(diagnosticReader?{diagnosticHistory:diagnosticHistoryState()}:{}),
       });
       return;
     }
@@ -4480,6 +4482,7 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
       const port=managedFileStore.openDiagnosticHistory?.();
       if(port){
         const history=recorder.createHistory(port),detach=recorder.attachHistory(history);
+        diagnosticHistoryState=()=>history.health().state==='ready'?'ready':'degraded';
         const timer=setInterval(()=>{void history.flushScheduled();},30000);timer.unref();
         stopHistory=async()=>{clearInterval(timer);detach();await history.closeScheduled();};
       }

@@ -31,6 +31,7 @@ export function LocalConnectionCheck({workspaceKey,live}:{workspaceKey:string|nu
    <dl className="workbench-page__facts">
     <div><dt>Host（经当前页面访问）</dt><dd data-diagnostics-host={result.host.state}><HealthCheck result={result.host}/></dd></div>
     <div><dt>当前工作区身份</dt><dd data-diagnostics-identity={identity}>{identity==='match'?'匹配':identity==='mismatch'?'不匹配，请核对启动目录':'尚未确认（演示、空工作区或不可用）'}</dd></div>
+    <div><dt>历史日志存储</dt><dd data-diagnostics-history={result.host.diagnosticHistory??'unconfirmed'}>{result.host.diagnosticHistory==='ready'?'已就绪（不代表每条日志已写盘）':result.host.diagnosticHistory==='memory-only'?'未接入 · 仅实时内存':result.host.diagnosticHistory==='degraded'?'已降级 · 仅实时内存':'尚未确认'}</dd></div>
     <div><dt>普通 AI 扩展</dt><dd data-diagnostics-ai={result.ai.state}><HealthCheck result={result.ai}/></dd></div>
    </dl>
    {result.host.state!=='ready'&&<p>检查 Host 是否启动、Shell 代理端口是否正确。开发模式可在原启动目录运行 npm run dev:doctor（使用相同参数）。不要删除 workspace.lock。</p>}
