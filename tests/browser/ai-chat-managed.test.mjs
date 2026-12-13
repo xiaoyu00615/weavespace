@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 const url=process.env.WS_A11Y_APP_URL,port=Number(process.env.WS_A11Y_CDP_PORT),dir=process.env.WS_A11Y_EVIDENCE;
 if(!url||new URL(url).hostname!=='127.0.0.1'||!Number.isInteger(port)||!dir)throw Error('Explicit isolated environment required');
 mkdirSync(dir,{recursive:true});
-const report={scope:'actual Shell + managed Host + native session storage; synthetic upstream/vault, no real provider',head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cases:[],snapshots:[],requests:[],responses:[]};
+const report={scope:'actual Shell + managed Host + native session storage; synthetic upstream/vault, no real provider',head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cases:[],snapshots:[],requests:[],responses:[],networkEnd:[]};
 let ws,seq=0,exit=2;
 let discardDecision=null,discardDialogs=0,stageDecision=null,stageDialogs=0,dialogError=null,denyRead=false,readDenials=0,denyCatalog=false,catalogDenials=0;
 let aiux07UsageSession=null;
@@ -78,8 +78,9 @@ try{
     void send('Fetch.fulfillRequest',{requestId:id,responseCode:503,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({status:'unavailable'})).toString('base64')});
    }else void send('Fetch.continueRequest',{requestId:id});
   }
-  if(m.method==='Network.requestWillBeSent'){const q=m.params.request;const path=new URL(q.url).pathname;if(path.startsWith('/api/'))report.requests.push({id:m.params.requestId,method:q.method,path});}
-  if(m.method==='Network.responseReceived'){const q=m.params.response;const path=new URL(q.url).pathname;if(path.startsWith('/api/'))report.responses.push({id:m.params.requestId,path,status:q.status});}
+  if(m.method==='Network.requestWillBeSent'){const q=m.params.request;const path=new URL(q.url).pathname;if(path.startsWith('/api/'))report.requests.push({id:m.params.requestId,method:q.method,path,at:m.params.timestamp});}
+  if(m.method==='Network.responseReceived'){const q=m.params.response;const path=new URL(q.url).pathname;if(path.startsWith('/api/'))report.responses.push({id:m.params.requestId,path,status:q.status,at:m.params.timestamp});}
+  if((m.method==='Network.loadingFinished'||m.method==='Network.loadingFailed')&&report.requests.some(q=>q.id===m.params.requestId))report.networkEnd.push({id:m.params.requestId,kind:m.method,at:m.params.timestamp,...(m.method==='Network.loadingFailed'?{error:m.params.errorText,canceled:!!m.params.canceled,blocked:m.params.blockedReason}: {})});
  };
  await send('Runtime.enable');await send('Page.enable');await send('Network.enable');await send('Page.bringToFront');await send('Page.navigate',{url});
  await wait("document.querySelector('.toolbar__mode')?.dataset.mode==='demo'");
@@ -420,6 +421,19 @@ try{
   await shot('session-usage-partial-after-reload');
  });
  exit=report.cases.length===13&&report.cases.every(x=>x.ok)?0:1;
-}catch(e){report.fatal=String(e);console.error(report.fatal);}
+}catch(e){report.fatal=String(e);console.error(report.fatal);
+ // Failure diagnostics only: preserve the original RED/exit and never retry a business operation.
+ if(report.cases.some(c=>!c.ok&&c.id==='B02-managed-mode-and-model-settings')){
+  const ended=new Set(report.networkEnd.map(q=>q.id));
+  const pendingRequests=report.requests.filter(q=>!ended.has(q.id)).map(q=>({id:q.id,method:q.method,path:q.path,at:q.at}));
+  const probes=await Promise.all([['shell',url],['host',process.env.WS_API_TARGET]].map(async ([target,base])=>{
+   const start=Date.now();
+   try{const u=new URL(base);if(u.protocol!=='http:'||u.hostname!=='127.0.0.1'||!['5177','5178'].includes(u.port)||u.username||u.password) return {target,result:'not-run'};
+    const response=await fetch(new URL('/api/projects',u),{signal:AbortSignal.timeout(2000),redirect:'error',cache:'no-store'});const status=response.status;await response.body?.cancel();return {target,status,elapsedMs:Date.now()-start};
+   }catch(error){return {target,error:error?.name??'unknown',elapsedMs:Date.now()-start};}
+  }));
+  report.failureDiagnostics={pendingRequests,probes};
+ }
+}
 finally{report.exit=exit;writeFileSync(join(dir,'ai-chat-browser.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);
