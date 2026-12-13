@@ -258,7 +258,10 @@ button {
   flex: 0 0 auto;
 }
 
-.nav--collapsed .nav__brand, .nav--collapsed .nav__item { justify-content: center; padding-inline: 0; }
+/* Keep the expanded icon column in both rail widths. Only labels and the
+ * trailing edge change; centering the collapsed buttons shifted every glyph. */
+.nav__brand, .nav__item { justify-content: flex-start; }
+.nav__brand-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .nav--collapsed .nav__brand-name, .nav--collapsed .nav__label { display: none; }
 
 /* ---------- 项目树 ---------- */
