@@ -129,17 +129,17 @@ const models={catalog:process.env.WS_AIUX05_BROWSER==='1'?[profile,{...profile,i
    // deliberately pace one-character SSE deltas beyond its 100ms poll interval.
    const chars=Array.from('验收回复');
    const frames=[
-    ...chars.map(content=>'data: '+JSON.stringify({choices:[{index:0,delta:{content},finish_reason:null}]})+'\\n\\n'),
-    'data: '+JSON.stringify({choices:[{index:0,delta:{},finish_reason:'stop'}]})+'\\n\\n',
-    'data: '+JSON.stringify({choices:[],usage:{prompt_tokens:3,completion_tokens:2,total_tokens:5}})+'\\n\\n',
-    'data: [DONE]\\n\\n'
+    ...chars.map(content=>'data: '+JSON.stringify({choices:[{index:0,delta:{content},finish_reason:null}]})+'\n\n'),
+    'data: '+JSON.stringify({choices:[{index:0,delta:{},finish_reason:'stop'}]})+'\n\n',
+    'data: '+JSON.stringify({choices:[],usage:{prompt_tokens:3,completion_tokens:2,total_tokens:5}})+'\n\n',
+    'data: [DONE]\n\n'
    ];
    return new Response(new ReadableStream({
     start(controller){let i=0,timer;const push=()=>{if(init.signal?.aborted){try{controller.close();}catch{}return;}if(i>=frames.length){controller.close();return;}controller.enqueue(new TextEncoder().encode(frames[i++]));timer=setTimeout(push,i<=4?260:0);};push();},
     cancel(){clearTimeout(timer);}
    }),{headers:{'content-type':'text/event-stream'}});
   }
-  const text='data: {"choices":[{"index":0,"delta":{"content":"验收回复"},"finish_reason":null}]}\\n\\ndata: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\\n\\ndata: {"choices":[],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}\\n\\ndata: [DONE]\\n\\n';
+  const text='data: {"choices":[{"index":0,"delta":{"content":"验收回复"},"finish_reason":null}]}\n\ndata: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\ndata: {"choices":[],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}\n\ndata: [DONE]\n\n';
   return new Response(text,{headers:{'content-type':'text/event-stream'}});
  }};
 const v2=process.env.WS_CFG08_BROWSER==='1';
