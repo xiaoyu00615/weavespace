@@ -27,6 +27,8 @@ export interface DiagnosticEvent {
  readonly module:DiagnosticModule;
  readonly event:DiagnosticEventName;
  readonly runId:string;
+ /** Explicit renderer observation; absent for existing Host projections. */
+ readonly source?:'shell';
  readonly traceId?:string;
  readonly operationId?:string;
  readonly result?:DiagnosticResult;

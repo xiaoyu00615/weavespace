@@ -37,10 +37,11 @@ import { useWorkspace } from '../state/WorkspaceContext';
  */
 export function ShellLayout() {
   const { state, dispatch } = useWorkspace();
-  const {ready}=useCapabilities();
+  const {ready,registry}=useCapabilities();
   const primaryPages=usePrimaryPages();
   const navKey=resolvePrimaryNavKey(primaryPages,state.navKey);
   const primaryPage=primaryPages.find(p=>p.key===navKey);
+  useLayoutEffect(()=>{if(ready)registry.diagnostics?.recordNavigation(navKey);},[ready,registry,navKey]);
   useLayoutEffect(()=>{
    if(ready&&navKey!==state.navKey){dispatch({type:'SET_NAV_KEY',key:navKey});document.getElementById('workbench-nav-projects')?.focus();}
   },[ready,navKey,state.navKey,dispatch]);

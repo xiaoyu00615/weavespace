@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import {createDiagnosticRecorder,type Logger} from '../../packages/observability/index.ts';
 import { createShellServer, type ShellServer } from '../../apps/server/src/server.ts';
 import { createFakePicker } from '../../apps/server/src/folder-picker/fake-picker.ts';
 import { serializeConfig } from '../../apps/server/src/store/config.ts';
@@ -72,7 +73,7 @@ function makeStoreIo(): { io: StoreIo; failure: { config: boolean } } {
 
 async function withHost(
   fn: (ctx: Ctx) => Promise<void>,
-  options: { seed?: (root: string, storeDir: string) => Promise<void> } = {},
+  options: { seed?: (root: string, storeDir: string) => Promise<void>;diagnosticLogger?:Logger } = {},
 ): Promise<void> {
   const base = await mkdtemp(join(tmpdir(), 'ws-p2-'));
   const storeDir = join(base, 'store');
@@ -108,6 +109,7 @@ async function withHost(
   const { io, failure } = makeStoreIo();
   let server = await createShellServer({
     port: 0,
+    diagnosticLogger:options.diagnosticLogger,
     managedStore: { dir: storeDir, picker: createFakePicker([]), storeIo: io },
   });
   let token = ((await (await fetch(`${server.url}/api/session-token`)).json()) as { token?: string }).token ?? '';
@@ -429,4 +431,16 @@ test('P2-01j 项目撤销：回收记录不被静默删除，payload 仍在磁�
     );
     assert.equal(readFileSync(h.payloadPath(), 'utf8'), '# a.md\n', '回收区文件必须留在项目目录里');
   });
+});
+
+test('DIAG02B1-03 real trash, replay and restore record distinct terminal facts without paths',async()=>{
+ const r=createDiagnosticRecorder([]);
+ await withHost(async h=>{
+  assert.equal((await h.api.trash('a.md')).body.status,'APPLIED');assert.equal(h.rootHas('a.md'),false);
+  const replay=await h.api.trash('a.md');assert.equal(replay.body.replayed,true);assert.equal(h.rootHas('a.md'),false);
+  assert.equal((await h.api.restore()).body.status,'APPLIED');assert.equal(h.rootHas('a.md'),true);
+  const rows=r.snapshot().filter(x=>x.module==='file');
+  assert.deepEqual(rows.map(x=>[x.event,x.action,x.result]),[['FILE_OPERATION_RESULT','trash','APPLIED'],['FILE_OPERATION_REPLAY','trash','APPLIED'],['FILE_OPERATION_RESULT','restore','APPLIED']]);
+  for(const secret of [h.root,'a.md',PROJ,OP])assert.equal(JSON.stringify(rows).includes(secret),false);
+ },{diagnosticLogger:r.logger});
 });

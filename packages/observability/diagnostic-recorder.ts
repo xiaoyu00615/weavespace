@@ -4,28 +4,18 @@
  */
 import {randomUUID} from 'node:crypto';
 import {createLogger,type LogFields,type Logger} from './logger.ts';
-import {projectDiagnosticEvent} from './diagnostic-projection.ts';
-import {DIAGNOSTIC_RETENTION,type DiagnosticEvent,type DiagnosticResult,type DiagnosticEventName} from '../contracts/diagnostic-event.ts';
+import {createProjectedDiagnosticBuffer} from './diagnostic-buffer.ts';
+import type {DiagnosticResult,DiagnosticEventName} from '../contracts/diagnostic-event.ts';
 import {startMonotonic,runWithTrace,newOperationId} from './trace.ts';
 const outcomes=Object.freeze({completed:'COMPLETED',failed:'FAILED',ready:'READY',conflict:'CONFLICT',busy:'BUSY',invalid:'INVALID',denied:'DENIED',unavailable:'UNAVAILABLE',unknown:'UNKNOWN',cancelled:'CANCELLED','approval-timeout':'APPROVAL_TIMEOUT','approval-unavailable':'APPROVAL_UNAVAILABLE'} as const);
 export function diagnosticResult(status:string):DiagnosticResult{
  return Object.hasOwn(outcomes,status)?outcomes[status as keyof typeof outcomes]:'UNKNOWN';
 }
 export function createDiagnosticRecorder(knownPluginIds:readonly string[],options:{maxRecords?:number;maxBytes?:number;clock?:()=>Date}={}){
- const maxRecords=options.maxRecords??2048,maxBytes=options.maxBytes??2*1024*1024;
- if(!Number.isSafeInteger(maxRecords)||maxRecords<1||maxRecords>2048||!Number.isSafeInteger(maxBytes)||maxBytes<1||maxBytes>2*1024*1024)throw new RangeError('Invalid diagnostic buffer bounds');
  const runId='run-'+randomUUID(),scope={runId,knownPluginIds:new Set(knownPluginIds)};
- const records:{row:DiagnosticEvent;bytes:number}[]=[];let bytes=0,dropped=0,rejected=0;
- const logger=createLogger({module:'host',runId,clock:options.clock,sinks:[{name:'diagnostic-projected-memory',write(raw){
-  try{
-   const row=projectDiagnosticEvent(raw,scope);if(!row){rejected++;return;}
-   const size=Buffer.byteLength(JSON.stringify(row),'utf8')+1;
-   if(size>DIAGNOSTIC_RETENTION.maxRecordBytes||size>maxBytes){dropped++;return;}
-   while(records.length&&(records.length>=maxRecords||bytes+size>maxBytes)){bytes-=records.shift()!.bytes;dropped++;}
-   records.push({row,bytes:size});bytes+=size;
-  }catch{rejected++;}
- }}]});
- return Object.freeze({runId,logger,snapshot:()=>Object.freeze(records.map(r=>r.row)),health:()=>Object.freeze({records:records.length,bytes,dropped,rejected})});
+ const buffer=createProjectedDiagnosticBuffer(scope,options);
+ const logger=createLogger({module:'host',runId,clock:options.clock,sinks:[{name:'diagnostic-projected-memory',write:buffer.append}]});
+ return Object.freeze({runId,logger,snapshot:buffer.snapshot,health:buffer.health});
 }
 /** Observation cannot turn a successful business action into a failure. */
 export function observeDiagnostic(logger:Logger|undefined,fields:LogFields):void{

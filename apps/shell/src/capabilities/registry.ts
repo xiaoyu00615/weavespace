@@ -15,6 +15,7 @@ import {
   type PluginModule,
   type PluginRuntime,
 } from '../../../../packages/plugin-runtime/index.ts';
+import { createShellDiagnostics, type ShellDiagnostics } from '../diagnostics/shell-diagnostics.ts';
 import { createHostPluginSnapshot } from './host-plugin-snapshot.ts';
 import type { AiAdapterPluginInfo } from '../../../../packages/contracts/ai-adapter-plugins.ts';
 import type { PluginManifest, PluginStatus, ViewerCapability } from '../../../../packages/contracts/types.ts';
@@ -75,6 +76,7 @@ export type ViewerResolution =
 
 export interface ShellCapabilityRegistry {
   readonly runtime: PluginRuntime;
+  readonly diagnostics?: ShellDiagnostics;
   readonly profile: LocalProfileReader;
   primaryPages(): readonly PrimaryPageContribution[];
   /**
@@ -161,6 +163,8 @@ export function createShellCapabilityRegistry(
     ...(options.extraPlugins ?? []).map((p) => ({ ...p, activate: p.activate ?? true })),
   ];
 
+  const diagnostics=createShellDiagnostics([...BUILTIN_PLUGINS.map(p=>p.manifest.id),profileManifest.id,aiChatManifest.id,dshAgentManifest.id]);
+  runtime.subscribeLifecycle(diagnostics.captureLifecycle);
   const disabled = new Set(options.disabled ?? []);
   const manifestOf = (pluginId: string): PluginManifest | undefined =>
     plugins.find((plugin) => plugin.manifest.id === pluginId)?.manifest;
@@ -187,12 +191,13 @@ export function createShellCapabilityRegistry(
 
   return {
     runtime,
+    diagnostics,
     profile,
     primaryPages:()=>collectPrimaryPages(runtime),
     start() {
       if (!startPromise) {
         startPromise = Promise.all(autoStart.map((id) => runtime.activate(id))).then(
-          () => undefined,
+          () => { diagnostics.markReady(); },
         );
       }
       return startPromise;
@@ -238,6 +243,7 @@ export function createShellCapabilityRegistry(
           return {ok:false,errorCode:result.plugin?.errorCode??'ERR_ADAPTER_PLUGIN_'+result.status.toUpperCase(),reason:reasons[result.status]??'适配器状态未确认，请刷新后核对'};
         }catch{await refreshHostPlugins();return {ok:false,errorCode:'ERR_ADAPTER_PLUGIN_UNCONFIRMED',reason:'适配器启停结果未确认，请核对 Host 状态后再试'};}
       }
+      return diagnostics.observeToggle(pluginId,enabled,async()=>{
       // DSH may expose its blocked-status panel for inspection, but it is never
       // auto-activated or persisted; execution remains disabled by Host policy.
       const record = runtime.status(pluginId);
@@ -277,6 +283,7 @@ export function createShellCapabilityRegistry(
         };
       }
       return { ok: true };
+      });
     },
 
     contextPanels: () => collectContextPanels(runtime),
