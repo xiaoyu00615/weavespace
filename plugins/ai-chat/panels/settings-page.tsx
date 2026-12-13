@@ -27,7 +27,7 @@ export function AiSettingsPage({port,work}:{port:AiClientPort;work:AiWorkState})
   void (async()=>{
    const available=await port.availability?.()??'available';
    if(!current)return;
-   if(available!=='available'){setStatus(available==='unavailable'?'unavailable':'error');return;}
+   if(available!=='available'){setStatus(available==='unavailable'||available==='not-allowed'?'unavailable':'error');return;}
    const p=await port.projects();
    if(!current)return;
    setProjects(p);setProject(old=>p.some(x=>x.projectId===old)?old:p.some(x=>x.projectId===work.preferredChatProject())?work.preferredChatProject():p[0]?.projectId??'');setStatus('ready');

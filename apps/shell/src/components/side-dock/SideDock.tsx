@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { collectSettingsPages,resolveSettingsKey } from '../../capabilities/settings-pages.ts';
 import { SettingsCenter } from './SettingsCenter.tsx';
 import { useCapabilities, useSidePanels } from '../../capabilities/CapabilityContext';
@@ -64,9 +64,9 @@ export function SideDock({projectVisible,dockId,selection}: {projectVisible:bool
   const toggle=useRef<HTMLButtonElement>(null);
   const focusedOwner=useRef<string|null>(null);
   const dockRef=useRef<HTMLElement>(null);
-  // A missing/disabled provider is a render-only fallback. Preserve the preferred
-  // owner until an explicit selection, even if resize/collapse persists meanwhile.
-  // Re-enabling that owner therefore restores its panel without inventing a plugin.
+  // A disabled owner falls back to the first available panel as the current runtime
+  // selection, without claiming an explicit preference. Re-enabling it must not
+  // steal selection or focus from the panel the user has moved on to.
   // Only recover focus lost from this surface, never take it from the editor or another page.
   useLayoutEffect(()=>{
     const owner=focusedOwner.current;
