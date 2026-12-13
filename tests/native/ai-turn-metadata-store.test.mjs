@@ -177,7 +177,11 @@ test('AIUX06-S12 failed/cancelled metrics require an already committed terminal 
  assert.equal(writeStoredRunMetrics(c,a.receipt.digest,a.m.turnId,runId,null,m).status,'conflict');
  committed(writeStoredTurnTerminal(c,a.receipt.digest,term(a.m.turnId,'failed')));
  assert.deepEqual(writeStoredRunMetrics(c,a.receipt.digest,a.m.turnId,runId,null,m),{status:'committed'});
- const turns=ready(c).turns;assert.equal(turns[0].status,'failed');assert.deepEqual(turns[0].metrics,m);
+ const b=putUser(c,a.receipt.digest,'cancel question'),cancelMetrics=runMetrics(),cancelRun=randomUUID();
+ committed(writeStoredTurnTerminal(c,b.receipt.digest,term(b.m.turnId,'cancelled')));
+ committed(writeStoredRunMetrics(c,b.receipt.digest,b.m.turnId,cancelRun,null,cancelMetrics));
+ const turns=ready(c).turns;assert.deepEqual(turns.map(x=>x.status),['failed','cancelled']);
+ assert.deepEqual(turns[0].metrics,m);assert.deepEqual(turns[1].metrics,cancelMetrics);
 }));
 test('AIUX06-S13 metrics reject wrong user/turn/assistant, malformed run identity and invalid counters',()=>fixture((c,dir)=>{
  const a=putUser(c),q=req(a.receipt.digest,'assistant','answer');

@@ -11,7 +11,7 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     defaults:
       run:
         shell: bash
@@ -45,7 +45,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ai-ux-06-${{ matrix.os }}
-          path: ai-ux-06.tap
+          path: |
+            ai-ux-06.tap
+            ai-ux-06-native-build.log
+            ai-ux-06-native.tap
       - name: Source integrity
         if: always()
         run: git diff --exit-code HEAD --

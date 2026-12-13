@@ -20,7 +20,7 @@ export interface ProjectConversationStore {
  append(ref:ProjectConversationRef,request:SessionAppendRequest):Promise<SessionRecovery|SessionStoreAppend>;
  appendTurn?(ref:ProjectConversationRef,request:SessionAppendRequest,metadata:MessageMetadata,permit:()=>boolean):Promise<SessionStoreAppend>;
  writeTerminal?(ref:ProjectConversationRef,userDigest:string,terminal:TerminalMetadata,permit:()=>boolean):Promise<TerminalWrite>;
- writeRunMetrics?(ref:ProjectConversationRef,userDigest:string,turnId:string,runId:string,assistantDigest:string|null,metrics:RunMetrics,permit:()=>boolean):Promise<{readonly status:'committed'|'duplicate'|'conflict'|'unavailable'|'unknown'|'invalid}>;
+ writeRunMetrics?(ref:ProjectConversationRef,userDigest:string,turnId:string,runId:string,assistantDigest:string|null,metrics:RunMetrics,permit:()=>boolean):Promise<{readonly status:'committed'|'duplicate'|'conflict'|'unavailable'|'unknown'|'invalid'}>;
 }
 export type ModelRunResult=
  | {readonly status:'completed';readonly runId:string;readonly text:string;readonly metrics?:RunMetrics}
