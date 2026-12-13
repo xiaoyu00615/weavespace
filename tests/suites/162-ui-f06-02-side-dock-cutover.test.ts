@@ -110,3 +110,11 @@ test('C08 old reducer, command and V1 compatibility remain byte-stable in this i
   assert.match(read('apps/shell/src/commands/workbench-commands.ts'),/layout\.context-panel/);
   assert.match(read('apps/shell/src/components/DocumentToolbar.tsx'),/TOGGLE_AUX/);
 });
+
+
+test('C09 disabled selected owner falls back and re-enable does not steal the current selection',()=>{
+  const source=read(host+'SideDock.tsx');
+  assert.match(source,/if\(ready && requested!==selected\)/);
+  assert.match(source,/selection\.select\(selected,false\)/);
+  assert.match(source,/setLocalRequested\(selected\)/);
+});

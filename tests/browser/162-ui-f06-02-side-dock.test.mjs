@@ -55,7 +55,8 @@ try{
    const s=await snapshot('expanded');assert.equal(s.expanded,'true');
    assert.deepEqual(s.selected,['窗格概览']);assert.equal(s.tabs.length,1);
    assert.equal(s.validAria,true);assert.match(s.panelText,/可见窗格/);
-   assert.equal(await ev("document.querySelectorAll('.ws-side-dock h2').length"),1,'plugin owns its header');
+   const headings=await ev("(()=>{const h=[...document.querySelectorAll('.ws-side-dock h2')];return {all:h.length,visible:h.filter(x=>x.getClientRects().length>0).length,hiddenSettings:h.filter(x=>!x.getClientRects().length&&x.closest('dialog.ws-settings')).length}})()");
+   assert.deepEqual(headings,{all:2,visible:1,hiddenSettings:1},'only the plugin heading is visible; closed settings title remains hidden');
    await shot('expanded');
    await click('.ws-side-dock__toggle');await wait("!document.querySelector('.ws-summary-panel')");
  });

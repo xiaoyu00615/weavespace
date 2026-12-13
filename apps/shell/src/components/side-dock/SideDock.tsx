@@ -17,6 +17,14 @@ export function SideDock({projectVisible,dockId,selection}: {projectVisible:bool
   const [localRequested,setLocalRequested]=useState<string|null>(null);
   const requested=selection?selection.requested:localRequested;
   const selected=resolveSidePanelKey(panels,requested);
+  // A rendered fallback becomes the current selection when its owner is disabled.
+  // Re-enabling that owner must not steal the user's selection or focus back.
+  useEffect(()=>{
+    if(ready && requested!==selected) {
+      if(selection) selection.select(selected,false);
+      else setLocalRequested(selected);
+    }
+  },[ready,requested,selected,selection]);
   const settings=useMemo(()=>collectSettingsPages(registry.runtime,panels),[registry,panels,revision]);
   const [settingsRequested,setSettingsRequested]=useState<string|null>(null);
   const [settingsOpen,setSettingsOpen]=useState(false);

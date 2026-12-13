@@ -46,7 +46,8 @@ try{
    await click(tab('Alpha'));await waitView('alpha');
    assert.equal(await selected(),'Alpha');
    assert.equal(await ev("document.querySelectorAll('[data-fixture-view]').length"),1);
-   assert.equal(await ev("document.querySelectorAll('.ws-side-dock h2').length"),1);
+   const headings=await ev("(()=>{const h=[...document.querySelectorAll('.ws-side-dock h2')];return {all:h.length,visible:h.filter(x=>x.getClientRects().length>0).length,hiddenSettings:h.filter(x=>!x.getClientRects().length&&x.closest('dialog.ws-settings')).length}})()");
+   assert.deepEqual(headings,{all:2,visible:1,hiddenSettings:1},'only the active plugin heading is visible');
    assert.equal(await ev("(()=>{const ts=[...document.querySelectorAll('.ws-side-dock [role=tab]')];return new Set(ts.map(t=>t.id)).size===6&&new Set(ts.map(t=>t.getAttribute('aria-controls'))).size===6&&ts.every(t=>document.getElementById(t.getAttribute('aria-controls'))?.getAttribute('aria-labelledby')===t.id)})()"),true);
    await shot('six');
  });
@@ -56,7 +57,8 @@ try{
    let n=await counts();assert.equal(n.alpha,0);assert.equal(n.beta,1);
    await focus(tab('Beta'));await key('ArrowDown',40);await waitView('legacy');
    assert.equal(await selected(),'Legacy');assert.equal(await focused(),'Legacy');
-   assert.equal(await ev("document.querySelectorAll('.ws-side-dock h2').length"),2,'legacy host title plus own content');
+   const headings=await ev("(()=>{const h=[...document.querySelectorAll('.ws-side-dock h2')];return {all:h.length,visible:h.filter(x=>x.getClientRects().length>0).length,hiddenSettings:h.filter(x=>!x.getClientRects().length&&x.closest('dialog.ws-settings')).length}})()");
+   assert.deepEqual(headings,{all:3,visible:2,hiddenSettings:1},'legacy host title plus own content; closed settings title remains hidden');
    await focus(tab('Legacy'));await key('Home',36);await waitView('alpha');
    assert.equal(await selected(),'Alpha');
  });
