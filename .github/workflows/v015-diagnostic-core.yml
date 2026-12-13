@@ -1,0 +1,43 @@
+name: WeaveSpace DIAG-CORE diagnostic contracts
+on:
+  push:
+    branches: [wip/v015-diagnostic-core]
+permissions:
+  contents: read
+jobs:
+  contract:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Exact SHA and install
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          npm ci --ignore-scripts
+      - name: Existing observability and strict projection
+        shell: bash
+        run: |
+          set -o pipefail
+          node --experimental-strip-types --test tests/suites/00-observability.test.ts tests/suites/02-plugin-lifecycle.test.ts tests/suites/03-plugin-crash.test.ts tests/suites/207-diagnostic-projection.test.ts 2>&1 | tee diagnostic-contract.tap
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostic-contract-${{ matrix.os }}
+          path: diagnostic-contract.tap
+      - name: Source integrity
+        if: always()
+        run: git diff --exit-code HEAD --
