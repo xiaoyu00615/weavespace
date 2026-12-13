@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {randomUUID} from 'node:crypto';
+import {pngFixture} from './helpers/ai-image-fixture.mjs';
 import {createRequire} from 'node:module';
 import {mkdtempSync,realpathSync,mkdirSync,rmSync,writeFileSync,readFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
@@ -24,7 +26,7 @@ test('CFG06-H01 actual managed Host HTTP, project-independent settings, live mod
  async function start(){
   server=await createShellServer({port:0,managedStore:{dir:store},createLocalExtension:deps=>{
    const models={catalog:[],vault,canUse:a=>a===deps.actorId,canManage:a=>a===deps.actorId,fetcher:async(url,init)=>{
-    calls.push({url:String(url),auth:new Headers(init.headers).get('authorization')});
+    calls.push({url:String(url),auth:new Headers(init.headers).get('authorization'),...(init.method==='POST'&&init.body?{request:JSON.parse(init.body)}:{})});
     return init.method==='GET'?Response.json({data:[{id:'wire-a'}]}):new Response('data: {"choices":[{"index":0,"delta":{"content":"OK"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
    }};
    const providerManagement=createProviderManagement({store:createApprovedProviderStore(store,vault),legacy:createApprovedCatalogStore(store,vault),models,
@@ -77,6 +79,42 @@ test('CFG06-H01 actual managed Host HTTP, project-independent settings, live mod
   const nextTurn=await post('send',{...created.body.ref,profileId:'m',content:'second'});assert.equal(nextTurn.body.at(-1).result.status,'completed');
   assert.deepEqual((await post('read',created.body.ref)).body.messages.map(m=>m.content),['first','OK','second','OK']);
   assert.equal(calls.length,4);assert.ok(calls.every(c=>c.auth==='Bearer fixture-key'));
+  // Exercise the real authenticated Host HTTP route with a payload larger than
+  // the generic body cap. All model requests still target a synthetic Fetcher.
+  const image=pngFixture(700,550),part={mimeType:'image/png',base64:image.toString('base64')};
+  assert.ok(image.length>1024*1024);
+  const fresh=await post('create',{projectId:'project-a'});assert.equal(fresh.status,200);
+  const ref=fresh.body.ref,body={...ref,profileId:'m',content:'',turnProtocol:1,displayName:'User',imageProtocol:1,images:[part]};
+  assert.equal((await post('turn-capabilities',{projectId:'project-a'})).body.imageProtocol,1);
+  const beforeImages=calls.length;
+  for(const opts of [{noToken:true},{origin:'https://other.test'}])assert.equal((await post('send-images',body,opts)).status,403);
+  assert.equal((await post('send-images',{...body,projectDataId:randomUUID()})).status,403);
+  assert.equal((await post('send-images',body)).body.code,'capability');
+  assert.equal(calls.length,beforeImages);
+  assert.deepEqual((await post('read',ref)).body.messages,[]);
+  const visual=structuredClone(next);visual.providers[0].models[0].supportsImages=true;
+  const savedVisual=await post('provider-settings-save',{catalog:visual,edits:[],expectedRevision:changed.body[2].result.state.revision});assert.equal(savedVisual.status,200);
+  assert.equal((await post('models',{projectId:'project-a'})).body.profiles[0].supportsImages,true);
+  assert.equal((await post('send-images',{...body,images:[{...part,base64:'bad'}]})).status,400);
+  assert.equal(calls.length,beforeImages);
+  const sent=await post('send-images',body);assert.equal(sent.status,200);
+  assert.equal(sent.body[0].imageProtocol,1);assert.equal(sent.body.at(-1).result.status,'completed');
+  assert.deepEqual(calls.at(-1).request.messages,[{role:'user',content:[{type:'image_url',image_url:{url:'data:image/png;base64,'+part.base64,detail:'auto'}}]}]);
+  const history=await post('read-image-turns',ref);assert.equal(history.status,200);
+  assert.deepEqual(history.body.turns[0].user.images,[{mimeType:'image/png',bytes:image.length}]);
+  assert.equal(history.body.turns[0].user.content,'');
+  assert.equal((await post('read-turns',ref)).status,409);
+  assert.equal((await post('read',ref)).status,403);
+  const restored=await post('read-turn-images',{...ref,revision:1});assert.equal(restored.status,200);assert.deepEqual(restored.body.images,[part]);
+  assert.equal((await post('read-turn-images',{...ref,revision:1,sessionId:randomUUID()})).status,403);
+  assert.equal((await post('read-turn-images',{...ref,revision:1},{noToken:true})).status,403);
+  await server.close();server=undefined;await start();
+  const follow=await post('send-images',{...ref,profileId:'m',content:'follow up',turnProtocol:1,displayName:'User',imageProtocol:1});
+  assert.equal(follow.body.at(-1).result.status,'completed');
+  assert.deepEqual(calls.at(-1).request.messages[0].content,[{type:'image_url',image_url:{url:'data:image/png;base64,'+part.base64,detail:'auto'}}]);
+  assert.deepEqual(calls.at(-1).request.messages.at(-1),{role:'user',content:'follow up'});
+  assert.deepEqual((await post('read-turn-images',{...ref,revision:1})).body.images,[part]);
   assert.equal(readFileSync(join(dir,'doc.md'),'utf8'),'original');
+  console.log('D09 REAL_HOST_HTTP image-only send, denied admission, scoped read, restart and follow-up PASS');
  }finally{if(server)await server.close();rmSync(base,{recursive:true,force:true});}
 });

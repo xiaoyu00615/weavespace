@@ -1,4 +1,4 @@
-name: WeaveSpace AI-IMAGE-01D image wire preparation
+name: WeaveSpace AI-IMAGE-01D image transport and context
 on:
   push:
     branches: [wip/ai-image-input-01d-multimodal-chat]
@@ -17,6 +17,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22.23.5'
@@ -32,3 +33,9 @@ jobs:
         run: |
           npm --prefix apps/shell run typecheck
           npm run build:shell
+      - name: Native decoder and owned HTTP image conversation
+        if: runner.os == 'Windows'
+        run: |
+          node tools/build-ai-session-native.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --experimental-strip-types --test tests/native/ai-image-decode.test.mjs tests/native/ai-project-session-service.test.mjs tests/native/ai-project-chat-e2e.test.mjs tests/native/ai-provider-management-host.test.mjs
