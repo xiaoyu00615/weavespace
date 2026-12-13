@@ -39,3 +39,25 @@ jobs:
           node tools/build-ai-session-native.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --experimental-strip-types --test tests/native/ai-image-decode.test.mjs tests/native/ai-project-session-service.test.mjs tests/native/ai-project-chat-e2e.test.mjs tests/native/ai-provider-management-host.test.mjs
+      - name: Real Chrome image composer and history
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WS_AI_IMAGE_BROWSER: '1'
+          WS_CFG08_BROWSER: '1'
+        run: |
+          $env:WS_CI_OWNED_TEMP = Join-Path $env:RUNNER_TEMP ("ws-ai-image-owned-" + $env:GITHUB_RUN_ID + "-" + $env:GITHUB_RUN_ATTEMPT)
+          New-Item -ItemType Directory -Path $env:WS_CI_OWNED_TEMP | Out-Null
+          try {
+            & .\tools\browser\run-ai-chat-managed.ps1
+            if ($LASTEXITCODE -ne 0) { throw "image browser failed" }
+          } finally {
+            Remove-Item -LiteralPath $env:WS_CI_OWNED_TEMP -Recurse -Force -ErrorAction SilentlyContinue
+          }
+      - name: Preserve browser evidence
+        if: always() && runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-image-01d-browser
+          path: ${{ runner.temp }}/ai-chat-managed-${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: warn
