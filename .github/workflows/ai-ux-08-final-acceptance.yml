@@ -116,6 +116,18 @@ jobs:
         run: |
           set -o pipefail
           npm run test:dev-ai 2>&1 | tee ai-ux-08-provider-launcher.tap
+      - name: Browser test syntax preflight
+        if: runner.os == 'Windows'
+        run: |
+          node --check tests/browser/190-ai-ux-01-profile-navigation.test.mjs
+          node --check tests/browser/ai-turn-managed.test.mjs
+          node --check tests/browser/ai-adapter-visual-managed.test.mjs
+          node --check tests/browser/ai-conversation-layout-managed.test.mjs
+          node --check tests/browser/ai-chat-composer-managed.test.mjs
+          node --check tests/browser/ai-session-navigation-managed.test.mjs
+          node --check tests/browser/ai-chat-managed.test.mjs
+          node --check tests/browser/ai-provider-settings-v2.test.mjs
+          node --check tests/browser/ai-provider-managed-v2.test.mjs
       - name: AI-UX-01 production Shell profile restart gate
         if: runner.os == 'Windows'
         env:
