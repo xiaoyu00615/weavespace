@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {spawnSync} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {randomUUID} from 'node:crypto';
 import {mkdtempSync,mkdirSync,realpathSync,rmSync,readFileSync,writeFileSync,readdirSync,existsSync,linkSync,symlinkSync,renameSync} from 'node:fs';
@@ -99,4 +100,42 @@ test('DIAG03A2-N04 invalid ownership leaves Host usable and no foreign mutation'
   assert.equal(readFileSync(join(root,'diagnostics-v1','sentinel'),'utf8'),'foreign');
   assert.equal(existsSync(join(root,'workspace.lock')),false);
  }finally{await server?.close();rmSync(root,{recursive:true,force:true});}
+});
+
+test('DIAG03A2-N05 actual native capacity rotation at 139 segments, preserves remaining identities',{timeout:120000},()=>{
+ const root=base();let store;
+ try{
+  store=createFileProjectStore({dir:root});const p=store.openDiagnosticHistory();assert.ok(p);
+  const now=Date.now(),seed=[];
+  for(let i=0;i<139;i++){
+   const s=segment(now-10000+i);p.publish(s.id,s.bytes);
+   const name=diagnosticSegmentName(s.id);seed.push({name,...p.read(name)});
+  }
+  const current=segment(now),h=createDiagnosticHistory(p,current.r.runId,known,()=>now);
+  assert.equal(h.health().segments,139);
+  h.append(current.r.snapshot()[0]);h.flush();
+  assert.equal(h.health().state,'ready');assert.equal(h.health().written,1);assert.equal(h.health().segments,139);
+  const names=p.list();assert.equal(names.length,139);assert.ok(!names.includes(seed[0].name));
+  for(const s of seed.slice(1)){assert.ok(names.includes(s.name));const x=p.read(s.name);assert.equal(x.identity,s.identity);assert.deepEqual(x.bytes,s.bytes);}
+  const fresh=names.find(n=>!seed.some(s=>s.name===n));assert.ok(fresh);
+  assert.deepEqual(decodeDiagnosticSegment(fresh.slice(13,-6),p.read(fresh).bytes,known).rows,current.r.snapshot());
+  const dir=join(root,'diagnostics-v1');
+  const total=readdirSync(dir).reduce((n,name)=>n+readFileSync(join(dir,name)).length,0);
+  assert.ok(total<=35*1024*1024);
+  h.close();
+ }finally{store?.close();rmSync(root,{recursive:true,force:true});}
+});
+test('DIAG03A2-N06 changed ACL in isolated fixture denies read and deletion, without changing other paths',()=>{
+ const root=base();let store;
+ try{
+  store=createFileProjectStore({dir:root});const p=store.openDiagnosticHistory();assert.ok(p);
+  const a=segment(),name=diagnosticSegmentName(a.id);p.publish(a.id,a.bytes);const x=p.read(name);
+  const file=join(root,'diagnostics-v1',name);
+  // Only the synthetic diagnostic fixture is changed; never user or project ACLs.
+  const acl=spawnSync('icacls.exe',[file,'/inheritance:e'],{encoding:'utf8',windowsHide:true});
+  assert.equal(acl.status,0,acl.stderr);
+  assert.throws(()=>p.read(name));assert.throws(()=>p.removeVerified(name,x.identity,x.bytes));
+  const h=createDiagnosticHistory(p,'run-'+randomUUID(),known);assert.equal(h.health().state,'degraded');
+  assert.deepEqual(readFileSync(file),a.bytes);
+ }finally{store?.close();rmSync(root,{recursive:true,force:true});}
 });
