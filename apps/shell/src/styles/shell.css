@@ -84,24 +84,40 @@ button {
   grid-row: 1 / -1;
   min-width: 0;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
+  container: workbench-page / inline-size;
   background: var(--surface);
 }
 .workbench-page__inner {
-  max-width: 1056px;
-  margin-inline: auto;
-  padding: clamp(18px, 4vw, 52px);
+  display: grid;
+  grid-template-rows: auto minmax(0,1fr);
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: clamp(12px,2.1cqi,28px) clamp(12px,2.5cqi,48px);
+  gap: clamp(12px,1.4cqi,22px);
 }
 .workbench-page__header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 24px;
+  min-width: 0;
 }
+.workbench-page__header>div { min-width:0;overflow-wrap:anywhere }
+.workbench-page__body { min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable; }
+.workbench-page[data-page-kind=plugins] .workbench-page__body { display:flex;flex-direction:column;overflow:hidden;scrollbar-gutter:auto }
+.workbench-page[data-page-kind=trash] .workbench-page__body { display:flex;flex-direction:column;overflow:hidden;scrollbar-gutter:auto }
+.workbench-page[data-page-kind=trash] .trash { flex:1 1 auto;display:flex;flex-direction:column;min-height:0;overflow:auto;margin-bottom:0 }
+.workbench-page[data-page-kind=trash] .trash__list { min-height:0;overflow:auto;overscroll-behavior:contain }
+.workbench-page__back { display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;min-height:32px;padding:6px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--muted);cursor:pointer;font-size:12px;white-space:nowrap }
+.workbench-page__back:hover { color:var(--text);background:var(--surface-alt) }
+.workbench-page__back:focus-visible { outline:2px solid var(--rail-active);outline-offset:2px }
+@container workbench-page (max-width:480px) { .workbench-page__back span{display:none} .workbench-page__back{width:32px;padding:0} }
 .workbench-page__header h1 {
   margin: 0 0 5px;
-  font-size: clamp(22px, 3vw, 30px);
+  font-size: clamp(20px, 1.65cqi, 28px);
   letter-spacing: -.02em;
 }
 .workbench-page__header h1:focus { outline: none; }
