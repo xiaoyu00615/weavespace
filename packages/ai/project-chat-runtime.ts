@@ -139,6 +139,8 @@ export function createProjectChatRuntime(deps:ProjectChatDeps){
     let recovered:Awaited<ReturnType<ProjectConversationStore['read']>>;
     try{recovered=await deps.sessions.read(ref,turn?allowed:undefined);}catch{return await fail('read','unavailable');}
     if(recovered.status!=='ready')return await fail('read',recovered.status);
+    // Until image-aware context is integrated, never silently drop committed images.
+    if(recovered.messages.some(m=>m.images?.length))return await fail('read','image-context-unavailable');
     let messages:readonly ModelMessage[];
     try{messages=context(recovered.messages,content);}catch{return await fail('read','invalid-history');}
     if(controller.signal.aborted)return {status:'cancelled'};

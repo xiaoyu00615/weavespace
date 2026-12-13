@@ -320,11 +320,12 @@ export function createAiHostExtension(deps:AiHostDeps){
      const permit=()=>request.isAuthorized()&&allowProject(projectId);
      const result=await services.sessions.readTurns({projectId,projectDataId,sessionId},permit);
      if(!permit()||result.status!=='ready')return rejected();
+     if(result.turns.some(t=>t.user?.commit.message.images?.length))return reply(409,{status:'unavailable'});
      return reply(200,{status:'ready',revision:result.revision,turns:result.turns.map(turnView)});
     }
     const result=await services.sessions.read({projectId,projectDataId,sessionId});
     if(!allowProject(projectId))return rejected();
-    return result.status==='ready'?reply(200,result):rejected();
+    return result.status==='ready'&&!result.messages.some(m=>m.images?.length)?reply(200,result):rejected();
    }catch{return rejected();}
   },
  });
