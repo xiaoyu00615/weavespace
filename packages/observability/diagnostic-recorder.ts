@@ -17,7 +17,8 @@ export function createDiagnosticRecorder(knownPluginIds:readonly string[],option
  const buffer=createProjectedDiagnosticBuffer(scope,options);
  let history:DiagnosticHistory|undefined;
  const logger=createLogger({module:'host',runId,clock:options.clock,sinks:[{name:'diagnostic-projected-memory',write(raw){const row=buffer.append(raw);if(row)try{history?.append(row);}catch{}}}]});
- return Object.freeze({runId,logger,snapshot:buffer.snapshot,health:buffer.health,
+ return Object.freeze({runId,logger,snapshot:buffer.snapshot,indexedSnapshot:buffer.indexedSnapshot,health:buffer.health,
+  historyReader:()=>history?.reader,
   attachHistory(next:DiagnosticHistory){
    if(history)throw Error('Diagnostic history already attached');
    history=next;for(const row of buffer.snapshot())next.append(row);

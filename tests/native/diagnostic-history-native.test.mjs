@@ -139,3 +139,19 @@ test('DIAG03A2-N06 changed ACL in isolated fixture denies read and deletion, wit
   assert.deepEqual(readFileSync(file),a.bytes);
  }finally{store?.close();rmSync(root,{recursive:true,force:true});}
 });
+
+test('DIAG03B-N01 actual managed HTTP historical page after native Store restart, no mutation on read',async()=>{
+ const root=base();let store,server;
+ try{
+  store=createFileProjectStore({dir:root});const p=store.openDiagnosticHistory();assert.ok(p);
+  const a=segment();p.publish(a.id,a.bytes);const name=diagnosticSegmentName(a.id),before=p.read(name);store.close();store=undefined;
+  const rec=createDiagnosticRecorder([]);
+  server=await createShellServer({managedStore:{dir:root},port:0,diagnosticLogger:rec.logger,diagnosticRecorder:rec});
+  const url=server.url,t=(await(await fetch(url+'/api/session-token')).json()).token;
+  const health=await(await fetch(url+'/api/health')).json();
+  const response=await fetch(url+'/api/diagnostics/read',{method:'POST',headers:{'content-type':'application/json','x-ws-token':t,origin:url},body:JSON.stringify({source:'history',workspaceKey:health.workspaceKey??null})});
+  assert.equal(response.status,200);const b=await response.json();assert.equal(b.source,'history');assert.equal(b.scope,'managed-host');assert.deepEqual(b.rows,a.r.snapshot());assert.equal(b.hasMore,false);
+  assert.deepEqual(readdirSync(join(root,'diagnostics-v1')).sort(),['owner-v1',name].sort());
+  await server.close();server=undefined;store=createFileProjectStore({dir:root});const after=store.openDiagnosticHistory().read(name);assert.equal(after.identity,before.identity);assert.deepEqual(after.bytes,before.bytes);
+ }finally{await server?.close();store?.close();rmSync(root,{recursive:true,force:true});}
+});

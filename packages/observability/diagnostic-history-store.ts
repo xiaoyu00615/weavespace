@@ -20,7 +20,8 @@ type Entry={name:string;identity:string;digest:string;info:DiagnosticSegmentInfo
 type Stage={name:string;identity:string;bytes:Buffer};
 export function createDiagnosticHistory(port:DiagnosticHistoryPort,runId:string,knownPluginIds:ReadonlySet<string>,clock:()=>number=Date.now){
  let state:'ready'|'degraded'|'closed'='ready',queue:DiagnosticEvent[]=[],queuedBytes=0,dropped=0,written=0,segments=0;
- const fault=()=>{if(state==='ready'){state='degraded';dropped+=queue.length;queue=[];queuedBytes=0;try{port.close();}catch{}}};
+ let verified:Entry[]=[];
+ const fault=()=>{if(state==='ready'){state='degraded';dropped+=queue.length;queue=[];queuedBytes=0;verified=[];try{port.close();}catch{}}};
  function scan(){
   const names=port.list();
   if(names.length>DIAGNOSTIC_SEGMENT_COUNT||new Set(names).size!==names.length)throw Error('Invalid history inventory');
@@ -63,10 +64,11 @@ export function createDiagnosticHistory(port:DiagnosticHistoryPort,runId:string,
    port.publish(incoming.id,incoming.bytes);
    const confirmed=port.read(diagnosticSegmentName(incoming.id));
    if(!confirmed.bytes.equals(incoming.bytes))throw Error('History publication not confirmed');
-   decodeDiagnosticSegment(incoming.id,confirmed.bytes,knownPluginIds);
+   const decoded=decodeDiagnosticSegment(incoming.id,confirmed.bytes,knownPluginIds);
+   retained.push({name:diagnosticSegmentName(incoming.id),identity:confirmed.identity,digest:hash(confirmed.bytes),info:decoded.info});
    written+=incoming.info.records;
   }
-  segments=retained.length+(incoming?1:0);
+  verified=retained;segments=retained.length;
  }
  try{reconcile(null);}catch{fault();}
  function append(row:DiagnosticEvent){
@@ -88,8 +90,30 @@ export function createDiagnosticHistory(port:DiagnosticHistoryPort,runId:string,
    reconcile({id,bytes,info});queue=[];queuedBytes=0;
   }catch{fault();}
  }
+ // A read never reconciles, publishes, deletes, or reads a stage.
+ // Use the last verified inventory; every selected file is revalidated.
+ function catalog(){
+  if(state!=='ready')return null;
+  try{
+   const names=port.list(),expected=new Set(verified.map(e=>e.name));
+   if(names.length!==expected.size||new Set(names).size!==names.length||names.some(n=>!expected.has(n)))throw Error('History inventory changed');
+   const now=clock();if(!Number.isSafeInteger(now)||now<0||verified.some(e=>e.info.newestAt>now))throw Error('History clock unconfirmed');
+   const cutoff=now-DIAGNOSTIC_RETENTION.maxAgeDays*86400000;
+   const visible=verified.filter(e=>e.info.oldestAt>=cutoff).sort((a,b)=>b.info.newestAt-a.info.newestAt||a.info.id.localeCompare(b.info.id));
+   return Object.freeze({revision:hash(Buffer.from(JSON.stringify(visible.map(e=>[e.name,e.identity,e.digest])))),segments:Object.freeze(visible.map(e=>e.info))});
+  }catch{fault();return null;}
+ }
+ function readSegment(id:string,revision:string){
+  const view=catalog();if(!view||view.revision!==revision||!view.segments.some(e=>e.id===id))return null;
+  try{
+   const e=verified.find(e=>e.info.id===id)!;
+   const x=port.read(e.name);
+   if(x.identity!==e.identity||hash(x.bytes)!==e.digest)throw Error('History segment changed');
+   return decodeDiagnosticSegment(id,x.bytes,knownPluginIds).rows;
+  }catch{fault();return null;}
+ }
  return Object.freeze({
-  append,flush,
+  append,flush,reader:Object.freeze({catalog,readSegment}),
   health:()=>Object.freeze({state,queued:queue.length,dropped,written,segments}),
   close(){if(state==='ready'){flush();if(state==='ready'){state='closed';try{port.close();}catch{}}}}
  });

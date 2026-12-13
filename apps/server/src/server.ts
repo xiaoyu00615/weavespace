@@ -29,6 +29,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { basename } from 'node:path';
+import {createDiagnosticReader} from './diagnostic-reader.ts';
 import { observeDiagnostic, observeDiagnosticOperation, diagnosticResult, type Logger } from '../../../packages/observability/index.ts';
 import type { DiagnosticResult } from '../../../packages/contracts/diagnostic-event.ts';
 import { createCommandBus, type CommandBus } from '../../../packages/command/index.ts';
@@ -1067,6 +1068,7 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
   const pickerTimeoutMs = options.managedStore?.pickerTimeoutMs ?? 120_000;
   /** 选择器任务结束时若 Host 已关闭，结果直接丢弃（不得再写 Store）。 */
   let disposed = false;
+  const diagnosticReader=managedFileStore&&!options.managedStore?.storeIo&&options.diagnosticRecorder&&options.diagnosticRecorder.logger===options.diagnosticLogger?createDiagnosticReader(options.diagnosticRecorder):undefined;
   let localExtension:LocalHostExtension|undefined;
   if(runtime&&options.createLocalExtension){
     try{localExtension=options.createLocalExtension({actorId,runtime,permission,isDisposed:()=>disposed});}
@@ -1825,6 +1827,21 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
         });
         return;
       }
+    }
+
+    // POST is a read-only query (explicit Origin is reliably present in
+    // browsers); no endpoint accepts renderer events or a filesystem path.
+    if(pathname==='/api/diagnostics/read'){
+      if(method!=='POST'){sendJson(res,405,{status:'invalid'});return;}
+      const token=req.headers['x-ws-token'];
+      if(typeof token!=='string'||!req.headers.origin){sendJson(res,403,{status:'denied'});return;}
+      requireSessionToken(req);
+      if(!diagnosticReader||disposed){sendJson(res,503,{status:'unavailable'});return;}
+      const body=await readJsonBody(req,4096);
+      // Token and workspace can change during body receipt.
+      if(disposed||!tokenStore.validate(token)){sendJson(res,403,{status:'denied'});return;}
+      const reply=diagnosticReader.read(body,token,currentWorkspaceKey()??null);
+      sendJson(res,reply.httpStatus,reply.body);return;
     }
 
     if (method === 'GET' && pathname === '/api/health') {
@@ -4484,6 +4501,7 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
       disposed = true;
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
+      diagnosticReader?.close();
       try{stopHistory?.();}catch{/* history never prevents Store lock release */}
       managedFileStore?.close();
       managedFileStore = undefined;
