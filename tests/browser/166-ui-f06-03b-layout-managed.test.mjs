@@ -652,6 +652,10 @@ try{
   // verify its unavailable state and absence of credential controls, then switch back
   // to the empty slot. Settings selection must never alter the Dock selection.
   await click('[data-settings-key="weavespace.ai-chat:ai-chat"]');
+  await wait("document.querySelector('[data-settings-key=\"weavespace.ai-chat:ai-chat\"][aria-selected=true]')!==null");
+  const settingsDebug=await ev("(()=>({tabs:[...document.querySelectorAll('.ws-settings [role=tab]')].map(t=>({key:t.getAttribute('data-settings-key'),selected:t.getAttribute('aria-selected'),text:t.textContent.trim()})),panels:[...document.querySelectorAll('.ws-settings [role=tabpanel]')].map(p=>({hidden:p.hidden,text:p.textContent.trim().slice(0,240),html:p.innerHTML.slice(0,500)}))}))()");
+  console.log('SET04 settings debug',JSON.stringify(settingsDebug));
+  await shot('settings-ai-tab-debug');
   await wait("document.querySelector('.ws-ai-settings')?.textContent.includes('普通 AI Host 未启用')===true");
   assert.equal(await ev("!!document.querySelector('.ws-ai-settings input[type=password]')"),false,'unavailable Host cannot configure credentials');
   await shot('settings-ai-unavailable');
