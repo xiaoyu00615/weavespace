@@ -121,8 +121,28 @@ try{
  const vite=start(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port',String(port),'--strictPort'],join(root,'apps/shell'),'shell',{...process.env,WS_API_TARGET:server.url});
  await until(async()=>vite.exitCode===null&&(await fetch(url,{signal:AbortSignal.timeout(1000)})).ok,'production Shell');
  const proxy=await(await fetch(url+'api/health')).json();assert.equal(proxy.workspaceMode,'multi');assert.equal(proxy.mode,'live');
- await launch('managed-chrome');await click('#workbench-nav-diagnostics');
- await wait('!!'+q(startQuery)+'&&'+q(state)+'?.dataset.hostDiagnosticState==="idle"','real managed client idle');
+ await launch('managed-chrome');
+ // Navigation is user takeover during startup restoration. Gate on the actual
+ // rendered managed project before leaving the project page; never inject state.
+ const startupFacts=()=>ev('(()=>({mode:document.querySelector(".toolbar__mode")?.dataset.mode??null,multi:!!document.querySelector(".tree--projects"),projectReady:!!document.querySelector(".project__ready-dot")}))()');
+ const managedReady=()=>ev('document.querySelector(".toolbar__mode")?.dataset.mode==="live"&&!!document.querySelector(".tree--projects .project__ready-dot")');
+ let connected=false;
+ for(let i=0;i<50;i++){if(await managedReady()){connected=true;break;}await delay(100);}
+ console.log(JSON.stringify({event:'C01-startup-before-navigation',...(await startupFacts())}));
+ if(!connected){
+  const facts=await startupFacts();
+  if(facts.mode==='demo'){
+   // Explicit normal user action, not an automatic connection assertion.
+   await click('.toolbar__mode');
+   await click('[role="group"][aria-label="模式"] .toolbar__option:first-of-type');
+  }
+  try{await until(managedReady,'rendered real managed project ready');}
+  catch(error){console.log(JSON.stringify({event:'C01-managed-admission-failed',...(await startupFacts())}));throw error;}
+ }
+ console.log(JSON.stringify({event:'C01-managed-ready',...(await startupFacts())}));
+ await click('#workbench-nav-diagnostics');
+ try{await wait('!!'+q(startQuery)+'&&'+q(state)+'?.dataset.hostDiagnosticState==="idle"','real managed client idle');}
+ catch(error){console.log(JSON.stringify({event:'C01-diagnostics-entry-failed',facts:await ev('(()=>({state:document.querySelector("[data-host-diagnostic-state]")?.dataset.hostDiagnosticState??null,query:!!document.querySelector("[data-host-diagnostic-start]"),panel:!!document.querySelector("[data-host-diagnostic-query]"),mode:document.querySelector(".toolbar__mode")?.dataset.mode??null,multi:!!document.querySelector(".tree--projects")}))()')}));throw error;}
  await delay(3200);assert.deepEqual(await snapshot(),[]);assert.equal(await requests(),0);
  await click(startQuery);await ready();
  let list=await snapshot();assert.ok(list.some(r=>r.event==='HOST_READY'));assert.ok(list.every(r=>r.run===currentRun));assertPrivate(list);
