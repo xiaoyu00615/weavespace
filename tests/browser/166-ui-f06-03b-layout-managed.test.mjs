@@ -648,6 +648,10 @@ try{
   assert.deepEqual(await ev("[...document.querySelectorAll('.ws-settings [role=tab]')].map(e=>e.textContent.trim().slice(1))"),names);
   assert.equal(await ev("document.querySelector('.ws-settings [role=tab][aria-selected=true]').textContent.trim().slice(1)"),await ev(`document.querySelector('${dock}[aria-selected=true]').getAttribute('aria-label')`));
   assert.equal(await ev("document.querySelector('.ws-settings [role=tabpanel]:not([hidden])').textContent.includes('暂无设置')"),true);
+  // Settings pages are mounted only for the selected entry; explicitly return to AI Chat
+  // before asserting its Demo-mode status. This must not change the Dock selection.
+  await click('[data-settings-key="weavespace.ai-chat:ai-chat"]');
+  await wait("document.querySelector('.ws-ai-settings')?.textContent.includes('普通 AI Host 未启用')===true");
   await ev("document.querySelector('.ws-settings [role=tab][aria-selected=true]').focus()");
   await send('Input.dispatchKeyEvent',{type:'keyDown',key:'End',code:'End',windowsVirtualKeyCode:35});
   await send('Input.dispatchKeyEvent',{type:'keyUp',key:'End',code:'End',windowsVirtualKeyCode:35});
