@@ -6,6 +6,7 @@ import type {PluginManifest} from '../../../packages/contracts/types.ts';
 import type {AiAdapterPluginInfo,AiAdapterPluginChange} from '../../../packages/contracts/ai-adapter-plugins.ts';
 import {AI_MODEL_ADAPTER_CAPABILITY,resolveChatFrameAdapter,type ChatAdapterContribution,type ChatAdapterResolver} from '../../../packages/ai/adapters/registry.ts';
 import {resolveAdapterVisual} from '../../../packages/ai/adapters/visual-registry.ts';
+import {resolveAdapterParameterSuggestion} from '../../../packages/ai/adapters/parameter-registry.ts';
 import type {CredentialVault} from '../../../packages/ai/global-model-config.ts';
 import agnesManifest from '../../../plugins/agnes-adapter/manifest.json' with {type:'json'};
 import {createAgnesAdapterModule} from '../../../plugins/agnes-adapter/host.ts';
@@ -54,6 +55,7 @@ export function createAdapterPluginHost(preference:AdapterPluginPreference,entri
  return Object.freeze({
   ready,resolve,
   resolveVisual(endpoint:URL,model:string){return resolveAdapterVisual(endpoint,model,activeContributions());},
+  resolveParameters(endpoint:URL,model:string){return resolveAdapterParameterSuggestion(endpoint,model,activeContributions());},
   async list(){await ready;return [...admitted.keys()].map(id=>info(id)!);},
   async setEnabled(id:unknown,enabled:unknown,expected:unknown,permit:()=>boolean):Promise<AiAdapterPluginChange>{
    await ready;

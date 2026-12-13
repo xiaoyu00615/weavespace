@@ -66,7 +66,7 @@ export function createProviderManagement(d:ProviderManagementDeps){
   const service=createProviderModelConfig({catalog:s.catalog,storeScope:s.storeScope,vault:s.vault,
    canManageProvider:actor=>actor===d.actorId&&allowed(d.authorize),canMutateCredential:()=>false,
    canUseModel:(actor,id)=>actor===d.actorId&&allowed(d.authorize)&&d.models.canUse(actor,id),
-   fetcher:d.models.fetcher,timeoutMs:d.models.timeoutMs,adapterResolver:d.adapterPlugins?.resolve,visualResolver:d.adapterPlugins?.resolveVisual});
+   fetcher:d.models.fetcher,timeoutMs:d.models.timeoutMs,adapterResolver:d.adapterPlugins?.resolve,visualResolver:d.adapterPlugins?.resolveVisual,parameterResolver:d.adapterPlugins?.resolveParameters});
   cached={revision:s.revision,models:service};return service;
  }
  async function save(raw:unknown,rawEdits:unknown,expected:unknown,permit:()=>boolean,signal:AbortSignal,onPhase?:(phase:AiProviderOperationPhase)=>void):Promise<AiProviderSettingsSaveResult>{

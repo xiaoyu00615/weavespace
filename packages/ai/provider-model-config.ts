@@ -8,6 +8,8 @@ import type {CredentialVault} from './global-model-config.ts';
 import {defaultAiAdapterVisual,parseAiAdapterVisual,type AiModelVisual} from '../contracts/ai-adapter-visual.ts';
 import type {ResolvedAdapterVisual} from './adapters/visual-registry.ts';
 import type {ChatAdapterResolver} from './adapters/registry.ts';
+import {resolveModelParameterCandidate,type AdapterParameterResolver,type ModelParameterCandidate} from './adapters/parameter-registry.ts';
+import type {AiModelParameterOverrides} from '../contracts/ai-model-parameters.ts';
 import {createChatCompletionsAdapter} from './chat-completions-adapter.ts';
 import {createModelService,ModelServiceError,type ModelProfile,type ModelAdapter,type ModelMessage,type ModelEvent} from './model-service.ts';
 export interface ProviderModelDeps {
@@ -22,6 +24,7 @@ export interface ProviderModelDeps {
  readonly fetcher?:typeof fetch;
  readonly adapterResolver?:ChatAdapterResolver;
  readonly visualResolver?:(endpoint:URL,model:string)=>ResolvedAdapterVisual;
+ readonly parameterResolver?:AdapterParameterResolver;
  readonly timeoutMs?:number;
 }
 const validId=(s:unknown):s is string=>typeof s==='string'&&/^[a-zA-Z0-9._-]{1,128}$/.test(s);
@@ -39,6 +42,7 @@ export function createProviderModelConfig(deps:ProviderModelDeps){
  const targets=new Map<string,string>(),adapters=new Map<string,ModelAdapter>(),owners=new Map<string,string>();
  const profiles:ModelProfile[]=[];
  const visualEndpoints=new Map<string,string>();
+ const userParameters=new Map<string,{provider?:AiModelParameterOverrides;model?:AiModelParameterOverrides}>();
  for(const p of catalog.providers){
   const target=providerCredentialTarget(deps.storeScope,p);
   targets.set(p.id,target);
@@ -48,6 +52,7 @@ export function createProviderModelConfig(deps:ProviderModelDeps){
    if(!m.enabled)continue;
    owners.set(m.id,p.id);
    visualEndpoints.set(m.id,normalizeAiEndpoint(p.baseUrl,'base'));
+   userParameters.set(m.id,{provider:p.parameterDefaults,model:m.parameters});
    profiles.push({id:m.id,label:m.displayName,model:m.modelId,adapterId:p.id,credentialId:target,supportsImages:m.supportsImages});
   }
  }
@@ -61,6 +66,17 @@ export function createProviderModelConfig(deps:ProviderModelDeps){
  return Object.freeze({
   catalogFor(actor:string){return Object.freeze({version:2 as const,providers:Object.freeze(catalog.providers.filter(p=>manage(actor,p.id)))});},
   list:(actor:string)=>service.list(actor),
+  // Host-only read projection. No request-supplied endpoints, credential access, writes or transport.
+  // Resolve current activation on every read, even when the approved model service is cached.
+  listParameterCandidates(actor:string):readonly (ModelParameterCandidate&{readonly profileId:string;readonly wireModel:string})[]{
+   return Object.freeze(service.list(actor).filter(p=>use(actor,p.id)).map(p=>{
+    const own=userParameters.get(p.id)!,endpoint=visualEndpoints.get(p.id)!;
+    let suggestion:ReturnType<AdapterParameterResolver>={};
+    try{if(deps.parameterResolver)suggestion=deps.parameterResolver(new URL(endpoint),p.model);}
+    catch{suggestion={diagnostic:'invalid'};}
+    return Object.freeze({profileId:p.id,wireModel:p.model,...resolveModelParameterCandidate(own.provider,own.model,suggestion)});
+   }).filter(p=>use(actor,p.profileId)));
+  },
   // Re-evaluate activation on every read, including a cached model service.
   // No credential read, transport call or renderer-supplied endpoint.
   listVisuals(actor:string):readonly AiModelVisual[]{
