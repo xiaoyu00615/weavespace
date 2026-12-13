@@ -58,3 +58,10 @@ jobs:
         env:
           WS_CFG04_EVIDENCE: ${{ runner.temp }}/ai-image-01a-evidence
         run: node tests/browser/ai-provider-settings-v2.test.mjs
+      - name: Preserve provider settings browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-image-01a-browser-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ai-image-01a-evidence/
+          if-no-files-found: warn
