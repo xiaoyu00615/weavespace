@@ -36,12 +36,32 @@ try{
   const measured=await ev(`(async()=>{const e=document.querySelector('.editor__area'),m=document.querySelector('.ws-line-editor__mirror'),w=document.querySelector('.ws-line-editor');const frames=[];const sample=()=>({width:e.clientWidth,outer:e.getBoundingClientRect().width,state:w.dataset.lineNumbers,count:w.querySelectorAll('[data-line]').length,scroll:e.scrollTop});const baseline=sample();m.style.minHeight='100000px';try{document.fonts.dispatchEvent(new Event('loadingdone'));for(let i=0;i<20;i++){await new Promise(requestAnimationFrame);frames.push(sample());}return {baseline,frames};}finally{m.style.removeProperty('min-height');document.fonts.dispatchEvent(new Event('loadingdone'));}})()`);
   report.snapshots.push({label:'forced-invalid-geometry',...measured});
   assert.ok(measured.frames.every(f=>f.width===measured.baseline.width&&Math.abs(f.outer-measured.baseline.outer)<1),'measurement failure must not expand the textarea');
-  assert.ok(measured.frames.every(f=>f.state==='measuring'&&f.count===0),'invalid geometry must not expose stale numbers');
+  // The first rAF callback may sample before React commits the font-event update.
+  // Width is required to be stable from frame 1; invalid labels must disappear
+  // by frame 2 and must not return while the injected mismatch persists.
+  const hiddenAt=measured.frames.findIndex(f=>f.state==='measuring'&&f.count===0);
+  assert.ok(hiddenAt>=0&&hiddenAt<=1,'invalid labels must clear within two animation frames');
+  assert.ok(measured.frames.slice(hiddenAt).every(f=>f.state==='measuring'&&f.count===0),'invalid geometry must not re-expose stale numbers');
   await wait("document.querySelector('.ws-line-editor')?.dataset.lineNumbers==='ready'");
   const after=await snap('recovered-geometry');assert.equal(after.width,before.width);assert.equal(after.value,before.value);assert.equal(after.dirty,before.dirty);assert.equal(after.numbers.length,before.numbers.length);
  });
+ await test('L08-mixed-markdown-bottom-scroll-remains-stable',async()=>{
+  const mixed=Array.from({length:94},(_,i)=>i%9===0?'':i%7===0?'### 使用技巧：中文与 English mixed text':i%5===0?'\u0060\u0060\u0060markdown':i%3===0?'  - Keep the shoulders/neck area. '.repeat(4):'针对 Seedance 5.5 的图片提示词：保持自然换行，**测试正文稳定性**。').join('\n');
+  await ev("(()=>{const e=document.querySelector('.editor__area');e.focus();e.setSelectionRange(0,e.value.length)})()");
+  await send('Input.insertText',{text:mixed});await wait("document.querySelector('.editor__area')?.value==="+JSON.stringify(mixed));
+  for(const width of [1200,850,700]){
+   await send('Emulation.setDeviceMetricsOverride',{width,height:820,deviceScaleFactor:1,mobile:false});
+   await wait("innerWidth==="+width);
+   const s=await ev(`(async()=>{const e=document.querySelector('.editor__area'),w=document.querySelector('.ws-line-editor');for(let i=0;i<3;i++)await new Promise(requestAnimationFrame);e.scrollTop=e.scrollHeight;const frames=[];for(let i=0;i<30;i++){await new Promise(requestAnimationFrame);frames.push({width:e.clientWidth,scroll:e.scrollTop,state:w.dataset.lineNumbers,count:w.querySelectorAll('[data-line]').length});}return {frames,value:e.value,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight};})()`);
+   report.snapshots.push({label:'mixed-markdown-'+width,...s});
+   assert.equal(s.value,mixed);assert.ok(s.scrollHeight>s.clientHeight);assert.ok(s.frames[0].scroll>0);
+   assert.ok(s.frames.every(f=>f.width===s.frames[0].width&&f.scroll===s.frames[0].scroll&&f.state===s.frames[0].state&&f.count===s.frames[0].count),'idle scrolled markdown must not oscillate');
+   assert.ok(s.frames.every(f=>f.state==='ready'?f.count===94:f.count===0),'no incorrect partial label count');
+  }
+  assert.equal(report.requests.filter(q=>q.path==='/api/save').length,0);
+ });
  await test('L06-oversized-document-hides-gutter-but-remains-editable',async()=>{const large='\n'.repeat(10000);await ev("(()=>{const e=document.querySelector('.editor__area'),set=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;e.focus();set.call(e,"+JSON.stringify(large)+");e.dispatchEvent(new Event('input',{bubbles:true}));return true})()");await wait("document.querySelector('.editor__area')?.value.length===10000&&document.querySelector('.ws-line-editor')?.dataset.lineNumbers==='limited'");await send('Input.insertText',{text:'X'});await wait("document.querySelector('.editor__area')?.value.length===10001&&document.querySelector('.ws-line-editor')?.dataset.lineNumbers==='limited'");const s=await snap('oversized');assert.equal(s.ready,'limited');assert.equal(s.gutter,false);assert.equal(s.mirrorHeight,null);assert.equal(s.disabled,false);assert.equal(s.value.length,10001);assert.equal(s.dirty,true);assert.equal(report.requests.filter(q=>q.path==='/api/save').length,0);});
- exit=report.cases.length===7&&report.cases.every(x=>x.ok)?0:1;
+ exit=report.cases.length===8&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'browser160-lines.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);
