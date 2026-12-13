@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {parseAiTurnHistory} from '../../packages/contracts/ai-turn-view.ts';
+import {createProjectChatRuntime} from '../../packages/ai/project-chat-runtime.ts';
 import {summarizeSessionUsage} from '../../packages/contracts/ai-session-usage.ts';
 import {AI_CONTEXT_MAX_BYTES,AI_CONTEXT_MAX_DRAFT_BYTES,AI_CONTEXT_MAX_MESSAGES,selectAiContext} from '../../packages/contracts/ai-context-selection.ts';
 
@@ -166,4 +167,33 @@ test('AIUX07-C07 context constants remain identical to the Host runtime limits',
 
 test('AIUX07-C08 an individual history message beyond the context byte ceiling is rejected',()=>{
  assert.throws(()=>selectAiContext([{role:'user',content:'x'.repeat(AI_CONTEXT_MAX_BYTES+1)}],'draft'),RangeError);
+});
+
+
+test('AIUX07-C09 actual Host send payload is produced by the same shared selector as the preview',async()=>{
+ const source=[
+  {role:'user' as const,content:'older prompt'},
+  {role:'assistant' as const,content:'older answer'},
+  {role:'user' as const,content:'recent prompt'},
+  {role:'assistant' as const,content:'recent answer'}
+ ];
+ let sent:readonly {role:'user'|'assistant';content:string}[]=[];
+ let writes=0;
+ const runtime=createProjectChatRuntime({
+  actorId:'test-actor',
+  sessions:{
+   read:async()=>({status:'ready',head:'head-0',messages:source}),
+   append:async()=>{writes++;return {status:'committed',revision:writes,digest:'digest-'+writes};}
+  },
+  models:{
+   run:async(_actor:string,_profile:string,messages:readonly {role:'user'|'assistant';content:string}[],emit:(event:any)=>void)=>{
+    sent=messages;emit({type:'started',runId:'run-1'});return {status:'completed',runId:'run-1',text:'model response'};
+   },
+   cancel:()=>false
+  }
+ } as any);
+ const result=await runtime.send({projectId:'project',projectDataId:uuid(900),sessionId:uuid(901)},'provider.main','current draft',()=>{},new AbortController().signal);
+ assert.equal(result.status,'completed');
+ assert.deepEqual(sent,selectAiContext(source,'current draft').messages);
+ assert.equal(writes,2);
 });

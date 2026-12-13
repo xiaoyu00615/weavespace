@@ -13,6 +13,7 @@ import type {SessionAppendRequest,SessionMessage,SessionRecovery} from '../stora
 import type {MessageMetadata,TerminalMetadata,TurnModelSnapshot} from '../storage/ai-turn-metadata.ts';
 import type {SessionStoreAppend,TerminalWrite} from '../storage/ai-session-store.ts';
 import {parseRunMetrics,type RunMetrics} from '../contracts/ai-run-metrics.ts';
+import {AI_CONTEXT_MAX_DRAFT_BYTES,selectAiContext} from '../contracts/ai-context-selection.ts';
 import type {ModelEvent,ModelMessage,ModelFailure} from './model-service.ts';
 
 export interface ProjectConversationStore {
@@ -48,7 +49,7 @@ export type ProjectChatResult=
  | {readonly status:'failed';readonly stage:'read'|'user-append'|'model'|'assistant-append';readonly code?:string}
  | {readonly status:'cancelled'}
  | {readonly status:'busy'|'invalid'|'unavailable'};
-const MAX_USER_BYTES=64*1024,MAX_CONTEXT_BYTES=256*1024,MAX_CONTEXT_MESSAGES=128,MAX_ACTIVE=64;
+const MAX_USER_BYTES=AI_CONTEXT_MAX_DRAFT_BYTES,MAX_ACTIVE=64;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 function unicode(text:string):boolean{
  for(let i=0;i<text.length;i++){
@@ -64,17 +65,7 @@ function validRef(ref:ProjectConversationRef):boolean{
   typeof ref.sessionId==='string'&&UUID.test(ref.sessionId);
 }
 function context(history:readonly SessionMessage[],current:string):readonly ModelMessage[]{
- const result:ModelMessage[]=[{role:'user',content:current}];
- let bytes=Buffer.byteLength(current,'utf8');
- for(let i=history.length-1;i>=0&&result.length<MAX_CONTEXT_MESSAGES;i--){
-  const m=history[i];
-  if(!m||!['user','assistant'].includes(m.role)||typeof m.content!=='string'||!unicode(m.content))throw Error('invalid history');
-  const size=Buffer.byteLength(m.content,'utf8');
-  if(size>MAX_CONTEXT_BYTES)throw Error('invalid history');
-  if(bytes+size>MAX_CONTEXT_BYTES)break;
-  result.unshift({role:m.role,content:m.content});bytes+=size;
- }
- return Object.freeze(result.map(m=>Object.freeze(m)));
+ return selectAiContext(history,current).messages;
 }
 export function normalizeTurnDisplayName(value:unknown):string|null{
  if(typeof value!=='string'||value.length>128||!unicode(value)||/[\u0000-\u001f\u007f-\u009f]/.test(value))return null;
