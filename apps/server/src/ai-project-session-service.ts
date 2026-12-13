@@ -65,7 +65,9 @@ export function createProjectSessionService(deps:ProjectSessionServiceDeps){
   },
   async renameTitle(ref:ProjectConversationRef,rename:TitleRenameRequest,requestPermit:()=>boolean):Promise<SessionTitleRename>{
    const r=await operate(ref,{kind:'append',rename},requestPermit);
-   return (r.status==='committed'||r.status==='duplicate')&&'title' in r&&r.head!==null?r:r.status==='conflict'||r.status==='invalid'||r.status==='unavailable'||r.status==='unknown'||r.status==='limit'?{status:r.status}:unavailable;
+   if((r.status==='committed'||r.status==='duplicate')&&'title' in r&&typeof r.title==='string'&&'head' in r&&typeof r.head==='string'&&'revision' in r&&typeof r.revision==='number')
+    return {status:r.status,title:r.title,head:r.head,revision:r.revision};
+   return r.status==='conflict'||r.status==='invalid'||r.status==='unavailable'||r.status==='unknown'||r.status==='limit'?{status:r.status}:unavailable;
   },
   async readTurns(ref:ProjectConversationRef,requestPermit:()=>boolean):Promise<StoredTurns>{
    const r=await operate(ref,{kind:'read',turns:true},requestPermit);
