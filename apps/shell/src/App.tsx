@@ -5,6 +5,7 @@ import { TrashDeleteDialog } from './components/TrashDeleteDialog.tsx';
 import { TreeCommandsProvider } from './components/TreeCommandsContext.tsx';
 import { DocumentActionsProvider } from './state/DocumentActionsContext';
 import { QuickFileProvider } from './state/QuickFileContext';
+import { ProjectPreviewProvider } from './state/ProjectPreviewContext.tsx';
 import { MetadataProvider } from './state/MetadataContext.tsx';
 import { TrashProvider } from './state/TrashContext.tsx';
 import { WorkspaceProvider } from './state/WorkspaceContext';
@@ -22,6 +23,7 @@ export function App() {
     <WorkspaceProvider>
       <CapabilityProvider>
         <DocumentActionsProvider>
+          <ProjectPreviewProvider>
           <QuickFileProvider>
             {/* 回收区编排要在文件树命令之前：右键「移入回收区」走它的二段确认 */}
             <TrashProvider>
@@ -35,6 +37,7 @@ export function App() {
               <TrashDeleteDialog />
             </TrashProvider>
           </QuickFileProvider>
+          </ProjectPreviewProvider>
         </DocumentActionsProvider>
       </CapabilityProvider>
     </WorkspaceProvider>

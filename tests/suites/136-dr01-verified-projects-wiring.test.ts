@@ -61,6 +61,7 @@ import {
 import {
   connectVerifiedProjectsSync,
   connectionCancelled,
+  shouldResyncAfterTakeover,
   openModeSwitchStage,
   ownershipSignatureOf,
   scheduleAfterConnect,
@@ -3268,11 +3269,91 @@ test('T3E4-U3 Provider 在取消判据里读取本次连接的生命周期，Hoo
   assert.equal(source.includes('externallyCancelled: isCancelled()'), true);
   assert.equal(source.includes('epochCancelled: cancelledByEpoch()'), true);
   assert.equal(
-    source.includes('[connectOnce, verificationBridge]'),
+    source.includes('[connectOnce, verificationBridge, addProject, gate, keyRevision]'),
     true,
     'useCallback 依赖必须包含实际使用的 verificationBridge',
   );
   // StrictMode 的单一所有者机制未被动过
   assert.equal(source.includes('scheduleBootRestore('), true);
   assert.equal(source.includes('bootConnectLifecycle'), false);
+});
+
+/** MR3 startup takeover: no old connection ticket is allowed to certify membership. */
+test('MR3T01 takeover resync is only eligible after real Multi publication and cancelled connection in the same world',()=>{
+ const ok={connected:false,published:true,externallyCancelled:true,sameWorld:true,identityPending:false,pendingOperations:0,tainted:false};
+ assert.equal(shouldResyncAfterTakeover(ok),true);
+ for(const bad of [{connected:true},{published:false},{externallyCancelled:false},{sameWorld:false},{identityPending:true},{pendingOperations:1},{tainted:true}]){
+   assert.equal(shouldResyncAfterTakeover({...ok,...bad}),false,JSON.stringify(bad));
+ }
+});
+
+test('MR3T02 cancelled Demo-to-Live ticket cannot verify, independent resync reads and verifies once',async()=>{
+ const h=new Harness();h.mode='demo';
+ const old=h.bridge.beginConnect();h.mode='live';h.projects=[project('project-a'),project('project-b')];
+ h.bridge.invalidate('membership-mismatch');
+ const retired=await h.bridge.settleConnect(old,null,{cancelled:()=>true});
+ assert.deepEqual(retired,{status:'skipped',why:'not-current'});
+ assert.equal(h.snapshotCalls,0);assert.equal(h.bridge.pendingOperations(),0);
+ const reads:string[]=[];
+ const resync=makeResync(h,{listProjects:async()=>{reads.push('list');return h.projects;},loadRoot:async pid=>{reads.push(pid);return 'applied';},workspaceKey:async()=>{reads.push('key');return h.workspaceKey;}});
+ const r=await resync(undefined,{current:()=>true,acceptsProjects:p=>p.map(x=>x.projectId).join(',')==='project-a,project-b'});
+ assert.equal(r.ok,true);assert.deepEqual(reads,['list','project-a','project-b','key']);
+ assert.equal(h.snapshotCalls,1);await h.respond();
+ assert.equal(h.bridge.state().kind,'verified');assert.equal(h.bridge.pendingOperations(),0);
+});
+
+test('MR3T03 takeover read must not overwrite projects if returned membership differs',async()=>{
+ const h=new Harness();const old=h.projects;
+ const r=await makeResync(h,{listProjects:async()=>[project('foreign')]})(undefined,{current:()=>true,acceptsProjects:p=>p.every(x=>x.projectId==='project-a')});
+ assert.equal(r.ok,false);assert.equal(h.projects,old);assert.equal(h.snapshotCalls,0);assert.equal(h.bridge.pendingOperations(),0);
+});
+
+test('MR3T04 takeover read loses ownership while fetching project list: no backfill, root, key or snapshot',async()=>{
+ const h=new Harness();let current=true,roots=0,keys=0;
+ const old=h.projects;
+ const r=await makeResync(h,{listProjects:async()=>{current=false;return [project('foreign')];},loadRoot:async()=>{roots++;return 'applied';},workspaceKey:async()=>{keys++;return h.workspaceKey;}})(undefined,{current:()=>current,acceptsProjects:()=>true});
+ assert.equal(r.ok,false);assert.equal(h.projects,old);assert.equal(roots,0);assert.equal(keys,0);assert.equal(h.snapshotCalls,0);assert.equal(h.bridge.pendingOperations(),0);
+});
+
+test('MR3T05-key takeover rejects different workspace key after confirmed roots',async()=>{
+ const h=new Harness();const key=h.workspaceKey;let rootReads=0,keyReads=0;
+ const r=await makeResync(h,{loadRoot:async()=>{rootReads++;return 'applied';},workspaceKey:async()=>{keyReads++;return hexKey(99);}})(undefined,{current:()=>true,acceptsProjects:()=>true});
+ assert.equal(rootReads,1);assert.equal(keyReads,1);
+ assert.equal(r.ok,false);assert.equal(h.workspaceKey,key);assert.equal(h.revision,0);assert.equal(h.snapshotCalls,0);assert.equal(h.bridge.pendingOperations(),0);
+ assert.equal(h.bridge.verifiedForWrite(),null);assert.notEqual(h.alive().kind,'trusted');
+});
+
+const unconfirmedRootOutcomes: readonly (TreeLoadOutcome | 'throw' | undefined)[] = [
+ 'failed','rejected','changed','stale','skipped-mode','skipped-inflight','skipped-no-cursor',undefined,'throw',
+];
+for(const failure of unconfirmedRootOutcomes){
+ test('MR3T05-root independent refusal: '+String(failure),async()=>{
+   const h=new Harness();const key=h.workspaceKey;let rootReads=0,keyReads=0;
+   const r=await makeResync(h,{
+     loadRoot:async()=>{rootReads++;if(failure==='throw')throw Error('root read failed');return failure;},
+     // Correct key: a missing root guard cannot hide behind the key guard.
+     workspaceKey:async()=>{keyReads++;return key;},
+   })(undefined,{current:()=>true,acceptsProjects:()=>true});
+   assert.equal(rootReads,1);assert.equal(r.ok,false);assert.equal(keyReads,0);
+   assert.equal(h.workspaceKey,key);assert.equal(h.revision,0);assert.equal(h.snapshotCalls,0);assert.equal(h.bridge.pendingOperations(),0);
+   assert.equal(h.bridge.verifiedForWrite(),null);assert.notEqual(h.alive().kind,'trusted');
+ });
+}
+
+test('MR3T06 takeover must independently re-read READY roots even if cached levels already exist',async()=>{
+ const h=new Harness();h.projects=[project('project-a'),project('project-b'),project('offline','UNAVAILABLE')];
+ const key=h.workspaceKey;const roots:string[]=[];let keyReads=0;
+ const r=await makeResync(h,{missingRoots:()=>[],loadRoot:async pid=>{roots.push(pid);return pid==='project-b'?'failed':'applied';},workspaceKey:async()=>{keyReads++;return key;}})(undefined,{current:()=>true,acceptsProjects:()=>true});
+ assert.deepEqual(roots,['project-a','project-b']);assert.equal(r.ok,false);assert.equal(keyReads,0);
+ assert.equal(h.revision,0);assert.equal(h.snapshotCalls,0);assert.equal(h.bridge.pendingOperations(),0);
+ assert.equal(h.bridge.verifiedForWrite(),null);assert.notEqual(h.alive().kind,'trusted');
+});
+
+test('MR3T07 takeover re-reads cached READY roots and verifies once when all succeed',async()=>{
+ const h=new Harness();h.projects=[project('project-a'),project('project-b')];
+ const roots:string[]=[];let keyReads=0;
+ const r=await makeResync(h,{missingRoots:()=>[],loadRoot:async pid=>{roots.push(pid);return 'applied';},workspaceKey:async()=>{keyReads++;return h.workspaceKey;}})(undefined,{current:()=>true,acceptsProjects:()=>true});
+ assert.deepEqual(roots,['project-a','project-b']);assert.equal(keyReads,1);assert.equal(r.ok,true);
+ assert.equal(h.snapshotCalls,1);await h.respond();
+ assert.equal(h.bridge.state().kind,'verified');assert.equal(h.bridge.pendingOperations(),0);assert.equal(h.alive().kind,'trusted');
 });

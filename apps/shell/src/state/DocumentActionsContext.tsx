@@ -52,6 +52,7 @@ import { admitsEditSource, hostViewForEditSource, type EditSource } from './edit
 import { closeDocumentInTransaction, settleEditsBeforeClose } from './doc-operations.ts';
 import { createDocumentQueues, settleClosedDocument, syncDraftForSave } from './doc-queues.ts';
 import { closeViewInOrder, type CloseViewGates } from './close-view.ts';
+import { saveBeforeClose } from './close-save-confirm.ts';
 import {
   activateDocumentInGroup,
   activateInstanceInGroup,
@@ -83,6 +84,7 @@ import {
   type AddProjectHandle,
   type AddProjectPort,
   type ResyncOutcome,
+  type ResyncTakeoverGuard,
 } from './add-project.ts';
 import { performProjectRename, type ProjectRenameResult } from './project-rename.ts';
 import { refreshProject } from './refresh-project';
@@ -121,6 +123,7 @@ import {
 import {
   connectVerifiedProjectsSync,
   connectionCancelled,
+  shouldResyncAfterTakeover,
   openModeSwitchStage,
   scheduleAfterConnect,
   scheduleBootRestore,
@@ -131,6 +134,7 @@ import type { StructureIntent } from './structure-intent.ts';
 import { structureWorldProblem, type StructureWorld } from './structure-ownership.ts';
 import {
   applyStructureChangeWithOwnership,
+  applyCopyChangeWithOwnership,
   checkStructureLocationsWithOwnership,
   refreshStructureSourceParent as refreshStructureSourceParentWithOwnership,
   refreshStructureTargetParent as refreshStructureTargetParentWithOwnership,
@@ -141,14 +145,16 @@ import {
 } from './structure-refresh.ts';
 import { useWorkspace, useWorkspaceSubscription } from './WorkspaceContext';
 import { visibleGroupIds } from './workspace-view-groups';
-import { allocateViewInstanceId, instanceFor, instanceOf } from './workspace-view-instances';
+import { allocateViewInstanceId, instanceFor, instanceOf, instancesOfDoc } from './workspace-view-instances';
 import { applyGroupTabMove, type GroupTabMove } from './group-tab-move';
+import type { OpenedOrderScope } from './opened-document-order.ts';
 import { shouldActivateOnBind } from './group-activation';
 import type { ClientMode, DocTab, ResourceNodeState, WorkspaceState } from './types';
 
 export interface DocumentActions {
   /** Host visual layout controller; no document or plugin authority is exposed. */
   sideDock: SideDockController;
+  openedOrderScope(): OpenedOrderScope | null;
   /**
    * 打开（或复用）会话节点。Multi 必须给 projectId。
    *
@@ -341,6 +347,8 @@ export interface DocumentActions {
    * 不含当前活动项目：同一工作区内切焦点不该让真实结构变更失效。
    */
   structureWorld(): StructureWorld;
+  copyEntry(projectId: string, sourcePath: string, targetParentDir: string, name: string, sourceAnchor: string, targetAnchor: string): Promise<StructureChangeOutcome>;
+  applyCopyChange(outcome: Extract<StructureChangeOutcome, { status: 'APPLIED' }>, intent: StructureIntent): Promise<StructureApplyResult>;
   /**
    * Host 明确 APPLIED 之后才调用：清理旧路径层/展开/选择，刷新源父层与目标父层，
    * 并尽可能展开目标位置。失败或 UNKNOWN 时**不得**调用（不许乐观改名字）。
@@ -998,7 +1006,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
        * 捕获加载代次、每次 await 后核对、过期结果不回填；缺失根层自动补齐（避免被
        * 误显示成空目录）。这里只注入宿主依赖，不复制任何归属判定。
        */
-      resync: (projectId?: string): Promise<ResyncOutcome> => resyncRunner(projectId),
+      resync: (projectId?: string, takeover?: ResyncTakeoverGuard): Promise<ResyncOutcome> => resyncRunner(projectId, takeover),
     };
   }, [applyWorkspaceKey, dispatch, liveClient, verificationBridge]);
 
@@ -1270,6 +1278,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
        * "我还是这个实例"，否则旧实例会替新实例开门（基线探针 P6）。
        */
       runLifecycle: number,
+      onMultiProjectsCommitted: (key: string | null) => void,
     ): Promise<{ workspaceKey: string | null; workspaceMode: WorkspaceMode } | null> => {
       // 先探测 Host：连不上就**不要**把界面切进 live（否则会显示"真实文件"却空空如也）
       const probe = await liveClient.workspaceIdentity().catch(() => null);
@@ -1292,6 +1301,7 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
         dispatch,
         clientFor: (mode) => (mode === 'live' ? liveClient : demoClient),
         isCancelled: cancelled,
+        onMultiProjectsCommitted,
         treeOwnership: treeLoader.current.ownership,
       });
       // 加载期间用户接管了：结果不属于当前工作区，交出 null 让恢复流程收手
@@ -1361,8 +1371,15 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
        * 那等于绕过连接结果，用一个旁路请求宣称工作区可信。
        */
       let connected: { workspaceKey: string | null; workspaceMode: WorkspaceMode } | null = null;
+      let publishedKey: string | null = null;
+      let publishedRevision: number | null = null;
+      let publishedIds: string[] = [];
       try {
-        connected = await connectOnce(cancelled, runLifecycle);
+        connected = await connectOnce(cancelled, runLifecycle, key => {
+          publishedKey = key;
+          publishedRevision = keyRevision.current();
+          publishedIds = stateRef.current.projects.map(p => p.projectId).sort();
+        });
         return connected;
       } finally {
         /*
@@ -1375,10 +1392,36 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
          * 连接自身的 Demo→Live 由编排器按"合法终态归属"处理，不会因为
          * 发起时是 Demo 就被判成过期（DR01）。
          */
-        void verificationBridge.settleConnect(op, connected, { cancelled });
+        const settled = verificationBridge.settleConnect(op, connected, { cancelled });
+        // User interaction cancels old tab restoration. It does not mean the
+        // still-visible Multi workspace should lose membership verification forever.
+        // Retire the old ticket first, then make one independent read with a new ticket.
+        if (!connected && publishedKey !== null && isCancelled()) {
+          const idsMatch = (ids: string[]) => JSON.stringify(ids.slice().sort()) === JSON.stringify(publishedIds);
+          const sameWorld = () => !cancelledByEpoch() && verificationBridge.ownsLifecycle(runLifecycle)
+            && modeRef.current === 'live' && stateRef.current.mode === 'live'
+            && stateRef.current.workspaceMode === 'multi' && stateRef.current.workspaceKey === publishedKey
+            && keyRevision.current() === publishedRevision
+            && idsMatch(stateRef.current.projects.map(p => p.projectId));
+          void settled.then(report => {
+            // Null connect can also retire as not-current when it already
+            // performed the legitimate Demo -> Live transition. The retired
+            // ticket is never used to authorize the new read.
+            if (report.status !== 'skipped' || (report.why !== 'not-requested' && report.why !== 'not-current')) return;
+            if (!shouldResyncAfterTakeover({ connected: false, published: publishedKey !== null,
+              externallyCancelled: isCancelled(), sameWorld: sameWorld(), identityPending: gate.identityPending(),
+              pendingOperations: verificationBridge.pendingOperations(), tainted: verificationBridge.tainted() })) return;
+            // The original recovery is still cancelled; this resync cannot restore tabs.
+            return addProject.resync(undefined, {
+              current: () => sameWorld() && !gate.identityPending() && !verificationBridge.tainted()
+                && verificationBridge.pendingOperations() <= 1,
+              acceptsProjects: projects => idsMatch(projects.map(p => p.projectId)),
+            });
+          }).catch(() => { /* failure remains fail-closed, never retry blindly */ });
+        }
       }
     },
-    [connectOnce, verificationBridge],
+    [connectOnce, verificationBridge, addProject, gate, keyRevision],
   );
 
   const restorer = useMemo(
@@ -1919,6 +1962,14 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
 
     return {
       sideDock,
+      openedOrderScope() {
+        const current = getState();
+        if (!gate.allowsWrite() || gate.identityPending() || restorer.isRestoring() ||
+            current.mode !== 'live' || current.workspaceMode !== 'multi') return null;
+        const verified = verificationBridge.verifiedForWrite();
+        if (!verified || verified.workspaceKey !== current.workspaceKey) return null;
+        return { workspaceKey: verified.workspaceKey, epoch: loadEpoch.current.current(), identityRevision: keyRevision.current() };
+      },
       addProject,
 
       /**
@@ -2115,6 +2166,19 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
        * R2.1：每一段副作用之前都按**发起提交时冻结的世界**重新核验。跨世界时
        * 只留一条全局提示（Host 确实改完了），绝不把结果写进这一屏。
        */
+      async copyEntry(projectId, sourcePath, targetParentDir, name, sourceAnchor, targetAnchor) {
+        if (stateRef.current.mode !== 'live' || stateRef.current.workspaceMode !== 'multi' || !liveClient.copyEntry) return unsupportedStructure();
+        return liveClient.copyEntry(projectId, sourcePath, targetParentDir, name, sourceAnchor, targetAnchor);
+      },
+
+      async applyCopyChange(outcome, intent) {
+        const result = await applyCopyChangeWithOwnership({
+          start: intent.world, outcome, host: structureRefreshHost(),
+        });
+        if (result === 'stale') dispatch({ type: 'NOTICE', message: '文件已复制，但工作区已切换；请在原项目中查看副本' });
+        return result;
+      },
+
       async applyStructureChange(outcome, intent) {
         const result = await applyStructureChangeWithOwnership({
           start: intent.world,
@@ -2605,19 +2669,31 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
           dispatch({ type: 'NOTICE', message: '正在保存中，暂时不能关闭' });
           return;
         }
-        // live：未保存就拒绝关闭（没有 discard 契约，不虚构成功）
+        const expectedLifecycle = docLifecycleOf(stateRef.current, docId);
         if (tab.dirty && tab.mode === 'live') {
-          dispatch({
-            type: 'NOTICE',
-            message: '该标签有未保存的真实文件修改：请先保存（暂不支持丢弃）',
+          const saved = await saveBeforeClose({
+            docId,
+            expectedLifecycle,
+            getState,
+            confirm: () => window.confirm('该文件有未保存修改。确定后将先保存到磁盘，再关闭；取消会保留文档和草稿。'),
+            save: () => this.saveTab(docId),
           });
-          return;
+          if (saved === 'dismissed') return;
+          if (saved !== 'saved') {
+            dispatch({
+              type: 'NOTICE',
+              message: saved === 'stale'
+                ? '文档状态已变化，已取消关闭（草稿已保留）'
+                : '保存未成功，文档仍保持打开，草稿已保留',
+            });
+            return;
+          }
         }
         if (tab.dirty && tab.mode === 'demo') {
           if (!window.confirm('该标签有未保存的演示修改，仍要关闭吗？')) return;
         }
 
-        const outcome = await closeDocumentFlow(docId);
+        const outcome = await closeDocumentFlow(docId, expectedLifecycle);
 
         if (outcome.status === 'blocked') {
           dispatch({
@@ -2651,6 +2727,34 @@ export function DocumentActionsProvider({ children }: { children: ReactNode }) {
        */
       async closeView(viewInstanceId: string) {
         const gates: CloseViewGates = arbiter;
+        const before = getState();
+        const target = instanceOf(before.viewInstances, viewInstanceId);
+        if (target && instancesOfDoc(before.viewInstances, target.docId).length === 1) {
+          const tab = before.tabs.find((item) => item.docId === target.docId);
+          if (tab?.dirty && tab.mode === 'live' &&
+              !gates.isSaving(target.docId) && !gates.isModeSwitching() &&
+              !gates.isDocClosing(target.docId) && !gates.isInstanceClosing(viewInstanceId)) {
+            const expectedLifecycle = docLifecycleOf(before, target.docId);
+            const saved = await saveBeforeClose({
+              docId: target.docId,
+              expectedLifecycle,
+              getState,
+              confirm: () => window.confirm('该文件有未保存修改。确定后将先保存到磁盘，再关闭；取消会保留文档和草稿。'),
+              save: () => this.saveTab(target.docId),
+            });
+            if (saved === 'dismissed') return { status: 'dismissed', errorCode: null };
+            if (saved !== 'saved') {
+              const errorCode = saved === 'stale' ? 'ERR_DOC_REOPENED' : 'ERR_SAVE_NOT_COMMITTED';
+              dispatch({
+                type: 'NOTICE',
+                message: saved === 'stale'
+                  ? '文档状态已变化，已取消关闭（草稿已保留）'
+                  : '保存未成功，文档仍保持打开，草稿已保留',
+              });
+              return { status: 'blocked', errorCode };
+            }
+          }
+        }
         const outcome = await closeViewInOrder(
           {
             getState: () => stateRef.current,

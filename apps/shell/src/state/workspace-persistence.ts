@@ -1,3 +1,4 @@
+import { persistableNavKey } from '../capabilities/primary-pages.ts';
 /**
  * 工作区持久化契约（S11-C）。
  *
@@ -18,7 +19,7 @@ import { legacySnapshotGaps, planLegacySlots } from './layout-operations.ts';
 import type {
   AuxTab,
   LayoutMode,
-  NavKey,
+  CoreNavKey,
   PaneId,
   ViewMode,
   WorkspaceState,
@@ -39,7 +40,7 @@ export const MAX_PATH_LENGTH = 512;
 export const MAX_ID_LENGTH = 256;
 export const MAX_SNAPSHOT_BYTES = 64 * 1024;
 
-const NAV_KEYS: readonly NavKey[] = ['projects', 'plugins', 'trash', 'diagnostics'];
+const NAV_KEYS: readonly CoreNavKey[] = ['projects', 'plugins', 'trash', 'diagnostics'];
 const AUX_TABS: readonly AuxTab[] = ['ai', 'tasks', 'diagnostics'];
 const LAYOUTS: readonly LayoutMode[] = ['single', 'vertical'];
 const PANE_IDS: readonly PaneId[] = ['primary', 'secondary'];
@@ -309,7 +310,7 @@ export function serializeWorkspace(
     savedAt: now.toISOString(),
     ui: {
       navCollapsed: state.navCollapsed,
-      navKey: state.navKey,
+      navKey: persistableNavKey(state.navKey),
       treeCollapsed: state.treeCollapsed,
       auxCollapsed: state.auxCollapsed,
       auxTab: state.auxTab,
@@ -365,13 +366,13 @@ function validateUi(raw: unknown): PersistedUi | null {
   const ratio = validateRatio(ui.splitRatio);
   if (ratio === null) return null;
   if (!isBoolean(ui.navCollapsed) || !isBoolean(ui.treeCollapsed) || !isBoolean(ui.auxCollapsed)) return null;
-  if (!NAV_KEYS.includes(ui.navKey as NavKey)) return null;
+  if (!NAV_KEYS.includes(ui.navKey as CoreNavKey)) return null;
   if (!AUX_TABS.includes(ui.auxTab as AuxTab)) return null;
   if (!LAYOUTS.includes(ui.layout as LayoutMode)) return null;
   if (!PANE_IDS.includes(ui.focusedPane as PaneId)) return null;
   return {
     navCollapsed: ui.navCollapsed,
-    navKey: ui.navKey as NavKey,
+    navKey: ui.navKey as CoreNavKey,
     treeCollapsed: ui.treeCollapsed,
     auxCollapsed: ui.auxCollapsed,
     auxTab: ui.auxTab as AuxTab,

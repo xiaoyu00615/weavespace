@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { acceptsPaletteShortcut } from './workbench-commands';
+import { consumePaletteShortcut } from './workbench-commands';
 
 function visible(node: Element | null): node is HTMLElement {
   return node instanceof HTMLElement && node.isConnected && node.getClientRects().length>0
@@ -39,9 +39,8 @@ export function useCommandPalette() {
   useEffect(()=>{
     const onKey=(event: KeyboardEvent)=>{
       const dialog=dialogRef.current;
-      if(!dialog||dialog.open||!acceptsPaletteShortcut(event,blocked(dialog)))return;
-      event.preventDefault();
-      openCommands();
+      if(!dialog)return;
+      consumePaletteShortcut(event,dialog.open,blocked(dialog),openCommands);
     };
     window.addEventListener('keydown',onKey);
     return ()=>{

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {pngFixture} from './helpers/ai-image-fixture.mjs';
 import {createRequire} from 'node:module';
 import {randomUUID} from 'node:crypto';
 import {mkdtempSync,mkdirSync,realpathSync,rmSync,writeFileSync,readFileSync,lstatSync,readdirSync,existsSync} from 'node:fs';
@@ -53,4 +54,42 @@ test('P04 wrong projectDataId and corrupted session receipt deny after restart',
  writeFileSync(marker,'FOREIGN');const s=createProjectSessionService(f.deps);
  assert.equal((await s.read(a.ref)).status,'unavailable');assert.equal((await s.append(a.ref,request())).status,'unavailable');
  assert.equal(readFileSync(marker,'utf8'),'FOREIGN');
+}));
+
+test('P05 actual owned project service writes and reopens per-turn usage sidecar',async()=>fixture(async f=>{
+ const created=await f.service.create(f.p,f.sessionId,null);assert.equal(created.status,'ready');
+ const ref=created.ref,turnId=randomUUID(),runId=randomUUID(),model={profileId:'model-main',label:'Main',wireModel:'wire-main'};
+ const at='2026-12-13T01:00:00.000Z',later='2026-12-13T01:00:01.000Z';
+ const userRequest={mutationId:randomUUID(),expectedHead:null,message:{role:'user',content:'hello'}};
+ const userMetadata={turnId,role:'user',displayName:'Tester',model,at,chars:5};
+ const user=await f.service.appendTurn(ref,userRequest,userMetadata,()=>true);assert.equal(user.status,'committed');
+ const assistantRequest={mutationId:randomUUID(),expectedHead:user.digest,message:{role:'assistant',content:'world'}};
+ const assistantMetadata={turnId,role:'assistant',userDigest:user.digest,model,at:later,chars:5};
+ const assistant=await f.service.appendTurn(ref,assistantRequest,assistantMetadata,()=>true);assert.equal(assistant.status,'committed');
+ const metrics={version:1,startedAt:at,endedAt:later,elapsedMs:1000,firstVisibleMs:120,usage:{inputTokens:10,outputTokens:5,totalTokens:15}};
+ assert.deepEqual(await f.service.writeRunMetrics(ref,user.digest,turnId,runId,assistant.digest,metrics,()=>true),{status:'committed'});
+ const reopened=createProjectSessionService(f.deps),history=await reopened.readTurns(ref,()=>true);
+ assert.equal(history.status,'ready');assert.equal(history.turns[0].status,'completed');assert.deepEqual(history.turns[0].metrics,metrics);
+ assert.ok(readdirSync(join(f.owner,'ai','sessions',f.sessionId)).some(x=>x.startsWith('turn-metrics-')));
+}));
+
+test('P06 image chunks use actual owned native namespace, survive reopening and fail on missing or foreign scope',async()=>fixture(async f=>{
+ const created=await f.service.create(f.p,f.sessionId,null);assert.equal(created.status,'ready');
+ const ref=created.ref,request={mutationId:randomUUID(),expectedHead:null,message:{role:'user',content:''}};
+ const metadata={turnId:randomUUID(),role:'user',displayName:'Tester',model:{profileId:'vision',label:'Vision',wireModel:'vision'},at:'2026-12-13T00:00:00.000Z',chars:0};
+ const image=pngFixture(400,420,0x42);assert.ok(image.length>256*1024&&image.length<=512*1024);
+ const result=await f.service.appendImageTurn(ref,request,metadata,[{mimeType:'image/png',data:image}],()=>true);
+ assert.equal(result.status,'committed');
+ const s=createProjectSessionService(f.deps);
+ const history=await s.readTurns(ref,()=>true);assert.equal(history.status,'ready');assert.equal(history.turns[0].user.commit.message.images[0].bytes,image.length);
+ const restored=await s.readTurnImages(ref,1,()=>true);assert.equal(restored.status,'ready');assert.deepEqual(restored.images[0].data,image);
+ assert.equal((await s.readTurnImages({...ref,projectDataId:randomUUID()},1,()=>true)).status,'unavailable');
+ const other=await s.create(f.p,randomUUID(),ref.projectDataId);assert.equal(other.status,'ready');
+ assert.equal((await s.readTurnImages(other.ref,1,()=>true)).status,'invalid');
+ assert.equal((await s.readTurnImages(ref,1,()=>false)).status,'unavailable');
+ const dir=join(f.owner,'ai','sessions',f.sessionId),chunks=readdirSync(dir).filter(x=>x.startsWith('image-'));
+ assert.equal(chunks.length,2);
+ rmSync(join(dir,chunks[0]));
+ assert.deepEqual(await s.readTurnImages(ref,1,()=>true),{status:'missing'});
+ assert.equal((await s.read(ref)).messages[0].images.length,1);
 }));

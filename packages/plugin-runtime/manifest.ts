@@ -33,6 +33,14 @@ export function validateManifest(manifest: unknown): ManifestViolation[] {
   if (typeof m.apiVersion !== 'string' || m.apiVersion.length === 0) {
     v.push({ field: 'apiVersion', reason: '必填' });
   }
+  if (m.displayName !== undefined &&
+      (typeof m.displayName !== 'string' || m.displayName.trim().length === 0 || Array.from(m.displayName).length > 64)) {
+    v.push({ field: 'displayName', reason: '可选中文显示名，长度为 1–64 个字符' });
+  }
+  if (m.description !== undefined &&
+      (typeof m.description !== 'string' || m.description.trim().length === 0 || Array.from(m.description).length > 180)) {
+    v.push({ field: 'description', reason: '可选用户简介，长度为 1–180 个字符' });
+  }
   if (!Array.isArray(m.fileExtensions) || m.fileExtensions.some((e) => typeof e !== 'string' || !EXT_RE.test(e))) {
     v.push({ field: 'fileExtensions', reason: '扩展名数组，形如 .md' });
   }

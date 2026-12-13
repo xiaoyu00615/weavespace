@@ -67,7 +67,7 @@ export function renderSidePanelSafely(
   input: SidePanelInput,
 ): { ok: true; node: unknown } | { ok: false } {
   try {
-    return { ok: true, node: panel.render(Object.freeze({ visiblePaneCount: input.visiblePaneCount })) };
+    return { ok: true, node: panel.render(Object.freeze({ visiblePaneCount: input.visiblePaneCount, ...(typeof input.openSettings==='function'?{openSettings:input.openSettings}:{}) })) };
   } catch {
     return { ok: false };
   }

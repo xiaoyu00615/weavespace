@@ -22,6 +22,7 @@ import {
   trashLoadKey,
   trashPanelView,
   trashRowView,
+  trashRestoreFeedback,
 } from '../../apps/shell/src/state/trash.ts';
 import {
   INITIAL_STATE,
@@ -1086,4 +1087,20 @@ test('P2-02-R1.2.1-R1 文案：外部删除导致的失效有独立说明，且�
   assert.match(message, /删除|失效/);
   assert.match(message, /恢复/);
   assert.doesNotMatch(message, /清除本应用数据/);
+});
+
+test('HF-06-04 restores display exact outcome without granting retry or claiming refresh', () => {
+  const path = 'folder/photo.bin';
+  assert.equal(trashRestoreFeedback(path, { status: 'stale' }), null);
+  const applied = trashRestoreFeedback(path, { status: 'applied', opId: 'op' });
+  assert.equal(applied?.tone, 'ok');
+  assert.match(applied?.message ?? '', /恢复到原位置/);
+  assert.match(applied?.message ?? '', /以当前核对状态为准/);
+  const conflict = trashRestoreFeedback(path, { status: 'rejected', message: TRASH_TARGET_EXISTS_MESSAGE });
+  assert.equal(conflict?.tone, 'error');
+  assert.ok(conflict?.message.includes(path) && conflict.message.includes(TRASH_TARGET_EXISTS_MESSAGE));
+  const unknown = trashRestoreFeedback(path, { status: 'unknown', opId: 'op', message: '结果未确认，不会自动重发' });
+  assert.equal(unknown?.tone, 'warn');
+  assert.match(unknown?.message ?? '', /不会自动重发/);
+  assert.deepEqual(trashRestoreFeedback(path, { status: 'blocked', reasons: ['请先关闭标签'] }), { tone: 'error', message: '请先关闭标签' });
 });

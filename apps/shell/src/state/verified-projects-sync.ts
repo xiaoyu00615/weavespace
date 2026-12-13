@@ -283,3 +283,13 @@ export function shouldInvalidateAfterRename(input: {
     origin.epoch === current.epoch
   );
 }
+
+/** A cancelled restore never gains authority back. A separate read may start
+ * only on genuine user takeover, after the old ticket has been retired. */
+export function shouldResyncAfterTakeover(input: {
+  connected: boolean; published: boolean; externallyCancelled: boolean;
+  sameWorld: boolean; identityPending: boolean; pendingOperations: number; tainted: boolean;
+}): boolean {
+  return !input.connected && input.published && input.externallyCancelled && input.sameWorld
+    && !input.identityPending && input.pendingOperations === 0 && !input.tainted;
+}

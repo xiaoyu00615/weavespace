@@ -1,0 +1,61 @@
+name: WeaveSpace AI-UX-01 primary page and profile
+on:
+  push:
+    branches: [wip/ai-ux-01-profile-navigation]
+permissions:
+  contents: read
+jobs:
+  contract:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Exact SHA
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Install locked dependencies
+        shell: bash
+        run: |
+          npm ci --ignore-scripts
+          npm ci --prefix apps/shell
+      - name: Primary page and profile contract
+        shell: bash
+        run: |
+          set -o pipefail
+          node --experimental-strip-types --test tests/suites/190-ai-ux-01-profile-navigation.test.ts tests/suites/172-workbench-preferences.test.ts tests/suites/161-ui-f06-01-side-panel-contract.test.ts tests/suites/183-settings-center-contract.test.ts tests/suites/155-ui-f04-command-palette.test.ts tests/suites/23-plugin-catalog-metadata.test.ts 2>&1 | tee ai-ux-01.tap
+      - name: Root and Shell typecheck, Shell build
+        shell: bash
+        run: |
+          npm run typecheck
+          npm --prefix apps/shell run typecheck
+          npm run build:shell
+      - name: Real production Shell Chrome profile restart
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          WS_PROFILE_EVIDENCE: ${{ runner.temp }}/ai-ux-01-browser-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -o pipefail
+          node tests/browser/190-ai-ux-01-profile-navigation.test.mjs 2>&1 | tee ai-ux-01-browser.log
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-ux-01-${{ matrix.os }}
+          path: |
+            ai-ux-01.tap
+            ai-ux-01-browser.log
+            ${{ runner.temp }}/ai-ux-01-browser-${{ github.run_id }}-${{ github.run_attempt }}/
+      - name: Source integrity
+        if: always()
+        run: git diff --exit-code HEAD --

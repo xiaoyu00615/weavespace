@@ -10,11 +10,13 @@
  * 驱动完整生命周期（选择、替换、移除、迟到读取丢弃、格式与大小门禁）。
  */
 
-/** 首版大小上限：2 MiB（读取前检查，不截断、不“部分加载”）。 */
+import { BINARY_PREVIEW_EXTENSIONS, BINARY_PREVIEW_MAX_BYTES, isBinaryPreviewExtension } from '../../../../packages/contracts/readonly-preview.ts';
+
+/** 文本大小上限：2 MiB（读取前检查，不截断、不“部分加载”）。 */
 export const QUICK_FILE_MAX_BYTES = 2 * 1024 * 1024;
 
 /** 首版只接受能力注册表已提供查看器的格式。 */
-export const QUICK_FILE_EXTENSIONS = ['.md', '.markdown', '.txt'] as const;
+export const QUICK_FILE_EXTENSIONS = ['.md', '.markdown', '.txt', ...BINARY_PREVIEW_EXTENSIONS] as const;
 
 export type QuickFileExtension = (typeof QUICK_FILE_EXTENSIONS)[number];
 
@@ -41,6 +43,7 @@ export interface QuickFile {
   readonly extension: QuickFileExtension;
   readonly size: number;
   readonly content: string;
+  readonly bytes?: Uint8Array;
 }
 
 export type QuickFileStatus = 'empty' | 'loading' | 'ready' | 'error';
@@ -67,8 +70,8 @@ export const EMPTY_QUICK_FILE_STATE: QuickFileState = Object.freeze({
 const ERROR_MESSAGES: Record<QuickFileErrorCode, string> = {
   ERR_QUICKFILE_MULTIPLE: '一次只能选择或拖入一个文件',
   ERR_QUICKFILE_DIRECTORY: '不支持文件夹：Quick File 只接受单个文件',
-  ERR_QUICKFILE_UNSUPPORTED_TYPE: '暂不支持该格式：首版仅提供 .md / .markdown / .txt 预览',
-  ERR_QUICKFILE_TOO_LARGE: '文件超过 2 MiB 上限，未读取内容',
+  ERR_QUICKFILE_UNSUPPORTED_TYPE: '暂不支持该格式：支持 Markdown、TXT、PNG、JPEG、WebP',
+  ERR_QUICKFILE_TOO_LARGE: '文件超过预览大小上限（文本 2 MiB，图片 16 MiB）',
   ERR_QUICKFILE_NOT_UTF8: '内容不是可安全预览的 UTF-8 文本（疑似二进制或编码不支持）',
   ERR_QUICKFILE_READ_FAILED: '读取文件失败，未加载任何内容',
 };
@@ -113,8 +116,9 @@ export function checkQuickFileInput(
   if (!(QUICK_FILE_EXTENSIONS as readonly string[]).includes(extension)) {
     return fail('ERR_QUICKFILE_UNSUPPORTED_TYPE');
   }
-  const max = options.maxBytes ?? QUICK_FILE_MAX_BYTES;
-  if (input.size > max) return fail('ERR_QUICKFILE_TOO_LARGE');
+  const limit = isBinaryPreviewExtension(extension) ? BINARY_PREVIEW_MAX_BYTES : QUICK_FILE_MAX_BYTES;
+  const max = Math.min(options.maxBytes ?? limit, limit);
+  if (!Number.isSafeInteger(input.size) || input.size < 0 || input.size > max) return fail('ERR_QUICKFILE_TOO_LARGE');
   return { ok: true, extension: extension as QuickFileExtension };
 }
 
@@ -182,7 +186,10 @@ export async function loadQuickFile(
   } catch {
     return fail('ERR_QUICKFILE_READ_FAILED');
   }
-  const decoded = decodeQuickFileBytes(bytes);
+  const binary = isBinaryPreviewExtension(checked.extension);
+  const limit = binary ? BINARY_PREVIEW_MAX_BYTES : QUICK_FILE_MAX_BYTES;
+  if (bytes.byteLength > Math.min(options.maxBytes ?? limit, limit)) return fail('ERR_QUICKFILE_TOO_LARGE');
+  const decoded: QuickFileDecodeResult = binary ? { ok: true, content: '' } : decodeQuickFileBytes(bytes);
   if (!decoded.ok) return decoded;
 
   sequence += 1;
@@ -194,6 +201,7 @@ export async function loadQuickFile(
       extension: checked.extension,
       size: source.size,
       content: decoded.content,
+      ...(binary ? { bytes: new Uint8Array(bytes) } : {}),
     },
   };
 }

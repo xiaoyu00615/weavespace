@@ -1,0 +1,152 @@
+name: WeaveSpace V0.1.3 AI provider model contract
+on:
+  push:
+    branches: [feat/v013-ai-provider-model, fix/v014-ai-operation-feedback, fix/v014-ai-approval-mode, fix/v014-ai-network-diagnostics, fix/v014-ai-adapter-registry]
+  pull_request:
+    paths:
+      - 'packages/contracts/ai-provider-catalog.ts'
+      - 'packages/contracts/ai-model-catalog.ts'
+      - 'tests/suites/184-ai-provider-catalog.test.ts'
+      - 'packages/ai/provider-model-config.ts'
+      - 'packages/ai/model-service.ts'
+      - 'packages/ai/chat-completions-adapter.ts'
+      - 'packages/ai/adapters/**'
+      - 'plugins/agnes-adapter/**'
+      - 'packages/contracts/ai-adapter-plugins.ts'
+      - 'apps/server/src/ai-adapter-plugins.ts'
+      - 'apps/shell/src/capabilities/**'
+      - 'apps/shell/src/components/PluginPanel.tsx'
+      - 'tests/suites/185-ai-provider-model-config.test.ts'
+      - 'apps/server/src/ai-approved-provider-store.ts'
+      - 'apps/server/src/ai-approved-catalog.ts'
+      - 'tests/suites/186-ai-approved-provider-store.test.ts'
+      - 'tests/native/ai-approved-provider-store.test.mjs'
+      - 'tests/native/ai-provider-approval-process.test.mjs'
+      - 'packages/contracts/ai-provider-settings.ts'
+      - 'packages/contracts/ai-client.ts'
+      - 'plugins/ai-chat/**'
+      - 'apps/shell/test-fixtures/**'
+      - 'tests/browser/ai-provider-settings-v2.test.mjs'
+      - 'apps/server/src/ai-provider-probe.ts'
+      - 'apps/server/src/ai-provider-probe-approval.ts'
+      - 'apps/server/src/ai-provider-native-approval.ts'
+      - 'tests/suites/187-ai-provider-probe.test.ts'
+      - 'apps/server/src/ai-provider-management.ts'
+      - 'apps/server/src/ai-provider-save-approval.ts'
+      - 'apps/server/src/ai-host-extension.ts'
+      - 'apps/server/src/ai-startup.ts'
+      - 'apps/server/src/ai-approval-preference.ts'
+      - 'apps/server/src/ai-terminal-approval.ts'
+      - 'tools/dev/ai-mode-terminal.mjs'
+      - 'tools/dev/v01-config.mjs'
+      - 'tools/dev/v01-launcher.mjs'
+      - 'tests/dev/v01-config.test.mjs'
+      - 'apps/server/src/startup-args.ts'
+      - 'apps/server/src/main.ts'
+      - 'apps/shell/src/client/ai-client.ts'
+      - 'tests/suites/188-ai-provider-management.test.ts'
+      - 'tests/native/ai-provider-management-host.test.mjs'
+      - 'tests/dev/v01-ai-bootstrap-live.test.mjs'
+      - 'tests/dev/v01-ai-bootstrap.test.mjs'
+      - 'tools/dev/v01-ai-bootstrap.mjs'
+      - 'tools/build-ai-host-config.mjs'
+      - 'tests/suites/189-ai-selection-preferences.test.ts'
+      - 'tools/dev/v012-ai-doctor.mjs'
+      - 'tests/browser/ai-provider-managed-v2.test.mjs'
+      - 'tools/browser/ai-chat-managed-host.mjs'
+      - 'tools/browser/run-ai-chat-managed.ps1'
+      - '.github/workflows/v013-ai-provider-model.yml'
+permissions:
+  contents: read
+jobs:
+  provider-contract:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Verify exact checkout
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Provider metadata and migration contract
+        run: |
+          set -o pipefail
+          node --experimental-strip-types --test tests/suites/184-ai-provider-catalog.test.ts tests/suites/185-ai-provider-model-config.test.ts tests/suites/186-ai-approved-provider-store.test.ts tests/suites/187-ai-provider-probe.test.ts tests/suites/188-ai-provider-management.test.ts tests/suites/189-ai-selection-preferences.test.ts 2>&1 | tee ai-provider-contract.tap
+      - name: Local approval mode launcher contract
+        run: node --test tests/dev/v01-config.test.mjs
+      - name: Typecheck
+        run: |
+          npm ci --ignore-scripts
+          npm run typecheck
+      - name: Build and test real Windows credential vault
+        if: runner.os == 'Windows'
+        run: |
+          set -o pipefail
+          node tools/build-ai-session-native.mjs
+          node tools/build-ai-credential-native.mjs
+          node --experimental-strip-types --test tests/native/ai-approved-provider-store.test.mjs tests/native/ai-provider-approval-process.test.mjs 2>&1 | tee ai-provider-native.tap
+      - name: AI plugin editor typecheck and production shell build
+        if: runner.os == 'Windows'
+        run: |
+          npm ci --prefix apps/shell
+          npm run typecheck:apps
+          npm run build:shell
+      - name: Real managed Host integration and launcher recovery
+        if: runner.os == 'Windows'
+        run: |
+          set -o pipefail
+          node --experimental-strip-types --test tests/native/ai-provider-management-host.test.mjs tests/native/ai-host-registration.test.mjs 2>&1 | tee ai-provider-host.tap
+          npm run test:dev-ai 2>&1 | tee ai-provider-launcher.tap
+      - name: Real Chrome provider editor fixture
+        if: runner.os == 'Windows'
+        run: |
+          set -o pipefail
+          export WS_CFG04_EVIDENCE="$(pwd)/cfg04-evidence"
+          node tests/browser/ai-provider-settings-v2.test.mjs 2>&1 | tee ai-provider-browser.tap
+      - name: Full Shell and real Managed Host V2 browser gate
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WS_CFG08_BROWSER: '1'
+        run: |
+          $env:WS_CI_OWNED_TEMP = Join-Path $env:RUNNER_TEMP "cfg08-owned-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          if (Test-Path -LiteralPath $env:WS_CI_OWNED_TEMP) { throw 'Unexpected existing fixture' }
+          New-Item -ItemType Directory -Path $env:WS_CI_OWNED_TEMP | Out-Null
+          try { & tools/browser/run-ai-chat-managed.ps1 } finally { Remove-Item -LiteralPath $env:WS_CI_OWNED_TEMP -Recurse -Force }
+      - name: Full Shell and real Managed Host personal mode browser gate
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WS_CFG08_BROWSER: '1'
+          WS_CFG08_PERSONAL: '1'
+        run: |
+          $env:WS_CI_OWNED_TEMP = Join-Path $env:RUNNER_TEMP "cfg08-personal-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          if (Test-Path -LiteralPath $env:WS_CI_OWNED_TEMP) { throw 'Unexpected existing fixture' }
+          New-Item -ItemType Directory -Path $env:WS_CI_OWNED_TEMP | Out-Null
+          try { & tools/browser/run-ai-chat-managed.ps1 } finally { Remove-Item -LiteralPath $env:WS_CI_OWNED_TEMP -Recurse -Force }
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v013-ai-provider-contract-${{ matrix.os }}
+          path: |
+            ai-provider-contract.tap
+            ai-provider-native.tap
+            ai-provider-browser.tap
+            ai-provider-host.tap
+            ai-provider-launcher.tap
+            cfg04-evidence/
+            ${{ runner.temp }}/ai-chat-managed-*/
+      - name: Source integrity
+        if: always()
+        run: git diff --exit-code HEAD --

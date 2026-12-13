@@ -4,7 +4,7 @@ import {execFileSync,spawn} from 'node:child_process';
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,existsSync,realpathSync,unlinkSync,copyFileSync} from 'node:fs';
 import {join,basename} from 'node:path';
 import {tmpdir} from 'node:os';
-import {createReleaseManager,outsideInstall,assertStagePath} from '../../tools/release/manager.mjs';
+import {createReleaseManager,outsideInstall,assertStagePath,ensureStoreKind} from '../../tools/release/manager.mjs';
 
 function fixture(fn){
  const base=mkdtempSync(join(realpathSync.native(tmpdir()),'ws-release-'));
@@ -145,4 +145,16 @@ test('REL14 Windows double-click command opens the configured menu and exits cle
   if(child.exitCode===null&&child.signalCode===null)child.kill();
   rmSync(base,{recursive:true,force:true});
  }
+});
+
+test('F07-06 release launch refuses development Store before acquiring launch lock',async()=>{
+ const base=mkdtempSync(join(realpathSync.native(tmpdir()),'ws-release-refusal-'));
+ try{
+  const root=join(base,'install'),store=join(base,'store');mkdirSync(root);mkdirSync(store);ensureStoreKind(store,'development');
+  const {launch,initializeReleaseAi}=await import('../../tools/release/launcher.mjs');
+  const manager={beginLaunch:()=>assert.fail('foreign Store must be refused before acquiring release lock')};
+  await assert.rejects(launch({manager,root,store}),/Store kind mismatch/);
+  await assert.rejects(initializeReleaseAi({manager,root,store}),/Store kind mismatch/);
+  assert.equal(existsSync(join(store,'workspace.lock')),false);
+ }finally{rmSync(base,{recursive:true,force:true});}
 });

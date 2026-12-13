@@ -379,7 +379,12 @@ export function createPluginRuntime(options: PluginRuntimeOptions = {}): PluginR
 
         // 依赖缺失 → 明确失败，且**不调用** activate（避免「假启动」）
         const manifest = manifests.get(pluginId);
-        const missing = manifest ? missingDependencies(manifest) : [];
+        // Permanent registration rejection never entered the accepted manifest
+        // registry. Retrying it must not publish ACTIVATING/ACTIVE or clear the
+        // original diagnostic. A registered plugin with missing dependencies
+        // still uses the normal retry path below.
+        if (!manifest) return record;
+        const missing = missingDependencies(manifest);
         if (missing.length > 0) {
           record.status = 'BLOCKED_DEPENDENCY';
           record.lastErrorCode = 'ERR_PLUGIN_DEPENDENCY_MISSING';
@@ -402,6 +407,8 @@ export function createPluginRuntime(options: PluginRuntimeOptions = {}): PluginR
           record.activatedAt = nowIso(clock);
           record.activationDurationMs = elapsedSince(startedAt);
           delete record.lastErrorCode;
+          delete record.lastErrorAt;
+          delete record.lastErrorMessage;
           log('PLUGIN_ACTIVATED', record, { durationMs: record.activationDurationMs });
         } catch (err) {
           // 单插件故障：记录原因、隔离该插件，Core 与其他插件继续可用

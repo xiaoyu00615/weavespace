@@ -1,127 +1,162 @@
-> **当前版本：V0.1.0-rc.1。** 本指南是普通 AI Chat 的操作说明；真实供应商 API Key、SSE、多轮会话与错误场景仍须用户在本机完成 REAL-01—07。合成 Provider CI 不替代真实供应商验收。DSH 保持关闭。
+# WeaveSpace 普通 AI Chat：当前使用与安全说明
 
-# V0.1 普通 AI Chat：本机配置与启动
+适用范围：V0.1.5 个人开发候选。本文只说明**普通 AI Chat（文本及主动添加的受支持图片）**，不启用 DSH Agent，也不开放工具调用、Shell、自动文件读取或 Agent 执行。
 
-本指南只配置普通文本 AI Chat，不启用 DSH Agent，不开放文件读取、工具调用或 Agent 执行。
+## 1. 先理解程序怎样工作
 
-## 1. 前置条件
+WeaveSpace 是本地优先、插件化的项目工作台。核心工作台负责项目、文件、布局和插件；Shell 是界面；本机 Host 管理项目授权、会话、模型请求和持久化。AI Chat 是独立插件，不是写进主程序的固定功能。
 
-- Windows Host 使用 --workspace-store 托管模式。
-- 已正常关闭正在使用该 workspace-store 的 Host；配置生成器会检查 workspace.lock 并在 Host 仍运行时拒绝执行。
-- 至少有一个通过 WeaveSpace 本机目录选择器添加、且具有精确 rootToken 的项目。
-- 一个 OpenAI-compatible Chat Completions HTTPS Endpoint。
-- 模型目录文件只保存 profile 元数据，不保存 API Key。
+普通 AI Chat 的数据边界：
 
-## 2. 查看可用于 AI Chat 的项目
+- 项目会话正文保存在所属项目的 WeaveSpace 会话存储中；停用 AI Chat 插件不会删除会话。
+- Provider 配置元数据由 Host 管理；API Key 保存在 Windows Credential Manager，不写入项目文件、模型目录 JSON、浏览器 localStorage、日志或 Git。
+- 模型请求只使用用户主动发送的文本、主动添加的受支持图片及该项目会话的 user/assistant 历史。不会自动读取项目文件、文件夹、选区、附件或整个工作区。
+- 插件可停用、重新启用；停用不等于删除会话、凭据或项目原始文件。
+- DSH Agent 与普通 Chat 分离，当前保持关闭，`executionEnabled=false`。
 
-在仓库根目录运行：
+## 2. 启动核心工作台与 AI
 
-    node --experimental-strip-types tools/build-ai-host-config.mjs --store "<workspace-store目录>" --list
+在仓库根目录使用 Node 22.23.5、npm 10.9.9。首次安装依赖：
 
-输出只包含项目 ID、显示名和不符合条件的原因，不输出本机路径或 rootToken。
-
-只有 grantSource=os-dialog、grantedAt/canonicalRoot/rootToken 完整，且当前磁盘根身份与持久化身份逐字匹配的项目可被选入。根目录被移动、替换或授权证据不完整时会被跳过。其它项目不会被静默放行。
-
-## 3. 配置模型目录
-
-复制示例：
-
-    Copy-Item config/ai-model-catalog.example.json config/ai-model-catalog.json
-
-编辑 config/ai-model-catalog.json，填入供应商实际支持的 model ID 和 HTTPS /chat/completions Endpoint。每项必须且只能包含：
-
-- id：本机 profile 唯一标识。
-- label：界面显示名称。
-- model：供应商模型 ID。
-- endpoint：完整 HTTPS Chat Completions URL。
-
-不得把 API Key、用户名、密码、URL query 或其它凭据写进 Endpoint 或 JSON。
-
-### 通用兼容接口（2026-12-09 确认）
-
-V0.1 不绑定任何供应商，使用同一个 OpenAI-compatible Chat Completions 适配器。模型目录可以包含多个独立 profile（最多 32 个），每个 profile 可配置不同的 model 与 endpoint。
-
-实际配置示意（以下是占位符，不是真实可用服务）：
-
-```json
-[
-  {
-    "id": "custom-primary",
-    "label": "自定义模型",
-    "model": "替换为供应商模型 ID",
-    "endpoint": "https://your-provider.example/v1/chat/completions"
-  }
-]
+```powershell
+npm ci --ignore-scripts
+npm ci --prefix apps/shell
 ```
 
-使用供应商文档给出的完整请求地址，不要把 API Base URL 或网页访问地址直接当作 endpoint。若文档提供 Base URL 与相对路径，按其规则拼接一次，避免重复 /v1 或 /chat/completions。实际模型 ID 必须由供应商提供。
+| 命令 | 作用 |
+|---|---|
+| `npm run dev` | 启动核心工作台；普通 AI 不会自动加载 |
+| `npm run dev:ai` | 使用同一开发 Store 显式启动普通 AI Host |
+| `npm run dev:ai:host` | 只启动 AI Host；Shell 需另行启动 |
+| `npm run dev:ui` | 只启动 Shell，要求匹配的 Host 已运行 |
+| `npm run dev:ai:init` | 首次建立或明确替换 AI 项目授权集合 |
+| `npm run dev:ai:doctor` | 只读诊断 AI Store、原生模块和批准目录状态 |
+| `npm run build:ai-native` | 构建 Session 原生模块 |
+| `node tools/build-ai-credential-native.mjs` | 构建 Credential 原生模块 |
 
-当前兼容性边界：
-- HTTPS POST，Authorization: Bearer，JSON 请求，stream=true，n=1。
-- 返回 Content-Type: text/event-stream，单个 index=0 的 choice；delta 只支持 assistant role 和字符串/空 content；正常结束须有 finish_reason=stop 与 [DONE]。
-- 不支持只提供 Responses API、非流式响应、HTTP 本地接口、自定义认证头、自动重定向、工具调用或额外推理字段的响应。声称 OpenAI-compatible 不意味着通过本版本的协议验收。
-- 不自动放宽解析器；供应商协议不符时先保留失败证据，再独立评估适配。
-- endpoint 与 model 在可信本机模型目录中配置，修改后需重新启动 Host；当前 UI 不提供动态新增供应商功能。
-- config/ai-model-catalog.json 为本机文件，已加入 Git 忽略规则；示例文件保留在仓库。
-- 只有用户主动发送的对话文本及该会话历史会发往所选供应商。请使用可信供应商并了解其数据政策；调用可能产生费用。
+默认开发 Store 在用户主目录下的 `.weavespace-dev/<worktree-hash>/store`。如果此前已使用自定义 Store，所有命令必须继续使用同一个 `--store` 参数。不要把正式安装版数据目录当作开发 Store，不要为了修复启动问题删除 `workspace.lock`、清空 Store、运行 `git clean` 或 `reset --hard`。
 
-## 4. 选择项目并启动
+例如：
 
-只授权一个项目：
+```powershell
+npm run dev:ai -- --store "D:\Workspace\weavespace-dev-data"
+```
 
-    powershell -ExecutionPolicy Bypass -File tools/start-managed-ai.ps1 -StoreDir "<workspace-store目录>" -CatalogFile "config/ai-model-catalog.json" -ProjectId "<项目ID>"
+### 首次 AI 项目授权（只做一次或在明确调整授权集合时）
 
-显式授权当前所有符合条件的项目：
+1. 先运行 `npm run dev`，通过真实本机目录选择器添加项目。
+2. 保存文档，输入 `q` 正常关闭 Host。
+3. 首次使用或原生模块更新后，构建 Session 和 Credential 原生模块。
+4. 在自己的交互式终端执行：
 
-    powershell -ExecutionPolicy Bypass -File tools/start-managed-ai.ps1 -StoreDir "<workspace-store目录>" -CatalogFile "config/ai-model-catalog.json" -AllEligibleProjects
+```powershell
+npm run dev:ai:init -- --store "D:\Workspace\weavespace-dev-data"
+```
 
--AllEligibleProjects 是显式选择，不是默认行为。生成器只把项目 ID 和 rootToken 写入 ai-host-config.json；不会写入项目根路径或 API Key。该文件默认保存在 workspace-store 中，并已加入 Git 忽略规则。
+5. 只选择确实需要 AI 访问的项目编号，输入 `APPROVE` 明确批准。不要为了省事授权所有项目。若当前不准备授权任何项目，按启动器提示选择零项目；以后需要对话时再明确授权。
 
-启动脚本会把配置内容放入当前 Host 进程的 WS_AI_HOST_CONFIG 环境变量，再以 --workspace-store 启动 Host。
+之后使用相同 Store 启动：
 
-## 5. 设置 API Key 并验收
+```powershell
+npm run dev:ai -- --store "D:\Workspace\weavespace-dev-data"
+```
 
-1. 打开 WeaveSpace。
-2. 在插件管理中启用「AI 对话」。
-3. 进入设置，选择模型 profile。
-4. 输入 API Key 并保存。
-5. 点击「测试连接」。
-6. 成功后发送一条普通文本消息，验证流式输出。
+项目授权与 Provider 配置是两件独立的事：项目授权决定 AI 可以在哪些项目会话中工作；Provider 配置决定向哪个服务商发送请求。配置 Provider 不会自动扩大项目授权。
 
-API Key 由独立 Windows 原生凭据库保存。ai-host-config.json 和模型目录均不包含密钥。
+## 3. 添加服务商与模型（当前 Provider V2）
 
-### 真实供应商 smoke test（发布门禁）
+在 WeaveSpace 中打开 AI Chat 插件的设置页，进入「模型服务商」。
 
-使用独立的测试项目、非敏感测试文字和实际供应商模型。API Key 仅在本机 AI Chat 设置中输入；不要将其交给聊天助手、任务书、GitHub Actions 或证据文件。
+1. 点击「添加服务商」。
+2. 填写服务商名称、协议（当前支持 OpenAI Chat Completions）和 HTTPS Base URL。
+3. 在服务商下添加一个或多个模型，填写供应商提供的 Model ID 和展示名称；也可使用「获取模型列表」发现候选，再由用户选择加入。
+4. 输入该服务商的 API Key。一个服务商的多个模型共享该服务商凭据。
+5. 对模型执行「测试连接」，核对真实返回结果。
+6. 点击「保存配置」。严格批准模式下会出现 Windows 本机批准窗口；逐项核对请求目标与凭据操作后再批准。保存结果经 Host 读回核对后才显示成功。
 
-| 编号 | 操作 | 验收要求 |
+Provider V2 保存成功后，新配置用于后续请求，无需重启 Host。模型列表发现与单模型连接测试是两种独立操作；获取模型列表成功不代表模型对话连接已经成功。
+
+重要规则：
+
+- API Key 只能在本机设置页输入，不要发送到 ChatGPT 对话、截图、GitHub Issue、CI 或日志。
+- 改变 Provider 的 Base URL 后，旧地址的密钥不会自动复用；需要对新地址重新输入并批准。
+- Provider、模型、密钥操作须经 Host 版本校验和批准门禁。保存未知或连接中断时，先重新读取已保存状态，不要盲目重复提交。
+- 当前协议为 HTTPS + OpenAI Chat Completions + Bearer；不自动重定向，不接受工具调用或任意额外 SSE 字段。仅仅声称 OpenAI-compatible 不保证通过严格协议检查。
+- 服务商可能按请求收费。请先确认服务商、模型和计费规则，使用非敏感测试文本。
+
+## 3A. 图片输入
+
+在服务商对应模型勾选「支持图片输入」，保存并确认生效；只在真实供应商支持图片时开启，默认关闭。选择支持图片的模型后主动添加 PNG/JPEG/WebP；每条最多 4 张，单张 5 MiB，总量 10 MiB。模型与 Host 协议均须支持；WebP 解码不可用或未确认时不发送并保留草稿，可手动改为 PNG/JPEG。不要添加密钥或隐私图片；普通连接测试不证明图片接口真实可用。切换文本模型不会静默丢弃图片草稿或图片历史。
+
+## 4. 严格批准与个人信任模式
+
+AI Provider 设置页会显示 Host 当前实际批准模式。
+
+**严格批准模式（默认、推荐）**
+- 每次模型发现、连接测试、Provider 保存均需 Windows 本机批准。
+- 拒绝、取消、超时或批准窗口不可用时，不执行对应操作。
+- 适合日常默认使用，也适合不完全信任所有本机插件的环境。
+
+**个人信任模式（仅可信本机开发环境）**
+- 由用户在 AI Provider 设置页主动选择并应用。
+- 开启时需查看启动 WeaveSpace 的终端，按提示输入 `TRUST` 加确认码，或拒绝。
+- 可以选择记住模式，或只对本次运行生效；未记住时下次启动恢复严格模式。
+- 个人模式减少逐次 Windows 批准，意味着对恶意或被攻陷的同源插件少了一层独立用户确认。当前插件不是强沙箱，因此只适用于用户明确完全信任的本机插件和开发环境，不用于共享环境或正式发行。
+
+切回严格模式可在同一设置页选择「严格批准模式」并应用；也可在启动参数中显式使用 `--approval-mode strict`。如果系统凭据库不可用、模式恢复失败或状态无法确认，应按严格模式处理，不要把未确认状态视为个人模式已安全保存。
+
+两种模式都不会改变项目授权、会话存储、密钥地址绑定、HTTPS、禁止重定向或 DSH 关闭状态。
+
+## 5. 会话、统计与上下文预算
+
+- 在 AI Chat 中先选择已授权项目，再创建或选择该项目会话。会话标题、模型选择和最近会话导航均按项目/会话范围隔离。
+- 会话正文属于项目数据；切换插件或停用插件不会删除它。
+- 逐轮 Usage 只显示供应商实际报告且由 Host 验证、持久化的 input/output/total。供应商未返回 Usage 时显示未报告或部分统计，不伪造 0。
+- 会话累计 Usage 从逐轮持久化记录派生，不另存第二份可漂移账本。
+- 上下文预算显示 Host 实际发送选择算法使用的历史消息数量与 UTF-8 字节数，按最近历史优先截断。它不是模型 Token 窗口大小，也不是剩余 Token 百分比。
+- 当前没有可信的模型 context-window 元数据与 tokenizer，因此界面显示「模型 Token 窗口：未提供」，不推算剩余 Token。
+
+## 6. 故障诊断与恢复
+
+遇到 AI Host 不可用、配置状态不明或模型未显示：
+
+1. 保存工作台文档，正常关闭启动终端中的 Host；不要强制结束其它进程。
+2. 用原 Store 和端口执行 `npm run dev:ai:doctor`（自定义 Store 时附加同一个 `--store` 参数）。
+3. 如果诊断提示原生模块缺失，再构建相应原生模块；不要为了试错清空 Store 或删除凭据。
+4. Provider V2 保存结果未知时，重新打开 Provider 设置并读取已保存配置；不要自动重发保存操作。
+5. 若凭据状态无法确认，保留现场和脱敏诊断，避免删除或覆盖旧凭据。
+
+诊断输出只提供 Store 类型、授权数量、原生模块状态及已批准目录验证状态/模型数量。不要提交完整本机路径、API Key、会话正文、项目文件或未经脱敏的日志。
+
+## 7. 当前不支持的能力
+
+- 自动读取项目文件、文件夹、选区、附件或索引。
+- 将项目文件作为模型上下文自动上传。
+- 工具调用、Shell、任意文件写入、Agent loop。
+- DSH Agent 执行；当前明确关闭。
+- Responses API、非流式供应商接口、自定义认证头、自动重定向。
+- 可信模型 Token 窗口余量计算。
+
+如果供应商协议不匹配，应保留失败码和脱敏证据，单独评估适配，不要放宽通用解析器来“让它通过”。
+
+## 8. 真实供应商最小验收（用户本机完成）
+
+CI 使用合成 Provider 和隔离凭据，不会接触用户真实 API Key，也不等于真实供应商账单验证。最终候选交付后，用户只需在原开发 Store 完成一次最小闭环，不需要重做 V0.1 的 97 项人工清单：
+
+| 编号 | 操作 | 验收 |
 |---|---|---|
-| REAL-01 | 保存凭据，测试连接 | 真实连接成功，无模拟回退；不显示或记录密钥 |
-| REAL-02 | 发送普通文字并观察响应 | 真实 SSE 正常完成；回复正确呈现 |
-| REAL-03 | 发送第二轮、刷新或重启 Host 后打开同一会话 | 已确认历史持久化；无重复追加 |
-| REAL-04 | 在响应尚未结束时取消 | 取消可观察；未完成助手消息不冒充已确认回复 |
-| REAL-05 | 供应商拒绝或网络失败 | 显示失败而非成功；无错误响应正文或密钥泄露 |
-| REAL-06 | 持续无响应达到实际超时边界 | 有界终止，不挂死工作台；无法安全复现时记录未验收，不虚报通过 |
-| REAL-07 | 核查另一未授权项目及 DSH 状态 | 未授权 AI 操作被拒；Agent executionEnabled=false |
+| REAL-01 | 添加一个真实 Provider、一个模型、输入 Key 并保存 | 本机批准完成，密钥不泄露 |
+| REAL-02 | 测试连接并发送一条非敏感文本 | 真实 SSE 完成，回复正常 |
+| REAL-03 | 在同一项目继续第二轮，刷新或重启后打开同一会话 | 历史与统计可恢复，无重复追加 |
+| REAL-04 | 在响应期间停止一次请求 | 停止有界，未完成回复不冒充已确认 |
+| REAL-05 | 观察一次正常拒绝/网络错误（若自然发生） | 明确失败，不伪造成功，不泄露密钥 |
+| REAL-06 | 核对严格/个人模式的实际本机行为 | 仅使用用户信任的插件；严格模式可恢复 |
+| REAL-07 | 核查未授权项目和 DSH | 未授权操作被拒，DSH 仍关闭 |
 
-记录固定 Git SHA、时间、供应商/model（不含密钥）、各项观察结果以及脱敏截图/日志。取消、超时或错误不可复现时，不用模拟响应冒充真实供应商测试。错误验证只在用户同意、可安全执行的独立测试配置中进行，不故意消耗大量额度。
+不要为了制造失败而消耗大量 API 额度。无法安全触发的错误场景标为 NOT_RUN，不用合成测试冒充真实验证。
 
-## 6. 项目授权更新规则
+## 9. 版本与更新边界
 
-当前 AI 项目 allowlist 是 Host 启动时的快照。AI Chat 仅展示通过 Host 当前授权检查且处于 READY 状态的项目；普通工作台仍展示原有项目列表。授权列表读取失败时不会退回到全部项目：
+当前 V0.1.5 为个人开发候选，不是正式 release；最终交付见 [V0.1.5 个人候选交付与验收](75_V0.1.5_个人候选交付与验收.md)。只有最终报告给出完整固定 SHA 且用户明确同意后，才执行对应更新步骤。更新前先保存文档、未提交草稿和当前 HEAD；在原工作目录更新，不要重 clone 到另一个默认 Store，不要执行 `reset --hard`、`clean`、删除锁或清空 Store。
 
-- 新添加项目后，先关闭 Host，再重新运行启动脚本并明确选择新项目。
-- 项目被移除、根身份变化或项目不再可用时，Host 的 Runtime 身份校验仍会拒绝旧身份。
-- 不要手工编辑 workspace.json、伪造 rootToken 或复制其它项目的身份。
-
-这是首版的明确限制。后续可以再实现经用户确认的动态逐项目授权，不通过删除 allowlist 来绕过安全边界。
-
-## 7. V0.1 能力边界
-
-- 只发送用户主动输入的文本和该会话的 user/assistant 历史。
-- 不自动读取、索引或上传项目文件、文件夹、选区或附件。
-- 不开放工具调用、Shell、文件修改或 Agent loop。
-- DSH 始终保持 blocked / isolation-unverified / executionEnabled=false。
-- 没有有效 AI 启动配置时，核心工作台仍可启动；AI 扩展保持不可用。
-
-真实供应商连接必须使用用户授权的有效 API Key 在实际 Windows Host 上单独验证。合成 Provider 的 CI 通过不能替代真实供应商验收。
+正式发布、preview/stable 通道和 DSH 启用均不属于本阶段。

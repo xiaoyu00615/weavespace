@@ -18,6 +18,11 @@
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { createAiHostExtension } from '../../apps/server/src/ai-host-extension.ts';
+import { createApprovedProviderStore } from '../../apps/server/src/ai-approved-provider-store.ts';
+import {createAdapterPluginHost,createAdapterPluginPreference} from '../../apps/server/src/ai-adapter-plugins.ts';
+import { createApprovalPreference } from '../../apps/server/src/ai-approval-preference.ts';
+import { createProviderManagement } from '../../apps/server/src/ai-provider-management.ts';
+import { createApprovedCatalogStore } from '../../apps/server/src/ai-approved-catalog.ts';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
@@ -88,13 +93,74 @@ const picker = createFakePicker([{ status: 'picked', folder: { absolutePath: roo
 const native=createRequire(import.meta.url)(resolve('packages/storage/native/windows/build/Release/ai_session_native.node'));
 const keys=new Map();
 const profile={id:'browser-test',label:'Browser test',model:'synthetic',endpoint:'https://provider.example/v1/chat/completions'};
-const models={catalog:[profile],vault:{read:k=>keys.get(k)??null,write:(k,v)=>{keys.set(k,v);return true;},remove:k=>{keys.delete(k);return true;}},canUse:()=>true,canManage:()=>true,
+const vault={read:k=>keys.get(k)??null,write:(k,v)=>{keys.set(k,v);return true;},remove:k=>{keys.delete(k);return true;}};
+const models={catalog:process.env.WS_AIUX05_BROWSER==='1'?[profile,{...profile,id:'browser-test-two',label:'Browser second',model:'synthetic-two'}]:[profile],vault,canUse:()=>true,canManage:()=>true,
  fetcher:async(_url,init)=>{
   if(init.headers.Authorization!=='Bearer synthetic-browser-key')return new Response('denied',{status:401});
-  const text='data: {"choices":[{"index":0,"delta":{"content":"验收回复"},"finish_reason":null}]}\n\ndata: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n';
+  if(process.env.WS_AIUX03_BROWSER==='1'||process.env.WS_AIUX04_BROWSER==='1'||process.env.WS_AIUX05_BROWSER==='1'||process.env.WS_AIUX06B_BROWSER==='1'){
+   const request=JSON.parse(String(init.body)),last=request.messages.at(-1)?.content??'';
+   if(last==='layout-fail')return new Response('synthetic unavailable',{status:503});
+   if(last==='usage-no-tail'){
+    const frame=value=>'data: '+JSON.stringify(value)+'\n\n';
+    const body=frame({choices:[{index:0,delta:{content:'无 Usage 回复'},finish_reason:null}]})+
+     frame({choices:[{index:0,delta:{},finish_reason:'stop'}]})+'data: [DONE]\n\n';
+    return new Response(body,{headers:{'content-type':'text/event-stream'}});
+   }
+   if(process.env.WS_AIUX06B_BROWSER==='1'&&last==='浏览器验收问题'){
+    const parts=['验','收','回复'],frame=value=>'data: '+JSON.stringify(value)+'\n\n';let timer;
+    return new Response(new ReadableStream({
+     start(controller){let i=0;const next=()=>{if(init.signal?.aborted){try{controller.close();}catch{}return;}if(i<parts.length){controller.enqueue(new TextEncoder().encode(frame({choices:[{index:0,delta:{content:parts[i++]},finish_reason:null}]})));timer=setTimeout(next,650);}else{controller.enqueue(new TextEncoder().encode(frame({choices:[{index:0,delta:{},finish_reason:'stop'}]})+frame({choices:[],usage:{prompt_tokens:3,completion_tokens:2,total_tokens:5}})+'data: [DONE]\n\n'));controller.close();}};next();},
+     cancel(){clearTimeout(timer);}
+    }),{headers:{'content-type':'text/event-stream'}});
+   }
+   if(last==='layout-markdown'||last==='layout-stream'||last==='composer-stop'){
+    const markdown=['# 标题','', '**粗体** [安全链接](https://example.test/) [危险](/api/session-token)','', '- 列表一','- 列表二','','| A | B |','| --- | --- |','| long | '+ 'x'.repeat(160)+' |','','\x60\x60\x60js','const sample = "'+'x'.repeat(260)+'";','\x60\x60\x60','','<script>window.__layoutInjected=true</script>','![remote](https://example.test/image.png)'].join('\n');
+    const parts=last==='layout-markdown'?[markdown]:['流式😀','继续生成😀','最后回复'];
+    let timer;
+    const frame=value=>'data: '+JSON.stringify(value)+'\n\n';
+    return new Response(new ReadableStream({
+     start(controller){let i=0;const next=()=>{if(init.signal?.aborted){try{controller.close();}catch{}return;}if(i<parts.length){controller.enqueue(new TextEncoder().encode(frame({choices:[{index:0,delta:{content:parts[i++]},finish_reason:null}]})));timer=setTimeout(next,last==='composer-stop'?3500:last==='layout-stream'?900:25);}else{controller.enqueue(new TextEncoder().encode(frame({choices:[{index:0,delta:{},finish_reason:'stop'}]})+'data: [DONE]\n\n'));controller.close();}};next();},
+     cancel(){clearTimeout(timer);}
+    }),{headers:{'content-type':'text/event-stream'}});
+   }
+  }
+  if(process.env.WS_AIUX06B_BROWSER==='1'){
+   // The managed-chat browser gate observes the real progressive counter, so
+   // deliberately pace one-character SSE deltas beyond its 100ms poll interval.
+   const chars=Array.from('验收回复');
+   const frames=[
+    ...chars.map(content=>'data: '+JSON.stringify({choices:[{index:0,delta:{content},finish_reason:null}]})+'\n\n'),
+    'data: '+JSON.stringify({choices:[{index:0,delta:{},finish_reason:'stop'}]})+'\n\n',
+    'data: '+JSON.stringify({choices:[],usage:{prompt_tokens:3,completion_tokens:2,total_tokens:5}})+'\n\n',
+    'data: [DONE]\n\n'
+   ];
+   return new Response(new ReadableStream({
+    start(controller){let i=0,timer;const push=()=>{if(init.signal?.aborted){try{controller.close();}catch{}return;}if(i>=frames.length){controller.close();return;}controller.enqueue(new TextEncoder().encode(frames[i++]));timer=setTimeout(push,i<=4?260:0);};push();},
+    cancel(){clearTimeout(timer);}
+   }),{headers:{'content-type':'text/event-stream'}});
+  }
+  const text='data: {"choices":[{"index":0,"delta":{"content":"验收回复"},"finish_reason":null}]}\n\ndata: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\ndata: {"choices":[],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}\n\ndata: [DONE]\n\n';
   return new Response(text,{headers:{'content-type':'text/event-stream'}});
  }};
-const server = await createShellServer({port,managedStore:{dir:storeDir,picker},createLocalExtension:deps=>createAiHostExtension({...deps,config:{native,projects:projects.filter(p=>p.projectId==='project-a').map(p=>({projectId:p.projectId,rootToken:p.rootToken})),models}})});
+const v2=process.env.WS_CFG08_BROWSER==='1';
+const personal=v2&&process.env.WS_CFG08_PERSONAL==='1';
+const server = await createShellServer({port,managedStore:{dir:storeDir,picker},createLocalExtension:deps=>{
+ const legacy=createApprovedCatalogStore(storeDir,vault);
+ const activeModels=v2?{...models,catalog:[],fetcher:async(url,init)=>{
+  if(new Headers(init.headers).get('authorization')==='Bearer network-fixture-key')throw new TypeError('private fixture details',{cause:Object.assign(Error('private network-fixture-key'),{code:'ECONNREFUSED'})});
+  if(new Headers(init.headers).get('authorization')!=='Bearer synthetic-browser-key')return new Response('denied',{status:401});
+  if(init.method==='GET')return Response.json({data:[{id:new URL(url).hostname==='apihub.agnes-ai.cn'?'agnes-3.0-flash':'synthetic'},{id:'synthetic-two'}]});
+  if(new URL(url).hostname==='apihub.agnes-ai.cn'&&JSON.parse(String(init.body)).model==='agnes-3.0-flash'){
+   // Reconstructed redacted Agnes response; synthetic metadata and counters.
+   const meta={id:'fixture-id',object:'chat.completion.chunk',created:1,model:'agnes-3.0-flash'};
+   const frames=[{...meta,choices:[{index:0,delta:{content:'验收回复'},finish_reason:null}]},{...meta,choices:[{index:0,delta:{},finish_reason:'stop'}]},{...meta,choices:[{index:0,delta:{}}],usage:{prompt_tokens:3,completion_tokens:2,total_tokens:5,fixture_extra_a:1,fixture_extra_b:2}}];
+   return new Response(frames.map(f=>'data: '+JSON.stringify(f)+'\n\n').join('')+'data: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
+  }
+  return models.fetcher(url,init);
+ }}:models;
+ const providerManagement=v2?createProviderManagement({store:createApprovedProviderStore(storeDir,vault),legacy,models:activeModels,adapterPlugins:createAdapterPluginHost(createAdapterPluginPreference(storeDir,vault)),storeScope:realpathSync.native(storeDir).toLowerCase(),actorId:deps.actorId,authorize:()=>!deps.isDisposed(),approvalMode:personal?'personal':'strict',modePreference:createApprovalPreference(storeDir,vault),approveMode:async()=>true,approveSave:async()=>{if(personal)throw Error('personal must not prompt');return true;},approveProbe:async()=>{if(personal)throw Error('personal must not prompt');return true;}}):undefined;
+ return createAiHostExtension({...deps,config:{native,projects:projects.filter(p=>p.projectId==='project-a').map(p=>({projectId:p.projectId,rootToken:p.rootToken})),models:activeModels,...(providerManagement?{providerManagement}:{catalogActivation:{store:legacy,approve:async()=>true}})}});
+}});
 
 const health = await (await fetch(`${server.url}/api/health`)).json();
 const snapshotResponse = await fetch(`${server.url}/api/workspace/state`);

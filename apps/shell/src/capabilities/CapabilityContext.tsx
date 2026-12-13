@@ -14,7 +14,9 @@ import {
   type ReactNode,
 } from 'react';
 import { createShellCapabilityRegistry, type ShellCapabilityRegistry, type ViewerResolution } from './registry';
+import { createPluginPreferenceStore, getBrowserPreferenceStorage } from '../preferences/workbench-preferences.ts';
 import { useWorkspace } from '../state/WorkspaceContext';
+import { hasDirtyViewerState } from './viewer-resolution.ts';
 
 interface CapabilityContextValue {
   registry: ShellCapabilityRegistry;
@@ -25,6 +27,7 @@ interface CapabilityContextValue {
   /** 启用/停用插件；返回失败原因供 UI 展示。 */
   setEnabled(pluginId: string, enabled: boolean): Promise<{ ok: boolean; errorCode?: string; reason?: string }>;
   toggle(pluginId: string, enabled: boolean): Promise<void>;
+  refreshHostPlugins?(): Promise<void>;
   resolveViewer(extension: string): ViewerResolution;
   notice: string;
   setNotice(message: string): void;
@@ -34,7 +37,11 @@ const CapabilityContext = createContext<CapabilityContextValue | null>(null);
 
 export function CapabilityProvider({ children }: { children: ReactNode }) {
   const { state, getState } = useWorkspace();
-  const [registry] = useState(() => createShellCapabilityRegistry({aiAllowed:()=>{const s=getState();return s.mode==='live'&&s.workspaceMode==='multi';}}));
+  const [registry] = useState(() => createShellCapabilityRegistry({
+    aiAllowed:()=>{const s=getState();return s.mode==='live'&&s.workspaceMode==='multi';},
+    preferences:createPluginPreferenceStore(getBrowserPreferenceStorage()),
+    profileStorage:getBrowserPreferenceStorage(),
+  }));
   const [ready, setReady] = useState(false);
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState('');
@@ -46,13 +53,16 @@ export function CapabilityProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     registry.setDirtyChecker((pluginId) => {
       const extensions = registry.runtime.status(pluginId)?.fileExtensions ?? [];
-      return tabsRef.current.some((tab) => tab.dirty && extensions.includes(tab.extension));
+      return hasDirtyViewerState(pluginId, tabsRef.current, extensions, registry.resolveViewer);
     });
   }, [registry]);
 
   useEffect(() => {
     let alive = true;
     const unsubscribe = registry.runtime.subscribeLifecycle(() => {
+      if (alive) setRevision((value) => value + 1);
+    });
+    const unsubscribeHost = registry.subscribeHostPlugins?.(() => {
       if (alive) setRevision((value) => value + 1);
     });
     // 显式启动（注册表构造阶段不激活任何插件）。start() 内部缓存 Promise，
@@ -65,8 +75,13 @@ export function CapabilityProvider({ children }: { children: ReactNode }) {
     return () => {
       alive = false;
       unsubscribe();
+      unsubscribeHost?.();
     };
   }, [registry]);
+
+  useEffect(()=>{
+    void registry.refreshHostPlugins?.();
+  },[registry,state.mode,state.workspaceMode,state.workspaceKey]);
 
   const value = useMemo<CapabilityContextValue>(
     () => ({
@@ -74,6 +89,7 @@ export function CapabilityProvider({ children }: { children: ReactNode }) {
       ready,
       revision,
       setEnabled: (pluginId, enabled) => registry.setEnabled(pluginId, enabled),
+      async refreshHostPlugins(){await registry.refreshHostPlugins?.();},
       async toggle(pluginId, enabled) {
         const result = await registry.setEnabled(pluginId, enabled);
         if (!result.ok) {
@@ -130,4 +146,10 @@ export function useBottomPanels() {
 export function useSidePanels() {
   const { registry, revision, ready } = useCapabilities();
   return useMemo(() => ready ? registry.sidePanels() : [], [registry, revision, ready]);
+}
+
+/** Primary pages follow the same active-owner lifecycle as Dock surfaces. */
+export function usePrimaryPages(){
+ const {registry,revision,ready}=useCapabilities();
+ return useMemo(()=>ready?registry.primaryPages():[],[registry,revision,ready]);
 }

@@ -46,3 +46,16 @@ export function acceptsPaletteShortcut(event: PaletteKey, blocked: boolean): boo
   return !blocked&&!event.defaultPrevented&&!event.repeat&&!event.isComposing&&event.keyCode!==229
     &&!event.altKey&&event.shiftKey&&event.ctrlKey!==event.metaKey&&event.key.toLowerCase()==='p';
 }
+
+/** Consume a reserved shortcut even when a competing modal prevents opening the palette. */
+export function consumePaletteShortcut(
+  event: PaletteKey & { preventDefault(): void },
+  paletteOpen: boolean,
+  blocked: boolean,
+  open: () => void,
+): boolean {
+  if (!acceptsPaletteShortcut(event, false)) return false;
+  event.preventDefault();
+  if (!paletteOpen && !blocked) open();
+  return true;
+}

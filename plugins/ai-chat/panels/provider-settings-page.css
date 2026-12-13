@@ -1,0 +1,30 @@
+.ws-ai-provider-settings{gap:14px}
+.ws-ai-provider-settings header{display:grid;gap:5px}
+.ws-ai-provider-layout{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr);gap:16px;align-items:start}
+.ws-ai-provider-layout nav{display:flex;flex-direction:column;gap:5px;min-width:0}
+.ws-ai-provider-layout nav button{display:flex;justify-content:space-between;gap:8px;overflow-wrap:anywhere}
+.ws-ai-provider-layout nav button[aria-pressed=true]{background:var(--accent-soft);font-weight:600}
+.ws-ai-provider-fields{display:flex;flex-direction:column;gap:12px;min-width:0}
+.ws-ai-provider-heading,.ws-ai-provider-actions,.ws-ai-provider-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ws-ai-provider-actions{justify-content:flex-start}
+.ws-ai-provider-model{display:grid;gap:9px;padding:12px;border:1px solid var(--border);border-radius:5px}
+.ws-ai-provider-settings label.ws-ai-provider-check{display:flex;flex-direction:row;align-items:center;gap:6px}
+.ws-ai-provider-settings label.ws-ai-provider-check input{width:auto;flex:none}
+.ws-ai-provider-footer{border-top:1px solid var(--border);padding-top:12px}
+.ws-ai-provider-footer p{flex:1;min-width:120px}
+.ws-ai-provider-footer button{font-weight:600}
+@media(max-width:640px){.ws-ai-provider-layout{grid-template-columns:1fr}.ws-ai-provider-layout nav{flex-direction:row;flex-wrap:wrap}}
+
+/* Always visible at the bottom of the plugin settings scroll area. */
+.ws-ai-provider-footer{position:sticky;bottom:0;z-index:1;background:var(--surface,#fff);padding-bottom:8px}
+.ws-ai-provider-pending{flex:0 0 100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px;border:1px solid var(--border,#ccc);border-radius:6px;background:var(--surface,#fff)}
+.ws-ai-provider-pending>div{min-width:0;flex:1}.ws-ai-provider-pending p{margin:4px 0 0}.ws-ai-provider-pending button{flex:none}
+.ws-ai-provider-result{padding:6px 8px;border-left:2px solid currentColor;margin:0;overflow-wrap:anywhere}
+.ws-ai-provider-result[data-model-result=success]{color:var(--success,#24633e)}
+.ws-ai-provider-result[data-model-result=error]{color:var(--danger,#a13030)}
+.ws-ai-provider-footer [data-provider-notice]{flex:0 0 100%;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:reduce){.ws-ai-provider-pending,.ws-ai-provider-result{animation:none;transition:none}}
+
+.ws-ai-provider-approval-mode{display:grid;gap:5px;padding:10px 12px;border:1px solid var(--border,#ccc);border-radius:6px}.ws-ai-provider-approval-mode p{margin:0}.ws-ai-provider-approval-mode code{display:block;overflow-wrap:anywhere;margin-top:5px}
+
+.ws-ai-provider-model-note{margin:-4px 0 0;color:var(--muted,#666);font-size:.9em;line-height:1.45}

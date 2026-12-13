@@ -80,6 +80,40 @@ try {
  await run('F02-reverse-boundary',async()=>{await open();const a=await step('search -> close (reverse)','close',true);const b=await step('close -> search (reverse wrap)','search',true);return a&&b;});
  await run('F03-repeat-cycle',async()=>{await open();let ok=true;for(const expected of ['close','search','close','search']){const one=await step('forward cycle',expected);ok=ok&&one;}return ok;});
  await run('F04-escape-restore',async()=>{await open();await key('Escape');const after=await snapshot();data.events.push({label:'Escape',after});return !after.open&&after.active==='workbench-command-trigger'&&after.focus;});
+ // Real CDP chord delivery; observer runs after the production window listener.
+ await ev("window.__f05Keys=[];window.addEventListener('keydown',e=>{if(e.key.toLowerCase()==='p')window.__f05Keys.push({trusted:e.isTrusted,prevented:e.defaultPrevented,ctrl:e.ctrlKey,shift:e.shiftKey,alt:e.altKey})})");
+ async function chord(modifiers=10){
+  const params={key:'P',code:'KeyP',windowsVirtualKeyCode:80,nativeVirtualKeyCode:80,modifiers};
+  await ev("window.__f05Keys.length=0");
+  await send('Input.dispatchKeyEvent',{...params,type:'rawKeyDown'});
+  await send('Input.dispatchKeyEvent',{...params,type:'keyUp'});
+  const events=await ev('window.__f05Keys');
+  if(events.length!==1||!events[0].trusted)throw Error('CDP keydown evidence missing: '+JSON.stringify(events));
+  return events[0];
+ }
+ await run('F05-reserved-chord-blocked-by-modal',async()=>{
+  // Isolated test-only competing native dialog; no synthetic KeyboardEvent.
+  await ev("(()=>{const d=document.createElement('dialog');d.id='f05-competing-modal';d.setAttribute('aria-label','F05 fixture');const b=document.createElement('button');b.textContent='fixture';d.append(b);document.body.append(d);d.showModal();b.focus()})()");
+  try{
+   const event=await chord(),after=await snapshot();
+   const competing=await ev("document.getElementById('f05-competing-modal').open");
+   data.events.push({label:'blocked reserved chord',event,after,competing});
+   return event.prevented&&event.ctrl&&event.shift&&!after.open&&competing;
+  }finally{await ev("(()=>{const d=document.getElementById('f05-competing-modal');d.close();d.remove()})()");}
+ });
+ await run('F06-reserved-chord-opens-once-and-consumes-when-open',async()=>{
+  await ev("document.getElementById('workbench-command-trigger').focus()");
+  const first=await chord(),opened=await snapshot();
+  const second=await chord(),after=await snapshot();
+  data.events.push({label:'unblocked and already open',first,opened,second,after});
+  await key('Escape');
+  return first.prevented&&opened.open&&second.prevented&&after.open&&after.inside;
+ });
+ await run('F07-conflicting-modifiers-not-consumed',async()=>{
+  const event=await chord(11),after=await snapshot();
+  data.events.push({label:'conflicting Alt',event,after});
+  return event.alt&&!event.prevented&&!after.open;
+ });
  const screenshot=await send('Page.captureScreenshot',{format:'png'});
  writeFileSync(join(dir,'browser157-final.png'),Buffer.from(screenshot.data,'base64'));
  exit=data.cases.some(x=>x.harnessError)?2:data.cases.every(x=>x.ok)?0:1;

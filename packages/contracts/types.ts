@@ -1,4 +1,4 @@
-/**
+/** 
  * 核心数据类型（P0 草案，非最终 SDK）。
  * 与 docs/04 的伪 TypeScript 对齐；字段只增不改，冻结前保持 DRAFT。
  */
@@ -105,8 +105,10 @@ export interface PluginManifest {
   requires: string[];
   requestedPermissions: string[];
   activationEvents: string[];
-  /** 可选显示名（UX-02C-01）：菜单用注册表里的真实名称，不维护第二份硬编码列表。 */
+  /** 可选显示名，供插件管理页和工作台导航使用。 */
   displayName?: string;
+  /** 面向用户的简短介绍；内置插件使用中文，最长 180 个字符。 */
+  description?: string;
   entrypoints: { host?: string; client?: string };
 }
 
@@ -120,6 +122,8 @@ export interface PluginManifest {
 export interface ViewerRenderInput {
   content: string;
   path: string;
+  /** Read-only binary input, never an editable document buffer. */
+  bytes?: Uint8Array;
 }
 
 export interface ViewerCapability {
@@ -127,6 +131,7 @@ export interface ViewerCapability {
   readonly apiVersion: string;
   /** 该实现可处理的扩展名（小写、含点）；由宿主据此选择实现。 */
   readonly extensions: readonly string[];
+  readonly acceptsBytes?: true;
   render(input: ViewerRenderInput): unknown;
 }
 
@@ -163,6 +168,8 @@ export interface BottomPanelCapability {
  */
 export interface SidePanelInput {
   readonly visiblePaneCount: number;
+  /** Opens only this contribution's settings in the shared host modal. */
+  readonly openSettings?: () => void;
 }
 
 export interface SidePanelCapability {
@@ -171,6 +178,18 @@ export interface SidePanelCapability {
   readonly apiVersion: 1;
   readonly order: number;
   render(input: SidePanelInput): unknown;
+}
+
+/**
+ * Optional owner-bound settings for one existing Side Dock contribution.
+ * The navigation identity/order/title come exclusively from the Side Dock.
+ * The plugin owns the opaque view and all of its business state; the host
+ * provides no additional project, filesystem, or credential authority.
+ */
+export interface SettingsPageCapability {
+  readonly apiVersion: 1;
+  readonly panelId: string;
+  render(): unknown;
 }
 
 /** 结构化日志记录（docs/09 必填字段）。 */
@@ -189,3 +208,19 @@ export interface LogRecord {
   durationMs?: number;
   [extra: string]: unknown;
 }
+
+/** Trusted bundled plugin primary page. No additional host authority is granted. */
+export interface PrimaryPageCapability {
+  readonly id: string;
+  readonly title: string;
+  readonly position: 'top' | 'bottom';
+  readonly order: number;
+  readonly apiVersion: 1;
+  readonly iconPath?: string;
+  render(): unknown;
+}
+
+/** Local display metadata only: not an actor ID, credential or model prompt. */
+export interface LocalProfile { readonly displayName: string; readonly bio: string }
+export interface LocalProfileReader { read(): LocalProfile; effectiveDisplayName(): string }
+export interface LocalProfileStore extends LocalProfileReader { save(value: LocalProfile): boolean }

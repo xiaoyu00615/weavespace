@@ -14,7 +14,7 @@ import {mkdtempSync,mkdirSync,rmSync,writeFileSync,readFileSync,realpathSync,exi
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {createReleaseManager} from '../../tools/release/manager.mjs';
+import {createReleaseManager,ensureStoreKind} from '../../tools/release/manager.mjs';
 
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const request=async path=>fetch('http://127.0.0.1:5178'+path,{signal:AbortSignal.timeout(3000)});
@@ -30,9 +30,25 @@ test('REL07 real pinned source prepare, REL10 actual update and rollback, REL11 
  const manager=createReleaseManager({root,remote:source});
  const managerUrl=pathToFileURL(join(source,'tools/release/manager.mjs')).href;
  const launcherUrl=pathToFileURL(join(source,'tools/release/launcher.mjs')).href;
- const snapshots=[];
+ const snapshots=[];let formalSlot;
+ const receiptKeysFile=join(base,'owned-formal-vault-keys.json');
+ // Native DLLs loaded in this test runner remain mapped on Windows. Use an
+ // isolated short-lived Node process for receipt setup and removal instead.
+ function formalReceipts(action){
+  const code=[
+   'import {readFileSync,writeFileSync,existsSync} from "node:fs";',
+   'import {createBootstrapStore,loadBootstrapVault} from '+JSON.stringify(pathToFileURL(join(formalSlot,'tools/dev/v01-ai-bootstrap.mjs')).href)+';',
+   'import {createApprovedCatalogStore} from '+JSON.stringify(pathToFileURL(join(formalSlot,'apps/server/src/ai-approved-catalog.ts')).href)+';',
+   'const o='+JSON.stringify({action,slot:formalSlot,shared,receiptKeysFile,profile,config:{version:1,projects:[{projectId:record.projectId,rootToken:record.rootToken}],catalog:[]}})+';',
+   'const vault=loadBootstrapVault(o.slot);const keys=new Set(existsSync(o.receiptKeysFile)?JSON.parse(readFileSync(o.receiptKeysFile,"utf8")):[]);',
+   'const tracked={read:k=>vault.read(k),write:(k,v)=>{keys.add(k);writeFileSync(o.receiptKeysFile,JSON.stringify([...keys]));return vault.write(k,v);},remove:k=>vault.remove(k)};',
+   'if(o.action==="save"){createBootstrapStore(o.shared,tracked,{kind:"release"}).save(o.config);createApprovedCatalogStore(o.shared,tracked).save([o.profile]);}',
+   'else{for(const k of keys){vault.remove(k);if(vault.read(k)!==null)throw Error("Owned receipt removal not confirmed");}}',
+  ].join('\n');
+  execFileSync(process.execPath,['--experimental-strip-types','--input-type=module','-e',code],{cwd:source,stdio:'inherit',timeout:30000,windowsHide:true});
+ }
  const shared=join(base,'shared'),project=join(base,'project'),configDir=join(base,'config'),aiConfig=join(configDir,'ai-config.json');
- mkdirSync(shared);mkdirSync(project);mkdirSync(configDir);writeFileSync(join(shared,'sentinel.txt'),'preserve');writeFileSync(join(project,'doc.md'),'original project bytes');
+ mkdirSync(shared);ensureStoreKind(shared,'release');mkdirSync(project);mkdirSync(configDir);writeFileSync(join(shared,'sentinel.txt'),'preserve');writeFileSync(join(project,'doc.md'),'original project bytes');
  const facts=inspectProjectRoot(project);assert.equal(facts.status,'READY');
  const record={projectId:'release-project',name:'Release project',rootDir:project,canonicalRoot:facts.canonicalRoot,rootToken:facts.rootToken,grantedAt:'2026-12-09T00:00:00.000Z',grantSource:'os-dialog'};
  writeFileSync(join(shared,'workspace.json'),serializeConfig({version:5,commitSeq:0,issuedIds:[record.projectId],revoked:[],projects:[record],hidden:[],trash:[],metadata:[]}));
@@ -51,12 +67,12 @@ test('REL07 real pinned source prepare, REL10 actual update and rollback, REL11 
  }
  async function probe(sha,name,marker,phase){
   const store=phase?shared:join(base,name);
-  if(!phase){mkdirSync(store);writeFileSync(join(store,'sentinel.txt'),'preserve');}
+  if(!phase){mkdirSync(store);ensureStoreKind(store,'release');writeFileSync(join(store,'sentinel.txt'),'preserve');}
   const code=[
    'import {createReleaseManager} from '+JSON.stringify(managerUrl)+';',
    'import {launch} from '+JSON.stringify(launcherUrl)+';',
-   'const options='+JSON.stringify({root,store,remote:source,...(phase?{aiConfig}:{})})+';',
-   'await launch({manager:createReleaseManager(options),root:options.root,store:options.store,aiConfig:options.aiConfig});',
+   'const options='+JSON.stringify({root,store,remote:source,...(phase==='formal'?{ai:true}:phase&&phase!=='formal-off'?{aiConfig}:{})})+';',
+   'await launch({manager:createReleaseManager(options),root:options.root,store:options.store,aiConfig:options.aiConfig,ai:options.ai});',
   ].join('\n');
   const child=spawn(process.execPath,['--input-type=module','-e',code],{cwd:source,stdio:['pipe','pipe','pipe'],windowsHide:true});
   let output='',stderr='',spawnError;
@@ -79,8 +95,9 @@ test('REL07 real pinned source prepare, REL10 actual update and rollback, REL11 
    const health=await request('/api/health');assert.equal(health.status,200);
    const h=await health.json();assert.equal(h.status,'APPLIED');assert.equal(h.workspaceMode,'multi');
    const projects=await request('/api/projects');const rows=(await projects.json()).projects;
-   const ai=await request('/api/extensions/ai/availability');assert.deepEqual(await ai.json(),{status:'APPLIED',available:!!phase});
+   const ai=await request('/api/extensions/ai/availability');assert.deepEqual(await ai.json(),{status:'APPLIED',available:!!phase&&phase!=='formal-off'});
    if(!phase)assert.deepEqual(rows,[]);
+   else if(phase==='formal-off')assert.deepEqual(rows.map(p=>[p.projectId,p.name,p.status]),[[record.projectId,record.name,'READY']]);
    else{
     assert.deepEqual(rows.map(p=>[p.projectId,p.name,p.status]),[[record.projectId,record.name,'READY']]);
     const token=(await (await request('/api/session-token')).json()).token;assert.ok(token);
@@ -95,7 +112,8 @@ test('REL07 real pinned source prepare, REL10 actual update and rollback, REL11 
     }
     const list=await post('list',{projectId:record.projectId});assert.deepEqual(list.sessionIds,[sessionRef.sessionId]);assert.equal(list.projectDataId,sessionRef.projectDataId);
     assert.deepEqual((await post('read',sessionRef)).messages,[]);
-    assert.deepEqual(await post('credential-status',settings),{status:'ready',configured:true});
+    assert.deepEqual(await post('credential-status',settings),{status:'ready',configured:phase!=='formal'});
+    if(phase==='formal')assert.deepEqual(await post('model-catalog',{projectId:record.projectId}),{status:'ready',catalog:[profile]});
     if(phase==='clear'){
      assert.deepEqual(await post('credential-clear',settings),{status:'ready'});
     }
@@ -158,8 +176,14 @@ test('REL07 real pinned source prepare, REL10 actual update and rollback, REL11 
    checkStores();
    console.log('REL10 actual two-version build, activation, rollback, and external-store preservation verified');
    console.log('REL11 normal shutdown, same project/store, native AI session and synthetic Windows credential preserved across A/B/A');
+   const active=manager.beginLaunch();
+   try{formalSlot=active.cwd;formalReceipts('save');}finally{active.unlock();}
+   await probe(head,'formal-on',false,'formal');
+   await probe(head,'formal-off',false,'formal-off');
+   console.log('F07 formal explicit AI boot and default opt-out verified against installed version');
   });
  }finally{
+  if(formalSlot&&existsSync(receiptKeysFile))formalReceipts('remove');
   if(existsSync(fixture))git(source,'worktree','remove','--force',fixture);
   rmSync(base,{recursive:true,force:true});
  }

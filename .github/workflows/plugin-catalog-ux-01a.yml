@@ -1,0 +1,95 @@
+name: WeaveSpace Plugin Catalog UX 01A
+on:
+  push:
+    branches:
+      - wip/plugin-catalog-ux-01a-categories
+permissions:
+  contents: read
+concurrency:
+  group: plugin-catalog-ux-01a-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  catalog:
+    runs-on: windows-latest
+    timeout-minutes: 55
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout exact source SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Setup pinned Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Verify source and establish owned TEMP
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $actual = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $actual -ne $env:GITHUB_SHA) { throw 'Checkout SHA mismatch' }
+          if ((node --version) -ne 'v22.23.5') { throw 'Unexpected Node version' }
+          $owned = node --input-type=module -e "import {realpathSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';console.log(mkdtempSync(join(realpathSync.native(tmpdir()),'ws-plugin-catalog-')))"
+          if ($LASTEXITCODE -ne 0 -or -not $owned) { throw 'Owned TEMP creation failed' }
+          "TEMP=$owned" | Add-Content $env:GITHUB_ENV
+          "TMP=$owned" | Add-Content $env:GITHUB_ENV
+          "source=$actual" | Set-Content plugin-catalog-environment.txt
+          "node=$(node --version)" | Add-Content plugin-catalog-environment.txt
+          "temp=$owned" | Add-Content plugin-catalog-environment.txt
+      - name: Install locked core dependencies
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          npm ci --ignore-scripts 2>&1 | Tee-Object -FilePath plugin-catalog-install-core.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Install locked Shell dependencies
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          npm ci --prefix apps/shell 2>&1 | Tee-Object -FilePath plugin-catalog-install-shell.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Typecheck core and test contracts
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          npm run typecheck 2>&1 | Tee-Object -FilePath plugin-catalog-typecheck-core.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Typecheck Shell UI
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          npm --prefix apps/shell run typecheck 2>&1 | Tee-Object -FilePath plugin-catalog-typecheck-shell.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build Shell UI
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          npm run build:shell 2>&1 | Tee-Object -FilePath plugin-catalog-build-shell.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Focused plugin catalog contract
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          node --experimental-strip-types --test tests/suites/23-plugin-catalog-categories.test.ts 2>&1 | Tee-Object -FilePath plugin-catalog-focused.tap
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Full unchanged P0 regression
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          npm run test:p0 2>&1 | Tee-Object -FilePath plugin-catalog-p0.tap
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify source tree remained unchanged
+        if: ${{ !cancelled() }}
+        run: |
+          git diff --exit-code HEAD --
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Preserve first-run evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin-catalog-ux-01a-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            plugin-catalog-environment.txt
+            plugin-catalog-install-core.log
+            plugin-catalog-install-shell.log
+            plugin-catalog-typecheck-core.log
+            plugin-catalog-typecheck-shell.log
+            plugin-catalog-build-shell.log
+            plugin-catalog-focused.tap
+            plugin-catalog-p0.tap
+          if-no-files-found: warn

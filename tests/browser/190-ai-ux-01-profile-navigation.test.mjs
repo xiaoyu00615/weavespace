@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdtempSync,readFileSync,existsSync,mkdirSync,writeFileSync,rmSync,openSync,closeSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {createServer} from 'node:net';
+import {once} from 'node:events';
+
+const root=process.cwd(),evidence=process.env.WS_PROFILE_EVIDENCE;
+if(process.platform!=='win32'||!evidence||!process.env.GITHUB_SHA)throw Error('isolated Windows CI fixture required');
+mkdirSync(evidence,{recursive:true});
+const chrome=[process.env.ProgramFiles,process.env['ProgramFiles(x86)']].filter(Boolean).map(p=>join(p,'Google','Chrome','Application','chrome.exe')).find(existsSync);
+assert.ok(chrome,'Chrome required');
+const temp=mkdtempSync(join(tmpdir(),'ws-aiux01-')),profile=join(temp,'chrome');
+const children=[];
+const results=[];
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+function start(exe,args,cwd,label,env=process.env){
+ const out=openSync(join(evidence,label+'.stdout.log'),'a'),err=openSync(join(evidence,label+'.stderr.log'),'a');
+ try{const p=spawn(exe,args,{cwd,env,stdio:['ignore',out,err],windowsHide:true});children.push(p);return p;}
+ finally{closeSync(out);closeSync(err);}
+}
+async function until(fn,label){for(let i=0;i<200;i++){try{const value=await fn();if(value)return value;}catch{}await delay(100);}throw Error('Timeout: '+label);}
+async function freePort(){const s=createServer();await new Promise((res,rej)=>{s.once('error',rej);s.listen(0,'127.0.0.1',res);});const p=s.address().port;await new Promise(r=>s.close(r));return p;}
+async function stop(p){
+ if(p.exitCode!==null||p.signalCode!==null)return;
+ const done=once(p,'exit');const killer=spawn('taskkill.exe',['/PID',String(p.pid),'/T','/F'],{stdio:'ignore'});
+ await once(killer,'exit');await Promise.race([done,delay(5000)]);
+ if(p.exitCode===null&&p.signalCode===null)throw Error('Owned process did not stop');
+}
+async function connect(endpoint){
+ const ws=new WebSocket(endpoint),pending=new Map();let seq=0;
+ await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('CDP connect timeout')),5000);ws.onopen=()=>{clearTimeout(timer);resolve();};ws.onerror=()=>{clearTimeout(timer);reject(Error('CDP connection failed'));};});
+ ws.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}};
+ return {ws,send(method,params={}){return new Promise((resolve,reject)=>{const id=++seq,timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout '+method));},5000);pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({id,method,params}));});}};
+}
+const nav='[data-primary-nav="plugin:weavespace.profile:profile"]',page='[data-primary-page="plugin:weavespace.profile:profile"]',name='[data-profile-name]',bio='[data-profile-bio]',save='[data-profile-save]';
+const select='[data-plugin-select="weavespace.profile"]',toggle='[data-plugin="weavespace.profile"]';
+const q=s=>'document.querySelector('+JSON.stringify(s)+')';
+let browser,cdp,p,url;
+async function ev(expression){const r=await p.send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value;}
+const wait=(expr,label=expr)=>until(()=>ev(expr),label);
+async function click(sel){
+ await wait('!!'+q(sel)+'&&!'+q(sel)+'.disabled');
+ // A mounted plugin row can be below the scrollable list viewport. Scroll first,
+ // then require the real hit target to be this element or its descendant.
+ await ev(q(sel)+'.scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"})');
+ const probe='(()=>{const el='+q(sel)+';if(!el||el.disabled)return null;const r=el.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;const hit=document.elementFromPoint(x,y);return {x,y,w:r.width,h:r.height,hit:!!hit&&el.contains(hit),target:hit?.tagName??null,targetClass:String(hit?.className??"")}})()';
+ let box;
+ try{box=await until(async()=>{const b=await ev(probe);return b?.hit&&b.w>0&&b.h>0?b:null;},'visible native click target '+sel);}
+ catch(e){console.log(JSON.stringify({event:'click-hit-test-failed',selector:sel,probe:await ev(probe)}));throw e;}
+ console.log(JSON.stringify({event:'native-click',selector:sel,...box}));
+ await p.send('Input.dispatchMouseEvent',{type:'mousePressed',x:box.x,y:box.y,button:'left',clickCount:1});
+ await p.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:box.x,y:box.y,button:'left',clickCount:1});
+}
+async function fill(sel,value){await click(sel);await p.send('Input.dispatchKeyEvent',{type:'keyDown',key:'a',code:'KeyA',modifiers:2,windowsVirtualKeyCode:65});await p.send('Input.dispatchKeyEvent',{type:'keyUp',key:'a',code:'KeyA',modifiers:2,windowsVirtualKeyCode:65});await p.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8});await p.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8});if(value)await p.send('Input.insertText',{text:value});assert.equal(await ev(q(sel)+'.value'),value);}
+async function screenshot(id){const shot=await p.send('Page.captureScreenshot',{format:'png'});writeFileSync(join(evidence,id+'.png'),Buffer.from(shot.data,'base64'));}
+function pass(id,details={}){const row={id,ok:true,...details};results.push(row);console.log(JSON.stringify(row));}
+async function launch(label){
+ const portFile=join(profile,'DevToolsActivePort');
+ if(existsSync(portFile))rmSync(portFile);
+ browser=start(chrome,['--headless=new','--no-first-run','--disable-background-networking','--remote-debugging-port=0','--remote-debugging-address=127.0.0.1','--user-data-dir='+profile,'--window-size=1280,900',url],root,label);
+ cdp=await until(()=>browser.exitCode===null&&existsSync(portFile)&&Number(readFileSync(portFile,'utf8').split(/\r?\n/)[0]),'Chrome CDP port');
+ const target=await until(async()=>{const rows=await (await fetch('http://127.0.0.1:'+cdp+'/json/list',{signal:AbortSignal.timeout(1000)})).json();return rows.find(t=>t.type==='page'&&t.url===url);},'Shell page');
+ p=await connect(target.webSocketDebuggerUrl);
+ await p.send('Runtime.enable');await p.send('Page.enable');await p.send('Page.bringToFront');
+ await wait('!!document.querySelector("#workbench-nav-projects")','Shell navigation');
+}
+async function closeBrowser(){
+ const version=await (await fetch('http://127.0.0.1:'+cdp+'/json/version')).json();
+ const b=await connect(version.webSocketDebuggerUrl);
+ p.ws.close();
+ const exited=once(browser,'exit');
+ await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Browser close timeout')),10000);b.ws.onclose=()=>{clearTimeout(timer);resolve();};b.ws.send(JSON.stringify({id:1,method:'Browser.close'}));});
+ await Promise.race([exited,delay(10000)]);
+ assert.ok(browser.exitCode!==null||browser.signalCode!==null,'Chrome process must exit before restart');
+}
+async function openProfile(){await click(nav);await wait('!!'+q(page)+'&&!!'+q(name));assert.equal(await ev('document.querySelector(".project-workspace").hidden'),true);}
+async function plugin(){await click('#workbench-nav-plugins');await click(select);await wait('!!'+q(toggle));}
+async function setActive(value){await plugin();const before=await ev(q(toggle)+'.dataset.active');assert.notEqual(before,String(value));await click(toggle);await wait(q(toggle)+'?.dataset.active==='+JSON.stringify(String(value)));await wait((value?'!!':'!')+q(nav));}
+try{
+ const port=await freePort(),unusedHostPort=await freePort();url='http://127.0.0.1:'+port+'/';
+ const vite=start(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port',String(port),'--strictPort'],join(root,'apps/shell'),'shell',{...process.env,WS_API_TARGET:'http://127.0.0.1:'+unusedHostPort});
+ await until(async()=>vite.exitCode===null&&(await fetch(url,{signal:AbortSignal.timeout(1000)})).ok,'production Shell');
+ await launch('chrome-1');
+ await wait('!!'+q(nav));
+ assert.equal(await ev(q(nav)+'.closest("ul").id'),'shell-navigation-bottom-items');
+ assert.ok(await ev(q(nav)+'.closest("ul").getBoundingClientRect().top>document.querySelector("#shell-navigation-items").getBoundingClientRect().bottom'));
+ await openProfile();assert.equal(await ev(q(name)+'.value'),'');assert.equal(await ev('document.querySelector(".ws-profile__identity h2").textContent'),'你');
+ pass('B01',{scope:'actual production Shell, Demo, isolated Chrome'});
+ await fill(name,'鱼玖');await fill(bio,'本机测试简介');await click(save);
+ await wait('document.querySelector("[data-profile-feedback]")?.dataset.profileFeedback==="saved"');
+ assert.equal(await ev('document.querySelector(".ws-profile__identity h2").textContent'),'鱼玖');
+ await screenshot('B02-profile-saved');pass('B02');
+ await p.send('Page.reload');await wait('!!'+q(nav));await openProfile();
+ assert.equal(await ev(q(name)+'.value'),'鱼玖');assert.equal(await ev(q(bio)+'.value'),'本机测试简介');pass('B03');
+ for(const key of ['trash','plugins','diagnostics','projects']){
+  await click('#workbench-nav-'+key);
+  await wait('document.querySelector("#workbench-nav-'+key+'")?.getAttribute("aria-current")==="page"');
+  assert.equal(await ev('document.querySelector(".project-workspace").hidden'),key!=='projects');
+ }
+ await openProfile();await click('.nav__toggle');await wait('!!document.querySelector(".nav--collapsed")');
+ assert.equal(await ev(q(nav)+'.getAttribute("aria-label")'),'个人资料');
+ await screenshot('B04-collapsed');await click('.nav__toggle');await wait('!document.querySelector(".nav--collapsed")');pass('B04');
+ await plugin();await click('[data-plugin-select="weavespace.image-viewer"]');await wait('!!'+q('[data-plugin="weavespace.image-viewer"]'));
+ const img='[data-plugin="weavespace.image-viewer"]';
+ assert.equal(await ev(q(img)+'.dataset.active'),'true');await click(img);await wait(q(img)+'?.dataset.active==="false"');
+ const old=await ev('localStorage.getItem("ws:preferences:v1:plugins")');assert.ok(old);
+ await setActive(false);
+ assert.equal(await ev('localStorage.getItem("ws:preferences:v1:plugins")'),old);
+ assert.equal(await ev('JSON.parse(localStorage.getItem("ws:preferences:v1:local-profile")).displayName'),'鱼玖');
+ pass('B05');
+ await closeBrowser();await launch('chrome-2');await plugin();
+ assert.equal(await ev(q(toggle)+'.dataset.active'),'false');assert.equal(await ev('!!'+q(nav)),false);
+ assert.equal(await ev('localStorage.getItem("ws:preferences:v1:plugins")'),old);
+ await setActive(true);await openProfile();assert.equal(await ev(q(name)+'.value'),'鱼玖');assert.equal(await ev(q(bio)+'.value'),'本机测试简介');pass('B06');
+ await fill(name,'');await click(save);await wait('document.querySelector("[data-profile-feedback]")?.dataset.profileFeedback==="saved"');
+ assert.equal(await ev('document.querySelector(".ws-profile__identity h2").textContent'),'你');
+ await screenshot('B07-empty-name');await closeBrowser();await launch('chrome-3');await openProfile();
+ assert.equal(await ev(q(name)+'.value'),'');assert.equal(await ev('document.querySelector(".ws-profile__identity h2").textContent'),'你');assert.equal(await ev(q(bio)+'.value'),'本机测试简介');
+ pass('B07');await closeBrowser();
+ assert.deepEqual(results.map(x=>x.id),['B01','B02','B03','B04','B05','B06','B07']);
+}catch(error){
+ try{if(p)await screenshot('failure-state');}catch{/* preserve original failure */}
+ throw error;
+}finally{
+ writeFileSync(join(evidence,'assertions.json'),JSON.stringify({sha:process.env.GITHUB_SHA,scope:'production Shell / Demo / same-origin persistent isolated Chrome profile / CDP',results},null,2));
+ p?.ws.close();
+ for(const child of children.reverse())await stop(child);
+ rmSync(temp,{recursive:true,force:true});
+}

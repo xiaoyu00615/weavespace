@@ -15,6 +15,7 @@
  */
 import { resolve } from 'node:path';
 import { createShellServer } from './server.ts';
+import {approvePersonalInTerminal} from './ai-terminal-approval.ts';
 import {readAiStartup} from './ai-startup.ts';
 import { StartupArgsError, parseStartup, type StartupArgs } from './startup-args.ts';
 
@@ -33,7 +34,7 @@ try {
 
 let createLocalExtension:ReturnType<typeof readAiStartup>;
 try{
-  if(args.mode==='managed')createLocalExtension=readAiStartup(process.env.WS_AI_HOST_CONFIG);
+  if(args.mode==='managed')createLocalExtension=readAiStartup(process.env.WS_AI_HOST_CONFIG,process.platform,undefined,resolve(args.storeDir),true,args.aiApprovalMode??'strict',args.aiApprovalMode!==undefined&&process.connected?approvePersonalInTerminal:undefined);
 }catch{
   process.stderr.write('[extension] AI startup configuration unavailable; base workspace remains enabled\n');
 }
@@ -48,13 +49,13 @@ const server =
 process.stdout.write(
   args.mode === 'managed'
     ? `[g1] live api  ${server.url}  mode=multi  store=${args.storeDir}\n` +
-        `[g1] 浏览器请访问 http://127.0.0.1:5178（Vite 会把 /api 代理到本服务）\n` +
+        `[g1] 本进程仅提供 Host API；请使用 Shell 启动器实际报告的浏览器地址（/api 代理须指向本服务）\n` +
         `[g1] 添加项目会弹出本机目录选择器；目录永远不会经由网页传入\n`
     : args.mode === 'multi'
       ? `[g1] live api  ${server.url}  mode=multi  workspace=${args.workspacePath}\n` +
-          `[g1] 浏览器请访问 http://127.0.0.1:5178（Vite 会把 /api 代理到本服务）\n`
+          `[g1] 本进程仅提供 Host API；请使用 Shell 启动器实际报告的浏览器地址（/api 代理须指向本服务）\n`
       : `[s9b] live api  ${server.url}  root=${server.rootDir}  actor=${server.actorId}\n` +
-          `[s9b] 浏览器请访问 http://127.0.0.1:5178（Vite 会把 /api 代理到本服务）\n`,
+          `[s9b] 本进程仅提供 Host API；请使用 Shell 启动器实际报告的浏览器地址（/api 代理须指向本服务）\n`,
 );
 
 let shuttingDown = false;

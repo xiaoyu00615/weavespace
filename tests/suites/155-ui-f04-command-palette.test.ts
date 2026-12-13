@@ -81,3 +81,43 @@ test('F04-P07 global host and visible entry are wired outside the hidden project
   assert.match(nav,/aria-label="命令面板"/);
   assert.match(nav,/onClick=\{onOpenCommands\}/);
 });
+
+test('F04-P08 a blocked modal consumes the palette chord without opening the palette', async () => {
+  const c = await commands();
+  const consume = (c as unknown as { consumePaletteShortcut?: (
+    event: typeof chord & { preventDefault(): void },
+    paletteOpen: boolean,
+    blocked: boolean,
+    open: () => void,
+  ) => boolean }).consumePaletteShortcut;
+  assert.equal(typeof consume, 'function', 'shortcut handler must expose a testable consume contract');
+  const exercise = (paletteOpen: boolean, blocked: boolean) => {
+    let prevented = 0;
+    let opened = 0;
+    const event = { ...chord, preventDefault: () => { prevented += 1; } };
+    const handled = consume!(event, paletteOpen, blocked, () => { opened += 1; });
+    return { handled, prevented, opened };
+  };
+  assert.deepEqual(exercise(false, true), { handled: true, prevented: 1, opened: 0 });
+  assert.deepEqual(exercise(true, false), { handled: true, prevented: 1, opened: 0 });
+  assert.deepEqual(exercise(false, false), { handled: true, prevented: 1, opened: 1 });
+  let prevented = 0;
+  const nonShortcut = { ...chord, key: 'x', preventDefault: () => { prevented += 1; } };
+  assert.equal(consume!(nonShortcut, false, true, () => assert.fail('must not open')), false);
+  assert.equal(prevented, 0);
+});
+test('F04-P09 global key listener consumes the chord before modal admission', () => {
+  const hook=readFileSync(new URL('../../apps/shell/src/commands/use-command-palette.ts',import.meta.url),'utf8');
+  assert.match(hook,/consumePaletteShortcut\(event,dialog\.open,blocked\(dialog\),openCommands\)/);
+});
+
+test('F05-NC01 reserved shortcut does not consume IME, repeats, already-handled or conflicting modifiers', async () => {
+  const c=await commands();
+  const consume=(c as unknown as {consumePaletteShortcut?: (event: typeof chord & {preventDefault():void}, paletteOpen:boolean, blocked:boolean, open:()=>void)=>boolean}).consumePaletteShortcut;
+  assert.equal(typeof consume,'function');
+  for(const patch of [{isComposing:true},{keyCode:229},{repeat:true},{defaultPrevented:true},{altKey:true},{metaKey:true},{shiftKey:false},{ctrlKey:false},{key:'s'}]){
+    let prevented=0;
+    assert.equal(consume!({...chord,...patch,preventDefault:()=>{prevented++;}},false,true,()=>assert.fail('must not open')),false,JSON.stringify(patch));
+    assert.equal(prevented,0);
+  }
+});

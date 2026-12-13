@@ -2,10 +2,10 @@
 import {spawn} from 'node:child_process';
 import {createServer} from 'node:net';
 import {join,resolve} from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createInterface} from 'node:readline';
 import {lstatSync,readFileSync,realpathSync} from 'node:fs';
-import {outsideInstall} from './manager.mjs';
+import {outsideInstall,ensureStoreKind} from './manager.mjs';
 
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 function portFree(port){
@@ -24,10 +24,23 @@ function start(args,cwd,env,ipc=false){
  if(ipc)p.on('message',m=>{if(m==='ws-release:ready')state.ready=true;});
  return state;
 }
-export async function launch({manager,root,store,aiConfig,openBrowser=false}){
+async function bootstrapFrom(release){
+ return import(pathToFileURL(join(release.cwd,'tools/dev/v01-ai-bootstrap.mjs')).href);
+}
+export async function initializeReleaseAi({manager,root,store}){
  if(process.platform!=='win32')throw Error('V0.1 launcher requires Windows');
- const data=outsideInstall(root,store);
- const env={...process.env};delete env.WS_AI_HOST_CONFIG;delete env.NODE_OPTIONS;
+ const data=ensureStoreKind(outsideInstall(root,store),'release');
+ const release=manager.beginLaunch();
+ try{
+  const bootstrap=await bootstrapFrom(release);
+  await bootstrap.initializeDevAi(release.cwd,data,{kind:'release'});
+ }finally{release.unlock();}
+}
+export async function launch({manager,root,store,aiConfig,ai=false,openBrowser=false}){
+ if(process.platform!=='win32')throw Error('V0.1 launcher requires Windows');
+ if(ai&&aiConfig)throw Error('Explicit AI bootstrap and manual AI config are mutually exclusive');
+ const data=ensureStoreKind(outsideInstall(root,store),'release');
+ const env={...process.env};for(const k of Object.keys(env))if(['WS_AI_HOST_CONFIG','NODE_OPTIONS','WS_PORT','WS_API_TARGET'].includes(k.toUpperCase()))delete env[k];
  if(aiConfig){
   const f=resolve(aiConfig),s=lstatSync(f);
   if(!s.isFile()||s.isSymbolicLink()||s.size>65536||realpathSync.native(f).toLowerCase()!==f.toLowerCase())throw Error('Invalid local AI config');
@@ -46,6 +59,7 @@ export async function launch({manager,root,store,aiConfig,openBrowser=false}){
  }
  process.on('SIGINT',stop);process.on('SIGTERM',stop);
  try{
+  if(ai){const bootstrap=await bootstrapFrom(release);env.WS_AI_HOST_CONFIG=bootstrap.createBootstrapStore(data,bootstrap.loadBootstrapVault(release.cwd),{kind:'release'}).load();}
   await portFree(5177);await portFree(5178);
   reader=createInterface({input:process.stdin,terminal:false});
   reader.on('line',line=>{if(line.trim().toLowerCase()==='q')stop();});
@@ -68,7 +82,7 @@ export async function launch({manager,root,store,aiConfig,openBrowser=false}){
   if(ready&&!requested){
    console.log('WeaveSpace '+release.sha+' READY: http://127.0.0.1:5178/');
    console.log('Save open documents in the workbench, then enter q and press Enter to close before updating.');
-   if(aiConfig){
+   if(ai||aiConfig){
     try{
      const r=await fetch('http://127.0.0.1:5178/api/extensions/ai/availability',{signal:AbortSignal.timeout(2000)});
      if(!r.ok||(await r.json()).available!==true)console.error('AI configuration not confirmed; core workspace is available.');

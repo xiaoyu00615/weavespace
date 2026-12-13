@@ -71,6 +71,8 @@ import {
 import { assertUsableIdentity, encodeExactIdentity, matchRecord, parseStoredIdentity, type ExactEntryIdentity } from './exact-identity.ts';
 import { decodeUtf8Text, encodeUtf8Text, textError } from './text-safety.ts';
 import { isTrashSizeSupported } from './trash-size.ts';
+import { BINARY_PREVIEW_MAX_BYTES, isBinaryPreviewExtension } from '../contracts/readonly-preview.ts';
+import { copyOrdinaryFile, type CopyEntryResult } from './copy-entry.ts';
 
 /** 统一错误映射在路径安全层实现（避免与 provider 循环依赖），此处转出便于调用方使用。 */
 export { mapStorageError } from './path-safety.ts';
@@ -289,6 +291,8 @@ export interface StorageProvider {
    */
   identityOf?(path: string): Promise<string | null>;
   read(path: string): Promise<ReadResult>;
+  /** Bounded read-only preview; caller supplies the independently verified exact identity. */
+  readPreview?(path: string, expectedIdentity: string): Promise<Uint8Array>;
   /** expectedVersion=null 表示"仅当不存在时创建"。 */
   writeConditional(path: string, content: string, expectedVersion: string | null): Promise<SaveResult>;
   list(dir?: string): Promise<string[]>;
@@ -355,6 +359,8 @@ export interface StorageProvider {
    * 意图里记录的那一个？"。只读、不产生副作用。
    */
   entryFacts?(path: string): Promise<EntryFacts>;
+  /** Ordinary-file copy, independent bytes, no overwrite. */
+  copyEntry?(sourcePath: string, targetParentDir: string, targetName: string, expectedIdentity: string, expectedTargetIdentity: string | null): Promise<CopyEntryResult>;
   /**
    * 把**普通文件**移入项目内回收区（UX-02C-03-P2-01）。
    *
@@ -1948,6 +1954,67 @@ export function createLocalProvider(options: LocalProviderOptions): StorageProvi
         size: info.size,
         untrusted,
       };
+    },
+
+    async copyEntry(sourcePath, targetParentDir, targetName, expectedIdentity, expectedTargetIdentity) {
+      return copyOrdinaryFile({ boundary, rootToken: establishedToken, sourcePath, targetParentDir, targetName, expectedIdentity, expectedTargetIdentity });
+    },
+
+    async readPreview(path: string, expectedIdentity: string): Promise<Uint8Array> {
+      const shape = validateEntryPath(path);
+      if (!shape.ok) throw domainError(shape.errorCode, shape.message);
+      if (isReservedPath(shape.value)) throw domainError('ERR_PATH_RESERVED','内部路径不支持预览');
+      if (!isBinaryPreviewExtension(shape.value.slice(shape.value.lastIndexOf('.')))) {
+        throw domainError('ERR_COMMAND_INVALID','不支持该只读预览格式');
+      }
+      const checkPath = () => {
+        assertRootContinuity(boundary, establishedToken);
+        const check = resolveInBoundary(boundary, shape.value);
+        if (!check.ok) throw domainError(check.errorCode, check.detail);
+        return check.absolutePath;
+      };
+      const abs = checkPath();
+      const before = await readPathIdentity(abs);
+      if (!before.ok) throw domainError(before.reason === 'not-found' ? 'ERR_RESOURCE_NOT_FOUND' : before.reason === 'permission' ? 'ERR_PERMISSION_DENIED' : 'ERR_ENTRY_IDENTITY_UNVERIFIED','无法核验预览对象');
+      if (!before.stats.isFile() || before.stats.isSymbolicLink() || before.stats.nlink !== 1n || isUntrustedResolution(abs)) {
+        throw domainError('ERR_PATH_OUTSIDE_ROOT','只允许可信普通文件');
+      }
+      if (encodeExactIdentity(before.identity) !== expectedIdentity) throw domainError('ERR_ENTRY_SOURCE_CHANGED','预览对象已变化');
+      const size = sizeAsNumber(before.stats);
+      if (size === null || size > BINARY_PREVIEW_MAX_BYTES) throw domainError('ERR_PREVIEW_TOO_LARGE','文件超过预览上限');
+      if (size === 0) throw domainError('ERR_COMMAND_INVALID','图片为空');
+      checkPath();
+      let handle: FileHandle;
+      try { handle = await open(abs,'r'); } catch(err) { throw toStorageError(err); }
+      try {
+        const verify = async () => {
+          checkPath();
+          const current = await readPathIdentity(abs);
+          const held = await readHandleIdentity(handle);
+          if (!current.ok || !held.ok || !current.stats.isFile() || !held.stats.isFile() ||
+              current.stats.nlink !== 1n || held.stats.nlink !== 1n ||
+              !sameExactIdentity(current.identity,before.identity) || !sameExactIdentity(held.identity,before.identity) ||
+              current.stats.size !== before.stats.size || held.stats.size !== before.stats.size ||
+              current.stats.mtimeNs !== before.stats.mtimeNs || held.stats.mtimeNs !== before.stats.mtimeNs ||
+              current.stats.ctimeNs !== before.stats.ctimeNs || held.stats.ctimeNs !== before.stats.ctimeNs ||
+              isUntrustedResolution(abs)) {
+            throw domainError('ERR_ENTRY_SOURCE_CHANGED','预览对象已变化');
+          }
+          checkPath();
+        };
+        await verify();
+        const bytes = Buffer.alloc(size);
+        let offset = 0;
+        while (offset < size) {
+          const result = await handle.read(bytes,offset,size-offset,offset);
+          if (result.bytesRead === 0) throw domainError('ERR_ENTRY_SOURCE_CHANGED','预览读取期间文件变化');
+          offset += result.bytesRead;
+        }
+        await verify();
+        return bytes;
+      } finally {
+        await handle.close();
+      }
     },
 
     async read(path: string): Promise<ReadResult> {

@@ -1,0 +1,63 @@
+name: WeaveSpace V0.1 developer launcher
+on:
+  push:
+    branches: [feat/v02-settings-delivery, wip/v011-hf11-validation, fix/v011-hf10-startup-diagnostics, feat/v01-developer-launcher, fix/v01-audit-f06-launcher-reliability, fix/v01-audit-f07-formal-startup, wip/v01-final-delivery-integration, main]
+  pull_request:
+    paths:
+      - 'tools/dev/v01-*.mjs'
+      - 'apps/shell/src/client/local-diagnostics.ts'
+      - 'tests/dev/v01-*.mjs'
+      - 'package.json'
+      - '.github/workflows/v01-developer-launcher.yml'
+permissions:
+  contents: read
+jobs:
+  developer-launcher:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Verify exact checkout
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+      - name: Install locked dependencies
+        shell: pwsh
+        run: |
+          npm ci --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --prefix apps/shell
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Store kind contracts
+        shell: pwsh
+        run: |
+          node --test tests/dev/v01-store-kind.test.mjs 2>&1 | Tee-Object -FilePath store-kind.tap
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Real launcher contracts
+        shell: pwsh
+        run: |
+          npm run test:dev-launcher 2>&1 | Tee-Object -FilePath developer-launcher.tap
+          exit $LASTEXITCODE
+      - name: Local diagnostic contracts
+        shell: pwsh
+        run: |
+          node --experimental-strip-types --test tests/dev/v01-diagnostics.test.mjs 2>&1 | Tee-Object -FilePath diagnostics.tap
+          exit $LASTEXITCODE
+      - name: Preserve result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: developer-launcher-evidence
+          path: |
+            developer-launcher.tap
+            store-kind.tap
+            diagnostics.tap
+          if-no-files-found: warn
+      - name: Source integrity
+        if: always()
+        run: git diff --exit-code HEAD --

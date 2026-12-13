@@ -24,7 +24,9 @@ export type AuxTab = 'ai' | 'tasks' | 'diagnostics';
  * 它和 `projects` 共用**同一个项目上下文**（`activeProjectId`），因此切换项目时
  * 回收区跟着换数据；切到 Demo/Live 时整块按模式重新判定，不沿用旧项目的记录。
  */
-export type NavKey = 'projects' | 'plugins' | 'trash' | 'diagnostics';
+export type CoreNavKey = 'projects' | 'plugins' | 'trash' | 'diagnostics';
+export type PluginNavKey = `plugin:${string}:${string}`;
+export type NavKey = CoreNavKey | PluginNavKey;
 
 /**
  * 资源与文档只描述**事实**（是目录/是文件/是链接、扩展名），
@@ -682,6 +684,8 @@ export type WorkspaceAction =
     }
   /** 只改一个组的展示模式（A / C）：与"哪个文档在前面"是两件事。 */
   | { type: 'SET_GROUP_MODE'; groupId: string; mode: ViewMode }
+  /** Apply a named, structure-only layout preset without changing document/group membership. */
+  | { type: 'APPLY_LAYOUT_PRESET'; layoutTree: LayoutTree }
   /** 旧版布局接口（A5）：仍能表达旧双窗格，但不再是新工作区的布局权威。 */
   | { type: 'SET_LAYOUT'; layout: LayoutMode }
   | { type: 'SET_SPLIT_RATIO'; ratio: number }

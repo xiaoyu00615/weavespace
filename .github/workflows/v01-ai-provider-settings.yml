@@ -1,0 +1,114 @@
+name: WeaveSpace V0.1 AI provider settings
+on:
+  push:
+    branches: [feat/v02-settings-delivery, feat/v02-ai-settings-page, wip/v011-hf11-validation, fix/v011-hf10-startup-diagnostics, fix/v011-hf09-ai-settings-history, feat/v01-ai-provider-settings, feat/v01-ai-provider-activation, feat/v01-ai-bootstrap, fix/v01-audit-f06-launcher-reliability, fix/v01-audit-f07-formal-startup, wip/v01-final-delivery-integration, main]
+  pull_request:
+    paths:
+      - 'packages/contracts/ai-model-catalog.ts'
+      - 'packages/contracts/ai-client.ts'
+      - 'packages/ai/**'
+      - 'apps/server/src/ai-*.ts'
+      - 'apps/server/src/main.ts'
+      - 'apps/shell/src/client/ai-client.ts'
+      - 'plugins/ai-chat/**'
+      - 'tests/native/ai-provider-catalog.test.mjs'
+      - 'tests/native/ai-provider-activation.test.mjs'
+      - 'tests/native/ai-settings-history.test.mjs'
+      - 'tests/browser/ai-chat-managed.test.mjs'
+      - 'tools/browser/ai-chat-managed-host.mjs'
+      - 'tests/native/ai-host-registration.test.mjs'
+      - 'tools/build-ai-host-config.mjs'
+      - 'tools/dev/v01-*.mjs'
+      - 'tools/dev/v012-ai-doctor.mjs'
+      - 'tests/dev/v01-*.mjs'
+      - 'package.json'
+      - '.github/workflows/v01-ai-provider-settings.yml'
+permissions:
+  contents: read
+jobs:
+  provider-catalog:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Verify exact checkout
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+      - name: Install locked dependencies
+        run: |
+          npm ci --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --prefix apps/shell
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Typecheck and build
+        run: |
+          npm run typecheck
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run typecheck:apps
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build:shell
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Pure metadata contracts
+        run: |
+          node --experimental-strip-types --test tests/native/ai-provider-catalog.test.mjs tests/native/ai-provider-activation.test.mjs tests/native/ai-settings-history.test.mjs 2>&1 | Tee-Object -FilePath provider-catalog.tap
+          exit $LASTEXITCODE
+      - name: Parse fixed Windows approval script without opening UI
+        run: |
+          node --experimental-strip-types --input-type=module -e "import {APPROVAL_SCRIPT_SOURCE} from './apps/server/src/ai-catalog-approval.ts'; import {writeFileSync} from 'node:fs'; writeFileSync(process.env.RUNNER_TEMP+'/ws-approval-parse.ps1',APPROVAL_SCRIPT_SOURCE)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $tokens=$null; $errors=$null
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $env:RUNNER_TEMP 'ws-approval-parse.ps1'),[ref]$tokens,[ref]$errors) | Out-Null
+          if ($errors.Count -ne 0) { throw 'Approval script parse failed' }
+      - name: Build real native backends
+        run: |
+          node tools/build-ai-session-native.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tools/build-ai-credential-native.mjs
+          exit $LASTEXITCODE
+      - name: Real Host admission and credential regressions
+        run: |
+          node --experimental-strip-types --test tests/native/ai-host-registration.test.mjs tests/native/ai-host-config-builder.test.mjs tests/native/ai-global-model-config.test.mjs 2>&1 | Tee-Object -FilePath provider-host.tap
+          exit $LASTEXITCODE
+      - name: Integrated developer launcher and AI bootstrap
+        if: github.ref_name == 'feat/v02-settings-delivery' || github.head_ref == 'feat/v02-settings-delivery' || github.ref_name == 'feat/v01-ai-bootstrap' || github.head_ref == 'feat/v01-ai-bootstrap' || github.ref_name == 'fix/v011-workbench-state' || github.head_ref == 'fix/v011-workbench-state' || github.ref_name == 'fix/v01-audit-f06-launcher-reliability' || github.head_ref == 'fix/v01-audit-f06-launcher-reliability' || github.ref_name == 'fix/v01-audit-f07-formal-startup' || github.head_ref == 'fix/v01-audit-f07-formal-startup' || github.ref_name == 'wip/v01-final-delivery-integration' || github.ref_name == 'main' || github.head_ref == 'wip/v01-final-delivery-integration'
+        run: |
+          npm run test:dev-launcher 2>&1 | Tee-Object -FilePath developer-launcher.tap
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run test:dev-ai 2>&1 | Tee-Object -FilePath developer-ai-bootstrap.tap
+          exit $LASTEXITCODE
+      - name: Real browser plugin regression
+        run: |
+          $owned = Join-Path $env:RUNNER_TEMP ('ai-provider-owned-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $owned | Out-Null
+          $env:WS_CI_OWNED_TEMP = (Resolve-Path -LiteralPath $owned).Path
+          & ./tools/browser/run-ai-chat-managed.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Preserve browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: provider-settings-browser
+          path: ${{ runner.temp }}/ai-chat-managed-${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: warn
+      - name: Preserve results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: provider-settings-evidence
+          path: |
+            provider-catalog.tap
+            provider-host.tap
+            developer-launcher.tap
+            developer-ai-bootstrap.tap
+          if-no-files-found: warn
+      - name: Source integrity
+        if: always()
+        run: git diff --exit-code HEAD --

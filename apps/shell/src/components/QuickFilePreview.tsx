@@ -23,7 +23,7 @@ export function QuickFilePreview() {
   if (!file) return null;
 
   const rendered = viewer.ok
-    ? renderViewerSafely(viewer.viewer, { content: file.content, path: file.name })
+    ? renderViewerSafely(viewer.viewer, { content: file.content, path: file.name, bytes: file.bytes })
     : null;
 
   return (

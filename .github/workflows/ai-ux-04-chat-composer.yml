@@ -1,0 +1,67 @@
+name: WeaveSpace AI-UX-04 composer contract
+on:
+  push:
+    branches: [wip/ai-ux-04-chat-composer]
+permissions:
+  contents: read
+jobs:
+  contract:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Exact SHA
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Original work state and new composer contract
+        run: |
+          set -o pipefail
+          node --experimental-strip-types --test tests/suites/170-ai-work-state.test.ts tests/suites/195-ai-ux-04-composer.test.ts tests/native/ai-renderer-client.test.mjs 2>&1 | tee ai-ux-04.tap
+      - name: Typecheck and build
+        run: |
+          npm ci --ignore-scripts
+          npm run typecheck
+          npm --prefix apps/server run typecheck
+          npm ci --prefix apps/shell
+          npm --prefix apps/shell run typecheck
+          npm run build:shell
+      - name: Actual managed Chrome composer gate
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WS_AIUX04_BROWSER: '1'
+        run: |
+          $owned = node --input-type=module -e "import {realpathSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';console.log(mkdtempSync(join(realpathSync.native(tmpdir()),'ws-aiux04-browser-')))"
+          if ($LASTEXITCODE -ne 0 -or -not $owned) { throw 'TEMP setup failed' }
+          $env:WS_CI_OWNED_TEMP=$owned
+          $env:TEMP=$owned
+          $env:TMP=$owned
+          node tools/build-ai-session-native.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'session native build failed' }
+          node tools/build-ai-credential-native.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'credential native build failed' }
+          & .\tools\browser\run-ai-chat-managed.ps1
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-ux-04-${{ matrix.os }}
+          path: |
+            ai-ux-04.tap
+            ci-exits.log
+            ${{ runner.temp }}/ai-chat-managed-${{ github.run_id }}-${{ github.run_attempt }}/
+      - name: Source integrity
+        if: always()
+        run: git diff --exit-code HEAD --

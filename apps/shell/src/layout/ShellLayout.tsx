@@ -1,5 +1,10 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { DEFAULT_PROJECT_WIDTH } from './project-sidebar-size';
+import {
+  getBrowserPreferenceStorage,
+  readProjectSidebarWidth,
+  writeProjectSidebarWidth,
+} from '../preferences/workbench-preferences.ts';
 import { computeSideDockGeometry, DEFAULT_SIDE_WIDTH } from './side-dock-size';
 import { useSideDockLayout } from './use-side-dock-layout';
 import { CommandPalette } from '../commands/command-palette';
@@ -8,11 +13,16 @@ import { SideDock } from '../components/side-dock/SideDock';
 import { SideDockResize } from '../components/side-dock/SideDockResize';
 import { ConflictBanner } from '../components/ConflictBanner';
 import { DocumentToolbar } from '../components/DocumentToolbar';
+import { useCapabilities, usePrimaryPages } from '../capabilities/CapabilityContext';
+import { isCoreNavKey, resolvePrimaryNavKey } from '../capabilities/primary-pages.ts';
+import { PrimaryPageContent } from '../components/PrimaryPageContent';
 import { GlobalNav } from '../components/GlobalNav';
 import { ProjectList } from '../components/ProjectList';
 import { ProjectTree } from '../components/ProjectTree';
 import { QuickFilePanel } from '../components/QuickFilePanel';
 import { QuickFilePreview } from '../components/QuickFilePreview';
+import { ProjectPreviewPane } from '../components/ProjectPreviewPane.tsx';
+import { useProjectPreview } from '../state/ProjectPreviewContext.tsx';
 import { SplitWorkspace } from '../components/SplitWorkspace';
 import { StatusBar } from '../components/StatusBar';
 import { BottomDock } from '../components/dock/BottomDock';
@@ -26,8 +36,16 @@ import { useWorkspace } from '../state/WorkspaceContext';
  * 布局用 CSS Grid 表达，各区域是独立组件，可单独替换而不影响其余部分。
  */
 export function ShellLayout() {
-  const { state } = useWorkspace();
+  const { state, dispatch } = useWorkspace();
+  const {ready}=useCapabilities();
+  const primaryPages=usePrimaryPages();
+  const navKey=resolvePrimaryNavKey(primaryPages,state.navKey);
+  const primaryPage=primaryPages.find(p=>p.key===navKey);
+  useLayoutEffect(()=>{
+   if(ready&&navKey!==state.navKey){dispatch({type:'SET_NAV_KEY',key:navKey});document.getElementById('workbench-nav-projects')?.focus();}
+  },[ready,navKey,state.navKey,dispatch]);
   const quick = useQuickFile();
+  const projectPreview = useProjectPreview();
   const { dialogRef, openCommands, closeCommands, restoreFocus } = useCommandPalette();
   // Quick File 只接管工作区那一块；标签、队列、草稿与项目树都不受影响
   const quickVisible = isQuickFileVisible(quick.state);
@@ -35,7 +53,8 @@ export function ShellLayout() {
   const shell = useRef<HTMLDivElement>(null);
   const sidebarId = useId();
   const [shellWidth, setShellWidth] = useState(() => window.innerWidth);
-  const [preferredWidth, setPreferredWidth] = useState(DEFAULT_PROJECT_WIDTH);
+  const [preferredWidth, setPreferredWidth] = useState(() => readProjectSidebarWidth(getBrowserPreferenceStorage()));
+  const preferredWidthRef = useRef(preferredWidth);
   const sideLayout = useSideDockLayout();
   const rightPreferred = sideLayout.snapshot.preferredWidth;
   const [priority, setPriority] = useState<'left' | 'right'>('left');
@@ -54,11 +73,12 @@ export function ShellLayout() {
     return () => observer.disconnect();
   }, []);
 
-  const onProjects = state.navKey === 'projects';
+  const onProjects = navKey === 'projects';
   // A removed separator may never receive lostpointercapture. Clear the parent-owned
   // drag transaction on hide/collapse, before the browser can paint stale resize state.
   useLayoutEffect(() => {
     if (!onProjects || state.treeCollapsed) {
+      if (drag.current) writeProjectSidebarWidth(getBrowserPreferenceStorage(), preferredWidthRef.current);
       drag.current = null;
       setResizing(false);
     }
@@ -75,8 +95,11 @@ export function ShellLayout() {
     ? [geometry.nav + 'px', geometry.left + 'px', 'minmax(0, 1fr)', geometry.right + 'px'].join(' ')
     : geometry.nav + 'px minmax(0, 1fr)';
   const changeLeft = (width: number) => {
+    const next = Math.max(bounds.min, Math.min(Math.round(width), bounds.max));
     setPriority('left');
-    setPreferredWidth(Math.max(bounds.min, Math.min(Math.round(width), bounds.max)));
+    preferredWidthRef.current = next;
+    setPreferredWidth(next);
+    return next;
   };
   const changeRight = (width: number) => {
     setPriority('right');
@@ -87,6 +110,7 @@ export function ShellLayout() {
     if (drag.current?.pointerId !== pointerId) return;
     drag.current = null;
     setResizing(false);
+    writeProjectSidebarWidth(getBrowserPreferenceStorage(), preferredWidthRef.current);
   };
 
   return (
@@ -137,7 +161,12 @@ export function ShellLayout() {
             onPointerUp={(event) => stopResize(event.pointerId)}
             onPointerCancel={(event) => stopResize(event.pointerId)}
             onLostPointerCapture={(event) => stopResize(event.pointerId)}
-            onDoubleClick={() => { setPriority('left'); setPreferredWidth(DEFAULT_PROJECT_WIDTH); }}
+            onDoubleClick={() => {
+              setPriority('left');
+              preferredWidthRef.current = DEFAULT_PROJECT_WIDTH;
+              setPreferredWidth(DEFAULT_PROJECT_WIDTH);
+              writeProjectSidebarWidth(getBrowserPreferenceStorage(), DEFAULT_PROJECT_WIDTH);
+            }}
             onKeyDown={(event) => {
               if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
               const step = event.shiftKey ? 40 : 10;
@@ -148,23 +177,18 @@ export function ShellLayout() {
                 : null;
               if (next === null) return;
               event.preventDefault();
-              changeLeft(next);
+              const width = changeLeft(next);
+              writeProjectSidebarWidth(getBrowserPreferenceStorage(), width);
             }}
           />
         )}
 
         <main className="main">
-          <DocumentToolbar />
-          {/*
-            全局编辑标签栏已经拆成每个窗格自己的 `GroupTabStrip`（R4-01）。
-            这里保留的是**文档管理**入口：它不是第二套标签栏，而是"工作区里一共
-            打开过哪些文档"的列表——休眠组里的、暂时没有视图的记录都能在这里找到。
-          */}
-          <OpenedDocumentsBar />
+          <DocumentToolbar documentSwitcher={<OpenedDocumentsBar />} />
           <div className="ws-dock-workspace">
             <ConflictBanner />
             <div className="ws-dock-content">
-              {quickVisible ? <QuickFilePreview /> : <SplitWorkspace />}
+              {projectPreview.state ? <ProjectPreviewPane /> : quickVisible ? <QuickFilePreview /> : <SplitWorkspace />}
             </div>
             <BottomDock projectVisible={onProjects} />
           </div>
@@ -177,7 +201,7 @@ export function ShellLayout() {
           onResizing={setRightResizing} />}
         <StatusBar />
       </div>
-      {state.navKey !== 'projects' && <WorkbenchSectionPage key={state.navKey} section={state.navKey} />}
+      {navKey !== 'projects' && (isCoreNavKey(navKey)?<WorkbenchSectionPage key={navKey} section={navKey}/>:primaryPage?<PrimaryPageContent key={primaryPage.key} page={primaryPage}/>:null)}
       <CommandPalette dialogRef={dialogRef} closeCommands={closeCommands} restoreFocus={restoreFocus} />
     </div>
   );

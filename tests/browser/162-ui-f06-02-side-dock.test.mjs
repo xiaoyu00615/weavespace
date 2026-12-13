@@ -55,7 +55,8 @@ try{
    const s=await snapshot('expanded');assert.equal(s.expanded,'true');
    assert.deepEqual(s.selected,['窗格概览']);assert.equal(s.tabs.length,1);
    assert.equal(s.validAria,true);assert.match(s.panelText,/可见窗格/);
-   assert.equal(await ev("document.querySelectorAll('.ws-side-dock h2').length"),1,'plugin owns its header');
+   const headings=await ev("(()=>{const h=[...document.querySelectorAll('.ws-side-dock h2')];return {all:h.length,visible:h.filter(x=>x.getClientRects().length>0).length,hiddenSettings:h.filter(x=>!x.getClientRects().length&&x.closest('dialog.ws-settings')).length}})()");
+   assert.deepEqual(headings,{all:2,visible:1,hiddenSettings:1},'only the plugin heading is visible; closed settings title remains hidden');
    await shot('expanded');
    await click('.ws-side-dock__toggle');await wait("!document.querySelector('.ws-summary-panel')");
  });
@@ -87,14 +88,14 @@ try{
  });
  await test('B04-independent-page-disable-zero-reenable',async()=>{
    const before=await dirty();await expand();
-   await click('#workbench-nav-plugins');await wait("!!document.querySelector('[data-plugin=\"weavespace.workspace-summary\"]')");
+   await click('#workbench-nav-plugins');await wait("!!document.querySelector('[data-plugin-select=\"weavespace.workspace-summary\"]')");await click('[data-plugin-select="weavespace.workspace-summary"]');await wait("!!document.querySelector('[data-plugin=\"weavespace.workspace-summary\"]')");
    assert.equal(await ev("!!document.querySelector('.ws-summary-panel')"),false,'hidden panel business must unmount');
    await click('[data-plugin="weavespace.workspace-summary"]');
    await wait("document.querySelector('[data-plugin=\"weavespace.workspace-summary\"]')?.dataset.active==='false'");
    await click('#workbench-nav-projects');await expand();
    const off=await snapshot('disabled');assert.equal(off.tabs.length,0);assert.equal(off.summary,false);same(before,off);
    assert.ok(await ev("!!document.querySelector('.ws-side-dock__empty')"));
-   await click('#workbench-nav-plugins');await wait("!!document.querySelector('[data-plugin=\"weavespace.workspace-summary\"]')");
+   await click('#workbench-nav-plugins');await wait("!!document.querySelector('[data-plugin-select=\"weavespace.workspace-summary\"]')");await click('[data-plugin-select="weavespace.workspace-summary"]');await wait("!!document.querySelector('[data-plugin=\"weavespace.workspace-summary\"]')");
    await click('[data-plugin="weavespace.workspace-summary"]');
    await wait("document.querySelector('[data-plugin=\"weavespace.workspace-summary\"]')?.dataset.active==='true'");
    await click('#workbench-nav-projects');await expand();await wait("!!document.querySelector('.ws-summary-panel')");

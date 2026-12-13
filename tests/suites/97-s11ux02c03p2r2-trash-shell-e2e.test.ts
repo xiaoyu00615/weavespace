@@ -52,7 +52,7 @@ interface Ctx {
 }
 
 async function withHost(fn: (ctx: Ctx) => Promise<void>): Promise<void> {
-  const base = await mkdtemp(join(tmpdir(), 'ws-p202-e2e-'));
+  const base = await mkdtemp(join(realpathSync.native(tmpdir()), 'ws-p202-e2e-'));
   const storeDir = join(base, 'store');
   const rootA = join(base, 'project-a');
   const rootB = join(base, 'project-b');
@@ -272,7 +272,7 @@ test('P2-02 项目隔离：A 的回收记录不会出现在 B，reducer 也按�
 
 test('P2-02 七种状态：不可恢复的四类原样回传，且 canRestore 一律 false', async () => {
   // 用真实配置直接种下终态记录（aborted / conflicted / missing / restored）
-  const base = await mkdtemp(join(tmpdir(), 'ws-p202-states-'));
+  const base = await mkdtemp(join(realpathSync.native(tmpdir()), 'ws-p202-states-'));
   const storeDir = join(base, 'store');
   const root = join(base, 'project-a');
   await mkdir(storeDir, { recursive: true });

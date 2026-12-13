@@ -4,7 +4,8 @@ $ErrorActionPreference = 'Stop'
 $root = (Get-Location).Path
 $actual = git rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or $actual -ne $env:GITHUB_SHA) { throw 'Fixed SHA mismatch' }
-$ev = Join-Path $env:RUNNER_TEMP "ai-chat-managed-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+$suffix = if ($env:WS_CFG08_PERSONAL -eq '1') { '-personal' } else { '' }
+$ev = Join-Path $env:RUNNER_TEMP "ai-chat-managed-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT$suffix"
 if (Test-Path -LiteralPath $ev) { throw 'Evidence directory already exists' }
 New-Item -ItemType Directory -Path $ev | Out-Null
 $profile = Join-Path $env:WS_CI_OWNED_TEMP 'ai-chat-chrome-profile'
@@ -46,11 +47,16 @@ try {
   @{ sha=$actual; scope='real Shell / managed Multi Host / headless Chrome CDP'; chrome=$chromePath; shellPid=$vite.Id; chromePid=$chrome.Id } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'ci-browser-context.json')
   $fixture = Join-Path $env:WS_CI_OWNED_TEMP 'ai-chat-managed-fixture'
   if (Test-Path -LiteralPath $fixture) { throw 'Managed fixture already exists' }
+  $browserTest = if ($env:WS_AI_IMAGE_BROWSER -eq '1') { 'tests/browser/ai-image-chat-managed.test.mjs' } elseif ($env:WS_AIUX06B_BROWSER -eq '1') { 'tests/browser/ai-chat-managed.test.mjs' } elseif ($env:WS_AIUX05_BROWSER -eq '1') { 'tests/browser/ai-session-navigation-managed.test.mjs' } elseif ($env:WS_AIUX04_BROWSER -eq '1') { 'tests/browser/ai-chat-composer-managed.test.mjs' } elseif ($env:WS_AIUX03_BROWSER -eq '1') { 'tests/browser/ai-conversation-layout-managed.test.mjs' } elseif ($env:WS_AIUX02A_BROWSER -eq '1') { 'tests/browser/ai-adapter-visual-managed.test.mjs' } elseif ($env:WS_AIUX02_BROWSER -eq '1') { 'tests/browser/ai-turn-managed.test.mjs' } elseif ($env:WS_CFG08_BROWSER -eq '1') { 'tests/browser/ai-provider-managed-v2.test.mjs' } else { 'tests/browser/ai-chat-managed.test.mjs' }
+  # Default managed-chat and explicit AIUX06B run the same browser contract.
+  # Select the fixture before starting the child Host so both entry points emit the same SSE events.
+  if ($browserTest -eq 'tests/browser/ai-chat-managed.test.mjs') { $env:WS_AIUX06B_BROWSER = '1' }
+  Write-Host "Managed browser contract: $browserTest; paced-chat fixture=$env:WS_AIUX06B_BROWSER"
   $dockHost = Start-Process -FilePath $nodePath -ArgumentList @('tools/browser/ai-chat-managed-host.mjs','--port','5177','--base',('"' + $fixture + '"')) -WorkingDirectory $root -RedirectStandardOutput (Join-Path $ev 'managed-host.stdout.log') -RedirectStandardError (Join-Path $ev 'managed-host.stderr.log') -PassThru
   Wait-Ready { $s=Invoke-RestMethod -Uri 'http://127.0.0.1:5177/api/workspace/state' -TimeoutSec 2; $s.status -eq 'APPLIED' -and $s.projects.Count -eq 2 -and $s.workspaceMode -eq 'multi' } $dockHost 'Managed Host'
   $doc = Join-Path $fixture 'project-a/README.md'
   $before = (Get-FileHash -LiteralPath $doc -Algorithm SHA256).Hash
-  node tests/browser/ai-chat-managed.test.mjs 2>&1 | Tee-Object -FilePath (Join-Path $ev 'ai-chat-browser-native.log')
+  node $browserTest 2>&1 | Tee-Object -FilePath (Join-Path $ev 'ai-chat-browser-native.log')
   $rc = $LASTEXITCODE
   $after = (Get-FileHash -LiteralPath $doc -Algorithm SHA256).Hash
   @{ before=$before; after=$after; unchanged=($before -eq $after) } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'managed-fixture-hash.json')

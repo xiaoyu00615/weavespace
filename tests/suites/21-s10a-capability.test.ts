@@ -20,6 +20,7 @@ import {
 } from '../../packages/plugin-runtime/index.ts';
 import type { PluginManifest, ViewerCapability } from '../../packages/contracts/types.ts';
 import { createHarness } from '../helpers.ts';
+import { hasDirtyViewerState, resolveExactThenFallback } from '../../apps/shell/src/capabilities/viewer-resolution.ts';
 
 const ROOT = process.cwd();
 
@@ -230,10 +231,60 @@ test('S10A-05 停用 Markdown → .md 由通用文本能力接管；树与 Core 
   const txtRecord = runtime.status(txt.id);
   assert.deepEqual(txtRecord?.capabilities, ['file.viewer']);
 
-  // 未声明 file.viewer 的扩展名不会被"顺手"接管
-  const unknown = runtime.resolveCapability('file.viewer', { extension: '.psd' });
-  assert.equal(unknown.ok, false);
-  assert.equal(unknown.ok ? '' : unknown.errorCode, 'ERR_CAPABILITY_MISSING');
+  // 未知扩展名可回退到已启用的纯文本插件，便于编辑 .json/.ts/.py/.yaml 等文本文件。
+  // 精确查看器仍优先；回退不可用时保留原始缺失诊断。
+  const exactUnknown = () => runtime.resolveCapability<ViewerCapability>('file.viewer', { extension: '.json' });
+  const textFallback = () => runtime.resolveCapability<ViewerCapability>('file.viewer', {
+    extension: '.txt',
+    preferPluginId: txt.id,
+  });
+  const unknown = resolveExactThenFallback(
+    exactUnknown,
+    textFallback,
+    () => runtime.status(txt.id)?.status === 'ACTIVE',
+  );
+  assert.equal(unknown.ok, true);
+  if (unknown.ok) assert.equal(unknown.provider.pluginId, txt.id);
+
+  // 停用纯文本插件后，不得借用别的插件或伪造一个回退能力。
+  await runtime.deactivate(txt.id);
+  const unavailableFallback = resolveExactThenFallback(
+    exactUnknown,
+    textFallback,
+    () => runtime.status(txt.id)?.status === 'ACTIVE',
+  );
+  assert.equal(unavailableFallback.ok, false);
+  assert.equal(unavailableFallback.ok ? '' : unavailableFallback.errorCode, 'ERR_CAPABILITY_MISSING');
+});
+
+
+test('S10A-05c 精确扩展能力优先；只有精确缺失才尝试纯文本回退', () => {
+  let fallbackCalls = 0;
+  const exact = { ok: true as const, providerId: 'image-viewer' };
+  const chosen = resolveExactThenFallback(
+    () => exact,
+    () => { fallbackCalls += 1; return { ok: true as const, providerId: 'plaintext' }; },
+    () => true,
+  );
+  assert.equal(chosen.providerId, 'image-viewer');
+  assert.equal(fallbackCalls, 0);
+
+  const missing = { ok: false as const, errorCode: 'ERR_CAPABILITY_MISSING' };
+  const fallback = resolveExactThenFallback(
+    () => missing,
+    () => { fallbackCalls += 1; return { ok: true as const, providerId: 'plaintext' }; },
+    () => true,
+  );
+  assert.equal(fallback.ok, true);
+  if (fallback.ok) assert.equal(fallback.providerId, 'plaintext');
+  assert.equal(fallbackCalls, 1);
+
+  const denied = resolveExactThenFallback(
+    () => missing,
+    () => { throw new Error('fallback must not run'); },
+    () => false,
+  );
+  assert.equal(denied, missing);
 });
 
 test('S10A-05b 存在未保存内容时停用被拒绝（不丢草稿）', async () => {
@@ -460,4 +511,40 @@ test('S10A-08c 插件面板读取的是真实 Runtime 状态', async () => {
   assert.match(panel, /registry\.list\(\)/, '面板必须来自注册表而不是硬编码列表');
   assert.match(panel, /toggle\(/, '面板必须能启用/停用');
   assert.equal(/插件中心（后续阶段）/.test(panel), false);
+});
+
+test('S10A-05d 通用文本回退也受未保存草稿停用保护', async () => {
+  const txt = await readManifest('plugins/plaintext/manifest.json');
+  const md = await readManifest('plugins/markdown/manifest.json');
+  const tabs = [{ extension: '.json', dirty: true }];
+  const runtime = createPluginRuntime({ hasDirtyState: (id) =>
+    hasDirtyViewerState(id, tabs, runtime.status(id)?.fileExtensions ?? [], resolveViewer)
+  });
+  const resolveViewer = (extension: string) => {
+    const chosen = resolveExactThenFallback(
+      () => runtime.resolveCapability<ViewerCapability>('file.viewer', { extension }),
+      () => runtime.resolveCapability<ViewerCapability>('file.viewer', { extension: '.txt', preferPluginId: txt.id }),
+      () => runtime.status(txt.id)?.status === 'ACTIVE',
+    );
+    return chosen.ok ? { ok: true as const, providerId: chosen.provider.pluginId } : { ok: false as const };
+  };
+  assert.equal(runtime.register(txt, moduleWith(fakeViewer(txt.fileExtensions, 'text'))).ok, true);
+  assert.equal(runtime.register(md, moduleWith(fakeViewer(md.fileExtensions, 'md'))).ok, true);
+  await runtime.activate(txt.id);
+  await runtime.activate(md.id);
+  assert.equal(hasDirtyViewerState(txt.id, tabs, txt.fileExtensions, resolveViewer), true);
+  assert.equal(hasDirtyViewerState(md.id, tabs, md.fileExtensions, resolveViewer), false);
+  const denied = await runtime.deactivate(txt.id);
+  assert.equal(denied.errorCode, 'ERR_PLUGIN_DEACTIVATE_BLOCKED');
+  assert.equal(runtime.status(txt.id)?.status, 'ACTIVE');
+  assert.equal((await runtime.deactivate(md.id)).ok, true, 'unrelated plugin remains stoppable');
+  tabs[0].dirty = false;
+  assert.equal((await runtime.deactivate(txt.id)).ok, true, 'clean fallback document does not block');
+});
+
+test('S10A-05e 声明格式保护不降级，缺失能力不冒充所有者', () => {
+  const missing = () => ({ ok: false as const });
+  assert.equal(hasDirtyViewerState('md', [{ extension: '.md', dirty: true }], ['.md'], missing), true);
+  assert.equal(hasDirtyViewerState('txt', [{ extension: '.json', dirty: true }], ['.txt'], missing), false);
+  assert.equal(hasDirtyViewerState('txt', [{ extension: '.json', dirty: false }], ['.txt'], () => { throw Error('clean tab must not resolve'); }), false);
 });

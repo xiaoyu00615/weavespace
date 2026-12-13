@@ -1,0 +1,42 @@
+name: WeaveSpace IMAGE-COMPAT-02A codec diagnostics
+on:
+  push:
+    branches: [wip/image-compat-02a-codec-diagnostics, candidate/v0.1.5-personal]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - run: npm ci --ignore-scripts
+      - run: node tools/build-ai-session-native.mjs
+      - name: Original native pixel decode and fail-closed gates
+        run: node --experimental-strip-types --test tests/native/ai-image-decode.test.mjs tests/native/ai-image-input-wire.test.mjs
+      - name: Read-only WebP probe and explicit exit contract
+        shell: pwsh
+        run: |
+          $output = node tools/check-ai-webp-codec.mjs
+          $rc = $LASTEXITCODE
+          $output | Tee-Object -FilePath webp-codec.json
+          $r = $output | ConvertFrom-Json
+          if ($r.status -eq 'ready' -and $rc -eq 0 -and $r.width -eq 3 -and $r.height -eq 2) { exit 0 }
+          if ($r.status -eq 'unavailable' -and $rc -eq 2 -and $r.stage -and $r.hresult) { exit 0 }
+          throw 'Unexpected diagnostic outcome'
+      - name: Preserve codec evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: webp-codec-diagnostic
+          path: webp-codec.json
+          if-no-files-found: warn
+      - name: Source integrity
+        if: always() && !cancelled()
+        run: git diff --exit-code HEAD --

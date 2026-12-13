@@ -134,13 +134,14 @@ function InlineNamingRow({
           maxLength={255}
           placeholder={
             renaming
-              ? '新名称（保留扩展名）'
+              ? '完整新名称（可修改扩展名）'
               : state.kind === 'directory'
                 ? '文件夹名称'
                 : '文件名（含扩展名）'
           }
           onChange={(event) => commands.setDraft(event.target.value)}
           onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
             if (event.key === 'Enter') {
               event.preventDefault();
               void commands.submitNaming();
@@ -149,7 +150,8 @@ function InlineNamingRow({
               commands.cancelNaming();
             }
           }}
-          onBlur={() => {
+          onBlur={(event) => {
+            if (event.relatedTarget instanceof Node && event.currentTarget.closest('.tree__create')?.contains(event.relatedTarget)) return;
             // 提交中失焦不收起：否则异步结果回来时输入行已经消失
             if (!state.submitting) commands.cancelNaming();
           }}
@@ -178,7 +180,14 @@ function InlineNamingRow({
         </button>
       </div>
       <p className={state.error ? 'tree__create-hint tree__create-hint--error' : 'tree__create-hint'}>
-        {state.error ?? (state.submitting ? '正在提交…' : 'Enter 确认 · Esc 取消')}
+        {state.error ?? (state.submitting ? '正在提交…' : renaming && state.kind === 'file' ? '可修改、添加或删除扩展名 · Enter 确认 · Esc 取消' : 'Enter 确认 · Esc 取消')}
+        {renaming && state.kind === 'file' && !state.submitting && (
+          <button type="button" className="chip chip--tiny" aria-label="选择完整文件名" title="选中完整文件名（含扩展名）"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => { inputRef.current?.focus(); inputRef.current?.select(); }}>
+            选择全名
+          </button>
+        )}
       </p>
     </li>
   );

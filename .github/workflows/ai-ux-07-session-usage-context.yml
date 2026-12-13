@@ -1,0 +1,90 @@
+name: WeaveSpace AI-UX-07 usage and context integration
+on:
+  push:
+    branches: [wip/ai-ux-07-session-usage-context]
+permissions:
+  contents: read
+jobs:
+  contract:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Exact SHA
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Install root dependencies
+        run: npm ci --ignore-scripts
+      - name: Conversation, metrics, Host runtime and AI-UX-07 contracts
+        run: |
+          set -o pipefail
+          node --experimental-strip-types --test \
+            tests/native/ai-model-service.test.mjs \
+            tests/native/ai-run-metrics.test.mjs \
+            tests/native/ai-project-chat-runtime.test.mjs \
+            tests/suites/194-ai-ux-03-conversation-view.test.ts \
+            tests/suites/199-ai-ux-06b-usage-display.test.ts \
+            tests/suites/200-ai-ux-07-session-usage-context.test.ts 2>&1 | tee ai-ux-07-contract.tap
+      - name: Root, Host and Shell typecheck plus production build
+        run: |
+          npm run typecheck
+          npm --prefix apps/server run typecheck
+          npm ci --prefix apps/shell
+          npm --prefix apps/shell run typecheck
+          npm run build:shell
+      - name: Windows native session and owned Host regression
+        if: runner.os == 'Windows'
+        run: |
+          set -o pipefail
+          node tools/build-ai-session-native.mjs 2>&1 | tee ai-ux-07-native-build.log
+          node tools/build-ai-credential-native.mjs 2>&1 | tee ai-ux-07-credential-build.log
+          node --experimental-strip-types --test \
+            tests/native/ai-turn-metadata-store.test.mjs \
+            tests/native/ai-project-session-service.test.mjs \
+            tests/native/ai-owned-session.test.mjs \
+            tests/native/ai-project-chat-runtime.test.mjs \
+            tests/native/ai-project-chat-e2e.test.mjs \
+            tests/native/ai-host-registration.test.mjs 2>&1 | tee ai-ux-07-native.tap
+      - name: Browser test syntax preflight
+        if: runner.os == 'Windows'
+        run: node --check tests/browser/ai-chat-managed.test.mjs
+      - name: Actual managed Chrome session usage and context preview gate
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WS_AIUX06B_BROWSER: '1'
+        run: |
+          $owned = node --input-type=module -e "import {realpathSync,mkdtempSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';console.log(mkdtempSync(join(realpathSync.native(tmpdir()),'ws-aiux07-browser-')))"
+          if ($LASTEXITCODE -ne 0 -or -not $owned) { throw 'TEMP setup failed' }
+          $env:WS_CI_OWNED_TEMP=$owned
+          $env:TEMP=$owned
+          $env:TMP=$owned
+          & .\tools\browser\run-ai-chat-managed.ps1
+      - name: Preserve contract, native and browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-ux-07-${{ matrix.os }}
+          path: |
+            ai-ux-07-contract.tap
+            ai-ux-07-native-build.log
+            ai-ux-07-credential-build.log
+            ai-ux-07-native.tap
+            ci-exits.log
+            ${{ runner.temp }}/ai-chat-managed-${{ github.run_id }}-${{ github.run_attempt }}/
+      - name: Source integrity
+        if: always()
+        run: git diff --exit-code HEAD --

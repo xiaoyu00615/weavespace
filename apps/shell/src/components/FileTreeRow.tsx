@@ -188,6 +188,8 @@ export interface TreeRowProps {
    * 详见 `tree-commands.ts::createActivationArbiter`。
    */
   onRenameRequest?(): void;
+  /** 双击名称执行打开/激活；存在时优先于双击改名，保留 F2 / 右键改名。 */
+  onDoubleActivate?(): void;
   /**
    * 这一行的资源身份（工作区 + 项目 + 路径 + 资源锚）。
    *
@@ -222,6 +224,7 @@ export function TreeRow({
   onActivate,
   onContextMenu,
   onRenameRequest,
+  onDoubleActivate,
   activationIdentity,
   onFocus,
   children,
@@ -240,9 +243,11 @@ export function TreeRow({
    * 同路径文件被替换（锚变）、切了项目/工作区、或身份无法确认时，
    * 这一下什么都不做——旧点击绝不会被重新绑定到新对象上。
    */
-  const latest = useRef({ onActivate, onRenameRequest, identity: activationIdentity });
-  latest.current = { onActivate, onRenameRequest, identity: activationIdentity };
-  const renameable = typeof onRenameRequest === 'function' && activationIdentity !== undefined;
+  const latest = useRef({ onActivate, onRenameRequest, onDoubleActivate, identity: activationIdentity });
+  latest.current = { onActivate, onRenameRequest, onDoubleActivate, identity: activationIdentity };
+  const hasDoubleAction =
+    (typeof onRenameRequest === 'function' || typeof onDoubleActivate === 'function') &&
+    activationIdentity !== undefined;
   const identityKey = activationIdentityKey(activationIdentity);
   /** 上一次装配的仲裁器：身份一变，必须**先**把它取消，再建新的。 */
   const previousArbiter = useRef<ReturnType<typeof createActivationArbiter> | null>(null);
@@ -256,21 +261,24 @@ export function TreeRow({
      */
     previousArbiter.current?.cancel();
     previousArbiter.current = null;
-    const next = renameable
+    const next = hasDoubleAction
       ? createActivationArbiter({
           delay: NAME_DOUBLE_CLICK_WINDOW,
           setTimer: (fn, delay) => window.setTimeout(fn, delay),
           clearTimer: (handle) => window.clearTimeout(handle as number),
           currentIdentity: () => latest.current.identity ?? null,
           onSingle: () => latest.current.onActivate(),
-          onDouble: () => latest.current.onRenameRequest?.(),
+          onDouble: () => {
+            if (latest.current.onDoubleActivate) latest.current.onDoubleActivate();
+            else latest.current.onRenameRequest?.();
+          },
         })
       : null;
     previousArbiter.current = next;
     return next;
     // 身份变化 = 这一行已经不是刚才那个对象：重建仲裁器，旧实例的在途单击被取消
     // （结构上的作废 + 运行时的身份核对，两道都在）
-  }, [renameable, identityKey]);
+  }, [hasDoubleAction, identityKey]);
   // 卸载时撤掉在途的单击：组件已经不在，绝不能再触发一次"打开"
   // （这里**不**清空 ref：StrictMode 的"卸载→重挂"之后，ref 仍要指向当前实例，
   //   否则下一次身份变化就取消不到真正在途的那一个）

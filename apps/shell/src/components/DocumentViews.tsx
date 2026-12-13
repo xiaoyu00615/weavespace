@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { LineNumberTextarea } from './editor/LineNumberTextarea';
 import { useDocumentActions } from '../state/DocumentActionsContext';
 import { useViewer } from '../capabilities/CapabilityContext';
 import { renderViewerSafely } from '../capabilities/safe-render';
@@ -29,7 +30,7 @@ export function EditorPane({ docId, viewInstanceId }: { docId: string; viewInsta
 
   return (
     <div className="editor">
-      <textarea
+      <LineNumberTextarea
         className="editor__area"
         value={tab.buffer}
         spellCheck={false}

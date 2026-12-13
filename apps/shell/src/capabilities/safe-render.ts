@@ -9,8 +9,11 @@
  * 插件仍可读到全局对象；进程级隔离属于后续阶段。
  */
 
+import type { ViewerRenderInput } from '../../../../packages/contracts/types.ts';
+
 export interface RenderableViewer {
-  render(input: { content: string; path: string }): unknown;
+  readonly acceptsBytes?: true;
+  render(input: ViewerRenderInput): unknown;
 }
 
 export type SafeRenderResult =
@@ -19,8 +22,11 @@ export type SafeRenderResult =
 
 export function renderViewerSafely(
   viewer: RenderableViewer,
-  input: { content: string; path: string },
+  input: ViewerRenderInput,
 ): SafeRenderResult {
+  if ((input.bytes !== undefined) !== (viewer.acceptsBytes === true)) {
+    return { ok: false, errorCode: 'ERR_VIEWER_INPUT_KIND', message: '查看器不支持当前内容类型' };
+  }
   try {
     return { ok: true, node: viewer.render(input) };
   } catch (err) {
