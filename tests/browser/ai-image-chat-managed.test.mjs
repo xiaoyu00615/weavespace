@@ -91,12 +91,14 @@ await wait(q(add)+'&&!'+q(add)+'.disabled&&!'+q(area)+'.disabled');
  await wait('document.querySelectorAll("[data-ai-turn-status=completed]").length===2');
  await shot('image-follow-up');cases.push('follow-up with historical images');
  const previousSession=await ev('document.querySelector(".ws-ai-chat__sessions select").value');
- await send('Page.reload');await wait('document.querySelector(".toolbar__mode")?.dataset.mode==="demo"||document.querySelector(".toolbar__mode")?.dataset.mode==="live"');
- if(await ev('document.querySelector(".toolbar__mode").dataset.mode')==='demo'){
-  await click('.toolbar__mode[data-mode="demo"]');await click('.toolbar__popover[aria-label="模式"] button:first-of-type');
- }
- await wait("window.__wsLifecycle?.()?.mode==='live' && window.__wsLifecycle?.()?.workspaceKey");
+ // A reload can briefly expose the outgoing document or the initial demo
+ // shell before automatic managed-mode restoration. Never click that transient
+ // mode or manually repair it: the existing live preference must restore itself.
+ const priorDocument=await ev('performance.timeOrigin');
+ await send('Page.reload',{ignoreCache:true});
+ await wait("performance.timeOrigin!=="+JSON.stringify(priorDocument)+"&&window.__wsLifecycle?.()?.mode==='live'&&!!window.__wsLifecycle?.()?.workspaceKey&&!!document.querySelector('#workbench-nav-projects')");
  await click('#workbench-nav-projects');
+ await wait(q('.ws-side-dock [aria-label="AI 对话"]')+'!==null');
  if(!await ev('!!document.querySelector(".ws-ai-chat")'))await click('.ws-side-dock [aria-label="AI 对话"]');
  await wait('document.querySelector(".ws-ai-chat__sessions select")?.value==='+JSON.stringify(previousSession)+' && document.querySelectorAll("[data-ai-turn-status=completed]").length===2');
  await click('[data-ai-message-images] button');await wait('document.querySelectorAll("[data-ai-message-images] img").length===2 && Array.from(document.querySelectorAll("[data-ai-message-images] img")).every(x=>x.complete&&x.naturalWidth===20)');
