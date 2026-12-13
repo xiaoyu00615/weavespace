@@ -52,11 +52,12 @@ try{
   for(const width of [1200,850,700]){
    await send('Emulation.setDeviceMetricsOverride',{width,height:820,deviceScaleFactor:1,mobile:false});
    await wait("innerWidth==="+width);
-   const s=await ev(`(async()=>{const e=document.querySelector('.editor__area'),w=document.querySelector('.ws-line-editor');for(let i=0;i<3;i++)await new Promise(requestAnimationFrame);e.scrollTop=e.scrollHeight;const frames=[];for(let i=0;i<30;i++){await new Promise(requestAnimationFrame);frames.push({width:e.clientWidth,scroll:e.scrollTop,state:w.dataset.lineNumbers,count:w.querySelectorAll('[data-line]').length});}return {frames,value:e.value,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight};})()`);
+   const s=await ev(`(async()=>{const e=document.querySelector('.editor__area'),w=document.querySelector('.ws-line-editor');for(let i=0;i<3;i++)await new Promise(requestAnimationFrame);e.scrollTop=e.scrollHeight;const frames=[];for(let i=0;i<30;i++){await new Promise(requestAnimationFrame);frames.push({width:e.clientWidth,scroll:e.scrollTop,state:w.dataset.lineNumbers,count:w.querySelectorAll('[data-line]').length});}const m=w.querySelector('.ws-line-editor__mirror');return {frames,value:e.value,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight,mirrorHeight:m.getBoundingClientRect().height,lineHeight:getComputedStyle(e).lineHeight};})()`);
    report.snapshots.push({label:'mixed-markdown-'+width,...s});
    assert.equal(s.value,mixed);assert.ok(s.scrollHeight>s.clientHeight);assert.ok(s.frames[0].scroll>0);
    assert.ok(s.frames.every(f=>f.width===s.frames[0].width&&f.scroll===s.frames[0].scroll&&f.state===s.frames[0].state&&f.count===s.frames[0].count),'idle scrolled markdown must not oscillate');
-   assert.ok(s.frames.every(f=>f.state==='ready'?f.count===94:f.count===0),'no incorrect partial label count');
+   assert.ok(s.frames.every(f=>f.state==='ready'&&f.count===94),'normal 94-line Markdown must display every logical line number at every tested width');
+   assert.ok(Math.abs(Math.max(s.clientHeight,s.mirrorHeight)-s.scrollHeight)<=2,'mirror and native textarea height must agree; do not loosen the geometry guard');
   }
   assert.equal(report.requests.filter(q=>q.path==='/api/save').length,0);
  });

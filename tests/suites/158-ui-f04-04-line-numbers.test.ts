@@ -53,3 +53,9 @@ test('F04L-06 gutter reservation is independent of measurement success',()=>{
  assert.match(c,/\{model\.available && \(\s*<div\s+className="ws-line-editor__gutter"/);
  assert.match(c,/\{ready && geometry && \(\s*<div ref=\{labels\}/);
 });
+
+
+test('F04L-07 native editor uses explicit integer CSS-pixel line height to prevent cumulative mirror drift',()=>{
+ const s=source('apps/shell/src/components/editor/editor-line-numbers.css');
+ assert.match(s,/\.ws-line-editor > \.editor__area\s*\{[^}]*line-height:\s*24px\s*;/);
+});
