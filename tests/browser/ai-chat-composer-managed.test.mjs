@@ -9,6 +9,7 @@ mkdirSync(dir,{recursive:true});
 const report={scope:'actual Shell + managed Host + native session storage; synthetic upstream/vault, no real provider',head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cases:[],snapshots:[],requests:[],responses:[]};
 let ws,seq=0,exit=2;
 let discardDecision=null,discardDialogs=0,stageDecision=null,stageDialogs=0,dialogError=null,denyRead=false,readDenials=0,denyCatalog=false,catalogDenials=0;
+const historyRoutes=['/api/extensions/ai/read-turns','/api/extensions/ai/read-image-turns','/api/extensions/ai/read'];
 const pending=new Map();
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const http=async path=>{const r=await fetch('http://127.0.0.1:'+port+path,{signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error('CDP HTTP '+r.status);return r.json()};
@@ -48,6 +49,21 @@ async function openPanel(){
  await click('#workbench-nav-projects');await wait(exists('.ws-side-dock [aria-label="AI 对话"]'));
  await click('.ws-side-dock [aria-label="AI 对话"]');await wait(exists(panel));
 }
+// Wait for the actual new denied response, not the transient loading banner.
+async function waitForHistoryDenial(path,denialsBefore,requestsBefore,responsesBefore){
+ for(let i=0;i<120;i++){
+  if(readDenials>denialsBefore&&report.responses.slice(responsesBefore).some(q=>q.path===path&&q.status===503))break;
+  await delay(100);
+ }
+ assert.ok(readDenials>denialsBefore,'fresh history denial required');
+ assert.ok(report.responses.slice(responsesBefore).some(q=>q.path===path&&q.status===503),'actual intercepted response required');
+ const reads=report.requests.slice(requestsBefore).filter(q=>historyRoutes.includes(q.path));
+ assert.ok(reads.some(q=>q.path===path),'active history endpoint must be requested');
+ assert.ok(reads.every(q=>q.path===path),'no history protocol fallback');
+ await wait("!!document.querySelector('.ws-ai-chat__actions button')&&Array.from(document.querySelectorAll('.ws-ai-chat__actions button')).some(e=>e.textContent==='重试读取历史')&&document.querySelector('.ws-ai-chat__composer')?.dataset.aiComposerState==='history-unconfirmed'&&!document.querySelector('.ws-ai-chat textarea')?.disabled");
+ await wait(text(panel,'历史未确认 · 暂停发送'));
+ assert.equal(await ev("document.querySelector('.ws-ai-chat button[type=submit]').disabled"),true);
+}
 async function togglePlugin(on){
  await click('#workbench-nav-plugins');
  await wait(exists('[data-plugin-select="weavespace.ai-chat"]'));
@@ -76,7 +92,7 @@ try{
    const id=m.params.requestId;
    if(denyCatalog&&new URL(m.params.request.url).pathname==='/api/extensions/ai/model-catalog-state'){
     catalogDenials++;void send('Fetch.fulfillRequest',{requestId:id,responseCode:503,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({status:'unavailable'})).toString('base64')});
-   }else if(denyRead&&['/api/extensions/ai/read-turns','/api/extensions/ai/read-image-turns'].includes(new URL(m.params.request.url).pathname)){
+   }else if(denyRead&&historyRoutes.includes(new URL(m.params.request.url).pathname)){
     readDenials++;
     void send('Fetch.fulfillRequest',{requestId:id,responseCode:503,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({status:'unavailable'})).toString('base64')});
    }else void send('Fetch.continueRequest',{requestId:id});
@@ -135,9 +151,14 @@ try{
  });
  await test('AIUX02-B04 read-turns failure blocks send; no downgrade or automatic replay',async()=>{
   await click('#workbench-nav-plugins');
-  denyRead=true;await send('Fetch.enable',{patterns:[{urlPattern:'*/api/extensions/ai/read-turns',requestStage:'Request'},{urlPattern:'*/api/extensions/ai/read-image-turns',requestStage:'Request'}]});
+  const observedHistory=report.requests.filter(q=>historyRoutes.includes(q.path)).at(-1)?.path;
+  assert.ok(observedHistory&&observedHistory!=='/api/extensions/ai/read','must observe actual turn-history protocol before fault injection');
+  const denialsBefore=readDenials,requestsBefore=report.requests.length,responsesBefore=report.responses.length;
+  denyRead=true;await send('Fetch.enable',{patterns:historyRoutes.map(path=>({urlPattern:'*'+path,requestStage:'Request'}))});
   try{
-   await openPanel();await wait(text(panel,'历史未确认 · 暂停发送'));assert.ok(readDenials>0);
+   await openPanel();
+   await waitForHistoryDenial(observedHistory,denialsBefore,requestsBefore,responsesBefore);
+   assert.ok(readDenials>denialsBefore,'fresh denial required');
    assert.equal(await ev("document.querySelector('.ws-ai-chat button[type=submit]').disabled"),true);
    const before=report.requests.filter(q=>q.path==='/api/extensions/ai/send').length;
    await ev("document.querySelector('.ws-ai-chat__composer').requestSubmit()");await delay(150);
@@ -314,9 +335,12 @@ try{
  });
  await test('AIUX04-B14 history unconfirmed allows input but all submit paths blocked; retry preserves draft',async()=>{
   const n=countSends();await click('#workbench-nav-plugins');
-  denyRead=true;await send('Fetch.enable',{patterns:[{urlPattern:'*/api/extensions/ai/read-turns',requestStage:'Request'},{urlPattern:'*/api/extensions/ai/read-image-turns',requestStage:'Request'}]});
+  const observedHistory=report.requests.filter(q=>historyRoutes.includes(q.path)).at(-1)?.path;
+  assert.ok(observedHistory&&observedHistory!=='/api/extensions/ai/read','must observe actual turn-history protocol before fault injection');
+  const denialsBefore=readDenials,requestsBefore=report.requests.length,responsesBefore=report.responses.length;
+  denyRead=true;await send('Fetch.enable',{patterns:historyRoutes.map(path=>({urlPattern:'*'+path,requestStage:'Request'}))});
   try{
-   await openPanel();await wait(text(panel,'历史未确认 · 暂停发送'));await ready();await replaceDraft('keep locked draft');await focus();await key();await key(2);
+   await openPanel();await waitForHistoryDenial(observedHistory,denialsBefore,requestsBefore,responsesBefore);await ready();await replaceDraft('keep locked draft');await focus();await key();await key(2);
    await ev("document.querySelector('.ws-ai-chat__composer').requestSubmit()");await delay(150);
    assert.equal(countSends(),n);assert.equal(await getDraft(),'keep locked draft');assert.equal(await ev("document.querySelector('.ws-ai-chat button[type=submit]').disabled"),true);
   }finally{denyRead=false;await send('Fetch.disable');}
