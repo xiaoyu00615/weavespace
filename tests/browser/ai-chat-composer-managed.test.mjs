@@ -211,6 +211,19 @@ try{
  const input=panel+' textarea',sendButton=panel+' button[type=submit]';
  const countSends=()=>report.requests.filter(q=>q.path==='/api/extensions/ai/send').length;
  const getDraft=()=>ev('document.querySelector('+JSON.stringify(input)+').value');
+ // Input.insertText inserts at the caret; an empty insert does not clear.
+ // Replace via actual native select-all/delete; verify the resulting value.
+ const replaceDraft=async value=>{
+  await ev('document.querySelector('+JSON.stringify(input)+').focus()');
+  await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'a',code:'KeyA',windowsVirtualKeyCode:65,nativeVirtualKeyCode:65,modifiers:2});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'a',code:'KeyA',windowsVirtualKeyCode:65,nativeVirtualKeyCode:65,modifiers:2});
+  await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8,nativeVirtualKeyCode:8});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8,nativeVirtualKeyCode:8});
+  await wait('document.querySelector('+JSON.stringify(input)+').value===""');
+  if(value)await send('Input.insertText',{text:value});
+  await wait('document.querySelector('+JSON.stringify(input)+').value==='+JSON.stringify(value));
+ };
+
  const ready=()=>wait("!document.querySelector('.ws-ai-chat textarea').disabled");
  const key=async(modifiers=0,repeat=false)=>{
   await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13,text:'\r',unmodifiedText:'\r',modifiers,autoRepeat:repeat});
@@ -219,16 +232,16 @@ try{
  const focus=()=>ev('document.querySelector('+JSON.stringify(input)+').focus()');
  const done=async(n)=>{await wait("!document.querySelector('.ws-ai-chat textarea').disabled&&document.querySelector('.ws-ai-chat textarea').value===''");assert.equal(countSends(),n);assert.equal((await groups()).at(-1).status,'completed');};
  await test('AIUX04-B09 real Enter, Shift+Enter and Ctrl+Enter, exact message body',async()=>{
-  let n=countSends();await fill(input,'keyboard first');await focus();await key();await done(++n);
-  await fill(input,'line one');await focus();await key(8);await wait("document.querySelector('.ws-ai-chat textarea').value==='line one\\n'");
+  let n=countSends();await replaceDraft('keyboard first');await focus();await key();await done(++n);
+  await replaceDraft('line one');await focus();await key(8);await wait("document.querySelector('.ws-ai-chat textarea').value==='line one\\n'");
   assert.equal(countSends(),n);await send('Input.insertText',{text:'line two'});assert.equal(await getDraft(),'line one\nline two');
   await key(2);await done(++n);
   assert.equal(await ev("Array.from(document.querySelectorAll('.ws-ai-chat__message--user .ws-ai-message__body')).at(-1).textContent"),'line one\nline two');
-  await fill(input,'   ');await focus();await key();await delay(150);assert.equal(countSends(),n);assert.equal(await ev("document.querySelector('.ws-ai-chat button[type=submit]').disabled"),true);
-  await fill(input,'');await shot('composer-keyboard');
+  await replaceDraft('   ');await focus();await key();await delay(150);assert.equal(countSends(),n);assert.equal(await ev("document.querySelector('.ws-ai-chat button[type=submit]').disabled"),true);
+  await replaceDraft('');await shot('composer-keyboard');
  });
  await test('AIUX04-B10 actual Chromium IME composition candidate does not send; explicit next Enter sends',async()=>{
-  const n=countSends();await focus();
+  const n=countSends();assert.equal(await getDraft(),'');await focus();
   await send('Input.imeSetComposition',{text:'中文',selectionStart:2,selectionEnd:2});
   await wait("document.querySelector('.ws-ai-chat textarea').value.includes('中文')");
   assert.equal(await ev("document.querySelector('.ws-ai-chat button[type=submit]').disabled"),true);
@@ -242,29 +255,29 @@ try{
   assert.equal(await getDraft(),'中文');assert.equal(countSends(),n);await key();await done(n+1);
  });
  await test('AIUX04-B11 repeat keys and synchronous double submit make at most one request',async()=>{
-  const n=countSends();await fill(input,'repeat-key');await focus();await key(0,true);await delay(150);
+  const n=countSends();await replaceDraft('repeat-key');await focus();await key(0,true);await delay(150);
   assert.equal(countSends(),n);assert.equal(await getDraft(),'repeat-key');
   await ev("(()=>{const f=document.querySelector('.ws-ai-chat__composer');f.requestSubmit();f.requestSubmit();})()");
   await done(n+1);
  });
  await test('AIUX04-B12 height grows, clamps, scrolls and shrinks; independent session draft',async()=>{
   const n=countSends(),height=()=>ev("document.querySelector('.ws-ai-chat textarea').getBoundingClientRect().height");
-  await fill(input,'short');await wait("document.querySelector('.ws-ai-chat textarea').getBoundingClientRect().height===48");
-  await fill(input,'one\ntwo\nthree\nfour');await wait("document.querySelector('.ws-ai-chat textarea').getBoundingClientRect().height>48");assert.ok(await height()<176);
-  const long=Array.from({length:30},(_,i)=>'line '+i).join('\n');await fill(input,long);
+  await replaceDraft('short');await wait("document.querySelector('.ws-ai-chat textarea').getBoundingClientRect().height===48");
+  await replaceDraft('one\ntwo\nthree\nfour');await wait("document.querySelector('.ws-ai-chat textarea').getBoundingClientRect().height>48");assert.ok(await height()<176);
+  const long=Array.from({length:30},(_,i)=>'line '+i).join('\n');await replaceDraft(long);
   await wait("document.querySelector('.ws-ai-chat textarea').getBoundingClientRect().height===176");
   assert.ok(await ev("(()=>{const e=document.querySelector('.ws-ai-chat textarea');return e.scrollHeight>e.clientHeight&&getComputedStyle(e).overflowY==='auto'})()"));
-  await shot('composer-expanded');await fill(input,'session draft');await wait("document.querySelector('.ws-ai-chat textarea').getBoundingClientRect().height===48");
+  await shot('composer-expanded');await replaceDraft('session draft');await wait("document.querySelector('.ws-ai-chat textarea').getBoundingClientRect().height===48");
   const first=await ev("document.querySelector('.ws-ai-chat__sessions select').value");
   await clickText(panel+' button','新建');await wait("document.querySelector('.ws-ai-chat__sessions select').value!=="+JSON.stringify(first)+"&&!document.querySelector('.ws-ai-chat textarea').disabled");
-  assert.equal(await getDraft(),'');await fill(input,'other draft');
+  assert.equal(await getDraft(),'');await replaceDraft('other draft');
   const second=await ev("document.querySelector('.ws-ai-chat__sessions select').value");
   const select=async id=>{await ev("(()=>{const e=document.querySelector('.ws-ai-chat__sessions select');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,"+JSON.stringify(id)+");e.dispatchEvent(new Event('change',{bubbles:true}));})()");await ready();};
   await select(first);await wait("document.querySelector('.ws-ai-chat textarea').value==='session draft'");await assertUniqueChat();await select(second);await wait("document.querySelector('.ws-ai-chat textarea').value==='other draft'");await assertUniqueChat();
-  await fill(input,'');await select(first);await fill(input,'');assert.equal(countSends(),n);
+  await replaceDraft('');await select(first);await replaceDraft('');assert.equal(countSends(),n);
  });
  await test('AIUX04-B13 stop generation and confirm persisted user; next send allowed',async()=>{
-  const n=countSends();await fill(input,'composer-stop');await focus();await key();
+  const n=countSends();await replaceDraft('composer-stop');await focus();await key();
   await wait(exists('[data-ai-turn-status="streaming"] .ws-ai-chat__message--assistant [data-ai-chars="3"]'));
   await click('.ws-ai-composer__send[aria-label="停止生成"]');await ready();
   // Abort disconnect is asynchronous at Host; the actual response may be
@@ -275,18 +288,18 @@ try{
   await wait(exists('[data-ai-turn-status="cancelled"]'));
   assert.deepEqual((await groups()).at(-1),{status:'cancelled',roles:['user']});
   assert.equal(await getDraft(),'');assert.equal(countSends(),n+1);
-  await fill(input,'after stop');await focus();await key();await done(n+2);await shot('composer-after-stop');
+  await replaceDraft('after stop');await focus();await key();await done(n+2);await shot('composer-after-stop');
  });
  await test('AIUX04-B14 history unconfirmed allows input but all submit paths blocked; retry preserves draft',async()=>{
   const n=countSends();await click('#workbench-nav-plugins');
   denyRead=true;await send('Fetch.enable',{patterns:[{urlPattern:'*/api/extensions/ai/read-turns',requestStage:'Request'}]});
   try{
-   await openPanel();await wait(text(panel,'历史未确认 · 暂停发送'));await ready();await fill(input,'keep locked draft');await focus();await key();await key(2);
+   await openPanel();await wait(text(panel,'历史未确认 · 暂停发送'));await ready();await replaceDraft('keep locked draft');await focus();await key();await key(2);
    await ev("document.querySelector('.ws-ai-chat__composer').requestSubmit()");await delay(150);
    assert.equal(countSends(),n);assert.equal(await getDraft(),'keep locked draft');assert.equal(await ev("document.querySelector('.ws-ai-chat button[type=submit]').disabled"),true);
   }finally{denyRead=false;await send('Fetch.disable');}
   await clickText(panel+' button','重试读取历史');await wait("!document.querySelector('.ws-ai-chat button[type=submit]').disabled");assert.equal(await getDraft(),'keep locked draft');
-  await fill(input,'');await clickText(panel+' button','设置');await wait("document.querySelector('.ws-settings').open");
+  await replaceDraft('');await clickText(panel+' button','设置');await wait("document.querySelector('.ws-settings').open");
   await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27});
   await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27});
   await wait("!document.querySelector('.ws-settings').open");assert.equal(countSends(),n);
