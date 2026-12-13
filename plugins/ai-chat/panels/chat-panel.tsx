@@ -6,6 +6,9 @@ import {type AiModelVisual} from '../../../packages/contracts/ai-adapter-visual.
 import {legacyAiTurnHistory,type AiTurnHistory} from '../../../packages/contracts/ai-turn-view.ts';
 import {buildConversationRows,type PendingConversationTurn} from '../conversation-view.ts';
 import {ConversationHistory} from '../components/conversation-history.tsx';
+import {summarizeSessionUsage} from '../../../packages/contracts/ai-session-usage.ts';
+import {selectAiContext} from '../../../packages/contracts/ai-context-selection.ts';
+import {SessionUsageFooter} from '../components/session-usage-footer.tsx';
 import {ChatComposer} from '../components/chat-composer.tsx';
 import {ProjectPicker,SessionPicker,ModelPicker,SessionRename} from '../components/session-pickers.tsx';
 import {selectSessionModel} from '../session-navigation.ts';
@@ -111,6 +114,16 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
  const rows=buildConversationRows(history,visiblePending);
  const historyConfirmed=conversation!==null&&historyReceipt===conversationKey&&historyState?.key===conversationKey;
  const draft=conversation?work.message(conversation):'';
+ const contextHistory=history.turns.flatMap(turn=>[
+  ...(turn.user?[{role:'user' as const,content:turn.user.content}]:[]),
+  ...(turn.assistant?[{role:'assistant' as const,content:turn.assistant.content}]:[])
+ ]);
+ const sessionUsage=historyConfirmed?summarizeSessionUsage(history):null;
+ let contextPreview=null,contextPreviewError=false;
+ if(historyConfirmed){
+  try{contextPreview=selectAiContext(contextHistory,draft).preview;}
+  catch{contextPreviewError=true;}
+ }
  const titleKey=JSON.stringify([project,dataId,ids,titleRetry]);
  const titleRows=titleState?.key===titleKey?titleState.rows:[];
  const titleLoading=!!dataId&&ids.length>0&&(titleState?.key!==titleKey||titleState.loading);
@@ -228,6 +241,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
    {conversation&&!historyConfirmed&&!locked&&<div className="ws-ai-chat__actions"><span role="status">历史未确认 · 暂停发送</span><button type="button" onClick={()=>setHistoryRetry(v=>v+1)}>重试读取历史</button></div>}
    <ConversationHistory key={'history:'+conversationKey} rows={rows} visuals={visualRows} followSignal={followSignal} empty={loading||historyLoading?'正在读取会话…':session?'开始与 AI 对话':'请新建或选择项目会话'}/>
    <ChatComposer key={'composer:'+conversationKey} draft={draft} modelPicker={<ModelPicker profiles={profiles} value={profile} disabled={locked||modelStatus!=='ready'||confirmedModelRevision!==modelRevision} onChange={chooseModel}/>} inputDisabled={locked||!session} sendDisabled={locked||modelStatus!=='ready'||confirmedModelRevision!==modelRevision||!session||!profile||!historyConfirmed} busy={busy} historyUnconfirmed={!!conversation&&!historyConfirmed&&!locked} onDraft={setDraft} onSend={()=>void send()} onStop={()=>port.explicitStop?activeStop.current?.abort():active.current?.abort()}/>
+  <SessionUsageFooter hasSession={!!conversation} historyLoading={historyLoading} historyConfirmed={historyConfirmed} summary={sessionUsage} preview={contextPreview} previewError={contextPreviewError}/>
   {notice&&<p className="ws-ai-chat__notice" role="status">{notice}</p>}
  </section>;
 }
