@@ -10,7 +10,28 @@ const base64=image.toString('base64'),targets=await(await fetch('http://127.0.0.
 const pages=targets.filter(t=>t.type==='page'&&t.url===url);assert.equal(pages.length,1);
 const ws=new WebSocket(pages[0].webSocketDebuggerUrl),pending=new Map();let seq=0;
 await new Promise((r,j)=>{const t=setTimeout(()=>j(Error('CDP connect timeout')),5000);ws.onopen=()=>{clearTimeout(t);r();};ws.onerror=()=>j(Error('CDP error'));});
-ws.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}};
+// Observe only sanitized read-side metadata from the real Host. Never retain
+// headers, request bodies, image bytes, conversation text or credentials.
+const historyResponses=new Map(),historyProbes=[];
+function observeHistory(m){
+ const p=m.params;
+ if(m.method==='Network.responseReceived'){
+  const path=new URL(p.response.url).pathname;
+  if(!['/api/extensions/ai/read-image-turns','/api/extensions/ai/read-turns'].includes(path))return;
+  const row={path,httpStatus:p.response.status,state:'response'};historyResponses.set(p.requestId,row);
+ }else if(m.method==='Network.loadingFinished'&&historyResponses.has(p.requestId)){
+  const row=historyResponses.get(p.requestId);historyResponses.delete(p.requestId);
+  const probe=send('Network.getResponseBody',{requestId:p.requestId}).then(r=>{
+   const b=JSON.parse(r.base64Encoded?Buffer.from(r.body,'base64').toString('utf8'):r.body);
+   row.state='decoded';row.ready=b.status==='ready';row.revision=Number.isSafeInteger(b.revision)?b.revision:null;
+   row.turns=Array.isArray(b.turns)?b.turns.map(t=>({status:['completed','failed','cancelled','unconfirmed','unknown','legacy'].includes(t.status)?t.status:'invalid',user:!!t.user,assistant:!!t.assistant,imageCount:Array.isArray(t.user?.images)?t.user.images.length:0})):null;
+  }).catch(()=>{row.state='body-unavailable';}).finally(()=>{console.log('IMAGE_HISTORY_RESPONSE',JSON.stringify(row));});
+  historyProbes.push(probe);
+ }else if(m.method==='Network.loadingFailed'&&historyResponses.has(p.requestId)){
+  const row=historyResponses.get(p.requestId);historyResponses.delete(p.requestId);row.state='loading-failed';console.log('IMAGE_HISTORY_RESPONSE',JSON.stringify(row));
+ }
+}
+ws.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}else if(m.method)observeHistory(m);};
 function send(method,params={}){return new Promise((resolve,reject)=>{const id=++seq,timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout '+method));},8000);pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({id,method,params}));});}
 async function ev(expression){const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description??r.exceptionDetails.text);return r.result.value;}
 async function wait(expression){for(let i=0;i<160;i++){try{if(await ev('Boolean('+expression+')'))return;}catch{}await new Promise(r=>setTimeout(r,100));}await shot('failure').catch(()=>{});writeFileSync(join(dir,'failure-state.json'),JSON.stringify(await ev('({title:document.title,mode:document.querySelector(".toolbar__mode")?.dataset.mode,plugins:[...document.querySelectorAll("[data-plugin-select]")].map(e=>e.dataset.pluginSelect),selected:[...document.querySelectorAll("[data-plugin]")].map(e=>({id:e.dataset.plugin,active:e.dataset.active})),panel:!!document.querySelector(".ws-ai-chat"),models:[...document.querySelectorAll(".ws-ai-composer__model option")].map(e=>({value:e.value,label:e.textContent})),notice:[...document.querySelectorAll(".ws-ai-chat__notice,.ws-ai-image-notice")].map(e=>e.textContent)})').catch(()=>null),null,2));throw Error('Precondition timeout '+expression);}
@@ -24,7 +45,7 @@ const choose=async id=>{await ev('(()=>{const e='+q(select)+';Object.getOwnPrope
 const catalog={version:2,providers:[{id:'image-fixture',name:'Fixture',protocol:'openai-chat-completions',baseUrl:'https://provider.example/v1',enabled:true,models:[{id:'vision',modelId:'vision',displayName:'Vision',enabled:true,supportsImages:true},{id:'text',modelId:'text',displayName:'Text',enabled:true,supportsImages:false}]}]};
 const cases=[];
 try{
- await send('Runtime.enable');await send('Page.enable');await send('DOM.enable');await send('Page.navigate',{url});
+ await send('Runtime.enable');await send('Page.enable');await send('DOM.enable');await send('Network.enable');await send('Page.navigate',{url});
  await wait("document.querySelector('.toolbar__mode')?.dataset.mode==='demo'");
  await click('#workbench-nav-plugins');await click('[data-plugin-select="weavespace.ai-chat"]');await wait(q('[data-plugin="weavespace.ai-chat"]')+'!==null');
  if(await ev(q('[data-plugin="weavespace.ai-chat"]')+'.dataset.active')!=='true')await click('[data-plugin="weavespace.ai-chat"]');
@@ -85,4 +106,9 @@ await wait(q(add)+'&&!'+q(add)+'.disabled&&!'+q(area)+'.disabled');
  await wait('document.querySelectorAll("[data-ai-turn-status=completed]").length===1');assert.equal(await ev('document.querySelectorAll("[data-ai-message-images]").length'),0);
  cases.push('new text-model session preserves plain text chat');
  writeFileSync(join(dir,'image-cases.json'),JSON.stringify(cases,null,2));console.log('D13 REAL_CHROME',JSON.stringify(cases));
-}catch(e){await shot('failure-final').catch(()=>{});throw e;}finally{ws.close();}
+ }catch(e){
+ await shot('failure-final').catch(()=>{});
+ const state=await ev('({turns:[...document.querySelectorAll("[data-ai-turn-status]")].map(e=>({status:e.dataset.aiTurnStatus,imageButtons:e.querySelectorAll("[data-ai-message-images] button").length,previews:e.querySelectorAll(".ws-ai-image-strip img").length})),draftImages:document.querySelectorAll("[data-ai-draft-images] img").length,historyBlocked:!!document.querySelector(".ws-ai-chat__actions"),composerDisabled:document.querySelector(".ws-ai-chat textarea")?.disabled??null})').catch(()=>null);
+ console.log('IMAGE_HISTORY_DOM',JSON.stringify(state));
+ throw e;
+ }finally{await Promise.allSettled(historyProbes);ws.close();}
