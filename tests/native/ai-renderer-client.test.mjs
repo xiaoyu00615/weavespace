@@ -195,3 +195,77 @@ test('AIUX02A-C02 visual invalidation brackets even uncertain adapter change; no
   const before=calls;await assert.rejects(createAiClient(()=>false).modelVisuals.list('p'));assert.equal(calls,before);
  }finally{globalThis.fetch=original;}
 });
+
+test('AIUX04-C03 explicit stop sends one scoped cancel with original token, keeps stream through confirmed terminal',async()=>{
+ const original=globalThis.fetch,calls=[],stop=new AbortController(),life=new AbortController();
+ let output,sendSignal,tokenCalls=0;
+ const enc=new TextEncoder();
+ globalThis.fetch=async(url,init)=>{
+  calls.push({url,init});
+  if(url.endsWith('/availability'))return Response.json({status:'APPLIED',available:true});
+  if(url==='/api/session-token')return Response.json({token:'synthetic-'+(++tokenCalls)});
+  if(url.endsWith('/send')){
+   sendSignal=init.signal;
+   return new Response(new ReadableStream({start(c){output=c;c.enqueue(enc.encode(wire(accept,user,delta)));}}),{headers:{'content-type':'application/x-ndjson'}});
+  }
+  if(url.endsWith('/cancel')){
+   assert.equal(init.headers['x-ws-token'],'synthetic-1');
+   assert.deepEqual(JSON.parse(init.body),{...ref,requestId});
+   assert.equal(sendSignal.aborted,false);
+   output.enqueue(enc.encode(wire({type:'event',event:{version:1,type:'turn-cancelled'}},{type:'result',result:{status:'cancelled'}})));
+   output.close();
+   return Response.json({status:'cancelled'});
+  }
+  throw Error('unexpected route '+url);
+ };
+ try{
+  const port=createAiClient(()=>true);assert.equal(port.explicitStop,true);
+  const r=await port.send(ref,'model','q',e=>{if(e.type==='delta'){stop.abort();stop.abort();}},life.signal,stop.signal);
+  assert.equal(r.status,'cancelled');assert.equal(life.signal.aborted,false);
+  assert.equal(calls.filter(x=>x.url.endsWith('/cancel')).length,1);assert.equal(calls.filter(x=>x.url.endsWith('/send')).length,1);
+  assert.equal(tokenCalls,1);
+ }finally{globalThis.fetch=original;}
+});
+test('AIUX04-C04 early stop after HTTP admission queues until accepted ID; pre-stop makes no request',async()=>{
+ const original=globalThis.fetch,calls=[],stop=new AbortController();
+ let output;const enc=new TextEncoder();
+ globalThis.fetch=async(url,init)=>{
+  calls.push({url,init});
+  if(url.endsWith('/availability'))return Response.json({status:'APPLIED',available:true});
+  if(url==='/api/session-token')return Response.json({token:'synthetic'});
+  if(url.endsWith('/send')){
+   stop.abort();
+   return new Response(new ReadableStream({start(c){output=c;c.enqueue(enc.encode(wire(accept,user)));}}),{headers:{'content-type':'application/x-ndjson'}});
+  }
+  if(url.endsWith('/cancel')){
+   assert.deepEqual(JSON.parse(init.body),{...ref,requestId});
+   output.enqueue(enc.encode(wire({type:'result',result:{status:'cancelled'}})));output.close();
+   return Response.json({status:'cancelled'});
+  }
+  throw Error('unexpected route');
+ };
+ try{
+  const port=createAiClient(()=>true);
+  assert.equal((await port.send(ref,'model','q',()=>{},new AbortController().signal,stop.signal)).status,'cancelled');
+  assert.equal(calls.filter(x=>x.url.endsWith('/cancel')).length,1);
+  const n=calls.length;
+  assert.equal((await port.send(ref,'model','q',()=>{},new AbortController().signal,stop.signal)).status,'cancelled');
+  assert.equal(calls.length,n);
+ }finally{globalThis.fetch=original;}
+});
+test('AIUX04-C05 denied cancel never fabricates cancelled terminal or retries send',async()=>{
+ const original=globalThis.fetch,calls=[],stop=new AbortController();let output;
+ const enc=new TextEncoder();
+ globalThis.fetch=async(url,init)=>{
+  calls.push({url,init});
+  if(url.endsWith('/availability'))return Response.json({status:'APPLIED',available:true});
+  if(url==='/api/session-token')return Response.json({token:'synthetic'});
+  if(url.endsWith('/send'))return new Response(new ReadableStream({start(c){output=c;c.enqueue(enc.encode(wire(accept,user,delta)));}}),{headers:{'content-type':'application/x-ndjson'}});
+  if(url.endsWith('/cancel')){output.close();return Response.json({status:'unavailable'},{status:403});}
+  throw Error('unexpected route');
+ };
+ try{
+  const r=await createAiClient(()=>true).send(ref,'model','q',e=>{if(e.type==='delta')stop.abort();},new AbortController().signal,stop.signal);
+  assert.equal(r.status,'unavailable');assert.equal(calls.filter(x=>x.url.endsWith('/cancel')).length,1);assert.equal(calls.filter(x=>x.url.endsWith('/send')).length,1);
+ }finally{globalThis.fetch=original;}
+});

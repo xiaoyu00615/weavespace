@@ -154,15 +154,43 @@ export function createAiClient(allowed:()=>boolean=()=>false,readDisplayName:()=
    return {status:typeof b.status==='string'&&statuses.includes(b.status as AiProviderProbeFailure)?b.status:'unavailable',...(diagnostic?{diagnostic}:{})} as AiProviderProbeResult;
   }
  };
- const send=async(ref:AiConversation,profileId:string,content:string,emit:(event:AiTurnEvent)=>void,signal:AbortSignal,displayName?:string):Promise<AiTurnResult>=>{
+ const send=async(ref:AiConversation,profileId:string,content:string,emit:(event:AiTurnEvent)=>void,signal:AbortSignal,displayName?:string,stopSignal?:AbortSignal):Promise<AiTurnResult>=>{
    let reader:ReadableStreamDefaultReader<Uint8Array>|undefined;
+   const forced=new AbortController(),transportSignal=AbortSignal.any([signal,forced.signal]);
+   let requestId:string|null=null,tokenForRun:string|undefined,stopRequested=false,cancelStarted=false,finished=false;
+   let stopTimer:ReturnType<typeof setTimeout>|undefined;
+   // Cancellation acknowledgement is not a durable terminal. Keep reading
+   // the admitted stream, using its exact original client token.
+   const sendCancel=()=>{
+    if(finished||cancelStarted||!stopRequested||!requestId||!tokenForRun||transportSignal.aborted)return;
+    cancelStarted=true;
+    const id=requestId,t=tokenForRun;
+    void (async()=>{
+     try{
+      ensure();
+      const response=await request('cancel',{...ref,requestId:id},t,AbortSignal.any([transportSignal,AbortSignal.timeout(5000)]));
+      ensure();
+      const body=object(await response.json());
+      if(!response.ok||body.status!=='cancelled')throw Error('取消未确认');
+     }catch{/* bounded wait for original terminal, then disconnect; no replay */}
+    })();
+   };
+   const onStop=()=>{
+    if(finished||stopRequested)return;
+    stopRequested=true;
+    stopTimer=setTimeout(()=>forced.abort(),10000);
+    sendCancel();
+   };
+   stopSignal?.addEventListener('abort',onStop,{once:true});
+   if(stopSignal?.aborted)onStop();
    try{
-    if(signal.aborted)return {status:'cancelled'};
-    await ensureHost();const t=await token();ensure();if(signal.aborted)return {status:'cancelled'};
-    const r=await request('send',{...ref,profileId,content,...(displayName===undefined?{}:{turnProtocol:1,displayName})},t,signal);
+    if(signal.aborted||stopRequested)return {status:'cancelled'};
+    await ensureHost();const t=await token();ensure();if(signal.aborted||stopRequested)return {status:'cancelled'};
+    tokenForRun=t;
+    const r=await request('send',{...ref,profileId,content,...(displayName===undefined?{}:{turnProtocol:1,displayName})},t,transportSignal);
     if(!r.ok||!r.body||!r.headers.get('content-type')?.startsWith('application/x-ndjson'))return {status:'unavailable'};
     reader=r.body.getReader();
-    const decoder=new TextDecoder('utf-8',{fatal:true});let buffer='',total=0,requestId:string|null=null,result:AiTurnResult|null=null;
+    const decoder=new TextDecoder('utf-8',{fatal:true});let buffer='',total=0,result:AiTurnResult|null=null;
     let committed=false,userCommitted=false;
     const event=(e:AiTurnEvent)=>emit(e);
     while(true){
@@ -175,7 +203,7 @@ export function createAiClient(allowed:()=>boolean=()=>false,readDisplayName:()=
       const line=buffer.slice(0,i);buffer=buffer.slice(i+1);
       if(!line||line.length>512*1024||result)throw Error('stream protocol');
       const f=object(JSON.parse(line));
-      if(f.type==='accepted'&&!requestId&&uuid(f.requestId)&&(displayName===undefined?f.turnProtocol===undefined:f.turnProtocol===1)){requestId=f.requestId;event({type:'accepted',requestId});continue;}
+      if(f.type==='accepted'&&!requestId&&uuid(f.requestId)&&(displayName===undefined?f.turnProtocol===undefined:f.turnProtocol===1)){requestId=f.requestId;event({type:'accepted',requestId});sendCancel();continue;}
       if(!requestId)throw Error('stream admission');
       if(f.type==='result'){
        const z=object(f.result);
@@ -200,7 +228,10 @@ export function createAiClient(allowed:()=>boolean=()=>false,readDisplayName:()=
     if(buffer||!result)throw Error('incomplete stream');
     return result;
    }catch{return {status:signal.aborted?'cancelled':'unavailable'};}
-   finally{try{await reader?.cancel();}catch{/* disconnect is the cancellation signal */}reader?.releaseLock();}
+   finally{
+    finished=true;stopSignal?.removeEventListener('abort',onStop);if(stopTimer!==undefined)clearTimeout(stopTimer);
+    forced.abort();try{await reader?.cancel();}catch{/* disconnect on lifecycle abort or unconfirmed transport */}reader?.releaseLock();
+   }
  };
  const supportsTurns=async(projectId:string,signal?:AbortSignal):Promise<boolean>=>{
   signal?.throwIfAborted();await ensureHost();const t=await token();ensure();signal?.throwIfAborted();
@@ -212,7 +243,7 @@ export function createAiClient(allowed:()=>boolean=()=>false,readDisplayName:()=
   return true;
  };
  const port:AiClientPort={
-  providerSettings,adapterPlugins,
+  explicitStop:true,providerSettings,adapterPlugins,
   modelVisuals:{
    revision:()=>visualRevision,
    subscribe(listener){visualListeners.add(listener);return ()=>{visualListeners.delete(listener);};},
@@ -232,12 +263,12 @@ export function createAiClient(allowed:()=>boolean=()=>false,readDisplayName:()=
     const b=await guardedJson('read-turns',ref);
     return parseAiTurnHistory({revision:b.revision,turns:b.turns});
    },
-   async send(ref,profileId,content,emit,signal){
+   async send(ref,profileId,content,emit,signal,stopSignal){
     try{
-     if(signal.aborted)return {status:'cancelled'};
+     if(signal.aborted||stopSignal?.aborted)return {status:'cancelled'};
      const name=readDisplayName();
      const extended=await supportsTurns(ref.projectId,signal);
-     return await send(ref,profileId,content,emit,signal,extended?name:undefined);
+     return await send(ref,profileId,content,emit,signal,extended?name:undefined,stopSignal);
     }catch{return {status:signal.aborted?'cancelled':'unavailable'};}
    }
   },
@@ -296,7 +327,7 @@ export function createAiClient(allowed:()=>boolean=()=>false,readDisplayName:()=
   async setCredential(projectId,profileId,secret){await guardedJson('credential-set',{projectId,profileId,secret});},
   async clearCredential(projectId,profileId){await guardedJson('credential-clear',{projectId,profileId});},
   async testConnection(projectId,profileId){await guardedJson('connection-test',{projectId,profileId});},
-  send:(ref,profileId,content,emit,signal)=>send(ref,profileId,content,emit,signal),
+  send:(ref,profileId,content,emit,signal,stopSignal)=>send(ref,profileId,content,emit,signal,undefined,stopSignal),
  };
  return port;
 }

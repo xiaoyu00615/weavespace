@@ -50,6 +50,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
  },[visualPort,project,visualRevision,modelRevision]);
  const [confirmedModelRevision,setConfirmedModelRevision]=useState(-1);
  const active=useRef<AbortController|null>(null);
+ const activeStop=useRef<AbortController|null>(null);
  const live=useRef(false),generation=useRef(0),historyGeneration=useRef(0);
  const scope=useRef({project:'',session:'',profile:''});
  scope.current={project,session,profile};
@@ -122,7 +123,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
   const r=ref(),original=r?work.message(r):'',content=original.trim();
   if(!r||!content||original.length>16384||!profile||(modelStatus!=='ready'||confirmedModelRevision!==modelRevision)||locked||!historyConfirmed||active.current)return;
   const finish=work.begin();if(!finish)return;
-  const controller=new AbortController();active.current=controller;
+  const controller=new AbortController(),stop=new AbortController();active.current=controller;activeStop.current=stop;
   const h=historyGeneration.current,key=JSON.stringify(r),selected=profiles.find(p=>p.id===profile);
   const initial:PendingConversationTurn={baseRevision:history.revision,content,userCommitted:false,partial:'',phase:'streaming',...(selected?{selectedModel:{profileId:selected.id,label:selected.label,wireModel:selected.model}}:{})};
   setBusy(true);setHistoryReceipt(null);setPending({key,turn:initial});setFollowSignal(v=>v+1);setNotice('');
@@ -136,7 +137,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
     if(event.type==='accepted')updatePending(t=>({...t,requestId:event.requestId}));
     if(event.type==='user-committed')updatePending(t=>({...t,userCommitted:true}));
     if(event.type==='delta')updatePending(t=>({...t,partial:t.partial+event.text}));
-   },controller.signal);
+   },controller.signal,stop.signal);
    if(!same())return;
    try{
     const confirmed=await readHistory(port,r);
@@ -144,7 +145,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
    }catch{if(same()){updatePending(t=>({...t,phase:'unconfirmed'}));setNotice('历史记录未确认，已暂停发送，请重试读取历史。');}return;}
    if(same())setNotice(result.status==='completed'?'':result.status==='cancelled'?'已停止生成；历史已重新核对。':'本次生成未完成，已重新核对历史。');
   }catch{if(same()){updatePending(t=>({...t,phase:'unconfirmed'}));setNotice('通信异常，已暂停发送，请重试读取历史后核对。');}}
-  finally{finish();if(active.current===controller)active.current=null;if(same())setBusy(false);}
+  finally{finish();if(active.current===controller){active.current=null;activeStop.current=null;}if(same())setBusy(false);}
  }
  return <section className="ws-ai-chat" aria-label="AI 对话">
   <header className="ws-ai-chat__header"><h2>AI 对话</h2><button type="button" aria-haspopup="dialog" disabled={!openSettings} onClick={openSettings}>设置</button></header>
@@ -162,7 +163,7 @@ export function ChatPanel({port,work,openSettings}:{port:AiClientPort;work:AiWor
    <div className="ws-ai-chat__sessions"><label>会话<select value={session} disabled={locked} onChange={e=>{setSession(e.target.value);work.rememberSelection(project,dataId,e.target.value,profile,selectionScope);}}><option value="">选择会话</option>{ids.map((id,i)=><option key={id} value={id}>会话 {i+1} · {id.slice(0,8)}</option>)}</select></label><button type="button" disabled={locked||!project} onClick={()=>void create()}>＋ 新建</button></div>
    {conversation&&!historyConfirmed&&!locked&&<div className="ws-ai-chat__actions"><span role="status">历史未确认 · 暂停发送</span><button type="button" onClick={()=>setHistoryRetry(v=>v+1)}>重试读取历史</button></div>}
    <ConversationHistory key={'history:'+conversationKey} rows={rows} visuals={visualRows} followSignal={followSignal} empty={loading||historyLoading?'正在读取会话…':session?'开始与 AI 对话':'请新建或选择项目会话'}/>
-   <ChatComposer key={'composer:'+conversationKey} draft={draft} inputDisabled={locked||!session} sendDisabled={locked||modelStatus!=='ready'||confirmedModelRevision!==modelRevision||!session||!profile||!historyConfirmed} busy={busy} historyUnconfirmed={!!conversation&&!historyConfirmed&&!locked} onDraft={setDraft} onSend={()=>void send()} onStop={()=>active.current?.abort()}/>
+   <ChatComposer key={'composer:'+conversationKey} draft={draft} inputDisabled={locked||!session} sendDisabled={locked||modelStatus!=='ready'||confirmedModelRevision!==modelRevision||!session||!profile||!historyConfirmed} busy={busy} historyUnconfirmed={!!conversation&&!historyConfirmed&&!locked} onDraft={setDraft} onSend={()=>void send()} onStop={()=>port.explicitStop?activeStop.current?.abort():active.current?.abort()}/>
   {notice&&<p className="ws-ai-chat__notice" role="status">{notice}</p>}
  </section>;
 }
