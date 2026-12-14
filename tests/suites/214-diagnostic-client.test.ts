@@ -4,6 +4,7 @@ import {createDiagnosticRecorder} from '../../packages/observability/index.ts';
 import {createDiagnosticClient,parseDiagnosticPage,type DiagnosticQuery,type DiagnosticPage,type DiagnosticClient} from '../../apps/shell/src/client/diagnostic-client.ts';
 import {createDiagnosticSession} from '../../apps/shell/src/diagnostics/diagnostic-session.ts';
 import {buildDiagnosticQuery,emptyFilters} from '../../apps/shell/src/diagnostics/diagnostic-filter-model.ts';
+import {createDiagnosticLiveLifecycle} from '../../apps/shell/src/diagnostics/diagnostic-live-lifecycle.ts';
 const key='a'.repeat(64),token='t'.repeat(43),cursor='c'.repeat(43),query:DiagnosticQuery={source:'live',limit:100};
 const rec=createDiagnosticRecorder([]);rec.logger.info('HOST_READY',{result:'READY',content:'private-canary'});
 const row=rec.snapshot()[0];
@@ -39,7 +40,7 @@ test('DIAG03B2-03 wrong scope and oversized response fail closed; no token on mi
  const big:typeof fetch=async(input)=>String(input)==='/api/health'?json({status:'APPLIED',mode:'live',workspaceMode:'multi',workspaceKey:key}):String(input)==='/api/session-token'?json({status:'APPLIED',token}):new Response('x'.repeat(512*1024+1),{headers:{'content-type':'application/json'}});
  assert.equal((await createDiagnosticClient({workspaceKey:key,allowed:()=>true,knownPluginIds:new Set(),fetcher:big}).read(query,null,new AbortController().signal)).status,'invalid');
 });
-function ready():DiagnosticPage{return {status:'ready',source:'live',runId:rec.runId,rows:[row],cursor,hasMore:false,truncated:false};}
+function ready():Extract<DiagnosticPage,{status:'ready'}>{return {status:'ready',source:'live',runId:rec.runId,rows:[row],cursor,hasMore:false,truncated:false};}
 const tick=()=>new Promise<void>(r=>setImmediate(r));
 test('DIAG03B2-04 pause cancels late response, resume same cursor, filters reset and scope invalidates',async()=>{
  const pending:{resolve:(v:DiagnosticPage)=>void;signal:AbortSignal;cursor:string|null}[]=[];let resets=0,allowed=true;
@@ -75,4 +76,38 @@ test('DIAGUI01B-02 transport failure is distinct from malformed response',async(
  assert.equal((await createDiagnosticClient({...options,fetcher:offline}).read(query,null,new AbortController().signal)).status,'network');
  const malformed:typeof fetch=async()=>new Response('{invalid',{headers:{'content-type':'application/json'}});
  assert.equal((await createDiagnosticClient({...options,fetcher:malformed}).read(query,null,new AbortController().signal)).status,'invalid');
+});
+
+test('DIAGLIVE-01 newest batches first, stable selected row and latest 1000, history keeps server paging order',async()=>{
+ const rows=Array.from({length:1100},(_,i)=>Object.freeze({...row,durationMs:i}));
+ let offset=0;const client:DiagnosticClient={reset(){offset=0;},async read(q){const page=rows.slice(offset,offset+100);offset+=100;return {...ready(),source:q.source,rows:page,hasMore:offset<rows.length,cursor:q.source==='history'&&offset>=rows.length?null:cursor};}};
+ const live=createDiagnosticSession(client,query,()=>{},()=>true);live.start(query);await tick();const selected=live.snapshot().rows[0];assert.equal(selected.durationMs,99);await live.next();assert.equal(live.snapshot().rows[0].durationMs,199);assert.equal(live.snapshot().rows[100],selected);for(let i=0;i<9;i++)await live.next();assert.equal(live.snapshot().rows.length,1000);assert.equal(live.snapshot().rows[0].durationMs,1099);assert.equal(live.snapshot().rows.at(-1)?.durationMs,100);live.dispose();
+ const history={...query,source:'history' as const},h=createDiagnosticSession(client,history,()=>{},()=>true);h.start(history);await tick();await h.next();assert.equal(h.snapshot().rows[0].durationMs,0);assert.equal(h.snapshot().rows.at(-1)?.durationMs,199);h.dispose();
+});
+
+test('DIAGLIVE-02 foreground auto activation, hidden cancellation/resume and user pause wins',async()=>{
+ let visible=false,allowed=true,now=0,reads=0;const pending:{resolve:(v:DiagnosticPage)=>void;signal:AbortSignal}[]=[];
+ const client:DiagnosticClient={reset(){},read(_q,_c,signal){reads++;return new Promise(resolve=>pending.push({resolve,signal}));}};
+ const s=createDiagnosticSession(client,query,()=>{},()=>allowed),l=createDiagnosticLiveLifecycle(s,()=>visible,()=>allowed,()=>now);
+ l.start(query);l.tick();assert.equal(reads,0);
+ visible=true;l.visibilityChanged();assert.equal(reads,1);pending[0].resolve({...ready(),hasMore:true});await tick();
+ now=249;l.tick();assert.equal(reads,1);now=250;l.tick();assert.equal(reads,2);l.tick();assert.equal(reads,2);
+ visible=false;l.visibilityChanged();assert.equal(pending[1].signal.aborted,true);pending[1].resolve(ready());await tick();assert.equal(s.snapshot().rows.length,1);
+ now=10000;l.tick();assert.equal(reads,2);visible=true;l.visibilityChanged();assert.equal(reads,3);pending[2].resolve(ready());await tick();
+ l.pause();visible=false;l.visibilityChanged();visible=true;l.visibilityChanged();now+=10000;l.tick();assert.equal(reads,3);
+ l.start(query);pending[3].resolve({status:'denied'});await tick();visible=false;l.visibilityChanged();visible=true;l.visibilityChanged();l.tick();assert.equal(reads,4);assert.equal(s.snapshot().phase,'denied');
+ allowed=false;l.start(query);l.tick();assert.equal(reads,4);s.dispose();
+});
+
+test('DIAGLIVE-03 deferred live filter starts exact query after visibility recovery; manual pause cancels deferred intent',async()=>{
+ let visible=true,allowed=true;const calls:DiagnosticQuery[]=[];
+ const client:DiagnosticClient={reset(){},async read(q){calls.push(q);return ready();}};
+ const s=createDiagnosticSession(client,query,()=>{},()=>allowed),l=createDiagnosticLiveLifecycle(s,()=>visible,()=>allowed);
+ l.start(query);await tick();assert.equal(calls.length,1);
+ visible=false;l.visibilityChanged();
+ const filtered:DiagnosticQuery={...query,level:'ERROR'};
+ l.start(filtered);assert.equal(calls.length,1);
+ visible=true;l.visibilityChanged();await tick();assert.equal(calls.length,2);assert.deepEqual(calls[1],filtered);assert.deepEqual(s.snapshot().query,filtered);
+ visible=false;l.visibilityChanged();l.start(query);l.pause();visible=true;l.visibilityChanged();await tick();assert.equal(calls.length,2);
+ visible=false;l.start(query);allowed=false;visible=true;l.visibilityChanged();await tick();assert.equal(calls.length,2);s.dispose();
 });

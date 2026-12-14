@@ -32,7 +32,7 @@
   --ws-workbench-control-hover: var(--surface-alt);
   --ws-workbench-pane-control-hover: var(--accent-soft);
   --ws-workbench-pane-active-badge: #ededed;
-  --ws-workbench-pane-current-edge: #5e5e5e;
+  --ws-workbench-pane-current-edge: #a6abb1;
   --ws-workbench-tab-hover: var(--surface);
   --ws-workbench-tab-selected: var(--surface);
   --ws-workbench-tab-selected-border: var(--border);
@@ -1140,14 +1140,21 @@ button {
   overflow: hidden;
 }
 
-/* The logical current pane is independent of an individual control's :focus-visible. */
+/* Current pane is a quiet boundary, not a keyboard focus ring.
+   Header and current label carry the stronger cue, without changing geometry. */
 .pane--active {
-  outline: 2px solid var(--ws-workbench-pane-current-edge);
-  outline-offset: -2px;
+  outline: 1px solid color-mix(in srgb, var(--ws-workbench-pane-current-edge) 40%, var(--ws-workbench-chrome-divider));
+  outline-offset: -1px;
+}
+
+.pane--active > .pane__header {
+  background: color-mix(in srgb, var(--ws-workbench-pane-active-badge) 18%, var(--ws-workbench-chrome));
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--ws-workbench-pane-current-edge) 70%, var(--ws-workbench-chrome-divider));
 }
 
 @media (forced-colors: active) {
-  .pane--active { outline-color: Highlight; }
+  .pane--active { outline: 2px solid Highlight; outline-offset: -2px; }
+  .pane--active > .pane__header { box-shadow: none; }
 }
 
 .pane__header {

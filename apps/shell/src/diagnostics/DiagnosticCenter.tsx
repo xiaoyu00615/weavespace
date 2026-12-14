@@ -30,7 +30,7 @@ export function DiagnosticCenter(){
      <section><span>历史保留上限</span><strong>7 <small>天</small></strong><small>35 MiB · 实际容量未查询</small></section>
     </div>
     <LocalConnectionCheck key={key} workspaceKey={state.workspaceKey} live={state.mode==='live'&&state.workspaceMode==='multi'}/>
-    <section className="workbench-page__card diag-guide"><h2>日志来源与隐私</h2><p>Host 实时日志仅在主动读取后刷新；历史记录是已确认写入本机的脱敏分段。界面和插件观察独立保留在当前页面内存，不上传，也不作为磁盘操作成功的证明。</p><div className="diag-actions"><button className="chip" onClick={()=>setTab('live')}>查看实时日志</button><button className="chip" onClick={()=>setTab('history')}>查看历史记录</button><button className="chip" onClick={()=>setTab('shell')}>查看插件观察</button></div></section>
+    <section className="workbench-page__card diag-guide"><h2>日志来源与隐私</h2><p>进入实时日志选项卡后自动监听；历史记录是已确认写入本机的脱敏分段。界面和插件观察独立保留在当前页面内存，不上传，也不作为磁盘操作成功的证明。</p><div className="diag-actions"><button className="chip" onClick={()=>setTab('live')}>查看实时日志</button><button className="chip" onClick={()=>setTab('history')}>查看历史记录</button><button className="chip" onClick={()=>setTab('shell')}>查看插件观察</button></div></section>
    </div>:tab==='shell'?(ready&&registry.diagnostics?<LocalDiagnosticSnapshot diagnostics={registry.diagnostics}/>:<p className="diag-empty">界面观察尚未就绪。</p>):<HostDiagnosticQuery key={key+'-'+tab} source={tab}/>}
   </div>
  </div>;

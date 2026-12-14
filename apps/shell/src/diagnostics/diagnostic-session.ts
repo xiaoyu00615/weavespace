@@ -37,8 +37,11 @@ export function createDiagnosticSession(client:DiagnosticClient,initial:Diagnost
    }
    if(state.runId&&state.runId!==page.runId){emit({phase:'stale',paused:true});return;}
    cursor=page.cursor;
-   const combined=[...state.rows,...page.rows],overflow=Math.max(0,combined.length-MAX_ROWS);
-   emit({phase:'ready',rows:Object.freeze(combined.slice(overflow)),hasMore:page.hasMore,runId:page.runId,
+   const live=query.source==='live';
+   // Live cursor is forward-only; reverse each batch and prepend without
+   // mutating row objects. History already arrives newest-to-older.
+   const combined=live?[...page.rows].reverse().concat(state.rows):[...state.rows,...page.rows],overflow=Math.max(0,combined.length-MAX_ROWS);
+   emit({phase:'ready',rows:Object.freeze(live?combined.slice(0,MAX_ROWS):combined.slice(overflow)),hasMore:page.hasMore,runId:page.runId,
     truncated:state.truncated||page.truncated,clipped:state.clipped+overflow});
   }catch{if(pending===op&&!disposed&&!op.signal.aborted)emit({phase:'network',paused:true});}
   finally{if(pending===op)pending=null;}

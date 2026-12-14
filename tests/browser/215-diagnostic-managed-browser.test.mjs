@@ -141,12 +141,11 @@ try{
  }
  console.log(JSON.stringify({event:'C01-managed-ready',...(await startupFacts())}));
  await click('#workbench-nav-diagnostics');await click('[data-diagnostic-tab=live]');
- try{await wait('!!'+q(startQuery)+'&&'+q(state)+'?.dataset.hostDiagnosticState==="idle"','real managed client idle');}
+ try{await ready();}
  catch(error){console.log(JSON.stringify({event:'C01-diagnostics-entry-failed',facts:await ev('(()=>({state:document.querySelector("[data-host-diagnostic-state]")?.dataset.hostDiagnosticState??null,query:!!document.querySelector("[data-host-diagnostic-start]"),panel:!!document.querySelector("[data-host-diagnostic-query]"),mode:document.querySelector(".toolbar__mode")?.dataset.mode??null,multi:!!document.querySelector(".tree--projects")}))()')}));throw error;}
- await delay(3200);assert.deepEqual(await snapshot(),[]);assert.equal(await requests(),0);
- await click(startQuery);await ready();
+ assert.ok(await requests()>0,'live tab automatically reads without start click');
  let list=await snapshot();assert.ok(list.some(r=>r.event==='HOST_READY'));assert.ok(list.every(r=>r.run===currentRun));assertPrivate(list);
- pass('C01',{scope:'production Shell real managed Host explicit activation',rows:list.length});
+ pass('C01',{scope:'production Shell real managed Host automatic live activation',rows:list.length});
  await click(pause);await wait(q(state)+'.dataset.paused==="true"');
  const before=await snapshot(),pausedRequests=await requests();
  await createFile(canary+'-paused.md');await delay(3500);
@@ -154,20 +153,21 @@ try{
  await click(pause);
  await wait('document.querySelectorAll('+JSON.stringify('[data-host-diagnostic-row="FILE_OPERATION_RESULT"]')+').length===1');await ready();
  list=await snapshot();assert.equal(list.length,before.length+1);assertPrivate(list);
+ await click('[data-diagnostic-event-detail]');await wait('!!document.querySelector("[data-diagnostic-detail] dl")');const selectedBefore=await ev('document.querySelector("[data-diagnostic-detail] dl").textContent');
  await createFile(canary+'-next.md');
  await wait('document.querySelectorAll('+JSON.stringify('[data-host-diagnostic-row="FILE_OPERATION_RESULT"]')+').length===2');await ready();await click(pause);
+ assert.equal((await snapshot())[0].event,'FILE_OPERATION_RESULT');assert.equal(await ev('document.querySelector("[data-diagnostic-detail] dl").textContent'),selectedBefore);assert.ok(await ev('document.querySelector("[data-selected=true]")===document.querySelectorAll("[data-host-diagnostic-row]")[1]'));
  pass('C02',{scope:'actual file create pause resume increment',rows:(await snapshot()).length});
  await choose(moduleSelect,'file');await click(startQuery);await ready();
  list=await snapshot();assert.equal(list.length,2);assert.ok(list.every(r=>r.event==='FILE_OPERATION_RESULT'&&r.run===currentRun));assertPrivate(list);
  await click(pause);await choose(level,'ERROR');await click(startQuery);await ready();assert.deepEqual(await snapshot(),[]);
- await click(pause);await choose(level,'');await choose(moduleSelect,'');await click('[data-diagnostic-tab=history]');await click(startQuery);await ready();
+ await click(pause);await choose(level,'');await choose(moduleSelect,'');await click('[data-diagnostic-tab=history]');await wait(q(state)+'?.dataset.hostDiagnosticState==="idle"');assert.deepEqual(await snapshot(),[]);await click(startQuery);await ready();
  list=await snapshot();assert.ok(list.some(r=>r.run===oldRun&&r.event==='FILE_OPERATION_RESULT'));assert.ok(list.every(r=>r.run===oldRun||r.run===currentRun));assertPrivate(list);
  assert.equal(await ev(q(next)+'.disabled'),true);
  await click('[data-diagnostic-event-detail]');await wait('!!document.querySelector("[data-diagnostic-detail] dl")');assertPrivate(await ev('document.querySelector("[data-diagnostic-detail]").textContent'));await screenshot('C03-history');pass('C03',{scope:'source filter and prior native run',rows:list.length});
  await click('#workbench-nav-projects');await wait('!'+q(panel));const offRequests=await requests();
  await createFile(canary+'-offpage.md');await delay(3200);assert.equal(await requests(),offRequests);
- await click('#workbench-nav-diagnostics');await click('[data-diagnostic-tab=live]');await wait(q(state)+'?.dataset.hostDiagnosticState==="idle"');assert.deepEqual(await snapshot(),[]);
- await click(startQuery);await ready();await click(pause);assert.equal((await snapshot()).filter(r=>r.event==='FILE_OPERATION_RESULT').length,3);
+ await click('#workbench-nav-diagnostics');await click('[data-diagnostic-tab=live]');await ready();await click(pause);assert.equal((await snapshot()).filter(r=>r.event==='FILE_OPERATION_RESULT').length,3);
  for(const viewport of [{width:1280,height:900},{width:800,height:560}]){
   await p.send('Emulation.setDeviceMetricsOverride',{...viewport,deviceScaleFactor:1,mobile:false});
   const g=await ev('(()=>{const p=document.querySelector(".workbench-page"),b=p.querySelector(".workbench-page__body");return {page:p.clientHeight,scroll:p.scrollHeight,body:b.clientHeight,window:document.documentElement.scrollHeight-document.documentElement.clientHeight}})()');
@@ -181,7 +181,7 @@ try{
  await fill('[data-diagnostic-filter-run]',currentRun);await click(startQuery);await ready();assert.equal((await snapshot()).length,3);
  await click('[data-diagnostic-tab=shell]');await wait('!'+q(panel));const tabRequests=await requests();await delay(3200);assert.equal(await requests(),tabRequests);
  await click('[data-shell-diagnostic-refresh]');await wait('!!document.querySelector("[data-shell-diagnostic-snapshot]")');assert.ok(await ev('document.querySelectorAll("[data-shell-diagnostic-event]").length>0'));
- await click('[data-diagnostic-tab=live]');await wait(q(state)+'?.dataset.hostDiagnosticState==="idle"');assert.deepEqual(await snapshot(),[]);await click('[data-diagnostic-tab=overview]');
+ await click('[data-diagnostic-tab=live]');await ready();assert.ok((await snapshot()).length>0);await click('[data-diagnostic-tab=overview]');
  await p.send('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});await p.send('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});await wait(q('[data-diagnostic-tab=live]')+'.getAttribute("aria-selected")==="true"');
  await screenshot('UI01B-keyboard');pass('UI01B',{scope:'event/result/run filters, invalid draft, active source disposal, shell snapshot, keyboard tabs'});
  // Actual user download into an owned temporary folder; no intercepted Blob or fake API.
@@ -190,8 +190,7 @@ try{
  const downloadControl=await connect(browserEndpoint);
  try{
   await downloadControl.send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:downloadDir});
-  await wait(q(state)+'?.dataset.hostDiagnosticState==="idle"');assert.equal(await ev(q('[data-diagnostic-export]')+'.disabled'),true);
-  await click(startQuery);await ready();await click(pause);
+  await ready();await click(pause);
   const expected=await snapshot(),exportRequests=await requests();await click('[data-diagnostic-export]');
   const name=await until(()=>readdirSync(downloadDir).find(n=>/^weavespace-diagnostics-live-.*\.json$/.test(n)),'actual diagnostic JSON download');
   const exported=JSON.parse(readFileSync(join(downloadDir,name),'utf8'));assert.equal(exported.kind,'weavespace-diagnostic-snapshot');assert.equal(exported.source,'live');assert.equal(exported.scope,'loaded-filtered-rows');assert.equal(exported.partial,true);assert.equal(exported.count,expected.length);assert.deepEqual(exported.records.map(r=>r.event),expected.map(r=>r.event));assertPrivate(exported);assert.equal(await requests(),exportRequests);

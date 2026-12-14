@@ -7,7 +7,7 @@ export function LocalDiagnosticSnapshot({diagnostics}:{diagnostics:ShellDiagnost
  const [health,setHealth]=useState<ReturnType<ShellDiagnostics['health']>|null>(null);
  const [level,setLevel]=useState(''),[module,setModule]=useState('');
  function refresh(){setSnapshot(diagnostics.snapshot());setHealth(diagnostics.health());}
- const rows=snapshot.filter(r=>(!level||r.level===level)&&(!module||r.module===module)).slice(-1000);
+ const rows=snapshot.filter(r=>(!level||r.level===level)&&(!module||r.module===module)).slice(-1000).reverse();
  return <section className="diag-query" aria-label="本页运行观察">
   <header className="diag-query-head"><div><h2>界面与插件观察</h2><p>本页内存快照 · 手动读取 · 不上传、不写入历史磁盘</p></div><span className="diag-source-tag">Shell</span></header>
   <div className="diag-filter-row">
