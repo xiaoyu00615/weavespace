@@ -1,7 +1,7 @@
 name: WeaveSpace DIAG-CORE diagnostic contracts
 on:
   push:
-    branches: [wip/v015-diagnostic-core]
+    branches: [wip/v015-diagnostic-core, wip/v015-diagnostic-live-ux]
 permissions:
   contents: read
 jobs:
