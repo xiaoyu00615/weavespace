@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {verifySharedEditorHistory} from './doc02c-shared-history.mjs';
 const url=process.env.WS_A11Y_APP_URL,port=Number(process.env.WS_A11Y_CDP_PORT),dir=process.env.WS_A11Y_EVIDENCE;
 assert.equal(url,'http://127.0.0.1:5178/');
 assert.equal(port,9225);assert.ok(dir&&process.env.GITHUB_SHA);
@@ -18,7 +19,7 @@ function send(method,params={}){
 }
 async function ev(expression){const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
 async function wait(expr,label){for(let i=0;i<100;i++){if(await ev(expr))return;await delay(100);}throw Error('Precondition timeout: '+label);}
-const responses=new Map();
+const responses=new Map(),finished=new Set();
 try{
  const targets=(await http('/json/list')).filter(t=>t.type==='page'&&t.url===url);
  assert.equal(targets.length,1,'unique isolated Shell target');
@@ -37,6 +38,7 @@ try{
    }
   }
   if(m.method==='Network.responseReceived')responses.set(m.params.requestId,m.params.response.status);
+  if(m.method==='Network.loadingFinished')finished.add(m.params.requestId);
  };
  await send('Runtime.enable');await send('Page.enable');await send('Network.enable');await send('Page.bringToFront');
  const state=await(await fetch('http://127.0.0.1:5177/api/workspace/state',{signal:AbortSignal.timeout(5000)})).json();
@@ -93,6 +95,7 @@ try{
  await checkHistory('C01-KEY-UNDO-AGAIN','z',2,initial,normalized);
  await checkHistory('C01-KEY-SHIFT-REDO','Z',10,expected,normalized+typed);
  console.log('DOC02C keyboard history PASS');
+ await verifySharedEditorHistory({ev,wait,send,chord,report,responses,finished,initial,expected,normalized});
 }catch(e){report.error=String(e);console.error(e);process.exitCode=1;}
 finally{
  report.edits=report.edits.map(e=>({...e,status:responses.get(e.id)??null}));

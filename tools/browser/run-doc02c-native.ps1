@@ -48,6 +48,8 @@ try {
  $emoji = [char]::ConvertFromUtf32(0x1F600)
  [System.IO.File]::WriteAllText($doc,("first"+[char]13+[char]10+"second"+[char]13+"third"+[char]10+"last "+$emoji),$utf8)
  $before = (Get-FileHash -LiteralPath $doc -Algorithm SHA256).Hash
+ $notes = Join-Path $fixture 'project-a/notes.md'
+ $notesBefore = (Get-FileHash -LiteralPath $notes -Algorithm SHA256).Hash
  $vite = Start-Process -FilePath $nodePath -ArgumentList @('node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5178','--strictPort') -WorkingDirectory (Join-Path $root 'apps/shell') -RedirectStandardOutput (Join-Path $ev 'shell.stdout.log') -RedirectStandardError (Join-Path $ev 'shell.stderr.log') -PassThru
  Wait-Ready { (Invoke-WebRequest -Uri $env:WS_A11Y_APP_URL -TimeoutSec 2).StatusCode -eq 200 } $vite 'Shell'
  $chrome = Start-Process -FilePath $chromePath -ArgumentList @('--headless=new','--no-first-run','--no-default-browser-check','--disable-background-networking','--remote-debugging-address=127.0.0.1','--remote-debugging-port=9225',('--user-data-dir="' + $profile + '"'),'--window-size=1280,900',$env:WS_A11Y_APP_URL) -RedirectStandardOutput (Join-Path $ev 'chrome.stdout.log') -RedirectStandardError (Join-Path $ev 'chrome.stderr.log') -PassThru
@@ -55,8 +57,9 @@ try {
  node tests/browser/222-document-editor-native.test.mjs 2>&1 | Tee-Object -FilePath (Join-Path $ev 'native.log')
  $rc = $LASTEXITCODE
  $after = (Get-FileHash -LiteralPath $doc -Algorithm SHA256).Hash
- @{before=$before;after=$after;unchanged=($before -eq $after);exit=$rc;sha=$env:GITHUB_SHA} | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'fixture-integrity.json')
- if ($before -ne $after) { throw 'Unexpected implicit disk write' }
+ $notesAfter = (Get-FileHash -LiteralPath $notes -Algorithm SHA256).Hash
+ @{before=$before;after=$after;unchanged=($before -eq $after);notesBefore=$notesBefore;notesAfter=$notesAfter;notesUnchanged=($notesBefore -eq $notesAfter);exit=$rc;sha=$env:GITHUB_SHA} | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'fixture-integrity.json')
+ if ($before -ne $after -or $notesBefore -ne $notesAfter) { throw 'Unexpected implicit disk write' }
  if ($rc -ne 0) { throw "DOC02C native gate failed: $rc" }
 } finally {
  try { Stop-Owned $chrome } finally { try { Stop-Owned $vite } finally { Stop-Owned $hostProc } }
