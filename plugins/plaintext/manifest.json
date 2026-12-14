@@ -8,7 +8,9 @@
     ".txt"
   ],
   "provides": [
-    "file.viewer"
+    "file.viewer",
+    "document.tools",
+    "document.edit-commands"
   ],
   "requires": [
     "weavespace.document"

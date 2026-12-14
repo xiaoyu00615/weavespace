@@ -269,4 +269,33 @@ export async function verifyDocumentTools({ev,wait,send,chord,report,responses,f
  assert.equal(report.edits.length,denied);log('DOC06C-PREVIEW-DENIED');
  await click('.ws-doc-help button[aria-label="关闭文档帮助"]');await switchMode();await wait('!!('+editor+')','return to source');
  console.log('DOC06C help actions PASS');
+ await ev('Array.from(document.querySelectorAll(".tree__name")).find(e=>e.textContent.trim()==="plain.txt").closest(".tree__row").click()');
+ await wait(editor+'?.value==="alpha  \\nbeta\\n"','TXT fixture editor');
+ const txtMenus=await ev('Array.from(document.querySelectorAll(".ws-doc-tools__menus [data-doc-menu]")).map(e=>e.dataset.docMenu)');
+ assert.deepEqual(txtMenus,['weavespace.plaintext:text','weavespace.plaintext:lines','@help']);
+ assert.equal(await ev('!!document.querySelector(".ws-doc-tools button[aria-label=加粗]")'),false);
+ log('DOC07A-SCOPE');
+ await select(0,5);await click('.ws-doc-tools__menus [data-doc-menu="weavespace.plaintext:text"]');
+ // TXT DOM is LF normalized, while actual Host requests preserve CRLF.
+ const txtEdit=async(id,raw,range,operation)=>{
+  const start=report.edits.length,saves=report.saves;
+  await operation();await wait(editor+'?.value==='+JSON.stringify(raw.replace(/\r\n?/g,'\n')),id+' DOM');
+  for(let i=0;i<100&&!report.edits.slice(start).some(e=>finished.has(e.id));i++)await new Promise(r=>setTimeout(r,100));
+  const requests=report.edits.slice(start);assert.equal(requests.length,1);assert.equal(requests[0].buffer,raw);assert.equal(responses.get(requests[0].id),200);assert.ok(finished.has(requests[0].id));
+  const result=await send('Network.getResponseBody',{requestId:requests[0].id});assert.equal(JSON.parse(result.base64Encoded?Buffer.from(result.body,'base64').toString('utf8'):result.body).status,'APPLIED');
+  assert.deepEqual(await ev('(()=>{const e='+editor+';return [e.selectionStart,e.selectionEnd,e.selectionDirection,document.activeElement===e]})()'),[...range,true]);assert.equal(report.saves,saves);log(id,{buffer:raw,range});
+ };
+ await txtEdit('DOC07A-UPPER','ALPHA  \r\nbeta\r\n',[0,5,'backward'],()=>command('转大写'));
+ await txtEdit('DOC07A-UPPER-UNDO','alpha  \r\nbeta\r\n',[0,5,'backward'],()=>chord('z',2));
+ await select(0,5);await click('.ws-doc-tools__menus [data-doc-menu="weavespace.plaintext:lines"]');
+ await txtEdit('DOC07A-INDENT','  alpha  \r\nbeta\r\n',[2,7,'backward'],()=>command('增加缩进'));
+ await click('.ws-doc-tools__menus [data-doc-menu="weavespace.plaintext:lines"]');
+ await txtEdit('DOC07A-UNINDENT','alpha  \r\nbeta\r\n',[0,5,'backward'],()=>command('减少缩进'));
+ await click('.ws-doc-tools__menus [data-doc-menu="weavespace.plaintext:lines"]');
+ await txtEdit('DOC07A-TRIM','alpha\r\nbeta\r\n',[0,5,'backward'],()=>command('清理行尾空白'));
+ await txtEdit('DOC07A-TRIM-UNDO','alpha  \r\nbeta\r\n',[0,5,'backward'],()=>chord('z',2));
+ await click(helpTrigger);await wait('!!document.querySelector(".ws-doc-help")','TXT help');
+ assert.deepEqual(await helpEntries(),['weavespace.plaintext:uppercase','weavespace.plaintext:lowercase','weavespace.plaintext:indent','weavespace.plaintext:unindent','weavespace.plaintext:trim-trailing']);
+ await click('.ws-doc-help button[aria-label="关闭文档帮助"]');log('DOC07A-HELP');
+ console.log('DOC07A TXT tools PASS');
 }

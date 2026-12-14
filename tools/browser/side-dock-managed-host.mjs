@@ -51,6 +51,9 @@ for (const name of ROOT_NAMES) {
   }
 }
 
+// Only the DOC-TOOLS native suite requests the TXT fixture.
+if (process.env.WS_DOC02C_TEMP) await writeFile(join(roots['project-a'],'plain.txt'),'alpha  \r\nbeta\r\n','utf8');
+
 // Only the managed V0.1.1 move-picker browser scenario requests this fixture.
 if (process.env.WS_MOVE_PICKER_FIXTURE === '1') {
   const root = roots['project-a'];
