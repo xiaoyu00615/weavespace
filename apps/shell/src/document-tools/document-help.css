@@ -1,0 +1,2 @@
+/* Compatibility stylesheet; the shared help component imports its own stylesheet. */
+@import '../../../../packages/document-tools/ui/document-help.css';

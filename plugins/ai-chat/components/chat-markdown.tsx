@@ -12,6 +12,7 @@ function inline(nodes:Inline[]):ReactNode[]{
   switch(n.kind){
    case 'code':return <code key={i}>{n.value}</code>;
    case 'strong':return <b key={i}>{n.value}</b>;
+   case 'strike':return <del key={i}>{n.value}</del>;
    case 'em':return <em key={i}>{n.value}</em>;
    case 'link':return n.href?<a key={i} href={n.href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{n.label}</a>:n.raw;
    default:return n.value;
@@ -24,7 +25,7 @@ function block(b:Block,i:number):ReactNode{
   case 'hr':return <hr key={i}/>;
   case 'code':return <div key={i} className="ws-ai-markdown__code"><CopyText content={b.text} label="复制代码"/><pre tabIndex={0}><code>{b.text}</code></pre></div>;
   case 'quote':return <blockquote key={i}>{inline(b.inlines)}</blockquote>;
-  case 'list':{const items=b.items.map((x,i)=><li key={i}>{inline(x)}</li>);return b.ordered?<ol key={i}>{items}</ol>:<ul key={i}>{items}</ul>;}
+  case 'list':{const items=b.items.map((x,i)=><li key={i}>{typeof b.taskStates?.[i]==='boolean'&&(b.taskStates[i]?'☑ ':'☐ ')}{inline(x)}</li>);return b.ordered?<ol key={i}>{items}</ol>:<ul key={i}>{items}</ul>;}
   case 'table':return <div key={i} className="ws-ai-markdown__table" tabIndex={0} role="region" aria-label="表格（可横向滚动）"><table><thead><tr>{b.head.map((x,i)=><th key={i}>{inline(x)}</th>)}</tr></thead><tbody>{b.body.map((r,i)=><tr key={i}>{r.map((x,j)=><td key={j}>{inline(x)}</td>)}</tr>)}</tbody></table></div>;
   default:return <p key={i}>{inline(b.inlines)}</p>;
  }

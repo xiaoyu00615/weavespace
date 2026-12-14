@@ -92,7 +92,7 @@ try{
   await wait("document.querySelector('[data-plugin-view=\"list\"]')?.getAttribute('aria-pressed')==='true'");
   assert.equal(await ev(exists('.plugin-manager__list-sidebar')),true);
   assert.equal(await ev(exists('.plugin-manager__detail')),true);
-  const expectedPlugins=['weavespace.ai-chat','weavespace.dock-status','weavespace.dsh-ai','weavespace.image-viewer','weavespace.markdown','weavespace.plaintext','weavespace.profile','weavespace.workspace-summary'].sort();
+  const expectedPlugins=['weavespace.ai-chat','weavespace.dock-status','weavespace.dsh-ai','weavespace.image-viewer','weavespace.json-tools','weavespace.markdown','weavespace.plaintext','weavespace.profile','weavespace.workspace-summary'].sort();
   const pluginIds=()=>ev("Array.from(document.querySelectorAll('[data-plugin-select]'),e=>e.getAttribute('data-plugin-select')).sort()");
   assert.deepEqual(await pluginIds(),expectedPlugins);
   await click('[data-plugin-select="weavespace.ai-chat"]');
@@ -110,7 +110,7 @@ try{
   await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8,nativeVirtualKeyCode:8});
   await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8,nativeVirtualKeyCode:8});
   await wait("document.querySelector('.plugin-manager input[type=search]').value===''");
-  await wait("document.querySelectorAll('[data-plugin-select]').length===8");
+  await wait("document.querySelectorAll('[data-plugin-select]').length===9");
   assert.deepEqual(await pluginIds(),expectedPlugins);
   await shot('restored-plugin-manager');
   await togglePlugin(true);await openPanel();await wait(text(panel,'无法确认 AI 项目授权列表'));
@@ -471,6 +471,17 @@ try{
  exit=report.cases.length===13&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);
  // Failure diagnostics only: preserve the original RED/exit and never retry a business operation.
+ if(report.cases.some(c=>!c.ok&&c.id==='B12-missing-provider-usage-produces-partial-not-zero')){
+  // Only bounded counts/status from the isolated synthetic fixture. Never
+  // collect drafts, transcript bodies, headers, URLs with query, or credentials.
+  try{
+   report.usageFailure=await ev("(()=>{const s=document.querySelector('[data-ai-session-summary]'),u=document.querySelector('[data-ai-session-usage]');const counts=(u?.textContent||'').match(/已报告\\s+(\\d+)\\/(\\d+)\\s*轮/);return {summary:s?.getAttribute('data-ai-session-summary')??null,usage:u?.getAttribute('data-ai-session-usage')??null,reported:counts?Number(counts[1]):null,total:counts?Number(counts[2]):null,turns:document.querySelectorAll('.ws-ai-turn').length,sameSession:document.querySelector('.ws-ai-chat__sessions select')?.value==="+JSON.stringify(aiux07UsageSession)+"}})()");
+   report.usageFailure.requests=report.requests.filter(q=>historyReadPaths.includes(q.path)||turnSendPaths.includes(q.path)).slice(-8).map(q=>({path:q.path,status:report.responses.find(r=>r.id===q.id)?.status??null,end:report.networkEnd.find(r=>r.id===q.id)?.kind??null}));
+   console.log('B12 failure diagnostics',JSON.stringify(report.usageFailure));
+   await shot('usage-B12-first-failure');
+  }catch{console.log('B12 failure diagnostics unavailable');}
+ }
+
  if(report.cases.some(c=>!c.ok&&c.id==='B02-managed-mode-and-model-settings')){
   const ended=new Set(report.networkEnd.map(q=>q.id));
   const pendingRequests=report.requests.filter(q=>!ended.has(q.id)).map(q=>({id:q.id,method:q.method,path:q.path,at:q.at}));

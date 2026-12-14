@@ -9,12 +9,15 @@
  */
 import type { PluginModule } from '../../packages/plugin-runtime/index.ts';
 import { createMarkdownViewer } from './viewer.tsx';
+import { markdownTools, markdownEditCommands } from './tools/index.ts';
 
 /** 组装插件模块：能力实现在注册时登记，激活/停用不需要额外资源。 */
 export function createMarkdownClientModule(): PluginModule {
   return {
     capabilities: {
       'file.viewer': createMarkdownViewer(),
+      'document.tools': markdownTools,
+      'document.edit-commands': markdownEditCommands,
     },
   };
 }

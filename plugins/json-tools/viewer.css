@@ -1,0 +1,5 @@
+.ws-json-view{min-width:0;color:var(--text);font-size:13px}
+.ws-json-view__status{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:8px 10px;border:1px solid var(--border);border-radius:5px;background:var(--surface-alt)}
+.ws-json-view__status[data-json-status="invalid"],.ws-json-view__status[data-json-status="limited"]{border-left:3px solid var(--muted)}
+.ws-json-view__hint{font-size:12px;color:var(--muted);margin:8px 0}
+.ws-json-view pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;margin:0;font-family:monospace}

@@ -2,5 +2,18 @@
 .ws-image-viewer__tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .ws-image-viewer__tools button{border:1px solid var(--border);border-radius:4px;background:var(--surface);color:inherit;padding:4px 8px;cursor:pointer}
 .ws-image-viewer__tools button[aria-pressed=true]{background:var(--surface-alt)}
-.ws-image-viewer__viewport{flex:1 1 auto;min-height:120px;overflow:auto;display:grid;place-items:safe center;background:var(--surface-alt)}
+.ws-image-viewer__viewport{flex:1 1 auto;min-height:0;overflow:auto;display:grid;place-items:safe center;background:var(--surface-alt)}
 .ws-image-viewer__viewport img{display:block;height:auto}
+
+.ws-image-viewer__chrome{flex:0 0 auto;min-width:0;max-height:60%;overflow:auto;display:flex;flex-direction:column;gap:6px}
+.ws-image-viewer__menus,.ws-image-viewer__menu-panel{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.ws-image-viewer__chrome button{min-height:28px;box-sizing:border-box;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:inherit;font:inherit;padding:4px 8px;cursor:pointer}
+.ws-image-viewer__menus button{border-color:transparent}
+.ws-image-viewer__chrome button:hover:not(:disabled),.ws-image-viewer__chrome button[aria-expanded=true],.ws-image-viewer__chrome button[aria-pressed=true]{background:var(--surface-alt)}
+.ws-image-viewer__chrome button:disabled{opacity:.55;cursor:default}
+.ws-image-viewer__chrome button:focus-visible{outline:2px solid var(--muted);outline-offset:-2px}
+.ws-image-viewer__menu-panel,.ws-image-viewer__info{padding:6px;background:var(--surface-alt);border:1px solid var(--border);border-radius:4px}
+.ws-image-viewer__info dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;margin:0 0 6px;overflow-wrap:anywhere}
+.ws-image-viewer__info dt{color:var(--muted)}
+.ws-image-viewer__info dd{margin:0}
+.ws-image-viewer__chrome .ws-doc-help{max-height:min(30vh,240px)}

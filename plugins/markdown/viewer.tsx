@@ -11,6 +11,8 @@
  */
 import type { ReactElement, ReactNode } from 'react';
 import type { ViewerCapability } from '../../packages/contracts/types.ts';
+import type {RelatedResourceViewPort} from '../../packages/contracts/related-resource.ts';
+import {RelatedImage,RelatedImageScope} from './related-image.tsx';
 import { parseMarkdown, type Block, type Inline } from './blocks.ts';
 
 function inlineNodes(inlines: Inline[], keyBase: string): ReactNode[] {
@@ -21,8 +23,12 @@ function inlineNodes(inlines: Inline[], keyBase: string): ReactNode[] {
         return <code key={key}>{node.value}</code>;
       case 'strong':
         return <strong key={key}>{node.value}</strong>;
+      case 'strike':
+        return <del key={key}>{node.value}</del>;
       case 'em':
         return <em key={key}>{node.value}</em>;
+      case 'image':
+        return <RelatedImage key={key} node={node}/>;
       case 'link':
         if (node.href === null) {
           // 协议不被允许：降级为普通文本原文，不渲染锚点。
@@ -72,7 +78,7 @@ function renderBlock(block: Block, key: string): ReactElement {
       return <blockquote key={key}>{inlineNodes(block.inlines, key)}</blockquote>;
     case 'list': {
       const items = block.items.map((item, i) => (
-        <li key={`li${i}`}>{inlineNodes(item, `${key}-${i}`)}</li>
+        <li key={`li${i}`}>{typeof block.taskStates?.[i]==='boolean'&&<input type="checkbox" checked={block.taskStates[i]===true} disabled aria-label={block.taskStates[i]===true?'已完成任务':'未完成任务'}/>}{inlineNodes(item, `${key}-${i}`)}</li>
       ));
       return block.ordered ? <ol key={key}>{items}</ol> : <ul key={key}>{items}</ul>;
     }
@@ -103,12 +109,12 @@ function renderBlock(block: Block, key: string): ReactElement {
 }
 
 /** 把 Markdown 文本渲染为块级节点；不认识的行按普通段落处理。 */
-export function MarkdownView({ source }: { source: string }): ReactElement {
+export function MarkdownView({ source,relatedResources }: { source: string;relatedResources?:RelatedResourceViewPort }): ReactElement {
   const blocks = parseMarkdown(source);
   return (
-    <div className="markdown">
+    <RelatedImageScope port={relatedResources}><div className="markdown">
       {blocks.map((block, i) => renderBlock(block, `b${i}`))}
-    </div>
+    </div></RelatedImageScope>
   );
 }
 
@@ -123,6 +129,7 @@ export function createMarkdownViewer(): ViewerCapability {
   return {
     apiVersion: '1',
     extensions: ['.md', '.markdown'],
-    render: ({ content }) => <MarkdownView source={content} />,
+    acceptsRelatedResources:true,
+    render: ({ content,relatedResources }) => <MarkdownView source={content} relatedResources={relatedResources} />,
   };
 }

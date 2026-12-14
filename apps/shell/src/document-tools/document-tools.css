@@ -1,0 +1,25 @@
+.ws-doc-tools { min-width:0; flex:0 0 auto; background:var(--surface); color:var(--text); border-bottom:1px solid var(--ws-workbench-chrome-divider,var(--border)); font-size:12px; }
+.ws-doc-tools__menus { display:flex; flex-wrap:wrap; align-items:center; gap:4px; padding:3px 8px; }
+.ws-doc-tools button { min-width:0; min-height:28px; border:0; border-radius:4px; padding:4px 8px; font:inherit; color:var(--text); background:transparent; cursor:pointer; }
+.ws-doc-tools button:hover:not(:disabled),.ws-doc-tools button[aria-expanded="true"] { background:var(--ws-workbench-control-hover,var(--surface-alt)); }
+.ws-doc-tools button:focus-visible { outline:2px solid var(--muted); outline-offset:-2px; }
+.ws-doc-tools button:disabled { color:var(--muted); opacity:.55; cursor:default; }
+.ws-doc-tools__collapse { margin-left:auto; }
+/* Keep tools reachable during the ResizeObserver → React commit interval. */
+.ws-doc-tools__bar { display:flex; flex-wrap:wrap; min-width:0; gap:8px; align-items:center; margin:0 8px; padding:3px 0; border-top:1px solid var(--border); }
+.ws-doc-tools__group { display:flex; flex-wrap:wrap; max-width:100%; gap:4px; flex:none; align-items:center; }
+.ws-doc-tools .ws-doc-tools__slot { box-sizing:border-box; flex:0 0 88px; width:88px; max-width:100%; white-space:nowrap; overflow:hidden; }
+.ws-doc-tools__slot span { display:block; overflow:hidden; text-overflow:ellipsis; }
+.ws-doc-tools .ws-doc-tools__more { box-sizing:border-box; width:76px; max-width:100%; flex:0 1 76px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ws-doc-tools__panel { max-height:min(30vh,240px); overflow:auto; min-width:0; padding:4px 8px; background:var(--surface-alt); border-top:1px solid var(--border); }
+.ws-doc-tools__menu-group { min-width:0; display:flex; flex-direction:column; padding:3px 0; }
+.ws-doc-tools__menu-group+.ws-doc-tools__menu-group { border-top:1px solid var(--border); }
+.ws-doc-tools .ws-doc-tools__item { display:flex; align-items:center; justify-content:space-between; gap:8px; text-align:left; overflow-wrap:anywhere; }
+.ws-doc-tools__item small,.ws-doc-tools__menu-group>small { color:var(--muted); font-size:11px; }
+.ws-doc-tools__overflow { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr)); gap:8px; }
+
+/* The existing two-row main grid only gains a row while a contribution exists. */
+.main:has(> .ws-doc-tools) { grid-template-rows:auto auto minmax(0,1fr); }
+.ws-doc-tools__glyph { display:inline-flex; align-items:center; flex:none; width:16px; height:16px; }
+.ws-doc-tools .ws-doc-tools__slot { display:inline-flex; gap:5px; align-items:center; justify-content:center; }
+.ws-doc-tools__slot span:not(.ws-doc-tools__glyph) { min-width:0; }

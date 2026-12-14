@@ -22,7 +22,8 @@ test('D10-01 CLI real HTTP diagnostics are parallel, bounded and do not expose r
  },async port=>{
   const d=await diagnoseDevEndpoints(port,port);
   assert.equal(d.host.state,'ready');assert.equal(d.ui.state,'ready');assert.equal(d.ai.state,'disabled');
-  assert.equal(d.proxyStatus,'workspace-match');assert.deepEqual(Object.keys(publicProbe(d.host)).sort(),['elapsedMs','state']);
+  assert.equal(d.proxyStatus,'workspace-match');assert.deepEqual(publicProbe(d.host),{elapsedMs:d.host.elapsedMs,state:'ready',diagnosticHistory:'unconfirmed'});
+  assert.ok(Number.isSafeInteger(d.host.elapsedMs)&&d.host.elapsedMs>=0);
   assert.equal(JSON.stringify(d).includes('never-report'),false);
   assert.equal(seen.length,4);assert.ok(seen.every(([method])=>method==='GET'));
   assert.equal(seen.filter(([,path])=>path==='/api/health').length,2);
@@ -70,4 +71,20 @@ test('D10-04 cancelled or stalled renderer request cannot claim ready',async()=>
   const pending=probeLocalHealth('/api/health',controller.signal,stalled,1000);controller.abort();
   assert.equal((await pending).state,'cancelled');
  }finally{clearInterval(keep);}
+});
+
+test('D10-R2 diagnostic history status is an enum, never raw payload or workspace identity',async()=>{
+ let diagnosticHistory='ready';
+ await fixture((_req,res)=>{
+  res.setHeader('content-type','application/json');
+  res.end(JSON.stringify({...good,diagnosticHistory,secret:'never-report'}));
+ },async port=>{
+  for(const state of ['ready','memory-only','degraded','secret-value',{secret:'never-report'}]){
+   diagnosticHistory=state;
+   const result=publicProbe(await probeDevEndpoint(port,'/api/health'));
+   assert.deepEqual(result,{state:'ready',elapsedMs:result.elapsedMs,diagnosticHistory:typeof state==='string'&&['ready','memory-only','degraded'].includes(state)?state:'unconfirmed'});
+   assert.ok(Number.isSafeInteger(result.elapsedMs)&&result.elapsedMs>=0);
+   assert.ok(!JSON.stringify(result).includes(key));
+  }
+ });
 });

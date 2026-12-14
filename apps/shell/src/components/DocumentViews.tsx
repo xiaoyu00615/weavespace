@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
 import { LineNumberTextarea } from './editor/LineNumberTextarea';
-import { useDocumentActions } from '../state/DocumentActionsContext';
 import { useViewer } from '../capabilities/CapabilityContext';
+import {useRelatedResourcePort} from '../capabilities/useRelatedResourcePort';
 import { renderViewerSafely } from '../capabilities/safe-render';
 import { ViewerBoundary } from '../capabilities/ViewerBoundary';
 import { useWorkspace } from '../state/WorkspaceContext';
-import { captureEditSource } from '../state/edit-source';
+import { useNativeEditorInput } from '../document-tools/useNativeEditorInput';
 
 const STATUS_TEXT: Record<string, string> = {
   CLEAN: '已与磁盘一致',
@@ -20,11 +20,10 @@ const STATUS_TEXT: Record<string, string> = {
 /** 源码编辑视图：受控 textarea。修改立即进入本地缓冲，live 模式下按序同步到 Core。 */
 export function EditorPane({ docId, viewInstanceId }: { docId: string; viewInstanceId: string }) {
   const { state } = useWorkspace();
-  const actions = useDocumentActions();
+  const input = useNativeEditorInput(docId, viewInstanceId);
   const tab = state.tabs.find((item) => item.docId === docId);
   if (!tab) return <div className="pane__empty">文档未打开</div>;
 
-  const source = captureEditSource(state, docId, viewInstanceId);
   const status = STATUS_TEXT[tab.documentState] ?? tab.documentState;
   const live = tab.mode === 'live';
 
@@ -38,9 +37,7 @@ export function EditorPane({ docId, viewInstanceId }: { docId: string; viewInsta
         disabled={tab.saving}
         aria-busy={tab.saving}
         aria-label={`${tab.title} 源码`}
-        onChange={(event) => {
-          if (source !== null) actions.editDoc(docId, event.target.value, source);
-        }}
+        {...input}
       />
       <div className="editor__footer">
         {tab.buffer.length} 字符 · {tab.buffer.split('\n').length} 行 · {status}
@@ -60,15 +57,16 @@ export function EditorPane({ docId, viewInstanceId }: { docId: string; viewInsta
  * - 没有提供者（插件被停用且无回退）→ 显示原因，文档缓冲与保存不受影响；
  * - 提供者抛错 → 局部错误提示（`renderViewerSafely` + `ViewerBoundary`）。
  */
-export function PreviewPane({ docId }: { docId: string }) {
+export function PreviewPane({ docId,viewInstanceId }: { docId: string;viewInstanceId:string }) {
   const { state } = useWorkspace();
   const tab = state.tabs.find((item) => item.docId === docId);
   // Hook 必须无条件执行：未打开文档时用空扩展名占位
   const viewer = useViewer(tab?.extension ?? '');
+  const relatedResources=useRelatedResourcePort(docId,viewInstanceId,viewer);
   if (!tab) return <div className="pane__empty">文档未打开</div>;
 
   const rendered = viewer.ok
-    ? renderViewerSafely(viewer.viewer, { content: tab.buffer, path: tab.path })
+    ? renderViewerSafely(viewer.viewer, { content: tab.buffer, path: tab.path, ...(relatedResources?{relatedResources}:{}) })
     : null;
 
   return (
