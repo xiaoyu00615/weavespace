@@ -110,4 +110,22 @@ export async function verifyDocumentTools({ev,wait,send,chord,report,responses,f
  await paragraph();
  await edit('DOC05A-RESTORE',notes,[6,11,'backward'],()=>command('1级标题'));
  console.log('DOC05A strike and task tools PASS');
+ const tableMenu=()=>click('.ws-doc-tools__menus [data-doc-menu="weavespace.markdown:table"]');
+ const tableRaw=notes+'\n| 列1 | 列2 |\n| --- | --- |\n| 内容 | 内容 |\n\n';
+ const firstHeader=tableRaw.indexOf('列1');
+ await focus();await tableMenu();
+ await edit('DOC05B1-INSERT',tableRaw,[firstHeader,firstHeader+2,'forward'],()=>command('插入表格'));
+ await preview('DOC05B1-PREVIEW',pane+'?.querySelectorAll(".markdown table th").length===2&&'+pane+'?.querySelectorAll(".markdown table tbody tr").length===1');
+ await select(firstHeader,firstHeader+2);await tableMenu();
+ const rowRaw=tableRaw.replace('| 内容 | 内容 |','| 内容 | 内容 |\n| 内容 |  |'),newRow=rowRaw.lastIndexOf('内容');
+ await edit('DOC05B1-ADD-ROW',rowRaw,[newRow,newRow+2,'forward'],()=>command('追加行'));
+ await tableMenu();
+ const columnRaw=rowRaw.replace('| 列1 | 列2 |','| 列1 | 列2 | 新列 |').replace('| --- | --- |','| --- | --- | --- |').replace('| 内容 | 内容 |','| 内容 | 内容 |  |').replace('| 内容 |  |\n\n','| 内容 |  |  |\n\n'),newColumn=columnRaw.indexOf('新列');
+ await edit('DOC05B1-ADD-COLUMN',columnRaw,[newColumn,newColumn+2,'forward'],()=>command('追加列'));
+ await preview('DOC05B1-EXPANDED-PREVIEW',pane+'?.querySelectorAll(".markdown table th").length===3&&'+pane+'?.querySelectorAll(".markdown table tbody tr").length===2');
+ await select(newColumn,newColumn+2);
+ await edit('DOC05B1-COLUMN-UNDO',rowRaw,[newRow,newRow+2,'forward'],()=>chord('z',2));
+ await edit('DOC05B1-ROW-UNDO',tableRaw,[firstHeader,firstHeader+2,'backward'],()=>chord('z',2));
+ await edit('DOC05B1-INSERT-UNDO',notes,[6,11,'backward'],()=>chord('z',2));
+ console.log('DOC05B1 table tools PASS');
 }
