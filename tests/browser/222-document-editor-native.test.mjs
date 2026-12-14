@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {verifySharedEditorHistory} from './doc02c-shared-history.mjs';
+import {verifyEditorLifecycle} from './doc02c-editor-lifecycle.mjs';
 const url=process.env.WS_A11Y_APP_URL,port=Number(process.env.WS_A11Y_CDP_PORT),dir=process.env.WS_A11Y_EVIDENCE;
 assert.equal(url,'http://127.0.0.1:5178/');
 assert.equal(port,9225);assert.ok(dir&&process.env.GITHUB_SHA);
@@ -96,6 +97,7 @@ try{
  await checkHistory('C01-KEY-SHIFT-REDO','Z',10,expected,normalized+typed);
  console.log('DOC02C keyboard history PASS');
  await verifySharedEditorHistory({ev,wait,send,chord,report,responses,finished,initial,expected,normalized});
+ await verifyEditorLifecycle({ev,wait,send,chord,report,responses,finished,initial,expected,normalized});
 }catch(e){report.error=String(e);console.error(e);process.exitCode=1;}
 finally{
  report.edits=report.edits.map(e=>({...e,status:responses.get(e.id)??null}));
