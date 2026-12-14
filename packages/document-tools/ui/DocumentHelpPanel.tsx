@@ -20,6 +20,7 @@ export function DocumentHelpPanel({items,onClose,canApply,apply,referenceOnly=fa
  const matches=searchDocumentHelp(items,query);
  const multipleOwners=new Set(items.map(i=>i.owner)).size>1;
  return <dialog ref={dialog} className="ws-doc-help" aria-labelledby={titleId} aria-modal="true"
+  onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();closeDialog();}}}
   onCancel={event=>{event.preventDefault();closeDialog();}}
   onClick={event=>{if(event.target!==event.currentTarget)return;const rect=event.currentTarget.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)closeDialog();}}>
   <header className="ws-doc-help__header">
