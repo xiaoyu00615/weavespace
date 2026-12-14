@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {prepareEditInput,applyDocumentEditPatch} from '../../packages/document-tools/edit-transform.ts';
 import {parseDocumentTools,collectDocumentTools} from '../../packages/document-tools/registry.ts';
 import {projectDocumentTools} from '../../packages/document-tools/presentation.ts';
-import {createPluginRuntime} from '../../packages/plugin-runtime/index.ts';
+import {createPluginRuntime,DEFAULT_CORE_DEPENDENCIES} from '../../packages/plugin-runtime/index.ts';
 import {plaintextTools,plaintextEditCommands} from '../../plugins/plaintext/tools/index.ts';
 import type {DocumentToolsContext} from '../../packages/contracts/document-tools.ts';
 import {readFile} from 'node:fs/promises';
@@ -20,9 +20,9 @@ test('DOC07A-01 exact TXT scope, handler order and owner-local help',async()=>{
  assert.equal(bundle.help?.length,5);assert.ok(TRUSTED_DOCUMENT_EDIT_OWNERS.has(manifest.id));
  const runtime=createPluginRuntime();
  assert.equal(runtime.register(manifest,{capabilities:{'file.viewer':{apiVersion:'1',extensions:manifest.fileExtensions,render:()=>null},'document.tools':plaintextTools,'document.edit-commands':plaintextEditCommands}}).ok,true);
- // Actual module dependency declarations remain intact; register a dependency fixture.
- assert.equal(runtime.register({id:'weavespace.document',version:'0.1.0',apiVersion:'0.1',fileExtensions:[],provides:[],requires:[],requestedPermissions:[],activationEvents:[],entrypoints:{client:'./client.ts'}},{capabilities:{}}).ok,true);
- await runtime.activate('weavespace.document');await runtime.activate(manifest.id);
+ // Core already provides this dependency. Empty-capability pseudo-plugins are invalid.
+ assert.ok(DEFAULT_CORE_DEPENDENCIES.includes('weavespace.document'));
+ assert.equal((await runtime.activate(manifest.id))?.status,'ACTIVE');
  assert.equal(collectDocumentTools(runtime,context).length,1);
  for(const extension of ['.md','.markdown','.json','.png'])assert.deepEqual(collectDocumentTools(runtime,{...context,extension}),[]);
  const preview=projectDocumentTools(collectDocumentTools(runtime,context),{...context,mode:'preview',writable:false});

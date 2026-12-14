@@ -1,0 +1,26 @@
+import type {DocumentEditInput,DocumentEditPatch} from '../../../packages/contracts/document-edit-command.ts';
+import {rewriteJson,scanJson} from './syntax.ts';
+/** Explicit whole-document formatting, no implicit save. Map selection by
+ * token ordinal and intra-token offset rather than by stale absolute offsets. */
+function transform(input:DocumentEditInput,mode:'pretty'|'compact'):DocumentEditPatch|null{
+ const result=rewriteJson(input.text,mode);if(!result.ok)return null;
+ const old=scanJson(input.text),fresh=scanJson(result.text);
+ if(!old.ok||!fresh.ok||old.tokens.length!==fresh.tokens.length)return null;
+ const spans=(text:string,tokens:typeof old.tokens)=>{
+  let offset=text.startsWith('\uFEFF')?1:0;
+  return tokens.map(t=>{while(/[ \r\n\t]/.test(text[offset]??'')&&offset<text.length)offset++;const start=offset;offset+=t.raw.length;return {start,end:offset,raw:t.raw};});
+ };
+ const a=spans(input.text,old.tokens),b=spans(result.text,fresh.tokens);
+ if(a.some((t,i)=>t.raw!==b[i].raw))return null;
+ function map(offset:number){
+  if(offset===0)return 0;
+  if(offset===input.text.length)return result.text.length;
+  const i=a.findIndex(t=>offset<=t.end);
+  if(i<0)return result.text.length;
+  return b[i].start+Math.max(0,offset-a[i].start);
+ }
+ const start=map(input.selection.start),end=map(input.selection.end);
+ return {start:0,end:input.text.length,text:result.text,selection:{start,end,direction:start===end?'none':input.selection.direction}};
+}
+export const formatJson=(input:DocumentEditInput)=>transform(input,'pretty');
+export const compactJson=(input:DocumentEditInput)=>transform(input,'compact');
