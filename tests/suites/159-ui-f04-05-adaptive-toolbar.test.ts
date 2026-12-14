@@ -48,9 +48,15 @@ test('F05T-05 OpenedDocumentsBar remains a document-management projection, not a
 
 test('F05T-06 actual editor tabs remain scoped to each ViewGroup', () => {
   const source = groupTabs();
-  assert.match(source, /groupTabRows\(group,\s*state\.viewInstances,\s*state\.tabs,\s*state\.projects\)/);
+  const paneTabs = read('apps/shell/src/resource-views/pane-subject.ts');
+  assert.match(source, /useMixedPane\(groupId\)/);
+  assert.match(source, /const \{rows\}\s*=\s*useMixedPane\(groupId\)/);
+  assert.match(paneTabs, /mixedPaneTabs\(/);
+  assert.match(paneTabs, /groupTabRows\(group,\s*ws\.viewInstances,\s*ws\.tabs,\s*ws\.projects\)/);
   assert.match(source, /actions\.activateView\(row\.viewInstanceId\)/);
   assert.match(source, /actions\.closeView\(row\.viewInstanceId\)/);
+  assert.match(source, /ResourcePaneTab/);
+  assert.doesNotMatch(source, /state\.tabs\.(map|filter|slice)/);
   assert.doesNotMatch(source, /openedDocuments\(/);
 });
 

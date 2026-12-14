@@ -19,3 +19,4 @@ export type {
   SaveResult,
   SaveStatus,
 } from './types.ts';
+export { projectResourceReference, resourceRequestKey, admitsProjectResource, type ProjectResourceReference, type ResourceReference, type ResourceViewInstance, type PaneViewSubject, type ResourceOpenPlacement, type ResourceAdmissionSnapshot } from './resource-view.ts';

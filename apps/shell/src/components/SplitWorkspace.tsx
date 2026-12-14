@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef } from 'react';
+import {usePaneTools} from './usePaneTools';
+import {nodeContainsGroup} from '../state/pane-presentation.ts';
+import './pane-presentation.css';
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { useDocumentActions } from '../state/DocumentActionsContext';
 import { useWorkspace } from '../state/WorkspaceContext';
@@ -15,6 +18,9 @@ import {
 import type { ViewMode } from '../state/types';
 import { EditorPane, PreviewPane } from './DocumentViews';
 import { GroupTabStrip } from './GroupTabStrip';
+import {useMixedPane} from '../resource-views/ResourcePaneContext';
+import {ResourcePaneView} from '../resource-views/ResourcePaneView';
+import {hasSelectedPaneResource} from '../resource-views/workspace-resource-state.ts';
 import { useGroupTabDrag } from './useGroupTabDrag';
 
 const MODES: ReadonlyArray<{ key: ViewMode; label: string }> = [
@@ -22,21 +28,7 @@ const MODES: ReadonlyArray<{ key: ViewMode; label: string }> = [
   { key: 'preview', label: '预览' },
 ];
 
-const PANE_GLYPHS = {
-  right: 'M2.5 4h11v8h-11zM9.5 4v8',
-  down: 'M2.5 4h11v8h-11zM2.5 9h11',
-  more: 'M4 8h.15m3.8 0h.15m3.8 0h.15',
-  collapse: 'M2.5 4h11v8h-11zM5.5 8h5',
-  empty: 'M5 2.5h4l3 3V13.5H4V2.5h1zM9 2.5v3h3M6.5 8.5h3M6.5 10.5h3',
-} as const;
-
-function PaneGlyph({ kind }: { kind: keyof typeof PANE_GLYPHS }) {
-  return (
-    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
-      <path d={PANE_GLYPHS[kind]} fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" strokeLinecap="round" />
-    </svg>
-  );
-}
+import {PaneGlyph} from './PaneGlyph';
 
 /** 键盘微调步长（与拖动同一套 25%~75% 区间）。 */
 const KEY_STEP = 0.02;
@@ -56,30 +48,12 @@ function GroupPane({ groupId, order }: { groupId: string; order: readonly string
   const { state, dispatch, getState } = useWorkspace();
   const actions = useDocumentActions();
 
-  const [toolsOpen, setToolsOpen] = useState(false);
-  const toolsRef = useRef<HTMLDivElement>(null);
-  const toolsTrigger = useRef<HTMLButtonElement>(null);
-  const toolsId = useId();
-  const closeTools = () => {
-    setToolsOpen(false);
-    toolsTrigger.current?.focus({ preventScroll: true });
-  };
-
-  useEffect(() => {
-    if (!toolsOpen) return;
-    const outside = (event: Event) => {
-      if (event.target instanceof Node && !toolsRef.current?.contains(event.target)) setToolsOpen(false);
-    };
-    document.addEventListener('pointerdown', outside);
-    document.addEventListener('focusin', outside);
-    return () => {
-      document.removeEventListener('pointerdown', outside);
-      document.removeEventListener('focusin', outside);
-    };
-  }, [toolsOpen]);
+  const {toolsOpen,setToolsOpen,toolsRef,toolsTrigger,toolsId,closeTools}=usePaneTools();
 
   const group = state.viewGroups[groupId] ?? null;
-  const activeInstanceId = group?.activeViewInstanceId ?? null;
+  const {subject}=useMixedPane(groupId);
+  const resourceSelected=hasSelectedPaneResource(state,groupId);
+  const activeInstanceId = resourceSelected?null:group?.activeViewInstanceId ?? null;
   const instance = activeInstanceId === null ? null : (state.viewInstances[activeInstanceId] ?? null);
   const docId = instance?.docId ?? null;
   const tab = docId === null ? null : (state.tabs.find((item) => item.docId === docId) ?? null);
@@ -125,6 +99,7 @@ function GroupPane({ groupId, order }: { groupId: string; order: readonly string
     { kind: 'right', label: '向右分屏', run: () => split('horizontal') },
     { kind: 'down', label: '向下分屏', run: () => split('vertical') },
     { kind: 'collapse', label: '收起窗格', run: () => dispatch({ type: 'COLLAPSE_GROUP', groupId }) },
+    ...(order.length>1?[{kind:state.maximizedGroupId===groupId?'restore' as const:'maximize' as const,label:state.maximizedGroupId===groupId?'恢复多窗口':'临时最大化',run:()=>dispatch({type:'TOGGLE_PANE_MAXIMIZED',groupId})}]:[]),
   ] as const;
 
   return (
@@ -142,15 +117,15 @@ function GroupPane({ groupId, order }: { groupId: string; order: readonly string
           onClick={focus}
           aria-label={`聚焦${label}`}
           aria-current={focused ? 'true' : undefined}
-          title={tab?.path ?? '空窗格'}
+          title={subject?.kind==='readonly-resource'?subject.reference.path:tab?.path ?? '空窗格'}
         >
           <span aria-hidden="true">{index < 0 ? '–' : String(index + 1).padStart(2, '0')}</span>
           <span className="pane__current-label" aria-hidden="true">当前</span>
         </button>
         <GroupTabStrip groupId={groupId} />
-        {tab === null && <span className="pane__empty-rail" aria-hidden="true" />}
+        {tab === null && !resourceSelected && <span className="pane__empty-rail" aria-hidden="true" />}
         <div className="pane__modes" role="group" aria-label="视图模式">
-          {MODES.map((item) => (
+          {(resourceSelected?[]:MODES).map((item) => (
             <button
               key={item.key}
               type="button"
@@ -190,7 +165,7 @@ function GroupPane({ groupId, order }: { groupId: string; order: readonly string
           {toolsOpen && (
             <div className="pane__tools-popup" id={toolsId} role="group" aria-label="窗格工具">
               <div className="pane__tools-modes" role="group" aria-label="视图模式">
-                {MODES.map((item) => (
+                {(resourceSelected?[]:MODES).map((item) => (
                   <button
                     type="button"
                     className="pane__tool-option"
@@ -221,7 +196,7 @@ function GroupPane({ groupId, order }: { groupId: string; order: readonly string
         </p>
       )}
       <div className="pane__body">
-        {tab !== null && instance !== null ? (
+        {resourceSelected ? (subject?.kind==='readonly-resource'?<ResourcePaneView id={subject.viewInstanceId} reference={subject.reference}/>:<p role="alert">只读资源已失效</p>) : tab !== null && instance !== null ? (
           mode === 'editor' ? (
             <EditorPane docId={tab.docId} viewInstanceId={instance.viewInstanceId} />
           ) : (
@@ -249,7 +224,10 @@ function GroupPane({ groupId, order }: { groupId: string; order: readonly string
  * 于是"拖一点点，格子跳一大截"。这里每个 `SplitContainer` 各自持有一个 ref。
  */
 function SplitContainer({ node, order }: { node: SplitNode; order: readonly string[] }) {
-  const { dispatch } = useWorkspace();
+  const { state,dispatch } = useWorkspace();
+  const maximized=state.maximizedGroupId??null;
+  const firstHidden=!!maximized&&!nodeContainsGroup(node.children[0],maximized);
+  const secondHidden=!!maximized&&!nodeContainsGroup(node.children[1],maximized);
   const containerRef = useRef<HTMLDivElement>(null);
   const primarySlotId = useId();
   /** 拖动中注册的清理函数：组件卸载时必须能解掉监听（F）。 */
@@ -351,17 +329,17 @@ function SplitContainer({ node, order }: { node: SplitNode; order: readonly stri
   );
 
   return (
-    <div className="ws-split" ref={containerRef} data-orientation={node.orientation}>
+    <div className="ws-split" ref={containerRef} data-orientation={node.orientation} data-presentation={maximized?'maximized':undefined}>
       <div
         id={primarySlotId}
         className="ws-split__slot ws-split__slot--first"
-        style={{ flexBasis: `${percent}%` }}
+        hidden={firstHidden} style={{ flexBasis: maximized?'100%':`${percent}%` }}
       >
         <WorkspaceLayoutNode node={node.children[0]} order={order} />
       </div>
       <div
         className={horizontal ? 'splitter splitter--vertical' : 'splitter splitter--horizontal'}
-        role="separator"
+        role="separator" hidden={!!maximized}
         style={horizontal ? { left: `${percent}%` } : { top: `${percent}%` }}
         aria-controls={primarySlotId}
         // 分隔条自身的朝向：左右并排时它是竖的，上下堆叠时它是横的
@@ -376,7 +354,7 @@ function SplitContainer({ node, order }: { node: SplitNode; order: readonly stri
       >
         <span className="splitter__grip" aria-hidden="true" />
       </div>
-      <div className="ws-split__slot ws-split__slot--second">
+      <div className="ws-split__slot ws-split__slot--second" hidden={secondHidden}>
         <WorkspaceLayoutNode node={node.children[1]} order={order} />
       </div>
     </div>

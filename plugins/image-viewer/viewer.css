@@ -3,7 +3,9 @@
 .ws-image-viewer__tools button{border:1px solid var(--border);border-radius:4px;background:var(--surface);color:inherit;padding:4px 8px;cursor:pointer}
 .ws-image-viewer__tools button[aria-pressed=true]{background:var(--surface-alt)}
 .ws-image-viewer__viewport{flex:1 1 auto;min-height:0;overflow:auto;display:grid;place-items:safe center;background:var(--surface-alt)}
-.ws-image-viewer__viewport img{display:block;height:auto}
+.ws-image-viewer__viewport img{display:block;height:auto;user-select:none;cursor:grab}
+.ws-image-viewer__viewport img:active{cursor:grabbing}
+.ws-image-viewer__viewport:focus-visible{outline:1px solid var(--muted);outline-offset:-1px}
 
 .ws-image-viewer__chrome{flex:0 0 auto;min-width:0;max-height:60%;overflow:auto;display:flex;flex-direction:column;gap:6px}
 .ws-image-viewer__menus,.ws-image-viewer__menu-panel{display:flex;flex-wrap:wrap;align-items:center;gap:4px}

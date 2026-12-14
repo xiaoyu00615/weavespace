@@ -2070,6 +2070,10 @@ button {
   display: none;
 }
 
+.quick__comparison-input {
+  display: none;
+}
+
 .quick__meta {
   margin: 0;
   font-size: 11px;

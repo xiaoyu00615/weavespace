@@ -201,7 +201,7 @@ try{
    await wait("document.querySelector('[data-plugin=\""+id+"\"]')?.dataset.active==='true'");
    await click('#workbench-nav-projects');
    await activate('fixture.png');await wait("document.querySelector('.project-readonly-preview img')?.naturalWidth===1");
-   await click('.project-readonly-preview header button');await wait("!document.querySelector('.project-readonly-preview')");
+   await click('.project-readonly-preview header button[aria-label="返回文档"]');await wait("!document.querySelector('.project-readonly-preview')");
    assert.equal(count('/api/open'),before.open);assert.equal(count('/api/edit'),before.edit);assert.equal(count('/api/save'),before.save);
  });
  await test('M05b-fallback-text-dirty-blocks-plugin-deactivation',async()=>{

@@ -9,6 +9,7 @@
 import { useRef, useState } from 'react';
 import type { DragEvent as ReactDragEvent } from 'react';
 import { useQuickFile } from '../state/QuickFileContext';
+import {QuickComparisonPicker} from '../resource-views/QuickComparisonPicker';
 import {
   QUICK_FILE_EXTENSIONS,
   QUICK_FILE_MAX_BYTES,
@@ -91,6 +92,7 @@ export function QuickFilePanel() {
             <span>拖入文件或<span className="quick__drop-link">选择文件</span></span>
           </div>
 
+          <QuickComparisonPicker />
           {file && (
             <div className="quick__actions">
               <button
@@ -137,7 +139,7 @@ export function QuickFilePanel() {
           {quick.state.status === 'ready' && file && (
             <div className="quick__file">
               <div className="quick__file-name" title={file.name}>
-                {file.name}
+                {quick.state.comparison?quick.state.comparison.length+' 张独立图片':file.name}
               </div>
               <div className="quick__meta">
                 {file.extension} · {formatQuickFileSize(file.size)}

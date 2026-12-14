@@ -16,6 +16,7 @@ import type { ResourceNodeState } from '../state/types.ts';
 import { useDocumentActions } from '../state/DocumentActionsContext.tsx';
 import { useQuickFile } from '../state/QuickFileContext.tsx';
 import { useProjectPreview } from '../state/ProjectPreviewContext.tsx';
+import {useResourcePanes} from '../resource-views/ResourcePaneContext';
 import { isBinaryPreviewExtension } from '../../../../packages/contracts/readonly-preview.ts';
 import { useWorkspace } from '../state/WorkspaceContext.tsx';
 import { parentDirOf } from '../state/create-entry.ts';
@@ -133,6 +134,7 @@ function TreeItem({
   const actions = useDocumentActions();
   const quick = useQuickFile();
   const projectPreview = useProjectPreview();
+  const resourcePanes=useResourcePanes();
   const commands = useTreeCommands();
   const { ready, resolveViewer } = useCapabilities();
   const childTrails = descend(trails, last);
@@ -326,6 +328,7 @@ function TreeItem({
     }
     quick.deactivate();
     if (projectId) commands.noteSelection(projectId, 'file', node.path ?? node.name);
+    resourcePanes.selectText();
     void actions.openNode(node, projectId);
   };
 

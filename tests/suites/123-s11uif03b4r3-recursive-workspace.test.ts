@@ -926,12 +926,19 @@ test('H16 组件层守卫：结构由 layoutTree 递归决定，活动文档只�
    * 有没有把入口接错——"标签列表来自全局 tabs""× 调用了 closeTab"这两类错误
    * 都只在组件里能发生。
    */
-  assert.match(tabs, /groupTabRows/, '标签集合必须由 groupTabRows 投影（顺序来自 viewInstanceIds）');
-  assert.equal(/state\.tabs\.map/.test(tabs), false, '不得直接遍历全局 tabs 当标签列表');
-  assert.equal(/state\.tabs\.filter/.test(tabs), false, '不得用全局 tabs 派生标签列表');
+
+  const paneTabs = stripComments(readFileSync(join(SHELL_SRC, 'resource-views/pane-subject.ts'), 'utf8'));
+  assert.match(tabs, /useMixedPane\(groupId\)/, '标签栏必须读取当前组的混合标签投影');
+  assert.match(tabs, /const \{rows\}\s*=\s*useMixedPane\(groupId\)/, '文档和只读资源必须共用同一组标签序列');
+  assert.match(tabs, /ResourcePaneTab/, '只读资源标签必须交给独立组件渲染');
+  assert.match(paneTabs, /mixedPaneTabs\(/, '混合标签投影必须集中在 pane-subject');
+  assert.match(paneTabs, /groupTabRows\(group,\s*ws\.viewInstances,\s*ws\.tabs,\s*ws\.projects\)/, '文档标签仍由原 ViewGroup 投影产生');
+
+  assert.equal(/state\.tabs\.(map|filter)/.test(tabs), false, '组件不得直接遍历全局 tabs');
   assert.match(tabs, /key=\{row\.viewInstanceId\}/, 'React 身份必须是 viewInstanceId');
   assert.match(tabs, /closeView\(row\.viewInstanceId\)/, '组内 × 必须走单实例关闭');
   assert.equal(/closeTab\(/.test(tabs), false, '组内 × 不得调用整份文档关闭');
+  assert.match(tabs, /row\.kind==='readonly-resource'/, '只读资源必须作为独立标签类型处理');
 
   // 3. 工具栏的旧布局按钮必须能明确禁用（A5），而不是在多窗格布局里尽力而为
   assert.match(toolbar, /legacyExpressible/, '旧布局按钮的可用性必须由可表达性判据决定');

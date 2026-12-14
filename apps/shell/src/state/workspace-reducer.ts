@@ -1,4 +1,8 @@
 import { DEFAULT_EXPANDED } from '../data/demo-project.ts';
+import {hasSelectedPaneResource,hasCurrentResourceAnchor,withPaneResources} from '../resource-views/workspace-resource-state.ts';
+import {withPanePresentation} from './pane-presentation.ts';
+import {applyResourceComparison} from '../resource-views/compare-commit.ts';
+import {applyResourceLayoutRestore} from '../resource-views/resource-layout-commit.ts';
 import {
   applyPage,
   beginLevel,
@@ -643,7 +647,7 @@ function splitGroupIn(state: WorkspaceState, action: Extract<WorkspaceAction, { 
    * - 真正的第二个 Host View 由界面调用生产动作 `openInGroup` 去开（D 项）。
    *   先展示 pending、再异步绑定，用户看到的是"内容立刻在"，而不是空白等网络。
    */
-  const anchorInstanceId = source?.activeViewInstanceId ?? null;
+  const anchorInstanceId = action.empty||hasSelectedPaneResource(state,action.groupId)?null:source?.activeViewInstanceId ?? null;
   const anchor = anchorInstanceId === null ? null : instanceOf(state.viewInstances, anchorInstanceId);
   if (anchor !== null) {
     const opened = withInstanceInGroup(next, {
@@ -655,7 +659,7 @@ function splitGroupIn(state: WorkspaceState, action: Extract<WorkspaceAction, { 
     });
     if (opened !== null) next = opened;
   }
-  return { ...next, notice: '已分屏：新窗格显示源窗格的文档' };
+  return { ...next, notice: anchor===null?'已分屏：新窗格为空':'已分屏：新窗格显示源窗格的文档' };
 }
 
 /** 把休眠组放回布局（A4）：组身份、实例与模式一律复用，不重新打开任何文档。 */
@@ -1886,7 +1890,22 @@ function withDanglingInstances(state: WorkspaceState): WorkspaceState {
  * viewId 发请求）恰恰是最难在评审里看出来的那类缺陷。
  */
 export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction): WorkspaceState {
-  return withDocViewProjection(
-    withDocLifecycle(state, withDanglingInstances(reduceWorkspace(state, action))),
-  );
+  if(action.type==='RESOURCE_COMPARE_COMMIT')return applyResourceComparison(state,action.steps,workspaceReducer);
+  if(action.type==='RESOURCE_LAYOUT_RESTORE')return applyResourceLayoutRestore(state,action,workspaceReducer);
+  let seed=state;
+  if(action.type==='RESOURCE_PANE_COMMIT'&&action.split){
+    const split=action.split;
+    if(action.focusGroupId!==split.newGroupId||state.viewGroups[split.newGroupId])return state;
+    const selected=action.resources.selected.find(x=>x.groupId===split.newGroupId);
+    const resource=action.resources.views.find(v=>v.groupId===split.newGroupId&&v.viewInstanceId===selected?.viewInstanceId);
+    if(!resource||!hasCurrentResourceAnchor(state,resource.reference))return state;
+    seed=splitGroupIn(state,{...split,type:'SPLIT_GROUP',empty:true});
+    if(seed===state)return state;
+  }
+  const focusGroup=action.type==='RESOURCE_PANE_COMMIT'?action.focusGroupId:action.type==='TOGGLE_PANE_MAXIMIZED'?action.groupId:undefined;
+  const coreAction:WorkspaceAction=focusGroup?{type:'FOCUS_GROUP',groupId:focusGroup}:action;
+  const next=withDocViewProjection(withDocLifecycle(state,withDanglingInstances(reduceWorkspace(seed,coreAction))));
+  const resources=withPaneResources(state,next,action);
+  if(action.type==='RESOURCE_PANE_COMMIT'&&action.split&&!resources.paneResources?.selected.some(x=>x.groupId===action.split?.newGroupId))return state;
+  return withPanePresentation(state,resources,action);
 }

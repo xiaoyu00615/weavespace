@@ -54,6 +54,22 @@ try {
  $plainBefore = (Get-FileHash -LiteralPath $plain -Algorithm SHA256).Hash
  $json = Join-Path $fixture 'project-a/lossless.json'
  $jsonBefore = (Get-FileHash -LiteralPath $json -Algorithm SHA256).Hash
+ # Native-only fourth valid path; no global fixture changes.
+ [System.IO.File]::Copy((Join-Path $fixture 'project-a/fixture.png'),(Join-Path $fixture 'project-a/fixture-copy.png'))
+ node tests/browser/img06-fixtures.mjs (Join-Path $fixture 'project-a')
+ if ($LASTEXITCODE -ne 0) { throw 'IMG06 fixture generation failed' }
+ $imageNames = @('fixture.png','fixture.jpg','fixture.webp','invalid.png','fixture-copy.png','compare-wide.png','compare-large.png')
+ # Explicit local comparison fixtures live outside both project roots.
+ $quickDir = Join-Path $owned.p 'quick-only'
+ New-Item -ItemType Directory -Path $quickDir | Out-Null
+ $quickCopies = @{ 'quick-outside-a.png'='fixture.png'; 'quick-outside-b.jpg'='fixture.jpg'; 'quick-outside-c.webp'='fixture.webp'; 'quick-outside-d.png'='compare-wide.png'; 'quick-outside-invalid.png'='invalid.png' }
+ $quickBefore = @{}
+ foreach ($name in $quickCopies.Keys) {
+  [System.IO.File]::Copy((Join-Path $fixture ('project-a/'+$quickCopies[$name])),(Join-Path $quickDir $name))
+  $quickBefore[$name] = (Get-FileHash -LiteralPath (Join-Path $quickDir $name) -Algorithm SHA256).Hash
+ }
+ $imageBefore = @{}
+ foreach ($name in $imageNames) { $imageBefore[$name] = (Get-FileHash -LiteralPath (Join-Path $fixture ('project-a/'+$name)) -Algorithm SHA256).Hash }
  $vite = Start-Process -FilePath $nodePath -ArgumentList @('node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5178','--strictPort') -WorkingDirectory (Join-Path $root 'apps/shell') -RedirectStandardOutput (Join-Path $ev 'shell.stdout.log') -RedirectStandardError (Join-Path $ev 'shell.stderr.log') -PassThru
  Wait-Ready { (Invoke-WebRequest -Uri $env:WS_A11Y_APP_URL -TimeoutSec 2).StatusCode -eq 200 } $vite 'Shell'
  $chrome = Start-Process -FilePath $chromePath -ArgumentList @('--headless=new','--no-first-run','--no-default-browser-check','--disable-background-networking','--remote-debugging-address=127.0.0.1','--remote-debugging-port=9225',('--user-data-dir="' + $profile + '"'),'--window-size=1280,900',$env:WS_A11Y_APP_URL) -RedirectStandardOutput (Join-Path $ev 'chrome.stdout.log') -RedirectStandardError (Join-Path $ev 'chrome.stderr.log') -PassThru
@@ -66,6 +82,22 @@ try {
  $jsonAfter = (Get-FileHash -LiteralPath $json -Algorithm SHA256).Hash
  @{before=$before;after=$after;unchanged=($before -eq $after);notesBefore=$notesBefore;notesAfter=$notesAfter;notesUnchanged=($notesBefore -eq $notesAfter);plainBefore=$plainBefore;plainAfter=$plainAfter;plainUnchanged=($plainBefore -eq $plainAfter);jsonBefore=$jsonBefore;jsonAfter=$jsonAfter;jsonUnchanged=($jsonBefore -eq $jsonAfter);exit=$rc;sha=$env:GITHUB_SHA} | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'fixture-integrity.json')
  if ($before -ne $after -or $notesBefore -ne $notesAfter -or $plainBefore -ne $plainAfter -or $jsonBefore -ne $jsonAfter) { throw 'Unexpected implicit disk write' }
+ $imageEvidence = @()
+ foreach ($name in $imageNames) {
+  $hash = (Get-FileHash -LiteralPath (Join-Path $fixture ('project-a/'+$name)) -Algorithm SHA256).Hash
+  $imageEvidence += @{name=$name;before=$imageBefore[$name];after=$hash;unchanged=($hash -eq $imageBefore[$name])}
+ }
+ $imageEvidence | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'resource-fixture-integrity.json')
+ if (@($imageEvidence | Where-Object { -not $_.unchanged }).Count -ne 0) { throw 'Unexpected resource fixture write' }
+ Write-Host 'IMG03C image fixture SHA256 integrity PASS'
+ $quickEvidence = @()
+ foreach ($name in $quickCopies.Keys) {
+  $hash = (Get-FileHash -LiteralPath (Join-Path $quickDir $name) -Algorithm SHA256).Hash
+  $quickEvidence += @{name=$name;before=$quickBefore[$name];after=$hash;unchanged=($hash -eq $quickBefore[$name])}
+ }
+ $quickEvidence | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'quick-fixture-integrity.json')
+ if (@($quickEvidence | Where-Object { -not $_.unchanged }).Count -ne 0) { throw 'Unexpected local fixture write' }
+ Write-Host 'IMG07AB local fixture SHA256 integrity PASS'
  if ($rc -ne 0) { throw "DOC02C native gate failed: $rc" }
 } finally {
  try { Stop-Owned $chrome } finally { try { Stop-Owned $vite } finally { Stop-Owned $hostProc } }

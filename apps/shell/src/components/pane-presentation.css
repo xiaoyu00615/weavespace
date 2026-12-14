@@ -1,0 +1,3 @@
+.ws-split[data-presentation="maximized"] > .ws-split__slot[hidden],
+.ws-split[data-presentation="maximized"] > .splitter[hidden] { display:none !important; }
+.ws-split[data-presentation="maximized"] > .ws-split__slot:not([hidden]) { flex:1 1 100%; }

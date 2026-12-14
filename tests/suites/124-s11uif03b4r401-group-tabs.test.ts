@@ -1092,9 +1092,14 @@ test('H16 组件层：组内标签栏不读全局 tabs，× 走单实例关闭�
   const workspace = stripComments(readFileSync(join(SHELL_SRC, 'components/SplitWorkspace.tsx'), 'utf8'));
   const shell = stripComments(readFileSync(join(SHELL_SRC, 'layout/ShellLayout.tsx'), 'utf8'));
   const docBar = stripComments(readFileSync(join(SHELL_SRC, 'components/OpenedDocumentsBar.tsx'), 'utf8'));
+  const paneTabs = stripComments(readFileSync(join(SHELL_SRC, 'resource-views/pane-subject.ts'), 'utf8'));
 
-  /* 标签集合只经投影进入组件；组件自己不去遍历文档表。 */
-  assert.match(groupTabs, /groupTabRows/, '必须用 groupTabRows 投影标签');
+  /* 文档仍由 groupTabRows 投影；资源加入后由 mixedPaneTabs 合并，组件不读全局 tabs。 */
+  assert.match(groupTabs, /useMixedPane\(groupId\)/, '每个组必须读取自己的混合标签投影');
+  assert.match(groupTabs, /const \{rows\}\s*=\s*useMixedPane\(groupId\)/);
+  assert.match(groupTabs, /ResourcePaneTab/, '只读资源走独立标签组件');
+  assert.match(paneTabs, /mixedPaneTabs\(/);
+  assert.match(paneTabs, /groupTabRows\(group,\s*ws\.viewInstances,\s*ws\.tabs,\s*ws\.projects\)/, '文档标签保留原投影及顺序权威');
   assert.equal(/state\.tabs\.(map|filter|slice)/.test(groupTabs), false, '不得自己遍历 / 过滤全局 tabs');
   assert.match(groupTabs, /key=\{row\.viewInstanceId\}/, 'React 身份必须是 viewInstanceId');
   assert.match(groupTabs, /closeView\(row\.viewInstanceId\)/, '× 必须是单实例关闭');

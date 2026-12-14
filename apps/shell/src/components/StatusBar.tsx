@@ -1,4 +1,5 @@
 import { projectLabelOf } from '../state/doc-identity';
+import {hasSelectedPaneResource,paneResourcesOf} from '../resource-views/workspace-resource-state.ts';
 import { listPanes } from '../state/layout-tree';
 import { useWorkspace } from '../state/WorkspaceContext';
 
@@ -6,7 +7,9 @@ import { useWorkspace } from '../state/WorkspaceContext';
 export function StatusBar() {
   const { state } = useWorkspace();
   const currentGroup = state.viewGroups[state.focusedGroupId];
-  const id = currentGroup?.activeViewInstanceId;
+  const selected=paneResourcesOf(state).selected.find(v=>v.groupId===state.focusedGroupId);
+  const resource=paneResourcesOf(state).views.find(v=>v.viewInstanceId===selected?.viewInstanceId);
+  const id = hasSelectedPaneResource(state)?null:currentGroup?.activeViewInstanceId;
   const activeDocId = id ? state.viewInstances[id]?.docId : null;
   const tab = state.tabs.find((item) => item.docId === activeDocId) ?? null;
   const live = state.mode === 'live';
@@ -25,6 +28,7 @@ export function StatusBar() {
       </span>
       <span className="statusbar__notice" title={state.notice}>{state.notice}</span>
       <span className="statusbar__spacer" />
+      {resource&&<span className="statusbar__document" title={resource.reference.path}>{resource.reference.path} · 只读</span>}
       {tab && document && (
         <>
           <span className="statusbar__document" title={document}>{document}</span>

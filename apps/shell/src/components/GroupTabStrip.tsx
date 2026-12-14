@@ -1,17 +1,15 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useDocumentActions } from '../state/DocumentActionsContext';
-import { groupTabRows } from '../state/group-tabs';
+import {useMixedPane,useResourcePanes} from '../resource-views/ResourcePaneContext';
+import {ResourcePaneTab} from '../resource-views/ResourcePaneTab';
+import {useProjectPreview} from '../state/ProjectPreviewContext';
 import { useQuickFile } from '../state/QuickFileContext';
-import { useWorkspace } from '../state/WorkspaceContext';
 
 /**
  * **一个视图组自己的标签栏**（UI-F03-B4-R4-01 / A 项）。
  *
- * 数据来源只有一条链：
- *
- * ```
- * ViewGroup.viewInstanceIds → ViewInstance → DocTab
- * ```
+ * 文档标签仍来自 ViewGroup → ViewInstance → DocTab；资源标签由
+ * mixedPaneTabs 按同一 groupId 合并投影，不复制文档或焦点状态。
  *
  * 刻意**不**遍历 `state.tabs`：那是"工作区里打开过哪些文档"（文档管理列表的输入），
  * 不是"这一格有哪几个标签"。按 `state.tabs` 渲染会让每一格都显示同一份全局列表——
@@ -26,16 +24,15 @@ import { useWorkspace } from '../state/WorkspaceContext';
  * 文档的关闭入口在「已打开文档」列表里，两者不混用（D 项）。
  */
 export function GroupTabStrip({ groupId }: { groupId: string }) {
-  const { state } = useWorkspace();
   const actions = useDocumentActions();
   const quick = useQuickFile();
 
-  const group = state.viewGroups[groupId];
-  const rows = groupTabRows(group, state.viewInstances, state.tabs, state.projects);
+  const resources=useResourcePanes(),preview=useProjectPreview();
+  const {rows}=useMixedPane(groupId);
 
   const strip = useRef<HTMLDivElement>(null);
   const activeTab = useRef<HTMLDivElement>(null);
-  const activeId = group?.activeViewInstanceId;
+  const activeId = rows.find(row=>row.active)?.viewInstanceId;
 
   // Reveal the selected tab without scrolling the editor or a sibling pane.
   useLayoutEffect(() => {
@@ -55,6 +52,7 @@ export function GroupTabStrip({ groupId }: { groupId: string }) {
   return (
     <div className="gtabs" ref={strip} role="tablist" aria-label="本窗格标签" data-tab-drop-group={groupId}>
       {rows.map((row) => {
+        if(row.kind==='readonly-resource')return <ResourcePaneTab key={row.viewInstanceId} row={row} activeRef={row.active?activeTab:undefined}/>;
         const active = row.active;
         return (
           <div
@@ -80,7 +78,7 @@ export function GroupTabStrip({ groupId }: { groupId: string }) {
 Alt+Shift+←/→ 排序，↑/↓ 换窗格`}
               onClick={() => {
                 // 切到组内标签 = 离开 Quick File 预览（文件本身仍保留在左列）
-                quick.deactivate();
+                quick.deactivate(); preview.close(); resources.selectText(groupId);
                 /*
                  * 聚焦这一组 → 激活这一格的实例 → pending 时经生产动作补绑。
                  * 三个动作都在 `activateInstanceInGroup` 里，组件不重复判定：

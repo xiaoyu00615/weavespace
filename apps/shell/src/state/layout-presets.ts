@@ -66,7 +66,7 @@ function cloneShape(shape: LayoutPresetShape): LayoutPresetShape {
   };
 }
 
-function parseShape(value: unknown): LayoutPresetShape | null {
+export function parseShape(value: unknown): LayoutPresetShape | null {
   let panes = 0;
   function visit(node: unknown, depth: number): LayoutPresetShape | null {
     if (depth > MAX_LAYOUT_DEPTH || !isRecord(node) || typeof node.type !== 'string') return null;
