@@ -14,6 +14,7 @@ import { renderViewerSafely } from '../capabilities/safe-render';
 import { ViewerBoundary } from '../capabilities/ViewerBoundary';
 import { isQuickFileVisible, useQuickFile } from '../state/QuickFileContext';
 import { formatQuickFileSize } from '../state/quick-file';
+import {QuickComparisonView} from '../resource-views/QuickComparisonView';
 
 export function QuickFilePreview() {
   const quick = useQuickFile();
@@ -21,6 +22,7 @@ export function QuickFilePreview() {
   // Hook 必须无条件执行：没有文件时用空扩展名占位
   const viewer = useViewer(file?.extension ?? '');
   if (!file) return null;
+  if(quick.state.comparison)return <QuickComparisonView key={file.id} files={quick.state.comparison}/>;
 
   const rendered = viewer.ok
     ? renderViewerSafely(viewer.viewer, { content: file.content, path: file.name, bytes: file.bytes })

@@ -13,15 +13,16 @@ import {
   type ReactNode,
 } from 'react';
 import { useProjectPreview } from './ProjectPreviewContext.tsx';
+import {useCapabilities} from '../capabilities/CapabilityContext';
+import {createQuickComparisonController,type QuickComparisonController,type QuickComparisonState} from '../resource-views/quick-comparison-controller.ts';
 import {
-  createQuickFileController,
-  type QuickFileController,
   type QuickFileSource,
   type QuickFileState,
 } from './quick-file';
 
 export interface QuickFileContextValue {
-  state: QuickFileState;
+  state: QuickComparisonState;
+  compareFiles(files:readonly File[]):Promise<void>;
   /** 用户明确选择/拖入的文件（浏览器 `File`）。 */
   selectFiles(files: readonly File[], options?: { directory?: boolean }): Promise<void>;
   activate(): void;
@@ -42,8 +43,9 @@ function sourceOf(file: File): QuickFileSource {
 
 export function QuickFileProvider({ children }: { children: ReactNode }) {
   const { close: closeProjectPreview } = useProjectPreview();
-  const controllerRef = useRef<QuickFileController | null>(null);
-  if (!controllerRef.current) controllerRef.current = createQuickFileController();
+  const {registry}=useCapabilities();
+  const controllerRef = useRef<QuickComparisonController | null>(null);
+  if (!controllerRef.current) controllerRef.current = createQuickComparisonController();
   const controller = controllerRef.current;
 
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState);
@@ -54,6 +56,13 @@ export function QuickFileProvider({ children }: { children: ReactNode }) {
       async selectFiles(files, options) {
         closeProjectPreview();
         await controller.open(files.map(sourceOf), { directory: options?.directory });
+      },
+      async compareFiles(files){
+        closeProjectPreview();
+        await controller.compare(files.map(sourceOf),file=>{
+          const v=registry.resolveViewer(file.extension);
+          return v.ok&&v.viewer.acceptsBytes===true&&file.bytes?v.viewer.inspectBytes?.(file.name,file.bytes)??null:null;
+        });
       },
       activate: () => {
         closeProjectPreview();
@@ -66,7 +75,7 @@ export function QuickFileProvider({ children }: { children: ReactNode }) {
         controller.remove();
       },
     }),
-    [controller, state, closeProjectPreview],
+    [controller, state, closeProjectPreview,registry],
   );
 
   return <QuickFileContext.Provider value={value}>{children}</QuickFileContext.Provider>;
