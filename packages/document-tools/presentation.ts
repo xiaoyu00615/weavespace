@@ -1,6 +1,7 @@
 /** Presentation only: no execution, DOM, or format-specific cases. */
 import type {DocumentToolCommand,DocumentToolsContext,DocumentToolsContribution} from '../contracts/document-tools.ts';
 import {documentToolKey,isDocumentToolAvailable} from './registry.ts';
+import {projectDocumentHelp,type ToolHelpItem} from './help.ts';
 
 export interface ToolItem{
  readonly key:string;
@@ -23,6 +24,7 @@ export interface ToolGroup{
 export interface DocumentToolPresentation{
  readonly menus:readonly ToolMenu[];
  readonly top:readonly ToolGroup[];
+ readonly help?:readonly ToolHelpItem[];
 }
 function sorted<T extends {key:string;order:number}>(items:T[]):readonly T[]{
  return Object.freeze(items.sort((a,b)=>a.order-b.order||(a.key<b.key?-1:a.key>b.key?1:0)));
@@ -42,7 +44,8 @@ export function projectDocumentTools(contributions:readonly DocumentToolsContrib
    if(commands.length)top.push(Object.freeze({key:documentToolKey(owner,group.id),label:group.label,order:group.order,items:commands}));
   }
  }
- return Object.freeze({menus:sorted(menus),top:sorted(top)});
+ const help=projectDocumentHelp(contributions);
+ return Object.freeze({menus:sorted(menus),top:sorted(top),...(help.length?{help}:{})});
 }
 // Shared sizing contract: 88px slot, 4px intra-group gap, 8px group
 // spacing, 76px overflow trigger. Keep a whole group together.

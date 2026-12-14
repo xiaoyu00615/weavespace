@@ -1,6 +1,7 @@
 import type {DocumentToolsCapability} from '../../../packages/contracts/document-tools.ts';
 import type {DocumentEditCommandCapability} from '../../../packages/contracts/document-edit-command.ts';
 import {bold,italic} from './inline.ts';
+import {markdownHelp} from './help.ts';
 import {heading,paragraph,quote,unordered,ordered} from './block.ts';
 import {inlineCode,link} from './insert-inline.ts';
 import {codeBlock,divider} from './insert-block.ts';
@@ -15,7 +16,7 @@ const insertCommands=[{id:'inline-code',label:'行内代码',icon:'code'},{id:'l
 const headings=Array.from({length:6},(_,i)=>({id:'heading-'+(i+1),label:(i+1)+'级标题',kind:'edit' as const,modes:['editor'] as const,icon:'heading-'+(i+1)}));
 const blockCommands=[...headings,...[{id:'paragraph',label:'普通段落',icon:'paragraph'},{id:'quote',label:'引用',icon:'quote'},{id:'unordered',label:'无序列表',icon:'list'},{id:'ordered',label:'有序列表',icon:'list-ordered'}].map(c=>({...c,kind:'edit' as const,modes:['editor'] as const}))];
 export const markdownTools:DocumentToolsCapability={
- apiVersion:1,extensions:['.md','.markdown'],
+ apiVersion:1,extensions:['.md','.markdown'],help:markdownHelp,
  commands:[
   {id:'bold',label:'加粗',kind:'edit',modes:['editor'],icon:'bold',shortcut:'Ctrl+B'},
   {id:'italic',label:'斜体',kind:'edit',modes:['editor'],icon:'italic',shortcut:'Ctrl+I'},

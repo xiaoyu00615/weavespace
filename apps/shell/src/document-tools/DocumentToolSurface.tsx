@@ -2,6 +2,7 @@ import {useLayoutEffect,useRef,useState,type KeyboardEvent} from 'react';
 import {partitionDocumentToolbar,type DocumentToolPresentation,type ToolItem,type ToolGroup} from '../../../../packages/document-tools/presentation.ts';
 import './document-tools.css';
 import {DocumentToolIcon} from './DocumentToolIcon';
+import {DocumentHelpPanel} from './DocumentHelpPanel';
 
 interface Props{
  readonly model:DocumentToolPresentation;
@@ -26,13 +27,17 @@ export function DocumentToolSurface({model,canInvoke,invoke}:Props){
   document.addEventListener('focusin',outside);
   return ()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('focusin',outside);};
  },[open]);
+ const help=model.help??[];
+ useLayoutEffect(()=>{if(open==='@help'&&!help.length)setOpen(null);},[open,help.length]);
  const partition=partitionDocumentToolbar(model.top,width);
  const toggle=(key:string)=>setOpen(v=>v===key?null:key);
- const escape=(event:KeyboardEvent<HTMLElement>)=>{
-  if(event.key!=='Escape'||!open)return;
-  event.preventDefault();
+ const closeMenu=()=>{
   const trigger=Array.from(root.current?.querySelectorAll<HTMLButtonElement>('[data-doc-menu]')??[]).find(b=>b.dataset.docMenu===open);
   setOpen(null);trigger?.focus();
+ };
+ const escape=(event:KeyboardEvent<HTMLElement>)=>{
+  if(event.key!=='Escape'||!open)return;
+  event.preventDefault();closeMenu();
  };
  const button=(item:ToolItem,slot=false)=>{
   const enabled=item.eligible&&!!invoke&&canInvoke?.(item)===true;
@@ -47,11 +52,13 @@ export function DocumentToolSurface({model,canInvoke,invoke}:Props){
  return <section className="ws-doc-tools" ref={root} aria-label="文档工具" onKeyDown={escape}>
   <div className="ws-doc-tools__menus" role="group" aria-label="文档菜单">
    {model.menus.map(m=><button type="button" key={m.key} data-doc-menu={m.key} aria-expanded={open===m.key} onClick={()=>toggle(m.key)}>{m.label}</button>)}
+   {!!help.length&&<button type="button" data-doc-menu="@help" aria-expanded={open==='@help'} onClick={()=>toggle('@help')}>帮助</button>}
    {!!model.top.length&&<button type="button" className="ws-doc-tools__collapse" aria-expanded={!collapsed} onClick={()=>{setCollapsed(v=>!v);setOpen(null);}}>{collapsed?'展开工具栏':'收起工具栏'}</button>}
   </div>
   {menu&&<div className="ws-doc-tools__panel" role="group" aria-label={menu.label}>
     {menu.groups.map((items,i)=><div key={i} className="ws-doc-tools__menu-group">{items.map(item=>button(item))}</div>)}
   </div>}
+  {open==='@help'&&!!help.length&&<DocumentHelpPanel items={help} onClose={closeMenu}/>}
   {!collapsed&&!!model.top.length&&<>
    <div className="ws-doc-tools__bar" ref={bar} data-measured-width={width} role="group" aria-label="文档工具栏">
     {partition.visible.map(group)}

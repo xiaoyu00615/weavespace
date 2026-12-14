@@ -26,6 +26,6 @@ export function DocumentToolsProvider({blocked,children}:{blocked:boolean;childr
 }
 export function DocumentToolsHost(){
  const tools=useDocumentToolContext();
- if(!tools||!tools.model.menus.length&&!tools.model.top.length)return null;
+ if(!tools||!tools.model.menus.length&&!tools.model.top.length&&!tools.model.help?.length)return null;
  return <DocumentToolSurface key={tools.identity} model={tools.model} canInvoke={tools.execution.canInvoke} invoke={tools.execution.invoke}/>;
 }
