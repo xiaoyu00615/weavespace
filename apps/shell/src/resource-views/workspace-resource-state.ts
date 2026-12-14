@@ -1,7 +1,7 @@
 import type {WorkspaceAction,WorkspaceState} from '../state/types.ts';
 import {findEntryByPath} from '../components/tree-model.ts';
 import type {ResourceReference} from '../../../../packages/contracts/resource-view.ts';
-import {emptyPaneResources,reconcilePaneResources,resourcePaneScope,type PaneResourceState} from './pane-resource-state.ts';
+import {emptyPaneResources,reconcilePaneResources,type PaneResourceState} from './pane-resource-state.ts';
 
 const EMPTY=emptyPaneResources();
 export const paneResourcesOf=(s:WorkspaceState):PaneResourceState=>s.paneResources??EMPTY;
