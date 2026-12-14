@@ -14,6 +14,7 @@ const BUILTIN_MANIFESTS = [
   'plugins/markdown/manifest.json',
   'plugins/plaintext/manifest.json',
   'plugins/image-viewer/manifest.json',
+  'plugins/json-tools/manifest.json',
 ];
 
 async function readManifest(path: string): Promise<PluginManifest> {

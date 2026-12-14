@@ -1,14 +1,2 @@
-.ws-doc-help{min-width:0;max-height:min(37vh,320px);display:flex;flex-direction:column;gap:6px;padding:8px 12px;background:var(--surface-alt);border-top:1px solid var(--border);box-sizing:border-box;overflow:hidden}
-.ws-doc-help__header,.ws-doc-help__search{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
-.ws-doc-help__header button{margin-left:auto}
-.ws-doc-help__offline,.ws-doc-help__results,.ws-doc-help__entry small{color:var(--muted)}
-.ws-doc-help__search input{font:inherit;min-width:0;flex:1 1 150px;padding:6px 8px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text)}
-.ws-doc-help__entries{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain}
-.ws-doc-help__entry{padding:7px 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
-.ws-doc-help__entry h3{font-size:13px;margin:0 0 4px}
-.ws-doc-help__entry p,.ws-doc-help__empty{margin:4px 0;line-height:1.55;white-space:pre-wrap}
-.ws-doc-help__entry pre{margin:5px 0;padding:7px 9px;max-width:100%;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface);border:1px solid var(--border);border-radius:4px}
-
-.ws-doc-help__action{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.ws-doc-help .ws-doc-help__action button{border:1px solid var(--border);background:var(--surface)}
-.ws-doc-help__action kbd{font:inherit;color:var(--muted);border:1px solid var(--border);border-radius:4px;padding:2px 5px}
+/* Compatibility stylesheet; the shared help component imports its own stylesheet. */
+@import '../../../../packages/document-tools/ui/document-help.css';
