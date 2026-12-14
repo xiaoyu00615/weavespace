@@ -13,6 +13,7 @@ import { SideDock } from '../components/side-dock/SideDock';
 import { SideDockResize } from '../components/side-dock/SideDockResize';
 import { ConflictBanner } from '../components/ConflictBanner';
 import { DocumentToolbar } from '../components/DocumentToolbar';
+import { DocumentToolsHost } from '../document-tools/DocumentToolsHost';
 import { useCapabilities, usePrimaryPages } from '../capabilities/CapabilityContext';
 import { isCoreNavKey, resolvePrimaryNavKey } from '../capabilities/primary-pages.ts';
 import { PrimaryPageContent } from '../components/PrimaryPageContent';
@@ -186,6 +187,7 @@ export function ShellLayout() {
 
         <main className="main">
           <DocumentToolbar documentSwitcher={<OpenedDocumentsBar />} />
+          <DocumentToolsHost blocked={!onProjects || quickVisible || !!projectPreview.state} />
           <div className="ws-dock-workspace">
             <ConflictBanner />
             <div className="ws-dock-content">
