@@ -54,4 +54,43 @@ export async function verifyQuickComparison({ev,wait,send,report,chord}){
  const end=await read();assert.deepEqual(end.tree,initial.tree);assert.deepEqual(end.tabs,initial.tabs);assert.deepEqual(end.viewInstances,initial.viewInstances);assert.deepEqual(end.report.problems,[]);
  log('05',{projectAssociation:0,hostReads:0,implicitSaves:0,persistedLocalNames:0});
  console.log('IMG07AB isolated local comparison PASS');
+ // IMG08B: use genuine File objects from CDP's native input and genuine FileReader.
+ // In one microtask supersede the first batch twice, before file-read events can settle.
+ const probe=async()=>ev(`(()=>{const p=window.__wsImg08b;return p&&{starts:p.starts,active:p.active,peak:p.peak,aborts:p.aborts,error:p.error};})()`);
+ await ev(`(()=>{
+  const input=document.querySelector(${JSON.stringify(multi)}),one=document.querySelector(${JSON.stringify(single)});
+  if(!input||!one||window.__wsImg08b)throw Error('IMG08B probe precondition');
+  const proto=FileReader.prototype,original=proto.readAsArrayBuffer;
+  const p={starts:[],active:0,peak:0,aborts:0,error:false,files:[],original,input,capture:null};
+  p.capture=e=>{p.files=Array.from(e.target.files);};
+  input.addEventListener('change',p.capture,{capture:true,once:true});
+  window.__wsImg08b=p;
+  const replace=(el,files)=>{const dt=new DataTransfer();for(const f of files)dt.items.add(f);el.files=dt.files;el.dispatchEvent(new Event('change',{bubbles:true}));};
+  proto.readAsArrayBuffer=function(file){
+   p.starts.push(file.name);p.active++;p.peak=Math.max(p.peak,p.active);
+   this.addEventListener('abort',()=>p.aborts++,{once:true});
+   this.addEventListener('loadend',()=>p.active--,{once:true});
+   const result=original.call(this,file);
+   if(p.starts.length===1)queueMicrotask(()=>{try{
+    if(p.files.length!==4||p.active!==1)throw Error('IMG08B actual read not pending');
+    replace(one,[p.files[1]]);replace(input,p.files.slice(2));
+   }catch{p.error=true;}});
+   return result;
+  };
+ })()`);
+ try{
+  await select(multi,files);
+  await wait('window.__wsImg08b?.error||('+JSON.stringify(files.slice(2))+'.every(n=>Array.from(document.querySelectorAll(".quick-comparison__pane img")).some(i=>i.alt===n&&i.complete&&i.naturalWidth>0))&&document.querySelectorAll(".quick-comparison__pane img").length===2)','IMG08B latest selection decoded');
+  const evidence=await probe();
+  assert.equal(evidence.error,false);assert.deepEqual(evidence.starts,[files[0],...files.slice(2)]);
+  assert.equal(evidence.peak,1);assert.equal(evidence.active,0);assert.equal(evidence.aborts,1);
+  const last=await images();assert.deepEqual(last.map(i=>i.name),files.slice(2));
+  await named('关闭对比');for(const image of last)await revoked(image.url);
+  assert.deepEqual(count(),before);
+  const final=await read();assert.deepEqual(final.tree,initial.tree);assert.deepEqual(final.tabs,initial.tabs);assert.deepEqual(final.viewInstances,initial.viewInstances);
+  const item={id:'IMG08B-QUICK-01',ok:true,actualReads:evidence.starts.length,peak:evidence.peak,aborts:evidence.aborts,hostReads:0};
+  report.cases.push(item);console.log(JSON.stringify(item));
+ }finally{
+  await ev(`(()=>{const p=window.__wsImg08b;if(p){FileReader.prototype.readAsArrayBuffer=p.original;p.input.removeEventListener('change',p.capture,true);delete window.__wsImg08b;}})()`);
+ }
 }
