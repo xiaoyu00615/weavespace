@@ -42,3 +42,15 @@ test('DOC07B1-05 source edit patch maps exact selection and declines invalid JSO
  assert.equal(applyDocumentEditPatch(next,compressed)?.text,raw);
  const bad=prepareEditInput('{"x":}',{start:0,end:0,direction:'none'});assert.ok(bad);assert.equal(formatJson(bad),null);assert.equal(compactJson(bad),null);
 });
+
+test('DOC07B1-06 token-edge mapping excludes newly formatted spaces and collapses whitespace-only selections',()=>{
+ const raw='{"a":1,"b":2}',pos=raw.indexOf('1');
+ const input=prepareEditInput(raw,{start:pos,end:pos+1,direction:'forward'});assert.ok(input);
+ const patch=formatJson(input);assert.ok(patch);const out=applyDocumentEditPatch(input,patch);assert.ok(out);
+ assert.equal(out.text.slice(out.selection.start,out.selection.end),'1');
+ const white='{"a":    1}',a=white.indexOf(' '),b=white.indexOf('1');
+ const selection=prepareEditInput(white,{start:a,end:b,direction:'backward'});assert.ok(selection);
+ const compact=compactJson(selection);assert.ok(compact);const done=applyDocumentEditPatch(selection,compact);assert.ok(done);
+ assert.equal(done.selection.start,done.selection.end);
+ assert.equal(done.text,'{"a":1}');
+});

@@ -12,14 +12,16 @@ function transform(input:DocumentEditInput,mode:'pretty'|'compact'):DocumentEdit
  };
  const a=spans(input.text,old.tokens),b=spans(result.text,fresh.tokens);
  if(a.some((t,i)=>t.raw!==b[i].raw))return null;
- function map(offset:number){
+ function map(offset:number,bias:'start'|'end'){
   if(offset===0)return 0;
   if(offset===input.text.length)return result.text.length;
-  const i=a.findIndex(t=>offset<=t.end);
-  if(i<0)return result.text.length;
+  const i=a.findIndex(t=>bias==='start'?offset<t.end:offset<=t.end);
+  if(i<0)return bias==='end'?(b.at(-1)?.end??0):result.text.length;
+  if(offset<a[i].start&&bias==='end')return i>0?b[i-1].end:(input.text.startsWith('\uFEFF')?1:0);
   return b[i].start+Math.max(0,offset-a[i].start);
  }
- const start=map(input.selection.start),end=map(input.selection.end);
+ const start=map(input.selection.start,'start');
+ const end=input.selection.start===input.selection.end?start:Math.max(start,map(input.selection.end,'end'));
  return {start:0,end:input.text.length,text:result.text,selection:{start,end,direction:start===end?'none':input.selection.direction}};
 }
 export const formatJson=(input:DocumentEditInput)=>transform(input,'pretty');
