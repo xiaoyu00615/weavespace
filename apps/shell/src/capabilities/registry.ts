@@ -23,6 +23,8 @@ import markdownManifest from '../../../../plugins/markdown/manifest.json';
 import plaintextManifest from '../../../../plugins/plaintext/manifest.json';
 import { createMarkdownClientModule } from '../../../../plugins/markdown/client.tsx';
 import { createPlaintextClientModule } from '../../../../plugins/plaintext/client.tsx';
+import jsonManifest from '../../../../plugins/json-tools/manifest.json';
+import {createJsonClientModule} from '../../../../plugins/json-tools/client.tsx';
 import { resolveExactThenFallback } from './viewer-resolution.ts';
 import imageManifest from '../../../../plugins/image-viewer/manifest.json';
 import { createImageViewerClientModule } from '../../../../plugins/image-viewer/client.tsx';
@@ -121,6 +123,7 @@ interface RegistryPlugin {
 const BUILTIN_PLUGINS: readonly RegistryPlugin[] = [
   { manifest: markdownManifest as PluginManifest, module: createMarkdownClientModule(), activate: true },
   { manifest: plaintextManifest as PluginManifest, module: createPlaintextClientModule(), activate: true },
+  { manifest: jsonManifest as PluginManifest, module: createJsonClientModule(), activate: true },
   { manifest: imageManifest as PluginManifest, module: createImageViewerClientModule(), activate: true },
   { manifest: summaryManifest as PluginManifest, module: createWorkspaceSummaryClientModule(), activate: true },
   { manifest: dockStatusManifest as PluginManifest, module: createDockStatusClientModule(), activate: true },

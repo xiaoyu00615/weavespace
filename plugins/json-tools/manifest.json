@@ -1,0 +1,28 @@
+{
+  "id": "weavespace.json-tools",
+  "version": "0.1.0",
+  "apiVersion": "0.1",
+  "fileExtensions": [
+    ".json"
+  ],
+  "provides": [
+    "file.viewer",
+    "document.tools",
+    "document.edit-commands"
+  ],
+  "requires": [
+    "weavespace.document"
+  ],
+  "requestedPermissions": [
+    "workspace.read",
+    "workspace.ui"
+  ],
+  "activationEvents": [
+    "onFileExtension:.json"
+  ],
+  "entrypoints": {
+    "client": "./client.tsx"
+  },
+  "displayName": "JSON",
+  "description": "提供 JSON 无损格式化、压缩、语法检查预览与离线帮助。"
+}
