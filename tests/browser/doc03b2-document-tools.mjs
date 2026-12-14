@@ -152,4 +152,11 @@ export async function verifyDocumentTools({ev,wait,send,chord,report,responses,f
  await edit('DOC05B2-UNDO-ADD-COLUMN',tableRaw,[firstHeader,firstHeader+2,'forward'],()=>chord('z',2));
  await edit('DOC05B2-INSERT-UNDO',notes,[6,11,'backward'],()=>chord('z',2));
  console.log('DOC05B2 table maintenance PASS');
+ const imageRaw='# A / ![notes](./images/image.png)\n',path='./images/image.png',pathStart=imageRaw.indexOf(path);
+ await focus();await insert();
+ await edit('DOC05C1-INSERT',imageRaw,[pathStart,pathStart+path.length,'forward'],()=>command('图片引用'));
+ await preview('DOC05C1-INERT-PREVIEW','(()=>{const p='+pane+';return !!p?.querySelector(".markdown [data-image-reference=local]")&&!p.querySelector(".markdown img,.markdown a,.markdown iframe,.markdown object")})()');
+ await select(pathStart,pathStart+path.length);
+ await edit('DOC05C1-UNDO',notes,[6,11,'backward'],()=>chord('z',2));
+ console.log('DOC05C1 inert image references PASS');
 }

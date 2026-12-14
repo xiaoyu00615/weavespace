@@ -25,6 +25,8 @@ function inlineNodes(inlines: Inline[], keyBase: string): ReactNode[] {
         return <del key={key}>{node.value}</del>;
       case 'em':
         return <em key={key}>{node.value}</em>;
+      case 'image':
+        return <span key={key} className="markdown-image-reference" data-image-reference={node.reference===null?'blocked':'local'} title={node.value}>{node.alt||'图片'} · {node.reference===null?'不支持的图片引用':'项目图片引用（尚未读取）'}</span>;
       case 'link':
         if (node.href === null) {
           // 协议不被允许：降级为普通文本原文，不渲染锚点。

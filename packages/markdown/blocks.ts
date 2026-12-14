@@ -15,6 +15,7 @@
  */
 
 import {parseTaskItem} from './task-item.ts';
+import {localImageReference} from './image-reference.ts';
 
 export type Inline =
   | { kind: 'text'; value: string }
@@ -22,6 +23,7 @@ export type Inline =
   | { kind: 'strong'; value: string }
   | { kind: 'em'; value: string }
   | { kind: 'strike'; value: string }
+  | { kind: 'image'; value: string; alt: string; reference: string|null }
   /**
    * `href === null` 表示协议不被允许：按普通文本降级（输出 `raw` 原文），
    * 渲染层不得产出锚点。
@@ -71,7 +73,7 @@ export function safeHref(raw: string): string | null {
   return trimmed;
 }
 
-const INLINE_RE = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\*[^*\n]+\*)|(~~[^~\n]+~~)|(\[[^\]\n]+\]\([^()\s]+\))/g;
+const INLINE_RE = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\*[^*\n]+\*)|(~~[^~\n]+~~)|(!\[[^\]\n]*\]\([^)\n]*\))|(\[[^\]\n]+\]\([^()\s]+\))/g;
 const LINK_RE = /^\[([^\]\n]+)\]\(([^()\s]+)\)$/;
 
 /** 行内语法切分：代码 > 加粗 > 斜体 > 链接；不匹配的部分原样保留。 */
@@ -93,6 +95,9 @@ export function parseInline(text: string): Inline[] {
       out.push({ kind: 'strike', value: token.slice(2, -2) });
     } else if (token.startsWith('*')) {
       out.push({ kind: 'em', value: token.slice(1, -1) });
+    } else if (token.startsWith('![')) {
+      const image=/^!\[([^\]\n]*)\]\(([^)\n]*)\)$/.exec(token);
+      out.push(image?{kind:'image',value:token,alt:image[1],reference:localImageReference(image[2])}:{kind:'text',value:token});
     } else {
       const link = LINK_RE.exec(token);
       if (link) {

@@ -7,6 +7,7 @@ export function safeChatHref(raw:string):string|null{
 function sanitize(nodes:Inline[]):Inline[]{
  const out:Inline[]=[];
  for(const n of nodes){
+  if(n.kind==='image'){out.push({kind:'text',value:n.value});continue;}
   if(n.kind!=='link'){out.push(n);continue;}
   const prev=out[out.length-1];
   // Existing parser recognizes the link portion of image syntax. Keep it
