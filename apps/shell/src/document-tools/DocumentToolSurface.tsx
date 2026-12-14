@@ -3,6 +3,7 @@ import {partitionDocumentToolbar,type DocumentToolPresentation,type ToolItem,typ
 import './document-tools.css';
 import {DocumentToolIcon} from './DocumentToolIcon';
 import {DocumentHelpPanel} from './DocumentHelpPanel';
+import type {useDocumentToolExecution} from './useDocumentToolExecution';
 
 interface Props{
  readonly model:DocumentToolPresentation;
@@ -10,10 +11,14 @@ interface Props{
  // capability predicate. Descriptors alone never enable an action.
  readonly canInvoke?:(item:ToolItem)=>boolean;
  readonly invoke?:(item:ToolItem)=>void;
+ readonly beginHelp?:ReturnType<typeof useDocumentToolExecution>['beginHelp'];
 }
-export function DocumentToolSurface({model,canInvoke,invoke}:Props){
+export function DocumentToolSurface({model,canInvoke,invoke,beginHelp}:Props){
  const bar=useRef<HTMLDivElement>(null),root=useRef<HTMLElement>(null);
  const [width,setWidth]=useState(0),[open,setOpen]=useState<string|null>(null),[collapsed,setCollapsed]=useState(false);
+ const [helpSession,setHelpSession]=useState<ReturnType<NonNullable<Props['beginHelp']>>|null>(null);
+ useLayoutEffect(()=>()=>helpSession?.dispose(),[helpSession]);
+ useLayoutEffect(()=>{if(open!=='@help'&&helpSession){helpSession.dispose();setHelpSession(null);}},[open,helpSession]);
  useLayoutEffect(()=>{
   const node=bar.current;if(!node)return;
   const measure=()=>setWidth(node.clientWidth);
@@ -30,7 +35,11 @@ export function DocumentToolSurface({model,canInvoke,invoke}:Props){
  const help=model.help??[];
  useLayoutEffect(()=>{if(open==='@help'&&!help.length)setOpen(null);},[open,help.length]);
  const partition=partitionDocumentToolbar(model.top,width);
- const toggle=(key:string)=>setOpen(v=>v===key?null:key);
+ const toggle=(key:string)=>{
+  if(key==='@help'&&open!==key)setHelpSession(beginHelp?.()??null);
+  else if(helpSession)helpSession.dispose();
+  setOpen(v=>v===key?null:key);
+ };
  const closeMenu=()=>{
   const trigger=Array.from(root.current?.querySelectorAll<HTMLButtonElement>('[data-doc-menu]')??[]).find(b=>b.dataset.docMenu===open);
   setOpen(null);trigger?.focus();
@@ -58,7 +67,7 @@ export function DocumentToolSurface({model,canInvoke,invoke}:Props){
   {menu&&<div className="ws-doc-tools__panel" role="group" aria-label={menu.label}>
     {menu.groups.map((items,i)=><div key={i} className="ws-doc-tools__menu-group">{items.map(item=>button(item))}</div>)}
   </div>}
-  {open==='@help'&&!!help.length&&<DocumentHelpPanel items={help} onClose={closeMenu}/>}
+  {open==='@help'&&!!help.length&&<DocumentHelpPanel items={help} onClose={closeMenu} canApply={helpSession?.canApply} apply={item=>{if(helpSession?.apply(item))setOpen(null);}}/>}
   {!collapsed&&!!model.top.length&&<>
    <div className="ws-doc-tools__bar" ref={bar} data-measured-width={width} role="group" aria-label="文档工具栏">
     {partition.visible.map(group)}

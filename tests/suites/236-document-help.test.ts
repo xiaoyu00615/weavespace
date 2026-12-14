@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import type {DocumentToolsCapability,DocumentToolsContext} from '../../packages/contracts/document-tools.ts';
 import {parseDocumentTools,collectDocumentTools} from '../../packages/document-tools/registry.ts';
 import {projectDocumentTools} from '../../packages/document-tools/presentation.ts';
-import {searchDocumentHelp,type ToolHelpItem} from '../../packages/document-tools/help.ts';
+import {searchDocumentHelp,resolveDocumentHelpAction,type ToolHelpItem} from '../../packages/document-tools/help.ts';
 import {markdownTools} from '../../plugins/markdown/tools/index.ts';
 import {createPluginRuntime} from '../../packages/plugin-runtime/index.ts';
 const expectedIds:readonly string[]=["heading","quote","list","bold","link","heading-2","heading-3","heading-4","heading-5","heading-6","paragraph","ordered","italic","strike","inline-code","code-block","divider","insert-image","task-list","task-check","insert-table","table-add-row","table-add-column","table-delete-row","table-delete-column","table-format"];
@@ -64,4 +64,32 @@ test('DOC06B-02 safety limits are disclosed in the matching local help entries',
  assert.match(body('table-delete-row'),/完整选中数据行/);assert.match(body('table-delete-column'),/必须为空/);
  assert.match(body('table-add-row'),/100/);assert.match(body('table-add-column'),/20/);
  assert.match(body('task-list'),/只读/);assert.match(body('code-block'),/不执行代码/);
+});
+
+test('DOC06C-01 help action uses fresh owner-local command, not example or forged descriptor',()=>{
+ const bundle=parseDocumentTools(markdownTools,['.md','.markdown'])!;
+ const contributions=[{owner:'weavespace.markdown',bundle}],items:readonly ToolHelpItem[]=projectDocumentTools(contributions,context).help??[];
+ const bold=items.find(i=>i.entry.id==='bold')!;
+ assert.equal(bold.action?.command.shortcut,'Ctrl+B');
+ assert.equal(resolveDocumentHelpAction(contributions,context,bold)?.command.id,'bold');
+ for(const c of [{...context,writable:false},{...context,mode:'preview' as const},{...context,kind:'binary' as const}])assert.equal(resolveDocumentHelpAction(contributions,c,bold),null);
+ assert.equal(resolveDocumentHelpAction([],context,bold),null);
+ assert.equal(resolveDocumentHelpAction(contributions,context,{...bold,owner:'other'}),null);
+ assert.equal(resolveDocumentHelpAction(contributions,context,{...bold,entry:{...bold.entry,insertCommand:'italic'}}),null);
+ assert.equal(resolveDocumentHelpAction(contributions,context,{...bold,entry:{...bold.entry,example:'replacement'}}),null);
+ assert.equal(resolveDocumentHelpAction(contributions,context,{...bold,action:{...bold.action!,command:{...bold.action!.command,id:'italic'}}})?.command.id,'bold');
+});
+test('DOC06C-02 one-use help selection guard denies observed ABA, changed editor and stale selection',async()=>{
+ const {createHelpSelectionGuard}=await import('../../apps/shell/src/document-tools/help-selection-guard.ts');
+ const initial={identity:'doc/view',editor:{},text:'abc',revision:0,selection:{start:0,end:3,direction:'backward' as const}};
+ let current:typeof initial|null=initial;
+ const listeners=new Set<()=>void>(),subscribe=(fn:()=>void)=>{listeners.add(fn);return()=>{listeners.delete(fn);};};
+ const make=()=>createHelpSelectionGuard(()=>current,subscribe);
+ for(const changed of [{...initial,text:'xyz'},{...initial,identity:'other'},{...initial,editor:{}},{...initial,revision:1},{...initial,selection:{...initial.selection,end:2}},null]){
+  current=initial;const guard=make();assert.equal(guard.check(),true);
+  current=changed;for(const fn of listeners)fn();current=initial;
+  assert.equal(guard.consume(),false);guard.dispose();assert.equal(listeners.size,0);
+ }
+ const one=make();assert.equal(one.consume(),true);assert.equal(one.consume(),false);one.dispose();
+ const invalid=make();invalid.invalidate();assert.equal(invalid.check(),false);invalid.dispose();
 });

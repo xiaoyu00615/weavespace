@@ -16,6 +16,8 @@ import {findEditorToolHandle} from './editor-tool-handles.ts';
 import {runDocumentToolEdit} from './run-document-tool-edit.ts';
 import {resolveFormatShortcut} from './format-shortcut.ts';
 import type {DocumentShortcutEvent} from '../../../../packages/document-tools/shortcut-policy.ts';
+import {resolveDocumentHelpAction,type ToolHelpItem} from '../../../../packages/document-tools/help.ts';
+import {createHelpSelectionGuard,type HelpSelectionSnapshot} from './help-selection-guard.ts';
 
 function modalOpen(){
  return Array.from(document.querySelectorAll('dialog[open], [aria-modal="true"]:not(dialog)')).some(n=>n.getClientRects().length>0&&!n.closest('[hidden],[inert]')&&getComputedStyle(n).visibility!=='hidden');
@@ -75,5 +77,29 @@ export function useDocumentToolExecution(blocked:boolean,identity:string|null,kn
   const item=resolveFormatShortcut(event,items,i=>eligible(i),{editorTarget:true,modalOpen:false,composing:false,cancelable});
   if(item&&history()){consume();invoke(item);}
  }
- return {canInvoke:(item:ToolItem)=>eligible(item,true),invoke,shortcut};
+ function beginHelp(){
+  const read=():HelpSelectionSnapshot|null=>{
+   const t=target();if(!t||!t.context.writable||modalOpen())return null;
+   const tab=getState().tabs.find(x=>x.docId===t.docId),editor=findEditorToolHandle(t.docId,t.viewInstanceId);
+   if(!tab||!editor||editor.node.disabled||editor.node.readOnly||editor.composing())return null;
+   const selection=captureTextareaSelection(tab.buffer,editor.node.value,editor.selection(),false);
+   return selection?{identity:t.identity,editor,text:tab.buffer,revision:tab.revision,selection}:null;
+  };
+  const guard=createHelpSelectionGuard(read,fn=>subscribe(()=>fn()));
+  const stop=registry.runtime.subscribeLifecycle(()=>guard.invalidate());
+  const action=(item:ToolHelpItem)=>{
+   const t=target();if(!t||!guard.check())return null;
+   const cmd=resolveDocumentHelpAction(collectDocumentTools(registry.runtime,t.context),t.context,item);
+   return cmd&&eligible(cmd)&&history()?cmd:null;
+  };
+  return {
+   canApply:(item:ToolHelpItem)=>!!action(item),
+   apply(item:ToolHelpItem){
+    const cmd=action(item);if(!cmd||!guard.consume())return false;
+    invoke(cmd);return true;
+   },
+   dispose(){guard.dispose();stop();},
+  };
+ }
+ return {canInvoke:(item:ToolItem)=>eligible(item,true),invoke,shortcut,beginHelp};
 }

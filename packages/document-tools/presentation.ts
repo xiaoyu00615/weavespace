@@ -44,7 +44,7 @@ export function projectDocumentTools(contributions:readonly DocumentToolsContrib
    if(commands.length)top.push(Object.freeze({key:documentToolKey(owner,group.id),label:group.label,order:group.order,items:commands}));
   }
  }
- const help=projectDocumentHelp(contributions);
+ const help=projectDocumentHelp(contributions,context);
  return Object.freeze({menus:sorted(menus),top:sorted(top),...(help.length?{help}:{})});
 }
 // Shared sizing contract: 88px slot, 4px intra-group gap, 8px group

@@ -249,4 +249,24 @@ export async function verifyDocumentTools({ev,wait,send,chord,report,responses,f
  log('DOC06A-PREVIEW-READONLY');
  await switchMode();await wait('!!('+editor+')','editor restored after help');
  console.log('DOC06A offline help PASS');
+ // Restore original note through the existing editor history before testing help edits.
+ await select(remoteEnd,remoteEnd);
+ await edit('DOC06C-UNDO-REMOTE',actualRaw,[pathStart,caret,'backward'],()=>chord('z',2));
+ await edit('DOC06C-UNDO-PATH',imageRaw,[pathStart,pathStart+path.length,'backward'],()=>chord('z',2));
+ await edit('DOC06C-UNDO-IMAGE',notes,[6,11,'backward'],()=>chord('z',2));
+ await focus();await click(helpTrigger);await wait('!!document.querySelector(".ws-doc-help")','help for selected note');
+ await send('Input.insertText',{text:'Ctrl+B'});
+ const applyBold='.ws-doc-help button[aria-label="应用工具：加粗"]';
+ await wait('!!document.querySelector('+JSON.stringify(applyBold+':enabled')+')','help bold action exists');
+ assert.equal(await ev('document.querySelector(".ws-doc-help__action kbd")?.textContent'),'Ctrl+B');
+ await edit('DOC06C-HELP-BOLD','# A / **notes**\n',[8,13,'backward'],()=>click(applyBold));
+ await wait('!document.querySelector(".ws-doc-help")','help closes after apply');
+ await edit('DOC06C-HELP-UNDO',notes,[6,11,'backward'],()=>chord('z',2));
+ await switchMode();await wait('!('+editor+')','preview for disabled help action');
+ await click(helpTrigger);await wait('!!document.querySelector(".ws-doc-help")','preview help');
+ const denied=report.edits.length;
+ assert.equal(await ev('Array.from(document.querySelectorAll(".ws-doc-help__action button")).filter(b=>b.disabled).length'),26);
+ assert.equal(report.edits.length,denied);log('DOC06C-PREVIEW-DENIED');
+ await click('.ws-doc-help button[aria-label="关闭文档帮助"]');await switchMode();await wait('!!('+editor+')','return to source');
+ console.log('DOC06C help actions PASS');
 }
