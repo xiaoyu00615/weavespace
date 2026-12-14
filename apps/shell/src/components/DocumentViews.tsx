@@ -6,6 +6,7 @@ import { renderViewerSafely } from '../capabilities/safe-render';
 import { ViewerBoundary } from '../capabilities/ViewerBoundary';
 import { useWorkspace } from '../state/WorkspaceContext';
 import { captureEditSource } from '../state/edit-source';
+import { reconcileNativeTextareaInput } from '../../../../packages/document-tools/native-input-text.ts';
 
 const STATUS_TEXT: Record<string, string> = {
   CLEAN: '已与磁盘一致',
@@ -39,7 +40,10 @@ export function EditorPane({ docId, viewInstanceId }: { docId: string; viewInsta
         aria-busy={tab.saving}
         aria-label={`${tab.title} 源码`}
         onChange={(event) => {
-          if (source !== null) actions.editDoc(docId, event.target.value, source);
+          if (source !== null) {
+            const text = reconcileNativeTextareaInput(tab.buffer, event.target.value, event.target.selectionStart);
+            actions.editDoc(docId, text, source);
+          }
         }}
       />
       <div className="editor__footer">

@@ -4,7 +4,7 @@ import type {PluginRuntime,PluginRecord} from '../plugin-runtime/index.ts';
 const ID=/^[a-z][a-z0-9-]{0,47}$/;
 const EXT=/^\.[a-z0-9_-]{1,16}$/;
 const SHORTCUT=/^(?:(?:Ctrl|Alt|Shift|Meta)\+){1,4}(?:[A-Z0-9]|F(?:[1-9]|1[0-2]))$/;
-const required=(v:unknown):never=>{throw Error('invalid document tools descriptor');};
+const required=(_v:unknown):never=>{throw Error('invalid document tools descriptor');};
 function data(value:unknown,keys:readonly string[]):Record<string,unknown>{
  if(!value||typeof value!=='object'||Array.isArray(value))return required(value);
  const proto=Object.getPrototypeOf(value);if(proto!==Object.prototype&&proto!==null)return required(value);

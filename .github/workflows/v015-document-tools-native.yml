@@ -26,6 +26,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm ci --prefix apps/shell
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Shell typecheck and build
+        run: |
+          npm --prefix apps/shell run typecheck
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm --prefix apps/shell run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Actual managed Shell and Chrome native input
         run: ./tools/browser/run-doc02c-native.ps1
       - name: Source integrity
