@@ -44,6 +44,10 @@ test('DOC05C1-05 AI images remain exact inert text, viewer has no resource load 
   assert.deepEqual(parseChatMarkdown(value),[{kind:'paragraph',inlines:[{kind:'text',value}]}]);
  }
  const viewer=await readFile('plugins/markdown/viewer.tsx','utf8');
- assert.ok(viewer.includes('data-image-reference'));
+ assert.ok(viewer.includes('<RelatedImage'));
+ const image=await readFile('plugins/markdown/related-image.tsx','utf8');
+ assert.ok(image.includes('data-image-reference'));
+ assert.doesNotMatch(image,/\bfetch\s*\(|\bsrc\s*=\s*\{node\./);
+ assert.ok(image.includes('URL.revokeObjectURL(url)'));
  assert.doesNotMatch(viewer,/<img\b|\bfetch\s*\(|\bcreateObjectURL\s*\(|\bsrc\s*=/);
 });

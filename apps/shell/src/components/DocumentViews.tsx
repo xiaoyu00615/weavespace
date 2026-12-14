@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { LineNumberTextarea } from './editor/LineNumberTextarea';
 import { useViewer } from '../capabilities/CapabilityContext';
+import {useRelatedResourcePort} from '../capabilities/useRelatedResourcePort';
 import { renderViewerSafely } from '../capabilities/safe-render';
 import { ViewerBoundary } from '../capabilities/ViewerBoundary';
 import { useWorkspace } from '../state/WorkspaceContext';
@@ -56,15 +57,16 @@ export function EditorPane({ docId, viewInstanceId }: { docId: string; viewInsta
  * - 没有提供者（插件被停用且无回退）→ 显示原因，文档缓冲与保存不受影响；
  * - 提供者抛错 → 局部错误提示（`renderViewerSafely` + `ViewerBoundary`）。
  */
-export function PreviewPane({ docId }: { docId: string }) {
+export function PreviewPane({ docId,viewInstanceId }: { docId: string;viewInstanceId:string }) {
   const { state } = useWorkspace();
   const tab = state.tabs.find((item) => item.docId === docId);
   // Hook 必须无条件执行：未打开文档时用空扩展名占位
   const viewer = useViewer(tab?.extension ?? '');
+  const relatedResources=useRelatedResourcePort(docId,viewInstanceId,viewer);
   if (!tab) return <div className="pane__empty">文档未打开</div>;
 
   const rendered = viewer.ok
-    ? renderViewerSafely(viewer.viewer, { content: tab.buffer, path: tab.path })
+    ? renderViewerSafely(viewer.viewer, { content: tab.buffer, path: tab.path, ...(relatedResources?{relatedResources}:{}) })
     : null;
 
   return (

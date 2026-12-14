@@ -11,6 +11,8 @@
  */
 import type { ReactElement, ReactNode } from 'react';
 import type { ViewerCapability } from '../../packages/contracts/types.ts';
+import type {RelatedResourceViewPort} from '../../packages/contracts/related-resource.ts';
+import {RelatedImage,RelatedImageScope} from './related-image.tsx';
 import { parseMarkdown, type Block, type Inline } from './blocks.ts';
 
 function inlineNodes(inlines: Inline[], keyBase: string): ReactNode[] {
@@ -26,7 +28,7 @@ function inlineNodes(inlines: Inline[], keyBase: string): ReactNode[] {
       case 'em':
         return <em key={key}>{node.value}</em>;
       case 'image':
-        return <span key={key} className="markdown-image-reference" data-image-reference={node.reference===null?'blocked':'local'} title={node.value}>{node.alt||'图片'} · {node.reference===null?'不支持的图片引用':'项目图片引用（尚未读取）'}</span>;
+        return <RelatedImage key={key} node={node}/>;
       case 'link':
         if (node.href === null) {
           // 协议不被允许：降级为普通文本原文，不渲染锚点。
@@ -107,12 +109,12 @@ function renderBlock(block: Block, key: string): ReactElement {
 }
 
 /** 把 Markdown 文本渲染为块级节点；不认识的行按普通段落处理。 */
-export function MarkdownView({ source }: { source: string }): ReactElement {
+export function MarkdownView({ source,relatedResources }: { source: string;relatedResources?:RelatedResourceViewPort }): ReactElement {
   const blocks = parseMarkdown(source);
   return (
-    <div className="markdown">
+    <RelatedImageScope port={relatedResources}><div className="markdown">
       {blocks.map((block, i) => renderBlock(block, `b${i}`))}
-    </div>
+    </div></RelatedImageScope>
   );
 }
 
@@ -127,6 +129,7 @@ export function createMarkdownViewer(): ViewerCapability {
   return {
     apiVersion: '1',
     extensions: ['.md', '.markdown'],
-    render: ({ content }) => <MarkdownView source={content} />,
+    acceptsRelatedResources:true,
+    render: ({ content,relatedResources }) => <MarkdownView source={content} relatedResources={relatedResources} />,
   };
 }

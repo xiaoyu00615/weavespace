@@ -225,7 +225,7 @@ function GroupPane({ groupId, order }: { groupId: string; order: readonly string
           mode === 'editor' ? (
             <EditorPane docId={tab.docId} viewInstanceId={instance.viewInstanceId} />
           ) : (
-            <PreviewPane docId={tab.docId} />
+            <PreviewPane docId={tab.docId} viewInstanceId={instance.viewInstanceId} />
           )
         ) : (
           <div className="pane__empty" data-tab-drop-group={groupId}>

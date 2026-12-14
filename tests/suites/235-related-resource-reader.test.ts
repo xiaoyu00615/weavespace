@@ -4,7 +4,7 @@ import {INITIAL_STATE} from '../../apps/shell/src/state/workspace-reducer.ts';
 import type {WorkspaceState,DocTab,ResourceNodeState} from '../../apps/shell/src/state/types.ts';
 import type {TreeLevelState} from '../../apps/shell/src/components/tree-model.ts';
 import {relatedRasterPath} from '../../packages/contracts/related-resource.ts';
-import {createRelatedResourceReader,resolveRelatedResource,type RelatedResourcePort} from '../../apps/shell/src/state/related-resource-reader.ts';
+import {createRelatedResourceReader,projectRelatedResourceReader,resolveRelatedResource,type RelatedResourcePort} from '../../apps/shell/src/state/related-resource-reader.ts';
 const key='a'.repeat(64),anchor='b'.repeat(32),path='docs/images/a.png',docId='doc',vi='vi:fixture',group=INITIAL_STATE.focusedGroupId;
 const identity={docId,viewInstanceId:vi,providerId:'fixture.markdown'};
 function fixture(){
@@ -73,4 +73,27 @@ test('DOC05C2A-06 no initial view admission means no read',async()=>{
   f.set(reason==='demo'?{...s,mode:'demo'}:reason==='no-session'?{...s,tabs:[{...f.tab,sessionId:null}]}:reason==='no-view'?{...s,viewInstances:{}}:{...s,activeProjectId:'b'});
   const r=createRelatedResourceReader(f.port,identity);assert.equal(await r.open('./images/a.png'),false);assert.equal(f.pending.length,0);r.dispose();
  }
+});
+
+test('DOC05C2B-01 projected read state is stable and never exposes target, anchor or token',async()=>{
+ const f=fixture(),reader=createRelatedResourceReader(f.port,identity),view=projectRelatedResourceReader(reader);
+ assert.equal(view.getState(),null);
+ const promise=view.open('./images/a.png'),loading=view.getState();
+ assert.deepEqual(loading,{reference:'./images/a.png',status:'loading'});
+ assert.equal(view.getState(),loading);
+ f.pending[0].resolve(new Uint8Array([1,2]));assert.equal(await promise,true);
+ const ready=view.getState();assert.deepEqual(ready,{reference:'./images/a.png',status:'ready',bytes:new Uint8Array([1,2])});
+ assert.equal(view.getState(),ready);assert.ok(Object.isFrozen(ready));
+ reader.dispose();assert.equal(view.getState(),null);
+});
+test('DOC05C2B-02 viewer render port admission and shared raster signature checks',async()=>{
+ const {renderViewerSafely}=await import('../../apps/shell/src/capabilities/safe-render.ts');
+ const {imageMimeOf}=await import('../../packages/contracts/raster-mime.ts');
+ const f=fixture(),reader=createRelatedResourceReader(f.port,identity),relatedResources=projectRelatedResourceReader(reader),input={content:'a',path:'a.md',relatedResources};
+ assert.deepEqual(renderViewerSafely({render:x=>x},input),{ok:true,node:{content:'a',path:'a.md'}});
+ assert.deepEqual(renderViewerSafely({acceptsRelatedResources:true,render:x=>x},input),{ok:true,node:input});
+ assert.equal(imageMimeOf('a.png',new Uint8Array([137,80,78,71,13,10,26,10])),'image/png');
+ assert.equal(imageMimeOf('a.png',new Uint8Array([60,104,116,109,108])),null);
+ assert.equal(imageMimeOf('a.svg',new Uint8Array([137,80,78,71,13,10,26,10])),null);
+ reader.dispose();
 });

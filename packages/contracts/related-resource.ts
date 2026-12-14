@@ -19,3 +19,12 @@ export function relatedRasterPath(documentPath:string,reference:string):string|n
  const path=dir+(reference.startsWith('./')?reference.slice(2):reference);
  return path.length<=4096?path:null;
 }
+
+/** Read-only projection: no filesystem path, token, anchor or Host client. */
+export type RelatedResourceSnapshot={readonly reference:string;readonly status:'loading'|'ready'|'error';readonly bytes?:Uint8Array};
+export interface RelatedResourceViewPort{
+ getState():RelatedResourceSnapshot|null;
+ subscribe(listener:()=>void):()=>void;
+ open(reference:string):Promise<boolean>;
+ close():void;
+}

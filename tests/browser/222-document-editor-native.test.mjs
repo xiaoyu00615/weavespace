@@ -10,7 +10,7 @@ assert.equal(url,'http://127.0.0.1:5178/');
 assert.equal(port,9225);assert.ok(dir&&process.env.GITHUB_SHA);
 const initial='first\r\nsecond\rthird\nlast 😀',typed='!';
 const expected=initial+typed,normalized=initial.replace(/\r\n?/g,'\n');
-const report={sha:process.env.GITHUB_SHA,scope:'actual managed Host/Chrome; synthetic fixture only',cases:[],edits:[],saves:0};
+const report={sha:process.env.GITHUB_SHA,scope:'actual managed Host/Chrome; synthetic fixture only',cases:[],edits:[],saves:0,previewReads:[],externalImages:0};
 let ws,seq=0;const pending=new Map(),delay=ms=>new Promise(r=>setTimeout(r,ms));
 async function http(path){const r=await fetch('http://127.0.0.1:'+port+path,{signal:AbortSignal.timeout(5000)});assert.ok(r.ok);return r.json();}
 function send(method,params={}){
@@ -33,6 +33,8 @@ try{
   if(p){pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}
   if(m.method==='Network.requestWillBeSent'){
    const q=m.params.request,path=new URL(q.url).pathname;
+   if(path==='/api/readonly-preview'&&q.method==='POST'){const v=JSON.parse(q.postData);report.previewReads.push({id:m.params.requestId,projectId:v.projectId,path:v.path});}
+   if(new URL(q.url).hostname==='example.invalid')report.externalImages++;
    if(path==='/api/save'&&q.method==='POST')report.saves++;
    if(path==='/api/edit'&&q.method==='POST'){
     let buffer=null;try{buffer=JSON.parse(q.postData).buffer;}catch{}

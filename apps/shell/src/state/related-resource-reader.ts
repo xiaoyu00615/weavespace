@@ -2,7 +2,7 @@ import type {WorkspaceState} from './types.ts';
 import {captureOwnership,verifyOwnership} from './view-lifecycle.ts';
 import {visibleGroupIds} from './workspace-view-groups.ts';
 import {instanceOf} from './workspace-view-instances.ts';
-import {relatedRasterPath} from '../../../../packages/contracts/related-resource.ts';
+import {relatedRasterPath,type RelatedResourceViewPort,type RelatedResourceSnapshot} from '../../../../packages/contracts/related-resource.ts';
 import {createProjectPreviewController,fetchProjectPreview,type ProjectPreviewTarget} from './project-preview.ts';
 
 type Read=typeof fetchProjectPreview;
@@ -72,4 +72,22 @@ export function createRelatedResourceReader(port:RelatedResourcePort,identity:Vi
   close(){serial++;reference=null;controller.close();},
   dispose(){if(disposed)return;disposed=true;serial++;reference=null;stop();controller.close();},
  };
+}
+
+/** Stable external-store snapshot without leaking the internal target or anchor. */
+export function projectRelatedResourceReader(reader:ReturnType<typeof createRelatedResourceReader>):RelatedResourceViewPort{
+ let reference:string|null=null,last:ReturnType<typeof reader.getState>=null,snapshot:RelatedResourceSnapshot|null=null;
+ return Object.freeze({
+  getState(){
+   const state=reader.getState();
+   if(!state||reference===null){last=null;snapshot=null;return null;}
+   if(last!==state){
+    last=state;snapshot=Object.freeze({reference,status:state.status,...(state.status==='ready'&&state.bytes?{bytes:state.bytes}:{})});
+   }
+   return snapshot;
+  },
+  subscribe:reader.subscribe,
+  open(raw:string){reference=raw;return reader.open(raw);},
+  close(){reference=null;last=null;snapshot=null;reader.close();},
+ });
 }

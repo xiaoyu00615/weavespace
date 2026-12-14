@@ -3,6 +3,7 @@
  * 与 docs/04 的伪 TypeScript 对齐；字段只增不改，冻结前保持 DRAFT。
  */
 import type { ErrorCode } from './errors.ts';
+import type {RelatedResourceViewPort} from './related-resource.ts';
 
 export type CommandStatus = 'APPLIED' | 'REJECTED' | 'FAILED' | 'UNKNOWN';
 export type SaveStatus = 'COMMITTED' | 'CONFLICT' | 'FAILED' | 'UNKNOWN';
@@ -124,6 +125,8 @@ export interface ViewerRenderInput {
   path: string;
   /** Read-only binary input, never an editable document buffer. */
   bytes?: Uint8Array;
+  /** Optional scoped, read-only associated raster resources. */
+  relatedResources?: RelatedResourceViewPort;
 }
 
 export interface ViewerCapability {
@@ -132,6 +135,7 @@ export interface ViewerCapability {
   /** 该实现可处理的扩展名（小写、含点）；由宿主据此选择实现。 */
   readonly extensions: readonly string[];
   readonly acceptsBytes?: true;
+  readonly acceptsRelatedResources?: true;
   render(input: ViewerRenderInput): unknown;
 }
 
