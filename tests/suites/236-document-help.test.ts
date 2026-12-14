@@ -17,7 +17,9 @@ test('DOC06A-01 real Markdown offline help is validated and retained in read-onl
   assert.deepEqual(help.map(i=>i.entry.id),expectedIds);
   assert.equal(help[0].key,'weavespace.markdown:heading');
  }
- assert.equal(projectDocumentTools([],context).help,undefined);
+ const fallback=projectDocumentTools([],context).help!;
+ assert.equal(fallback.length,1);assert.equal(fallback[0].owner,'weavespace.core');
+ assert.match(fallback[0].entry.body,/\.md/);
 });
 test('DOC06A-02 offline literal search includes title, body, example, symbols and Unicode',()=>{
  const bundle=parseDocumentTools(markdownTools,['.md','.markdown'])!;
@@ -42,10 +44,10 @@ test('DOC06A-04 active owner and extension lifecycle control help visibility',as
  const bundle:DocumentToolsCapability={apiVersion:1,extensions:['.md'],commands:[],help:[{id:'guide',title:'Title',body:'Local help'}]};
  assert.equal(runtime.register({id:'fixture.help',version:'0.1.0',apiVersion:'0.1',fileExtensions:['.md'],provides:['document.tools'],requires:[],requestedPermissions:['workspace.ui'],activationEvents:[],entrypoints:{client:'./client.ts'}},{capabilities:{'document.tools':bundle}}).ok,true);
  const get=(c=context)=>projectDocumentTools(collectDocumentTools(runtime,c),c).help;
- assert.equal(get(),undefined);
- await runtime.activate('fixture.help');assert.equal(get()?.length,1);
- assert.equal(get({...context,extension:'.txt'}),undefined);
- await runtime.deactivate('fixture.help');assert.equal(get(),undefined);
+ assert.equal(get()?.[0].owner,'weavespace.core');
+ await runtime.activate('fixture.help');assert.equal(get()?.[0].owner,'fixture.help');
+ assert.equal(get({...context,extension:'.txt'})?.[0].owner,'weavespace.core');
+ await runtime.deactivate('fixture.help');assert.equal(get()?.[0].owner,'weavespace.core');
 });
 
 test('DOC06B-01 all 26 edit commands have exactly one nonempty owner-local help example',()=>{

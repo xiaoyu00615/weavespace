@@ -49,6 +49,7 @@ export async function verifyMarkdownResourcesAndHelp({ev,wait,send,chord,report,
  const helpEntries=()=>ev('Array.from(document.querySelectorAll(".ws-doc-help__entry")).map(e=>e.dataset.helpKey)');
  const beforeHelp={edits:report.edits.length,saves:report.saves,reads:report.previewReads.length};
  await click(helpTrigger);await wait('!!document.querySelector(".ws-doc-help")','help visible in editor');
+ assert.equal(await ev('(()=>{const d=document.querySelector(".ws-doc-help");return d instanceof HTMLDialogElement&&d.open&&d.matches(":modal")})()'),true,'help is a native modal dialog');
  assert.equal(await ev('document.activeElement?.getAttribute("aria-label")'),'搜索文档帮助');
  const expectedHelp=["weavespace.markdown:heading","weavespace.markdown:quote","weavespace.markdown:list","weavespace.markdown:bold","weavespace.markdown:link","weavespace.markdown:heading-2","weavespace.markdown:heading-3","weavespace.markdown:heading-4","weavespace.markdown:heading-5","weavespace.markdown:heading-6","weavespace.markdown:paragraph","weavespace.markdown:ordered","weavespace.markdown:italic","weavespace.markdown:strike","weavespace.markdown:inline-code","weavespace.markdown:code-block","weavespace.markdown:divider","weavespace.markdown:insert-image","weavespace.markdown:task-list","weavespace.markdown:task-check","weavespace.markdown:insert-table","weavespace.markdown:table-add-row","weavespace.markdown:table-add-column","weavespace.markdown:table-delete-row","weavespace.markdown:table-delete-column","weavespace.markdown:table-format"];
  assert.deepEqual(await helpEntries(),expectedHelp);
@@ -74,7 +75,7 @@ export async function verifyMarkdownResourcesAndHelp({ev,wait,send,chord,report,
  await click(helpTrigger);await wait('!!document.querySelector(".ws-doc-help")','help visible in preview');
  assert.deepEqual(await helpEntries(),expectedHelp);
  const helpSize=await ev('(()=>{const e=document.querySelector(".ws-doc-help__entries"),p=document.querySelector(".ws-doc-help");return {client:e.clientHeight,scroll:e.scrollHeight,panel:p.getBoundingClientRect().height,viewport:innerHeight}})()');
- assert.ok(helpSize.client>0&&helpSize.scroll>helpSize.client&&helpSize.panel<=Math.min(320,helpSize.viewport*.37)+1,'full catalog uses bounded internal scroll');
+ assert.ok(helpSize.client>0&&helpSize.scroll>helpSize.client&&helpSize.panel<=Math.min(720,helpSize.viewport*.8)+1,'full catalog uses bounded modal internal scroll');
  log('DOC06B-INTERNAL-SCROLL',helpSize);
  await click('.ws-doc-help button[aria-label="关闭文档帮助"]');
  await wait('!document.querySelector(".ws-doc-help")','close help button');

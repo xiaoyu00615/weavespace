@@ -35,3 +35,27 @@ export function searchDocumentHelp(items:readonly ToolHelpItem[],query:string):r
   return terms.every(term=>haystack.includes(term));
  });
 }
+
+
+/** A safe offline fallback for extensions without an active help contribution.
+ * Unknown extensions are never promoted to editable text by this presentation. */
+export function createDefaultDocumentHelp(context:DocumentToolsContext):readonly ToolHelpItem[]{
+ const extension=context.extension||'（无扩展名）';
+ const readOnly=context.kind==='binary';
+ const preview=context.mode==='preview';
+ const entry=Object.freeze({
+  id:'general',
+  title:readOnly?'只读文件说明':'文件使用说明',
+  body:readOnly
+   ?'扩展名 '+extension+' 当前没有可用的专属编辑命令。该文件按只读资源处理；查看器负责显示、缩放或信息查看，此工具栏不会修改原始文件字节。'
+   :preview
+    ?'扩展名 '+extension+' 当前没有已注册的专属编辑命令。此时处于预览模式；切换至源码模式后可直接编辑。工具栏不会猜测语法或自动改写内容。'
+    :'扩展名 '+extension+' 当前没有已注册的专属编辑命令。你仍可在源码编辑区直接编辑，并使用 WeaveSpace 的撤销、重做和保存功能；工具栏不会猜测语法或自动改写内容。',
+  example:readOnly?'只读查看 · 不写入原文件':preview?'预览模式 → 切换至源码模式':'直接编辑源码 · 使用 Ctrl+S 保存',
+ });
+ return Object.freeze([Object.freeze({
+  key:documentToolKey('weavespace.core','general'),
+  owner:'weavespace.core',
+  entry,
+ })]);
+}

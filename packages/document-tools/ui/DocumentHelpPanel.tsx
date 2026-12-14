@@ -1,18 +1,33 @@
-import {useLayoutEffect,useRef,useState} from 'react';
+import {useLayoutEffect,useRef,useState,useId} from 'react';
 import {searchDocumentHelp,type ToolHelpItem} from '../help.ts';
 import './document-help.css';
 
 export function DocumentHelpPanel({items,onClose,canApply,apply,referenceOnly=false}:{items:readonly ToolHelpItem[];onClose:()=>void;canApply?:(item:ToolHelpItem)=>boolean;apply?:(item:ToolHelpItem)=>void;referenceOnly?:boolean}){
  const [query,setQuery]=useState('');
+ const dialog=useRef<HTMLDialogElement>(null);
  const search=useRef<HTMLInputElement>(null);
- useLayoutEffect(()=>{search.current?.focus({preventScroll:true});},[]);
+ const titleId=useId();
+ const onCloseRef=useRef(onClose);
+ useLayoutEffect(()=>{onCloseRef.current=onClose;},[onClose]);
+ const closeDialog=()=>{if(dialog.current?.open)dialog.current.close();onCloseRef.current();};
+ useLayoutEffect(()=>{
+  const node=dialog.current;
+  if(!node)return;
+  if(!node.open)node.showModal();
+  search.current?.focus({preventScroll:true});
+  return ()=>{if(node.open)node.close();};
+ },[]);
  const matches=searchDocumentHelp(items,query);
  const multipleOwners=new Set(items.map(i=>i.owner)).size>1;
- return <section className="ws-doc-help" aria-label="文档帮助">
+ return <dialog ref={dialog} className="ws-doc-help" aria-labelledby={titleId} aria-modal="true"
+  onCancel={event=>{event.preventDefault();closeDialog();}}
+  onClick={event=>{if(event.target!==event.currentTarget)return;const rect=event.currentTarget.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)closeDialog();}}>
   <header className="ws-doc-help__header">
-   <strong>文档帮助</strong>
-   <span className="ws-doc-help__offline">{referenceOnly?'离线查看说明':'离线语法参考 · 应用工具针对原选区'}</span>
-   <button type="button" onClick={onClose} aria-label="关闭文档帮助">关闭</button>
+   <div className="ws-doc-help__heading">
+    <strong id={titleId}>文档帮助</strong>
+    <span className="ws-doc-help__offline">{referenceOnly?'离线查看说明':'离线语法参考 · 应用工具针对原选区'}</span>
+   </div>
+   <button type="button" onClick={closeDialog} aria-label="关闭文档帮助">关闭</button>
   </header>
   <label className="ws-doc-help__search">
    <span>搜索语法</span>
@@ -26,8 +41,12 @@ export function DocumentHelpPanel({items,onClose,canApply,apply,referenceOnly=fa
     {multipleOwners&&<small>{owner}</small>}
     <p>{entry.body}</p>
     {entry.example!==undefined&&<pre><code>{entry.example}</code></pre>}
-    {action&&<div className="ws-doc-help__action"><button type="button" disabled={!enabled} aria-label={'应用工具：'+action.command.label} title={enabled?'对打开帮助时的选区应用此工具':'仅可在有效源码选区中应用，请关闭帮助后重新选择'} onClick={()=>apply?.(item)}>应用：{action.command.label}</button>{action.command.shortcut&&<kbd>{action.command.shortcut}</kbd>}</div>}
+    {action&&<div className="ws-doc-help__action"><button type="button" disabled={!enabled} aria-label={'应用工具：'+action.command.label} title={enabled?'对打开帮助时的选区应用此工具':'仅可在有效源码选区中应用，请关闭帮助后重新选择'} onClick={()=>{
+     if(!enabled)return;
+     if(dialog.current?.open)dialog.current.close();
+     apply?.(item);
+    }}>应用：{action.command.label}</button>{action.command.shortcut&&<kbd>{action.command.shortcut}</kbd>}</div>}
    </article>;})}
   </div>
- </section>;
+ </dialog>;
 }

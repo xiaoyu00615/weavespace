@@ -1,5 +1,5 @@
-import {useLayoutEffect,useRef,useState,type KeyboardEvent,type PointerEvent,type MouseEvent} from 'react';
-import {partitionDocumentToolbar,type DocumentToolPresentation,type ToolItem,type ToolGroup} from '../../../../packages/document-tools/presentation.ts';
+import {useLayoutEffect,useRef,useState,useId,type KeyboardEvent,type PointerEvent,type MouseEvent} from 'react';
+import type {DocumentToolPresentation,ToolItem} from '../../../../packages/document-tools/presentation.ts';
 import './document-tools.css';
 import {DocumentToolIcon} from './DocumentToolIcon';
 import {DocumentHelpPanel} from './DocumentHelpPanel';
@@ -8,17 +8,34 @@ import type {useDocumentToolExecution} from './useDocumentToolExecution';
 
 interface Props{
  readonly model:DocumentToolPresentation;
- // The trusted Shell must supply both an execution port and a fresh
- // capability predicate. Descriptors alone never enable an action.
  readonly canInvoke?:(item:ToolItem)=>boolean;
  readonly invoke?:(item:ToolItem)=>void;
  readonly beginHelp?:ReturnType<typeof useDocumentToolExecution>['beginHelp'];
  readonly compositionBlocked?:()=>boolean;
 }
+
+/** One stable extension-owned toolbar row. Commands live in menu popovers;
+ * Help is always present, including help-only and unknown file extensions. */
 export function DocumentToolSurface({model,canInvoke,invoke,beginHelp,compositionBlocked}:Props){
- const bar=useRef<HTMLDivElement>(null),root=useRef<HTMLElement>(null);
+ const root=useRef<HTMLElement>(null);
  const compositionPointer=useRef(createCompositionPointerGuard());
+ const focusEdge=useRef<'first'|'last'>('first');
+ const surfaceId=useId().replace(/:/g,'');
+ const [open,setOpen]=useState<string|null>(null);
+ const [popoverLeft,setPopoverLeft]=useState(8);
+ const [helpSession,setHelpSession]=useState<ReturnType<NonNullable<Props['beginHelp']>>|null>(null);
  const buttonTarget=(target:EventTarget|null)=>target instanceof Element?target.closest('button'):null;
+ const menuItems=(key:string)=>{
+  const panel=Array.from(root.current?.querySelectorAll<HTMLElement>('[data-menu-panel]')??[]).find(n=>n.dataset.menuPanel===key);
+  return Array.from(panel?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')??[]);
+ };
+ const positionPopover=(trigger:HTMLButtonElement)=>{
+  const bounds=root.current?.getBoundingClientRect();
+  if(!bounds)return;
+  const triggerBounds=trigger.getBoundingClientRect();
+  const maxLeft=Math.max(8,bounds.width-368);
+  setPopoverLeft(Math.max(8,Math.min(triggerBounds.left-bounds.left,maxLeft)));
+ };
  const pointerDown=(e:PointerEvent<HTMLElement>)=>{
   const button=buttonTarget(e.target);
   if(button&&compositionPointer.current.pointerDown(button,compositionBlocked?.()===true)){e.preventDefault();e.stopPropagation();}
@@ -27,68 +44,123 @@ export function DocumentToolSurface({model,canInvoke,invoke,beginHelp,compositio
   const button=buttonTarget(e.target);
   if(button&&compositionPointer.current.click(button,compositionBlocked?.()===true)){e.preventDefault();e.stopPropagation();}
  };
- const [width,setWidth]=useState(0),[open,setOpen]=useState<string|null>(null),[collapsed,setCollapsed]=useState(false);
- const [helpSession,setHelpSession]=useState<ReturnType<NonNullable<Props['beginHelp']>>|null>(null);
- useLayoutEffect(()=>()=>helpSession?.dispose(),[helpSession]);
- useLayoutEffect(()=>{if(open!=='@help'&&helpSession){helpSession.dispose();setHelpSession(null);}},[open,helpSession]);
  useLayoutEffect(()=>{
-  const node=bar.current;if(!node)return;
-  const measure=()=>setWidth(node.clientWidth);
-  measure();const observer=new ResizeObserver(measure);observer.observe(node);
-  return ()=>observer.disconnect();
- },[collapsed]);
+  if(!open||open==='@help')return;
+  const items=menuItems(open);
+  const target=focusEdge.current==='last'?items[items.length-1]:items[0];
+  target?.focus({preventScroll:true});
+ },[open]);
+ useLayoutEffect(()=>{
+  if(open!=='@help'&&helpSession){helpSession.dispose();setHelpSession(null);}
+ },[open,helpSession]);
  useLayoutEffect(()=>{
   if(!open)return;
-  const outside=(e:Event)=>{if(e.target instanceof Node&&!root.current?.contains(e.target))setOpen(null);};
+  const outside=(e:Event)=>{
+   if(e.target instanceof Node&&!root.current?.contains(e.target)){
+    setOpen(null);
+    helpSession?.dispose();
+    setHelpSession(null);
+   }
+  };
   document.addEventListener('pointerdown',outside);
   document.addEventListener('focusin',outside);
   return ()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('focusin',outside);};
+ },[open,helpSession]);
+ useLayoutEffect(()=>{
+  if(!open||open==='@help')return;
+  const reposition=()=>{
+   const trigger=Array.from(root.current?.querySelectorAll<HTMLButtonElement>('[data-doc-menu]')??[]).find(b=>b.dataset.docMenu===open);
+   if(trigger)positionPopover(trigger);
+  };
+  window.addEventListener('resize',reposition);
+  return ()=>window.removeEventListener('resize',reposition);
  },[open]);
  const help=model.help??[];
- useLayoutEffect(()=>{if(open==='@help'&&!help.length)setOpen(null);},[open,help.length]);
- const partition=partitionDocumentToolbar(model.top,width);
- const toggle=(key:string)=>{
+ const toggle=(key:string,trigger?:HTMLButtonElement)=>{
   if(key==='@help'&&open!==key)setHelpSession(beginHelp?.()??null);
-  else if(helpSession)helpSession.dispose();
-  setOpen(v=>v===key?null:key);
+  else if(helpSession){helpSession.dispose();setHelpSession(null);}
+  if(open===key){setOpen(null);return;}
+  if(key!=='@help'&&trigger)positionPopover(trigger);
+  focusEdge.current='first';
+  setOpen(key);
  };
  const closeMenu=()=>{
   const trigger=Array.from(root.current?.querySelectorAll<HTMLButtonElement>('[data-doc-menu]')??[]).find(b=>b.dataset.docMenu===open);
-  setOpen(null);trigger?.focus();
+  setOpen(null);
+  trigger?.focus({preventScroll:true});
  };
- const escape=(event:KeyboardEvent<HTMLElement>)=>{
+ const keyDown=(event:KeyboardEvent<HTMLElement>)=>{
   compositionPointer.current.clear();
-  if(event.key!=='Escape'||!open)return;
-  event.preventDefault();closeMenu();
+  if(event.key==='Escape'&&open&&open!=='@help'){event.preventDefault();closeMenu();return;}
+  const trigger=event.target instanceof HTMLButtonElement?event.target.dataset.docMenu:undefined;
+  if(trigger&&trigger!=='@help'&&(event.key==='ArrowDown'||event.key==='ArrowUp')){
+   event.preventDefault();
+   focusEdge.current=event.key==='ArrowUp'?'last':'first';
+   if(open===trigger){
+    const items=menuItems(trigger);
+    const target=focusEdge.current==='last'?items[items.length-1]:items[0];
+    target?.focus({preventScroll:true});
+   }else toggle(trigger,event.target as HTMLButtonElement);
+   return;
+  }
+  if(!open||open==='@help')return;
+  const items=menuItems(open),index=items.indexOf(event.target as HTMLButtonElement);
+  if(index<0)return;
+  let next:number|null=null;
+  if(event.key==='ArrowDown')next=(index+1)%items.length;
+  else if(event.key==='ArrowUp')next=(index-1+items.length)%items.length;
+  else if(event.key==='Home')next=0;
+  else if(event.key==='End')next=items.length-1;
+  if(next!==null){event.preventDefault();items[next]?.focus({preventScroll:true});}
  };
- const button=(item:ToolItem,slot=false)=>{
+ const button=(item:ToolItem)=>{
   const enabled=item.eligible&&!!invoke&&canInvoke?.(item)===true;
-  return <button key={item.key} type="button" className={slot?'ws-doc-tools__slot':'ws-doc-tools__item'}
-   disabled={!enabled} aria-label={item.command.label} title={item.command.label+(item.command.shortcut?' · '+item.command.shortcut:'')+(enabled?'':' · 暂不可用')}
-   onClick={()=>{if(enabled&&canInvoke?.(item)){setOpen(null);invoke?.(item);}}}>
-    {slot&&<DocumentToolIcon name={item.command.icon}/>}<span>{item.command.label}</span>{!slot&&item.command.shortcut&&<small>{item.command.shortcut}</small>}
+  return <button key={item.key} type="button" role="menuitem" tabIndex={-1} className="ws-doc-tools__item"
+   disabled={!enabled} aria-label={item.command.label}
+   title={item.command.label+(item.command.shortcut?' · '+item.command.shortcut:'')+(enabled?'':' · 暂不可用')}
+   onClick={()=>{if(enabled&&canInvoke?.(item)){closeMenu();invoke?.(item);}}}>
+   <span className="ws-doc-tools__item-label"><DocumentToolIcon name={item.command.icon}/><span>{item.command.label}</span></span>
+   {item.command.shortcut&&<small className="ws-doc-tools__shortcut">{item.command.shortcut}</small>}
   </button>;
  };
- const group=(g:ToolGroup)=> <div key={g.key} className="ws-doc-tools__group" role="group" aria-label={g.label}>{g.items.map(i=>button(i,true))}</div>;
- const menu=model.menus.find(m=>m.key===open);
- return <section className="ws-doc-tools" ref={root} aria-label="文档工具" onKeyDown={escape} onPointerDownCapture={pointerDown} onClickCapture={captureClick} onPointerCancel={()=>compositionPointer.current.clear()}>
-  <div className="ws-doc-tools__menus" role="group" aria-label="文档菜单">
-   {model.menus.map(m=><button type="button" key={m.key} data-doc-menu={m.key} aria-expanded={open===m.key} onClick={()=>toggle(m.key)}>{m.label}</button>)}
-   {!!help.length&&<button type="button" data-doc-menu="@help" aria-expanded={open==='@help'} onClick={()=>toggle('@help')}>帮助</button>}
-   {!!model.top.length&&<button type="button" className="ws-doc-tools__collapse" aria-expanded={!collapsed} onClick={()=>{setCollapsed(v=>!v);setOpen(null);}}>{collapsed?'展开工具栏':'收起工具栏'}</button>}
-  </div>
-  {menu&&<div className="ws-doc-tools__panel" role="group" aria-label={menu.label}>
-    {menu.groups.map((items,i)=><div key={i} className="ws-doc-tools__menu-group">{items.map(item=>button(item))}</div>)}
-  </div>}
-  {open==='@help'&&!!help.length&&<DocumentHelpPanel items={help} onClose={closeMenu} canApply={helpSession?.canApply} apply={item=>{if(helpSession?.apply(item))setOpen(null);}}/>}
-  {!collapsed&&!!model.top.length&&<>
-   <div className="ws-doc-tools__bar" ref={bar} data-measured-width={width} role="group" aria-label="文档工具栏">
-    {partition.visible.map(group)}
-    {!!partition.overflow.length&&<button type="button" className="ws-doc-tools__more" data-doc-menu="@overflow" aria-expanded={open==='@overflow'} onClick={()=>toggle('@overflow')}>更多工具</button>}
+ const activeMenu=model.menus.find(m=>m.key===open);
+ const activeIndex=activeMenu?model.menus.indexOf(activeMenu):-1;
+ const panelId=surfaceId+'-active-menu';
+ return <section className="ws-doc-tools" ref={root} aria-label="文档工具"
+  onKeyDown={keyDown} onPointerDownCapture={pointerDown} onClickCapture={captureClick}
+  onPointerCancel={()=>compositionPointer.current.clear()}>
+  <div className="ws-doc-tools__menus" role="toolbar" aria-label="文档工具栏">
+   <div className="ws-doc-tools__menu-list" role="group" aria-label="格式与插入菜单">
+    {model.menus.map((m,i)=><div key={m.key} className="ws-doc-tools__menu">
+     <button type="button" id={surfaceId+'-trigger-'+i} className="ws-doc-tools__menu-trigger" data-doc-menu={m.key}
+      aria-haspopup="menu" aria-expanded={open===m.key} aria-controls={open===m.key?panelId:undefined}
+      onClick={event=>toggle(m.key,event.currentTarget)}>
+      <span>{m.label}</span>
+      <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg>
+     </button>
+    </div>)}
    </div>
-   {open==='@overflow'&&!!partition.overflow.length&&<div className="ws-doc-tools__panel ws-doc-tools__overflow" role="group" aria-label="更多工具">
-    {partition.overflow.map(g=><div key={g.key} className="ws-doc-tools__menu-group" role="group" aria-label={g.label}><small>{g.label}</small>{g.items.map(i=>button(i))}</div>)}
-   </div>}
-  </>}
+   <button type="button" className="ws-doc-tools__help" data-doc-menu="@help"
+    aria-haspopup="dialog" aria-expanded={open==='@help'} onClick={()=>toggle('@help')}>
+    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false">
+     <path d="M3 2.5h7.5L13 5v8.5H3zM10.5 2.5V5H13M5 7h6M5 9.5h6M5 12h4" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/>
+    </svg>
+    <span>帮助</span>
+   </button>
+  </div>
+  {activeMenu&&<div id={panelId} data-menu-panel={activeMenu.key} className="ws-doc-tools__popover"
+   style={{left:popoverLeft}} role="menu" aria-label={activeMenu.label}
+   aria-labelledby={surfaceId+'-trigger-'+activeIndex}>
+   {activeMenu.groups.map((items,groupIndex)=><div key={groupIndex} className="ws-doc-tools__menu-group"
+    role="group" aria-label={activeMenu.label+' '+(groupIndex+1)}>
+    {items.map(button)}
+   </div>)}
+  </div>}
+  {open==='@help'&&!!help.length&&<DocumentHelpPanel items={help} onClose={closeMenu}
+   canApply={helpSession?.canApply} apply={item=>{
+    const applied=helpSession?.apply(item)===true;
+    setOpen(null);
+    if(!applied){helpSession?.dispose();setHelpSession(null);}
+   }}/>}
  </section>;
 }
