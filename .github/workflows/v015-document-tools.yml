@@ -25,6 +25,7 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           npm ci --ignore-scripts
+          npm ci --prefix apps/shell
       - name: Focused tools and existing plugin lifecycle
         shell: bash
         run: |
