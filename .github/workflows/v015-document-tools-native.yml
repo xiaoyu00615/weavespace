@@ -1,0 +1,40 @@
+name: WeaveSpace DOC-TOOLS native editor
+on:
+  push:
+    branches: [wip/v015-document-tools]
+permissions:
+  contents: read
+jobs:
+  native-editor:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Fixed SHA and dependencies
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Fixed SHA mismatch' }
+          npm ci --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --prefix apps/shell
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Actual managed Shell and Chrome native input
+        run: ./tools/browser/run-doc02c-native.ps1
+      - name: Source integrity
+        if: always()
+        run: git diff --exit-code HEAD --
+      - name: Preserve first evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: doc02c-native-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/doc02c-${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: warn
