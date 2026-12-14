@@ -57,3 +57,16 @@ test('DOC03A-05 save and preview disable writes, binary never becomes editable',
  assert.equal(focusedDocumentTools(preview,false,()=>true)?.context.writable,false);
  const image=focusedDocumentTools(stateFor('.png'),false,()=>false);assert.equal(image?.context.kind,'binary');assert.equal(image?.context.writable,false);
 });
+
+test('DOC03A-R2 populated Markdown toolbar partitions exactly at every integer width',async()=>{
+ const {markdownTools}=await import('../../plugins/markdown/tools/index.ts');
+ const {TOOL_SLOT,TOOL_GAP,GROUP_GAP,OVERFLOW_SLOT}=await import('../../packages/document-tools/presentation.ts');
+ const {top}=projectDocumentTools([{owner:'weavespace.markdown',bundle:markdownTools}],context);
+ for(let width=0;width<=2400;width++){
+  const {visible,overflow}=partitionDocumentToolbar(top,width);
+  assert.deepEqual([...visible,...overflow],top);
+  const groups=visible.map(g=>g.items.length*TOOL_SLOT+(g.items.length-1)*TOOL_GAP);
+  const cost=groups.reduce((a,b)=>a+b,0)+Math.max(0,groups.length-1)*GROUP_GAP+(overflow.length?Math.min(width,OVERFLOW_SLOT)+(groups.length?GROUP_GAP:0):0);
+  assert.ok(cost<=width,'partition must fit '+width+'px, got '+cost);
+ }
+});

@@ -53,15 +53,30 @@ export async function verifyDocumentTools({ev,wait,send,chord,report,responses,f
  await edit('DOC04B-HEADING1',notes,[6,11,'backward'],()=>click('.ws-doc-tools__panel button[aria-label="1级标题"]'));
  // Resize the actual Chrome viewport, not the component via injected CSS.
  await send('Emulation.setDeviceMetricsOverride',{width:840,height:900,deviceScaleFactor:1,mobile:false});
- await wait('!!document.querySelector(".ws-doc-tools__more")','narrow toolbar overflow');
- const size=await ev('(()=>{const b=document.querySelector(".ws-doc-tools__bar");return {client:b.clientWidth,scroll:b.scrollWidth}})()');
+ // More already exists at the wide viewport. It is not a resize completion signal.
+ const measure='(()=>{const b=document.querySelector(".ws-doc-tools__bar");return {client:b.clientWidth,scroll:b.scrollWidth,measured:Number(b.dataset.measuredWidth),viewport:innerWidth,groups:b.querySelectorAll(".ws-doc-tools__group").length,more:!!b.querySelector(".ws-doc-tools__more")}})()';
+ const immediate=await ev(measure);
+ console.log('DOC04B resize immediate',JSON.stringify(immediate));
+ assert.ok(immediate.scroll<=immediate.client+1,'no horizontal toolbar clipping during resize');
+ await wait('(()=>{const b=document.querySelector(".ws-doc-tools__bar");return innerWidth===840&&Number(b.dataset.measuredWidth)===b.clientWidth&&!!b.querySelector(".ws-doc-tools__more")})()','narrow toolbar measured and repartitioned');
+ const size=await ev(measure);
+ console.log('DOC04B resize settled',JSON.stringify(size));
  assert.ok(size.scroll<=size.client+1,'no horizontal toolbar clipping');
+ assert.equal(size.measured,size.client);assert.equal(size.viewport,840);
  await click('.ws-doc-tools__more');
  await wait('!!document.querySelector(".ws-doc-tools__overflow button[aria-label=引用]")','overflow block tools reachable');
  await edit('DOC04B-OVERFLOW-QUOTE','> A / notes\n',[6,11,'backward'],()=>click('.ws-doc-tools__overflow button[aria-label="引用"]'));
  await edit('DOC04B-OVERFLOW-UNDO',notes,[6,11,'backward'],()=>chord('z',2));
+ // Exercise a second, narrower viewport and restoration; no change to tool state.
+ await send('Emulation.setDeviceMetricsOverride',{width:720,height:900,deviceScaleFactor:1,mobile:false});
+ await wait('(()=>{const b=document.querySelector(".ws-doc-tools__bar");return innerWidth===720&&Number(b.dataset.measuredWidth)===b.clientWidth&&!!b.querySelector(".ws-doc-tools__more")})()','720px toolbar repartitioned');
+ const narrower=await ev(measure);console.log('DOC04B resize narrower',JSON.stringify(narrower));
+ assert.ok(narrower.scroll<=narrower.client+1,'no horizontal toolbar clipping at 720px');
  await send('Emulation.clearDeviceMetricsOverride');
- log('DOC04B-RESPONSIVE',size);
+ await wait('(()=>{const b=document.querySelector(".ws-doc-tools__bar");return innerWidth!==720&&Number(b.dataset.measuredWidth)===b.clientWidth})()','restored toolbar repartitioned');
+ const restored=await ev(measure);console.log('DOC04B resize restored',JSON.stringify(restored));
+ assert.ok(restored.scroll<=restored.client+1,'no horizontal toolbar clipping after restoration');
+ log('DOC04B-RESPONSIVE',{...size,immediate,narrower,restored});
  console.log('DOC04B block tools PASS');
  const insert=()=>click('.ws-doc-tools__menus [data-doc-menu="weavespace.markdown:insert"]');
  const command=label=>click('.ws-doc-tools__panel button[aria-label="'+label+'"]');

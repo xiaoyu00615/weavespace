@@ -53,7 +53,7 @@ export function DocumentToolSurface({model,canInvoke,invoke}:Props){
     {menu.groups.map((items,i)=><div key={i} className="ws-doc-tools__menu-group">{items.map(item=>button(item))}</div>)}
   </div>}
   {!collapsed&&!!model.top.length&&<>
-   <div className="ws-doc-tools__bar" ref={bar} role="group" aria-label="文档工具栏">
+   <div className="ws-doc-tools__bar" ref={bar} data-measured-width={width} role="group" aria-label="文档工具栏">
     {partition.visible.map(group)}
     {!!partition.overflow.length&&<button type="button" className="ws-doc-tools__more" data-doc-menu="@overflow" aria-expanded={open==='@overflow'} onClick={()=>toggle('@overflow')}>更多工具</button>}
    </div>
