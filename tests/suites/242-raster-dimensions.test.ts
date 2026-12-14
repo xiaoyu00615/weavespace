@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {rasterDimensions} from '../../plugins/image-viewer/raster-dimensions.ts';
 const png=(w:number,h:number,animated=false)=>{
- const chunks=[Buffer.from([137,80,78,71,13,10,26,10])];
+ const chunks:Buffer[]=[Buffer.from([137,80,78,71,13,10,26,10])];
  const chunk=(tag:string,data:Buffer)=>{const len=Buffer.alloc(4);len.writeUInt32BE(data.length);chunks.push(len,Buffer.from(tag),data,Buffer.alloc(4));};
  const head=Buffer.alloc(13);head.writeUInt32BE(w);head.writeUInt32BE(h,4);head[8]=8;head[9]=2;
  chunk('IHDR',head);if(animated)chunk('acTL',Buffer.alloc(8));chunk('IDAT',Buffer.from([1]));chunk('IEND',Buffer.alloc(0));return Buffer.concat(chunks);
