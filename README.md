@@ -2,7 +2,7 @@
 
 **产品版本：V0.1.5-rc.1（个人开发候选）**  
 **产品形态：本地优先、插件化的项目与文件工作台，内置可选的普通 AI 对话。**  
-**状态：统一候选；主线合并与个人交付须通过 [PR #29](https://github.com/xiaoyu00615/weavespace/pull/29) 最终门禁；正式发布 HOLD。**
+**状态：DOC-TOOLS 已经 [PR #38](https://github.com/xiaoyu00615/weavespace/pull/38) 合入 main；合并前固定候选 10 次 CI / 15 Jobs 全绿，合并后门禁及本机验收见交付手册；正式发布 HOLD。**
 
 WeaveSpace 把多个本地项目、文件编辑、工作区布局和插件面板放在同一个工作台中。核心工作台不依赖 AI 才能使用；文件访问与写入由本机 Host、项目授权和存储层管理，Shell 负责呈现与交互。
 
@@ -13,6 +13,7 @@ WeaveSpace 把多个本地项目、文件编辑、工作区布局和插件面板
 - 工作区布局保存与恢复；灰白基础主题。
 - 分类与搜索的插件管理、卡片/列表视图、统一插件设置中心、格式查看器、通用 Side Dock 与底部 Dock 插槽。
 - 编辑器行号、自适应顶部文档快选；保留原保存保护。
+- 文档专属菜单、工具栏、离线帮助；Markdown、TXT、JSON 编辑工具与只读图片工具；共享撤销重做。
 - 独立普通 AI Chat：项目会话、供应商与模型配置、文本与用户主动添加的受支持图片、会话统计；不自动读取项目文件。
 - Windows 本地托管 Host、原生凭据存储和固定 SHA 版本准备/更新/回滚机制。
 
@@ -26,7 +27,7 @@ WeaveSpace 把多个本地项目、文件编辑、工作区布局和插件面板
 
 ## V0.1.5 当前使用入口
 
-[V0.1.5 个人候选交付与验收](docs/75_V0.1.5_个人候选交付与验收.md)。取得最终交付 SHA 后再在原目录更新，沿用原 Store、授权与凭据。
+[V0.1.5 个人候选交付与验收](docs/75_V0.1.5_个人候选交付与验收.md)。当前 DOC-TOOLS 集成代码 SHA `6ecf392498229a00a39ed495b9386070ca69317a`；先核对合并后门禁与 [PR #38](https://github.com/xiaoyu00615/weavespace/pull/38) 交付结论，再按手册在原目录更新，沿用原 Store、授权与凭据。
 
 ## V0.1.2 历史使用入口
 
@@ -70,7 +71,7 @@ WeaveSpace 把多个本地项目、文件编辑、工作区布局和插件面板
 - `apps/shell`：React/Vite 工作台界面。
 - `apps/server`：本机 Host、项目授权、资源与会话服务。
 - `packages`：contracts、command、permission、storage、document、plugin-runtime、project-registry、AI 与 observability 等基础模块。
-- `plugins`：markdown、plaintext、image-viewer、ai-chat、dsh-ai、workspace-summary、dock-status 等插件。
+- `plugins`：markdown、plaintext、json-tools、image-viewer、ai-chat、dsh-ai、workspace-summary、dock-status 等插件。
 - `tools/release`：独立版本准备、启动、更新与回滚控制面。
 - `tests`：契约、单元、集成、真实浏览器与 Windows 专项测试。
 - `docs/evidence`：历史原始证据与验收归档。
