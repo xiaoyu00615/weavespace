@@ -39,4 +39,28 @@ export async function verifyDocumentTools({ev,wait,send,chord,report,responses,f
  await wait('!document.querySelector(".ws-doc-tools__panel")','Escape closes menu');
  assert.equal(await ev('document.activeElement?.getAttribute("data-doc-menu")'),'weavespace.markdown:format');log('DOC03B2-ESCAPE');
  console.log('DOC03B2 actual Markdown tools PASS');
+ const paragraph=()=>click('.ws-doc-tools__menus [data-doc-menu="weavespace.markdown:paragraph"]');
+ await focus();await paragraph();
+ await edit('DOC04B-HEADING2','## A / notes\n',[7,12,'backward'],()=>click('.ws-doc-tools__panel button[aria-label="2级标题"]'));
+ await paragraph();
+ await edit('DOC04B-QUOTE','> A / notes\n',[6,11,'backward'],()=>click('.ws-doc-tools__panel button[aria-label="引用"]'));
+ await paragraph();
+ await edit('DOC04B-ORDERED','1. A / notes\n',[7,12,'backward'],()=>click('.ws-doc-tools__panel button[aria-label="有序列表"]'));
+ await edit('DOC04B-UNDO-ORDERED','> A / notes\n',[6,11,'backward'],()=>chord('z',2));
+ await paragraph();
+ await edit('DOC04B-UNORDERED','- A / notes\n',[6,11,'backward'],()=>click('.ws-doc-tools__panel button[aria-label="无序列表"]'));
+ await paragraph();
+ await edit('DOC04B-HEADING1',notes,[6,11,'backward'],()=>click('.ws-doc-tools__panel button[aria-label="1级标题"]'));
+ // Resize the actual Chrome viewport, not the component via injected CSS.
+ await send('Emulation.setDeviceMetricsOverride',{width:840,height:900,deviceScaleFactor:1,mobile:false});
+ await wait('!!document.querySelector(".ws-doc-tools__more")','narrow toolbar overflow');
+ const size=await ev('(()=>{const b=document.querySelector(".ws-doc-tools__bar");return {client:b.clientWidth,scroll:b.scrollWidth}})()');
+ assert.ok(size.scroll<=size.client+1,'no horizontal toolbar clipping');
+ await click('.ws-doc-tools__more');
+ await wait('!!document.querySelector(".ws-doc-tools__overflow button[aria-label=引用]")','overflow block tools reachable');
+ await edit('DOC04B-OVERFLOW-QUOTE','> A / notes\n',[6,11,'backward'],()=>click('.ws-doc-tools__overflow button[aria-label="引用"]'));
+ await edit('DOC04B-OVERFLOW-UNDO',notes,[6,11,'backward'],()=>chord('z',2));
+ await send('Emulation.clearDeviceMetricsOverride');
+ log('DOC04B-RESPONSIVE',size);
+ console.log('DOC04B block tools PASS');
 }
