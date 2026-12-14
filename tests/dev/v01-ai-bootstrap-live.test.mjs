@@ -70,6 +70,9 @@ test('BOOT06 real Windows vault and Managed Host: repeat startup, catalog recove
   const boot=createBootstrapStore(store,wrapped);
   boot.save(buildAiHostConfig({storeDir:store,projectIds:['project-a'],catalog:[],allowEmpty:true}));
   const profile={id:'fixture',label:'Fixture',model:'synthetic',endpoint:'https://example.test/v1/chat/completions'};
+  // Independent expected wire contract: the current Host exposes effective
+  // default local limits on every admitted model, including legacy profiles.
+  const inputLimits={maxInputChars:16384,context:{maxMessages:128,maxBytes:262144,maxDraftBytes:65536}};
   assert.deepEqual(inspectDevAi(root,store).catalog,{state:'absent'});
   assert.deepEqual(inspectDevAi(root,store).authorization,{state:'verified',projectCount:1});
   // Real managed Store and HTTP stage route, real native vault; only the OS
@@ -114,7 +117,7 @@ test('BOOT06 real Windows vault and Managed Host: repeat startup, catalog recove
    assert.equal(settings.status,200);
    assert.equal(settings.body.state.revision,'legacy:'+pending.body.revision);
    assert.deepEqual(settings.body.state.catalog.providers,[{id:profile.id,name:profile.label,protocol:'openai-chat-completions',baseUrl:'https://example.test/v1',enabled:true,models:[{id:profile.id,modelId:profile.model,displayName:profile.label,enabled:true,supportsImages:false}]}]);
-   assert.deepEqual(await post('models',{projectId:'project-a'}),{status:200,body:{status:'ready',profiles:[{id:profile.id,label:profile.label,model:profile.model}],groups:[{id:profile.id,name:profile.label,modelIds:[profile.id]}]}});
+   assert.deepEqual(await post('models',{projectId:'project-a'}),{status:200,body:{status:'ready',profiles:[{id:profile.id,label:profile.label,model:profile.model,inputLimits}],groups:[{id:profile.id,name:profile.label,modelIds:[profile.id]}]}});
    assert.equal((await post('model-catalog-state',{projectId:'project-a'})).status,409);
    assert.deepEqual(await post('provider-settings-read',{}),settings);
    assert.equal((await post('model-catalog-state',{projectId:'project-b'})).status,403);
@@ -142,7 +145,7 @@ test('BOOT06 real Windows vault and Managed Host: repeat startup, catalog recove
   boot.save(buildAiHostConfig({storeDir:store,projectIds:['project-a'],catalog:[],allowEmpty:true}));
   s=await launch('ai-host');
   assert.deepEqual(await post('provider-settings-read',{}),restored);
-  assert.deepEqual((await post('models',{projectId:'project-a'})).body,{status:'ready',profiles:[{id:'fixture',label:'Fixture',model:'synthetic',supportsImages:true},{id:'fixture-two',label:'Fixture Two',model:'synthetic-two'}],groups:[{id:'fixture',name:'Fixture V2',modelIds:['fixture','fixture-two']}]});
+  assert.deepEqual((await post('models',{projectId:'project-a'})).body,{status:'ready',profiles:[{id:'fixture',label:'Fixture',model:'synthetic',supportsImages:true,inputLimits},{id:'fixture-two',label:'Fixture Two',model:'synthetic-two',inputLimits}],groups:[{id:'fixture',name:'Fixture V2',modelIds:['fixture','fixture-two']}]});
   assert.equal((await post('models',{projectId:'project-b'})).status,403);
   assert.equal(await stop(s),0);
   // Explicit personal mode on the same actual launcher/Store, no real provider call.
@@ -192,7 +195,7 @@ test('BOOT06 real Windows vault and Managed Host: repeat startup, catalog recove
   assert.equal(vault.read(preferenceTarget),'v1:strict');assert.equal(await stop(s),0);
   s=await launch('ai-host');assert.equal((await post('provider-settings-read',{})).body.state.approvalMode,'strict');
   assert.deepEqual((await post('provider-settings-read',{})).body.state.catalog,changed);
-  assert.deepEqual((await post('models',{projectId:'project-a'})).body.profiles,[{id:'fixture',label:'Fixture',model:'synthetic',supportsImages:true},{id:'fixture-two',label:'Fixture Two',model:'synthetic-two'}]);
+  assert.deepEqual((await post('models',{projectId:'project-a'})).body.profiles,[{id:'fixture',label:'Fixture',model:'synthetic',supportsImages:true,inputLimits},{id:'fixture-two',label:'Fixture Two',model:'synthetic-two',inputLimits}]);
   assert.equal((await post('models',{projectId:'project-b'})).status,403);
   console.log('MERGE-FIX-03 BOOT06 legacy default false and explicit mixed image capabilities recovered across real launcher restarts');
   assert.equal(await stop(s),0);
