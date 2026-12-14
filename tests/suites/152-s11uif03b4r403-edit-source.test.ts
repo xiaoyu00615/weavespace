@@ -21,7 +21,15 @@ test('R403-01 keyboard focus in a pane also activates the group used by the tool
 });
 
 test('R403-02 editor and Save carry the source instance into their respective actions', () => {
-  assert.match(readShell('components/DocumentViews.tsx'), /actions\.editDoc\(docId, event\.target\.value, source\)/);
+  const view = readShell('components/DocumentViews.tsx');
+  const hook = readShell('document-tools/useNativeEditorInput.ts');
+  const input = readShell('document-tools/native-editor-input.ts');
+  assert.match(view, /useNativeEditorInput\(docId, viewInstanceId\)/);
+  assert.match(view, /\{\.\.\.input\}/);
+  assert.match(hook, /captureEditSource\(s,docId,viewInstanceId\)/);
+  assert.match(hook, /admitsEditSource\(s,docId,source,'edit'\)/);
+  assert.match(hook, /actionsRef\.current\.editDoc\(docId,text,source\)/);
+  assert.match(input, /port\.edit\(text,origin\.source\)/);
   assert.match(readShell('components/DocumentToolbar.tsx'), /actions\.saveTab\(activeTab\.docId, saveSource\)/);
 });
 

@@ -23,6 +23,7 @@ on:
       - fix/v01-audit-f01-plugin-regression
       - fix/v01-audit-f03-ai-lifecycle
       - fix/v01-audit-f04-plugin-runtime
+      - fix/doc-tools-merge-01
       - fix/v01-audit-f05-shortcut-arbitration
       - wip/v01-final-delivery-integration
   pull_request:
