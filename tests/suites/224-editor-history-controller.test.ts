@@ -34,9 +34,21 @@ test('DOC02C2-01 one ledger for native and trusted tool edits; confirmed undo/re
 test('DOC02C2-02 same document across views shares history; different document isolated',()=>{
  const s=setup();try{
  s.commit('a','vi:a','ab');const plan=planSplitLayout(s.store.getState(),{groupId:s.left,orientation:'horizontal'});assert.ok(plan.ok);s.store.dispatch(plan.action);
- const right=plan.action.newGroupId;s.open('a','vi:other',right,'ab');
+ // SPLIT_GROUP already registers the sibling of the active document. Use its
+ // actual allocated identity, not a requested ID that OPEN_VIEW_INSTANCE ignores.
+ const right=plan.action.newGroupId;
+ const state=s.store.getState(),sibling=state.viewGroups[right].activeViewInstanceId;
+ assert.ok(sibling);assert.notEqual(sibling,'vi:a');assert.equal(state.viewInstances[sibling].docId,'a');
+ assert.equal(state.tabs.filter(t=>t.docId==='a').length,1);
+ assert.equal(state.tabs.find(t=>t.docId==='a')?.dirty,true);assert.equal(s.buffer(),'ab');
+ s.store.dispatch({type:'FOCUS_GROUP',groupId:right});
+ assert.equal(s.store.getState().focusedGroupId,right);
  assert.equal(s.h.capture('a','vi:a',selection(0)),null);
- assert.equal(s.h.move('a','vi:other','undo').status,'applied');assert.equal(s.buffer(),'a');assert.equal(s.calls.at(-1)?.source.instance.viewInstanceId,'vi:other');
+ // Negative control: neither the old inactive source nor a fabricated identity
+ // may operate the shared history.
+ assert.equal(s.h.move('a','vi:other','undo').status,'denied');
+ assert.equal(s.h.inspect('a')?.undo,1);assert.equal(s.buffer(),'ab');assert.equal(s.calls.length,1);
+ assert.equal(s.h.move('a',sibling,'undo').status,'applied');assert.equal(s.buffer(),'a');assert.equal(s.calls.at(-1)?.source.instance.viewInstanceId,sibling);
  s.open('b','vi:b',right);s.commit('b','vi:b','bb');assert.equal(s.h.inspect('a')?.redo,1);assert.equal(s.h.inspect('b')?.undo,1);
  assert.equal(s.h.move('b','vi:b','undo').status,'applied');assert.equal(s.buffer('b'),'a');assert.equal(s.buffer(),'a');
  }finally{s.h.dispose();}
