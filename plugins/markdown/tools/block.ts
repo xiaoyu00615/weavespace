@@ -29,7 +29,10 @@ function change(input:DocumentEditInput,kind:Kind,level=1):DocumentEditPatch|nul
  const lo=Math.max(selection.start,text.startsWith('\uFEFF')?1:0),hi=Math.max(lo,selection.end);
  const first=lines.findIndex(l=>lo>=l.start&&lo<=l.end);
  if(first<0)return null;
- const last=hi===lo?first:lines.findLastIndex(l=>l.start<hi);
+ // Shell targets ES2022. Walk only the selected range; a selection ending
+ // exactly at the next line start must not format that next line.
+ let last=first;
+ if(hi>lo)while(last+1<lines.length&&lines[last+1].start<hi)last++;
  if(last<first)return null;
  const selected=lines.slice(first,last+1);
  if(selected.some(l=>l.protected))return null;

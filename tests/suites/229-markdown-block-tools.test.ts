@@ -44,3 +44,21 @@ test('DOC04B-05 actual parser supports emitted quote and lists',()=>{
   if(ast[0].kind==='list'){assert.equal(ast[0].items.length,2);assert.equal(ast[0].ordered,id==='ordered');}
  }
 });
+
+test('DOC04B-R1-01 selected line traversal preserves exact exclusive boundary for every line',()=>{
+ const text='a\r\nb\nc\r\nd',starts=[0,3,5,8];
+ for(let first=0;first<starts.length;first++){
+  for(let last=first;last<starts.length;last++){
+   const end=last+1<starts.length?starts[last+1]:text.length;
+   const result=edit('heading-1',text,starts[first],end);
+   assert.ok(result);
+   const expected=text.split(/(\r\n|\n)/).map((part,i)=>i%2===0&&i/2>=first&&i/2<=last?'# '+part:part).join('');
+   assert.equal(result.text,expected,'range '+first+'..'+last);
+   assert.equal(result.selection.direction,'backward');
+   assert.equal(result.selection.start,starts[first]+2);
+   assert.equal(result.selection.end,end+2*(last-first+1));
+  }
+ }
+ assert.equal(edit('heading-1',text,5,5)?.text,'a\r\nb\n# c\r\nd');
+ assert.equal(edit('heading-1','a\n',2,2)?.text,'a\n# 文字');
+});
