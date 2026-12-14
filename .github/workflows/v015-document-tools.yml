@@ -1,0 +1,43 @@
+name: WeaveSpace DOC-TOOLS focused contracts
+on:
+  push:
+    branches: [wip/v015-document-tools]
+permissions:
+  contents: read
+jobs:
+  contracts:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Exact SHA and install
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          npm ci --ignore-scripts
+      - name: Focused tools and existing plugin lifecycle
+        shell: bash
+        run: |
+          set -o pipefail
+          node --experimental-strip-types --test tests/suites/02-plugin-lifecycle.test.ts tests/suites/03-plugin-crash.test.ts tests/suites/219-document-tools-contract.test.ts 2>&1 | tee document-tools.tap
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Source integrity
+        if: always()
+        run: git diff --exit-code HEAD --
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: document-tools-${{ matrix.os }}
+          path: document-tools.tap
