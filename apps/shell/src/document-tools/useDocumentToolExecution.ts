@@ -4,7 +4,7 @@ import {useWorkspace} from '../state/WorkspaceContext';
 import {useDocumentActions} from '../state/DocumentActionsContext';
 import {useCapabilities} from '../capabilities/CapabilityContext';
 import type {DocTab} from '../state/types.ts';
-import {collectDocumentTools,isDocumentToolAvailable} from '../../../../packages/document-tools/registry.ts';
+import {collectDocumentTools,isDocumentToolAvailable,documentToolKey} from '../../../../packages/document-tools/registry.ts';
 import type {ToolItem} from '../../../../packages/document-tools/presentation.ts';
 import {captureTextareaSelection,restoreTextareaSelection} from '../../../../packages/document-tools/textarea-selection.ts';
 import {DOCUMENT_EDIT_MAX_LENGTH} from '../../../../packages/contracts/document-edit-command.ts';
@@ -14,6 +14,8 @@ import {TRUSTED_DOCUMENT_EDIT_OWNERS} from './trusted-edit-owners.ts';
 import {useEditorHistoryAccess} from './EditorHistoryContext';
 import {findEditorToolHandle} from './editor-tool-handles.ts';
 import {runDocumentToolEdit} from './run-document-tool-edit.ts';
+import {resolveFormatShortcut} from './format-shortcut.ts';
+import type {DocumentShortcutEvent} from '../../../../packages/document-tools/shortcut-policy.ts';
 
 function modalOpen(){
  return Array.from(document.querySelectorAll('dialog[open], [aria-modal="true"]:not(dialog)')).some(n=>n.getClientRects().length>0&&!n.closest('[hidden],[inert]')&&getComputedStyle(n).visibility!=='hidden');
@@ -63,5 +65,15 @@ export function useDocumentToolExecution(blocked:boolean,identity:string|null,kn
     editor.node.setSelectionRange(dom.start,dom.end,dom.direction);
   }finally{bridge.dispose();}
  }
- return {canInvoke:(item:ToolItem)=>eligible(item,true),invoke};
+ function shortcut(event:DocumentShortcutEvent,node:HTMLTextAreaElement,cancelable:boolean,consume:()=>void){
+  if(!cancelable||event.defaultPrevented||event.isComposing||event.keyCode===229||!(event.ctrlKey||event.metaKey)||!['b','i'].includes(event.key.toLowerCase()))return;
+  const t=target();if(!t)return;
+  const editor=findEditorToolHandle(t.docId,t.viewInstanceId),tab=getState().tabs.find(x=>x.docId===t.docId);
+  if(!editor||editor.node!==node||document.activeElement!==node||node.disabled||node.readOnly||!tab||editor.composing()||modalOpen())return;
+  if(!captureTextareaSelection(tab.buffer,node.value,editor.selection(),false))return;
+  const items=collectDocumentTools(registry.runtime,t.context).flatMap(({owner,bundle})=>bundle.commands.map(command=>({key:documentToolKey(owner,command.id),owner,command,eligible:isDocumentToolAvailable(command,t.context)})));
+  const item=resolveFormatShortcut(event,items,i=>eligible(i),{editorTarget:true,modalOpen:false,composing:false,cancelable});
+  if(item&&history()){consume();invoke(item);}
+ }
+ return {canInvoke:(item:ToolItem)=>eligible(item,true),invoke,shortcut};
 }

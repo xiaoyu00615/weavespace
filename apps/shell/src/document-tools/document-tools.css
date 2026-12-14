@@ -16,3 +16,9 @@
 .ws-doc-tools .ws-doc-tools__item { display:flex; align-items:center; justify-content:space-between; gap:8px; text-align:left; overflow-wrap:anywhere; }
 .ws-doc-tools__item small,.ws-doc-tools__menu-group>small { color:var(--muted); font-size:11px; }
 .ws-doc-tools__overflow { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr)); gap:8px; }
+
+/* The existing two-row main grid only gains a row while a contribution exists. */
+.main:has(> .ws-doc-tools) { grid-template-rows:auto auto minmax(0,1fr); }
+.ws-doc-tools__glyph { display:inline-flex; align-items:center; flex:none; width:16px; height:16px; }
+.ws-doc-tools .ws-doc-tools__slot { display:inline-flex; gap:5px; align-items:center; justify-content:center; }
+.ws-doc-tools__slot span:not(.ws-doc-tools__glyph) { min-width:0; }

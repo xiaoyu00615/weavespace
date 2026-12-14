@@ -4,6 +4,7 @@ import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {verifySharedEditorHistory} from './doc02c-shared-history.mjs';
 import {verifyEditorLifecycle} from './doc02c-editor-lifecycle.mjs';
+import {verifyDocumentTools} from './doc03b2-document-tools.mjs';
 const url=process.env.WS_A11Y_APP_URL,port=Number(process.env.WS_A11Y_CDP_PORT),dir=process.env.WS_A11Y_EVIDENCE;
 assert.equal(url,'http://127.0.0.1:5178/');
 assert.equal(port,9225);assert.ok(dir&&process.env.GITHUB_SHA);
@@ -98,6 +99,7 @@ try{
  console.log('DOC02C keyboard history PASS');
  await verifySharedEditorHistory({ev,wait,send,chord,report,responses,finished,initial,expected,normalized});
  await verifyEditorLifecycle({ev,wait,send,chord,report,responses,finished,initial,expected,normalized});
+ await verifyDocumentTools({ev,wait,send,chord,report,responses,finished});
 }catch(e){report.error=String(e);console.error(e);process.exitCode=1;}
 finally{
  report.edits=report.edits.map(e=>({...e,status:responses.get(e.id)??null}));

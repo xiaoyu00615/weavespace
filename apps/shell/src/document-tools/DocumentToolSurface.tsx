@@ -1,6 +1,7 @@
 import {useLayoutEffect,useRef,useState,type KeyboardEvent} from 'react';
 import {partitionDocumentToolbar,type DocumentToolPresentation,type ToolItem,type ToolGroup} from '../../../../packages/document-tools/presentation.ts';
 import './document-tools.css';
+import {DocumentToolIcon} from './DocumentToolIcon';
 
 interface Props{
  readonly model:DocumentToolPresentation;
@@ -38,7 +39,7 @@ export function DocumentToolSurface({model,canInvoke,invoke}:Props){
   return <button key={item.key} type="button" className={slot?'ws-doc-tools__slot':'ws-doc-tools__item'}
    disabled={!enabled} aria-label={item.command.label} title={item.command.label+(item.command.shortcut?' · '+item.command.shortcut:'')+(enabled?'':' · 暂不可用')}
    onClick={()=>{if(enabled&&canInvoke?.(item)){setOpen(null);invoke?.(item);}}}>
-    <span>{item.command.label}</span>{!slot&&item.command.shortcut&&<small>{item.command.shortcut}</small>}
+    {slot&&<DocumentToolIcon name={item.command.icon}/>}<span>{item.command.label}</span>{!slot&&item.command.shortcut&&<small>{item.command.shortcut}</small>}
   </button>;
  };
  const group=(g:ToolGroup)=> <div key={g.key} className="ws-doc-tools__group" role="group" aria-label={g.label}>{g.items.map(i=>button(i,true))}</div>;

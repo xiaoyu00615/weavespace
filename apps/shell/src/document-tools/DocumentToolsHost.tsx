@@ -1,3 +1,5 @@
+import type {ReactNode} from 'react';
+import {DocumentToolContext,useDocumentToolContext} from './DocumentToolContext';
 import {useCapabilities} from '../capabilities/CapabilityContext';
 import {useWorkspace} from '../state/WorkspaceContext';
 import {collectDocumentTools} from '../../../../packages/document-tools/registry.ts';
@@ -9,7 +11,7 @@ import type {DocTab} from '../state/types.ts';
 
 /** Shared strip, not a pane-local duplicate. Fresh registry reads follow
  * capability lifecycle; no fallback owner guessed from a file extension. */
-export function DocumentToolsHost({blocked}:{blocked:boolean}){
+export function DocumentToolsProvider({blocked,children}:{blocked:boolean;children:ReactNode}){
  const {state}=useWorkspace(),{ready,registry}=useCapabilities();
  const knownText=(tab:DocTab)=>{
   const viewer=registry.resolveViewer(tab.extension);
@@ -19,9 +21,11 @@ export function DocumentToolsHost({blocked}:{blocked:boolean}){
  };
  const target=focusedDocumentTools(state,blocked||!ready,knownText);
  const execution=useDocumentToolExecution(blocked,target?.identity??null,knownText);
- if(!target)return null;
- const contributions=collectDocumentTools(registry.runtime,target.context);
- const model=projectDocumentTools(contributions,target.context);
- if(!model.menus.length&&!model.top.length)return null;
- return <DocumentToolSurface key={target.identity} model={model} {...execution}/>;
+ const model=target?projectDocumentTools(collectDocumentTools(registry.runtime,target.context),target.context):null;
+ return <DocumentToolContext.Provider value={target&&model?{identity:target.identity,model,execution}:null}>{children}</DocumentToolContext.Provider>;
+}
+export function DocumentToolsHost(){
+ const tools=useDocumentToolContext();
+ if(!tools||!tools.model.menus.length&&!tools.model.top.length)return null;
+ return <DocumentToolSurface key={tools.identity} model={tools.model} canInvoke={tools.execution.canInvoke} invoke={tools.execution.invoke}/>;
 }

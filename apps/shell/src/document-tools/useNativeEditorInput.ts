@@ -8,6 +8,7 @@ import {createNativeEditorInput,type NativeTextSnapshot} from './native-editor-i
 import {captureTextareaSelection,restoreTextareaSelection} from '../../../../packages/document-tools/textarea-selection.ts';
 import {keyboardHistory,beforeInputHistory,type HistoryGestureContext} from './history-gesture.ts';
 import {registerEditorToolHandle} from './editor-tool-handles.ts';
+import {useDocumentToolContext} from './DocumentToolContext';
 
 function snapshot(node:HTMLTextAreaElement):NativeTextSnapshot{
  return {value:node.value,selection:{start:node.selectionStart,end:node.selectionEnd,direction:node.selectionDirection??'none'}};
@@ -19,6 +20,7 @@ function modalOpen():boolean{
 /** Thin React adapter. Never use stale render buffer for an authoritative edit. */
 export function useNativeEditorInput(docId:string,viewInstanceId:string){
  const {state,getState}=useWorkspace(),actions=useDocumentActions(),history=useEditorHistoryAccess();
+ const tools=useDocumentToolContext();
  const actionsRef=useRef(actions);
  useLayoutEffect(()=>{actionsRef.current=actions;},[actions]);
  const lifecycle=state.docLifecycle[docId],mode=state.mode,workspaceMode=state.workspaceMode,workspaceKey=state.workspaceKey;
@@ -73,9 +75,11 @@ export function useNativeEditorInput(docId:string,viewInstanceId:string){
   },
   onKeyDown(event:KeyboardEvent<HTMLTextAreaElement>){
    const node=event.currentTarget;
-   const direction=keyboardHistory({key:event.key,ctrlKey:event.ctrlKey,metaKey:event.metaKey,altKey:event.altKey,shiftKey:event.shiftKey,
-    defaultPrevented:event.defaultPrevented,isComposing:event.nativeEvent.isComposing,keyCode:event.keyCode,repeat:event.repeat,altGraph:event.getModifierState('AltGraph')},context(node,event.cancelable));
-   if(direction){event.preventDefault();move(node,direction);}
+   const key={key:event.key,ctrlKey:event.ctrlKey,metaKey:event.metaKey,altKey:event.altKey,shiftKey:event.shiftKey,
+    defaultPrevented:event.defaultPrevented,isComposing:event.nativeEvent.isComposing,keyCode:event.keyCode,repeat:event.repeat,altGraph:event.getModifierState('AltGraph')};
+   const direction=keyboardHistory(key,context(node,event.cancelable));
+   if(direction){event.preventDefault();move(node,direction);return;}
+   tools?.execution.shortcut(key,node,event.cancelable,()=>event.preventDefault());
   },
   onChange(event:ChangeEvent<HTMLTextAreaElement>){
    const native=event.nativeEvent as InputEvent;

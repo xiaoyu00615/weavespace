@@ -2,4 +2,4 @@
  * A manifest declaration is not permission to execute arbitrary code.
  * Format modules are added only when their implementation is reviewed (04+).
  */
-export const TRUSTED_DOCUMENT_EDIT_OWNERS:ReadonlySet<string>=new Set<string>();
+export const TRUSTED_DOCUMENT_EDIT_OWNERS:ReadonlySet<string>=new Set<string>(['weavespace.markdown']);
