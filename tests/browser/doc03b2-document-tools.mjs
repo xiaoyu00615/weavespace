@@ -128,4 +128,28 @@ export async function verifyDocumentTools({ev,wait,send,chord,report,responses,f
  await edit('DOC05B1-ROW-UNDO',tableRaw,[firstHeader,firstHeader+2,'backward'],()=>chord('z',2));
  await edit('DOC05B1-INSERT-UNDO',notes,[6,11,'backward'],()=>chord('z',2));
  console.log('DOC05B1 table tools PASS');
+ await focus();await tableMenu();
+ await edit('DOC05B2-INSERT',tableRaw,[firstHeader,firstHeader+2,'forward'],()=>command('插入表格'));
+ await tableMenu();
+ const emptyColumn=tableRaw.replace('| 列1 | 列2 |','| 列1 | 列2 | 新列 |').replace('| --- | --- |','| --- | --- | --- |').replace('| 内容 | 内容 |','| 内容 | 内容 |  |'),emptyHeader=emptyColumn.indexOf('新列');
+ await edit('DOC05B2-ADD-COLUMN',emptyColumn,[emptyHeader,emptyHeader+2,'forward'],()=>command('追加列'));
+ await tableMenu();
+ const columnCaret=tableRaw.indexOf('|',tableRaw.indexOf('列2'))+1;
+ // A collapsed selection direction is measured by the browser, not inferred from the raw contract.
+ await edit('DOC05B2-DELETE-EMPTY-COLUMN',tableRaw,[columnCaret,columnCaret,'forward'],()=>command('删除空列'));
+ const bodyStart=tableRaw.indexOf('| 内容'),bodyEnd=bodyStart+'| 内容 | 内容 |'.length;
+ await select(bodyStart,bodyEnd);await tableMenu();
+ const noBody=tableRaw.slice(0,bodyStart)+tableRaw.slice(bodyEnd+1);
+ await edit('DOC05B2-DELETE-SELECTED-ROW',noBody,[bodyStart,bodyStart,'forward'],()=>command('删除所选行'));
+ await edit('DOC05B2-ROW-UNDO',tableRaw,[bodyStart,bodyEnd,'backward'],()=>chord('z',2));
+ await select(firstHeader,firstHeader+2);await tableMenu();
+ const formatted=tableRaw.replace('| 列1 | 列2 |','| 列1  | 列2  |').replace('| 内容 | 内容 |','| 内容  | 内容  |');
+ await edit('DOC05B2-FORMAT',formatted,[firstHeader,firstHeader+2,'backward'],()=>command('整理表格'));
+ await preview('DOC05B2-PREVIEW',pane+'?.querySelectorAll(".markdown table th").length===2&&'+pane+'?.querySelectorAll(".markdown table tbody tr").length===1');
+ await select(firstHeader,firstHeader+2);
+ await edit('DOC05B2-FORMAT-UNDO',tableRaw,[firstHeader,firstHeader+2,'backward'],()=>chord('z',2));
+ await edit('DOC05B2-UNDO-DELETE-COLUMN',emptyColumn,[emptyHeader,emptyHeader+2,'forward'],()=>chord('z',2));
+ await edit('DOC05B2-UNDO-ADD-COLUMN',tableRaw,[firstHeader,firstHeader+2,'forward'],()=>chord('z',2));
+ await edit('DOC05B2-INSERT-UNDO',notes,[6,11,'backward'],()=>chord('z',2));
+ console.log('DOC05B2 table maintenance PASS');
 }

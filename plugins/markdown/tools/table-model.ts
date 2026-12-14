@@ -30,5 +30,13 @@ export function selectedTable(input:DocumentEditInput){
  if(cells.some(c=>!c||c.length!==head.length))return null;
  if(!separator.every(s=>/^---+$/.test(s)))return null;
  if(cells.slice(2).some(c=>c!.every(s=>!s||/^-{2,}$/.test(s))))return null;
- return {rows,columns:head.length,start:rows[0].start,end:rows[rows.length-1].end,eol:rows[0].eol};
+ const spans=rows.map(r=>{
+  const pipes=Array.from(r.body.matchAll(/\|/g),m=>m.index!);
+  return pipes.slice(0,-1).map((pipe,i)=>{
+   const start=pipe+1,end=pipes[i+1],raw=r.body.slice(start,end),value=raw.trim();
+   const contentStart=start+raw.length-raw.trimStart().length;
+   return {start,end,value,contentStart,contentEnd:contentStart+value.length};
+  });
+ });
+ return {rows,spans,rowIndex:row-a,columns:head.length,start:rows[0].start,end:rows[rows.length-1].end,eol:rows[0].eol};
 }
