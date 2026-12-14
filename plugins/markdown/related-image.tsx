@@ -21,12 +21,14 @@ export function RelatedImageScope({port,children}:{port?:RelatedResourceViewPort
  const url=loaded&&loaded.port===port&&loaded.snapshot===snapshot?loaded.url:null;
  return <Context.Provider value={{port,snapshot,url,invalid:snapshot?.status==='ready'&&!mime}}>{children}</Context.Provider>;
 }
-export function RelatedImage({node}:{node:Extract<Inline,{kind:'image'}>}}){
+export function RelatedImage({node}:{node:Extract<Inline,{kind:'image'}>}){
  const {port,snapshot,url,invalid}=useContext(Context);
  const active=snapshot?.reference===node.reference&&node.reference!==null;
  const [failure,setFailure]=useState(false),[decodeFailed,setDecodeFailed]=useState(false);
  const generation=useRef(0);
- useLayoutEffect(()=>{generation.current++;setFailure(false);setDecodeFailed(false);return()=>{generation.current++;};},[port,node.reference,url]);
+ // A URL change is an outcome of loading, not a new source identity.
+ useLayoutEffect(()=>{generation.current++;setFailure(false);return()=>{generation.current++;};},[port,node.reference]);
+ useLayoutEffect(()=>{setDecodeFailed(false);},[url]);
  const load=async()=>{
   if(!port||!node.reference)return;
   const ticket=++generation.current;setFailure(false);
