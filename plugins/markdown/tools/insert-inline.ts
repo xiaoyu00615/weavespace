@@ -3,13 +3,13 @@ import type {DocumentEditInput,DocumentEditPatch} from '../../../packages/contra
 import {parseInline,safeHref,type Inline} from '../../../packages/markdown/index.ts';
 import {insertionRange,insertionPatch,tick} from './insertion-range.ts';
 function tokenLength(token:Inline){
- return token.kind==='link'?token.raw.length:token.value.length+(token.kind==='strong'?4:token.kind==='em'||token.kind==='code'?2:0);
+ return token.kind==='link'?token.raw.length:token.value.length+(token.kind==='strong'||token.kind==='strike'?4:token.kind==='em'||token.kind==='code'?2:0);
 }
-function tokens(body:string,offset:number){
+export function tokens(body:string,offset:number){
  let pos=offset;
  return parseInline(body).map(token=>{const start=pos;pos+=tokenLength(token);return {token,start,end:pos};});
 }
-function plainSpan(items:ReturnType<typeof tokens>,start:number,end:number,emptyLine:boolean){
+export function plainSpan(items:ReturnType<typeof tokens>,start:number,end:number,emptyLine:boolean){
  if(emptyLine&&start===end)return true;
  return items.some(t=>t.token.kind==='text'&&start>=t.start&&end<=t.end);
 }

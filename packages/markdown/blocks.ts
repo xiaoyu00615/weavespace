@@ -14,11 +14,14 @@
  * 5. 不追求 CommonMark 完整性；不认识的语法一律按普通文本输出。
  */
 
+import {parseTaskItem} from './task-item.ts';
+
 export type Inline =
   | { kind: 'text'; value: string }
   | { kind: 'code'; value: string }
   | { kind: 'strong'; value: string }
   | { kind: 'em'; value: string }
+  | { kind: 'strike'; value: string }
   /**
    * `href === null` 表示协议不被允许：按普通文本降级（输出 `raw` 原文），
    * 渲染层不得产出锚点。
@@ -30,7 +33,7 @@ export type Block =
   | { kind: 'hr' }
   | { kind: 'code'; text: string }
   | { kind: 'quote'; inlines: Inline[] }
-  | { kind: 'list'; ordered: boolean; items: Inline[][] }
+  | { kind: 'list'; ordered: boolean; items: Inline[][]; taskStates?: (boolean|null)[] }
   | { kind: 'table'; head: Inline[][]; body: Inline[][][] }
   | { kind: 'paragraph'; inlines: Inline[] };
 
@@ -68,7 +71,7 @@ export function safeHref(raw: string): string | null {
   return trimmed;
 }
 
-const INLINE_RE = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\*[^*\n]+\*)|(\[[^\]\n]+\]\([^()\s]+\))/g;
+const INLINE_RE = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\*[^*\n]+\*)|(~~[^~\n]+~~)|(\[[^\]\n]+\]\([^()\s]+\))/g;
 const LINK_RE = /^\[([^\]\n]+)\]\(([^()\s]+)\)$/;
 
 /** 行内语法切分：代码 > 加粗 > 斜体 > 链接；不匹配的部分原样保留。 */
@@ -86,6 +89,8 @@ export function parseInline(text: string): Inline[] {
       out.push({ kind: 'code', value: token.slice(1, -1) });
     } else if (token.startsWith('**')) {
       out.push({ kind: 'strong', value: token.slice(2, -2) });
+    } else if (token.startsWith('~~')) {
+      out.push({ kind: 'strike', value: token.slice(2, -2) });
     } else if (token.startsWith('*')) {
       out.push({ kind: 'em', value: token.slice(1, -1) });
     } else {
@@ -197,12 +202,14 @@ export function parseMarkdown(source: string): Block[] {
     if (kind === 'ul' || kind === 'ol') {
       const ordered = kind === 'ol';
       const itemRe = ordered ? OL_RE : UL_RE;
-      const items: Inline[][] = [];
+      const items: Inline[][] = [], taskStates: (boolean|null)[] = [];
       while (index < lines.length && itemRe.test((lines[index] ?? '').trim())) {
-        items.push(parseInline((lines[index] ?? '').trim().replace(itemRe, '')));
+        const line=(lines[index] ?? '').trim(),task=ordered?null:parseTaskItem(line);
+        items.push(parseInline(task?task.body:line.replace(itemRe, '')));
+        taskStates.push(task?task.checked:null);
         index += 1;
       }
-      blocks.push({ kind: 'list', ordered, items });
+      blocks.push({ kind: 'list', ordered, items, ...(taskStates.some(s=>s!==null)?{taskStates}:{}) });
       continue;
     }
 

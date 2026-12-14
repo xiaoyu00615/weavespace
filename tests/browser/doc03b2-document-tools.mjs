@@ -80,4 +80,34 @@ export async function verifyDocumentTools({ev,wait,send,chord,report,responses,f
  await edit('DOC04C-DIVIDER','# A / notes\n---\n',[6,11,'backward'],()=>command('分隔线'));
  await edit('DOC04C-DIVIDER-UNDO',notes,[6,11,'backward'],()=>chord('z',2));
  console.log('DOC04C insert tools PASS');
+ const format=()=>click('.ws-doc-tools__menus [data-doc-menu="weavespace.markdown:format"]');
+ const pane='Array.from(document.querySelectorAll(".pane")).find(p=>p.dataset.groupId==='+JSON.stringify(group)+')';
+ const switchMode=async()=>ev(pane+'.querySelector(".pane__mode[aria-pressed=false]").click()');
+ const preview=async(id,condition)=>{
+  const count=report.edits.length,saves=report.saves;
+  await switchMode();await wait('!('+editor+')','preview active');
+  await wait(condition,id+' real preview DOM');
+  assert.equal(report.edits.length,count);assert.equal(report.saves,saves);
+  log(id);await switchMode();await wait('!!('+editor+')','editor restored');
+ };
+ const select=async(a,b)=>ev('(()=>{const e='+editor+';e.focus();e.setSelectionRange('+a+','+b+',"backward");})()');
+ await focus();await format();
+ await edit('DOC05A-STRIKE','# A / ~~notes~~\n',[8,13,'backward'],()=>command('删除线'));
+ await preview('DOC05A-STRIKE-PREVIEW',pane+'?.querySelector(".markdown del")?.textContent==="notes"');
+ await select(8,13);await format();
+ await edit('DOC05A-STRIKE-TOGGLE',notes,[6,11,'backward'],()=>command('删除线'));
+ await paragraph();
+ await edit('DOC05A-PLAIN-LIST','- A / notes\n',[6,11,'backward'],()=>command('无序列表'));
+ await paragraph();
+ await edit('DOC05A-TASK-LIST','- [ ] A / notes\n',[10,15,'backward'],()=>command('任务列表'));
+ await paragraph();
+ await edit('DOC05A-TASK-CHECK','- [x] A / notes\n',[10,15,'backward'],()=>command('切换完成状态'));
+ await preview('DOC05A-TASK-PREVIEW','(()=>{const e='+pane+'?.querySelector(".markdown input[type=checkbox]");return !!e&&e.checked&&e.disabled})()');
+ await select(10,15);
+ await edit('DOC05A-CHECK-UNDO','- [ ] A / notes\n',[10,15,'backward'],()=>chord('z',2));
+ await paragraph();
+ await edit('DOC05A-TASK-REMOVE','- A / notes\n',[6,11,'backward'],()=>command('任务列表'));
+ await paragraph();
+ await edit('DOC05A-RESTORE',notes,[6,11,'backward'],()=>command('1级标题'));
+ console.log('DOC05A strike and task tools PASS');
 }

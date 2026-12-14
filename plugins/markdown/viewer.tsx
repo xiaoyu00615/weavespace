@@ -21,6 +21,8 @@ function inlineNodes(inlines: Inline[], keyBase: string): ReactNode[] {
         return <code key={key}>{node.value}</code>;
       case 'strong':
         return <strong key={key}>{node.value}</strong>;
+      case 'strike':
+        return <del key={key}>{node.value}</del>;
       case 'em':
         return <em key={key}>{node.value}</em>;
       case 'link':
@@ -72,7 +74,7 @@ function renderBlock(block: Block, key: string): ReactElement {
       return <blockquote key={key}>{inlineNodes(block.inlines, key)}</blockquote>;
     case 'list': {
       const items = block.items.map((item, i) => (
-        <li key={`li${i}`}>{inlineNodes(item, `${key}-${i}`)}</li>
+        <li key={`li${i}`}>{typeof block.taskStates?.[i]==='boolean'&&<input type="checkbox" checked={block.taskStates[i]===true} disabled aria-label={block.taskStates[i]===true?'已完成任务':'未完成任务'}/>}{inlineNodes(item, `${key}-${i}`)}</li>
       ));
       return block.ordered ? <ol key={key}>{items}</ol> : <ul key={key}>{items}</ul>;
     }

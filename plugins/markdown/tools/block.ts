@@ -10,7 +10,7 @@ function linesOf(text:string):Line[]{
   const [raw,content,eol]=match;
   const start=offset,end=start+content.length;offset+=raw.length;
   const indent=/^[ \t]*/.exec(content)![0],rest=content.slice(indent.length);
-  const isFence=rest.startsWith(fence),protectedLine=inside||isFence||rest.startsWith('|')||/^(?:-{3,}|\*{3,})[ \t]*$/.test(rest);
+  const isFence=rest.startsWith(fence),protectedLine=inside||isFence||rest.startsWith('|')||/^[-*][ \t]+\[[ xX]\](?:[ \t]|$)/.test(rest)||/^(?:-{3,}|\*{3,})[ \t]*$/.test(rest);
   if(isFence)inside=!inside;
   const marker=/^(?:#{1,6}[ \t]+|>[ \t]?|[-*][ \t]+|\d+\.[ \t]+)/.exec(rest)?.[0]??'';
   const kind:Kind=marker.startsWith('#')?'heading':marker.startsWith('>')?'quote':/^\d/.test(marker)?'ordered':marker?'unordered':'paragraph';
