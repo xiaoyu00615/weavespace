@@ -17,7 +17,8 @@ function setup(initial='a\r\nb'){
  const edit=(text:string,source:EditSource)=>{assert.ok(admitsEditSource(store.getState(),id,source,'edit'));calls++;if(!decline)store.dispatch({type:'EDIT_DOC',docId:id,text});};
  const h=createEditorHistoryController({getState:store.getState,subscribe:store.subscribe,writable:()=>true,editDoc:(_id,text,source)=>edit(text,source)});
  const input=createNativeEditorInput({history:()=>h,read(){const s=store.getState(),source=captureEditSource(s,id,view);return source&&admitsEditSource(s,id,source,'edit')&&!s.tabs[0].saving?{text:buffer(),source}:null;},edit});
- return {input,h,store,buffer,calls:()=>calls,decline:()=>{decline=true;}};
+ const stop=store.subscribe(()=>input.observe());input.markRendered(initial);
+ return {input,h,store,buffer,group,stop,calls:()=>calls,decline:()=>{decline=true;}};
 }
 test('DOC02C3A-01 native beforeinput and input record exact raw text and pre/post selection',()=>{
  const s=setup();try{
@@ -27,7 +28,7 @@ test('DOC02C3A-01 native beforeinput and input record exact raw text and pre/pos
  assert.deepEqual(s.h.move('a','vi:a','undo'),{status:'applied',selection:{start:3,end:4,direction:'none'}});
  assert.equal(s.buffer(),'a\r\nb');assert.equal(s.calls(),2);
  assert.deepEqual(s.h.move('a','vi:a','redo'),{status:'applied',selection:{start:4,end:4,direction:'none'}});
- }finally{s.h.dispose();}
+ }finally{s.stop();s.h.dispose();}
 });
 test('DOC02C3A-02 / DOC08A1 native history allowed before managed claim, blocked after',()=>{
  const s=setup();try{
@@ -43,7 +44,7 @@ test('DOC02C3A-02 / DOC08A1 native history allowed before managed claim, blocked
  assert.equal(s.buffer(),'a\r\nbd');assert.equal(s.h.inspect('a')?.undo,1);assert.equal(s.calls(),3);
  s.store.dispatch({type:'EDIT_DOC',docId:'a',text:'foreign'});
  assert.equal(s.input.input(dom('a\nb'),'historyRedo',false),'ignored');assert.equal(s.buffer(),'foreign');assert.equal(s.calls(),3);
- }finally{s.h.dispose();}
+ }finally{s.stop();s.h.dispose();}
 });
 test('DOC02C3A-03 composition preserves normal edits and does not add managed history',()=>{
  const s=setup();try{
@@ -55,31 +56,33 @@ test('DOC02C3A-03 composition preserves normal edits and does not add managed hi
  s.input.compositionEnd();assert.equal(s.buffer(),'a\r\nb中文');assert.equal(s.calls(),2);assert.equal(s.h.inspect('a'),null);
  s.input.beforeInput(dom('a\nb中文'),'insertText',false);
  assert.equal(s.input.input(dom('a\nb中文!'),'insertText',false),'recorded');assert.equal(s.h.inspect('a')?.undo,1);
- }finally{s.h.dispose();}
+ }finally{s.stop();s.h.dispose();}
 });
 test('DOC02C3A-04 stale pre-input buffer never overwrites intervening external edit',()=>{
  const s=setup();try{
  s.input.beforeInput(dom('a\nb'),'insertText',false);s.store.dispatch({type:'EDIT_DOC',docId:'a',text:'external'});
  assert.equal(s.input.input(dom('a\nb!'),'insertText',false),'ignored');assert.equal(s.buffer(),'external');assert.equal(s.calls(),0);
- }finally{s.h.dispose();}
+ }finally{s.stop();s.h.dispose();}
 });
 test('DOC02C3A-05 declined recorded edit is never retried via fallback',()=>{
  const s=setup();try{
  s.input.beforeInput(dom('a\nb'),'insertText',false);s.decline();
  assert.equal(s.input.input(dom('a\nb!'),'insertText',false),'unconfirmed');assert.equal(s.buffer(),'a\r\nb');assert.equal(s.calls(),1);
- }finally{s.h.dispose();}
+ }finally{s.stop();s.h.dispose();}
 });
 test('DOC02C3A-06 large ordinary native input stays editable without history',()=>{
  const before='a'.repeat(1024*1024+1)+'\r\nb',s=setup(before),value=textareaValue(before);
- try{s.input.beforeInput(dom(value),'insertText',false);assert.equal(s.input.input(dom(value+'!'),'insertText',false),'native');assert.equal(s.buffer(),before+'!');assert.equal(s.calls(),1);assert.equal(s.h.count(),0);}finally{s.h.dispose();}
+ try{s.input.beforeInput(dom(value),'insertText',false);assert.equal(s.input.input(dom(value+'!'),'insertText',false),'native');assert.equal(s.buffer(),before+'!');assert.equal(s.calls(),1);assert.equal(s.h.count(),0);}finally{s.stop();s.h.dispose();}
 });
-test('DOC02C3A-07 blur clears pending capture and save lock rejects changes',()=>{
+test('DOC02C3A-07 / DOC08A2 blur invalidates pending capture and save lock rejects changes',()=>{
  const s=setup();try{
  s.input.beforeInput(dom('a\nb'),'insertText',false);s.input.blur();
- assert.equal(s.input.input(dom('a\nb!'),'insertText',false),'native');assert.equal(s.h.count(),0);
+ assert.equal(s.input.input(dom('a\nb!'),'insertText',false),'ignored');assert.equal(s.h.count(),0);assert.equal(s.calls(),0);
+ s.input.beforeInput(dom('a\nb'),'insertText',false);
+ assert.equal(s.input.input(dom('a\nb!'),'insertText',false),'recorded');
  s.store.dispatch({type:'TAB_PATCH',docId:'a',patch:{saving:true}});
  assert.equal(s.input.input(dom('a\nb!?'),'insertText',false),'ignored');assert.equal(s.calls(),1);
- }finally{s.h.dispose();}
+ }finally{s.stop();s.h.dispose();}
 });
 
 test('DOC08A1-03 stale preinput DOM never overwrites a newer authoritative buffer',()=>{
@@ -88,5 +91,42 @@ test('DOC08A1-03 stale preinput DOM never overwrites a newer authoritative buffe
  s.input.beforeInput(dom('a\nb'),'insertText',false);
  assert.equal(s.input.input(dom('a\nb!'),'insertText',false),'ignored');
  assert.equal(s.buffer(),'newer');assert.equal(s.calls(),0);
- }finally{s.h.dispose();}
+ }finally{s.stop();s.h.dispose();}
+});
+
+test('DOC08A2-01 pending non-recorded input cannot survive buffer or admission ABA',()=>{
+ for(const reason of ['buffer','save','preview','nav'] as const){
+  const s=setup();try{
+   s.input.compositionStart();s.input.beforeInput(dom('a\nb'),'insertCompositionText',true);
+   if(reason==='buffer'){for(const text of ['foreign','a\r\nb'])s.store.dispatch({type:'EDIT_DOC',docId:'a',text});}
+   if(reason==='save'){for(const saving of [true,false])s.store.dispatch({type:'TAB_PATCH',docId:'a',patch:{saving}});}
+   if(reason==='preview'){for(const mode of ['preview','editor'] as const)s.store.dispatch({type:'SET_GROUP_MODE',groupId:s.group,mode});}
+   if(reason==='nav'){for(const key of ['plugins','projects'] as const)s.store.dispatch({type:'SET_NAV_KEY',key});}
+   assert.equal(s.input.input(dom('a\nb中'),'insertCompositionText',true),'ignored',reason);
+   assert.equal(s.buffer(),'a\r\nb');assert.equal(s.calls(),0);
+   s.input.compositionEnd();s.input.beforeInput(dom('a\nb'),'insertText',false);
+   assert.equal(s.input.input(dom('a\nb!'),'insertText',false),'recorded');assert.equal(s.calls(),1);
+  }finally{s.stop();s.h.dispose();}
+ }
+});
+test('DOC08A2-02 input-only events need a still-current committed render, including ABA',()=>{
+ const s=setup();try{
+ s.store.dispatch({type:'EDIT_DOC',docId:'a',text:'newer'});
+ assert.equal(s.input.input(dom('a\nb!'),'insertText',false),'ignored');
+ s.store.dispatch({type:'EDIT_DOC',docId:'a',text:'a\r\nb'});
+ assert.equal(s.input.input(dom('a\nb!'),'insertText',false),'ignored');
+ s.input.markRendered('foreign');assert.equal(s.input.input(dom('a\nb!'),'insertText',false),'ignored');
+ s.input.markRendered('a\r\nb');assert.equal(s.input.input(dom('a\nb!'),'insertText',false),'native');
+ assert.equal(s.buffer(),'a\r\nb!');assert.equal(s.calls(),1);
+ }finally{s.stop();s.h.dispose();}
+});
+test('DOC08A2-03 invalidated history ticket or mismatched input type cannot fall back to direct edit',()=>{
+ const s=setup();try{
+ s.input.beforeInput(dom('a\nb'),'insertText',false);
+ assert.ok(s.h.capture('a','vi:a',{start:0,end:0,direction:'none'}));
+ assert.equal(s.input.input(dom('a\nb!'),'insertText',false),'ignored');
+ s.input.beforeInput(dom('a\nb'),'insertText',false);
+ assert.equal(s.input.input(dom('a\nb!'),'insertFromPaste',false),'ignored');
+ assert.equal(s.calls(),0);assert.equal(s.buffer(),'a\r\nb');
+ }finally{s.stop();s.h.dispose();}
 });

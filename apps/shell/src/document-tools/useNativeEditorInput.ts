@@ -19,7 +19,7 @@ function modalOpen():boolean{
 }
 /** Thin React adapter. Never use stale render buffer for an authoritative edit. */
 export function useNativeEditorInput(docId:string,viewInstanceId:string){
- const {state,getState}=useWorkspace(),actions=useDocumentActions(),history=useEditorHistoryAccess();
+ const {state,getState,subscribe}=useWorkspace(),actions=useDocumentActions(),history=useEditorHistoryAccess();
  const tools=useDocumentToolContext();
  const actionsRef=useRef(actions);
  useLayoutEffect(()=>{actionsRef.current=actions;},[actions]);
@@ -29,7 +29,7 @@ export function useNativeEditorInput(docId:string,viewInstanceId:string){
    const s=getState();
    if(s.docLifecycle[docId]!==lifecycle||s.mode!==mode||s.workspaceMode!==workspaceMode||s.workspaceKey!==workspaceKey)return null;
    const tab=s.tabs.find(t=>t.docId===docId),source=captureEditSource(s,docId,viewInstanceId);
-   if(!tab||tab.saving||!source||!admitsEditSource(s,docId,source,'edit'))return null;
+   if(!tab||tab.saving||!source||s.focusedGroupId!==source.owner.groupId||!admitsEditSource(s,docId,source,'edit'))return null;
    return {text:tab.buffer,source};
   }
   const input=createNativeEditorInput({history,read,edit(text,source){actionsRef.current.editDoc(docId,text,source);}});
@@ -37,7 +37,10 @@ export function useNativeEditorInput(docId:string,viewInstanceId:string){
  },[docId,viewInstanceId,lifecycle,mode,workspaceMode,workspaceKey,getState,history]);
  const {input,read}=binding;
  const registerEditor=useMemo(()=>(node:HTMLTextAreaElement)=>registerEditorToolHandle({docId,viewInstanceId,node,composing:input.isComposing,selection:()=>snapshot(node).selection}),[docId,viewInstanceId,input]);
- useLayoutEffect(()=>()=>input.blur(),[input]);
+ useLayoutEffect(()=>{const stop=subscribe(()=>input.observe());return()=>{stop();input.blur();};},[input,subscribe]);
+ // Only a completed React render may authorize an input without beforeinput.
+ const renderedText=state.tabs.find(t=>t.docId===docId)?.buffer;
+ useLayoutEffect(()=>{if(renderedText!==undefined)input.markRendered(renderedText);});
  function context(node:HTMLTextAreaElement,cancelable:boolean):HistoryGestureContext{
   const composing=input.isComposing();
   return {editorTarget:document.activeElement===node&&!node.disabled&&!node.readOnly,
@@ -89,8 +92,8 @@ export function useNativeEditorInput(docId:string,viewInstanceId:string){
    const native=event.nativeEvent as InputEvent;
    const node=event.currentTarget,type=native.inputType??'';
    const result=input.input(snapshot(node),type,native.isComposing===true);
-   if(result==='ignored'&&(type==='historyUndo'||type==='historyRedo')&&history()?.claims(docId)){
-    // Restore authoritative value after a noncancelable DOM mutation, no edit.
+   if(result==='ignored'){
+    // Reconcile a rejected DOM mutation only in this still-admitted editor.
     const current=read();
     if(current&&node.isConnected&&node.value!==textareaValue(current.text)){
      const caret=Math.min(node.selectionStart,textareaValue(current.text).length);

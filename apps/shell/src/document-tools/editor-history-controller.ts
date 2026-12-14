@@ -134,6 +134,7 @@ export function createEditorHistoryController(port:EditorHistoryPort){
   return {status:'applied',selection:plan.snapshot.selection};
  }
  return Object.freeze({capture,run,commit,move,owns,claims,
+  isPending(ticket:object){return !disposed&&pending?.ticket===ticket;},
   cancel(ticket:object){if(pending?.ticket===ticket)pending=null;},
   inspect(id:string){return ledgers.get(id)?.history.inspect()??null;},
   count:()=>ledgers.size,

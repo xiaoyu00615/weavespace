@@ -61,6 +61,14 @@ export async function verifyEditorLifecycle({ev,wait,send,chord,report,responses
   assert.equal(changed,true);
   await wait(editor(right)+'?.value==='+JSON.stringify(expected.replace(/\r\n?/g,'\n')),'authoritative DOM restored');
  });
+ // Pending beforeinput from a pane cannot survive blur/focus ABA, even
+ // when the same document and same bytes are visible after the switch.
+ await quiet('DOC08A2-PANE-ABA',doc.docId,expected,async()=>{
+  assert.deepEqual(await gesture('insertText',true),{prevented:false,accepted:true});
+  await focus(left,0);await focus(right,0);
+  const changed=await ev('(()=>{const e='+editor(right)+';Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(e,"STALE PANE INPUT");const changed=e.value==="STALE PANE INPUT";e.dispatchEvent(new InputEvent("input",{inputType:"insertText",bubbles:true}));return changed;})()');
+  assert.equal(changed,true);await wait(editor(right)+'?.value==='+JSON.stringify(expected.replace(/\r\n?/g,'\n')),'rejected stale pane DOM restored');
+ });
  await edit('C05-BEFOREINPUT-REDO',right,doc.docId,replacement,async()=>assert.deepEqual(await gesture('historyRedo',true),{prevented:true,accepted:false}));
  // Explicit save of notes whose text was already restored by undo; this allows
  // a genuine full close without discarding user data or simulating Host writes.
