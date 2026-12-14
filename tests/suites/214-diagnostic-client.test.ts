@@ -40,7 +40,7 @@ test('DIAG03B2-03 wrong scope and oversized response fail closed; no token on mi
  const big:typeof fetch=async(input)=>String(input)==='/api/health'?json({status:'APPLIED',mode:'live',workspaceMode:'multi',workspaceKey:key}):String(input)==='/api/session-token'?json({status:'APPLIED',token}):new Response('x'.repeat(512*1024+1),{headers:{'content-type':'application/json'}});
  assert.equal((await createDiagnosticClient({workspaceKey:key,allowed:()=>true,knownPluginIds:new Set(),fetcher:big}).read(query,null,new AbortController().signal)).status,'invalid');
 });
-function ready():DiagnosticPage{return {status:'ready',source:'live',runId:rec.runId,rows:[row],cursor,hasMore:false,truncated:false};}
+function ready():Extract<DiagnosticPage,{status:'ready'}>{return {status:'ready',source:'live',runId:rec.runId,rows:[row],cursor,hasMore:false,truncated:false};}
 const tick=()=>new Promise<void>(r=>setImmediate(r));
 test('DIAG03B2-04 pause cancels late response, resume same cursor, filters reset and scope invalidates',async()=>{
  const pending:{resolve:(v:DiagnosticPage)=>void;signal:AbortSignal;cursor:string|null}[]=[];let resets=0,allowed=true;

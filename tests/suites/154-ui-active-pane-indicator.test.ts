@@ -12,11 +12,15 @@ test('pane current marker follows the same logical focus used for edits and surv
   assert.match(component,/className="pane__current-label"[^>]*>当前<\/span>/);
 });
 
-test('edge is a neutral inset outline, not a fill or layout border, with a forced-colors fallback', () => {
+test('quiet one-pixel pane edge, distinct header cue and preserved high-contrast keyboard focus', () => {
   const rule=css.match(/^\.pane--active \{([^}]+)\}/m)?.[1];
   assert.ok(rule);
-  assert.match(rule,/outline: 2px solid var\(--ws-workbench-pane-current-edge\)/);
-  assert.match(rule,/outline-offset: -2px/);
+  assert.match(rule,/outline: 1px solid color-mix\(in srgb, var\(--ws-workbench-pane-current-edge\) 40%, var\(--ws-workbench-chrome-divider\)\)/);
+  assert.match(rule,/outline-offset: -1px/);
   assert.doesNotMatch(rule,/background|(?:^|\s)border:/);
-  assert.match(css,/@media \(forced-colors: active\) \{\s*\.pane--active \{ outline-color: Highlight; \}/);
+  const header=css.match(/^\.pane--active > \.pane__header \{([^}]+)\}/m)?.[1];
+  assert.ok(header);assert.match(header,/background: color-mix/);assert.match(header,/box-shadow: inset 0 -2px 0 color-mix/);
+  assert.doesNotMatch(header,/(?:^|\s)(?:height|padding|margin|border):/);
+  assert.match(css,/@media \(forced-colors: active\) \{\s*\.pane--active \{ outline: 2px solid Highlight; outline-offset: -2px; \}/);
+  assert.match(css,/\.pane__title:focus-visible \{ outline: 2px solid var\(--ws-workbench-keyboard-focus\)/);
 });

@@ -89,6 +89,29 @@ try{
  await until(async()=>vite.exitCode===null&&(await fetch(url,{signal:AbortSignal.timeout(1000)})).ok,'production Shell');
  await launch('chrome-1');
  await wait('!!'+q(nav));
+ // Actual pane focus and geometry in the production Shell (not static CSS fixture).
+ await wait('!!document.querySelector(".pane--active .pane__title")');
+ const paneFacts=()=>ev("(()=>Array.from(document.querySelectorAll('.pane'),e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e),h=getComputedStyle(e.querySelector('.pane__header'));return {id:e.dataset.groupId,active:e.classList.contains('pane--active'),current:e.querySelector('.pane__title').getAttribute('aria-current'),w:r.width,h:r.height,x:r.x,y:r.y,outline:c.outlineWidth,color:c.outlineColor,shadow:h.boxShadow}}))()");
+ const activeFacts=await paneFacts();assert.equal(activeFacts.filter(x=>x.active).length,1);
+ const initial=activeFacts.find(x=>x.active);assert.equal(initial.outline,'1px');assert.equal(initial.current,'true');assert.match(initial.shadow,/inset/);
+ const splitButton='.pane--active [aria-label="向右分屏"]';
+ if(!await ev('!!document.querySelector('+JSON.stringify(splitButton)+')&&document.querySelector('+JSON.stringify(splitButton)+').getBoundingClientRect().width>0')){
+  await click('.pane--active .pane__tools-trigger');await click('.pane__tools-popup .pane__tool-option:nth-last-child(3)');
+ }else await click(splitButton);
+ await wait('document.querySelectorAll(".pane").length>'+activeFacts.length);
+ const before=await paneFacts();assert.equal(before.filter(x=>x.active).length,1);
+ const target=before.find(x=>!x.active);assert.ok(target);
+ const selector='.pane[data-group-id='+JSON.stringify(target.id)+'] .pane__title';
+ await click(selector);await wait(q(selector)+'?.getAttribute("aria-current")==="true"');
+ const after=await paneFacts();assert.equal(after.filter(x=>x.active).length,1);
+ assert.deepEqual(after.map(({id,w,h,x,y})=>({id,w,h,x,y})),before.map(({id,w,h,x,y})=>({id,w,h,x,y})));
+ assert.ok(after.every(x=>x.active?x.outline==='1px'&&x.current==='true'&&x.shadow.includes('inset'):x.outline==='0px'&&x.shadow==='none'));
+ await screenshot('PANE01-soft-current');
+ await p.send('Emulation.setEmulatedMedia',{features:[{name:'forced-colors',value:'active'}]});
+ await wait('getComputedStyle(document.querySelector(".pane--active")).outlineWidth==="2px"');
+ await p.send('Emulation.setEmulatedMedia',{features:[]});
+ await wait('getComputedStyle(document.querySelector(".pane--active")).outlineWidth==="1px"');
+ console.log('PANE01 real split, focus transfer, unchanged geometry, forced colors PASS');
  assert.equal(await ev(q(nav)+'.closest("ul").id'),'shell-navigation-bottom-items');
  assert.ok(await ev(q(nav)+'.closest("ul").getBoundingClientRect().top>document.querySelector("#shell-navigation-items").getBoundingClientRect().bottom'));
  await openProfile();assert.equal(await ev(q(name)+'.value'),'');assert.equal(await ev('document.querySelector(".ws-profile__identity h2").textContent'),'你');
@@ -154,7 +177,7 @@ try{
  const diagBefore=await observeLocalDiagnostics();
  assert.ok(diagBefore.length>0&&diagBefore.every(r=>r.source==='shell'&&r.run===diagBefore[0].run));
  assert.match(diagBefore[0].run,/^run-[0-9a-f-]{36}$/);
- assert.equal(diagBefore.at(-1).shellDiagnosticEvent,'NAVIGATION_CHANGED');assert.equal(diagBefore.at(-1).destination,'diagnostics');
+ assert.equal(diagBefore[0].shellDiagnosticEvent,'NAVIGATION_CHANGED');assert.equal(diagBefore[0].destination,'diagnostics');
  assert.ok(diagBefore.some(r=>r.shellDiagnosticEvent==='PLUGIN_DEACTIVATED'&&r.pluginId==='weavespace.profile'&&r.result==='INACTIVE'));
  assert.ok(diagBefore.some(r=>r.shellDiagnosticEvent==='PLUGIN_CHANGE_RESULT'&&r.pluginId==='weavespace.profile'&&r.action==='disable'&&r.result==='READY'));
  for(const secret of ['鱼玖','本机测试简介'])assert.equal(JSON.stringify(diagBefore).includes(secret),false);
