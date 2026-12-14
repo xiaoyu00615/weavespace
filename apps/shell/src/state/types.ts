@@ -1,4 +1,5 @@
 import type { GroupTabMove } from './group-tab-move.ts';
+import type {PaneResourceState} from '../resource-views/pane-resource-state.ts';
 /** 工作台状态模型（S9-A / S9-B / G2）。布局与缓冲属于 UI；会话与版本以 Core 为准。 */
 import type { ProjectSummary, TrashEntryDto, TreeEntry, WorkspaceMode } from '../client/client-api.ts';
 import type { TreeLevels } from '../components/tree-model.ts';
@@ -243,6 +244,8 @@ export interface WorkspaceState {
    * 未分组实例（`groupId: null`）表示"Host 里有这个 View，但还没被放进任何窗格"。
    */
   viewInstances: ViewInstances;
+  /** Runtime-only read-only pane metadata; never a document or persisted bytes. */
+  paneResources?: PaneResourceState;
   /**
    * **文档记录代次**（UI-F03-B3-R1）：`docId → 序号`，只增不减，记录被移除再创建就换号。
    *
@@ -630,6 +633,8 @@ export type WorkspaceAction =
    * 一律忽略——聚焦一个用户看不见的窗格，等于把下一次打开文档扔进黑洞。
    */
   | { type: 'FOCUS_GROUP'; groupId: string }
+  | {type:'RESOURCE_PANE_COMMIT';resources:PaneResourceState;focusGroupId?:string}
+  | {type:'RESOURCE_PANE_TEXT';groupId:string}
   /**
    * 在指定窗格上再分割（UI-F03-B4-R3 / A1）。
    *

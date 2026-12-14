@@ -1,4 +1,5 @@
 import { captureEditSource } from '../state/edit-source';
+import {hasSelectedPaneResource} from '../resource-views/workspace-resource-state.ts';
 import { isSaveShortcut } from '../commands/save-shortcut.ts';
 import { createLayoutPresetStore, instantiateLayoutPreset } from '../state/layout-presets.ts';
 import { getBrowserPreferenceStorage } from '../preferences/workbench-preferences.ts';
@@ -72,7 +73,7 @@ export function DocumentToolbar({ documentSwitcher }: { documentSwitcher: ReactN
     (kind === 'mode' ? modeTrigger : layoutTrigger).current?.focus();
   };
   // Quick File 预览期间不提供任何保存入口：它不是可保存的文档
-  const quickVisible = isQuickFileVisible(quick.state) || projectPreview.state !== null;
+  const quickVisible = isQuickFileVisible(quick.state) || projectPreview.state !== null || hasSelectedPaneResource(state);
   /*
    * 活动文档来自**焦点组**（E 项）：`focusedGroupId → 活动实例 → DocTab`。
    *

@@ -1,4 +1,5 @@
 import { DEFAULT_EXPANDED } from '../data/demo-project.ts';
+import {hasSelectedPaneResource,withPaneResources} from '../resource-views/workspace-resource-state.ts';
 import {
   applyPage,
   beginLevel,
@@ -643,7 +644,7 @@ function splitGroupIn(state: WorkspaceState, action: Extract<WorkspaceAction, { 
    * - 真正的第二个 Host View 由界面调用生产动作 `openInGroup` 去开（D 项）。
    *   先展示 pending、再异步绑定，用户看到的是"内容立刻在"，而不是空白等网络。
    */
-  const anchorInstanceId = source?.activeViewInstanceId ?? null;
+  const anchorInstanceId = hasSelectedPaneResource(state,action.groupId)?null:source?.activeViewInstanceId ?? null;
   const anchor = anchorInstanceId === null ? null : instanceOf(state.viewInstances, anchorInstanceId);
   if (anchor !== null) {
     const opened = withInstanceInGroup(next, {
@@ -1886,7 +1887,7 @@ function withDanglingInstances(state: WorkspaceState): WorkspaceState {
  * viewId 发请求）恰恰是最难在评审里看出来的那类缺陷。
  */
 export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction): WorkspaceState {
-  return withDocViewProjection(
-    withDocLifecycle(state, withDanglingInstances(reduceWorkspace(state, action))),
-  );
+  const coreAction:WorkspaceAction=action.type==='RESOURCE_PANE_COMMIT'&&action.focusGroupId?{type:'FOCUS_GROUP',groupId:action.focusGroupId}:action;
+  const next=withDocViewProjection(withDocLifecycle(state,withDanglingInstances(reduceWorkspace(state,coreAction))));
+  return withPaneResources(state,next,action);
 }

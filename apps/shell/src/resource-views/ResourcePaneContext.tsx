@@ -1,0 +1,81 @@
+import {createContext,useContext,useLayoutEffect,useState,useSyncExternalStore,type ReactNode} from 'react';
+import {useWorkspace} from '../state/WorkspaceContext';
+import {useCapabilities} from '../capabilities/CapabilityContext';
+import type {ProjectPreviewTarget} from '../state/project-preview.ts';
+import {projectResourceReference} from '../../../../packages/contracts/resource-view.ts';
+import {createResourceReadPort} from './resource-read-port.ts';
+import {createResourceController} from './resource-controller.ts';
+import {openPaneResource,activatePaneResource,closePaneResource,reconcilePaneResources} from './pane-resource-state.ts';
+import {hasSelectedPaneResource,paneResourcesOf} from './workspace-resource-state.ts';
+import {activePaneSubject,mixedPaneTabs} from './pane-subject.ts';
+
+type Controller=ReturnType<typeof createResourceController>;
+interface ContextValue{
+ controller:Controller;
+ admitted:ReturnType<typeof createResourceReadPort>['admitted'];
+ open(target:ProjectPreviewTarget,groupId:string):boolean;
+ activate(id:string):void;
+ close(id:string):void;
+ selectText(groupId?:string):void;
+}
+const Context=createContext<ContextValue|null>(null);
+export function ResourcePaneProvider({children}:{children:ReactNode}){
+ const {getState,subscribe,dispatch}=useWorkspace();
+ const {registry}=useCapabilities();
+ const [port]=useState(()=>createResourceReadPort(getState,registry));
+ const [controller]=useState(()=>createResourceController(port));
+ useLayoutEffect(()=>{
+  const stop=subscribe((previous,current)=>{
+   const next=paneResourcesOf(current);
+   for(const v of paneResourcesOf(previous).views)if(!next.views.some(n=>n.viewInstanceId===v.viewInstanceId))controller.close(v.viewInstanceId);
+   if(controller.stats().views>0)controller.invalidate();
+  });
+  const lifecycle=registry.runtime.subscribeLifecycle(()=>{
+   controller.invalidate();
+   const current=getState(),before=paneResourcesOf(current);
+   if(!before.views.length)return;
+   const next=reconcilePaneResources(before,current,port.admitted);
+   if(next!==before)dispatch({type:'RESOURCE_PANE_COMMIT',resources:next});
+  });
+  return()=>{stop();lifecycle();controller.clear();};
+ },[controller,dispatch,getState,port,registry,subscribe]);
+ const value:ContextValue={
+  controller,admitted:port.admitted,
+  open(target,groupId){
+   const viewer=registry.resolveViewer(target.extension);
+   if(!viewer.ok)return false;
+   const ref=projectResourceReference({...target,providerId:viewer.providerId});
+   if(!ref)return false;
+   const current=getState(),plan=openPaneResource(paneResourcesOf(current),current,groupId,ref,port.admitted);
+   if(!plan.ok)return false;
+   const result=controller.open(plan.viewInstanceId,ref);
+   if(result!=='opened'&&result!=='already-open')return false;
+   try{dispatch({type:'RESOURCE_PANE_COMMIT',resources:plan.state,focusGroupId:plan.focusGroupId});}
+   catch(err){if(result==='opened')controller.close(plan.viewInstanceId);throw err;}
+   if(!paneResourcesOf(getState()).views.some(v=>v.viewInstanceId===plan.viewInstanceId)){controller.close(plan.viewInstanceId);return false;}
+   return true;
+  },
+  activate(id){
+   const current=getState(),plan=activatePaneResource(paneResourcesOf(current),current,id,port.admitted);
+   if(plan.ok)dispatch({type:'RESOURCE_PANE_COMMIT',resources:plan.state,focusGroupId:plan.focusGroupId});
+  },
+  close(id){
+   dispatch({type:'RESOURCE_PANE_COMMIT',resources:closePaneResource(paneResourcesOf(getState()),id)});
+  },
+  selectText(groupId){const current=getState(),target=groupId??current.focusedGroupId;if(hasSelectedPaneResource(current,target))dispatch({type:'RESOURCE_PANE_TEXT',groupId:target});},
+ };
+ return <Context.Provider value={value}>{children}</Context.Provider>;
+}
+export function useResourcePanes(){
+ const value=useContext(Context);if(!value)throw Error('ResourcePaneProvider missing');return value;
+}
+export function useMixedPane(groupId:string){
+ const {state}=useWorkspace(),resource=useResourcePanes();
+ const resources=paneResourcesOf(state);
+ return {subject:activePaneSubject(resources,state,groupId,resource.admitted),rows:mixedPaneTabs(resources,state,groupId,resource.admitted)};
+}
+export function useResourceRead(id:string){
+ const {controller}=useResourcePanes();
+ useSyncExternalStore(controller.subscribe,controller.getRevision,controller.getRevision);
+ return controller.getView(id);
+}

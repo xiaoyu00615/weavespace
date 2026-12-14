@@ -4,6 +4,8 @@ import { describeOpenedDoc, openedDocuments, quickOpenedDocumentView } from '../
 import { useOpenedDocumentOrder } from './useOpenedDocumentOrder';
 import { isQuickFileVisible, useQuickFile } from '../state/QuickFileContext';
 import { useProjectPreview } from '../state/ProjectPreviewContext.tsx';
+import {useResourcePanes} from '../resource-views/ResourcePaneContext';
+import {hasSelectedPaneResource} from '../resource-views/workspace-resource-state.ts';
 import { useWorkspace } from '../state/WorkspaceContext';
 
 /**
@@ -26,7 +28,7 @@ export function OpenedDocumentsBar() {
   const { state } = useWorkspace();
   const actions = useDocumentActions();
   const quick = useQuickFile();
-  const projectPreview = useProjectPreview();
+  const projectPreview = useProjectPreview(),resources=useResourcePanes();
   const [open, setOpen] = useState(false);
 
   const { rows, handlers, announcement } = useOpenedDocumentOrder(openedDocuments(state));
@@ -35,7 +37,7 @@ export function OpenedDocumentsBar() {
   const management = useRef<HTMLButtonElement>(null);
   const activeButton = useRef<HTMLButtonElement>(null);
   const activeId = state.viewGroups[state.focusedGroupId]?.activeViewInstanceId;
-  const activeDocId = !projectPreview.state && !isQuickFileVisible(quick.state) && activeId ? state.viewInstances[activeId]?.docId : null;
+  const activeDocId = !hasSelectedPaneResource(state) && !projectPreview.state && !isQuickFileVisible(quick.state) && activeId ? state.viewInstances[activeId]?.docId : null;
   const collisions = new Map<string, number>();
   for (const row of rows) collisions.set(row.title, (collisions.get(row.title) ?? 0) + 1);
 
@@ -97,6 +99,7 @@ export function OpenedDocumentsBar() {
                 quick.deactivate(); projectPreview.close();
                 setOpen(false);
                 const target = quickOpenedDocumentView(state, row);
+                resources.selectText(target===null?undefined:state.viewInstances[target]?.groupId??undefined);
                 if (target === null) void actions.activateDocument(row.docId);
                 else void actions.activateView(target);
               }}
@@ -141,6 +144,7 @@ export function OpenedDocumentsBar() {
                       quick.deactivate(); projectPreview.close();
                       setOpen(false);
                       management.current?.focus();
+                      resources.selectText();
                       void actions.activateDocument(row.docId);
                     }}
                   >

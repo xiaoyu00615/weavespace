@@ -1,10 +1,12 @@
 import type {ReactNode} from 'react';
+import {useResourcePanes} from '../resource-views/ResourcePaneContext';
+import {useWorkspace} from '../state/WorkspaceContext';
 import {useProjectPreview} from '../state/ProjectPreviewContext.tsx';
 import {useViewer} from '../capabilities/CapabilityContext.tsx';
 import {renderViewerSafely} from '../capabilities/safe-render.ts';
 import {ViewerBoundary} from '../capabilities/ViewerBoundary.tsx';
 export function ProjectPreviewPane(){
-  const preview=useProjectPreview();
+  const preview=useProjectPreview(),resources=useResourcePanes(),{getState,dispatch}=useWorkspace();
   const state=preview.state;
   const viewer=useViewer(state?.target.extension??'');
   if(!state)return null;
@@ -13,6 +15,7 @@ export function ProjectPreviewPane(){
     <header className="quick-preview__header">
       <span className="quick-preview__badge">项目文件 · 只读</span>
       <strong className="quick-preview__name" title={state.target.path}>{state.target.path}</strong>
+      <button className="chip chip--tiny" type="button" disabled={state.status!=='ready'} onClick={()=>{if(resources.open(state.target,getState().focusedGroupId))preview.close();else dispatch({type:'NOTICE',message:'无法打开只读资源窗格，请检查授权及资源预算。'});}}>在当前窗格打开</button>
       <button className="chip chip--tiny" type="button" onClick={preview.close}>返回文档</button>
     </header>
     <div className="preview quick-preview__body">

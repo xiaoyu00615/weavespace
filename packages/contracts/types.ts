@@ -135,6 +135,8 @@ export interface ViewerCapability {
   /** 该实现可处理的扩展名（小写、含点）；由宿主据此选择实现。 */
   readonly extensions: readonly string[];
   readonly acceptsBytes?: true;
+  /** Optional static byte preflight for bounded multi-pane rendering; not a read grant. */
+  inspectBytes?(path: string, bytes: Uint8Array): {readonly width:number;readonly height:number}|null;
   readonly acceptsRelatedResources?: true;
   render(input: ViewerRenderInput): unknown;
 }

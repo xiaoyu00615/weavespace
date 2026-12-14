@@ -6,6 +6,7 @@ import { TreeCommandsProvider } from './components/TreeCommandsContext.tsx';
 import { DocumentActionsProvider } from './state/DocumentActionsContext';
 import { QuickFileProvider } from './state/QuickFileContext';
 import { ProjectPreviewProvider } from './state/ProjectPreviewContext.tsx';
+import {ResourcePaneProvider} from './resource-views/ResourcePaneContext';
 import { MetadataProvider } from './state/MetadataContext.tsx';
 import { TrashProvider } from './state/TrashContext.tsx';
 import { WorkspaceProvider } from './state/WorkspaceContext';
@@ -26,7 +27,7 @@ export function App() {
         <DocumentActionsProvider>
           <EditorHistoryProvider>
           <ProjectPreviewProvider>
-          <QuickFileProvider>
+          <ResourcePaneProvider><QuickFileProvider>
             {/* 回收区编排要在文件树命令之前：右键「移入回收区」走它的二段确认 */}
             <TrashProvider>
               {/* 标注编辑会话要在文件树命令之前：右键「标注…」走它的对话框 */}
@@ -38,7 +39,7 @@ export function App() {
               </MetadataProvider>
               <TrashDeleteDialog />
             </TrashProvider>
-          </QuickFileProvider>
+          </QuickFileProvider></ResourcePaneProvider>
           </ProjectPreviewProvider>
           </EditorHistoryProvider>
         </DocumentActionsProvider>

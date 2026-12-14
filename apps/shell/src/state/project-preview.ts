@@ -41,7 +41,8 @@ export function createProjectPreviewController(read:ReadPreview,admitted:(target
     },
   };
 }
-export async function fetchProjectPreview(target:ProjectPreviewTarget,signal:AbortSignal,allowed:()=>boolean):Promise<Uint8Array>{
+export async function fetchProjectPreview(target:ProjectPreviewTarget,signal:AbortSignal,allowed:()=>boolean,maxBytes=BINARY_PREVIEW_MAX_BYTES):Promise<Uint8Array>{
+  if(!allowed()||!Number.isSafeInteger(maxBytes)||maxBytes<1||maxBytes>BINARY_PREVIEW_MAX_BYTES)throw Error('读取已取消');
   const bounded=AbortSignal.any([signal,AbortSignal.timeout(15000)]);
   const tokenRes=await fetch('/api/session-token',{credentials:'same-origin',signal:bounded,cache:'no-store'});
   if(!tokenRes.ok)throw Error('无法获取本机读取凭据');
@@ -52,18 +53,19 @@ export async function fetchProjectPreview(target:ProjectPreviewTarget,signal:Abo
   const response=await fetch('/api/readonly-preview',{method:'POST',credentials:'same-origin',signal:bounded,cache:'no-store',
     headers:{'content-type':'application/json','x-ws-token':token},body:JSON.stringify({projectId,path,anchor,workspaceKey})});
   if(!response.ok){
+    await response.body?.cancel().catch(()=>undefined);
     const code=response.status;
     throw Error(code===413?'图片超过 16 MiB 预览上限':code===409?'文件已变化，请刷新项目树':code===403?'图片读取未获授权':'无法读取项目图片（'+code+'）');
   }
-  if(response.headers.get('content-type')!=='application/octet-stream'||!response.body)throw Error('Host 返回无效的预览内容');
+  if(response.headers.get('content-type')!=='application/octet-stream'||!response.body){await response.body?.cancel().catch(()=>undefined);throw Error('Host 返回无效的预览内容');}
   const length=Number(response.headers.get('content-length'));
-  if(!Number.isSafeInteger(length)||length<1||length>BINARY_PREVIEW_MAX_BYTES)throw Error('无效的预览大小');
+  if(!allowed()||!Number.isSafeInteger(length)||length<1||length>maxBytes){await response.body.cancel().catch(()=>undefined);throw Error('无效的预览大小');}
   const reader=response.body.getReader();
   const bytes=new Uint8Array(length);let offset=0;
   try{
     while(true){
       if(!allowed())throw Error('读取已取消');
-      const chunk=await reader.read();if(chunk.done)break;
+      const chunk=await reader.read();if(!allowed())throw Error('读取已取消');if(chunk.done)break;
       if(offset+chunk.value.length>length)throw Error('预览内容超过声明大小');
       bytes.set(chunk.value,offset);offset+=chunk.value.length;
     }
