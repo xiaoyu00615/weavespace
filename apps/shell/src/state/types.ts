@@ -370,6 +370,8 @@ export interface WorkspaceState {
   trashByProject: Record<string, TrashProjectState>;
 }
 
+export type ResourcePaneCommitAction = {type:'RESOURCE_PANE_COMMIT';resources:PaneResourceState;focusGroupId?:string;split?:{groupId:string;orientation:LayoutOrientation;position:SplitPosition;newPaneNodeId:string;newSplitNodeId:string;newGroupId:string}};
+
 export type WorkspaceAction =
   | { type: 'TOGGLE_NAV' }
   | { type: 'SET_NAV_KEY'; key: NavKey }
@@ -635,7 +637,8 @@ export type WorkspaceAction =
    * 一律忽略——聚焦一个用户看不见的窗格，等于把下一次打开文档扔进黑洞。
    */
   | { type: 'FOCUS_GROUP'; groupId: string }
-  | {type:'RESOURCE_PANE_COMMIT';resources:PaneResourceState;focusGroupId?:string;split?:{groupId:string;orientation:LayoutOrientation;position:SplitPosition;newPaneNodeId:string;newSplitNodeId:string;newGroupId:string}}
+  | ResourcePaneCommitAction
+  | {type:'RESOURCE_COMPARE_COMMIT';steps:readonly ResourcePaneCommitAction[]}
   | {type:'TOGGLE_PANE_MAXIMIZED';groupId:string}
   | {type:'RESOURCE_PANE_TEXT';groupId:string}
   /**

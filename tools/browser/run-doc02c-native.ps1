@@ -54,7 +54,9 @@ try {
  $plainBefore = (Get-FileHash -LiteralPath $plain -Algorithm SHA256).Hash
  $json = Join-Path $fixture 'project-a/lossless.json'
  $jsonBefore = (Get-FileHash -LiteralPath $json -Algorithm SHA256).Hash
- $imageNames = @('fixture.png','fixture.jpg','fixture.webp','invalid.png')
+ # Native-only fourth valid path; no global fixture changes.
+ [System.IO.File]::Copy((Join-Path $fixture 'project-a/fixture.png'),(Join-Path $fixture 'project-a/fixture-copy.png'))
+ $imageNames = @('fixture.png','fixture.jpg','fixture.webp','invalid.png','fixture-copy.png')
  $imageBefore = @{}
  foreach ($name in $imageNames) { $imageBefore[$name] = (Get-FileHash -LiteralPath (Join-Path $fixture ('project-a/'+$name)) -Algorithm SHA256).Hash }
  $vite = Start-Process -FilePath $nodePath -ArgumentList @('node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5178','--strictPort') -WorkingDirectory (Join-Path $root 'apps/shell') -RedirectStandardOutput (Join-Path $ev 'shell.stdout.log') -RedirectStandardError (Join-Path $ev 'shell.stderr.log') -PassThru

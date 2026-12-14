@@ -22,6 +22,7 @@ import { AddProjectEntry } from './AddProjectEntry.tsx';
 import { InlineCreateSlot } from './InlineCreateRow.tsx';
 import { RemoveProjectEntry } from './RemoveProjectEntry.tsx';
 import { TreeToolbar } from './TreeToolbar.tsx';
+import {ResourceComparisonPicker} from '../resource-views/ResourceComparisonPicker';
 import { useTreeCommands } from './TreeCommandsContext.tsx';
 import { LevelStatus, TreeBranch } from './TreeBranch.tsx';
 import { TreeRow } from './FileTreeRow.tsx';
@@ -273,6 +274,7 @@ export function ProjectList() {
           <TreeToolbar />
         </div>
       </header>
+      <ResourceComparisonPicker />
 
       <ul
         className="tree__root"

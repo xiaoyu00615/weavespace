@@ -1,9 +1,11 @@
-import {createContext,useContext,useLayoutEffect,useState,useSyncExternalStore,type ReactNode} from 'react';
+import {createContext,useContext,useLayoutEffect,useRef,useState,useSyncExternalStore,type ReactNode} from 'react';
 import {useWorkspace} from '../state/WorkspaceContext';
 import {useCapabilities} from '../capabilities/CapabilityContext';
 import type {ProjectPreviewTarget} from '../state/project-preview.ts';
-import {projectResourceReference,type ResourceOpenPlacement} from '../../../../packages/contracts/resource-view.ts';
+import {projectResourceReference,type ResourceOpenPlacement,type ResourceReference} from '../../../../packages/contracts/resource-view.ts';
 import {planResourcePlacement} from './resource-placement.ts';
+import {planResourceComparison} from './compare-plan.ts';
+import {stageResourceComparison,type ComparisonResult} from './compare-stage.ts';
 import {createResourceReadPort} from './resource-read-port.ts';
 import {createResourceController} from './resource-controller.ts';
 import {activatePaneResource,closePaneResource,reconcilePaneResources} from './pane-resource-state.ts';
@@ -15,6 +17,7 @@ interface ContextValue{
  controller:Controller;
  admitted:ReturnType<typeof createResourceReadPort>['admitted'];
  open(target:ProjectPreviewTarget,groupId:string,placement?:Exclude<ResourceOpenPlacement,'single'>):boolean;
+ compare(refs:readonly ResourceReference[],signal:AbortSignal):Promise<ComparisonResult>;
  activate(id:string):void;
  close(id:string):void;
  selectText(groupId?:string):void;
@@ -25,6 +28,7 @@ export function ResourcePaneProvider({children}:{children:ReactNode}){
  const {registry}=useCapabilities();
  const [port]=useState(()=>createResourceReadPort(getState,registry));
  const [controller]=useState(()=>createResourceController(port));
+ const comparisonPending=useRef(false);
  useLayoutEffect(()=>{
   const stop=subscribe((previous,current)=>{
    const next=paneResourcesOf(current);
@@ -43,6 +47,7 @@ export function ResourcePaneProvider({children}:{children:ReactNode}){
  const value:ContextValue={
   controller,admitted:port.admitted,
   open(target,groupId,placement='current-pane'){
+   if(comparisonPending.current)return false;
    const viewer=registry.resolveViewer(target.extension);
    if(!viewer.ok)return false;
    const ref=projectResourceReference({...target,providerId:viewer.providerId});
@@ -55,6 +60,17 @@ export function ResourcePaneProvider({children}:{children:ReactNode}){
    catch(err){if(result==='opened')controller.close(plan.viewInstanceId);throw err;}
    if(!paneResourcesOf(getState()).views.some(v=>v.viewInstanceId===plan.viewInstanceId)){controller.close(plan.viewInstanceId);return false;}
    return true;
+  },
+  async compare(refs,signal){
+   if(comparisonPending.current||signal.aborted)return 'denied';
+   const current=getState(),plan=planResourceComparison(current,refs,port.admitted);
+   if(!plan)return 'denied';
+   comparisonPending.current=true;
+   try{return await stageResourceComparison(controller,plan.items,()=>getState()===current,signal,()=>{
+    dispatch(plan.action);
+    const next=paneResourcesOf(getState());
+    return plan.items.every(item=>next.views.some(v=>v.viewInstanceId===item.id));
+   });}finally{comparisonPending.current=false;}
   },
   activate(id){
    const current=getState(),plan=activatePaneResource(paneResourcesOf(current),current,id,port.admitted);
