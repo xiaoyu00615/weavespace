@@ -1,7 +1,7 @@
 // IMG07B: real persisted metadata, actual refresh, renewed Host reads; test-only corrupt-record negatives.
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
-export async function verifyResourceLayoutRestore({ev,wait,send,report,responses,finished}){
+export async function verifyResourceLayoutRestore({ev,wait,send,report,responses,finished,reloadLayout}){
  const q=s=>'document.querySelector('+JSON.stringify(s)+')',read=()=>ev('window.__wsLifecycle()');
  const button=async(root,label)=>ev('(()=>{const b=Array.from('+q(root)+'.querySelectorAll("button")).find(b=>b.textContent.trim()==='+JSON.stringify(label)+');if(!b||b.disabled)throw Error("IMG07BB action unavailable");b.click()})()');
  const action=label=>button('.resource-layout-actions',label);
@@ -35,8 +35,7 @@ export async function verifyResourceLayoutRestore({ev,wait,send,report,responses
  await send('DOM.setFileInputFiles',{nodeId,files:['quick-outside-a.png','quick-outside-b.jpg'].map(n=>join(process.env.WS_DOC02C_TEMP,'quick-only',n))});
  await wait('document.querySelectorAll(".quick-comparison__pane img").length===2','IMG07BB local selection');
  const origin=await ev('performance.timeOrigin'),beforeReload=count();
- await send('Page.reload',{ignoreCache:true});
- await wait('performance.timeOrigin!=='+origin+'&&window.__wsLifecycle?.()?.workspaceKey==='+JSON.stringify(initial.workspaceKey)+'&&window.__wsLifecycle?.()?.writeReadiness.ready===true','IMG07BB fresh live workspace settled');
+ await reloadLayout(initial.workspaceKey,origin,()=>wait('performance.timeOrigin!=='+origin+'&&window.__wsLifecycle?.()?.workspaceKey==='+JSON.stringify(initial.workspaceKey)+'&&window.__wsLifecycle?.()?.writeReadiness.ready===true','IMG07BB fresh live workspace settled'));
  await wait('!!document.querySelector(".resource-layout-actions")&&Array.from(document.querySelectorAll(".tree__name")).some(e=>e.textContent.trim()==="fixture.png")','IMG07BB current tree loaded');
  assert.equal(await ev('!!document.querySelector(".quick-comparison,.quick__file,.resource-pane-view,[data-resource-tab]")'),false);
  assert.equal(report.previewReads.length,beforeReload.reads);assert.equal(report.saves,beforeReload.saves);

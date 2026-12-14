@@ -19,7 +19,7 @@ const initial='first\r\nsecond\rthird\nlast 😀',typed='!';
 const expected=initial+typed,normalized=initial.replace(/\r\n?/g,'\n');
 const report={sha:process.env.GITHUB_SHA,scope:'actual managed Host/Chrome; synthetic fixture only',cases:[],edits:[],opens:0,saves:0,previewReads:[],externalImages:0};
 const diagnostics=createNativeDiagnostics();report.diagnostics=diagnostics.report;
-let ws,seq=0;const pending=new Map(),delay=ms=>new Promise(r=>setTimeout(r,ms));
+let ws,seq=0,layoutReload=null;const pending=new Map(),delay=ms=>new Promise(r=>setTimeout(r,ms));
 async function http(path){const r=await fetch('http://127.0.0.1:'+port+path,{signal:AbortSignal.timeout(5000)});assert.ok(r.ok);return r.json();}
 function send(method,params={}){
  return new Promise((resolve,reject)=>{
@@ -40,6 +40,14 @@ try{
  ws.onmessage=e=>{
   const m=JSON.parse(e.data),p=pending.get(m.id);diagnostics.observe(m);
   if(p){pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}
+  if(layoutReload&&m.method==='Page.javascriptDialogOpening'){
+   const scope=layoutReload,type=m.params.type;
+   const allowed=type==='beforeunload'&&scope.evidence.dialogs.length===0;
+   const item={type,accepted:false};scope.evidence.dialogs.push(item);
+   if(!allowed)scope.error=Error('Unexpected IMG07BB reload dialog: '+type);
+   scope.tasks.push(send('Page.handleJavaScriptDialog',{accept:allowed}).then(()=>{item.accepted=allowed;},error=>{scope.error=error;}));
+  }
+  if(layoutReload&&m.method==='Page.frameNavigated'&&!m.params.frame.parentId)layoutReload.frame();
   if(m.method==='Network.requestWillBeSent'){
    const q=m.params.request,path=new URL(q.url).pathname;
    if(path==='/api/readonly-preview'&&q.method==='POST'){const v=JSON.parse(q.postData);report.previewReads.push({id:m.params.requestId,projectId:v.projectId,path:v.path});}
@@ -117,7 +125,28 @@ try{
  await verifyResourceComparison({ev,wait,report,responses,finished});
  await verifyImagePresentation({ev,wait,send,report,responses,finished});
  await verifyQuickComparison({ev,wait,send,report,chord});
- await verifyResourceLayoutRestore({ev,wait,send,report,responses,finished});
+ // Only the intentional IMG07BB reload may accept a native beforeunload prompt.
+ // Wait for a new main frame before evaluating JS; never disable the production guard.
+ async function reloadLayout(workspaceKey,origin,waitForFresh){
+  assert.equal(layoutReload,null);
+  const dirtyTabs=await ev('window.__wsLifecycle().tabs.filter(t=>t.dirty).length');
+  diagnostics.expectBoot(workspaceKey,origin);
+  const evidence={dirtyTabs,dialogs:[],mainFrameNavigated:false};report.layoutReload=evidence;
+  let timer;
+  const frame=new Promise((resolve,reject)=>{
+   timer=setTimeout(()=>reject(Error('IMG07BB main frame navigation timeout')),5000);
+   layoutReload={evidence,tasks:[],error:null,frame:()=>{evidence.mainFrameNavigated=true;clearTimeout(timer);resolve();}};
+  });
+  try{
+   await Promise.all([send('Page.reload',{ignoreCache:true}),frame]);
+   await Promise.all(layoutReload.tasks);
+   if(layoutReload.error)throw layoutReload.error;
+   await waitForFresh();
+   assert.ok(evidence.dialogs.every(item=>item.type==='beforeunload'&&item.accepted));
+   console.log('IMG07BB reload evidence',JSON.stringify(evidence));
+  }finally{clearTimeout(timer);layoutReload=null;}
+ }
+ await verifyResourceLayoutRestore({ev,wait,send,report,responses,finished,reloadLayout});
 }catch(e){report.error=String(e);console.error(e);process.exitCode=1;await diagnostics.probe(ev,ws?.readyState===1);console.error('DOC02C read-only failure diagnostics',JSON.stringify(diagnostics.report));}
 finally{
  report.edits=report.edits.map(e=>({...e,status:responses.get(e.id)??null}));
