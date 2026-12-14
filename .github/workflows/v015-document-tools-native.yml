@@ -26,6 +26,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm ci --prefix apps/shell
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Native browser scripts syntax gate
+        run: |
+          foreach ($script in @('tests/browser/222-document-editor-native.test.mjs','tests/browser/doc02c-shared-history.mjs','tests/browser/doc02c-editor-lifecycle.mjs','tests/browser/doc03b2-document-tools.mjs','tools/browser/side-dock-managed-host.mjs')) {
+            node --check $script
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Shell typecheck and build
         run: |
           npm --prefix apps/shell run typecheck

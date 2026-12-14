@@ -397,7 +397,7 @@ export async function verifyDocumentTools({ev,wait,send,chord,report,responses,f
  const navProjects=async()=>{await click('#workbench-nav-projects');await wait('Array.from(document.querySelectorAll(".tree__name")).some(e=>e.textContent.trim()==="fixture.png")','project tree restored');};
  const pluginActive=active=>'document.querySelector('+JSON.stringify(toggleSelector)+')?.dataset.active==='+JSON.stringify(String(active));
  const imageReady='(()=>{const i=document.querySelector(".project-readonly-preview .ws-image-viewer img");return !!i&&i.complete&&i.naturalWidth===1})()';
- const fence={edits:report.edits.length,saves:report.saves,reads:report.previewReads.length};
+ const lifecycleBaseline={edits:report.edits.length,saves:report.saves,reads:report.previewReads.length};
  await openImage();await wait(imageReady,'image before lifecycle audit');
  const oldBlob=await ev('document.querySelector(".ws-image-viewer img").src');
  await navPlugins();
@@ -407,15 +407,15 @@ export async function verifyDocumentTools({ev,wait,send,chord,report,responses,f
  assert.equal(await ev('JSON.parse(localStorage.getItem("ws:preferences:v1:plugins")||"{}").overrides?.["weavespace.image-viewer"]'),false);
  await navProjects();await openImage();await new Promise(r=>setTimeout(r,350));
  assert.equal(await ev('!!document.querySelector(".project-readonly-preview")'),false);
- assert.equal(report.previewReads.length,fence.reads+1,'disabled plugin never reads image');log('DOC08A4-PLUGIN-DENY');
+ assert.equal(report.previewReads.length,lifecycleBaseline.reads+1,'disabled plugin never reads image');log('DOC08A4-PLUGIN-DENY');
  await navPlugins();await wait(pluginActive(false),'disabled state retained');await click(toggleSelector);await wait(pluginActive(true),'image plugin reactivated');
  assert.equal(await ev('JSON.parse(localStorage.getItem("ws:preferences:v1:plugins")||"{}").overrides?.["weavespace.image-viewer"]'),true);
  await navProjects();await openImage();await wait(imageReady,'fresh image after activation');
  const newBlob=await ev('document.querySelector(".ws-image-viewer img").src');assert.notEqual(newBlob,oldBlob);
- assert.equal(report.previewReads.length,fence.reads+2);assert.equal(await imageZoom(),'fit');
+ assert.equal(report.previewReads.length,lifecycleBaseline.reads+2);assert.equal(await imageZoom(),'fit');
  await click('.project-readonly-preview .quick-preview__header button');await wait('!document.querySelector(".project-readonly-preview")','reactivated image closed');
  assert.equal(await ev('fetch('+JSON.stringify(newBlob)+').then(()=>false,()=>true)'),true);
- assert.equal(report.edits.length,fence.edits);assert.equal(report.saves,fence.saves);
+ assert.equal(report.edits.length,lifecycleBaseline.edits);assert.equal(report.saves,lifecycleBaseline.saves);
  await wait(editor+'?.value==='+JSON.stringify(rawJson.replace(/\r\n/g,'\n')),'JSON source survives plugin cycle');
  log('DOC08A4-PLUGIN-REACTIVATE');console.log('DOC08A4 plugin lifecycle PASS');
 }
