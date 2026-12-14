@@ -56,7 +56,7 @@ export async function verifyQuickComparison({ev,wait,send,report,chord}){
  console.log('IMG07AB isolated local comparison PASS');
  // IMG08B: use genuine File objects from CDP's native input and genuine FileReader.
  // In one microtask supersede the first batch twice, before file-read events can settle.
- const probe=async()=>ev(`(()=>{const p=window.__wsImg08b;return p&&{starts:p.starts,active:p.active,peak:p.peak,aborts:p.aborts,error:p.error};})()`);
+ const probe=async()=>ev(`(()=>{const p=window.__wsImg08b;return p&&{starts:p.starts,events:p.events,active:p.active,peak:p.peak,aborts:p.aborts,error:p.error};})()`);
  await ev(`(()=>{
   const input=document.querySelector(${JSON.stringify(multi)}),one=document.querySelector(${JSON.stringify(single)});
   if(!input||!one||window.__wsImg08b)throw Error('IMG08B probe precondition');
