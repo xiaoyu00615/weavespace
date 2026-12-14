@@ -98,3 +98,16 @@ test('DIAGLIVE-02 foreground auto activation, hidden cancellation/resume and use
  l.start(query);pending[3].resolve({status:'denied'});await tick();visible=false;l.visibilityChanged();visible=true;l.visibilityChanged();l.tick();assert.equal(reads,4);assert.equal(s.snapshot().phase,'denied');
  allowed=false;l.start(query);l.tick();assert.equal(reads,4);s.dispose();
 });
+
+test('DIAGLIVE-03 deferred live filter starts exact query after visibility recovery; manual pause cancels deferred intent',async()=>{
+ let visible=true,allowed=true;const calls:DiagnosticQuery[]=[];
+ const client:DiagnosticClient={reset(){},async read(q){calls.push(q);return ready();}};
+ const s=createDiagnosticSession(client,query,()=>{},()=>allowed),l=createDiagnosticLiveLifecycle(s,()=>visible,()=>allowed);
+ l.start(query);await tick();assert.equal(calls.length,1);
+ visible=false;l.visibilityChanged();
+ const filtered:DiagnosticQuery={...query,level:'ERROR'};
+ l.start(filtered);assert.equal(calls.length,1);
+ visible=true;l.visibilityChanged();await tick();assert.equal(calls.length,2);assert.deepEqual(calls[1],filtered);assert.deepEqual(s.snapshot().query,filtered);
+ visible=false;l.visibilityChanged();l.start(query);l.pause();visible=true;l.visibilityChanged();await tick();assert.equal(calls.length,2);
+ visible=false;l.start(query);allowed=false;visible=true;l.visibilityChanged();await tick();assert.equal(calls.length,2);s.dispose();
+});

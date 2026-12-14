@@ -91,9 +91,9 @@ try{
  await wait('!!'+q(nav));
  // Actual pane focus and geometry in the production Shell (not static CSS fixture).
  await wait('!!document.querySelector(".pane--active .pane__title")');
- const paneFacts=()=>ev("(()=>Array.from(document.querySelectorAll('.pane'),e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e),h=getComputedStyle(e.querySelector('.pane__header'));return {id:e.dataset.groupId,active:e.classList.contains('pane--active'),current:e.querySelector('.pane__title').getAttribute('aria-current'),w:r.width,h:r.height,x:r.x,y:r.y,outline:c.outlineWidth,color:c.outlineColor,shadow:h.boxShadow}}))()");
+ const paneFacts=()=>ev("(()=>Array.from(document.querySelectorAll('.pane'),e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e),h=getComputedStyle(e.querySelector('.pane__header'));return {id:e.dataset.groupId,active:e.classList.contains('pane--active'),current:e.querySelector('.pane__title').getAttribute('aria-current'),w:r.width,h:r.height,x:r.x,y:r.y,outline:c.outlineWidth,outlineStyle:c.outlineStyle,outlineOffset:c.outlineOffset,color:c.outlineColor,shadow:h.boxShadow}}))()");
  const activeFacts=await paneFacts();assert.equal(activeFacts.filter(x=>x.active).length,1);
- const initial=activeFacts.find(x=>x.active);assert.equal(initial.outline,'1px');assert.equal(initial.current,'true');assert.match(initial.shadow,/inset/);
+ const initial=activeFacts.find(x=>x.active);assert.equal(initial.outline,'1px');assert.equal(initial.outlineStyle,'solid');assert.equal(initial.outlineOffset,'-1px');assert.equal(initial.current,'true');assert.match(initial.shadow,/inset/);
  const splitButton='.pane--active [aria-label="向右分屏"]';
  if(!await ev('!!document.querySelector('+JSON.stringify(splitButton)+')&&document.querySelector('+JSON.stringify(splitButton)+').getBoundingClientRect().width>0')){
   await click('.pane--active .pane__tools-trigger');await click('.pane__tools-popup .pane__tool-option:nth-last-child(3)');
@@ -105,10 +105,17 @@ try{
  await click(selector);await wait(q(selector)+'?.getAttribute("aria-current")==="true"');
  const after=await paneFacts();assert.equal(after.filter(x=>x.active).length,1);
  assert.deepEqual(after.map(({id,w,h,x,y})=>({id,w,h,x,y})),before.map(({id,w,h,x,y})=>({id,w,h,x,y})));
- assert.ok(after.every(x=>x.active?x.outline==='1px'&&x.current==='true'&&x.shadow.includes('inset'):x.outline==='0px'&&x.shadow==='none'));
+ // A computed width is not a painted outline when outline-style is none.
+ // Preserve geometry and actual visible-state assertions; log every value on RED.
+ console.log(JSON.stringify({event:'PANE01-computed-styles',before,after}));
+ writeFileSync(join(evidence,'PANE01-styles.json'),JSON.stringify({before,after},null,2));
+ for(const x of after){
+  if(x.active){assert.equal(x.outline,'1px',JSON.stringify(x));assert.equal(x.outlineStyle,'solid',JSON.stringify(x));assert.equal(x.outlineOffset,'-1px',JSON.stringify(x));assert.equal(x.current,'true');assert.match(x.shadow,/inset/);}
+  else{assert.ok(x.outlineStyle==='none'||x.outline==='0px','inactive pane must not paint outline: '+JSON.stringify(x));assert.equal(x.current,null);assert.equal(x.shadow,'none',JSON.stringify(x));}
+ }
  await screenshot('PANE01-soft-current');
  await p.send('Emulation.setEmulatedMedia',{features:[{name:'forced-colors',value:'active'}]});
- await wait('getComputedStyle(document.querySelector(".pane--active")).outlineWidth==="2px"');
+ await wait('(()=>{const c=getComputedStyle(document.querySelector(".pane--active"));return c.outlineWidth==="2px"&&c.outlineStyle==="solid"&&c.outlineOffset==="-2px"})()');
  await p.send('Emulation.setEmulatedMedia',{features:[]});
  await wait('getComputedStyle(document.querySelector(".pane--active")).outlineWidth==="1px"');
  console.log('PANE01 real split, focus transfer, unchanged geometry, forced colors PASS');
