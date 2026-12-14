@@ -5,6 +5,8 @@ import type {PluginManifest} from '../../packages/contracts/types.ts';
 import {DOCUMENT_EDIT_COMMAND_CAPABILITY as EDIT,type DocumentEditInput,type DocumentEditPatch,type DocumentSelection} from '../../packages/contracts/document-edit-command.ts';
 import {prepareEditInput,applyDocumentEditPatch,resolveEditHandler} from '../../packages/document-tools/edit-transform.ts';
 import {createDocumentEditBridge} from '../../apps/shell/src/document-tools/edit-command-bridge.ts';
+import {createEditorHistoryController} from '../../apps/shell/src/document-tools/editor-history-controller.ts';
+import {runDocumentToolEdit} from '../../apps/shell/src/document-tools/run-document-tool-edit.ts';
 import {INITIAL_STATE,workspaceReducer} from '../../apps/shell/src/state/workspace-reducer.ts';
 import {createSyncStore} from '../../apps/shell/src/state/sync-store.ts';
 import {planSplitLayout} from '../../apps/shell/src/state/layout-operations.ts';
@@ -75,4 +77,33 @@ test('DOC02A-05 invalid/throwing/async handler and refused edit never claim succ
 test('DOC02A-06 handler-side focus/content mutation revokes admission before commit',async()=>{
  let mutate=()=>{};const h=await setup((input:DocumentEditInput)=>{mutate();return bold(input);});
  try{mutate=()=>h.store.dispatch({type:'EDIT_DOC',docId:'doc',text:'other'});const t=h.bridge.capture(owner,'bold',sel);assert.ok(t);assert.equal(h.bridge.execute(t).status,'stale');assert.equal(h.calls.length,0);assert.equal(h.store.getState().tabs.find(x=>x.docId==='doc')?.buffer,'other');}finally{h.bridge.dispose();}
+});
+
+test('DOC03B-01 native and format edits use same authoritative ledger and preserve mixed line endings',async()=>{
+ const s=await setup(),buffer=()=>s.store.getState().tabs.find(t=>t.docId==='doc')?.buffer??null;
+ const h=createEditorHistoryController({getState:s.store.getState,subscribe:s.store.subscribe,writable:()=>true,editDoc(id,text,source){assert.ok(admitsEditSource(s.store.getState(),id,source,'edit'));s.store.dispatch({type:'EDIT_DOC',docId:id,text});}});
+ try{
+ const t=h.capture('doc','vi:origin',{start:8,end:8,direction:'none'});assert.ok(t);
+ assert.equal(h.commit(t,{text:'abc\r\nxyz!',selection:{start:9,end:9,direction:'none'}}).status,'applied');
+ const result=runDocumentToolEdit({bridge:s.bridge,history:h,readBuffer:buffer},{owner,commandId:'bold',docId:'doc',viewInstanceId:'vi:origin',selection:sel});
+ assert.deepEqual(result,{status:'applied',selection:{start:2,end:5,direction:'forward'}});
+ assert.equal(buffer(),'**abc**\r\nxyz!');assert.equal(s.calls.length,1);assert.equal(h.inspect('doc')?.undo,2);
+ assert.equal(h.move('doc','vi:origin','undo').status,'applied');assert.equal(buffer(),'abc\r\nxyz!');
+ assert.equal(h.move('doc','vi:origin','undo').status,'applied');assert.equal(buffer(),'abc\r\nxyz');
+ assert.equal(h.move('doc','vi:origin','redo').status,'applied');assert.equal(h.move('doc','vi:origin','redo').status,'applied');assert.equal(buffer(),'**abc**\r\nxyz!');
+ }finally{h.dispose();s.bridge.dispose();}
+});
+test('DOC03B-02 denied owner, invalid selection and refused edit never bypass the shared port',async()=>{
+ const s=await setup(bold,{decline:true}),buffer=()=>s.store.getState().tabs.find(t=>t.docId==='doc')?.buffer??null;
+ const h=createEditorHistoryController({getState:s.store.getState,subscribe:s.store.subscribe,writable:()=>true,editDoc(){assert.fail('no fallback');}});
+ try{
+ const request={owner,commandId:'bold',docId:'doc',viewInstanceId:'vi:origin',selection:sel};
+ const port={bridge:s.bridge,history:h,readBuffer:buffer};
+ assert.equal(runDocumentToolEdit(port,{...request,owner:'fixture.other'}).status,'denied');
+ assert.equal(runDocumentToolEdit(port,{...request,selection:{start:4,end:4,direction:'none'}}).status,'denied');
+ assert.equal(runDocumentToolEdit(port,{...request,viewInstanceId:'vi:wrong'}).status,'denied');
+ assert.equal(s.calls.length,0);
+ assert.equal(runDocumentToolEdit(port,request).status,'declined');
+ assert.equal(s.calls.length,1);assert.equal(buffer(),'abc\r\nxyz');assert.equal(h.inspect('doc')?.undo,0);
+ }finally{h.dispose();s.bridge.dispose();}
 });

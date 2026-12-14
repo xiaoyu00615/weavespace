@@ -10,6 +10,7 @@ type Props = Omit<ComponentPropsWithoutRef<'textarea'>, 'value' | 'defaultValue'
   value: string;
   /** Real native beforeinput (React's synthetic event is not equivalent). */
   onNativeBeforeInput?: (event: InputEvent) => void;
+  registerEditor?: (node: HTMLTextAreaElement) => () => void;
 };
 
 /** Presentation-only gutter; the native textarea remains the sole edit/accessibility control. */
@@ -17,6 +18,7 @@ export function LineNumberTextarea({
   value,
   onChange,
   onNativeBeforeInput,
+  registerEditor,
   onScroll,
   onSelect,
   onFocus,
@@ -41,6 +43,11 @@ export function LineNumberTextarea({
     node.addEventListener('beforeinput', onNativeBeforeInput);
     return () => node.removeEventListener('beforeinput', onNativeBeforeInput);
   }, [onNativeBeforeInput]);
+
+  useLayoutEffect(() => {
+    const node = area.current;
+    if (node && registerEditor) return registerEditor(node);
+  }, [registerEditor]);
 
   function syncScroll(node: HTMLTextAreaElement) {
     if (labels.current) {

@@ -21,6 +21,14 @@ export interface EditBridgePort {
  editDoc(docId:string,text:string,source:EditSource):void;
 }
 export type EditCommandResult={status:'applied'|'unchanged';selection:DocumentSelection}|{status:'stale'|'denied'|'invalid'|'unconfirmed'};
+export function resolveTrustedDocumentEdit(runtime:Pick<RuntimePort,'resolveCapability'>,trustedOwners:ReadonlySet<string>,owner:string,id:string){
+ if(!trustedOwners.has(owner))return null;
+ try{
+  const res=runtime.resolveCapability<unknown>(DOCUMENT_EDIT_COMMAND_CAPABILITY,{preferPluginId:owner});
+  if(!res.ok||res.capability!==DOCUMENT_EDIT_COMMAND_CAPABILITY||res.provider.pluginId!==owner||res.provider.status!=='ACTIVE'||!res.provider.capabilities.includes(DOCUMENT_EDIT_COMMAND_CAPABILITY)||!res.provider.capabilities.includes('document.tools'))return null;
+  return resolveEditHandler(res.value,id);
+ }catch{return null;}
+}
 export function createDocumentEditBridge(port:EditBridgePort){
  let generation=0,disposed=false,busy=false;
  const tickets=new WeakMap<object,{generation:number;tab:DocTab;source:EditSource;owner:string;id:string;input:NonNullable<ReturnType<typeof prepareEditInput>>;handler:NonNullable<ReturnType<typeof resolveEditHandler>>}>();
@@ -47,9 +55,7 @@ export function createDocumentEditBridge(port:EditBridgePort){
   const bundle=collectDocumentTools(port.runtime,info.context,info.fallbackOwner).find(c=>c.owner===owner)?.bundle;
   const command=bundle?.commands.find(c=>c.id===id);
   if(!command||command.kind!=='edit'||!isDocumentToolAvailable(command,info.context))return null;
-  const res=port.runtime.resolveCapability<unknown>(DOCUMENT_EDIT_COMMAND_CAPABILITY,{preferPluginId:owner});
-  if(!res.ok||res.capability!==DOCUMENT_EDIT_COMMAND_CAPABILITY||res.provider.pluginId!==owner||res.provider.status!=='ACTIVE'||!res.provider.capabilities.includes(DOCUMENT_EDIT_COMMAND_CAPABILITY)||!res.provider.capabilities.includes('document.tools'))return null;
-  const handler=resolveEditHandler(res.value,id);if(!handler)return null;
+  const handler=resolveTrustedDocumentEdit(port.runtime,port.trustedOwners,owner,id);if(!handler)return null;
   return {tab,source,handler};
  }
  function capture(owner:string,id:string,selection:DocumentSelection):object|null{

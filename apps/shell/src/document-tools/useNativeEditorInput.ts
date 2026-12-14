@@ -7,6 +7,7 @@ import {useEditorHistoryAccess} from './EditorHistoryContext';
 import {createNativeEditorInput,type NativeTextSnapshot} from './native-editor-input.ts';
 import {captureTextareaSelection,restoreTextareaSelection} from '../../../../packages/document-tools/textarea-selection.ts';
 import {keyboardHistory,beforeInputHistory,type HistoryGestureContext} from './history-gesture.ts';
+import {registerEditorToolHandle} from './editor-tool-handles.ts';
 
 function snapshot(node:HTMLTextAreaElement):NativeTextSnapshot{
  return {value:node.value,selection:{start:node.selectionStart,end:node.selectionEnd,direction:node.selectionDirection??'none'}};
@@ -33,6 +34,7 @@ export function useNativeEditorInput(docId:string,viewInstanceId:string){
   return {read,input};
  },[docId,viewInstanceId,lifecycle,mode,workspaceMode,workspaceKey,getState,history]);
  const {input,read}=binding;
+ const registerEditor=useMemo(()=>(node:HTMLTextAreaElement)=>registerEditorToolHandle({docId,viewInstanceId,node,composing:input.isComposing,selection:()=>snapshot(node).selection}),[docId,viewInstanceId,input]);
  useLayoutEffect(()=>()=>input.blur(),[input]);
  function context(node:HTMLTextAreaElement,cancelable:boolean):HistoryGestureContext{
   const origin=read(),dom=snapshot(node),composing=input.isComposing();
@@ -59,6 +61,7 @@ export function useNativeEditorInput(docId:string,viewInstanceId:string){
   if(selection)node.setSelectionRange(selection.start,selection.end,selection.direction);
  }
  return {
+  registerEditor,
   onNativeBeforeInput(event:InputEvent){
    if(event.defaultPrevented||!(event.currentTarget instanceof HTMLTextAreaElement))return;
    const node=event.currentTarget;
