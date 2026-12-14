@@ -63,4 +63,21 @@ export async function verifyDocumentTools({ev,wait,send,chord,report,responses,f
  await send('Emulation.clearDeviceMetricsOverride');
  log('DOC04B-RESPONSIVE',size);
  console.log('DOC04B block tools PASS');
+ const insert=()=>click('.ws-doc-tools__menus [data-doc-menu="weavespace.markdown:insert"]');
+ const command=label=>click('.ws-doc-tools__panel button[aria-label="'+label+'"]');
+ const tick=String.fromCharCode(96),fence=tick.repeat(3);
+ await focus();await insert();
+ await edit('DOC04C-INLINE-CODE','# A / '+tick+'notes'+tick+'\n',[7,12,'backward'],()=>command('行内代码'));
+ await insert();
+ await edit('DOC04C-CODE-TOGGLE',notes,[6,11,'backward'],()=>command('行内代码'));
+ await insert();
+ await edit('DOC04C-LINK','# A / [notes](https://example.com)\n',[14,33,'forward'],()=>command('链接'));
+ await edit('DOC04C-LINK-UNDO',notes,[6,11,'backward'],()=>chord('z',2));
+ await insert();
+ await edit('DOC04C-CODE-BLOCK',fence+'\n# A / notes\n'+fence+'\n',[10,15,'backward'],()=>command('代码块'));
+ await edit('DOC04C-BLOCK-UNDO',notes,[6,11,'backward'],()=>chord('z',2));
+ await insert();
+ await edit('DOC04C-DIVIDER','# A / notes\n---\n',[6,11,'backward'],()=>command('分隔线'));
+ await edit('DOC04C-DIVIDER-UNDO',notes,[6,11,'backward'],()=>chord('z',2));
+ console.log('DOC04C insert tools PASS');
 }

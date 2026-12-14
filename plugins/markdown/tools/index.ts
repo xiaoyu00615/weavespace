@@ -2,6 +2,9 @@ import type {DocumentToolsCapability} from '../../../packages/contracts/document
 import type {DocumentEditCommandCapability} from '../../../packages/contracts/document-edit-command.ts';
 import {bold,italic} from './inline.ts';
 import {heading,paragraph,quote,unordered,ordered} from './block.ts';
+import {inlineCode,link} from './insert-inline.ts';
+import {codeBlock,divider} from './insert-block.ts';
+const insertCommands=[{id:'inline-code',label:'行内代码',icon:'code'},{id:'link',label:'链接',icon:'link'},{id:'code-block',label:'代码块',icon:'code-block'},{id:'divider',label:'分隔线',icon:'minus'}].map(c=>({...c,kind:'edit' as const,modes:['editor'] as const}));
 const headings=Array.from({length:6},(_,i)=>({id:'heading-'+(i+1),label:(i+1)+'级标题',kind:'edit' as const,modes:['editor'] as const,icon:'heading-'+(i+1)}));
 const blockCommands=[...headings,...[{id:'paragraph',label:'普通段落',icon:'paragraph'},{id:'quote',label:'引用',icon:'quote'},{id:'unordered',label:'无序列表',icon:'list'},{id:'ordered',label:'有序列表',icon:'list-ordered'}].map(c=>({...c,kind:'edit' as const,modes:['editor'] as const}))];
 export const markdownTools:DocumentToolsCapability={
@@ -9,9 +12,9 @@ export const markdownTools:DocumentToolsCapability={
  commands:[
   {id:'bold',label:'加粗',kind:'edit',modes:['editor'],icon:'bold',shortcut:'Ctrl+B'},
   {id:'italic',label:'斜体',kind:'edit',modes:['editor'],icon:'italic',shortcut:'Ctrl+I'},
-  ...blockCommands
+  ...blockCommands,...insertCommands
  ],
- menus:[{id:'format',label:'格式',order:10,groups:[['bold','italic']]},{id:'paragraph',label:'段落',order:20,groups:[['paragraph',...headings.map(h=>h.id)],['quote','unordered','ordered']]}],
- toolbars:[{id:'inline',label:'文字格式',order:10,placement:'top',commands:['bold','italic']},{id:'headings',label:'标题',order:20,placement:'top',commands:['heading-1','heading-2','heading-3']},{id:'blocks',label:'段落格式',order:30,placement:'top',commands:['quote','unordered','ordered']}]
+ menus:[{id:'format',label:'格式',order:10,groups:[['bold','italic']]},{id:'paragraph',label:'段落',order:20,groups:[['paragraph',...headings.map(h=>h.id)],['quote','unordered','ordered']]},{id:'insert',label:'插入',order:30,groups:[['inline-code','link'],['code-block','divider']]}],
+ toolbars:[{id:'inline',label:'文字格式',order:10,placement:'top',commands:['bold','italic']},{id:'headings',label:'标题',order:20,placement:'top',commands:['heading-1','heading-2','heading-3']},{id:'blocks',label:'段落格式',order:30,placement:'top',commands:['quote','unordered','ordered']},{id:'insert-inline',label:'行内插入',order:40,placement:'top',commands:['inline-code','link']},{id:'insert-block',label:'块级插入',order:50,placement:'top',commands:['code-block','divider']}]
 };
-export const markdownEditCommands:DocumentEditCommandCapability={apiVersion:1,handlers:{bold,italic,...Object.fromEntries(headings.map((h,i)=>[h.id,heading(i+1)])),paragraph,quote,unordered,ordered}};
+export const markdownEditCommands:DocumentEditCommandCapability={apiVersion:1,handlers:{bold,italic,...Object.fromEntries(headings.map((h,i)=>[h.id,heading(i+1)])),paragraph,quote,unordered,ordered,'inline-code':inlineCode,link,'code-block':codeBlock,divider}};
