@@ -1,8 +1,9 @@
-import {useLayoutEffect,useRef,useState,type KeyboardEvent} from 'react';
+import {useLayoutEffect,useRef,useState,type KeyboardEvent,type PointerEvent,type MouseEvent} from 'react';
 import {partitionDocumentToolbar,type DocumentToolPresentation,type ToolItem,type ToolGroup} from '../../../../packages/document-tools/presentation.ts';
 import './document-tools.css';
 import {DocumentToolIcon} from './DocumentToolIcon';
 import {DocumentHelpPanel} from './DocumentHelpPanel';
+import {createCompositionPointerGuard} from './composition-pointer-guard.ts';
 import type {useDocumentToolExecution} from './useDocumentToolExecution';
 
 interface Props{
@@ -12,9 +13,20 @@ interface Props{
  readonly canInvoke?:(item:ToolItem)=>boolean;
  readonly invoke?:(item:ToolItem)=>void;
  readonly beginHelp?:ReturnType<typeof useDocumentToolExecution>['beginHelp'];
+ readonly compositionBlocked?:()=>boolean;
 }
-export function DocumentToolSurface({model,canInvoke,invoke,beginHelp}:Props){
+export function DocumentToolSurface({model,canInvoke,invoke,beginHelp,compositionBlocked}:Props){
  const bar=useRef<HTMLDivElement>(null),root=useRef<HTMLElement>(null);
+ const compositionPointer=useRef(createCompositionPointerGuard());
+ const buttonTarget=(target:EventTarget|null)=>target instanceof Element?target.closest('button'):null;
+ const pointerDown=(e:PointerEvent<HTMLElement>)=>{
+  const button=buttonTarget(e.target);
+  if(button&&compositionPointer.current.pointerDown(button,compositionBlocked?.()===true)){e.preventDefault();e.stopPropagation();}
+ };
+ const captureClick=(e:MouseEvent<HTMLElement>)=>{
+  const button=buttonTarget(e.target);
+  if(button&&compositionPointer.current.click(button,compositionBlocked?.()===true)){e.preventDefault();e.stopPropagation();}
+ };
  const [width,setWidth]=useState(0),[open,setOpen]=useState<string|null>(null),[collapsed,setCollapsed]=useState(false);
  const [helpSession,setHelpSession]=useState<ReturnType<NonNullable<Props['beginHelp']>>|null>(null);
  useLayoutEffect(()=>()=>helpSession?.dispose(),[helpSession]);
@@ -45,6 +57,7 @@ export function DocumentToolSurface({model,canInvoke,invoke,beginHelp}:Props){
   setOpen(null);trigger?.focus();
  };
  const escape=(event:KeyboardEvent<HTMLElement>)=>{
+  compositionPointer.current.clear();
   if(event.key!=='Escape'||!open)return;
   event.preventDefault();closeMenu();
  };
@@ -58,7 +71,7 @@ export function DocumentToolSurface({model,canInvoke,invoke,beginHelp}:Props){
  };
  const group=(g:ToolGroup)=> <div key={g.key} className="ws-doc-tools__group" role="group" aria-label={g.label}>{g.items.map(i=>button(i,true))}</div>;
  const menu=model.menus.find(m=>m.key===open);
- return <section className="ws-doc-tools" ref={root} aria-label="文档工具" onKeyDown={escape}>
+ return <section className="ws-doc-tools" ref={root} aria-label="文档工具" onKeyDown={escape} onPointerDownCapture={pointerDown} onClickCapture={captureClick} onPointerCancel={()=>compositionPointer.current.clear()}>
   <div className="ws-doc-tools__menus" role="group" aria-label="文档菜单">
    {model.menus.map(m=><button type="button" key={m.key} data-doc-menu={m.key} aria-expanded={open===m.key} onClick={()=>toggle(m.key)}>{m.label}</button>)}
    {!!help.length&&<button type="button" data-doc-menu="@help" aria-expanded={open==='@help'} onClick={()=>toggle('@help')}>帮助</button>}

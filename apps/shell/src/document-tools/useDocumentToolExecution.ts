@@ -42,6 +42,9 @@ export function useDocumentToolExecution(blocked:boolean,identity:string|null,kn
   const cmd=collectDocumentTools(registry.runtime,t.context).find(x=>x.owner===item.owner)?.bundle.commands.find(x=>x.id===item.command.id);
   return !!cmd&&cmd.kind==='edit'&&isDocumentToolAvailable(cmd,t.context)&&!!resolveTrustedDocumentEdit(registry.runtime,TRUSTED_DOCUMENT_EDIT_OWNERS,item.owner,cmd.id);
  }
+ function compositionBlocked(){
+  const t=target();return !!t&&findEditorToolHandle(t.docId,t.viewInstanceId)?.composing()===true;
+ }
  function invoke(item:ToolItem){
   if(!eligible(item)||modalOpen())return;
   const t=target(),h=history();if(!t||!h)return;
@@ -83,7 +86,7 @@ export function useDocumentToolExecution(blocked:boolean,identity:string|null,kn
    const tab=getState().tabs.find(x=>x.docId===t.docId),editor=findEditorToolHandle(t.docId,t.viewInstanceId);
    if(!tab||!editor||editor.node.disabled||editor.node.readOnly||editor.composing())return null;
    const selection=captureTextareaSelection(tab.buffer,editor.node.value,editor.selection(),false);
-   return selection?{identity:t.identity,editor,text:tab.buffer,revision:tab.revision,selection}:null;
+   return selection?{identity:t.identity,editor,text:tab.buffer,revision:tab.revision,compositionEpoch:editor.compositionEpoch(),selection}:null;
   };
   const guard=createHelpSelectionGuard(read,fn=>subscribe(()=>fn()));
   const stop=registry.runtime.subscribeLifecycle(()=>guard.invalidate());
@@ -101,5 +104,5 @@ export function useDocumentToolExecution(blocked:boolean,identity:string|null,kn
    dispose(){guard.dispose();stop();},
   };
  }
- return {canInvoke:(item:ToolItem)=>eligible(item,true),invoke,shortcut,beginHelp};
+ return {canInvoke:(item:ToolItem)=>eligible(item,true),invoke,shortcut,beginHelp,compositionBlocked};
 }

@@ -36,7 +36,7 @@ export function useNativeEditorInput(docId:string,viewInstanceId:string){
   return {read,input};
  },[docId,viewInstanceId,lifecycle,mode,workspaceMode,workspaceKey,getState,history]);
  const {input,read}=binding;
- const registerEditor=useMemo(()=>(node:HTMLTextAreaElement)=>registerEditorToolHandle({docId,viewInstanceId,node,composing:input.isComposing,selection:()=>snapshot(node).selection}),[docId,viewInstanceId,input]);
+ const registerEditor=useMemo(()=>(node:HTMLTextAreaElement)=>registerEditorToolHandle({docId,viewInstanceId,node,composing:input.isComposing,compositionEpoch:input.compositionEpoch,selection:()=>snapshot(node).selection}),[docId,viewInstanceId,input]);
  useLayoutEffect(()=>{const stop=subscribe(()=>input.observe());return()=>{stop();input.blur();};},[input,subscribe]);
  // Only a completed React render may authorize an input without beforeinput.
  const renderedText=state.tabs.find(t=>t.docId===docId)?.buffer;

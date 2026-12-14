@@ -23,6 +23,30 @@ export async function verifyDocumentTools({ev,wait,send,chord,report,responses,f
  await wait('document.querySelectorAll(".ws-doc-tools").length===1&&!!document.querySelector(".ws-doc-tools__slot[aria-label=加粗]:enabled")','one visible Markdown toolbar');
  assert.ok(await ev('(()=>{const m=document.querySelector(".main"),c=document.querySelector(".ws-dock-workspace");return m.getBoundingClientRect().bottom>=c.getBoundingClientRect().bottom-1&&c.getBoundingClientRect().height>100})()'),'editor stays within main viewport');
  await focus();
+ // Controlled composition lifecycle injection into actual textarea. No claim
+ // of an installed physical OS IME or candidate-window automation.
+ const composition=type=>ev('(()=>{const e='+editor+';return e.dispatchEvent(new CompositionEvent('+JSON.stringify(type)+',{bubbles:true,data:"中"}));})()');
+ const imeStart=report.edits.length,imeSaves=report.saves;
+ const boldSlot='.ws-doc-tools__slot[aria-label="加粗"]';
+ await composition('compositionstart');
+ const keyDenied=await ev('(()=>{const e='+editor+';return e.dispatchEvent(new KeyboardEvent("keydown",{key:"b",ctrlKey:true,isComposing:true,bubbles:true,cancelable:true}));})()');
+ assert.equal(keyDenied,true);assert.equal(await ev(editor+'?.value'),notes);
+ const down=await ev('(()=>{const b=document.querySelector('+JSON.stringify(boldSlot)+');return b.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,cancelable:true,pointerId:1,button:0}));})()');
+ assert.equal(down,false,'composition pointerdown consumed');
+ assert.equal(await ev('document.activeElement==='+editor),true);
+ await composition('compositionend');
+ await ev('document.querySelector('+JSON.stringify(boldSlot)+').click()');
+ assert.equal(await ev(editor+'?.value'),notes);assert.equal(report.edits.length,imeStart);
+ log('DOC08A3-POINTER-END-RACE');
+ await composition('compositionstart');
+ // Force blur explicitly to exercise the retained composition fence.
+ await ev('(()=>{const b=document.querySelector('+JSON.stringify(boldSlot)+');b.focus();b.click()})()');
+ assert.equal(await ev(editor+'?.value'),notes);
+ await ev('document.querySelector(\'.ws-doc-tools__menus [data-doc-menu="@help"]\').click()');
+ assert.equal(await ev('!!document.querySelector(".ws-doc-help")'),false);
+ await composition('compositionend');await focus();
+ assert.equal(report.edits.length,imeStart);assert.equal(report.saves,imeSaves);
+ log('DOC08A3-BLUR-HELP-DENIED');
  await click('.ws-doc-tools__menus [data-doc-menu="weavespace.markdown:format"]');
  await edit('DOC03B2-MENU-BOLD','# A / **notes**\n',[8,13,'backward'],()=>click('.ws-doc-tools__panel button[aria-label="加粗"]'));
  await edit('DOC03B2-FORMAT-UNDO',notes,[6,11,'backward'],()=>chord('z',2));

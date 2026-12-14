@@ -93,3 +93,20 @@ test('DOC06C-02 one-use help selection guard denies observed ABA, changed editor
  const one=make();assert.equal(one.consume(),true);assert.equal(one.consume(),false);one.dispose();
  const invalid=make();invalid.invalidate();assert.equal(invalid.check(),false);invalid.dispose();
 });
+
+test('DOC08A3-03 composition epoch permanently invalidates existing help selection even if text and range match',async()=>{
+ const {createHelpSelectionGuard}=await import('../../apps/shell/src/document-tools/help-selection-guard.ts');
+ const initial={identity:'doc/view',editor:{},text:'abc',revision:0,compositionEpoch:0,selection:{start:0,end:3,direction:'backward' as const}};
+ let current=initial;
+ const guard=createHelpSelectionGuard(()=>current,()=>()=>{});
+ assert.equal(guard.check(),true);current={...initial,compositionEpoch:1};assert.equal(guard.consume(),false);guard.dispose();
+});
+test('DOC08A3-04 pointerdown during composition denies eventual click after compositionend',async()=>{
+ const {createCompositionPointerGuard}=await import('../../apps/shell/src/document-tools/composition-pointer-guard.ts');
+ const guard=createCompositionPointerGuard(),button={},other={};
+ assert.equal(guard.pointerDown(button,true),true);assert.equal(guard.click(button,false),true);
+ assert.equal(guard.pointerDown(button,false),false);assert.equal(guard.click(button,false),false);
+ assert.equal(guard.click(button,true),true);
+ guard.pointerDown(button,true);assert.equal(guard.pointerDown(other,false),false);assert.equal(guard.click(other,false),false);
+ guard.pointerDown(button,true);guard.clear();assert.equal(guard.click(button,false),false);
+});

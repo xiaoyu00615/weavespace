@@ -33,7 +33,9 @@ function sameOrigin(a:Origin,b:Origin):boolean{
 }
 const nativeHistory=(type:string)=>type==='historyUndo'||type==='historyRedo';
 export function createNativeEditorInput(port:Port){
- let pending:Pending|null=null,composing=false,rejectNext=false;
+ let pending:Pending|null=null,composing=false,blurredComposition=false,compositionEpoch=0,rejectNext=false;
+ function startComposition(){if(!composing)compositionEpoch++;composing=true;blurredComposition=false;}
+ function endComposition(){composing=false;blurredComposition=false;}
  // A committed render is evidence for input-only events, not authority to write.
  let rendered:Origin|null=null;
  function observe(){
@@ -52,13 +54,17 @@ export function createNativeEditorInput(port:Port){
  // dropping a stale capture would reopen the input-only fallback.
  function invalidate(){if(pending){clear();rejectNext=true;}}
  function beforeInput(dom:NativeTextSnapshot,inputType:string,isComposing:boolean){
-  clear();rejectNext=false;const origin=port.read();if(!origin){rejectNext=true;return;}
+  clear();rejectNext=false;
+  if(isComposing)startComposition();
+  else if(blurredComposition&&!inputType.includes('Composition'))endComposition();
+  const origin=port.read();if(!origin){rejectNext=true;return;}
   const history=port.history();
   const selection=captureTextareaSelection(origin.text,dom.value,dom.selection,composing||isComposing||nativeHistory(inputType));
   const ticket=selection&&history?history.capture(origin.source.owner.docId,origin.source.instance.viewInstanceId,selection):null;
   pending={origin,inputType,history,ticket,staleDom:textareaValue(origin.text)!==dom.value};
  }
  function input(dom:NativeTextSnapshot,inputType:string,isComposing:boolean):'recorded'|'native'|'ignored'|'unconfirmed'{
+  if(isComposing)startComposition();
   const previous=pending,denied=rejectNext;pending=null;rejectNext=false;
   const cancel=()=>{if(previous?.ticket)previous.history?.cancel(previous.ticket);};
   const origin=port.read();if(!origin||denied){cancel();return 'ignored';}
@@ -80,9 +86,10 @@ export function createNativeEditorInput(port:Port){
   // text, unbound view, native undo, etc.): preserve existing edit behavior.
   cancel();port.edit(text,origin.source);return 'native';
  }
- return Object.freeze({beforeInput,input,clear,observe,markRendered,isComposing:()=>composing,
-  compositionStart(){clear();composing=true;},
-  compositionEnd(){clear();composing=false;},
-  blur(){invalidate();rendered=null;composing=false;}
+ return Object.freeze({beforeInput,input,clear,observe,markRendered,isComposing:()=>composing,compositionEpoch:()=>compositionEpoch,
+  compositionStart(){invalidate();startComposition();},
+  // Preserve a pending final composition beforeinput until its input arrives.
+  compositionEnd(){endComposition();},
+  blur(){invalidate();rendered=null;if(composing)blurredComposition=true;}
  });
 }

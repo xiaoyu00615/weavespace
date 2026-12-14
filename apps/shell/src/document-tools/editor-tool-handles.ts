@@ -7,6 +7,7 @@ export interface EditorToolHandle{
  readonly viewInstanceId:string;
  readonly node:HTMLTextAreaElement;
  composing():boolean;
+ compositionEpoch():number;
  selection():DocumentSelection;
 }
 const handles=new WeakMap<HTMLTextAreaElement,EditorToolHandle>();

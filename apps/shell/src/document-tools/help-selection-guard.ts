@@ -4,6 +4,7 @@ export interface HelpSelectionSnapshot{
  editor:object;
  text:string;
  revision:number;
+ compositionEpoch?:number;
  selection:DocumentSelection;
 }
 /** One-use selection scope. Any observed source/selection mismatch permanently
@@ -14,7 +15,7 @@ export function createHelpSelectionGuard(read:()=>HelpSelectionSnapshot|null,sub
  const check=()=>{
   if(!valid||disposed||!initial)return false;
   const now=read();
-  if(!now||now.identity!==initial.identity||now.editor!==initial.editor||now.text!==initial.text||now.revision!==initial.revision||
+  if(!now||now.identity!==initial.identity||now.editor!==initial.editor||now.text!==initial.text||now.revision!==initial.revision||now.compositionEpoch!==initial.compositionEpoch||
      now.selection.start!==initial.selection.start||now.selection.end!==initial.selection.end||now.selection.direction!==initial.selection.direction)valid=false;
   return valid;
  };

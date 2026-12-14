@@ -130,3 +130,23 @@ test('DOC08A2-03 invalidated history ticket or mismatched input type cannot fall
  assert.equal(s.calls(),0);assert.equal(s.buffer(),'a\r\nb');
  }finally{s.stop();s.h.dispose();}
 });
+
+test('DOC08A3-01 blur does not release composition tool gate; explicit end or fresh normal input does',()=>{
+ const s=setup();try{
+ s.input.compositionStart();const epoch=s.input.compositionEpoch();assert.equal(s.input.isComposing(),true);
+ s.input.blur();assert.equal(s.input.isComposing(),true);assert.equal(s.input.compositionEpoch(),epoch);
+ s.input.compositionEnd();assert.equal(s.input.isComposing(),false);
+ s.input.compositionStart();assert.equal(s.input.compositionEpoch(),epoch+1);s.input.blur();
+ s.input.beforeInput(dom('a\nb'),'insertText',false);
+ assert.equal(s.input.isComposing(),false);assert.equal(s.input.input(dom('a\nb!'),'insertText',false),'recorded');
+ }finally{s.stop();s.h.dispose();}
+});
+test('DOC08A3-02 compositionend before final input preserves admitted pending native event',()=>{
+ const s=setup();try{
+ s.input.compositionStart();
+ s.input.beforeInput(dom('a\nb'),'insertCompositionText',true);
+ s.input.compositionEnd();
+ assert.equal(s.input.input(dom('a\nb中文'),'insertCompositionText',false),'native');
+ assert.equal(s.buffer(),'a\r\nb中文');assert.equal(s.calls(),1);assert.equal(s.input.isComposing(),false);
+ }finally{s.stop();s.h.dispose();}
+});
