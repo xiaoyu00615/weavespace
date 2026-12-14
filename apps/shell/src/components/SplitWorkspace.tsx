@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef } from 'react';
+import {usePaneTools} from './usePaneTools';
+import {nodeContainsGroup} from '../state/pane-presentation.ts';
+import './pane-presentation.css';
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { useDocumentActions } from '../state/DocumentActionsContext';
 import { useWorkspace } from '../state/WorkspaceContext';
@@ -45,27 +48,7 @@ function GroupPane({ groupId, order }: { groupId: string; order: readonly string
   const { state, dispatch, getState } = useWorkspace();
   const actions = useDocumentActions();
 
-  const [toolsOpen, setToolsOpen] = useState(false);
-  const toolsRef = useRef<HTMLDivElement>(null);
-  const toolsTrigger = useRef<HTMLButtonElement>(null);
-  const toolsId = useId();
-  const closeTools = () => {
-    setToolsOpen(false);
-    toolsTrigger.current?.focus({ preventScroll: true });
-  };
-
-  useEffect(() => {
-    if (!toolsOpen) return;
-    const outside = (event: Event) => {
-      if (event.target instanceof Node && !toolsRef.current?.contains(event.target)) setToolsOpen(false);
-    };
-    document.addEventListener('pointerdown', outside);
-    document.addEventListener('focusin', outside);
-    return () => {
-      document.removeEventListener('pointerdown', outside);
-      document.removeEventListener('focusin', outside);
-    };
-  }, [toolsOpen]);
+  const {toolsOpen,setToolsOpen,toolsRef,toolsTrigger,toolsId,closeTools}=usePaneTools();
 
   const group = state.viewGroups[groupId] ?? null;
   const {subject}=useMixedPane(groupId);
@@ -116,6 +99,7 @@ function GroupPane({ groupId, order }: { groupId: string; order: readonly string
     { kind: 'right', label: '向右分屏', run: () => split('horizontal') },
     { kind: 'down', label: '向下分屏', run: () => split('vertical') },
     { kind: 'collapse', label: '收起窗格', run: () => dispatch({ type: 'COLLAPSE_GROUP', groupId }) },
+    ...(order.length>1?[{kind:state.maximizedGroupId===groupId?'restore' as const:'maximize' as const,label:state.maximizedGroupId===groupId?'恢复多窗口':'临时最大化',run:()=>dispatch({type:'TOGGLE_PANE_MAXIMIZED',groupId})}]:[]),
   ] as const;
 
   return (
@@ -240,7 +224,10 @@ function GroupPane({ groupId, order }: { groupId: string; order: readonly string
  * 于是"拖一点点，格子跳一大截"。这里每个 `SplitContainer` 各自持有一个 ref。
  */
 function SplitContainer({ node, order }: { node: SplitNode; order: readonly string[] }) {
-  const { dispatch } = useWorkspace();
+  const { state,dispatch } = useWorkspace();
+  const maximized=state.maximizedGroupId??null;
+  const firstHidden=!!maximized&&!nodeContainsGroup(node.children[0],maximized);
+  const secondHidden=!!maximized&&!nodeContainsGroup(node.children[1],maximized);
   const containerRef = useRef<HTMLDivElement>(null);
   const primarySlotId = useId();
   /** 拖动中注册的清理函数：组件卸载时必须能解掉监听（F）。 */
@@ -342,17 +329,17 @@ function SplitContainer({ node, order }: { node: SplitNode; order: readonly stri
   );
 
   return (
-    <div className="ws-split" ref={containerRef} data-orientation={node.orientation}>
+    <div className="ws-split" ref={containerRef} data-orientation={node.orientation} data-presentation={maximized?'maximized':undefined}>
       <div
         id={primarySlotId}
         className="ws-split__slot ws-split__slot--first"
-        style={{ flexBasis: `${percent}%` }}
+        hidden={firstHidden} style={{ flexBasis: maximized?'100%':`${percent}%` }}
       >
         <WorkspaceLayoutNode node={node.children[0]} order={order} />
       </div>
       <div
         className={horizontal ? 'splitter splitter--vertical' : 'splitter splitter--horizontal'}
-        role="separator"
+        role="separator" hidden={!!maximized}
         style={horizontal ? { left: `${percent}%` } : { top: `${percent}%` }}
         aria-controls={primarySlotId}
         // 分隔条自身的朝向：左右并排时它是竖的，上下堆叠时它是横的
@@ -367,7 +354,7 @@ function SplitContainer({ node, order }: { node: SplitNode; order: readonly stri
       >
         <span className="splitter__grip" aria-hidden="true" />
       </div>
-      <div className="ws-split__slot ws-split__slot--second">
+      <div className="ws-split__slot ws-split__slot--second" hidden={secondHidden}>
         <WorkspaceLayoutNode node={node.children[1]} order={order} />
       </div>
     </div>

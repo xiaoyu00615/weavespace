@@ -1,6 +1,7 @@
 /** A UI action's origin. Position is checked at admission; it is not the lifetime of an instance. */
 import type { WorkspaceState } from './types.ts';
 import {hasSelectedPaneResource} from '../resource-views/workspace-resource-state.ts';
+import {paneIsPresented} from './pane-presentation.ts';
 import { captureOwnership, verifyOwnership, type ViewOwnership } from './view-lifecycle.ts';
 import { visibleGroupIds } from './workspace-view-groups.ts';
 import type { ViewInstanceState } from './workspace-view-instances.ts';
@@ -42,7 +43,7 @@ export function admitsEditSource(
   const current = currentInstance(state, docId, source);
   if (!current || current.groupId === null || current.groupId !== source.owner.groupId) return false;
   const group = state.viewGroups[current.groupId];
-  if (state.navKey !== 'projects' || group.activeViewInstanceId !== current.viewInstanceId || hasSelectedPaneResource(state,current.groupId)) return false;
+  if (state.navKey !== 'projects' || !paneIsPresented(state,current.groupId) || group.activeViewInstanceId !== current.viewInstanceId || hasSelectedPaneResource(state,current.groupId)) return false;
   return purpose === 'edit' ? group.mode === 'editor' : state.focusedGroupId === current.groupId;
 }
 

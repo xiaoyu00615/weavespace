@@ -2,10 +2,11 @@ import {createContext,useContext,useLayoutEffect,useState,useSyncExternalStore,t
 import {useWorkspace} from '../state/WorkspaceContext';
 import {useCapabilities} from '../capabilities/CapabilityContext';
 import type {ProjectPreviewTarget} from '../state/project-preview.ts';
-import {projectResourceReference} from '../../../../packages/contracts/resource-view.ts';
+import {projectResourceReference,type ResourceOpenPlacement} from '../../../../packages/contracts/resource-view.ts';
+import {planResourcePlacement} from './resource-placement.ts';
 import {createResourceReadPort} from './resource-read-port.ts';
 import {createResourceController} from './resource-controller.ts';
-import {openPaneResource,activatePaneResource,closePaneResource,reconcilePaneResources} from './pane-resource-state.ts';
+import {activatePaneResource,closePaneResource,reconcilePaneResources} from './pane-resource-state.ts';
 import {hasSelectedPaneResource,paneResourcesOf} from './workspace-resource-state.ts';
 import {activePaneSubject,mixedPaneTabs} from './pane-subject.ts';
 
@@ -13,7 +14,7 @@ type Controller=ReturnType<typeof createResourceController>;
 interface ContextValue{
  controller:Controller;
  admitted:ReturnType<typeof createResourceReadPort>['admitted'];
- open(target:ProjectPreviewTarget,groupId:string):boolean;
+ open(target:ProjectPreviewTarget,groupId:string,placement?:Exclude<ResourceOpenPlacement,'single'>):boolean;
  activate(id:string):void;
  close(id:string):void;
  selectText(groupId?:string):void;
@@ -41,16 +42,16 @@ export function ResourcePaneProvider({children}:{children:ReactNode}){
  },[controller,dispatch,getState,port,registry,subscribe]);
  const value:ContextValue={
   controller,admitted:port.admitted,
-  open(target,groupId){
+  open(target,groupId,placement='current-pane'){
    const viewer=registry.resolveViewer(target.extension);
    if(!viewer.ok)return false;
    const ref=projectResourceReference({...target,providerId:viewer.providerId});
    if(!ref)return false;
-   const current=getState(),plan=openPaneResource(paneResourcesOf(current),current,groupId,ref,port.admitted);
+   const current=getState(),plan=planResourcePlacement(current,groupId,ref,placement,port.admitted);
    if(!plan.ok)return false;
    const result=controller.open(plan.viewInstanceId,ref);
    if(result!=='opened'&&result!=='already-open')return false;
-   try{dispatch({type:'RESOURCE_PANE_COMMIT',resources:plan.state,focusGroupId:plan.focusGroupId});}
+   try{if(getState()!==current){if(result==='opened')controller.close(plan.viewInstanceId);return false;}dispatch(plan.action);}
    catch(err){if(result==='opened')controller.close(plan.viewInstanceId);throw err;}
    if(!paneResourcesOf(getState()).views.some(v=>v.viewInstanceId===plan.viewInstanceId)){controller.close(plan.viewInstanceId);return false;}
    return true;
