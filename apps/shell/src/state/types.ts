@@ -639,6 +639,7 @@ export type WorkspaceAction =
   | { type: 'FOCUS_GROUP'; groupId: string }
   | ResourcePaneCommitAction
   | {type:'RESOURCE_COMPARE_COMMIT';steps:readonly ResourcePaneCommitAction[]}
+  | {type:'RESOURCE_LAYOUT_RESTORE';layoutTree:LayoutTree;resources:PaneResourceState;focusGroupId:string}
   | {type:'TOGGLE_PANE_MAXIMIZED';groupId:string}
   | {type:'RESOURCE_PANE_TEXT';groupId:string}
   /**

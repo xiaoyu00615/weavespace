@@ -5,10 +5,14 @@ export type ComparisonResult='opened'|'denied'|'cancelled'|'resource-failed';
 /** No layout is published until every staged reference passes the existing controller.
  * Failure closes only references owned by this attempt, not existing viewer instances. */
 export async function stageResourceComparison(controller:Controller,items:readonly ComparisonItem[],allowed:()=>boolean,signal:AbortSignal,commit:()=>boolean):Promise<ComparisonResult>{
+ if(items.length<2||items.length>4)return 'denied';
+ return stageResourceSet(controller,items,allowed,signal,commit);
+}
+export async function stageResourceSet(controller:Controller,items:readonly ComparisonItem[],allowed:()=>boolean,signal:AbortSignal,commit:()=>boolean):Promise<ComparisonResult>{
  const owned:string[]=[];
  let committed=false;
  const permitted=()=>!signal.aborted&&allowed();
- if(items.length<2||items.length>4||new Set(items.map(i=>i.id)).size!==items.length)return 'denied';
+ if(items.length<1||items.length>16||new Set(items.map(i=>i.id)).size!==items.length)return 'denied';
  try{
   for(const item of items){
    if(!permitted())return 'cancelled';

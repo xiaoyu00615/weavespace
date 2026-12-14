@@ -5,7 +5,9 @@ import type {ProjectPreviewTarget} from '../state/project-preview.ts';
 import {projectResourceReference,type ResourceOpenPlacement,type ResourceReference} from '../../../../packages/contracts/resource-view.ts';
 import {planResourcePlacement} from './resource-placement.ts';
 import {planResourceComparison} from './compare-plan.ts';
-import {stageResourceComparison,type ComparisonResult} from './compare-stage.ts';
+import {stageResourceComparison,stageResourceSet,type ComparisonResult} from './compare-stage.ts';
+import {planResourceLayoutRestore} from './resource-layout-plan.ts';
+import type {ResourceLayoutRecord} from './resource-layout-record.ts';
 import {createResourceReadPort} from './resource-read-port.ts';
 import {createResourceController} from './resource-controller.ts';
 import {activatePaneResource,closePaneResource,reconcilePaneResources,resourcePaneScope} from './pane-resource-state.ts';
@@ -19,6 +21,7 @@ interface ContextValue{
  admitted:ReturnType<typeof createResourceReadPort>['admitted'];
  open(target:ProjectPreviewTarget,groupId:string,placement?:Exclude<ResourceOpenPlacement,'single'>):boolean;
  compare(refs:readonly ResourceReference[],signal:AbortSignal):Promise<ComparisonResult>;
+ restoreLayout(record:ResourceLayoutRecord,allowed:()=>boolean,signal:AbortSignal):Promise<ComparisonResult>;
  activate(id:string):void;
  close(id:string):void;
  selectText(groupId?:string):void;
@@ -73,6 +76,15 @@ export function ResourcePaneProvider({children}:{children:ReactNode}){
     dispatch(plan.action);
     const next=paneResourcesOf(getState());
     return plan.items.every(item=>next.views.some(v=>v.viewInstanceId===item.id));
+   });}finally{comparisonPending.current=false;}
+  },
+  async restoreLayout(record,allowed,signal){
+   if(comparisonPending.current||signal.aborted||!allowed())return 'denied';
+   const current=getState(),plan=planResourceLayoutRestore(current,record,ext=>{const v=registry.resolveViewer(ext);return v.ok?v.providerId:null;},port.admitted);
+   if(!plan)return 'denied';
+   comparisonPending.current=true;
+   try{return await stageResourceSet(controller,plan.items,()=>getState()===current&&allowed(),signal,()=>{
+    dispatch(plan.action);return plan.items.every(item=>paneResourcesOf(getState()).views.some(v=>v.viewInstanceId===item.id));
    });}finally{comparisonPending.current=false;}
   },
   activate(id){

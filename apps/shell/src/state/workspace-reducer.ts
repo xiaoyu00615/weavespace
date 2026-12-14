@@ -2,6 +2,7 @@ import { DEFAULT_EXPANDED } from '../data/demo-project.ts';
 import {hasSelectedPaneResource,hasCurrentResourceAnchor,withPaneResources} from '../resource-views/workspace-resource-state.ts';
 import {withPanePresentation} from './pane-presentation.ts';
 import {applyResourceComparison} from '../resource-views/compare-commit.ts';
+import {applyResourceLayoutRestore} from '../resource-views/resource-layout-commit.ts';
 import {
   applyPage,
   beginLevel,
@@ -1890,6 +1891,7 @@ function withDanglingInstances(state: WorkspaceState): WorkspaceState {
  */
 export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction): WorkspaceState {
   if(action.type==='RESOURCE_COMPARE_COMMIT')return applyResourceComparison(state,action.steps,workspaceReducer);
+  if(action.type==='RESOURCE_LAYOUT_RESTORE')return applyResourceLayoutRestore(state,action,workspaceReducer);
   let seed=state;
   if(action.type==='RESOURCE_PANE_COMMIT'&&action.split){
     const split=action.split;
