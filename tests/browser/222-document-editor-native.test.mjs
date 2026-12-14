@@ -5,12 +5,14 @@ import {join} from 'node:path';
 import {verifySharedEditorHistory} from './doc02c-shared-history.mjs';
 import {verifyEditorLifecycle} from './doc02c-editor-lifecycle.mjs';
 import {verifyDocumentTools} from './doc03b2-document-tools.mjs';
+import {createNativeDiagnostics} from './doc02c-native-diagnostics.mjs';
 const url=process.env.WS_A11Y_APP_URL,port=Number(process.env.WS_A11Y_CDP_PORT),dir=process.env.WS_A11Y_EVIDENCE;
 assert.equal(url,'http://127.0.0.1:5178/');
 assert.equal(port,9225);assert.ok(dir&&process.env.GITHUB_SHA);
 const initial='first\r\nsecond\rthird\nlast 😀',typed='!';
 const expected=initial+typed,normalized=initial.replace(/\r\n?/g,'\n');
 const report={sha:process.env.GITHUB_SHA,scope:'actual managed Host/Chrome; synthetic fixture only',cases:[],edits:[],saves:0,previewReads:[],externalImages:0};
+const diagnostics=createNativeDiagnostics();report.diagnostics=diagnostics.report;
 let ws,seq=0;const pending=new Map(),delay=ms=>new Promise(r=>setTimeout(r,ms));
 async function http(path){const r=await fetch('http://127.0.0.1:'+port+path,{signal:AbortSignal.timeout(5000)});assert.ok(r.ok);return r.json();}
 function send(method,params={}){
@@ -19,8 +21,8 @@ function send(method,params={}){
   pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({id,method,params}));
  });
 }
-async function ev(expression){const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
-async function wait(expr,label){for(let i=0;i<100;i++){if(await ev(expr))return;await delay(100);}throw Error('Precondition timeout: '+label);}
+async function ev(expression){const stack=new Error().stack;try{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}catch(error){diagnostics.evaluationFailed(stack,error);throw error;}}
+async function wait(expr,label){try{for(let i=0;i<100;i++){if(await ev(expr))return;await delay(100);}throw Error('Precondition timeout: '+label);}catch(error){diagnostics.waitFailed(label);throw error;}}
 const responses=new Map(),finished=new Set();
 try{
  const targets=(await http('/json/list')).filter(t=>t.type==='page'&&t.url===url);
@@ -28,8 +30,9 @@ try{
  report.browser=(await http('/json/version')).Browser;
  ws=new WebSocket(targets[0].webSocketDebuggerUrl);
  await new Promise((resolve,reject)=>{const t=setTimeout(()=>reject(Error('CDP connect timeout')),5000);ws.onopen=()=>{clearTimeout(t);resolve();};ws.onerror=()=>{clearTimeout(t);reject(Error('CDP connection failed'));};});
+ ws.onclose=e=>diagnostics.socketClosed(e.code);
  ws.onmessage=e=>{
-  const m=JSON.parse(e.data),p=pending.get(m.id);
+  const m=JSON.parse(e.data),p=pending.get(m.id);diagnostics.observe(m);
   if(p){pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}
   if(m.method==='Network.requestWillBeSent'){
    const q=m.params.request,path=new URL(q.url).pathname;
@@ -51,7 +54,7 @@ try{
  const key=state.workspaceKey,savedAt=new Date().toISOString();
  const record={version:1,workspaceKey:key,savedAt,ui:{navCollapsed:false,navKey:'projects',treeCollapsed:false,auxCollapsed:true,auxTab:'ai',layout:'single',splitRatio:50,focusedPane:'primary'},activeProjectId:'project-a',expandedByProject:{'project-a':{}},tabs:[],panes:{primary:{tabIndex:null,mode:'editor'},secondary:{tabIndex:null,mode:'preview'}}};
  await ev('localStorage.setItem('+JSON.stringify('ws:workspace:v1:record:'+key)+','+JSON.stringify(JSON.stringify(record))+');localStorage.setItem("ws:workspace:v1:last",'+JSON.stringify(JSON.stringify({version:1,workspaceKey:key,savedAt}))+')');
- const origin=await ev('performance.timeOrigin');await send('Page.reload',{ignoreCache:true});
+ const origin=await ev('performance.timeOrigin');diagnostics.expectBoot(key,origin);await send('Page.reload',{ignoreCache:true});
  await wait('performance.timeOrigin!=='+origin+"&&window.__wsLifecycle?.()?.mode==='live'&&window.__wsLifecycle?.()?.workspaceKey==="+JSON.stringify(key),'live managed workspace');
  const find="Array.from(document.querySelectorAll('.tree__name')).find(e=>e.textContent.trim()==='README.md')";
  await wait('!!('+find+')','fixture tree entry');
@@ -102,7 +105,7 @@ try{
  await verifySharedEditorHistory({ev,wait,send,chord,report,responses,finished,initial,expected,normalized});
  await verifyEditorLifecycle({ev,wait,send,chord,report,responses,finished,initial,expected,normalized});
  await verifyDocumentTools({ev,wait,send,chord,report,responses,finished});
-}catch(e){report.error=String(e);console.error(e);process.exitCode=1;}
+}catch(e){report.error=String(e);console.error(e);process.exitCode=1;await diagnostics.probe(ev,ws?.readyState===1);console.error('DOC02C read-only failure diagnostics',JSON.stringify(diagnostics.report));}
 finally{
  report.edits=report.edits.map(e=>({...e,status:responses.get(e.id)??null}));
  writeFileSync(join(dir,'doc02c-native.json'),JSON.stringify(report,null,2));ws?.close();
