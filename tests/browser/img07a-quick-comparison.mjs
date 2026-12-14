@@ -56,22 +56,25 @@ export async function verifyQuickComparison({ev,wait,send,report,chord}){
  console.log('IMG07AB isolated local comparison PASS');
  // IMG08B: use genuine File objects from CDP's native input and genuine FileReader.
  // In one microtask supersede the first batch twice, before file-read events can settle.
- const probe=async()=>ev(`(()=>{const p=window.__wsImg08b;return p&&{starts:p.starts,events:p.events,active:p.active,peak:p.peak,aborts:p.aborts,error:p.error};})()`);
+ const probe=async()=>ev(`(()=>{const p=window.__wsImg08b;return p&&{starts:p.starts,events:p.events,active:p.readers.filter(r=>r.readyState===FileReader.LOADING).length,peak:p.peak,aborts:p.aborts,error:p.error};})()`);
  await ev(`(()=>{
   const input=document.querySelector(${JSON.stringify(multi)}),one=document.querySelector(${JSON.stringify(single)});
   if(!input||!one||window.__wsImg08b)throw Error('IMG08B probe precondition');
   const proto=FileReader.prototype,original=proto.readAsArrayBuffer;
-  const p={starts:[],events:[],active:0,peak:0,aborts:0,error:false,files:[],original,input,capture:null};
+  const p={starts:[],events:[],readers:[],active:0,peak:0,aborts:0,error:false,files:[],original,input,capture:null};
   p.capture=e=>{p.files=Array.from(e.target.files);};
   input.addEventListener('change',p.capture,{capture:true,once:true});
   window.__wsImg08b=p;
   const replace=(el,files)=>{const dt=new DataTransfer();for(const f of files)dt.items.add(f);el.files=dt.files;el.dispatchEvent(new Event('change',{bubbles:true}));};
+  const activeReads=()=>p.readers.filter(reader=>reader.readyState===FileReader.LOADING).length;
   proto.readAsArrayBuffer=function(file){
-   p.starts.push(file.name);p.active++;p.peak=Math.max(p.peak,p.active);p.events.push({event:'start',name:file.name,active:p.active,readyState:this.readyState});
-   this.addEventListener('load',()=>p.events.push({event:'load',name:file.name,active:p.active,readyState:this.readyState}),{once:true});
-   this.addEventListener('abort',()=>{p.aborts++;p.events.push({event:'abort',name:file.name,active:p.active,readyState:this.readyState});},{once:true});
-   this.addEventListener('loadend',()=>{p.events.push({event:'loadend-before-release',name:file.name,active:p.active,readyState:this.readyState});p.active--;p.events.push({event:'loadend-released',name:file.name,active:p.active,readyState:this.readyState});},{once:true});
+   p.starts.push(file.name);p.readers.push(this);
+   this.addEventListener('load',()=>{p.active=activeReads();p.events.push({event:'load',name:file.name,active:p.active,readyState:this.readyState});},{once:true});
+   this.addEventListener('abort',()=>{p.aborts++;p.active=activeReads();p.events.push({event:'abort',name:file.name,active:p.active,readyState:this.readyState});},{once:true});
+   this.addEventListener('error',()=>{p.active=activeReads();p.events.push({event:'error',name:file.name,active:p.active,readyState:this.readyState});},{once:true});
+   this.addEventListener('loadend',()=>{p.active=activeReads();p.events.push({event:'loadend',name:file.name,active:p.active,readyState:this.readyState});},{once:true});
    const result=original.call(this,file);
+   p.active=activeReads();p.peak=Math.max(p.peak,p.active);p.events.push({event:'start',name:file.name,active:p.active,readyState:this.readyState});
    if(p.starts.length===1)queueMicrotask(()=>{try{
     if(p.files.length!==4||p.active!==1)throw Error('IMG08B actual read not pending');
     replace(one,[p.files[1]]);replace(input,p.files.slice(2));
@@ -85,7 +88,7 @@ export async function verifyQuickComparison({ev,wait,send,report,chord}){
   const evidence=await probe();
   console.log('IMG08B-QUICK-01 raw evidence',JSON.stringify(evidence));
   assert.equal(evidence.error,false);assert.deepEqual(evidence.starts,[files[0],...files.slice(2)]);
-  assert.equal(evidence.peak,1);assert.equal(evidence.active,0);assert.equal(evidence.aborts,1);
+  assert.equal(evidence.peak,1,JSON.stringify(evidence.events));assert.equal(evidence.active,0);assert.equal(evidence.aborts,1);
   const last=await images();assert.deepEqual(last.map(i=>i.name),files.slice(2));
   await named('关闭对比');for(const image of last)await revoked(image.url);
   assert.deepEqual(count(),before);
