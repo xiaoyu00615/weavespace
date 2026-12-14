@@ -61,7 +61,15 @@ try{
    const savedKeyboard=await ev("JSON.parse(localStorage.getItem("+JSON.stringify(key)+"))?.height??null");
    assert.equal(savedKeyboard,keyboard.bodyHeight,'keyboard resize must persist the new height');
    await click('.ws-dock__toggle');await wait("document.querySelector('.ws-dock__toggle')?.getAttribute('aria-expanded')==='false'");
-   await send('Page.reload',{ignoreCache:true});await wait("!!document.querySelector('.ws-dock__toggle')");
+   // CDP Page.reload acknowledges before the old DOM is necessarily gone.
+   // Do not let the pre-reload toggle satisfy the new-page readiness gate.
+   const previousOrigin=await ev('performance.timeOrigin');
+   await send('Page.reload',{ignoreCache:true});
+   await wait("performance.timeOrigin!=="+JSON.stringify(previousOrigin)+"&&document.readyState==='complete'&&(()=>{const t=document.querySelector('.ws-dock__toggle'),m=document.querySelector('.toolbar__mode[data-mode=demo]');return !!t&&!!m&&t.isConnected&&m.isConnected&&t.getClientRects().length>0&&m.getClientRects().length>0&&t.getAttribute('aria-expanded')==='false'&&!document.querySelector('.dock-status-panel')})()");
+   const reloadedOrigin=await ev('performance.timeOrigin');
+   assert.notEqual(reloadedOrigin,previousOrigin,'resize persistence must be tested on a new page');
+   report.reload={previousOrigin,reloadedOrigin};
+   console.log('D03 fresh collapsed page after reload',JSON.stringify(report.reload));
    await click('.ws-dock__toggle');await wait("!!document.querySelector('.dock-status-panel')");
    const restored=await snapshot('resize-reloaded');assert.equal(restored.bodyHeight,savedKeyboard);
    // Leave the dock in its original collapsed state so the following dirty-buffer
