@@ -34,8 +34,10 @@ test('IMG07A-04 late batch cannot revive after remove or new single selection',a
   let release!:(bytes:ArrayBuffer)=>void;
   const slow={...source(),read:()=>new Promise<ArrayBuffer>(r=>{release=r;})};
   const pending=c.compare([slow,source('b.png')],inspect);
-  if(replace)await c.open([source('single.png')]);else c.remove();
-  release(new ArrayBuffer(8));await pending;
+  const replacement=replace?c.open([source('single.png')]):null;
+  if(!replace)c.remove();
+  // A legacy unabortable source must settle before the queued single read starts.
+  release(new ArrayBuffer(8));await pending;await replacement;
   assert.equal(c.getState().comparison,undefined);assert.equal(c.getState().file?.name,replace?'single.png':undefined);
  }
 });
@@ -95,4 +97,24 @@ test('IMG08A-04 local viewer preflight failure is contained; sibling remains usa
  assert.equal(inspectQuickViewer({acceptsBytes:true,inspectBytes(){throw Error('private plugin detail');}},file),null);
  assert.deepEqual(inspectQuickViewer({acceptsBytes:true,inspectBytes:inspect},file),{width:100,height:100});
  assert.equal(inspectQuickViewer({acceptsBytes:undefined,inspectBytes:inspect},file),null);
+});
+
+test('IMG08A-05 cooperative abort settles and immediately admits latest choice',async()=>{
+ const c=createQuickComparisonController();let aborted=false,started=false;
+ const a={...source(),readWithSignal:(signal:AbortSignal)=>new Promise<ArrayBuffer>((_resolve,reject)=>{
+  started=true;signal.addEventListener('abort',()=>{aborted=true;reject(Error('cancelled'));},{once:true});
+ })};
+ const old=c.compare([a,source('b.png')],inspect);assert.equal(started,true);
+ const latest=await c.open([source('latest.png')]);await old;
+ assert.equal(aborted,true);assert.equal(latest.status,'ready');assert.equal(c.getState().file?.name,'latest.png');
+});
+test('IMG08A-06 queued selection cancelled by close never reads or revives',async()=>{
+ const c=createQuickComparisonController(),started:string[]=[];
+ const a=held('first.png',started),b=held('queued.png',started);
+ const first=c.compare([a.input,source('second.png')],inspect);
+ const queued=c.open([b.input]);c.remove();
+ try{
+  await queued;assert.equal(c.getState().status,'empty');assert.deepEqual(started,['first.png']);
+  a.release();await first;assert.deepEqual(started,['first.png']);assert.equal(c.getState().status,'empty');
+ }finally{a.release();b.release();await Promise.all([first,queued]);}
 });
