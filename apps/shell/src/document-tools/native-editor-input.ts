@@ -3,7 +3,7 @@
  * once. A controller that attempted an edit is never retried by the adapter.
  */
 import type {DocumentSelection} from '../../../../packages/contracts/document-edit-command.ts';
-import {captureTextareaSelection} from '../../../../packages/document-tools/textarea-selection.ts';
+import {captureTextareaSelection,textareaValue} from '../../../../packages/document-tools/textarea-selection.ts';
 import {reconcileNativeTextareaInput} from '../../../../packages/document-tools/native-input-text.ts';
 import type {EditSource} from '../state/edit-source.ts';
 import type {createEditorHistoryController} from './editor-history-controller.ts';
@@ -23,6 +23,7 @@ interface Pending{
  readonly inputType:string;
  readonly history:History|null;
  readonly ticket:object|null;
+ readonly staleDom:boolean;
 }
 function sameOrigin(a:Origin,b:Origin):boolean{
  const x=a.source.owner,y=b.source.owner;
@@ -42,7 +43,7 @@ export function createNativeEditorInput(port:Port){
   const history=port.history();
   const selection=captureTextareaSelection(origin.text,dom.value,dom.selection,composing||isComposing||nativeHistory(inputType));
   const ticket=selection&&history?history.capture(origin.source.owner.docId,origin.source.instance.viewInstanceId,selection):null;
-  pending={origin,inputType,history,ticket};
+  pending={origin,inputType,history,ticket,staleDom:textareaValue(origin.text)!==dom.value};
  }
  function input(dom:NativeTextSnapshot,inputType:string,isComposing:boolean):'recorded'|'native'|'ignored'|'unconfirmed'{
   const previous=pending;pending=null;
@@ -50,7 +51,9 @@ export function createNativeEditorInput(port:Port){
   const origin=port.read();if(!origin){cancel();return 'ignored';}
   // If an actual beforeinput was captured, never apply it to another document
   // or overwrite a newer buffer that arrived between the two DOM events.
-  if(previous&&!sameOrigin(previous.origin,origin)){cancel();return 'ignored';}
+  if(previous&&(previous.staleDom||!sameOrigin(previous.origin,origin))){cancel();return 'ignored';}
+  // No native fallback after a managed mutation, even if its ledger is empty.
+  if((nativeHistory(inputType)||previous&&nativeHistory(previous.inputType))&&port.history()?.claims(origin.source.owner.docId)){cancel();return 'ignored';}
   const text=reconcileNativeTextareaInput(origin.text,dom.value,dom.selection.start);
   if(text===origin.text){cancel();return 'ignored';}
   const selection=captureTextareaSelection(text,dom.value,dom.selection,composing||isComposing||nativeHistory(inputType));

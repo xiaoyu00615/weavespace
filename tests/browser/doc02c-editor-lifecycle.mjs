@@ -54,6 +54,13 @@ export async function verifyEditorLifecycle({ev,wait,send,chord,report,responses
  const gesture=async(type,cancelable)=>ev('(()=>{const e='+editor(right)+';const event=new InputEvent("beforeinput",{inputType:'+JSON.stringify(type)+',bubbles:true,cancelable:'+cancelable+'});const accepted=e.dispatchEvent(event);return {prevented:event.defaultPrevented,accepted};})()');
  await edit('C05-BEFOREINPUT-UNDO',right,doc.docId,expected,async()=>assert.deepEqual(await gesture('historyUndo',true),{prevented:true,accepted:false}));
  await quiet('C05-NONCANCELABLE-NO-DOUBLE',doc.docId,expected,async()=>assert.deepEqual(await gesture('historyRedo',false),{prevented:false,accepted:true}));
+ // Inject actual textarea mutation through native setter; not OS menu delivery.
+ await quiet('DOC08A1-NONCANCELABLE-MUTATION',doc.docId,expected,async()=>{
+  assert.deepEqual(await gesture('historyRedo',false),{prevented:false,accepted:true});
+  const changed=await ev('(()=>{const e='+editor(right)+';Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(e,"STALE NATIVE HISTORY");const changed=e.value==="STALE NATIVE HISTORY";e.dispatchEvent(new InputEvent("input",{inputType:"historyRedo",bubbles:true,cancelable:false}));return changed;})()');
+  assert.equal(changed,true);
+  await wait(editor(right)+'?.value==='+JSON.stringify(expected.replace(/\r\n?/g,'\n')),'authoritative DOM restored');
+ });
  await edit('C05-BEFOREINPUT-REDO',right,doc.docId,replacement,async()=>assert.deepEqual(await gesture('historyRedo',true),{prevented:true,accepted:false}));
  // Explicit save of notes whose text was already restored by undo; this allows
  // a genuine full close without discarding user data or simulating Host writes.

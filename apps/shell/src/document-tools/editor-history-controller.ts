@@ -25,6 +25,8 @@ export type EditorHistoryResult={status:'applied'|'unchanged';selection:Document
 
 export function createEditorHistoryController(port:EditorHistoryPort){
  const ledgers=new Map<string,Ledger>();
+ // Only lifecycle identity, not buffer snapshots. Retain until document closes.
+ const claimed=new Map<string,ViewOwnership>();
  let pending:Intent|null=null,active:Transaction|null=null,disposed=false;
  const tabOf=(state:WorkspaceState,id:string)=>state.tabs.find(t=>t.docId===id);
  function admitted(state:WorkspaceState,source:EditSource):boolean{
@@ -49,12 +51,15 @@ export function createEditorHistoryController(port:EditorHistoryPort){
   // Observe every synchronous commit, including ABA hidden by React batching.
   if(pending&&(!admitted(after,pending.target.source)||tabOf(after,pending.target.tab.docId)?.buffer!==pending.before.text))pending=null;
   if(active&&!admitted(after,active.source))active.invalid=true;
+  for(const [id,owner] of claimed)if(!verifyOwnership(owner,after).owned)claimed.delete(id);
   for(const [id,item] of ledgers){
    if(!verifyOwnership(item.owner,after).owned){ledgers.delete(id);if(active?.ledger===item)active.invalid=true;continue;}
    const a=tabOf(before,id),b=tabOf(after,id);
    if(!a||!b||a.buffer===b.buffer)continue;
-   if(active?.ledger===item&&!active.invalid&&action.type==='EDIT_DOC'&&action.docId===id&&action.text===b.buffer){
-    if(++active.changes===1)continue;
+   if(active?.ledger===item){
+    // Even an unconfirmed managed mutation can invalidate native history.
+    claimed.set(id,item.owner);
+    if(!active.invalid&&action.type==='EDIT_DOC'&&action.docId===id&&action.text===b.buffer&&++active.changes===1)continue;
     active.invalid=true;
    }
    item.history.reset(b.buffer);
@@ -96,7 +101,12 @@ export function createEditorHistoryController(port:EditorHistoryPort){
    return {text:next.text,selection:next.selection};
   });
  }
- // Ownership covers both directions while either stack exists; an empty
+ /** Native history must not take over after an observed managed mutation. */
+ function claims(id:string):boolean{
+  const owner=claimed.get(id);
+  return !disposed&&!!owner&&verifyOwnership(owner,port.getState()).owned;
+ }
+ // Availability covers both directions while either stack exists; an empty
  // direction must not silently switch to an older native browser stack.
  function owns(id:string,view:string):boolean{
   if(disposed||active)return false;
@@ -119,13 +129,14 @@ export function createEditorHistoryController(port:EditorHistoryPort){
   }
   if(tx.changes===0&&now.buffer===t.tab.buffer){item.history.complete(plan.ticket,now.buffer);return {status:'declined'};}
   if(tx.changes!==1||item.history.complete(plan.ticket,now.buffer)!=='applied'){item.history.reset(now.buffer);return {status:'unconfirmed'};}
+  ledgers.delete(id);ledgers.set(id,item);
   // Selection belongs to this invocation's admitted view, not the prior view.
   return {status:'applied',selection:plan.snapshot.selection};
  }
- return Object.freeze({capture,run,commit,move,owns,
+ return Object.freeze({capture,run,commit,move,owns,claims,
   cancel(ticket:object){if(pending?.ticket===ticket)pending=null;},
   inspect(id:string){return ledgers.get(id)?.history.inspect()??null;},
   count:()=>ledgers.size,
-  dispose(){if(!disposed){disposed=true;pending=null;if(active)active.invalid=true;ledgers.clear();off();}}
+  dispose(){if(!disposed){disposed=true;pending=null;if(active)active.invalid=true;ledgers.clear();claimed.clear();off();}}
  });
 }

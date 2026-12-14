@@ -29,15 +29,20 @@ test('DOC02C3A-01 native beforeinput and input record exact raw text and pre/pos
  assert.deepEqual(s.h.move('a','vi:a','redo'),{status:'applied',selection:{start:4,end:4,direction:'none'}});
  }finally{s.h.dispose();}
 });
-test('DOC02C3A-02 missing beforeinput and native history bypass recorder once',()=>{
+test('DOC02C3A-02 / DOC08A1 native history allowed before managed claim, blocked after',()=>{
  const s=setup();try{
  assert.equal(s.input.input(dom('a\nbc'),'insertText',false),'native');
  assert.equal(s.buffer(),'a\r\nbc');assert.equal(s.calls(),1);
- s.input.beforeInput(dom('a\nbc'),'insertText',false);
- assert.equal(s.input.input(dom('a\nbcd'),'insertText',false),'recorded');
- s.input.beforeInput(dom('a\nbcd'),'historyUndo',false);
- assert.equal(s.input.input(dom('a\nbc'),'historyUndo',false),'native');
- assert.equal(s.h.inspect('a')?.undo,0);assert.equal(s.calls(),3);
+ s.input.beforeInput(dom('a\nbc'),'historyUndo',false);
+ assert.equal(s.input.input(dom('a\nb'),'historyUndo',false),'native');
+ assert.equal(s.buffer(),'a\r\nb');assert.equal(s.calls(),2);
+ s.input.beforeInput(dom('a\nb'),'insertText',false);
+ assert.equal(s.input.input(dom('a\nbd'),'insertText',false),'recorded');
+ s.input.beforeInput(dom('a\nbd'),'historyUndo',false);
+ assert.equal(s.input.input(dom('a\nb'),'historyUndo',false),'ignored');
+ assert.equal(s.buffer(),'a\r\nbd');assert.equal(s.h.inspect('a')?.undo,1);assert.equal(s.calls(),3);
+ s.store.dispatch({type:'EDIT_DOC',docId:'a',text:'foreign'});
+ assert.equal(s.input.input(dom('a\nb'),'historyRedo',false),'ignored');assert.equal(s.buffer(),'foreign');assert.equal(s.calls(),3);
  }finally{s.h.dispose();}
 });
 test('DOC02C3A-03 composition preserves normal edits and does not add managed history',()=>{
@@ -74,5 +79,14 @@ test('DOC02C3A-07 blur clears pending capture and save lock rejects changes',()=
  assert.equal(s.input.input(dom('a\nb!'),'insertText',false),'native');assert.equal(s.h.count(),0);
  s.store.dispatch({type:'TAB_PATCH',docId:'a',patch:{saving:true}});
  assert.equal(s.input.input(dom('a\nb!?'),'insertText',false),'ignored');assert.equal(s.calls(),1);
+ }finally{s.h.dispose();}
+});
+
+test('DOC08A1-03 stale preinput DOM never overwrites a newer authoritative buffer',()=>{
+ const s=setup();try{
+ s.store.dispatch({type:'EDIT_DOC',docId:'a',text:'newer'});
+ s.input.beforeInput(dom('a\nb'),'insertText',false);
+ assert.equal(s.input.input(dom('a\nb!'),'insertText',false),'ignored');
+ assert.equal(s.buffer(),'newer');assert.equal(s.calls(),0);
  }finally{s.h.dispose();}
 });
