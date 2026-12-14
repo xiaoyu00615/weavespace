@@ -3,16 +3,18 @@ import {test} from 'node:test';
 import type {DocumentToolsCapability,DocumentToolsContext} from '../../packages/contracts/document-tools.ts';
 import {parseDocumentTools,collectDocumentTools} from '../../packages/document-tools/registry.ts';
 import {projectDocumentTools} from '../../packages/document-tools/presentation.ts';
-import {searchDocumentHelp} from '../../packages/document-tools/help.ts';
+import {searchDocumentHelp,type ToolHelpItem} from '../../packages/document-tools/help.ts';
 import {markdownTools} from '../../plugins/markdown/tools/index.ts';
 import {createPluginRuntime} from '../../packages/plugin-runtime/index.ts';
+const expectedIds:readonly string[]=["heading","quote","list","bold","link","heading-2","heading-3","heading-4","heading-5","heading-6","paragraph","ordered","italic","strike","inline-code","code-block","divider","insert-image","task-list","task-check","insert-table","table-add-row","table-add-column","table-delete-row","table-delete-column","table-format"];
+const headingIds:readonly string[]=["heading","heading-2","heading-3","heading-4","heading-5","heading-6"];
 const context:DocumentToolsContext={extension:'.md',kind:'text',mode:'editor',writable:true};
 test('DOC06A-01 real Markdown offline help is validated and retained in read-only/preview',()=>{
  const bundle=parseDocumentTools(markdownTools,['.md','.markdown']);assert.ok(bundle);
  for(const c of [context,{...context,writable:false},{...context,mode:'preview' as const,writable:false}]){
-  const help=projectDocumentTools([{owner:'weavespace.markdown',bundle}],c).help;assert.ok(help);
-  assert.equal(help.length,5);assert.ok(Object.isFrozen(help)&&Object.isFrozen(help[0]));
-  assert.deepEqual(help.map(i=>i.entry.id),['heading','quote','list','bold','link']);
+  const help:readonly ToolHelpItem[]|undefined=projectDocumentTools([{owner:'weavespace.markdown',bundle}],c).help;assert.ok(help);
+  assert.equal(help.length,26);assert.ok(Object.isFrozen(help)&&Object.isFrozen(help[0]));
+  assert.deepEqual(help.map(i=>i.entry.id),expectedIds);
   assert.equal(help[0].key,'weavespace.markdown:heading');
  }
  assert.equal(projectDocumentTools([],context).help,undefined);
@@ -20,7 +22,8 @@ test('DOC06A-01 real Markdown offline help is validated and retained in read-onl
 test('DOC06A-02 offline literal search includes title, body, example, symbols and Unicode',()=>{
  const bundle=parseDocumentTools(markdownTools,['.md','.markdown'])!;
  const help=projectDocumentTools([{owner:'weavespace.markdown',bundle}],context).help!;
- for(const [query,id] of [['#','heading'],['>','quote'],['Ctrl+B','bold'],['参考资料','link'],['平铺','list'],['标题 #','heading']])assert.deepEqual(searchDocumentHelp(help,query).map(x=>x.entry.id),[id],query);
+ for(const query of ['#','标题 #'])assert.deepEqual(searchDocumentHelp(help,query).map(x=>x.entry.id),headingIds,query);
+ for(const [query,id] of [['>','quote'],['Ctrl+B','bold'],['参考资料','link'],['平铺','list'],['Ctrl+I','italic'],['16 MiB','insert-image'],['UTF-16','table-format'],['删除空列','table-delete-column']])assert.deepEqual(searchDocumentHelp(help,query).map(x=>x.entry.id),[id],query);
  assert.equal(searchDocumentHelp(help,'').length,help.length);
  assert.equal(searchDocumentHelp(help,'  \n ').length,help.length);
  assert.deepEqual(searchDocumentHelp(help,'[.*'),[]);
@@ -43,4 +46,22 @@ test('DOC06A-04 active owner and extension lifecycle control help visibility',as
  await runtime.activate('fixture.help');assert.equal(get()?.length,1);
  assert.equal(get({...context,extension:'.txt'}),undefined);
  await runtime.deactivate('fixture.help');assert.equal(get(),undefined);
+});
+
+test('DOC06B-01 all 26 edit commands have exactly one nonempty owner-local help example',()=>{
+ const bundle=parseDocumentTools(markdownTools,['.md','.markdown']);assert.ok(bundle);
+ const help:readonly ToolHelpItem[]=projectDocumentTools([{owner:'weavespace.markdown',bundle}],context).help??[];
+ const commands=bundle.commands.filter(c=>c.kind==='edit').map(c=>c.id).sort();
+ assert.equal(commands.length,26);
+ assert.deepEqual(help.map(i=>i.entry.insertCommand).sort(),commands);
+ assert.ok(help.every(i=>i.entry.example?.trim()&&i.entry.body.trim()));
+});
+test('DOC06B-02 safety limits are disclosed in the matching local help entries',()=>{
+ const bundle=parseDocumentTools(markdownTools,['.md','.markdown'])!;
+ const help:readonly ToolHelpItem[]=projectDocumentTools([{owner:'weavespace.markdown',bundle}],context).help??[];
+ const body=(id:string)=>help.find(i=>i.entry.id===id)?.entry.body??'';
+ assert.match(body('insert-image'),/16 MiB/);assert.match(body('insert-image'),/不支持外部网址/);
+ assert.match(body('table-delete-row'),/完整选中数据行/);assert.match(body('table-delete-column'),/必须为空/);
+ assert.match(body('table-add-row'),/100/);assert.match(body('table-add-column'),/20/);
+ assert.match(body('task-list'),/只读/);assert.match(body('code-block'),/不执行代码/);
 });
