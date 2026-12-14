@@ -1,7 +1,17 @@
 name: WeaveSpace DOC-TOOLS focused contracts
 on:
   push:
-    branches: [wip/v015-document-tools]
+    branches: [wip/v015-document-tools, main]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/shell/**'
+      - 'packages/**'
+      - 'plugins/**'
+      - 'tests/**'
+      - 'tools/browser/**'
+      - 'package*.json'
+      - '.github/workflows/v015-document-tools*.yml'
 permissions:
   contents: read
 jobs:
