@@ -98,3 +98,18 @@ test('DOC02C2-08 no-op, forged callback result and invalid selection never creat
  t=s.h.capture('a','vi:a',selection(1));assert.ok(t);assert.equal(s.h.commit(t,snap('😀',1)).status,'denied');assert.equal(s.calls.length,0);
  }finally{s.h.dispose();}
 });
+
+test('DOC02C3B-ownership both directions owned until external reset, eviction or denied source',()=>{
+ const s=setup();try{
+ assert.equal(s.h.owns('a','vi:a'),false);
+ s.commit('a','vi:a','ab');assert.equal(s.h.owns('a','vi:a'),true);
+ assert.equal(s.h.move('a','vi:a','redo').status,'empty');assert.equal(s.h.owns('a','vi:a'),true);
+ assert.equal(s.h.move('a','vi:a','undo').status,'applied');
+ assert.equal(s.h.move('a','vi:a','undo').status,'empty');assert.equal(s.h.owns('a','vi:a'),true);
+ assert.equal(s.h.move('a','vi:a','redo').status,'applied');
+ s.store.dispatch({type:'EDIT_DOC',docId:'a',text:'external'});assert.equal(s.h.owns('a','vi:a'),false);
+ s.commit('a','vi:a','again');s.writable(false);assert.equal(s.h.owns('a','vi:a'),false);s.writable(true);
+ for(let i=0;i<MAX_HISTORY_DOCUMENTS;i++){const id='evict'+i,view='vi:'+id;s.open(id,view);s.commit(id,view,'ab');}
+ assert.equal(s.h.inspect('a'),null);assert.equal(s.h.owns('a','vi:a'),false);
+ }finally{s.h.dispose();}
+});

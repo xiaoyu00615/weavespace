@@ -40,7 +40,7 @@ test('F04L-05 source editor keeps original controlled edit contract and preview 
  assert.match(s,/\{\.\.\.input\}/);
  const hook=source('apps/shell/src/document-tools/useNativeEditorInput.ts');
  const adapter=source('apps/shell/src/document-tools/native-editor-input.ts');
- assert.match(hook,/actions\.editDoc\(docId,text,source\)/);
+ assert.match(hook,/actionsRef\.current\.editDoc\(docId,text,source\)/);
  assert.match(adapter,/reconcileNativeTextareaInput\(origin\.text,dom\.value,dom\.selection\.start\)/);
  assert.match(s,/disabled=\{tab\.saving\}/);
  assert.doesNotMatch(s.slice(s.indexOf('export function PreviewPane')),/<LineNumberTextarea/);

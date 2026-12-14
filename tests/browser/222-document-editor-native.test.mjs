@@ -68,6 +68,31 @@ try{
  console.log(JSON.stringify(report.cases.at(-1)));
  assert.equal(actual,expected,'C04-PRESERVE: native append must preserve untouched CRLF/CR and Unicode');
  console.log('DOC02C C04 PASS');
+ // Real keyDown/Up events; no test-only editing entry, no synthetic history.
+ async function chord(key,modifiers){
+  const code='Key'+key.toUpperCase(),windowsVirtualKeyCode=key.toUpperCase().charCodeAt(0);
+  await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key,code,modifiers,windowsVirtualKeyCode,nativeVirtualKeyCode:windowsVirtualKeyCode});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key,code,modifiers,windowsVirtualKeyCode,nativeVirtualKeyCode:windowsVirtualKeyCode});
+ }
+ async function checkHistory(id,key,modifiers,raw,dom){
+  const start=report.edits.length;
+  await chord(key,modifiers);
+  await wait("document.querySelector('.editor__area')?.value==="+JSON.stringify(dom),id+' DOM buffer');
+  for(let i=0;i<100&&!report.edits.slice(start).some(e=>responses.get(e.id)===200);i++)await delay(100);
+  const submitted=report.edits.slice(start).filter(e=>responses.get(e.id)===200);
+  assert.equal(submitted.length,1,id+' single acknowledged edit');
+  assert.equal(submitted[0].buffer,raw,id+' exact raw buffer');
+  const caret=await ev("(()=>{const e=document.querySelector('.editor__area');return [e.selectionStart,e.selectionEnd]})()");
+  assert.deepEqual(caret,[dom.length,dom.length],id+' selection restored');
+  assert.equal(report.saves,0,'no implicit save during history');
+  report.cases.push({id,ok:true,caret,buffer:submitted[0].buffer});
+  console.log(JSON.stringify(report.cases.at(-1)));
+ }
+ await checkHistory('C01-KEY-UNDO','z',2,initial,normalized);
+ await checkHistory('C01-KEY-REDO','y',2,expected,normalized+typed);
+ await checkHistory('C01-KEY-UNDO-AGAIN','z',2,initial,normalized);
+ await checkHistory('C01-KEY-SHIFT-REDO','Z',10,expected,normalized+typed);
+ console.log('DOC02C keyboard history PASS');
 }catch(e){report.error=String(e);console.error(e);process.exitCode=1;}
 finally{
  report.edits=report.edits.map(e=>({...e,status:responses.get(e.id)??null}));

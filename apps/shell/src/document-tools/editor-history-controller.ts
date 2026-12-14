@@ -96,6 +96,15 @@ export function createEditorHistoryController(port:EditorHistoryPort){
    return {text:next.text,selection:next.selection};
   });
  }
+ // Ownership covers both directions while either stack exists; an empty
+ // direction must not silently switch to an older native browser stack.
+ function owns(id:string,view:string):boolean{
+  if(disposed||active)return false;
+  const t=target(id,view),item=ledgers.get(id);
+  if(!t||!item||!verifyOwnership(item.owner,port.getState()).owned)return false;
+  const info=item.history.inspect();
+  return info.tracked&&(info.undo>0||info.redo>0);
+ }
  function move(id:string,view:string,direction:'undo'|'redo'):EditorHistoryResult{
   pending=null;if(disposed||active)return {status:'denied'};
   const t=target(id,view);if(!t)return {status:'denied'};
@@ -113,7 +122,7 @@ export function createEditorHistoryController(port:EditorHistoryPort){
   // Selection belongs to this invocation's admitted view, not the prior view.
   return {status:'applied',selection:plan.snapshot.selection};
  }
- return Object.freeze({capture,run,commit,move,
+ return Object.freeze({capture,run,commit,move,owns,
   cancel(ticket:object){if(pending?.ticket===ticket)pending=null;},
   inspect(id:string){return ledgers.get(id)?.history.inspect()??null;},
   count:()=>ledgers.size,

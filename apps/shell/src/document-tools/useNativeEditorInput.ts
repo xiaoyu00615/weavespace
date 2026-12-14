@@ -1,33 +1,78 @@
-import {useLayoutEffect,useMemo,type ChangeEvent} from 'react';
+import {useLayoutEffect,useMemo,useRef,type ChangeEvent,type KeyboardEvent} from 'react';
+import {flushSync} from 'react-dom';
 import {useWorkspace} from '../state/WorkspaceContext';
 import {useDocumentActions} from '../state/DocumentActionsContext';
 import {captureEditSource,admitsEditSource} from '../state/edit-source.ts';
 import {useEditorHistoryAccess} from './EditorHistoryContext';
 import {createNativeEditorInput,type NativeTextSnapshot} from './native-editor-input.ts';
+import {captureTextareaSelection,restoreTextareaSelection} from '../../../../packages/document-tools/textarea-selection.ts';
+import {keyboardHistory,beforeInputHistory,type HistoryGestureContext} from './history-gesture.ts';
 
 function snapshot(node:HTMLTextAreaElement):NativeTextSnapshot{
  return {value:node.value,selection:{start:node.selectionStart,end:node.selectionEnd,direction:node.selectionDirection??'none'}};
 }
+function modalOpen():boolean{
+ return Array.from(document.querySelectorAll('dialog[open], [aria-modal="true"]:not(dialog)')).some(node=>
+  node.getClientRects().length>0&&!node.closest('[hidden], [inert]')&&getComputedStyle(node).visibility!=='hidden');
+}
 /** Thin React adapter. Never use stale render buffer for an authoritative edit. */
 export function useNativeEditorInput(docId:string,viewInstanceId:string){
  const {state,getState}=useWorkspace(),actions=useDocumentActions(),history=useEditorHistoryAccess();
+ const actionsRef=useRef(actions);
+ useLayoutEffect(()=>{actionsRef.current=actions;},[actions]);
  const lifecycle=state.docLifecycle[docId],mode=state.mode,workspaceMode=state.workspaceMode,workspaceKey=state.workspaceKey;
- const input=useMemo(()=>createNativeEditorInput({
-  history,
-  read(){
+ const binding=useMemo(()=>{
+  function read(){
    const s=getState();
    if(s.docLifecycle[docId]!==lifecycle||s.mode!==mode||s.workspaceMode!==workspaceMode||s.workspaceKey!==workspaceKey)return null;
    const tab=s.tabs.find(t=>t.docId===docId),source=captureEditSource(s,docId,viewInstanceId);
    if(!tab||tab.saving||!source||!admitsEditSource(s,docId,source,'edit'))return null;
    return {text:tab.buffer,source};
-  },
-  edit(text,source){actions.editDoc(docId,text,source);}
- }),[docId,viewInstanceId,lifecycle,mode,workspaceMode,workspaceKey,getState,actions,history]);
+  }
+  const input=createNativeEditorInput({history,read,edit(text,source){actionsRef.current.editDoc(docId,text,source);}});
+  return {read,input};
+ },[docId,viewInstanceId,lifecycle,mode,workspaceMode,workspaceKey,getState,history]);
+ const {input,read}=binding;
  useLayoutEffect(()=>()=>input.blur(),[input]);
+ function context(node:HTMLTextAreaElement,cancelable:boolean):HistoryGestureContext{
+  const origin=read(),dom=snapshot(node),composing=input.isComposing();
+  return {editorTarget:document.activeElement===node&&!node.disabled&&!node.readOnly,
+   modalOpen:modalOpen(),composing,cancelable,
+   managedHistory:!!origin&&!!captureTextareaSelection(origin.text,dom.value,dom.selection,composing)&&history()?.owns(docId,viewInstanceId)===true};
+ }
+ function move(node:HTMLTextAreaElement,direction:'undo'|'redo'){
+  const h=history();if(!h)return;
+  input.clear();
+  // flush the controlled value before restoring the selection. Do not write
+  // node.value, dispatch synthetic input, or restore into another pane.
+  const expected=flushSync(()=>{
+   const result=h.move(docId,viewInstanceId,direction);
+   if(result.status!=='applied')return null;
+   const origin=read();
+   return origin?{text:origin.text,selection:result.selection,source:origin.source}:null;
+  });
+  if(!expected)return;
+  const now=read();
+  if(!now||now.text!==expected.text||now.source.instance.viewInstanceId!==expected.source.instance.viewInstanceId||
+    now.source.owner.lifecycle!==expected.source.owner.lifecycle||document.activeElement!==node||!node.isConnected)return;
+  const selection=restoreTextareaSelection(now.text,node.value,expected.selection,input.isComposing());
+  if(selection)node.setSelectionRange(selection.start,selection.end,selection.direction);
+ }
  return {
   onNativeBeforeInput(event:InputEvent){
    if(event.defaultPrevented||!(event.currentTarget instanceof HTMLTextAreaElement))return;
-   input.beforeInput(snapshot(event.currentTarget),event.inputType,event.isComposing);
+   const node=event.currentTarget;
+   if(event.inputType==='historyUndo'||event.inputType==='historyRedo'){
+    const direction=beforeInputHistory(event.inputType,event,context(node,event.cancelable));
+    if(direction){event.preventDefault();move(node,direction);return;}
+   }
+   input.beforeInput(snapshot(node),event.inputType,event.isComposing);
+  },
+  onKeyDown(event:KeyboardEvent<HTMLTextAreaElement>){
+   const node=event.currentTarget;
+   const direction=keyboardHistory({key:event.key,ctrlKey:event.ctrlKey,metaKey:event.metaKey,altKey:event.altKey,shiftKey:event.shiftKey,
+    defaultPrevented:event.defaultPrevented,isComposing:event.nativeEvent.isComposing,keyCode:event.keyCode,repeat:event.repeat,altGraph:event.getModifierState('AltGraph')},context(node,event.cancelable));
+   if(direction){event.preventDefault();move(node,direction);}
   },
   onChange(event:ChangeEvent<HTMLTextAreaElement>){
    const native=event.nativeEvent as InputEvent;

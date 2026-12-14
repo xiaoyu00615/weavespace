@@ -62,7 +62,7 @@ export function createNativeEditorInput(port:Port){
   // text, unbound view, native undo, etc.): preserve existing edit behavior.
   cancel();port.edit(text,origin.source);return 'native';
  }
- return Object.freeze({beforeInput,input,clear,
+ return Object.freeze({beforeInput,input,clear,isComposing:()=>composing,
   compositionStart(){clear();composing=true;},
   compositionEnd(){clear();composing=false;},
   blur(){clear();composing=false;}
