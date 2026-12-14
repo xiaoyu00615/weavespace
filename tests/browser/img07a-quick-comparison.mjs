@@ -61,15 +61,16 @@ export async function verifyQuickComparison({ev,wait,send,report,chord}){
   const input=document.querySelector(${JSON.stringify(multi)}),one=document.querySelector(${JSON.stringify(single)});
   if(!input||!one||window.__wsImg08b)throw Error('IMG08B probe precondition');
   const proto=FileReader.prototype,original=proto.readAsArrayBuffer;
-  const p={starts:[],active:0,peak:0,aborts:0,error:false,files:[],original,input,capture:null};
+  const p={starts:[],events:[],active:0,peak:0,aborts:0,error:false,files:[],original,input,capture:null};
   p.capture=e=>{p.files=Array.from(e.target.files);};
   input.addEventListener('change',p.capture,{capture:true,once:true});
   window.__wsImg08b=p;
   const replace=(el,files)=>{const dt=new DataTransfer();for(const f of files)dt.items.add(f);el.files=dt.files;el.dispatchEvent(new Event('change',{bubbles:true}));};
   proto.readAsArrayBuffer=function(file){
-   p.starts.push(file.name);p.active++;p.peak=Math.max(p.peak,p.active);
-   this.addEventListener('abort',()=>p.aborts++,{once:true});
-   this.addEventListener('loadend',()=>p.active--,{once:true});
+   p.starts.push(file.name);p.active++;p.peak=Math.max(p.peak,p.active);p.events.push({event:'start',name:file.name,active:p.active,readyState:this.readyState});
+   this.addEventListener('load',()=>p.events.push({event:'load',name:file.name,active:p.active,readyState:this.readyState}),{once:true});
+   this.addEventListener('abort',()=>{p.aborts++;p.events.push({event:'abort',name:file.name,active:p.active,readyState:this.readyState});},{once:true});
+   this.addEventListener('loadend',()=>{p.events.push({event:'loadend-before-release',name:file.name,active:p.active,readyState:this.readyState});p.active--;p.events.push({event:'loadend-released',name:file.name,active:p.active,readyState:this.readyState});},{once:true});
    const result=original.call(this,file);
    if(p.starts.length===1)queueMicrotask(()=>{try{
     if(p.files.length!==4||p.active!==1)throw Error('IMG08B actual read not pending');
