@@ -82,6 +82,7 @@ export async function verifyQuickComparison({ev,wait,send,report,chord}){
   await select(multi,files);
   await wait('window.__wsImg08b?.error||('+JSON.stringify(files.slice(2))+'.every(n=>Array.from(document.querySelectorAll(".quick-comparison__pane img")).some(i=>i.alt===n&&i.complete&&i.naturalWidth>0))&&document.querySelectorAll(".quick-comparison__pane img").length===2)','IMG08B latest selection decoded');
   const evidence=await probe();
+  console.log('IMG08B-QUICK-01 raw evidence',JSON.stringify(evidence));
   assert.equal(evidence.error,false);assert.deepEqual(evidence.starts,[files[0],...files.slice(2)]);
   assert.equal(evidence.peak,1);assert.equal(evidence.active,0);assert.equal(evidence.aborts,1);
   const last=await images();assert.deepEqual(last.map(i=>i.name),files.slice(2));
