@@ -8,12 +8,15 @@ import './editor-line-numbers.css';
 
 type Props = Omit<ComponentPropsWithoutRef<'textarea'>, 'value' | 'defaultValue' | 'wrap'> & {
   value: string;
+  /** Real native beforeinput (React's synthetic event is not equivalent). */
+  onNativeBeforeInput?: (event: InputEvent) => void;
 };
 
 /** Presentation-only gutter; the native textarea remains the sole edit/accessibility control. */
 export function LineNumberTextarea({
   value,
   onChange,
+  onNativeBeforeInput,
   onScroll,
   onSelect,
   onFocus,
@@ -31,6 +34,13 @@ export function LineNumberTextarea({
   const [geometry, setGeometry] = useState<GutterMeasurement | null>(null);
   const [current, setCurrent] = useState(1);
   const [focused, setFocused] = useState(false);
+
+  useLayoutEffect(() => {
+    const node = area.current;
+    if (!node || !onNativeBeforeInput) return;
+    node.addEventListener('beforeinput', onNativeBeforeInput);
+    return () => node.removeEventListener('beforeinput', onNativeBeforeInput);
+  }, [onNativeBeforeInput]);
 
   function syncScroll(node: HTMLTextAreaElement) {
     if (labels.current) {

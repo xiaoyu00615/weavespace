@@ -36,8 +36,12 @@ test('F04L-05 source editor keeps original controlled edit contract and preview 
  const s=source('apps/shell/src/components/DocumentViews.tsx');
  assert.match(s,/<LineNumberTextarea\b/);
  assert.match(s,/value=\{tab\.buffer\}/);
- assert.match(s,/reconcileNativeTextareaInput\(tab\.buffer, event\.target\.value, event\.target\.selectionStart\)/);
- assert.match(s,/actions\.editDoc\(docId, text, source\)/);
+ assert.match(s,/useNativeEditorInput\(docId, viewInstanceId\)/);
+ assert.match(s,/\{\.\.\.input\}/);
+ const hook=source('apps/shell/src/document-tools/useNativeEditorInput.ts');
+ const adapter=source('apps/shell/src/document-tools/native-editor-input.ts');
+ assert.match(hook,/actions\.editDoc\(docId,text,source\)/);
+ assert.match(adapter,/reconcileNativeTextareaInput\(origin\.text,dom\.value,dom\.selection\.start\)/);
  assert.match(s,/disabled=\{tab\.saving\}/);
  assert.doesNotMatch(s.slice(s.indexOf('export function PreviewPane')),/<LineNumberTextarea/);
  const c=source('apps/shell/src/components/editor/LineNumberTextarea.tsx');

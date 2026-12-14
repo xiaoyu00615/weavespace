@@ -1,12 +1,10 @@
 import type { ReactNode } from 'react';
 import { LineNumberTextarea } from './editor/LineNumberTextarea';
-import { useDocumentActions } from '../state/DocumentActionsContext';
 import { useViewer } from '../capabilities/CapabilityContext';
 import { renderViewerSafely } from '../capabilities/safe-render';
 import { ViewerBoundary } from '../capabilities/ViewerBoundary';
 import { useWorkspace } from '../state/WorkspaceContext';
-import { captureEditSource } from '../state/edit-source';
-import { reconcileNativeTextareaInput } from '../../../../packages/document-tools/native-input-text.ts';
+import { useNativeEditorInput } from '../document-tools/useNativeEditorInput';
 
 const STATUS_TEXT: Record<string, string> = {
   CLEAN: '已与磁盘一致',
@@ -21,11 +19,10 @@ const STATUS_TEXT: Record<string, string> = {
 /** 源码编辑视图：受控 textarea。修改立即进入本地缓冲，live 模式下按序同步到 Core。 */
 export function EditorPane({ docId, viewInstanceId }: { docId: string; viewInstanceId: string }) {
   const { state } = useWorkspace();
-  const actions = useDocumentActions();
+  const input = useNativeEditorInput(docId, viewInstanceId);
   const tab = state.tabs.find((item) => item.docId === docId);
   if (!tab) return <div className="pane__empty">文档未打开</div>;
 
-  const source = captureEditSource(state, docId, viewInstanceId);
   const status = STATUS_TEXT[tab.documentState] ?? tab.documentState;
   const live = tab.mode === 'live';
 
@@ -39,12 +36,7 @@ export function EditorPane({ docId, viewInstanceId }: { docId: string; viewInsta
         disabled={tab.saving}
         aria-busy={tab.saving}
         aria-label={`${tab.title} 源码`}
-        onChange={(event) => {
-          if (source !== null) {
-            const text = reconcileNativeTextareaInput(tab.buffer, event.target.value, event.target.selectionStart);
-            actions.editDoc(docId, text, source);
-          }
-        }}
+        {...input}
       />
       <div className="editor__footer">
         {tab.buffer.length} 字符 · {tab.buffer.split('\n').length} 行 · {status}

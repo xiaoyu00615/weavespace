@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {createNativeEditorInput,type NativeTextSnapshot} from '../../apps/shell/src/document-tools/native-editor-input.ts';
+import {createEditorHistoryController} from '../../apps/shell/src/document-tools/editor-history-controller.ts';
+import {INITIAL_STATE,workspaceReducer} from '../../apps/shell/src/state/workspace-reducer.ts';
+import {createSyncStore} from '../../apps/shell/src/state/sync-store.ts';
+import {captureEditSource,admitsEditSource,type EditSource} from '../../apps/shell/src/state/edit-source.ts';
+import type {DocTab} from '../../apps/shell/src/state/types.ts';
+import {textareaValue} from '../../packages/document-tools/textarea-selection.ts';
+const dom=(value:string,start=value.length,end=start):NativeTextSnapshot=>({value,selection:{start,end,direction:'none'}});
+function setup(initial='a\r\nb'){
+ const store=createSyncStore(workspaceReducer,INITIAL_STATE),group=store.getState().focusedGroupId,id='a',view='vi:a';
+ const tab:DocTab={docId:id,projectId:null,path:'a.md',title:'a',extension:'.md',mode:'demo',sessionId:null,viewId:null,buffer:initial,dirty:false,documentState:'DEMO',baseVersion:null,revision:0,saving:false,lastStatus:null,errorCode:null};
+ store.dispatch({type:'OPEN_VIEW_INSTANCE',tab,groupId:group,viewInstanceId:view,hostViewId:null});store.dispatch({type:'SET_GROUP_MODE',groupId:group,mode:'editor'});store.dispatch({type:'FOCUS_GROUP',groupId:group});
+ const buffer=()=>store.getState().tabs.find(t=>t.docId===id)!.buffer;
+ let calls=0,decline=false;
+ const edit=(text:string,source:EditSource)=>{assert.ok(admitsEditSource(store.getState(),id,source,'edit'));calls++;if(!decline)store.dispatch({type:'EDIT_DOC',docId:id,text});};
+ const h=createEditorHistoryController({getState:store.getState,subscribe:store.subscribe,writable:()=>true,editDoc:(_id,text,source)=>edit(text,source)});
+ const input=createNativeEditorInput({history:()=>h,read(){const s=store.getState(),source=captureEditSource(s,id,view);return source&&admitsEditSource(s,id,source,'edit')&&!s.tabs[0].saving?{text:buffer(),source}:null;},edit});
+ return {input,h,store,buffer,calls:()=>calls,decline:()=>{decline=true;}};
+}
+test('DOC02C3A-01 native beforeinput and input record exact raw text and pre/post selection',()=>{
+ const s=setup();try{
+ s.input.beforeInput(dom('a\nb',2,3),'insertText',false);
+ assert.equal(s.input.input(dom('a\n中',3),'insertText',false),'recorded');
+ assert.equal(s.buffer(),'a\r\n中');assert.equal(s.calls(),1);
+ assert.deepEqual(s.h.move('a','vi:a','undo'),{status:'applied',selection:{start:3,end:4,direction:'none'}});
+ assert.equal(s.buffer(),'a\r\nb');assert.equal(s.calls(),2);
+ assert.deepEqual(s.h.move('a','vi:a','redo'),{status:'applied',selection:{start:4,end:4,direction:'none'}});
+ }finally{s.h.dispose();}
+});
+test('DOC02C3A-02 missing beforeinput and native history bypass recorder once',()=>{
+ const s=setup();try{
+ assert.equal(s.input.input(dom('a\nbc'),'insertText',false),'native');
+ assert.equal(s.buffer(),'a\r\nbc');assert.equal(s.calls(),1);
+ s.input.beforeInput(dom('a\nbc'),'insertText',false);
+ assert.equal(s.input.input(dom('a\nbcd'),'insertText',false),'recorded');
+ s.input.beforeInput(dom('a\nbcd'),'historyUndo',false);
+ assert.equal(s.input.input(dom('a\nbc'),'historyUndo',false),'native');
+ assert.equal(s.h.inspect('a')?.undo,0);assert.equal(s.calls(),3);
+ }finally{s.h.dispose();}
+});
+test('DOC02C3A-03 composition preserves normal edits and does not add managed history',()=>{
+ const s=setup();try{
+ s.input.compositionStart();
+ s.input.beforeInput(dom('a\nb'),'insertCompositionText',true);
+ assert.equal(s.input.input(dom('a\nb中'),'insertCompositionText',true),'native');
+ s.input.beforeInput(dom('a\nb中'),'insertCompositionText',true);
+ assert.equal(s.input.input(dom('a\nb中文'),'insertCompositionText',true),'native');
+ s.input.compositionEnd();assert.equal(s.buffer(),'a\r\nb中文');assert.equal(s.calls(),2);assert.equal(s.h.inspect('a'),null);
+ s.input.beforeInput(dom('a\nb中文'),'insertText',false);
+ assert.equal(s.input.input(dom('a\nb中文!'),'insertText',false),'recorded');assert.equal(s.h.inspect('a')?.undo,1);
+ }finally{s.h.dispose();}
+});
+test('DOC02C3A-04 stale pre-input buffer never overwrites intervening external edit',()=>{
+ const s=setup();try{
+ s.input.beforeInput(dom('a\nb'),'insertText',false);s.store.dispatch({type:'EDIT_DOC',docId:'a',text:'external'});
+ assert.equal(s.input.input(dom('a\nb!'),'insertText',false),'ignored');assert.equal(s.buffer(),'external');assert.equal(s.calls(),0);
+ }finally{s.h.dispose();}
+});
+test('DOC02C3A-05 declined recorded edit is never retried via fallback',()=>{
+ const s=setup();try{
+ s.input.beforeInput(dom('a\nb'),'insertText',false);s.decline();
+ assert.equal(s.input.input(dom('a\nb!'),'insertText',false),'unconfirmed');assert.equal(s.buffer(),'a\r\nb');assert.equal(s.calls(),1);
+ }finally{s.h.dispose();}
+});
+test('DOC02C3A-06 large ordinary native input stays editable without history',()=>{
+ const before='a'.repeat(1024*1024+1)+'\r\nb',s=setup(before),value=textareaValue(before);
+ try{s.input.beforeInput(dom(value),'insertText',false);assert.equal(s.input.input(dom(value+'!'),'insertText',false),'native');assert.equal(s.buffer(),before+'!');assert.equal(s.calls(),1);assert.equal(s.h.count(),0);}finally{s.h.dispose();}
+});
+test('DOC02C3A-07 blur clears pending capture and save lock rejects changes',()=>{
+ const s=setup();try{
+ s.input.beforeInput(dom('a\nb'),'insertText',false);s.input.blur();
+ assert.equal(s.input.input(dom('a\nb!'),'insertText',false),'native');assert.equal(s.h.count(),0);
+ s.store.dispatch({type:'TAB_PATCH',docId:'a',patch:{saving:true}});
+ assert.equal(s.input.input(dom('a\nb!?'),'insertText',false),'ignored');assert.equal(s.calls(),1);
+ }finally{s.h.dispose();}
+});

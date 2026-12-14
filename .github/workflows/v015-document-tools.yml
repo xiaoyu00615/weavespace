@@ -29,7 +29,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          node --experimental-strip-types --test tests/suites/02-plugin-lifecycle.test.ts tests/suites/03-plugin-crash.test.ts tests/suites/219-document-tools-contract.test.ts tests/suites/220-document-edit-command.test.ts tests/suites/221-document-editor-interaction.test.ts tests/suites/173-save-shortcut.test.ts tests/suites/158-ui-f04-04-line-numbers.test.ts tests/suites/223-native-input-text.test.ts tests/suites/224-editor-history-controller.test.ts 2>&1 | tee document-tools.tap
+          node --experimental-strip-types --test tests/suites/02-plugin-lifecycle.test.ts tests/suites/03-plugin-crash.test.ts tests/suites/219-document-tools-contract.test.ts tests/suites/220-document-edit-command.test.ts tests/suites/221-document-editor-interaction.test.ts tests/suites/173-save-shortcut.test.ts tests/suites/158-ui-f04-04-line-numbers.test.ts tests/suites/223-native-input-text.test.ts tests/suites/224-editor-history-controller.test.ts tests/suites/225-native-editor-input.test.ts 2>&1 | tee document-tools.tap
       - name: Typecheck
         run: npm run typecheck
       - name: Source integrity

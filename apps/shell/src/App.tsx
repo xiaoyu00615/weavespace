@@ -9,6 +9,7 @@ import { ProjectPreviewProvider } from './state/ProjectPreviewContext.tsx';
 import { MetadataProvider } from './state/MetadataContext.tsx';
 import { TrashProvider } from './state/TrashContext.tsx';
 import { WorkspaceProvider } from './state/WorkspaceContext';
+import { EditorHistoryProvider } from './document-tools/EditorHistoryContext';
 
 /**
  * Provider 层次：
@@ -23,6 +24,7 @@ export function App() {
     <WorkspaceProvider>
       <CapabilityProvider>
         <DocumentActionsProvider>
+          <EditorHistoryProvider>
           <ProjectPreviewProvider>
           <QuickFileProvider>
             {/* 回收区编排要在文件树命令之前：右键「移入回收区」走它的二段确认 */}
@@ -38,6 +40,7 @@ export function App() {
             </TrashProvider>
           </QuickFileProvider>
           </ProjectPreviewProvider>
+          </EditorHistoryProvider>
         </DocumentActionsProvider>
       </CapabilityProvider>
     </WorkspaceProvider>
