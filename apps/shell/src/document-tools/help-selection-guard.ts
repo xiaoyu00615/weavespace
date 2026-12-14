@@ -22,6 +22,9 @@ export function createHelpSelectionGuard(read:()=>HelpSelectionSnapshot|null,sub
  const stop=subscribe(()=>{check();});
  return {
   check,
+  /** Cached validity for UI affordances while a modal makes the editor inert.
+   * The final consume still performs a fresh read after the modal closes. */
+  isValid(){return valid&&!disposed&&initial!==null;},
   invalidate(){valid=false;},
   consume(){const ok=check();valid=false;return ok;},
   dispose(){if(disposed)return;disposed=true;valid=false;stop();},

@@ -6,6 +6,7 @@ import {projectDocumentTools} from '../../packages/document-tools/presentation.t
 import {searchDocumentHelp,resolveDocumentHelpAction,type ToolHelpItem} from '../../packages/document-tools/help.ts';
 import {markdownTools} from '../../plugins/markdown/tools/index.ts';
 import {createPluginRuntime} from '../../packages/plugin-runtime/index.ts';
+import {createHelpSelectionGuard,type HelpSelectionSnapshot} from '../../apps/shell/src/document-tools/help-selection-guard.ts';
 const expectedIds:readonly string[]=["heading","quote","list","bold","link","heading-2","heading-3","heading-4","heading-5","heading-6","paragraph","ordered","italic","strike","inline-code","code-block","divider","insert-image","task-list","task-check","insert-table","table-add-row","table-add-column","table-delete-row","table-delete-column","table-format"];
 const headingIds:readonly string[]=["heading","heading-2","heading-3","heading-4","heading-5","heading-6"];
 const context:DocumentToolsContext={extension:'.md',kind:'text',mode:'editor',writable:true};
@@ -111,4 +112,23 @@ test('DOC08A3-04 pointerdown during composition denies eventual click after comp
  assert.equal(guard.click(button,true),true);
  guard.pointerDown(button,true);assert.equal(guard.pointerDown(other,false),false);assert.equal(guard.click(other,false),false);
  guard.pointerDown(button,true);guard.clear();assert.equal(guard.click(button,false),false);
+});
+
+
+test('DOC06C-02 help affordance remains available while modal focus makes the editor unreadable, then revalidates on apply',()=>{
+ const snapshot:HelpSelectionSnapshot={identity:'doc:tab',editor:{},text:'abc',revision:1,compositionEpoch:0,selection:{start:0,end:2,direction:'forward'}};
+ let readable=true,notify:()=>void=()=>{};
+ const subscribe=(listener:()=>void)=>{notify=listener;return ()=>{notify=()=>{};};};
+ const guard=createHelpSelectionGuard(()=>readable?snapshot:null,subscribe);
+ assert.equal(guard.isValid(),true);
+ readable=false;
+ assert.equal(guard.isValid(),true,'modal focus alone does not invalidate cached ticket');
+ readable=true;
+ assert.equal(guard.check(),true,'apply rechecks after modal closes');
+ assert.equal(guard.consume(),true);
+ assert.equal(guard.isValid(),false);
+ const second=createHelpSelectionGuard(()=>readable?snapshot:null,subscribe);
+ readable=false;notify();
+ assert.equal(second.isValid(),false,'observed workspace changes still invalidate');
+ second.dispose();
 });
