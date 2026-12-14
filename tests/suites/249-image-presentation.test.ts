@@ -19,9 +19,9 @@ test('IMG06-02 fit or hidden viewport preserves latent normalized position',()=>
 test('IMG06-03 explicit opt-in, no sender echo, no replay on joining, cleanup',()=>{
  const link=createImagePresentationLink(),a={},b={},c={},seen:string[]=[];
  const stop=link.join(a,()=>seen.push('a'));
- link.publish(a,{kind:'zoom',zoom:1.25});assert.deepEqual(seen,[]);
+ link.publish(a,{kind:'zoom',zoom:1.25});assert.equal(seen.length,0);
  const off=link.join(b,e=>seen.push('b:'+e.kind));
- link.publish(c,{kind:'zoom',zoom:1});assert.deepEqual(seen,[]);
+ link.publish(c,{kind:'zoom',zoom:1});assert.equal(seen.length,0);
  link.publish(a,{kind:'zoom',zoom:1.25});assert.deepEqual(seen,['b:zoom']);
  off();link.publish(a,{kind:'pan',pan:{x:.2,y:.3}});assert.deepEqual(seen,['b:zoom']);stop();
 });

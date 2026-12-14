@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from 'react';
 import {ImageTools} from './tools/ImageTools.tsx';
-import {useImagePresentation} from './tools/useImagePresentation.ts';
+import {useImagePresentation} from './tools/useImagePresentation.tsx';
 import type { PluginModule } from '../../packages/plugin-runtime/index.ts';
 import type { ViewerCapability, ViewerRenderInput } from '../../packages/contracts/types.ts';
 import { BINARY_PREVIEW_EXTENSIONS } from '../../packages/contracts/readonly-preview.ts';
