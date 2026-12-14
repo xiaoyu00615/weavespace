@@ -16,7 +16,7 @@ export function ProjectPreviewPane(){
       <span className="quick-preview__badge">项目文件 · 只读</span>
       <strong className="quick-preview__name" title={state.target.path}>{state.target.path}</strong>
       <button className="chip chip--tiny" type="button" disabled={state.status!=='ready'} onClick={()=>{if(resources.open(state.target,getState().focusedGroupId))preview.close();else dispatch({type:'NOTICE',message:'无法打开只读资源窗格，请检查授权及资源预算。'});}}>在当前窗格打开</button>
-      <button className="chip chip--tiny" type="button" onClick={preview.close}>返回文档</button>
+      <button className="chip chip--tiny" type="button" aria-label="返回文档" onClick={preview.close}>返回文档</button>
     </header>
     <div className="preview quick-preview__body">
       {state.status==='loading'&&<p role="status">正在读取项目图片…</p>}

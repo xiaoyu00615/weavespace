@@ -95,7 +95,7 @@ export async function verifyCrossFormatTools({ev,wait,send,chord,report,response
  await wait('!document.querySelector(".ws-image-viewer .ws-doc-help")','image help closed');
  assert.equal(await ev('document.activeElement?.getAttribute("data-image-menu")'),'help');log('DOC07C-HELP');
  assert.equal(report.edits.length,beforeImage.edits);assert.equal(report.saves,beforeImage.saves);assert.equal(report.previewReads.length,beforeImage.reads+1);
- await click('.project-readonly-preview .quick-preview__header button');await wait('!document.querySelector(".project-readonly-preview")','return from image');
+ await click('.project-readonly-preview .quick-preview__header button[aria-label="返回文档"]');await wait('!document.querySelector(".project-readonly-preview")','return from image');
  assert.equal(await ev('fetch('+JSON.stringify(standaloneBlob)+').then(()=>false,()=>true)'),true);
  await wait(editor+'?.value==='+JSON.stringify(rawJson.replace(/\r\n/g,'\n')),'JSON source restored unchanged');
  log('DOC07C-RELEASE');console.log('DOC07C read-only image tools PASS');
@@ -121,7 +121,7 @@ export async function verifyCrossFormatTools({ev,wait,send,chord,report,response
  await navProjects();await openImage();await wait(imageReady,'fresh image after activation');
  const newBlob=await ev('document.querySelector(".ws-image-viewer img").src');assert.notEqual(newBlob,oldBlob);
  assert.equal(report.previewReads.length,lifecycleBaseline.reads+2);assert.equal(await imageZoom(),'fit');
- await click('.project-readonly-preview .quick-preview__header button');await wait('!document.querySelector(".project-readonly-preview")','reactivated image closed');
+ await click('.project-readonly-preview .quick-preview__header button[aria-label="返回文档"]');await wait('!document.querySelector(".project-readonly-preview")','reactivated image closed');
  assert.equal(await ev('fetch('+JSON.stringify(newBlob)+').then(()=>false,()=>true)'),true);
  assert.equal(report.edits.length,lifecycleBaseline.edits);assert.equal(report.saves,lifecycleBaseline.saves);
  await wait(editor+'?.value==='+JSON.stringify(rawJson.replace(/\r\n/g,'\n')),'JSON source survives plugin cycle');
