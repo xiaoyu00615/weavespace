@@ -23,10 +23,21 @@ export async function verifySharedEditorHistory({ev,wait,send,chord,report,respo
   assert.equal(body.status,'APPLIED',id+' Host semantic acceptance');
   assert.equal(edits[0].buffer,raw,id+' exact authoritative request');
   const caret=await ev('(()=>{const e='+editor(group)+';return [e.selectionStart,e.selectionEnd,e.selectionDirection,document.activeElement===e]})()');
-  assert.deepEqual(caret,[...range,true],id+' invoking pane selection/focus');
+  // The platform can canonicalize 'none' to 'forward' for a collapsed
+  // selection. Measure an independent native textarea on the same browser,
+  // rather than hardcoding a platform direction or relaxing actual endpoints.
+  const nativeDirection=range[0]===range[1]&&range[2]==='none'
+   ?await ev("(()=>{const e=document.createElement('textarea');e.value='x';e.setSelectionRange(0,0,'none');return e.selectionDirection})()")
+   :range[2];
+  const expectedCaret=[range[0],range[1],nativeDirection,true];
+  const observation={id,ok:false,group,caret,expectedCaret,requestedDirection:range[2],buffer:raw,hostStatus:body.status};
+  report.cases.push(observation);
+  console.log(JSON.stringify(observation));
+  if(range[0]===range[1]&&range[2]==='none')assert.ok(nativeDirection==='none'||nativeDirection==='forward',id+' platform collapsed direction');
+  assert.deepEqual(caret,expectedCaret,id+' invoking pane selection/focus');
   assert.equal(report.saves,0,id+' no implicit save');
-  report.cases.push({id,ok:true,group,caret,buffer:raw,hostStatus:body.status});
-  console.log(JSON.stringify(report.cases.at(-1)));
+  observation.ok=true;
+  console.log(JSON.stringify(observation));
  };
  const initialState=await read(),left=initialState.focusedGroupId,doc=initialState.tabs.find(t=>t.buffer===expected);
  assert.ok(doc,'original dirty document');
