@@ -37,6 +37,6 @@ export function RelatedImage({node}:{node:Extract<Inline,{kind:'image'}>}){
  };
  return <span className="markdown-image-reference" data-image-reference={node.reference===null?'blocked':'local'} title={node.value}>
   {active&&url&&!decodeFailed?<img src={url} alt={node.alt} draggable={false} onError={()=>setDecodeFailed(true)}/>:<span>{node.alt||'图片'} · {node.reference===null?'不支持的图片引用':active&&snapshot?.status==='loading'?'正在读取':active&&(invalid||decodeFailed)?'图片格式或解码失败':failure||active&&snapshot?.status==='error'?'图片不可读取，请确认文件树及权限':'项目图片引用（尚未读取）'}</span>}
-  {node.reference!==null&&port&&<button type="button" disabled={active&&snapshot?.status==='loading'} onClick={active&&url?()=>port.close():()=>void load()}>{active&&url?'释放图片':'加载图片'}</button>}
+  {node.reference!==null&&port&&<button type="button" disabled={active&&snapshot?.status==='loading'} onClick={active&&snapshot?.status==='ready'?()=>port.close():()=>void load()}>{active&&snapshot?.status==='ready'?'释放图片':'加载图片'}</button>}
  </span>;
 }

@@ -2,7 +2,7 @@ import {isBinaryPreviewExtension} from './readonly-preview.ts';
 /** Syntax only. The trusted Host must still verify the exact project/tree anchor. */
 function segments(path:string):boolean{
  const parts=path.split('/');
- return parts.length<=32&&parts.every(p=>p&&p!=='.'&&p!=='..'&&!p.endsWith('.')&&!p.endsWith(' ')&&p.toLowerCase()!=='.weavespace'&&!/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(p));
+ return parts.length<=32&&parts.every(p=>p&&p!=='.'&&p!=='..'&&!p.endsWith('.')&&!p.endsWith(' ')&&p.toLowerCase()!=='.weavespace'&&!/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(p));
 }
 export function localRasterReference(raw:string):string|null{
  if(typeof raw!=='string'||raw.length===0||raw.length>512||/[\u0000-\u0020\u007f-\u009f\\:%?#<>"|*()]/.test(raw))return null;

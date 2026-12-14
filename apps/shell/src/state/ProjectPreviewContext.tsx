@@ -10,15 +10,15 @@ export function ProjectPreviewProvider({children}:{children:ReactNode}){
   const [controller]=useState(()=>createProjectPreviewController(fetchProjectPreview,target=>{
     const state=getState();
     const viewer=registry.resolveViewer(target.extension);
-    return state.mode==='live'&&state.workspaceMode==='multi'&&state.workspaceKey===target.workspaceKey&&
+    return state.navKey==='projects'&&state.mode==='live'&&state.workspaceMode==='multi'&&state.workspaceKey===target.workspaceKey&&
       state.activeProjectId===target.projectId&&state.projects.some(p=>p.projectId===target.projectId&&p.status==='READY')&&
-      viewer.ok&&viewer.viewer.acceptsBytes===true;
+      viewer.ok&&viewer.providerId==='weavespace.image-viewer'&&viewer.viewer.acceptsBytes===true;
   }));
   const state=useSyncExternalStore(controller.subscribe,controller.getState,controller.getState);
   useEffect(()=>{
     const unsubscribe=subscribe((previous,current)=>{
       if(previous.activeProjectId!==current.activeProjectId||previous.workspaceKey!==current.workspaceKey||
-         previous.mode!==current.mode||previous.workspaceMode!==current.workspaceMode)controller.close();
+         previous.mode!==current.mode||previous.workspaceMode!==current.workspaceMode||previous.navKey!==current.navKey)controller.close();
       else controller.invalidate();
     });
     const stop=registry.runtime.subscribeLifecycle(()=>controller.invalidate());

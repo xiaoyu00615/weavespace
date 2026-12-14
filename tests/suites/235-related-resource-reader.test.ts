@@ -97,3 +97,18 @@ test('DOC05C2B-02 viewer render port admission and shared raster signature check
  assert.equal(imageMimeOf('a.svg',new Uint8Array([137,80,78,71,13,10,26,10])),null);
  reader.dispose();
 });
+
+test('DOC08A4-01 Windows superscript device aliases are denied in source and reference',()=>{
+ for(const name of ['COM¹.png','lpt².jpg','Com³.webp','LPT¹/ok.png']){
+  assert.equal(relatedRasterPath('docs/readme.md',name),null,name);
+ }
+ assert.equal(relatedRasterPath('docs/COM¹/readme.md','a.png'),null);
+});
+test('DOC08A4-02 ready projected bytes disappear on plugin disable; reactivation requires explicit read',async()=>{
+ const f=fixture(),reader=createRelatedResourceReader(f.port,identity),view=projectRelatedResourceReader(reader);
+ let p=view.open('./images/a.png');f.pending[0].resolve(new Uint8Array([1]));assert.equal(await p,true);assert.equal(view.getState()?.status,'ready');
+ f.binary(false);assert.equal(view.getState(),null);assert.equal(await view.open('./images/a.png'),false);
+ f.binary(true);assert.equal(view.getState(),null);assert.equal(f.pending.length,1);
+ p=view.open('./images/a.png');f.pending[1].resolve(new Uint8Array([2]));assert.equal(await p,true);assert.deepEqual(view.getState()?.bytes,new Uint8Array([2]));
+ view.close();assert.equal(view.getState(),null);reader.dispose();assert.equal(f.listeners.size,0);
+});

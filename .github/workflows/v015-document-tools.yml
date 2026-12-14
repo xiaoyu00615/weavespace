@@ -26,6 +26,21 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           npm ci --ignore-scripts
           npm ci --prefix apps/shell
+      - name: Fail-fast negative controls
+        shell: bash
+        run: |
+          # Verify that failure before a succeeding command cannot be hidden.
+          set -e
+          set -o pipefail
+          rc=0
+          bash -e -c 'exit_probe(){ return 23; }; exit_probe; echo SHOULD_NOT_RUN' > ci-failfast-probe.log 2>&1 || rc=$?
+          test "$rc" = 23
+          ! grep -q SHOULD_NOT_RUN ci-failfast-probe.log
+          rc=0
+          bash -eo pipefail -c 'node -e "process.exit(19)" 2>&1 | tee ci-pipeline-probe.log; echo SHOULD_NOT_RUN' >> ci-failfast-probe.log 2>&1 || rc=$?
+          test "$rc" = 19
+          ! grep -q SHOULD_NOT_RUN ci-failfast-probe.log
+          echo "fail-fast and pipeline negative controls PASS" >> ci-failfast-probe.log
       - name: Focused tools and existing plugin lifecycle
         shell: bash
         run: |
@@ -45,4 +60,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: document-tools-${{ matrix.os }}
-          path: document-tools.tap
+          path: |
+            document-tools.tap
+            ci-failfast-probe.log
+            ci-pipeline-probe.log

@@ -9,7 +9,6 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -46,16 +45,13 @@ export function CapabilityProvider({ children }: { children: ReactNode }) {
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState('');
 
-  // 停用插件前判断是否仍有未保存内容：用 ref 读取最新标签状态（回调不是渲染期执行的）
-  const tabsRef = useRef(state.tabs);
-  tabsRef.current = state.tabs;
-
+  // 停用门禁读取同步权威状态，避免 React 批处理期间使用旧的 dirty 快照。
   useEffect(() => {
     registry.setDirtyChecker((pluginId) => {
       const extensions = registry.runtime.status(pluginId)?.fileExtensions ?? [];
-      return hasDirtyViewerState(pluginId, tabsRef.current, extensions, registry.resolveViewer);
+      return hasDirtyViewerState(pluginId, getState().tabs, extensions, registry.resolveViewer);
     });
-  }, [registry]);
+  }, [registry,getState]);
 
   useEffect(() => {
     let alive = true;
