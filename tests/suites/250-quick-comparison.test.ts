@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createQuickComparisonController} from '../../apps/shell/src/resource-views/quick-comparison-controller.ts';
 import {loadQuickComparison} from '../../apps/shell/src/resource-views/quick-comparison-load.ts';
+import {inspectQuickViewer} from '../../apps/shell/src/resource-views/quick-viewer-preflight.ts';
 import type {QuickFileSource} from '../../apps/shell/src/state/quick-file.ts';
 const inspect=()=>({width:100,height:100});
 const source=(name='a.png',size=8):QuickFileSource=>({name,size,read:async()=>new ArrayBuffer(size)});
@@ -44,4 +45,54 @@ test('IMG07A-05 removal of loading comparison and inspector revocation fail clos
  c.deactivate();release(new ArrayBuffer(8));await p;assert.equal(c.getState().status,'empty');
  let inspected=0;const s=await c.compare([source(),source('b.png')],()=>++inspected>2?null:inspect());
  assert.equal(s.status,'error');assert.equal(s.file,null);assert.equal(s.comparison,undefined);
+});
+
+const turn=()=>new Promise<void>(resolve=>setImmediate(resolve));
+function held(name:string,started:string[]){
+ let release!:()=>void;
+ const result=new Promise<ArrayBuffer>(resolve=>{release=()=>resolve(new ArrayBuffer(8));});
+ return {input:{name,size:8,read:()=>{started.push(name);return result;}},release};
+}
+test('IMG08A-01 latest batch waits for actual old read settlement; intermediate batch never reads',async()=>{
+ const c=createQuickComparisonController(),started:string[]=[];
+ const a=held('a.png',started),b=held('b.png',started),d=held('d.png',started);
+ const first=c.compare([a.input,source('a2.png')],inspect);
+ const middle=c.compare([b.input,source('b2.png')],inspect);
+ const latest=c.compare([d.input,source('d2.png')],inspect);
+ try{
+  await turn();assert.deepEqual(started,['a.png']);
+  a.release();await turn();assert.deepEqual(started,['a.png','d.png']);
+  d.release();await latest;assert.deepEqual(c.getState().comparison?.map(f=>f.name),['d.png','d2.png']);
+ }finally{a.release();b.release();d.release();await Promise.all([first,middle,latest]);}
+});
+test('IMG08A-02 close and single/batch replacement share one outstanding read',async()=>{
+ const c=createQuickComparisonController(),started:string[]=[];
+ const a=held('single.png',started),b=held('batch.png',started),d=held('last.png',started);
+ const first=c.open([a.input]);c.remove();
+ const middle=c.compare([b.input,source('other.png')],inspect);
+ const latest=c.open([d.input]);
+ try{
+  await turn();assert.deepEqual(started,['single.png']);assert.equal(c.getState().status,'loading');
+  a.release();await turn();assert.deepEqual(started,['single.png','last.png']);
+  d.release();await latest;assert.equal(c.getState().file?.name,'last.png');assert.equal(c.getState().comparison,undefined);
+ }finally{a.release();b.release();d.release();await Promise.all([first,middle,latest]);}
+});
+test('IMG08A-03 abortable source receives cancellation; newest read begins only after settlement',async()=>{
+ const c=createQuickComparisonController(),started:string[]=[];
+ const a=held('abortable.png',started),d=held('next.png',started);
+ let signal:AbortSignal|undefined;
+ const input={...a.input,readWithSignal:(s:AbortSignal)=>{signal=s;return a.input.read();}};
+ const first=c.compare([input,source('other.png')],inspect);
+ const latest=c.open([d.input]);
+ try{
+  await turn();assert.equal(signal?.aborted,true);assert.deepEqual(started,['abortable.png']);
+  a.release();await turn();assert.deepEqual(started,['abortable.png','next.png']);
+  d.release();await latest;assert.equal(c.getState().file?.name,'next.png');
+ }finally{a.release();d.release();await Promise.all([first,latest]);}
+});
+test('IMG08A-04 local viewer preflight failure is contained; sibling remains usable',()=>{
+ const file={name:'a.png',bytes:new Uint8Array(8)};
+ assert.equal(inspectQuickViewer({acceptsBytes:true,inspectBytes(){throw Error('private plugin detail');}},file),null);
+ assert.deepEqual(inspectQuickViewer({acceptsBytes:true,inspectBytes:inspect},file),{width:100,height:100});
+ assert.equal(inspectQuickViewer({acceptsBytes:undefined,inspectBytes:inspect},file),null);
 });

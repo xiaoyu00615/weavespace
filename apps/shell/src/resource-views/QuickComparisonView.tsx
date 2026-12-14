@@ -5,10 +5,11 @@ import {ViewerBoundary} from '../capabilities/ViewerBoundary';
 import type {QuickFile} from '../state/quick-file.ts';
 import {useQuickFile} from '../state/QuickFileContext';
 import './quick-comparison.css';
+import {inspectQuickViewer} from './quick-viewer-preflight.ts';
 
 function LocalPane({file,scope}:{file:QuickFile;scope:object}){
  const viewer=useViewer(file.extension);
- const rendered=viewer.ok&&file.bytes&&viewer.viewer.acceptsBytes===true&&viewer.viewer.inspectBytes?.(file.name,file.bytes)?
+ const rendered=viewer.ok&&file.bytes&&inspectQuickViewer(viewer.viewer,file)?
   renderViewerSafely(viewer.viewer,{content:'',path:file.name,bytes:file.bytes,presentationScope:scope}):null;
  return <section className="quick-comparison__pane" aria-label={file.name} data-quick-pane={file.id}>
   <header title={file.name}>{file.name} · 只读</header>
