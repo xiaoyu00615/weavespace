@@ -127,6 +127,8 @@ export interface ViewerRenderInput {
   bytes?: Uint8Array;
   /** Optional scoped, read-only associated raster resources. */
   relatedResources?: RelatedResourceViewPort;
+  /** Opaque in-memory presentation scope, no data/read/write authority. */
+  presentationScope?: object;
 }
 
 export interface ViewerCapability {
@@ -138,6 +140,7 @@ export interface ViewerCapability {
   /** Optional static byte preflight for bounded multi-pane rendering; not a read grant. */
   inspectBytes?(path: string, bytes: Uint8Array): {readonly width:number;readonly height:number}|null;
   readonly acceptsRelatedResources?: true;
+  readonly acceptsPresentationScope?: true;
   render(input: ViewerRenderInput): unknown;
 }
 

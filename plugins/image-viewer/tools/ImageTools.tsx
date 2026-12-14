@@ -2,7 +2,7 @@ import {useRef,useState,type KeyboardEvent} from 'react';
 import {DocumentHelpPanel} from '../../../packages/document-tools/ui/DocumentHelpPanel.tsx';
 import {imageViewCommands,imageZoomLabel,applyImageViewCommand,imageHelpItems,type ImageZoom,type ImageSize,type ImageViewCommand} from './model.ts';
 type Panel='view'|'info'|'help';
-export function ImageTools({zoom,size,mime,bytes,onZoom}:{zoom:ImageZoom;size:ImageSize|null;mime:string;bytes:number;onZoom:(zoom:ImageZoom)=>void}){
+export function ImageTools({zoom,size,mime,bytes,onZoom,link}:{zoom:ImageZoom;size:ImageSize|null;mime:string;bytes:number;onZoom:(zoom:ImageZoom)=>void;link?:{enabled:boolean;toggle:()=>void}}){
  const [panel,setPanel]=useState<Panel|null>(null),root=useRef<HTMLDivElement>(null);
  const close=()=>{const trigger=root.current?.querySelector<HTMLButtonElement>('[data-image-menu="'+panel+'"]');setPanel(null);trigger?.focus();};
  const escape=(e:KeyboardEvent<HTMLDivElement>)=>{if(e.key==='Escape'&&panel){e.preventDefault();close();}};
@@ -22,6 +22,7 @@ export function ImageTools({zoom,size,mime,bytes,onZoom}:{zoom:ImageZoom;size:Im
   {panel==='help'&&<DocumentHelpPanel items={imageHelpItems} onClose={close} referenceOnly/>}
   <div className="ws-image-viewer__tools" role="group" aria-label="图片缩放">
    {imageViewCommands.map(c=>control(c,true))}
+   {link&&<button type="button" aria-label="联动查看" aria-pressed={link.enabled} disabled={!size} onClick={link.toggle} title="与其他已开启联动的图片同步缩放及拖动平移">联动</button>}
    <span data-image-zoom={zoom===null?'fit':String(zoom)}>{size?size.width+' × '+size.height+' · ':''}{imageZoomLabel(zoom)}</span>
   </div>
  </div>;

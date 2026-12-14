@@ -1,4 +1,4 @@
-import {createContext,useContext,useLayoutEffect,useRef,useState,useSyncExternalStore,type ReactNode} from 'react';
+import {createContext,useContext,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore,type ReactNode} from 'react';
 import {useWorkspace} from '../state/WorkspaceContext';
 import {useCapabilities} from '../capabilities/CapabilityContext';
 import type {ProjectPreviewTarget} from '../state/project-preview.ts';
@@ -8,13 +8,14 @@ import {planResourceComparison} from './compare-plan.ts';
 import {stageResourceComparison,type ComparisonResult} from './compare-stage.ts';
 import {createResourceReadPort} from './resource-read-port.ts';
 import {createResourceController} from './resource-controller.ts';
-import {activatePaneResource,closePaneResource,reconcilePaneResources} from './pane-resource-state.ts';
+import {activatePaneResource,closePaneResource,reconcilePaneResources,resourcePaneScope} from './pane-resource-state.ts';
 import {hasSelectedPaneResource,paneResourcesOf} from './workspace-resource-state.ts';
 import {activePaneSubject,mixedPaneTabs} from './pane-subject.ts';
 
 type Controller=ReturnType<typeof createResourceController>;
 interface ContextValue{
  controller:Controller;
+ presentationScope:object;
  admitted:ReturnType<typeof createResourceReadPort>['admitted'];
  open(target:ProjectPreviewTarget,groupId:string,placement?:Exclude<ResourceOpenPlacement,'single'>):boolean;
  compare(refs:readonly ResourceReference[],signal:AbortSignal):Promise<ComparisonResult>;
@@ -24,11 +25,13 @@ interface ContextValue{
 }
 const Context=createContext<ContextValue|null>(null);
 export function ResourcePaneProvider({children}:{children:ReactNode}){
- const {getState,subscribe,dispatch}=useWorkspace();
+ const {state,getState,subscribe,dispatch}=useWorkspace();
  const {registry}=useCapabilities();
  const [port]=useState(()=>createResourceReadPort(getState,registry));
  const [controller]=useState(()=>createResourceController(port));
  const comparisonPending=useRef(false);
+ const scopeKey=resourcePaneScope(state);
+ const presentationScope=useMemo(()=>Object.freeze({}),[scopeKey]);
  useLayoutEffect(()=>{
   const stop=subscribe((previous,current)=>{
    const next=paneResourcesOf(current);
@@ -45,7 +48,7 @@ export function ResourcePaneProvider({children}:{children:ReactNode}){
   return()=>{stop();lifecycle();controller.clear();};
  },[controller,dispatch,getState,port,registry,subscribe]);
  const value:ContextValue={
-  controller,admitted:port.admitted,
+  controller,presentationScope,admitted:port.admitted,
   open(target,groupId,placement='current-pane'){
    if(comparisonPending.current)return false;
    const viewer=registry.resolveViewer(target.extension);

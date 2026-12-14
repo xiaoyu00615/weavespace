@@ -9,6 +9,7 @@ import {createNativeDiagnostics} from './doc02c-native-diagnostics.mjs';
 import {verifyMixedResourcePanes} from './img03c-mixed-resource-panes.mjs';
 import {verifyPanePresentation} from './img04-pane-presentation.mjs';
 import {verifyResourceComparison} from './img05-resource-comparison.mjs';
+import {verifyImagePresentation} from './img06-image-presentation.mjs';
 const url=process.env.WS_A11Y_APP_URL,port=Number(process.env.WS_A11Y_CDP_PORT),dir=process.env.WS_A11Y_EVIDENCE;
 assert.equal(url,'http://127.0.0.1:5178/');
 assert.equal(port,9225);assert.ok(dir&&process.env.GITHUB_SHA);
@@ -112,6 +113,7 @@ try{
  await verifyMixedResourcePanes({ev,wait,send,chord,report,responses,finished});
  await verifyPanePresentation({ev,wait,report});
  await verifyResourceComparison({ev,wait,report,responses,finished});
+ await verifyImagePresentation({ev,wait,send,report,responses,finished});
 }catch(e){report.error=String(e);console.error(e);process.exitCode=1;await diagnostics.probe(ev,ws?.readyState===1);console.error('DOC02C read-only failure diagnostics',JSON.stringify(diagnostics.report));}
 finally{
  report.edits=report.edits.map(e=>({...e,status:responses.get(e.id)??null}));

@@ -56,7 +56,9 @@ try {
  $jsonBefore = (Get-FileHash -LiteralPath $json -Algorithm SHA256).Hash
  # Native-only fourth valid path; no global fixture changes.
  [System.IO.File]::Copy((Join-Path $fixture 'project-a/fixture.png'),(Join-Path $fixture 'project-a/fixture-copy.png'))
- $imageNames = @('fixture.png','fixture.jpg','fixture.webp','invalid.png','fixture-copy.png')
+ node tests/browser/img06-fixtures.mjs (Join-Path $fixture 'project-a')
+ if ($LASTEXITCODE -ne 0) { throw 'IMG06 fixture generation failed' }
+ $imageNames = @('fixture.png','fixture.jpg','fixture.webp','invalid.png','fixture-copy.png','compare-wide.png','compare-large.png')
  $imageBefore = @{}
  foreach ($name in $imageNames) { $imageBefore[$name] = (Get-FileHash -LiteralPath (Join-Path $fixture ('project-a/'+$name)) -Algorithm SHA256).Hash }
  $vite = Start-Process -FilePath $nodePath -ArgumentList @('node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5178','--strictPort') -WorkingDirectory (Join-Path $root 'apps/shell') -RedirectStandardOutput (Join-Path $ev 'shell.stdout.log') -RedirectStandardError (Join-Path $ev 'shell.stderr.log') -PassThru
