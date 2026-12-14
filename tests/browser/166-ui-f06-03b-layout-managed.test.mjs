@@ -207,15 +207,17 @@ try{
  await test('M05b-fallback-text-dirty-blocks-plugin-deactivation',async()=>{
    await wait(live(B));
    assert.equal(await ev("document.querySelectorAll('.tree__dot--dirty').length"),0,'no earlier dirty project file may satisfy the stop guard');
-   assert.equal(await ev("(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==='fallback.json');if(!n)return false;n.closest('.tree__row').click();return true})()"),true);
+   assert.equal(await ev("(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==='fallback.yaml');if(!n)return false;n.closest('.tree__row').click();return true})()"),true);
    await wait("document.querySelector('.editor__area')?.value==="+JSON.stringify('{"fixture":true}\n'));
    await ev("(()=>{const e=document.querySelector('.editor__area');e.focus();e.setSelectionRange(e.value.length,e.value.length)})()");
+   // JSON now has an exact owner. YAML remains a true plaintext fallback.
+   assert.equal(await ev("!!document.querySelector('.ws-doc-tools')"),false,'unknown extension does not acquire exact-format tools');
    const editCount=report.responses.filter(q=>q.path==='/api/edit'&&q.status===200).length;
    await send('Input.insertText',{text:'FALLBACK_DIRTY'});
    await wait("document.querySelector('.editor__area')?.value.endsWith('FALLBACK_DIRTY')&&!!document.querySelector('.statusbar__dirty')");
    for(let i=0;i<60&&report.responses.filter(q=>q.path==='/api/edit'&&q.status===200).length<=editCount;i++)await delay(100);
    assert.ok(report.responses.filter(q=>q.path==='/api/edit'&&q.status===200).length>editCount,'real Host edit must be acknowledged');
-   assert.deepEqual(await ev("[...document.querySelectorAll('.tree__dot--dirty')].map(e=>e.closest('.tree__row')?.querySelector('.tree__name')?.textContent.trim())"),['fallback.json'],'only fallback JSON is dirty');
+   assert.deepEqual(await ev("[...document.querySelectorAll('.tree__dot--dirty')].map(e=>e.closest('.tree__row')?.querySelector('.tree__name')?.textContent.trim())"),['fallback.yaml'],'only fallback YAML is dirty');
    const before=await snapshot('fallback-dirty');
    const pref=()=>ev("JSON.parse(localStorage.getItem('ws:preferences:v1:plugins')||'{}').overrides?.['weavespace.plaintext']??null");
    const previous=await pref();

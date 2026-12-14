@@ -51,7 +51,7 @@ try {
   Wait-Ready { $s=Invoke-RestMethod -Uri 'http://127.0.0.1:5177/api/workspace/state' -TimeoutSec 2; $s.status -eq 'APPLIED' -and $s.projects.Count -eq 2 -and $s.workspaceMode -eq 'multi' } $dockHost 'Managed Host'
   $doc = Join-Path $fixture 'project-a/README.md'
   $before = (Get-FileHash -LiteralPath $doc -Algorithm SHA256).Hash
-  $fallback = Join-Path $fixture 'project-a/fallback.json'
+  $fallback = Join-Path $fixture 'project-a/fallback.yaml'
   $fallbackBefore = (Get-FileHash -LiteralPath $fallback -Algorithm SHA256).Hash
   $imageHashes = @{}
   foreach ($name in @('fixture.png','fixture.jpg','fixture.webp','invalid.png','rename-source.custom')) { $imageHashes[$name] = (Get-FileHash -LiteralPath (Join-Path $fixture "project-a/$name") -Algorithm SHA256).Hash }

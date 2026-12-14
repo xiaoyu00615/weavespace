@@ -227,9 +227,9 @@ test('S10A-05 停用 Markdown → .md 由通用文本能力接管；树与 Core 
   assert.equal(fallback.ok, true, '停用 Markdown 后 .md 仍必须有可用查看器');
   if (fallback.ok) assert.equal(fallback.provider.pluginId, txt.id);
 
-  // 通用文本插件仍只暴露只读查看能力
+  // 查看器仍只读；新增工具为独立声明，不扩大查看器的写入权限。
   const txtRecord = runtime.status(txt.id);
-  assert.deepEqual(txtRecord?.capabilities, ['file.viewer']);
+  assert.deepEqual(txtRecord?.capabilities, ['file.viewer', 'document.tools', 'document.edit-commands']);
 
   // 未知扩展名可回退到已启用的纯文本插件，便于编辑 .json/.ts/.py/.yaml 等文本文件。
   // 精确查看器仍优先；回退不可用时保留原始缺失诊断。
