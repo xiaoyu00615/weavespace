@@ -54,6 +54,9 @@ try {
  $plainBefore = (Get-FileHash -LiteralPath $plain -Algorithm SHA256).Hash
  $json = Join-Path $fixture 'project-a/lossless.json'
  $jsonBefore = (Get-FileHash -LiteralPath $json -Algorithm SHA256).Hash
+ $imageNames = @('fixture.png','fixture.jpg','fixture.webp','invalid.png')
+ $imageBefore = @{}
+ foreach ($name in $imageNames) { $imageBefore[$name] = (Get-FileHash -LiteralPath (Join-Path $fixture ('project-a/'+$name)) -Algorithm SHA256).Hash }
  $vite = Start-Process -FilePath $nodePath -ArgumentList @('node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5178','--strictPort') -WorkingDirectory (Join-Path $root 'apps/shell') -RedirectStandardOutput (Join-Path $ev 'shell.stdout.log') -RedirectStandardError (Join-Path $ev 'shell.stderr.log') -PassThru
  Wait-Ready { (Invoke-WebRequest -Uri $env:WS_A11Y_APP_URL -TimeoutSec 2).StatusCode -eq 200 } $vite 'Shell'
  $chrome = Start-Process -FilePath $chromePath -ArgumentList @('--headless=new','--no-first-run','--no-default-browser-check','--disable-background-networking','--remote-debugging-address=127.0.0.1','--remote-debugging-port=9225',('--user-data-dir="' + $profile + '"'),'--window-size=1280,900',$env:WS_A11Y_APP_URL) -RedirectStandardOutput (Join-Path $ev 'chrome.stdout.log') -RedirectStandardError (Join-Path $ev 'chrome.stderr.log') -PassThru
@@ -66,6 +69,14 @@ try {
  $jsonAfter = (Get-FileHash -LiteralPath $json -Algorithm SHA256).Hash
  @{before=$before;after=$after;unchanged=($before -eq $after);notesBefore=$notesBefore;notesAfter=$notesAfter;notesUnchanged=($notesBefore -eq $notesAfter);plainBefore=$plainBefore;plainAfter=$plainAfter;plainUnchanged=($plainBefore -eq $plainAfter);jsonBefore=$jsonBefore;jsonAfter=$jsonAfter;jsonUnchanged=($jsonBefore -eq $jsonAfter);exit=$rc;sha=$env:GITHUB_SHA} | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'fixture-integrity.json')
  if ($before -ne $after -or $notesBefore -ne $notesAfter -or $plainBefore -ne $plainAfter -or $jsonBefore -ne $jsonAfter) { throw 'Unexpected implicit disk write' }
+ $imageEvidence = @()
+ foreach ($name in $imageNames) {
+  $hash = (Get-FileHash -LiteralPath (Join-Path $fixture ('project-a/'+$name)) -Algorithm SHA256).Hash
+  $imageEvidence += @{name=$name;before=$imageBefore[$name];after=$hash;unchanged=($hash -eq $imageBefore[$name])}
+ }
+ $imageEvidence | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'resource-fixture-integrity.json')
+ if (@($imageEvidence | Where-Object { -not $_.unchanged }).Count -ne 0) { throw 'Unexpected resource fixture write' }
+ Write-Host 'IMG03C image fixture SHA256 integrity PASS'
  if ($rc -ne 0) { throw "DOC02C native gate failed: $rc" }
 } finally {
  try { Stop-Owned $chrome } finally { try { Stop-Owned $vite } finally { Stop-Owned $hostProc } }

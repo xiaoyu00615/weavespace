@@ -6,12 +6,13 @@ import {verifySharedEditorHistory} from './doc02c-shared-history.mjs';
 import {verifyEditorLifecycle} from './doc02c-editor-lifecycle.mjs';
 import {verifyDocumentTools} from './doc03b2-document-tools.mjs';
 import {createNativeDiagnostics} from './doc02c-native-diagnostics.mjs';
+import {verifyMixedResourcePanes} from './img03c-mixed-resource-panes.mjs';
 const url=process.env.WS_A11Y_APP_URL,port=Number(process.env.WS_A11Y_CDP_PORT),dir=process.env.WS_A11Y_EVIDENCE;
 assert.equal(url,'http://127.0.0.1:5178/');
 assert.equal(port,9225);assert.ok(dir&&process.env.GITHUB_SHA);
 const initial='first\r\nsecond\rthird\nlast 😀',typed='!';
 const expected=initial+typed,normalized=initial.replace(/\r\n?/g,'\n');
-const report={sha:process.env.GITHUB_SHA,scope:'actual managed Host/Chrome; synthetic fixture only',cases:[],edits:[],saves:0,previewReads:[],externalImages:0};
+const report={sha:process.env.GITHUB_SHA,scope:'actual managed Host/Chrome; synthetic fixture only',cases:[],edits:[],opens:0,saves:0,previewReads:[],externalImages:0};
 const diagnostics=createNativeDiagnostics();report.diagnostics=diagnostics.report;
 let ws,seq=0;const pending=new Map(),delay=ms=>new Promise(r=>setTimeout(r,ms));
 async function http(path){const r=await fetch('http://127.0.0.1:'+port+path,{signal:AbortSignal.timeout(5000)});assert.ok(r.ok);return r.json();}
@@ -38,6 +39,7 @@ try{
    const q=m.params.request,path=new URL(q.url).pathname;
    if(path==='/api/readonly-preview'&&q.method==='POST'){const v=JSON.parse(q.postData);report.previewReads.push({id:m.params.requestId,projectId:v.projectId,path:v.path});}
    if(new URL(q.url).hostname==='example.invalid')report.externalImages++;
+   if(path==='/api/open'&&q.method==='POST')report.opens++;
    if(path==='/api/save'&&q.method==='POST')report.saves++;
    if(path==='/api/edit'&&q.method==='POST'){
     let buffer=null;try{buffer=JSON.parse(q.postData).buffer;}catch{}
@@ -105,6 +107,7 @@ try{
  await verifySharedEditorHistory({ev,wait,send,chord,report,responses,finished,initial,expected,normalized});
  await verifyEditorLifecycle({ev,wait,send,chord,report,responses,finished,initial,expected,normalized});
  await verifyDocumentTools({ev,wait,send,chord,report,responses,finished});
+ await verifyMixedResourcePanes({ev,wait,send,chord,report,responses,finished});
 }catch(e){report.error=String(e);console.error(e);process.exitCode=1;await diagnostics.probe(ev,ws?.readyState===1);console.error('DOC02C read-only failure diagnostics',JSON.stringify(diagnostics.report));}
 finally{
  report.edits=report.edits.map(e=>({...e,status:responses.get(e.id)??null}));

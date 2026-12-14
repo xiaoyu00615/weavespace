@@ -38,7 +38,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Native browser scripts syntax gate
         run: |
-          foreach ($script in @('tests/browser/222-document-editor-native.test.mjs','tests/browser/doc02c-native-diagnostics.mjs','tests/browser/doc02c-shared-history.mjs','tests/browser/doc02c-editor-lifecycle.mjs','tests/browser/doc03b2-document-tools.mjs','tests/browser/doc05c-document-resources-help.mjs','tests/browser/doc07-document-cross-format.mjs','tools/browser/side-dock-managed-host.mjs')) {
+          foreach ($script in @('tests/browser/222-document-editor-native.test.mjs','tests/browser/doc02c-native-diagnostics.mjs','tests/browser/img03c-mixed-resource-panes.mjs','tests/browser/doc02c-shared-history.mjs','tests/browser/doc02c-editor-lifecycle.mjs','tests/browser/doc03b2-document-tools.mjs','tests/browser/doc05c-document-resources-help.mjs','tests/browser/doc07-document-cross-format.mjs','tools/browser/side-dock-managed-host.mjs')) {
             node --check $script
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
