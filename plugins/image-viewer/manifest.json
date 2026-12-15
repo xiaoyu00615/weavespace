@@ -9,7 +9,8 @@
     ".webp"
   ],
   "provides": [
-    "file.viewer"
+    "file.viewer",
+    "document.tools"
   ],
   "requires": [
     "weavespace.document"

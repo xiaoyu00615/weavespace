@@ -6,6 +6,7 @@ import type { ViewerCapability, ViewerRenderInput } from '../../packages/contrac
 import { BINARY_PREVIEW_EXTENSIONS } from '../../packages/contracts/readonly-preview.ts';
 import { imageMimeOf } from './format.ts';
 import {rasterDimensions} from './raster-dimensions.ts';
+import {imageHelpBundle} from './tools/model.ts';
 import './viewer.css';
 
 function ImageView({input}: {input: ViewerRenderInput}) {
@@ -37,5 +38,5 @@ function ImageView({input}: {input: ViewerRenderInput}) {
 }
 export function createImageViewerClientModule():PluginModule {
   const viewer:ViewerCapability={apiVersion:'1',extensions:BINARY_PREVIEW_EXTENSIONS,acceptsBytes:true,acceptsPresentationScope:true,inspectBytes:rasterDimensions,render:input=><ImageView input={input}/>};
-  return {capabilities:{'file.viewer':viewer}};
+  return {capabilities:{'file.viewer':viewer,'document.tools':imageHelpBundle}};
 }

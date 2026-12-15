@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {applyImageViewCommand,stepImageZoom,imageZoomLabel,imageHelpBundle,imageHelpItems,imageViewCommands} from '../../plugins/image-viewer/tools/model.ts';
 import {parseDocumentTools} from '../../packages/document-tools/registry.ts';
@@ -19,4 +20,13 @@ test('DOC07C-02 shared offline help has no edit actions, exact supported raster 
  assert.equal(imageHelpItems.length,5);assert.ok(imageHelpItems.every(i=>i.owner==='weavespace.image-viewer'&&!i.action));
  assert.deepEqual(searchDocumentHelp(imageHelpItems,'16 MiB').map(i=>i.entry.id),['formats']);
  assert.deepEqual(searchDocumentHelp(imageHelpItems,'原始大小').map(i=>i.entry.id),['actual']);
+});
+
+
+test('DOC09C image viewer registers its offline help as a document-tools contribution',()=>{
+ const manifest=JSON.parse(readFileSync(new URL('../../plugins/image-viewer/manifest.json',import.meta.url),'utf8'));
+ const client=readFileSync(new URL('../../plugins/image-viewer/client.tsx',import.meta.url),'utf8');
+ assert.ok(manifest.provides.includes('document.tools'));
+ assert.ok(client.includes("'document.tools':imageHelpBundle"));
+ assert.deepEqual(imageHelpBundle.commands,[]);
 });

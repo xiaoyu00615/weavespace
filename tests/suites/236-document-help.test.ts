@@ -6,6 +6,7 @@ import {projectDocumentTools} from '../../packages/document-tools/presentation.t
 import {searchDocumentHelp,resolveDocumentHelpAction,type ToolHelpItem} from '../../packages/document-tools/help.ts';
 import {markdownTools} from '../../plugins/markdown/tools/index.ts';
 import {createPluginRuntime} from '../../packages/plugin-runtime/index.ts';
+import {createHelpSelectionGuard,type HelpSelectionSnapshot} from '../../apps/shell/src/document-tools/help-selection-guard.ts';
 const expectedIds:readonly string[]=["heading","quote","list","bold","link","heading-2","heading-3","heading-4","heading-5","heading-6","paragraph","ordered","italic","strike","inline-code","code-block","divider","insert-image","task-list","task-check","insert-table","table-add-row","table-add-column","table-delete-row","table-delete-column","table-format"];
 const headingIds:readonly string[]=["heading","heading-2","heading-3","heading-4","heading-5","heading-6"];
 const context:DocumentToolsContext={extension:'.md',kind:'text',mode:'editor',writable:true};
@@ -17,7 +18,19 @@ test('DOC06A-01 real Markdown offline help is validated and retained in read-onl
   assert.deepEqual(help.map(i=>i.entry.id),expectedIds);
   assert.equal(help[0].key,'weavespace.markdown:heading');
  }
- assert.equal(projectDocumentTools([],context).help,undefined);
+ const fallback=projectDocumentTools([],context).help!;
+ assert.equal(fallback.length,1);assert.equal(fallback[0].owner,'weavespace.core');
+ assert.match(fallback[0].entry.body,/\.md/);
+});
+test('DOC09D unknown-format help describes toolbar capability without claiming the file is read-only',()=>{
+ const fallback=projectDocumentTools([],{...context,extension:'.unknown',kind:'binary',writable:false}).help!;
+ assert.equal(fallback.length,1);
+ assert.equal(fallback[0].entry.title,'格式工具说明');
+ assert.match(fallback[0].entry.body,/此工具栏不提供格式编辑命令/);
+ assert.match(fallback[0].entry.body,/主编辑器/);
+ assert.match(fallback[0].entry.body,/权限状态/);
+ assert.doesNotMatch(fallback[0].entry.body,/只读资源|只读文件|只读查看/);
+ assert.match(fallback[0].entry.example??'',/无专属格式工具/);
 });
 test('DOC06A-02 offline literal search includes title, body, example, symbols and Unicode',()=>{
  const bundle=parseDocumentTools(markdownTools,['.md','.markdown'])!;
@@ -42,10 +55,10 @@ test('DOC06A-04 active owner and extension lifecycle control help visibility',as
  const bundle:DocumentToolsCapability={apiVersion:1,extensions:['.md'],commands:[],help:[{id:'guide',title:'Title',body:'Local help'}]};
  assert.equal(runtime.register({id:'fixture.help',version:'0.1.0',apiVersion:'0.1',fileExtensions:['.md'],provides:['document.tools'],requires:[],requestedPermissions:['workspace.ui'],activationEvents:[],entrypoints:{client:'./client.ts'}},{capabilities:{'document.tools':bundle}}).ok,true);
  const get=(c=context)=>projectDocumentTools(collectDocumentTools(runtime,c),c).help;
- assert.equal(get(),undefined);
- await runtime.activate('fixture.help');assert.equal(get()?.length,1);
- assert.equal(get({...context,extension:'.txt'}),undefined);
- await runtime.deactivate('fixture.help');assert.equal(get(),undefined);
+ assert.equal(get()?.[0].owner,'weavespace.core');
+ await runtime.activate('fixture.help');assert.equal(get()?.[0].owner,'fixture.help');
+ assert.equal(get({...context,extension:'.txt'})?.[0].owner,'weavespace.core');
+ await runtime.deactivate('fixture.help');assert.equal(get()?.[0].owner,'weavespace.core');
 });
 
 test('DOC06B-01 all 26 edit commands have exactly one nonempty owner-local help example',()=>{
@@ -110,3 +123,36 @@ test('DOC08A3-04 pointerdown during composition denies eventual click after comp
  guard.pointerDown(button,true);assert.equal(guard.pointerDown(other,false),false);assert.equal(guard.click(other,false),false);
  guard.pointerDown(button,true);guard.clear();assert.equal(guard.click(button,false),false);
 });
+
+
+test('DOC06C-03 help affordance remains available while modal focus makes the editor unreadable, then revalidates on apply',()=>{
+ const snapshot:HelpSelectionSnapshot={identity:'doc:tab',editor:{},text:'abc',revision:1,compositionEpoch:0,selection:{start:0,end:2,direction:'forward'}};
+ let readable=true,notify:()=>void=()=>{};
+ const subscribe=(listener:()=>void)=>{notify=listener;return ()=>{notify=()=>{};};};
+ const guard=createHelpSelectionGuard(()=>readable?snapshot:null,subscribe);
+ assert.equal(guard.isValid(),true);
+ readable=false;
+ assert.equal(guard.isValid(),true,'modal focus alone does not invalidate cached ticket');
+ readable=true;
+ assert.equal(guard.check(),true,'apply rechecks after modal closes');
+ assert.equal(guard.consume(),true);
+ assert.equal(guard.isValid(),false);
+ guard.dispose();
+ assert.equal(guard.consume(),false);
+ const second=createHelpSelectionGuard(()=>readable?snapshot:null,subscribe);
+ readable=false;notify();
+ assert.equal(second.isValid(),false,'observed workspace changes still invalidate');
+ second.dispose();
+});
+
+ test('DOC09E fallback help never promises editing or saving when text context is not writable',()=>{
+  for(const c of [{...context,writable:false},{...context,writable:false,mode:'preview' as const}]){
+   const item=projectDocumentTools([],c).help![0];
+   assert.match(item.entry.body,/权限/);
+   assert.doesNotMatch(item.entry.body,/你仍可在源码编辑区直接编辑|切换至源码模式后可直接编辑/);
+   assert.doesNotMatch(item.entry.example??'',/使用 Ctrl\+S 保存/);
+   assert.equal(item.action,undefined);
+  }
+  const writable=projectDocumentTools([],context).help![0];
+  assert.match(writable.entry.example??'',/Ctrl\+S/);
+ });
