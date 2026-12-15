@@ -227,6 +227,10 @@ try{
  assert.equal(p03Settings,true,'P03 settings entry must be present in the production Shell');
  await click('#workbench-navigation-settings');await wait('!!document.querySelector(".ws-navigation-settings[open]")');
  assert.equal(await ev('document.activeElement?.getAttribute("data-navigation-visible")'),'trash','native modal moves focus to first editable control');
+ await p.send('Input.dispatchKeyEvent',{type:'keyDown',key:'P',code:'KeyP',modifiers:10,windowsVirtualKeyCode:80});
+ await p.send('Input.dispatchKeyEvent',{type:'keyUp',key:'P',code:'KeyP',modifiers:10,windowsVirtualKeyCode:80});
+ await delay(100);
+ assert.equal(await ev('!!document.querySelector(".ws-command-palette[open]")'),false,'Ctrl+Shift+P must not escape the navigation modal');
  assert.equal(await ev('!!document.querySelector("[data-navigation-setting=projects] [data-navigation-visible]")'),false,'projects cannot be hidden');
  assert.equal(await ev('!!document.querySelector("[data-navigation-setting=projects] [data-navigation-move-group]")'),false,'projects cannot change group');
  assert.equal(await ev('!!document.querySelector("[data-navigation-setting=plugins] [data-navigation-visible]")'),false,'plugin manager cannot be hidden');
@@ -293,7 +297,7 @@ try{
  await click('.ws-navigation-settings__cancel');await wait('!document.querySelector(".ws-navigation-settings[open]")');
  assert.equal(await ev('localStorage.getItem("ws:preferences:v1:primary-navigation")'),beforeFailedWrite,'cancel after failed write still preserves committed bytes');
  await screenshot('P03-navigation-settings-restored');
- pass('P03',{scope:'native modal focus/cancel and mutual exclusion, protected entries, real mouse visibility/group changes, current-page fallback, active provider preserved, restart persistence, reset defaults, failed storage write, 1600x900/1024x660/800x560/600x480'});
+ pass('P03',{scope:'native modal focus/cancel, mutual exclusion and shortcut blocking, protected entries, real mouse visibility/group changes, current-page fallback, active provider preserved, restart persistence, reset defaults, failed storage write, 1600x900/1024x660/800x560/600x480'});
 
  await closeBrowser();
  assert.deepEqual(results.map(x=>x.id),['B01','B02','B03','B04','B05','B06','B07','P03']);
