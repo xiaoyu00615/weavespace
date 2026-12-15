@@ -213,6 +213,7 @@ try{
    // JSON now has an exact owner. YAML remains a true plaintext fallback.
    await wait("!!document.querySelector('.ws-doc-tools [data-doc-menu=\"@help\"]')");
    assert.deepEqual(await ev("[...document.querySelectorAll('.ws-doc-tools [data-doc-menu]')].map(e=>e.dataset.docMenu)"),['@help'],'unknown extension has Help only, never exact-format tools');
+   const count=path=>report.requests.filter(q=>q.path===path).length;
    const helpBefore={edit:count('/api/edit'),save:count('/api/save')};
    await click('.ws-doc-tools [data-doc-menu="@help"]');
    await wait("!!document.querySelector('dialog.ws-doc-help[open] .ws-doc-help__entry')");

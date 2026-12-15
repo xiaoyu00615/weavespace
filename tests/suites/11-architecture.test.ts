@@ -50,7 +50,7 @@ test('CT-11 新增只读查看器插件：仅靠 manifest + module 即可工作�
     const { imageHelpBundle } = await import('../../plugins/image-viewer/tools/model.ts');
     assert.deepEqual(imageHelpBundle.commands, [], '图片帮助不得贡献编辑命令');
     assert.ok(imageHelpBundle.help?.length, '必须实际提供帮助内容');
-    assert.ok(imageHelpBundle.help.every(entry => !entry.action), '帮助不得绑定编辑动作');
+    assert.ok(imageHelpBundle.help.every(entry => !entry.insertCommand), '帮助不得绑定编辑动作');
   } finally {
     await h.cleanup();
   }
