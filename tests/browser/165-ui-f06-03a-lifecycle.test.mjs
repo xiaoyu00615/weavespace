@@ -67,7 +67,24 @@ try{
    await click(button);await wait(status('启用中'));assert.equal(await disabled(),true);
    await click('#release-start');await wait(status('已启用'));await wait(exists(tab));assert.equal(await disabled(),false);
  });
- exit=report.cases.length===4&&report.cases.every(x=>x.ok)?0:1;
+ await test('A05-plugin-catalog-view-mode-survives-reload-and-rejects-invalid-state',async()=>{
+   const key='ws:preferences:v1:plugin-catalog-view';
+   await click('[data-plugin-view="cards"]');
+   assert.deepEqual(await ev("JSON.parse(localStorage.getItem("+JSON.stringify(key)+"))"),{version:1,viewMode:'cards'});
+   await click('[data-plugin-view="list"]');
+   assert.deepEqual(await ev("JSON.parse(localStorage.getItem("+JSON.stringify(key)+"))"),{version:1,viewMode:'list'});
+   await send('Page.reload',{ignoreCache:true});
+   await wait("document.querySelector('[data-lifecycle-ready]')?.dataset.lifecycleReady==='true'");
+   await wait(exists('[data-plugin-view="list"]'));
+   assert.equal(await ev("document.querySelector('[data-plugin-view=\\"list\\"]')?.getAttribute('aria-pressed')"),'true','saved list mode must restore after a real page reload');
+
+   await ev("localStorage.setItem("+JSON.stringify(key)+",'{\\"version\\":2,\\"viewMode\\":\\"list\\"}')");
+   await send('Page.reload',{ignoreCache:true});
+   await wait("document.querySelector('[data-lifecycle-ready]')?.dataset.lifecycleReady==='true'");
+   await wait(exists('[data-plugin-view="cards"]'));
+   assert.equal(await ev("document.querySelector('[data-plugin-view=\\"cards\\"]')?.getAttribute('aria-pressed')"),'true','invalid stored preference must safely fall back to cards');
+ });
+ exit=report.cases.length===5&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'lifecycle-browser.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);
