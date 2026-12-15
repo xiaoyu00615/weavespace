@@ -1,5 +1,5 @@
 import {coreAliasForKey} from '../capabilities/primary-page-descriptor.ts';
-import type {CoreNavKey,NavKey,PluginNavKey} from '../state/types.ts';
+import type {NavKey,PluginNavKey} from '../state/types.ts';
 
 export type NavigationPosition='top'|'bottom';
 export type NavigationGlyph='projects'|'trash'|'plugins'|'diagnostics'|'commands'|'expand'|'collapse';
@@ -36,7 +36,6 @@ export const CORE_NAVIGATION_ITEMS:readonly NavigationRow[]=Object.freeze([
 const OWNER=/^[a-z][a-z0-9.-]{2,100}$/;
 const LOCAL=/^[a-z][a-z0-9-]{0,47}$/;
 const PLUGIN_KEY=/^plugin:[a-z][a-z0-9.-]{2,100}:[a-z][a-z0-9-]{0,47}$/;
-const CORE_KEYS=new Set<CoreNavKey>(['projects','trash','plugins','diagnostics']);
 
 function validPage(page:NavigationPageSource):boolean{
  return !!page&&typeof page==='object'&&typeof page.owner==='string'&&OWNER.test(page.owner)&&
