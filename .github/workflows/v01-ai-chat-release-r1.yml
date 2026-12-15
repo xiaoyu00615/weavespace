@@ -24,6 +24,7 @@ on:
       - fix/v01-audit-f03-ai-lifecycle
       - fix/v01-audit-f04-plugin-runtime
       - fix/doc-tools-merge-01
+      - fix/page-plugin-00-main-regressions
       - fix/v01-audit-f05-shortcut-arbitration
       - wip/v01-final-delivery-integration
       - wip/img-view-multi-pane
