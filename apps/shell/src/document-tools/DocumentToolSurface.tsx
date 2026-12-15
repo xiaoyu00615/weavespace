@@ -76,6 +76,8 @@ export function DocumentToolSurface({model,canInvoke,invoke,beginHelp,compositio
   return ()=>window.removeEventListener('resize',reposition);
  },[open]);
  const help=model.help??[];
+ // Help without an owner-local edit action is reference material, not a command surface.
+ const referenceOnly=help.length>0&&!help.some(item=>item.action);
  const toggle=(key:string,trigger?:HTMLButtonElement)=>{
   if(key==='@help'&&open!==key)setHelpSession(beginHelp?.()??null);
   else if(helpSession){helpSession.dispose();setHelpSession(null);}
@@ -157,6 +159,7 @@ export function DocumentToolSurface({model,canInvoke,invoke,beginHelp,compositio
    </div>)}
   </div>}
   {open==='@help'&&!!help.length&&<DocumentHelpPanel items={help} onClose={closeMenu}
+   referenceOnly={referenceOnly}
    canApply={helpSession?.canApply} apply={item=>{
     const applied=helpSession?.apply(item)===true;
     setOpen(null);
