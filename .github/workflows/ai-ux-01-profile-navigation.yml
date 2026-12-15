@@ -41,12 +41,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git grep -nI -E 'projects|navKey|CoreNavKey|PluginNavKey|SET_NAV_KEY|workbench-nav-|primaryPages|PrimaryPageCapability|resolvePrimaryNavKey|persistableNavKey|data-primary-(nav|page)|navigate.projects|shell-navigation-items|shell-navigation-bottom-items|nav__list|nav__item|nav__count|navCollapsed|TOGGLE_NAV|showModal|dialog' HEAD -- apps packages plugins tests tools > p03-consumers.txt
-          git grep -lI -E 'projects|navKey|CoreNavKey|PluginNavKey|SET_NAV_KEY|workbench-nav-|primaryPages|PrimaryPageCapability|resolvePrimaryNavKey|persistableNavKey|data-primary-(nav|page)|navigate.projects|shell-navigation-items|shell-navigation-bottom-items|nav__list|nav__item|nav__count|navCollapsed|TOGGLE_NAV' HEAD -- apps packages plugins > p03-production-consumers.txt
+          git grep -nI -E 'navKey|CoreNavKey|PluginNavKey|SET_NAV_KEY|workbench-nav-|primaryPages|PrimaryPageCapability|resolvePrimaryNavKey|persistableNavKey|data-primary-(nav|page)|navigate\\.projects|shell-navigation-(items|bottom-items)|nav__list|nav__item|nav__count|navCollapsed|TOGGLE_NAV|recordNavigation|showModal|dialog\\[open\\]|aria-modal' HEAD -- apps packages plugins tests tools > p03-consumers.txt
+          git grep -lI -E 'navKey|CoreNavKey|PluginNavKey|SET_NAV_KEY|workbench-nav-|primaryPages|PrimaryPageCapability|resolvePrimaryNavKey|persistableNavKey|data-primary-(nav|page)|navigate\\.projects|shell-navigation-(items|bottom-items)|nav__list|nav__item|nav__count|navCollapsed|TOGGLE_NAV|recordNavigation' HEAD -- apps packages plugins > p03-production-consumers.txt
           echo 'P03 exact checkout:' "$(git rev-parse HEAD)"
           echo 'P03 direct production consumers:'
-          git grep -lI -E 'projects|navKey|CoreNavKey|PluginNavKey|SET_NAV_KEY|workbench-nav-|primaryPages|PrimaryPageCapability|resolvePrimaryNavKey|persistableNavKey|data-primary-(nav|page)|navigate.projects|shell-navigation-items|shell-navigation-bottom-items|nav__list|nav__item|nav__count|navCollapsed|TOGGLE_NAV' HEAD -- apps packages plugins
-          wc -l p03-consumers.txt p03-production-consumers.txt
+          git grep -lI -E 'navKey|CoreNavKey|PluginNavKey|SET_NAV_KEY|workbench-nav-|primaryPages|PrimaryPageCapability|resolvePrimaryNavKey|persistableNavKey|data-primary-(nav|page)|navigate\\.projects|shell-navigation-(items|bottom-items)|nav__list|nav__item|nav__count|navCollapsed|TOGGLE_NAV|recordNavigation' HEAD -- apps packages plugins
+          git grep -nI -F "'projects'" HEAD -- apps packages plugins tests tools > p03-projects-single-quoted.txt
+          git grep -nI -F '"projects"' HEAD -- apps packages plugins tests tools > p03-projects-double-quoted.txt
+          wc -l p03-consumers.txt p03-production-consumers.txt p03-projects-single-quoted.txt p03-projects-double-quoted.txt
       - name: Install locked dependencies
         id: install
         shell: bash
@@ -83,7 +85,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          node --experimental-strip-types --test tests/suites/253-primary-navigation.test.ts 2>&1 | tee p03-navigation.tap
+          node --experimental-strip-types --test tests/red/253-primary-navigation.red.ts 2>&1 | tee p03-navigation.tap
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -97,6 +99,8 @@ jobs:
             p03-consumers.txt
             p03-production-consumers.txt
             p03-navigation.tap
+            p03-projects-single-quoted.txt
+            p03-projects-double-quoted.txt
             ai-ux-01-browser.log
             ${{ runner.temp }}/ai-ux-01-browser-${{ github.run_id }}-${{ github.run_attempt }}/
       - name: Source integrity

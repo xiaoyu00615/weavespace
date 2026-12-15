@@ -55,7 +55,8 @@ test('P03-02 active trusted, active legacy and installed inactive pages remain d
  const api=await model();
  const legacy=page('example.legacy','notes','旧版页面','top',3);
  const inactive=page('example.inactive','reports','停用页面','bottom',2);
- const rows=api.projectNavigationItems([profile,legacy],[profile,inactive]);
+ const trashAlias=page('weavespace.trash-page','trash','回收区别名','top',1,'trash');
+ const rows=api.projectNavigationItems([profile,legacy,trashAlias],[profile,inactive,trashAlias]);
  const activeProfile=rows.find(r=>r.key===profile.key);
  const activeLegacy=rows.find(r=>r.key===legacy.key);
  const stopped=rows.find(r=>r.key===inactive.key);
