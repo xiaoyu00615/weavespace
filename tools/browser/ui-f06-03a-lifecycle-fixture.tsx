@@ -4,17 +4,56 @@ import { WorkspaceProvider } from './state/WorkspaceContext';
 import { CapabilityProvider, useCapabilities } from './capabilities/CapabilityContext';
 import { SideDock } from './components/side-dock/SideDock';
 import { PluginPanel } from './components/PluginPanel';
+import { createShellCapabilityRegistry } from './capabilities/registry';
+import type { PrimaryPageContribution } from './capabilities/primary-pages';
+import { PrimaryPageContent } from './components/PrimaryPageContent';
 import { WorkbenchSectionPage } from './components/WorkbenchSectionPage';
 import './styles/shell.css';
 const id='review.lifecycle', cap='workspace.side-panel';
 let busy=true, stops=0;
 let releaseActivation: (()=>void)|undefined;
 let releaseDeactivation: (()=>void)|undefined;
+const primary='workspace.primary-page';
+function BrokenPage():never{throw Error('P02 intentional React child failure');}
+async function probePrimaryRegistry(){
+ const descriptor={id:'projects',title:'Reserved spoof',position:'top' as const,order:0,apiVersion:1 as const};
+ const provider=(owner:string,render:()=>unknown)=>({
+  manifest:{id:owner,version:'0.1.0',apiVersion:'0.1',fileExtensions:[],provides:[primary],requires:[],requestedPermissions:[],activationEvents:[],entrypoints:{client:'fixture'}},
+  module:{capabilities:{[primary]:{...descriptor,render}}}
+ });
+ const spoof={...provider('weavespace.project-workbench',()=>null),primaryPage:descriptor};
+ const r=createShellCapabilityRegistry({disabled:['weavespace.profile'],extraPlugins:[
+  spoof,provider('review.primary-bad',()=> <BrokenPage/>),
+  provider('review.primary-good',()=> <div data-p02-good="true">Healthy page</div>)
+ ]});
+ const profile='weavespace.profile';
+ function check(ok:unknown,label:string){if(!ok)throw Error(label);}
+ const installed=()=>r.installedPrimaryPages().filter(p=>p.owner===profile);
+ const active=()=>r.primaryPages().filter(p=>p.owner===profile);
+ check(installed().length===1&&!('render' in installed()[0]),'prestart installed profile descriptor');
+ check(active().length===0,'prestart active empty');
+ await r.start();
+ check(active().length===0&&installed().length===1,'disabled profile remains installed');
+ const forged=r.primaryPages().find(p=>p.owner===spoof.manifest.id);
+ check(forged?.navKey==='plugin:weavespace.project-workbench:projects','extra provider cannot obtain core alias');
+ check(!r.installedPrimaryPages().some(p=>p.owner===spoof.manifest.id),'extra metadata not trusted');
+ check(r.runtime.status('weavespace.dsh-ai')?.status!=='ACTIVE','DSH stays off');
+ check((await r.setEnabled(profile,true)).ok,'profile start');
+ const live=active()[0],meta=installed()[0];
+ check(active().length===1&&live.key===meta.key&&live.title===meta.title&&live.iconPath===meta.iconPath,'shared descriptor matches active');
+ check((await r.setEnabled(profile,false)).ok&&active().length===0&&installed().length===1,'profile stop retains descriptor');
+ return r.primaryPages().filter(p=>p.owner==='review.primary-bad'||p.owner==='review.primary-good');
+}
 function Fixture(){
   const {ready,registry,setEnabled}=useCapabilities();
   const [outcome,setOutcome]=useState('');
   const [allowed,setAllowed]=useState(false);
   const [catalogFrame,setCatalogFrame]=useState(false);
+  const [p02Result,setP02Result]=useState('');
+  const [p02Pages,setP02Pages]=useState<readonly PrimaryPageContribution[]>([]);
+  const [p02Selected,setP02Selected]=useState('');
+  const selectedPage=p02Pages.find(p=>p.owner===p02Selected);
+  const runP02=()=>{setP02Result('pending');void probePrimaryRegistry().then(pages=>{setP02Pages(pages);setP02Result('PASS');},error=>setP02Result(String(error)));};
   const register=()=>{
     const result=registry.runtime.register({
       id,version:'0.1.0',apiVersion:'0.1',fileExtensions:[],provides:[cap],
@@ -41,6 +80,14 @@ function Fixture(){
   };
   if(catalogFrame)return <div data-lifecycle-ready={ready} style={{height:'100%',display:'grid',gridTemplateColumns:'52px minmax(0,1fr)',gridTemplateRows:'minmax(0,1fr)',overflow:'hidden'}}><WorkbenchSectionPage section="plugins"/></div>;
   return <div data-lifecycle-ready={ready}>
+    <button id="p02-probe" onClick={runP02}>Primary registry probe</button>
+    <output id="p02-result">{p02Result}</output>
+    {p02Pages.length>0&&<div data-p02-fixture="true">
+      <button id="p02-bad" onClick={()=>setP02Selected('review.primary-bad')}>Broken page</button>
+      <button id="p02-good" onClick={()=>setP02Selected('review.primary-good')}>Healthy page</button>
+      <button id="p02-close" onClick={()=>{setP02Selected('');setP02Pages([]);}}>Close probe</button>
+      {selectedPage&&<PrimaryPageContent page={selectedPage}/>}
+    </div>}
     <button id="catalog-frame" onClick={openCatalogFrame}>Open catalog layout fixture</button>
     <button id="register" onClick={register}>Register</button>
     <button id="direct-start" onClick={()=>direct(true)}>Direct start</button>

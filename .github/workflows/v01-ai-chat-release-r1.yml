@@ -26,6 +26,7 @@ on:
       - fix/doc-tools-merge-01
       - fix/page-plugin-00-main-regressions
       - candidate/plugin-catalog-final
+      - feat/page-plugin-02-primary-contributions
       - fix/v01-audit-f05-shortcut-arbitration
       - wip/v01-final-delivery-integration
       - wip/img-view-multi-pane

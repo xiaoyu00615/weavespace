@@ -250,6 +250,25 @@ try{
    assert.ok(report.responses.filter(q=>q.path==='/api/edit'&&q.status===200).length>editCount,'real Host edit must be acknowledged');
    assert.deepEqual(await ev("[...document.querySelectorAll('.tree__dot--dirty')].map(e=>e.closest('.tree__row')?.querySelector('.tree__name')?.textContent.trim())"),['fallback.yaml'],'only fallback YAML is dirty');
    const before=await snapshot('fallback-dirty');
+   const navigationCounts={edit:count('/api/edit'),save:count('/api/save')};
+   await ev('globalThis.__p02DirtyWorkspace=document.querySelector(".project-workspace");true');
+   const nativeNav=async selector=>{
+     const hit=await ev(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)return null;e.scrollIntoView({block:'nearest',inline:'nearest'});const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return {x,y,hit:e.contains(document.elementFromPoint(x,y)),visible:r.width>0&&r.height>0}})()`);
+     assert.ok(hit?.hit&&hit.visible,'P02 actual pointer target '+selector);
+     await send('Input.dispatchMouseEvent',{type:'mousePressed',x:hit.x,y:hit.y,button:'left',buttons:1,clickCount:1});
+     await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:hit.x,y:hit.y,button:'left',buttons:0,clickCount:1});
+   };
+   await nativeNav('[data-primary-nav="plugin:weavespace.profile:profile"]');
+   await wait("!!document.querySelector('[data-primary-page=\"plugin:weavespace.profile:profile\"]')&&document.querySelector('.project-workspace').hidden");
+   assert.equal(await ev('globalThis.__p02DirtyWorkspace===document.querySelector(".project-workspace")'),true);
+   await nativeNav('.workbench-page__back');
+   await wait("!document.querySelector('.project-workspace').hidden&&document.querySelector('.editor__area')?.value.endsWith('FALLBACK_DIRTY')");
+   const returned=await snapshot('p02-dirty-page-return');
+   assert.equal(returned.editor,before.editor);assert.equal(returned.dirty,true);assert.deepEqual(returned.groups,before.groups);
+   assert.equal(await ev('globalThis.__p02DirtyWorkspace===document.querySelector(".project-workspace")'),true);
+   assert.equal(await ev('document.activeElement?.id'),'workbench-nav-projects');
+   assert.equal(count('/api/edit'),navigationCounts.edit);assert.equal(count('/api/save'),navigationCounts.save);
+   console.log('P02-08 actual Host dirty workspace preserved across Profile navigation, zero edit/save PASS');
    const pref=()=>ev("JSON.parse(localStorage.getItem('ws:preferences:v1:plugins')||'{}').overrides?.['weavespace.plaintext']??null");
    const previous=await pref();
    await click('#workbench-nav-plugins');

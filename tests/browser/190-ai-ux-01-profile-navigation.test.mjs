@@ -121,13 +121,23 @@ try{
  console.log('PANE01 real split, focus transfer, unchanged geometry, forced colors PASS');
  assert.equal(await ev(q(nav)+'.closest("ul").id'),'shell-navigation-bottom-items');
  assert.ok(await ev(q(nav)+'.closest("ul").getBoundingClientRect().top>document.querySelector("#shell-navigation-items").getBoundingClientRect().bottom'));
+ await ev('globalThis.__p02Root=document.querySelector(".project-workspace");true');
+ await openProfile();
+ assert.equal(await ev('globalThis.__p02Root===document.querySelector(".project-workspace")&&globalThis.__p02Root.hidden'),true,'P02-08 project root stays mounted while profile is visible');
+ await click('.workbench-page__back');
+ await wait('!document.querySelector(".project-workspace").hidden');
+ assert.equal(await ev('globalThis.__p02Root===document.querySelector(".project-workspace")'),true);
+ assert.equal(await ev('document.activeElement?.id'),'workbench-nav-projects','P02-08 return restores navigation focus');
+ console.log('P02-08 production Shell mounted root and native pointer focus PASS');
  await openProfile();assert.equal(await ev(q(name)+'.value'),'');assert.equal(await ev('document.querySelector(".ws-profile__identity h2").textContent'),'你');
  pass('B01',{scope:'actual production Shell, Demo, isolated Chrome'});
  await fill(name,'鱼玖');await fill(bio,'本机测试简介');await click(save);
  await wait('document.querySelector("[data-profile-feedback]")?.dataset.profileFeedback==="saved"');
  assert.equal(await ev('document.querySelector(".ws-profile__identity h2").textContent'),'鱼玖');
  await screenshot('B02-profile-saved');pass('B02');
- await p.send('Page.reload');await wait('!!'+q(nav));await openProfile();
+ await p.send('Page.reload');await wait('!!'+q(nav));
+ await wait('document.querySelector("#workbench-nav-projects")?.getAttribute("aria-current")==="page"&&!document.querySelector(".project-workspace").hidden');
+ console.log('P02-07 real reload returns to projects PASS');await openProfile();
  assert.equal(await ev(q(name)+'.value'),'鱼玖');assert.equal(await ev(q(bio)+'.value'),'本机测试简介');pass('B03');
  for(const key of ['trash','plugins','diagnostics','projects']){
   await click('#workbench-nav-'+key);

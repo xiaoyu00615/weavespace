@@ -141,6 +141,19 @@ try{
    await reloadCatalog();
    assert.equal(await ev("document.querySelector("+JSON.stringify('[data-plugin-view="list"]')+")?.getAttribute('aria-pressed')"),'true');
  });
+ await test('P02-registry-installed-projection-and-react-child-boundary',async()=>{
+   await click('#p02-probe');
+   await wait("!!document.querySelector('#p02-result')?.textContent&&document.querySelector('#p02-result').textContent!=='pending'");
+   assert.equal(await ev("document.querySelector('#p02-result').textContent"),'PASS');
+   await click('#p02-bad');
+   await wait("document.querySelector('[data-p02-fixture] [role=alert]')?.textContent.includes('此插件页面无法显示')");
+   assert.ok(await ev(exists('#p02-good')));
+   await shot('p02-child-boundary');
+   await click('#p02-good');await wait(exists('[data-p02-good=true]'));
+   assert.equal(await ev(exists('[data-p02-fixture] [role=alert]')),false);
+   assert.ok(await ev(exists('[data-plugin-select="weavespace.profile"]')));
+   await click('#p02-close');await wait("!document.querySelector('[data-p02-fixture]')");
+ });
  await test('A08-catalog-frame-responsive-cards-and-scroll',async()=>{
    await click('#catalog-frame');
    await wait("document.querySelectorAll('[data-plugin-select]').length>=32");
@@ -181,7 +194,7 @@ try{
    }
    await send('Emulation.clearDeviceMetricsOverride');
  });
- exit=report.cases.length===9&&report.cases.every(x=>x.ok)?0:1;
+ exit=report.cases.length===10&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'lifecycle-browser.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);
