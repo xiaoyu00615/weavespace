@@ -1,4 +1,9 @@
 import { useEffect, useState } from 'react';
+import {
+  getBrowserPreferenceStorage,
+  readPluginCatalogViewMode,
+  writePluginCatalogViewMode,
+} from '../preferences/workbench-preferences';
 import type { ShellPluginInfo } from '../capabilities/registry';
 import { useCapabilities } from '../capabilities/CapabilityContext';
 import {
@@ -316,7 +321,9 @@ export function PluginPanel() {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<PluginCategoryFilter>('all');
   const [status, setStatus] = useState<PluginStatusFilter>('all');
-  const [viewMode, setViewMode] = useState<PluginViewMode>('cards');
+  const [viewMode, setViewMode] = useState<PluginViewMode>(
+    () => readPluginCatalogViewMode(getBrowserPreferenceStorage()),
+  );
 
   // revision 是注册表订阅信号：状态变化后重新读取插件事实。
   void revision;
@@ -333,6 +340,10 @@ export function PluginPanel() {
   const changeCategory = (nextCategory: PluginCategoryFilter) => {
     setCategory(nextCategory);
     setSelectedId(null);
+  };
+  const changeViewMode = (nextMode: PluginViewMode) => {
+    setViewMode(nextMode);
+    writePluginCatalogViewMode(getBrowserPreferenceStorage(), nextMode);
   };
 
   return (
@@ -373,7 +384,7 @@ export function PluginPanel() {
                 data-plugin-view={item.key}
                 className={viewMode === item.key ? 'plugin-manager__view-button plugin-manager__view-button--active' : 'plugin-manager__view-button'}
                 aria-pressed={viewMode === item.key}
-                onClick={() => setViewMode(item.key)}
+                onClick={() => changeViewMode(item.key)}
               >
                 {item.key === 'cards' ? (
                   <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="1.5" width="5.2" height="5.2" rx="1" /><rect x="9.3" y="1.5" width="5.2" height="5.2" rx="1" /><rect x="1.5" y="9.3" width="5.2" height="5.2" rx="1" /><rect x="9.3" y="9.3" width="5.2" height="5.2" rx="1" /></svg>
