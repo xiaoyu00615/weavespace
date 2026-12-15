@@ -6,6 +6,7 @@ on:
       - feat/plugin-catalog-view-persistence
       - test/plugin-catalog-interaction
       - test/plugin-catalog-responsive
+      - candidate/plugin-catalog-final
 permissions:
   contents: read
 concurrency:
