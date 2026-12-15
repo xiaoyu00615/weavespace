@@ -93,7 +93,7 @@ export async function verifyCrossFormatTools({ev,wait,send,chord,report,response
  assert.equal(await ev('document.querySelector(".ws-image-viewer .ws-doc-help__offline")?.textContent'),'离线参考说明');
  assert.equal(await ev('document.querySelector(".ws-image-viewer .ws-doc-help__search>span")?.textContent'),'搜索说明');
  assert.equal(await ev('document.querySelector(".ws-image-viewer .ws-doc-help input")?.placeholder'),'搜索功能、操作或格式…');
- assert.equal(await ev('document.querySelector(".ws-image-viewer .ws-doc-help__results")?.textContent.includes("条参考说明")),true);
+ assert.equal(await ev('document.querySelector(".ws-image-viewer .ws-doc-help__results")?.textContent.includes("条参考说明")'),true);
 
  await send('Input.insertText',{text:'16 MiB'});await wait('document.querySelectorAll(".ws-doc-help__entry").length===1','image help search');
  assert.deepEqual(await helpEntries(),['weavespace.image-viewer:formats']);
