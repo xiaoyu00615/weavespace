@@ -275,6 +275,27 @@ try{
  assert.equal(await ev('!!document.querySelector("#workbench-nav-trash")'),true,'restore defaults reintroduces core pages');
  assert.equal(await ev('!!document.querySelector("[data-primary-nav=\\"plugin:weavespace.profile:profile\\"]")'),true,'restore defaults reintroduces active plugin pages');
  assert.equal(await ev('!!document.querySelector("#shell-navigation-items #workbench-nav-diagnostics")'),true);
+ // A hidden core page remains command-accessible; unrelated preference saves must not eject it.
+ await click('#workbench-navigation-settings');await wait('!!document.querySelector(".ws-navigation-settings[open]")');
+ await click('[data-navigation-visible="trash"]');await click('.ws-navigation-settings__save');
+ await wait('!document.querySelector(".ws-navigation-settings[open]")');
+ assert.equal(await ev('!!document.querySelector("#workbench-nav-trash")'),false);
+ await click('#workbench-command-trigger');await wait('!!document.querySelector(".ws-command-palette[open]")');
+ await fill('[aria-label="搜索命令"]','回收区');
+ await wait('!!document.querySelector("[data-command-id=\\"navigate.trash\\"]:not(:disabled)")');
+ await click('[data-command-id="navigate.trash"]');
+ await wait('document.querySelector(".workbench-page h1")?.textContent==="回收区"');
+ assert.equal(await ev('!!document.querySelector("#workbench-nav-trash")'),false,'hidden page remains absent from the rail while opened by command');
+ await click('#workbench-navigation-settings');await wait('!!document.querySelector(".ws-navigation-settings[open]")');
+ await click('[data-navigation-move-group="diagnostics"]');await click('.ws-navigation-settings__save');
+ await wait('!document.querySelector(".ws-navigation-settings[open]")');
+ assert.equal(await ev('document.querySelector(".workbench-page h1")?.textContent'),'回收区','saving an unrelated preference must not eject an already-hidden command-opened page');
+ assert.equal(await ev('!!document.querySelector("#workbench-nav-trash")'),false);
+ await click('#workbench-navigation-settings');await wait('!!document.querySelector(".ws-navigation-settings[open]")');
+ await click('.ws-navigation-settings__reset');await click('.ws-navigation-settings__save');
+ await wait('!document.querySelector(".ws-navigation-settings[open]")');
+ assert.equal(await ev('document.querySelector(".workbench-page h1")?.textContent'),'回收区','restoring defaults must not change the current page');
+ assert.equal(await ev('!!document.querySelector("#workbench-nav-trash")'),true);
  // A second native modal owns the top layer; the navigation dialog must not stack over it.
  await click('#workbench-command-trigger');await wait('!!document.querySelector(".ws-command-palette[open]")');
  await ev('document.querySelector("#workbench-navigation-settings").dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));true');
@@ -297,7 +318,7 @@ try{
  await click('.ws-navigation-settings__cancel');await wait('!document.querySelector(".ws-navigation-settings[open]")');
  assert.equal(await ev('localStorage.getItem("ws:preferences:v1:primary-navigation")'),beforeFailedWrite,'cancel after failed write still preserves committed bytes');
  await screenshot('P03-navigation-settings-restored');
- pass('P03',{scope:'native modal focus/cancel, mutual exclusion and shortcut blocking, protected entries, real mouse visibility/group changes, current-page fallback, active provider preserved, restart persistence, reset defaults, failed storage write, 1600x900/1024x660/800x560/600x480'});
+ pass('P03',{scope:'native modal focus/cancel, mutual exclusion and shortcut blocking, hidden-page command reachability, protected entries, real mouse visibility/group changes, current-page fallback, active provider preserved, restart persistence, reset defaults, failed storage write, 1600x900/1024x660/800x560/600x480'});
 
  await closeBrowser();
  assert.deepEqual(results.map(x=>x.id),['B01','B02','B03','B04','B05','B06','B07','P03']);

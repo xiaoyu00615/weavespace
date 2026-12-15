@@ -30,8 +30,9 @@ export function GlobalNav({onOpenCommands}:{onOpenCommands:()=>void}){
   if(!writeNavigationPreferences(storage,next,allowed))return {ok:false};
   setPreferences(next);
   const projected=projectNavigationItems(activePages,installedPages,next);
+  const previous=rows.find(row=>row.navKey===state.navKey);
   const current=projected.find(row=>row.navKey===state.navKey);
-  if(current?.available&&!current.visible){
+  if(previous?.available&&previous.visible&&current?.available&&!current.visible){
    dispatch({type:'SET_NAV_KEY',key:'projects'});
    return {ok:true,focusId:'workbench-nav-projects'};
   }
