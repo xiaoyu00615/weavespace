@@ -275,7 +275,7 @@ try{
  await click('#workbench-command-trigger');await wait('!!document.querySelector(".ws-command-palette[open]")');
  await ev('document.querySelector("#workbench-navigation-settings").dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));true');
  assert.equal(await ev('!!document.querySelector(".ws-navigation-settings[open]")'),false,'navigation settings must respect the existing modal guard');
- await key('Escape',27);await wait('!document.querySelector(".ws-command-palette[open]")');
+ await p.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await p.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await wait('!document.querySelector(".ws-command-palette[open]")');
  // A failed storage write keeps the previous preference bytes and the dialog draft intact.
  const beforeFailedWrite=await ev('localStorage.getItem("ws:preferences:v1:primary-navigation")');
  assert.ok(beforeFailedWrite,'default preference snapshot must exist before the failure probe');
