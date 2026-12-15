@@ -6,17 +6,21 @@ import {
   BOTTOM_DOCK_PREFERENCES_STORAGE_KEY,
   DSH_AGENT_PLUGIN_ID,
   PLUGIN_PREFERENCES_STORAGE_KEY,
+  PLUGIN_CATALOG_VIEW_PREFERENCE_STORAGE_KEY,
   PROJECT_SIDEBAR_WIDTH_STORAGE_KEY,
   createPluginPreferenceStore,
   readBottomDockHeight,
   readBottomDockPreference,
+  readPluginCatalogViewMode,
   isPersistablePluginId,
   readProjectSidebarWidth,
   shouldActivatePlugin,
   writeProjectSidebarWidth,
   writeBottomDockHeight,
   writeBottomDockPreference,
+  writePluginCatalogViewMode,
   type PreferenceStorage,
+  type PluginCatalogViewPreferenceMode,
 } from '../../apps/shell/src/preferences/workbench-preferences.ts';
 
 class MemoryStorage implements PreferenceStorage {
@@ -142,4 +146,53 @@ test('WB-PREF-09 image viewer disabled and enabled states survive new preference
   assert.equal(second.set(id,true),true);
   assert.equal(shouldActivatePlugin(id,true,createPluginPreferenceStore(storage)),true);
   assert.equal(shouldActivatePlugin(DSH_AGENT_PLUGIN_ID,true,createPluginPreferenceStore(storage)),false);
+});
+
+test('WB-PREF-10 plugin catalog view mode defaults, persists and stays separate from activation overrides', () => {
+  const storage = new MemoryStorage();
+  assert.equal(readPluginCatalogViewMode(storage), 'cards');
+  assert.equal(writePluginCatalogViewMode(storage, 'list'), true);
+  assert.equal(
+    storage.getItem(PLUGIN_CATALOG_VIEW_PREFERENCE_STORAGE_KEY),
+    JSON.stringify({ version: 1, viewMode: 'list' }),
+  );
+  assert.equal(readPluginCatalogViewMode(storage), 'list');
+  assert.equal(readPluginCatalogViewMode(storage), 'list', 'a new component instance restores the saved view');
+  assert.equal(writePluginCatalogViewMode(storage, 'cards'), true);
+  assert.equal(readPluginCatalogViewMode(storage), 'cards');
+
+  assert.equal(storage.getItem(PLUGIN_PREFERENCES_STORAGE_KEY), null, 'view mode must not share plugin activation storage');
+  const activation = createPluginPreferenceStore(storage);
+  assert.equal(activation.get('weavespace.markdown'), undefined);
+  assert.equal(activation.set('weavespace.markdown', false), true);
+  assert.equal(readPluginCatalogViewMode(storage), 'cards');
+});
+
+test('WB-PREF-11 invalid or unavailable plugin catalog view preferences safely fall back', () => {
+  const storage = new MemoryStorage();
+  for (const raw of [
+    '{',
+    'x'.repeat(65),
+    JSON.stringify({ version: 2, viewMode: 'list' }),
+    JSON.stringify({ version: 1, viewMode: 'grid' }),
+    JSON.stringify({ version: 1, viewMode: 'list', extra: true }),
+    JSON.stringify({ version: 1, viewMode: 1 }),
+  ]) {
+    storage.values.set(PLUGIN_CATALOG_VIEW_PREFERENCE_STORAGE_KEY, raw);
+    assert.equal(readPluginCatalogViewMode(storage), 'cards');
+  }
+
+  assert.equal(
+    writePluginCatalogViewMode(storage, 'grid' as PluginCatalogViewPreferenceMode),
+    false,
+  );
+  assert.equal(readPluginCatalogViewMode(null), 'cards');
+  assert.equal(writePluginCatalogViewMode(null, 'list'), false);
+
+  const broken: PreferenceStorage = {
+    getItem() { throw new Error('blocked'); },
+    setItem() { throw new Error('blocked'); },
+  };
+  assert.equal(readPluginCatalogViewMode(broken), 'cards');
+  assert.equal(writePluginCatalogViewMode(broken, 'list'), false);
 });

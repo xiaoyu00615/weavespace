@@ -43,8 +43,14 @@ test('CT-11 新增只读查看器插件：仅靠 manifest + module 即可工作�
 
     const candidates = h.plugins.candidatesForExtension('.png');
     assert.equal(candidates.length, 1);
-    assert.deepEqual(candidates[0].provides, ['file.viewer'], '查看器不得声明写能力');
+    // Exact allowlist: document.tools is a help-only UI contribution, not write authority.
+    assert.deepEqual(candidates[0].provides, ['file.viewer', 'document.tools'], '查看器只允许只读查看及帮助贡献');
     assert.ok(!candidates[0].requestedPermissions.includes('workspace.write'));
+    assert.deepEqual([...candidates[0].requestedPermissions].sort(), ['workspace.read', 'workspace.ui']);
+    const { imageHelpBundle } = await import('../../plugins/image-viewer/tools/model.ts');
+    assert.deepEqual(imageHelpBundle.commands, [], '图片帮助不得贡献编辑命令');
+    assert.ok(imageHelpBundle.help?.length, '必须实际提供帮助内容');
+    assert.ok(imageHelpBundle.help.every(entry => !entry.insertCommand), '帮助不得绑定编辑动作');
   } finally {
     await h.cleanup();
   }

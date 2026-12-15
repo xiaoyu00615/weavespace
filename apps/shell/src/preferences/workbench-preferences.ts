@@ -15,6 +15,8 @@ export function getBrowserPreferenceStorage(): PreferenceStorage | null {
 }
 
 export const PLUGIN_PREFERENCES_STORAGE_KEY = 'ws:preferences:v1:plugins';
+export const PLUGIN_CATALOG_VIEW_PREFERENCE_STORAGE_KEY = 'ws:preferences:v1:plugin-catalog-view';
+export type PluginCatalogViewPreferenceMode = 'cards' | 'list';
 export const PROJECT_SIDEBAR_WIDTH_STORAGE_KEY = 'ws:preferences:v1:project-sidebar-width';
 export const AI_CHAT_PLUGIN_ID = 'weavespace.ai-chat';
 export const DSH_AGENT_PLUGIN_ID = 'weavespace.dsh-ai';
@@ -46,6 +48,38 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function exactKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
   const actual = Object.keys(value);
   return actual.length === keys.length && keys.every((key) => Object.prototype.hasOwnProperty.call(value, key));
+}
+
+function isPluginCatalogViewPreferenceMode(value: unknown): value is PluginCatalogViewPreferenceMode {
+  return value === 'cards' || value === 'list';
+}
+
+/** Read the plugin catalog's display preference without coupling it to plugin activation state. */
+export function readPluginCatalogViewMode(storage: PreferenceStorage | null): PluginCatalogViewPreferenceMode {
+  try {
+    const raw = storage?.getItem(PLUGIN_CATALOG_VIEW_PREFERENCE_STORAGE_KEY);
+    if (raw === null || raw === undefined || raw.length > 64) return 'cards';
+    const value: unknown = JSON.parse(raw);
+    if (!isRecord(value) || !exactKeys(value, ['version', 'viewMode']) ||
+        value.version !== 1 || !isPluginCatalogViewPreferenceMode(value.viewMode)) return 'cards';
+    return value.viewMode;
+  } catch {
+    return 'cards';
+  }
+}
+
+/** Persist only the catalog view mode; unavailable storage leaves the in-memory UI usable. */
+export function writePluginCatalogViewMode(
+  storage: PreferenceStorage | null,
+  viewMode: PluginCatalogViewPreferenceMode,
+): boolean {
+  if (!storage || !isPluginCatalogViewPreferenceMode(viewMode)) return false;
+  try {
+    storage.setItem(PLUGIN_CATALOG_VIEW_PREFERENCE_STORAGE_KEY, JSON.stringify({ version: 1, viewMode }));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function decodePluginOverrides(raw: string | null, allowed=PERSISTABLE_PLUGIN_IDS): Record<string, boolean> {
