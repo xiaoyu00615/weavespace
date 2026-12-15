@@ -2,7 +2,7 @@ import {coreAliasForKey} from '../capabilities/primary-page-descriptor.ts';
 import type {NavKey,PluginNavKey} from '../state/types.ts';
 
 export type NavigationPosition='top'|'bottom';
-export type NavigationGlyph='projects'|'trash'|'plugins'|'diagnostics'|'commands'|'expand'|'collapse';
+export type NavigationGlyph='projects'|'trash'|'plugins'|'diagnostics'|'commands'|'expand'|'collapse'|'settings';
 export interface NavigationPageSource {
  readonly owner:string;readonly key:string;readonly navKey:NavKey;readonly id:string;readonly title:string;
  readonly position:NavigationPosition;readonly order:number;readonly iconPath?:string;
@@ -24,6 +24,7 @@ export const RAIL_GLYPHS:Readonly<Record<NavigationGlyph,string>>=Object.freeze(
  commands:'M3 4h10M3 8h10M3 12h6',
  expand:'M6 4.5 9.5 8 6 11.5',
  collapse:'m10 4.5-3.5 3.5 3.5 3.5',
+ settings:'M6.5 2.5h3l.5 1.7 1.4.8 1.7-.5 1.5 2.6-1.2 1.3v1.6l1.2 1.3-1.5 2.6-1.7-.5-1.4.8-.5 1.7h-3L6 14.7l-1.4-.8-1.7.5-1.5-2.6 1.2-1.3V8.9L1.4 7.6l1.5-2.6 1.7.5L6 4.7zM8 6.3a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4Z',
 });
 
 export const CORE_NAVIGATION_ITEMS:readonly NavigationRow[]=Object.freeze([
