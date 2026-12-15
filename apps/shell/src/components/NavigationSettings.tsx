@@ -69,7 +69,7 @@ export function NavigationSettings({rows,defaultRows,activePages,installedPages,
  function moveGroup(key:string){
   setDraft(current=>{
    const item=current.find(row=>row.key===key);if(!item)return current;
-   const position=item.position==='top'?'bottom':'top',rest=current.filter(row=>row.key!==key);
+   const position:NavigationPreferenceItem['position']=item.position==='top'?'bottom':'top',rest=current.filter(row=>row.key!==key);
    const moved={...item,position};
    const top=rest.filter(row=>row.position==='top'),bottom=rest.filter(row=>row.position==='bottom');
    if(position==='top')top.push(moved);else bottom.push(moved);
@@ -104,7 +104,7 @@ export function NavigationSettings({rows,defaultRows,activePages,installedPages,
  }
  return <>
   <button ref={trigger} type="button" className="nav__item" id="workbench-navigation-settings"
-   aria-label="导航设置" aria-haspopup="dialog" aria-expanded={open} title="导航设置">
+   aria-label="导航设置" aria-haspopup="dialog" aria-expanded={open} title="导航设置" onClick={openDialog}>
    <RailIcon name="settings"/><span className="nav__label" aria-hidden="true">导航设置</span>
   </button>
   <dialog ref={dialog} className="ws-navigation-settings" aria-modal="true" aria-labelledby={titleId}
