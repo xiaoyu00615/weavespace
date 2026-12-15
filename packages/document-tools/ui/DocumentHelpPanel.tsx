@@ -26,17 +26,17 @@ export function DocumentHelpPanel({items,onClose,canApply,apply,referenceOnly=fa
   <header className="ws-doc-help__header">
    <div className="ws-doc-help__heading">
     <strong id={titleId}>文档帮助</strong>
-    <span className="ws-doc-help__offline">{referenceOnly?'离线查看说明':'离线语法参考 · 应用工具针对原选区'}</span>
+    <span className="ws-doc-help__offline">{referenceOnly?'离线参考说明':'离线语法参考 · 应用工具针对原选区'}</span>
    </div>
    <button type="button" onClick={closeDialog} aria-label="关闭文档帮助">关闭</button>
   </header>
   <label className="ws-doc-help__search">
-   <span>搜索语法</span>
-   <input ref={search} type="search" aria-label="搜索文档帮助" placeholder={referenceOnly?"搜索缩放、尺寸、格式…":"标题、引用、#、链接…"} value={query} maxLength={256} onChange={e=>setQuery(e.currentTarget.value)}/>
+   <span>{referenceOnly?'搜索说明':'搜索语法'}</span>
+   <input ref={search} type="search" aria-label="搜索文档帮助" placeholder={referenceOnly?"搜索功能、操作或格式…":"标题、引用、#、链接…"} value={query} maxLength={256} onChange={e=>setQuery(e.currentTarget.value)}/>
   </label>
-  <div className="ws-doc-help__results" role="status" aria-live="polite">{matches.length} / {items.length} {referenceOnly?' 条使用说明':' 条语法说明'}</div>
+  <div className="ws-doc-help__results" role="status" aria-live="polite">{matches.length} / {items.length} {referenceOnly?' 条参考说明':' 条语法说明'}</div>
   <div className="ws-doc-help__entries">
-   {!matches.length&&<p className="ws-doc-help__empty">没有匹配的语法，试试其他关键词。</p>}
+   {!matches.length&&<p className="ws-doc-help__empty">{referenceOnly?"没有匹配的说明，试试其他关键词。":"没有匹配的语法，试试其他关键词。"}</p>}
    {matches.map(item=>{const {key,owner,entry,action}=item;const enabled=!!action&&!!apply&&canApply?.(item)===true;return <article className="ws-doc-help__entry" key={key} data-help-key={key}>
     <h3>{entry.title}</h3>
     {multipleOwners&&<small>{owner}</small>}
