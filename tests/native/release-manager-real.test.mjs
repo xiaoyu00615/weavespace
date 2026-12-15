@@ -124,7 +124,8 @@ test('REL07 real pinned source prepare, REL10 actual update and rollback, REL11 
      const providerState=await post('provider-settings-read',{});
      assert.equal(providerState.status,'ready');
      assert.equal(providerState.state.catalog.version,2);
-     assert.deepEqual(providerState.state.configuredProviderIds,[profile.id]);
+     // The preceding `clear` phase removed the legacy key; V2 must preserve that absence.
+     assert.deepEqual(providerState.state.configuredProviderIds,[]);
      assert.deepEqual(providerState.state.catalog.providers.map(p=>p.id),[profile.id]);
      assert.equal(JSON.stringify(providerState).includes(secret),false);
      assert.deepEqual(await post('model-catalog',{projectId:record.projectId}),{status:'ready',catalog:[profile]});
