@@ -41,13 +41,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git grep -nI -E 'navKey|CoreNavKey|PluginNavKey|SET_NAV_KEY|workbench-nav-|primaryPages|PrimaryPageCapability|resolvePrimaryNavKey|persistableNavKey|data-primary-(nav|page)|navigate\\.projects|shell-navigation-(items|bottom-items)|nav__list|nav__item|nav__count|navCollapsed|TOGGLE_NAV|recordNavigation|showModal|dialog\\[open\\]|aria-modal' HEAD -- apps packages plugins tests tools > p03-consumers.txt
-          git grep -lI -E 'navKey|CoreNavKey|PluginNavKey|SET_NAV_KEY|workbench-nav-|primaryPages|PrimaryPageCapability|resolvePrimaryNavKey|persistableNavKey|data-primary-(nav|page)|navigate\\.projects|shell-navigation-(items|bottom-items)|nav__list|nav__item|nav__count|navCollapsed|TOGGLE_NAV|recordNavigation' HEAD -- apps packages plugins > p03-production-consumers.txt
+          git grep -nI -E 'navKey|CoreNavKey|PluginNavKey|SET_NAV_KEY|workbench-nav-|primaryPages|PrimaryPageCapability|resolvePrimaryNavKey|persistableNavKey|data-primary-(nav|page)|navigate.projects|shell-navigation-items|shell-navigation-bottom-items|nav__list|nav__item|nav__count|navCollapsed|TOGGLE_NAV|recordNavigation|showModal|dialog|aria-modal' HEAD -- apps packages plugins tests tools > p03-consumers.txt
+          git grep -lI -E 'navKey|CoreNavKey|PluginNavKey|SET_NAV_KEY|workbench-nav-|primaryPages|PrimaryPageCapability|resolvePrimaryNavKey|persistableNavKey|data-primary-(nav|page)|navigate.projects|shell-navigation-items|shell-navigation-bottom-items|nav__list|nav__item|nav__count|navCollapsed|TOGGLE_NAV|recordNavigation' HEAD -- apps packages plugins > p03-production-consumers.txt
           echo 'P03 exact checkout:' "$(git rev-parse HEAD)"
           echo 'P03 direct production consumers:'
-          git grep -lI -E 'navKey|CoreNavKey|PluginNavKey|SET_NAV_KEY|workbench-nav-|primaryPages|PrimaryPageCapability|resolvePrimaryNavKey|persistableNavKey|data-primary-(nav|page)|navigate\\.projects|shell-navigation-(items|bottom-items)|nav__list|nav__item|nav__count|navCollapsed|TOGGLE_NAV|recordNavigation' HEAD -- apps packages plugins
-          git grep -nI -F "'projects'" HEAD -- apps packages plugins tests tools > p03-projects-single-quoted.txt
-          git grep -nI -F '"projects"' HEAD -- apps packages plugins tests tools > p03-projects-double-quoted.txt
+          git grep -lI -E 'navKey|CoreNavKey|PluginNavKey|SET_NAV_KEY|workbench-nav-|primaryPages|PrimaryPageCapability|resolvePrimaryNavKey|persistableNavKey|data-primary-(nav|page)|navigate.projects|shell-navigation-items|shell-navigation-bottom-items|nav__list|nav__item|nav__count|navCollapsed|TOGGLE_NAV|recordNavigation' HEAD -- apps packages plugins
+          git grep -nI -F "'projects'" HEAD -- apps packages plugins tests tools > p03-projects-single-quoted.txt || test $? -eq 1
+          git grep -nI -F '"projects"' HEAD -- apps packages plugins tests tools > p03-projects-double-quoted.txt || test $? -eq 1
           wc -l p03-consumers.txt p03-production-consumers.txt p03-projects-single-quoted.txt p03-projects-double-quoted.txt
       - name: Install locked dependencies
         id: install
