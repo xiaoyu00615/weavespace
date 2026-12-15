@@ -14,6 +14,7 @@
 }
 
 .plugin-manager__header {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -22,7 +23,7 @@
 }
 
 .plugin-manager__heading {
-  min-width: 220px;
+  min-width: 0;
 }
 
 .plugin-manager__title-row {
@@ -95,7 +96,7 @@
 .plugin-manager__search {
   display: flex;
   width: min(340px, 31vw);
-  min-width: 190px;
+  min-width: 0;
   min-height: 36px;
   align-items: center;
   gap: 8px;
@@ -183,6 +184,7 @@
 }
 
 .plugin-manager__category-nav {
+  flex: 0 0 auto;
   display: flex;
   min-width: 0;
   align-items: center;
@@ -236,6 +238,7 @@
 }
 
 .plugin-manager__filters {
+  flex: 0 0 auto;
   display: flex;
   min-height: 48px;
   align-items: center;
@@ -287,7 +290,8 @@
   display: flex;
   min-width: 0;
   min-height: 0;
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  overflow: hidden;
   flex-direction: column;
   padding: 18px 22px;
   background: var(--surface);
@@ -295,7 +299,12 @@
 
 .plugin-manager__cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 258px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 2px 3px 4px;
   align-content: start;
   gap: 13px;
 }
@@ -427,11 +436,11 @@
 
 .plugin-manager__card-copy p {
   display: -webkit-box;
-  min-height: 36px;
+  min-height: 40px;
   overflow: hidden;
   margin: 6px 0 0;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.65;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -541,7 +550,8 @@
   display: grid;
   min-width: 0;
   min-height: 0;
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(220px, 30%) minmax(0, 1fr);
   overflow: hidden;
   border: 1px solid var(--border);
@@ -579,6 +589,8 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   margin: 0;
   padding: 7px;
   list-style: none;
@@ -643,7 +655,7 @@
   display: -webkit-box;
   overflow: hidden;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 11px;
   line-height: 1.5;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -663,6 +675,8 @@
   min-height: 0;
   flex-direction: column;
   overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   padding: 22px clamp(17px, 2.4vw, 28px) 16px;
   background: var(--surface);
 }
@@ -698,10 +712,10 @@
 }
 
 .plugin-manager__detail-heading p {
-  max-width: 620px;
+  max-width: none;
   margin: 6px 0 8px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.7;
 }
 
@@ -842,6 +856,7 @@
 }
 
 .plugin-manager__notice {
+  flex: 0 0 auto;
   padding: 11px 22px 13px;
   border-top: 1px solid var(--border);
   background: var(--surface-alt);
@@ -942,139 +957,3 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-
-@container plugin-center (max-width: 980px) {
-  .plugin-manager__header {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 14px;
-  }
-
-  .plugin-manager__toolbar {
-    width: 100%;
-    justify-content: space-between;
-  }
-
-  .plugin-manager__search {
-    width: min(100%, 420px);
-    flex: 1 1 auto;
-  }
-
-  .plugin-manager__section-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-@container plugin-center (max-width: 760px) {
-  .plugin-manager {
-    min-height: 0;
-  }
-
-  .plugin-manager__header {
-    padding: 16px 14px 13px;
-  }
-
-  .plugin-manager__category-nav {
-    padding-inline: 14px;
-  }
-
-  .plugin-manager__filters {
-    padding-inline: 14px;
-  }
-
-  .plugin-manager__content {
-    min-height: 0;
-    padding: 13px 14px;
-  }
-
-  .plugin-manager__list-layout {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
-    overflow: hidden;
-  }
-
-  .plugin-manager__list-sidebar {
-    min-height: 0;
-    border-inline-end: 0;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .plugin-manager__detail {
-    min-height: 0;
-    overflow: auto;
-    padding: 17px 13px 14px;
-  }
-
-  .plugin-manager__detail-header {
-    flex-wrap: wrap;
-  }
-
-  .plugin-manager__actions {
-    margin-inline-start: auto;
-  }
-
-  .plugin-manager__notice {
-    padding-inline: 14px;
-  }
-}
-
-@container plugin-center (max-width: 520px) {
-  .plugin-manager__toolbar {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .plugin-manager__search {
-    width: 100%;
-  }
-
-  .plugin-manager__view-switch {
-    align-self: flex-start;
-  }
-
-  .plugin-manager__filters {
-    flex-wrap: wrap;
-  }
-
-  .plugin-manager__result-count {
-    width: 100%;
-    margin: 3px 0 0;
-  }
-
-  .plugin-manager__cards {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .plugin-manager__detail-heading h2 {
-    font-size: 16px;
-  }
-
-  .plugin-manager__facts {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .plugin-manager__detail-header {
-    gap: 10px;
-  }
-
-  .plugin-manager__actions {
-    width: 100%;
-    justify-content: flex-end;
-    margin-inline-start: 0;
-  }
-}
-
-/* Viewport frame owns height; only content panes scroll. */
-.plugin-manager__header,.plugin-manager__category-nav,.plugin-manager__filters,.plugin-manager__notice{flex:0 0 auto}
-.plugin-manager__content{overflow:hidden;flex:1 1 0}
-.plugin-manager__cards{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));padding:2px 3px 4px}
-.plugin-manager__list-layout{flex:1 1 0;grid-template-rows:minmax(0,1fr)}
-.plugin-manager__list,.plugin-manager__detail{overscroll-behavior:contain;scrollbar-gutter:stable}
-.plugin-manager__heading{min-width:0}
-.plugin-manager__search{min-width:0}
-.plugin-manager__card-copy p{font-size:12px;min-height:40px}
-.plugin-manager__item-description{font-size:11px}
-.plugin-manager__detail-heading p{font-size:12px;max-width:none}
-@container plugin-center (max-width:760px){.plugin-manager__list-layout{grid-template-rows:minmax(0,2fr) minmax(0,3fr)}}
-/* In very short windows, scroll the entire inner manager as a fallback, never the page. */
-@media(max-height:520px){.plugin-manager{overflow:auto}.plugin-manager__content{flex:0 0 auto;overflow:visible;min-height:180px}.plugin-manager__cards{overflow:visible}.plugin-manager__list-layout{height:clamp(180px,55vh,360px);flex:0 0 auto}}

@@ -1,0 +1,123 @@
+@container plugin-center (max-width: 980px) {
+  .plugin-manager__header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .plugin-manager__toolbar {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .plugin-manager__search {
+    width: min(100%, 420px);
+    flex: 1 1 auto;
+  }
+
+  .plugin-manager__section-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@container plugin-center (max-width: 760px) {
+  .plugin-manager__header {
+    padding: 16px 14px 13px;
+  }
+
+  .plugin-manager__category-nav {
+    padding-inline: 14px;
+  }
+
+  .plugin-manager__filters {
+    padding-inline: 14px;
+  }
+
+  .plugin-manager__content {
+    padding: 13px 14px;
+  }
+
+  .plugin-manager__list-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
+    overflow: hidden;
+  }
+
+  .plugin-manager__list-sidebar {
+    min-height: 0;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .plugin-manager__detail {
+    min-height: 0;
+    overflow: auto;
+    padding: 17px 13px 14px;
+  }
+
+  .plugin-manager__detail-header {
+    flex-wrap: wrap;
+  }
+
+  .plugin-manager__actions {
+    margin-inline-start: auto;
+  }
+
+  .plugin-manager__notice {
+    padding-inline: 14px;
+  }
+}
+
+@container plugin-center (max-width: 520px) {
+  .plugin-manager__toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .plugin-manager__search {
+    width: 100%;
+  }
+
+  .plugin-manager__view-switch {
+    align-self: flex-start;
+  }
+
+  .plugin-manager__filters {
+    flex-wrap: wrap;
+  }
+
+  .plugin-manager__result-count {
+    width: 100%;
+    margin: 3px 0 0;
+  }
+
+  .plugin-manager__cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .plugin-manager__detail-heading h2 {
+    font-size: 16px;
+  }
+
+  .plugin-manager__facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .plugin-manager__detail-header {
+    gap: 10px;
+  }
+
+  .plugin-manager__actions {
+    width: 100%;
+    justify-content: flex-end;
+    margin-inline-start: 0;
+  }
+}
+
+/* Short-window fallback: the inner manager scrolls, never the page frame. */
+@media (max-height: 520px) {
+  .plugin-manager { overflow: auto; overscroll-behavior: contain; }
+  .plugin-manager__content { flex: 0 0 auto; overflow: visible; min-height: 180px; }
+  .plugin-manager__cards { overflow: visible; }
+  .plugin-manager__list-layout { height: clamp(180px, 55vh, 360px); flex: 0 0 auto; }
+}

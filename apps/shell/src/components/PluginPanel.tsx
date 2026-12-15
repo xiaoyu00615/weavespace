@@ -17,6 +17,7 @@ import {
   type PluginViewMode,
 } from './plugin-catalog/catalog-model';
 import './PluginPanel.css';
+import './plugin-catalog/catalog-responsive.css';
 
 type StatusTone = 'active' | 'busy' | 'error' | 'muted';
 

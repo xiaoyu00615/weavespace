@@ -5,6 +5,7 @@ on:
       - wip/plugin-catalog-ux-01a-categories
       - feat/plugin-catalog-view-persistence
       - test/plugin-catalog-interaction
+      - test/plugin-catalog-responsive
 permissions:
   contents: read
 concurrency:
