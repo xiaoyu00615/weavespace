@@ -4,6 +4,7 @@ on:
     branches:
       - wip/plugin-catalog-ux-01a-categories
       - feat/plugin-catalog-view-persistence
+      - test/plugin-catalog-interaction
 permissions:
   contents: read
 concurrency:
@@ -81,7 +82,7 @@ jobs:
           npm run test:p0 2>&1 | Tee-Object -FilePath plugin-catalog-p0.tap
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Real Chrome plugin catalog view persistence
+      - name: Real Chrome plugin catalog interaction and view persistence
         if: always() && !cancelled()
         run: |
           $ErrorActionPreference = 'Stop'

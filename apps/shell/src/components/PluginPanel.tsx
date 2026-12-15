@@ -499,7 +499,7 @@ export function PluginPanel() {
                         className="plugin-manager__details-link"
                         onClick={() => {
                           selectPlugin(plugin.pluginId);
-                          setViewMode('list');
+                          changeViewMode('list');
                         }}
                       >详情</button>
                       <PluginAction plugin={plugin} ready={ready} onToggle={(pluginId, enabled) => void toggle(pluginId, enabled)} />

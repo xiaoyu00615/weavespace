@@ -17,6 +17,11 @@ function send(method,params={}){
 async function ev(expression){const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
 async function wait(expr){for(let i=0;i<60;i++){try{if(await ev(expr))return;}catch{}await delay(100);}throw Error('Precondition timed out: '+expr);}
 async function click(sel){const ok=await ev('(()=>{const x=document.querySelector('+JSON.stringify(sel)+');if(!x||!x.getClientRects().length)return false;x.click();return true})()');assert.equal(ok,true,'visible click target '+sel);}
+async function reloadCatalog(){
+ const origin=await ev('performance.timeOrigin');
+ await send('Page.reload',{ignoreCache:true});
+ await wait("performance.timeOrigin!=="+JSON.stringify(origin)+"&&document.readyState==='complete'&&document.querySelector('[data-lifecycle-ready]')?.dataset.lifecycleReady==='true'");
+}
 async function shot(name){const r=await send('Page.captureScreenshot',{format:'png'});writeFileSync(join(dir,'lifecycle-'+name+'.png'),Buffer.from(r.data,'base64'));}
 async function test(id,fn){try{await fn();report.cases.push({id,ok:true});console.log(id,'PASS');}catch(e){report.cases.push({id,ok:false,error:String(e)});console.error(id,'FAIL',String(e));}}
 const button='[data-plugin="review.lifecycle"]';
@@ -73,8 +78,7 @@ try{
    assert.deepEqual(await ev("JSON.parse(localStorage.getItem("+JSON.stringify(key)+"))"),{version:1,viewMode:'cards'});
    await click('[data-plugin-view="list"]');
    assert.deepEqual(await ev("JSON.parse(localStorage.getItem("+JSON.stringify(key)+"))"),{version:1,viewMode:'list'});
-   await send('Page.reload',{ignoreCache:true});
-   await wait("document.querySelector('[data-lifecycle-ready]')?.dataset.lifecycleReady==='true'");
+   await reloadCatalog();
    await wait(exists('[data-plugin-view="list"]'));
    assert.equal(
      await ev("document.querySelector("+JSON.stringify('[data-plugin-view="list"]')+")?.getAttribute('aria-pressed')"),
@@ -84,8 +88,7 @@ try{
 
    const invalid=JSON.stringify({version:2,viewMode:'list'});
    await ev("localStorage.setItem("+JSON.stringify(key)+","+JSON.stringify(invalid)+")");
-   await send('Page.reload',{ignoreCache:true});
-   await wait("document.querySelector('[data-lifecycle-ready]')?.dataset.lifecycleReady==='true'");
+   await reloadCatalog();
    await wait(exists('[data-plugin-view="cards"]'));
    assert.equal(
      await ev("document.querySelector("+JSON.stringify('[data-plugin-view="cards"]')+")?.getAttribute('aria-pressed')"),
@@ -93,7 +96,52 @@ try{
      'invalid stored preference must safely fall back to cards',
    );
  });
- exit=report.cases.length===5&&report.cases.every(x=>x.ok)?0:1;
+ await test('A06-catalog-category-counts-search-status-and-reset',async()=>{
+   const fixture='review.lifecycle';
+   const select='[data-plugin-select="'+fixture+'"]';
+   const ids=()=>ev("Array.from(document.querySelectorAll('[data-plugin-select]'),e=>e.dataset.pluginSelect)");
+   const pressed=sel=>"document.querySelector("+JSON.stringify(sel)+")?.getAttribute('aria-pressed')==='true'";
+   await click('#register');await wait(exists(select));
+   const all=await ids();
+   assert.ok(all.length>1&&all.includes(fixture));
+   assert.equal(new Set(all).size,all.length,'each plugin occurs once');
+   const counts=await ev("Array.from(document.querySelectorAll('[data-plugin-category]'),e=>({id:e.dataset.pluginCategory,count:Number(e.querySelector('.plugin-manager__category-count').textContent)}))");
+   assert.equal(counts.find(c=>c.id==='all')?.count,all.length);
+   assert.equal(counts.filter(c=>c.id!=='all').reduce((n,c)=>n+c.count,0),all.length);
+   const category='[data-plugin-category="side-panels"]';
+   await click(category);await wait(pressed(category));
+   assert.ok((await ids()).includes(fixture));
+   const input='input[aria-label="搜索插件"]';
+   await ev("document.querySelector("+JSON.stringify(input)+").focus()");
+   await send('Input.insertText',{text:fixture});
+   await wait("document.querySelectorAll('[data-plugin-select]').length===1");
+   assert.deepEqual(await ids(),[fixture]);
+   const filters='.plugin-manager__filters button';
+   const disabledFilter=filters+':nth-child(3)',enabledFilter=filters+':nth-child(2)';
+   await click(disabledFilter);await wait(pressed(disabledFilter));
+   assert.deepEqual(await ids(),[fixture]);
+   await click(enabledFilter);await wait(exists('.plugin-manager__reset'));
+   assert.deepEqual(await ids(),[]);
+   assert.equal(await ev(exists('[aria-label="插件详细介绍"]')),false);
+   await click('.plugin-manager__reset');await wait(pressed('[data-plugin-category="all"]'));
+   assert.equal(await ev("document.querySelector("+JSON.stringify(input)+").value"),'');
+   assert.equal(await ev(pressed(filters+':nth-child(1)')),true);
+   assert.deepEqual(await ids(),all);
+   await shot('catalog-cards');
+ });
+ await test('A07-card-details-uses-shared-view-preference-and-correct-owner',async()=>{
+   const key='ws:preferences:v1:plugin-catalog-view';
+   const fixture='review.lifecycle',select='[data-plugin-select="'+fixture+'"]';
+   const details='.plugin-manager__card:has('+select+') .plugin-manager__details-link';
+   await click(details);await wait(exists('[aria-label="插件详细介绍"]'));
+   assert.equal(await ev("document.querySelector("+JSON.stringify(select)+")?.getAttribute('aria-pressed')"),'true');
+   assert.equal(await ev("document.querySelector('.plugin-manager__detail [data-plugin]')?.dataset.plugin"),fixture);
+   assert.deepEqual(await ev("JSON.parse(localStorage.getItem("+JSON.stringify(key)+"))"),{version:1,viewMode:'list'});
+   await shot('catalog-details');
+   await reloadCatalog();
+   assert.equal(await ev("document.querySelector("+JSON.stringify('[data-plugin-view="list"]')+")?.getAttribute('aria-pressed')"),'true');
+ });
+ exit=report.cases.length===7&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'lifecycle-browser.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);
