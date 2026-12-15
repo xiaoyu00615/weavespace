@@ -69,6 +69,12 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $false
           node --experimental-strip-types --test tests/suites/23-plugin-catalog-categories.test.ts 2>&1 | Tee-Object -FilePath plugin-catalog-focused.tap
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Plugin catalog view preference contract
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          node --experimental-strip-types --test tests/suites/172-workbench-preferences.test.ts 2>&1 | Tee-Object -FilePath plugin-catalog-preferences.tap
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Full unchanged P0 regression
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
@@ -76,6 +82,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Real Chrome plugin catalog view persistence
+        if: always() && !cancelled()
         run: |
           $ErrorActionPreference = 'Stop'
           & .\tools\browser\run-ui-f06-03a-lifecycle.ps1
@@ -98,6 +105,7 @@ jobs:
             plugin-catalog-typecheck-shell.log
             plugin-catalog-build-shell.log
             plugin-catalog-focused.tap
+            plugin-catalog-preferences.tap
             plugin-catalog-p0.tap
             ${{ runner.temp }}/lifecycle-browser-${{ github.run_id }}-${{ github.run_attempt }}/
           if-no-files-found: warn
