@@ -78,7 +78,7 @@ jobs:
       - name: Real Chrome plugin catalog view persistence
         run: |
           $ErrorActionPreference = 'Stop'
-          & .\\tools\\browser\\run-ui-f06-03a-lifecycle.ps1
+          & .\tools\browser\run-ui-f06-03a-lifecycle.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify source tree remained unchanged
         if: ${{ !cancelled() }}
