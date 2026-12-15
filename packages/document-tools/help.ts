@@ -41,17 +41,17 @@ export function searchDocumentHelp(items:readonly ToolHelpItem[],query:string):r
  * Unknown extensions are never promoted to editable text by this presentation. */
 export function createDefaultDocumentHelp(context:DocumentToolsContext):readonly ToolHelpItem[]{
  const extension=context.extension||'（无扩展名）';
- const readOnly=context.kind==='binary';
+ const withoutFormatTools=context.kind==='binary';
  const preview=context.mode==='preview';
  const entry=Object.freeze({
   id:'general',
-  title:readOnly?'只读文件说明':'文件使用说明',
-  body:readOnly
-   ?'扩展名 '+extension+' 当前没有可用的专属编辑命令。该文件按只读资源处理；查看器负责显示、缩放或信息查看，此工具栏不会修改原始文件字节。'
+  title:withoutFormatTools?'格式工具说明':'文件使用说明',
+  body:withoutFormatTools
+   ?'扩展名 '+extension+' 当前没有可用的专属格式工具。此工具栏不提供格式编辑命令；文件能否在主编辑器中编辑，取决于当前打开模式及权限状态。工具栏不会猜测语法或自动改写内容。'
    :preview
     ?'扩展名 '+extension+' 当前没有已注册的专属编辑命令。此时处于预览模式；切换至源码模式后可直接编辑。工具栏不会猜测语法或自动改写内容。'
     :'扩展名 '+extension+' 当前没有已注册的专属编辑命令。你仍可在源码编辑区直接编辑，并使用 WeaveSpace 的撤销、重做和保存功能；工具栏不会猜测语法或自动改写内容。',
-  example:readOnly?'只读查看 · 不写入原文件':preview?'预览模式 → 切换至源码模式':'直接编辑源码 · 使用 Ctrl+S 保存',
+  example:withoutFormatTools?'无专属格式工具 · 编辑能力由主编辑器与权限决定':preview?'预览模式 → 切换至源码模式':'直接编辑源码 · 使用 Ctrl+S 保存',
  });
  return Object.freeze([Object.freeze({
   key:documentToolKey('weavespace.core','general'),
