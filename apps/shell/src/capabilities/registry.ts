@@ -38,10 +38,10 @@ import dockStatusManifest from '../../../../plugins/dock-status/manifest.json';
 import { createDockStatusClientModule } from '../../../../plugins/dock-status/client.tsx';
 import { collectBottomPanels, type BottomPanelContribution } from './bottom-panels.ts';
 import profileManifest from '../../../../plugins/profile/manifest.json';
-import { createProfileClientModule } from '../../../../plugins/profile/client.tsx';
+import { createProfileClientModule, PROFILE_PAGE_DESCRIPTOR } from '../../../../plugins/profile/client.tsx';
 import { createProfileStore } from '../../../../plugins/profile/profile-store.ts';
-import type { LocalProfileReader } from '../../../../packages/contracts/types.ts';
-import { collectPrimaryPages, type PrimaryPageContribution } from './primary-pages.ts';
+import type { LocalProfileReader, PrimaryPageDescriptor } from '../../../../packages/contracts/types.ts';
+import { collectPrimaryPages, collectInstalledPrimaryPages, type PrimaryPageContribution, type InstalledPrimaryPage, type TrustedPrimaryPageDescriptor } from './primary-pages.ts';
 import type { PreferenceStorage } from '../preferences/workbench-preferences.ts';
 import aiChatManifest from '../../../../plugins/ai-chat/manifest.json';
 import { createAiChatClientModule } from '../../../../plugins/ai-chat/client.tsx';
@@ -81,6 +81,7 @@ export interface ShellCapabilityRegistry {
   readonly diagnostics?: ShellDiagnostics;
   readonly profile: LocalProfileReader;
   primaryPages(): readonly PrimaryPageContribution[];
+  installedPrimaryPages(): readonly InstalledPrimaryPage[];
   /**
    * 显式启动已登记插件（S10-A-R2）。
    *
@@ -118,6 +119,7 @@ interface RegistryPlugin {
   manifest: PluginManifest;
   module: PluginModule;
   activate: boolean;
+  readonly primaryPage?: PrimaryPageDescriptor;
 }
 
 const BUILTIN_PLUGINS: readonly RegistryPlugin[] = [
@@ -160,10 +162,11 @@ export function createShellCapabilityRegistry(
   const refreshHostPlugins=hostSnapshot.refresh;
   const plugins: RegistryPlugin[] = [
     ...BUILTIN_PLUGINS,
-    { manifest: profileManifest as PluginManifest, module: createProfileClientModule(profileStore), activate: true },
+    { manifest: profileManifest as PluginManifest, module: createProfileClientModule(profileStore), activate: true, primaryPage: PROFILE_PAGE_DESCRIPTOR },
     { manifest: aiChatManifest as PluginManifest, module: createAiChatClientModule(aiClient), activate: false },
     { manifest: dshAgentManifest as PluginManifest, module: createDshAgentClientModule(createAgentClient(options.aiAllowed)), activate: false },
-    ...(options.extraPlugins ?? []).map((p) => ({ ...p, activate: p.activate ?? true })),
+    // Extra providers may supply V1 capabilities, never trusted metadata or aliases.
+    ...(options.extraPlugins ?? []).map((p) => ({ manifest:p.manifest, module:p.module, activate: p.activate ?? true })),
   ];
 
   const diagnostics=createShellDiagnostics([...BUILTIN_PLUGINS.map(p=>p.manifest.id),profileManifest.id,aiChatManifest.id,dshAgentManifest.id]);
@@ -172,6 +175,7 @@ export function createShellCapabilityRegistry(
   const manifestOf = (pluginId: string): PluginManifest | undefined =>
     plugins.find((plugin) => plugin.manifest.id === pluginId)?.manifest;
   const autoStart: string[] = [];
+  const trustedPages: TrustedPrimaryPageDescriptor[] = [];
 
   for (const plugin of plugins) {
     const registered = runtime.register(plugin.manifest, plugin.module);
@@ -180,6 +184,7 @@ export function createShellCapabilityRegistry(
       // 宿主按能力解析时会得到 ERR_CAPABILITY_MISSING，而不是崩溃。
       continue;
     }
+    if (registered.ok && plugin.primaryPage) trustedPages.push(Object.freeze({owner:plugin.manifest.id,descriptor:plugin.primaryPage}));
     const wantsActivation = shouldActivatePlugin(plugin.manifest.id, plugin.activate, options.preferences);
     // UI activation is a saved preference, not a grant to contact the AI Host.
     // Initial workspace mode may still be Demo while the real workspace restores.
@@ -189,6 +194,8 @@ export function createShellCapabilityRegistry(
     }
   }
 
+  Object.freeze(trustedPages);
+
   /** 启动结果只计算一次；StrictMode 重放时复用同一个 Promise。 */
   let startPromise: Promise<void> | null = null;
 
@@ -196,7 +203,8 @@ export function createShellCapabilityRegistry(
     runtime,
     diagnostics,
     profile,
-    primaryPages:()=>collectPrimaryPages(runtime),
+    primaryPages:()=>collectPrimaryPages(runtime,trustedPages),
+    installedPrimaryPages:()=>collectInstalledPrimaryPages(runtime,trustedPages),
     start() {
       if (!startPromise) {
         startPromise = Promise.all(autoStart.map((id) => runtime.activate(id))).then(

@@ -75,6 +75,7 @@ test('P02-03c installed descriptor is nonexecuting and does not activate its own
  assert.deepEqual(rows.map(p=>[p.owner,p.key,p.title]),[['example.off','plugin:example.off:page','page']]);
  assert.equal('render' in rows[0],false);assert.equal(calls,0);
  assert.equal(r.status('example.off')?.status,before);assert.deepEqual(nav.collectPrimaryPages(r),[]);
+ assert.ok(Object.isFrozen(rows)&&Object.isFrozen(rows[0]));
 });
 test('P02-03d duplicate trusted descriptors and unregistered owners cannot appear installed',async()=>{
  const r=createPluginRuntime();await add(r,'example.duplicate',page(),false);await add(r,'example.good',page(),false);
@@ -96,8 +97,11 @@ test('P02-04a canonical identity and trusted compatibility aliases remain distin
  for(const [id,owner] of aliases){
   const row=rows.find(p=>p.owner===owner);assert.ok(row);assert.equal(row.key,'plugin:'+owner+':'+id);assert.equal(row.navKey,id);
   assert.equal(nav.resolvePrimaryNavKey([],id),id);
+  assert.equal(nav.resolvePrimaryNavKey(rows,row.key),id,'trusted canonical route resolves to its stable core identity');
  }
  const ordinary=rows.find(p=>p.owner==='example.ordinary');assert.ok(ordinary);assert.equal(ordinary.navKey,'plugin:example.ordinary:projects');
+ assert.equal(nav.resolvePrimaryNavKey([{key:ordinary.key,navKey:'projects'}],ordinary.key),ordinary.key,'unrelated identity cannot claim core alias');
+ assert.equal(nav.resolvePrimaryNavKey([ordinary,ordinary],ordinary.key),'projects','duplicate routes fail closed');
 });
 test('P02-04b deterministic ordering and core routes without synthetic business contributions',async()=>{
  const r=createPluginRuntime();await add(r,'example.z',page('page','bottom',0));await add(r,'example.a',page('page','bottom',0));await add(r,'example.top',page('page','top',100));
@@ -138,4 +142,13 @@ test('P02-07 V1 four nav keys roundtrip; plugin page projects to identical V1 by
  assert.equal(encodeSnapshot(snapshot('plugin:example.page:page')),encodeSnapshot(snapshot('projects')));
  const invalid={...snapshot('projects'),ui:{...snapshot('projects').ui,navKey:'plugin:example.page:page'}};
  assert.equal(decodeSnapshot(JSON.stringify(invalid)),null);
+});
+
+test('P02-02d descriptor accessors are rejected without invoking them; invalid trusted metadata does not downgrade',async()=>{
+ const r=createPluginRuntime();let reads=0;
+ const value=Object.defineProperty(page(),'title',{get(){reads++;return 'page';},enumerable:true});
+ await add(r,'example.accessor',value);await add(r,'example.good',page());
+ assert.deepEqual(nav.collectPrimaryPages(r).map(p=>p.owner),['example.good']);assert.equal(reads,0);
+ const invalid={owner:'example.good',descriptor:{...descriptor(),title:''}};
+ assert.deepEqual(candidate.collectPrimaryPages(r,[invalid]),[]);
 });

@@ -218,14 +218,18 @@ export interface LogRecord {
   [extra: string]: unknown;
 }
 
-/** Trusted bundled plugin primary page. No additional host authority is granted. */
-export interface PrimaryPageCapability {
+/** Serializable primary-page metadata; never grants host authority. */
+export interface PrimaryPageDescriptor {
   readonly id: string;
   readonly title: string;
   readonly position: 'top' | 'bottom';
   readonly order: number;
   readonly apiVersion: 1;
   readonly iconPath?: string;
+}
+
+/** Trusted bundled plugin primary page. No additional host authority is granted. */
+export interface PrimaryPageCapability extends PrimaryPageDescriptor {
   render(): unknown;
 }
 
