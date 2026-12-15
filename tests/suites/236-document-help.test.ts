@@ -125,7 +125,7 @@ test('DOC08A3-04 pointerdown during composition denies eventual click after comp
 });
 
 
-test('DOC06C-02 help affordance remains available while modal focus makes the editor unreadable, then revalidates on apply',()=>{
+test('DOC06C-03 help affordance remains available while modal focus makes the editor unreadable, then revalidates on apply',()=>{
  const snapshot:HelpSelectionSnapshot={identity:'doc:tab',editor:{},text:'abc',revision:1,compositionEpoch:0,selection:{start:0,end:2,direction:'forward'}};
  let readable=true,notify:()=>void=()=>{};
  const subscribe=(listener:()=>void)=>{notify=listener;return ()=>{notify=()=>{};};};
@@ -137,8 +137,22 @@ test('DOC06C-02 help affordance remains available while modal focus makes the ed
  assert.equal(guard.check(),true,'apply rechecks after modal closes');
  assert.equal(guard.consume(),true);
  assert.equal(guard.isValid(),false);
+ guard.dispose();
+ assert.equal(guard.consume(),false);
  const second=createHelpSelectionGuard(()=>readable?snapshot:null,subscribe);
  readable=false;notify();
  assert.equal(second.isValid(),false,'observed workspace changes still invalidate');
  second.dispose();
 });
+
+ test('DOC09E fallback help never promises editing or saving when text context is not writable',()=>{
+  for(const c of [{...context,writable:false},{...context,writable:false,mode:'preview' as const}]){
+   const item=projectDocumentTools([],c).help![0];
+   assert.match(item.entry.body,/权限/);
+   assert.doesNotMatch(item.entry.body,/你仍可在源码编辑区直接编辑|切换至源码模式后可直接编辑/);
+   assert.doesNotMatch(item.entry.example??'',/使用 Ctrl\+S 保存/);
+   assert.equal(item.action,undefined);
+  }
+  const writable=projectDocumentTools([],context).help![0];
+  assert.match(writable.entry.example??'',/Ctrl\+S/);
+ });

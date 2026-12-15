@@ -50,6 +50,8 @@ export function DocumentToolSurface({model,canInvoke,invoke,beginHelp,compositio
   const target=focusEdge.current==='last'?items[items.length-1]:items[0];
   target?.focus({preventScroll:true});
  },[open]);
+ // Keep the existing selection ticket's subscriptions bounded to this keyed surface.
+ useLayoutEffect(()=>()=>helpSession?.dispose(),[helpSession]);
  useLayoutEffect(()=>{
   if(open!=='@help'&&helpSession){helpSession.dispose();setHelpSession(null);}
  },[open,helpSession]);
@@ -78,12 +80,12 @@ export function DocumentToolSurface({model,canInvoke,invoke,beginHelp,compositio
  const help=model.help??[];
  // Help without an owner-local edit action is reference material, not a command surface.
  const referenceOnly=help.length>0&&!help.some(item=>item.action);
- const toggle=(key:string,trigger?:HTMLButtonElement)=>{
+ const toggle=(key:string,trigger?:HTMLButtonElement,edge:'first'|'last'='first')=>{
   if(key==='@help'&&open!==key)setHelpSession(beginHelp?.()??null);
   else if(helpSession){helpSession.dispose();setHelpSession(null);}
   if(open===key){setOpen(null);return;}
   if(key!=='@help'&&trigger)positionPopover(trigger);
-  focusEdge.current='first';
+  focusEdge.current=edge;
   setOpen(key);
  };
  const closeMenu=()=>{
@@ -102,7 +104,7 @@ export function DocumentToolSurface({model,canInvoke,invoke,beginHelp,compositio
     const items=menuItems(trigger);
     const target=focusEdge.current==='last'?items[items.length-1]:items[0];
     target?.focus({preventScroll:true});
-   }else toggle(trigger,event.target as HTMLButtonElement);
+   }else toggle(trigger,event.target as HTMLButtonElement,focusEdge.current);
    return;
   }
   if(!open||open==='@help')return;

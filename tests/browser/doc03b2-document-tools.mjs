@@ -36,6 +36,18 @@ export async function verifyDocumentTools({ev,wait,send,chord,report,responses,f
  await wait('!document.querySelector(".ws-doc-tools__popover:not([hidden])")','dropdown closes');
  assert.equal(await ev('document.activeElement?.getAttribute("data-doc-menu")'),'weavespace.markdown:format');
  assert.equal(await ev('!!document.querySelector(".ws-doc-tools__slot")'),false,'no permanent command row');
+ // A closed menu opened with ArrowUp must focus its last enabled item.
+ const keyboardBefore={edits:report.edits.length,saves:report.saves};
+ await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'ArrowUp',code:'ArrowUp',windowsVirtualKeyCode:38});
+ await send('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowUp',code:'ArrowUp',windowsVirtualKeyCode:38});
+ await wait('!!document.querySelector(".ws-doc-tools__popover")','keyboard dropdown open');
+ assert.equal(await ev('(()=>{const a=Array.from(document.querySelectorAll(".ws-doc-tools__popover button:not(:disabled)"));return a.length>1&&document.activeElement===a.at(-1)})()'),true,'ArrowUp opens at last enabled item');
+ await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+ await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+ await wait('!document.querySelector(".ws-doc-tools__popover")','keyboard dropdown closes');
+ assert.equal(await ev('document.activeElement?.getAttribute("data-doc-menu")'),'weavespace.markdown:format');
+ assert.deepEqual({edits:report.edits.length,saves:report.saves},keyboardBefore);
+ log('DOC09F-KEYBOARD-EDGE');
  await focus();
  // Controlled composition lifecycle injection into actual textarea. No claim
  // of an installed physical OS IME or candidate-window automation.
