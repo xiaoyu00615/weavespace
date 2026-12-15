@@ -222,7 +222,10 @@ try{
  assert.equal(await ev('document.querySelector(".ws-profile__identity h2").textContent'),'你');
  await screenshot('B07-empty-name');await closeBrowser();await launch('chrome-3');await openProfile();
  assert.equal(await ev(q(name)+'.value'),'');assert.equal(await ev('document.querySelector(".ws-profile__identity h2").textContent'),'你');assert.equal(await ev(q(bio)+'.value'),'本机测试简介');
- pass('B07');await closeBrowser();
+ pass('B07');
+ const p03Settings=await ev('!!document.querySelector("#workbench-navigation-settings")');
+ assert.equal(p03Settings,true,'P03-06 RED: navigation settings entry is not implemented');
+ await closeBrowser();
  assert.deepEqual(results.map(x=>x.id),['B01','B02','B03','B04','B05','B06','B07']);
 }catch(error){
  try{if(p)await screenshot('failure-state');}catch{/* preserve original failure */}
