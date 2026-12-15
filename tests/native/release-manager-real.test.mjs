@@ -123,10 +123,15 @@ test('REL07 real pinned source prepare, REL10 actual update and rollback, REL11 
      assert.deepEqual(await legacyStatus.json(),{status:'unavailable'});
      const providerState=await post('provider-settings-read',{});
      assert.equal(providerState.status,'ready');
-     assert.equal(providerState.state.catalog.version,2);
+     // Independent expected projection: preserve the original full-catalog assertion,
+     // including the stable model identity, endpoint, display name and defaults.
+     assert.deepEqual(providerState.state.catalog,{version:2,providers:[{
+      id:profile.id,name:profile.label,protocol:'openai-chat-completions',
+      baseUrl:'https://provider.example/v1',enabled:true,
+      models:[{id:profile.id,modelId:profile.model,displayName:profile.label,enabled:true,supportsImages:false}],
+     }]});
      // The preceding `clear` phase removed the legacy key; V2 must preserve that absence.
      assert.deepEqual(providerState.state.configuredProviderIds,[]);
-     assert.deepEqual(providerState.state.catalog.providers.map(p=>p.id),[profile.id]);
      assert.equal(JSON.stringify(providerState).includes(secret),false);
      const legacyCatalog=await fetch('http://127.0.0.1:5178/api/extensions/ai/model-catalog',{method:'POST',
       headers:{'content-type':'application/json','x-ws-token':token,origin:'http://127.0.0.1:5178'},
