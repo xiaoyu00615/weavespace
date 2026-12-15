@@ -2,16 +2,16 @@
 
 日期：2026-12-15。状态：PRE_FROZEN（仅契约与排期；未实现生产代码、未接入 UI）。
 
-本 PRE 依赖 PAGE-PLUGIN-03。父实现基线为 PR #51 的终审实现 SHA \`392a999bb1a51b292a7815020dcef164975ea91f\`；其最终文档头为 \`7c337428d5012efe91446f6d641e22d919f294e0\`。PR #51 仍 Open/Draft、尚未合并；本 PRE 分支以其最终头为父提交，形成 stacked PR。未经批准不合并 #51 或本 PRE，不修改 main、不发布、不启用 DSH。
+本 PRE 依赖 PAGE-PLUGIN-03。父实现基线为 PR #51 的终审实现 SHA `392a999bb1a51b292a7815020dcef164975ea91f`；其最终文档头为 `7c337428d5012efe91446f6d641e22d919f294e0`。PR #51 仍 Open/Draft、尚未合并；本 PRE 分支以其最终头为父提交，形成 stacked PR。未经批准不合并 #51 或本 PRE，不修改 main、不发布、不启用 DSH。
 
 ## 1. 查重结论与证据边界
 
-固定 Git tree：\`7c337428d5012efe91446f6d641e22d919f294e0\`，2529 entries，\`truncated=false\`。按 \`workspace.page-region\`、\`page-region\`、\`PageRegionDescriptor\`、\`regionLocalId\`、\`regionId\`、\`data-page-region\` 检索：
-- \`workspace.page-region\` 仅命中 docs/80、docs/81 的规划文本；\`data-page-region\` 无命中；生产源码不存在 page-region capability、collector、region registry 或统一 placement projector。
-- \`page-region\` 命中 docs/80、docs/81 与既有 workflow 中的消费者查重命令，不是生产实现。
-- PR #17 的 \`DocumentToolbar.documentSwitcher: ReactNode\` 是单一工具栏组合点；不是页面/插件通用区域注册。
-- 历史 PR #25/#26/#28 的 “empty slots” 是 Settings Center 中每个 Side Dock 面板对应的设置页空态；仍由 \`workspace.settings-page\` + 精确 \`panelId\` 绑定，不是页面功能区块。PR #18–24、#27 未发现等价 page-region 契约。
-- PR #45 仅在 docs/80 提出 \`workspace.page-region@1\` 候选；PR #50 的 P02-03b 明确将 \`regionIds\`、\`layout\`、\`retention\` 等任意扩展字段作为 PrimaryPageDescriptor 非法字段拒绝；PR #51 无 page-region 实现。
+固定 Git tree：`7c337428d5012efe91446f6d641e22d919f294e0`，2529 entries，`truncated=false`。按 `workspace.page-region`、`page-region`、`PageRegionDescriptor`、`regionLocalId`、`regionId`、`data-page-region` 检索：
+- `workspace.page-region` 仅命中 docs/80、docs/81 的规划文本；`data-page-region` 无命中；生产源码不存在 page-region capability、collector、region registry 或统一 placement projector。
+- `page-region` 命中 docs/80、docs/81 与既有 workflow 中的消费者查重命令，不是生产实现。
+- PR #17 的 `DocumentToolbar.documentSwitcher: ReactNode` 是单一工具栏组合点；不是页面/插件通用区域注册。
+- 历史 PR #25/#26/#28 的 “empty slots” 是 Settings Center 中每个 Side Dock 面板对应的设置页空态；仍由 `workspace.settings-page` + 精确 `panelId` 绑定，不是页面功能区块。PR #18–24、#27 未发现等价 page-region 契约。
+- PR #45 仅在 docs/80 提出 `workspace.page-region@1` 候选；PR #50 的 P02-03b 明确将 `regionIds`、`layout`、`retention` 等任意扩展字段作为 PrimaryPageDescriptor 非法字段拒绝；PR #51 无 page-region 实现。
 - 因此本项结论为 **NEW：新增薄类型/验证/投影模块**，复用既有 PluginRuntime、页面贡献、Side Dock/Bottom Dock 控制器；不新建 Slot/Runtime/布局引擎/可变注册表。
 
 审计是固定 tree、代码搜索、关键生产文件及 PR patch 范围的架构相关查重，不宣称逐行审计所有历史分支或运行所有历史 PR。
@@ -20,27 +20,27 @@
 
 | 现有模块 | 决策 | 责任与本项边界 |
 | --- | --- | --- |
-| \`WorkbenchPageFrame.tsx\` | REUSE | 已有 19 行通用视口框架、标题/返回/焦点与内部 body；不重建页面壳。 |
-| \`PrimaryPageContent.tsx\` | REUSE | 继续承载 \`workspace.primary-page\` 页面本体、render 安全调用及 React Error Boundary；不把 region 变成另一种一级页面。 |
-| \`WorkbenchSectionPage.tsx\` | DEFER | 当前 trash/plugins/diagnostics 仍是 Core 映射；05A/B、06 再逐页迁移，不在 04 重写业务。 |
-| \`primary-page-descriptor.ts\` / \`primary-pages.ts\` | REUSE，保持严格 | 既有 page identity、ACTIVE owner、可信别名与一 owner 一页不变；不向 PrimaryPageDescriptor 增加 \`regions\` / \`regionIds\`。P02-03b 负对照继续拒绝这些字段。 |
-| \`PluginRuntime\` / \`registry.ts\` / \`CapabilityContext.tsx\` | REUSE | 同一 Runtime 的 \`providersOf/resolveCapability\` 与生命周期 revision；仅增加薄 collector 接线，不增加第二注册表或激活入口。 |
-| \`side-panels.ts\` / \`SideDock.tsx\` | REUSE | 右侧面板 owner-bound 收集、稳定 key、用户选择、焦点与仅挂载所选面板；新增 region projection 复用此控制器。 |
-| \`bottom-panels.ts\` / \`BottomDock.tsx\` | REUSE | 既有 \`MAX_BOTTOM_PANELS=4\`、标签选择、折叠/高度及只挂载所选面板；不再造一套底部容器。 |
-| \`context-panels.ts\` | REUSE as legacy adapter | 旧 \`workspace.context-panel\` 仅经 \`collectSidePanels\` 适配到 Side Dock；native side-panel 对同 owner 优先，不双挂载。 |
-| \`settings-pages.ts\` / \`SettingsCenter.tsx\` | KEEP SEPARATE | \`workspace.settings-page\` 仍以同一 Side Dock panel key 与 \`panelId\` 精确绑定，设置空态不变，不算 page region。 |
-| \`DocumentToolsHost\` / \`packages/document-tools\` | KEEP SEPARATE | \`document.tools\` 有自己的 owner-local 描述、聚合、focused document context、单行工具栏与菜单/帮助；不改造成 page-region。 |
-| \`file.viewer\` / \`SplitWorkspace\` / \`layout-tree.ts\` | KEEP SEPARATE | viewer 是每个资源窗格的渲染能力；布局树最多 16 panes，身份与资源权限链不由 page region 接管。 |
-| \`PluginPanel.tsx\` / catalog model | DEFER to 07 | 后续目录可展示“页面/位置/插件”关系，但本项不重做插件目录、启停、卡片或列表。 |
-| \`ShellLayout.tsx\` / Host / Workspace reducer | NO CHANGE | 不改路由、Host、权限、dirty/save、项目/资源身份、布局树或持久化快照。 |
+| `WorkbenchPageFrame.tsx` | REUSE | 已有 19 行通用视口框架、标题/返回/焦点与内部 body；不重建页面壳。 |
+| `PrimaryPageContent.tsx` | REUSE | 继续承载 `workspace.primary-page` 页面本体、render 安全调用及 React Error Boundary；不把 region 变成另一种一级页面。 |
+| `WorkbenchSectionPage.tsx` | DEFER | 当前 trash/plugins/diagnostics 仍是 Core 映射；05A/B、06 再逐页迁移，不在 04 重写业务。 |
+| `primary-page-descriptor.ts` / `primary-pages.ts` | REUSE，保持严格 | 既有 page identity、ACTIVE owner、可信别名与一 owner 一页不变；不向 PrimaryPageDescriptor 增加 `regions` / `regionIds`。P02-03b 负对照继续拒绝这些字段。 |
+| `PluginRuntime` / `registry.ts` / `CapabilityContext.tsx` | REUSE | 同一 Runtime 的 `providersOf/resolveCapability` 与生命周期 revision；仅增加薄 collector 接线，不增加第二注册表或激活入口。 |
+| `side-panels.ts` / `SideDock.tsx` | REUSE | 右侧面板 owner-bound 收集、稳定 key、用户选择、焦点与仅挂载所选面板；新增 region projection 复用此控制器。 |
+| `bottom-panels.ts` / `BottomDock.tsx` | REUSE | 既有 `MAX_BOTTOM_PANELS=4`、标签选择、折叠/高度及只挂载所选面板；不再造一套底部容器。 |
+| `context-panels.ts` | REUSE as legacy adapter | 旧 `workspace.context-panel` 仅经 `collectSidePanels` 适配到 Side Dock；native side-panel 对同 owner 优先，不双挂载。 |
+| `settings-pages.ts` / `SettingsCenter.tsx` | KEEP SEPARATE | `workspace.settings-page` 仍以同一 Side Dock panel key 与 `panelId` 精确绑定，设置空态不变，不算 page region。 |
+| `DocumentToolsHost` / `packages/document-tools` | KEEP SEPARATE | `document.tools` 有自己的 owner-local 描述、聚合、focused document context、单行工具栏与菜单/帮助；不改造成 page-region。 |
+| `file.viewer` / `SplitWorkspace` / `layout-tree.ts` | KEEP SEPARATE | viewer 是每个资源窗格的渲染能力；布局树最多 16 panes，身份与资源权限链不由 page region 接管。 |
+| `PluginPanel.tsx` / catalog model | DEFER to 07 | 后续目录可展示“页面/位置/插件”关系，但本项不重做插件目录、启停、卡片或列表。 |
+| `ShellLayout.tsx` / Host / Workspace reducer | NO CHANGE | 不改路由、Host、权限、dirty/save、项目/资源身份、布局树或持久化快照。 |
 
 ## 3. 冻结的数据契约
 
 ### 3.1 页面拥有区域声明
 
-新增独立 capability：\`workspace.page-region\`，API \`apiVersion: 1\`。同一插件 owner 可以同时提供既有 \`workspace.primary-page\` 与可选 \`workspace.page-region\`；region capability 是纯数据，不含 render。
+新增独立 capability：`workspace.page-region`，API `apiVersion: 1`。同一插件 owner 可以同时提供既有 `workspace.primary-page` 与可选 `workspace.page-region`；region capability 是纯数据，不含 render。
 
-\`\`\`ts
+```ts
 interface PageRegionCapability {
   readonly apiVersion: 1;
   readonly pageId: string; // 必须等于同 owner 的 PrimaryPageContribution.id
@@ -58,58 +58,59 @@ interface PageRegionDescriptor {
     | 'workspace.bottom-panel'
   )[];
 }
-\`\`\`
+```
 
-- \`pageId\`、\`region.id\` 使用既有 local ID 正则 \`^[a-z][a-z0-9-]{0,47}$\`。
+- `pageId`、`region.id` 使用既有 local ID 正则 `^[a-z][a-z0-9-]{0,47}$`。
 - 每个 active primary page 最多声明两个 region；同一 page 每个 role 最多一个；不支持嵌套、parent、children、任意自定义 role 或动态创建区域。
-- region identity 为结构化二元组 \`(page.key, region.id)\`；\`page.key\` 使用 canonical \`plugin:<owner>:<pageId>\`，不使用 core nav alias、数组下标或标题。
-- 页面 owner 必须与 \`workspace.primary-page\` 的精确 ACTIVE owner 相同；region capability 的 provider 也必须是同一 owner，且 \`pageId\` 与其实际 primary-page descriptor 完全一致。
+- region identity 为结构化二元组 `(page.key, region.id)`；`page.key` 使用 canonical `plugin:<owner>:<pageId>`，不使用 core nav alias、数组下标或标题。
+- 页面 owner 必须与 `workspace.primary-page` 的精确 ACTIVE owner 相同；region capability 的 provider 也必须是同一 owner，且 `pageId` 与其实际 primary-page descriptor 完全一致。现有 `workspace.primary-page@1` 仍是一 owner 一页；同一 owner 多页须另立 API 版本。
+- 当前仍由 CoreNavKey 管理、尚未迁移为可信 primary-page contribution 的 legacy core pages（projects/plugins/trash/diagnostics）不是 V1 placement 目标；05/06 迁移前，现有项目 Dock 完全保持 legacy 路径。
 - 没有 region 的旧页面无需新增 capability；旧 PrimaryPageCapability V1 原样工作。严禁通过扩展 PrimaryPageDescriptor 夹带区域元数据。
 
 ### 3.2 功能贡献位置
 
 现有可复用功能能力仅增加可选、纯数据的 placement 声明：
 
-\`\`\`ts
+```ts
 interface PageRegionPlacement {
   readonly pageKey: string; // active page 的 canonical key
   readonly regionId: string;
   readonly order?: number; // integer -100..100；缺省沿用 contribution.order
 }
-\`\`\`
+```
 
-\`SidePanelCapability\` 与 \`BottomPanelCapability\` 可选提供 \`placements?: readonly PageRegionPlacement[]\`。owner 与 contribution local ID 不允许由插件 payload 自报，必须从实际 Runtime provider 与已验证 capability 的 \`owner/id\` 派生。
+`SidePanelCapability` 与 `BottomPanelCapability` 可选提供 `placements?: readonly PageRegionPlacement[]`。owner 与 contribution local ID 不允许由插件 payload 自报，必须从实际 Runtime provider 与已验证 capability 的 `owner/id` 派生。
 
-- placement identity 是结构化四元组 \`(pageKey, regionId, pluginId, contributionLocalId)\`；不复制 render、业务服务、配置或权限。
-- \`placements\` 缺省：保持现有 V0.1 项目工作台 Dock 兼容行为。
-- \`placements: []\`：显式不向 page region 投放。
-- 非空 \`placements\`：仅投放到列出的、已存在且允许该 capability 的页面区域；不自动出现在其他页面。
-- 单个 capability 最多 8 个 placements；同一 capability 不得对同一 \`(pageKey, regionId)\` 重复声明。多个 placement 的 React 实例 key 必须使用完整 placement identity；插件启停仍是 pluginId 级别，不变成 placement 级别。
+- placement identity 是结构化四元组 `(pageKey, regionId, pluginId, contributionLocalId)`；不复制 render、业务服务、配置或权限。
+- `placements` 缺省：保持现有 V0.1 项目工作台 Dock 兼容行为。
+- `placements: []`：显式不向 page region 投放。
+- 非空 `placements`：仅投放到列出的、已存在且允许该 capability 的页面区域；不自动出现在其他页面。
+- 单个 capability 最多 8 个 placements；同一 capability 不得对同一 `(pageKey, regionId)` 重复声明。多个 placement 的 React 实例 key 必须使用完整 placement identity；插件启停仍是 pluginId 级别，不变成 placement 级别。
 - 04 仅建立契约与纯投影；不迁移现有插件或改变生产 Dock 的显示。现有内置插件在 04 不新增 placements。05/06 页面迁移时再逐个接线，避免旧 Dock 与新 region 双挂载。
 
 ### 3.3 role、layout、capability 与容量矩阵
 
-\`capacity\` 表示最多接纳的可选 contribution/tabs 数，不是同时挂载的 React 实例数。既有 Dock 控制器同一时刻只挂载当前选中的一项。
+`capacity` 表示最多接纳的可选 contribution/tabs 数，不是同时挂载的 React 实例数。既有 Dock 控制器同一时刻只挂载当前选中的一项。
 
 | role | layout | allowedCapabilities（精确白名单） | capacity 上限 | 依据 |
 | --- | --- | --- | ---: | --- |
-| side-dock | tabs | \`workspace.side-panel\` | 32 | SideDock 是垂直标签选择器、仅挂载所选面板；现有 collector 没有总数上限，因此 PAGE-PLUGIN-04 为新 page-region 投影建立 32 的明确有界上限。该上限不追溯改变现有 legacy 项目 Dock。 |
-| bottom-dock | tabs | \`workspace.bottom-panel\` | 4 | 复用既有 \`MAX_BOTTOM_PANELS=4\`；BottomDock 同样只挂载当前选中项。 |
+| side-dock | tabs | `workspace.side-panel` | 32 | SideDock 是垂直标签选择器、仅挂载所选面板；现有 collector 没有总数上限，因此 PAGE-PLUGIN-04 为新 page-region 投影建立 32 的明确有界上限。该上限不追溯改变现有 legacy 项目 Dock。 |
+| bottom-dock | tabs | `workspace.bottom-panel` | 4 | 复用既有 `MAX_BOTTOM_PANELS=4`；BottomDock 同样只挂载当前选中项。 |
 
 page owner 可以声明小于上限的 capacity，不能提高宿主上限。容量溢出时按确定性排序接受前 capacity 项，其余 placement 拒绝并记录诊断；不得借用其他 owner 的实现或静默扩容。
 
 以下能力明确不属于 page-region allowlist：
-- \`workspace.context-panel\`：只允许既有 legacy adapter 映射到 Side Dock；不作为新的直接 region capability。
-- \`workspace.settings-page\`：设置页仍嵌套在 Side Dock 设置模态窗中，以精确 \`panelId\` 绑定。
-- \`document.tools\`：仍由 focused-document toolbar 系统聚合。
-- \`file.viewer\`：仍由每个 resource pane 的 viewer resolution 聚合。
-- \`workspace.primary-page\`：页面本体，不是可投放的功能区块。
+- `workspace.context-panel`：只允许既有 legacy adapter 映射到 Side Dock；不作为新的直接 region capability。
+- `workspace.settings-page`：设置页仍嵌套在 Side Dock 设置模态窗中，以精确 `panelId` 绑定。
+- `document.tools`：仍由 focused-document toolbar 系统聚合。
+- `file.viewer`：仍由每个 resource pane 的 viewer resolution 聚合。
+- `workspace.primary-page`：页面本体，不是可投放的功能区块。
 - 任意自定义 capability、HTML、CSS、URL、JS 函数、ReactNode 或事件处理器一律拒绝。
 
 ## 4. 收集、验证与冲突规则
 
-1. 先取现有 active primary pages；仅对这些 page owner 查找 \`workspace.page-region\`。发现阶段不调用任何 render、不激活插件、不读取文件/项目/凭据。
-2. \`providersOf\` 必须声明 capability 且状态为 ACTIVE；\`resolveCapability\` 必须返回相同 capability、相同 provider owner、ACTIVE 状态及声明。不得依赖泛型 resolver fallback；不接受 payload 中自报 owner。
+1. 先取现有 active primary pages；仅对这些 page owner 查找 `workspace.page-region`。发现阶段不调用任何 render、不激活插件、不读取文件/项目/凭据。
+2. `providersOf` 必须声明 capability 且状态为 ACTIVE；`resolveCapability` 必须返回相同 capability、相同 provider owner、ACTIVE 状态及声明。不得依赖泛型 resolver fallback；不接受 payload 中自报 owner。
 3. region descriptor 仅接受 plain data/own data properties/白名单字段；拒绝 accessor、未知字段、非法版本、非法 ID、非法 order/capacity、重复 capability、过长数组及非预期原型。返回深拷贝冻结的只读模型。
 4. region capability 缺失、page inactive、pageId 不匹配或 region owner 与 page owner 不一致时，该 page 的 regions 不可见；不从其他插件借用 region。
 5. 同一 page 的重复 region ID 或重复 role 使该 page 的 region 声明整体 fail-closed；其他 page owner 的合法 region 不受牵连。
@@ -141,15 +142,15 @@ page owner 可以声明小于上限的 capacity，不能提高宿主上限。容
 
 | 路径 | 计划 |
 | --- | --- |
-| \`packages/contracts/page-regions.ts\` | NEW：PageRegionCapability / Descriptor / Placement 纯类型与常量，目标 80–140 行。 |
-| \`apps/shell/src/capabilities/page-regions.ts\` | NEW：严格 parser、exact-owner collector、placement projector，目标 120–200 行。 |
-| \`packages/contracts/types.ts\` | EXTEND：SidePanelCapability/BottomPanelCapability 增加可选 placements，目标新增 ≤20 行。 |
-| \`packages/contracts/index.ts\` | EXTEND：导出新纯类型，最小变更。 |
-| \`apps/shell/src/capabilities/side-panels.ts\` | EXTEND：校验并复制可选 placement；保留 native/legacy 优先规则。 |
-| \`apps/shell/src/capabilities/bottom-panels.ts\` | EXTEND：校验并复制可选 placement；保留 4 项上限。 |
-| \`apps/shell/src/capabilities/registry.ts\` | EXTEND：提供只读 pageRegions/placement 投影入口，不增加状态/注册表。 |
-| \`apps/shell/src/capabilities/CapabilityContext.tsx\` | EXTEND：薄 hook 接线，跟随既有 lifecycle revision。 |
-| \`tests/suites/254-page-regions-contract.test.ts\` | NEW：P04 纯契约/真实 PluginRuntime 测试；当前固定 tree 中该路径未占用。 |
+| `packages/contracts/page-regions.ts` | NEW：PageRegionCapability / Descriptor / Placement 纯类型与常量，目标 80–140 行。 |
+| `apps/shell/src/capabilities/page-regions.ts` | NEW：严格 parser、exact-owner collector、placement projector，目标 120–200 行。 |
+| `packages/contracts/types.ts` | EXTEND：SidePanelCapability/BottomPanelCapability 增加可选 placements，目标新增 ≤20 行。 |
+| `packages/contracts/index.ts` | EXTEND：导出新纯类型，最小变更。 |
+| `apps/shell/src/capabilities/side-panels.ts` | EXTEND：校验并复制可选 placement；保留 native/legacy 优先规则。 |
+| `apps/shell/src/capabilities/bottom-panels.ts` | EXTEND：校验并复制可选 placement；保留 4 项上限。 |
+| `apps/shell/src/capabilities/registry.ts` | EXTEND：提供只读 pageRegions/placement 投影入口，不增加状态/注册表。 |
+| `apps/shell/src/capabilities/CapabilityContext.tsx` | EXTEND：薄 hook 接线，跟随既有 lifecycle revision。 |
+| `tests/suites/254-page-regions-contract.test.ts` | NEW：P04 纯契约/真实 PluginRuntime 测试；当前固定 tree 中该路径未占用。 |
 
 新增生产模块目标 50–200 行；超过 250 行必须说明，约 300 行优先拆分评估。不得把业务逻辑塞入现有 325 行 registry、573 行 PluginPanel、1912 行 reducer 或 784 行 workspace persistence。04 不新增浏览器 UI；已有真实 Chrome/Host suites 作为不变回归。
 
@@ -159,7 +160,7 @@ page owner 可以声明小于上限的 capacity，不能提高宿主上限。容
 
 | ID | 正负对照与退出判据 |
 | --- | --- |
-| P04-01 | 旧 V1/PrimaryPageCapability 无 region 仍可用；PrimaryPageDescriptor 中的 \`regions/regionIds/layout/retention\` 仍被 P02 严格拒绝。 |
+| P04-01 | 旧 V1/PrimaryPageCapability 无 region 仍可用；PrimaryPageDescriptor 中的 `regions/regionIds/layout/retention` 仍被 P02 严格拒绝。 |
 | P04-02 | region capability 必须来自同一 active primary page owner；缺失、inactive、pageId mismatch、伪 owner、resolver fallback 均拒绝。 |
 | P04-03 | 严格字段白名单、own data properties、版本/ID/order/capacity/数组边界；未知字段、accessor、超限、非法原型 fail-closed。 |
 | P04-04 | side-dock/bottom-dock 的 role/layout/allowedCapabilities/capacity 矩阵精确；跨角色 capability、未知 capability、重复 allowlist 拒绝。 |
