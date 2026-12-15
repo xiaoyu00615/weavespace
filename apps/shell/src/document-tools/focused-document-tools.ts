@@ -12,11 +12,10 @@ export function focusedDocumentTools(state:WorkspaceState,blocked:boolean,knownT
  const group=state.viewGroups[state.focusedGroupId],instance=group?.activeViewInstanceId?state.viewInstances[group.activeViewInstanceId]:null;
  const tab=instance?state.tabs.find(t=>t.docId===instance.docId):null;
  if(!group||!instance||instance.groupId!==state.focusedGroupId||!tab||tab.mode!==state.mode)return null;
- const binary=isBinaryPreviewExtension(tab.extension);
- // Unknown format is not inferred to be text just because a viewer fallback exists.
- if(!binary&&!knownText(tab))return null;
+ const text=!isBinaryPreviewExtension(tab.extension)&&knownText(tab);
+ // Unknown or unavailable formats retain the fixed Help slot but are conservatively read-only.
  const source=captureEditSource(state,tab.docId,instance.viewInstanceId);
- const context:DocumentToolsContext={extension:tab.extension,kind:binary?'binary':'text',mode:group.mode,
-  writable:!binary&&group.mode==='editor'&&!tab.saving&&!!source&&admitsEditSource(state,tab.docId,source,'edit')&&(tab.mode!=='live'||!!tab.sessionId&&!!instance.hostViewId)};
+ const context:DocumentToolsContext={extension:tab.extension,kind:text?'text':'binary',mode:group.mode,
+  writable:text&&group.mode==='editor'&&!tab.saving&&!!source&&admitsEditSource(state,tab.docId,source,'edit')&&(tab.mode!=='live'||!!tab.sessionId&&!!instance.hostViewId)};
  return {context,docId:tab.docId,viewInstanceId:instance.viewInstanceId,identity:JSON.stringify([state.workspaceMode,state.workspaceKey,state.mode,state.docLifecycle[tab.docId],instance.viewInstanceId,instance.hostViewId,group.mode,tab.extension])};
 }

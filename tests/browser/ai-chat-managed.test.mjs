@@ -218,16 +218,38 @@ try{
   await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27});
   await wait("!document.querySelector('input[aria-label=搜索项目]')");assert.equal(await ev("document.activeElement?.getAttribute('aria-label')"),'搜索项目');
   await shot('compact-navigation');
-  await clickText(panel+' button','新建');await wait("!!document.querySelector('.ws-ai-chat__sessions select')?.value && !document.querySelector('.ws-ai-chat textarea')?.disabled");
+  const previousSession=await ev("document.querySelector('.ws-ai-chat__sessions select')?.value??''");
+  await clickText(panel+' button','新建');
+  await wait("(()=>{const s=document.querySelector('.ws-ai-chat__sessions select'),t=document.querySelector('.ws-ai-chat textarea');return !!s?.value&&s.value!=="+JSON.stringify(previousSession)+"&&!!t&&!t.disabled})()");
+  const newSession=await ev("document.querySelector('.ws-ai-chat__sessions select').value");
   const composerGeometry=async()=>ev(`(()=>{const f=document.querySelector('.ws-ai-chat__composer'),t=f.querySelector('.ws-ai-composer__toolbar'),a=f.querySelector('textarea'),m=f.querySelector('[role=meter]'),s=f.querySelector('.ws-ai-composer__send'),p=f.querySelector('.ws-ai-composer__model'),rect=e=>e.getBoundingClientRect(),tr=rect(t),fr=rect(f);return {height:fr.height,toolbar:tr.height,width:tr.width,textarea:rect(a).height,oneRow:[p,m,s].every(e=>{const r=rect(e);return r.top>=tr.top-1&&r.bottom<=tr.bottom+1&&r.left>=tr.left-1&&r.right<=tr.right+1}),used:m.dataset.aiInputUsed,limit:m.dataset.aiInputLimit,units:m.getAttribute('aria-valuetext'),footer:!!f.querySelector('.ws-ai-composer__footer'),sendSvg:!!s.querySelector('svg'),modelName:p.querySelector('select').selectedOptions[0].label,modelTitle:p.querySelector('select').title}})()`);
   const idle=await composerGeometry();assert.ok(idle.height<=108&&idle.toolbar<=34&&idle.oneRow,'empty composer must fit compact one-row controls');
   assert.equal(idle.footer,false);assert.equal(idle.sendSvg,true);assert.equal(idle.used,'0');assert.equal(idle.limit,'16384');assert.ok(idle.units.includes('非 Token'));assert.ok(idle.modelName.length>0&&idle.modelTitle.includes('browser-test'));
   await shot('compact-composer-empty');
-  await fill(panel+' textarea','浏览器验收问题');
-  // CDP Input.insertText completes before React necessarily commits its derived meter.
-  // Observe native value AND exact committed meter; a broken meter still fails with bounded timeout.
-  await wait("document.querySelector('.ws-ai-chat textarea')?.value==='浏览器验收问题'&&document.querySelector('.ws-ai-input-capacity')?.dataset.aiInputUsed==="+JSON.stringify(String('浏览器验收问题'.length)));
-  const typed=await composerGeometry();assert.equal(typed.used,String('浏览器验收问题'.length));assert.equal(typed.limit,idle.limit);assert.ok(typed.height<=108);
+  // One real pointer gesture; no retry or synthetic value assignment.
+   const inputState=()=>ev("(()=>{const t=document.querySelector('.ws-ai-chat textarea'),m=document.querySelector('.ws-ai-input-capacity'),s=document.querySelector('.ws-ai-chat__sessions select');return {present:!!t,focused:document.activeElement===t,disabled:t?.disabled??null,length:t?.value.length??null,exact:t?.value==='浏览器验收问题',used:m?.dataset.aiInputUsed??null,sameSession:s?.value==="+JSON.stringify(newSession)+",state:document.querySelector('.ws-ai-chat__composer')?.dataset.aiComposerState??null,documentFocused:document.hasFocus()}})()");
+   report.b03Input={before:await inputState()};
+   try{
+    assert.equal(report.b03Input.before.length,0,'new session draft starts empty');
+    const hit=await ev("(()=>{const t=document.querySelector('.ws-ai-chat textarea');if(!t)return null;const r=t.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return {x,y,hit:t.contains(document.elementFromPoint(x,y)),visible:r.width>0&&r.height>0}})()");
+    report.b03Input.hit=hit;
+    assert.ok(hit?.hit&&hit.visible,'actual pointer must hit composer');
+    await send('Input.dispatchMouseEvent',{type:'mousePressed',x:hit.x,y:hit.y,button:'left',buttons:1,clickCount:1});
+    await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:hit.x,y:hit.y,button:'left',buttons:0,clickCount:1});
+    report.b03Input.focus=await inputState();
+    assert.equal(report.b03Input.focus.focused,true,'actual composer focus before input');
+    assert.equal(report.b03Input.focus.sameSession,true);
+    await send('Input.insertText',{text:'浏览器验收问题'});
+    // Preserve exact native value AND committed meter.
+    await wait("document.querySelector('.ws-ai-chat textarea')?.value==='浏览器验收问题'&&document.querySelector('.ws-ai-input-capacity')?.dataset.aiInputUsed==="+JSON.stringify(String('浏览器验收问题'.length)));
+    report.b03Input.after=await inputState();
+    assert.equal(report.b03Input.after.sameSession,true);
+    console.log('B03 input evidence',JSON.stringify(report.b03Input));
+   }catch(e){
+    try{report.b03Input.after=await inputState();console.error('B03 input evidence',JSON.stringify(report.b03Input));await shot('B03-input-first-failure');}catch{console.error('B03 input diagnostics unavailable');}
+    throw e;
+   }
+   const typed=await composerGeometry();assert.equal(typed.used,String('浏览器验收问题'.length));assert.equal(typed.limit,idle.limit);assert.ok(typed.height<=108);
   assert.equal(await ev("document.querySelector('.ws-ai-composer__send').disabled"),false);
   await clickText(panel+' button','发送');
   await wait("document.querySelector('.ws-ai-chat__message--assistant [data-ai-chars]')?.dataset.aiChars==='1'");

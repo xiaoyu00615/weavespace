@@ -1,7 +1,7 @@
 /** Presentation only: no execution, DOM, or format-specific cases. */
 import type {DocumentToolCommand,DocumentToolsContext,DocumentToolsContribution} from '../contracts/document-tools.ts';
 import {documentToolKey,isDocumentToolAvailable} from './registry.ts';
-import {projectDocumentHelp,type ToolHelpItem} from './help.ts';
+import {createDefaultDocumentHelp,projectDocumentHelp,type ToolHelpItem} from './help.ts';
 
 export interface ToolItem{
  readonly key:string;
@@ -44,8 +44,15 @@ export function projectDocumentTools(contributions:readonly DocumentToolsContrib
    if(commands.length)top.push(Object.freeze({key:documentToolKey(owner,group.id),label:group.label,order:group.order,items:commands}));
   }
  }
+ const covered=new Set(menus.flatMap(menu=>menu.groups.flatMap(group=>group.map(item=>item.key))));
+ for(const group of top){
+  const remaining=group.items.filter(item=>!covered.has(item.key));
+  if(!remaining.length)continue;
+  menus.push(Object.freeze({key:group.key+':menu',label:group.label,order:group.order,groups:Object.freeze([Object.freeze(remaining)])}));
+  for(const item of remaining)covered.add(item.key);
+ }
  const help=projectDocumentHelp(contributions,context);
- return Object.freeze({menus:sorted(menus),top:sorted(top),...(help.length?{help}:{})});
+ return Object.freeze({menus:sorted(menus),top:sorted(top),help:help.length?help:createDefaultDocumentHelp(context)});
 }
 // Shared sizing contract: 88px slot, 4px intra-group gap, 8px group
 // spacing, 76px overflow trigger. Keep a whole group together.

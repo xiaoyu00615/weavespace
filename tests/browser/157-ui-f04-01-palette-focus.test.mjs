@@ -12,6 +12,8 @@ const data = { scope: 'actual Shell Demo / CDP, not hardware or Managed', head: 
 let ws;
 const pending = new Map();
 let seq = 0;
+// Bounded diagnostic observations, not application data or raw exception messages.
+const startup={exceptions:0,failedLoads:0,scriptFailures:0,firstProbeErrors:0};
 const delay = ms => new Promise(r => setTimeout(r,ms));
 const get = async path => {
  const res = await fetch('http://127.0.0.1:'+port+path,{signal:AbortSignal.timeout(5000)});
@@ -69,13 +71,17 @@ try {
  data.browser=(await get('/json/version')).Browser;
  ws=new WebSocket(targets[0].webSocketDebuggerUrl);
  await new Promise((resolve,reject)=>{const t=setTimeout(()=>reject(Error('CDP connect timeout')),5000);ws.onopen=()=>{clearTimeout(t);resolve()};ws.onerror=()=>{clearTimeout(t);reject(Error('CDP connect error'))}});
- ws.onmessage=event=>{const msg=JSON.parse(event.data);const p=pending.get(msg.id);if(p){pending.delete(msg.id);clearTimeout(p.timer);msg.error?p.reject(Error(msg.error.message)):p.resolve(msg.result)}};
- await send('Page.enable');await send('Runtime.enable');
+ ws.onmessage=event=>{const msg=JSON.parse(event.data);if(msg.method==='Runtime.exceptionThrown')startup.exceptions++;if(msg.method==='Network.loadingFailed'&&!msg.params?.canceled){startup.failedLoads++;if(msg.params?.type==='Script')startup.scriptFailures++;}const p=pending.get(msg.id);if(p){pending.delete(msg.id);clearTimeout(p.timer);msg.error?p.reject(Error(msg.error.message)):p.resolve(msg.result)}};
+ await send('Page.enable');await send('Runtime.enable');await send('Network.enable');
  await send('Page.bringToFront');
- await send('Page.navigate',{url}); 
+ const beforeOrigin=await ev('performance.timeOrigin');
+ const navigation=await send('Page.navigate',{url});
+ if(navigation.errorText)throw Error('Shell navigation failed');
+ const deadline=Date.now()+30000;
  let mounted=false;
- for(let i=0;i<60;i++){try{mounted=await ev("!!document.getElementById('workbench-command-trigger')")}catch{}if(mounted)break;await delay(150);}
- if(!mounted)throw Error('Shell trigger did not mount');
+ while(Date.now()<deadline){try{const probe=await ev("(()=>{const t=document.getElementById('workbench-command-trigger');return {origin:performance.timeOrigin,ready:document.readyState,exactUrl:location.href==="+JSON.stringify(url)+",mounted:!!t&&t.isConnected&&t.getClientRects().length>0,rootChildren:document.getElementById('root')?.childElementCount??0}})()");data.startup={...startup,...probe,fresh:probe.origin!==beforeOrigin};mounted=data.startup.fresh&&probe.exactUrl&&probe.ready==='complete'&&probe.mounted;}catch{startup.firstProbeErrors++;}if(mounted)break;await delay(150);}
+ if(!mounted){data.startup={...data.startup,...startup};throw Error('Shell trigger did not mount in fresh document');}
+ console.log('F00 fresh Shell ready',JSON.stringify(data.startup));
  await run('F01-forward-boundary',async()=>{await open();return await step('search -> close','close');});
  await run('F02-reverse-boundary',async()=>{await open();const a=await step('search -> close (reverse)','close',true);const b=await step('close -> search (reverse wrap)','search',true);return a&&b;});
  await run('F03-repeat-cycle',async()=>{await open();let ok=true;for(const expected of ['close','search','close','search']){const one=await step('forward cycle',expected);ok=ok&&one;}return ok;});

@@ -35,3 +35,29 @@ export function searchDocumentHelp(items:readonly ToolHelpItem[],query:string):r
   return terms.every(term=>haystack.includes(term));
  });
 }
+
+
+/** A safe offline fallback for extensions without an active help contribution.
+ * Unknown extensions are never promoted to editable text by this presentation. */
+export function createDefaultDocumentHelp(context:DocumentToolsContext):readonly ToolHelpItem[]{
+ const extension=context.extension||'（无扩展名）';
+ const withoutFormatTools=context.kind==='binary';
+ const preview=context.mode==='preview';
+ const entry=Object.freeze({
+  id:'general',
+  title:withoutFormatTools?'格式工具说明':'文件使用说明',
+  body:withoutFormatTools
+   ?'扩展名 '+extension+' 当前没有可用的专属格式工具。此工具栏不提供格式编辑命令；文件能否在主编辑器中编辑，取决于当前打开模式及权限状态。工具栏不会猜测语法或自动改写内容。'
+   :preview
+    ?'扩展名 '+extension+' 当前没有已注册的专属编辑命令。此时处于预览模式；切换至源码模式后，是否可以编辑仍由当前权限决定。工具栏不会猜测语法或自动改写内容。'
+    :context.writable
+     ?'扩展名 '+extension+' 当前没有已注册的专属编辑命令。你仍可在源码编辑区直接编辑，并使用 WeaveSpace 的撤销、重做和保存功能；工具栏不会猜测语法或自动改写内容。'
+     :'扩展名 '+extension+' 当前没有已注册的专属编辑命令。当前上下文不提供可写的格式命令；源码编辑与保存由主编辑器的打开模式及权限决定。工具栏不会猜测语法或自动改写内容。',
+  example:withoutFormatTools?'无专属格式工具 · 编辑能力由主编辑器与权限决定':preview?'预览模式 → 切换至源码模式':context.writable?'直接编辑源码 · 使用 Ctrl+S 保存':'源码编辑与保存 · 由当前权限决定',
+ });
+ return Object.freeze([Object.freeze({
+  key:documentToolKey('weavespace.core','general'),
+  owner:'weavespace.core',
+  entry,
+ })]);
+}

@@ -90,13 +90,13 @@ export function useDocumentToolExecution(blocked:boolean,identity:string|null,kn
   };
   const guard=createHelpSelectionGuard(read,fn=>subscribe(()=>fn()));
   const stop=registry.runtime.subscribeLifecycle(()=>guard.invalidate());
-  const action=(item:ToolHelpItem)=>{
-   const t=target();if(!t||!guard.check())return null;
+  const action=(item:ToolHelpItem,verifySelection=true)=>{
+   const t=target();if(!t||!(verifySelection?guard.check():guard.isValid()))return null;
    const cmd=resolveDocumentHelpAction(collectDocumentTools(registry.runtime,t.context),t.context,item);
    return cmd&&eligible(cmd)&&history()?cmd:null;
   };
   return {
-   canApply:(item:ToolHelpItem)=>!!action(item),
+   canApply:(item:ToolHelpItem)=>!!action(item,false),
    apply(item:ToolHelpItem){
     const cmd=action(item);if(!cmd||!guard.consume())return false;
     invoke(cmd);return true;

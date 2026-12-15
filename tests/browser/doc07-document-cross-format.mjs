@@ -5,6 +5,7 @@ export async function verifyCrossFormatTools({ev,wait,send,chord,report,response
  await wait(editor+'?.value==="alpha  \\nbeta\\n"','TXT fixture editor');
  const txtMenus=await ev('Array.from(document.querySelectorAll(".ws-doc-tools__menus [data-doc-menu]")).map(e=>e.dataset.docMenu)');
  assert.deepEqual(txtMenus,['weavespace.plaintext:text','weavespace.plaintext:lines','@help']);
+ assert.equal(await ev('document.querySelector(".ws-doc-tools")?.getBoundingClientRect().height'),40,'TXT toolbar slot height');
  assert.equal(await ev('!!document.querySelector(".ws-doc-tools button[aria-label=加粗]")'),false);
  log('DOC07A-SCOPE');
  await select(0,5);await click('.ws-doc-tools__menus [data-doc-menu="weavespace.plaintext:text"]');
@@ -34,6 +35,7 @@ export async function verifyCrossFormatTools({ev,wait,send,chord,report,response
  const rawJson='{"n":9007199254740993,"n":-0}\r\n',prettyJson='{\r\n  "n": 9007199254740993,\r\n  "n": -0\r\n}\r\n';
  await wait(editor+'?.value==='+JSON.stringify(rawJson.replace(/\r\n/g,'\n')),'JSON fixture editor');
  assert.deepEqual(await ev('Array.from(document.querySelectorAll(".ws-doc-tools__menus [data-doc-menu]")).map(e=>e.dataset.docMenu)'),['weavespace.json-tools:format','@help']);
+ assert.equal(await ev('document.querySelector(".ws-doc-tools")?.getBoundingClientRect().height'),40,'JSON toolbar slot height');
  log('DOC07B2-SCOPE');
  const numberText='9007199254740993',numberStart=rawJson.indexOf(numberText),prettyStart=prettyJson.replace(/\r\n/g,'\n').indexOf(numberText);
  await select(numberStart,numberStart+numberText.length);
@@ -88,6 +90,11 @@ export async function verifyCrossFormatTools({ev,wait,send,chord,report,response
  await click('.ws-image-viewer [data-image-menu="help"]');await wait('!!document.querySelector(".ws-image-viewer .ws-doc-help")','image help');
  assert.deepEqual(await helpEntries(),['weavespace.image-viewer:fit','weavespace.image-viewer:actual','weavespace.image-viewer:zoom','weavespace.image-viewer:info','weavespace.image-viewer:formats']);
  assert.equal(await ev('document.querySelectorAll(".ws-image-viewer .ws-doc-help__action").length'),0);
+ assert.equal(await ev('document.querySelector(".ws-image-viewer .ws-doc-help__offline")?.textContent'),'离线参考说明');
+ assert.equal(await ev('document.querySelector(".ws-image-viewer .ws-doc-help__search>span")?.textContent'),'搜索说明');
+ assert.equal(await ev('document.querySelector(".ws-image-viewer .ws-doc-help input")?.placeholder'),'搜索功能、操作或格式…');
+ assert.equal(await ev('document.querySelector(".ws-image-viewer .ws-doc-help__results")?.textContent.includes("条参考说明")'),true);
+
  await send('Input.insertText',{text:'16 MiB'});await wait('document.querySelectorAll(".ws-doc-help__entry").length===1','image help search');
  assert.deepEqual(await helpEntries(),['weavespace.image-viewer:formats']);
  await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});

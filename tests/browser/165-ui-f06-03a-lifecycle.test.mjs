@@ -17,6 +17,11 @@ function send(method,params={}){
 async function ev(expression){const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
 async function wait(expr){for(let i=0;i<60;i++){try{if(await ev(expr))return;}catch{}await delay(100);}throw Error('Precondition timed out: '+expr);}
 async function click(sel){const ok=await ev('(()=>{const x=document.querySelector('+JSON.stringify(sel)+');if(!x||!x.getClientRects().length)return false;x.click();return true})()');assert.equal(ok,true,'visible click target '+sel);}
+async function reloadCatalog(){
+ const origin=await ev('performance.timeOrigin');
+ await send('Page.reload',{ignoreCache:true});
+ await wait("performance.timeOrigin!=="+JSON.stringify(origin)+"&&document.readyState==='complete'&&document.querySelector('[data-lifecycle-ready]')?.dataset.lifecycleReady==='true'");
+}
 async function shot(name){const r=await send('Page.captureScreenshot',{format:'png'});writeFileSync(join(dir,'lifecycle-'+name+'.png'),Buffer.from(r.data,'base64'));}
 async function test(id,fn){try{await fn();report.cases.push({id,ok:true});console.log(id,'PASS');}catch(e){report.cases.push({id,ok:false,error:String(e)});console.error(id,'FAIL',String(e));}}
 const button='[data-plugin="review.lifecycle"]';
@@ -67,7 +72,116 @@ try{
    await click(button);await wait(status('启用中'));assert.equal(await disabled(),true);
    await click('#release-start');await wait(status('已启用'));await wait(exists(tab));assert.equal(await disabled(),false);
  });
- exit=report.cases.length===4&&report.cases.every(x=>x.ok)?0:1;
+ await test('A05-plugin-catalog-view-mode-survives-reload-and-rejects-invalid-state',async()=>{
+   const key='ws:preferences:v1:plugin-catalog-view';
+   await click('[data-plugin-view="cards"]');
+   assert.deepEqual(await ev("JSON.parse(localStorage.getItem("+JSON.stringify(key)+"))"),{version:1,viewMode:'cards'});
+   await click('[data-plugin-view="list"]');
+   assert.deepEqual(await ev("JSON.parse(localStorage.getItem("+JSON.stringify(key)+"))"),{version:1,viewMode:'list'});
+   await reloadCatalog();
+   await wait(exists('[data-plugin-view="list"]'));
+   assert.equal(
+     await ev("document.querySelector("+JSON.stringify('[data-plugin-view="list"]')+")?.getAttribute('aria-pressed')"),
+     'true',
+     'saved list mode must restore after a real page reload',
+   );
+
+   const invalid=JSON.stringify({version:2,viewMode:'list'});
+   await ev("localStorage.setItem("+JSON.stringify(key)+","+JSON.stringify(invalid)+")");
+   await reloadCatalog();
+   await wait(exists('[data-plugin-view="cards"]'));
+   assert.equal(
+     await ev("document.querySelector("+JSON.stringify('[data-plugin-view="cards"]')+")?.getAttribute('aria-pressed')"),
+     'true',
+     'invalid stored preference must safely fall back to cards',
+   );
+ });
+ await test('A06-catalog-category-counts-search-status-and-reset',async()=>{
+   const fixture='review.lifecycle';
+   const select='[data-plugin-select="'+fixture+'"]';
+   const ids=()=>ev("Array.from(document.querySelectorAll('[data-plugin-select]'),e=>e.dataset.pluginSelect)");
+   const pressed=sel=>"document.querySelector("+JSON.stringify(sel)+")?.getAttribute('aria-pressed')==='true'";
+   await click('#register');await wait(exists(select));
+   const all=await ids();
+   assert.ok(all.length>1&&all.includes(fixture));
+   assert.equal(new Set(all).size,all.length,'each plugin occurs once');
+   const counts=await ev("Array.from(document.querySelectorAll('[data-plugin-category]'),e=>({id:e.dataset.pluginCategory,count:Number(e.querySelector('.plugin-manager__category-count').textContent)}))");
+   assert.equal(counts.find(c=>c.id==='all')?.count,all.length);
+   assert.equal(counts.filter(c=>c.id!=='all').reduce((n,c)=>n+c.count,0),all.length);
+   const category='[data-plugin-category="side-panels"]';
+   await click(category);await wait(pressed(category));
+   assert.ok((await ids()).includes(fixture));
+   const input='input[aria-label="搜索插件"]';
+   await ev("document.querySelector("+JSON.stringify(input)+").focus()");
+   await send('Input.insertText',{text:fixture});
+   await wait("document.querySelectorAll('[data-plugin-select]').length===1");
+   assert.deepEqual(await ids(),[fixture]);
+   const filters='.plugin-manager__filters button';
+   const disabledFilter=filters+':nth-child(3)',enabledFilter=filters+':nth-child(2)';
+   await click(disabledFilter);await wait(pressed(disabledFilter));
+   assert.deepEqual(await ids(),[fixture]);
+   await click(enabledFilter);await wait(exists('.plugin-manager__reset'));
+   assert.deepEqual(await ids(),[]);
+   assert.equal(await ev(exists('[aria-label="插件详细介绍"]')),false);
+   await click('.plugin-manager__reset');await wait(pressed('[data-plugin-category="all"]'));
+   assert.equal(await ev("document.querySelector("+JSON.stringify(input)+").value"),'');
+   assert.equal(await ev(pressed(filters+':nth-child(1)')),true);
+   assert.deepEqual(await ids(),all);
+   await shot('catalog-cards');
+ });
+ await test('A07-card-details-uses-shared-view-preference-and-correct-owner',async()=>{
+   const key='ws:preferences:v1:plugin-catalog-view';
+   const fixture='review.lifecycle',select='[data-plugin-select="'+fixture+'"]';
+   const details='.plugin-manager__card:has('+select+') .plugin-manager__details-link';
+   await click(details);await wait(exists('[aria-label="插件详细介绍"]'));
+   assert.equal(await ev("document.querySelector("+JSON.stringify(select)+")?.getAttribute('aria-pressed')"),'true');
+   assert.equal(await ev("document.querySelector('.plugin-manager__detail [data-plugin]')?.dataset.plugin"),fixture);
+   assert.deepEqual(await ev("JSON.parse(localStorage.getItem("+JSON.stringify(key)+"))"),{version:1,viewMode:'list'});
+   await shot('catalog-details');
+   await reloadCatalog();
+   assert.equal(await ev("document.querySelector("+JSON.stringify('[data-plugin-view="list"]')+")?.getAttribute('aria-pressed')"),'true');
+ });
+ await test('A08-catalog-frame-responsive-cards-and-scroll',async()=>{
+   await click('#catalog-frame');
+   await wait("document.querySelectorAll('[data-plugin-select]').length>=32");
+   const facts=()=>ev("(()=>{const q=s=>document.querySelector(s),g=e=>({w:e.clientWidth,h:e.clientHeight,sw:e.scrollWidth,sh:e.scrollHeight,y:e.getBoundingClientRect().y,overflow:getComputedStyle(e).overflowY}),p=q('.workbench-page'),m=q('.plugin-manager'),c=q('.plugin-manager__cards');return {page:g(p),manager:g(m),cards:g(c),cols:getComputedStyle(c).gridTemplateColumns.split(' ').length,root:g(document.documentElement)}})()");
+   await click('[data-plugin-view="cards"]');
+   for(const viewport of [{width:1440,height:900},{width:800,height:660},{width:600,height:480}]){
+     await send('Emulation.setDeviceMetricsOverride',{...viewport,deviceScaleFactor:1,mobile:false});
+     await wait("innerWidth==="+viewport.width+"&&innerHeight==="+viewport.height);
+     const g=await facts();report.snapshots.push({case:'A08',viewport,...g});
+     assert.ok(g.page.sh<=g.page.h+1&&g.root.sh<=g.root.h+1&&g.root.sw<=g.root.w+1,JSON.stringify(g));
+     assert.ok(g.manager.w>0&&g.cards.w>0&&g.cards.sw<=g.cards.w+1,JSON.stringify(g));
+     if(viewport.width===1440)assert.ok(g.cols>=3,JSON.stringify(g));
+     if(viewport.width===600)assert.equal(g.cols,1);
+     const sel=viewport.height<=520?'.plugin-manager':'.plugin-manager__cards';
+     assert.ok(await ev("(()=>{const e=document.querySelector("+JSON.stringify(sel)+");e.scrollTop=e.scrollHeight;return e.scrollTop>0&&Math.abs(e.scrollHeight-e.clientHeight-e.scrollTop)<=2})()"),'last content reachable by internal scrolling '+JSON.stringify(viewport));
+     await shot('catalog-cards-'+viewport.width);
+     assert.equal(await ev('window.scrollY'),0);
+   }
+ });
+ await test('A09-catalog-frame-list-detail-and-short-window',async()=>{
+   await click('[data-plugin-view="list"]');
+   const last='[data-plugin-select="review.catalog-31"]';
+   const facts=()=>ev("(()=>{const q=s=>document.querySelector(s),g=e=>({w:e.clientWidth,h:e.clientHeight,sw:e.scrollWidth,sh:e.scrollHeight,x:e.getBoundingClientRect().x,y:e.getBoundingClientRect().y,overflow:getComputedStyle(e).overflowY}),l=q('.plugin-manager__list'),d=q('.plugin-manager__detail'),p=q('.workbench-page');return {list:g(l),detail:g(d),page:g(p),root:g(document.documentElement)}})()");
+   for(const viewport of [{width:1440,height:900},{width:800,height:660},{width:600,height:480}]){
+     await send('Emulation.setDeviceMetricsOverride',{...viewport,deviceScaleFactor:1,mobile:false});
+     await wait("innerWidth==="+viewport.width+"&&innerHeight==="+viewport.height);
+     const g=await facts();report.snapshots.push({case:'A09',viewport,...g});
+     assert.ok(g.page.sh<=g.page.h+1&&g.root.sh<=g.root.h+1&&g.root.sw<=g.root.w+1,JSON.stringify(g));
+     assert.ok(g.list.h>0&&g.detail.h>0&&g.list.sw<=g.list.w+1&&g.detail.sw<=g.detail.w+1,JSON.stringify(g));
+     assert.ok(viewport.width===1440?g.detail.x>g.list.x:g.detail.y>g.list.y,JSON.stringify(g));
+     await ev("document.querySelector("+JSON.stringify(last)+").scrollIntoView({block:'nearest',inline:'nearest'})");
+     await click(last);
+     assert.equal(await ev("document.querySelector('.plugin-manager__detail [data-plugin]')?.dataset.plugin"),'review.catalog-31');
+     assert.ok(await ev("document.querySelector('.plugin-manager__list').scrollTop>0"),'list scrolled independently');
+     await ev("(()=>{const e=document.querySelector('.plugin-manager__detail');e.scrollTop=e.scrollHeight;return e.scrollTop})()");
+     const after=await facts();assert.ok(after.page.sh<=after.page.h+1&&after.root.sh<=after.root.h+1);
+     await shot('catalog-list-'+viewport.width);
+   }
+   await send('Emulation.clearDeviceMetricsOverride');
+ });
+ exit=report.cases.length===9&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'lifecycle-browser.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);

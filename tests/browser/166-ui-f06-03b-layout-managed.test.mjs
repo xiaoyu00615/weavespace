@@ -211,7 +211,38 @@ try{
    await wait("document.querySelector('.editor__area')?.value==="+JSON.stringify('{"fixture":true}\n'));
    await ev("(()=>{const e=document.querySelector('.editor__area');e.focus();e.setSelectionRange(e.value.length,e.value.length)})()");
    // JSON now has an exact owner. YAML remains a true plaintext fallback.
-   assert.equal(await ev("!!document.querySelector('.ws-doc-tools')"),false,'unknown extension does not acquire exact-format tools');
+   await wait("!!document.querySelector('.ws-doc-tools [data-doc-menu=\"@help\"]')");
+   assert.deepEqual(await ev("[...document.querySelectorAll('.ws-doc-tools [data-doc-menu]')].map(e=>e.dataset.docMenu)"),['@help'],'unknown extension has Help only, never exact-format tools');
+   const count=path=>report.requests.filter(q=>q.path===path).length;
+   const helpBefore={edit:count('/api/edit'),save:count('/api/save')};
+   // Use an actual CDP pointer gesture rather than HTMLElement.click(), which
+   // does not perform the browser's normal focus/blur handling.
+   const helpState=()=>ev(`(()=>{const b=document.querySelector('.ws-doc-tools [data-doc-menu="@help"]'),d=document.querySelector('dialog.ws-doc-help'),a=document.activeElement;return {expanded:b?.getAttribute('aria-expanded')??null,dialog:!!d,open:!!d?.open,entries:d?.querySelectorAll('.ws-doc-help__entry').length??0,activeTag:a?.tagName??null,activeHelp:a===b,activeInDialog:!!d?.contains(a),otherModal:!!document.querySelector('dialog[open]:not(.ws-doc-help)'),focused:document.hasFocus()}})()`);
+   const beforeHelp=await helpState();
+   assert.equal(beforeHelp.expanded,'false');assert.equal(beforeHelp.open,false);
+   const hit=await ev(`(()=>{const b=document.querySelector('.ws-doc-tools [data-doc-menu="@help"]');if(!b)return null;b.scrollIntoView({block:'nearest',inline:'nearest'});const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return {x,y,hit:b.contains(document.elementFromPoint(x,y)),visible:r.width>0&&r.height>0,disabled:b.disabled}})()`);
+   report.fallbackHelp={before:beforeHelp,hit};
+   try{
+    assert.ok(hit?.visible&&hit.hit&&!hit.disabled,'actual pointer must hit the enabled fallback Help trigger');
+    await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:hit.x,y:hit.y});
+    await send('Input.dispatchMouseEvent',{type:'mousePressed',x:hit.x,y:hit.y,button:'left',buttons:1,clickCount:1});
+    await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:hit.x,y:hit.y,button:'left',buttons:0,clickCount:1});
+    await wait("!!document.querySelector('dialog.ws-doc-help[open] .ws-doc-help__entry')");
+    report.fallbackHelp.after=await helpState();
+    assert.equal(report.fallbackHelp.after.expanded,'true');
+    assert.equal(report.fallbackHelp.after.activeInDialog,true,'native modal must own focus');
+    console.log('M05b Help pointer evidence',JSON.stringify(report.fallbackHelp));
+   }catch(e){
+    report.fallbackHelp.after=await helpState();
+    console.error('M05b Help pointer evidence',JSON.stringify(report.fallbackHelp));
+    await shot('fallback-help-failed');
+    throw e;
+   }
+   assert.equal(await ev("document.querySelectorAll('.ws-doc-help__action').length"),0,'fallback help must not expose edit actions');
+   await click('.ws-doc-help button[aria-label="关闭文档帮助"]');
+   await wait("!document.querySelector('dialog.ws-doc-help[open]')");
+   assert.equal(count('/api/edit'),helpBefore.edit,'help must not edit');assert.equal(count('/api/save'),helpBefore.save,'help must not save');
+   await ev("(()=>{const e=document.querySelector('.editor__area');e.focus();e.setSelectionRange(e.value.length,e.value.length)})()");
    const editCount=report.responses.filter(q=>q.path==='/api/edit'&&q.status===200).length;
    await send('Input.insertText',{text:'FALLBACK_DIRTY'});
    await wait("document.querySelector('.editor__area')?.value.endsWith('FALLBACK_DIRTY')&&!!document.querySelector('.statusbar__dirty')");

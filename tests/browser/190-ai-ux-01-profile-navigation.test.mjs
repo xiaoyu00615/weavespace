@@ -135,10 +135,15 @@ try{
   assert.equal(await ev('document.querySelector(".project-workspace").hidden'),key!=='projects');
  }
  // PAGE-01: actual allocated viewport, not a window-width guess.
+ const viewPressed=mode=>q('[data-plugin-view="'+mode+'"]')+'?.getAttribute("aria-pressed")==="true"';
  for(const viewport of [{width:1600,height:900},{width:1024,height:660},{width:800,height:560}]){
   await p.send('Emulation.setDeviceMetricsOverride',{...viewport,deviceScaleFactor:1,mobile:false});
   await click('#workbench-nav-plugins');
-  await wait('!!document.querySelector(".plugin-manager__cards")');
+  // The prior viewport leaves list selected. Re-entry must preserve it,
+  // then explicitly choose cards for the existing geometry gate.
+  await wait(viewPressed(viewport.width===1600?'cards':'list'));
+  await click('[data-plugin-view=cards]');
+  await wait(viewPressed('cards')+'&&!!document.querySelector(".plugin-manager__cards")');
   const frame=()=>ev("(()=>{const p=document.querySelector('.workbench-page'),i=p.querySelector('.workbench-page__inner'),b=p.querySelector('.workbench-page__body'),r=p.getBoundingClientRect(),h=p.querySelector('header').getBoundingClientRect();return {w:r.width,h:r.height,client:p.clientHeight,scroll:p.scrollHeight,inner:i.clientWidth,body:b.getBoundingClientRect().width,bodyHeight:b.clientHeight,headerY:h.y,windowScroll:document.documentElement.scrollHeight-document.documentElement.clientHeight}})()");
   const g=await frame();assert.ok(g.body/g.w>=.91&&g.scroll<=g.client+1&&g.windowScroll<=1&&g.bodyHeight>80,JSON.stringify({viewport,g}));
   const grid=await ev("(()=>{const e=document.querySelector('.plugin-manager__cards');return {client:e.clientHeight,scroll:e.scrollHeight,overflow:getComputedStyle(e).overflowY}})()");
@@ -147,8 +152,10 @@ try{
   await ev("document.querySelector('.plugin-manager__cards').scrollTop=99999");
   assert.equal((await frame()).headerY,g.headerY);
   await click('[data-plugin-view=list]');
+  await wait(viewPressed('list')+'&&!!document.querySelector(".plugin-manager__detail")');
   const panes=await ev("(()=>{const a=document.querySelector('.plugin-manager__list'),b=document.querySelector('.plugin-manager__detail');return [a,b].map(e=>({h:e.clientHeight,overflow:getComputedStyle(e).overflowY}))})()");
   assert.ok(panes.every(p=>p.h>0&&p.overflow==='auto'),JSON.stringify(panes));
+  console.log('PAGE01 viewport PASS',JSON.stringify({viewport,frame:g,grid,panes}));
   await screenshot('PAGE01-'+viewport.width+'-plugins');
   await click('#workbench-nav-trash');await wait('!!document.querySelector(".trash")');assert.ok((await frame()).scroll<=(await frame()).client+1);
   await click('#workbench-nav-diagnostics');await wait('!!document.querySelector("[data-diagnostics-check]")');assert.ok((await frame()).scroll<=(await frame()).client+1);
@@ -191,6 +198,7 @@ try{
  writeFileSync(join(evidence,'diag-shell-before.json'),JSON.stringify(diagBefore,null,2));await screenshot('DIAG02B-shell');
  pass('B05');
  await closeBrowser();await launch('chrome-2');await plugin();
+ assert.equal(await ev(viewPressed('list')),true,'catalog list preference survives actual Chrome process restart');
  assert.equal(await ev(q(toggle)+'.dataset.active'),'false');assert.equal(await ev('!!'+q(nav)),false);
  assert.equal(await ev('localStorage.getItem("ws:preferences:v1:plugins")'),old);
  await setActive(true);await openProfile();assert.equal(await ev(q(name)+'.value'),'鱼玖');assert.equal(await ev(q(bio)+'.value'),'本机测试简介');pass('B06');
