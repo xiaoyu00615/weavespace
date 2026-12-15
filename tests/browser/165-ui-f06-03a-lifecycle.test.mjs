@@ -76,13 +76,22 @@ try{
    await send('Page.reload',{ignoreCache:true});
    await wait("document.querySelector('[data-lifecycle-ready]')?.dataset.lifecycleReady==='true'");
    await wait(exists('[data-plugin-view="list"]'));
-   assert.equal(await ev("document.querySelector('[data-plugin-view=\\"list\\"]')?.getAttribute('aria-pressed')"),'true','saved list mode must restore after a real page reload');
+   assert.equal(
+     await ev("document.querySelector("+JSON.stringify('[data-plugin-view="list"]')+")?.getAttribute('aria-pressed')"),
+     'true',
+     'saved list mode must restore after a real page reload',
+   );
 
-   await ev("localStorage.setItem("+JSON.stringify(key)+",'{\\"version\\":2,\\"viewMode\\":\\"list\\"}')");
+   const invalid=JSON.stringify({version:2,viewMode:'list'});
+   await ev("localStorage.setItem("+JSON.stringify(key)+","+JSON.stringify(invalid)+")");
    await send('Page.reload',{ignoreCache:true});
    await wait("document.querySelector('[data-lifecycle-ready]')?.dataset.lifecycleReady==='true'");
    await wait(exists('[data-plugin-view="cards"]'));
-   assert.equal(await ev("document.querySelector('[data-plugin-view=\\"cards\\"]')?.getAttribute('aria-pressed')"),'true','invalid stored preference must safely fall back to cards');
+   assert.equal(
+     await ev("document.querySelector("+JSON.stringify('[data-plugin-view="cards"]')+")?.getAttribute('aria-pressed')"),
+     'true',
+     'invalid stored preference must safely fall back to cards',
+   );
  });
  exit=report.cases.length===5&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
