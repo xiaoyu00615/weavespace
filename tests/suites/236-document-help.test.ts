@@ -22,6 +22,16 @@ test('DOC06A-01 real Markdown offline help is validated and retained in read-onl
  assert.equal(fallback.length,1);assert.equal(fallback[0].owner,'weavespace.core');
  assert.match(fallback[0].entry.body,/\.md/);
 });
+test('DOC09D unknown-format help describes toolbar capability without claiming the file is read-only',()=>{
+ const fallback=projectDocumentTools([],{...context,extension:'.unknown',kind:'binary',writable:false}).help!;
+ assert.equal(fallback.length,1);
+ assert.equal(fallback[0].entry.title,'格式工具说明');
+ assert.match(fallback[0].entry.body,/此工具栏不提供格式编辑命令/);
+ assert.match(fallback[0].entry.body,/主编辑器/);
+ assert.match(fallback[0].entry.body,/权限状态/);
+ assert.doesNotMatch(fallback[0].entry.body,/只读资源|只读文件|只读查看/);
+ assert.match(fallback[0].entry.example??'',/无专属格式工具/);
+});
 test('DOC06A-02 offline literal search includes title, body, example, symbols and Unicode',()=>{
  const bundle=parseDocumentTools(markdownTools,['.md','.markdown'])!;
  const help=projectDocumentTools([{owner:'weavespace.markdown',bundle}],context).help!;
