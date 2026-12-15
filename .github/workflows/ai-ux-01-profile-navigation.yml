@@ -79,7 +79,7 @@ jobs:
           set -o pipefail
           node --experimental-strip-types --test tests/suites/252-primary-page-contributions.test.ts 2>&1 | tee p02-contract.tap
       - name: PAGE-PLUGIN-03 targeted RED contracts
-        if: \${{ !cancelled() && steps.install.outcome == 'success' && github.ref_name == 'feat/page-plugin-03-navigation-projection' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && github.ref_name == 'feat/page-plugin-03-navigation-projection' }}
         shell: bash
         run: |
           set -o pipefail
