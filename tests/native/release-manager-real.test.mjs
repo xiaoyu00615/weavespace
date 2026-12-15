@@ -112,8 +112,25 @@ test('REL07 real pinned source prepare, REL10 actual update and rollback, REL11 
     }
     const list=await post('list',{projectId:record.projectId});assert.deepEqual(list.sessionIds,[sessionRef.sessionId]);assert.equal(list.projectDataId,sessionRef.projectDataId);
     assert.deepEqual((await post('read',sessionRef)).messages,[]);
-    assert.deepEqual(await post('credential-status',settings),{status:'ready',configured:phase!=='formal'});
-    if(phase==='formal')assert.deepEqual(await post('model-catalog',{projectId:record.projectId}),{status:'ready',catalog:[profile]});
+    if(phase==='formal'){
+     // Once the authenticated V2 provider manager is active, legacy V1 credential
+     // endpoints intentionally fail closed. Read the migrated credential state
+     // through the existing V2 settings projection instead.
+     const legacyStatus=await fetch('http://127.0.0.1:5178/api/extensions/ai/credential-status',{method:'POST',
+      headers:{'content-type':'application/json','x-ws-token':token,origin:'http://127.0.0.1:5178'},
+      body:JSON.stringify(settings),signal:AbortSignal.timeout(5000)});
+     assert.equal(legacyStatus.status,409,'legacy credential status must remain closed after V2 activation');
+     assert.deepEqual(await legacyStatus.json(),{status:'unavailable'});
+     const providerState=await post('provider-settings-read',{});
+     assert.equal(providerState.status,'ready');
+     assert.equal(providerState.state.catalog.version,2);
+     assert.deepEqual(providerState.state.configuredProviderIds,[profile.id]);
+     assert.deepEqual(providerState.state.catalog.providers.map(p=>p.id),[profile.id]);
+     assert.equal(JSON.stringify(providerState).includes(secret),false);
+     assert.deepEqual(await post('model-catalog',{projectId:record.projectId}),{status:'ready',catalog:[profile]});
+    }else{
+     assert.deepEqual(await post('credential-status',settings),{status:'ready',configured:true});
+    }
     if(phase==='clear'){
      assert.deepEqual(await post('credential-clear',settings),{status:'ready'});
     }
