@@ -128,7 +128,11 @@ test('REL07 real pinned source prepare, REL10 actual update and rollback, REL11 
      assert.deepEqual(providerState.state.configuredProviderIds,[]);
      assert.deepEqual(providerState.state.catalog.providers.map(p=>p.id),[profile.id]);
      assert.equal(JSON.stringify(providerState).includes(secret),false);
-     assert.deepEqual(await post('model-catalog',{projectId:record.projectId}),{status:'ready',catalog:[profile]});
+     const legacyCatalog=await fetch('http://127.0.0.1:5178/api/extensions/ai/model-catalog',{method:'POST',
+      headers:{'content-type':'application/json','x-ws-token':token,origin:'http://127.0.0.1:5178'},
+      body:JSON.stringify({projectId:record.projectId}),signal:AbortSignal.timeout(5000)});
+     assert.equal(legacyCatalog.status,409,'legacy model catalog must remain closed after V2 activation');
+     assert.deepEqual(await legacyCatalog.json(),{status:'unavailable'});
     }else{
      assert.deepEqual(await post('credential-status',settings),{status:'ready',configured:true});
     }
