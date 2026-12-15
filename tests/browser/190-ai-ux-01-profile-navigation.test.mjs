@@ -238,7 +238,7 @@ try{
  assert.equal(await ev('document.activeElement?.id'),'workbench-navigation-settings','cancel restores trigger focus');
  await click('#workbench-navigation-settings');await wait('!!document.querySelector(".ws-navigation-settings[open]")');
  assert.equal(await ev('document.querySelector("[data-navigation-visible=trash]").checked'),true,'cancel discards visibility draft');
- for(const viewport of [{width:800,height:560},{width:600,height:480}]){
+ for(const viewport of [{width:1600,height:900},{width:1024,height:660},{width:800,height:560},{width:600,height:480}]){
   await p.send('Emulation.setDeviceMetricsOverride',{...viewport,deviceScaleFactor:1,mobile:false});
   const facts=await ev("(()=>{const d=document.querySelector('.ws-navigation-settings'),r=d.getBoundingClientRect(),b=d.querySelector('.ws-navigation-settings__body');return {x:r.x,y:r.y,w:r.width,h:r.height,bodyClient:b.clientHeight,bodyScroll:b.scrollHeight,bodyOverflow:getComputedStyle(b).overflowY}})()");
   assert.ok(facts.w<=viewport.width-20&&facts.h<=viewport.height-20,JSON.stringify({viewport,facts}));
@@ -271,8 +271,30 @@ try{
  assert.equal(await ev('!!document.querySelector("#workbench-nav-trash")'),true,'restore defaults reintroduces core pages');
  assert.equal(await ev('!!document.querySelector("[data-primary-nav=\\"plugin:weavespace.profile:profile\\"]")'),true,'restore defaults reintroduces active plugin pages');
  assert.equal(await ev('!!document.querySelector("#shell-navigation-items #workbench-nav-diagnostics")'),true);
+ // A second native modal owns the top layer; the navigation dialog must not stack over it.
+ await click('#workbench-command-trigger');await wait('!!document.querySelector(".ws-command-palette[open]")');
+ await ev('document.querySelector("#workbench-navigation-settings").dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));true');
+ assert.equal(await ev('!!document.querySelector(".ws-navigation-settings[open]")'),false,'navigation settings must respect the existing modal guard');
+ await key('Escape',27);await wait('!document.querySelector(".ws-command-palette[open]")');
+ // A failed storage write keeps the previous preference bytes and the dialog draft intact.
+ const beforeFailedWrite=await ev('localStorage.getItem("ws:preferences:v1:primary-navigation")');
+ assert.ok(beforeFailedWrite,'default preference snapshot must exist before the failure probe');
+ await ev('(()=>{window.__p03OriginalSetItem=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key==="ws:preferences:v1:primary-navigation")throw new Error("P03 injected storage denial");return window.__p03OriginalSetItem.call(this,key,value)};return true})()');
+ try{
+  await click('#workbench-navigation-settings');await wait('!!document.querySelector(".ws-navigation-settings[open]")');
+  await click('[data-navigation-visible="trash"]');await click('.ws-navigation-settings__save');
+  await wait('!!document.querySelector(".ws-navigation-settings__error")');
+  assert.equal(await ev('!!document.querySelector(".ws-navigation-settings[open]")'),true,'failed save must keep dialog open for retry');
+  assert.equal(await ev('localStorage.getItem("ws:preferences:v1:primary-navigation")'),beforeFailedWrite,'failed save must preserve the previous preference bytes');
+  assert.equal(await ev('!!document.querySelector("#workbench-nav-trash")'),true,'failed save must not project an uncommitted draft');
+ }finally{
+  await ev('if(window.__p03OriginalSetItem){Storage.prototype.setItem=window.__p03OriginalSetItem;delete window.__p03OriginalSetItem;}true');
+ }
+ await click('.ws-navigation-settings__cancel');await wait('!document.querySelector(".ws-navigation-settings[open]")');
+ assert.equal(await ev('localStorage.getItem("ws:preferences:v1:primary-navigation")'),beforeFailedWrite,'cancel after failed write still preserves committed bytes');
  await screenshot('P03-navigation-settings-restored');
- pass('P03',{scope:'native modal focus/cancel, protected entries, real mouse visibility/group changes, current-page fallback, active provider preserved, restart persistence, reset defaults, 800x560 and 600x480'});
+ pass('P03',{scope:'native modal focus/cancel and mutual exclusion, protected entries, real mouse visibility/group changes, current-page fallback, active provider preserved, restart persistence, reset defaults, failed storage write, 1600x900/1024x660/800x560/600x480'});
+
  await closeBrowser();
  assert.deepEqual(results.map(x=>x.id),['B01','B02','B03','B04','B05','B06','B07','P03']);
 }catch(error){
