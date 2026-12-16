@@ -1,6 +1,6 @@
 # PAGE-PLUGIN-05B-PRE · 回收区独立页面插件化
 
-日期：2026-12-16。状态：FINAL_VERIFIED / MERGE_APPROVAL_PENDING。
+日期：2026-12-16。状态：MERGE_57_DONE / MAIN_REGRESSION_REPAIR。
 初稿调查基线 `031e99d0cd788d6abbfeddb450614b0c91bccfc5`；原待合并 #54 文档 `6f7028079f47877543a740d5d5975e59e742a808`、#55 实现 `2eddd560e4972755af1df3f89b4e353198e94aa6`（9 workflows / 25 jobs 全部首次通过；现均已合并，见 §7）。本草案仅基于已冻结 #55 的只读调查，文档分支从当前 main 创建，未引入候选生产提交。父 PR 已获批准并合并，当前进入合并后主线复验及消费者审计，冻结后才开始 RED。
 
 ## 1. 目标、边界
@@ -247,3 +247,10 @@ PR #58 专项 workflow 已从仅 feature branch 调整为路径过滤的 `main` 
 最新 #58 固定 SHA `4f3f8462e543828758efacc43d97299934ac7723`；run [49728613237](https://github.com/xiaoyu00615/weavespace/actions/runs/49728613237) SUCCESS，job `153189078058`，artifact `16967317255`（元数据已核验，本次 ZIP 尚未独立解包）。原始日志：264/264 Host 安全测试，0 FAIL/SKIP/TODO；真实 Shell+Host+Chrome 21/21，TR05/TR06 PASS；typecheck/build、固定候选生产树相等检查、工作树、TEMP 清理均通过。main 模式实际运行证据待合并后获取。#58 相对 B 仍只有 2 个测试/CI 文件；生产路径 0。
 
 当前 main `d44fe49580c6a06ef3f6bb29ba4c8b1cc16e8436` 未变；#57 `dcc97ecd7f6ce251bb05c0f1b6419b6c13bbff2e` 未变。#56/#57/#58 均 Draft/Open、mergeable。保留 merge commit 方式，依次合并 #56、#57、将 #58 retarget main 后合并，逐步核验 main CI；未经明确批准不执行。06A 仅做候选源码只读预检，未冻结 PRE 或提前生产实现。
+
+
+## 15. 合并后主线回归修复
+
+#56 已合并 `1b1b2956b1248abc7147e81536e29061e81f681c`，8 workflows / 21 jobs PASS。#57 在三处冻结契约修正后固定 `8438da0cf6b967e9611e1413f14096961e002917`（可信 trash frame/description、互斥结果按钮标记、未迁移 canonical/V1 持久化及统一 migrated alias 判定；生产路径 16/16），#58 对应验收 `212b022203944bd5e8d15d94b18cb0d857f5def6`。双平台 50+49+12 PASS；真实 Host 264/264、Chrome 21/21 PASS。#57 merge commit `6c1aed2a0aaa63478c4d9ba6ee2dde8341ef1f04`，实际生产树与固定候选相同。
+
+首次主线失败必须保留：run 49736483427 / job 153214689011 / artifact 16971150802；run 49736483323 / job 153214689370 / artifact 16970668148。两个原始日志均显示同一 B01 exact catalog assertion 多出合法 `weavespace.trash-page`。不是 timeout，不以 rerun 掩盖。修复现有共享 tests/browser/ai-chat-managed.test.mjs 的精确预期，保持严格 deepEqual、AI/DSH 默认关闭和 Demo 无请求断言。复用现有 Release R1 工作流，在 #58 分支提前执行；Provider Settings PR 触发覆盖 manifest/registry/App 变化，专项 workflow 增补 PrimaryPageContent 触发。无生产改动。旧失败证据保持不变。修复候选 CI 尚待复验；#58 未合并，不进入 06A 生产开发。后续在最终 main 核验全部工作流与专项实际运行。
