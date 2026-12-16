@@ -8,8 +8,6 @@ import {
 } from '../../../../packages/contracts/page-regions.ts';
 import type {PluginRuntime} from '../../../../packages/plugin-runtime/index.ts';
 import type {PrimaryPageContribution} from './primary-pages.ts';
-import type {SidePanelContribution} from './side-panels.ts';
-import type {BottomPanelContribution} from './bottom-panels.ts';
 import {validPageOwner} from './primary-page-descriptor.ts';
 
 export {PAGE_REGION_CAPABILITY, PAGE_REGION_LIMITS};
