@@ -1,6 +1,6 @@
 # PAGE-PLUGIN-05B-PRE · 回收区独立页面插件化
 
-日期：2026-12-16。状态：VERIFY_VERIFIED / FINAL_PENDING。
+日期：2026-12-16。状态：FINAL_VERIFIED / MERGE_APPROVAL_PENDING。
 初稿调查基线 `031e99d0cd788d6abbfeddb450614b0c91bccfc5`；原待合并 #54 文档 `6f7028079f47877543a740d5d5975e59e742a808`、#55 实现 `2eddd560e4972755af1df3f89b4e353198e94aa6`（9 workflows / 25 jobs 全部首次通过；现均已合并，见 §7）。本草案仅基于已冻结 #55 的只读调查，文档分支从当前 main 创建，未引入候选生产提交。父 PR 已获批准并合并，当前进入合并后主线复验及消费者审计，冻结后才开始 RED。
 
 ## 1. 目标、边界
@@ -65,7 +65,7 @@ descriptor 拟定 id=trash、title=回收区、position=top、order=1、apiVersi
 
 ## 6. 排期和门禁
 
-05A #54/#55 已合并并完成 main 复验 → 05B-PRE/RED/A/B 已完成并双平台 GREEN → 05B-VERIFY 已完成真实 Host/Chrome 验收 → **05B-FINAL（当前下一项）** → 用户批准后合并基线。随后 06A 工作台、06B 内部区域、07 插件目录三级分类、08 状态恢复、09 集成验收。
+05A #54/#55 已合并并完成 main 复验 → 05B-PRE/RED/A/B 已完成并双平台 GREEN → 05B-VERIFY 已完成真实 Host/Chrome 验收 → 05B-FINAL 已完成 → **05B-MERGE（等待明确合并批准）** → 合并后基线复验。随后 06A 工作台、06B 内部区域、07 插件目录三级分类、08 状态恢复、09 集成验收。
 
 本稿仅预研，不是已通过的 05B PRE。尚未运行完整消费者 grep、没有 RED 或生产变更。下一步复核真实合并基线、文档与测试入口；本草案不提前合并，不发布、不启用 DSH。
 
@@ -238,3 +238,12 @@ PR #58 专项 workflow 已从仅 feature branch 调整为路径过滤的 `main` 
 **PAGE-PLUGIN-05B-FINAL：复审通过，无发现阻断性问题。** 生产实现、测试证据、数据/权限边界、固定 SHA、首次 RED 保留、双平台 GREEN、真实 Host/Chrome 与 PR 依赖关系均可追溯。
 
 最终状态：`FINAL_VERIFIED / MERGE_APPROVAL_PENDING`。PR #56 文档、PR #57 生产、PR #58 验证均仍 Draft/Open；没有任何 PR 合并，main 仍为 `d44fe49580c6a06ef3f6bb29ba4c8b1cc16e8436`。未经用户明确批准，不合并 main、不发布、不启用 DSH。下一步等待用户决定是否按 #56 → #57 → #58 顺序合并；每次合并后重新核验 main HEAD 与对应 CI。
+
+
+## 14. 合并前持续回归工作流补充验收（2026-12-16）
+
+合并前发现 §13.4 的工作流在 main 也永久比较固定 B SHA 的生产树，会错误阻断后续正常开发。#58 已最小修复：固定候选生产树相等检查只用于 feat/page-plugin-05b-verify；main 按实际 checkout SHA 验证完整业务与工作树无修改。保留固定 B ancestry、全部测试、身份化 TEMP、原始证据与文件安全边界。补充 Host、client、浏览器 runner 及依赖配置触发路径。未修改生产代码。
+
+最新 #58 固定 SHA `4f3f8462e543828758efacc43d97299934ac7723`；run [49728613237](https://github.com/xiaoyu00615/weavespace/actions/runs/49728613237) SUCCESS，job `153189078058`，artifact `16967317255`（元数据已核验，本次 ZIP 尚未独立解包）。原始日志：264/264 Host 安全测试，0 FAIL/SKIP/TODO；真实 Shell+Host+Chrome 21/21，TR05/TR06 PASS；typecheck/build、固定候选生产树相等检查、工作树、TEMP 清理均通过。main 模式实际运行证据待合并后获取。#58 相对 B 仍只有 2 个测试/CI 文件；生产路径 0。
+
+当前 main `d44fe49580c6a06ef3f6bb29ba4c8b1cc16e8436` 未变；#57 `dcc97ecd7f6ce251bb05c0f1b6419b6c13bbff2e` 未变。#56/#57/#58 均 Draft/Open、mergeable。保留 merge commit 方式，依次合并 #56、#57、将 #58 retarget main 后合并，逐步核验 main CI；未经明确批准不执行。06A 仅做候选源码只读预检，未冻结 PRE 或提前生产实现。
