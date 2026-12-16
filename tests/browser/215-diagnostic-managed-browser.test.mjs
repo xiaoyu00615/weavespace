@@ -201,6 +201,27 @@ try{
  await verifyDiagnosticsPageLifecycle({ev,wait,click,fill,delay,ready,snapshot,assertPrivate,currentRun,oldRun,
   countReads:()=>p.apiRequests.filter(path=>path==='/api/diagnostics/read').length,
   createWhileDisabled:async()=>{await createFile(canary+'-disabled.md');return recorder.snapshot().filter(r=>r.event==='FILE_OPERATION_RESULT').length;},
+  waitForPublished:async(expected)=>{
+   // Production Host schedules publication every 30s. Read-only observation of
+   // the native catalog is independent of the renderer, never forces a flush.
+   const started=Date.now();
+   for(let i=0;i<450;i++){
+    const reader=recorder.historyReader(),catalog=reader?.catalog();
+    if(catalog){
+     const segments=catalog.segments.filter(s=>s.runId===currentRun);
+     const batches=segments.map(s=>reader.readSegment(s.id,catalog.revision));
+     if(batches.every(Boolean)){
+      const count=batches.flat().filter(r=>r.event==='FILE_OPERATION_RESULT').length;
+      if(count===expected){
+       const proof={count,segments:segments.length,elapsedMs:Date.now()-started};
+       console.log(JSON.stringify({event:'P05A-native-published',...proof}));return proof;
+      }
+     }
+    }
+    await delay(100);
+   }
+   throw Error('P05A native scheduled publication did not confirm all expected file events');
+  },
   closeBrowser,launch,screenshot,pass,ensureManaged:async()=>{
    await click('#workbench-nav-projects');
    for(let i=0;i<50;i++){if(await managedReady())return;await delay(100);}
