@@ -1,6 +1,6 @@
 # PAGE-PLUGIN-05B-PRE · 回收区独立页面插件化
 
-日期：2026-12-16。状态：PRE_FROZEN / RED_PENDING（未冻结、未开始生产实现）。
+日期：2026-12-16。状态：PRE_FROZEN / RED_RUNNING（未冻结、未开始生产实现）。
 初稿调查基线 `031e99d0cd788d6abbfeddb450614b0c91bccfc5`；原待合并 #54 文档 `6f7028079f47877543a740d5d5975e59e742a808`、#55 实现 `2eddd560e4972755af1df3f89b4e353198e94aa6`（9 workflows / 25 jobs 全部首次通过；现均已合并，见 §7）。本草案仅基于已冻结 #55 的只读调查，文档分支从当前 main 创建，未引入候选生产提交。父 PR 已获批准并合并，当前进入合并后主线复验及消费者审计，冻结后才开始 RED。
 
 ## 1. 目标、边界
@@ -42,7 +42,7 @@
 
 ## 4. 拟实施预算
 
-预计 ≤15 个生产路径：新 manifest/client 两文件；App/CapabilityContext/registry；primary-pages/navigation-model；command-types/workbench-commands/command-palette；ShellLayout/PrimaryPageContent/WorkbenchSectionPage；workbench-preferences；TrashDeleteDialog。若必须改纯对话框展示 helper 或共享迁移策略模块，先查重并记录必要性，更新预算；禁止大范围重构。新模块目标 50–200 行，超过 250 解释，约 300 优先拆分；已存在大文件不加业务逻辑。
+初稿预计 ≤15 个生产路径（正式冻结预算见 §8）：新 manifest/client 两文件；App/CapabilityContext/registry；primary-pages/navigation-model；command-types/workbench-commands/command-palette；ShellLayout/PrimaryPageContent/WorkbenchSectionPage；workbench-preferences；TrashDeleteDialog。若必须改纯对话框展示 helper 或共享迁移策略模块，先查重并记录必要性，更新预算；禁止大范围重构。新模块目标 50–200 行，超过 250 解释，约 300 优先拆分；已存在大文件不加业务逻辑。
 
 descriptor 拟定 id=trash、title=回收区、position=top、order=1、apiVersion=1，无额外权限及激活事件。只注入原 renderer；headless 无 port 不注册。exact active owner 的 alias/canonical 唯一，缺失、伪造、重复、inactive 回退 projects；隐藏仅是展示偏好；未 ready 不覆盖 V1 恢复键。原四 alias V1 数据格式不变，诊断已迁移的规则不退化。
 
@@ -92,3 +92,8 @@ descriptor 拟定 id=trash、title=回收区、position=top、order=1、apiVersi
 RED 预计 12 cases：R01 实际 manifest/factory；R02 runtime 停用后 alias/canonical fail closed；R03 不可信 canonical；R04 duplicate；R05 inactive rail；R06 active 隐藏/稳定 identity（正对照）；R07 command scope/执行陈旧拒绝；R08 精确偏好 owner/原字节/DSH；R09 core renderer 移除与 App 注入；R10 V1 四 key 及 05A/其他 core 兼容（正对照）；R11 纯结果导航 active/inactive/unknown/error/stale，真实 dialog 调用与同步 registry 源码连线；R12 全局 provider/load key/badge、业务确认路径保持（正对照）。预期 3 PASS / 9 substantive FAIL，按实际日志记录而非硬凑数量。R11 用 namespace 可选访问，在函数缺失时明确 RED，不造成整个 suite import 失败。R12 只证明已有全局业务独立基线，不冒充真实停用期间文件操作；后续 166 真实 Host 证据补齐。旧 255 R10、190、252、253、155 和精确插件清单只在 GREEN 随迁移更新必要预期。既有 suite 先保持原样，RED 独立运行，保留 P02—05A focused 回归。
 
 正式 PRE_FROZEN。先提交独立 RED、核验两个平台首次失败；再按 A（manifest/client/root/registry/context/preference）、B（统一 admission、命令、frame、弹窗）实施。禁止提前改生产、合并 main、发布、启用 DSH。
+
+
+## 9. RED 固定候选
+
+独立 suite `tests/red/256-trash-page.red.ts`（139 行）提交 2b92f48b2c0f8e99793b2631e5a3f5a954107f16，既有 AI-UX workflow 接线后固定 SHA `d1056335b63436dd9181fc444148ef5eb0e48714`，run `49716850146`。相对 main 仅 2 路径（CI +36/-1，独立 RED +139），生产零修改。新增 prior-pages step 执行 252/253/254/255，原 50 项 focused 保留；RED 单独执行，不污染 P0。12 项断言已冻结，预计 3 PASS/9 FAIL，实际结果待双平台原始日志。下一项核验 exact checkout、首次失败原因、原回归与 Artifact 后执行 IMPLEMENT-A；如编译/夹具错误先纠正测试，不误作业务 RED。#56/#57 Draft，禁止提前合并/发布/DSH。
