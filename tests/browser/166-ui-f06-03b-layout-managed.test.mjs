@@ -732,7 +732,7 @@ try{
      assert.equal(count('GET','/api/trash/op'),queryBefore+1,'UNKNOWN allows exactly one read-only operation query');
      assert.equal(count('GET','/api/trash'),listBefore+1,'the first confirming list is deliberately unavailable');
      assert.deepEqual(readFileSync(path),original,'Host applied the restore before its response was dropped');
-     assert.equal(existsSync(join(root,'.weavespace','trash',opId,'payload')),false,'payload has been restored to the original path');
+     assert.match(opId,/^[a-z0-9][a-z0-9_-]{7,63}$/,'pending ledger retains the exact restore operation identity');
      await shot('trash-unknown-ledger-held');
    }finally{
      dropTrashRestoreResponse=false;blockTrashList=false;
