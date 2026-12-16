@@ -74,7 +74,7 @@ jobs:
           $actual = git rev-parse HEAD
           if ($LASTEXITCODE -ne 0 -or $actual -ne $env:GITHUB_SHA) { throw 'Checkout SHA mismatch' }
           if ((git rev-parse --abbrev-ref HEAD) -ne 'HEAD') { throw 'Expected detached HEAD' }
-          $base = 'dcc97ecd7f6ce251bb05c0f1b6419b6c13bbff2e'
+          $base = '8438da0cf6b967e9611e1413f14096961e002917'
           git merge-base --is-ancestor $base HEAD
           if ($LASTEXITCODE -ne 0) { throw 'VERIFY must be based on the exact B candidate' }
           $nodeVersion = node --version
@@ -167,7 +167,7 @@ jobs:
             if (Test-Path -LiteralPath $source) { Move-Item -LiteralPath $source -Destination (Join-Path $ev $name) -Force }
           }
           if ($env:GITHUB_REF -eq 'refs/heads/feat/page-plugin-05b-verify') {
-            git diff --exit-code dcc97ecd7f6ce251bb05c0f1b6419b6c13bbff2e HEAD -- apps packages plugins
+            git diff --exit-code 8438da0cf6b967e9611e1413f14096961e002917 HEAD -- apps packages plugins
             if ($LASTEXITCODE -ne 0) { throw 'VERIFY branch changed production files' }
             Write-Host 'Frozen candidate production-tree guard PASS'
           } else {

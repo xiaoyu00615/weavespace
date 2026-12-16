@@ -9,10 +9,8 @@ export type InstalledPrimaryPage=PrimaryPageIdentity;
 export type {TrustedPrimaryPageDescriptor} from './primary-page-descriptor.ts';
 type RuntimePort=Pick<PluginRuntime,'providersOf'|'resolveCapability'>;
 export function isCoreNavKey(key:string):key is CoreNavKey{return CORE_NAV.some(k=>k===key);}
-export function persistableNavKey(requested:string):CoreNavKey{
- if(isCoreNavKey(requested))return requested;
- return coreAliasForKey(requested)??'projects';
-}
+export function isMigratedCoreAlias(key:string):key is 'trash'|'diagnostics'{return key==='trash'||key==='diagnostics';}
+export function persistableNavKey(requested:string):CoreNavKey{return isCoreNavKey(requested)?requested:'projects';}
 /** Exact trusted alias projection, derived from active registry rows, never user preferences.
  * A duplicate canonical identity is ambiguous even if only one row claims the alias. */
 export function findActiveCorePage<T extends {key:string;navKey?:NavKey}>(pages:readonly T[],alias:CoreNavKey):T|undefined{
@@ -20,17 +18,15 @@ export function findActiveCorePage<T extends {key:string;navKey?:NavKey}>(pages:
  return matches.length===1&&matches[0].navKey===alias?matches[0]:undefined;
 }
 export function resolvePrimaryNavKey(pages:readonly {key:string;navKey?:NavKey}[],requested:string):NavKey{
- // Legacy aliases and canonical identities share one mapping. Migrated pages are
- // reachable only while their exact trusted contribution is active.
+ // Only migrated pages require exact trusted active identity. Preserve legacy routes.
  const alias=isCoreNavKey(requested)?requested:coreAliasForKey(requested);
- if(alias){
-  if(alias==='trash'||alias==='diagnostics')return findActiveCorePage(pages,alias)?alias:'projects';
-  return alias;
- }
+ if(alias&&isMigratedCoreAlias(alias))return findActiveCorePage(pages,alias)?alias:'projects';
+ if(isCoreNavKey(requested))return requested;
  if(!/^plugin:[a-z][a-z0-9.-]{2,100}:[a-z][a-z0-9-]{0,47}$/.test(requested))return 'projects';
  const matches=pages.filter(p=>p.key===requested);
  if(matches.length!==1)return 'projects';
- return requested as PluginNavKey;
+ const row=matches[0];
+ return row.navKey&&row.navKey===coreAliasForKey(requested)?row.navKey:requested as PluginNavKey;
 }
 /** The optional metadata comes from the trusted composition root, not a capability
  * payload or user preference. Legacy V1 providers need no metadata. */

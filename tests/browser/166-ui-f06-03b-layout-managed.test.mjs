@@ -657,9 +657,10 @@ try{
    assert.equal(count('/api/trash/entry'),beforeCancel+1,'global provider must send exactly one real recycle request');
    assert.equal(existsSync(path),false,'the real Host must move the file while its page is disabled');
    await wait("document.querySelector('[data-trash-delete] .modal__hint')?.textContent.includes('回收区页面未启用')");
-   assert.equal(await ev("document.querySelector('[data-trash-delete] [data-trash-open-panel=true]')?.textContent.trim()"),'前往插件管理');
+   assert.equal(await ev("document.querySelector('[data-trash-delete] [data-trash-enable-panel=true]')?.textContent.trim()"),'前往插件管理');
+   assert.equal(await ev("!!document.querySelector('[data-trash-delete] [data-trash-open-panel=true]')"),false,'inactive guidance cannot expose active navigation');
    await shot('trash-disabled-result-guidance');
-   await click('[data-trash-open-panel=true]');
+   await click('[data-trash-enable-panel=true]');
    await wait("document.querySelector('#workbench-nav-plugins')?.getAttribute('aria-current')==='page'&&!document.querySelector('[data-trash-delete]')");
    assert.equal(await ev("!!document.querySelector('#workbench-nav-trash')"),false,'inactive page remains unreachable from navigation');
    await selectTrash();
@@ -667,6 +668,9 @@ try{
    await click(action);
    await wait("document.querySelector("+JSON.stringify(action)+")?.dataset.active==='true'&&!!document.querySelector('#workbench-nav-trash')");
    await click('#workbench-nav-trash');
+   await wait("document.querySelector('[data-primary-page=\"plugin:weavespace.trash-page:trash\"]')?.dataset.pageKind==='trash'");
+   assert.equal(await ev("document.querySelectorAll('[data-primary-page=\"plugin:weavespace.trash-page:trash\"]').length"),1);
+   assert.equal(await ev("document.querySelector('[data-page-kind=trash] .workbench-page__header p')?.textContent.trim()"),'查看当前项目的回收记录，并将可以恢复的项目放回原位置。');
    const restorableRow="Array.from(document.querySelectorAll('.trash__item')).find(e=>e.querySelector('.trash__name')?.textContent.trim()==='trash-feedback.bin'&&Array.from(e.querySelectorAll('.trash__actions button')).some(b=>!b.disabled&&b.textContent.trim()==='恢复'))";
    await wait("!!("+restorableRow+")");
    const change=async pid=>assert.equal(await ev("(()=>{const e=document.querySelector('[aria-label=回收区项目]');if(!e)return false;e.value="+JSON.stringify(pid)+";e.dispatchEvent(new Event('change',{bubbles:true}));return true})()"),true);
@@ -703,6 +707,7 @@ try{
    await wait("document.querySelector('[data-trash-delete]')?.dataset.trashDelete==='result'");
    assert.equal(count('POST','/api/trash/entry'),trashBefore+1);
    assert.equal(existsSync(path),false);
+   assert.equal(await ev("!!document.querySelector('[data-trash-delete] [data-trash-enable-panel=true]')"),false,'active result must not expose enable guidance');
    await click('[data-trash-open-panel=true]');
    await wait("!!document.querySelector('.trash__list')");
    const restorableRow="Array.from(document.querySelectorAll('.trash__item')).find(e=>e.querySelector('.trash__name')?.textContent.trim()==='trash-feedback.bin'&&Array.from(e.querySelectorAll('.trash__actions button')).some(b=>!b.disabled&&b.textContent.trim()==='恢复'))";

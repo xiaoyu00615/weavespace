@@ -153,3 +153,14 @@ test('P02-02d descriptor accessors are rejected without invoking them; invalid t
  const invalid={owner:'example.good',descriptor:{...descriptor(),title:''}};
  assert.deepEqual(candidate.collectPrimaryPages(r,[invalid]),[]);
 });
+
+// P05B merge readiness: only migrated identities change route admission; V1 persistence is unchanged.
+test('P05B-compat unmigrated canonical identities require a unique row and preserve V1 fallback',()=>{
+ const plugins='plugin:weavespace.plugin-manager:plugins' as const;
+ assert.equal(nav.resolvePrimaryNavKey([],plugins),'projects');
+ assert.equal(nav.resolvePrimaryNavKey([{key:plugins,navKey:plugins}],plugins),plugins);
+ assert.equal(nav.resolvePrimaryNavKey([{key:plugins,navKey:'plugins'}],plugins),'plugins');
+ assert.equal(nav.resolvePrimaryNavKey([{key:plugins,navKey:'plugins'},{key:plugins,navKey:'plugins'}],plugins),'projects');
+ for(const alias of ['projects','plugins','trash','diagnostics'] as const)assert.equal(nav.persistableNavKey(alias),alias);
+ for(const key of [plugins,'plugin:weavespace.diagnostics-page:diagnostics','plugin:weavespace.trash-page:trash'])assert.equal(nav.persistableNavKey(key),'projects');
+});
