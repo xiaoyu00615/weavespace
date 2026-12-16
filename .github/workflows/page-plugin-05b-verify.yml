@@ -62,6 +62,11 @@ jobs:
           npm ci --prefix apps/shell 2>&1 | Tee-Object -FilePath ci-npm-shell.log
           if ($LASTEXITCODE -ne 0) { throw 'Shell npm ci failed' }
 
+      - name: Syntax-check actual browser harness
+        run: |
+          node --check tests/browser/166-ui-f06-03b-layout-managed.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Browser harness syntax check failed' }
+
       - name: Run existing Host and Trash safety suites
         run: |
           $ErrorActionPreference = 'Stop'

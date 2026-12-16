@@ -629,7 +629,7 @@ try{
    const count=p=>report.requests.filter(q=>q.path===p&&q.method==='POST').length;
    const plugin='weavespace.trash-page',select='[data-plugin-select="'+plugin+'"]',action='[data-plugin="'+plugin+'"]';
    const selectTrash=async()=>{
-     if(await ev("document.querySelector('#workbench-nav-plugins')?.getAttribute('aria-current')!=='page')await click('#workbench-nav-plugins');
+     if(await ev("document.querySelector('#workbench-nav-plugins')?.getAttribute('aria-current')!=='page'"))await click('#workbench-nav-plugins');
      await wait("!!document.querySelector("+JSON.stringify(select)+")");
      await click(select);
      await wait("!!document.querySelector("+JSON.stringify(action)+")");
