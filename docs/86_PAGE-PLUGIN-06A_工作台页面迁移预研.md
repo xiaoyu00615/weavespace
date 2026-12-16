@@ -1,6 +1,6 @@
 # PAGE-PLUGIN-06A-PRE · 项目工作台独立页面贡献
 
-日期：2026-12-16。状态：PRE_AUDIT_PENDING（未冻结、未进入 RED/生产实现）。
+日期：2026-12-16。状态：PRE_FROZEN / RED_PENDING（§7–10 为最终冻结，覆盖前文候选设计；未进入生产实现）。
 固定父 main：`7a0a96331fb2ac199c39c550d01569a7e8f7c820`，tree `9ccc7ab9b6dd9f31d52f6f67debc76ab5d7e787c`，2553 entries，truncated=false。已检查 open PR（无 06A 候选），固定树无 plugins/project-workbench。沿 docs/80 H1、L1、S1、06A/B 及 docs/83 冻结契约推进；不新增 Runtime、路由器、状态库、Slot、布局引擎或重复业务。
 
 ## 1. 05B 收口证据
@@ -59,3 +59,33 @@
 现有 AI-UX-01 workflow 新增仅 PRE 分支触发的固定 checkout git grep 审计（生产、projects literal、catalog、plugin 路径）、原有 252–256 基线测试及 evidence 文件；不新建 workflow。当前只读源码抽查不是全量消费者审计，需读取两平台 artifact、逐项核验命中和旧分支相似实现，冻结实际生产/测试清单后进入 06A-RED。不修改 main，不提前实现或合并，不发布、不启用 DSH。
 
 排期：00、01、02、03、04、05A、05B 完成（7/12）；06A PRE→RED→A/B→GREEN→VERIFY→FINAL→授权合并→main 验收；06B 内部区域；07 目录三级；08 状态恢复；09 集成验收。
+
+
+## 7. 固定消费者审计结果 / PRE-FINAL
+
+固定审计 SHA `e0c63e696d8252f35fe0487c897de0bb63e414da`，相对父 main 仅 docs/86 与现有 AI-UX workflow。run 49742670117 SUCCESS；Windows job 153234812246 / artifact 16973645059，Ubuntu job 153234812853 / artifact 16972418823。两份 ZIP 已下载并独立读取；五份 inventory 逐行比较一致（忽略 CRLF）：479 consumer matches、43 production files（包含 README）、138 projects literal matches、93 catalog matches、105 plugin tree paths。Ubuntu ZIP 7 entries，Windows 含真实 Chrome 证据；两平台 50/50 + 61/61，无 fail/skip/todo；Windows P02-08 原真实挂载/指针及 P02-07 reload PASS。查重范围为固定模式及下述人工补读，不是全仓所有可能动态调用的形式化证明。
+
+43 路径按职责分流：
+- 直接接线：App、CapabilityContext、primary-pages、registry、PrimaryPageContent、ShellLayout、PluginPanel。primary-page-descriptor 已有精确项目 canonical 映射，不新增描述解析器；navigation-model 已保护 projects，不改导航排序；GlobalNav、WorkbenchPageFrame、WorkbenchSectionPage、TrashDeleteDialog、command-palette、command-types、workbench-commands 默认保持旧 alias。仅若 recovery 需要拒绝 layout 命令，允许按 §9 补充小范围命令准入，先 RED 证明。
+- 保留布局与数据：SideDock、BottomDock、side-dock-size、DocumentActionsContext、add-project、remove-project、state/types、workspace-reducer、workspace-persistence、preferences/workbench-preferences、NavigationSettings、plugin-catalog/catalog-model 均不迁移业务。literal 额外命中 edit-source、focused-document-tools、edit-command-bridge、useRelatedResourcePort、related-resource-reader、useOpenedDocumentOrder、ProjectPreviewContext、pane-resource-state、pane-subject、pane-presentation、unsaved-marks、navigation-preferences；所有继续以 projects alias 判定，不能改成 canonical 才使编辑/预览可用。Host 的 projects 文件路径与 AI adapter 生命周期不是页面路由，不动。
+- 保留 packages/contracts/page-regions、plugin-runtime、ai-adapter-plugins、Host AI/客户端、ai-chat work-state/canDeactivate、profile/diagnostics/trash 业务实现。diagnostics shell knownPluginIds 由 registry composition 注入，不另建事件表；诊断事件的 projects 枚举不改。catalog-model 已有 workspace.primary-page 分类和唯一 pluginId 计数，不新增目录模型。
+- 核查 catalog inventory：ai-chat-managed B01 使用 11 项精确清单，必须显式加入第 12 项，保持 deepEqual 与原 search/filter/Demo/DSH 断言；165 lifecycle fixture 已有 reserved owner spoof，headless 仍不得授予 core alias，补充 canonical route 不获业务授权。其他现有 158/162/166/190/215/AI/文档/图片测试按 selector 或 fixture scope 查找，不机械改所有数量。对未命中本模式的 catalog/count 形式，RED 前追加精确清单/计数检索（registry.list、runtime.list、pluginIds、counts、data-primary-page、data-plugin-category、manifest id、length/size）并复核命中，尤其历史 fixture 的固定计数；不能把此次 grep 当成穷尽证明。PR #17–28 为旧候选；不整合其代码。无等价工作台插件路径，无新增实现冲突。
+
+## 8. 最终架构冻结（只做 06A）
+
+1. 可信页描述沿用已存在 canonical `plugin:weavespace.project-workbench:projects`；新 manifest/client 与 05A/B 相同薄 render port，无 React 业务、权限、Host 或 region。真实 App 传 `renderProjectWorkbenchPage`（组件元素创建非执行）；CapabilityProvider 只转发。registry trusted composition 仅在存在 port 时登记真实 owner，headless/extraPlugin 不冒充；真实 owner 默认激活，禁止 false override 锁死，测试用 options.disabled 需明确不能关闭该可信受保护 owner。保护仅适用于真实 trusted composition，不能因同名 untrusted extra provider 获得特权。保留现有 duplicate register 拒绝、ACTIVE resolver、no-render discovery、installed metadata。新 owner 不纳入可停用偏好白名单。
+2. `projects` alias 是永久可达的 Core 安全入口，不是伪造 ACTIVE page。canonical projects 只有唯一 exact trusted active contribution 才解析为业务 projects；无效/伪造/缺失回到 projects recovery 目的地，不渲染伪造贡献。继续共享 findActiveCorePage；isMigratedCoreAlias 保持普通可停用 trash/diagnostics 语义，protected projects 单独显式处理，未迁移 plugins 语义和 persistableNavKey 保持 V1。保护行保留，不提供隐藏/移动/排序；不把路由改成 canonical，现有编辑 guard 全部不需要重写。
+3. ShellLayout 持有 .shell grid、global nav/command、ready/route/可见性及现有布局控制器；从现有 JSX 抽离 `ProjectWorkbenchPage` 和左侧 resize handle，使用单个轻量 layout context 传 host 已有几何/事件端口（不设第二份状态）。Shell 保留稳定 `.project-workspace` 作为唯一 retained host，hidden 语义原样，active trusted contribution 通过现有 safe render + 共用 Error Boundary 渲染，DOM key 只用 canonical 身份，不随 nav/revision/geometry 改变。工作台不走独立页标准 frame；其他页原行为不变。无二次 render、legacy 业务 fallback、重复 <main> 或新 grid wrapper；保持 .project-workspace display:contents、原 grid 项、ARIA、快捷键、布局 resize、pointer cleanup、DocumentTools blocked 和 Dock projectVisible。只移动原 JSX 与原 resize 逻辑，不重新计算。
+4. 保护：registry.setEnabled(false) 在 preference/生命周期操作前以明确拒绝码返回，诊断记真实拒绝（复用 observeToggle）。模块 canDeactivate 返回 false，现有 runtime ownerAllowsDeactivation 同样拒绝 force（不修改 runtime）。PluginPanel 只对可信 protected owner 显示不可停用标识/disabled stop；失败状态仍可重试启用，不能伪造 active。建议 ShellPluginInfo 可选 readonly protectedPage（真实 registry 推导，不读 manifest 任意字段），UI 不另维护 ID 白名单。
+5. Recovery：未 ready 显示加载态，不提前将合法待恢复 nav 写回；ready 后缺失/异常/渲染失败只显示 Core 最小非编辑恢复视图，保留导航与插件管理入口，可在明确用户点击时重试真实受保护 owner（缺失或伪造不自动注册；active render failure 重试仅重置故障边界，不宣称任意 crash 的局部状态无损）。无业务 renderer fallback、自动启用其他插件、隐式 edit/save、权限扩张。普通页面切换/registry revision 必须保留真实工作台实例；异常崩溃导致子树卸载是已声明边界，不承诺局部 React state 永不丢失。全局草稿/数据 owner 不改。Recovery 下项目业务操作与布局命令不可误认为页面已可用；不引入新的权限体系，按 RED 验证现有 command guard 必要最小扩展。
+6. 06B 才实际投放 P04 side/bottom regions；不将左/中央/工具栏强行注册成 V1 region，现有 file.viewer/document.tools 保持独立。07 catalog 三级关系、08 状态恢复后置。
+
+## 9. 变更边界与执行拆分
+
+生产路径预算：基础 14，最多 18（下列 4 项条件性允许，必须 RED 证明再用，逐项记录）。A：plugins/project-workbench/{manifest.json,client.ts}、App.tsx、CapabilityContext.tsx、registry.ts、primary-pages.ts、PluginPanel.tsx（共 7）；B：ShellLayout.tsx、PrimaryPageContent.tsx（抽取共用 boundary/export）、layout/ProjectWorkbenchPage.tsx、layout/project-workbench-layout-context.tsx、layout/use-project-workbench-layout.ts、layout/ProjectSidebarResize.tsx、components/ProjectWorkbenchRecovery.tsx（再 7）。条件项：styles/shell.css（仅必要恢复样式）、command-types.ts、command-palette.tsx、workbench-commands.ts（仅 recovery command guard）。若需要改变任何其他生产路径或超 18，先修订契约，不偷加。新模块 50–200 行目标；薄 client/context 更短合理；>250 说明，约300 优先拆分，禁止给 registry/PluginPanel/CSS 填入业务。不修改 Host、Runtime、workspace reducer/persistence、provider 顺序、原业务子组件、page-region 契约、AI 业务或权限。无新增依赖/版本、DSH。
+
+测试路径另计：tests/red/257-project-workbench.red.ts（以现有 252/255/256 fixture 模式编写，首次 RED 证据不可覆写；待 GREEN 后移入 suites），已有 252/253/190/165 仅必要适配，真实 browser helper + 166 接线，ai-chat-managed B01 严格清单同步，必要 catalog/commands 负对照。先对照现有 253/256 尚在 red 的文件，后续独立 promotion，不重复复制。复用现有 AI-UX、Release R1、Provider Settings、05B/166，确保 06A 候选分支触发两套 AI browser workflow，不等合并后才发现清单错误。先 RED：至少真实 owner/port、保护 normal/force、canonical missing/spoof、retained host 结构的正负对照；不可只用缺失 import 或 typecheck 失败冒充 RED。UI/Host 生命周期使用现有真实 harness 验证，不用 source grep 宣称浏览器行为通过。10 项矩阵 §5 全部保留，具体断言编号与文件冻结在 RED。
+
+## 10. 状态与下一任务
+
+`PRE_FROZEN / RED_PENDING`。main 仍 7a0a9633，PR #59 Draft，仅 docs+CI 审计。当前冻结是架构与预算，不是实现已完成。下一项 06A-RED：新独立候选从固定 main/已冻结契约出发，补齐消费者检索、编写 257 正负对照并保留首次双 OS RED 原始证据；不提前生产实现/合并/发布/启用 DSH。若 RED 发现需改变受保护策略或大范围路径，返回 PRE 修订。
