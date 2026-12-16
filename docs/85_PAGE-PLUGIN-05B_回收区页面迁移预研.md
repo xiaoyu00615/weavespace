@@ -1,6 +1,6 @@
 # PAGE-PLUGIN-05B-PRE · 回收区独立页面插件化
 
-日期：2026-12-16。状态：PRE_AUDIT_RUNNING / MAIN_CI_PENDING（未冻结、未开始生产实现）。
+日期：2026-12-16。状态：PRE_FROZEN / RED_PENDING（未冻结、未开始生产实现）。
 初稿调查基线 `031e99d0cd788d6abbfeddb450614b0c91bccfc5`；原待合并 #54 文档 `6f7028079f47877543a740d5d5975e59e742a808`、#55 实现 `2eddd560e4972755af1df3f89b4e353198e94aa6`（9 workflows / 25 jobs 全部首次通过；现均已合并，见 §7）。本草案仅基于已冻结 #55 的只读调查，文档分支从当前 main 创建，未引入候选生产提交。父 PR 已获批准并合并，当前进入合并后主线复验及消费者审计，冻结后才开始 RED。
 
 ## 1. 目标、边界
@@ -72,12 +72,23 @@ descriptor 拟定 id=trash、title=回收区、position=top、order=1、apiVersi
 
 ## 7. 父阶段合并后正式 PRE 审计（2026-12-16）
 
-用户已明确批准 #54/#55 合并，实际 main `d44fe49580c6a06ef3f6bb29ba4c8b1cc16e8436`（tree 610192f15d31aafa00a0a777aa42ebcf6083c676），parents de889ed8651c82899f3cc28c37ca553204b04210 与 2eddd560e4972755af1df3f89b4e353198e94aa6。相对已验收候选仅新增 docs/84，生产树一致。main push CI 8 workflows，初次已完成 6 success，provider settings 49714735099 job 153143582069 在 B09 等待“当前 Host 已生效 1 个模型”超时（前 B01—08 PASS，10/10、36/36、6/6、9/9 契约通过）；Artifact 16961358397/16960659719 保留，失败 jobs rerun 已请求成功，不修改断言/超时，不宣称根因已解决。updater 49714735169 已通过，主线 7/8 通过，provider settings attempt 2 运行中。待主线结果明确后冻结。
+用户已明确批准 #54/#55 合并，实际 main `d44fe49580c6a06ef3f6bb29ba4c8b1cc16e8436`（tree 610192f15d31aafa00a0a777aa42ebcf6083c676），parents de889ed8651c82899f3cc28c37ca553204b04210 与 2eddd560e4972755af1df3f89b4e353198e94aa6。相对已验收候选仅新增 docs/84，生产树一致。main push CI 8 workflows，初次已完成 6 success，provider settings 49714735099 job 153143582069 在 B09 等待“当前 Host 已生效 1 个模型”超时（前 B01—08 PASS，10/10、36/36、6/6、9/9 契约通过）；Artifact 16961358397/16960659719 保留，失败 jobs rerun 已请求成功，不修改断言/超时，不宣称根因已解决。updater 49714735169 已通过，主线 7/8 通过，provider settings attempt 2 运行中。主线复验结果见 §8。
 
-已从真实合并基线创建 `feat/page-plugin-05b-trash-red`，固定审计 SHA `7ff91b5d4f175007b3b6ac67714c5f2a410b60a7`，PR #57，AI-UX run 49715264493（运行中），仅修改既有 AI-UX workflow 以运行双平台 git grep（consumer/production/literals/直接 composition/dialog/业务 provider/已有插件路径）并保留证据。没有 RED 或生产改动，审计结果尚未取得。此分支后续承载 RED，不另建重复 workflow。
+已从真实合并基线创建 `feat/page-plugin-05b-trash-red`，固定审计 SHA `7ff91b5d4f175007b3b6ac67714c5f2a410b60a7`，PR #57，AI-UX run 49715264493（运行中），仅修改既有 AI-UX workflow 以运行双平台 git grep（consumer/production/literals/直接 composition/dialog/业务 provider/已有插件路径）并保留证据。没有 RED 或生产改动，审计结果见 §8。此分支后续承载 RED，不另建重复 workflow。
 
 补充实现契约拟定：在现有 primary-pages.ts 内以单一迁移 alias 判定（diagnostics/trash）驱动路由准入、导航 availability 和 Shell active contribution 选择，保留 findActiveCorePage exact identity/duplicate fail-closed。禁止将所有四 core alias 一次性切换。命令 scope 可沿用 diagnosticsAvailable 并加 trashAvailable，列表和执行复用同一 availability projection，避免两处分别构造不同规则。PrimaryPageContent 只依据可信贡献确定兼容 frame；保留旧诊断 description/kind。当前 255 R10 明确对尚未迁移 trash 无贡献仍可达，RED 转绿后仅更新此项运行时预期（四 V1 persistableNavKey 不变），190/252/253/155 与精确 10-owner 浏览器清单逐项调查后同步必要断言，避免删减旧诊断正负对照。
 
 结果弹窗 L137 现有按钮直接 dispatch trash：拟通过 useCapabilities/usePrimaryPages 取得实时展示状态，点击再同步 registry.primaryPages() + ready + findActiveCorePage 判定。若渲染时 active 而执行时 inactive，保留结果弹窗，切换为明确的重新启用提示，不静默关闭；若已显示 inactive 引导按钮，点击只打开插件管理，不调用 setEnabled；正常 active 跳转保持旧 data-trash-open-panel 与关闭顺序。错误结果不提供跳转；UNKNOWN 保留原文，不因页面不可用重置台账。全局 TrashProvider 的 scope load effect、storage listener、controller、badge、二段确认、恢复 reserve/verify/release 均不动。已有 166 TR01—04（L554 后）真实文件字节、取消零请求、确认一次、同名冲突、恢复成功、切换项目清反馈；优先追加一段真实停用期间回收、结果引导、重启/启用、恢复的证据，不再复制 Host/Chrome 夹具。97 真实 Host shell e2e 包括跨项目隔离、UNKNOWN 单次核对、恢复预留及冲突字节保护，保留原测试。
 
-**当前结论：PRE_AUDIT_RUNNING。** 文档 #56 仍单文件，父合并已完成；主线 B09 首次失败与消费者审计结果是冻结前剩余门禁。下一项读取审计双平台原始日志、复验 main 失败 job，确认消费者和必要测试变更，再正式冻结并实施独立 RED。无 main 修改、发布、DSH 或额外功能。
+**当时结论：PRE_AUDIT_RUNNING。** 文档 #56 仍单文件，父合并已完成；主线 B09 首次失败与消费者审计结果是冻结前剩余门禁。下一项读取审计双平台原始日志、复验 main 失败 job，确认消费者和必要测试变更，再正式冻结并实施独立 RED。无 main 修改、发布、DSH 或额外功能。
+
+
+## 8. PRE 正式冻结 / RED 契约（2026-12-16）
+
+合并基线 main d44fe49580c6a06ef3f6bb29ba4c8b1cc16e8436 保持。主线 8/8 workflows SUCCESS（provider settings attempt 2，其余 attempt 1）。provider retry job 153145470413 B01—13 PASS / ai-chat-browser-native=0，Artifact 16962190431/16961965824；首次 B09 失败仍留存，根因未定位，不声称修好。审计 #57 固定 7ff91b5d4f175007b3b6ac67714c5f2a410b60a7，run 49715264493，Windows 153145340702 / Artifact 16961426073、Ubuntu 153145341499 / Artifact 16960149283，双平台一致 277 consumer matches / 29 production-side paths（含 README）/ 115 quoted literals，旧 focused 50/50。生产 composition、route/dialog/Provider、CSS、reserved literal 清单原始日志已读；ZIP 未独立解包。plugins/trash-page 无既有文件。额外 literal consumers：Host server.ts、diagnostic-event/projection（业务事件类别）、tree-commands（文件命令）均不是页面路由，不修改；navigation preferences、state types/reducer/persistence、shell diagnostics 保留 alias 和原格式；SideDock 非回收页面入口，不修改。
+
+冻结产品策略：页面停用不关闭回收机制，正常删除仍二段确认且不永久删除；停用后仍能通过受保护插件管理入口重新启用，不能自动启用/重发。用户已持续授权推进此阶段；上述策略是实现选择而非用户逐项确认，保留明确说明。结果弹窗只调整导航呈现，原状态机和文案保持。为独立测出 stale click 拒绝，不在 JSX 复制分支，允许将纯 UI 导航 decision 放在现有 123 行左右 state/trash-dialog.ts（不新增模块，不改 submit/apply）；预算从 15 增至 **16 个生产路径**，新增唯一理由是可测的弹窗导航决策。建议函数 trashResultNavigation(dialog,available) 返回 null 或 {key:'trash'|'plugins',label:string,hint?:string}；仅 phase=result 且 tone ok/warn；inactive 只提供明确启用指引；resolveTrashResultNavigation(dialog,displayedKey,available) 返回当前一致目的或 null，stale active→inactive 不关闭弹窗、不 dispatch，等待提示更新。inactive→active 亦不执行陈旧按钮；不调用文件业务。执行重读 registry，与 route predicate 一致，ready=false fail closed。UI 原 data-trash-open-panel 只用于 active，inactive 采用单独 data-trash-enable-panel。保留“好的”、Escape 和焦点。无新增权限、Host/storage/ledger 改动。
+
+RED 预计 12 cases：R01 实际 manifest/factory；R02 runtime 停用后 alias/canonical fail closed；R03 不可信 canonical；R04 duplicate；R05 inactive rail；R06 active 隐藏/稳定 identity（正对照）；R07 command scope/执行陈旧拒绝；R08 精确偏好 owner/原字节/DSH；R09 core renderer 移除与 App 注入；R10 V1 四 key 及 05A/其他 core 兼容（正对照）；R11 纯结果导航 active/inactive/unknown/error/stale，真实 dialog 调用与同步 registry 源码连线；R12 全局 provider/load key/badge、业务确认路径保持（正对照）。预期 3 PASS / 9 substantive FAIL，按实际日志记录而非硬凑数量。R11 用 namespace 可选访问，在函数缺失时明确 RED，不造成整个 suite import 失败。R12 只证明已有全局业务独立基线，不冒充真实停用期间文件操作；后续 166 真实 Host 证据补齐。旧 255 R10、190、252、253、155 和精确插件清单只在 GREEN 随迁移更新必要预期。既有 suite 先保持原样，RED 独立运行，保留 P02—05A focused 回归。
+
+正式 PRE_FROZEN。先提交独立 RED、核验两个平台首次失败；再按 A（manifest/client/root/registry/context/preference）、B（统一 admission、命令、frame、弹窗）实施。禁止提前改生产、合并 main、发布、启用 DSH。
