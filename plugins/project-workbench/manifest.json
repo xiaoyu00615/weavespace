@@ -6,7 +6,8 @@
   "apiVersion": "0.1",
   "fileExtensions": [],
   "provides": [
-    "workspace.primary-page"
+    "workspace.primary-page",
+    "workspace.page-region"
   ],
   "requires": [],
   "requestedPermissions": [],
