@@ -192,3 +192,49 @@ PR #56/#57 均保持 Draft/Open；main 仍为 `d44fe49580c6a06ef3f6bb29ba4c8b1cc
 ### 12.6 阶段结论与下一项
 
 **当前状态：`VERIFY_VERIFIED / FINAL_PENDING`。** PAGE-PLUGIN-05B 的生产实现 A/B、双平台契约和真实 Windows Host/Chrome 业务验证全部具备证据。总生产路径仍为 15/16；VERIFY PR #58 不增加生产路径。下一项进入 **PAGE-PLUGIN-05B-FINAL 独立复审**：逐项核对 PRE/RED/A/B/VERIFY 固定 SHA、首轮失败保留、测试覆盖与负对照、权限/Host/台账不变、三条 PR 的依赖关系和 main CI 基线，形成最终合并建议。未经用户批准不合并 main、不发布、不启用 DSH。
+
+
+## 13. PAGE-PLUGIN-05B-FINAL 独立复审（2026-12-16）
+
+### 13.1 分支、基线与 PR 关系
+
+最终独立复核确认：
+
+| 对象 | 固定 HEAD | Base | Compare / 状态 |
+| --- | --- | --- | --- |
+| main | `d44fe49580c6a06ef3f6bb29ba4c8b1cc16e8436` | — | 未修改；基线 push 8/8 workflows SUCCESS |
+| PR #56 PRE 文档 | `2aa4873645de52c51f6b07245d30770e4d0188df` | main @ d44fe495 | ahead 11 / behind 0；仅 1 个文档路径；mergeable |
+| PR #57 生产实现 | `dcc97ecd7f6ce251bb05c0f1b6419b6c13bbff2e` | main @ d44fe495 | ahead 7 / behind 0；22 个文件；mergeable |
+| PR #58 真实验证 | `8d58b478053257f2e651685201af5734ebe916a4` | #57 分支 @ dcc97ecd | ahead 7 / behind 0；仅 2 个测试/CI 文件；mergeable |
+
+PR #56 原分支早于 #54/#55 合并后的 main，最终复审发现其 base 曾落后 49 commits。已用非 force 的 merge commit `2aa4873645de52c51f6b07245d30770e4d0188df` 将当前 main d44 合入文档分支；现在 behind=0、只有 PRE 文档一个 diff 路径，未将生产代码带入文档 PR。main 本身没有被修改。
+
+PR #56/#57/#58 均保持 Draft/Open；三条 PR 的 review submission 与 inline review thread 均为 0。无未解决审查意见。
+
+### 13.2 RED → A → B → VERIFY 证据链
+
+- **首次 RED**：固定 SHA `d1056335b63436dd9181fc444148ef5eb0e48714`，run `49716850146`。Ubuntu/Windows 各自 12 tests / 3 PASS / 9 FAIL / 0 SKIP / 0 TODO；失败为预期业务 RED，不是编译/启动失败。保留首次日志与 Artifact。
+- **IMPLEMENT-A**：固定 SHA `8b3ec5e053776caf0da5f02b12fcd7ea2fdf6b57`，run `49719063022`。Ubuntu/Windows 各自 12 tests / 5 PASS / 7 预期 FAIL / 0 SKIP / 0 TODO；Root/Shell typecheck、build、Windows Chrome restart 通过。
+- **IMPLEMENT-B**：固定 SHA `dcc97ecd7f6ce251bb05c0f1b6419b6c13bbff2e`，run `49720912146` SUCCESS。Ubuntu/Windows 各自 P05B R01–R12 12/12、prior P02–05A 48/48、Primary/Profile 50/50；Root/Shell typecheck、build、source integrity 通过，Windows Chrome restart 通过。
+- **真实 VERIFY**：最新验证分支 SHA `8d58b478053257f2e651685201af5734ebe916a4`，run `49726815384` SUCCESS，Windows job `153183235386`，Artifact `16966551127`。Host/Trash suites 87–99 为 264/264，真实 Shell+Host+Chrome 为 21/21；TR05、TR06、原有 LP01/OD04/DG01/SET04 均 PASS。Node 语法检查、Root/Shell typecheck、build、production-tree guard、working-tree guard、owned TEMP identity cleanup 均通过。
+- 首次 RED 文件 `tests/red/256-trash-page.red.ts` 在首次 RED SHA 与 B 最终 SHA 的文件内容逐字节一致；原始 12 项断言未改写。
+
+### 13.3 生产范围、复用与安全边界复审
+
+main→B 的 22 个 diff 文件中，生产路径严格为 15 个：A 6 个 + B 9 个；其余为既有 RED/回归测试与工作流。B→VERIFY 的 diff 只有 `tests/browser/166-ui-f06-03b-layout-managed.test.mjs` 和 `.github/workflows/page-plugin-05b-verify.yml`，生产路径 0 个。总预算 15/16，未新增第 16 个生产路径。
+
+逐项复核确认本轮未修改：全局 TrashProvider/TrashContext、TrashPanel 原业务、TreeCommandsContext 文件树二段确认、Host trash service、trash ledger/store/guard、文件授权/身份验证、存储 schema、文件操作实现或权限集合。回收区由唯一既有 PrimaryPageContent 页面宿主承载；导航、命令、路由复用 05A 的 trusted registry、identity 与 preferences，不另建第二套导航/命令/回收机制。
+
+B 的核心准入均 fail-closed：inactive/missing/untrusted/duplicate 不得获得 trash route；命令列表与执行读取当前 registry；弹窗结果导航点击时重新核验，陈旧目标不关闭结果、不自动启用、不重发；停用页面不停止全局回收业务。真实 TR05/TR06 已验证页面停用、真实 Host 回收、恢复、UNKNOWN 与 ledger 收敛。
+
+### 13.4 验证工作流对合并后的保留
+
+PR #58 专项 workflow 已从仅 feature branch 调整为路径过滤的 `main` + 验证分支 push，并提供 `workflow_dispatch`。最新 SHA `8d58b478...` 对此工作流配置重新执行，run `49726815384` 全绿。这样 PR #58 合入 main 后，涉及回收区页面、Host、ledger、关键 Shell 入口或真实浏览器测试的后续变更仍可触发该真实验收。
+
+**合并顺序约束：** PR #58 当前是 stacked PR，base 为 #57 分支；合并 #57 后需将 #58 base retarget 到 main。建议 #57 使用保留提交图的 merge commit，不使用 squash，以保留固定 B SHA `dcc97ecd...` 作为 main 的祖先，满足专项 workflow 的 exact-base ancestry guard。若决定 squash，则必须先调整该 guard 并重新跑完整真实验收，不能忽略失败。
+
+### 13.5 最终结论
+
+**PAGE-PLUGIN-05B-FINAL：复审通过，无发现阻断性问题。** 生产实现、测试证据、数据/权限边界、固定 SHA、首次 RED 保留、双平台 GREEN、真实 Host/Chrome 与 PR 依赖关系均可追溯。
+
+最终状态：`FINAL_VERIFIED / MERGE_APPROVAL_PENDING`。PR #56 文档、PR #57 生产、PR #58 验证均仍 Draft/Open；没有任何 PR 合并，main 仍为 `d44fe49580c6a06ef3f6bb29ba4c8b1cc16e8436`。未经用户明确批准，不合并 main、不发布、不启用 DSH。下一步等待用户决定是否按 #56 → #57 → #58 顺序合并；每次合并后重新核验 main HEAD 与对应 CI。
