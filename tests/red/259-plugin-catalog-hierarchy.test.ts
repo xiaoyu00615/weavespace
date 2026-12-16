@@ -279,10 +279,10 @@ test('P07-R20 protected primary-page action uses generic recovery-safe copy',()=
 test('P07-R21 Core manager recovery is available only for the exact trusted owner',()=>{
  const path='apps/shell/src/components/PluginManagerRecovery.tsx';
  assert.ok(existsSync(new URL('../../'+path,import.meta.url)),'P07 Core manager recovery component missing');
- const recovery=source(path);
- assert.match(recovery,/weavespace\.plugin-manager/);
- assert.match(recovery,/protectedPage\s*===\s*true/,'retry authority must come from trusted Registry metadata');
- assert.match(recovery,/registry\.setEnabled\(owner,\s*true\)/,'retry must use the existing Registry lifecycle');
+ const recovery=source(path),model=source('apps/shell/src/capabilities/plugin-manager-recovery-model.ts');
+ assert.match(model,/weavespace\.plugin-manager/);
+ assert.match(model,/protectedPage===true/,'retry authority must come from trusted Registry metadata');
+ assert.match(recovery,/registry\.setEnabled\(PLUGIN_MANAGER_OWNER,true\)/,'retry must use the existing Registry lifecycle');
  assert.match(recovery,/data-plugin-manager-recovery/);
  assert.match(recovery,/onRetry\(\)/);
  assert.match(source('apps/shell/src/components/WorkbenchSectionPage.tsx'),/WorkbenchPageFrame/);
