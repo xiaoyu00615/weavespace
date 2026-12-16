@@ -128,12 +128,12 @@ test('P04-06 placement uses canonical page identity, never core alias or unknown
  assert.equal(pages[0].navKey,'trash');
  const rows=d.collectPageRegions(r,pages);
  assert.equal(rows[0].pageKey,'plugin:weavespace.trash-page:trash');
- await add(r,'example.feature',[side],{[side]:panelValue('panel',0,[
-  placement('trash','side'),placement('plugin:unknown.page:page','side'),placement('plugin:weavespace.trash-page:trash','side'),
- ])});
+ await add(r,'example.alias',[side],{[side]:panelValue('alias',0,[placement('trash','side')])});
+ await add(r,'example.unknown',[side],{[side]:panelValue('unknown',0,[placement('plugin:unknown.page:page','side')])});
+ await add(r,'example.feature',[side],{[side]:panelValue('panel',0,[placement('plugin:weavespace.trash-page:trash','side')])});
  const projected=d.projectPageRegionPlacements(rows,collectSidePanels(r),[]);
  assert.deepEqual(projected.placements.map(x=>x.pageKey),['plugin:weavespace.trash-page:trash']);
- assert.ok(projected.rejected.length>=2);
+ assert.equal(projected.rejected.length,2);
 });
 
 test('P04-07 only allowlisted side/bottom contributions enter matching region roles',async()=>{
@@ -165,19 +165,19 @@ test('P04-08 contribution owner/id are derived from the real Runtime provider, n
 test('P04-09 deterministic bounded capacity: side 32, bottom 4, overflow explicitly rejected',async()=>{
  const d=await api(),r=createPluginRuntime();
  await addPage(r,'example.page','page',regionValue('page',[
-  descriptor('side','side-dock',0,32,[side]),descriptor('bottom','bottom-dock',1,4,[bottom]),
+  descriptor('side','side-dock',0,32,[side]),descriptor('bottom','bottom-dock',1,2,[bottom]),
  ]));
  for(let i=0;i<35;i++){
   const id='example.feature'+String(i).padStart(2,'0');
   await add(r,id,[side],{[side]:panelValue('panel',0,[placement('plugin:example.page:page','side',0)])});
  }
- for(let i=0;i<6;i++){
+ for(let i=0;i<4;i++){
   const id='example.tool'+String(i).padStart(2,'0');
   await add(r,id,[bottom],{[bottom]:panelValue('tool',0,[placement('plugin:example.page:page','bottom',0)])});
  }
  const result=d.projectPageRegionPlacements(d.collectPageRegions(r,collectPrimaryPages(r)),collectSidePanels(r),collectBottomPanels(r));
  assert.equal(result.placements.filter(x=>x.regionId==='side').length,32);
- assert.equal(result.placements.filter(x=>x.regionId==='bottom').length,4);
+ assert.equal(result.placements.filter(x=>x.regionId==='bottom').length,2);
  assert.equal(result.rejected.filter(x=>x.reason==='capacity-exceeded').length,5);
  assert.deepEqual(result.placements.filter(x=>x.regionId==='side').slice(0,3).map(x=>x.pluginId),['example.feature00','example.feature01','example.feature02']);
 });
