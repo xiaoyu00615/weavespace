@@ -7,7 +7,7 @@ const pref='ws:preferences:v1:plugin-extensions';
 const q=s=>'document.querySelector('+JSON.stringify(s)+')';
 
 /** Reuse 215's owned Host, real Chrome/CDP and normal UI controls. No state injection. */
-export async function verifyDiagnosticsPageLifecycle({ev,wait,click,fill,delay,ready,snapshot,assertPrivate,createWhileDisabled,currentRun,oldRun,countReads,closeBrowser,launch,ensureManaged,screenshot,pass}){
+export async function verifyDiagnosticsPageLifecycle({ev,wait,click,fill,delay,ready,snapshot,assertPrivate,createWhileDisabled,waitForPublished,currentRun,oldRun,countReads,closeBrowser,launch,ensureManaged,screenshot,pass}){
  const active=()=>ev(q(toggle)+'?.dataset.active');
  const preference=()=>ev('JSON.parse(localStorage.getItem('+JSON.stringify(pref)+')||"{}").overrides?.['+JSON.stringify(owner)+']??null');
  const plugins=async()=>{await click('#workbench-nav-plugins');await click('[data-plugin-category="all"]');await click(select);await wait('!!'+q(toggle));};
@@ -46,13 +46,16 @@ export async function verifyDiagnosticsPageLifecycle({ev,wait,click,fill,delay,r
  await click('[data-diagnostic-tab=live]');await ready();
  let list=await snapshot();assert.equal(list.filter(r=>r.run===currentRun&&r.event==='FILE_OPERATION_RESULT').length,expectedFileEvents);
  assert.equal(list[0]?.event,'FILE_OPERATION_RESULT');assertPrivate(list);
+ // History contains only confirmed published segments, not the current recorder queue.
+ // Observe the actual scheduled publication before asserting exact UI history.
  await click('[data-diagnostic-tab=history]');await wait(q('[data-host-diagnostic-state]')+'?.dataset.hostDiagnosticState==="idle"');
+ const published=await waitForPublished(expectedFileEvents);
  await click('[data-host-diagnostic-start]');await ready();list=await snapshot();
  assert.ok(list.some(r=>r.run===oldRun&&r.event==='FILE_OPERATION_RESULT'),'prior native history survives');
  assert.equal(list.filter(r=>r.run===currentRun&&r.event==='FILE_OPERATION_RESULT').length,expectedFileEvents,'records emitted while disabled remain readable from native history');
  assertPrivate(list);
  await screenshot('P05A-history-after-reenable');
- pass('P05A-B02',{scope:'actual Chrome process restart, inactive preference, enable, command routing, live/native history preserved',fileEvents:expectedFileEvents});
+ pass('P05A-B02',{scope:'actual Chrome process restart, inactive preference, enable, command routing, live/native history preserved',fileEvents:expectedFileEvents,published});
  // One current reader per live entry, and no further starts after leaving.
  await click('[data-diagnostic-tab=live]');await ready();
  const mounted=countReads();await delay(3200);
