@@ -1,7 +1,41 @@
 name: WeaveSpace PAGE-PLUGIN-05B / real Host and Chrome verification
 on:
   push:
-    branches: ['feat/page-plugin-05b-verify']
+    branches:
+      - main
+      - feat/page-plugin-05b-verify
+    paths:
+      - '.github/workflows/page-plugin-05b-verify.yml'
+      - 'apps/shell/src/App.tsx'
+      - 'apps/shell/src/capabilities/**'
+      - 'apps/shell/src/commands/**'
+      - 'apps/shell/src/components/TrashDeleteDialog.tsx'
+      - 'apps/shell/src/components/TrashPanel.tsx'
+      - 'apps/shell/src/layout/ShellLayout.tsx'
+      - 'apps/shell/src/navigation/**'
+      - 'apps/shell/src/preferences/workbench-preferences.ts'
+      - 'apps/shell/src/state/TrashContext.tsx'
+      - 'apps/shell/src/state/trash-ledger.ts'
+      - 'apps/shell/src/state/trash.ts'
+      - 'apps/server/src/trash.ts'
+      - 'apps/server/src/trash-ledger.ts'
+      - 'apps/server/src/trash-ledger-guard.ts'
+      - 'plugins/trash-page/**'
+      - 'tests/browser/166-ui-f06-03b-layout-managed.test.mjs'
+      - 'tests/suites/87-s11ux02c03p2-trash-host.test.ts'
+      - 'tests/suites/88-s11ux02c03p2-trash-guards.test.ts'
+      - 'tests/suites/89-s11ux02c03p2-trash-crash.test.ts'
+      - 'tests/suites/90-s11ux02c03p2r1-trash-provider-safety.test.ts'
+      - 'tests/suites/91-s11ux02c03p2r1-trash-concurrency.test.ts'
+      - 'tests/suites/92-s11ux02c03p2r1-trash-reconcile.test.ts'
+      - 'tests/suites/93-s11ux02c03p2r2-trash-provider-hardening.test.ts'
+      - 'tests/suites/94-s11ux02c03p2r2-trash-host-replay.test.ts'
+      - 'tests/suites/95-s11ux02c03p2r2-trash-ui-logic.test.ts'
+      - 'tests/suites/96-s11ux02c03p2r2-trash-orchestration.test.ts'
+      - 'tests/suites/97-s11ux02c03p2r2-trash-shell-e2e.test.ts'
+      - 'tests/suites/98-s11ux02c03p2r21-trash-ledger-cross-tab.test.ts'
+      - 'tests/suites/99-s11ux02c03p2r21r2-trash-guard.test.ts'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
