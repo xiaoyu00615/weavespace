@@ -188,9 +188,9 @@ test('P07-R14 plugin catalog UI is split into small composable modules',()=>{
   'apps/shell/src/components/plugin-catalog/catalog-details.tsx',
   'apps/shell/src/components/plugin-catalog/catalog-primitives.tsx',
  ]) assert.ok(existsSync(new URL('../../'+path,import.meta.url)),path+' missing');
- assert.ok(panel.split('\\n').length<240,'PluginPanel must remain a thin composition root');
+ assert.ok(panel.split('\n').length<240,'PluginPanel must remain a thin composition root');
  assert.match(panel,/PluginCatalogHeader/);assert.match(panel,/PluginPlacementNav/);
- assert.match(panel,/registry\\.catalogProjection\\(\\)/);
+ assert.match(panel,/registry\.catalogProjection\(\)/);
  assert.doesNotMatch(panel,/function PluginGlyph|function PluginStatus|function PluginAction|function PluginDetails/);
 });
 
@@ -208,8 +208,8 @@ test('P07-R16 conflicting identity remains visible but cannot expose a plugin ac
  const panel=source('apps/shell/src/components/PluginPanel.tsx');
  const items=source('apps/shell/src/components/plugin-catalog/catalog-items.tsx');
  const primitives=source('apps/shell/src/components/plugin-catalog/catalog-primitives.tsx');
- assert.match(panel,/row\\.conflict/);assert.match(panel,/!item\\.conflict/);
- assert.match(items,/item\\.plugin && !item\\.conflict/);
+ assert.match(panel,/row\.conflict/);assert.match(panel,/!item\.conflict/);
+ assert.match(items,/item\.plugin && !item\.conflict/);
  assert.match(items,/PluginUnavailableAction/);
  assert.match(primitives,/身份冲突时禁止启停/);
 });
