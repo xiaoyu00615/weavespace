@@ -92,7 +92,7 @@ try{
   await wait("document.querySelector('[data-plugin-view=\"list\"]')?.getAttribute('aria-pressed')==='true'");
   assert.equal(await ev(exists('.plugin-manager__list-sidebar')),true);
   assert.equal(await ev(exists('.plugin-manager__detail')),true);
-  const expectedPlugins=['weavespace.ai-chat','weavespace.diagnostics-page','weavespace.dock-status','weavespace.dsh-ai','weavespace.image-viewer','weavespace.json-tools','weavespace.markdown','weavespace.plaintext','weavespace.profile','weavespace.trash-page','weavespace.workspace-summary'].sort();
+  const expectedPlugins=['weavespace.ai-chat','weavespace.diagnostics-page','weavespace.dock-status','weavespace.dsh-ai','weavespace.image-viewer','weavespace.json-tools','weavespace.markdown','weavespace.plaintext','weavespace.profile','weavespace.project-workbench','weavespace.trash-page','weavespace.workspace-summary'].sort();
   const pluginIds=()=>ev("Array.from(document.querySelectorAll('[data-plugin-select]'),e=>e.getAttribute('data-plugin-select')).sort()");
   assert.deepEqual(await pluginIds(),expectedPlugins);
   await click('[data-plugin-select="weavespace.ai-chat"]');

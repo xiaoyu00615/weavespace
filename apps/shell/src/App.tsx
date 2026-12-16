@@ -1,5 +1,6 @@
 import { CapabilityProvider } from './capabilities/CapabilityContext';
 import { ShellLayout } from './layout/ShellLayout';
+import { ProjectWorkbenchPage } from './layout/ProjectWorkbenchPage';
 import { ResourceMetadataDialog } from './components/ResourceMetadataDialog.tsx';
 import { TrashDeleteDialog } from './components/TrashDeleteDialog.tsx';
 import { TreeCommandsProvider } from './components/TreeCommandsContext.tsx';
@@ -25,7 +26,7 @@ import { TrashPanel } from './components/TrashPanel';
 export function App() {
   return (
     <WorkspaceProvider>
-      <CapabilityProvider renderDiagnosticsPage={()=><DiagnosticCenter/>} renderTrashPage={()=><TrashPanel/>}>
+      <CapabilityProvider renderDiagnosticsPage={()=><DiagnosticCenter/>} renderTrashPage={()=><TrashPanel/>} renderProjectWorkbenchPage={()=><ProjectWorkbenchPage/>}>
         <DocumentActionsProvider>
           <EditorHistoryProvider>
           <ProjectPreviewProvider>
