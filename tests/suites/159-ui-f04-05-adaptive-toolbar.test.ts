@@ -5,6 +5,7 @@ import { test } from 'node:test';
 const read = (path: string) => readFileSync(new URL('../../' + path, import.meta.url), 'utf8');
 const toolbar = () => read('apps/shell/src/components/DocumentToolbar.tsx');
 const shell = () => read('apps/shell/src/layout/ShellLayout.tsx');
+const page = () => read('apps/shell/src/layout/ProjectWorkbenchPage.tsx');
 const docbar = () => read('apps/shell/src/components/OpenedDocumentsBar.tsx');
 const groupTabs = () => read('apps/shell/src/components/GroupTabStrip.tsx');
 const css = () => read('apps/shell/src/styles/shell.css');
@@ -15,8 +16,9 @@ test('F05T-01 toolbar exposes a typed document switcher slot in its single heade
   assert.match(source, /className="toolbar__documents">\{documentSwitcher\}/);
 });
 
-test('F05T-02 ShellLayout composes OpenedDocumentsBar into the toolbar instead of a second header row', () => {
-  const source = shell();
+test('F05T-02 contributed workbench composes OpenedDocumentsBar into the toolbar instead of a second header row', () => {
+  const source = page();
+  assert.doesNotMatch(shell(), /<(?:DocumentToolbar|OpenedDocumentsBar)\b/);
   assert.match(source, /<DocumentToolbar\s+documentSwitcher=\{<OpenedDocumentsBar\s*\/>\}\s*\/>/);
   assert.doesNotMatch(source, /<OpenedDocumentsBar\s*\/>\s*<div className="ws-dock-workspace">/);
 });

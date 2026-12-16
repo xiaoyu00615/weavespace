@@ -23,8 +23,10 @@ function budget(g:Geometry,w:number){
 }
 test('C01 generic SideDock is the actual Shell mount; old business host removed',()=>{
   assert.ok(exists(host+'SideDock.tsx'),'UI-F06 cutover missing SideDock.tsx');
-  assert.match(read('apps/shell/src/layout/ShellLayout.tsx'),/<SideDock\b/);
-  assert.doesNotMatch(read('apps/shell/src/layout/ShellLayout.tsx'),/\bAuxPanel\b/);
+  const page=read('apps/shell/src/layout/ProjectWorkbenchPage.tsx');
+  assert.match(page,/<SideDock\b/);
+  assert.doesNotMatch(read('apps/shell/src/layout/ShellLayout.tsx'),/<SideDock\b/);
+  assert.doesNotMatch(read('apps/shell/src/layout/ShellLayout.tsx')+page,/\bAuxPanel\b/);
   assert.equal(exists('apps/shell/src/components/AuxPanel.tsx'),false);
   assert.match(read('apps/shell/src/capabilities/registry.ts'),/collectSidePanels/);
   assert.match(read('apps/shell/src/capabilities/CapabilityContext.tsx'),/useSidePanels/);
@@ -99,7 +101,8 @@ test('C07 no conflicting fixed narrow grid; resize is generic and keyboard-acces
   assert.doesNotMatch(css,/grid-template-columns\s*:[^;{}]*!important/);
   const resize=read(host+'SideDockResize.tsx');
   for(const token of ['separator','aria-valuemin','aria-valuemax','aria-valuenow','onPointerCancel','onLostPointerCapture','onDoubleClick','ArrowLeft','ArrowRight'])assert.ok(resize.includes(token),token);
-  assert.match(read('apps/shell/src/layout/ShellLayout.tsx'),/computeSideDockGeometry/);
+  assert.match(read('apps/shell/src/layout/ShellLayout.tsx'),/useProjectWorkbenchLayout\(/);
+  assert.match(read('apps/shell/src/layout/use-project-workbench-layout.ts'),/computeSideDockGeometry\(/);
 });
 test('C08 old reducer, command and V1 compatibility remain byte-stable in this increment',()=>{
   const r=read('apps/shell/src/state/workspace-reducer.ts');

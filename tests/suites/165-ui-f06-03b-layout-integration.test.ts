@@ -78,9 +78,10 @@ test('I07 source wiring uses verified authority and one collapse action, not ren
  const read=(p:string)=>readFileSync(new URL('../../'+p,import.meta.url),'utf8');
  const a=read('apps/shell/src/state/DocumentActionsContext.tsx'),s=read('apps/shell/src/layout/ShellLayout.tsx'),d=read('apps/shell/src/components/side-dock/SideDock.tsx');
  assert.match(a,/createSideDockController/);assert.match(a,/createSideDockLayoutStore/);assert.match(a,/verifiedForWrite\(\)/);assert.match(a,/gate\.allowsWrite\(\)/);
- assert.match(a,/sideDock.*\.observeCommit/s);assert.match(s,/useSideDockLayout/);assert.match(d,/TOGGLE_AUX/);
+ const layout=read('apps/shell/src/layout/use-project-workbench-layout.ts'),page=read('apps/shell/src/layout/ProjectWorkbenchPage.tsx');
+ assert.match(a,/sideDock.*\.observeCommit/s);assert.match(s,/useProjectWorkbenchLayout\(/);assert.match(layout,/useSideDockLayout\(/);assert.match(page,/useProjectWorkbenchLayoutContext\(/);assert.match(d,/TOGGLE_AUX/);
  assert.match(read('apps/shell/src/state/workspace-reducer.ts'),/case 'RESTORE_SIDE_DOCK_COLLAPSED'/);
- assert.doesNotMatch(s,/localStorage/);assert.doesNotMatch(d,/localStorage/);
+ assert.doesNotMatch(s+layout+page,/localStorage/);assert.doesNotMatch(d,/localStorage/);
 });
 
 test('I08 transient fallback never overwrites preferred owner through resize and collapse',async()=>{

@@ -1091,6 +1091,7 @@ test('H16 组件层：组内标签栏不读全局 tabs，× 走单实例关闭�
   const groupTabs = stripComments(readFileSync(join(SHELL_SRC, 'components/GroupTabStrip.tsx'), 'utf8'));
   const workspace = stripComments(readFileSync(join(SHELL_SRC, 'components/SplitWorkspace.tsx'), 'utf8'));
   const shell = stripComments(readFileSync(join(SHELL_SRC, 'layout/ShellLayout.tsx'), 'utf8'));
+  const page = stripComments(readFileSync(join(SHELL_SRC, 'layout/ProjectWorkbenchPage.tsx'), 'utf8'));
   const docBar = stripComments(readFileSync(join(SHELL_SRC, 'components/OpenedDocumentsBar.tsx'), 'utf8'));
   const paneTabs = stripComments(readFileSync(join(SHELL_SRC, 'resource-views/pane-subject.ts'), 'utf8'));
 
@@ -1109,8 +1110,8 @@ test('H16 组件层：组内标签栏不读全局 tabs，× 走单实例关闭�
   assert.match(workspace, /<GroupTabStrip groupId=\{groupId\} \/>/, 'GroupPane 必须渲染自己的标签栏');
 
   /* 全局编辑标签栏不再存在；取而代之的是文档管理入口。 */
-  assert.equal(/TabStrip\b(?![\s\S]*GroupTabStrip)/.test(shell.replace(/GroupTabStrip/g, '')), false);
-  assert.match(shell, /OpenedDocumentsBar/, '外壳必须提供「已打开文档」入口');
+  assert.equal(/TabStrip\b(?![\s\S]*GroupTabStrip)/.test((shell + page).replace(/GroupTabStrip/g, '')), false);
+  assert.match(page, /OpenedDocumentsBar/, '外壳必须提供「已打开文档」入口');
   assert.match(docBar, /openedDocuments/, '「已打开文档」必须读文档管理投影');
   assert.match(docBar, /closeTab\(row\.docId\)/, '整份文档关闭必须走 closeTab，且与组内 × 分开');
   assert.equal(/closeView\(/.test(docBar), false, '文档管理入口不得混用单实例关闭');

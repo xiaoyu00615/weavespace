@@ -64,7 +64,8 @@ test('F02-05 Shell uses capability composition and wraps mounts in the pane-loca
   assert.ok(registry.includes('collectContextPanels') && registry.includes('collectSidePanels'));
   const host = code('apps/shell/src/components/side-dock/SideDock.tsx');
   assert.ok(host.includes('useSidePanels') && host.includes('SidePanelContent'));
-  assert.match(code('apps/shell/src/layout/ShellLayout.tsx'), /<SideDock\b/);
+  assert.match(code('apps/shell/src/layout/ProjectWorkbenchPage.tsx'), /<SideDock\b/);
+  assert.doesNotMatch(code('apps/shell/src/layout/ShellLayout.tsx'), /<SideDock\b/);
   assert.ok(code('apps/shell/src/components/ContextPanelContent.tsx').includes('ContextPanelBoundary'));
   assert.ok(code('apps/shell/src/components/side-dock/SidePanelContent.tsx').includes('SidePanelBoundary'));
   const descriptor = JSON.parse(code('plugins/workspace-summary/manifest.json'));
