@@ -1,6 +1,6 @@
 # PAGE-PLUGIN-05A-PRE · 诊断页面独立插件化
 
-日期：2026-12-16。状态：PRE_REVIEW / CONSUMER_INVENTORY_PENDING。仅设计与验收计划，未修改生产代码。父阶段 #52/#53 已获用户明确批准并合并，main 固定 SHA `031e99d0cd788d6abbfeddb450614b0c91bccfc5`，tree `fe1e20de7224082ccd558a62d3f15f8b09e5eb57`。与 #53 通过 8 workflows / 23 jobs 的 head `718aad831e8a2477f09adf1e3d1b89f40485011b` 相比，仅增加 #52 文档。主线 push CI 已完成，8 workflows / 21 Jobs 全部成功（均 attempt 1）；P0 3449 total / 3446 pass / 0 fail / 2 skip / 1 TODO，P04-15、Managed Browser B01—13、M05b 与 P02/P03 零 edit/save 原始日志核验通过。
+日期：2026-12-16。状态：PRE_FROZEN / RED_NEXT。仅设计与验收计划，未修改生产代码。父阶段 #52/#53 已获用户明确批准并合并，main 固定 SHA `031e99d0cd788d6abbfeddb450614b0c91bccfc5`，tree `fe1e20de7224082ccd558a62d3f15f8b09e5eb57`。与 #53 通过 8 workflows / 23 jobs 的 head `718aad831e8a2477f09adf1e3d1b89f40485011b` 相比，仅增加 #52 文档。主线 push CI 已完成，8 workflows / 21 Jobs 全部成功（均 attempt 1）；P0 3449 total / 3446 pass / 0 fail / 2 skip / 1 TODO，P04-15、Managed Browser B01—13、M05b 与 P02/P03 零 edit/save 原始日志核验通过。
 
 ## 1. 目标及非目标
 
@@ -34,7 +34,7 @@
 
 ### 3.1 可信页面身份、组合根与依赖方向
 
-新增 `plugins/diagnostics-page/manifest.json`、薄 `client.tsx`。manifest 仅声明 workspace.primary-page，默认启用，无额外 permission/activation event。冻结 descriptor：id=diagnostics、title=诊断、position=top、order=3、apiVersion=1；原图标由可信 core alias 兼容投影保持。复用现有 manifest 验证和 registry trusted metadata；普通 extraPlugins 无权声明 core alias。已存在的 page-region contract 保持不变，诊断不声明空 region 仅为演示。
+新增 `plugins/diagnostics-page/manifest.json`、薄 `client.ts`（render port 返回 unknown，不需要 JSX 或 React 依赖）。manifest 仅声明 workspace.primary-page，默认启用，无额外 permission/activation event。冻结 descriptor：id=diagnostics、title=诊断、position=top、order=3、apiVersion=1；原图标由可信 core alias 兼容投影保持。复用现有 manifest 验证和 registry trusted metadata；普通 extraPlugins 无权声明 core alias。已存在的 page-region contract 保持不变，诊断不声明空 region 仅为演示。
 
 采用 composition injection：插件 client factory 接受受信的 render port，由 Shell composition root 提供原 DiagnosticCenter JSX；插件包不 import Shell 的 registry/WorkspaceContext/CapabilityContext，避免新增循环依赖。由已核验的生产组合根 App.tsx 注入原 DiagnosticCenter render port，CapabilityProvider 仅将其传给 registry；不能让 CapabilityContext 反向 import DiagnosticCenter（后者已依赖 useCapabilities），避免新增模块循环。headless registry 必须显式提供测试 renderer 才注册该页面，不以空 render 或假业务宣称可用。正式 Shell 必须装配真实 renderer，启动失败/未装配时诊断路由 fail-closed；如发现其他真实 composition root 必须一起核验，禁止因可选 port 默默遗漏生产页。此为 PRE 拟定方案，RED 前确认所有调用点及计数影响。
 
@@ -80,7 +80,7 @@ Shell 仅通用选择贡献页，不能保留诊断业务硬编码 fallback；�
 
 预计生产改动 ≤14 路径（2 新插件薄文件；App.tsx、registry、CapabilityContext、primary-pages、navigation-model、ShellLayout、WorkbenchSectionPage、PrimaryPageContent、workbench-preferences、command-types、workbench-commands、command-palette）；若需新增独立纯 helper 或真实其他 composition root，先更新预算并解释。目标新增模块 50–200 行；超过250行说明，约300行优先拆分；旧 registry/偏好等只做薄接线。测试/既有 CI 接线与文档单列。避免把业务写入 ShellLayout、registry 或 PluginPanel。05A 不移除/调整其他页面，不开发 05B。
 
-当前：PRE_REVIEW / CONSUMER_INVENTORY_PENDING。主线验证完成；正式冻结 PRE 前仍须核验完整固定 checkout grep，未开始 RED 或生产实现。未批准后续 PR 合并。无发布、无 DSH。
+当前：PRE_FROZEN / RED_NEXT。主线验证完成；固定 checkout grep 和关键消费者已核验，PRE 冻结；准备独立 RED，未开始生产实现。未批准后续 PR 合并。无发布、无 DSH。
 
 ## 6. 主线验收与消费者复核（2026-12-16）
 
@@ -88,4 +88,14 @@ Shell 仅通用选择贡献页，不能保留诊断业务硬编码 fallback；�
 
 新增核验：App.tsx 为生产 Provider 组合根；DiagnosticCenter 使用 WorkspaceContext/CapabilityContext，故由 App 注入 render port，而非插件包或 CapabilityContext 直接反向导入业务。预算 13 调为 14 路径，仅新增 App 的薄装配变更。Workspace reducer 的 SET_NAV_KEY 仍仅更新 key；V1 persistence 保持四 core key（含 diagnostics）和既有 AUX_TABS，禁止把同名辅助诊断 tab 误作一级页面。navigation-preferences 已接受 diagnostics 兼容 key，NavigationSettings 已处理 unavailable rows，复用即可。diagnostic-center.css 对 data-page-kind=diagnostics 的作用域必须保留；shell-diagnostics.ts 的 coreDestinations 继续以 alias 记录。headless registry 全部调用点和目录计数必须由固定 checkout 查重验证，不能凭假定扩大生产变更。
 
-已建立独立审计/RED 分支 `feat/page-plugin-05a-diagnostics-red`，审计固定 SHA `dcbea6df187a57b07a7b634240dcbb8a03a5b574`，相对 main 仅修改现有 AI-UX-01 workflow：加入分支触发、消费者清单和 Artifact 路径。无业务/测试源码变更。该分支双平台 CI 将生成 p05a-consumers.txt、p05a-production-consumers.txt、p05a-diagnostics-literals.txt，包含诊断字面量、路由、CSS、命令、registry/Provider 调用点、生命周期和偏好相关匹配。收到并核验实际证据后冻结 PRE，再添加 tests/red 负对照。禁止另建重复 workflow。
+已建立独立审计/RED 分支 `feat/page-plugin-05a-diagnostics-red`，审计固定 SHA `dcbea6df187a57b07a7b634240dcbb8a03a5b574`，相对 main 仅修改现有 AI-UX-01 workflow：加入分支触发、消费者清单和 Artifact 路径。无业务/测试源码变更。该分支双平台 CI 将生成 p05a-consumers.txt、p05a-production-consumers.txt、p05a-diagnostics-literals.txt，包含诊断字面量、路由、CSS、命令、registry/Provider 调用点、生命周期和偏好相关匹配。双平台实际证据已核验，冻结 PRE，再添加 tests/red 负对照。禁止另建重复 workflow。
+
+## 7. 固定消费者审计收口与 RED 细化
+
+审计 run `49702239739`，Ubuntu job `153102132391` / Artifact `16955259683`，Windows job `153102132797` / Artifact `16956455109`，均成功。两平台原始日志均记录固定 SHA dcbea6df187a57b07a7b634240dcbb8a03a5b574，219 条 consumers、26 个生产侧文件（含 README）、34 条 diagnostics 字面量；plugins/diagnostics-page 无路径。现有 focused contract 50/50，build/typecheck/Windows Chrome 通过。已读取实际命中路径与关键行，未独立解包 ZIP；不把 grep 视为所有语义路径已证明。
+
+补齐实际消费者：GlobalNav 只消费投影，NavigationSettings 已支持 unavailable；TrashDeleteDialog 仅跳转 trash，SideDock 仅跳转 plugins，保留；state/types、workspace-reducer、workspace-persistence、navigation-preferences 继续使用既有 alias；诊断 CSS、DiagnosticCenter、HostDiagnosticQuery、diagnostic-live-lifecycle/session、shell-diagnostics 保持原业务。生产 composition 只有 App/CapabilityContext；两个直接 Provider 测试夹具 tools/browser/ui-f06-02-review-fixture.tsx、ui-f06-03a-lifecycle-fixture.tsx（后者还有 registry 调用）无诊断页面业务，保持缺 port 的 headless 行为。命令面板执行时读取 registry.primaryPages() 最新贡献，列表用 revision 刷新；CommandScope 增加可选 diagnosticsAvailable，默认 false（不可达），由实际可信贡献导出，不接受偏好或 payload 授权。已有命令 ID 保留。
+
+为避免 TSX loader 或故意编译错误制造假 RED，薄插件 factory 使用纯 client.ts，render port 类型 () => unknown，export DIAGNOSTICS_PAGE_DESCRIPTOR / createDiagnosticsPageClientModule；初始 RED 使用现有 Runtime、route、navigation、command、preference 实现和实际文件检查。10 项 focused RED 子测试分布于 P05A-01/02/03/04/05/06/10，先验证缺失 manifest/factory、真实 Runtime 停用后 alias 与 reserved canonical fail-closed、重复贡献、导航 availability、隐藏导航独立、命令门禁、启停偏好、删除旧 Core fallback；对照 V1 core key 不变。P05A-07/08/09 及 P05A-01/05/06 的实际生产装配/Host/浏览器证据仍必须在 VERIFY 通过既有 215、166 等获得，focused 不替代这些门禁。此前 10 项为验收矩阵而非声称每个均已自动化完成。测试源码先放 tests/red，不污染 P0；禁止提前改 production。
+
+结论：PRE_FROZEN / RED_NEXT。实施仍从独立候选分支进行，未修改 main；PR #54 仍 Draft，未批准合并。
