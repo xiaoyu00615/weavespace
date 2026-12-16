@@ -82,7 +82,8 @@ test('F04D-05 selection falls back deterministically when owner disappears, neve
 });
 
 test('F04D-06 Shell mounts a generic Dock; only registry imports the concrete provider', () => {
-  assert.match(source('apps/shell/src/layout/ShellLayout.tsx'),/<BottomDock\b/);
+  assert.match(source('apps/shell/src/layout/ProjectWorkbenchPage.tsx'),/<BottomDock\b/);
+  assert.doesNotMatch(source('apps/shell/src/layout/ShellLayout.tsx'),/<BottomDock\b/);
   assert.match(source('apps/shell/src/capabilities/registry.ts'),/collectBottomPanels/);
   assert.match(source('apps/shell/src/capabilities/CapabilityContext.tsx'),/useBottomPanels/);
   const host=source('apps/shell/src/components/dock/BottomDock.tsx');

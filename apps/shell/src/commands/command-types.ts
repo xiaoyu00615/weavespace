@@ -4,7 +4,7 @@ import type { NavKey, WorkspaceState } from '../state/types.ts';
 export type CommandId =
   | 'navigate.projects' | 'navigate.trash' | 'navigate.plugins' | 'navigate.diagnostics'
   | 'layout.navigation' | 'layout.project-sidebar' | 'layout.context-panel';
-export type CommandScope = Pick<WorkspaceState, 'navKey' | 'navCollapsed' | 'treeCollapsed' | 'auxCollapsed'> & { readonly diagnosticsAvailable?: boolean; readonly trashAvailable?: boolean };
+export type CommandScope = Pick<WorkspaceState, 'navKey' | 'navCollapsed' | 'treeCollapsed' | 'auxCollapsed'> & { readonly diagnosticsAvailable?: boolean; readonly trashAvailable?: boolean; readonly projectWorkbenchAvailable?: boolean };
 export type CommandAction =
   | { type: 'SET_NAV_KEY'; key: NavKey }
   | { type: 'TOGGLE_NAV' } | { type: 'TOGGLE_TREE' } | { type: 'TOGGLE_AUX' };

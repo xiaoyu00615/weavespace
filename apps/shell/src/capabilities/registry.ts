@@ -44,6 +44,8 @@ import diagnosticsPageManifest from '../../../../plugins/diagnostics-page/manife
 import { createDiagnosticsPageClientModule, DIAGNOSTICS_PAGE_DESCRIPTOR } from '../../../../plugins/diagnostics-page/client.ts';
 import trashPageManifest from '../../../../plugins/trash-page/manifest.json';
 import { createTrashPageClientModule, TRASH_PAGE_DESCRIPTOR } from '../../../../plugins/trash-page/client.ts';
+import projectWorkbenchManifest from '../../../../plugins/project-workbench/manifest.json';
+import { createProjectWorkbenchClientModule, PROJECT_WORKBENCH_DESCRIPTOR } from '../../../../plugins/project-workbench/client.ts';
 import type { LocalProfileReader, PrimaryPageDescriptor } from '../../../../packages/contracts/types.ts';
 import { collectPrimaryPages, collectInstalledPrimaryPages, type PrimaryPageContribution, type InstalledPrimaryPage, type TrustedPrimaryPageDescriptor } from './primary-pages.ts';
 import { collectPageRegions, projectPageRegionPlacements, type PageRegionContribution, type PageRegionProjection } from './page-regions.ts';
@@ -71,6 +73,7 @@ export interface ShellPluginInfo {
   requestedPermissions: string[];
   entrypoints: { host?: string; client?: string };
   /** 清单里的用户可见名称与中文简介，统一来自插件自身 manifest。 */
+  readonly protectedPage?: boolean;
   displayName?: string;
   description?: string;
   errorCode?: string;
@@ -149,6 +152,7 @@ export interface ShellCapabilityRegistryOptions {
   /** Trusted composition root only. Headless callers without a view do not register the page. */
   renderDiagnosticsPage?: () => unknown;
   renderTrashPage?: () => unknown;
+  renderProjectWorkbenchPage?: () => unknown;
   /** 初始就停用的插件 id（用于验证回退路径）。 */
   disabled?: readonly string[];
 }
@@ -175,19 +179,22 @@ export function createShellCapabilityRegistry(
     { manifest: profileManifest as PluginManifest, module: createProfileClientModule(profileStore), activate: true, primaryPage: PROFILE_PAGE_DESCRIPTOR },
     ...(options.renderDiagnosticsPage ? [{ manifest: diagnosticsPageManifest as PluginManifest, module: createDiagnosticsPageClientModule(options.renderDiagnosticsPage), activate: true, primaryPage: DIAGNOSTICS_PAGE_DESCRIPTOR }] : []),
     ...(options.renderTrashPage ? [{ manifest: trashPageManifest as PluginManifest, module: createTrashPageClientModule(options.renderTrashPage), activate: true, primaryPage: TRASH_PAGE_DESCRIPTOR }] : []),
+    ...(options.renderProjectWorkbenchPage ? [{ manifest: projectWorkbenchManifest as PluginManifest, module: createProjectWorkbenchClientModule(options.renderProjectWorkbenchPage), activate: true, primaryPage: PROJECT_WORKBENCH_DESCRIPTOR }] : []),
     { manifest: aiChatManifest as PluginManifest, module: createAiChatClientModule(aiClient), activate: false },
     { manifest: dshAgentManifest as PluginManifest, module: createDshAgentClientModule(createAgentClient(options.aiAllowed)), activate: false },
     // Extra providers may supply V1 capabilities, never trusted metadata or aliases.
     ...(options.extraPlugins ?? []).map((p) => ({ manifest:p.manifest, module:p.module, activate: p.activate ?? true })),
   ];
 
-  const diagnostics=createShellDiagnostics([...BUILTIN_PLUGINS.map(p=>p.manifest.id),profileManifest.id,aiChatManifest.id,dshAgentManifest.id,...(options.renderDiagnosticsPage?[diagnosticsPageManifest.id]:[]),...(options.renderTrashPage?[trashPageManifest.id]:[])]);
+  const diagnostics=createShellDiagnostics([...BUILTIN_PLUGINS.map(p=>p.manifest.id),profileManifest.id,aiChatManifest.id,dshAgentManifest.id,...(options.renderDiagnosticsPage?[diagnosticsPageManifest.id]:[]),...(options.renderTrashPage?[trashPageManifest.id]:[]),...(options.renderProjectWorkbenchPage?[projectWorkbenchManifest.id]:[])]);
   runtime.subscribeLifecycle(diagnostics.captureLifecycle);
   const disabled = new Set(options.disabled ?? []);
   const manifestOf = (pluginId: string): PluginManifest | undefined =>
     plugins.find((plugin) => plugin.manifest.id === pluginId)?.manifest;
   const autoStart: string[] = [];
   const trustedPages: TrustedPrimaryPageDescriptor[] = [];
+  let protectedWorkbenchRegistered = false;
+  const isProtectedWorkbench = (id: string) => protectedWorkbenchRegistered && id === projectWorkbenchManifest.id;
 
   for (const plugin of plugins) {
     const registered = runtime.register(plugin.manifest, plugin.module);
@@ -197,11 +204,12 @@ export function createShellCapabilityRegistry(
       continue;
     }
     if (registered.ok && plugin.primaryPage) trustedPages.push(Object.freeze({owner:plugin.manifest.id,descriptor:plugin.primaryPage}));
+    if (registered.ok && plugin.manifest.id === projectWorkbenchManifest.id && plugin.primaryPage === PROJECT_WORKBENCH_DESCRIPTOR) protectedWorkbenchRegistered = true;
     const wantsActivation = shouldActivatePlugin(plugin.manifest.id, plugin.activate, options.preferences);
     // UI activation is a saved preference, not a grant to contact the AI Host.
     // Initial workspace mode may still be Demo while the real workspace restores.
     // The AI client checks current trusted mode for each request independently.
-    if (wantsActivation && !disabled.has(plugin.manifest.id)) {
+    if (isProtectedWorkbench(plugin.manifest.id) || (wantsActivation && !disabled.has(plugin.manifest.id))) {
       autoStart.push(plugin.manifest.id);
     }
   }
@@ -246,6 +254,7 @@ export function createShellCapabilityRegistry(
           requires: [...(manifest?.requires ?? [])],
           requestedPermissions: [...(manifest?.requestedPermissions ?? [])],
           entrypoints: { ...(manifest?.entrypoints ?? {}) },
+          ...(isProtectedWorkbench(record.pluginId) ? { protectedPage: true } : {}),
           ...(manifest?.displayName ? { displayName: manifest.displayName } : {}),
           ...(manifest?.description ? { description: manifest.description } : {}),
           ...(record.lastErrorCode ? { errorCode: record.lastErrorCode } : {}),
@@ -277,6 +286,9 @@ export function createShellCapabilityRegistry(
       const record = runtime.status(pluginId);
       if (!record) {
         return { ok: false, errorCode: 'ERR_PLUGIN_NOT_REGISTERED', reason: '插件未注册' };
+      }
+      if (!enabled && isProtectedWorkbench(pluginId)) {
+        return { ok: false, errorCode: 'ERR_PLUGIN_DEACTIVATE_BLOCKED', reason: '项目工作台为受保护页面，不能停用' };
       }
       const preferenceStore = isPersistablePluginId(pluginId) ? options.preferences : undefined;
       const previousPreference = preferenceStore?.get(pluginId);

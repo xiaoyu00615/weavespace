@@ -1,0 +1,17 @@
+{
+  "id": "weavespace.project-workbench",
+  "displayName": "项目工作台",
+  "description": "承载项目工作台页面；受保护，内部功能插件仍可独立启停。",
+  "version": "0.1.0",
+  "apiVersion": "0.1",
+  "fileExtensions": [],
+  "provides": [
+    "workspace.primary-page"
+  ],
+  "requires": [],
+  "requestedPermissions": [],
+  "activationEvents": [],
+  "entrypoints": {
+    "client": "./client.ts"
+  }
+}

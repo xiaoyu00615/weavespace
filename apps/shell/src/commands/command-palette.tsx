@@ -9,9 +9,10 @@ interface Props {
   dialogRef: RefObject<HTMLDialogElement|null>;
   closeCommands(): void;
   restoreFocus(): void;
+  projectWorkbenchAvailable?: boolean;
 }
 /** Presentation only; all execution is admitted against the synchronous current workspace. */
-export function CommandPalette({dialogRef,closeCommands,restoreFocus}:Props) {
+export function CommandPalette({dialogRef,closeCommands,restoreFocus,projectWorkbenchAvailable}:Props) {
   const {state,getState,dispatch}=useWorkspace();
   const {registry,ready}=useCapabilities();
   const pages=usePrimaryPages();
@@ -22,6 +23,7 @@ export function CommandPalette({dialogRef,closeCommands,restoreFocus}:Props) {
   const [activeId,setActiveId]=useState<string|null>(null);
   const [notice,setNotice]=useState('');
   const rows=searchWorkbenchCommands(listWorkbenchCommands({...state,
+    projectWorkbenchAvailable:projectWorkbenchAvailable===undefined?undefined:projectWorkbenchAvailable&&ready&&!!findActiveCorePage(pages,'projects'),
     trashAvailable:ready&&!!findActiveCorePage(pages,'trash'),
     diagnosticsAvailable:ready&&!!findActiveCorePage(pages,'diagnostics'),
   }),query);
@@ -33,6 +35,7 @@ export function CommandPalette({dialogRef,closeCommands,restoreFocus}:Props) {
     if(!dialogRef.current?.open)return;
     const currentPages=ready?registry.primaryPages():[];
     const action=resolveWorkbenchAction({...getState(),
+      projectWorkbenchAvailable:projectWorkbenchAvailable===undefined?undefined:projectWorkbenchAvailable&&!!findActiveCorePage(currentPages,'projects'),
       trashAvailable:!!findActiveCorePage(currentPages,'trash'),
       diagnosticsAvailable:!!findActiveCorePage(currentPages,'diagnostics'),
     },id);

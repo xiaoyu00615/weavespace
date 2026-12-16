@@ -174,7 +174,8 @@ function PluginAction({ plugin, ready, onToggle }: {
       className="plugin-manager__action"
       data-plugin={plugin.pluginId}
       data-active={isActive ? 'true' : 'false'}
-      disabled={!ready || transitioning || incompatible}
+      disabled={!ready || transitioning || incompatible || (isActive && plugin.protectedPage === true)}
+      title={isActive && plugin.protectedPage ? '项目工作台为受保护页面，不能停用' : undefined}
       onClick={() => onToggle(plugin.pluginId, !isActive)}
     >
       {incompatible
@@ -182,7 +183,7 @@ function PluginAction({ plugin, ready, onToggle }: {
         : transitioning
           ? '处理中…'
           : isActive
-            ? '停用'
+            ? (plugin.protectedPage ? '受保护' : '停用')
             : retryable
               ? '重试启用'
               : '启用'}

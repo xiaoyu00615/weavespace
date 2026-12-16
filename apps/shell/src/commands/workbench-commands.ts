@@ -9,7 +9,7 @@ type Descriptor = {
 };
 const currentPage = (key: CommandScope['navKey']) => (scope: CommandScope) =>
   scope.navKey === key ? '已在当前页面' : undefined;
-const projectsOnly = (scope: CommandScope) => scope.navKey !== 'projects' ? '仅在项目工作台可用' : undefined;
+const projectsOnly = (scope: CommandScope) => scope.navKey !== 'projects' ? '仅在项目工作台可用' : scope.projectWorkbenchAvailable===false?'项目工作台暂不可用':undefined;
 const catalog: readonly Descriptor[] = [
   {id:'navigate.projects',label:()=> '打开项目',aliases:['projects','project','项目'],unavailable:currentPage('projects'),action:{type:'SET_NAV_KEY',key:'projects'}},
   {id:'navigate.trash',label:()=> '打开回收区',aliases:['trash','recycle','回收区'],unavailable:s=>s.trashAvailable===true?currentPage('trash')(s):'回收区页面未启用',action:{type:'SET_NAV_KEY',key:'trash'}},

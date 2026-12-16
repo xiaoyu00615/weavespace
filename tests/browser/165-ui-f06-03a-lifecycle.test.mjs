@@ -154,6 +154,54 @@ try{
    assert.ok(await ev(exists('[data-plugin-select="weavespace.profile"]')));
    await click('#p02-close');await wait("!document.querySelector('[data-p02-fixture]')");
  });
+ await test('P06A-real-registry-protected-composition-and-stop',async()=>{
+   await click('#p06a-probe');
+   await wait("!!document.querySelector('#p06a-result')?.textContent&&document.querySelector('#p06a-result').textContent!=='pending'");
+   const facts=JSON.parse(await ev("document.querySelector('#p06a-result').textContent"));
+   report.snapshots.push({case:'P06A',...facts});console.log('P06A registry facts',JSON.stringify(facts));
+   assert.equal(facts.headless,false);assert.equal(facts.fakeCount,1);assert.equal(facts.fakeStop,true);
+   assert.equal(facts.before,1,'trusted composition must install exactly one protected workbench');
+   assert.equal(facts.count,1);assert.equal(facts.activeBefore,true);assert.equal(facts.nav,'projects');assert.equal(facts.protectedPage,true);
+   assert.equal(facts.renders,0);assert.equal(facts.writes,0);assert.equal(facts.stopped,false);
+   assert.equal(facts.stopCode,'ERR_PLUGIN_DEACTIVATE_BLOCKED');
+   assert.equal(facts.normal,false);assert.equal(facts.normalCode,'ERR_PLUGIN_DEACTIVATE_BLOCKED');
+   assert.equal(facts.forced,false);assert.equal(facts.forceCode,'ERR_PLUGIN_DEACTIVATE_BLOCKED');
+   assert.equal(facts.activeAfter,true);assert.equal(facts.fakeRoute,'projects');assert.equal(facts.dsh,false);
+ });
+ await test('P06A-real-shell-missing-and-faulted-workbench-recovery',async()=>{
+   const recovery='[data-workbench-recovery=true]',alert=recovery+' [role=alert]';
+   const visible=selector=>'!!document.querySelector('+JSON.stringify(selector)+')?.getClientRects().length';
+   const bodyButton=label=>ev('(()=>{const b=[...document.querySelectorAll('+JSON.stringify(recovery+' button')+')].find(x=>x.textContent=== '+JSON.stringify(label)+');if(!b||b.disabled)return false;b.click();return true})()');
+   for(const mode of ['missing','fault']){
+    await click('#p06a-'+mode);
+    try{
+     await wait(visible(alert));
+     assert.equal(await ev("!!document.querySelector('.project-workspace[data-primary-page]')"),false);
+     assert.equal(await ev("!!document.querySelector('.project-workspace .editor__area,.project-workspace .ws-side-dock')"),false);
+     assert.equal(await ev("document.querySelector('.shell').style.gridTemplateColumns.split(' ').length"),3,'recovery grid is navigation plus one content track');
+     await click('#workbench-command-trigger');await wait("!!document.querySelector('.ws-command-palette[open]')");
+     for(const id of ['layout.project-sidebar','layout.context-panel'])assert.equal(await ev('document.querySelector('+JSON.stringify('[data-command-id="'+id+'"]')+').disabled'),true);
+     assert.equal(await ev("document.querySelector('[data-command-id=\"navigate.plugins\"]').disabled"),false);
+     await click('.ws-command-palette [aria-label="关闭命令面板"]');await wait("!document.querySelector('.ws-command-palette[open]')");
+     assert.equal(await bodyButton('前往插件管理'),true);
+     await wait(visible('.plugin-manager'));
+     await click('.workbench-page__back');await wait(visible(alert));
+     assert.equal(await ev("document.activeElement?.id"),'workbench-nav-projects');
+     await shot('p06a-recovery-'+mode);
+     if(mode==='missing'){
+      assert.equal(await ev("Array.from(document.querySelectorAll('[data-workbench-recovery] button')).some(b=>b.textContent.includes('重试'))"),false);
+     }else{
+      await click('#p06a-release-fault');assert.equal(await bodyButton('重试工作台'),true);
+      await wait(visible('[data-p06a-recovered=true]'));
+      assert.equal(await ev("document.querySelector('.project-workspace').dataset.primaryPage"),'plugin:weavespace.project-workbench:projects');
+      assert.equal(await ev("!!document.querySelector('[data-workbench-recovery]')"),false);
+      await shot('p06a-recovered');
+     }
+    }finally{
+     await click('#p06a-close-recovery');await wait(exists('#catalog-frame'));
+    }
+   }
+ });
  await test('A08-catalog-frame-responsive-cards-and-scroll',async()=>{
    await click('#catalog-frame');
    await wait("document.querySelectorAll('[data-plugin-select]').length>=32");
@@ -194,7 +242,7 @@ try{
    }
    await send('Emulation.clearDeviceMetricsOverride');
  });
- exit=report.cases.length===10&&report.cases.every(x=>x.ok)?0:1;
+ exit=report.cases.length===12&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'lifecycle-browser.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);
