@@ -9,6 +9,7 @@ import {projectPageRegionPlacements,type PageRegionContribution,type PageRegionP
 import {getPluginCategoryCounts,filterPluginCatalog} from '../../apps/shell/src/components/plugin-catalog/catalog-model.ts';
 import {createPluginPreferenceStore,readPluginCatalogViewMode,writePluginCatalogViewMode} from '../../apps/shell/src/preferences/workbench-preferences.ts';
 import {WORKBENCH_CATALOG_PLACEMENTS,WORKBENCH_PANEL_IDENTITIES} from '../../packages/contracts/project-workbench-regions.ts';
+import {getPluginManagerRecoveryAction,isTrustedPluginManager,PLUGIN_MANAGER_OWNER} from '../../apps/shell/src/capabilities/plugin-manager-recovery-model.ts';
 
 const primary='workspace.primary-page',side='workspace.side-panel',adapter='ai.model-adapter';
 const owner='weavespace.plugin-manager',key='plugin:weavespace.plugin-manager:plugins';
@@ -312,12 +313,22 @@ test('P07-R23 manager section renders the trusted page contribution through the 
 
 test('P07-R24 retry authority requires the exact protected Registry owner and ignores ACTIVE spoof status',()=>{
  const recovery=source('apps/shell/src/components/PluginManagerRecovery.tsx');
- assert.match(recovery,/const owner=['"]weavespace\.plugin-manager['"]/);
- assert.match(recovery,/record\?\.pluginId===owner&&record\.protectedPage===true/);
- assert.match(recovery,/if\(!ready\|\|!trusted\|\|pending\)return/);
- assert.match(recovery,/if\(!registry\.isActive\(owner\)\)/);
- assert.match(recovery,/registry\.setEnabled\(owner,true\)/);
+ assert.match(recovery,/getPluginManagerRecoveryAction/);
+ assert.match(recovery,/action==='activate'/);
+ assert.match(recovery,/registry\.setEnabled\(PLUGIN_MANAGER_OWNER,true\)/);
+ assert.match(recovery,/onRetry\(\)/);
  const registry=source('apps/shell/src/capabilities/registry.ts');
  const extras=registry.slice(registry.indexOf('...(options.extraPlugins ?? []).map'));
  assert.doesNotMatch(extras,/primaryPage:/,'extra providers cannot mint trusted page metadata');
+});
+test('P07-R25 quarantined trusted manager requests activation; active render failure only remounts boundary',()=>{
+ const trusted={pluginId:PLUGIN_MANAGER_OWNER,protectedPage:true};
+ const spoof={pluginId:PLUGIN_MANAGER_OWNER,protectedPage:false};
+ assert.equal(isTrustedPluginManager(trusted),true);
+ assert.equal(getPluginManagerRecoveryAction({record:trusted,ready:true,active:false,pending:false}),'activate');
+ assert.equal(getPluginManagerRecoveryAction({record:trusted,ready:true,active:true,pending:false}),'render');
+ assert.equal(getPluginManagerRecoveryAction({record:undefined,ready:true,active:false,pending:false}),'none');
+ assert.equal(getPluginManagerRecoveryAction({record:spoof,ready:true,active:true,pending:false}),'none');
+ assert.equal(getPluginManagerRecoveryAction({record:trusted,ready:false,active:false,pending:false}),'none');
+ assert.equal(getPluginManagerRecoveryAction({record:trusted,ready:true,active:false,pending:true}),'none');
 });

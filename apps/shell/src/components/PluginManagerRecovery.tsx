@@ -1,21 +1,21 @@
 import {useState} from 'react';
 import {useCapabilities} from '../capabilities/CapabilityContext';
-
-const owner='weavespace.plugin-manager';
+import {getPluginManagerRecoveryAction,isTrustedPluginManager,PLUGIN_MANAGER_OWNER} from '../capabilities/plugin-manager-recovery-model.ts';
 
 /** Core-owned failure surface; it never renders a second catalog or changes navigation. */
 export function PluginManagerRecovery({onRetry}:{onRetry():void}){
  const {registry,ready}=useCapabilities();
  const [pending,setPending]=useState(false),[notice,setNotice]=useState('');
- const record=registry.list().find(item=>item.pluginId===owner);
- const trusted=record?.pluginId===owner&&record.protectedPage===true;
- const active=trusted&&registry.isActive(owner);
+ const record=registry.list().find(item=>item.pluginId===PLUGIN_MANAGER_OWNER);
+ const trusted=isTrustedPluginManager(record);
+ const active=trusted&&registry.isActive(PLUGIN_MANAGER_OWNER);
+ const action=getPluginManagerRecoveryAction({record,ready,active:!!active,pending});
  async function retry(){
-  if(!ready||!trusted||pending)return;
+  if(action==='none')return;
   setPending(true);setNotice('');
   try{
-   if(!registry.isActive(owner)){
-    const result=await registry.setEnabled(owner,true);
+   if(action==='activate'){
+    const result=await registry.setEnabled(PLUGIN_MANAGER_OWNER,true);
     if(!result.ok){setNotice(result.reason??'无法恢复插件管理，请检查本机插件状态。');return;}
    }
    onRetry();
