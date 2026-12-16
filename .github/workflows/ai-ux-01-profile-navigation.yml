@@ -132,12 +132,12 @@ jobs:
         run: |
           set -o pipefail
           node --experimental-strip-types --test tests/suites/252-primary-page-contributions.test.ts tests/red/253-primary-navigation.red.ts tests/suites/254-page-regions-contract.test.ts 2>&1 | tee p05a-prior-pages.tap
-      - name: PAGE-PLUGIN-05A isolated RED contracts
+      - name: PAGE-PLUGIN-05A continuous diagnostic page contracts
         if: ${{ !cancelled() && steps.install.outcome == 'success' && github.ref_name == 'feat/page-plugin-05a-diagnostics-red' }}
         shell: bash
         run: |
           set -o pipefail
-          node --experimental-strip-types --test tests/red/255-diagnostics-page.red.ts 2>&1 | tee p05a-diagnostics.tap
+          node --experimental-strip-types --test tests/suites/255-diagnostics-page.test.ts 2>&1 | tee p05a-diagnostics.tap
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
