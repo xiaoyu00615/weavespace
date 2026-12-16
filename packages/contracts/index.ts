@@ -1,3 +1,4 @@
+export { PAGE_REGION_CAPABILITY, PAGE_REGION_LIMITS, type PageRegionAllowedCapability, type PageRegionCapability, type PageRegionDescriptor, type PageRegionPlacement, type PageRegionRole } from './page-regions.ts';
 /**
  * contracts 模块唯一公开入口。
  * 只包含类型、错误码与协议常量；不依赖任何具体实现（ENG-002）。

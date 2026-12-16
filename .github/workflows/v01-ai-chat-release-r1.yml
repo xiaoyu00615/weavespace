@@ -28,6 +28,7 @@ on:
       - candidate/plugin-catalog-final
       - feat/page-plugin-02-primary-contributions
       - feat/page-plugin-03-navigation-projection
+      - feat/page-plugin-04-regions-red
       - fix/v01-audit-f05-shortcut-arbitration
       - wip/v01-final-delivery-integration
       - wip/img-view-multi-pane

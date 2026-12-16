@@ -1,4 +1,6 @@
 import type { SidePanelCapability, SidePanelInput } from '../../../../packages/contracts/types.ts';
+import type { PageRegionPlacement } from '../../../../packages/contracts/page-regions.ts';
+import { parsePageRegionPlacements } from './page-regions.ts';
 import type { PluginRuntime } from '../../../../packages/plugin-runtime/index.ts';
 import { CONTEXT_PANEL_CAPABILITY } from './context-panels.ts';
 
@@ -8,6 +10,9 @@ export interface SidePanelContribution extends SidePanelCapability {
   readonly owner: string;
   readonly key: string;
   readonly source: 'native' | 'legacy';
+  readonly placements?: readonly PageRegionPlacement[];
+  /** Internal fail-closed marker; never accepted from plugin payloads. */
+  readonly placementError?: boolean;
 }
 
 type RuntimePort = Pick<PluginRuntime, 'providersOf' | 'resolveCapability'>;
@@ -46,7 +51,24 @@ export function collectSidePanels(runtime: RuntimePort): readonly SidePanelContr
       if (typeof title !== 'string' || !title.trim() || title.trim().length > 32) continue;
       if (typeof order !== 'number' || !Number.isInteger(order) || order < -100 || order > 100) continue;
       if (apiVersion !== 1 || typeof render !== 'function') continue;
-      panels.push(Object.freeze({ owner, key: owner + ':' + id, source, id, title: title.trim(), order, apiVersion, render }));
+      let placements: readonly PageRegionPlacement[] | undefined;
+      let placementError = false;
+      const hasPlacementField = Object.hasOwn(value, 'placements') || 'placements' in value;
+      if (hasPlacementField) {
+        const field = Object.getOwnPropertyDescriptor(value, 'placements');
+        if (source !== 'native' || !field || !Object.hasOwn(field, 'value') || !field.enumerable) {
+          placementError = true;
+        } else {
+          const parsed = parsePageRegionPlacements(field.value);
+          if (parsed) placements = parsed;
+          else placementError = true;
+        }
+      }
+      panels.push(Object.freeze({
+        owner, key: owner + ':' + id, source, id, title: title.trim(), order, apiVersion, render,
+        ...(placements ? { placements } : {}),
+        ...(placementError ? { placementError: true } : {}),
+      }));
     } catch {
       // Do not expose arbitrary plugin errors or substitute another owner's implementation.
     }

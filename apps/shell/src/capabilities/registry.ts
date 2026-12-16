@@ -42,6 +42,7 @@ import { createProfileClientModule, PROFILE_PAGE_DESCRIPTOR } from '../../../../
 import { createProfileStore } from '../../../../plugins/profile/profile-store.ts';
 import type { LocalProfileReader, PrimaryPageDescriptor } from '../../../../packages/contracts/types.ts';
 import { collectPrimaryPages, collectInstalledPrimaryPages, type PrimaryPageContribution, type InstalledPrimaryPage, type TrustedPrimaryPageDescriptor } from './primary-pages.ts';
+import { collectPageRegions, projectPageRegionPlacements, type PageRegionContribution, type PageRegionProjection } from './page-regions.ts';
 import type { PreferenceStorage } from '../preferences/workbench-preferences.ts';
 import aiChatManifest from '../../../../plugins/ai-chat/manifest.json';
 import { createAiChatClientModule } from '../../../../plugins/ai-chat/client.tsx';
@@ -82,6 +83,8 @@ export interface ShellCapabilityRegistry {
   readonly profile: LocalProfileReader;
   primaryPages(): readonly PrimaryPageContribution[];
   installedPrimaryPages(): readonly InstalledPrimaryPage[];
+  pageRegions(): readonly PageRegionContribution[];
+  pageRegionPlacements(): PageRegionProjection;
   /**
    * 显式启动已登记插件（S10-A-R2）。
    *
@@ -205,6 +208,11 @@ export function createShellCapabilityRegistry(
     profile,
     primaryPages:()=>collectPrimaryPages(runtime,trustedPages),
     installedPrimaryPages:()=>collectInstalledPrimaryPages(runtime,trustedPages),
+    pageRegions:()=>collectPageRegions(runtime,collectPrimaryPages(runtime,trustedPages)),
+    pageRegionPlacements:()=>{
+      const pages=collectPrimaryPages(runtime,trustedPages);
+      return projectPageRegionPlacements(collectPageRegions(runtime,pages),collectSidePanels(runtime),collectBottomPanels(runtime,'page-region'));
+    },
     start() {
       if (!startPromise) {
         startPromise = Promise.all(autoStart.map((id) => runtime.activate(id))).then(
