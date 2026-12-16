@@ -719,7 +719,8 @@ try{
    try{
      dropTrashRestoreResponse=true;
      assert.equal(await ev("(()=>{const row=("+restorableRow+");const b=row?.querySelector('.trash__actions button');if(!b||b.disabled||b.textContent.trim()!=='恢复')return false;b.click();return true})()"),true);
-     await wait("dropTrashRestoreResponseSeen===true");
+     for(let i=0;i<60&&!dropTrashRestoreResponseSeen;i++)await delay(100);
+     assert.equal(dropTrashRestoreResponseSeen,true,'restore response must be dropped after Host has handled it');
      await wait("(()=>{try{return JSON.parse(localStorage.getItem('ws:trash-pending:v1')||'null')?.records?.length===1}catch{return false}})()");
      const pending=JSON.parse(await ev("localStorage.getItem('ws:trash-pending:v1')"));
      assert.equal(pending.records.length,1,'one restore must reserve one durable pending record');

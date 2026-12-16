@@ -16,8 +16,17 @@ jobs:
       - name: Checkout exact SHA
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
+
+      - name: Setup pinned Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/shell/package-lock.json
 
       - name: Verify detached fixed-SHA checkout
         run: |
@@ -124,11 +133,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: page-plugin-05b-verify-\${{ github.run_id }}-\${{ github.run_attempt }}
+          name: page-plugin-05b-verify-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             host-trash.tap
             ci-*.log
             ci-*.json
-            \${{ runner.temp }}/uif06-layout-managed-\${{ github.run_id }}-\${{ github.run_attempt }}/
+            ${{ runner.temp }}/uif06-layout-managed-${{ github.run_id }}-${{ github.run_attempt }}/
           if-no-files-found: warn
           retention-days: 30
