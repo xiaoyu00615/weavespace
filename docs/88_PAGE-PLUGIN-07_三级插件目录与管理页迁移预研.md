@@ -131,3 +131,33 @@ PRE 固定 911b16fe24b63fb3d723bed8435b269fe9aa65e1；Run 49789602235，Ubuntu j
 同一代码 SHA 的其他 workflow：DOC-TOOLS focused、DOC-TOOLS native editor、AI-IMAGE-01A、AI-IMAGE-01B 均 SUCCESS；V0.1 AI provider settings 与 V0.1.3 provider model contract 在本记录提交时仍运行中，状态以 GitHub 最新记录为准。
 
 **07C-02 结论：** Client 契约与生命周期本地保护已实现并在 Windows/Ubuntu 验证；没有把模块自述当作可信宿主身份，没有修改导航/Registry/ShellLayout，也没有提前实现 Recovery。下一项 PAGE-PLUGIN-07C-03：在 Shell 可信组合根接入 bundled manifest + Client + render port，建立不可被 extraPlugins/伪造 descriptor 冒领的 manager trusted owner；保护注册只允许在可信 render port 存在时发生，并保留 headless 测试不注册。先写 R03/R12 的分层 RED/正对照，再改 Registry/App composition，不提前迁移旧 ShellLayout 入口或实现完整 Recovery。继续不合并 main、不发布、不启用 DSH。
+
+## 10. PAGE-PLUGIN-07C-03 可信管理器注册与 Shell 组合根接线（2026-12-16）
+
+**状态：07C-03_IMPLEMENTED / 07C-04_NEXT。** 固定 main 仍为 `af125b572291a74945bb247397063eed412c6cdf`；PR #62 仍 Draft/Open，未合并。最终代码与测试固定 SHA：`5e2d42e8e2f5613540a5d1da6831c2f0363dc039`。本阶段没有扩大冻结的生产路径预算；PR 总计 24 个路径，其中生产代码 18 个路径（低于条件上限 23），其余为既有 CI、测试和本预研文档。
+
+**分层 RED：** 先在测试中拆分原混合 R12：
+- RED SHA `8e5ba58806f12a9c684e5a19b2567264fe7a6385`，Run `49819064647`；Ubuntu job `153496167504`、Windows job `153496168450`。
+- 两端 Root/Shell typecheck、Shell build 均 SUCCESS；旧页面/区域基线各 81/81 PASS；P07 20 项均保留真实语义断言，首次结果 16 PASS / 4 FAIL：R03、R12、R18、R20。
+- R12 现在只负责 App / CapabilityProvider 的可信 render port；R18 检查 render-port 条件注册、受保护 owner 与 extraPlugins 边界；R19 保留旧 ShellLayout 入口作为后续迁移的正对照；R20 检查受保护页面通用文案。没有以导入失败、跳过或删除断言制造 RED。
+
+**实现：**
+- `registry.ts` 增加可选可信参数 `renderPluginManagerPage`。只有宿主真实提供此 render port，才将 bundled `plugin-manager/manifest.json` 与 `createPluginManagerClientModule` 加入内置 Registry 列表；headless 没有 UI 时不注册管理器。
+- 管理器的 manifest、module、descriptor 作为内置可信组合项，注册顺序在 `extraPlugins` 之前。trusted descriptor 只从内置 RegistryPlugin 的 `primaryPage` 进入 `trustedPages`；extraPlugins 映射不携带 `primaryPage`，同 ID 的 extra 项不能覆盖先注册的可信 owner，也不能凭伪造 descriptor 获得 canonical alias 或 protected 标记。
+- 只有实际成功注册的精确 manager owner + 精确 `PLUGIN_MANAGER_DESCRIPTOR` 才设置 `protectedPluginManagerRegistered`。该保护使管理器自动启动，忽略普通 disabled 列表与启停偏好；目录列表显示 `protectedPage`；Shell `setEnabled(false)` 在写偏好之前拒绝；Client 的 `canDeactivate:()=>false` 继续阻止 Runtime 普通及 force 停用。没有把 manager 加入普通持久化白名单，也没有修改 Runtime 内核。
+- `App.tsx` 把既有 `PluginPanel` 作为唯一 render port 传入 `CapabilityProvider`；Context 只转交该入口，Registry 保存页面能力。没有复制第二套 PluginPanel 或增加新的 UI/业务存储。
+- `resolvePrimaryNavKey` 对预留的 manager canonical identity 保留 `plugins` Core 路由，即使 manager 缺失、未可信或身份重复，也不会将路由静默丢失；执行权限仍由 `findActiveCorePage` 的精确可信身份决定。真正的 Core Recovery UI 与 ShellLayout 业务入口迁移仍留在后续阶段。
+- `PluginAction` 的保护提示改为通用“此页面为受保护页面，不能停用”，不再把所有受保护页面误称为“项目工作台”。
+- 真实生产 Chrome 测试新增 P07C03：通过实际指针点击管理器条目，验证状态“受保护”、停用按钮 disabled、提示文案正确。原 ShellLayout 的旧 PluginPanel 入口由 R19 正对照保留，尚未提前迁移。
+
+**兼容性与测试夹具修正：** 首次代码 SHA `775ec8cf88998644ee386bbc92362f8ba8ba65d6` 的 AI-UX 双平台测试通过，但 V0.1 AI provider settings 的真实浏览器 B01 发现生产 `expectedPlugins` 仍是 12 项旧清单。该失败仅是生产浏览器 fixture 漏记新增的 manager row；已在 `tests/browser/ai-chat-managed.test.mjs` 只为真实 Shell production composition 增加 `weavespace.plugin-manager`，没有修改 headless fixture 或把管理器加入无 UI 测试组合。最终 SHA `5e2d42e8` 的 B01–B13 全部通过。
+
+**最终双平台证据：**
+- AI-UX Run `49820779944`；Ubuntu job `153502248322`、Windows job `153502247820`。两端 Root/Shell typecheck 与 build SUCCESS；旧页面/区域基线各 81/81 PASS；P07-R01–R20 为 20/20 PASS；Windows 真实生产 Shell Chrome profile restart SUCCESS，包含 P07C03 manager protected 的真实鼠标验收。Artifacts：Ubuntu `17010413078`，Windows `17010602854`。
+- V0.1 AI provider settings Run `49820797689` SUCCESS，真实浏览器 B01–B13 全部 PASS；Artifacts：`17010793095`、`17011411259`。
+- V0.1.3 AI provider model contract Run `49820797357` SUCCESS；Windows job `153502307392`、Ubuntu job `153502308095` 均 SUCCESS。Artifacts：Windows `17011441287`、Ubuntu `17011575770`。
+- 同一最终 SHA 的 AI-IMAGE-01A Run `49820797334`、AI-IMAGE-01B Run `49820797356`、DOC-TOOLS focused Run `49820797330`、DOC-TOOLS native editor Run `49820797494` 全部 SUCCESS。
+
+**07C-03 结论：** 可信 render port、manager owner 注册、受保护启停、canonical recovery 路由保留及生产 UI 保护验收已完成；没有迁移旧 ShellLayout 入口，没有实现完整 Recovery，没有新增 Registry/Runtime/持久化，没有修改 DSH。PR #62 保持 Draft/Open，main 未变；不合并、不发布、不启用 DSH。
+
+**下一项 PAGE-PLUGIN-07C-04：** 实现最小独立 Core Recovery 页面与故障状态编排。缺失/停用/激活失败/渲染异常时均留在 canonical `plugins` 路由；只有可信 manager owner 可重试，重试复用现有 Registry `setEnabled` 与 PageBoundary/reset 能力；提供返回项目入口；双页故障不得自动导航循环，不得借恢复 UI 绕过 protected guard。先为 missing / spoof / quarantined / render throw / retry success / retry failure / no-loop 写 RED 和真实焦点、鼠标验收，再实现 50–200 行恢复模块。07C-05 才迁移 ShellLayout 到通用 `PrimaryPageContent` / `PageBoundary`，删除旧 `WorkbenchSectionPage` 的 PluginPanel 专用入口。继续复用现有导航、注册表、偏好与页面边界，不做第二套管理器。
