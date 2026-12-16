@@ -111,13 +111,22 @@ jobs:
           $report.cases | ForEach-Object { Write-Host "$($_.id) PASS" }
           Write-Host 'Real Shell + Host + Chrome 21/21 PASS'
 
-      - name: Guard candidate production tree unchanged
+      - name: Preserve root logs and guard candidate production tree unchanged
         if: always() && !cancelled()
         run: |
+          $ErrorActionPreference = 'Stop'
+          $ev = Join-Path $env:RUNNER_TEMP "uif06-layout-managed-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          if (-not (Test-Path -LiteralPath $ev)) { New-Item -ItemType Directory -Path $ev | Out-Null }
+          foreach ($name in @('host-trash.tap','ci-owned-temp.json','ci-volumes.json','ci-npm-root.log','ci-npm-shell.log','ci-exits.log')) {
+            $source = Join-Path $PWD $name
+            if (Test-Path -LiteralPath $source) { Move-Item -LiteralPath $source -Destination (Join-Path $ev $name) -Force }
+          }
           git diff --exit-code dcc97ecd7f6ce251bb05c0f1b6419b6c13bbff2e HEAD -- apps packages plugins
           if ($LASTEXITCODE -ne 0) { throw 'VERIFY branch changed production files' }
           git diff --exit-code HEAD --
-          if ($LASTEXITCODE -ne 0) { throw 'Working tree is not clean' }
+          if ($LASTEXITCODE -ne 0) { throw 'Working tree has tracked changes' }
+          $status = git status --porcelain
+          if ($LASTEXITCODE -ne 0 -or $status) { throw "Working tree has unexpected files: $status" }
 
       - name: Cleanup only identity-verified owned TEMP
         if: always() && !cancelled()
