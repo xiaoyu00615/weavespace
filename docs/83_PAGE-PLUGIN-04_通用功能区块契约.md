@@ -99,6 +99,8 @@ interface PageRegionPlacement {
 
 page owner 可以声明小于上限的 capacity，不能提高宿主上限。容量溢出时按确定性排序接受前 capacity 项，其余 placement 拒绝并记录诊断；不得借用其他 owner 的实现或静默扩容。
 
+容量按 `(pageKey, regionId)` 独立应用；旧项目 BottomDock 的全局四项展示上限只用于 legacy Dock。页面区域必须先收集全部合法 ACTIVE bottom-panel 候选，再按目标区域及 effective placement order 分配，不得先截断为四项；不同页面不互相抢占名额，超量项显式返回 `capacity-exceeded`。
+
 以下能力明确不属于 page-region allowlist：
 - `workspace.context-panel`：只允许既有 legacy adapter 映射到 Side Dock；不作为新的直接 region capability。
 - `workspace.settings-page`：设置页仍嵌套在 Side Dock 设置模态窗中，以精确 `panelId` 绑定。
@@ -114,7 +116,7 @@ page owner 可以声明小于上限的 capacity，不能提高宿主上限。容
 3. region descriptor 仅接受 plain data/own data properties/白名单字段；拒绝 accessor、未知字段、非法版本、非法 ID、非法 order/capacity、重复 capability、过长数组及非预期原型。返回深拷贝冻结的只读模型。
 4. region capability 缺失、page inactive、pageId 不匹配或 region owner 与 page owner 不一致时，该 page 的 regions 不可见；不从其他插件借用 region。
 5. 同一 page 的重复 region ID 或重复 role 使该 page 的 region 声明整体 fail-closed；其他 page owner 的合法 region 不受牵连。
-6. placement 的 pageKey 必须精确命中 active canonical page；regionId 必须命中该 page owner 的已验证 region；实际 contribution capability 必须在 region.allowedCapabilities 中。未知 page、隐藏/停用/失效 page、错误 region、未声明 capability、伪 owner 均拒绝该 placement。
+6. placement 的 pageKey 必须精确命中 active canonical page；regionId 必须命中该 page owner 的已验证 region；实际 contribution capability 必须在 region.allowedCapabilities 中。未知、停用或失效 page、错误 region、未声明 capability、伪 owner 均拒绝该 placement。导航隐藏仅为 rail 展示偏好，不影响 ACTIVE page 的区域归属。
 7. 重复 placement tuple 的重复项全部拒绝；非法 placement 不得回退到其他 owner。排序固定为 effective order → pluginId → contributionLocalId → pageKey → regionId。
 8. 嵌套/循环不进入 V1：descriptor 不包含 parent/children/regionRefs，未知字段直接拒绝，因此不存在可执行的递归布局图。
 9. render 仍由原 capability owner 提供，挂载仍经现有 SidePanelContent/BottomPanelContent 与局部 React Error Boundary；边界是错误收敛，不是沙箱。Host 负责尺寸、焦点、挂载/卸载与滚动；page owner 只声明 region，feature owner 只负责自身内容。
@@ -195,4 +197,6 @@ CI 复用现有 AI-UX-01 与 V01 AI Chat Release R1 workflow，不新建重复�
 
 V0.2 AI 协作后置。任何 Host/权限/文件数据或持久化边界变化必须单独立项，不得混入 04。
 
-当前状态：PAGE-PLUGIN-04-PRE = FROZEN；PR #51 已合并至 main（`a9b65ea0da7004b2af9dd8ed7e4bf9ac62617f68`）；PR #52 仍为文档-only、Draft、未合并。PAGE-PLUGIN-04-RED 已完成：首次 RED run `49685489014` 记录 14 tests / 1 PASS / 13 FAIL，Artifact `16948165766`；双平台 AI-UX-01 run `49688105514`（commit `32d623f0`）与最新 suite-path run `49688121342`（commit `94d3f272`）均通过：P04 14/14、既有页面/Profile 50/50、固定检索、Root/Shell typecheck 与 Shell build；Windows 真实 Shell Chrome Profile restart 通过。最终分支另增加 BottomPanel exact-active-provider guard，待 R1 固定 head 验证。RED 测试已从临时 `tests/red` 提升为 `tests/suites/254-page-regions-contract.test.ts`，正式纳入 P0；P0 runner 未修改。隔离阶段 P0 run `49685767266` / job `153046534292` 为 3431 PASS / 0 FAIL / 2 SKIP / 1 TODO。PAGE-PLUGIN-03 的隐藏导航语义已明确沿用：隐藏 rail 项不等于停用页面。实现 PR #53 当前 head `acda7862581a85c1269ddc58fad61aa4f537c418`；最新 AI-UX-01 run `49688121342` 与 R1 run `49688191841` 正在排队，待完成 P0、Shell build、Windows AI/Host、managed Chrome 和 156–166 回归。未修改 main、未合并、未发布、未启用 DSH。
+当前状态：PAGE-PLUGIN-04-PRE = FROZEN；PR #51 已合并至 main（`a9b65ea0da7004b2af9dd8ed7e4bf9ac62617f68`）；PR #52 文档-only、Draft、未合并。原实施 PR #53 SHA `acda7862581a85c1269ddc58fad61aa4f537c418` 的八套 CI / 23 Jobs 全绿：AI-UX-01 run `49688191823`，R1 run `49688191841`，P0 3445 PASS / 0 FAIL / 2 SKIP / 1 TODO（含 P04-01—14）；Managed Browser B01—13、M05b 真实鼠标/模态/焦点/dirty stop、P02/P03 零 edit/save 回归均通过。原始 RED run `49685489014` / Artifact `16948165766` 保留。
+
+独立终审发现旧 BottomDock collector 在页面 placement 排序与容量投影之前全局 slice(0,4)，会吞掉后续合法候选。新增 P04-15 真实 Runtime 双页面六候选负对照，固定 RED SHA `afac6fe559d2200bf15d3cd96f330ad0c5fac072`，AI-UX-01 run `49693856080` Ubuntu job `153074067401` 为 14 PASS / 1 FAIL；预期优先项 example.tool04 缺失，旧全局截断保留 example.tool03。Artifact `16952605580`。已最小修复：collectBottomPanels 共享原收集器，默认 legacy 仍保留四项，page-region scope 使用完整候选；registry 只在 pageRegionPlacements 路径选择 page-region scope。实现最新 SHA `718aad831e8a2477f09adf1e3d1b89f40485011b`，AI-UX-01 run `49694020296`、R1 run `49694020309` 待完成。新增 P04-15 已纳入 P0，旧 14 项不降低断言。终审 = HOLD（新修复尚未验证完）；未修改 main、未合并、未发布、未启用 DSH。
