@@ -17,10 +17,14 @@ const compare = (a: string,b: string) => a < b ? -1 : a > b ? 1 : 0;
 /** One contribution per active owner. Viewer-style provider fallback is forbidden here. */
 export function collectBottomPanels(runtime: Pick<PluginRuntime,'providersOf'|'resolveCapability'>): readonly BottomPanelContribution[] {
   const panels: BottomPanelContribution[] = [];
-  for (const {pluginId} of runtime.providersOf(BOTTOM_PANEL_CAPABILITY)) {
+  for (const provider of runtime.providersOf(BOTTOM_PANEL_CAPABILITY)) {
+    const {pluginId}=provider;
+    if(provider.status!=='ACTIVE'||!provider.capabilities.includes(BOTTOM_PANEL_CAPABILITY))continue;
     try {
       const result = runtime.resolveCapability<unknown>(BOTTOM_PANEL_CAPABILITY,{preferPluginId:pluginId});
-      if (!result.ok || result.provider.pluginId !== pluginId || !result.value || typeof result.value !== 'object' || Array.isArray(result.value)) continue;
+      if (!result.ok || result.capability!==BOTTOM_PANEL_CAPABILITY || result.provider.pluginId !== pluginId ||
+          result.provider.status!=='ACTIVE' || !result.provider.capabilities.includes(BOTTOM_PANEL_CAPABILITY) ||
+          !result.value || typeof result.value !== 'object' || Array.isArray(result.value)) continue;
       const {id,title,order,apiVersion,render} = result.value as Partial<BottomPanelCapability>;
       if (typeof id !== 'string' || !/^[a-z][a-z0-9-]{0,47}$/.test(id)) continue;
       if (typeof title !== 'string' || !title.trim() || title.trim().length > 32) continue;
