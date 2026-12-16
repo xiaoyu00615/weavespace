@@ -150,7 +150,9 @@ page owner 可以声明小于上限的 capacity，不能提高宿主上限。容
 | `apps/shell/src/capabilities/bottom-panels.ts` | EXTEND：校验并复制可选 placement；保留 4 项上限。 |
 | `apps/shell/src/capabilities/registry.ts` | EXTEND：提供只读 pageRegions/placement 投影入口，不增加状态/注册表。 |
 | `apps/shell/src/capabilities/CapabilityContext.tsx` | EXTEND：薄 hook 接线，跟随既有 lifecycle revision。 |
-| `tests/suites/254-page-regions-contract.test.ts` | NEW：P04 纯契约/真实 PluginRuntime 测试；当前固定 tree 中该路径未占用。 |
+| `tests/red/254-page-regions.red.ts` | NEW：P04 纯契约/真实 PluginRuntime 测试；当前固定 tree 中该路径未占用。 |
+
+测试路径依据 P0 运行器实证调整：`tests/run-all.ts` 会自动导入 `tests/suites/*.test.ts` 的全部套件。若将预期失败的 RED 测试放入该目录，会把有意失败混入全局 P0 并造成 R1 的 P0 回归假红。因此 P04 首次 RED 固定放在 `tests/red/254-page-regions.red.ts`，仅由 AI-UX-01 的分支定向步骤执行；R1 继续运行全局 P0，保持 P0 绿灯。
 
 新增生产模块目标 50–200 行；超过 250 行必须说明，约 300 行优先拆分评估。不得把业务逻辑塞入现有 325 行 registry、573 行 PluginPanel、1912 行 reducer 或 784 行 workspace persistence。04 不新增浏览器 UI；已有真实 Chrome/Host suites 作为不变回归。
 
