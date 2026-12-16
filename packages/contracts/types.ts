@@ -4,6 +4,7 @@
  */
 import type { ErrorCode } from './errors.ts';
 import type {RelatedResourceViewPort} from './related-resource.ts';
+import type { PageRegionPlacement } from './page-regions.ts';
 
 export type CommandStatus = 'APPLIED' | 'REJECTED' | 'FAILED' | 'UNKNOWN';
 export type SaveStatus = 'COMMITTED' | 'CONFLICT' | 'FAILED' | 'UNKNOWN';
@@ -167,6 +168,8 @@ export interface BottomPanelCapability {
   readonly title: string;
   readonly apiVersion: 1;
   readonly order: number;
+  /** Optional explicit page-region targets; absent preserves the legacy Dock. */
+  readonly placements?: readonly PageRegionPlacement[];
   render(input: BottomPanelInput): unknown;
 }
 
@@ -186,6 +189,8 @@ export interface SidePanelCapability {
   readonly title: string;
   readonly apiVersion: 1;
   readonly order: number;
+  /** Optional explicit page-region targets; absent preserves the legacy Dock. */
+  readonly placements?: readonly PageRegionPlacement[];
   render(input: SidePanelInput): unknown;
 }
 
