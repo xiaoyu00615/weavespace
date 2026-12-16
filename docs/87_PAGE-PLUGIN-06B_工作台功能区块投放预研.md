@@ -1,6 +1,6 @@
 # PAGE-PLUGIN-06B · 工作台功能区块投放与兼容装配（PRE / VERIFY）
 
-状态：VERIFY_PASSED / MERGE_PENDING（截至 2026-12-16 10:51Z；生产验收候选 `84a72b508fed59e954b53a390def7e277aaf91e2` 的双平台契约、P0、真实 Host 与 Chrome 验收通过；当前 PR 文档审计 HEAD 为 `b6190d928952f19e736510c4e336353e0a2a50bb`。PR #61 仍为 Draft/Open，尚未合入 main；等待明确合并批准）。固定 main `c6d2c8ac0b134a11058698cb1ed9c385e76af129`，tree `f7707b1d45e0d0338ac6103e516acc532adc3ec3`，recursive tree truncated=false。06A 已正式 CLOSED：PR #59/#60 merged，main 九 workflows/22 jobs 全绿。原始 153320678715 P0 3471 tests / 3468 PASS /0 FAIL/2 Skip/1 TODO；153320677938 exact SHA Host264/264 Chrome22/22；153320679202 Registry/恢复 PASS；153320679445 retained PASS；153320679143/153320678588 AI B01/B04/B06/B13 PASS。main runs 49768422912、49768422795、49768422728、49768422746、49768422778、49768422789、49768422759、49768422710、49768422830。06A 合并历史与原始证据见 docs/86 §11、PR #60。未发现并发 06B PR。
+状态：VERIFY_PASSED / MERGE_PENDING（截至 2026-12-16 10:52Z；生产验收候选 `84a72b508fed59e954b53a390def7e277aaf91e2` 的双平台契约、P0、真实 Host 与 Chrome 验收通过。PR #61 已追加文档审计记录，当前准确 HEAD 请以 PR 页面为准；仍为 Draft/Open，尚未合入 main，等待明确合并批准）。固定 main `c6d2c8ac0b134a11058698cb1ed9c385e76af129`，tree `f7707b1d45e0d0338ac6103e516acc532adc3ec3`，recursive tree truncated=false。06A 已正式 CLOSED：PR #59/#60 merged，main 九 workflows/22 jobs 全绿。原始 153320678715 P0 3471 tests / 3468 PASS /0 FAIL/2 Skip/1 TODO；153320677938 exact SHA Host264/264 Chrome22/22；153320679202 Registry/恢复 PASS；153320679445 retained PASS；153320679143/153320678588 AI B01/B04/B06/B13 PASS。main runs 49768422912、49768422795、49768422728、49768422746、49768422778、49768422789、49768422759、49768422710、49768422830。06A 合并历史与原始证据见 docs/86 §11、PR #60。未发现并发 06B PR。
 
 ## 1. 任务范围
 
@@ -72,7 +72,7 @@ P06B-01 真实 workbench owner 声明精确两 region（兼容保护契约）；
 - 首次 RED：`aea90b03f757f01227f4009504bffa104bcd22db`；Run `49771790791`，两平台 2 个正向控制 PASS、8 个预期失败、0 Skip/TODO。R01 真实 manifest 与 R10 实际 Host 接线形成语义 RED；R03–R08 明确验证缺少装配模块，不把 import/typecheck 错误伪装成 RED。
 - A 区域声明：`47697650969129c2eff2a9a93607e83e81a6c0db`；B 共享装配与 Dock 接线：`361ff0ccf7b168aca66caa9a0ebb3cf620ec7b5b`。
 - 首轮 GREEN 暴露 TS2345 类型问题，未宣称全绿；最小修复：`8c501d147ba0754c1a6c3acfaa884b8a355748c5`。
-- 最终生产 VERIFY 候选：`84a72b508fed59e954b53a390def7e277aaf91e2`；随后仅追加文档验收记录提交，当前 PR HEAD 为 `b6190d928952f19e736510c4e336353e0a2a50bb`。258 测试字节不变进入 P0；165/166 复用既有真实浏览器入口，没有新增 runner。
+- 最终生产 VERIFY 候选：`84a72b508fed59e954b53a390def7e277aaf91e2`；随后仅追加文档验收记录提交，PR 当前 HEAD 以 PR #61 为准。258 测试字节不变进入 P0；165/166 复用既有真实浏览器入口，没有新增 runner。
 
 ### 8.2 最终测试与真实浏览器结果
 
@@ -105,8 +105,8 @@ P0 原有 2 SKIP / 1 TODO 保留，没有通过删除或弱化断言制造全绿
 - 新增装配模块 82 行；复用 P04 parser/projector、现有 Registry/Runtime、Dock 控制器、布局偏好和 SettingsCenter。
 - 不修改 Host、PluginRuntime、权限、存储格式、Dock geometry/CSS、DocumentActionsContext 或 Plugin Catalog UI；没有新增运行时、全局事件总线或第二份状态权威。
 - DSH client 未修改；未启用 DSH、未扩大执行权限；没有发布操作。
-- PR #61 当前仍 Draft/Open，HEAD `b6190d928952f19e736510c4e336353e0a2a50bb`，base main 固定为 `c6d2c8ac0b134a11058698cb1ed9c385e76af129`。本节是候选验收结论，不等于已合并或已发布。
+- PR #61 当前仍 Draft/Open，base main 固定为 `c6d2c8ac0b134a11058698cb1ed9c385e76af129`。其后仅有文档审计记录追加；本节是候选验收结论，不等于已合并或已发布。
 
 ### 8.5 结论与下一步
 
-06B 的候选实现与自动化验收通过，建议批准 PR #61 以 Merge Commit 合并，保留全部 8 个提交历史（7 个研发提交 + 1 个文档验收记录）；合并后重新核验 main SHA、全部相关 CI 和原始证据。合并完成后再正式开始 PAGE-PLUGIN-07-PRE（三级插件目录消费者审计与查重），不提前重做 Plugin Catalog UI。
+06B 的候选实现与自动化验收通过，建议批准 PR #61 以 Merge Commit 合并，保留完整提交历史；合并后重新核验 main SHA、全部相关 CI 和原始证据。合并完成后再正式开始 PAGE-PLUGIN-07-PRE（三级插件目录消费者审计与查重），不提前重做 Plugin Catalog UI。
