@@ -135,14 +135,16 @@ export function TrashDeleteDialog() {
             >
               {deleteDialog.result.body}
             </p>
+            {resultNavigation?.hint && <p className="modal__hint">{resultNavigation.hint}</p>}
             <div className="modal__actions">
               <button ref={safeButtonRef} type="button" className="chip chip--tiny" onClick={cancelDelete}>
                 好的
               </button>
               {resultNavigation && (
                 <>
-                  {resultNavigation.hint && <p className="modal__hint">{resultNavigation.hint}</p>}
-                  <button type="button" className="chip chip--tiny chip--primary" data-trash-open-panel="true" onClick={() => {
+                  <button type="button" className="chip chip--tiny chip--primary"
+                    data-trash-open-panel={resultNavigation.key==='trash'?'true':undefined}
+                    data-trash-enable-panel={resultNavigation.key==='plugins'?'true':undefined} onClick={() => {
                     const destination=resolveTrashResultNavigation(deleteDialog,resultNavigation.key,
                       ready&&!!findActiveCorePage(registry.primaryPages(),'trash'));
                     if(!destination)return;

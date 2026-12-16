@@ -15,7 +15,7 @@ import { ConflictBanner } from '../components/ConflictBanner';
 import { DocumentToolbar } from '../components/DocumentToolbar';
 import { DocumentToolsHost, DocumentToolsProvider } from '../document-tools/DocumentToolsHost';
 import { useCapabilities, usePrimaryPages } from '../capabilities/CapabilityContext';
-import { findActiveCorePage, resolvePrimaryNavKey } from '../capabilities/primary-pages.ts';
+import { findActiveCorePage, isMigratedCoreAlias, resolvePrimaryNavKey } from '../capabilities/primary-pages.ts';
 import { PrimaryPageContent } from '../components/PrimaryPageContent';
 import { GlobalNav } from '../components/GlobalNav';
 import { ProjectList } from '../components/ProjectList';
@@ -41,7 +41,7 @@ export function ShellLayout() {
   const {ready,registry}=useCapabilities();
   const primaryPages=usePrimaryPages();
   const navKey=resolvePrimaryNavKey(primaryPages,state.navKey);
-  const primaryPage=navKey==='trash'||navKey==='diagnostics'
+  const primaryPage=isMigratedCoreAlias(navKey)
     ?findActiveCorePage(primaryPages,navKey)
     :primaryPages.find(p=>p.key===navKey);
   useLayoutEffect(()=>{if(ready)registry.diagnostics?.recordNavigation(navKey);},[ready,registry,navKey]);
