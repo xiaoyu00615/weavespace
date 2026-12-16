@@ -40,7 +40,7 @@ try{
  report.browser=(await http('/json/version')).Browser;
  ws=new WebSocket(targets[0].webSocketDebuggerUrl);
  await new Promise((res,rej)=>{const t=setTimeout(()=>rej(Error('CDP connect timeout')),5000);ws.onopen=()=>{clearTimeout(t);res()};ws.onerror=()=>{clearTimeout(t);rej(Error('CDP error'))}});
- let blockSnapshot=false,allowFixtureReload=false,blockDiagnosticHealth=false;
+ let blockSnapshot=false,allowFixtureReload=false,blockDiagnosticHealth=false,blockTrashList=false,dropTrashRestoreResponse=false,dropTrashRestoreResponseSeen=false;
  ws.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result)}
   if(m.method==='Page.javascriptDialogOpening'){
     const accepted=allowFixtureReload&&m.params.type==='beforeunload';
@@ -50,8 +50,15 @@ try{
   if(m.method==='Fetch.requestPaused'){
     const requestId=m.params.requestId;
     const path=new URL(m.params.request.url).pathname;
-    const block=(blockSnapshot&&path==='/api/workspace/state')||(blockDiagnosticHealth&&path==='/api/health');
-    void send(block?'Fetch.failRequest':'Fetch.continueRequest',block?{requestId,errorReason:'Failed'}:{requestId}).catch(e=>console.error('interception',String(e)));
+    const atResponse=typeof m.params.responseStatusCode==='number';
+    const drop=dropTrashRestoreResponse&&path==='/api/trash/restore'&&atResponse;
+    const block=(blockSnapshot&&path==='/api/workspace/state')||(blockDiagnosticHealth&&path==='/api/health')||(blockTrashList&&path==='/api/trash'&&!atResponse);
+    if(drop){
+      dropTrashRestoreResponseSeen=true;
+      void send('Fetch.failRequest',{requestId,errorReason:'Failed'}).catch(e=>console.error('restore response drop',String(e)));
+    }else{
+      void send(block?'Fetch.failRequest':'Fetch.continueRequest',block?{requestId,errorReason:'Failed'}:{requestId}).catch(e=>console.error('interception',String(e)));
+    }
   }
   if(m.method==='Network.requestWillBeSent'){const q=m.params.request;const path=new URL(q.url).pathname;if(path.startsWith('/api/'))report.requests.push({id:m.params.requestId,method:q.method,path});}
   if(m.method==='Network.responseReceived'){const q=m.params.response;const path=new URL(q.url).pathname;if(path.startsWith('/api/'))report.responses.push({id:m.params.requestId,path,status:q.status});}
@@ -612,6 +619,133 @@ try{
    await click('#workbench-nav-projects');
    await wait(rowPresent);
  });
+ await test('TR05-disabled-trash-page-keeps-global-provider-and-restores-after-reenable',async()=>{
+   await wait(live(B));
+   const owned=process.env.WS_CI_OWNED_TEMP;
+   if(!owned)throw Error('owned fixture root required');
+   const root=realpathSync.native(join(owned,'side166-managed','project-a'));
+   const path=join(root,'trash-feedback.bin'),original=Buffer.from([0,255,128,11,24]);
+   assert.deepEqual(readFileSync(path),original);
+   const count=p=>report.requests.filter(q=>q.path===p&&q.method==='POST').length;
+   const plugin='weavespace.trash-page',select='[data-plugin-select="'+plugin+'"]',action='[data-plugin="'+plugin+'"]';
+   const selectTrash=async()=>{
+     if(await ev("document.querySelector('#workbench-nav-plugins')?.getAttribute('aria-current')!=='page')await click('#workbench-nav-plugins');
+     await wait("!!document.querySelector("+JSON.stringify(select)+")");
+     await click(select);
+     await wait("!!document.querySelector("+JSON.stringify(action)+")");
+   };
+   const rowPresent="Array.from(document.querySelectorAll('.tree__name'),e=>e.textContent.trim()).includes('trash-feedback.bin')";
+   const openDelete=async()=>{
+     await wait(rowPresent);
+     assert.equal(await ev("(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==='trash-feedback.bin');const row=n?.closest('.tree__row');if(!row)return false;const r=row.getBoundingClientRect();row.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.x+5,clientY:r.y+5,button:2}));return true})()"),true);
+     await click('[data-command=trash]');
+     await wait("document.querySelector('[data-trash-delete]')?.dataset.trashDelete==='ready'");
+   };
+   await selectTrash();
+   assert.equal(await ev("document.querySelector("+JSON.stringify(action)+")?.dataset.active"),'true');
+   await click(action);
+   await wait("document.querySelector("+JSON.stringify(action)+")?.dataset.active==='false'&&!document.querySelector('#workbench-nav-trash')");
+   await click('#workbench-nav-projects');
+   await openDelete();
+   const beforeCancel=count('/api/trash/entry');
+   await key('Escape',27);await wait("!document.querySelector('[data-trash-delete]')");
+   assert.equal(count('/api/trash/entry'),beforeCancel,'cancel while page is disabled must send zero requests');
+   assert.deepEqual(readFileSync(path),original,'cancel must preserve original bytes');
+   await openDelete();
+   await click('[data-trash-confirm=true]');
+   await wait("document.querySelector('[data-trash-delete]')?.dataset.trashDelete==='result'");
+   assert.equal(count('/api/trash/entry'),beforeCancel+1,'global provider must send exactly one real recycle request');
+   assert.equal(existsSync(path),false,'the real Host must move the file while its page is disabled');
+   await wait("document.querySelector('[data-trash-delete] .modal__hint')?.textContent.includes('回收区页面未启用')");
+   assert.equal(await ev("document.querySelector('[data-trash-delete] [data-trash-open-panel=true]')?.textContent.trim()"),'前往插件管理');
+   await shot('trash-disabled-result-guidance');
+   await click('[data-trash-open-panel=true]');
+   await wait("document.querySelector('#workbench-nav-plugins')?.getAttribute('aria-current')==='page'&&!document.querySelector('[data-trash-delete]')");
+   assert.equal(await ev("!!document.querySelector('#workbench-nav-trash')"),false,'inactive page remains unreachable from navigation');
+   await selectTrash();
+   assert.equal(await ev("document.querySelector("+JSON.stringify(action)+")?.dataset.active"),'false');
+   await click(action);
+   await wait("document.querySelector("+JSON.stringify(action)+")?.dataset.active==='true'&&!!document.querySelector('#workbench-nav-trash')");
+   await click('#workbench-nav-trash');
+   const restorableRow="Array.from(document.querySelectorAll('.trash__item')).find(e=>e.querySelector('.trash__name')?.textContent.trim()==='trash-feedback.bin'&&Array.from(e.querySelectorAll('.trash__actions button')).some(b=>!b.disabled&&b.textContent.trim()==='恢复'))";
+   await wait("!!("+restorableRow+")");
+   const change=async pid=>assert.equal(await ev("(()=>{const e=document.querySelector('[aria-label=回收区项目]');if(!e)return false;e.value="+JSON.stringify(pid)+";e.dispatchEvent(new Event('change',{bubbles:true}));return true})()"),true);
+   await change('project-b');
+   await wait("document.querySelector('[aria-label=\"回收区项目\"]')?.value==='project-b'&&document.querySelector('.trash')?.textContent.includes('回收区是空的')");
+   await change('project-a');
+   await wait("document.querySelector('[aria-label=\"回收区项目\"]')?.value==='project-a'&&!!("+restorableRow+")");
+   const beforeRestore=count('/api/trash/restore');
+   assert.equal(await ev("(()=>{const row=("+restorableRow+");const b=row?.querySelector('.trash__actions button');if(!b||b.disabled||b.textContent.trim()!=='恢复')return false;b.click();return true})()"),true);
+   await wait("document.querySelector('[data-trash-feedback=ok]')?.textContent.includes('恢复到原位置')");
+   assert.equal(count('/api/trash/restore'),beforeRestore+1,'restore must be sent once');
+   assert.deepEqual(readFileSync(path),original,'restored bytes must exactly match the original');
+   await shot('trash-disabled-reenabled-restored');
+ });
+ await test('TR06-unknown-restore-response-retains-ledger-and-never-reposts',async()=>{
+   await wait(live(B));
+   const owned=process.env.WS_CI_OWNED_TEMP;
+   if(!owned)throw Error('owned fixture root required');
+   const root=realpathSync.native(join(owned,'side166-managed','project-a'));
+   const path=join(root,'trash-feedback.bin'),original=Buffer.from([0,255,128,11,24]);
+   assert.deepEqual(readFileSync(path),original);
+   const count=(method,p)=>report.requests.filter(q=>q.path===p&&q.method===method).length;
+   const rowPresent="Array.from(document.querySelectorAll('.tree__name'),e=>e.textContent.trim()).includes('trash-feedback.bin')";
+   const openDelete=async()=>{
+     await wait(rowPresent);
+     assert.equal(await ev("(()=>{const n=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent.trim()==='trash-feedback.bin');const row=n?.closest('.tree__row');if(!row)return false;const r=row.getBoundingClientRect();row.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.x+5,clientY:r.y+5,button:2}));return true})()"),true);
+     await click('[data-command=trash]');
+     await wait("document.querySelector('[data-trash-delete]')?.dataset.trashDelete==='ready'");
+   };
+   await click('#workbench-nav-projects');
+   await openDelete();
+   const trashBefore=count('POST','/api/trash/entry');
+   await click('[data-trash-confirm=true]');
+   await wait("document.querySelector('[data-trash-delete]')?.dataset.trashDelete==='result'");
+   assert.equal(count('POST','/api/trash/entry'),trashBefore+1);
+   assert.equal(existsSync(path),false);
+   await click('[data-trash-open-panel=true]');
+   await wait("!!document.querySelector('.trash__list')");
+   const restorableRow="Array.from(document.querySelectorAll('.trash__item')).find(e=>e.querySelector('.trash__name')?.textContent.trim()==='trash-feedback.bin'&&Array.from(e.querySelectorAll('.trash__actions button')).some(b=>!b.disabled&&b.textContent.trim()==='恢复'))";
+   await wait("!!("+restorableRow+")");
+   const restoreBefore=count('POST','/api/trash/restore');
+   const queryBefore=count('GET','/api/trash/op');
+   const listBefore=count('GET','/api/trash');
+   dropTrashRestoreResponse=false;dropTrashRestoreResponseSeen=false;blockTrashList=true;
+   await send('Fetch.enable',{patterns:[
+     {urlPattern:'*api/trash/restore*',requestStage:'Response'},
+     {urlPattern:'*api/trash?*',requestStage:'Request'},
+   ]});
+   let opId=null;
+   try{
+     dropTrashRestoreResponse=true;
+     assert.equal(await ev("(()=>{const row=("+restorableRow+");const b=row?.querySelector('.trash__actions button');if(!b||b.disabled||b.textContent.trim()!=='恢复')return false;b.click();return true})()"),true);
+     await wait("dropTrashRestoreResponseSeen===true");
+     await wait("(()=>{try{return JSON.parse(localStorage.getItem('ws:trash-pending:v1')||'null')?.records?.length===1}catch{return false}})()");
+     const pending=JSON.parse(await ev("localStorage.getItem('ws:trash-pending:v1')"));
+     assert.equal(pending.records.length,1,'one restore must reserve one durable pending record');
+     assert.equal(pending.records[0].workspaceKey,B);
+     assert.equal(pending.records[0].projectId,'project-a');
+     opId=pending.records[0].opId;
+     await wait("!!document.querySelector('[data-trash-feedback=warn]')");
+     assert.equal(count('POST','/api/trash/restore'),restoreBefore+1,'the response loss must not cause a second POST');
+     assert.equal(count('GET','/api/trash/op'),queryBefore+1,'UNKNOWN allows exactly one read-only operation query');
+     assert.equal(count('GET','/api/trash'),listBefore+1,'the first confirming list is deliberately unavailable');
+     assert.deepEqual(readFileSync(path),original,'Host applied the restore before its response was dropped');
+     assert.equal(existsSync(join(root,'.weavespace','trash',opId,'payload')),false,'payload has been restored to the original path');
+     await shot('trash-unknown-ledger-held');
+   }finally{
+     dropTrashRestoreResponse=false;blockTrashList=false;
+     await send('Fetch.disable').catch(()=>undefined);
+   }
+   await click('[aria-label=\"刷新回收区\"]');
+   await wait("(()=>{try{return JSON.parse(localStorage.getItem('ws:trash-pending:v1')||'{\"version\":1,\"records\":[]}').records.length===0}catch{return false}})()");
+   const restoredRows="Array.from(document.querySelectorAll('.trash__item')).filter(e=>e.querySelector('.trash__name')?.textContent.trim()==='trash-feedback.bin')";
+   await wait("("+restoredRows+").length>=2&&("+restoredRows+").every(e=>!Array.from(e.querySelectorAll('.trash__actions button')).some(b=>!b.disabled&&b.textContent.trim()==='恢复'))");
+   assert.equal(count('POST','/api/trash/restore'),restoreBefore+1,'refresh/reconcile must not replay the restore');
+   assert.equal(count('GET','/api/trash/op'),queryBefore+1,'no second operation query is needed');
+   assert.deepEqual(readFileSync(path),original);
+   await shot('trash-unknown-ledger-reconciled');
+ });
  await test('LP01-side-preferred-plugin-survives-disable-resize-reenable',async()=>{
    await wait(live(B));
    const before=await ev("JSON.stringify(window.__wsLifecycle().tabs)");
@@ -797,7 +931,7 @@ try{
   await click('[data-settings-close]');await wait("!document.querySelector('.ws-settings').open");
   assert.equal(await state(),before);
  });
- exit=report.cases.length===19&&report.cases.every(x=>x.ok)?0:1;
+ exit=report.cases.length===21&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'browser166-layout.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit,fatal:report.fatal}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);
