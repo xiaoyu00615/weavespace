@@ -182,9 +182,9 @@ CI 复用现有 AI-UX-01 与 V01 AI Chat Release R1 workflow，不新建重复�
 ## 9. 执行顺序与后续排期
 
 1. PAGE-PLUGIN-04-PRE：本文件冻结；完成。
-2. PAGE-PLUGIN-04-RED：消费者查重后固定首次 RED，验证 P04-01—14。
-3. PAGE-PLUGIN-04-IMPLEMENT：按 ≤9 路径预算实现纯描述/验证/投影；不接入页面 UI。
-4. PAGE-PLUGIN-04-FINAL：独立复审、核验双平台与 R1；形成合并建议，等待用户批准。
+2. PAGE-PLUGIN-04-RED：已完成首次 RED；P04-01—14 已建立，首次证据固定。
+3. PAGE-PLUGIN-04-IMPLEMENT：进行中；已建立纯契约、严格 parser、exact-owner collector、placement projector，并接入既有 SidePanel/BottomPanel、Registry 与 CapabilityContext；尚待当前固定 SHA 的 CI 验证。
+4. PAGE-PLUGIN-04-FINAL：待 GREEN 后执行独立复审、核验双平台与 R1；形成合并建议，等待用户批准。
 5. PAGE-PLUGIN-05A：诊断页面独立迁移；05B：回收区独立迁移。
 6. PAGE-PLUGIN-06A/B：项目工作台 wrapper 与既有左/中/右/底/工具区域接线；按页面逐步消费本契约。
 7. PAGE-PLUGIN-07：插件目录三级分类、页面/区域/位置投影及小窗口可用性；复用现有 CAT UI。
@@ -193,4 +193,4 @@ CI 复用现有 AI-UX-01 与 V01 AI Chat Release R1 workflow，不新建重复�
 
 V0.2 AI 协作后置。任何 Host/权限/文件数据或持久化边界变化必须单独立项，不得混入 04。
 
-当前状态：PAGE-PLUGIN-04-PRE = FROZEN；本 PRE 生产代码改动 = 0；PR #51 已合并至 main（`a9b65ea0da7004b2af9dd8ed7e4bf9ac62617f68`）；PR #52 仅包含本契约文档，尚未合并；下一项为 PAGE-PLUGIN-04-RED。
+当前状态：PAGE-PLUGIN-04-PRE = FROZEN；PR #51 已合并至 main（`a9b65ea0da7004b2af9dd8ed7e4bf9ac62617f68`）；PR #52 仍为文档-only、Draft、未合并。PAGE-PLUGIN-04-RED 已完成：AI-UX-01 run `49685779958`，Ubuntu job `153046577813` 与 Windows job `153046578482` 均为 14 tests / 1 PASS / 13 FAIL，13 项均明确指向当时尚不存在的 page-region 实现；Ubuntu Artifact `16949035721`，Windows Artifact `16948636160`。原始首次 RED Artifact `16948165766` 亦保留。RED 测试曾短暂放入 `tests/suites`，导致 R1 P0 自动加载并出现 13 项预期失败；根据 `tests/run-all.ts` 的自动发现规则，已移至 `tests/red/254-page-regions.red.ts`，未修改 P0 runner。修正后 R1 P0 run `49685767266` / job `153046534292` 通过：3431 PASS / 0 FAIL / 2 SKIP / 1 TODO。当前实现分支为 `feat/page-plugin-04-regions-red`，head `70a661b4a0c5ff579c6b57f5e97385ba4d3ecf5f`；对应 AI-UX-01 / R1 run `49686971254` / `49686971315` 正在等待 GitHub Actions 执行。未修改 main、未合并、未发布、未启用 DSH。
