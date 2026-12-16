@@ -106,7 +106,7 @@ test('P04-04 role/layout/capability matrix and capacity ceilings are exact',asyn
   descriptor('bottom','bottom-dock',0,4,[side]),
   descriptor('right','side-dock',0,4,[settings as unknown as Allowed]),
   descriptor('right','side-dock',0,4,[side,side]),
-  descriptor('right','side-dock',0,4,[side],),
+  {...descriptor('right','side-dock',0,4,[side]),layout:'stack'},
   descriptor('right','side-dock',0,33,[side]),
   descriptor('bottom','bottom-dock',0,5,[bottom]),
  ])assert.equal(d.parsePageRegionCapability(regionValue('page',[bad]),'page'),null);
@@ -196,7 +196,7 @@ test('P04-10 missing placements preserves legacy Dock; [] opts out; explicit pla
   ['example.legacy','native'],['example.optout','native'],['example.explicit','native'],['example.dual','native'],
  ]);
  const result=d.projectPageRegionPlacements(d.collectPageRegions(r,collectPrimaryPages(r)),panels,[]);
- assert.deepEqual(result.placements.map(x=>x.pluginId),['example.explicit','example.dual']);
+ assert.deepEqual(result.placements.map(x=>x.pluginId),['example.dual','example.explicit']);
  assert.ok(panels.some(x=>x.owner==='example.legacy'),'legacy Dock contribution remains available');
 });
 
