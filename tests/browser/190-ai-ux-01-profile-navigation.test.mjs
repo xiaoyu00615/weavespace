@@ -331,7 +331,7 @@ try{
  pass('P03',{scope:'native modal focus/cancel, mutual exclusion and shortcut blocking, hidden-page command reachability, protected entries, real mouse visibility/group changes, current-page fallback, active provider preserved, restart persistence, reset defaults, failed storage write, 1600x900/1024x660/800x560/600x480'});
 
  await closeBrowser();
- assert.deepEqual(results.map(x=>x.id),['B01','B02','B03','B04','B05','B06','B07','P03']);
+ assert.deepEqual(results.map(x=>x.id),['P07C03-manager-protected','B01','B02','B03','B04','B05','B06','B07','P03']);
 }catch(error){
  try{if(p)await screenshot('failure-state');}catch{/* preserve original failure */}
  throw error;
