@@ -108,3 +108,5 @@ RED 预计 12 cases：R01 实际 manifest/factory；R02 runtime 停用后 alias/
 - 既有扩展偏好 allowlist 精确加入 trash-page；旧 V1 偏好、DSH 政策不变。
 
 A 阶段不移除旧 core renderer，不修改 route/nav/command/frame/dialog；R01/R08 预计转绿，其余 7 项 RED 留给 B，实际结果待原始 CI；此为中间候选，不能交付。原 256 assertions 和 workflow 未改，全局 TrashProvider、Host、台账、文件树命令及业务 UI 未改。16 路径总预算余 10。先验证 A 双平台实际结果，再实施 B；如有额外回归先最小修复。禁止提前合并 main、发布、版本变更或启用 DSH。
+
+A 专项 run [49719063022](https://github.com/xiaoyu00615/weavespace/actions/runs/49719063022)：Ubuntu job 153157898714 原始日志已核验，exact SHA、50/50、48/48、Root/Shell typecheck、Shell build 全部通过；R01/R08 转绿，5 PASS / 7 预期 FAIL / 0 SKIP / 0 TODO，剩余 R02/03/04/05/07/09/11。Windows job 153157899155 类型检查和构建通过，真实 Chrome 重启及后续专项仍在运行；待双平台最终证据，暂不启动 B。
