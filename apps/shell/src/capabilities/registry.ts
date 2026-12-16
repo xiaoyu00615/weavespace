@@ -211,7 +211,7 @@ export function createShellCapabilityRegistry(
     pageRegions:()=>collectPageRegions(runtime,collectPrimaryPages(runtime,trustedPages)),
     pageRegionPlacements:()=>{
       const pages=collectPrimaryPages(runtime,trustedPages);
-      return projectPageRegionPlacements(collectPageRegions(runtime,pages),collectSidePanels(runtime),collectBottomPanels(runtime));
+      return projectPageRegionPlacements(collectPageRegions(runtime,pages),collectSidePanels(runtime),collectBottomPanels(runtime,'page-region'));
     },
     start() {
       if (!startPromise) {
