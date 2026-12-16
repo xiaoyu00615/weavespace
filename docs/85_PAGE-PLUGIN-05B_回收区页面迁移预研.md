@@ -1,6 +1,6 @@
 # PAGE-PLUGIN-05B-PRE · 回收区独立页面插件化
 
-日期：2026-12-16。状态：IMPLEMENT_A_VERIFIED / IMPLEMENT_B_PENDING。
+日期：2026-12-16。状态：IMPLEMENT_B_VERIFIED / VERIFY_PENDING。
 初稿调查基线 `031e99d0cd788d6abbfeddb450614b0c91bccfc5`；原待合并 #54 文档 `6f7028079f47877543a740d5d5975e59e742a808`、#55 实现 `2eddd560e4972755af1df3f89b4e353198e94aa6`（9 workflows / 25 jobs 全部首次通过；现均已合并，见 §7）。本草案仅基于已冻结 #55 的只读调查，文档分支从当前 main 创建，未引入候选生产提交。父 PR 已获批准并合并，当前进入合并后主线复验及消费者审计，冻结后才开始 RED。
 
 ## 1. 目标、边界
@@ -65,7 +65,7 @@ descriptor 拟定 id=trash、title=回收区、position=top、order=1、apiVersi
 
 ## 6. 排期和门禁
 
-05A #54/#55 待明确批准 → 依次合并并验收 main → 05B-PRE 正式消费者 grep 与契约冻结 → 05B-RED → 05B-IMPLEMENT-A（注册/身份/偏好）→ 05B-IMPLEMENT-B（导航/命令/宿主/弹窗）→ 05B-VERIFY → 05B-FINAL。随后 06A 工作台、06B 内部区域、07 插件目录三级分类、08 状态恢复、09 集成验收。
+05A #54/#55 已合并并完成 main 复验 → 05B-PRE/RED/A/B 已完成并双平台 GREEN → **05B-VERIFY（当前下一项）** → 05B-FINAL → 用户批准后合并基线。随后 06A 工作台、06B 内部区域、07 插件目录三级分类、08 状态恢复、09 集成验收。
 
 本稿仅预研，不是已通过的 05B PRE。尚未运行完整消费者 grep、没有 RED 或生产变更。下一步复核真实合并基线、文档与测试入口；本草案不提前合并，不发布、不启用 DSH。
 
@@ -113,3 +113,28 @@ A 专项 run [49719063022](https://github.com/xiaoyu00615/weavespace/actions/run
 
 ### A 双平台验收完成
 固定 `8b3ec5e053776caf0da5f02b12fcd7ea2fdf6b57` / run 49719063022：Windows job 153157899155 原始日志 exact checkout、50/50、48/48、Root/Shell typecheck、Shell build、真实 Chrome profile restart 通过；与 Ubuntu 一致 5 PASS / 7 预期 FAIL / 0 SKIP / 0 TODO，R01/R08 转绿。A 两平台 artifact：Ubuntu 16962892238，Windows 16962967119（元数据已核验，ZIP 未独立解包）。RED 退出 1 为预定中间态，不等同全绿。A 无额外生产路径或测试修改；未宣称 05B 生命周期、导航或真实文件回收已完成。IMPLEMENT_A_VERIFIED / IMPLEMENT_B_PENDING。下一项只实施 B：共享迁移 alias、导航/命令、唯一宿主、弹窗陈旧点击拒绝；原 16 路径预算余 10，先核对最新 HEAD。无 main 合并、发布、DSH。
+
+
+## 11. IMPLEMENT-B 实施及双平台 GREEN（2026-12-16）
+
+基于已验收 A 固定 SHA `8b3ec5e053776caf0da5f02b12fcd7ea2fdf6b57`，执行前复核 #56/#57 HEAD，确认 #57 未偏离 A，main 仍为 `d44fe49580c6a06ef3f6bb29ba4c8b1cc16e8436`。B 最终候选 SHA `dcc97ecd7f6ce251bb05c0f1b6419b6c13bbff2e`，从 A 快进 3 commits（中间失败测试运行保留），无 force push。
+
+B 修改 9 个生产路径（+76/-25），不新增模块：
+- `primary-pages.ts`：旧 Core alias 与 canonical identity 统一走 `coreAliasForKey`；trash/diagnostics 仅在 exact trusted active contribution 存在时允许 alias/canonical 路由。inactive、missing、untrusted reserved identity、duplicate 均回退 projects；`persistableNavKey` 对已知 canonical core identity 投影回兼容 V1 alias。
+- `navigation-model.ts`：trash rail row availability 由同一 `findActiveCorePage` 可信 active 投影决定；inactive 时保留设置/偏好行但不显示为可用导航；hidden 只隐藏展示，不撤销 active route。
+- `workbench-commands.ts` / `command-types.ts` / `command-palette.tsx`：增加 `trashAvailable` scope；命令列表与执行时分别读取当前 registry active pages，陈旧命令不能绕过停用。
+- `ShellLayout.tsx` / `WorkbenchSectionPage.tsx`：TrashPanel 从旧 core section 移除，改由唯一既有 `PrimaryPageContent` + `WorkbenchPageFrame` 渲染；WorkbenchSectionPage 仅保留插件管理页面。
+- `trash-dialog.ts` / `TrashDeleteDialog.tsx`：新增纯结果导航 decision/resolver；result ok/warn 时 active 跳回收区，inactive/ready=false 指向插件管理并明确重新启用提示；点击时同步复查 registry，展示与实时状态不一致的 stale click 返回 null，不关闭结果、不改删除结果、不自动启用/重发。error/base/null 无跳转。原 delete submit/apply 状态机不变。
+
+生产变更没有修改 App 注入、CapabilityContext、Registry、Preferences（复用 A）、TrashProvider、TrashPanel、TreeCommandsContext、Host、trash controller/ledger/store、授权、文件字节操作、权限或 storage schema。A 6 + B 9 = **15/16 个冻结生产路径预算**，剩余 1 个只用于验收中必要的最小修复；无额外新模块。原始首次 RED 文件 `tests/red/256-trash-page.red.ts` 未修改，12 项原断言完整保留。为使已迁移后的语义与既有回归一致，更新 5 个旧回归测试文件中对“无 active trash contribution 仍可路由/显示可用”的过时预期（155/190/252/253/255）；没有删除或跳过既有测试。首次 RED 与 A 的证据仍保留。
+
+B 中间 run `49720804537` 的 P05B R01–R12 已全部 PASS；prior suite 发现旧 P03-01 仍假定 trash 无页面插件时可用，和本次安全迁移契约冲突。只修正该旧测试的可用性预期（不改生产、不改 256 RED），随后固定最终 SHA 重新跑完整双平台。
+
+最终 run [49720912146](https://github.com/xiaoyu00615/weavespace/actions/runs/49720912146) **SUCCESS**：
+- Ubuntu job `153163976576` / Artifact `16963048716`：exact checkout、50/50 primary/profile、48/48 P02–05A prior contracts、P05B R01–R12 12/12、Root/Shell typecheck、Shell build、source integrity 全部 PASS。
+- Windows job `153163977009` / Artifact `16964062045`：同样 50/50、48/48、12/12、typecheck/build/source integrity PASS；真实 production Shell Chrome profile restart PASS。
+- 两平台均 0 failed / 0 skipped / 0 todo；Artifact 元数据已核验，ZIP 未独立解包。workflow conclusion success。
+
+**当前状态：IMPLEMENT_B_VERIFIED / VERIFY_PENDING。** 下一项是 05B-VERIFY，需在真实 Windows Host/Chrome 证据中验证页面停用期间全局 TrashProvider 仍可二段确认并完成一次真实文件回收、取消零请求、台账继续核对、启用后读取及恢复、同名冲突/UNKNOWN/跨项目/陈旧结果安全。B 的 12 个独立契约全绿不替代这些真实业务验收。
+
+PR #56/#57 均保持 Draft/Open；main 仍为 `d44fe49580c6a06ef3f6bb29ba4c8b1cc16e8436`，没有合并、发布、版本变更或启用 DSH。下一阶段仍先核验最新 HEAD，再以独立 VERIFY 证据推进；没有用户批准不得合并 main。
