@@ -1,5 +1,5 @@
 import {coreAliasForKey} from '../capabilities/primary-page-descriptor.ts';
-import {findActiveCorePage} from '../capabilities/primary-pages.ts';
+import {findActiveCorePage,isMigratedCoreAlias} from '../capabilities/primary-pages.ts';
 import type {NavKey,PluginNavKey} from '../state/types.ts';
 
 export type NavigationPosition='top'|'bottom';
@@ -88,7 +88,9 @@ export function projectNavigationItems(
  preferences:readonly NavigationPreferenceItem[]=[],
 ):readonly NavigationRow[]{
  const active=uniquePages(activePages),installed=uniquePages(installedPages);
- const rows:NavigationRow[]=CORE_NAVIGATION_ITEMS.map(row=>row.key==='diagnostics'?{...row,available:!!findActiveCorePage([...active.rows.values()],'diagnostics')}:row);
+ const rows:NavigationRow[]=CORE_NAVIGATION_ITEMS.map(row=>{
+  return isMigratedCoreAlias(row.key)?{...row,available:!!findActiveCorePage([...active.rows.values()],row.key)}:row;
+ });
  const activeKeys=new Set(active.rows.keys());
  for(const page of active.rows.values()){
   if(coreAliasForKey(page.key))continue;

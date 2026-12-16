@@ -1,0 +1,17 @@
+{
+  "id": "weavespace.trash-page",
+  "displayName": "回收区",
+  "description": "查看当前项目的回收记录并恢复文件；停用页面不影响全局回收机制。",
+  "version": "0.1.0",
+  "apiVersion": "0.1",
+  "fileExtensions": [],
+  "provides": [
+    "workspace.primary-page"
+  ],
+  "requires": [],
+  "requestedPermissions": [],
+  "activationEvents": [],
+  "entrypoints": {
+    "client": "./client.ts"
+  }
+}

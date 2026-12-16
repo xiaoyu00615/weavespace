@@ -96,7 +96,7 @@ test('P02-04a canonical identity and trusted compatibility aliases remain distin
  const rows=candidate.collectPrimaryPages(r,aliases.map(([id,owner])=>trusted(owner,id)));
  for(const [id,owner] of aliases){
   const row=rows.find(p=>p.owner===owner);assert.ok(row);assert.equal(row.key,'plugin:'+owner+':'+id);assert.equal(row.navKey,id);
-  assert.equal(nav.resolvePrimaryNavKey([],id),id==='diagnostics'?'projects':id);
+  assert.equal(nav.resolvePrimaryNavKey([],id),id==='trash'||id==='diagnostics'?'projects':id);
   assert.equal(nav.resolvePrimaryNavKey(rows,id),id);
   assert.equal(nav.resolvePrimaryNavKey(rows,row.key),id,'trusted canonical route resolves to its stable core identity');
  }
@@ -107,7 +107,7 @@ test('P02-04a canonical identity and trusted compatibility aliases remain distin
 test('P02-04b deterministic ordering and core routes without synthetic business contributions',async()=>{
  const r=createPluginRuntime();await add(r,'example.z',page('page','bottom',0));await add(r,'example.a',page('page','bottom',0));await add(r,'example.top',page('page','top',100));
  assert.deepEqual(nav.collectPrimaryPages(r).map(p=>p.owner),['example.top','example.a','example.z']);
- for(const key of ['projects','plugins','trash','diagnostics'])assert.equal(nav.resolvePrimaryNavKey([],key),key==='diagnostics'?'projects':key);
+ for(const key of ['projects','plugins','trash','diagnostics'])assert.equal(nav.resolvePrimaryNavKey([],key),key==='trash'||key==='diagnostics'?'projects':key);
  assert.deepEqual(nav.collectPrimaryPages(createPluginRuntime()),[]);
 });
 test('P02-05 busy/dirty stop refuses, clean stop withdraws route without rewriting workspace state',async()=>{
@@ -152,4 +152,15 @@ test('P02-02d descriptor accessors are rejected without invoking them; invalid t
  assert.deepEqual(nav.collectPrimaryPages(r).map(p=>p.owner),['example.good']);assert.equal(reads,0);
  const invalid={owner:'example.good',descriptor:{...descriptor(),title:''}};
  assert.deepEqual(candidate.collectPrimaryPages(r,[invalid]),[]);
+});
+
+// P05B merge readiness: only migrated identities change route admission; V1 persistence is unchanged.
+test('P05B-compat unmigrated canonical identities require a unique row and preserve V1 fallback',()=>{
+ const plugins='plugin:weavespace.plugin-manager:plugins' as const;
+ assert.equal(nav.resolvePrimaryNavKey([],plugins),'projects');
+ assert.equal(nav.resolvePrimaryNavKey([{key:plugins,navKey:plugins}],plugins),plugins);
+ assert.equal(nav.resolvePrimaryNavKey([{key:plugins,navKey:'plugins'}],plugins),'plugins');
+ assert.equal(nav.resolvePrimaryNavKey([{key:plugins,navKey:'plugins'},{key:plugins,navKey:'plugins'}],plugins),'projects');
+ for(const alias of ['projects','plugins','trash','diagnostics'] as const)assert.equal(nav.persistableNavKey(alias),alias);
+ for(const key of [plugins,'plugin:weavespace.diagnostics-page:diagnostics','plugin:weavespace.trash-page:trash'])assert.equal(nav.persistableNavKey(key),'projects');
 });

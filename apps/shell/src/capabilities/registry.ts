@@ -42,6 +42,8 @@ import { createProfileClientModule, PROFILE_PAGE_DESCRIPTOR } from '../../../../
 import { createProfileStore } from '../../../../plugins/profile/profile-store.ts';
 import diagnosticsPageManifest from '../../../../plugins/diagnostics-page/manifest.json';
 import { createDiagnosticsPageClientModule, DIAGNOSTICS_PAGE_DESCRIPTOR } from '../../../../plugins/diagnostics-page/client.ts';
+import trashPageManifest from '../../../../plugins/trash-page/manifest.json';
+import { createTrashPageClientModule, TRASH_PAGE_DESCRIPTOR } from '../../../../plugins/trash-page/client.ts';
 import type { LocalProfileReader, PrimaryPageDescriptor } from '../../../../packages/contracts/types.ts';
 import { collectPrimaryPages, collectInstalledPrimaryPages, type PrimaryPageContribution, type InstalledPrimaryPage, type TrustedPrimaryPageDescriptor } from './primary-pages.ts';
 import { collectPageRegions, projectPageRegionPlacements, type PageRegionContribution, type PageRegionProjection } from './page-regions.ts';
@@ -146,6 +148,7 @@ export interface ShellCapabilityRegistryOptions {
   profileStorage?: PreferenceStorage | null;
   /** Trusted composition root only. Headless callers without a view do not register the page. */
   renderDiagnosticsPage?: () => unknown;
+  renderTrashPage?: () => unknown;
   /** 初始就停用的插件 id（用于验证回退路径）。 */
   disabled?: readonly string[];
 }
@@ -171,13 +174,14 @@ export function createShellCapabilityRegistry(
     ...BUILTIN_PLUGINS,
     { manifest: profileManifest as PluginManifest, module: createProfileClientModule(profileStore), activate: true, primaryPage: PROFILE_PAGE_DESCRIPTOR },
     ...(options.renderDiagnosticsPage ? [{ manifest: diagnosticsPageManifest as PluginManifest, module: createDiagnosticsPageClientModule(options.renderDiagnosticsPage), activate: true, primaryPage: DIAGNOSTICS_PAGE_DESCRIPTOR }] : []),
+    ...(options.renderTrashPage ? [{ manifest: trashPageManifest as PluginManifest, module: createTrashPageClientModule(options.renderTrashPage), activate: true, primaryPage: TRASH_PAGE_DESCRIPTOR }] : []),
     { manifest: aiChatManifest as PluginManifest, module: createAiChatClientModule(aiClient), activate: false },
     { manifest: dshAgentManifest as PluginManifest, module: createDshAgentClientModule(createAgentClient(options.aiAllowed)), activate: false },
     // Extra providers may supply V1 capabilities, never trusted metadata or aliases.
     ...(options.extraPlugins ?? []).map((p) => ({ manifest:p.manifest, module:p.module, activate: p.activate ?? true })),
   ];
 
-  const diagnostics=createShellDiagnostics([...BUILTIN_PLUGINS.map(p=>p.manifest.id),profileManifest.id,aiChatManifest.id,dshAgentManifest.id,...(options.renderDiagnosticsPage?[diagnosticsPageManifest.id]:[])]);
+  const diagnostics=createShellDiagnostics([...BUILTIN_PLUGINS.map(p=>p.manifest.id),profileManifest.id,aiChatManifest.id,dshAgentManifest.id,...(options.renderDiagnosticsPage?[diagnosticsPageManifest.id]:[]),...(options.renderTrashPage?[trashPageManifest.id]:[])]);
   runtime.subscribeLifecycle(diagnostics.captureLifecycle);
   const disabled = new Set(options.disabled ?? []);
   const manifestOf = (pluginId: string): PluginManifest | undefined =>

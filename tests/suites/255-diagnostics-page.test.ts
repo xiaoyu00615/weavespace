@@ -121,7 +121,8 @@ test('P05A-R09 old core business fallback is removed; real production App owns i
 
 test('P05A-R10 V1 persistence retains all four compatible keys; other three core routes and invalid routes keep behavior',()=>{
  for(const alias of ['projects','trash','plugins','diagnostics'])assert.equal(persistableNavKey(alias),alias);
- for(const alias of ['projects','trash','plugins'])assert.equal(resolvePrimaryNavKey([],alias),alias);
+ for(const alias of ['projects','plugins'])assert.equal(resolvePrimaryNavKey([],alias),alias);
+ for(const alias of ['trash','diagnostics'])assert.equal(resolvePrimaryNavKey([],alias),'projects');
  assert.equal(resolvePrimaryNavKey([],'not-a-route'),'projects');
  assert.equal(persistableNavKey('plugin:example.ordinary:page'),'projects');
 });

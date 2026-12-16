@@ -15,11 +15,17 @@ import { useEffect, useRef } from 'react';
 import { useWorkspace } from '../state/WorkspaceContext.tsx';
 import { createPortal } from 'react-dom';
 import { useTrash } from '../state/TrashContext.tsx';
+import { useCapabilities } from '../capabilities/CapabilityContext.tsx';
+import { findActiveCorePage } from '../capabilities/primary-pages.ts';
+import { trashResultNavigation, resolveTrashResultNavigation } from '../state/trash-dialog.ts';
 
 export function TrashDeleteDialog() {
   const { deleteDialog, confirmDelete, cancelDelete } = useTrash();
   const phase = deleteDialog?.phase ?? null;
   const { dispatch } = useWorkspace();
+  const { registry, ready } = useCapabilities();
+  const trashAvailable=ready&&!!findActiveCorePage(registry.primaryPages(),'trash');
+  const resultNavigation=trashResultNavigation(deleteDialog,trashAvailable);
   const modalRef = useRef<HTMLDivElement>(null);
   const safeButtonRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -129,15 +135,23 @@ export function TrashDeleteDialog() {
             >
               {deleteDialog.result.body}
             </p>
+            {resultNavigation?.hint && <p className="modal__hint">{resultNavigation.hint}</p>}
             <div className="modal__actions">
               <button ref={safeButtonRef} type="button" className="chip chip--tiny" onClick={cancelDelete}>
                 好的
               </button>
-              {deleteDialog.result.tone !== 'error' && (
-                <button type="button" className="chip chip--tiny chip--primary" data-trash-open-panel="true" onClick={() => {
-                  cancelDelete();
-                  dispatch({ type: 'SET_NAV_KEY', key: 'trash' });
-                }}>查看回收区</button>
+              {resultNavigation && (
+                <>
+                  <button type="button" className="chip chip--tiny chip--primary"
+                    data-trash-open-panel={resultNavigation.key==='trash'?'true':undefined}
+                    data-trash-enable-panel={resultNavigation.key==='plugins'?'true':undefined} onClick={() => {
+                    const destination=resolveTrashResultNavigation(deleteDialog,resultNavigation.key,
+                      ready&&!!findActiveCorePage(registry.primaryPages(),'trash'));
+                    if(!destination)return;
+                    cancelDelete();
+                    dispatch({ type: 'SET_NAV_KEY', key: destination });
+                  }}>{resultNavigation.label}</button>
+                </>
               )}
             </div>
           </>
