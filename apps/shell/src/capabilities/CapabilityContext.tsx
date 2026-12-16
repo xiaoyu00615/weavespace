@@ -16,6 +16,7 @@ import { createShellCapabilityRegistry, type ShellCapabilityRegistry, type Viewe
 import { createPluginPreferenceStore, getBrowserPreferenceStorage } from '../preferences/workbench-preferences.ts';
 import { useWorkspace } from '../state/WorkspaceContext';
 import { hasDirtyViewerState } from './viewer-resolution.ts';
+import {EMPTY_WORKBENCH_REGION_PANELS} from './workbench-region-panels.ts';
 
 interface CapabilityContextValue {
   registry: ShellCapabilityRegistry;
@@ -136,15 +137,15 @@ export function useContextPanels() {
 }
 
 /** Dock contributions use the same plugin readiness/revision lifecycle as existing surfaces. */
-export function useBottomPanels() {
+export function useBottomPanels(enabled=true) {
   const { registry, revision, ready } = useCapabilities();
-  return useMemo(() => ready ? registry.bottomPanels() : [], [registry, revision, ready]);
+  return useMemo(() => ready && enabled ? registry.bottomPanels() : [], [registry, revision, ready, enabled]);
 }
 
 /** Active owner-bound contributions, refreshed with plugin readiness and revision. */
-export function useSidePanels() {
+export function useSidePanels(enabled=true) {
   const { registry, revision, ready } = useCapabilities();
-  return useMemo(() => ready ? registry.sidePanels() : [], [registry, revision, ready]);
+  return useMemo(() => ready && enabled ? registry.sidePanels() : [], [registry, revision, ready, enabled]);
 }
 
 /** Primary pages follow the same active-owner lifecycle as Dock surfaces. */
@@ -163,4 +164,10 @@ export function usePageRegions(){
 export function usePageRegionPlacements(){
  const {registry,revision,ready}=useCapabilities();
  return useMemo(()=>ready?registry.pageRegionPlacements():{placements:[],rejected:[]},[registry,revision,ready]);
+}
+
+/** One shared snapshot for the two retained workbench Dock bindings. */
+export function useWorkbenchRegionPanels(){
+ const {registry,revision,ready}=useCapabilities();
+ return useMemo(()=>ready?registry.workbenchRegionPanels():EMPTY_WORKBENCH_REGION_PANELS,[registry,revision,ready]);
 }

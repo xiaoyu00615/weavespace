@@ -2,7 +2,8 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Keyb
 import { collectSettingsPages,resolveSettingsKey } from '../../capabilities/settings-pages.ts';
 import { SettingsCenter } from './SettingsCenter.tsx';
 import { useCapabilities, useSidePanels } from '../../capabilities/CapabilityContext';
-import { resolveSidePanelKey } from '../../capabilities/side-panels';
+import { resolveSidePanelKey,type SidePanelContribution } from '../../capabilities/side-panels';
+import type {WorkbenchRegionBinding} from '../../capabilities/workbench-region-panels.ts';
 import { useWorkspace } from '../../state/WorkspaceContext';
 import { listPanes } from '../../state/layout-tree';
 import { SidePanelContent } from './SidePanelContent';
@@ -10,10 +11,11 @@ import './side-dock.css';
 
 /** The host owns layout and selection; the active plugin owns its internal view. */
 interface SelectionBinding {requested:string|null;select(key:string|null,explicit:boolean):boolean;}
-export function SideDock({projectVisible,dockId,selection}: {projectVisible:boolean;dockId:string;selection?:SelectionBinding}) {
+export function SideDock({projectVisible,dockId,selection,regionBinding}: {projectVisible:boolean;dockId:string;selection?:SelectionBinding;regionBinding?:WorkbenchRegionBinding<SidePanelContribution>}) {
   const {state,dispatch,getState}=useWorkspace();
   const {ready,registry,revision}=useCapabilities();
-  const panels=useSidePanels();
+  const legacyPanels=useSidePanels(regionBinding===undefined);
+  const panels:readonly (SidePanelContribution&{readonly instanceKey?:string})[]=regionBinding===undefined?legacyPanels:regionBinding.panels;
   const [localRequested,setLocalRequested]=useState<string|null>(null);
   const requested=selection?selection.requested:localRequested;
   const selected=resolveSidePanelKey(panels,requested);
@@ -93,7 +95,7 @@ export function SideDock({projectVisible,dockId,selection}: {projectVisible:bool
     event.preventDefault();choose(panels[next].key);buttons.current.get(panels[next].key)?.focus();
   }
   if(!projectVisible)return null;
-  return <aside id={dockId} ref={dockRef} className="ws-side-dock" aria-label="右侧插件面板" data-expanded={expanded}
+  return <aside id={dockId} ref={dockRef} className="ws-side-dock" aria-label="右侧插件面板" data-expanded={expanded} data-page-region={regionBinding?.region?.id}
     onBlurCapture={event=>{if(event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget))focusedOwner.current=null;}}>
     <div className="ws-side-dock__rail">
       <button ref={toggle} type="button" className="ws-side-dock__toggle" aria-expanded={expanded}
@@ -102,7 +104,7 @@ export function SideDock({projectVisible,dockId,selection}: {projectVisible:bool
         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d={expanded?'M6 4l4 4-4 4':'M10 4L6 8l4 4'} fill="none" stroke="currentColor" strokeWidth="1.5"/></svg>
       </button>
       <div className="ws-side-dock__tabs" role="tablist" aria-label="右侧插件" aria-orientation="vertical">
-        {panels.map(p=><button type="button" role="tab" key={p.key} id={id+'-tab-'+p.key}
+        {panels.map(p=><button type="button" role="tab" key={p.instanceKey??p.key} data-placement-key={p.instanceKey} id={id+'-tab-'+p.key}
           aria-controls={id+'-panel-'+p.key} aria-selected={p.key===selected} aria-label={p.title} title={p.title}
           tabIndex={p.key===selected?0:-1} ref={node=>{if(node)buttons.current.set(p.key,node);else buttons.current.delete(p.key);}}
           onFocus={()=>{focusedOwner.current=p.key;}} onClick={()=>choose(p.key)} onKeyDown={event=>onKey(event,p.key)}>
@@ -115,7 +117,7 @@ export function SideDock({projectVisible,dockId,selection}: {projectVisible:bool
       </button>
     </div>
     <div className="ws-side-dock__body" id={id+'-body'} hidden={!expanded}>
-      {panels.map(p=><div key={p.key} className="ws-side-dock__panel" role="tabpanel" id={id+'-panel-'+p.key}
+      {panels.map(p=><div key={p.instanceKey??p.key} data-placement-key={p.instanceKey} className="ws-side-dock__panel" role="tabpanel" id={id+'-panel-'+p.key}
         aria-labelledby={id+'-tab-'+p.key} hidden={!expanded||p.key!==selected} tabIndex={expanded&&p.key===selected?0:-1}
         onFocusCapture={()=>{focusedOwner.current=p.key;}}>
         {expanded&&p.key===selected&&<SidePanelContent key={state.mode+':'+state.workspaceMode} panel={p} visiblePaneCount={listPanes(state.layoutTree).length} openSettings={()=>openSettings(p.key)}/>}

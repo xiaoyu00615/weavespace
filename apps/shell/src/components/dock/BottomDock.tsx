@@ -1,6 +1,7 @@
 import { useLayoutEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useBottomPanels } from '../../capabilities/CapabilityContext';
-import { resolveBottomPanelKey } from '../../capabilities/bottom-panels';
+import { resolveBottomPanelKey,type BottomPanelContribution } from '../../capabilities/bottom-panels';
+import type {WorkbenchRegionBinding} from '../../capabilities/workbench-region-panels.ts';
 import {
   getBrowserPreferenceStorage,
   readBottomDockHeight,
@@ -14,8 +15,9 @@ import { BottomPanelContent } from './BottomPanelContent';
 import './dock.css';
 
 /** Shell owns the container only. Provider lifetime is not an OS process lifetime. */
-export function BottomDock({projectVisible}: {projectVisible:boolean}) {
-  const panels=useBottomPanels();
+export function BottomDock({projectVisible,regionBinding}: {projectVisible:boolean;regionBinding?:WorkbenchRegionBinding<BottomPanelContribution>}) {
+  const legacyPanels=useBottomPanels(regionBinding===undefined);
+  const panels:readonly (BottomPanelContribution&{readonly instanceKey?:string})[]=regionBinding===undefined?legacyPanels:regionBinding.panels;
   const {state,dispatch}=useWorkspace();
   const [initialPreference]=useState(()=>readBottomDockPreference(getBrowserPreferenceStorage()));
   const [expanded,setExpanded]=useState(initialPreference.expanded);
@@ -121,7 +123,7 @@ export function BottomDock({projectVisible}: {projectVisible:boolean}) {
   if(!projectVisible || !active) return null;
   const bodyId=id+'-body';
   return (
-    <section ref={dockRef} className="ws-dock" aria-label="底部插件面板" data-expanded={expanded}>
+    <section ref={dockRef} className="ws-dock" aria-label="底部插件面板" data-expanded={expanded} data-page-region={regionBinding?.region?.id}>
       {expanded&&<div className="ws-dock__resize" role="separator" tabIndex={0}
         aria-label="调整底部面板高度" aria-orientation="horizontal"
         aria-valuemin={88} aria-valuemax={maxHeight} aria-valuenow={height} aria-valuetext={height+' 像素'}
@@ -168,7 +170,7 @@ export function BottomDock({projectVisible}: {projectVisible:boolean}) {
       <div id={bodyId} className="ws-dock__body" hidden={!expanded} style={{height:height+'px'}}>
         {expanded && <>
           <div className="ws-dock__tabs" role="tablist" aria-label="底部插件">
-            {panels.map(panel=><button type="button" role="tab" key={panel.key}
+            {panels.map(panel=><button type="button" role="tab" key={panel.instanceKey??panel.key} data-placement-key={panel.instanceKey}
               id={id+'-tab-'+panel.key} aria-controls={id+'-content-'+panel.key}
               aria-selected={selected===panel.key} tabIndex={selected===panel.key?0:-1}
               ref={node=>{if(node)buttons.current.set(panel.key,node);else buttons.current.delete(panel.key);}}
@@ -176,7 +178,7 @@ export function BottomDock({projectVisible}: {projectVisible:boolean}) {
               {panel.title}
             </button>)}
           </div>
-          {panels.map(panel=><div key={panel.key} className="ws-dock__panel" role="tabpanel"
+          {panels.map(panel=><div key={panel.instanceKey??panel.key} data-placement-key={panel.instanceKey} className="ws-dock__panel" role="tabpanel"
             id={id+'-content-'+panel.key} aria-labelledby={id+'-tab-'+panel.key}
             hidden={panel.key!==selected} tabIndex={panel.key===selected?0:-1}>
             {panel.key===selected && <BottomPanelContent key={panel.key} panel={panel} visiblePaneCount={listPanes(state.layoutTree).length} />}
