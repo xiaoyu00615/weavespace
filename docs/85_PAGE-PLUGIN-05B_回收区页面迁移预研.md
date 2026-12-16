@@ -1,6 +1,6 @@
 # PAGE-PLUGIN-05B-PRE · 回收区独立页面插件化
 
-日期：2026-12-16。状态：RED_VERIFIED / IMPLEMENT_A_CANDIDATE（A 阶段专项 CI 待核验）。
+日期：2026-12-16。状态：IMPLEMENT_A_VERIFIED / IMPLEMENT_B_PENDING。
 初稿调查基线 `031e99d0cd788d6abbfeddb450614b0c91bccfc5`；原待合并 #54 文档 `6f7028079f47877543a740d5d5975e59e742a808`、#55 实现 `2eddd560e4972755af1df3f89b4e353198e94aa6`（9 workflows / 25 jobs 全部首次通过；现均已合并，见 §7）。本草案仅基于已冻结 #55 的只读调查，文档分支从当前 main 创建，未引入候选生产提交。父 PR 已获批准并合并，当前进入合并后主线复验及消费者审计，冻结后才开始 RED。
 
 ## 1. 目标、边界
@@ -110,3 +110,6 @@ RED 预计 12 cases：R01 实际 manifest/factory；R02 runtime 停用后 alias/
 A 阶段不移除旧 core renderer，不修改 route/nav/command/frame/dialog；R01/R08 预计转绿，其余 7 项 RED 留给 B，实际结果待原始 CI；此为中间候选，不能交付。原 256 assertions 和 workflow 未改，全局 TrashProvider、Host、台账、文件树命令及业务 UI 未改。16 路径总预算余 10。先验证 A 双平台实际结果，再实施 B；如有额外回归先最小修复。禁止提前合并 main、发布、版本变更或启用 DSH。
 
 A 专项 run [49719063022](https://github.com/xiaoyu00615/weavespace/actions/runs/49719063022)：Ubuntu job 153157898714 原始日志已核验，exact SHA、50/50、48/48、Root/Shell typecheck、Shell build 全部通过；R01/R08 转绿，5 PASS / 7 预期 FAIL / 0 SKIP / 0 TODO，剩余 R02/03/04/05/07/09/11。Windows job 153157899155 类型检查和构建通过，真实 Chrome 重启及后续专项仍在运行；待双平台最终证据，暂不启动 B。
+
+### A 双平台验收完成
+固定 `8b3ec5e053776caf0da5f02b12fcd7ea2fdf6b57` / run 49719063022：Windows job 153157899155 原始日志 exact checkout、50/50、48/48、Root/Shell typecheck、Shell build、真实 Chrome profile restart 通过；与 Ubuntu 一致 5 PASS / 7 预期 FAIL / 0 SKIP / 0 TODO，R01/R08 转绿。A 两平台 artifact：Ubuntu 16962892238，Windows 16962967119（元数据已核验，ZIP 未独立解包）。RED 退出 1 为预定中间态，不等同全绿。A 无额外生产路径或测试修改；未宣称 05B 生命周期、导航或真实文件回收已完成。IMPLEMENT_A_VERIFIED / IMPLEMENT_B_PENDING。下一项只实施 B：共享迁移 alias、导航/命令、唯一宿主、弹窗陈旧点击拒绝；原 16 路径预算余 10，先核对最新 HEAD。无 main 合并、发布、DSH。
