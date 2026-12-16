@@ -10,6 +10,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createServer} from 'node:net';
 import {once} from 'node:events';
+import {verifyDiagnosticsPageLifecycle} from './diagnostics-page-lifecycle.mjs';
 
 const root=process.cwd(),evidence=process.env.WS_DIAG_MANAGED_EVIDENCE;
 if(process.platform!=='win32'||!evidence||!process.env.GITHUB_SHA)throw Error('isolated Windows CI fixture required');
@@ -34,10 +35,10 @@ async function stop(p){
  if(p.exitCode===null&&p.signalCode===null)throw Error('Owned process did not stop');
 }
 async function connect(endpoint){
- const ws=new WebSocket(endpoint),pending=new Map();let seq=0;
+ const ws=new WebSocket(endpoint),pending=new Map(),apiRequests=[];let seq=0;
  await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('CDP connect timeout')),5000);ws.onopen=()=>{clearTimeout(timer);resolve();};ws.onerror=()=>{clearTimeout(timer);reject(Error('CDP connection failed'));};});
- ws.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}};
- return {ws,send(method,params={}){return new Promise((resolve,reject)=>{const id=++seq,timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout '+method));},5000);pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({id,method,params}));});}};
+ ws.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(m.method==='Network.requestWillBeSent'){const path=new URL(m.params.request.url).pathname;if(path.startsWith('/api/'))apiRequests.push(path);}if(p){pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}};
+ return {ws,apiRequests,send(method,params={}){return new Promise((resolve,reject)=>{const id=++seq,timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout '+method));},5000);pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({id,method,params}));});}};
 }
 const nav='[data-primary-nav="plugin:weavespace.profile:profile"]',page='[data-primary-page="plugin:weavespace.profile:profile"]',name='[data-profile-name]',bio='[data-profile-bio]',save='[data-profile-save]';
 const select='[data-plugin-select="weavespace.profile"]',toggle='[data-plugin="weavespace.profile"]';
@@ -68,7 +69,7 @@ async function launch(label){
  cdp=await until(()=>browser.exitCode===null&&existsSync(portFile)&&Number(readFileSync(portFile,'utf8').split(/\r?\n/)[0]),'Chrome CDP port');
  const target=await until(async()=>{const rows=await (await fetch('http://127.0.0.1:'+cdp+'/json/list',{signal:AbortSignal.timeout(1000)})).json();return rows.find(t=>t.type==='page'&&t.url===url);},'Shell page');
  p=await connect(target.webSocketDebuggerUrl);
- await p.send('Runtime.enable');await p.send('Page.enable');await p.send('Page.bringToFront');
+ await p.send('Runtime.enable');await p.send('Page.enable');await p.send('Network.enable');await p.send('Page.bringToFront');
  await wait('!!document.querySelector("#workbench-nav-projects")','Shell navigation');
 }
 async function closeBrowser(){
@@ -197,6 +198,15 @@ try{
   await choose(level,'ERROR');assert.equal(await ev(q('[data-diagnostic-export]')+'.disabled'),true);
   pass('DIAG04A-BROWSER',{scope:'actual browser download, loaded snapshot order, no extra request, privacy and dirty filter denial',count:exported.count});
  }finally{downloadControl.ws.close();}
+ await verifyDiagnosticsPageLifecycle({ev,wait,click,fill,delay,ready,snapshot,assertPrivate,currentRun,oldRun,
+  countReads:()=>p.apiRequests.filter(path=>path==='/api/diagnostics/read').length,
+  createWhileDisabled:async()=>{await createFile(canary+'-disabled.md');return recorder.snapshot().filter(r=>r.event==='FILE_OPERATION_RESULT').length;},
+  closeBrowser,launch,screenshot,pass,ensureManaged:async()=>{
+   await click('#workbench-nav-projects');
+   for(let i=0;i<50;i++){if(await managedReady())return;await delay(100);}
+   if((await startupFacts()).mode==='demo'){await click('.toolbar__mode');await click('[role="group"][aria-label="模式"] .toolbar__option:first-of-type');}
+   await until(managedReady,'managed project ready after disabled restart');
+  }});
  await closeBrowser();await closeHost();
  assert.ok(existsSync(join(storeDir,'diagnostics-v1','owner-v1'))&&!existsSync(join(storeDir,'workspace.lock')));
  console.log('DIAG03C-BROWSER real managed Host native history pause resume filters privacy viewport PASS');
