@@ -168,6 +168,22 @@ try{
    assert.equal(facts.forced,false);assert.equal(facts.forceCode,'ERR_PLUGIN_DEACTIVATE_BLOCKED');
    assert.equal(facts.activeAfter,true);assert.equal(facts.fakeRoute,'projects');assert.equal(facts.dsh,false);
  });
+ await test('P06B-real-registry-projection-and-empty-binding-does-not-fallback',async()=>{
+   const facts=JSON.parse(await ev("document.querySelector('#p06a-result').textContent")).regionFacts;
+   const page='plugin:weavespace.project-workbench:projects';
+   assert.deepEqual(facts,{side:'side-dock',bottom:'bottom-dock',sideKeys:['weavespace.workspace-summary:pane-summary'],bottomKeys:['weavespace.dock-status:workspace-status'],tuples:[JSON.stringify([page,'bottom-dock','weavespace.dock-status','workspace-status']),JSON.stringify([page,'side-dock','weavespace.workspace-summary','pane-summary'])],sameProjection:true,headlessRegions:0,spoofRegions:0});
+   const factsDom=()=>ev("({sideTabs:document.querySelectorAll('.ws-side-dock__tabs [role=tab]').length,bottom:!!document.querySelector('.ws-dock'),settingsDisabled:document.querySelector('.ws-side-dock__settings').disabled,sideRegion:document.querySelector('.ws-side-dock').dataset.pageRegion??null})");
+   try{
+    await click('#p06b-legacy');await wait("!!document.querySelector('.ws-dock')&&!!document.querySelector('.ws-side-dock__tabs [role=tab]')");
+    const legacy=await factsDom();assert.ok(legacy.sideTabs>0&&legacy.bottom&&!legacy.settingsDisabled);assert.equal(legacy.sideRegion,null);
+    await click('#p06b-empty');await wait("!document.querySelector('.ws-dock')&&!document.querySelector('.ws-side-dock__tabs [role=tab]')");
+    const empty=await factsDom();assert.deepEqual(empty,{sideTabs:0,bottom:false,settingsDisabled:true,sideRegion:null});
+    await shot('p06b-empty-binding');
+    await click('#p06b-legacy');await wait("!!document.querySelector('.ws-dock')&&!!document.querySelector('.ws-side-dock__tabs [role=tab]')");
+    assert.deepEqual(await factsDom(),legacy);
+    report.snapshots.push({case:'P06B',regionFacts:facts,legacy,empty,restored:true});
+   }finally{await click('#p06b-close');}
+ });
  await test('P06A-real-shell-missing-and-faulted-workbench-recovery',async()=>{
    const recovery='[data-workbench-recovery=true]',alert=recovery+' [role=alert]';
    const visible=selector=>'!!document.querySelector('+JSON.stringify(selector)+')?.getClientRects().length';
@@ -242,7 +258,7 @@ try{
    }
    await send('Emulation.clearDeviceMetricsOverride');
  });
- exit=report.cases.length===12&&report.cases.every(x=>x.ok)?0:1;
+ exit=report.cases.length===13&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'lifecycle-browser.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);
