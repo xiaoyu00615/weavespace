@@ -210,13 +210,13 @@ export function projectPageRegionPlacements(
   for(const candidate of candidates)counts.set(candidate.identity,(counts.get(candidate.identity)??0)+1);
   const unique=candidates.filter(candidate=>{
     if(counts.get(candidate.identity)===1)return true;
-    rejected.push({...candidate,reason:'duplicate-placement'});return false;
+    rejected.push({pluginId:candidate.pluginId,contributionLocalId:candidate.contributionLocalId,pageKey:candidate.pageKey,regionId:candidate.regionId,reason:'duplicate-placement'});return false;
   }).sort((a,b)=>a.order-b.order||compare(a.pluginId,b.pluginId)||compare(a.contributionLocalId,b.contributionLocalId)||compare(a.pageKey,b.pageKey)||compare(a.regionId,b.regionId));
   const accepted:PageRegionProjectedPlacement[]=[],used=new Map<string,number>();
   for(const candidate of unique){
     const region=regionMap.get(placementIdentity(candidate.pageKey,candidate.regionId))!;
     const key=placementIdentity(candidate.pageKey,candidate.regionId),count=used.get(key)??0;
-    if(count>=region.capacity){rejected.push({...candidate,reason:'capacity-exceeded'});continue;}
+    if(count>=region.capacity){rejected.push({pluginId:candidate.pluginId,contributionLocalId:candidate.contributionLocalId,pageKey:candidate.pageKey,regionId:candidate.regionId,reason:'capacity-exceeded'});continue;}
     used.set(key,count+1);
     accepted.push(Object.freeze({
       pageKey:candidate.pageKey,regionId:candidate.regionId,pluginId:candidate.pluginId,
