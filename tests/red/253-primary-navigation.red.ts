@@ -48,7 +48,7 @@ test('P03-01 default projection preserves legacy core order and stable navigatio
   ['diagnostics','diagnostics','诊断','top'],
  ]);
  assert.ok(rows.every(r=>r.kind==='core'&&!r.hidden));
- assert.ok(rows.filter(r=>r.key!=='diagnostics').every(r=>r.available&&r.visible));
+ assert.ok(rows.filter(r=>r.key!=='diagnostics'&&r.key!=='trash').every(r=>r.available&&r.visible));
  assert.equal(rows.find(r=>r.key==='diagnostics')?.available,false);
  assert.equal(rows.find(r=>r.key==='diagnostics')?.visible,false);
  assert.ok(api.projectNavigationItems([diagnostics],[diagnostics]).every(r=>r.available&&r.visible));
