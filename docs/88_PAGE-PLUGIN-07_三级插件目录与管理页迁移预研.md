@@ -1,6 +1,6 @@
 # PAGE-PLUGIN-07 · 三级插件目录与管理页迁移 PRE
 
-状态：PRE_FROZEN / RED_NEXT；§5 为冻结后的权威补充，§1–4 保留历史候选。固定 main `af125b572291a74945bb247397063eed412c6cdf`，PR #61 已合并，9 workflows / 22 jobs 最新尝试全部成功。首次 B04 失败 Run 49786782925 attempt1 job 153383782114 / artifact 16993803184；同 SHA attempt2 job 153390782619 原始日志 B01–B13 PASS exit0，artifact 16994977512。候选 84dc8b48 与 main 文件差异为0；无生产修复，根因未知，不宣称已修复偶发问题，保留历史风险。禁止发布、启用 DSH、提前合并。
+状态：PRE_FROZEN / 07A_IMPLEMENTED / MANAGER_RED_REMAINS；§5 为冻结后的权威补充，§1–4 保留历史候选。固定 main `af125b572291a74945bb247397063eed412c6cdf`，PR #61 已合并，9 workflows / 22 jobs 最新尝试全部成功。首次 B04 失败 Run 49786782925 attempt1 job 153383782114 / artifact 16993803184；同 SHA attempt2 job 153390782619 原始日志 B01–B13 PASS exit0，artifact 16994977512。候选 84dc8b48 与 main 文件差异为0；无生产修复，根因未知，不宣称已修复偶发问题，保留历史风险。禁止发布、启用 DSH、提前合并。
 
 ## 1. 范围与源码查重
 基线完整 tree 非 truncated，13 个顶层 manifest（12 个 Shell 插件 + 独立 agnes adapter）；无 plugin-manager manifest，canonical `plugin:weavespace.plugin-manager:plugins` 已在 primary-page-descriptor.ts 保留。新增管理页后预期 Shell 随包 13 项；Host adapter 只在可信 Host snapshot 可见，不作为固定 Shell 数量。最终通过真实 registry 与各 fixture 的实际组合确认，不能全局盲目加1。
@@ -52,3 +52,20 @@ PRE 固定 911b16fe24b63fb3d723bed8435b269fe9aa65e1；Run 49789602235，Ubuntu j
 - C（7）：plugins/plugin-manager/{manifest.json,client.ts}（新）、apps/shell/src/{App.tsx,capabilities/CapabilityContext.tsx,capabilities/primary-pages.ts,layout/ShellLayout.tsx,components/PrimaryPageContent.tsx}。registry.ts 已计 A。另预批准条件路径 components/WorkbenchSectionPage.tsx（删除）、components/PluginManagerRecovery.tsx（新）、components/plugin-catalog/catalog-responsive.css、components/PluginPanel.css（D，按实际最小变更）；合计最多23。若其他路径确需修改（例如导航模型、样式或保护细节），先提交路径理由/重新冻结，不悄悄扩张。现有 primary-page-descriptor、navigation-model、preferences、Runtime、Host、AI work-state、P04 projector 保持；不得新增持久化或第二注册表。未限定 test/docs/CI 路径数，但须记录清单。新模块目标50–200行，>250说明；旧 registry/stylesheet 不作无关全量重构。
 
 **冻结测试路径与门禁：** 259-plugin-catalog-hierarchy.test.ts 先置 tests/red/（或 suites 中明确隔离执行的独立 RED；不得污染 main）；真实 manifest/source 缺失负对照、纯投影语义、旧 CAT/primary/region 正对照。测试命中重点 165 A07–09（保留分类 selector/unique，fixture 32+ 不全局加1）、190 PAGE01 真实 Shell 800×560 强化完整可见行/可点击末尾、166 retained/dirty 与管理页故障恢复、ai-chat-managed B01 expectedPlugins 精确增加 manager（生产组合独有，headless 不加），ai-image-chat-managed 既有 side-panels filter 不变。23/172/190/252/253/254/255/256/257/258 旧断言保留；除真实注册/路由契约更新外不得减弱。P07-08 800×560 要求 list 独立滚动区可完整显示至少两条实际行，若短窗采用 manager 内单列纵向滚动则完整显示并实际点击末尾；外页/窗口不滚动、不横向溢出，保留详情、焦点与搜索。验证真实 DOM hit-test + pointer dispatch，不以 JS click 替代；真实 165/166/190/AI/Host/P0 回归与所有现有触发工作流。首次 RED 日志/ZIP 保存后才实施 A→B→C→D。测试运行前核验固定 SHA 与 main 未变；无 release/DSH。
+
+
+## 6. PAGE-PLUGIN-07A 实现与双平台复验（2026-12-16）
+
+固定 main 仍为 \`af125b572291a74945bb247397063eed412c6cdf\`；PR #62 当前实现基线 \`c5cb7088f213f3fe00bd024ee7d42d9620aca46b\`。07A 只改动冻结的 A 路径，没有开始 UI 拆分或管理页迁移。
+
+**已实现：**
+- 新增 \`apps/shell/src/components/plugin-catalog/catalog-placement-model.ts\`（178 行纯数据投影）：按唯一 pluginId 汇总；相同重复事实去重，冲突事实 fail closed 且不暴露首条插件对象；accepted placement 必须同时匹配唯一 Registry row、ACTIVE owner、installed+active page、owner-bound active region、capability 和 P04 tuple key；declared 仅来自可信 Shell 静态声明，要求插件存在、manifest capability 匹配、page/region 当前有效；accepted 优先于同 tuple declared；多位置保留多 location，不增加 pluginCount；Host-only row 单列 global-service，未知 UI 能力保持 unplaced。全程不 render/activate/持久化，不复制 P04 排序或容量算法。
+- \`ShellCapabilityRegistry.catalogProjection()\` 组合现有 \`list()\`、\`installedPrimaryPages()\`、active \`primaryPages()\`、\`collectPageRegions\` 与 \`projectWorkbenchRegionPanels(...).projection\`，统一输出目录只读投影；Registry 仍是插件生命周期和身份事实唯一来源。
+- \`packages/contracts/project-workbench-regions.ts\` 新增 summary / AI chat / Dock status 的共享身份与静态位置声明。三个 client 改为使用共享 contributionLocalId；Registry 只在 manifest id 与 provides capability 精确匹配时提供声明。插件停用时可显示 trusted declared，但不会伪装 accepted 或触发实现解析。
+- 259 RED 追加 R13，验证静态身份、Manifest capability 与三个 client 共用常量一致。
+
+**双平台证据：** AI-UX Run \`49801573976\`，Ubuntu job \`153434799195\`、Windows job \`153434799868\`。两端 Root/Shell typecheck + build 均 SUCCESS；原有 PAGE/REGION 基线各 81/81 PASS；P07 共 13 条测试各 9 PASS / 4 FAIL。R04–R11、R13 均双平台 PASS；仅 R01、R02、R03、R12 保留 RED，分别属于后续管理页 manifest/生命周期/核心路由与真实 composition，不属于 07A 数据投影失败。早期提交中的 TS 类型导入错误和 R13 测试导入遗漏均已修正；本 SHA 无 TS/build failure。
+
+同 SHA 触发的 DOC-TOOLS focused、DOC-TOOLS native editor、AI-IMAGE-01A、AI-IMAGE-01B workflows 均 SUCCESS；V0.1 AI provider settings 的真实浏览器 job 在此记录时仍运行中。不得把 AI-UX 总 workflow 的预期 RED 误报为全绿。原始首次 RED Run \`49793740292\` 与 07A Run \`49801573976\` 的 Windows/Ubuntu artifacts 均保留。
+
+**07A 结论：** 数据投影、可信静态声明与 Registry 接线完成；07A 相关 9 条测试双平台通过，旧基线无回归。保留 4 条管理页 RED，继续 07B 目录 UI 组件拆分；07C 再创建 manager manifest/client、保护注册及 Core recovery。没有合并 main、发布或启用 DSH。
