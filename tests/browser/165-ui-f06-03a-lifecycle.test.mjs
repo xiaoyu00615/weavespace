@@ -235,11 +235,12 @@ try{
      await wait(exists('#workbench-nav-plugins'));
      await nativeClick('#workbench-nav-plugins');
      await wait(visible(recovery));
-     assert.equal(await ev("document.querySelector('.workbench-page')?.dataset.pageKind"),'plugins');
+     assert.equal(await ev("document.querySelector('.workbench-page:not([data-workbench-recovery])')?.dataset.pageKind"),'plugins');
      if(mode==='missing'){
       assert.equal(await ev(recovery+".dataset.managerTrusted"),'false');
       assert.equal(await ev(exists('[data-plugin-manager-retry]')),false,'missing manager must not expose a retry action');
      }else{
+      await wait(recovery+".dataset.managerActive==='true'");
       assert.equal(await ev(recovery+".dataset.managerTrusted"),'true');
       assert.equal(await ev(recovery+".dataset.managerActive"),'true');
       assert.equal(await ev(exists('[data-plugin-manager-retry]')),true);
@@ -252,7 +253,7 @@ try{
       assert.equal(await ev(exists(recovery)),false,'successful retry replaces the recovery surface');
      }
      await delay(250);
-     assert.equal(await ev("document.querySelector('.workbench-page')?.dataset.pageKind"),'plugins','no automatic navigation loop');
+     assert.equal(await ev("document.querySelector('.workbench-page:not([data-workbench-recovery])')?.dataset.pageKind"),'plugins','no automatic navigation loop');
      await shot('p07c04-'+mode+'-recovery');
      await nativeClick('.workbench-page__back');
      await wait("document.activeElement?.id==='workbench-nav-projects'");
