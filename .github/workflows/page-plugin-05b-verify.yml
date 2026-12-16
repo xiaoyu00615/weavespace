@@ -11,6 +11,7 @@ on:
       - 'apps/shell/src/commands/**'
       - 'apps/shell/src/components/TrashDeleteDialog.tsx'
       - 'apps/shell/src/components/TrashPanel.tsx'
+      - 'apps/shell/src/components/PrimaryPageContent.tsx'
       - 'apps/shell/src/layout/ShellLayout.tsx'
       - 'apps/shell/src/navigation/**'
       - 'apps/shell/src/preferences/workbench-preferences.ts'
