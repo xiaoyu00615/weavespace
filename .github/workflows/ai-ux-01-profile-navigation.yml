@@ -1,7 +1,7 @@
 name: WeaveSpace AI-UX-01 primary page and profile
 on:
   push:
-    branches: [wip/ai-ux-01-profile-navigation, wip/v015-nav-fixed-icons, wip/v015-responsive-pages, candidate/plugin-catalog-final, feat/page-plugin-02-primary-contributions, feat/page-plugin-03-navigation-projection, feat/page-plugin-04-regions-red, feat/page-plugin-05a-diagnostics-red, feat/page-plugin-05b-trash-red, feat/page-plugin-06a-workbench-red]
+    branches: [wip/ai-ux-01-profile-navigation, wip/v015-nav-fixed-icons, wip/v015-responsive-pages, candidate/plugin-catalog-final, feat/page-plugin-02-primary-contributions, feat/page-plugin-03-navigation-projection, feat/page-plugin-04-regions-red, feat/page-plugin-05a-diagnostics-red, feat/page-plugin-05b-trash-red, feat/page-plugin-06a-workbench-pre, feat/page-plugin-06a-workbench-red]
 permissions:
   contents: read
 jobs:
@@ -101,6 +101,20 @@ jobs:
           echo 'P05B existing plugin paths:'
           git ls-tree -r --name-only HEAD -- plugins/trash-page
           wc -l p05b-consumers.txt p05b-production-consumers.txt p05b-trash-literals.txt
+      - name: PAGE-PLUGIN-06A fixed workbench consumer inventory
+        if: github.ref_name == 'feat/page-plugin-06a-workbench-pre'
+        shell: bash
+        run: |
+          set -euo pipefail
+          pattern='project-workbench|workbench-nav-projects|navigate\.projects|ShellLayout|PrimaryPageContent|WorkbenchPageFrame|findActiveCorePage|isMigratedCoreAlias|resolvePrimaryNavKey|persistableNavKey|projectNavigationItems|workspace\.primary-page|workspace\.page-region|projectVisible|onProjects|canDeactivate|setEnabled|shouldActivatePlugin|expectedPlugins|data-plugin-select|CoreNavKey|SET_NAV_KEY'
+          git grep -nI -E "$pattern" HEAD -- apps packages plugins tests tools .github/workflows > p06a-consumers.txt
+          git grep -lI -E "$pattern" HEAD -- apps packages plugins > p06a-production-consumers.txt
+          git grep -nI -E "['\"]projects['\"]" HEAD -- apps packages plugins tests tools > p06a-projects-literals.txt
+          git grep -nI -E 'expectedPlugins|weavespace\.diagnostics-page|weavespace\.trash-page|weavespace\.project-workbench|data-plugin-select' HEAD -- tests tools .github/workflows > p06a-catalog-consumers.txt
+          git ls-tree -r --name-only HEAD -- plugins > p06a-plugin-paths.txt
+          echo 'P06A exact checkout:' "$(git rev-parse HEAD)"
+          cat p06a-production-consumers.txt
+          wc -l p06a-consumers.txt p06a-production-consumers.txt p06a-projects-literals.txt p06a-catalog-consumers.txt p06a-plugin-paths.txt
       - name: PAGE-PLUGIN-06A additional catalog count and selector inventory
         if: github.ref_name == 'feat/page-plugin-06a-workbench-red'
         shell: bash
@@ -181,7 +195,7 @@ jobs:
           set -o pipefail
           node --experimental-strip-types --test tests/red/256-trash-page.red.ts 2>&1 | tee p05b-trash.tap
       - name: PAGE-PLUGIN-06A unchanged page baseline
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && github.ref_name == 'feat/page-plugin-06a-workbench-red' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (github.ref_name == 'feat/page-plugin-06a-workbench-red' || github.ref_name == 'feat/page-plugin-06a-workbench-pre') }}
         shell: bash
         run: |
           set -o pipefail
@@ -221,6 +235,11 @@ jobs:
             p05b-trash-literals.txt
             p05b-prior-pages.tap
             p05b-trash.tap
+            p06a-consumers.txt
+            p06a-production-consumers.txt
+            p06a-projects-literals.txt
+            p06a-catalog-consumers.txt
+            p06a-plugin-paths.txt
             p06a-count-selectors.txt
             p06a-numeric-consumers.txt
             p06a-count-paths.txt
