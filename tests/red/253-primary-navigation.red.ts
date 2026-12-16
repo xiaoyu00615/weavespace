@@ -36,6 +36,7 @@ class MemoryStorage implements PreferenceStorage{
 }
 const KEY='ws:preferences:v1:primary-navigation';
 const profile=page('weavespace.profile','profile','个人资料','bottom',0);
+const diagnostics=page('weavespace.diagnostics-page','diagnostics','诊断','top',3,'diagnostics');
 
 test('P03-01 default projection preserves legacy core order and stable navigation identities',async()=>{
  const api=await model();
@@ -46,7 +47,11 @@ test('P03-01 default projection preserves legacy core order and stable navigatio
   ['plugins','plugins','插件','top'],
   ['diagnostics','diagnostics','诊断','top'],
  ]);
- assert.ok(rows.every(r=>r.kind==='core'&&r.available&&r.visible&&!r.hidden));
+ assert.ok(rows.every(r=>r.kind==='core'&&!r.hidden));
+ assert.ok(rows.filter(r=>r.key!=='diagnostics').every(r=>r.available&&r.visible));
+ assert.equal(rows.find(r=>r.key==='diagnostics')?.available,false);
+ assert.equal(rows.find(r=>r.key==='diagnostics')?.visible,false);
+ assert.ok(api.projectNavigationItems([diagnostics],[diagnostics]).every(r=>r.available&&r.visible));
  assert.equal(rows.find(r=>r.key==='projects')?.protected,true);
  assert.equal(rows.find(r=>r.key==='plugins')?.protected,true);
 });
@@ -75,7 +80,7 @@ test('P03-03 trusted preferences reorder, hide and move pages while project stay
   {key:profile.key,position:'top',hidden:false},
   {key:'trash',position:'bottom',hidden:true},
  ];
- const rows=api.projectNavigationItems([profile],[profile],prefs);
+ const rows=api.projectNavigationItems([profile,diagnostics],[profile,diagnostics],prefs);
  assert.deepEqual(rows.filter(r=>r.position==='top'&&r.visible).map(r=>r.key),[
   'projects','plugins','diagnostics',profile.key,
  ]);

@@ -53,6 +53,18 @@ test('DIAG03B2-04 pause cancels late response, resume same cursor, filters reset
  pending[2].resolve(ready());await advance;assert.equal(s.snapshot().rows.length,0);
  allowed=false;s.invalidate();pending[3].resolve(ready());await tick();assert.equal(s.snapshot().phase,'denied');assert.equal(s.snapshot().rows.length,0);assert.ok(resets>=3);s.dispose();
 });
+test('P05A-07 dispose cancels in-flight read and rejects late response or restart',async()=>{
+ const pending:{resolve:(v:DiagnosticPage)=>void;signal:AbortSignal}[]=[];
+ let publications=0,resets=0;
+ const client:DiagnosticClient={reset(){resets++;},read(_q,_cursor,signal){return new Promise(resolve=>pending.push({resolve,signal}));}};
+ const session=createDiagnosticSession(client,query,()=>{publications++;},()=>true);
+ session.start(query);assert.equal(pending.length,1);
+ const before=publications,resetBefore=resets;session.dispose();
+ assert.equal(pending[0].signal.aborted,true);assert.equal(resets,resetBefore+1);
+ pending[0].resolve(ready());await tick();
+ assert.equal(publications,before);assert.deepEqual(session.snapshot().rows,[]);
+ session.start(query);session.resume();await session.next();assert.equal(pending.length,1);
+});
 test('DIAG03B2-05 gap/stale pauses and requires restart; view bounded without content deduplication',async()=>{
  let page:DiagnosticPage={...ready(),rows:Array(100).fill(row)} as DiagnosticPage;
  let requests=0;const client:DiagnosticClient={reset(){},async read(){requests++;return page;}};

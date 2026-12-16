@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from 'react';
-import { renderPrimaryPageSafely, type PrimaryPageContribution } from '../capabilities/primary-pages.ts';
+import { findActiveCorePage, renderPrimaryPageSafely, type PrimaryPageContribution } from '../capabilities/primary-pages.ts';
 import { WorkbenchPageFrame } from './WorkbenchPageFrame.tsx';
 function Failure(){return <p role="alert">此插件页面无法显示，可在插件页重新启用。</p>;}
 class PageBoundary extends Component<{children:ReactNode},{failed:boolean}>{
@@ -12,7 +12,9 @@ function PageBody({page}:{page:PrimaryPageContribution}){
  return result.ok?result.node as ReactNode:<Failure/>;
 }
 export function PrimaryPageContent({page}:{page:PrimaryPageContribution}){
- return <WorkbenchPageFrame title={page.title} identity={page.key} primaryKey={page.key}>
+ const diagnostics=!!findActiveCorePage([page],'diagnostics');
+ return <WorkbenchPageFrame title={page.title} identity={page.key} primaryKey={page.key}
+  kind={diagnostics?'diagnostics':'standard'} description={diagnostics?'查看工作台当前状态，按需检查本机 Host 连接，不扫描或修改文件。':undefined}>
   <PageBoundary key={page.key}><PageBody page={page}/></PageBoundary>
  </WorkbenchPageFrame>;
 }

@@ -67,7 +67,7 @@ test('AIUX01-P02 deterministic positions, bounded descriptor, no discovery rende
 test('AIUX01-P03 core routes preserved; unknown/disabled plugin falls back; V1 projection',async()=>{
  const n=await nav();const key='plugin:example.good:page';
  for(const core of ['projects','plugins','trash','diagnostics']){
-  assert.equal(n.resolvePrimaryNavKey([],core),core);
+  assert.equal(n.resolvePrimaryNavKey([],core),core==='diagnostics'?'projects':core);
   assert.equal(n.persistableNavKey(core),core);
  }
  assert.equal(n.resolvePrimaryNavKey([{key}],key),key);
