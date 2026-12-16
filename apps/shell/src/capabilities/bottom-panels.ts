@@ -14,8 +14,11 @@ export interface BottomPanelContribution extends BottomPanelCapability {
 }
 const compare = (a: string,b: string) => a < b ? -1 : a > b ? 1 : 0;
 
-/** One contribution per active owner. Viewer-style provider fallback is forbidden here. */
-export function collectBottomPanels(runtime: Pick<PluginRuntime,'providersOf'|'resolveCapability'>): readonly BottomPanelContribution[] {
+/** One contribution per active owner. Keep the legacy Dock cap separate from per-region allocation. */
+export function collectBottomPanels(
+  runtime: Pick<PluginRuntime,'providersOf'|'resolveCapability'>,
+  scope: 'legacy' | 'page-region' = 'legacy',
+): readonly BottomPanelContribution[] {
   const panels: BottomPanelContribution[] = [];
   for (const provider of runtime.providersOf(BOTTOM_PANEL_CAPABILITY)) {
     const {pluginId}=provider;
@@ -52,7 +55,9 @@ export function collectBottomPanels(runtime: Pick<PluginRuntime,'providersOf'|'r
       // An invalid descriptor cannot prevent another active provider from contributing.
     }
   }
-  return panels.sort((a,b)=>a.order-b.order || compare(a.key,b.key)).slice(0,MAX_BOTTOM_PANELS);
+  panels.sort((a,b)=>a.order-b.order || compare(a.key,b.key));
+  // Page-region projection applies its own target-specific capacity and placement order.
+  return scope==='page-region' ? panels : panels.slice(0,MAX_BOTTOM_PANELS);
 }
 
 export function resolveBottomPanelKey(panels: readonly Pick<BottomPanelContribution,'key'>[], requested: string|null): string|null {
