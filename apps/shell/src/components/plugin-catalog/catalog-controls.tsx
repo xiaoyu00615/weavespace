@@ -11,11 +11,12 @@ const PRIMARY_PAGES = '@primary-pages';
 const GLOBAL_SERVICES = '@global-services';
 const UNPLACED = '@unplaced';
 
-export function PluginCatalogHeader({ counts, activeCount, disabledCount, conflictCount, query, viewMode, onQueryChange, onViewModeChange }: {
+export function PluginCatalogHeader({ counts, activeCount, disabledCount, conflictCount, query, viewMode, ready, onQueryChange, onViewModeChange }: {
   counts: PluginCategoryCounts;
   activeCount: number;
   disabledCount: number;
   conflictCount: number;
+  ready: boolean;
   query: string;
   viewMode: PluginViewMode;
   onQueryChange: (value: string) => void;
@@ -26,13 +27,13 @@ export function PluginCatalogHeader({ counts, activeCount, disabledCount, confli
       <div className="plugin-manager__heading">
         <div className="plugin-manager__title-row">
           <h2>插件中心</h2>
-          <span className="plugin-manager__count">{counts.all}</span>
+          <span className="plugin-manager__count">{ready ? counts.all : '…'}</span>
         </div>
         <p>按页面与功能区块定位扩展，查看能力、状态与权限。</p>
         <div className="plugin-manager__summary">
-          <span><i className="plugin-manager__summary-dot plugin-manager__summary-dot--active" />{activeCount} 个已启用</span>
-          <span><i className="plugin-manager__summary-dot" />{disabledCount} 个未启用</span>
-          {conflictCount > 0 && <span>{conflictCount} 个身份待核验</span>}
+          <span><i className="plugin-manager__summary-dot plugin-manager__summary-dot--active" />{ready ? activeCount : '—'} 个已启用</span>
+          <span><i className="plugin-manager__summary-dot" />{ready ? disabledCount : '—'} 个未启用</span>
+          {ready && conflictCount > 0 && <span>{conflictCount} 个身份待核验</span>}
         </div>
       </div>
       <div className="plugin-manager__toolbar">
@@ -62,10 +63,11 @@ export function PluginCatalogHeader({ counts, activeCount, disabledCount, confli
   );
 }
 
-export function PluginCategoryNav({ category, categories, counts, onChange }: {
+export function PluginCategoryNav({ category, categories, counts, ready, onChange }: {
   category: PluginCategoryFilter;
   categories: readonly (typeof PLUGIN_CATEGORIES)[number][];
   counts: PluginCategoryCounts;
+  ready: boolean;
   onChange: (value: PluginCategoryFilter) => void;
 }) {
   return (
@@ -73,13 +75,13 @@ export function PluginCategoryNav({ category, categories, counts, onChange }: {
       <button type="button" data-plugin-category="all"
         className={category === 'all' ? 'plugin-manager__category-button plugin-manager__category-button--active' : 'plugin-manager__category-button'}
         aria-pressed={category === 'all'} onClick={() => onChange('all')}>
-        <span>全部插件</span><span className="plugin-manager__category-count">{counts.all}</span>
+        <span>全部插件</span><span className="plugin-manager__category-count">{ready ? counts.all : '—'}</span>
       </button>
       {categories.map((item) => (
         <button key={item.id} type="button" data-plugin-category={item.id}
           className={category === item.id ? 'plugin-manager__category-button plugin-manager__category-button--active' : 'plugin-manager__category-button'}
           aria-pressed={category === item.id} onClick={() => onChange(item.id)}>
-          <span>{item.label}</span><span className="plugin-manager__category-count">{counts[item.id]}</span>
+          <span>{item.label}</span><span className="plugin-manager__category-count">{ready ? counts[item.id] : '—'}</span>
         </button>
       ))}
     </nav>
@@ -175,12 +177,13 @@ export function PluginPlacementNav({ items, pageKey, regionId, onPageChange, onR
   );
 }
 
-export function PluginStatusFilters({ status, allCount, enabledCount, disabledCount, resultCount, onChange }: {
+export function PluginStatusFilters({ status, allCount, enabledCount, disabledCount, resultCount, ready, onChange }: {
   status: PluginStatusFilter;
   allCount: number;
   enabledCount: number;
   disabledCount: number;
   resultCount: number;
+  ready: boolean;
   onChange: (value: PluginStatusFilter) => void;
 }) {
   const counts = { all: allCount, enabled: enabledCount, disabled: disabledCount };
@@ -190,10 +193,10 @@ export function PluginStatusFilters({ status, allCount, enabledCount, disabledCo
         <button key={item.key} type="button"
           className={status === item.key ? 'plugin-manager__filter plugin-manager__filter--active' : 'plugin-manager__filter'}
           aria-pressed={status === item.key} onClick={() => onChange(item.key)}>
-          {item.label}<span>{counts[item.key]}</span>
+          {item.label}<span>{ready ? counts[item.key] : '—'}</span>
         </button>
       ))}
-      <span className="plugin-manager__result-count">显示 {resultCount} / {allCount} 个插件</span>
+      <span className="plugin-manager__result-count">{ready ? '显示 ' + resultCount + ' / ' + allCount + ' 个插件' : '正在读取插件注册表…'}</span>
     </div>
   );
 }

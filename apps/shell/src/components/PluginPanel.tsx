@@ -141,15 +141,15 @@ export function PluginPanel() {
   return (
     <section className="plugin-manager" aria-label="插件中心">
       <PluginCatalogHeader
-        counts={counts} activeCount={ready ? activeCount : 0}
+        counts={counts} ready={ready} activeCount={activeCount}
         disabledCount={ready ? disabledCount : 0} conflictCount={ready ? conflictCount : 0}
         query={query} viewMode={viewMode} onQueryChange={setQuery} onViewModeChange={changeViewMode}
       />
-      <PluginCategoryNav category={category} categories={categories} counts={counts} onChange={changeCategory} />
+      <PluginCategoryNav category={category} categories={categories} counts={counts} ready={ready} onChange={changeCategory} />
       <PluginPlacementNav items={items} pageKey={pageKey} regionId={regionId} onPageChange={changePage} onRegionChange={changeRegion} />
       <PluginStatusFilters
         status={status} allCount={ready ? items.length : 0} enabledCount={ready ? activeCount : 0}
-        disabledCount={ready ? disabledCount : 0} resultCount={ready ? visiblePlugins.length : 0}
+        disabledCount={disabledCount} resultCount={visiblePlugins.length} ready={ready}
         onChange={setStatus}
       />
 
