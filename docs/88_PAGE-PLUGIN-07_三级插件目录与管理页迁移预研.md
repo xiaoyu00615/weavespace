@@ -163,22 +163,23 @@ PRE 固定 911b16fe24b63fb3d723bed8435b269fe9aa65e1；Run 49789602235，Ubuntu j
 **下一项 PAGE-PLUGIN-07C-04：** 实现最小独立 Core Recovery 页面与故障状态编排。缺失/停用/激活失败/渲染异常时均留在 canonical `plugins` 路由；只有可信 manager owner 可重试，重试复用现有 Registry `setEnabled` 与 PageBoundary/reset 能力；提供返回项目入口；双页故障不得自动导航循环，不得借恢复 UI 绕过 protected guard。先为 missing / spoof / quarantined / render throw / retry success / retry failure / no-loop 写 RED 和真实焦点、鼠标验收，再实现 50–200 行恢复模块。07C-05 才迁移 ShellLayout 到通用 `PrimaryPageContent` / `PageBoundary`，删除旧 `WorkbenchSectionPage` 的 PluginPanel 专用入口。继续复用现有导航、注册表、偏好与页面边界，不做第二套管理器。
 ## 11. PAGE-PLUGIN-07C-04 Core 管理器故障恢复（2026-12-16）
 
-**状态：07C-04_IMPLEMENTED / 07C-05_NEXT。** 本轮最终代码与测试固定 SHA：`084ff9a2ec4b2cdadd5d1f70cb340ff20536bbfa`；固定 main 仍为 `af125b572291a74945bb247397063eed412c6cdf`；PR #62 Draft/Open，未合并。PR 当前 29 个变更路径，其中生产路径 21 个，低于 PRE-FINAL 冻结上限 23；没有扩展到 Runtime、Host、会话/项目存储或 DSH。
+**状态：07C-04_IMPLEMENTED / 07C-05_NEXT。** 本轮最终代码与测试固定 SHA：`b51055a98b9ca42d47c6e331e0dcdeada7ff3925`；固定 main 仍为 `af125b572291a74945bb247397063eed412c6cdf`；PR #62 Draft/Open，未合并。PR 当前 30 个变更路径，其中生产路径 22 个，低于 PRE-FINAL 冻结上限 23；没有扩展到 Runtime、Host、会话/项目存储或 DSH。
 
 **首次 RED：** 测试 SHA `04e5dc072926260c8d9d6ff29e8da64c9dfd6239`，Run `49834563486`。Windows job `153551329011`、Ubuntu job `153551328197` 均先通过 Root/Shell typecheck、Shell build 和旧页面/区域基线 81/81；P07 专项 23 项中 20 PASS / 3 FAIL，失败精确为新加的 R21、R22、R23，原始 artifacts：Windows `17016732515`、Ubuntu `17015819322`。RED 保留了真实语义失败，不使用 skip/TODO 或删断言。
 
 **实现：**
 - 新增 `apps/shell/src/components/PluginManagerRecovery.tsx`（32 行 Core UI）。恢复按钮只在 `registry.list()` 返回精确 `weavespace.plugin-manager` 且 `protectedPage === true` 时出现；仅有相同 pluginId、ACTIVE 状态或 extra/spoof 注册都不构成授权。缺失/伪造/不可信时不提供重试入口，只提示无法确认可信管理器，并保留现有 WorkbenchPageFrame 的“返回项目”操作。
-- 已注册但未激活的可信管理器，重试只调用现有 `registry.setEnabled(owner, true)`；激活失败留在恢复页并显示 Registry 原因。管理器仍 ACTIVE 但页面渲染异常时，只重置页面尝试计数，不停用、不强制重启、不写启停偏好。
+- 新增 `apps/shell/src/capabilities/plugin-manager-recovery-model.ts`（13 行纯状态模型），统一输出 `none / activate / render`：缺失/伪造/未就绪/操作进行中均为 `none`；可信但未激活（包括隔离/故障态）走 `activate`；可信且 ACTIVE 但页面渲染异常走 `render`。R25 对这三类状态及 pending/ready 门禁作独立单测。
+- 已注册但未激活的可信管理器，重试只调用现有 `registry.setEnabled(PLUGIN_MANAGER_OWNER, true)`；激活失败留在恢复页并显示 Registry 原因。管理器仍 ACTIVE 但页面渲染异常时，只重置页面尝试计数，不停用、不强制重启、不写启停偏好。
 - `WorkbenchSectionPage` 不再直接 import 或渲染 `PluginPanel`；它接收可信 `PrimaryPageContribution`，通过现有 `RetainedPrimaryPageContent` / `PageBoundary` 渲染，缺失或异常时使用 `PluginManagerRecovery` 作为 fallback。没有复制第二套管理器、目录或 Error Boundary。
 - `ShellLayout` 通过 `findActiveCorePage(primaryPages, 'plugins')` 获取精确可信管理器贡献；管理器失败时 canonical `plugins` 路由保持不变。用户点击重试才递增 manager attempt 并重建既有 PageBoundary；没有 effect 自动跳转、自动重试或导航循环。
 - 当前仍保留 `ShellLayout → WorkbenchSectionPage` 这一薄兼容路由壳，但业务 `PluginPanel` 已经由 Registry 提供的 page render port 渲染。07C-05 再将该薄壳迁移到统一 `PrimaryPageContent`，并删除 `WorkbenchSectionPage`，不会在 07C-04 提前混做两阶段。
 
 **RED→GREEN 与真实浏览器验收：**
-- 最终 AI-UX Run `49836923502`：Windows job `153559729514`、Ubuntu job `153559730260` 均 SUCCESS。两端 Root/Shell typecheck、Shell build SUCCESS；旧页面/区域基线各 81/81 PASS；P07-R01–R24 共 24/24 PASS。Artifacts：Windows `17018720932`、Ubuntu `17016664420`。
+- 最终 AI-UX Run `49838109883`：Windows job `153563975972`、Ubuntu job `153563976884` 均 SUCCESS。两端 Root/Shell typecheck、Shell build SUCCESS；旧页面/区域基线各 81/81 PASS；P07-R01–R25 共 25/25 PASS。Artifacts：Windows `17018764038`、Ubuntu `17018589076`。
 - Windows 真实生产 Shell Chrome profile restart SUCCESS，原 P07C03 manager protected 鼠标验收继续通过。
 - 新增真实 Shell 故障注入浏览器场景 `P07C04-real-shell-manager-missing-render-fault-retry-and-no-loop`：缺失管理器无重试按钮；渲染故障进入恢复页；持续故障重试后仍停留原路由；解除故障后重试成功恢复管理器；返回项目后焦点回到项目导航。通过 CDP `Input.dispatchMouseEvent` 进行真实指针命中，不用 DOM `.click()` 替代。整个 `tests/browser/165-ui-f06-03a-lifecycle.test.mjs` 共 14/14 PASS，退出码 0；原 A01–A09、P02、P06A、P06B 均未回归。
-- 同一最终 SHA 的 DOC-TOOLS focused、DOC-TOOLS native editor、AI-IMAGE-01A、AI-IMAGE-01B workflows 均 SUCCESS；V0.1 AI provider settings 与 V0.1.3 Provider model contract 在本节写入时仍在运行，不能提前标记通过。
+- 同一最终 SHA 的 DOC-TOOLS focused、DOC-TOOLS native editor、AI-IMAGE-01A、AI-IMAGE-01B workflows 均 SUCCESS；V0.1 AI provider settings 与 V0.1.3 Provider model contract 在该 SHA 的复验时仍运行中；其状态需以各自 workflow 最终结果为准，不在此提前标记通过。
 
 **07C-04 结论：** Core 恢复入口、可信重试门禁、渲染故障隔离、失败留在原路由、成功后恢复和返回项目焦点均完成；无第二套注册表/Runtime/PluginPanel、无新增持久化、无启停权限绕过。PR #62 保持 Draft/Open，main 未变；不合并、不发布、不启用 DSH。
 
