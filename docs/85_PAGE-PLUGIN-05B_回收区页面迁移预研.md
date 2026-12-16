@@ -1,6 +1,6 @@
 # PAGE-PLUGIN-05B-PRE · 回收区独立页面插件化
 
-日期：2026-12-16。状态：PRE_FROZEN / RED_RUNNING（未冻结、未开始生产实现）。
+日期：2026-12-16。状态：RED_VERIFIED / IMPLEMENT_A_CANDIDATE（A 阶段专项 CI 待核验）。
 初稿调查基线 `031e99d0cd788d6abbfeddb450614b0c91bccfc5`；原待合并 #54 文档 `6f7028079f47877543a740d5d5975e59e742a808`、#55 实现 `2eddd560e4972755af1df3f89b4e353198e94aa6`（9 workflows / 25 jobs 全部首次通过；现均已合并，见 §7）。本草案仅基于已冻结 #55 的只读调查，文档分支从当前 main 创建，未引入候选生产提交。父 PR 已获批准并合并，当前进入合并后主线复验及消费者审计，冻结后才开始 RED。
 
 ## 1. 目标、边界
@@ -97,3 +97,14 @@ RED 预计 12 cases：R01 实际 manifest/factory；R02 runtime 停用后 alias/
 ## 9. RED 固定候选
 
 独立 suite `tests/red/256-trash-page.red.ts`（139 行）提交 2b92f48b2c0f8e99793b2631e5a3f5a954107f16，既有 AI-UX workflow 接线后固定 SHA `d1056335b63436dd9181fc444148ef5eb0e48714`，run `49716850146`。相对 main 仅 2 路径（CI +36/-1，独立 RED +139），生产零修改。新增 prior-pages step 执行 252/253/254/255，原 50 项 focused 保留；RED 单独执行，不污染 P0。12 项断言已冻结，预计 3 PASS/9 FAIL，实际结果待双平台原始日志。下一项核验 exact checkout、首次失败原因、原回归与 Artifact 后执行 IMPLEMENT-A；如编译/夹具错误先纠正测试，不误作业务 RED。#56/#57 Draft，禁止提前合并/发布/DSH。
+
+## 10. 首次 RED 实际验收 / IMPLEMENT-A 候选（2026-12-16）
+
+固定 RED SHA `d1056335b63436dd9181fc444148ef5eb0e48714`，run [49716850146](https://github.com/xiaoyu00615/weavespace/actions/runs/49716850146)。Ubuntu job 153150562847 / Artifact 16962286149；Windows job 153150563871 / Artifact 16962136602。两平台 exact checkout、旧 focused 50/50、P02–05A 48/48、Root/Shell typecheck、Shell build 均通过；Windows 真 Chrome profile restart 通过。独立 256 suite 均为 12 cases / 3 PASS / 9 FAIL / 0 SKIP / 0 TODO，exit=1 符合预期。R06/R10/R12 正对照通过；R01 manifest 缺失，R02 inactive alias 仍可达，R03 不可信 canonical 可达，R04 重复 alias 未拒绝，R05 inactive rail 仍可见，R07 命令未门禁，R08 owner 偏好未允许，R09 旧 core renderer 存在，R11 结果导航 decision 缺失。真实断言失败，非编译或启动故障。原始双平台日志及 Artifact 元数据已读，ZIP 未独立解包；保留原测试与首次失败。
+
+用户批准仅实施 A。固定候选 SHA `8b3ec5e053776caf0da5f02b12fcd7ea2fdf6b57`（#57），从 RED 直接前进 1 commit，6 个生产路径 +39/-4：
+- 新增 plugins/trash-page/manifest.json（17 行）及 client.ts（12 行），owner=weavespace.trash-page，可信 descriptor id=trash、title=回收区、top/order=1、apiVersion=1；无新增权限/依赖/激活事件。
+- App 注入原 TrashPanel render port，CapabilityContext 转发；Registry 复用 trusted descriptor、默认启用、headless 无 port 不注册、diagnostics 生命周期 owner 清单。
+- 既有扩展偏好 allowlist 精确加入 trash-page；旧 V1 偏好、DSH 政策不变。
+
+A 阶段不移除旧 core renderer，不修改 route/nav/command/frame/dialog；R01/R08 预计转绿，其余 7 项 RED 留给 B，实际结果待原始 CI；此为中间候选，不能交付。原 256 assertions 和 workflow 未改，全局 TrashProvider、Host、台账、文件树命令及业务 UI 未改。16 路径总预算余 10。先验证 A 双平台实际结果，再实施 B；如有额外回归先最小修复。禁止提前合并 main、发布、版本变更或启用 DSH。
