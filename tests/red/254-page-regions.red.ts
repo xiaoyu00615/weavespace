@@ -106,7 +106,7 @@ test('P04-04 role/layout/capability matrix and capacity ceilings are exact',asyn
   descriptor('bottom','bottom-dock',0,4,[side]),
   descriptor('right','side-dock',0,4,[settings as unknown as Allowed]),
   descriptor('right','side-dock',0,4,[side,side]),
-  {...descriptor('right','side-dock',0,4,[side]),layout:'stack'},
+  {...descriptor('right','side-dock',0,4,[side]),layout:'stack'} as unknown as RegionDescriptor,
   descriptor('right','side-dock',0,33,[side]),
   descriptor('bottom','bottom-dock',0,5,[bottom]),
  ])assert.equal(d.parsePageRegionCapability(regionValue('page',[bad]),'page'),null);
