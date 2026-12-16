@@ -1,6 +1,6 @@
 # PAGE-PLUGIN-07 · 三级插件目录与管理页迁移 PRE
 
-状态：PRE_FROZEN / 07A_IMPLEMENTED / 07B_IMPLEMENTED / MANAGER_RED_REMAINS；§5 为冻结后的权威补充，§1–4 保留历史候选。固定 main `af125b572291a74945bb247397063eed412c6cdf`，PR #61 已合并，9 workflows / 22 jobs 最新尝试全部成功。首次 B04 失败 Run 49786782925 attempt1 job 153383782114 / artifact 16993803184；同 SHA attempt2 job 153390782619 原始日志 B01–B13 PASS exit0，artifact 16994977512。候选 84dc8b48 与 main 文件差异为0；无生产修复，根因未知，不宣称已修复偶发问题，保留历史风险。禁止发布、启用 DSH、提前合并。
+状态：PRE_FROZEN / 07A_IMPLEMENTED / 07B_IMPLEMENTED / 07C-01_MANIFEST_IMPLEMENTED / MANAGER_CLIENT_RED_REMAINS；§5 为冻结后的权威补充，§1–4 保留历史候选。固定 main `af125b572291a74945bb247397063eed412c6cdf`，PR #61 已合并，9 workflows / 22 jobs 最新尝试全部成功。首次 B04 失败 Run 49786782925 attempt1 job 153383782114 / artifact 16993803184；同 SHA attempt2 job 153390782619 原始日志 B01–B13 PASS exit0，artifact 16994977512。候选 84dc8b48 与 main 文件差异为0；无生产修复，根因未知，不宣称已修复偶发问题，保留历史风险。禁止发布、启用 DSH、提前合并。
 
 ## 1. 范围与源码查重
 基线完整 tree 非 truncated，13 个顶层 manifest（12 个 Shell 插件 + 独立 agnes adapter）；无 plugin-manager manifest，canonical `plugin:weavespace.plugin-manager:plugins` 已在 primary-page-descriptor.ts 保留。新增管理页后预期 Shell 随包 13 项；Host adapter 只在可信 Host snapshot 可见，不作为固定 Shell 数量。最终通过真实 registry 与各 fixture 的实际组合确认，不能全局盲目加1。
@@ -91,8 +91,26 @@ PRE 固定 911b16fe24b63fb3d723bed8435b269fe9aa65e1；Run 49789602235，Ubuntu j
 - 冲突 pluginId 保留为可见诊断条目，不选用第一条事实，不提供启停按钮；状态筛选不把冲突误算为已停用。
 - 原七类分类、搜索、状态筛选、卡片/列表偏好持久化、Host 刷新、插件详情、Registry toggle、dirty guard 和 notice 均保留。无新 Runtime、无新注册表、无插件发现期 activate/render、无新持久化。
 
-**双平台验收：** Run \`49807546924\`；Ubuntu job \`153455578355\`、Windows job \`153455577715\`。两端 Root/Shell TypeScript typecheck 与 Shell build 均 SUCCESS；旧页面/区域基线各 81/81 PASS；真实生产 Shell Chrome profile restart（Windows）SUCCESS。P07 16 条测试两端均为 12 PASS / 4 个预期 RED：R04–R11、R13–R16 全部通过；R01、R02、R03、R12 仍只验证后续 07C 的 manager manifest、停用保护、Core recovery 和真实 composition，未被跳过、删除或弱化。Run 总结为 failure 是因为这 4 条 07C RED 按计划保留，并非 typecheck/build 或 07B 回归失败。Windows/Ubuntu artifacts：\`17005321652\` / \`17005795089\`。
+**双平台验收：** Run \`49807546924\`；Ubuntu job \`153455578355\`、Windows job \`153455577715\`。两端 Root/Shell TypeScript typecheck 与 Shell build 均 SUCCESS；旧页面/区域基线各 81/81 PASS；真实生产 Shell Chrome profile restart（Windows）SUCCESS。P07 16 条测试两端均为 12 PASS / 4 个预期 RED：R04–R11、R13–R16 全部通过；R01、R02、R03、R12 仍验证后续 07C 的 manager client、停用保护、Core recovery 和真实 composition，未被跳过、删除或弱化。Run 总结为 failure 是因为这 4 条 07C RED 按计划保留，并非 typecheck/build 或 07B 回归失败。Windows/Ubuntu artifacts：\`17005321652\` / \`17005795089\`。
 
 同一实现前一 SHA \`352680f5ebf8e919e535b107cb7b32affcbe3de0\` 触发的 DOC-TOOLS focused、DOC-TOOLS native editor、AI-IMAGE-01A、AI-IMAGE-01B、V0.1 AI provider settings、V0.1.3 AI provider model contract 六套 workflow 均 SUCCESS。最终 SHA \`34748090\` 仅追加导航按钮文案与键盘焦点样式，并重新执行上述 AI-UX 双平台门禁。
 
-**07B 结论：** UI 拆分、三级页面/功能区/插件导航、页面归属与投放状态显示、冲突 fail-closed 均已完成；原分类、偏好、操作和回归基线保留。继续保留 R01/R02/R03/R12 首次 RED，下一阶段进入 07C：新增薄 plugin-manager manifest/client，接入可信 PrimaryPage render port，强制保护不可普通/强制停用，并实现缺失/故障时的 Core recovery。禁止复制完整 PluginPanel、禁止第二套 Registry/Runtime、禁止无授权强制停用；不合并 main、不发布、不启用 DSH。
+**07B 结论：** UI 拆分、三级页面/功能区/插件导航、页面归属与投放状态显示、冲突 fail-closed 均已完成；原分类、偏好、操作和回归基线保留。继续保留 R01/R02/R03/R12 首次 RED，下一阶段进入 07C：07C-01 manifest 已完成，后续创建薄 client 并接入可信 PrimaryPage render port，强制保护不可普通/强制停用，并实现缺失/故障时的 Core recovery。禁止复制完整 PluginPanel、禁止第二套 Registry/Runtime、禁止无授权强制停用；不合并 main、不发布、不启用 DSH。
+
+
+## 8. PAGE-PLUGIN-07C-01 管理器 Manifest（2026-12-16）
+
+**状态：07C-01_IMPLEMENTED / 07C-02_NEXT。** 固定 main 仍为 \`af125b572291a74945bb247397063eed412c6cdf\`；PR #62 仍 Draft/Open，未合并。实现 SHA：\`2185cded1c4dddbed0af32c90e325e33ecd03f2b\`。
+
+**RED 首次证据：** 在不存在 \`plugins/plugin-manager/manifest.json\` 时先新增 P07-R17。RED SHA \`f347b9b93bb7f580621e3376462282d4dc6682f4\`，Run \`49808852821\`；Ubuntu job \`153460196613\`、Windows job \`153460197042\` 均明确失败于 \`P07 manager manifest missing\`。当时 17 tests = 12 PASS / 5 FAIL；新增 R17 在两平台均为可定位的预期 RED。旧页面/区域基线 81/81 PASS；Root/Shell typecheck、Shell build 均 SUCCESS；Windows 生产 Shell Chrome profile restart SUCCESS。Artifacts：Ubuntu \`17005850975\`，Windows \`17006615627\`。
+
+**实现：** 新增唯一文件 \`plugins/plugin-manager/manifest.json\`，不提前新增 Client 或改动 Registry：
+- id \`weavespace.plugin-manager\`；displayName \`插件管理\`；version \`0.1.0\`；apiVersion \`0.1\`。
+- 只声明 \`workspace.primary-page\`，无 fileExtensions、requires、requestedPermissions、activationEvents。
+- 唯一入口声明 \`client: ./client.ts\`，由 07C-02 创建；本任务没有伪造/提前创建该入口。
+- 描述仅说明本机已注册插件、能力、投放位置、状态和权限声明；不把 protected 权限放入插件自述 Manifest。后续保护必须来自可信宿主组合根和 Runtime lifecycle contract。
+- JSON keys 严格处于现有 \`plugin-manifest.schema.json\` 的允许集合内，没有新增 schema 字段、权限、依赖、Host entrypoint 或加载机制。
+
+**GREEN 与剩余 RED：** Run \`49809048102\`；Ubuntu job \`153460886309\`、Windows job \`153460885652\`。P07-R17 两端均 PASS；17 tests = 13 PASS / 4 FAIL。R01/R02 仅因尚未执行 07C-02 而明确停在 \`P07 bundled manager client missing\`；R03 继续验证 protected canonical recovery；R12 继续验证真实 Shell composition。没有跳过、删除或弱化断言。两端 Root/Shell typecheck 与 Shell build 均 SUCCESS；旧页面/区域基线 81/81 PASS；Windows 真实生产 Shell Chrome profile restart SUCCESS。Artifacts：Ubuntu \`17006805444\`，Windows \`17005141776\`。Run 总结 failure 是因为四项后续阶段 RED 按计划保留，不是 07C-01 或旧基线失败。
+
+**07C-01 结论：** 管理器正式 Manifest 已创建，R17 完成双平台 RED→GREEN；未创建 client、未注册页面、未改变导航路由、未添加保护绕过或 Recovery。下一项 07C-02：实现 50–200 行薄 \`plugins/plugin-manager/client.ts\`，导出冻结 descriptor \`{id:'plugins', title:'插件', position:'top', order:2, apiVersion:1}\` 和 \`createPluginManagerClientModule(render)\`；Client 只提供现有 \`workspace.primary-page\` render port，并拒绝普通/force deactivate（继续由后续可信宿主注册和 Runtime 校验决定最终保护）。不得在 Client 自述中赋予 trusted alias/protected owner；不提前接入 Shell composition。继续不合并 main、不发布、不启用 DSH。
