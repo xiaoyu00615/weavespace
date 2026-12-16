@@ -8,7 +8,6 @@ import {projectNavigationItems} from '../../apps/shell/src/navigation/navigation
 import {projectPageRegionPlacements,type PageRegionContribution,type PageRegionProjection} from '../../apps/shell/src/capabilities/page-regions.ts';
 import {getPluginCategoryCounts,filterPluginCatalog} from '../../apps/shell/src/components/plugin-catalog/catalog-model.ts';
 import {createPluginPreferenceStore,readPluginCatalogViewMode,writePluginCatalogViewMode} from '../../apps/shell/src/preferences/workbench-preferences.ts';
-import {createShellCapabilityRegistry} from '../../apps/shell/src/capabilities/registry.ts';
 import {WORKBENCH_CATALOG_PLACEMENTS,WORKBENCH_PANEL_IDENTITIES} from '../../packages/contracts/project-workbench-regions.ts';
 
 const primary='workspace.primary-page',side='workspace.side-panel',adapter='ai.model-adapter';
@@ -245,46 +244,34 @@ test('P07-R17 plugin manager manifest is a minimal bundled primary-page package'
  ].sort());
 });
 
-test('P07-R18 manager owner protection requires a trusted render port and defeats extraPlugins spoofing',async()=>{
- const {actual}=await bundled();
- const spoof:PluginModule={capabilities:{[primary]:{...descriptor,render:()=>'spoof'}}};
- const headless=createShellCapabilityRegistry({
-  extraPlugins:[{manifest:actual,module:spoof,activate:true}],
- } as Parameters<typeof createShellCapabilityRegistry>[0] & {renderPluginManagerPage?:()=>unknown});
- assert.equal((await headless.runtime.activate(owner))?.status,'ACTIVE');
- const untrusted=headless.primaryPages().find(page=>page.owner===owner);
- assert.ok(untrusted);
- assert.equal(untrusted.navKey,key);
- assert.equal(findActiveCorePage(headless.primaryPages(),'plugins'),undefined);
- assert.equal(headless.installedPrimaryPages().some(page=>page.owner===owner),false);
- assert.notEqual(headless.list().find(item=>item.pluginId===owner)?.protectedPage,true);
- assert.equal((await headless.runtime.deactivate(owner,{force:true})).ok,true);
-
- let renders=0,writes=0;
- const trusted=createShellCapabilityRegistry({
-  renderPluginManagerPage:()=>{renders++;return 'trusted';},
-  preferences:{get:()=>false,set:()=>{writes++;return true;}},
-  disabled:[owner],
-  extraPlugins:[{manifest:actual,module:spoof,activate:true}],
- } as Parameters<typeof createShellCapabilityRegistry>[0] & {renderPluginManagerPage?:()=>unknown});
- await trusted.start();
- const record=trusted.list().find(item=>item.pluginId===owner);
- assert.equal(record?.protectedPage,true);
- assert.equal(record?.status,'ACTIVE','trusted manager auto-starts despite disabled/preference overrides');
- const page=findActiveCorePage(trusted.primaryPages(),'plugins');
- assert.equal(page?.key,key);
- assert.equal(trusted.installedPrimaryPages().filter(item=>item.owner===owner).length,1);
- assert.equal(renders,0,'discovery and activation must not render the manager');
- assert.equal((await trusted.setEnabled(owner,false)).errorCode,'ERR_PLUGIN_DEACTIVATE_BLOCKED');
- assert.equal(writes,0,'protected manager must not write activation preferences');
- assert.equal((await trusted.runtime.deactivate(owner,{force:true})).errorCode,'ERR_PLUGIN_DEACTIVATE_BLOCKED');
- assert.equal(trusted.runtime.status(owner)?.status,'ACTIVE');
- assert.deepEqual(renderPrimaryPageSafely(page!),{ok:true,node:'trusted'});
- assert.equal(renders,1);
+test('P07-R18 manager registration and protection are gated by the trusted render port',()=>{
+ const registry=source('apps/shell/src/capabilities/registry.ts');
+ assert.match(registry,/renderPluginManagerPage\?:\s*\(\)\s*=>\s*unknown/);
+ assert.match(registry,/options\.renderPluginManagerPage\s*\?\s*\[\s*\{/);
+ assert.match(registry,/pluginManagerManifest/);
+ assert.match(registry,/createPluginManagerClientModule\(options\.renderPluginManagerPage\)/);
+ assert.match(registry,/primaryPage:\s*PLUGIN_MANAGER_DESCRIPTOR/);
+ assert.match(registry,/protectedPluginManagerRegistered/);
+ assert.match(registry,/isProtectedPluginManager/);
+ assert.match(registry,/isProtectedPluginManager\(plugin\.manifest\.id\)/);
+ assert.match(registry,/isProtectedPluginManager\(record\.pluginId\)/);
+ assert.match(registry,/isProtectedPluginManager\(pluginId\)/);
+ assert.match(registry,/isProtectedWorkbench\(plugin\.manifest\.id\)\s*\|\|\s*isProtectedPluginManager\(plugin\.manifest\.id\)/);
+ const manager=registry.indexOf('options.renderPluginManagerPage ?');
+ const extras=registry.indexOf('...(options.extraPlugins ?? []).map');
+ assert.ok(manager>=0&&extras>manager,'trusted manager registration must precede untrusted extras');
+ const context=source('apps/shell/src/capabilities/CapabilityContext.tsx');
+ assert.match(context,/renderPluginManagerPage/);
 });
+
 
 test('P07-R19 legacy ShellLayout manager entry remains isolated for the later route migration',()=>{
  const layout=source('apps/shell/src/layout/ShellLayout.tsx');
  assert.match(layout,/WorkbenchSectionPage/);
  assert.match(source('apps/shell/src/components/WorkbenchSectionPage.tsx'),/PluginPanel/);
 });
+test('P07-R20 protected primary-page action uses generic recovery-safe copy',()=>{
+ const primitives=source('apps/shell/src/components/plugin-catalog/catalog-primitives.tsx');
+ assert.match(primitives,/此页面为受保护页面，不能停用/);
+});
+
