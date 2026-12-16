@@ -5,10 +5,18 @@ on:
       - main
       - feat/page-plugin-05b-verify
       - feat/page-plugin-06a-workbench-red
+      - feat/page-plugin-06b-regions-pre
     paths:
       - '.github/workflows/page-plugin-05b-verify.yml'
       - '.github/workflows/ai-ux-01-profile-navigation.yml'
       - 'docs/86_PAGE-PLUGIN-06A_工作台页面迁移预研.md'
+      - 'docs/87_PAGE-PLUGIN-06B_工作台功能区块投放预研.md'
+      - 'packages/contracts/project-workbench-regions.ts'
+      - 'apps/shell/src/components/side-dock/**'
+      - 'apps/shell/src/components/dock/**'
+      - 'plugins/workspace-summary/**'
+      - 'plugins/dock-status/**'
+      - 'plugins/ai-chat/**'
       - 'apps/shell/src/App.tsx'
       - 'apps/shell/src/capabilities/**'
       - 'apps/shell/src/commands/**'
@@ -153,7 +161,7 @@ jobs:
           & .\tools\browser\run-ui-f06-03b-layout-managed.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Real Host + Chrome verification failed' }
 
-      - name: Verify 22 browser cases and exact evidence SHA
+      - name: Verify 23 browser cases and exact evidence SHA
         run: |
           $ErrorActionPreference = 'Stop'
           $ev = Join-Path $env:RUNNER_TEMP "uif06-layout-managed-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
@@ -161,11 +169,11 @@ jobs:
           if (-not (Test-Path -LiteralPath $reportPath)) { throw 'Browser report missing' }
           $report = Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json
           if ($report.head -ne $env:GITHUB_SHA) { throw 'Browser report SHA mismatch' }
-          if ($report.exit -ne 0 -or $report.cases.Count -ne 22) { throw 'Expected exactly 22 passing browser cases' }
+          if ($report.exit -ne 0 -or $report.cases.Count -ne 23) { throw 'Expected exactly 23 passing browser cases' }
           $failed = @($report.cases | Where-Object { -not $_.ok })
           if ($failed.Count -ne 0) { $failed | ConvertTo-Json -Depth 5 | Write-Host; throw 'Browser cases failed' }
           $report.cases | ForEach-Object { Write-Host "$($_.id) PASS" }
-          Write-Host 'Real Shell + Host + Chrome 22/22 PASS'
+          Write-Host 'Real Shell + Host + Chrome 23/23 PASS'
 
       - name: Preserve logs and enforce scope-appropriate source integrity
         if: always() && !cancelled()

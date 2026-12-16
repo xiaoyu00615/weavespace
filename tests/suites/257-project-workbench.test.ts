@@ -30,7 +30,7 @@ async function bundled(){
 }
 test('P06A-R01 real manifest and thin factory give exact trusted page without discovery render',async()=>{
  const {actual,factory}=await bundled();
- assert.equal(actual.id,owner);assert.deepEqual(actual.provides,[cap]);
+ assert.equal(actual.id,owner);assert.deepEqual(actual.provides,[cap,'workspace.page-region']);
  assert.deepEqual(actual.fileExtensions,[]);assert.deepEqual(actual.requires,[]);assert.deepEqual(actual.requestedPermissions,[]);assert.deepEqual(actual.activationEvents,[]);assert.equal(actual.entrypoints.client,'./client.ts');
  assert.deepEqual(factory.PROJECT_WORKBENCH_DESCRIPTOR,descriptor);
  const r=createPluginRuntime();let renders=0;

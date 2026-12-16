@@ -15,6 +15,7 @@ import { BottomDock } from '../components/dock/BottomDock';
 import { OpenedDocumentsBar } from '../components/OpenedDocumentsBar';
 import { isQuickFileVisible, useQuickFile } from '../state/QuickFileContext';
 import { useWorkspace } from '../state/WorkspaceContext';
+import {useWorkbenchRegionPanels} from '../capabilities/CapabilityContext';
 import {DEFAULT_SIDE_WIDTH} from './side-dock-size';
 import {ProjectSidebarResize} from './ProjectSidebarResize';
 import {useProjectWorkbenchLayoutContext} from './project-workbench-layout-context';
@@ -22,6 +23,7 @@ import {useProjectWorkbenchLayoutContext} from './project-workbench-layout-conte
 /** The only workbench business view; retained by the primary page host. */
 export function ProjectWorkbenchPage(){
  const {state}=useWorkspace();
+ const regions=useWorkbenchRegionPanels();
  const quick=useQuickFile(),projectPreview=useProjectPreview();
  const quickVisible=isQuickFileVisible(quick.state);
  const {onProjects,sidebarId,rightId,sideLayout,geometry,changeRight,setPriority,setRightResizing}=useProjectWorkbenchLayoutContext();
@@ -48,12 +50,12 @@ export function ProjectWorkbenchPage(){
             <div className="ws-dock-content">
               {projectPreview.state ? <ProjectPreviewPane /> : quickVisible ? <QuickFilePreview /> : <SplitWorkspace />}
             </div>
-            <BottomDock projectVisible={onProjects} />
+            <BottomDock regionBinding={regions.bottom} projectVisible={onProjects} />
           </div>
           </DocumentToolsProvider>
         </main>
 
-        <SideDock projectVisible={onProjects} dockId={rightId} selection={{requested:sideLayout.snapshot.selectedKey,select:sideLayout.select}} />
+        <SideDock regionBinding={regions.side} projectVisible={onProjects} dockId={rightId} selection={{requested:sideLayout.snapshot.selectedKey,select:sideLayout.select}} />
         {onProjects && !state.auxCollapsed && <SideDockResize key={sideLayout.snapshot.generation} dockId={rightId}
           width={geometry.right} min={geometry.rightMin} max={geometry.rightMax}
           onChange={changeRight} onReset={() => { setPriority('right'); sideLayout.resize(DEFAULT_SIDE_WIDTH); }}

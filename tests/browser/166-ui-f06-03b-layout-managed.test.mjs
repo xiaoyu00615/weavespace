@@ -895,6 +895,9 @@ try{
   const state=()=>ev(`JSON.stringify({tabs:window.__wsLifecycle().tabs,groups:window.__wsLifecycle().groups,selected:[...document.querySelectorAll('${dock}[aria-selected=true]')].map(x=>x.id),expanded:document.querySelector('.ws-side-dock__toggle').getAttribute('aria-expanded')})`);
   const before=await state(),requests=report.requests.length;
   const names=await ev(`[...document.querySelectorAll('${dock}')].map(e=>e.getAttribute('aria-label'))`);
+  const page='plugin:weavespace.project-workbench:projects';
+  const placements=await ev(`[...document.querySelectorAll('${dock}')].map(e=>e.dataset.placementKey)`);
+  assert.deepEqual(placements,[JSON.stringify([page,'side-dock','weavespace.workspace-summary','pane-summary']),JSON.stringify([page,'side-dock','weavespace.ai-chat','ai-chat'])]);
   await ev("document.querySelector('.ws-side-dock__settings').focus()");
   const blockers=await ev("[...document.querySelectorAll('dialog[open],[aria-modal=true],[role=menu]')].filter(n=>!n.matches('.ws-settings')&&n.getClientRects().length>0&&!n.closest('[hidden],[inert]')).map(n=>({tag:n.tagName,cls:n.className,role:n.getAttribute('role'),open:n.open}))");
   assert.deepEqual(blockers,[],'no unrelated modal should block opening');
@@ -924,6 +927,8 @@ try{
   const orderedKeys=await ev("[...document.querySelectorAll('.ws-settings [role=tab]')].map(e=>e.dataset.settingsKey)");
   assert.equal(orderedKeys[0],'weavespace.workspace-summary:pane-summary');
   assert.equal(orderedKeys.at(-1),'weavespace.ai-chat:ai-chat');
+  assert.deepEqual(orderedKeys,placements.map(value=>JSON.parse(value).slice(2).join(':')),'settings use old owner:id selection keys in actual region order');
+  report.workbenchRegionSettings={placements,orderedKeys};
   await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Home',code:'Home',windowsVirtualKeyCode:36});
   await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Home',code:'Home',windowsVirtualKeyCode:36});
   await wait("document.querySelector('.ws-settings [role=tab]:first-child').getAttribute('aria-selected')==='true'");
@@ -943,7 +948,29 @@ try{
   await click('[data-settings-close]');await wait("!document.querySelector('.ws-settings').open");
   assert.equal(await state(),before);
  });
- exit=report.cases.length===22&&report.cases.every(x=>x.ok)?0:1;
+ await test('P06B-real-bottom-region-identity-and-legacy-selection',async()=>{
+  const key='ws:preferences:v1:bottom-dock',dock='.ws-dock',toggle=dock+'__toggle';
+  const before=await ev("localStorage.getItem("+JSON.stringify(key)+")"),wasExpanded=await ev("document.querySelector('.ws-dock').dataset.expanded==='true'");
+  const edits=report.requests.filter(q=>q.path==='/api/edit'||q.path==='/api/save').length;
+  const page='plugin:weavespace.project-workbench:projects',placement=JSON.stringify([page,'bottom-dock','weavespace.dock-status','workspace-status']);
+  assert.equal(await ev("document.querySelector('.ws-dock').dataset.pageRegion"),'bottom-dock');
+  try{
+   if(!wasExpanded)await click(toggle);
+   await wait("!!document.querySelector('.ws-dock [role=tab][aria-selected=true]')");
+   const facts=await ev("({tabs:[...document.querySelectorAll('.ws-dock [role=tab]')].map(e=>e.dataset.placementKey),panels:[...document.querySelectorAll('.ws-dock [role=tabpanel]')].map(e=>e.dataset.placementKey),selected:document.querySelector('.ws-dock [role=tab][aria-selected=true]').textContent.trim()})");
+   assert.deepEqual(facts,{tabs:[placement],panels:[placement],selected:'工作区状态'});
+   await click('.ws-dock [role=tab][aria-selected=true]');
+   const stored=await ev("JSON.parse(localStorage.getItem("+JSON.stringify(key)+"))");
+   assert.deepEqual(stored,{version:1,expanded:true,selectedKey:'weavespace.dock-status:workspace-status'});
+   await shot('p06b-bottom-region');
+   report.workbenchBottomRegion={facts,stored};
+  }finally{
+   if(!wasExpanded&&await ev("document.querySelector('.ws-dock').dataset.expanded==='true'"))await click(toggle);
+   await ev("(()=>{const key="+JSON.stringify(key)+",value="+JSON.stringify(before)+";if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value);return true})()");
+  }
+  assert.equal(report.requests.filter(q=>q.path==='/api/edit'||q.path==='/api/save').length,edits);
+ });
+ exit=report.cases.length===23&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'browser166-layout.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit,fatal:report.fatal}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);

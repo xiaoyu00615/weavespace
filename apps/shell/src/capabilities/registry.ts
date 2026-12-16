@@ -48,7 +48,8 @@ import projectWorkbenchManifest from '../../../../plugins/project-workbench/mani
 import { createProjectWorkbenchClientModule, PROJECT_WORKBENCH_DESCRIPTOR } from '../../../../plugins/project-workbench/client.ts';
 import type { LocalProfileReader, PrimaryPageDescriptor } from '../../../../packages/contracts/types.ts';
 import { collectPrimaryPages, collectInstalledPrimaryPages, type PrimaryPageContribution, type InstalledPrimaryPage, type TrustedPrimaryPageDescriptor } from './primary-pages.ts';
-import { collectPageRegions, projectPageRegionPlacements, type PageRegionContribution, type PageRegionProjection } from './page-regions.ts';
+import { collectPageRegions, type PageRegionContribution, type PageRegionProjection } from './page-regions.ts';
+import {projectWorkbenchRegionPanels,type WorkbenchRegionSnapshot} from './workbench-region-panels.ts';
 import type { PreferenceStorage } from '../preferences/workbench-preferences.ts';
 import aiChatManifest from '../../../../plugins/ai-chat/manifest.json';
 import { createAiChatClientModule } from '../../../../plugins/ai-chat/client.tsx';
@@ -92,6 +93,7 @@ export interface ShellCapabilityRegistry {
   installedPrimaryPages(): readonly InstalledPrimaryPage[];
   pageRegions(): readonly PageRegionContribution[];
   pageRegionPlacements(): PageRegionProjection;
+  workbenchRegionPanels(): WorkbenchRegionSnapshot;
   /**
    * 显式启动已登记插件（S10-A-R2）。
    *
@@ -215,6 +217,10 @@ export function createShellCapabilityRegistry(
   }
 
   Object.freeze(trustedPages);
+  const workbenchRegionPanels=()=>{
+    const pages=collectPrimaryPages(runtime,trustedPages);
+    return projectWorkbenchRegionPanels(pages,collectPageRegions(runtime,pages),collectSidePanels(runtime),collectBottomPanels(runtime,'page-region'));
+  };
 
   /** 启动结果只计算一次；StrictMode 重放时复用同一个 Promise。 */
   let startPromise: Promise<void> | null = null;
@@ -226,10 +232,8 @@ export function createShellCapabilityRegistry(
     primaryPages:()=>collectPrimaryPages(runtime,trustedPages),
     installedPrimaryPages:()=>collectInstalledPrimaryPages(runtime,trustedPages),
     pageRegions:()=>collectPageRegions(runtime,collectPrimaryPages(runtime,trustedPages)),
-    pageRegionPlacements:()=>{
-      const pages=collectPrimaryPages(runtime,trustedPages);
-      return projectPageRegionPlacements(collectPageRegions(runtime,pages),collectSidePanels(runtime),collectBottomPanels(runtime,'page-region'));
-    },
+    workbenchRegionPanels,
+    pageRegionPlacements:()=>workbenchRegionPanels().projection,
     start() {
       if (!startPromise) {
         startPromise = Promise.all(autoStart.map((id) => runtime.activate(id))).then(

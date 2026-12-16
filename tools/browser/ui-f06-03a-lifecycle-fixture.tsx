@@ -6,6 +6,8 @@ import { TrashProvider } from './state/TrashContext';
 import { WorkspaceProvider } from './state/WorkspaceContext';
 import { CapabilityProvider, useCapabilities } from './capabilities/CapabilityContext';
 import { SideDock } from './components/side-dock/SideDock';
+import { BottomDock } from './components/dock/BottomDock';
+import { EMPTY_WORKBENCH_REGION_PANELS } from './capabilities/workbench-region-panels';
 import { PluginPanel } from './components/PluginPanel';
 import { createShellCapabilityRegistry } from './capabilities/registry';
 import {resolvePrimaryNavKey,type PrimaryPageContribution} from './capabilities/primary-pages';
@@ -81,7 +83,9 @@ async function probeProtectedWorkbench(){
  const fake=spoof.primaryPages().filter(p=>p.owner===owner);
  const fakeRoute=resolvePrimaryNavKey(fake,key);
  const fakeStop=await spoof.setEnabled(owner,false);
- return {before,count:rows.length,activeBefore,nav:rows[0]?.navKey,protectedPage,renders,writes,stopped:stopped.ok,stopCode:stopped.errorCode??null,normal:normal.ok,normalCode:normal.errorCode??null,forced:forced.ok,forceCode:forced.errorCode??null,activeAfter:actual.isActive(owner),headless:headless.list().some(p=>p.pluginId===owner),fakeCount:fake.length,fakeRoute,fakeStop:fakeStop.ok,dsh:actual.isActive('weavespace.dsh-ai')};
+ const snapshot=actual.workbenchRegionPanels(),projection=actual.pageRegionPlacements();
+ const regionFacts={side:snapshot.side.region?.id,bottom:snapshot.bottom.region?.id,sideKeys:snapshot.side.panels.map(p=>p.key),bottomKeys:snapshot.bottom.panels.map(p=>p.key),tuples:snapshot.projection.placements.map(p=>p.key),sameProjection:JSON.stringify(snapshot.projection)===JSON.stringify(projection),headlessRegions:headless.workbenchRegionPanels().projection.placements.length,spoofRegions:spoof.workbenchRegionPanels().projection.placements.length};
+ return {regionFacts,before,count:rows.length,activeBefore,nav:rows[0]?.navKey,protectedPage,renders,writes,stopped:stopped.ok,stopCode:stopped.errorCode??null,normal:normal.ok,normalCode:normal.errorCode??null,forced:forced.ok,forceCode:forced.errorCode??null,activeAfter:actual.isActive(owner),headless:headless.list().some(p=>p.pluginId===owner),fakeCount:fake.length,fakeRoute,fakeStop:fakeStop.ok,dsh:actual.isActive('weavespace.dsh-ai')};
 }
 /** Only the test supplies a faulty/missing render port; use the real Shell and providers. */
 function WorkbenchRecoveryFixture({mode,close}:{mode:'missing'|'fault';close():void}){
@@ -104,6 +108,7 @@ function Fixture(){
   const runP06a=()=>{setP06aResult('pending');void probeProtectedWorkbench().then(result=>setP06aResult(JSON.stringify(result)),error=>setP06aResult(String(error)));};
   const [allowed,setAllowed]=useState(false);
   const [catalogFrame,setCatalogFrame]=useState(false);
+  const [bindingProbe,setBindingProbe]=useState<'off'|'legacy'|'empty'>('off');
   const [recoveryMode,setRecoveryMode]=useState<'missing'|'fault'|null>(null);
   const [p02Result,setP02Result]=useState('');
   const [p02Pages,setP02Pages]=useState<readonly PrimaryPageContribution[]>([]);
@@ -149,6 +154,9 @@ function Fixture(){
     </div>}
     <button id="p06a-missing" onClick={()=>setRecoveryMode('missing')}>Missing workbench</button>
     <button id="p06a-fault" onClick={()=>setRecoveryMode('fault')}>Faulted workbench</button>
+    <button id="p06b-legacy" onClick={()=>setBindingProbe('legacy')}>Legacy binding control</button>
+    <button id="p06b-empty" onClick={()=>setBindingProbe('empty')}>Empty region binding</button>
+    <button id="p06b-close" onClick={()=>setBindingProbe('off')}>Close region probe</button>
     <button id="catalog-frame" onClick={openCatalogFrame}>Open catalog layout fixture</button>
     <button id="register" onClick={register}>Register</button>
     <button id="direct-start" onClick={()=>direct(true)}>Direct start</button>
@@ -160,8 +168,9 @@ function Fixture(){
     <button id="stop-count" onClick={e=>{e.currentTarget.textContent=String(stops);}}>Stop count</button>
     <PluginPanel/>
     <div style={{display:'grid',gridTemplateColumns:'52px 200px 1fr 300px',height:500}}>
-      <SideDock projectVisible dockId="lifecycle-dock"/>
+      <SideDock projectVisible dockId="lifecycle-dock" regionBinding={bindingProbe==='empty'?EMPTY_WORKBENCH_REGION_PANELS.side:undefined}/>
     </div>
+    {bindingProbe!=='off'&&<BottomDock projectVisible regionBinding={bindingProbe==='empty'?EMPTY_WORKBENCH_REGION_PANELS.bottom:undefined}/> }
   </div>;
 }
 createRoot(document.querySelector('#root')!).render(<WorkspaceProvider><CapabilityProvider><Fixture/></CapabilityProvider></WorkspaceProvider>);

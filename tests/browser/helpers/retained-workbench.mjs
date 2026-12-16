@@ -19,6 +19,12 @@ export async function verifyRetainedWorkbench({ev,wait,click,send,shot,report}){
  const facts=()=>ev("(()=>{const r=document.querySelector('.project-workspace'),e=r.querySelector('.editor__area'),s=document.querySelector('.shell');return {identity:r.dataset.primaryPage,hidden:r.hidden,editor:e?.value,dirty:!!r.querySelector('.statusbar__dirty'),groups:[...r.querySelectorAll('.pane[data-group-id]')].map(p=>p.dataset.groupId),columns:getComputedStyle(s).gridTemplateColumns,mainCount:document.querySelectorAll('.project-workspace .main').length,dockCount:document.querySelectorAll('.project-workspace .ws-side-dock').length,bottomCount:document.querySelectorAll('.project-workspace .ws-dock').length,toolbarCount:document.querySelectorAll('.project-workspace .toolbar__mode').length}})()");
  const saved=await facts();
  const savedDocks=await dockFacts();
+ const regionFacts=()=>ev("(()=>{const s=document.querySelector('.ws-side-dock'),b=document.querySelector('.ws-dock');return {side:s.dataset.pageRegion,bottom:b.dataset.pageRegion,tabs:[...s.querySelectorAll('[role=tab]')].map(e=>e.dataset.placementKey),panels:[...s.querySelectorAll('.ws-side-dock__panel')].map(e=>e.dataset.placementKey)}})()");
+ const initialRegions=await regionFacts();
+ assert.equal(initialRegions.side,'side-dock');assert.equal(initialRegions.bottom,'bottom-dock');
+ assert.ok(initialRegions.tabs.includes(JSON.stringify([identity,'side-dock','weavespace.workspace-summary','pane-summary'])));
+ assert.deepEqual(initialRegions.tabs,initialRegions.panels);assert.equal(new Set(initialRegions.tabs).size,initialRegions.tabs.length);
+ for(const key of initialRegions.tabs){const [page,region,plugin,id]=JSON.parse(key);assert.equal(page,identity);assert.equal(region,'side-dock');assert.ok(plugin&&id);assert.notEqual(plugin,'weavespace.dsh-ai');}
  assert.equal(saved.identity,identity);assert.equal(saved.hidden,false);assert.equal(saved.dirty,true);assert.match(saved.editor,/FALLBACK_DIRTY$/);
  assert.deepEqual([saved.mainCount,saved.dockCount,saved.bottomCount,saved.toolbarCount],[1,1,1,1]);
  assert.equal(await ev('globalThis.__p06aNodes='+JSON.stringify(selectors)+'.map(s=>document.querySelector(s));globalThis.__p06aNodes.every(Boolean)'),true);
@@ -51,13 +57,14 @@ export async function verifyRetainedWorkbench({ev,wait,click,send,shot,report}){
    await native('.workbench-page__back');
    await wait("!document.querySelector('.project-workspace').hidden&&document.querySelector('.editor__area')?.value.endsWith('FALLBACK_DIRTY')");
    assert.deepEqual(await changedNodes(),[],'ordinary navigation must not remount retained workbench nodes');
+   assert.deepEqual(await regionFacts(),initialRegions,'exact placement identities survive each real page roundtrip');
    assert.deepEqual(await dockFacts(),savedDocks,'visibility-scoped Dock views restore their original state and dimensions');
    assert.deepEqual(await facts(),saved,'geometry, dirty bytes, groups and single mounts remain unchanged');
    assert.equal(await ev('document.activeElement?.id'),'workbench-nav-projects');
   }
   assert.deepEqual({edit:count('/api/edit'),save:count('/api/save')},before);
   assert.deepEqual(readFileSync(file),bytes);
-  report.retainedWorkbench={identity,sameRetainedNodes:true,dockViewsWithdrawnAndRestored:true,dockState:savedDocks,roundtrips:4,editDelta:0,saveDelta:0,diskUnchanged:true,protectedButton:true,layout:saved.columns};
+  report.retainedWorkbench={identity,regions:initialRegions,sameRetainedNodes:true,dockViewsWithdrawnAndRestored:true,dockState:savedDocks,roundtrips:4,editDelta:0,saveDelta:0,diskUnchanged:true,protectedButton:true,layout:saved.columns};
   await shot('p06a-retained-dirty');
  }finally{
   await ev('delete globalThis.__p06aNodes;true');
