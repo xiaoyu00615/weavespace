@@ -80,8 +80,11 @@ test('P04-03 region parser accepts bounded own data only and never invokes acces
  const d=await api(),valid=regionValue();
  assert.equal(d.PAGE_REGION_CAPABILITY,region);
  assert.equal(d.parsePageRegionCapability(valid,'page')?.regions.length,1);
- let reads=0;
+ let reads=0,arrayReads=0;
  const accessor=Object.defineProperty({...valid},'pageId',{get(){reads++;return 'page';},enumerable:true});
+ const accessorArray=Object.defineProperty([descriptor()],'0',{get(){arrayReads++;return descriptor();},enumerable:true});
+ const customArray=Object.setPrototypeOf([descriptor()],Object.create(null));
+ const sparseArray=Array(1) as unknown as readonly RegionDescriptor[];
  const invalid=[
   null,[],{...valid,apiVersion:2},{...valid,extra:true},{...valid,pageId:'other'},
   Object.assign(Object.create({inherited:true}),valid),
@@ -90,10 +93,12 @@ test('P04-03 region parser accepts bounded own data only and never invokes acces
   regionValue('page',[descriptor('side','side-dock',0,33)]),
   regionValue('page',[descriptor('side','side-dock',0,0)]),
   regionValue('page',[descriptor('side','side-dock',0,4,[side,bottom])]),
+  regionValue('page',customArray),regionValue('page',sparseArray),regionValue('page',accessorArray),
   accessor,
  ];
  for(const value of invalid)assert.equal(d.parsePageRegionCapability(value,'page'),null);
  assert.equal(reads,0,'validation must inspect property descriptors without executing accessors');
+ assert.equal(arrayReads,0,'array accessor elements must never be evaluated');
 });
 
 test('P04-04 role/layout/capability matrix and capacity ceilings are exact',async()=>{
