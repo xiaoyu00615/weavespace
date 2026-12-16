@@ -1,6 +1,6 @@
 # PAGE-PLUGIN-07 · 三级插件目录与管理页迁移 PRE
 
-状态：PRE_FROZEN / 07A_IMPLEMENTED / MANAGER_RED_REMAINS；§5 为冻结后的权威补充，§1–4 保留历史候选。固定 main `af125b572291a74945bb247397063eed412c6cdf`，PR #61 已合并，9 workflows / 22 jobs 最新尝试全部成功。首次 B04 失败 Run 49786782925 attempt1 job 153383782114 / artifact 16993803184；同 SHA attempt2 job 153390782619 原始日志 B01–B13 PASS exit0，artifact 16994977512。候选 84dc8b48 与 main 文件差异为0；无生产修复，根因未知，不宣称已修复偶发问题，保留历史风险。禁止发布、启用 DSH、提前合并。
+状态：PRE_FROZEN / 07A_IMPLEMENTED / 07B_IMPLEMENTED / MANAGER_RED_REMAINS；§5 为冻结后的权威补充，§1–4 保留历史候选。固定 main `af125b572291a74945bb247397063eed412c6cdf`，PR #61 已合并，9 workflows / 22 jobs 最新尝试全部成功。首次 B04 失败 Run 49786782925 attempt1 job 153383782114 / artifact 16993803184；同 SHA attempt2 job 153390782619 原始日志 B01–B13 PASS exit0，artifact 16994977512。候选 84dc8b48 与 main 文件差异为0；无生产修复，根因未知，不宣称已修复偶发问题，保留历史风险。禁止发布、启用 DSH、提前合并。
 
 ## 1. 范围与源码查重
 基线完整 tree 非 truncated，13 个顶层 manifest（12 个 Shell 插件 + 独立 agnes adapter）；无 plugin-manager manifest，canonical `plugin:weavespace.plugin-manager:plugins` 已在 primary-page-descriptor.ts 保留。新增管理页后预期 Shell 随包 13 项；Host adapter 只在可信 Host snapshot 可见，不作为固定 Shell 数量。最终通过真实 registry 与各 fixture 的实际组合确认，不能全局盲目加1。
@@ -68,4 +68,31 @@ PRE 固定 911b16fe24b63fb3d723bed8435b269fe9aa65e1；Run 49789602235，Ubuntu j
 
 同 SHA 触发的 DOC-TOOLS focused、DOC-TOOLS native editor、AI-IMAGE-01A、AI-IMAGE-01B workflows 均 SUCCESS；V0.1 AI provider settings 的真实浏览器 job 在此记录时仍运行中。不得把 AI-UX 总 workflow 的预期 RED 误报为全绿。原始首次 RED Run \`49793740292\` 与 07A Run \`49801573976\` 的 Windows/Ubuntu artifacts 均保留。
 
-**07A 结论：** 数据投影、可信静态声明与 Registry 接线完成；07A 相关 9 条测试双平台通过，旧基线无回归。保留 4 条管理页 RED，继续 07B 目录 UI 组件拆分；07C 再创建 manager manifest/client、保护注册及 Core recovery。没有合并 main、发布或启用 DSH。
+**07A 结论：** 数据投影、可信静态声明与 Registry 接线完成；07A 相关 9 条测试双平台通过，旧基线无回归。保留 4 条管理页 RED；07B 目录 UI 组件拆分已完成，07C 再创建 manager manifest/client、保护注册及 Core recovery。没有合并 main、发布或启用 DSH。
+
+
+## 7. PAGE-PLUGIN-07B UI 模块拆分与三级目录（2026-12-16）
+
+**状态：07B_IMPLEMENTED / 07C_NEXT。** 固定 main 仍为 \`af125b572291a74945bb247397063eed412c6cdf\`；代码固定 SHA \`34748090de9f3f9253bc03774290da077430d400\`。PR #62 仍为 Draft，未合并 main。
+
+**模块拆分结果：** 原 \`PluginPanel.tsx\` 从 574 行收敛到 191 行（减少 383 行，约 66.7%），仅保留状态协调、Registry 投影、过滤组合和组件编排。四个独立模块均符合 50–200 行预算：
+- \`catalog-controls.tsx\`：200 行，标题/搜索/卡片列表切换、七类能力分类、页面/功能区导航、状态筛选。
+- \`catalog-items.tsx\`：125 行，卡片与列表两种结果呈现、唯一插件选择、冲突项不可操作。
+- \`catalog-details.tsx\`：168 行，插件信息、主导航页面归属、功能区投放、依赖、权限及错误详情。
+- \`catalog-primitives.tsx\`：174 行，共享图标、状态、分类标签、位置状态文案、启停操作与冲突禁用操作。
+- 原 \`PluginPanel.css\` 保留既有样式体系，仅追加三级导航和键盘焦点样式；\`catalog-responsive.css\` 追加小宽度导航适配。没有另建第二套样式或管理器。
+
+**三级目录实现：**
+- 页面层由可信 \`ownedPages\` 与实际位置投影共同生成；页面拥有者和投放插件按唯一 pluginId 去重计数。页面选择可同时包含页面自身插件与该页面的功能区贡献。
+- 功能区层只从可信 \`CatalogPluginLocation\` 生成；选择页面后仅显示该页面有效区域，选择区域后按精确 pageKey/regionId 过滤。
+- 插件层继续使用既有卡片/列表结果组件。一个插件跨多个页面或功能区可以在不同位置筛选中出现，但任一结果集只显示一次，启停始终按原 pluginId。
+- 补充 \`ownedPages\` / \`activeOwnedPages\` 投影字段：页面已安装与页面已启用分开显示；功能区 \`accepted\` 显示“已投放（可挂载）”，静态可信 \`declared\` 显示“已声明（不代表已启用）”。不声称 DOM 已挂载。
+- 页面导航同时提供独立主导航页面、Host 全局服务、未分配位置三个虚拟分组；它们不伪造页面功能区。
+- 冲突 pluginId 保留为可见诊断条目，不选用第一条事实，不提供启停按钮；状态筛选不把冲突误算为已停用。
+- 原七类分类、搜索、状态筛选、卡片/列表偏好持久化、Host 刷新、插件详情、Registry toggle、dirty guard 和 notice 均保留。无新 Runtime、无新注册表、无插件发现期 activate/render、无新持久化。
+
+**双平台验收：** Run \`49807546924\`；Ubuntu job \`153455578355\`、Windows job \`153455577715\`。两端 Root/Shell TypeScript typecheck 与 Shell build 均 SUCCESS；旧页面/区域基线各 81/81 PASS；真实生产 Shell Chrome profile restart（Windows）SUCCESS。P07 16 条测试两端均为 12 PASS / 4 个预期 RED：R04–R11、R13–R16 全部通过；R01、R02、R03、R12 仍只验证后续 07C 的 manager manifest、停用保护、Core recovery 和真实 composition，未被跳过、删除或弱化。Run 总结为 failure 是因为这 4 条 07C RED 按计划保留，并非 typecheck/build 或 07B 回归失败。Windows/Ubuntu artifacts：\`17005321652\` / \`17005795089\`。
+
+同一实现前一 SHA \`352680f5ebf8e919e535b107cb7b32affcbe3de0\` 触发的 DOC-TOOLS focused、DOC-TOOLS native editor、AI-IMAGE-01A、AI-IMAGE-01B、V0.1 AI provider settings、V0.1.3 AI provider model contract 六套 workflow 均 SUCCESS。最终 SHA \`34748090\` 仅追加导航按钮文案与键盘焦点样式，并重新执行上述 AI-UX 双平台门禁。
+
+**07B 结论：** UI 拆分、三级页面/功能区/插件导航、页面归属与投放状态显示、冲突 fail-closed 均已完成；原分类、偏好、操作和回归基线保留。继续保留 R01/R02/R03/R12 首次 RED，下一阶段进入 07C：新增薄 plugin-manager manifest/client，接入可信 PrimaryPage render port，强制保护不可普通/强制停用，并实现缺失/故障时的 Core recovery。禁止复制完整 PluginPanel、禁止第二套 Registry/Runtime、禁止无授权强制停用；不合并 main、不发布、不启用 DSH。
