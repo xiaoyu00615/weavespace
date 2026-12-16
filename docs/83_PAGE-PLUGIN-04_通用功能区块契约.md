@@ -180,6 +180,7 @@ page owner 可以声明小于上限的 capacity，不能提高宿主上限。容
 | P04-12 | page/feature owner 生命周期独立；停用撤销对应 region/placement，不自动复活、不级联停用、不绕过 dirty/canDeactivate。 |
 | P04-13 | settings-page 仍精确绑定同一 SideDock panelId；SideDock/BottomDock selection、折叠、焦点及既有 preference bytes 不变。 |
 | P04-14 | 不改 Host/edit/save/权限/资源身份/项目数据/DSH；既有 156–158、161–166、190、P0/R1 全量相关回归通过。 |
+| P04-15 | 两个页面、六个真实 ACTIVE bottom-panel owner；旧 Dock 仍取前四项；区域候选不受全局截断；按目标及 effective placement order 接纳、溢出显式拒绝；两个页面容量独立。 |
 
 CI 复用现有 AI-UX-01 与 V01 AI Chat Release R1 workflow，不新建重复工作流。至少读取固定 SHA 的双平台 focused contract、P0、Shell build、Windows AI/Host typecheck、managed Chrome、Workbench 156–166/190 原始日志与 Artifact。04 不改 Host，因此不另造 Host 专项；但既有 166 dirty workspace/zero edit-save 门禁必须保持通过。首次 RED、GREEN、最终复审分别记录 SHA/run/job/Artifact，Skip/TODO 单列。
 
@@ -187,8 +188,8 @@ CI 复用现有 AI-UX-01 与 V01 AI Chat Release R1 workflow，不新建重复�
 
 1. PAGE-PLUGIN-04-PRE：本文件冻结；完成。
 2. PAGE-PLUGIN-04-RED：已完成首次 RED；P04-01—14 已建立，首次证据固定。
-3. PAGE-PLUGIN-04-IMPLEMENT：进行中；已建立纯契约、严格 parser、exact-owner collector、placement projector，并接入既有 SidePanel/BottomPanel、Registry 与 CapabilityContext；尚待当前固定 SHA 的 CI 验证。
-4. PAGE-PLUGIN-04-FINAL：待 GREEN 后执行独立复审、核验双平台与 R1；形成合并建议，等待用户批准。
+3. PAGE-PLUGIN-04-IMPLEMENT：完成；已建立纯契约、严格 parser、exact-owner collector、placement projector，并接入既有 SidePanel/BottomPanel、Registry 与 CapabilityContext。
+4. PAGE-PLUGIN-04-FINAL-R1：完成独立复审、P04-15 修复及固定 SHA 全部回归；CANDIDATE_PASS / MERGE_PENDING，等待用户批准。
 5. PAGE-PLUGIN-05A：诊断页面独立迁移；05B：回收区独立迁移。
 6. PAGE-PLUGIN-06A/B：项目工作台 wrapper 与既有左/中/右/底/工具区域接线；按页面逐步消费本契约。
 7. PAGE-PLUGIN-07：插件目录三级分类、页面/区域/位置投影及小窗口可用性；复用现有 CAT UI。
@@ -199,4 +200,23 @@ V0.2 AI 协作后置。任何 Host/权限/文件数据或持久化边界变化�
 
 当前状态：PAGE-PLUGIN-04-PRE = FROZEN；PR #51 已合并至 main（`a9b65ea0da7004b2af9dd8ed7e4bf9ac62617f68`）；PR #52 文档-only、Draft、未合并。原实施 PR #53 SHA `acda7862581a85c1269ddc58fad61aa4f537c418` 的八套 CI / 23 Jobs 全绿：AI-UX-01 run `49688191823`，R1 run `49688191841`，P0 3445 PASS / 0 FAIL / 2 SKIP / 1 TODO（含 P04-01—14）；Managed Browser B01—13、M05b 真实鼠标/模态/焦点/dirty stop、P02/P03 零 edit/save 回归均通过。原始 RED run `49685489014` / Artifact `16948165766` 保留。
 
-独立终审发现旧 BottomDock collector 在页面 placement 排序与容量投影之前全局 slice(0,4)，会吞掉后续合法候选。新增 P04-15 真实 Runtime 双页面六候选负对照，固定 RED SHA `afac6fe559d2200bf15d3cd96f330ad0c5fac072`，AI-UX-01 run `49693856080` Ubuntu job `153074067401` 为 14 PASS / 1 FAIL；预期优先项 example.tool04 缺失，旧全局截断保留 example.tool03。Artifact `16952605580`。已最小修复：collectBottomPanels 共享原收集器，默认 legacy 仍保留四项，page-region scope 使用完整候选；registry 只在 pageRegionPlacements 路径选择 page-region scope。实现最新 SHA `718aad831e8a2477f09adf1e3d1b89f40485011b`，AI-UX-01 run `49694020296` 双平台 15/15，P04-15 已进入 P0；R1 run `49694020309` 首轮 10/11 Jobs 通过，P0 3446 PASS / 0 FAIL / 2 SKIP / 1 TODO，Windows AI 160/160，Managed layout 真实鼠标、模态、焦点、dirty stop 及零 edit/save 通过。唯一失败 managed-browser job `153074622177` 在 Demo 启动前置条件超时，尚无正式 case 执行（cases=[] / exit=2），首次 Artifact `16951618337` 已保留；仅重跑失败 Job，attempt 2 job `153077944308` 正在运行。未降低断言或修改超时；旧 14 项保持。终审 = HOLD（待 Managed Browser 固定 SHA 复核）；未修改 main、未合并、未发布、未启用 DSH。
+独立终审发现旧 BottomDock collector 在页面 placement 排序与容量投影之前全局 slice(0,4)，会吞掉后续合法候选。新增 P04-15 真实 Runtime 双页面六候选负对照，固定 RED SHA `afac6fe559d2200bf15d3cd96f330ad0c5fac072`，AI-UX-01 run `49693856080` Ubuntu job `153074067401` 为 14 PASS / 1 FAIL；预期优先项 example.tool04 缺失，旧全局截断保留 example.tool03。Artifact `16952605580`。已最小修复：collectBottomPanels 共享原收集器，默认 legacy 仍保留四项，page-region scope 使用完整候选；registry 只在 pageRegionPlacements 路径选择 page-region scope。实现最新 SHA `718aad831e8a2477f09adf1e3d1b89f40485011b`，AI-UX-01 run `49694020296` 双平台 15/15，P04-15 已进入 P0；R1 run `49694020309` 首轮 10/11 Jobs 通过，P0 3446 PASS / 0 FAIL / 2 SKIP / 1 TODO，Windows AI 160/160，Managed layout 真实鼠标、模态、焦点、dirty stop 及零 edit/save 通过。唯一失败 managed-browser job `153074622177` 在 Demo 启动前置条件超时，尚无正式 case 执行（cases=[] / exit=2），首次 Artifact `16951618337` 已保留；仅重跑失败 Job，attempt 2 job `153077944308` 成功，原始日志 B01—13 全部 PASS、exit=0，Artifact `16952678778`。未降低断言、修改超时或生产代码；旧 14 项保持。首次启动超时的根因未确立，保留为 CI 稳定性观察项，不宣称已修复。终审 = CANDIDATE_PASS / MERGE_PENDING；未修改 main、未合并、未发布、未启用 DSH。
+
+## 10. 最终固定候选与合并门禁（2026-12-16）
+
+实施 PR #53：`718aad831e8a2477f09adf1e3d1b89f40485011b`；main：`a9b65ea0da7004b2af9dd8ed7e4bf9ac62617f68`。全部 8 workflows / 23 Jobs 成功（R1 attempt 2，首次失败证据保留）。
+
+| Workflow run | Jobs | 结果 |
+| --- | ---: | --- |
+| 49694020296 AI-UX-01 | 2 | 双平台 15/15，既有 50/50 |
+| 49694020309 R1 | 11 | P0 3449 total / 3446 pass / 0 fail / 2 skip / 1 TODO；Windows AI 160/160；Managed B01—13 |
+| 49694028489 AI-IMAGE-01A | 2 | PASS |
+| 49694028498 AI-IMAGE-01B | 2 | PASS |
+| 49694028504 Provider model | 2 | PASS |
+| 49694028529 DOC-TOOLS focused | 2 | PASS |
+| 49694028485 DOC-TOOLS native | 1 | PASS |
+| 49694028478 Settings contribution | 1 | PASS |
+
+最终改动为 8 个生产路径 + 1 个测试路径 + 2 个既有 workflow 接线；新增生产契约 38 行、解析/投影模块 230 行；测试 294 行（15 个独立用例，无新增生产大文件）。未修改 Host、工作区 reducer/persistence、ShellLayout、现有业务 UI 或权限链。P04-15 保留旧全局 Dock 行为，区域投影使用完整候选。原始 CI job 日志及 Artifact 元数据已核验，未独立解包 ZIP 或复测本地硬件/IME；真实浏览器回归使用 CI 隔离环境。
+
+合并建议：先合并 PR #52 文档，再复核 #53 最新 base/head、文件差异和 CI 结果，按明确批准合并 #53；核验 main push CI 后才正式实施 05A。禁止在 04 中追加 UI、变更版本号、发布或启用 DSH。05A 只迁移诊断页面贡献及生命周期，复用现有诊断服务、存储、监听/释放、脱敏与页面框架；不重写业务。
