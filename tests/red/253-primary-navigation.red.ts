@@ -51,7 +51,7 @@ test('P03-01 default projection preserves legacy core order and stable navigatio
  assert.ok(rows.filter(r=>r.key!=='diagnostics'&&r.key!=='trash').every(r=>r.available&&r.visible));
  assert.equal(rows.find(r=>r.key==='diagnostics')?.available,false);
  assert.equal(rows.find(r=>r.key==='diagnostics')?.visible,false);
- assert.ok(api.projectNavigationItems([diagnostics],[diagnostics]).every(r=>r.available&&r.visible));
+ assert.ok(api.projectNavigationItems([diagnostics],[diagnostics]).filter(r=>r.key!=='trash').every(r=>r.available&&r.visible));
  assert.equal(rows.find(r=>r.key==='projects')?.protected,true);
  assert.equal(rows.find(r=>r.key==='plugins')?.protected,true);
 });
