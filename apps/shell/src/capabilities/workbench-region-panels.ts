@@ -41,7 +41,9 @@ function binding<T extends Source>(target:PageRegionContribution|null,capability
   if(placement.pageKey!==target.pageKey||placement.regionId!==target.id||placement.capability!==capability)continue;
   const source=sources.get(JSON.stringify([placement.pluginId,placement.contributionLocalId]));
   if(!source||source.key!==placement.pluginId+':'+placement.contributionLocalId||source.placementError)continue;
-  panels.push(Object.freeze({...source,order:placement.order,instanceKey:placement.key}));
+  const placed:WorkbenchPlacedPanel<T>=Object.assign({},source,{order:placement.order,instanceKey:placement.key});
+  Object.freeze(placed);
+  panels.push(placed);
  }
  return Object.freeze({region:target,panels:Object.freeze(panels)});
 }
