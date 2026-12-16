@@ -186,12 +186,12 @@ jobs:
         run: |
           set -o pipefail
           node --experimental-strip-types --test tests/suites/252-primary-page-contributions.test.ts tests/red/253-primary-navigation.red.ts tests/suites/254-page-regions-contract.test.ts tests/suites/255-diagnostics-page.test.ts tests/red/256-trash-page.red.ts 2>&1 | tee p06a-baseline.tap
-      - name: PAGE-PLUGIN-06A isolated RED contract
+      - name: PAGE-PLUGIN-06A continuous workbench contract
         if: ${{ !cancelled() && steps.install.outcome == 'success' && github.ref_name == 'feat/page-plugin-06a-workbench-red' }}
         shell: bash
         run: |
           set -o pipefail
-          node --experimental-strip-types --test tests/red/257-project-workbench.red.ts 2>&1 | tee p06a-workbench.tap
+          node --experimental-strip-types --test tests/suites/257-project-workbench.test.ts 2>&1 | tee p06a-workbench.tap
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4

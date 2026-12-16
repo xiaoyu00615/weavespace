@@ -1,5 +1,8 @@
 import { createRoot } from 'react-dom/client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { ShellLayout } from './layout/ShellLayout';
+import { DocumentActionsProvider } from './state/DocumentActionsContext';
+import { TrashProvider } from './state/TrashContext';
 import { WorkspaceProvider } from './state/WorkspaceContext';
 import { CapabilityProvider, useCapabilities } from './capabilities/CapabilityContext';
 import { SideDock } from './components/side-dock/SideDock';
@@ -80,6 +83,20 @@ async function probeProtectedWorkbench(){
  const fakeStop=await spoof.setEnabled(owner,false);
  return {before,count:rows.length,activeBefore,nav:rows[0]?.navKey,protectedPage,renders,writes,stopped:stopped.ok,stopCode:stopped.errorCode??null,normal:normal.ok,normalCode:normal.errorCode??null,forced:forced.ok,forceCode:forced.errorCode??null,activeAfter:actual.isActive(owner),headless:headless.list().some(p=>p.pluginId===owner),fakeCount:fake.length,fakeRoute,fakeStop:fakeStop.ok,dsh:actual.isActive('weavespace.dsh-ai')};
 }
+/** Only the test supplies a faulty/missing render port; use the real Shell and providers. */
+function WorkbenchRecoveryFixture({mode,close}:{mode:'missing'|'fault';close():void}){
+ const broken=useRef(true);
+ const render=mode==='fault'?()=>{if(broken.current)throw Error('P06A intentional render-port failure');return <div data-p06a-recovered="true">Recovered fixture contribution</div>;}:undefined;
+ return <div style={{position:'fixed',inset:0}}>
+  <div style={{position:'fixed',right:8,bottom:2,zIndex:9999}}>
+   <button id="p06a-release-fault" onClick={()=>{broken.current=false;}}>Release fault</button>
+   <button id="p06a-close-recovery" onClick={close}>Close recovery fixture</button>
+  </div>
+  <WorkspaceProvider><CapabilityProvider renderProjectWorkbenchPage={render}><DocumentActionsProvider><TrashProvider>
+   <ShellLayout/>
+  </TrashProvider></DocumentActionsProvider></CapabilityProvider></WorkspaceProvider>
+ </div>;
+}
 function Fixture(){
   const {ready,registry,setEnabled}=useCapabilities();
   const [outcome,setOutcome]=useState('');
@@ -87,6 +104,7 @@ function Fixture(){
   const runP06a=()=>{setP06aResult('pending');void probeProtectedWorkbench().then(result=>setP06aResult(JSON.stringify(result)),error=>setP06aResult(String(error)));};
   const [allowed,setAllowed]=useState(false);
   const [catalogFrame,setCatalogFrame]=useState(false);
+  const [recoveryMode,setRecoveryMode]=useState<'missing'|'fault'|null>(null);
   const [p02Result,setP02Result]=useState('');
   const [p02Pages,setP02Pages]=useState<readonly PrimaryPageContribution[]>([]);
   const [p02Selected,setP02Selected]=useState('');
@@ -116,6 +134,7 @@ function Fixture(){
     }
     setCatalogFrame(true);
   };
+  if(recoveryMode)return <WorkbenchRecoveryFixture key={recoveryMode} mode={recoveryMode} close={()=>setRecoveryMode(null)}/>;
   if(catalogFrame)return <div data-lifecycle-ready={ready} style={{height:'100%',display:'grid',gridTemplateColumns:'52px minmax(0,1fr)',gridTemplateRows:'minmax(0,1fr)',overflow:'hidden'}}><WorkbenchSectionPage section="plugins"/></div>;
   return <div data-lifecycle-ready={ready}>
     <button id="p06a-probe" onClick={runP06a}>Protected workbench probe</button>
@@ -128,6 +147,8 @@ function Fixture(){
       <button id="p02-close" onClick={()=>{setP02Selected('');setP02Pages([]);}}>Close probe</button>
       {selectedPage&&<PrimaryPageContent page={selectedPage}/>}
     </div>}
+    <button id="p06a-missing" onClick={()=>setRecoveryMode('missing')}>Missing workbench</button>
+    <button id="p06a-fault" onClick={()=>setRecoveryMode('fault')}>Faulted workbench</button>
     <button id="catalog-frame" onClick={openCatalogFrame}>Open catalog layout fixture</button>
     <button id="register" onClick={register}>Register</button>
     <button id="direct-start" onClick={()=>direct(true)}>Direct start</button>

@@ -1,5 +1,6 @@
 // Actual Shell Demo + isolated real legacy Host fixture and Chrome CDP. No save or native picker.
 import assert from 'node:assert/strict';
+import {verifyRetainedWorkbench} from './helpers/retained-workbench.mjs';
 import { writeFileSync, mkdirSync, readFileSync, existsSync, unlinkSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -107,12 +108,15 @@ try{
    await wait("document.querySelector('.ws-image-viewer img')?.naturalWidth===1");
    assert.equal(report.requests.length,count,'Quick File image preview must not call Host');
    await shot('quick-image');
+   await ev('globalThis.__p06aQuickImage=document.querySelector(".ws-image-viewer img");true');
    const quickBefore=await ev("(()=>{const e=document.querySelector('.ws-image-viewer img');return {width:e.naturalWidth,height:e.naturalHeight,src:e.getAttribute('src')}})()");
    const quickRequests=report.requests.length;
    await click('#workbench-nav-diagnostics');await wait("!!document.querySelector('[data-primary-page=\"plugin:weavespace.diagnostics-page:diagnostics\"]')&&document.querySelector('.project-workspace').hidden");
    await click('#workbench-nav-projects');await wait("!document.querySelector('.project-workspace').hidden&&document.querySelector('.ws-image-viewer img')?.naturalWidth===1");
    assert.deepEqual(await ev("(()=>{const e=document.querySelector('.ws-image-viewer img');return {width:e.naturalWidth,height:e.naturalHeight,src:e.getAttribute('src')}})()"),quickBefore);
    assert.equal(report.requests.length,quickRequests,'Demo diagnostic overview and Quick File roundtrip must not call Host');
+   assert.equal(await ev('globalThis.__p06aQuickImage===document.querySelector(".ws-image-viewer img")'),true,'P06A preserves the actual Quick File image node');
+   await ev('delete globalThis.__p06aQuickImage;true');
    console.log('P05A-09 Quick File survives diagnostic navigation without Host requests PASS');
    await plugin();assert.equal(await active(),'true');
    await click('[data-plugin="'+id+'"]');await wait("document.querySelector('[data-plugin=\""+id+"\"]')?.dataset.active==='false'");
@@ -356,6 +360,7 @@ try{
    assert.deepEqual(after.groups,before.groups);
    assert.equal(report.requests.filter(q=>q.path==='/api/save').length,0);
  });
+ await test('P06A-retained-workbench-real-dirty-editor-and-protected-catalog',()=>verifyRetainedWorkbench({ev,wait,click,send,shot,report}));
  await test('M06-dirty-document-layout-operations-no-save',async()=>{
    assert.ok(B,'M04 required');await wait(live(B));
    assert.equal(await ev("(()=>{const e=[...document.querySelectorAll('.tree__name')].find(e=>e.textContent==='README.md');if(!e)return false;e.closest('.tree__row').click();return true})()"),true);
@@ -938,7 +943,7 @@ try{
   await click('[data-settings-close]');await wait("!document.querySelector('.ws-settings').open");
   assert.equal(await state(),before);
  });
- exit=report.cases.length===21&&report.cases.every(x=>x.ok)?0:1;
+ exit=report.cases.length===22&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'browser166-layout.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit,fatal:report.fatal}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);
