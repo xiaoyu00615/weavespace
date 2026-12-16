@@ -155,10 +155,13 @@ test('P07-R11 missing owner, wrong capability, unknown target and missing active
  assert.equal(result.placementCount,0);assert.equal(result.rows.some(r=>r.pluginId==='example.missing'),false);
  for(const id of ['example.host','example.disabled','example.shared'])assert.deepEqual(find(result,id).locations,[]);
 });
-test('P07-R12 actual composition uses trusted manager port and no old hardcoded business shell',()=>{
- const app=source('apps/shell/src/App.tsx'),registry=source('apps/shell/src/capabilities/registry.ts'),layout=source('apps/shell/src/layout/ShellLayout.tsx');
- assert.match(app,/renderPluginManagerPage/);assert.match(registry,/createPluginManagerClientModule/);
- assert.doesNotMatch(layout,/WorkbenchSectionPage|<PluginPanel\b/);
+test('P07-R12 App and CapabilityProvider expose the trusted manager render port',()=>{
+ const app=source('apps/shell/src/App.tsx'),context=source('apps/shell/src/capabilities/CapabilityContext.tsx'),registry=source('apps/shell/src/capabilities/registry.ts');
+ assert.match(app,/renderPluginManagerPage/);
+ assert.match(context,/renderPluginManagerPage/);
+ assert.match(registry,/pluginManagerManifest/);
+ assert.match(registry,/createPluginManagerClientModule/);
+ assert.match(registry,/PLUGIN_MANAGER_DESCRIPTOR/);
 });
 
 test('P07-R13 built-in inactive placement declarations share exact identities with their clients and manifests',()=>{
@@ -239,4 +242,48 @@ test('P07-R17 plugin manager manifest is a minimal bundled primary-page package'
   'activationEvents','apiVersion','description','displayName','entrypoints','fileExtensions',
   'id','provides','requestedPermissions','requires','version',
  ].sort());
+});
+
+test('P07-R18 manager owner protection requires a trusted render port and defeats extraPlugins spoofing',async()=>{
+ const {actual}=await bundled();
+ const spoof:PluginModule={capabilities:{[primary]:{...descriptor,render:()=>'spoof'}}};
+ const headless=createShellCapabilityRegistry({
+  extraPlugins:[{manifest:actual,module:spoof,activate:true}],
+ } as Parameters<typeof createShellCapabilityRegistry>[0] & {renderPluginManagerPage?:()=>unknown});
+ assert.equal((await headless.runtime.activate(owner))?.status,'ACTIVE');
+ const untrusted=headless.primaryPages().find(page=>page.owner===owner);
+ assert.ok(untrusted);
+ assert.equal(untrusted.navKey,key);
+ assert.equal(findActiveCorePage(headless.primaryPages(),'plugins'),undefined);
+ assert.equal(headless.installedPrimaryPages().some(page=>page.owner===owner),false);
+ assert.notEqual(headless.list().find(item=>item.pluginId===owner)?.protectedPage,true);
+ assert.equal((await headless.runtime.deactivate(owner,{force:true})).ok,true);
+
+ let renders=0,writes=0;
+ const trusted=createShellCapabilityRegistry({
+  renderPluginManagerPage:()=>{renders++;return 'trusted';},
+  preferences:{get:()=>false,set:()=>{writes++;return true;}},
+  disabled:[owner],
+  extraPlugins:[{manifest:actual,module:spoof,activate:true}],
+ } as Parameters<typeof createShellCapabilityRegistry>[0] & {renderPluginManagerPage?:()=>unknown});
+ await trusted.start();
+ const record=trusted.list().find(item=>item.pluginId===owner);
+ assert.equal(record?.protectedPage,true);
+ assert.equal(record?.status,'ACTIVE','trusted manager auto-starts despite disabled/preference overrides');
+ const page=findActiveCorePage(trusted.primaryPages(),'plugins');
+ assert.equal(page?.key,key);
+ assert.equal(trusted.installedPrimaryPages().filter(item=>item.owner===owner).length,1);
+ assert.equal(renders,0,'discovery and activation must not render the manager');
+ assert.equal((await trusted.setEnabled(owner,false)).errorCode,'ERR_PLUGIN_DEACTIVATE_BLOCKED');
+ assert.equal(writes,0,'protected manager must not write activation preferences');
+ assert.equal((await trusted.runtime.deactivate(owner,{force:true})).errorCode,'ERR_PLUGIN_DEACTIVATE_BLOCKED');
+ assert.equal(trusted.runtime.status(owner)?.status,'ACTIVE');
+ assert.deepEqual(renderPrimaryPageSafely(page!),{ok:true,node:'trusted'});
+ assert.equal(renders,1);
+});
+
+test('P07-R19 legacy ShellLayout manager entry remains isolated for the later route migration',()=>{
+ const layout=source('apps/shell/src/layout/ShellLayout.tsx');
+ assert.match(layout,/WorkbenchSectionPage/);
+ assert.match(source('apps/shell/src/components/WorkbenchSectionPage.tsx'),/PluginPanel/);
 });
