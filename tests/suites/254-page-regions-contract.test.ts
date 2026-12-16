@@ -196,6 +196,27 @@ test('P04-09 deterministic bounded capacity: side 32, bottom region cap 2 within
  assert.deepEqual(result.placements.filter(x=>x.regionId==='side').slice(0,3).map(x=>x.pluginId),['example.feature00','example.feature01','example.feature02']);
 });
 
+test('P04-15 bottom region capacity applies after target selection and effective placement order, never the legacy global cap',async()=>{
+ const d=await api(),r=createPluginRuntime();
+ await addPage(r,'example.page','page',regionValue('page',[descriptor('bottom','bottom-dock',0,4,[bottom])]));
+ await addPage(r,'example.second','page',regionValue('page',[descriptor('bottom','bottom-dock',0,4,[bottom])]));
+ for(let i=0;i<6;i++){
+  const id='example.tool'+String(i).padStart(2,'0');
+  const target=i===5?'plugin:example.second:page':'plugin:example.page:page';
+  await add(r,id,[bottom],{[bottom]:panelValue('tool',i,[placement(target,'bottom',i===4?-10:i)])});
+ }
+ const legacy=collectBottomPanels(r);
+ assert.deepEqual(legacy.map(p=>p.owner),['example.tool00','example.tool01','example.tool02','example.tool03']);
+ const collectForScope=collectBottomPanels as (runtime:RuntimePort,scope:'page-region')=>ReturnType<typeof collectBottomPanels>;
+ const candidates=collectForScope(r,'page-region');
+ const result=d.projectPageRegionPlacements(d.collectPageRegions(r,collectPrimaryPages(r)),[],candidates);
+ assert.deepEqual(result.placements.filter(p=>p.pageKey==='plugin:example.page:page').map(p=>p.pluginId),
+  ['example.tool04','example.tool00','example.tool01','example.tool02']);
+ assert.deepEqual(result.placements.filter(p=>p.pageKey==='plugin:example.second:page').map(p=>p.pluginId),['example.tool05']);
+ assert.deepEqual(result.rejected.map(p=>[p.pluginId,p.reason]),[['example.tool03','capacity-exceeded']]);
+ assert.equal(candidates.length,6);
+});
+
 test('P04-10 missing placements preserves legacy Dock; [] opts out; explicit placements target only one region',async()=>{
  const d=await api(),r=createPluginRuntime();
  await addPage(r);
