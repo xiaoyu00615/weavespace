@@ -14,7 +14,7 @@ const catalog: readonly Descriptor[] = [
   {id:'navigate.projects',label:()=> '打开项目',aliases:['projects','project','项目'],unavailable:currentPage('projects'),action:{type:'SET_NAV_KEY',key:'projects'}},
   {id:'navigate.trash',label:()=> '打开回收区',aliases:['trash','recycle','回收区'],unavailable:currentPage('trash'),action:{type:'SET_NAV_KEY',key:'trash'}},
   {id:'navigate.plugins',label:()=> '打开插件管理',aliases:['plugins','extensions','插件'],unavailable:currentPage('plugins'),action:{type:'SET_NAV_KEY',key:'plugins'}},
-  {id:'navigate.diagnostics',label:()=> '打开诊断',aliases:['diagnostics','status','诊断'],unavailable:currentPage('diagnostics'),action:{type:'SET_NAV_KEY',key:'diagnostics'}},
+  {id:'navigate.diagnostics',label:()=> '打开诊断',aliases:['diagnostics','status','诊断'],unavailable:s=>s.diagnosticsAvailable===true?currentPage('diagnostics')(s):'诊断页面未启用',action:{type:'SET_NAV_KEY',key:'diagnostics'}},
   {id:'layout.navigation',label:s=>s.navCollapsed?'展开导航栏':'折叠导航栏',aliases:['toggle navigation','nav','导航栏'],unavailable:()=>undefined,action:{type:'TOGGLE_NAV'}},
   {id:'layout.project-sidebar',label:s=>s.treeCollapsed?'展开项目区':'折叠项目区',aliases:['project sidebar','tree','项目区'],unavailable:projectsOnly,action:{type:'TOGGLE_TREE'}},
   {id:'layout.context-panel',label:s=>s.auxCollapsed?'展开辅助面板':'折叠辅助面板',aliases:['context panel','auxiliary','辅助面板'],unavailable:projectsOnly,action:{type:'TOGGLE_AUX'}},
