@@ -203,8 +203,8 @@ test('P07-R15 hierarchy navigation exposes page and region levels and details di
  const primitives=source('apps/shell/src/components/plugin-catalog/catalog-primitives.tsx');
  assert.match(controls,/data-catalog-page/);assert.match(controls,/data-catalog-region/);
  assert.match(controls,/data-catalog-depth="page"/);assert.match(controls,/data-catalog-depth="region"/);
- assert.match(details,/data-placement-state/);assert.match(details,/已投放（可挂载）/);
- assert.match(primitives,/已声明（不代表已启用）/);
+ assert.match(details,/data-placement-state/);
+ assert.match(primitives,/已投放（可挂载）/);assert.match(primitives,/已声明（不代表已启用）/);
 });
 
 test('P07-R16 conflicting identity remains visible but cannot expose a plugin action',()=>{
