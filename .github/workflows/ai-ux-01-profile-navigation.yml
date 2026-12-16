@@ -49,22 +49,22 @@ jobs:
           git grep -nI -F "'projects'" HEAD -- apps packages plugins tests tools > p03-projects-single-quoted.txt || test $? -eq 1
           git grep -nI -F '"projects"' HEAD -- apps packages plugins tests tools > p03-projects-double-quoted.txt || test $? -eq 1
           wc -l p03-consumers.txt p03-production-consumers.txt p03-projects-single-quoted.txt p03-projects-double-quoted.txt
-            - name: PAGE-PLUGIN-04 fixed checkout consumer inventory
+      - name: PAGE-PLUGIN-04 fixed checkout consumer inventory
         if: github.ref_name == 'feat/page-plugin-04-regions-red'
         shell: bash
         run: |
           set -euo pipefail
-          pattern='workspace\\.page-region|PageRegionCapability|PageRegionDescriptor|PageRegionPlacement|regionLocalId|data-page-region'
+          pattern='workspace\.page-region|PageRegionCapability|PageRegionDescriptor|PageRegionPlacement|regionLocalId|data-page-region'
           git grep -nI -E "$pattern" HEAD -- apps packages plugins tests tools > p04-consumers.txt || test $? -eq 1
           git grep -lI -E "$pattern" HEAD -- apps packages plugins > p04-production-consumers.txt || test $? -eq 1
-          git grep -nI -E 'workspace\\.primary-page|workspace\\.side-panel|workspace\\.bottom-panel|workspace\\.context-panel|workspace\\.settings-page|document\\.tools|file\\.viewer' HEAD -- apps packages plugins tests tools > p04-existing-capability-consumers.txt
+          git grep -nI -E 'workspace\.primary-page|workspace\.side-panel|workspace\.bottom-panel|workspace\.context-panel|workspace\.settings-page|document\.tools|file\.viewer' HEAD -- apps packages plugins tests tools > p04-existing-capability-consumers.txt
           echo 'P04 exact checkout:' "$(git rev-parse HEAD)"
           echo 'P04 new-contract consumers:'
           cat p04-consumers.txt
           echo 'P04 production matches:'
           cat p04-production-consumers.txt
           wc -l p04-consumers.txt p04-production-consumers.txt p04-existing-capability-consumers.txt
-- name: Install locked dependencies
+      - name: Install locked dependencies
         id: install
         shell: bash
         run: |
