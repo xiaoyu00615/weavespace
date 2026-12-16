@@ -20,6 +20,9 @@ export function findActiveCorePage<T extends {key:string;navKey?:NavKey}>(pages:
 export function resolvePrimaryNavKey(pages:readonly {key:string;navKey?:NavKey}[],requested:string):NavKey{
  // Only migrated pages require exact trusted active identity. Preserve legacy routes.
  const alias=isCoreNavKey(requested)?requested:coreAliasForKey(requested);
+ // The protected projects destination is always reachable; only the host's
+ // exact active contribution may provide its business view.
+ if(alias==='projects')return 'projects';
  if(alias&&isMigratedCoreAlias(alias))return findActiveCorePage(pages,alias)?alias:'projects';
  if(isCoreNavKey(requested))return requested;
  if(!/^plugin:[a-z][a-z0-9.-]{2,100}:[a-z][a-z0-9-]{0,47}$/.test(requested))return 'projects';
