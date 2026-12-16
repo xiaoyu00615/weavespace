@@ -12,7 +12,7 @@ const currentPage = (key: CommandScope['navKey']) => (scope: CommandScope) =>
 const projectsOnly = (scope: CommandScope) => scope.navKey !== 'projects' ? '仅在项目工作台可用' : undefined;
 const catalog: readonly Descriptor[] = [
   {id:'navigate.projects',label:()=> '打开项目',aliases:['projects','project','项目'],unavailable:currentPage('projects'),action:{type:'SET_NAV_KEY',key:'projects'}},
-  {id:'navigate.trash',label:()=> '打开回收区',aliases:['trash','recycle','回收区'],unavailable:currentPage('trash'),action:{type:'SET_NAV_KEY',key:'trash'}},
+  {id:'navigate.trash',label:()=> '打开回收区',aliases:['trash','recycle','回收区'],unavailable:s=>s.trashAvailable===true?currentPage('trash')(s):'回收区页面未启用',action:{type:'SET_NAV_KEY',key:'trash'}},
   {id:'navigate.plugins',label:()=> '打开插件管理',aliases:['plugins','extensions','插件'],unavailable:currentPage('plugins'),action:{type:'SET_NAV_KEY',key:'plugins'}},
   {id:'navigate.diagnostics',label:()=> '打开诊断',aliases:['diagnostics','status','诊断'],unavailable:s=>s.diagnosticsAvailable===true?currentPage('diagnostics')(s):'诊断页面未启用',action:{type:'SET_NAV_KEY',key:'diagnostics'}},
   {id:'layout.navigation',label:s=>s.navCollapsed?'展开导航栏':'折叠导航栏',aliases:['toggle navigation','nav','导航栏'],unavailable:()=>undefined,action:{type:'TOGGLE_NAV'}},

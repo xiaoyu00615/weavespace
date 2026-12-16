@@ -21,14 +21,21 @@ export function CommandPalette({dialogRef,closeCommands,restoreFocus}:Props) {
   const [query,setQuery]=useState('');
   const [activeId,setActiveId]=useState<string|null>(null);
   const [notice,setNotice]=useState('');
-  const rows=searchWorkbenchCommands(listWorkbenchCommands({...state,diagnosticsAvailable:!!findActiveCorePage(pages,'diagnostics')}),query);
+  const rows=searchWorkbenchCommands(listWorkbenchCommands({...state,
+    trashAvailable:ready&&!!findActiveCorePage(pages,'trash'),
+    diagnosticsAvailable:ready&&!!findActiveCorePage(pages,'diagnostics'),
+  }),query);
   const active=rows.find(row=>row.id===activeId&&row.enabled)?.id??nextCommandId(rows,null,1);
   // The list is always expanded while its native dialog is exposed. Keep DOM focus
   // on the combobox; its active descendant is the same enabled command Enter uses.
   const activeOptionId=active===null?undefined:listId+'-'+active;
   const run=(id:string)=>{
     if(!dialogRef.current?.open)return;
-    const action=resolveWorkbenchAction({...getState(),diagnosticsAvailable:ready&&!!findActiveCorePage(registry.primaryPages(),'diagnostics')},id);
+    const currentPages=ready?registry.primaryPages():[];
+    const action=resolveWorkbenchAction({...getState(),
+      trashAvailable:!!findActiveCorePage(currentPages,'trash'),
+      diagnosticsAvailable:!!findActiveCorePage(currentPages,'diagnostics'),
+    },id);
     if(!action){setNotice('当前命令不可用，请重新选择。');return;}
     closeCommands();
     dispatch(action);

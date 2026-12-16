@@ -41,7 +41,9 @@ export function ShellLayout() {
   const {ready,registry}=useCapabilities();
   const primaryPages=usePrimaryPages();
   const navKey=resolvePrimaryNavKey(primaryPages,state.navKey);
-  const primaryPage=navKey==='diagnostics'?findActiveCorePage(primaryPages,'diagnostics'):primaryPages.find(p=>p.key===navKey);
+  const primaryPage=navKey==='trash'||navKey==='diagnostics'
+    ?findActiveCorePage(primaryPages,navKey)
+    :primaryPages.find(p=>p.key===navKey);
   useLayoutEffect(()=>{if(ready)registry.diagnostics?.recordNavigation(navKey);},[ready,registry,navKey]);
   useLayoutEffect(()=>{
    if(ready&&navKey!==state.navKey){dispatch({type:'SET_NAV_KEY',key:navKey});document.getElementById('workbench-nav-projects')?.focus();}
@@ -206,7 +208,7 @@ export function ShellLayout() {
           onResizing={setRightResizing} />}
         <StatusBar />
       </div>
-      {navKey !== 'projects' && (navKey==='trash'||navKey==='plugins'?<WorkbenchSectionPage key={navKey} section={navKey}/>:primaryPage?<PrimaryPageContent key={primaryPage.key} page={primaryPage}/>:null)}
+      {navKey !== 'projects' && (navKey==='plugins'?<WorkbenchSectionPage key={navKey} section={navKey}/>:primaryPage?<PrimaryPageContent key={primaryPage.key} page={primaryPage}/>:null)}
       <CommandPalette dialogRef={dialogRef} closeCommands={closeCommands} restoreFocus={restoreFocus} />
     </div>
   );

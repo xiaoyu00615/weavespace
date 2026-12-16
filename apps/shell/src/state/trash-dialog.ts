@@ -106,6 +106,31 @@ export function applyTrashDeleteResult(
   return { ...dialog, phase: 'result', result: { tone: 'error', body: outcome.message } };
 }
 
+/** Result navigation is a pure projection; it never changes the delete outcome. */
+export interface TrashResultNavigationChoice {
+  readonly key: 'trash' | 'plugins';
+  readonly label: string;
+  readonly hint?: string;
+}
+export function trashResultNavigation(
+  dialog: TrashDeleteDialogState | null,
+  trashAvailable: boolean,
+): TrashResultNavigationChoice | null {
+  if (!dialog || dialog.phase !== 'result' || !dialog.result || dialog.result.tone === 'error') return null;
+  return trashAvailable
+    ? { key: 'trash', label: '查看回收区' }
+    : { key: 'plugins', label: '前往插件管理', hint: '回收区页面未启用，请前往插件管理重新启用后查看。' };
+}
+/** Reject a click if the displayed destination no longer matches live page availability. */
+export function resolveTrashResultNavigation(
+  dialog: TrashDeleteDialogState | null,
+  displayedKey: TrashResultNavigationChoice['key'],
+  trashAvailable: boolean,
+): TrashResultNavigationChoice['key'] | null {
+  const current = trashResultNavigation(dialog, trashAvailable);
+  return current?.key === displayedKey ? current.key : null;
+}
+
 /**
  * 真正提交。
  *

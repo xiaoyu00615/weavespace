@@ -8,7 +8,7 @@ async function commands() {
   assert.ok(existsSync(location), 'workbench command module must exist');
   return import('../../apps/shell/src/commands/workbench-commands.ts');
 }
-const projects = { navKey: 'projects' as const, navCollapsed: false, treeCollapsed: false, auxCollapsed: false };
+const projects = { navKey: 'projects' as const, navCollapsed: false, treeCollapsed: false, auxCollapsed: false, trashAvailable: true };
 const plugins = { ...projects, navKey: 'plugins' as const };
 const chord = { key: 'P', ctrlKey: true, metaKey: false, shiftKey: true, altKey: false, repeat: false, isComposing: false, defaultPrevented: false, keyCode: 80 };
 

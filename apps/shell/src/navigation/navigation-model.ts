@@ -88,7 +88,10 @@ export function projectNavigationItems(
  preferences:readonly NavigationPreferenceItem[]=[],
 ):readonly NavigationRow[]{
  const active=uniquePages(activePages),installed=uniquePages(installedPages);
- const rows:NavigationRow[]=CORE_NAVIGATION_ITEMS.map(row=>row.key==='diagnostics'?{...row,available:!!findActiveCorePage([...active.rows.values()],'diagnostics')}:row);
+ const rows:NavigationRow[]=CORE_NAVIGATION_ITEMS.map(row=>{
+  const alias=row.key==='trash'?'trash':row.key==='diagnostics'?'diagnostics':null;
+  return alias?{...row,available:!!findActiveCorePage([...active.rows.values()],alias)}:row;
+ });
  const activeKeys=new Set(active.rows.keys());
  for(const page of active.rows.values()){
   if(coreAliasForKey(page.key))continue;
