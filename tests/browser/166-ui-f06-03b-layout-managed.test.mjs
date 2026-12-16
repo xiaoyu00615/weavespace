@@ -100,6 +100,13 @@ try{
    await wait("document.querySelector('.ws-image-viewer img')?.naturalWidth===1");
    assert.equal(report.requests.length,count,'Quick File image preview must not call Host');
    await shot('quick-image');
+   const quickBefore=await ev("(()=>{const e=document.querySelector('.ws-image-viewer img');return {width:e.naturalWidth,height:e.naturalHeight,src:e.getAttribute('src')}})()");
+   const quickRequests=report.requests.length;
+   await click('#workbench-nav-diagnostics');await wait("!!document.querySelector('[data-primary-page=\"plugin:weavespace.diagnostics-page:diagnostics\"]')&&document.querySelector('.project-workspace').hidden");
+   await click('#workbench-nav-projects');await wait("!document.querySelector('.project-workspace').hidden&&document.querySelector('.ws-image-viewer img')?.naturalWidth===1");
+   assert.deepEqual(await ev("(()=>{const e=document.querySelector('.ws-image-viewer img');return {width:e.naturalWidth,height:e.naturalHeight,src:e.getAttribute('src')}})()"),quickBefore);
+   assert.equal(report.requests.length,quickRequests,'Demo diagnostic overview and Quick File roundtrip must not call Host');
+   console.log('P05A-09 Quick File survives diagnostic navigation without Host requests PASS');
    await plugin();assert.equal(await active(),'true');
    await click('[data-plugin="'+id+'"]');await wait("document.querySelector('[data-plugin=\""+id+"\"]')?.dataset.active==='false'");
    await click('#workbench-nav-projects');
