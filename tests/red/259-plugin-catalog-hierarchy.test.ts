@@ -79,8 +79,8 @@ const target={pageKey:workbench,regionId:'side-dock'};
 const target2={pageKey:other,regionId:'other-side'};
 function projection(){
  return projectPageRegionPlacements(regions,[
-  {owner:'example.shared',id:'panel',order:0,placements:[target,target2]},
-  {owner:'example.rejected',id:'panel',order:10,placements:[target2]},
+  {owner:'example.shared',key:'example.shared:panel',id:'panel',order:0,placements:[target,target2]},
+  {owner:'example.rejected',key:'example.rejected:panel',id:'panel',order:10,placements:[target2]},
  ],[]);
 }
 test('P07-R04 old catalog unique count, category and query remain positive controls',()=>{
