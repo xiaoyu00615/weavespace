@@ -46,7 +46,7 @@ async function probePrimaryRegistry(){
  // persistence refusal and direct stop while its route is selected.
  const diagnostic='weavespace.diagnostics-page';let saved:boolean|undefined,canWrite=false,renders=0;
  const diag=createShellCapabilityRegistry({renderDiagnosticsPage:()=>{renders++;return null;},
-  preferences:{get:()=>saved,set(id,enabled){if(id!==diagnostic||!canWrite)return false;saved=enabled;return true;}}});
+  preferences:{get:id=>id===diagnostic?saved:undefined,set(id,enabled){if(id!==diagnostic||!canWrite)return false;saved=enabled;return true;}}});
  await diag.start();
  check(diag.isActive(diagnostic)&&diag.primaryPages().filter(p=>p.owner===diagnostic).length===1&&renders===0,'P05A actual registry default active, discovery never renders');
  const rejected=await diag.setEnabled(diagnostic,false);
