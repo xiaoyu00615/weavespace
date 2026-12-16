@@ -50,6 +50,8 @@ import type { LocalProfileReader, PrimaryPageDescriptor } from '../../../../pack
 import { collectPrimaryPages, collectInstalledPrimaryPages, type PrimaryPageContribution, type InstalledPrimaryPage, type TrustedPrimaryPageDescriptor } from './primary-pages.ts';
 import { collectPageRegions, type PageRegionContribution, type PageRegionProjection } from './page-regions.ts';
 import {projectWorkbenchRegionPanels,type WorkbenchRegionSnapshot} from './workbench-region-panels.ts';
+import {WORKBENCH_CATALOG_PLACEMENTS} from '../../../../packages/contracts/project-workbench-regions.ts';
+import {projectPluginCatalog,type PluginCatalogProjection} from '../components/plugin-catalog/catalog-placement-model.ts';
 import type { PreferenceStorage } from '../preferences/workbench-preferences.ts';
 import aiChatManifest from '../../../../plugins/ai-chat/manifest.json';
 import { createAiChatClientModule } from '../../../../plugins/ai-chat/client.tsx';
@@ -94,6 +96,8 @@ export interface ShellCapabilityRegistry {
   pageRegions(): readonly PageRegionContribution[];
   pageRegionPlacements(): PageRegionProjection;
   workbenchRegionPanels(): WorkbenchRegionSnapshot;
+  /** Read-only catalog projection; lifecycle and accepted placement remain Registry/P04-owned. */
+  catalogProjection(): PluginCatalogProjection;
   /**
    * 显式启动已登记插件（S10-A-R2）。
    *
@@ -234,6 +238,16 @@ export function createShellCapabilityRegistry(
     pageRegions:()=>collectPageRegions(runtime,collectPrimaryPages(runtime,trustedPages)),
     workbenchRegionPanels,
     pageRegionPlacements:()=>workbenchRegionPanels().projection,
+    catalogProjection() {
+      const pages=collectPrimaryPages(runtime,trustedPages);
+      const regions=collectPageRegions(runtime,pages);
+      const snapshot=projectWorkbenchRegionPanels(pages,regions,collectSidePanels(runtime),collectBottomPanels(runtime));
+      const declarations=WORKBENCH_CATALOG_PLACEMENTS.filter(declaration=>{
+        const manifest=manifestOf(declaration.pluginId);
+        return manifest?.id===declaration.pluginId&&manifest.provides.includes(declaration.capability);
+      });
+      return projectPluginCatalog({plugins:this.list(),installedPages:collectInstalledPrimaryPages(runtime,trustedPages),activePages:pages,regions,projection:snapshot.projection,declarations});
+    },
     start() {
       if (!startPromise) {
         startPromise = Promise.all(autoStart.map((id) => runtime.activate(id))).then(

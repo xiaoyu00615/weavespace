@@ -156,3 +156,24 @@ test('P07-R12 actual composition uses trusted manager port and no old hardcoded 
  assert.match(app,/renderPluginManagerPage/);assert.match(registry,/createPluginManagerClientModule/);
  assert.doesNotMatch(layout,/WorkbenchSectionPage|<PluginPanel\b/);
 });
+
+test('P07-R13 built-in inactive placement declarations share exact identities with their clients and manifests',()=>{
+ const declarations=WORKBENCH_CATALOG_PLACEMENTS;
+ assert.equal(Object.isFrozen(declarations),true);
+ assert.deepEqual(declarations.map(d=>[d.pluginId,d.contributionLocalId,d.capability,d.apiVersion,d.pageKey,d.regionId]),[
+  ['weavespace.workspace-summary','pane-summary','workspace.side-panel',1,workbench,'side-dock'],
+  ['weavespace.ai-chat','ai-chat','workspace.side-panel',1,workbench,'side-dock'],
+  ['weavespace.dock-status','workspace-status','workspace.bottom-panel',1,workbench,'bottom-dock'],
+ ]);
+ assert.deepEqual(WORKBENCH_PANEL_IDENTITIES.aiChat,{pluginId:'weavespace.ai-chat',contributionLocalId:'ai-chat',capability:'workspace.side-panel'});
+ for(const [manifestPath,clientPath,declaration] of [
+  ['plugins/workspace-summary/manifest.json','plugins/workspace-summary/client.tsx',declarations[0]],
+  ['plugins/ai-chat/manifest.json','plugins/ai-chat/client.tsx',declarations[1]],
+  ['plugins/dock-status/manifest.json','plugins/dock-status/client.tsx',declarations[2]],
+ ] as const){
+  const manifest=JSON.parse(source(manifestPath)) as {id:string;provides:string[]};
+  assert.equal(manifest.id,declaration.pluginId);assert.ok(manifest.provides.includes(declaration.capability));
+  assert.match(source(clientPath),new RegExp('WORKBENCH_PANEL_IDENTITIES'));
+ }
+ assert.match(source('apps/shell/src/capabilities/registry.ts'),/catalogProjection\(\)/);
+});
