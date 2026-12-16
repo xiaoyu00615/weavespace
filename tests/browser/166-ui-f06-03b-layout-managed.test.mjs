@@ -746,6 +746,7 @@ try{
    assert.equal(count('GET','/api/trash/op'),queryBefore+1,'no second operation query is needed');
    assert.deepEqual(readFileSync(path),original);
    await shot('trash-unknown-ledger-reconciled');
+   await click('#workbench-nav-projects');await wait(rowPresent);
  });
  await test('LP01-side-preferred-plugin-survives-disable-resize-reenable',async()=>{
    await wait(live(B));
