@@ -255,6 +255,12 @@ jobs:
         run: |
           set -o pipefail
           node --experimental-strip-types --test tests/suites/252-primary-page-contributions.test.ts tests/red/253-primary-navigation.red.ts tests/suites/254-page-regions-contract.test.ts tests/suites/255-diagnostics-page.test.ts tests/red/256-trash-page.red.ts tests/suites/257-project-workbench.test.ts tests/suites/258-workbench-region-panels.test.ts 2>&1 | tee p07-baseline.tap
+      - name: PAGE-PLUGIN-07 isolated RED contracts
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && github.ref_name == 'feat/page-plugin-07-catalog-pre' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          node --experimental-strip-types --test tests/red/259-plugin-catalog-hierarchy.test.ts 2>&1 | tee p07-red.tap
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -310,6 +316,7 @@ jobs:
             p07-plugin-paths.txt
             p07-layout-consumers.txt
             p07-baseline.tap
+            p07-red.tap
             ai-ux-01-browser.log
             ${{ runner.temp }}/ai-ux-01-browser-${{ github.run_id }}-${{ github.run_attempt }}/
       - name: Source integrity

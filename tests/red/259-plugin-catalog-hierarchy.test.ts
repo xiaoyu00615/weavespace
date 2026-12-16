@@ -1,0 +1,158 @@
+import assert from 'node:assert/strict';
+import {existsSync,readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import {createPluginRuntime,type PluginModule} from '../../packages/plugin-runtime/index.ts';
+import type {PluginManifest,PrimaryPageDescriptor} from '../../packages/contracts/types.ts';
+import {collectPrimaryPages,collectInstalledPrimaryPages,findActiveCorePage,resolvePrimaryNavKey,persistableNavKey,renderPrimaryPageSafely} from '../../apps/shell/src/capabilities/primary-pages.ts';
+import {projectNavigationItems} from '../../apps/shell/src/navigation/navigation-model.ts';
+import {projectPageRegionPlacements,type PageRegionContribution,type PageRegionProjection} from '../../apps/shell/src/capabilities/page-regions.ts';
+import {getPluginCategoryCounts,filterPluginCatalog} from '../../apps/shell/src/components/plugin-catalog/catalog-model.ts';
+import {createPluginPreferenceStore,readPluginCatalogViewMode,writePluginCatalogViewMode} from '../../apps/shell/src/preferences/workbench-preferences.ts';
+
+const primary='workspace.primary-page',side='workspace.side-panel',adapter='ai.model-adapter';
+const owner='weavespace.plugin-manager',key='plugin:weavespace.plugin-manager:plugins';
+const descriptor:PrimaryPageDescriptor={id:'plugins',title:'插件',position:'top',order:2,apiVersion:1};
+const manifest=(id:string,provides:string[]):PluginManifest=>({id,version:'0.1.0',apiVersion:'0.1',fileExtensions:[],provides,requires:[],requestedPermissions:[],activationEvents:[],entrypoints:{client:'fixture'}});
+const source=(path:string)=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
+async function bundled(){
+ const file=new URL('../../plugins/plugin-manager/manifest.json',import.meta.url);
+ assert.ok(existsSync(file),'P07 bundled manager manifest missing');
+ const actual=JSON.parse(readFileSync(file,'utf8')) as PluginManifest;
+ const entry=new URL('../../plugins/plugin-manager/client.ts',import.meta.url);
+ assert.ok(existsSync(entry),'P07 bundled manager client missing');
+ const factory=await import(entry.href) as {PLUGIN_MANAGER_DESCRIPTOR:PrimaryPageDescriptor;createPluginManagerClientModule:(render:()=>unknown)=>PluginModule};
+ return {actual,factory};
+}
+async function managerFixture(){
+ const r=createPluginRuntime();let renders=0;
+ assert.equal(r.register(manifest(owner,[primary]),{capabilities:{[primary]:{...descriptor,render(){renders++;return 'fixture';}}}}).ok,true);
+ assert.equal((await r.activate(owner))?.status,'ACTIVE');
+ return {r,renders:()=>renders};
+}
+
+test('P07-R01 real manager manifest and thin module publish exact trusted primary page',async()=>{
+ const {actual,factory}=await bundled();
+ assert.equal(actual.id,owner);assert.deepEqual(actual.provides,[primary]);
+ assert.deepEqual(actual.fileExtensions,[]);assert.deepEqual(actual.requires,[]);assert.deepEqual(actual.requestedPermissions,[]);
+ assert.equal(actual.entrypoints.client,'./client.ts');assert.deepEqual(factory.PLUGIN_MANAGER_DESCRIPTOR,descriptor);
+ const r=createPluginRuntime();let renders=0;
+ assert.equal(r.register(actual,factory.createPluginManagerClientModule(()=>{renders++;return 'manager';})).ok,true);
+ const trusted=[{owner,descriptor}],installed=collectInstalledPrimaryPages(r,trusted);
+ assert.equal(installed.length,1);assert.equal('render' in installed[0],false);
+ assert.equal(collectPrimaryPages(r,trusted).length,0);
+ assert.equal((await r.activate(owner))?.status,'ACTIVE');
+ const pages=collectPrimaryPages(r,trusted);assert.equal(pages.length,1);assert.equal(findActiveCorePage(pages,'plugins')?.key,key);
+ assert.equal(renders,0);assert.deepEqual(renderPrimaryPageSafely(pages[0]),{ok:true,node:'manager'});assert.equal(renders,1);
+});
+test('P07-R02 actual manager refuses ordinary and forced stop',async()=>{
+ const {actual,factory}=await bundled(),r=createPluginRuntime();
+ assert.equal(r.register(actual,factory.createPluginManagerClientModule(()=>null)).ok,true);
+ assert.equal((await r.activate(owner))?.status,'ACTIVE');
+ for(const options of [{},{force:true}]){
+  const result=await r.deactivate(owner,options);assert.equal(result.ok,false);assert.equal(result.errorCode,'ERR_PLUGIN_DEACTIVATE_BLOCKED');
+  assert.equal(r.status(owner)?.status,'ACTIVE');
+ }
+});
+test('P07-R03 protected canonical resolves to recovery even with missing or spoofed contribution',async()=>{
+ const f=await managerFixture(),spoof=collectPrimaryPages(f.r),trusted=collectPrimaryPages(f.r,[{owner,descriptor}]);
+ assert.equal(spoof[0].navKey,key);assert.equal(findActiveCorePage(spoof,'plugins'),undefined);
+ assert.equal(resolvePrimaryNavKey(spoof,key),'plugins','spoof cannot retain executable canonical route');
+ assert.equal(resolvePrimaryNavKey([],key),'plugins');assert.equal(resolvePrimaryNavKey([],'plugins'),'plugins');
+ assert.equal(resolvePrimaryNavKey(trusted,key),'plugins');assert.equal(findActiveCorePage([...trusted,...trusted],'plugins'),undefined);
+ assert.equal(f.renders(),0);
+});
+const row=(pluginId:string,status='ACTIVE',capabilities:readonly string[]=[side],host=false)=>({
+ pluginId,status,capabilities,fileExtensions:[],displayName:pluginId,entrypoints:host?{host:'./host.ts'}:{client:'./client.ts'},
+});
+type Row=ReturnType<typeof row>;
+const workbench='plugin:weavespace.project-workbench:projects' as const;
+const other='plugin:example.other:page' as const;
+const regions:readonly PageRegionContribution[]=[
+ {owner:'weavespace.project-workbench',pageId:'projects',pageKey:workbench,id:'side-dock',role:'side-dock',layout:'tabs',order:0,capacity:32,allowedCapabilities:[side]},
+ {owner:'example.other',pageId:'page',pageKey:other,id:'other-side',role:'side-dock',layout:'tabs',order:0,capacity:1,allowedCapabilities:[side]},
+];
+const installedPages=[
+ {owner:'weavespace.project-workbench',key:workbench,navKey:'projects' as const,id:'projects',title:'项目',position:'top' as const,order:0,apiVersion:1 as const},
+ {owner:'example.other',key:other,navKey:other,id:'page',title:'Other',position:'top' as const,order:1,apiVersion:1 as const},
+];
+const target={pageKey:workbench,regionId:'side-dock'};
+const target2={pageKey:other,regionId:'other-side'};
+function projection(){
+ return projectPageRegionPlacements(regions,[
+  {owner:'example.shared',id:'panel',order:0,placements:[target,target2]},
+  {owner:'example.rejected',id:'panel',order:10,placements:[target2]},
+ ],[]);
+}
+test('P07-R04 old catalog unique count, category and query remain positive controls',()=>{
+ const a=row('example.shared'),b=row('example.host','ACTIVE',[adapter],true);
+ assert.equal(getPluginCategoryCounts([a,a,b]).all,2);
+ assert.deepEqual(filterPluginCatalog([a,a,b],{category:'side-panels',status:'enabled',query:'SHARED'}).map(p=>p.pluginId),[a.pluginId]);
+});
+test('P07-R05 old protected rail and preference storage remain positive controls',()=>{
+ const nav=projectNavigationItems([],[],[{key:'plugins',position:'bottom',hidden:true}]).filter(p=>p.key==='plugins');
+ assert.equal(nav.length,1);assert.equal(nav[0].visible,true);assert.equal(nav[0].canHide,false);assert.equal(nav[0].canMoveGroup,false);
+ assert.equal(nav[0].canReorder,true);assert.equal(persistableNavKey('plugins'),'plugins');
+ const values=new Map<string,string>(),storage={getItem:(k:string)=>values.get(k)??null,setItem:(k:string,v:string)=>{values.set(k,v);}};
+ assert.equal(writePluginCatalogViewMode(storage,'list'),true);const before=[...values];
+ assert.equal(createPluginPreferenceStore(storage).set(owner,false),false);assert.equal(readPluginCatalogViewMode(storage),'list');assert.deepEqual([...values],before);
+});
+test('P07-R06 original P04 projection accepts two exact tuples and rejects capacity overflow',()=>{
+ const actual=projection();assert.equal(actual.placements.length,2);
+ assert.ok(actual.placements.every(p=>p.pluginId==='example.shared'));
+ assert.ok(actual.rejected.some(p=>p.pluginId==='example.rejected'&&p.reason==='capacity-exceeded'));
+});
+
+type Declaration={pluginId:string;contributionLocalId:string;capability:typeof side;apiVersion:1;pageKey:string;regionId:string};
+type Input={plugins:readonly Row[];installedPages:readonly typeof installedPages[number][];activePages:readonly typeof installedPages[number][];regions:readonly PageRegionContribution[];projection:PageRegionProjection;declarations:readonly Declaration[]};
+type Location={pageKey:string;regionId:string;contributionLocalId:string;state:'declared'|'accepted'};
+type CatalogRow={pluginId:string;conflict:boolean;group:'page'|'global-service'|'unplaced';locations:readonly Location[]};
+type Output={rows:readonly CatalogRow[];pluginCount:number;activeCount:number;placementCount:number};
+type Project=(input:Input)=>Output;
+async function api():Promise<Project>{
+ const url=new URL('../../apps/shell/src/components/plugin-catalog/catalog-placement-model.ts',import.meta.url);
+ assert.ok(existsSync(url),'P07 catalog placement projection not implemented');
+ const loaded=await import(url.href) as {projectPluginCatalog:Project};
+ assert.equal(typeof loaded.projectPluginCatalog,'function');return loaded.projectPluginCatalog;
+}
+const decl=(pluginId:string,regionId='side-dock',pageKey:string=workbench):Declaration=>({pluginId,contributionLocalId:'panel',capability:side,apiVersion:1,pageKey,regionId});
+function input(overrides:Partial<Input>={}):Input{return {
+ plugins:[row('weavespace.project-workbench','ACTIVE',[primary]),row('example.other','ACTIVE',[primary]),row('example.shared'),row('example.rejected'),row('example.disabled','INACTIVE'),row('example.host','ACTIVE',[adapter],true),row('example.unknown','REGISTERED',['future.unknown'])],
+ installedPages,activePages:installedPages,regions,projection:projection(),declarations:[decl('example.shared'),decl('example.disabled')],...overrides,
+};}
+const find=(result:Output,id:string)=>{const item=result.rows.find(r=>r.pluginId===id);assert.ok(item,id);return item;};
+test('P07-R07 one plugin identity across accepted placements and distinct installed/active counts',async()=>{
+ const project=await api(),f=input(),result=project({...f,plugins:[...f.plugins,f.plugins[2]]});
+ assert.equal(result.pluginCount,7);assert.equal(result.rows.length,7);assert.equal(result.activeCount,5);assert.equal(result.placementCount,2);
+ const locations=find(result,'example.shared').locations;
+ assert.deepEqual(locations.filter(l=>l.state==='accepted').map(l=>[l.pageKey,l.regionId,l.contributionLocalId]).sort(),[[other,'other-side','panel'],[workbench,'side-dock','panel']].sort());
+ assert.equal(find(result,'example.shared').conflict,false);
+});
+test('P07-R08 inactive trusted declaration is not an accepted placement and unknown legacy is not invented',async()=>{
+ const project=await api(),result=project(input());
+ assert.deepEqual(find(result,'example.disabled').locations,[{pageKey:workbench,regionId:'side-dock',contributionLocalId:'panel',state:'declared'}]);
+ assert.deepEqual(find(result,'example.unknown').locations,[]);
+ assert.deepEqual(find(result,'example.rejected').locations,[]);
+});
+test('P07-R09 conflicting owner facts are not first-row authority',async()=>{
+ const project=await api(),f=input(),duplicate=row('example.shared','INACTIVE');
+ for(const plugins of [[...f.plugins,duplicate],[duplicate,...f.plugins]]){
+  const result=project({...f,plugins});
+  assert.equal(result.pluginCount,7);assert.equal(find(result,'example.shared').conflict,true);
+  assert.deepEqual(find(result,'example.shared').locations,[]);assert.equal(result.placementCount,0);
+ }
+});
+test('P07-R10 host-only verified adapter is global, unknown capability remains unplaced',async()=>{
+ const result=(await api())(input());
+ assert.equal(find(result,'example.host').group,'global-service');assert.deepEqual(find(result,'example.host').locations,[]);
+ assert.equal(find(result,'example.unknown').group,'unplaced');
+});
+test('P07-R11 missing owner, wrong capability, unknown target and missing active region cannot invent attachment',async()=>{
+ const f=input(),result=(await api())({...f,regions:[],activePages:[],declarations:[decl('example.missing'),decl('example.host'),decl('example.disabled','foreign')]});
+ assert.equal(result.placementCount,0);assert.equal(result.rows.some(r=>r.pluginId==='example.missing'),false);
+ for(const id of ['example.host','example.disabled','example.shared'])assert.deepEqual(find(result,id).locations,[]);
+});
+test('P07-R12 actual composition uses trusted manager port and no old hardcoded business shell',()=>{
+ const app=source('apps/shell/src/App.tsx'),registry=source('apps/shell/src/capabilities/registry.ts'),layout=source('apps/shell/src/layout/ShellLayout.tsx');
+ assert.match(app,/renderPluginManagerPage/);assert.match(registry,/createPluginManagerClientModule/);
+ assert.doesNotMatch(layout,/WorkbenchSectionPage|<PluginPanel\b/);
+});
