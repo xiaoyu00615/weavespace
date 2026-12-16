@@ -95,7 +95,8 @@ test('P06A-R09 recovery explicitly blocks layout commands without blocking safe 
  for(const id of ['layout.project-sidebar','layout.context-panel']){
   assert.equal(listWorkbenchCommands(scope).find(r=>r.id===id)?.enabled,false);
   assert.equal(resolveWorkbenchAction(scope,id),null);
-  assert.ok(resolveWorkbenchAction({...scope,projectWorkbenchAvailable:true},id));
+  const available={...scope,projectWorkbenchAvailable:true};
+  assert.ok(resolveWorkbenchAction(available,id));
  }
  assert.deepEqual(resolveWorkbenchAction(scope,'navigate.plugins'),{type:'SET_NAV_KEY',key:'plugins'});
 });
