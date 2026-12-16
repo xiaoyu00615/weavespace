@@ -63,4 +63,14 @@ export async function verifyDiagnosticsPageLifecycle({ev,wait,click,fill,delay,r
  await click('#workbench-nav-projects');await wait('!'+q(primary));
  const stopped=countReads();await delay(3500);assert.equal(countReads(),stopped);
  pass('P05A-B03',{scope:'single polling cadence and no new read starts after unmount',mounted,polled,stopped});
+ // Hidden rail preference must not remove the ACTIVE command route.
+ await click('#workbench-navigation-settings');await wait('!!document.querySelector(".ws-navigation-settings[open]")');
+ await click('[data-navigation-visible="diagnostics"]');await click('.ws-navigation-settings__save');
+ await wait('!document.querySelector(".ws-navigation-settings[open]")&&!'+q(nav));
+ await palette(true);assert.equal(await ev('!!'+q(primary)),true);assert.equal(await ev('!!'+q(nav)),false);
+ await click('#workbench-nav-projects');
+ await click('#workbench-navigation-settings');await click('[data-navigation-visible="diagnostics"]');await click('.ws-navigation-settings__save');
+ await wait('!document.querySelector(".ws-navigation-settings[open]")&&!!'+q(nav));
+ assert.equal(countReads(),stopped,'hidden navigation and overview must not initiate a live read');
+ pass('P05A-B05',{scope:'real hidden navigation preference leaves active command accessible; restores original rail without extra reads'});
 }
