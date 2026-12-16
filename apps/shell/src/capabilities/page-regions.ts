@@ -160,7 +160,11 @@ export function collectPageRegions(runtime:RuntimePort,pages:readonly PrimaryPag
   return Object.freeze(regions.sort((a,b)=>compare(a.pageKey,b.pageKey)||a.order-b.order||compare(a.id,b.id)));
 }
 
-type PlacementSource=Pick<SidePanelContribution,'owner'|'key'|'id'|'order'>|{
+type PlacementSource={
+  readonly owner:string;
+  readonly key:string;
+  readonly id:string;
+  readonly order:number;
   readonly placements?:readonly PageRegionPlacement[];
   readonly placementError?:boolean;
 };
