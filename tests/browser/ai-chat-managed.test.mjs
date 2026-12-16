@@ -92,7 +92,7 @@ try{
   await wait("document.querySelector('[data-plugin-view=\"list\"]')?.getAttribute('aria-pressed')==='true'");
   assert.equal(await ev(exists('.plugin-manager__list-sidebar')),true);
   assert.equal(await ev(exists('.plugin-manager__detail')),true);
-  const expectedPlugins=['weavespace.ai-chat','weavespace.dock-status','weavespace.dsh-ai','weavespace.image-viewer','weavespace.json-tools','weavespace.markdown','weavespace.plaintext','weavespace.profile','weavespace.workspace-summary'].sort();
+  const expectedPlugins=['weavespace.ai-chat','weavespace.diagnostics-page','weavespace.dock-status','weavespace.dsh-ai','weavespace.image-viewer','weavespace.json-tools','weavespace.markdown','weavespace.plaintext','weavespace.profile','weavespace.workspace-summary'].sort();
   const pluginIds=()=>ev("Array.from(document.querySelectorAll('[data-plugin-select]'),e=>e.getAttribute('data-plugin-select')).sort()");
   assert.deepEqual(await pluginIds(),expectedPlugins);
   await click('[data-plugin-select="weavespace.ai-chat"]');
@@ -110,7 +110,7 @@ try{
   await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8,nativeVirtualKeyCode:8});
   await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8,nativeVirtualKeyCode:8});
   await wait("document.querySelector('.plugin-manager input[type=search]').value===''");
-  await wait("document.querySelectorAll('[data-plugin-select]').length===9");
+  await wait("document.querySelectorAll('[data-plugin-select]').length==="+expectedPlugins.length);
   assert.deepEqual(await pluginIds(),expectedPlugins);
   await shot('restored-plugin-manager');
   await togglePlugin(true);await openPanel();await wait(text(panel,'无法确认 AI 项目授权列表'));
