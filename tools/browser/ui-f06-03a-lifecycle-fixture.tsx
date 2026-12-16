@@ -58,9 +58,33 @@ async function probePrimaryRegistry(){
  console.log('P05A registry direct stop and preference refusal PASS');
  return r.primaryPages().filter(p=>p.owner==='review.primary-bad'||p.owner==='review.primary-good');
 }
+async function probeProtectedWorkbench(){
+ const owner='weavespace.project-workbench',key='plugin:weavespace.project-workbench:projects',primary='workspace.primary-page';
+ let writes=0,renders=0;
+ const port={renderProjectWorkbenchPage:()=>{renders++;return null;}};
+ const preferences={get:(id:string)=>id===owner?false:undefined,set:()=>{writes++;return true;}};
+ const actual=createShellCapabilityRegistry({...port,preferences,disabled:[owner]});
+ const before=actual.installedPrimaryPages().filter(p=>p.owner===owner).length;
+ await actual.start();
+ const rows=actual.primaryPages().filter(p=>p.owner===owner);
+ const activeBefore=actual.isActive(owner),protectedPage=(actual.list().find(p=>p.pluginId===owner) as {protectedPage?:boolean}|undefined)?.protectedPage===true;
+ const stopped=await actual.setEnabled(owner,false);
+ const normal=await actual.runtime.deactivate(owner);
+ const forced=await actual.runtime.deactivate(owner,{force:true});
+ const headless=createShellCapabilityRegistry();await headless.start();
+ const manifest={id:owner,version:'0.1.0',apiVersion:'0.1',fileExtensions:[],provides:[primary],requires:[],requestedPermissions:[],activationEvents:[],entrypoints:{client:'fixture'}};
+ const module={capabilities:{[primary]:{id:'projects',title:'Spoof',position:'top',order:0,apiVersion:1,render:()=>null}}};
+ const spoof=createShellCapabilityRegistry({extraPlugins:[{manifest,module}]});await spoof.start();
+ const fake=spoof.primaryPages().filter(p=>p.owner===owner);
+ const fakeRoute=resolvePrimaryNavKey(fake,key);
+ const fakeStop=await spoof.setEnabled(owner,false);
+ return {before,count:rows.length,activeBefore,nav:rows[0]?.navKey,protectedPage,renders,writes,stopped:stopped.ok,stopCode:stopped.errorCode??null,normal:normal.ok,normalCode:normal.errorCode??null,forced:forced.ok,forceCode:forced.errorCode??null,activeAfter:actual.isActive(owner),headless:headless.list().some(p=>p.pluginId===owner),fakeCount:fake.length,fakeRoute,fakeStop:fakeStop.ok,dsh:actual.isActive('weavespace.dsh-ai')};
+}
 function Fixture(){
   const {ready,registry,setEnabled}=useCapabilities();
   const [outcome,setOutcome]=useState('');
+  const [p06aResult,setP06aResult]=useState('');
+  const runP06a=()=>{setP06aResult('pending');void probeProtectedWorkbench().then(result=>setP06aResult(JSON.stringify(result)),error=>setP06aResult(String(error)));};
   const [allowed,setAllowed]=useState(false);
   const [catalogFrame,setCatalogFrame]=useState(false);
   const [p02Result,setP02Result]=useState('');
@@ -94,6 +118,8 @@ function Fixture(){
   };
   if(catalogFrame)return <div data-lifecycle-ready={ready} style={{height:'100%',display:'grid',gridTemplateColumns:'52px minmax(0,1fr)',gridTemplateRows:'minmax(0,1fr)',overflow:'hidden'}}><WorkbenchSectionPage section="plugins"/></div>;
   return <div data-lifecycle-ready={ready}>
+    <button id="p06a-probe" onClick={runP06a}>Protected workbench probe</button>
+    <output id="p06a-result">{p06aResult}</output>
     <button id="p02-probe" onClick={runP02}>Primary registry probe</button>
     <output id="p02-result">{p02Result}</output>
     {p02Pages.length>0&&<div data-p02-fixture="true">

@@ -31,6 +31,7 @@ on:
       - feat/page-plugin-04-regions-red
       - feat/page-plugin-05a-diagnostics-red
       - feat/page-plugin-05b-verify
+      - feat/page-plugin-06a-workbench-red
       - fix/v01-audit-f05-shortcut-arbitration
       - wip/v01-final-delivery-integration
       - wip/img-view-multi-pane
