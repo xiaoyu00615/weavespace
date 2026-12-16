@@ -275,3 +275,37 @@ test('P07-R20 protected primary-page action uses generic recovery-safe copy',()=
  assert.match(primitives,/此页面为受保护页面，不能停用/);
 });
 
+test('P07-R21 Core manager recovery is available only for the exact trusted owner',()=>{
+ const path='apps/shell/src/components/PluginManagerRecovery.tsx';
+ assert.ok(existsSync(new URL('../../'+path,import.meta.url)),'P07 Core manager recovery component missing');
+ const recovery=source(path);
+ assert.match(recovery,/weavespace\.plugin-manager/);
+ assert.match(recovery,/protectedPage\s*===\s*true/,'retry authority must come from trusted Registry metadata');
+ assert.match(recovery,/registry\.setEnabled\(owner,\s*true\)/,'retry must use the existing Registry lifecycle');
+ assert.match(recovery,/data-plugin-manager-recovery/);
+ assert.match(recovery,/onRetry\(\)/);
+ assert.match(recovery,/返回项目|workbench-page__back/);
+ assert.doesNotMatch(recovery,/setEnabled\([^,]+,\s*false\)/,'recovery must never stop a plugin');
+});
+
+test('P07-R22 missing and spoofed manager remain on the canonical Core route without an automatic loop',()=>{
+ const layout=source('apps/shell/src/layout/ShellLayout.tsx');
+ assert.match(layout,/findActiveCorePage\(primaryPages,\s*['"]plugins['"]\)/);
+ assert.match(layout,/managerPage/);
+ assert.match(layout,/managerAttempt/,'render retry must reset the existing page boundary');
+ assert.match(layout,/onRetryPluginManager/);
+ assert.match(layout,/navKey\s*===\s*['"]plugins['"]/);
+ const nav=source('apps/shell/src/capabilities/primary-pages.ts');
+ assert.match(nav,/if\(alias===['"]plugins['"]\)return ['"]plugins['"]/);
+ assert.doesNotMatch(layout,/useEffect\s*\(\s*\(\)\s*=>\s*dispatch\(\{type:['"]SET_NAV_KEY['"],key:['"]projects['"]\}\)/,'manager failure must not auto-navigate away');
+});
+
+test('P07-R23 manager section renders the trusted page contribution through the existing error boundary',()=>{
+ const section=source('apps/shell/src/components/WorkbenchSectionPage.tsx');
+ assert.match(section,/PrimaryPageContribution/);
+ assert.match(section,/RetainedPrimaryPageContent/);
+ assert.match(section,/PluginManagerRecovery/);
+ assert.match(section,/fallback=/);
+ assert.match(section,/kind=\{section\}/);
+ assert.doesNotMatch(section,/import\s*\{\s*PluginPanel\s*\}/,'do not retain a second hard-coded PluginPanel entry');
+});
