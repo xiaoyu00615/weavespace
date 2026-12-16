@@ -1,5 +1,7 @@
 import { useId, useRef, useState, type RefObject } from 'react';
 import { useWorkspace } from '../state/WorkspaceContext';
+import {useCapabilities,usePrimaryPages} from '../capabilities/CapabilityContext';
+import {findActiveCorePage} from '../capabilities/primary-pages.ts';
 import { listWorkbenchCommands, nextCommandId, resolveWorkbenchAction, searchWorkbenchCommands } from './workbench-commands';
 import './command-palette.css';
 
@@ -11,20 +13,22 @@ interface Props {
 /** Presentation only; all execution is admitted against the synchronous current workspace. */
 export function CommandPalette({dialogRef,closeCommands,restoreFocus}:Props) {
   const {state,getState,dispatch}=useWorkspace();
+  const {registry,ready}=useCapabilities();
+  const pages=usePrimaryPages();
   const titleId=useId(),listId=useId();
   const closeButtonRef=useRef<HTMLButtonElement>(null);
   const searchInputRef=useRef<HTMLInputElement>(null);
   const [query,setQuery]=useState('');
   const [activeId,setActiveId]=useState<string|null>(null);
   const [notice,setNotice]=useState('');
-  const rows=searchWorkbenchCommands(listWorkbenchCommands(state),query);
+  const rows=searchWorkbenchCommands(listWorkbenchCommands({...state,diagnosticsAvailable:!!findActiveCorePage(pages,'diagnostics')}),query);
   const active=rows.find(row=>row.id===activeId&&row.enabled)?.id??nextCommandId(rows,null,1);
   // The list is always expanded while its native dialog is exposed. Keep DOM focus
   // on the combobox; its active descendant is the same enabled command Enter uses.
   const activeOptionId=active===null?undefined:listId+'-'+active;
   const run=(id:string)=>{
     if(!dialogRef.current?.open)return;
-    const action=resolveWorkbenchAction(getState(),id);
+    const action=resolveWorkbenchAction({...getState(),diagnosticsAvailable:ready&&!!findActiveCorePage(registry.primaryPages(),'diagnostics')},id);
     if(!action){setNotice('当前命令不可用，请重新选择。');return;}
     closeCommands();
     dispatch(action);

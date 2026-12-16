@@ -5,7 +5,7 @@ import { CapabilityProvider, useCapabilities } from './capabilities/CapabilityCo
 import { SideDock } from './components/side-dock/SideDock';
 import { PluginPanel } from './components/PluginPanel';
 import { createShellCapabilityRegistry } from './capabilities/registry';
-import type { PrimaryPageContribution } from './capabilities/primary-pages';
+import {resolvePrimaryNavKey,type PrimaryPageContribution} from './capabilities/primary-pages';
 import { PrimaryPageContent } from './components/PrimaryPageContent';
 import { WorkbenchSectionPage } from './components/WorkbenchSectionPage';
 import './styles/shell.css';
@@ -42,6 +42,20 @@ async function probePrimaryRegistry(){
  const live=active()[0],meta=installed()[0];
  check(active().length===1&&live.key===meta.key&&live.title===meta.title&&live.iconPath===meta.iconPath,'shared descriptor matches active');
  check((await r.setEnabled(profile,false)).ok&&active().length===0&&installed().length===1,'profile stop retains descriptor');
+ // Exercise the exact diagnostic owner through the real Shell registry, including
+ // persistence refusal and direct stop while its route is selected.
+ const diagnostic='weavespace.diagnostics-page';let saved:boolean|undefined,canWrite=false,renders=0;
+ const diag=createShellCapabilityRegistry({renderDiagnosticsPage:()=>{renders++;return null;},
+  preferences:{get:id=>id===diagnostic?saved:undefined,set(id,enabled){if(id!==diagnostic||!canWrite)return false;saved=enabled;return true;}}});
+ await diag.start();
+ check(diag.isActive(diagnostic)&&diag.primaryPages().filter(p=>p.owner===diagnostic).length===1&&renders===0,'P05A actual registry default active, discovery never renders');
+ const rejected=await diag.setEnabled(diagnostic,false);
+ check(!rejected.ok&&rejected.errorCode==='ERR_PLUGIN_PREFERENCE_UNAVAILABLE'&&diag.isActive(diagnostic)&&saved===undefined,'P05A failed preference write leaves page active');
+ canWrite=true;
+ check((await diag.setEnabled(diagnostic,false)).ok&&saved===false&&resolvePrimaryNavKey(diag.primaryPages(),'diagnostics')==='projects','P05A direct registry stop withdraws selected alias');
+ check((await diag.setEnabled(diagnostic,true)).ok&&saved===true&&resolvePrimaryNavKey(diag.primaryPages(),'diagnostics')==='diagnostics','P05A reenable restores exact route');
+ check(!diag.isActive('weavespace.dsh-ai')&&renders===0,'P05A DSH off and no discovery render');
+ console.log('P05A registry direct stop and preference refusal PASS');
  return r.primaryPages().filter(p=>p.owner==='review.primary-bad'||p.owner==='review.primary-good');
 }
 function Fixture(){

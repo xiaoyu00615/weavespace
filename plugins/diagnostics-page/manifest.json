@@ -1,0 +1,17 @@
+{
+  "id": "weavespace.diagnostics-page",
+  "displayName": "诊断",
+  "description": "查看本机工作台状态、实时及历史脱敏日志；停用页面不影响后台诊断记录。",
+  "version": "0.1.0",
+  "apiVersion": "0.1",
+  "fileExtensions": [],
+  "provides": [
+    "workspace.primary-page"
+  ],
+  "requires": [],
+  "requestedPermissions": [],
+  "activationEvents": [],
+  "entrypoints": {
+    "client": "./client.ts"
+  }
+}
