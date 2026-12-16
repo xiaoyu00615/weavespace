@@ -1,8 +1,8 @@
 # PAGE-PLUGIN-04-PRE · 通用页面功能区块与区域契约
 
-日期：2026-12-15。状态：PRE_FROZEN（仅契约与排期；未实现生产代码、未接入 UI）。
+日期：2026-12-16。状态：PRE_FROZEN（仅契约与排期；未实现生产代码、未接入 UI）。
 
-本 PRE 依赖 PAGE-PLUGIN-03。父实现基线为 PR #51 的终审实现 SHA `392a999bb1a51b292a7815020dcef164975ea91f`；其最终文档头为 `7c337428d5012efe91446f6d641e22d919f294e0`。PR #51 仍 Open/Draft、尚未合并；本 PRE 分支以其最终头为父提交，形成 stacked PR。未经批准不合并 #51 或本 PRE，不修改 main、不发布、不启用 DSH。
+本 PRE 依赖 PAGE-PLUGIN-03。PR #51 已于 2026-12-16 合并至 `main`，合并提交为 `a9b65ea0da7004b2af9dd8ed7e4bf9ac62617f68`；其审查实现 SHA 为 `392a999bb1a51b292a7815020dcef164975ea91f`，最终文档头为 `7c337428d5012efe91446f6d641e22d919f294e0`。本 PRE 的原始审计 tree 与 PR #51 合并提交 tree 一致；当前 PR #52 已从 stacked PR 调整为以 `main` 为目标，固定基线为上述合并提交。未经批准不合并本 PRE，不修改 `main`、不发布、不启用 DSH。
 
 ## 1. 查重结论与证据边界
 
@@ -191,4 +191,4 @@ CI 复用现有 AI-UX-01 与 V01 AI Chat Release R1 workflow，不新建重复�
 
 V0.2 AI 协作后置。任何 Host/权限/文件数据或持久化边界变化必须单独立项，不得混入 04。
 
-当前状态：PAGE-PLUGIN-04-PRE = FROZEN；生产代码改动 = 0；main 改动 = 0；PR #51 未合并；下一项为 PAGE-PLUGIN-04-RED。
+当前状态：PAGE-PLUGIN-04-PRE = FROZEN；本 PRE 生产代码改动 = 0；PR #51 已合并至 main（`a9b65ea0da7004b2af9dd8ed7e4bf9ac62617f68`）；PR #52 仅包含本契约文档，尚未合并；下一项为 PAGE-PLUGIN-04-RED。
