@@ -1,7 +1,7 @@
 # PAGE-PLUGIN-05B-PRE · 回收区独立页面插件化
 
 日期：2026-12-16。状态：PRE_AUDIT_RUNNING / MAIN_CI_PENDING（未冻结、未开始生产实现）。
-当前 main `031e99d0cd788d6abbfeddb450614b0c91bccfc5`；待合并 #54 文档 `6f7028079f47877543a740d5d5975e59e742a808`、#55 实现 `2eddd560e4972755af1df3f89b4e353198e94aa6`（9 workflows / 25 jobs 全部首次通过，均仍 Draft、mergeable）。本草案仅基于已冻结 #55 的只读调查，文档分支从当前 main 创建，未引入候选生产提交。待明确批准合并父 PR 并核验合并后 main，重新核对消费者、冻结契约，然后才开始 RED。
+初稿调查基线 `031e99d0cd788d6abbfeddb450614b0c91bccfc5`；原待合并 #54 文档 `6f7028079f47877543a740d5d5975e59e742a808`、#55 实现 `2eddd560e4972755af1df3f89b4e353198e94aa6`（9 workflows / 25 jobs 全部首次通过；现均已合并，见 §7）。本草案仅基于已冻结 #55 的只读调查，文档分支从当前 main 创建，未引入候选生产提交。父 PR 已获批准并合并，当前进入合并后主线复验及消费者审计，冻结后才开始 RED。
 
 ## 1. 目标、边界
 
@@ -72,9 +72,9 @@ descriptor 拟定 id=trash、title=回收区、position=top、order=1、apiVersi
 
 ## 7. 父阶段合并后正式 PRE 审计（2026-12-16）
 
-用户已明确批准 #54/#55 合并，实际 main `d44fe49580c6a06ef3f6bb29ba4c8b1cc16e8436`（tree 610192f15d31aafa00a0a777aa42ebcf6083c676），parents de889ed8651c82899f3cc28c37ca553204b04210 与 2eddd560e4972755af1df3f89b4e353198e94aa6。相对已验收候选仅新增 docs/84，生产树一致。main push CI 8 workflows，初次已完成 6 success，provider settings 49714735099 job 153143582069 在 B09 等待“当前 Host 已生效 1 个模型”超时（前 B01—08 PASS，10/10、36/36、6/6、9/9 契约通过）；Artifact 16961358397/16960659719 保留，失败 jobs rerun 已请求成功，不修改断言/超时，不宣称根因已解决。updater 49714735169 尚运行。待主线结果明确后冻结。
+用户已明确批准 #54/#55 合并，实际 main `d44fe49580c6a06ef3f6bb29ba4c8b1cc16e8436`（tree 610192f15d31aafa00a0a777aa42ebcf6083c676），parents de889ed8651c82899f3cc28c37ca553204b04210 与 2eddd560e4972755af1df3f89b4e353198e94aa6。相对已验收候选仅新增 docs/84，生产树一致。main push CI 8 workflows，初次已完成 6 success，provider settings 49714735099 job 153143582069 在 B09 等待“当前 Host 已生效 1 个模型”超时（前 B01—08 PASS，10/10、36/36、6/6、9/9 契约通过）；Artifact 16961358397/16960659719 保留，失败 jobs rerun 已请求成功，不修改断言/超时，不宣称根因已解决。updater 49714735169 已通过，主线 7/8 通过，provider settings attempt 2 运行中。待主线结果明确后冻结。
 
-已从真实合并基线创建 `feat/page-plugin-05b-trash-red`，固定审计 SHA `7ff91b5d4f175007b3b6ac67714c5f2a410b60a7`，仅修改既有 AI-UX workflow 以运行双平台 git grep（consumer/production/literals/直接 composition/dialog/业务 provider/已有插件路径）并保留证据。没有 RED 或生产改动，审计结果尚未取得。此分支后续承载 RED，不另建重复 workflow。
+已从真实合并基线创建 `feat/page-plugin-05b-trash-red`，固定审计 SHA `7ff91b5d4f175007b3b6ac67714c5f2a410b60a7`，PR #57，AI-UX run 49715264493（运行中），仅修改既有 AI-UX workflow 以运行双平台 git grep（consumer/production/literals/直接 composition/dialog/业务 provider/已有插件路径）并保留证据。没有 RED 或生产改动，审计结果尚未取得。此分支后续承载 RED，不另建重复 workflow。
 
 补充实现契约拟定：在现有 primary-pages.ts 内以单一迁移 alias 判定（diagnostics/trash）驱动路由准入、导航 availability 和 Shell active contribution 选择，保留 findActiveCorePage exact identity/duplicate fail-closed。禁止将所有四 core alias 一次性切换。命令 scope 可沿用 diagnosticsAvailable 并加 trashAvailable，列表和执行复用同一 availability projection，避免两处分别构造不同规则。PrimaryPageContent 只依据可信贡献确定兼容 frame；保留旧诊断 description/kind。当前 255 R10 明确对尚未迁移 trash 无贡献仍可达，RED 转绿后仅更新此项运行时预期（四 V1 persistableNavKey 不变），190/252/253/155 与精确 10-owner 浏览器清单逐项调查后同步必要断言，避免删减旧诊断正负对照。
 
