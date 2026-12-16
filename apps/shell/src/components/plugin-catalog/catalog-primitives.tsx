@@ -8,6 +8,8 @@ export interface PluginCatalogItem extends PluginCatalogEntry {
   readonly conflict: boolean;
   readonly group: CatalogPluginGroup;
   readonly locations: readonly CatalogPluginLocation[];
+  readonly ownedPages: readonly string[];
+  readonly activeOwnedPages: readonly string[];
 }
 
 export type PluginToggleHandler = (pluginId: string, enabled: boolean) => void;
@@ -62,10 +64,6 @@ function statusTone(status: string, conflict = false): StatusTone {
 
 export function categoryLabel(categoryId: string): string {
   return PLUGIN_CATEGORIES.find((category) => category.id === categoryId)?.label ?? '其他扩展';
-}
-
-function translated(values: readonly string[], labels: Record<string, string>): string[] {
-  return values.map((value) => labels[value] ?? value);
 }
 
 export function pageLabel(pageKey: string): string {

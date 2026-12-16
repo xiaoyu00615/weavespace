@@ -44,6 +44,9 @@ export function PluginCatalogItems({ items, selected, viewMode, ready, onSelect,
                     <code key={extension}>{extension}</code>
                   ))}
                   {item.fileExtensions.length > 3 && <span>+{item.fileExtensions.length - 3}</span>}
+                  {item.ownedPages.slice(0, 1).map((page) => (
+                    <span className="plugin-manager__chip" key={'page:' + page}>{pageLabel(page)} · 主导航页面</span>
+                  ))}
                   {item.locations.slice(0, 2).map((location) => (
                     <span className="plugin-manager__chip" key={location.pageKey + ':' + location.regionId + ':' + location.contributionLocalId}>
                       {pageLabel(location.pageKey)} · {regionLabel(location.regionId)}
@@ -95,7 +98,7 @@ export function PluginCatalogItems({ items, selected, viewMode, ready, onSelect,
                     </span>
                     <span className="plugin-manager__item-description">{item.description ?? '该插件尚未提供中文简介。'}</span>
                     <span className="plugin-manager__item-meta">
-                      {categoryLabel(getPluginCategoryId(item.capabilities))} · {item.locations.length} 个位置
+                      {categoryLabel(getPluginCategoryId(item.capabilities))} · {item.ownedPages.length + item.locations.length} 个页面/区块位置
                     </span>
                   </span>
                 </button>

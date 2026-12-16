@@ -47,6 +47,19 @@ export function PluginDetails({ item, ready, onToggle }: {
       </header>
 
       <div className="plugin-manager__detail-body">
+        {item.ownedPages.length > 0 && (
+          <section className="plugin-manager__section">
+            <h3>主导航页面</h3>
+            <div className="plugin-manager__chips">
+              {item.ownedPages.map((page) => {
+                const active = item.activeOwnedPages.includes(page);
+                return <span className="plugin-manager__chip" data-page-state={active ? 'active' : 'installed'} key={page}>
+                  {pageLabel(page)} · {active ? '已启用' : '已安装，尚未启用'}
+                </span>;
+              })}
+            </div>
+          </section>
+        )}
         <section className="plugin-manager__section">
           <h3>投放位置</h3>
           {item.locations.length ? (

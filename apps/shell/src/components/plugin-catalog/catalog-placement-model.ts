@@ -53,6 +53,7 @@ export interface CatalogPluginLocation {
 export interface PluginCatalogProjectionRow {
  readonly pluginId:string;readonly conflict:boolean;readonly group:CatalogPluginGroup;
  readonly plugin?:CatalogPluginFact;readonly locations:readonly CatalogPluginLocation[];
+ readonly ownedPages:readonly string[];readonly activeOwnedPages:readonly string[];
 }
 export interface PluginCatalogProjection {
  readonly rows:readonly PluginCatalogProjectionRow[];readonly pluginCount:number;
@@ -168,10 +169,12 @@ export function projectPluginCatalog(input:PluginCatalogProjectionInput):PluginC
   if(!fact.conflict&&plugin?.status==='ACTIVE')activeCount++;
   placementCount+=items.filter(item=>item.state==='accepted').length;
   declaredCount+=items.filter(item=>item.state==='declared').length;
-  const hasPage=[...installed.values()].some(page=>page.owner===pluginId)||items.length>0;
+  const ownedPages=fact.conflict?[]:[...installed.values()].filter(page=>page.owner===pluginId).map(page=>page.key).sort(compare);
+  const activeOwnedPages=fact.conflict?[]:[...active.values()].filter(page=>page.owner===pluginId).map(page=>page.key).sort(compare);
+  const hasPage=ownedPages.length>0||items.length>0;
   const hostOnly=!!plugin?.entrypoints?.host&&!plugin.entrypoints.client;
   const group:CatalogPluginGroup=hasPage?'page':hostOnly?'global-service':'unplaced';
-  rows.push(Object.freeze({pluginId,conflict:fact.conflict,group,...(!fact.conflict&&plugin?{plugin}:{}),locations:Object.freeze(items)}));
+  rows.push(Object.freeze({pluginId,conflict:fact.conflict,group,...(!fact.conflict&&plugin?{plugin}:{}),locations:Object.freeze(items),ownedPages:Object.freeze(ownedPages),activeOwnedPages:Object.freeze(activeOwnedPages)}));
  }
  rows.sort((a,b)=>compare(a.pluginId,b.pluginId));
  return Object.freeze({rows:Object.freeze(rows),pluginCount:rows.length,activeCount,placementCount,declaredCount});

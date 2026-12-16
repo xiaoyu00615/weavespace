@@ -106,7 +106,7 @@ test('P07-R06 original P04 projection accepts two exact tuples and rejects capac
 type Declaration={pluginId:string;contributionLocalId:string;capability:typeof side;apiVersion:1;pageKey:string;regionId:string};
 type Input={plugins:readonly Row[];installedPages:readonly typeof installedPages[number][];activePages:readonly typeof installedPages[number][];regions:readonly PageRegionContribution[];projection:PageRegionProjection;declarations:readonly Declaration[]};
 type Location={pageKey:string;regionId:string;contributionLocalId:string;state:'declared'|'accepted'};
-type CatalogRow={pluginId:string;conflict:boolean;group:'page'|'global-service'|'unplaced';locations:readonly Location[]};
+type CatalogRow={pluginId:string;conflict:boolean;group:'page'|'global-service'|'unplaced';locations:readonly Location[];ownedPages:readonly string[];activeOwnedPages:readonly string[]};
 type Output={rows:readonly CatalogRow[];pluginCount:number;activeCount:number;placementCount:number};
 type Project=(input:Input)=>Output;
 async function api():Promise<Project>{
@@ -127,6 +127,9 @@ test('P07-R07 one plugin identity across accepted placements and distinct instal
  const locations=find(result,'example.shared').locations;
  assert.deepEqual(locations.filter(l=>l.state==='accepted').map(l=>[l.pageKey,l.regionId,l.contributionLocalId]).sort(),[[other,'other-side','panel'],[workbench,'side-dock','panel']].sort());
  assert.equal(find(result,'example.shared').conflict,false);
+ assert.deepEqual(find(result,'weavespace.project-workbench').ownedPages,[workbench]);
+ assert.deepEqual(find(result,'weavespace.project-workbench').activeOwnedPages,[workbench]);
+ assert.deepEqual(find(result,'example.other').ownedPages,[other]);
 });
 test('P07-R08 inactive trusted declaration is not an accepted placement and unknown legacy is not invented',async()=>{
  const project=await api(),result=project(input());

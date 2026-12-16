@@ -56,6 +56,8 @@ function toCatalogItem(row: PluginCatalogProjectionRow): PluginCatalogItem {
     conflict,
     group: row.group,
     locations: row.locations,
+    ownedPages: row.ownedPages,
+    activeOwnedPages: row.activeOwnedPages,
     displayName: conflict ? '插件身份冲突' : plugin?.displayName,
     description: conflict ? '同一插件标识存在冲突记录，启停操作已禁用。' : plugin?.description,
     status: conflict ? 'CONFLICT' : plugin?.status ?? 'UNKNOWN',
@@ -65,10 +67,11 @@ function toCatalogItem(row: PluginCatalogProjectionRow): PluginCatalogItem {
 }
 
 function matchesPlacement(item: PluginCatalogItem, pageKey: string, regionId: string): boolean {
-  if (pageKey === PRIMARY_PAGES) return !item.conflict && item.group === 'page' && item.locations.length === 0;
+  if (pageKey === PRIMARY_PAGES) return !item.conflict && item.ownedPages.length > 0;
   if (pageKey === GLOBAL_SERVICES) return item.group === 'global-service';
   if (pageKey === UNPLACED) return item.group === 'unplaced';
   if (pageKey === ALL_PAGES) return regionId === 'all' || item.locations.some((location) => location.regionId === regionId);
+  if (regionId === 'all' && item.ownedPages.includes(pageKey)) return true;
   return item.locations.some((location) =>
     location.pageKey === pageKey && (regionId === 'all' || location.regionId === regionId));
 }

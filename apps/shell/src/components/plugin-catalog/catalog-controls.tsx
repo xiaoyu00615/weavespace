@@ -1,7 +1,7 @@
 import type { PluginCategoryFilter, PluginStatusFilter, PluginViewMode, PluginCategoryCounts } from './catalog-model';
 import { PLUGIN_CATEGORIES } from './catalog-model';
 import type { PluginCatalogItem } from './catalog-primitives';
-import { pageLabel, regionLabel } from './catalog-primitives';
+import { PLUGIN_STATUS_FILTERS, pageLabel, regionLabel } from './catalog-primitives';
 
 interface RegionOption { id: string; label: string; count: number; }
 interface PageOption { key: string; label: string; count: number; regions: RegionOption[]; }
