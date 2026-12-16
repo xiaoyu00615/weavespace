@@ -1,6 +1,6 @@
-# PAGE-PLUGIN-06B-PRE · 工作台功能区块投放与兼容装配
+# PAGE-PLUGIN-06B · 工作台功能区块投放与兼容装配（PRE / VERIFY）
 
-状态：PRE_AUDIT_PENDING（候选设计，待双 OS inventory Artifact 审计后冻结；不提前 RED/实现）。固定 main `c6d2c8ac0b134a11058698cb1ed9c385e76af129`，tree `f7707b1d45e0d0338ac6103e516acc532adc3ec3`，recursive tree truncated=false。06A 已正式 CLOSED：PR #59/#60 merged，main 九 workflows/22 jobs 全绿。原始 153320678715 P0 3471 tests / 3468 PASS /0 FAIL/2 Skip/1 TODO；153320677938 exact SHA Host264/264 Chrome22/22；153320679202 Registry/恢复 PASS；153320679445 retained PASS；153320679143/153320678588 AI B01/B04/B06/B13 PASS。main runs 49768422912、49768422795、49768422728、49768422746、49768422778、49768422789、49768422759、49768422710、49768422830。06A 合并历史与原始证据见 docs/86 §11、PR #60。未发现并发 06B PR。
+状态：VERIFY_PASSED / MERGE_PENDING（截至 2026-12-16 10:42Z；固定候选 `84a72b508fed59e954b53a390def7e277aaf91e2` 的双平台契约、P0、真实 Host 与 Chrome 验收通过。PR #61 仍为 Draft/Open，尚未合入 main；等待明确合并批准）。固定 main `c6d2c8ac0b134a11058698cb1ed9c385e76af129`，tree `f7707b1d45e0d0338ac6103e516acc532adc3ec3`，recursive tree truncated=false。06A 已正式 CLOSED：PR #59/#60 merged，main 九 workflows/22 jobs 全绿。原始 153320678715 P0 3471 tests / 3468 PASS /0 FAIL/2 Skip/1 TODO；153320677938 exact SHA Host264/264 Chrome22/22；153320679202 Registry/恢复 PASS；153320679445 retained PASS；153320679143/153320678588 AI B01/B04/B06/B13 PASS。main runs 49768422912、49768422795、49768422728、49768422746、49768422778、49768422789、49768422759、49768422710、49768422830。06A 合并历史与原始证据见 docs/86 §11、PR #60。未发现并发 06B PR。
 
 ## 1. 任务范围
 
@@ -45,7 +45,7 @@ P06B-01 真实 workbench owner 声明精确两 region（兼容保护契约）；
 
 ## 6. 排期与门槛
 
-06A CLOSED，8/12；06B PRE/consumer audit → PRE-FINAL freeze → RED → A region declaration/metadata → B shared projection and real Dock binding → GREEN → VERIFY → FINAL → approved MERGE → main. 07 三级目录、08 状态恢复、09 整体验收仍待执行。当前 PRE_AUDIT_PENDING。只提交文档与已有 CI 接线；待双平台 Artifact 真正读取和基线验证通过后，才冻结实施契约。不合并 main、不发布、不启用 DSH。
+06A CLOSED，8/12；06B PRE/consumer audit → PRE-FINAL freeze → RED → A region declaration/metadata → B shared projection and real Dock binding → GREEN → VERIFY 已完成。最终候选 `84a72b508fed59e954b53a390def7e277aaf91e2` 的双平台契约、P0、真实 Host/Chrome 与 AI 回归证据见 §8。PR #61 仍为 Draft/Open，尚未合入 main；等待用户明确批准后以 Merge Commit 合并并复验 main。07 三级目录、08 页面状态/生命周期恢复、09 整体独立终审仍待执行。当前状态 VERIFY_PASSED / MERGE_PENDING。不发布、不启用 DSH。
 
 ## 7. PRE-FINAL 实际双平台审计与冻结（2026-12-16）
 
@@ -61,4 +61,52 @@ P06B-01 真实 workbench owner 声明精确两 region（兼容保护契约）；
 - RED: 新 tests/red/258-workbench-region-panels.red.ts；先测真实 manifest/owner region 声明、纯装配输入真实 runtime collectors、原 P04 positive controls；缺失候选模块允许显式 assertion RED（不将 import/typecheck 错误计为通过），另外必须存在真实 semantic RED（实际 manifest/registry/DOM）。预期生产接线缺失、旧全局列表 bypass，保留初次日志。257 原 manifest 精确单项断言在 A 实现时同步为精确两项（其余不变），不得在 RED 阶段破坏旧基线。真实浏览器先扩已有 165 probe 或在 B/VERIFY 接实际 166 + B01；不重复 runner。启动候选两个 AI workflows 与独立 Host workflow 前审计 branch/path filters。新 258 GREEN 后原 blob 进入 P0。
 - 仍保留 253/256 P0 promotion 独立债务，既有 2 Skip/1 TODO 与历史网络故障不隐藏。此轮仅冻结，无生产变更，不合并/发布/启用 DSH。
 
-状态 PRE_FROZEN / RED_PENDING。双平台 audit 原始 Artifact 已确认，下一步在同一 PR #61 以独立提交保留冻结与 RED 证据（不另造重叠 PR）。
+状态 VERIFY_PASSED / MERGE_PENDING。PRE-FINAL、首次 RED、A/B 实现、GREEN 修复及 VERIFY 证据均保留在同一 PR #61；本任务不另造重叠 PR。
+
+## 8. GREEN / VERIFY 最终证据（2026-12-16）
+
+### 8.1 固定提交链
+
+- PRE-FINAL / 双平台消费者审计：`26c1ec3f0c8d201330a2aae1e8803a034fa9b33d`；Run `49770406278`，Ubuntu / Windows inventory Artifact 已下载解包，CRC 无错误，六份清单逐行一致（CRLF 归一）：consumer 367、production 31、identity 126、catalog 163、manifest 16、plugin paths 107；两平台各 121/121 PASS。
+- 冻结契约：`38ac953785737f24b52f14ec2fbf99ba37fbf619`。
+- 首次 RED：`aea90b03f757f01227f4009504bffa104bcd22db`；Run `49771790791`，两平台 2 个正向控制 PASS、8 个预期失败、0 Skip/TODO。R01 真实 manifest 与 R10 实际 Host 接线形成语义 RED；R03–R08 明确验证缺少装配模块，不把 import/typecheck 错误伪装成 RED。
+- A 区域声明：`47697650969129c2eff2a9a93607e83e81a6c0db`；B 共享装配与 Dock 接线：`361ff0ccf7b168aca66caa9a0ebb3cf620ec7b5b`。
+- 首轮 GREEN 暴露 TS2345 类型问题，未宣称全绿；最小修复：`8c501d147ba0754c1a6c3acfaa884b8a355748c5`。
+- 最终 VERIFY 候选：`84a72b508fed59e954b53a390def7e277aaf91e2`。258 测试字节不变进入 P0；165/166 复用既有真实浏览器入口，没有新增 runner。
+
+### 8.2 最终测试与真实浏览器结果
+
+| 证据 | 结果 |
+| --- | --- |
+| P06B 新契约测试 258 | Ubuntu 10/10；Windows 10/10 |
+| 双平台既有页面/区域基线 | Ubuntu 71/71；Windows 71/71 |
+| P0 全量回归（Run `49776482011`） | 3481 total / 3478 PASS / 0 FAIL / 2 SKIP / 1 TODO |
+| 真实 Chrome 生命周期 165 | 13/13 PASS |
+| 真实 Shell + Host + Chrome 布局 166 | 23/23 PASS；报告 head 与最终候选 SHA 完全一致 |
+| Windows / NTFS / Host 专项（Run `49776482014`） | Job SUCCESS；实际 Chrome 166 报告 23/23 |
+| AI-UX-01 双平台（Run `49776481979`） | Windows + Ubuntu 2/2 Jobs SUCCESS |
+| AI Chat Release R1（Run `49776482011`） | 11/11 Jobs SUCCESS，含 P0、Shell build、两个既有 AI/工作台浏览器链 |
+| 同 SHA PR 触发回归 | 6/6 Workflows SUCCESS |
+
+P0 原有 2 SKIP / 1 TODO 保留，没有通过删除或弱化断言制造全绿。独立历史债务 253/256 promotion 不在本轮顺手改动。
+
+### 8.3 真实浏览器关键事实
+
+- 165 真实 Registry 投影得到 side=`side-dock`、bottom=`bottom-dock`；工作台只得到 summary 与 dock-status 的实际面板；headless 与 spoof 组合的区域投影均为 0。
+- 165 正向旧宿主仍可使用 legacy hooks；显式传入空 region binding 后，Side/Bottom Dock 均不再回退到全局列表；恢复旧宿主后行为恢复。
+- 166 实际工作台右侧投放为 summary、AI Chat，设置中心顺序与真实投放顺序一致；设置 key 继续使用旧 `owner:id`。
+- 166 底部状态面板的 tab 与 panel 使用同一四元组 placement identity；实际持久化仍是 V1 `selectedKey=weavespace.dock-status:workspace-status`，没有把四元组写入旧存储。
+- 保留工作台经历 4 次真实页面往返；DOM 节点、布局、dirty 内容和 Dock 状态恢复；edit/save 请求增量均为 0，磁盘字节未变化。
+- M05b dirty-stop、原插件启停、回收区恢复及 AI 浏览器既有回归继续通过。
+
+### 8.4 变更范围与安全边界
+
+- PR #61 共 22 个文件：12 个生产路径、3 个既有 workflow、6 个测试/fixture 路径、1 份研发文档。
+- 新增装配模块 82 行；复用 P04 parser/projector、现有 Registry/Runtime、Dock 控制器、布局偏好和 SettingsCenter。
+- 不修改 Host、PluginRuntime、权限、存储格式、Dock geometry/CSS、DocumentActionsContext 或 Plugin Catalog UI；没有新增运行时、全局事件总线或第二份状态权威。
+- DSH client 未修改；未启用 DSH、未扩大执行权限；没有发布操作。
+- PR #61 当前仍 Draft/Open，base main 固定为 `c6d2c8ac0b134a11058698cb1ed9c385e76af129`。本节是候选验收结论，不等于已合并或已发布。
+
+### 8.5 结论与下一步
+
+06B 的候选实现与自动化验收通过，建议批准 PR #61 以 Merge Commit 合并，保留全部 7 个提交历史；合并后重新核验 main SHA、全部相关 CI 和原始证据。合并完成后再正式开始 PAGE-PLUGIN-07-PRE（三级插件目录消费者审计与查重），不提前重做 Plugin Catalog UI。
