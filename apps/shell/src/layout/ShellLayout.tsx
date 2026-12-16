@@ -15,7 +15,7 @@ import { ConflictBanner } from '../components/ConflictBanner';
 import { DocumentToolbar } from '../components/DocumentToolbar';
 import { DocumentToolsHost, DocumentToolsProvider } from '../document-tools/DocumentToolsHost';
 import { useCapabilities, usePrimaryPages } from '../capabilities/CapabilityContext';
-import { isCoreNavKey, resolvePrimaryNavKey } from '../capabilities/primary-pages.ts';
+import { findActiveCorePage, resolvePrimaryNavKey } from '../capabilities/primary-pages.ts';
 import { PrimaryPageContent } from '../components/PrimaryPageContent';
 import { GlobalNav } from '../components/GlobalNav';
 import { ProjectList } from '../components/ProjectList';
@@ -41,7 +41,7 @@ export function ShellLayout() {
   const {ready,registry}=useCapabilities();
   const primaryPages=usePrimaryPages();
   const navKey=resolvePrimaryNavKey(primaryPages,state.navKey);
-  const primaryPage=primaryPages.find(p=>p.key===navKey);
+  const primaryPage=navKey==='diagnostics'?findActiveCorePage(primaryPages,'diagnostics'):primaryPages.find(p=>p.key===navKey);
   useLayoutEffect(()=>{if(ready)registry.diagnostics?.recordNavigation(navKey);},[ready,registry,navKey]);
   useLayoutEffect(()=>{
    if(ready&&navKey!==state.navKey){dispatch({type:'SET_NAV_KEY',key:navKey});document.getElementById('workbench-nav-projects')?.focus();}
@@ -206,7 +206,7 @@ export function ShellLayout() {
           onResizing={setRightResizing} />}
         <StatusBar />
       </div>
-      {navKey !== 'projects' && (isCoreNavKey(navKey)?<WorkbenchSectionPage key={navKey} section={navKey}/>:primaryPage?<PrimaryPageContent key={primaryPage.key} page={primaryPage}/>:null)}
+      {navKey !== 'projects' && (navKey==='trash'||navKey==='plugins'?<WorkbenchSectionPage key={navKey} section={navKey}/>:primaryPage?<PrimaryPageContent key={primaryPage.key} page={primaryPage}/>:null)}
       <CommandPalette dialogRef={dialogRef} closeCommands={closeCommands} restoreFocus={restoreFocus} />
     </div>
   );
