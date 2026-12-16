@@ -35,10 +35,10 @@ async function stop(p){
  if(p.exitCode===null&&p.signalCode===null)throw Error('Owned process did not stop');
 }
 async function connect(endpoint){
- const ws=new WebSocket(endpoint),pending=new Map(),apiRequests=[];let seq=0;
+ const ws=new WebSocket(endpoint),pending=new Map(),apiRequests=[],pausedReads=[],failedReads=new Map();let seq=0;
  await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('CDP connect timeout')),5000);ws.onopen=()=>{clearTimeout(timer);resolve();};ws.onerror=()=>{clearTimeout(timer);reject(Error('CDP connection failed'));};});
- ws.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(m.method==='Network.requestWillBeSent'){const path=new URL(m.params.request.url).pathname;if(path.startsWith('/api/'))apiRequests.push(path);}if(p){pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}};
- return {ws,apiRequests,send(method,params={}){return new Promise((resolve,reject)=>{const id=++seq,timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout '+method));},5000);pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({id,method,params}));});}};
+ ws.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(m.method==='Network.requestWillBeSent'){const path=new URL(m.params.request.url).pathname;if(path.startsWith('/api/'))apiRequests.push(path);}if(m.method==='Fetch.requestPaused'&&new URL(m.params.request.url).pathname==='/api/diagnostics/read')pausedReads.push({networkId:m.params.networkId,status:m.params.responseStatusCode});if(m.method==='Network.loadingFailed')failedReads.set(m.params.requestId,{canceled:m.params.canceled===true,error:m.params.errorText});if(p){pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}};
+ return {ws,apiRequests,pausedReads,failedReads,send(method,params={}){return new Promise((resolve,reject)=>{const id=++seq,timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout '+method));},5000);pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({id,method,params}));});}};
 }
 const nav='[data-primary-nav="plugin:weavespace.profile:profile"]',page='[data-primary-page="plugin:weavespace.profile:profile"]',name='[data-profile-name]',bio='[data-profile-bio]',save='[data-profile-save]';
 const select='[data-plugin-select="weavespace.profile"]',toggle='[data-plugin="weavespace.profile"]';
@@ -228,6 +228,21 @@ try{
    if((await startupFacts()).mode==='demo'){await click('.toolbar__mode');await click('[role="group"][aria-label="模式"] .toolbar__option:first-of-type');}
    await until(managedReady,'managed project ready after disabled restart');
   }});
+ // Hold the actual Host response at the browser's response boundary. The
+ // application, not the test, must cancel it on leaving the live page.
+ await click('#workbench-nav-diagnostics');
+ await p.send('Fetch.enable',{patterns:[{urlPattern:'*/api/diagnostics/read',requestStage:'Response'}]});
+ try{
+  await click('[data-diagnostic-tab=live]');
+  const pending=await until(()=>p.pausedReads.find(r=>r.status===200&&r.networkId),'real pending diagnostic response');
+  const started=Date.now(),before=p.apiRequests.filter(path=>path==='/api/diagnostics/read').length;
+  await click('#workbench-nav-projects');await wait('!'+q(panel));
+  const failed=await until(()=>p.failedReads.get(pending.networkId),'browser cancellation of held diagnostic response');
+  assert.equal(failed.canceled,true);assert.equal(failed.error,'net::ERR_ABORTED');
+  const elapsed=Date.now()-started;assert.ok(elapsed<5000,'abort must precede the existing 8-second transport timeout');
+  await delay(3500);assert.equal(p.apiRequests.filter(path=>path==='/api/diagnostics/read').length,before);
+  pass('P05A-B04',{scope:'actual Host 200 response held in Chrome CDP, real navigation aborts fetch before timeout, no additional starts',canceled:failed.canceled,error:failed.error,elapsedMs:elapsed,reads:before});
+ }finally{await p.send('Fetch.disable');}
  await closeBrowser();await closeHost();
  assert.ok(existsSync(join(storeDir,'diagnostics-v1','owner-v1'))&&!existsSync(join(storeDir,'workspace.lock')));
  console.log('DIAG03C-BROWSER real managed Host native history pause resume filters privacy viewport PASS');
