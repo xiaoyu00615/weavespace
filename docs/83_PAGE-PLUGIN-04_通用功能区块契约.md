@@ -154,7 +154,9 @@ page owner 可以声明小于上限的 capacity，不能提高宿主上限。容
 
 测试路径依据 P0 运行器实证调整：`tests/run-all.ts` 会自动导入 `tests/suites/*.test.ts` 的全部套件。若将预期失败的 RED 测试放入该目录，会把有意失败混入全局 P0 并造成 R1 的 P0 回归假红。因此 P04 首次 RED 固定放在 `tests/red/254-page-regions.red.ts`，仅由 AI-UX-01 的分支定向步骤执行；R1 继续运行全局 P0，保持 P0 绿灯。
 
-新增生产模块目标 50–200 行；超过 250 行必须说明，约 300 行优先拆分评估。不得把业务逻辑塞入现有 325 行 registry、573 行 PluginPanel、1912 行 reducer 或 784 行 workspace persistence。04 不新增浏览器 UI；已有真实 Chrome/Host suites 作为不变回归。
+新增生产模块目标 50–200 行；超过 250 行必须说明，约 300 行优先拆分评估。
+
+与 PAGE-PLUGIN-03 的已合并契约对齐：隐藏导航项不等于停用插件，也不撤销权限。PAGE-PLUGIN-04 的 region 归属由当前 Runtime 中 active primary-page owner 决定；导航隐藏仅影响 rail 投影。若用户通过命令面板打开被隐藏的页面，其原有页面区域仍应可用。跨 workspace 的边界通过“不持久化页面区域/placement 状态、不读取或携带项目资源数据”保证，而不是把全局 plugin pageKey 伪装成 workspace 私有 ID。不得把业务逻辑塞入现有 325 行 registry、573 行 PluginPanel、1912 行 reducer 或 784 行 workspace persistence。04 不新增浏览器 UI；已有真实 Chrome/Host suites 作为不变回归。
 
 ## 8. RED 与验收矩阵
 
@@ -167,7 +169,7 @@ page owner 可以声明小于上限的 capacity，不能提高宿主上限。容
 | P04-03 | 严格字段白名单、own data properties、版本/ID/order/capacity/数组边界；未知字段、accessor、超限、非法原型 fail-closed。 |
 | P04-04 | side-dock/bottom-dock 的 role/layout/allowedCapabilities/capacity 矩阵精确；跨角色 capability、未知 capability、重复 allowlist 拒绝。 |
 | P04-05 | region 顺序 order/id 稳定；重复 region ID/role 使本 page 声明整体失效，不影响其他 page。 |
-| P04-06 | placement 必须命中 active canonical pageKey + regionId；core alias、未知、停用、隐藏失效或跨 workspace 不可借用。 |
+| P04-06 | placement 必须命中 active canonical pageKey + regionId；core alias、未知、停用 page 拒绝。导航隐藏是纯展示偏好，不停用页面、不撤销权限，故隐藏后仍可从命令面板打开的页面保留其 region；region 是插件级静态能力元数据，不承载/持久化 workspace 数据。 |
 | P04-07 | 只接受角色允许的 side-panel/bottom-panel；settings-page、context-panel 直连、file.viewer、document.tools 不得绕过专用系统。 |
 | P04-08 | owner/id 从真实 provider 派生；payload 伪造 owner、重复 tuple、重复 page/region、非法 order 与超过 8 placements 拒绝。 |
 | P04-09 | side-dock 32、bottom-dock 4 容量上限；降低容量生效；超出部分确定性拒绝且不借用其他 owner。 |
