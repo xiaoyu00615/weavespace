@@ -1,11 +1,10 @@
 import {useId,useLayoutEffect,useRef,useState} from 'react';
-import { DEFAULT_PROJECT_WIDTH } from './project-sidebar-size';
 import {
   getBrowserPreferenceStorage,
   readProjectSidebarWidth,
   writeProjectSidebarWidth,
 } from '../preferences/workbench-preferences.ts';
-import { computeSideDockGeometry, DEFAULT_SIDE_WIDTH } from './side-dock-size';
+import { computeSideDockGeometry } from './side-dock-size';
 import { useSideDockLayout } from './use-side-dock-layout';
 import {useWorkspace} from '../state/WorkspaceContext';
 
