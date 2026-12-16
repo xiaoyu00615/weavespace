@@ -19,13 +19,15 @@ export function ShellLayout(){
  const navKey=resolvePrimaryNavKey(primaryPages,state.navKey);
  const workbench=findActiveCorePage(primaryPages,'projects');
  const primaryPage=isMigratedCoreAlias(navKey)?findActiveCorePage(primaryPages,navKey):primaryPages.find(p=>p.key===navKey);
+ const managerPage=findActiveCorePage(primaryPages,'plugins');
  useLayoutEffect(()=>{if(ready)registry.diagnostics?.recordNavigation(navKey);},[ready,registry,navKey]);
  useLayoutEffect(()=>{
   if(ready&&navKey!==state.navKey){dispatch({type:'SET_NAV_KEY',key:navKey});document.getElementById('workbench-nav-projects')?.focus();}
  },[ready,navKey,state.navKey,dispatch]);
  const {dialogRef,openCommands,closeCommands,restoreFocus}=useCommandPalette();
- const [failed,setFailed]=useState(false),[attempt,setAttempt]=useState(0);
+ const [failed,setFailed]=useState(false),[attempt,setAttempt]=useState(0),[managerAttempt,setManagerAttempt]=useState(0);
  const retry=()=>{setFailed(false);setAttempt(value=>value+1);};
+ const onRetryPluginManager=()=>setManagerAttempt(value=>value+1);
  const onProjects=navKey==='projects';
  const available=ready&&!!workbench&&!failed;
  const layout=useProjectWorkbenchLayout(onProjects&&available);
@@ -39,7 +41,7 @@ export function ShellLayout(){
     {ready&&workbench?<RetainedPrimaryPageContent key={workbench.key+':'+attempt} page={workbench} fallback={recovery} onFailure={()=>setFailed(true)}/>:recovery}
    </ProjectWorkbenchLayoutProvider>
   </div>
-  {navKey!=='projects'&&(navKey==='plugins'?<WorkbenchSectionPage key={navKey} section={navKey}/>:primaryPage?<PrimaryPageContent key={primaryPage.key} page={primaryPage}/>:null)}
+  {navKey!=='projects'&&(navKey==='plugins'?<WorkbenchSectionPage key={navKey+':'+managerAttempt} section={navKey} page={managerPage} attempt={managerAttempt} onRetry={onRetryPluginManager}/>:primaryPage?<PrimaryPageContent key={primaryPage.key} page={primaryPage}/>:null)}
   <CommandPalette dialogRef={dialogRef} closeCommands={closeCommands} restoreFocus={restoreFocus} projectWorkbenchAvailable={available}/>
  </div>;
 }

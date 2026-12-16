@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {createPluginRuntime,type PluginModule} from '../../packages/plugin-runtime/index.ts';
+import {createShellCapabilityRegistry} from '../../apps/shell/src/capabilities/registry.ts';
 import type {PluginManifest,PrimaryPageDescriptor} from '../../packages/contracts/types.ts';
 import {collectPrimaryPages,collectInstalledPrimaryPages,findActiveCorePage,resolvePrimaryNavKey,persistableNavKey,renderPrimaryPageSafely} from '../../apps/shell/src/capabilities/primary-pages.ts';
 import {projectNavigationItems} from '../../apps/shell/src/navigation/navigation-model.ts';
@@ -268,7 +269,7 @@ test('P07-R18 manager registration and protection are gated by the trusted rende
 test('P07-R19 legacy ShellLayout manager entry remains isolated for the later route migration',()=>{
  const layout=source('apps/shell/src/layout/ShellLayout.tsx');
  assert.match(layout,/WorkbenchSectionPage/);
- assert.match(source('apps/shell/src/components/WorkbenchSectionPage.tsx'),/PluginPanel/);
+ assert.match(source('apps/shell/src/components/WorkbenchSectionPage.tsx'),/WorkbenchPageFrame/);
 });
 test('P07-R20 protected primary-page action uses generic recovery-safe copy',()=>{
  const primitives=source('apps/shell/src/components/plugin-catalog/catalog-primitives.tsx');
@@ -308,4 +309,20 @@ test('P07-R23 manager section renders the trusted page contribution through the 
  assert.match(section,/fallback=/);
  assert.match(section,/kind=\{section\}/);
  assert.doesNotMatch(section,/import\s*\{\s*PluginPanel\s*\}/,'do not retain a second hard-coded PluginPanel entry');
+});
+
+test('P07-R24 trusted retry authority is not granted by a matching plugin id or ACTIVE spoof',async()=>{
+ const {actual,factory}=await bundled();
+ const trusted=createShellCapabilityRegistry({renderPluginManagerPage:()=>null});
+ await trusted.start();
+ const trustedRow=trusted.list().find(p=>p.pluginId===owner);
+ assert.equal(trustedRow?.protectedPage,true);
+ assert.equal(trusted.isActive(owner),true);
+ const spoof=createShellCapabilityRegistry({extraPlugins:[{manifest:actual,module:factory.createPluginManagerClientModule(()=>null)}]});
+ await spoof.start();
+ const spoofRow=spoof.list().find(p=>p.pluginId===owner);
+ assert.ok(spoofRow,'the untrusted extra provider is registered for the negative control');
+ assert.notEqual(spoofRow.protectedPage,true);
+ assert.equal(spoof.isActive(owner),true,'ACTIVE alone must not grant recovery authority');
+ assert.equal(findActiveCorePage(spoof.primaryPages(),'plugins'),undefined);
 });
