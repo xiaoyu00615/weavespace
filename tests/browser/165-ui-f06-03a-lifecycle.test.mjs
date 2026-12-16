@@ -229,6 +229,7 @@ try{
  await test('P07C04-real-shell-manager-missing-render-fault-retry-and-no-loop',async()=>{
    const recovery='[data-plugin-manager-recovery]';
    const visible=selector=>'!!document.querySelector('+JSON.stringify(selector)+' )?.getClientRects().length';
+   const managerData=field=>'document.querySelector('+JSON.stringify(recovery)+')?.dataset.'+field;
    for(const mode of ['missing','fault']){
     await click('#p07c04-'+mode);
     try{
@@ -237,12 +238,12 @@ try{
      await wait(visible(recovery));
      assert.equal(await ev("document.querySelector('.workbench-page:not([data-workbench-recovery])')?.dataset.pageKind"),'plugins');
      if(mode==='missing'){
-      assert.equal(await ev(recovery+".dataset.managerTrusted"),'false');
+      assert.equal(await ev(managerData('managerTrusted')),'false');
       assert.equal(await ev(exists('[data-plugin-manager-retry]')),false,'missing manager must not expose a retry action');
      }else{
-      await wait(recovery+".dataset.managerActive==='true'");
-      assert.equal(await ev(recovery+".dataset.managerTrusted"),'true');
-      assert.equal(await ev(recovery+".dataset.managerActive"),'true');
+      await wait(managerData('managerActive')+"==='true'");
+      assert.equal(await ev(managerData('managerTrusted')),'true');
+      assert.equal(await ev(managerData('managerActive')),'true');
       assert.equal(await ev(exists('[data-plugin-manager-retry]')),true);
       await nativeClick('[data-plugin-manager-retry]');
       await wait(visible(recovery));await delay(250);
