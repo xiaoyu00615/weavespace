@@ -266,10 +266,16 @@ test('P07-R18 manager registration and protection are gated by the trusted rende
 });
 
 
-test('P07-R19 legacy ShellLayout manager entry remains isolated for the later route migration',()=>{
+test('P07-R19 manager route is composed by the shared primary-page host',()=>{
  const layout=source('apps/shell/src/layout/ShellLayout.tsx');
- assert.match(layout,/WorkbenchSectionPage/);
- assert.match(source('apps/shell/src/components/WorkbenchSectionPage.tsx'),/WorkbenchPageFrame/);
+ const page=source('apps/shell/src/components/PrimaryPageContent.tsx');
+ assert.doesNotMatch(layout,/WorkbenchSectionPage/,'the legacy manager route wrapper must be removed');
+ assert.match(layout,/PrimaryPageContent/);
+ assert.match(layout,/PluginManagerRecovery/);
+ assert.match(layout,/fallback=\{managerRecovery\}/);
+ assert.match(page,/kind.*plugins/);
+ assert.match(page,/WorkbenchPageFrame/);
+ assert.match(page,/PageBoundary/);
 });
 test('P07-R20 protected primary-page action uses generic recovery-safe copy',()=>{
  const primitives=source('apps/shell/src/components/plugin-catalog/catalog-primitives.tsx');
@@ -301,14 +307,13 @@ test('P07-R22 missing and spoofed manager remain on the canonical Core route wit
  assert.doesNotMatch(layout,/useEffect\s*\(\s*\(\)\s*=>\s*dispatch\(\{type:['"]SET_NAV_KEY['"],key:['"]projects['"]\}\)/,'manager failure must not auto-navigate away');
 });
 
-test('P07-R23 manager section renders the trusted page contribution through the existing error boundary',()=>{
- const section=source('apps/shell/src/components/WorkbenchSectionPage.tsx');
- assert.match(section,/PrimaryPageContribution/);
- assert.match(section,/RetainedPrimaryPageContent/);
- assert.match(section,/PluginManagerRecovery/);
- assert.match(section,/fallback=/);
- assert.match(section,/kind=\{section\}/);
- assert.doesNotMatch(section,/import\s*\{\s*PluginPanel\s*\}/,'do not retain a second hard-coded PluginPanel entry');
+test('P07-R23 unified primary-page host keeps manager render faults inside the existing boundary',()=>{
+ const page=source('apps/shell/src/components/PrimaryPageContent.tsx');
+ assert.match(page,/fallback\??:\s*ReactNode/);
+ assert.match(page,/PageBoundary/);
+ assert.match(page,/fallback/);
+ assert.match(page,/throwOnFailure/);
+ assert.match(page,/PluginManagerRecovery/,'the shared host must not own a second recovery implementation');
 });
 
 test('P07-R24 retry authority requires the exact protected Registry owner and ignores ACTIVE spoof status',()=>{
@@ -331,4 +336,13 @@ test('P07-R25 quarantined trusted manager requests activation; active render fai
  assert.equal(getPluginManagerRecoveryAction({record:spoof,ready:true,active:true,pending:false}),'none');
  assert.equal(getPluginManagerRecoveryAction({record:trusted,ready:false,active:false,pending:false}),'none');
  assert.equal(getPluginManagerRecoveryAction({record:trusted,ready:true,active:false,pending:true}),'none');
+});
+
+test('P07-R26 missing manager contribution still renders the Core fallback in the shared plugins page frame',()=>{
+ const page=source('apps/shell/src/components/PrimaryPageContent.tsx');
+ assert.match(page,/page\?:\s*PrimaryPageContribution/);
+ assert.match(page,/kind\??:\s*['"]plugins['"]/);
+ assert.match(page,/!page/);
+ assert.match(page,/fallback/);
+ assert.match(page,/kind=/);
 });
