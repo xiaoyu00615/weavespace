@@ -36,6 +36,7 @@ async function connect(endpoint){
 }
 const nav='[data-primary-nav="plugin:weavespace.profile:profile"]',page='[data-primary-page="plugin:weavespace.profile:profile"]',name='[data-profile-name]',bio='[data-profile-bio]',save='[data-profile-save]';
 const select='[data-plugin-select="weavespace.profile"]',toggle='[data-plugin="weavespace.profile"]';
+const managerSelect='[data-plugin-select="weavespace.plugin-manager"]',managerToggle='[data-plugin="weavespace.plugin-manager"]';
 const q=s=>'document.querySelector('+JSON.stringify(s)+')';
 let browser,cdp,p,url;
 async function ev(expression){const r=await p.send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value;}
@@ -82,6 +83,14 @@ async function observeLocalDiagnostics(){
 }
 async function openProfile(){await click(nav);await wait('!!'+q(page)+'&&!!'+q(name));assert.equal(await ev('document.querySelector(".project-workspace").hidden'),true);}
 async function plugin(){await click('#workbench-nav-plugins');await click(select);await wait('!!'+q(toggle));}
+async function verifyProtectedManager(){
+ await click('#workbench-nav-plugins');await click(managerSelect);await wait('!!'+q(managerToggle));
+ assert.equal(await ev(q(managerToggle)+'.disabled'),true);
+ assert.equal(await ev(q(managerToggle)+'.title'),'此页面为受保护页面，不能停用');
+ assert.equal(await ev(q(managerToggle)+'.textContent.trim()'),'受保护');
+ await screenshot('P07C03-manager-protected');pass('P07C03-manager-protected');
+ await click('#workbench-nav-projects');await wait('!document.querySelector(".project-workspace").hidden');
+}
 async function setActive(value){await plugin();const before=await ev(q(toggle)+'.dataset.active');assert.notEqual(before,String(value));await click(toggle);await wait(q(toggle)+'?.dataset.active==='+JSON.stringify(String(value)));await wait((value?'!!':'!')+q(nav));}
 try{
  const port=await freePort(),unusedHostPort=await freePort();url='http://127.0.0.1:'+port+'/';
@@ -89,6 +98,7 @@ try{
  await until(async()=>vite.exitCode===null&&(await fetch(url,{signal:AbortSignal.timeout(1000)})).ok,'production Shell');
  await launch('chrome-1');
  await wait('!!'+q(nav));
+ await verifyProtectedManager();
  // Actual pane focus and geometry in the production Shell (not static CSS fixture).
  await wait('!!document.querySelector(".pane--active .pane__title")');
  const paneFacts=()=>ev("(()=>Array.from(document.querySelectorAll('.pane'),e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e),h=getComputedStyle(e.querySelector('.pane__header'));return {id:e.dataset.groupId,active:e.classList.contains('pane--active'),current:e.querySelector('.pane__title').getAttribute('aria-current'),w:r.width,h:r.height,x:r.x,y:r.y,outline:c.outlineWidth,outlineStyle:c.outlineStyle,outlineOffset:c.outlineOffset,color:c.outlineColor,shadow:h.boxShadow}}))()");

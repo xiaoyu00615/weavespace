@@ -14,6 +14,7 @@ import { WorkspaceProvider } from './state/WorkspaceContext';
 import { EditorHistoryProvider } from './document-tools/EditorHistoryContext';
 import { DiagnosticCenter } from './diagnostics/DiagnosticCenter.tsx';
 import { TrashPanel } from './components/TrashPanel';
+import { PluginPanel } from './components/PluginPanel';
 
 /**
  * Provider 层次：
@@ -26,7 +27,7 @@ import { TrashPanel } from './components/TrashPanel';
 export function App() {
   return (
     <WorkspaceProvider>
-      <CapabilityProvider renderDiagnosticsPage={()=><DiagnosticCenter/>} renderTrashPage={()=><TrashPanel/>} renderProjectWorkbenchPage={()=><ProjectWorkbenchPage/>}>
+      <CapabilityProvider renderDiagnosticsPage={()=><DiagnosticCenter/>} renderTrashPage={()=><TrashPanel/>} renderProjectWorkbenchPage={()=><ProjectWorkbenchPage/>} renderPluginManagerPage={()=><PluginPanel/>}>
         <DocumentActionsProvider>
           <EditorHistoryProvider>
           <ProjectPreviewProvider>

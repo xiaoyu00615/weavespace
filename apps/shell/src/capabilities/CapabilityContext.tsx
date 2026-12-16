@@ -35,7 +35,7 @@ interface CapabilityContextValue {
 
 const CapabilityContext = createContext<CapabilityContextValue | null>(null);
 
-export function CapabilityProvider({ children, renderDiagnosticsPage, renderTrashPage, renderProjectWorkbenchPage }: { children: ReactNode; renderDiagnosticsPage?: () => unknown; renderTrashPage?: () => unknown; renderProjectWorkbenchPage?: () => unknown }) {
+export function CapabilityProvider({ children, renderDiagnosticsPage, renderTrashPage, renderProjectWorkbenchPage, renderPluginManagerPage }: { children: ReactNode; renderDiagnosticsPage?: () => unknown; renderTrashPage?: () => unknown; renderProjectWorkbenchPage?: () => unknown; renderPluginManagerPage?: () => unknown }) {
   const { state, getState } = useWorkspace();
   const [registry] = useState(() => createShellCapabilityRegistry({
     aiAllowed:()=>{const s=getState();return s.mode==='live'&&s.workspaceMode==='multi';},
@@ -44,6 +44,7 @@ export function CapabilityProvider({ children, renderDiagnosticsPage, renderTras
     renderDiagnosticsPage,
     renderTrashPage,
     renderProjectWorkbenchPage,
+    renderPluginManagerPage,
   }));
   const [ready, setReady] = useState(false);
   const [revision, setRevision] = useState(0);

@@ -146,7 +146,7 @@ export function PluginAction({ plugin, ready, onToggle }: {
       data-plugin={plugin.pluginId}
       data-active={isActive ? 'true' : 'false'}
       disabled={!ready || transitioning || incompatible || (isActive && plugin.protectedPage === true)}
-      title={isActive && plugin.protectedPage ? '项目工作台为受保护页面，不能停用' : undefined}
+      title={isActive && plugin.protectedPage ? '此页面为受保护页面，不能停用' : undefined}
       onClick={() => onToggle(plugin.pluginId, !isActive)}
     >
       {incompatible ? '版本不兼容' : transitioning ? '处理中…' : isActive
