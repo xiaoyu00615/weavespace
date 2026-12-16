@@ -154,15 +154,20 @@ test('P04-08 contribution owner/id are derived from the real Runtime provider, n
  const d=await api(),r=createPluginRuntime();
  await addPage(r);
  await add(r,'example.feature',[side],{[side]:{...panelValue('panel',0,[{...placement(),owner:'example.spoof',pluginId:'example.spoof'}]),owner:'example.spoof',pluginId:'example.spoof'}});
+ await add(r,'example.duplicate',[side],{[side]:panelValue('duplicate',0,[placement(),placement()])});
+ await add(r,'example.badorder',[side],{[side]:panelValue('badorder',0,[{...placement(),order:101}])});
+ await add(r,'example.toomany',[side],{[side]:panelValue('toomany',0,Array.from({length:9},(_,i)=>placement('plugin:example.page:page','region-'+i,i)))});
  const panels=collectSidePanels(r);
- assert.equal(panels[0].owner,'example.feature');
- assert.equal(panels[0].id,'panel');
+ const feature=panels.find(panel=>panel.owner==='example.feature');
+ assert.equal(feature?.owner,'example.feature');
+ assert.equal(feature?.id,'panel');
  const result=d.projectPageRegionPlacements(d.collectPageRegions(r,collectPrimaryPages(r)),panels,[]);
- assert.equal(result.placements.length,0,'unknown placement fields and forged owner identity fail closed');
- assert.equal(panels[0].owner,'example.feature','provider identity remains Runtime-derived despite spoofed payload fields');
+ assert.equal(result.placements.length,0,'forged owner, duplicate tuple, invalid order and >8 placements fail closed');
+ assert.equal(result.rejected.length,4);
+ assert.equal(feature?.owner,'example.feature','provider identity remains Runtime-derived despite spoofed payload fields');
 });
 
-test('P04-09 deterministic bounded capacity: side 32, bottom 4, overflow explicitly rejected',async()=>{
+test('P04-09 deterministic bounded capacity: side 32, bottom region cap 2 within the 4-panel host ceiling',async()=>{
  const d=await api(),r=createPluginRuntime();
  await addPage(r,'example.page','page',regionValue('page',[
   descriptor('side','side-dock',0,32,[side]),descriptor('bottom','bottom-dock',1,2,[bottom]),
