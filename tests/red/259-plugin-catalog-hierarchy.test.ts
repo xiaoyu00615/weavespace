@@ -178,3 +178,37 @@ test('P07-R13 built-in inactive placement declarations share exact identities wi
  }
  assert.match(source('apps/shell/src/capabilities/registry.ts'),/catalogProjection\(\)/);
 });
+
+
+test('P07-R14 plugin catalog UI is split into small composable modules',()=>{
+ const panel=source('apps/shell/src/components/PluginPanel.tsx');
+ for(const path of [
+  'apps/shell/src/components/plugin-catalog/catalog-controls.tsx',
+  'apps/shell/src/components/plugin-catalog/catalog-items.tsx',
+  'apps/shell/src/components/plugin-catalog/catalog-details.tsx',
+  'apps/shell/src/components/plugin-catalog/catalog-primitives.tsx',
+ ]) assert.ok(existsSync(new URL('../../'+path,import.meta.url)),path+' missing');
+ assert.ok(panel.split('\\n').length<240,'PluginPanel must remain a thin composition root');
+ assert.match(panel,/PluginCatalogHeader/);assert.match(panel,/PluginPlacementNav/);
+ assert.match(panel,/registry\\.catalogProjection\\(\\)/);
+ assert.doesNotMatch(panel,/function PluginGlyph|function PluginStatus|function PluginAction|function PluginDetails/);
+});
+
+test('P07-R15 hierarchy navigation exposes page and region levels and details distinguish declared from accepted',()=>{
+ const controls=source('apps/shell/src/components/plugin-catalog/catalog-controls.tsx');
+ const details=source('apps/shell/src/components/plugin-catalog/catalog-details.tsx');
+ assert.match(controls,/data-catalog-page/);assert.match(controls,/data-catalog-region/);
+ assert.match(controls,/data-catalog-depth="page"/);assert.match(controls,/data-catalog-depth="region"/);
+ assert.match(details,/data-placement-state/);assert.match(details,/已投放（可挂载）/);
+ assert.match(details,/已声明（不代表已启用）/);
+});
+
+test('P07-R16 conflicting identity remains visible but cannot expose a plugin action',()=>{
+ const panel=source('apps/shell/src/components/PluginPanel.tsx');
+ const items=source('apps/shell/src/components/plugin-catalog/catalog-items.tsx');
+ const primitives=source('apps/shell/src/components/plugin-catalog/catalog-primitives.tsx');
+ assert.match(panel,/row\\.conflict/);assert.match(panel,/!item\\.conflict/);
+ assert.match(items,/item\\.plugin && !item\\.conflict/);
+ assert.match(items,/PluginUnavailableAction/);
+ assert.match(primitives,/身份冲突时禁止启停/);
+});

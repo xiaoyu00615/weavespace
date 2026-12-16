@@ -121,3 +121,15 @@
   .plugin-manager__cards { overflow: visible; }
   .plugin-manager__list-layout { height: clamp(180px, 55vh, 360px); flex: 0 0 auto; }
 }
+
+
+@container plugin-center (max-width: 760px) {
+  .plugin-manager__placement-nav { padding-inline: 14px; }
+}
+
+@container plugin-center (max-width: 520px) {
+  .plugin-manager__placement-label { width: 48px; flex-basis: 48px; }
+  .plugin-manager__placement-level { gap: 3px; }
+  .plugin-manager__placement-button { min-height: 27px; padding-inline: 7px; }
+  .plugin-manager__placement-hint { white-space: normal; }
+}
