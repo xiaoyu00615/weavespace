@@ -1,6 +1,6 @@
 # PAGE-PLUGIN-05A-PRE · 诊断页面独立插件化
 
-日期：2026-12-16。状态：PRE_FROZEN / VERIFY_RUNNING。仅设计与验收计划，未修改生产代码。父阶段 #52/#53 已获用户明确批准并合并，main 固定 SHA `031e99d0cd788d6abbfeddb450614b0c91bccfc5`，tree `fe1e20de7224082ccd558a62d3f15f8b09e5eb57`。与 #53 通过 8 workflows / 23 jobs 的 head `718aad831e8a2477f09adf1e3d1b89f40485011b` 相比，仅增加 #52 文档。主线 push CI 已完成，8 workflows / 21 Jobs 全部成功（均 attempt 1）；P0 3449 total / 3446 pass / 0 fail / 2 skip / 1 TODO，P04-15、Managed Browser B01—13、M05b 与 P02/P03 零 edit/save 原始日志核验通过。
+日期：2026-12-16。状态：PRE_FROZEN / FINAL_R1_VERIFY。仅设计与验收计划，未修改生产代码。父阶段 #52/#53 已获用户明确批准并合并，main 固定 SHA `031e99d0cd788d6abbfeddb450614b0c91bccfc5`，tree `fe1e20de7224082ccd558a62d3f15f8b09e5eb57`。与 #53 通过 8 workflows / 23 jobs 的 head `718aad831e8a2477f09adf1e3d1b89f40485011b` 相比，仅增加 #52 文档。主线 push CI 已完成，8 workflows / 21 Jobs 全部成功（均 attempt 1）；P0 3449 total / 3446 pass / 0 fail / 2 skip / 1 TODO，P04-15、Managed Browser B01—13、M05b 与 P02/P03 零 edit/save 原始日志核验通过。
 
 ## 1. 目标及非目标
 
@@ -80,7 +80,7 @@ Shell 仅通用选择贡献页，不能保留诊断业务硬编码 fallback；�
 
 预计生产改动 ≤14 路径（2 新插件薄文件；App.tsx、registry、CapabilityContext、primary-pages、navigation-model、ShellLayout、WorkbenchSectionPage、PrimaryPageContent、workbench-preferences、command-types、workbench-commands、command-palette）；若需新增独立纯 helper 或真实其他 composition root，先更新预算并解释。目标新增模块 50–200 行；超过250行说明，约300行优先拆分；旧 registry/偏好等只做薄接线。测试/既有 CI 接线与文档单列。避免把业务写入 ShellLayout、registry 或 PluginPanel。05A 不移除/调整其他页面，不开发 05B。
 
-当前：PRE_FROZEN / VERIFY_RUNNING。主线验证完成；固定 checkout grep 和关键消费者已核验，PRE 冻结；准备独立 RED，未开始生产实现。未批准后续 PR 合并。无发布、无 DSH。
+当前：PRE_FROZEN / FINAL_R1_VERIFY。主线验证完成；固定 checkout grep 和关键消费者已核验，PRE 冻结；准备独立 RED，未开始生产实现。未批准后续 PR 合并。无发布、无 DSH。
 
 ## 6. 主线验收与消费者复核（2026-12-16）
 
@@ -98,7 +98,7 @@ Shell 仅通用选择贡献页，不能保留诊断业务硬编码 fallback；�
 
 为避免 TSX loader 或故意编译错误制造假 RED，薄插件 factory 使用纯 client.ts，render port 类型 () => unknown，export DIAGNOSTICS_PAGE_DESCRIPTOR / createDiagnosticsPageClientModule；初始 RED 使用现有 Runtime、route、navigation、command、preference 实现和实际文件检查。10 项 focused RED 子测试分布于 P05A-01/02/03/04/05/06/10，先验证缺失 manifest/factory、真实 Runtime 停用后 alias 与 reserved canonical fail-closed、重复贡献、导航 availability、隐藏导航独立、命令门禁、启停偏好、删除旧 Core fallback；对照 V1 core key 不变。P05A-07/08/09 及 P05A-01/05/06 的实际生产装配/Host/浏览器证据仍必须在 VERIFY 通过既有 215、166 等获得，focused 不替代这些门禁。此前 10 项为验收矩阵而非声称每个均已自动化完成。测试源码先放 tests/red，不污染 P0；禁止提前改 production。
 
-结论：PRE_FROZEN / VERIFY_RUNNING。实施仍从独立候选分支进行，未修改 main；PR #54 仍 Draft，未批准合并。
+结论：PRE_FROZEN / FINAL_R1_VERIFY。实施仍从独立候选分支进行，未修改 main；PR #54 仍 Draft，未批准合并。
 
 ## 8. 首次 RED 与 IMPLEMENT-A（2026-12-16）
 
@@ -123,3 +123,12 @@ B 固定 SHA `15fc35b56c5bef09b83bc77ff2f46d10365db612`，AI-UX run `49705401161
 VERIFY 固定 SHA `b14508f45537e787877fee42666dce42b30baeae`，相对 B 仅测试/既有 CI 接线，无新增生产变更。将原 127 行 255 suite 无内容修改提升至 tests/suites/255-diagnostics-page.test.ts（P0 自动发现），删除重复 RED 文件，原始历史保留。新增 63 行 tests/browser/diagnostics-page-lifecycle.mjs，复用 215 的真实 Host、Chrome CDP、native click、restart、query、snapshot、privacy 与 screenshot；215 记录 Network.requestWillBeSent 的 /api/ pathname（不采集 token/body），以实际开始的读取请求而非完成计数判定无继续读取。B01 验证 contributed frame、离开 live、真实停用、disabled 命令、偏好与停用期间 Host 新事件；B02 实际 Chrome 进程关闭重启、仍停用、启用、命令、唯一 frame、live/native history 新旧事件；B03 reentry 单一轮询节奏、离开后无新读取。另在 214 加一个 dispose 负对照，验证 in-flight AbortSignal、晚响应不发布、已销毁 session 不重启；属于确定性 transport fixture 而非声称捕获实际浏览器取消。166 在原 dirty fallback 文档证据块增加 23 行真实点击诊断、停用、启用、返回，检查同一 DOM root/dirty 编辑字节/组布局、零 edit/save 和真实 fixture file bytes；既有 runner hash 门禁保持。旧 215 C 系列及 166 断言不删减。实际工作区切换/隐含恢复与直接停用当前页面的覆盖边界仍需在 FINAL 核对，不能把 offpage 停用误作同页即时停用。
 
 复用既有 AI-UX run `49706231382`、R1 `49706231342`、DIAG-CORE `49706231337`；全部正在触发/运行，不能提前宣称通过。下一步核验固定 SHA 完整工作流、P0、managed Chrome/Host native 证据和新 P05A-07/09，失败保留原始日志最小修复。main 未修改，PR #54/#55 Draft，无发布、DSH 或版本变更。
+
+
+## 11. FINAL 首轮证据与最小修复（2026-12-16）
+
+VERIFY 固定 `b14508f45537e787877fee42666dce42b30baeae` 共 8 workflows / 24 jobs，5 workflows / 21 jobs 成功，3 jobs 失败。P0 job 153115459382 原始 TAP 3460 total / 3457 pass / 0 fail / 2 inherited skip / 1 inherited TODO，255 10/10 及 P05A-07 dispose 通过。Managed Layout job 153115459483 P05A-09 真 Host dirty 文档、诊断导航/停用/启用、同一 workspace root、文件字节、零 edit/save PASS，browser166-native=0，Artifact 16957866994。DIAG Ubuntu success；Windows job 153115458994 原 91/91 契约及 native 7/7，C01–04/DIAG04A-BROWSER PASS，新增 B01 PASS（readsBeforeLeave=12、readsAfterLeave=12、fileEvents=4）。真实重启后 inactive 持久化/命令/启用/live 精确 4 条及最新置顶到达 B02 的 history 断言才失败，actual 0 expected 4；B03 未执行。保留 run 49706231337 Artifact 16957826098。R1 managed-browser job 153115458890 B01 精确插件清单新增 diagnostics-page，旧期望遗漏，exit1，B02–13 未执行；run 49706231342 Artifact 16957861755。DOC native job 153115468677 run 49706234614 Artifact 16956364202：Shell mounted 前置超时，probe interactive / hasLifecycle=false / toolbar=false / 0 panes / 无捕获 exception、console error、network failure 或 target crash；未进入业务断言，根因未确认。首次失败均保留，未解包 ZIP。
+
+历史根因：server.ts 4484–4487 创建 history 后使用 30000ms 单次调度周期 flushScheduled，history store catalog 仅读已确认发布的 verified segments，不触发 flush；现有 live 记录仍在 queue。此前测试在几秒内要求 4 条已发布历史，违反既有契约。R1 只修改三个测试文件：ai-chat-managed 期望精确 10 个内置插件，恢复筛选数量使用 expectedPlugins.length（仍精确比对）；215 注入只读 native catalog 观察，限定 450 次/100ms，确认实际已发布当前 run 的全部 4 个文件事件后才执行原 UI 历史断言；lifecycle helper 保留原数量、旧 run、隐私断言并记录 publication proof。不强制 flush、不改 Host 刷新周期、不改变读取契约、不增加原 Shell 超时、不修改生产代码。DOC native 仍需新固定 SHA 独立复验，不能以重跑绿宣称启动根因已修复。直接停用当前页、真实 in-flight 网络取消、工作区切换、Quick File 同场景仍需检查覆盖边界，不将 unit fixture 与实际浏览器混称。
+
+FINAL-R1 固定 `02b8d8c071521eaa398f48625e08e238c0ced28e`，DIAG run 49707355866 / AI-UX 49707355871 / R1 49707355917 / DOC native 49707364042，其他触发 workflow 同一 SHA；当前 9 workflows 已排队，需核验实际完整集合、全部 jobs 和原始证据。main 031e99d0 不变。未合并、未发布、未开启 DSH。最终门禁 HOLD，下一项 FINAL-R1 原始证据复核。
