@@ -207,8 +207,7 @@ test('P04-15 bottom region capacity applies after target selection and effective
  }
  const legacy=collectBottomPanels(r);
  assert.deepEqual(legacy.map(p=>p.owner),['example.tool00','example.tool01','example.tool02','example.tool03']);
- const collectForScope=collectBottomPanels as (runtime:RuntimePort,scope:'page-region')=>ReturnType<typeof collectBottomPanels>;
- const candidates=collectForScope(r,'page-region');
+ const candidates=collectBottomPanels(r,'page-region');
  const result=d.projectPageRegionPlacements(d.collectPageRegions(r,collectPrimaryPages(r)),[],candidates);
  assert.deepEqual(result.placements.filter(p=>p.pageKey==='plugin:example.page:page').map(p=>p.pluginId),
   ['example.tool04','example.tool00','example.tool01','example.tool02']);
