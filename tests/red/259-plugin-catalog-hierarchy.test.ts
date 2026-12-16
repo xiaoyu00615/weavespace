@@ -8,6 +8,7 @@ import {projectNavigationItems} from '../../apps/shell/src/navigation/navigation
 import {projectPageRegionPlacements,type PageRegionContribution,type PageRegionProjection} from '../../apps/shell/src/capabilities/page-regions.ts';
 import {getPluginCategoryCounts,filterPluginCatalog} from '../../apps/shell/src/components/plugin-catalog/catalog-model.ts';
 import {createPluginPreferenceStore,readPluginCatalogViewMode,writePluginCatalogViewMode} from '../../apps/shell/src/preferences/workbench-preferences.ts';
+import {createShellCapabilityRegistry} from '../../apps/shell/src/capabilities/registry.ts';
 import {WORKBENCH_CATALOG_PLACEMENTS,WORKBENCH_PANEL_IDENTITIES} from '../../packages/contracts/project-workbench-regions.ts';
 
 const primary='workspace.primary-page',side='workspace.side-panel',adapter='ai.model-adapter';
