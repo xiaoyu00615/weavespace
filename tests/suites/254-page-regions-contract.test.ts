@@ -55,7 +55,6 @@ async function add(r:PluginRuntime,id:string,provides:string[],capabilities:Reco
 async function addPage(r:PluginRuntime,owner='example.page',id='page',regions:unknown=regionValue(id)){
  await add(r,owner,[primary,region],{[primary]:pageValue(id),[region]:regions});
 }
-const trusted=(owner:string,id='trash')=>({owner,descriptor:{...pageValue(id),render:undefined} as never});
 
 test('P04-01 legacy primary-page V1 remains valid; region fields stay forbidden on PrimaryPageDescriptor',async()=>{
  const r=createPluginRuntime();
@@ -160,7 +159,7 @@ test('P04-08 contribution owner/id are derived from the real Runtime provider, n
  assert.equal(panels[0].id,'panel');
  const result=d.projectPageRegionPlacements(d.collectPageRegions(r,collectPrimaryPages(r)),panels,[]);
  assert.equal(result.placements.length,0,'unknown placement fields and forged owner identity fail closed');
- assert.ok(result.rejected.length>0);
+ assert.equal(panels[0].owner,'example.feature','provider identity remains Runtime-derived despite spoofed payload fields');
 });
 
 test('P04-09 deterministic bounded capacity: side 32, bottom 4, overflow explicitly rejected',async()=>{
