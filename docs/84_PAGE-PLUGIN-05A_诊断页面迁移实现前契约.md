@@ -1,0 +1,83 @@
+# PAGE-PLUGIN-05A-PRE · 诊断页面独立插件化
+
+日期：2026-12-16。状态：PRE_DRAFT / MAIN_CI_PENDING。仅设计与验收计划，未修改生产代码。父阶段 #52/#53 已获用户明确批准并合并，main 固定 SHA `031e99d0cd788d6abbfeddb450614b0c91bccfc5`，tree `fe1e20de7224082ccd558a62d3f15f8b09e5eb57`。与 #53 通过 8 workflows / 23 jobs 的 head `718aad831e8a2477f09adf1e3d1b89f40485011b` 相比，仅增加 #52 文档。主线 push CI 尚未完成；在全部通过前不得冻结 PRE、实施 RED 或修改生产代码。
+
+## 1. 目标及非目标
+
+将诊断从 Core 硬编码业务分支迁移为可信随包、默认启用、可停用的一级页面插件 `weavespace.diagnostics-page`，canonical `plugin:weavespace.diagnostics-page:diagnostics`，兼容 nav alias `diagnostics`。页面贡献只拥有界面和查询订阅，不拥有 Host 诊断服务、记录器、历史存储或权限。保留原页面外观、四个 tab、实时最新置顶、筛选、历史分页、隐私说明、导出和连接检查。
+
+不重写诊断中心、不搬迁数据、不新增服务、Runtime、路由、事件总线或 region renderer；本页四个 tab 是内部业务视图，不是 P04 side/bottom region。05B/06/07/08/09 和 V0.2 AI 协作后置。不得发布、变更版本号或启用 DSH。
+
+## 2. 固定树消费者调查
+
+固定 main tree 共 2541 entries，truncated=false。当前调查为关键源码及路径级查重，并非全仓所有历史分支逐行审计；RED 前补齐可复现 git grep 和直接消费者清单。
+
+| 现有能力 | 证据与决策 |
+| --- | --- |
+| `WorkbenchSectionPage.tsx` (23 行) | 直接 import DiagnosticCenter，三分支 trash/plugins/diagnostics。REMOVE 诊断分支，保留未迁移两页。 |
+| `ShellLayout.tsx` (214 行) | 42–48 resolvePrimaryNavKey、按 key 查页、失败回退；209 行 core 优先渲染。EXTEND 可信 alias 按真实贡献渲染，禁止退回旧诊断组件。 |
+| `primary-page-descriptor.ts` (71 行) / `primary-pages.ts` | 已有 exact owner、可信 canonical alias、installed/active 双投影、render 安全入口。REUSE；当前无贡献时仍接受四个 core alias，05A 只收紧 diagnostics 的可达性。 |
+| `navigation-model.ts` / `GlobalNav.tsx` | 当前 diagnostics 固定 core row，available=true；canonical alias 被跳过避免重复。保留单行兼容 key、glyph、hint、DOM id，availability 改为可信 ACTIVE 贡献，安装但停用仍可在设置识别；不添加第二份导航列表。 |
+| `command-types.ts` / `workbench-commands.ts` / `command-palette.tsx` | 固定 navigate.diagnostics，当前只检查是否已在本页，执行读取 getState。补充同一 active-owner 可达性，执行时同步重验；禁用命令并给理由，维持稳定 commandId。 |
+| `plugins/profile` | 已有 manifest/client factory/PrimaryPageDescriptor 模板。复用贡献方式，诊断页面不得借用 Profile owner。 |
+| `registry.ts` (333 行) / `CapabilityContext.tsx` | 现有 trustedPages、PluginRuntime、生命周期 revision、dirty guard、启停回滚；仅 composition 接线。 |
+| `workbench-preferences.ts` (251 行) | EXTENDED_PERSISTABLE_PLUGIN_IDS 当前仅 profile/json-tools；新增诊断精确 ID 进入既有扩展偏好，不改变老格式和 DSH 禁止启动。 |
+| `PrimaryPageContent.tsx` / `WorkbenchPageFrame.tsx` (各19行) | 复用唯一页面 frame 与局部 Error Boundary；可信 alias 保留 data-page-kind、说明、标题、内部滚动和返回项目焦点。普通 payload 不得自报 core frame 类型。 |
+| `DiagnosticCenter.tsx` (38 行) | 完整现有业务 UI；REUSE，保留概览/实时/历史/界面插件。 |
+| `HostDiagnosticQuery.tsx` / diagnostic-session / diagnostic-live-lifecycle | REUSE。现有 effect dispose 清 timer、visibility listener、workspace subscription、abort/invalidate；05A 以真实浏览器证明卸载和重入无泄漏。 |
+| `DiagnosticConnection.tsx` (44 行) | 现有 AbortController，卸载 abort；REUSE。 |
+| `DiagnosticEventTable` / filters / export / LocalDiagnosticSnapshot | REUSE；不复制 UI 与查询/隐私逻辑。 |
+| Host diagnostic reader、native history、observability recorder/store | NO CHANGE；页面停用不停止全局记录，不删日志、不切换来源、不改变读权限/保留期限。 |
+| `plugin-catalog/catalog-model.ts` | 已识别 workspace.primary-page。复用现有目录，不重新分类；核验诊断仅一条记录。07 负责三级目录。 |
+
+## 3. 迁移契约
+
+### 3.1 可信页面身份、组合根与依赖方向
+
+新增 `plugins/diagnostics-page/manifest.json`、薄 `client.tsx`。manifest 仅声明 workspace.primary-page，默认启用，无额外 permission/activation event。冻结 descriptor：id=diagnostics、title=诊断、position=top、order=3、apiVersion=1；原图标由可信 core alias 兼容投影保持。复用现有 manifest 验证和 registry trusted metadata；普通 extraPlugins 无权声明 core alias。已存在的 page-region contract 保持不变，诊断不声明空 region 仅为演示。
+
+采用 composition injection：插件 client factory 接受受信的 render port，由 Shell composition root 提供原 DiagnosticCenter JSX；插件包不 import Shell 的 registry/WorkspaceContext/CapabilityContext，避免新增循环依赖。优先由 CapabilityProvider 把 render port 传给 registry；headless registry 必须显式提供测试 renderer 才注册该页面，不以空 render 或假业务宣称可用。正式 Shell 必须装配真实 renderer，启动失败/未装配时诊断路由 fail-closed；如发现其他真实 composition root 必须一起核验，禁止因可选 port 默默遗漏生产页。此为 PRE 拟定方案，RED 前确认所有调用点及计数影响。
+
+### 3.2 单一可达性与兼容路由
+
+由 existing primary-pages 模块提供 exact active trusted alias 判定（真实 owner/canonical/navKey 一致）；导航、命令、Shell render 复用它，不建另一套状态。已迁移 diagnostics：有可信 ACTIVE 页时 alias 和 canonical 均解析为 diagnostics；缺失/停用/无效/伪造时返回 projects，禁止 canonical 绕过 trusted alias；其他未迁移三个 core alias 保持旧行为。启动未 ready 时不得错误地将待恢复的 diagnostics 永久写回 projects，ready 后才做失效回退。V1 快照仍支持原四个 key，无新存储 schema。
+
+统一导航 projection 保留 diagnostics 稳定 key/DOM id，不能同时出现 core 和 plugin 两行；availability 跟真实 ACTIVE 状态，已安装停用项可在设置说明不可用，不能靠隐藏设置启用插件。隐藏导航只是展示偏好；ACTIVE 时命令仍可打开诊断。命令列表和执行均核验 capability；执行重新读取 registry 当前真实贡献与 getState，禁止陈旧 dialog 触发已经停用的页面。未安装/停用时保留命令 ID 但不可执行。
+
+Shell 仅通用选择贡献页，不能保留诊断业务硬编码 fallback；迁移后从 WorkbenchSectionPage 删除诊断分支。frame 的 kind/description 由可信宿主兼容元数据映射，不放宽 PrimaryPageDescriptor 严格字段。导航到非项目页保持项目工作台挂载、文档/Quick File、脏草稿、布局及资源权限；停用当前诊断页回到 projects 并恢复合理焦点，不触发 edit/save。
+
+### 3.3 生命周期、启停和数据
+
+默认启用，通过现有插件目录、Runtime setEnabled、dirty checker、PreferenceStorage 和 revision。保存失败不得宣称成功；失败回滚偏好。停用只撤销本页面贡献和查询 UI，原全局 shell diagnostics、Host recorder 与 native history 继续工作；不得销毁其他插件或业务状态。停用/离开/切换工作区时，复用已有 effect cleanup 停止实时读、取消请求、移除 listener/timer；处理陈旧结果不更新卸载组件。重启或重新启用只注册一个 owner 和一个视图，未进入实时 tab 不自动读取；进入 live 后恢复既有自动监听，新记录置顶。历史记录数据不因页面停用/重启而丢失。原始敏感数据不进入日志或导出。页面 tab/选择状态恢复留给 08，不新增持久化。
+
+## 4. RED/GREEN 验收矩阵
+
+| ID | 退出判据 |
+| --- | --- |
+| P05A-01 | 生产 composition 注册唯一可信诊断 owner，默认 ACTIVE，manifest capability 与 descriptor 精确一致；发现阶段不渲染、不请求 Host。 |
+| P05A-02 | alias/canonical 同一实际页；无效/缺失/停用/伪 owner fail-closed；三未迁移 core alias 与旧四 key V1 bytes 保持。 |
+| P05A-03 | 导航一行，原 DOM id/图标/位置/隐藏与排序偏好保留；停用撤销可达性，启用不重置用户偏好。 |
+| P05A-04 | 命令搜索正常，ACTIVE 但 rail hidden 可达；inactive/陈旧命令拒绝；原焦点、模态、键盘负对照。 |
+| P05A-05 | 真实生产 Shell 由 PrimaryPageContent 渲染原诊断 UI，四 tab、响应式、内部滚动、返回项目和 Error Boundary；无旧业务 fallback。 |
+| P05A-06 | 真实插件目录启停、偏好刷新恢复、失败回滚；仅一个 owner，Host 服务保持运行，其他 owner 状态不变。 |
+| P05A-07 | live 查询实际网络请求开始；离开/停用/工作区切换停止增量请求、取消 in-flight、无残余 timer/listener/陈旧数据；重新启用不重复订阅。 |
+| P05A-08 | 真实 Host 历史日志在停用期间仍写入，重新启用可读取；来源、筛选、分页、最新置顶、导出、隐私 canary 均保持。 |
+| P05A-09 | 项目工作台 dirty/Quick File/布局/编辑器原状态保留，导航与启停零 edit/save；真实文件 hash 不变。 |
+| P05A-10 | 无 Host、权限、项目数据、凭据、DSH、版本号改动；P02/P03/P04 兼容回归与原诊断测试完整执行。 |
+
+现有 P02/P03 对未迁移 diagnostics 固定 core 的断言必须按实际阶段明确区分：原四 key 的持久化兼容仍不变；运行时 diagnostics 缺 owner 改为 fail-closed 是本项明确定义的变更。保留其余断言及负对照，不以删除测试替代迁移。先在 tests/red 建定向 RED，证明旧硬编码/无 owner/不可停用；GREEN 后纳入 P0。不得让故意失败污染 P0。
+
+复用 `.github/workflows/ai-ux-01-profile-navigation.yml`、`.github/workflows/v01-ai-chat-release-r1.yml` 和 `.github/workflows/v015-diagnostic-core.yml`；不新增重复 workflow。已有 155、156、190、252、253、254、166、215、207–214、218 和 native history 回归优先复用。215 原有 C 系列断言保持，追加独立迁移/停用证据；首次 RED/GREEN 固定 SHA、run/job、TAP、截图及 Artifact，真实 CDP 输入、请求次数与文件 hash 为验收证据。首次 Demo 启动超时历史仍是 CI 稳定性观察项，禁止扩大超时来掩盖失败。
+
+## 5. 实施预算与任务切片
+
+- 05A-PRE：本稿、主线 CI 复核、消费者 git grep（包含 diagnostics 字面量、CoreNavKey、SET_NAV_KEY、trusted alias、command scope、preference、registry constructor、CSS kind、诊断服务/生命周期）；冻结后实施。
+- 05A-RED：独立新 suite，复用已有 workflow 和真实浏览器测试，保留首次失败。
+- 05A-IMPLEMENT-A：薄 manifest/client、组合根接线、精确 owner 与偏好；不迁移业务数据。
+- 05A-IMPLEMENT-B：导航/路由/命令统一可达性、移除 Core 诊断分支、frame 兼容；不改其他 core 页面。
+- 05A-VERIFY：真实 Host/Chrome 生命周期、原诊断功能及 P0；失败最小修复。
+- 05A-FINAL：独立终审、文档及排期、合并建议；等待用户批准。
+
+预计生产改动 ≤13 路径（2 新插件薄文件；registry、CapabilityContext、primary-pages、navigation-model、ShellLayout、WorkbenchSectionPage、PrimaryPageContent、workbench-preferences、command-types、workbench-commands、command-palette）；若需新增独立纯 helper 或真实其他 composition root，先更新预算并解释。目标新增模块 50–200 行；超过250行说明，约300行优先拆分；旧 registry/偏好等只做薄接线。测试/既有 CI 接线与文档单列。避免把业务写入 ShellLayout、registry 或 PluginPanel。05A 不移除/调整其他页面，不开发 05B。
+
+当前：PRE_DRAFT / MAIN_CI_PENDING。正式冻结 PRE 前确认 main 最新 HEAD、8 套主线 workflow 与消费者清单；未批准后续 PR 合并。无发布、无 DSH。
