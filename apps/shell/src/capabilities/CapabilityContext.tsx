@@ -34,12 +34,13 @@ interface CapabilityContextValue {
 
 const CapabilityContext = createContext<CapabilityContextValue | null>(null);
 
-export function CapabilityProvider({ children }: { children: ReactNode }) {
+export function CapabilityProvider({ children, renderDiagnosticsPage }: { children: ReactNode; renderDiagnosticsPage?: () => unknown }) {
   const { state, getState } = useWorkspace();
   const [registry] = useState(() => createShellCapabilityRegistry({
     aiAllowed:()=>{const s=getState();return s.mode==='live'&&s.workspaceMode==='multi';},
     preferences:createPluginPreferenceStore(getBrowserPreferenceStorage()),
     profileStorage:getBrowserPreferenceStorage(),
+    renderDiagnosticsPage,
   }));
   const [ready, setReady] = useState(false);
   const [revision, setRevision] = useState(0);
