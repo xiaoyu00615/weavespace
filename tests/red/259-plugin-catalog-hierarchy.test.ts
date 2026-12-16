@@ -217,3 +217,26 @@ test('P07-R16 conflicting identity remains visible but cannot expose a plugin ac
  assert.match(items,/PluginUnavailableAction/);
  assert.match(primitives,/身份冲突时禁止启停/);
 });
+
+
+test('P07-R17 plugin manager manifest is a minimal bundled primary-page package',()=>{
+ const manifestPath='plugins/plugin-manager/manifest.json';
+ const file=new URL('../../'+manifestPath,import.meta.url);
+ assert.ok(existsSync(file),'P07 manager manifest missing');
+ const actual=JSON.parse(readFileSync(file,'utf8')) as PluginManifest & {displayName?:string;description?:string};
+ assert.equal(actual.id,owner);
+ assert.equal(actual.version,'0.1.0');
+ assert.equal(actual.apiVersion,'0.1');
+ assert.equal(actual.displayName,'插件管理');
+ assert.match(actual.description??'',/管理.*插件/);
+ assert.deepEqual(actual.fileExtensions,[]);
+ assert.deepEqual(actual.provides,[primary]);
+ assert.deepEqual(actual.requires,[]);
+ assert.deepEqual(actual.requestedPermissions,[]);
+ assert.deepEqual(actual.activationEvents,[]);
+ assert.deepEqual(actual.entrypoints,{client:'./client.ts'});
+ assert.deepEqual(Object.keys(actual).sort(),[
+  'activationEvents','apiVersion','description','displayName','entrypoints','fileExtensions',
+  'id','provides','requestedPermissions','requires','version',
+ ].sort());
+});
