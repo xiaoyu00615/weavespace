@@ -227,6 +227,12 @@ jobs:
         run: |
           set -o pipefail
           node --experimental-strip-types --test tests/suites/252-primary-page-contributions.test.ts tests/red/253-primary-navigation.red.ts tests/suites/254-page-regions-contract.test.ts tests/suites/255-diagnostics-page.test.ts tests/red/256-trash-page.red.ts tests/suites/257-project-workbench.test.ts 2>&1 | tee p06b-baseline.tap
+      - name: PAGE-PLUGIN-06B isolated workbench placement RED
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && github.ref_name == 'feat/page-plugin-06b-regions-pre' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          node --experimental-strip-types --test tests/red/258-workbench-region-panels.red.ts 2>&1 | tee p06b-red.tap
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -273,6 +279,7 @@ jobs:
             p06b-manifests.txt
             p06b-plugin-paths.txt
             p06b-baseline.tap
+            p06b-red.tap
             ai-ux-01-browser.log
             ${{ runner.temp }}/ai-ux-01-browser-${{ github.run_id }}-${{ github.run_attempt }}/
       - name: Source integrity
