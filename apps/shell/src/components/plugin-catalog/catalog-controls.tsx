@@ -5,12 +5,10 @@ import { PLUGIN_STATUS_FILTERS, pageLabel, regionLabel } from './catalog-primiti
 
 interface RegionOption { id: string; label: string; count: number; }
 interface PageOption { key: string; label: string; count: number; regions: RegionOption[]; }
-
 const ALL_PAGES = 'all';
 const PRIMARY_PAGES = '@primary-pages';
 const GLOBAL_SERVICES = '@global-services';
 const UNPLACED = '@unplaced';
-
 export function PluginCatalogHeader({ counts, activeCount, disabledCount, conflictCount, query, viewMode, ready, onQueryChange, onViewModeChange }: {
   counts: PluginCategoryCounts;
   activeCount: number;
@@ -62,7 +60,6 @@ export function PluginCatalogHeader({ counts, activeCount, disabledCount, confli
     </header>
   );
 }
-
 export function PluginCategoryNav({ category, categories, counts, ready, onChange }: {
   category: PluginCategoryFilter;
   categories: readonly (typeof PLUGIN_CATEGORIES)[number][];
@@ -87,7 +84,6 @@ export function PluginCategoryNav({ category, categories, counts, ready, onChang
     </nav>
   );
 }
-
 export function PluginPlacementNav({ items, pageKey, regionId, onPageChange, onRegionChange }: {
   items: readonly PluginCatalogItem[];
   pageKey: string;
@@ -112,7 +108,6 @@ export function PluginPlacementNav({ items, pageKey, regionId, onPageChange, onR
       pageMap.set(location.pageKey, regions);
     }
   }
-
   const pages: PageOption[] = Array.from(pageMap.entries()).map(([key, regionMap]) => {
     const pluginIds = new Set<string>(pageOwners.get(key) ?? []);
     const regions = Array.from(regionMap.entries()).map(([id, ids]) => {
@@ -121,7 +116,6 @@ export function PluginPlacementNav({ items, pageKey, regionId, onPageChange, onR
     }).sort((a, b) => a.label.localeCompare(b.label, 'zh-CN'));
     return { key, label: pageLabel(key), count: pluginIds.size, regions };
   }).sort((a, b) => a.label.localeCompare(b.label, 'zh-CN'));
-
   const primaryPageCount = items.filter((item) => !item.conflict && item.ownedPages.length > 0).length;
   const globalCount = items.filter((item) => item.group === 'global-service').length;
   const unplacedCount = items.filter((item) => item.group === 'unplaced').length;
@@ -130,7 +124,6 @@ export function PluginPlacementNav({ items, pageKey, regionId, onPageChange, onR
     { key: GLOBAL_SERVICES, label: '全局服务', count: globalCount, regions: [] },
     { key: UNPLACED, label: '未分配位置', count: unplacedCount, regions: [] },
   ].filter((item) => item.count > 0);
-
   const regionMap = new Map<string, Set<string>>();
   for (const page of pages) {
     if (pageKey !== ALL_PAGES && page.key !== pageKey) continue;
@@ -146,7 +139,6 @@ export function PluginPlacementNav({ items, pageKey, regionId, onPageChange, onR
     id, label: regionLabel(id), count: ids.size,
   })).sort((a, b) => a.label.localeCompare(b.label, 'zh-CN'));
   const isVirtualPage = pageKey === PRIMARY_PAGES || pageKey === GLOBAL_SERVICES || pageKey === UNPLACED;
-
   return (
     <nav className="plugin-manager__placement-nav" aria-label="三级插件位置目录">
       <div className="plugin-manager__placement-level" data-catalog-depth="page">
@@ -183,7 +175,6 @@ export function PluginPlacementNav({ items, pageKey, regionId, onPageChange, onR
     </nav>
   );
 }
-
 export function PluginStatusFilters({ status, allCount, enabledCount, disabledCount, resultCount, ready, onChange }: {
   status: PluginStatusFilter;
   allCount: number;
