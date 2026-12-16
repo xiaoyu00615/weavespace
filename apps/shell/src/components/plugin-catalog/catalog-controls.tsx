@@ -146,7 +146,7 @@ export function PluginPlacementNav({ items, pageKey, regionId, onPageChange, onR
         <button type="button" data-catalog-page={ALL_PAGES}
           className={pageKey === ALL_PAGES ? 'plugin-manager__placement-button plugin-manager__placement-button--active' : 'plugin-manager__placement-button'}
           aria-pressed={pageKey === ALL_PAGES} onClick={() => onPageChange(ALL_PAGES)}>
-          全部页面
+          全部位置
         </button>
         {pages.concat(virtualPages).map((page) => (
           <button key={page.key} type="button" data-catalog-page={page.key}
