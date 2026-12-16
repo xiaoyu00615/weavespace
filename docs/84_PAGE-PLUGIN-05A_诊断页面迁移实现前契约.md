@@ -1,6 +1,6 @@
 # PAGE-PLUGIN-05A-PRE · 诊断页面独立插件化
 
-日期：2026-12-16。状态：PRE_FROZEN / IMPLEMENT_A_VERIFY。仅设计与验收计划，未修改生产代码。父阶段 #52/#53 已获用户明确批准并合并，main 固定 SHA `031e99d0cd788d6abbfeddb450614b0c91bccfc5`，tree `fe1e20de7224082ccd558a62d3f15f8b09e5eb57`。与 #53 通过 8 workflows / 23 jobs 的 head `718aad831e8a2477f09adf1e3d1b89f40485011b` 相比，仅增加 #52 文档。主线 push CI 已完成，8 workflows / 21 Jobs 全部成功（均 attempt 1）；P0 3449 total / 3446 pass / 0 fail / 2 skip / 1 TODO，P04-15、Managed Browser B01—13、M05b 与 P02/P03 零 edit/save 原始日志核验通过。
+日期：2026-12-16。状态：PRE_FROZEN / IMPLEMENT_B_VERIFY。仅设计与验收计划，未修改生产代码。父阶段 #52/#53 已获用户明确批准并合并，main 固定 SHA `031e99d0cd788d6abbfeddb450614b0c91bccfc5`，tree `fe1e20de7224082ccd558a62d3f15f8b09e5eb57`。与 #53 通过 8 workflows / 23 jobs 的 head `718aad831e8a2477f09adf1e3d1b89f40485011b` 相比，仅增加 #52 文档。主线 push CI 已完成，8 workflows / 21 Jobs 全部成功（均 attempt 1）；P0 3449 total / 3446 pass / 0 fail / 2 skip / 1 TODO，P04-15、Managed Browser B01—13、M05b 与 P02/P03 零 edit/save 原始日志核验通过。
 
 ## 1. 目标及非目标
 
@@ -80,7 +80,7 @@ Shell 仅通用选择贡献页，不能保留诊断业务硬编码 fallback；�
 
 预计生产改动 ≤14 路径（2 新插件薄文件；App.tsx、registry、CapabilityContext、primary-pages、navigation-model、ShellLayout、WorkbenchSectionPage、PrimaryPageContent、workbench-preferences、command-types、workbench-commands、command-palette）；若需新增独立纯 helper 或真实其他 composition root，先更新预算并解释。目标新增模块 50–200 行；超过250行说明，约300行优先拆分；旧 registry/偏好等只做薄接线。测试/既有 CI 接线与文档单列。避免把业务写入 ShellLayout、registry 或 PluginPanel。05A 不移除/调整其他页面，不开发 05B。
 
-当前：PRE_FROZEN / IMPLEMENT_A_VERIFY。主线验证完成；固定 checkout grep 和关键消费者已核验，PRE 冻结；准备独立 RED，未开始生产实现。未批准后续 PR 合并。无发布、无 DSH。
+当前：PRE_FROZEN / IMPLEMENT_B_VERIFY。主线验证完成；固定 checkout grep 和关键消费者已核验，PRE 冻结；准备独立 RED，未开始生产实现。未批准后续 PR 合并。无发布、无 DSH。
 
 ## 6. 主线验收与消费者复核（2026-12-16）
 
@@ -98,10 +98,19 @@ Shell 仅通用选择贡献页，不能保留诊断业务硬编码 fallback；�
 
 为避免 TSX loader 或故意编译错误制造假 RED，薄插件 factory 使用纯 client.ts，render port 类型 () => unknown，export DIAGNOSTICS_PAGE_DESCRIPTOR / createDiagnosticsPageClientModule；初始 RED 使用现有 Runtime、route、navigation、command、preference 实现和实际文件检查。10 项 focused RED 子测试分布于 P05A-01/02/03/04/05/06/10，先验证缺失 manifest/factory、真实 Runtime 停用后 alias 与 reserved canonical fail-closed、重复贡献、导航 availability、隐藏导航独立、命令门禁、启停偏好、删除旧 Core fallback；对照 V1 core key 不变。P05A-07/08/09 及 P05A-01/05/06 的实际生产装配/Host/浏览器证据仍必须在 VERIFY 通过既有 215、166 等获得，focused 不替代这些门禁。此前 10 项为验收矩阵而非声称每个均已自动化完成。测试源码先放 tests/red，不污染 P0；禁止提前改 production。
 
-结论：PRE_FROZEN / IMPLEMENT_A_VERIFY。实施仍从独立候选分支进行，未修改 main；PR #54 仍 Draft，未批准合并。
+结论：PRE_FROZEN / IMPLEMENT_B_VERIFY。实施仍从独立候选分支进行，未修改 main；PR #54 仍 Draft，未批准合并。
 
 ## 8. 首次 RED 与 IMPLEMENT-A（2026-12-16）
 
 首次 RED 固定 SHA `0a051d7f62842975f4e1c2d8cf24a82e5b752f6c`，run `49703364428`，Ubuntu job `153105887247` / Artifact `16955193954`、Windows job `153105886584` / Artifact `16956282762`。均 10 total / 2 pass / 8 fail / 0 skip / 0 TODO，旧 focused 50/50。R01 缺 manifest；R02 停用后 alias 仍可访问；R03 非可信 reserved canonical 可访问；R04 重复 active alias 未拒绝；R05 inactive rail 仍 available；R07 命令未拒绝；R08 偏好 ID 不允许；R09 旧 core fallback 仍在。R06、R10 正对照通过。原始日志已核验，非编译/环境失败；保留第一次 RED。
 
 IMPLEMENT-A 已在 PR #55 提交六个生产路径：manifest.json、纯 client.ts（12 行）、App.tsx（真实 view port）、CapabilityContext（传递 port）、registry（现有 trusted registration/default activation 与诊断可信 ID）、workbench-preferences（既有扩展白名单）。合计 +40/-4 行；无独立 runtime、无新增业务 UI/Host/存储 schema。headless fixture 无 port 不登记诊断页。页面仍由旧 core 分支渲染，本切片尚未完成可达性/生命周期迁移；禁止把中间候选当可交付版本。保留 10 个 RED 原断言，预计 R01/R08 转绿、其余六项待 B 修复；实际结果以固定 CI 为准。最新固定 SHA `d81649972fa3064c579f7cec9bc68eec1b05f4f8`，AI-UX run `49704185514` 待验证。下一步核验局部 GREEN 与现有 build/typecheck/浏览器，随后 IMPLEMENT-B 完成统一 alias/导航/命令/frame 接线；实际 registry 启停、真实 Host 和页面释放验证仍属 VERIFY。未修改 main，未合并 PR #54/#55，不发布，不启用 DSH。
+
+
+## 9. IMPLEMENT-A 局部 GREEN 与 IMPLEMENT-B（2026-12-16）
+
+A 固定 SHA `d81649972fa3064c579f7cec9bc68eec1b05f4f8` / run `49704185514`，Ubuntu job `153108629972` / Artifact `16956617764`，Windows job `153108629543` / Artifact `16956821637`：原始日志均 4 PASS / 6 expected FAIL / 0 SKIP/TODO，R01/R08 如期转绿，R06/R10 原对照保持，旧 focused 50/50。六项剩余 RED 属 B；未将 A 误作完整通过。
+
+B 已接线 8 个生产路径：primary-pages 新增共享 exact active trusted alias helper（重复 canonical 拒绝，仅 diagnostics 迁移），navigation-model 用同一判定更新 availability，command-types/workbench-commands/command-palette 列表及执行准入，PrimaryPageContent 保留可信 diagnostics frame kind/description，ShellLayout 使用 active contribution，WorkbenchSectionPage 删除旧诊断 renderer。旧 projects/plugins/trash 路由与 V1 持久化键不变；诊断隐藏导航不等于停用。启动 ready 门禁原样保留。命令执行重新读当前 registry，非缓存列表授权。未修改 DiagnosticCenter/HostDiagnosticQuery/诊断服务或数据。A+B 合计 14 个生产路径，+68/-19 行，符合 PRE 预算；没有新增大文件或新 Runtime。
+
+兼容测试调整仅限已明确变更的 diagnostics 运行时准入：190/252 缺 owner 预期改为 projects，持久化保持原四 key，252 增加 active alias 正对照；253 仍检查四行稳定身份/顺序，缺 owner 不可见、active 正对照、原排序用真实身份 fixture。未修改首次 10 项 RED 原断言。现有 AI-UX workflow 增加 P02/P03/P04 focused 回归（252/253/254），与 P05A 独立测试同跑。固定 B 候选 SHA `15fc35b56c5bef09b83bc77ff2f46d10365db612`，AI-UX run `49705401161` 等待结果；尚未核验完整 GREEN、实际浏览器或 Host 生命周期。下一步读取固定 B 日志，若全部通过，提升 255 至 tests/suites 并开展 05A-VERIFY（现有 R1/DIAG workflow、实际 registry/Chrome/Host）。失败最小修复，不降低断言。main 固定不变，PR #54/#55 Draft，禁止提前合并、发布、启用 DSH。
