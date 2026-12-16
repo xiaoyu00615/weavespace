@@ -65,6 +65,7 @@ function ownData(value:unknown,allowed:ReadonlySet<string>):Record<string,unknow
 function denseArray(value:unknown,max:number):readonly unknown[]|null{
   if(!Array.isArray(value)||value.length>max)return null;
   try{
+    if(Object.getPrototypeOf(value)!==Array.prototype)return null;
     const descriptors=Object.getOwnPropertyDescriptors(value);
     for(const key of Reflect.ownKeys(descriptors)){
       if(key==='length')continue;
