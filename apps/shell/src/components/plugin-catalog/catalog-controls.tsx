@@ -96,7 +96,14 @@ export function PluginPlacementNav({ items, pageKey, regionId, onPageChange, onR
   onRegionChange: (value: string) => void;
 }) {
   const pageMap = new Map<string, Map<string, Set<string>>>();
+  const pageOwners = new Map<string, Set<string>>();
   for (const item of items) {
+    for (const page of item.ownedPages) {
+      const owners = pageOwners.get(page) ?? new Set<string>();
+      owners.add(item.pluginId);
+      pageOwners.set(page, owners);
+      if (!pageMap.has(page)) pageMap.set(page, new Map<string, Set<string>>());
+    }
     for (const location of item.locations) {
       const regions = pageMap.get(location.pageKey) ?? new Map<string, Set<string>>();
       const plugins = regions.get(location.regionId) ?? new Set<string>();
@@ -107,7 +114,7 @@ export function PluginPlacementNav({ items, pageKey, regionId, onPageChange, onR
   }
 
   const pages: PageOption[] = Array.from(pageMap.entries()).map(([key, regionMap]) => {
-    const pluginIds = new Set<string>();
+    const pluginIds = new Set<string>(pageOwners.get(key) ?? []);
     const regions = Array.from(regionMap.entries()).map(([id, ids]) => {
       ids.forEach((pluginId) => pluginIds.add(pluginId));
       return { id, label: regionLabel(id), count: ids.size };
@@ -115,7 +122,7 @@ export function PluginPlacementNav({ items, pageKey, regionId, onPageChange, onR
     return { key, label: pageLabel(key), count: pluginIds.size, regions };
   }).sort((a, b) => a.label.localeCompare(b.label, 'zh-CN'));
 
-  const primaryPageCount = items.filter((item) => !item.conflict && item.group === 'page' && item.locations.length === 0).length;
+  const primaryPageCount = items.filter((item) => !item.conflict && item.ownedPages.length > 0).length;
   const globalCount = items.filter((item) => item.group === 'global-service').length;
   const unplacedCount = items.filter((item) => item.group === 'unplaced').length;
   const virtualPages: PageOption[] = [
