@@ -101,7 +101,7 @@ jobs:
         run: |
           set -o pipefail
           node --experimental-strip-types --test tests/red/253-primary-navigation.red.ts 2>&1 | tee p03-navigation.tap
-      - name: PAGE-PLUGIN-04 targeted RED contracts
+      - name: PAGE-PLUGIN-04 targeted contract suite
         if: ${{ !cancelled() && steps.install.outcome == 'success' && github.ref_name == 'feat/page-plugin-04-regions-red' }}
         shell: bash
         run: |
