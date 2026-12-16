@@ -1,6 +1,6 @@
 # PAGE-PLUGIN-05A-PRE · 诊断页面独立插件化
 
-日期：2026-12-16。状态：PRE_FROZEN / FINAL_R2_COVERAGE。仅设计与验收计划，未修改生产代码。父阶段 #52/#53 已获用户明确批准并合并，main 固定 SHA `031e99d0cd788d6abbfeddb450614b0c91bccfc5`，tree `fe1e20de7224082ccd558a62d3f15f8b09e5eb57`。与 #53 通过 8 workflows / 23 jobs 的 head `718aad831e8a2477f09adf1e3d1b89f40485011b` 相比，仅增加 #52 文档。主线 push CI 已完成，8 workflows / 21 Jobs 全部成功（均 attempt 1）；P0 3449 total / 3446 pass / 0 fail / 2 skip / 1 TODO，P04-15、Managed Browser B01—13、M05b 与 P02/P03 零 edit/save 原始日志核验通过。
+日期：2026-12-16。状态：FINAL_READY / MERGE_APPROVAL_PENDING。仅设计与验收计划，未修改生产代码。父阶段 #52/#53 已获用户明确批准并合并，main 固定 SHA `031e99d0cd788d6abbfeddb450614b0c91bccfc5`，tree `fe1e20de7224082ccd558a62d3f15f8b09e5eb57`。与 #53 通过 8 workflows / 23 jobs 的 head `718aad831e8a2477f09adf1e3d1b89f40485011b` 相比，仅增加 #52 文档。主线 push CI 已完成，8 workflows / 21 Jobs 全部成功（均 attempt 1）；P0 3449 total / 3446 pass / 0 fail / 2 skip / 1 TODO，P04-15、Managed Browser B01—13、M05b 与 P02/P03 零 edit/save 原始日志核验通过。
 
 ## 1. 目标及非目标
 
@@ -80,7 +80,7 @@ Shell 仅通用选择贡献页，不能保留诊断业务硬编码 fallback；�
 
 预计生产改动 ≤14 路径（2 新插件薄文件；App.tsx、registry、CapabilityContext、primary-pages、navigation-model、ShellLayout、WorkbenchSectionPage、PrimaryPageContent、workbench-preferences、command-types、workbench-commands、command-palette）；若需新增独立纯 helper 或真实其他 composition root，先更新预算并解释。目标新增模块 50–200 行；超过250行说明，约300行优先拆分；旧 registry/偏好等只做薄接线。测试/既有 CI 接线与文档单列。避免把业务写入 ShellLayout、registry 或 PluginPanel。05A 不移除/调整其他页面，不开发 05B。
 
-当前：PRE_FROZEN / FINAL_R2_COVERAGE。主线验证完成；PRE、RED、IMPLEMENT-A/B 及 FINAL-R1 已通过，等待最后的覆盖补充证据。未批准后续 PR 合并。无发布、无 DSH。
+当前：FINAL_READY / MERGE_APPROVAL_PENDING。主线验证完成；PRE、RED、IMPLEMENT-A/B、VERIFY、FINAL-R1/R2 均完成；等待明确合并批准。未批准后续 PR 合并。无发布、无 DSH。
 
 ## 6. 主线验收与消费者复核（2026-12-16）
 
@@ -98,7 +98,7 @@ Shell 仅通用选择贡献页，不能保留诊断业务硬编码 fallback；�
 
 为避免 TSX loader 或故意编译错误制造假 RED，薄插件 factory 使用纯 client.ts，render port 类型 () => unknown，export DIAGNOSTICS_PAGE_DESCRIPTOR / createDiagnosticsPageClientModule；初始 RED 使用现有 Runtime、route、navigation、command、preference 实现和实际文件检查。10 项 focused RED 子测试分布于 P05A-01/02/03/04/05/06/10，先验证缺失 manifest/factory、真实 Runtime 停用后 alias 与 reserved canonical fail-closed、重复贡献、导航 availability、隐藏导航独立、命令门禁、启停偏好、删除旧 Core fallback；对照 V1 core key 不变。P05A-07/08/09 及 P05A-01/05/06 的实际生产装配/Host/浏览器证据仍必须在 VERIFY 通过既有 215、166 等获得，focused 不替代这些门禁。此前 10 项为验收矩阵而非声称每个均已自动化完成。测试源码先放 tests/red，不污染 P0；禁止提前改 production。
 
-结论：PRE_FROZEN / FINAL_R2_COVERAGE。实施仍从独立候选分支进行，未修改 main；PR #54 仍 Draft，未批准合并。
+结论：FINAL_READY / MERGE_APPROVAL_PENDING。实施仍从独立候选分支进行，未修改 main；PR #54 仍 Draft，未批准合并。
 
 ## 8. 首次 RED 与 IMPLEMENT-A（2026-12-16）
 
@@ -139,3 +139,12 @@ FINAL-R1 固定 `02b8d8c071521eaa398f48625e08e238c0ced28e`，DIAG run 4970735586
 固定 SHA `02b8d8c071521eaa398f48625e08e238c0ced28e`：9 workflows / 25 jobs 全部 attempt 1 SUCCESS。run IDs 49707364000、49707364042、49707364012、49707363989、49707363987、49707364063、49707355871、49707355917、49707355866。P0 job 153119141924：3460 total / 3457 pass / 0 fail / 2 inherited SKIP / 1 inherited TODO。DIAG Windows job 153119141361 Artifact 16957892702：91/91 契约、7/7 native history、25/25 AI native、2/2 launcher、1/1 near-capacity；C01—04、UI01B、export、B01—03 PASS。B01 readsBeforeLeave=12、readsAfterLeave=12、fileEvents=4；真实 native publication count=4 segments=1 elapsedMs=1413（观察起点，不是生产刷新周期）；B02 实际 Chrome 重启及 live/native history 精确 4 条通过；B03 mounted=3 polled=4 stopped=4，离开后无新读取。Ubuntu DIAG job 153119140969 91/91。Managed Browser job 153119142291 Artifact 16958466315 B01—13 全绿 exit0。Managed Layout job 153119142558 Artifact 16958137061 M05b pointer hit/模态焦点、P03-07/P02-08/P05A-09 dirty/zero edit/save/file bytes PASS exit0。DOC native job 153119169715 Artifact 16957762008 真实编辑器/图片/Quick File hash 等通过；先前 mount timeout 根因仍未确认，不称已修复。AI-UX Windows 153119140697 原始 TAP 50/50、38/38、10/10，完整流程通过。原始日志已读，Artifact metadata 已核对，未独立解包 ZIP。
 
 冻结矩阵最终覆盖审核：正常产品只有插件管理页的启停按钮，不存在诊断页内直接停用按钮，故真实 offpage disable + exact runtime direct stop/route fallback 属组合证据，不虚称同页用户点击停用。工作区身份变化由既有 HostDiagnosticQuery 同步订阅失效 + session invalidate/dispose 与现有真实 workspace 恢复回归覆盖；不是单独真实换工作区时诊断 tab 保持前台的证据。为收紧 04/06/07/09 最后边界，追加四个测试文件（+50/-4）且无生产变更：215 B04 用 CDP response-stage 暂留真实 Host 200 响应，真实导航触发浏览器 loadingFailed canceled/net::ERR_ABORTED（不注入响应、不主动 failRequest），B05 隐藏诊断 rail 后实际命令打开且恢复原偏好，166 Quick File 图像 src/尺寸与零 Host 请求保持，既有 165 fixture 的 registry probe 验证 exact owner 默认 ACTIVE、偏好写失败状态不变、直接 stop 导致所选 alias 回退及 reenable、DSH off；最后一项为真实 registry 的受控 fixture，不是完整 App 同页停用。原有测试保持。固定最终覆盖候选 `2eddd560e4972755af1df3f89b4e353198e94aa6`，R1 49709326464 / DIAG 49709326506 / AI-UX 49709326342 待验证。不得将 R1 全绿替代新 SHA 证据。下一项仅复核追加证据和同 SHA 工作流，若通过，按上述明确覆盖边界出具合并建议，不扩大 05A 功能。main 未修改，PR #54/#55 保持 Draft，无发布、DSH、版本号改动。
+
+
+## 13. FINAL-R2 最终收口（2026-12-16）
+
+结论：**FINAL_READY / MERGE_APPROVAL_PENDING**。实现候选固定 SHA `2eddd560e4972755af1df3f89b4e353198e94aa6`，main 固定 `031e99d0cd788d6abbfeddb450614b0c91bccfc5`。九套 CI、25 jobs 全部 attempt 1 SUCCESS：AI-IMAGE-01A 49709331781，DOC focused 49709331829，AI provider settings 49709331799，provider model contract 49709331822，DOC native 49709331807，AI-IMAGE-01B 49709331830，AI-UX 49709326342，DIAG 49709326506，R1 49709326464。R1 与 R2 两个连续固定候选全部首次通过。P0 job 153125686916：3460 total / 3457 pass / 0 fail / 2 inherited SKIP / 1 inherited TODO；AI-UX Ubuntu 153125685957、Windows 153125686408 均 50/50、38/38、10/10，零 fail/skip/todo，artifact 16959375617/16959038140。DIAG Windows job 153125686611 artifact 16959039148：91/91、native history 7/7、AI native 25/25、launcher 2/2、near-capacity 1/1；C01—04、UI01B、export、B01—05 PASS。B01 12→12 读取、4 file events；真实 native publication count=4 segments=1 observed elapsed=2000ms；B02 restart/live/history 4 条；B03 3→4→4；B05 实际隐藏 rail 后命令可达、恢复偏好、无额外读；B04 真实 Host 200 响应经 CDP response-stage 暂留后，真实导航取消，canceled=true、net::ERR_ABORTED、113ms（先于 8s 既有超时）、reads=5 且离开后不增长。Managed Layout 153125687684 artifact 16957579545：Quick File src/尺寸不变、无 Host 请求，M05b 真实命中、模态焦点、P02/P03、P05A-09 dirty/zero edit/save/磁盘字节全 PASS、exit0。Lifecycle 165 job 153125687530 artifact 16958658505：P02-registry-installed-projection-and-react-child-boundary PASS（固定源码 probe 包含 exact diagnostics registry 默认 ACTIVE、偏好拒绝、直接 stop 后 route fallback、reenable、DSH off 等逐项 check，外部 DOM result 必须 PASS），整体 10 cases exit0。Managed Browser 153125687682 artifact 16959606741 B01—13 PASS exit0；DOC native 153125705668 artifact 16959012719 编辑器、图片、Quick File integrity PASS。核验原始日志和 artifact metadata，未独立解包 ZIP。
+
+最终 diff：27 路径，生产仅 14 路径 +68/-19，完全符合 PRE 预算；其余 3 既有 CI 文件、10 测试/夹具路径。R2 相对 R1 仅四测试路径 +50/-4。无 Host、诊断业务/持久化机制、权限、版本、DSH 改动；无重复实现。接受范围：P05A-01—10 以实际生产 Shell、真实 Host、受控 registry、transport 与原有回归的组合证据收口。正常产品只在插件页启停，无诊断页内同页停用按钮；直接 stop 的证据是 controlled actual registry + route fallback，非完整 App 同页操作。工作区身份变化为现有同步 scope invalidation、session 测试、真实恢复回归的组合覆盖，不宣称新测同屏切换场景。此前 DOC native mount timeout 根因仍未知，后两次固定 SHA 首次运行均成功，留作稳定性观察，不扩大本次范围。真实本机硬件/IME 与人工体验未覆盖。
+
+合并建议：先 docs-only PR #54，再实现 PR #55（上述固定 head），两者保持独立，复核当前 main/HEAD/无冲突后，仅在用户明确批准时执行；合并后核验 main 的实际生产树及自动回归。未批准不合并、不发布。下一研发阶段 PAGE-PLUGIN-05B-PRE（回收区）：以合并基线做消费者查重，复用可信 page contribution/alias/installed-active/registry/command/host frame；原 TrashPanel、TrashContext、全局回收数量、项目删除/恢复/冲突/权限/Host store 必须保持独立于页面启停，重点审计 TrashDeleteDialog 的跳转与数据/操作权限边界。先 PRE 冻结，再 RED、IMPLEMENT、VERIFY、FINAL；不提前重构工作台，不开发目录三级分类直到 07。
