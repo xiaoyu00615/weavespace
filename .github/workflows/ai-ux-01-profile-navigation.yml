@@ -156,6 +156,18 @@ jobs:
         run: |
           set -o pipefail
           node --experimental-strip-types --test tests/suites/255-diagnostics-page.test.ts 2>&1 | tee p05a-diagnostics.tap
+      - name: PAGE-PLUGIN-05B prior page and diagnostic contracts
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && github.ref_name == 'feat/page-plugin-05b-trash-red' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          node --experimental-strip-types --test tests/suites/252-primary-page-contributions.test.ts tests/red/253-primary-navigation.red.ts tests/suites/254-page-regions-contract.test.ts tests/suites/255-diagnostics-page.test.ts 2>&1 | tee p05b-prior-pages.tap
+      - name: PAGE-PLUGIN-05B isolated RED contracts
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && github.ref_name == 'feat/page-plugin-05b-trash-red' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          node --experimental-strip-types --test tests/red/256-trash-page.red.ts 2>&1 | tee p05b-trash.tap
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -183,6 +195,8 @@ jobs:
             p05b-consumers.txt
             p05b-production-consumers.txt
             p05b-trash-literals.txt
+            p05b-prior-pages.tap
+            p05b-trash.tap
             ai-ux-01-browser.log
             ${{ runner.temp }}/ai-ux-01-browser-${{ github.run_id }}-${{ github.run_attempt }}/
       - name: Source integrity
