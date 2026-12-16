@@ -7,6 +7,8 @@ on:
       - feat/page-plugin-06a-workbench-red
     paths:
       - '.github/workflows/page-plugin-05b-verify.yml'
+      - '.github/workflows/ai-ux-01-profile-navigation.yml'
+      - 'docs/86_PAGE-PLUGIN-06A_工作台页面迁移预研.md'
       - 'apps/shell/src/App.tsx'
       - 'apps/shell/src/capabilities/**'
       - 'apps/shell/src/commands/**'
