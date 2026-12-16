@@ -11,6 +11,7 @@ import { MetadataProvider } from './state/MetadataContext.tsx';
 import { TrashProvider } from './state/TrashContext.tsx';
 import { WorkspaceProvider } from './state/WorkspaceContext';
 import { EditorHistoryProvider } from './document-tools/EditorHistoryContext';
+import { DiagnosticCenter } from './diagnostics/DiagnosticCenter.tsx';
 
 /**
  * Provider 层次：
@@ -23,7 +24,7 @@ import { EditorHistoryProvider } from './document-tools/EditorHistoryContext';
 export function App() {
   return (
     <WorkspaceProvider>
-      <CapabilityProvider>
+      <CapabilityProvider renderDiagnosticsPage={()=><DiagnosticCenter/>}>
         <DocumentActionsProvider>
           <EditorHistoryProvider>
           <ProjectPreviewProvider>
