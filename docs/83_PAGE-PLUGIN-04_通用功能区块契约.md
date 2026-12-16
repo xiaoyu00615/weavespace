@@ -150,9 +150,9 @@ page owner 可以声明小于上限的 capacity，不能提高宿主上限。容
 | `apps/shell/src/capabilities/bottom-panels.ts` | EXTEND：校验并复制可选 placement；保留 4 项上限。 |
 | `apps/shell/src/capabilities/registry.ts` | EXTEND：提供只读 pageRegions/placement 投影入口，不增加状态/注册表。 |
 | `apps/shell/src/capabilities/CapabilityContext.tsx` | EXTEND：薄 hook 接线，跟随既有 lifecycle revision。 |
-| `tests/red/254-page-regions.red.ts` | NEW：P04 纯契约/真实 PluginRuntime 测试；当前固定 tree 中该路径未占用。 |
+| `tests/suites/254-page-regions-contract.test.ts` | NEW：P04 纯契约/真实 PluginRuntime 测试；当前固定 tree 中该路径未占用。 |
 
-测试路径依据 P0 运行器实证调整：`tests/run-all.ts` 会自动导入 `tests/suites/*.test.ts` 的全部套件。若将预期失败的 RED 测试放入该目录，会把有意失败混入全局 P0 并造成 R1 的 P0 回归假红。因此 P04 首次 RED 固定放在 `tests/red/254-page-regions.red.ts`，仅由 AI-UX-01 的分支定向步骤执行；R1 继续运行全局 P0，保持 P0 绿灯。
+测试路径依据 P0 运行器实证调整：`tests/run-all.ts` 会自动导入 `tests/suites/*.test.ts` 的全部套件。首次 RED 阶段固定放在 `tests/red/254-page-regions.red.ts`，仅由 AI-UX-01 分支定向步骤执行，避免有意失败污染全局 P0；完成 GREEN（Ubuntu/Windows 双平台 14/14）后，再将同一套件提升至 `tests/suites/254-page-regions-contract.test.ts`，使其持续进入 P0。首次 RED 的 commit 历史与 Artifact 保留，P0 runner 未修改。
 
 新增生产模块目标 50–200 行；超过 250 行必须说明，约 300 行优先拆分评估。
 
@@ -195,4 +195,4 @@ CI 复用现有 AI-UX-01 与 V01 AI Chat Release R1 workflow，不新建重复�
 
 V0.2 AI 协作后置。任何 Host/权限/文件数据或持久化边界变化必须单独立项，不得混入 04。
 
-当前状态：PAGE-PLUGIN-04-PRE = FROZEN；PR #51 已合并至 main（`a9b65ea0da7004b2af9dd8ed7e4bf9ac62617f68`）；PR #52 仍为文档-only、Draft、未合并。PAGE-PLUGIN-04-RED 已完成：AI-UX-01 run `49685779958`，Ubuntu job `153046577813` 与 Windows job `153046578482` 均为 14 tests / 1 PASS / 13 FAIL，13 项均明确指向当时尚不存在的 page-region 实现；Ubuntu Artifact `16949035721`，Windows Artifact `16948636160`。原始首次 RED Artifact `16948165766` 亦保留。RED 测试曾短暂放入 `tests/suites`，导致 R1 P0 自动加载并出现 13 项预期失败；根据 `tests/run-all.ts` 的自动发现规则，已移至 `tests/red/254-page-regions.red.ts`，未修改 P0 runner。修正后 R1 P0 run `49685767266` / job `153046534292` 通过：3431 PASS / 0 FAIL / 2 SKIP / 1 TODO。当前实现分支为 `feat/page-plugin-04-regions-red`，head `70a661b4a0c5ff579c6b57f5e97385ba4d3ecf5f`；对应 AI-UX-01 / R1 run `49686971254` / `49686971315` 正在等待 GitHub Actions 执行。未修改 main、未合并、未发布、未启用 DSH。
+当前状态：PAGE-PLUGIN-04-PRE = FROZEN；PR #51 已合并至 main（`a9b65ea0da7004b2af9dd8ed7e4bf9ac62617f68`）；PR #52 仍为文档-only、Draft、未合并。PAGE-PLUGIN-04-RED 已完成：AI-UX-01 run `49685779958`，Ubuntu job `153046577813` 与 Windows job `153046578482` 均为 14 tests / 1 PASS / 13 FAIL，13 项均明确指向当时尚不存在的 page-region 实现；Ubuntu Artifact `16949035721`，Windows Artifact `16948636160`。原始首次 RED Artifact `16948165766` 亦保留。RED 测试曾短暂放入 `tests/suites`，导致 R1 P0 自动加载并出现 13 项预期失败；根据 `tests/run-all.ts` 的自动发现规则，已移至 `tests/suites/254-page-regions-contract.test.ts`，未修改 P0 runner。修正后 R1 P0 run `49685767266` / job `153046534292` 通过：3431 PASS / 0 FAIL / 2 SKIP / 1 TODO。当前实现分支为 `feat/page-plugin-04-regions-red`，head `70a661b4a0c5ff579c6b57f5e97385ba4d3ecf5f`；对应 AI-UX-01 / R1 run `49686971254` / `49686971315` 正在等待 GitHub Actions 执行。未修改 main、未合并、未发布、未启用 DSH。
