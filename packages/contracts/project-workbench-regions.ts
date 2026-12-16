@@ -1,4 +1,4 @@
-import type {PageRegionCapability,PageRegionPlacement} from './page-regions.ts';
+import type {PageRegionAllowedCapability,PageRegionCapability,PageRegionPlacement} from './page-regions.ts';
 import {PAGE_REGION_LIMITS} from './page-regions.ts';
 
 /** Stable workbench targets; no runtime, render or plugin dependencies. */
