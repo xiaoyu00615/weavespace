@@ -1,6 +1,6 @@
 # PAGE-PLUGIN-07 · 三级插件目录与管理页迁移 PRE
 
-状态：PRE_AUDIT_PENDING；候选设计，双 OS inventory 与基线原始证据读取后才冻结。固定 main `af125b572291a74945bb247397063eed412c6cdf`，PR #61 已合并，9 workflows / 22 jobs 最新尝试全部成功。首次 B04 失败 Run 49786782925 attempt1 job 153383782114 / artifact 16993803184；同 SHA attempt2 job 153390782619 原始日志 B01–B13 PASS exit0，artifact 16994977512。候选 84dc8b48 与 main 文件差异为0；无生产修复，根因未知，不宣称已修复偶发问题，保留历史风险。禁止发布、启用 DSH、提前合并。
+状态：PRE_FROZEN / RED_NEXT；§5 为冻结后的权威补充，§1–4 保留历史候选。固定 main `af125b572291a74945bb247397063eed412c6cdf`，PR #61 已合并，9 workflows / 22 jobs 最新尝试全部成功。首次 B04 失败 Run 49786782925 attempt1 job 153383782114 / artifact 16993803184；同 SHA attempt2 job 153390782619 原始日志 B01–B13 PASS exit0，artifact 16994977512。候选 84dc8b48 与 main 文件差异为0；无生产修复，根因未知，不宣称已修复偶发问题，保留历史风险。禁止发布、启用 DSH、提前合并。
 
 ## 1. 范围与源码查重
 基线完整 tree 非 truncated，13 个顶层 manifest（12 个 Shell 插件 + 独立 agnes adapter）；无 plugin-manager manifest，canonical `plugin:weavespace.plugin-manager:plugins` 已在 primary-page-descriptor.ts 保留。新增管理页后预期 Shell 随包 13 项；Host adapter 只在可信 Host snapshot 可见，不作为固定 Shell 数量。最终通过真实 registry 与各 fixture 的实际组合确认，不能全局盲目加1。
@@ -35,3 +35,20 @@
 
 ## 4. 排期
 00、01、02、03、04、05A、05B、06A、06B 已合并并通过主线最新复验（9/12）；07 PRE → PRE-FINAL → RED → A 数据投影 → B UI 拆分 → C 管理页迁移与恢复 → D 响应式/真实验收 → FINAL → approved merge → main；08 状态恢复、09 整体终审待执行。07 PRE 仅文档与复用 CI 审计接线，不修改 main/生产功能，不发布，不启用 DSH。
+
+## 5. PRE-FINAL 冻结（2026-12-16）
+
+PRE 固定 911b16fe24b63fb3d723bed8435b269fe9aa65e1；Run 49789602235，Ubuntu job 153393480800 / ZIP 16995776230（9 entries），Windows job 153393481194 / ZIP 16995996783（37 entries）。两 ZIP CRC 正常；七份 inventory CRLF 标准化逐份内容相同（571 consumer、32 production、114 count/selector、182 numeric、19 manifest、107 plugin paths、354 layout）；两 OS 原始 TAP 50+81=131 PASS/0 FAIL/0 SKIP/0 TODO。Windows assertions.json exact SHA；生产 Shell Demo Chrome PAGE01 原始日志：1600×900 list439/detail481，1024×660 list181/detail223，800×560 list17/detail90，outer scroll0。现有 >0 gate 不能证明可用；确认小窗问题真实可重复，不臆测 CSS 根因。
+
+补充源码直接审计：inventory regex 未覆盖 App.tsx 的 render port 或 WorkbenchPageFrame.tsx，已直接读取二者与 main.tsx；App 提供真实诊断/回收/工作台 port，CapabilityProvider 构建 registry 一次；Frame 已支持 kind=plugins。现有 tools/browser/ui-f06-03a-lifecycle-fixture.tsx 直接挂 PluginPanel 作为组件夹具，保留此目的，不为其虚构生产管理页；新增独立真实 registry/route fault probes。生产路径迁移时须核对所有直接 import 与调用者。完整 tree 无 259 测试编号占用。
+
+**冻结数据与 UI：** 保留既有七个 capability 主分类及 filter、data-plugin-select/category/view、卡片/列表模式、唯一结果列表和默认 all；在同一目录加入 page→region→plugin 导航/位置筛选与详情位置列表，不建立第二套管理器。选择位置仅过滤唯一插件行；同一 owner 多位置只在位置列表/计数出现，操作按原 pluginId。对相同重复事实去重；冲突身份不提供启停，显式标记不可信，不能以第一项授权。全局服务以真实 Host snapshot 中仅 Host/无 UI 适配器等事实归类，未知能力保留原 other。总数/筛选/状态均使用同一去重投影。installedPrimaryPages 是可信非执行元数据，active pages/regions 与 accepted placements 消费既有 registry；目录不探测 DOM 挂载，标签“已投放（可挂载）”与“已启用”分开。declared inactive placement 仅允许同一纯数据源：现有 WORKBENCH_REGIONS、SIDE/BOTTOM_PLACEMENTS 加上 summary pane-summary、AI ai-chat、status workspace-status 共同常量，既有三个 client 与 RegistryPlugin 可信静态描述共享并验证精确 owner/capability/localId/apiVersion/目标。仅已注册可信 owner、manifest 能力匹配且目标 schema 验证才列声明；不能从 active fallback 反推静态声明；不补齐 DSH/未知 legacy。静态声明不是 accepted 判定，不复制 P04 容量/排序算法。accepted 只用 06B projection 并精确关联；拒绝/缺失无 active 位置。专用 file/viewer/tools/settings 显示能力类别，不伪造页面区块。
+
+**冻结管理页：** owner weavespace.plugin-manager，id plugins，apiVersion1，top/order2，canonical 已预留。App→CapabilityProvider→registry trusted render port；无 port 不注册、不受保护，extra/spoof 不得取得 alias 或保护。复用工作台 protected registration/autoStart 及 registry 拒绝停用模式，薄模块 canDeactivate=false（普通及 force 均拒绝）；不加入启停偏好白名单。plugins alias（含 canonical 请求）即使 missing/fault 仍进入 Core recovery，不回落到伪造插件，不循环跳转；原导航 row 保留 top、不可隐藏/移组、允许原有排序。ShellLayout 不再硬编码业务 PluginPanel，使用 generic PrimaryPageContent / PageBoundary 与已有 frame kind=plugins，删除 WorkbenchSectionPage 专用壳或迁移其职责。故障恢复只有回项目、可信已注册管理页重试（现有 setEnabled 和边界 reset），双页故障不循环自动导航；显式提示无法恢复，允许使用现有导航设置恢复默认。不得复制完整目录/绕开 guard。保留 retained workbench 及 dirty 状态，无隐式写入。普通业务页面仍按原生命周期卸载。
+
+**冻结生产路径预算（基线 19 个，条件上限 23）：**
+- A（7）：components/plugin-catalog/catalog-model.ts、同目录 catalog-placement-model.ts（新纯投影）、capabilities/registry.ts、packages/contracts/project-workbench-regions.ts、plugins/{workspace-summary,ai-chat,dock-status}/client.tsx。既有 client 仅抽共享 identity 常量，不碰业务/会话。
+- B（5）：components/PluginPanel.tsx、components/plugin-catalog/{catalog-controls.tsx,catalog-items.tsx,catalog-details.tsx,catalog-primitives.tsx}（新，复用现有组件内容）；原入口维持兼容。若拆分需要额外一个纯文件，在条件预算内记录。
+- C（7）：plugins/plugin-manager/{manifest.json,client.ts}（新）、apps/shell/src/{App.tsx,capabilities/CapabilityContext.tsx,capabilities/primary-pages.ts,layout/ShellLayout.tsx,components/PrimaryPageContent.tsx}。registry.ts 已计 A。另预批准条件路径 components/WorkbenchSectionPage.tsx（删除）、components/PluginManagerRecovery.tsx（新）、components/plugin-catalog/catalog-responsive.css、components/PluginPanel.css（D，按实际最小变更）；合计最多23。若其他路径确需修改（例如导航模型、样式或保护细节），先提交路径理由/重新冻结，不悄悄扩张。现有 primary-page-descriptor、navigation-model、preferences、Runtime、Host、AI work-state、P04 projector 保持；不得新增持久化或第二注册表。未限定 test/docs/CI 路径数，但须记录清单。新模块目标50–200行，>250说明；旧 registry/stylesheet 不作无关全量重构。
+
+**冻结测试路径与门禁：** 259-plugin-catalog-hierarchy.test.ts 先置 tests/red/（或 suites 中明确隔离执行的独立 RED；不得污染 main）；真实 manifest/source 缺失负对照、纯投影语义、旧 CAT/primary/region 正对照。测试命中重点 165 A07–09（保留分类 selector/unique，fixture 32+ 不全局加1）、190 PAGE01 真实 Shell 800×560 强化完整可见行/可点击末尾、166 retained/dirty 与管理页故障恢复、ai-chat-managed B01 expectedPlugins 精确增加 manager（生产组合独有，headless 不加），ai-image-chat-managed 既有 side-panels filter 不变。23/172/190/252/253/254/255/256/257/258 旧断言保留；除真实注册/路由契约更新外不得减弱。P07-08 800×560 要求 list 独立滚动区可完整显示至少两条实际行，若短窗采用 manager 内单列纵向滚动则完整显示并实际点击末尾；外页/窗口不滚动、不横向溢出，保留详情、焦点与搜索。验证真实 DOM hit-test + pointer dispatch，不以 JS click 替代；真实 165/166/190/AI/Host/P0 回归与所有现有触发工作流。首次 RED 日志/ZIP 保存后才实施 A→B→C→D。测试运行前核验固定 SHA 与 main 未变；无 release/DSH。
