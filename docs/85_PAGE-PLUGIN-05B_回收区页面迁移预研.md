@@ -1,6 +1,6 @@
 # PAGE-PLUGIN-05B-PRE · 回收区独立页面插件化
 
-日期：2026-12-16。状态：IMPLEMENT_B_VERIFIED / VERIFY_PENDING。
+日期：2026-12-16。状态：VERIFY_VERIFIED / FINAL_PENDING。
 初稿调查基线 `031e99d0cd788d6abbfeddb450614b0c91bccfc5`；原待合并 #54 文档 `6f7028079f47877543a740d5d5975e59e742a808`、#55 实现 `2eddd560e4972755af1df3f89b4e353198e94aa6`（9 workflows / 25 jobs 全部首次通过；现均已合并，见 §7）。本草案仅基于已冻结 #55 的只读调查，文档分支从当前 main 创建，未引入候选生产提交。父 PR 已获批准并合并，当前进入合并后主线复验及消费者审计，冻结后才开始 RED。
 
 ## 1. 目标、边界
@@ -65,7 +65,7 @@ descriptor 拟定 id=trash、title=回收区、position=top、order=1、apiVersi
 
 ## 6. 排期和门禁
 
-05A #54/#55 已合并并完成 main 复验 → 05B-PRE/RED/A/B 已完成并双平台 GREEN → **05B-VERIFY（当前下一项）** → 05B-FINAL → 用户批准后合并基线。随后 06A 工作台、06B 内部区域、07 插件目录三级分类、08 状态恢复、09 集成验收。
+05A #54/#55 已合并并完成 main 复验 → 05B-PRE/RED/A/B 已完成并双平台 GREEN → 05B-VERIFY 已完成真实 Host/Chrome 验收 → **05B-FINAL（当前下一项）** → 用户批准后合并基线。随后 06A 工作台、06B 内部区域、07 插件目录三级分类、08 状态恢复、09 集成验收。
 
 本稿仅预研，不是已通过的 05B PRE。尚未运行完整消费者 grep、没有 RED 或生产变更。下一步复核真实合并基线、文档与测试入口；本草案不提前合并，不发布、不启用 DSH。
 
@@ -135,6 +135,60 @@ B 中间 run `49720804537` 的 P05B R01–R12 已全部 PASS；prior suite 发�
 - Windows job `153163977009` / Artifact `16964062045`：同样 50/50、48/48、12/12、typecheck/build/source integrity PASS；真实 production Shell Chrome profile restart PASS。
 - 两平台均 0 failed / 0 skipped / 0 todo；Artifact 元数据已核验，ZIP 未独立解包。workflow conclusion success。
 
-**当前状态：IMPLEMENT_B_VERIFIED / VERIFY_PENDING。** 下一项是 05B-VERIFY，需在真实 Windows Host/Chrome 证据中验证页面停用期间全局 TrashProvider 仍可二段确认并完成一次真实文件回收、取消零请求、台账继续核对、启用后读取及恢复、同名冲突/UNKNOWN/跨项目/陈旧结果安全。B 的 12 个独立契约全绿不替代这些真实业务验收。
+**B 阶段完成时状态：IMPLEMENT_B_VERIFIED / VERIFY_PENDING。** 该状态已由 §12 的真实 Host/Chrome 验收结果更新；B 的 12 个独立契约不替代真实业务验收。
 
-PR #56/#57 均保持 Draft/Open；main 仍为 `d44fe49580c6a06ef3f6bb29ba4c8b1cc16e8436`，没有合并、发布、版本变更或启用 DSH。下一阶段仍先核验最新 HEAD，再以独立 VERIFY 证据推进；没有用户批准不得合并 main。
+PR #56/#57 均保持 Draft/Open；main 仍为 `d44fe49580c6a06ef3f6bb29ba4c8b1cc16e8436`，没有合并、发布、版本变更或启用 DSH。§12 已完成真实 VERIFY；最终复审与合并建议须另行执行，未经用户批准不得合并 main。
+
+
+## 12. 05B-VERIFY 真实 Host + Chrome 验收（2026-12-16）
+
+### 12.1 固定候选与隔离
+
+- 生产候选保持 #57 固定 SHA `dcc97ecd7f6ce251bb05c0f1b6419b6c13bbff2e`。
+- 独立验证分支 `feat/page-plugin-05b-verify` 最终 SHA `07a79fe06521d136c79dad1997c2ec3e4b12e52d`，PR #58（base 为 #57 分支）。
+- #58 只改既有浏览器验收文件 `tests/browser/166-ui-f06-03b-layout-managed.test.mjs` 与专用 workflow `.github/workflows/page-plugin-05b-verify.yml`；**生产路径 0 修改**。workflow 以固定 B SHA 为祖先、fetch-depth=0、Windows/NTFS、Node 22.23.5、真实 Shell + Host + Chrome CDP；运行既有 Host suites 87—99，并在结束时验证生产 tree 不变、工作树干净及身份化 TEMP 清理。
+- main 始终为 `d44fe49580c6a06ef3f6bb29ba4c8b1cc16e8436`，无合并、发布、版本变更或 DSH 启用。
+
+### 12.2 最终专项运行
+
+最终 run [49725983368](https://github.com/xiaoyu00615/weavespace/actions/runs/49725983368) **SUCCESS**，Windows job `153180491351`，Artifact `16965334186`（ZIP 已下载并检查，58 个文件，约 1.94 MB）。
+
+- 既有 Trash Host / Provider / Guard / Crash / Concurrency / Reconcile / Hardening / Replay / UI / Orchestration / Shell E2E / Ledger cross-tab suites 87—99：**264 tests / 264 PASS / 0 FAIL / 0 SKIP / 0 TODO**。
+- 真实 Shell + Host + Chrome 浏览器报告：固定 SHA `07a79fe06521d136c79dad1997c2ec3e4b12e52d`，**21 cases / 21 PASS / exit 0**（既有 19 项全部保留，新增 TR05、TR06）。
+- Root typecheck、Shell typecheck、Shell build、browser harness `node --check`、production-tree guard、working-tree guard、owned TEMP identity cleanup 均 PASS。
+- Artifact 包含 `browser166-layout.json`、Host TAP 原始日志、完整 Shell/Host/Chrome 日志，以及 TR05/TR06 四张关键截图：`browser166-trash-disabled-result-guidance.png`、`browser166-trash-disabled-reenabled-restored.png`、`browser166-trash-unknown-ledger-held.png`、`browser166-trash-unknown-ledger-reconciled.png`。
+
+### 12.3 TR05：页面停用期间仍可真实回收
+
+真实 UI 通过插件管理停用 `weavespace.trash-page`，导航 rail 不再提供回收区路由。随后在项目工作台通过既有文件树命令完成：
+
+1. 打开删除确认后取消：`POST /api/trash/entry` 增量为 0，源文件原字节保持。
+2. 再次确认：真实 Host 成功移动文件，`POST /api/trash/entry` 恰好 1 次；结果弹窗提示回收区页面未启用，按钮安全前往插件管理。
+3. 重新启用插件后，回收区可读到该真实记录；切换 project-b 显示空列表，切回 project-a 记录仍在。
+4. 恢复请求恰好 1 次，源文件重新出现且字节完全一致。
+
+这证明页面插件生命周期与全局 TrashProvider、文件树删除确认、Host 回收业务相互独立；停用页面不会停用回收机制或丢失记录。
+
+### 12.4 TR06：UNKNOWN 恢复、台账保留与只读收敛
+
+真实 Host 完成恢复副作用后，在 Chrome CDP Response 阶段丢弃 `POST /api/trash/restore` 响应，并暂时阻断第一轮确认性 `GET /api/trash`：
+
+1. 待核对台账持有唯一记录，workspaceKey 与 project-a 身份准确；Host 已将文件恢复到原路径，原字节正确。
+2. `POST /api/trash/restore` 仅 1 次；只读 `GET /api/trash/op` 恰好 1 次；第一次确认列表因测试注入不可用。
+3. UNKNOWN 期间不重复提交，不自动重发；待核对台账保持有效。
+4. 解除测试拦截后手动刷新，成功列表核对使台账记录收敛为空；没有第二次 restore POST 或第二次 op query；列表记录显示终态，文件字节保持原样。
+
+这证明 UNKNOWN 的保守保护、持久台账与后续只读核对/列表收敛在真实浏览器和真实 Host 路径上成立。
+
+### 12.5 首轮失败与最小修复记录
+
+保留所有首次失败运行，不覆盖、不删除：
+
+- run `49725267699`：固定 B SHA 的祖先对象未由浅克隆 checkout 获取，ancestry guard 失败，业务测试尚未执行。最小修复：workflow checkout 改为 `fetch-depth: 0`。
+- run `49725405577`：浏览器测试新增选择器条件缺少结束引号，Node 解析失败。最小修复：修正测试表达式，并增加独立 `node --check` 前置步骤。
+- run `49725669122`：TR05/TR06 已 PASS，但后续既有 LP01/OD04 因新增场景结束时仍停留在 Trash 页面而失败。最小修复：TR06 完成后恢复到 Projects 页面并等待原项目树重新出现；未修改既有 LP01/OD04 断言。
+- 最终 run `49725983368` 全部通过。上述失败均为验证 harness / 测试状态隔离问题，没有修改生产代码，也未放宽原有断言。
+
+### 12.6 阶段结论与下一项
+
+**当前状态：`VERIFY_VERIFIED / FINAL_PENDING`。** PAGE-PLUGIN-05B 的生产实现 A/B、双平台契约和真实 Windows Host/Chrome 业务验证全部具备证据。总生产路径仍为 15/16；VERIFY PR #58 不增加生产路径。下一项进入 **PAGE-PLUGIN-05B-FINAL 独立复审**：逐项核对 PRE/RED/A/B/VERIFY 固定 SHA、首轮失败保留、测试覆盖与负对照、权限/Host/台账不变、三条 PR 的依赖关系和 main CI 基线，形成最终合并建议。未经用户批准不合并 main、不发布、不启用 DSH。
