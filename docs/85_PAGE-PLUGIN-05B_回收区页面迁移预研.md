@@ -1,6 +1,6 @@
 # PAGE-PLUGIN-05B-PRE · 回收区独立页面插件化
 
-日期：2026-12-16。状态：PRE_DRAFT / PARENT_MERGE_PENDING（未冻结、未开始生产实现）。
+日期：2026-12-16。状态：PRE_AUDIT_RUNNING / MAIN_CI_PENDING（未冻结、未开始生产实现）。
 当前 main `031e99d0cd788d6abbfeddb450614b0c91bccfc5`；待合并 #54 文档 `6f7028079f47877543a740d5d5975e59e742a808`、#55 实现 `2eddd560e4972755af1df3f89b4e353198e94aa6`（9 workflows / 25 jobs 全部首次通过，均仍 Draft、mergeable）。本草案仅基于已冻结 #55 的只读调查，文档分支从当前 main 创建，未引入候选生产提交。待明确批准合并父 PR 并核验合并后 main，重新核对消费者、冻结契约，然后才开始 RED。
 
 ## 1. 目标、边界
@@ -68,3 +68,16 @@ descriptor 拟定 id=trash、title=回收区、position=top、order=1、apiVersi
 05A #54/#55 待明确批准 → 依次合并并验收 main → 05B-PRE 正式消费者 grep 与契约冻结 → 05B-RED → 05B-IMPLEMENT-A（注册/身份/偏好）→ 05B-IMPLEMENT-B（导航/命令/宿主/弹窗）→ 05B-VERIFY → 05B-FINAL。随后 06A 工作台、06B 内部区域、07 插件目录三级分类、08 状态恢复、09 集成验收。
 
 本稿仅预研，不是已通过的 05B PRE。尚未运行完整消费者 grep、没有 RED 或生产变更。下一步复核真实合并基线、文档与测试入口；本草案不提前合并，不发布、不启用 DSH。
+
+
+## 7. 父阶段合并后正式 PRE 审计（2026-12-16）
+
+用户已明确批准 #54/#55 合并，实际 main `d44fe49580c6a06ef3f6bb29ba4c8b1cc16e8436`（tree 610192f15d31aafa00a0a777aa42ebcf6083c676），parents de889ed8651c82899f3cc28c37ca553204b04210 与 2eddd560e4972755af1df3f89b4e353198e94aa6。相对已验收候选仅新增 docs/84，生产树一致。main push CI 8 workflows，初次已完成 6 success，provider settings 49714735099 job 153143582069 在 B09 等待“当前 Host 已生效 1 个模型”超时（前 B01—08 PASS，10/10、36/36、6/6、9/9 契约通过）；Artifact 16961358397/16960659719 保留，失败 jobs rerun 已请求成功，不修改断言/超时，不宣称根因已解决。updater 49714735169 尚运行。待主线结果明确后冻结。
+
+已从真实合并基线创建 `feat/page-plugin-05b-trash-red`，固定审计 SHA `7ff91b5d4f175007b3b6ac67714c5f2a410b60a7`，仅修改既有 AI-UX workflow 以运行双平台 git grep（consumer/production/literals/直接 composition/dialog/业务 provider/已有插件路径）并保留证据。没有 RED 或生产改动，审计结果尚未取得。此分支后续承载 RED，不另建重复 workflow。
+
+补充实现契约拟定：在现有 primary-pages.ts 内以单一迁移 alias 判定（diagnostics/trash）驱动路由准入、导航 availability 和 Shell active contribution 选择，保留 findActiveCorePage exact identity/duplicate fail-closed。禁止将所有四 core alias 一次性切换。命令 scope 可沿用 diagnosticsAvailable 并加 trashAvailable，列表和执行复用同一 availability projection，避免两处分别构造不同规则。PrimaryPageContent 只依据可信贡献确定兼容 frame；保留旧诊断 description/kind。当前 255 R10 明确对尚未迁移 trash 无贡献仍可达，RED 转绿后仅更新此项运行时预期（四 V1 persistableNavKey 不变），190/252/253/155 与精确 10-owner 浏览器清单逐项调查后同步必要断言，避免删减旧诊断正负对照。
+
+结果弹窗 L137 现有按钮直接 dispatch trash：拟通过 useCapabilities/usePrimaryPages 取得实时展示状态，点击再同步 registry.primaryPages() + ready + findActiveCorePage 判定。若渲染时 active 而执行时 inactive，保留结果弹窗，切换为明确的重新启用提示，不静默关闭；若已显示 inactive 引导按钮，点击只打开插件管理，不调用 setEnabled；正常 active 跳转保持旧 data-trash-open-panel 与关闭顺序。错误结果不提供跳转；UNKNOWN 保留原文，不因页面不可用重置台账。全局 TrashProvider 的 scope load effect、storage listener、controller、badge、二段确认、恢复 reserve/verify/release 均不动。已有 166 TR01—04（L554 后）真实文件字节、取消零请求、确认一次、同名冲突、恢复成功、切换项目清反馈；优先追加一段真实停用期间回收、结果引导、重启/启用、恢复的证据，不再复制 Host/Chrome 夹具。97 真实 Host shell e2e 包括跨项目隔离、UNKNOWN 单次核对、恢复预留及冲突字节保护，保留原测试。
+
+**当前结论：PRE_AUDIT_RUNNING。** 文档 #56 仍单文件，父合并已完成；主线 B09 首次失败与消费者审计结果是冻结前剩余门禁。下一项读取审计双平台原始日志、复验 main 失败 job，确认消费者和必要测试变更，再正式冻结并实施独立 RED。无 main 修改、发布、DSH 或额外功能。
