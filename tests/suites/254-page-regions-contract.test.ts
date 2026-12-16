@@ -104,7 +104,7 @@ test('P04-04 role/layout/capability matrix and capacity ceilings are exact',asyn
  for(const bad of [
   descriptor('right','side-dock',0,4,[bottom]),
   descriptor('bottom','bottom-dock',0,4,[side]),
-  descriptor('right','side-dock',0,4,[settings as Allowed]),
+  descriptor('right','side-dock',0,4,[settings as unknown as Allowed]),
   descriptor('right','side-dock',0,4,[side,side]),
   descriptor('right','side-dock',0,4,[side],),
   descriptor('right','side-dock',0,33,[side]),
@@ -140,14 +140,14 @@ test('P04-07 only allowlisted side/bottom contributions enter matching region ro
  const d=await api(),r=createPluginRuntime();
  await addPage(r);
  const rows=d.collectPageRegions(r,collectPrimaryPages(r));
- const invalidSide=descriptor('bad-side','side-dock',0,4,[settings as Allowed]);
+ const invalidSide=descriptor('bad-side','side-dock',0,4,[settings as unknown as Allowed]);
  const invalidBottom=descriptor('bad-bottom','bottom-dock',0,4,[side]);
  assert.equal(d.parsePageRegionCapability(regionValue('page',[invalidSide]),'page'),null);
  assert.equal(d.parsePageRegionCapability(regionValue('page',[invalidBottom]),'page'),null);
  const valid=d.projectPageRegionPlacements(rows,[
-  {owner:'example.settings',key:'example.settings:panel',id:'panel',order:0,placements:[placement()]},
+  {owner:'example.feature',key:'example.feature:panel',id:'panel',order:0,placements:[placement()]},
  ],[]);
- assert.equal(valid.placements.length,1,'settings-page is not a placement source and must not be promoted to side-panel');
+ assert.equal(valid.placements.length,1,'a genuine side-panel can be projected when its region allows it');
 });
 
 test('P04-08 contribution owner/id are derived from the real Runtime provider, not payload fields',async()=>{
@@ -243,7 +243,7 @@ test('P04-13 settings stay bound to exact SideDock panelId; Dock selection and f
  assert.equal(resolveSidePanelKey(panels,'example.settings:panel'),'example.settings:panel');
  assert.equal(resolveSettingsKey(entries,'example.settings:panel'),'example.settings:panel');
  assert.equal(resolveBottomPanelKey([],null),null);
- assert.equal(d.parsePageRegionCapability(regionValue('page',[descriptor('side','side-dock',0,4,[settings as Allowed])]),'page'),null);
+ assert.equal(d.parsePageRegionCapability(regionValue('page',[descriptor('side','side-dock',0,4,[settings as unknown as Allowed])]),'page'),null);
 });
 
 test('P04-14 region metadata creates no workspace snapshot or Host/permission side effect',async()=>{
