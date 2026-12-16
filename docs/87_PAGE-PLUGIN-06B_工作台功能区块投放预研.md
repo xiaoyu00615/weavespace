@@ -1,0 +1,48 @@
+# PAGE-PLUGIN-06B-PRE · 工作台功能区块投放与兼容装配
+
+状态：PRE_AUDIT_PENDING（候选设计，待双 OS inventory Artifact 审计后冻结；不提前 RED/实现）。固定 main `c6d2c8ac0b134a11058698cb1ed9c385e76af129`，tree `f7707b1d45e0d0338ac6103e516acc532adc3ec3`，recursive tree truncated=false。06A 已正式 CLOSED：PR #59/#60 merged，main 九 workflows/22 jobs 全绿。原始 153320678715 P0 3471 tests / 3468 PASS /0 FAIL/2 Skip/1 TODO；153320677938 exact SHA Host264/264 Chrome22/22；153320679202 Registry/恢复 PASS；153320679445 retained PASS；153320679143/153320678588 AI B01/B04/B06/B13 PASS。main runs 49768422912、49768422795、49768422728、49768422746、49768422778、49768422789、49768422759、49768422710、49768422830。06A 合并历史与原始证据见 docs/86 §11、PR #60。未发现并发 06B PR。
+
+## 1. 任务范围
+
+只做项目工作台已有 side-dock/bottom-dock 的真实区域投放。P04 已实现 strict parser、owner-bound region collector、纯 placement projector、容量与稳定排序、全量 bottom 收集；06A 已有唯一可信受保护工作台页面与 retained host。禁止新建第二套 registry、panel collector、布局控制器、设置中心、插件运行时或状态存储。07 才做三级目录；08 才处理进一步的页面状态恢复。项目树/Quick File/中央编辑器/文档工具栏继续使用已有专用组合与 file.viewer/document.tools，不能冒充 V1 region role。DSH 不启用、不扩展执行授权、不发布。
+
+## 2. 固定源码查重与消费者调查
+
+REUSE：packages/contracts/page-regions.ts（V1 仅两个 role，side32/bottom4）；capabilities/page-regions.ts（231行，collectPageRegions L137，projectPageRegionPlacements L174）；side-panels.ts（97行，native优先、legacy context adapter、placementError）、bottom-panels.ts（74行，legacy cap4 与 page-region 全量模式）；settings-pages.ts（44行，严格依实际侧栏列表顺序并保持 owner/id）；SideDock（131行）、BottomDock（189行）与现有边界组件；side-dock-controller（119行）、side-dock-persistence（124行）、workbench-preferences、use-side-dock-layout（9行）、现有 DocumentActionsContext（不增加业务，不修改）。P04-15 已修全局 bottom 提前截断，不能重新引入。
+
+EXTEND：工作台 manifest/client 目前只提供 workspace.primary-page；增加 workspace.page-region 元数据（不增加权限/依赖）。Registry 目前分别暴露 pageRegions/pageRegionPlacements/sidePanels/bottomPanels，后两者仍是全局收集。CapabilityContext 现有 4 hooks 按 revision/ready 读取。ProjectWorkbenchPage 当前直接挂载 SideDock/BottomDock，两者自行读全局列表；在这个实际宿主显式接入同一工作台区域投影快照。保持普通 headless/browser165 旧宿主调用与 API 行为；禁止全局静默切换 collector。保留 06A retained identity、隐藏策略、恢复命令门控。
+
+NEW：仅薄的 workbench-region-panels.ts（建议 80–160行），将同一 registry snapshot 的已验证 panel sources 与 P04 region/projector 连接，不复制渲染逻辑/排序校验。必要时一个共享纯数据常量模块（具体位置在 PRE-FINAL 冻结，避免插件相互 import）。不提前实现。
+
+固定 tree 13 个 manifest（含独立 agnes adapter，Shell 12 项 catalog 清单不变）。现有提供者：
+- workspace-summary client.tsx 11行：pane-summary / order0 / side；AI chat client.tsx 41行：ai-chat / order10 / side + settings、dirty canDeactivate 原样；dsh-ai client.tsx 9行：dsh-agent / order20 / side，仍 disabled/隔离；dock-status client.tsx 12行：workspace-status / order0 / bottom。拟只为已实际使用的 summary/AI/status 添加显式 placement；DSH 先保留缺省兼容且保持未启用，若需元数据一致可经审计冻结，严禁开启真实 DSH。无新增插件 ID，不把 capability 数增加误当作插件数量变化。
+
+双 OS 审计继续复用 AI-UX-01，不新建 workflow。p06b-consumers、production-consumers、identity-consumers、catalog-consumers、manifests、plugin-paths 六份清单；在固定 SHA HEAD 上生成，待实际下载并比较。pattern 检索非形式化穷尽，必须阅读具体命中，特别是 legacy collectors、固定 provides/分类/数量、React key/ARIA、设置、持久化、fixture 与 CI 触发器。已有 257 R01 对 manifest.provides 精确等于 [primary-page]，06B 必须同步为精确两项并验证 region 元数据，不降低保护/身份断言。
+
+## 3. 候选设计（冻结前需实证）
+
+工作台 canonical key plugin:weavespace.project-workbench:projects；region id 建议 side-dock 与 bottom-dock，与 role 对齐；pageId projects、apiVersion1、tabs，capacity 32/4、order 0/10、allowedCapabilities 精确单项。只在 findActiveCorePage(...,'projects') 返回可信唯一 ACTIVE 页面、其 region declarations 合法时绑定；headless 伪造同名 owner 不得得到真实工作台装配。缺失/错误 region fail closed，不回退为可绕过区域限制的全局 Dock；工作台编辑功能保持可用，明确处理空区域几何（右侧仍可保留原 toggle 空态，不扩大能力，PRE-FINAL 核验）。
+
+核心：统一容量裁决。显式 placements 缺省和空数组必须区分：
+1. 缺省：只对可信项目工作台对应 role 合成一条**宿主兼容投放**，包括既有 context-panel adapter；不得修改插件原对象或扩展其他页面的兼容规则。
+2. []：不投放，不作 legacy fallback。
+3. 非空：只按实际声明目标投放；未知/跨 role/其他页面/容量超限/非法声明一律不进入工作台。placementError 不允许兼容补投。
+4. 使用原 P04 projector 一次，对完整 side/bottom sources（bottom scope='page-region'）分配容量，显式和兼容候选共享该区域排序/上限，不先截断、不过量、不双挂载。不新增平行投影器。兼容合成仅用于已验证原 panel；legacy context adapter 标记明确，不允许 payload 自行提供 placement（现有 collector 已拒绝）。
+5. 依据 accepted 四元组精确 join 原 owner/id/capability，返回 readonly rendered panels 与同源 placement/rejected metadata；同一 role+page 内 owner:id 唯一，重复/错 owner fail closed；不从其他 provider 再 resolve 或重新 render。Registry 应在同一读取调用中收集一次并输出共享快照，避免两个独立投影产生目录和实际 Dock 不一致。既有 pageRegionPlacements 的显式 P04 语义是否需要合并兼容投放以供 07 使用，在 PRE-FINAL 冻结；禁止两个互相冲突的权威。
+6. 两种身份：owner:id 继续作为已持久化选择键、settings key、焦点键/ARIA 关联和现有 controller 输入；四元组作为 region placement identity/React instance key。每个 Dock 容器绑定一个固定 page+role；只在该固定范围使用原 panel.key 作为稳定兼容身份，或明确提供独立 instanceKey 给 React，不能把四元组直接写入 V1 选择键。用户现有 bytes、fallback preferredKey、工作区授权与保存门控原样。跨 region 的实例隔离需用完整 tuple，不能共享 React 实例；新区域无第二持久化。
+7. 现有 Dock props 增加明确受控列表/region identity（不依赖隐式 undefined 反向回退）；同一 hook 每 revision 取一次工作台快照，ProjectWorkbenchPage 传入两个 Dock，旧非工作台 fixture 仍走 legacy useSidePanels/useBottomPanels。hooks 无条件调用，避免条件 hook。settings-pages 只使用真实 rendered side list，顺序跟 effective placement order，空设置槽保留。不提前改变 layout/controller、CSS、菜单、AI 数据、Host、权限。
+8. DSH registry 默认禁用、Demo 无请求、执行资格不变。没有任何自动启用/授权/发布。只读投放元数据不等于执行权限。
+
+## 4. 候选测试矩阵
+
+P06B-01 真实 workbench owner 声明精确两 region（兼容保护契约）；P06B-02 trusted vs spoof/missing/invalid/duplicate、无 discovery render；P06B-03 缺省兼容、native/legacy 优先、显式空、invalid/foreign target 不回退；P06B-04 混合容量 side32/bottom4，完整候选先排序，order override/tie deterministic、无重复，跨页不占名额；P06B-05 exact owner/id/capability join，保留原 renderer 与设置绑定；P06B-06 旧 V1 selectedKey/width/height/expanded bytes，fallback 非显式不覆盖 preferred；P06B-07 真实生产 Shell 区域 DOM 与 tabs/实际唯一挂载/设置顺序，4页 dirty roundtrip、Quick File、原真实指针、零 edit/save；P06B-08 真实启停与焦点恢复、复用165/166/162/164，AI B01/B04/B06/B13、DSH off、Demo zero AI；P06B-09 空区域/错误隔离、边界重试，无越权 render；P06B-10 catalog 仍12项，精确 provides/类别消费者，07 投放数据可复用但不实现三级 UI。
+
+测试先新 258 red；原 254/257 只在确有语义变化处精确更新，不删除负对照。首次 RED 保留，GREEN 后进入 tests/suites，真实 browser helper 复用现有入口，不扩大 166 大文件。复用现有 AI-UX/AI Release/Provider/05B Host 工作流，需覆盖两个 AI 浏览器及主线触发路径；不复制 runner。旧 253/256 promotion 独立记录，不在此轮偷改。
+
+## 5. 生产边界候选预算
+
+基础预计 11 路径：workbench manifest/client (2)，summary/AI/status client (3)，new workbench-region-panels (1)，registry/CapabilityContext (2)，ProjectWorkbenchPage/SideDock/BottomDock (3)。条件路径最多 4：共享数据常量、SidePanelContent、BottomPanelContent、DSH client（仅 metadata），具体 PRE-FINAL 根据消费者审计确定。若需修改其他路径（特别是 page-regions projector、controller、持久化、geometry、catalog 或 Host）先修订契约并说明 RED 证据，不自行扩张。新模块 50–200行目标，薄声明可更短，>250说明；禁止将业务堆入 registry 或 DocumentActionsContext。生产实现尚未开始。
+
+## 6. 排期与门槛
+
+06A CLOSED，8/12；06B PRE/consumer audit → PRE-FINAL freeze → RED → A region declaration/metadata → B shared projection and real Dock binding → GREEN → VERIFY → FINAL → approved MERGE → main. 07 三级目录、08 状态恢复、09 整体验收仍待执行。当前 PRE_AUDIT_PENDING。只提交文档与已有 CI 接线；待双平台 Artifact 真正读取和基线验证通过后，才冻结实施契约。不合并 main、不发布、不启用 DSH。
