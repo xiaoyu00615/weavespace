@@ -1,6 +1,6 @@
 # PAGE-PLUGIN-07 · 三级插件目录与管理页迁移 PRE
 
-状态：PRE_FROZEN / 07A_IMPLEMENTED / 07B_IMPLEMENTED / 07C-01_MANIFEST_IMPLEMENTED / MANAGER_CLIENT_RED_REMAINS；§5 为冻结后的权威补充，§1–4 保留历史候选。固定 main `af125b572291a74945bb247397063eed412c6cdf`，PR #61 已合并，9 workflows / 22 jobs 最新尝试全部成功。首次 B04 失败 Run 49786782925 attempt1 job 153383782114 / artifact 16993803184；同 SHA attempt2 job 153390782619 原始日志 B01–B13 PASS exit0，artifact 16994977512。候选 84dc8b48 与 main 文件差异为0；无生产修复，根因未知，不宣称已修复偶发问题，保留历史风险。禁止发布、启用 DSH、提前合并。
+状态：PRE_FROZEN / 07A_IMPLEMENTED / 07B_IMPLEMENTED / 07C-01_MANIFEST_IMPLEMENTED / 07C-02_CLIENT_IMPLEMENTED / CORE_RECOVERY_AND_COMPOSITION_RED_REMAINS；§5 为冻结后的权威补充，§1–4 保留历史候选。固定 main `af125b572291a74945bb247397063eed412c6cdf`，PR #61 已合并，9 workflows / 22 jobs 最新尝试全部成功。首次 B04 失败 Run 49786782925 attempt1 job 153383782114 / artifact 16993803184；同 SHA attempt2 job 153390782619 原始日志 B01–B13 PASS exit0，artifact 16994977512。候选 84dc8b48 与 main 文件差异为0；无生产修复，根因未知，不宣称已修复偶发问题，保留历史风险。禁止发布、启用 DSH、提前合并。
 
 ## 1. 范围与源码查重
 基线完整 tree 非 truncated，13 个顶层 manifest（12 个 Shell 插件 + 独立 agnes adapter）；无 plugin-manager manifest，canonical `plugin:weavespace.plugin-manager:plugins` 已在 primary-page-descriptor.ts 保留。新增管理页后预期 Shell 随包 13 项；Host adapter 只在可信 Host snapshot 可见，不作为固定 Shell 数量。最终通过真实 registry 与各 fixture 的实际组合确认，不能全局盲目加1。
@@ -114,3 +114,20 @@ PRE 固定 911b16fe24b63fb3d723bed8435b269fe9aa65e1；Run 49789602235，Ubuntu j
 **GREEN 与剩余 RED：** Run \`49809048102\`；Ubuntu job \`153460886309\`、Windows job \`153460885652\`。P07-R17 两端均 PASS；17 tests = 13 PASS / 4 FAIL。R01/R02 仅因尚未执行 07C-02 而明确停在 \`P07 bundled manager client missing\`；R03 继续验证 protected canonical recovery；R12 继续验证真实 Shell composition。没有跳过、删除或弱化断言。两端 Root/Shell typecheck 与 Shell build 均 SUCCESS；旧页面/区域基线 81/81 PASS；Windows 真实生产 Shell Chrome profile restart SUCCESS。Artifacts：Ubuntu \`17006805444\`，Windows \`17005141776\`。Run 总结 failure 是因为四项后续阶段 RED 按计划保留，不是 07C-01 或旧基线失败。
 
 **07C-01 结论：** 管理器正式 Manifest 已创建，R17 完成双平台 RED→GREEN；未创建 client、未注册页面、未改变导航路由、未添加保护绕过或 Recovery。下一项 07C-02：实现 50–200 行薄 \`plugins/plugin-manager/client.ts\`，导出冻结 descriptor \`{id:'plugins', title:'插件', position:'top', order:2, apiVersion:1}\` 和 \`createPluginManagerClientModule(render)\`；Client 只提供现有 \`workspace.primary-page\` render port，并拒绝普通/force deactivate（继续由后续可信宿主注册和 Runtime 校验决定最终保护）。不得在 Client 自述中赋予 trusted alias/protected owner；不提前接入 Shell composition。继续不合并 main、不发布、不启用 DSH。
+
+
+## 9. PAGE-PLUGIN-07C-02 管理器 Client 模块（2026-12-16）
+
+**状态：07C-02_IMPLEMENTED / 07C-03_NEXT。** 固定 main 仍为 \`af125b572291a74945bb247397063eed412c6cdf\`；PR #62 仍 Draft/Open，未合并。代码实现 SHA：\`2629cf56ebe23971fc4b3ef0f018a55753d19e19\`。
+
+**实现：** 新增 \`plugins/plugin-manager/client.ts\`（15 行）：
+- 导出冻结的 \`PLUGIN_MANAGER_DESCRIPTOR\`：\`{id:'plugins',title:'插件',position:'top',order:2,apiVersion:1}\`，与 PRE-FINAL 冻结身份及既有 canonical key 一致。
+- 导出 \`createPluginManagerClientModule(render)\`；Shell 组合根通过单一 \`render:()=>unknown\` 注入既有管理视图，模块只返回 \`workspace.primary-page\` capability。
+- 返回 \`canDeactivate:()=>false\`，普通停用和 \`{force:true}\` 均被现有 Runtime 的 owner lifecycle guard 拒绝。Runtime 会在 force dirty-check 分支之后仍执行 owner guard；未修改 Runtime 内核。
+- 仅 import contracts 类型与 plugin-runtime 类型；不 import Shell、PluginPanel、Registry、状态存储或 Host。无 activate/deactivate 副作用，无新的业务 UI、持久化或权限声明。
+
+**双平台证据：** AI-UX Run \`49810717721\`；Ubuntu job \`153466719532\`、Windows job \`153466718795\`。两端 P07 专项测试均为 15 PASS / 2 预期 RED：R01（真实 manifest/client 注册、trusted descriptor 与延迟 render）和 R02（普通及 force 停用拒绝）双平台 PASS；仅 R03（Core canonical recovery）及 R12（Shell 真实 composition / 移除旧硬编码业务入口）保留给后续 07C-03/05。旧页面/区域基线两端均 81/81 PASS；两端 Root/Shell TypeScript typecheck、Shell build 均 SUCCESS；Windows 真实生产 Shell Chrome profile restart SUCCESS。Artifacts：Ubuntu \`17007145695\`，Windows \`17004588290\`。AI-UX workflow 总结 failure 是因 R03/R12 的阶段性 RED 仍保留，不是本任务回归失败。
+
+同一代码 SHA 的其他 workflow：DOC-TOOLS focused、DOC-TOOLS native editor、AI-IMAGE-01A、AI-IMAGE-01B 均 SUCCESS；V0.1 AI provider settings 与 V0.1.3 provider model contract 在本记录提交时仍运行中，状态以 GitHub 最新记录为准。
+
+**07C-02 结论：** Client 契约与生命周期本地保护已实现并在 Windows/Ubuntu 验证；没有把模块自述当作可信宿主身份，没有修改导航/Registry/ShellLayout，也没有提前实现 Recovery。下一项 PAGE-PLUGIN-07C-03：在 Shell 可信组合根接入 bundled manifest + Client + render port，建立不可被 extraPlugins/伪造 descriptor 冒领的 manager trusted owner；保护注册只允许在可信 render port 存在时发生，并保留 headless 测试不注册。先写 R03/R12 的分层 RED/正对照，再改 Registry/App composition，不提前迁移旧 ShellLayout 入口或实现完整 Recovery。继续不合并 main、不发布、不启用 DSH。
