@@ -222,8 +222,106 @@ try{
  assert.equal(await ev('document.querySelector(".ws-profile__identity h2").textContent'),'你');
  await screenshot('B07-empty-name');await closeBrowser();await launch('chrome-3');await openProfile();
  assert.equal(await ev(q(name)+'.value'),'');assert.equal(await ev('document.querySelector(".ws-profile__identity h2").textContent'),'你');assert.equal(await ev(q(bio)+'.value'),'本机测试简介');
- pass('B07');await closeBrowser();
- assert.deepEqual(results.map(x=>x.id),['B01','B02','B03','B04','B05','B06','B07']);
+ pass('B07');
+ const p03Settings=await ev('!!document.querySelector("#workbench-navigation-settings")');
+ assert.equal(p03Settings,true,'P03 settings entry must be present in the production Shell');
+ await click('#workbench-navigation-settings');await wait('!!document.querySelector(".ws-navigation-settings[open]")');
+ assert.equal(await ev('document.activeElement?.getAttribute("data-navigation-visible")'),'trash','native modal moves focus to first editable control');
+ await p.send('Input.dispatchKeyEvent',{type:'keyDown',key:'P',code:'KeyP',modifiers:10,windowsVirtualKeyCode:80});
+ await p.send('Input.dispatchKeyEvent',{type:'keyUp',key:'P',code:'KeyP',modifiers:10,windowsVirtualKeyCode:80});
+ await delay(100);
+ assert.equal(await ev('!!document.querySelector(".ws-command-palette[open]")'),false,'Ctrl+Shift+P must not escape the navigation modal');
+ assert.equal(await ev('!!document.querySelector("[data-navigation-setting=projects] [data-navigation-visible]")'),false,'projects cannot be hidden');
+ assert.equal(await ev('!!document.querySelector("[data-navigation-setting=projects] [data-navigation-move-group]")'),false,'projects cannot change group');
+ assert.equal(await ev('!!document.querySelector("[data-navigation-setting=plugins] [data-navigation-visible]")'),false,'plugin manager cannot be hidden');
+ assert.equal(await ev('!!document.querySelector("[data-navigation-setting=plugins] [data-navigation-move-group]")'),false,'plugin manager cannot change group');
+ assert.equal(await ev('!!document.querySelector("[data-navigation-setting=plugins] [data-navigation-move-up]")'),true,'plugin manager may reorder within top');
+ await click('[data-navigation-visible="trash"]');
+ await click('.ws-navigation-settings__cancel');await wait('!document.querySelector(".ws-navigation-settings[open]")');
+ assert.equal(await ev('localStorage.getItem("ws:preferences:v1:primary-navigation")'),null,'cancel must not persist draft');
+ assert.equal(await ev('document.activeElement?.id'),'workbench-navigation-settings','cancel restores trigger focus');
+ await click('#workbench-navigation-settings');await wait('!!document.querySelector(".ws-navigation-settings[open]")');
+ assert.equal(await ev('document.querySelector("[data-navigation-visible=trash]").checked'),true,'cancel discards visibility draft');
+ for(const viewport of [{width:1600,height:900},{width:1024,height:660},{width:800,height:560},{width:600,height:480}]){
+  await p.send('Emulation.setDeviceMetricsOverride',{...viewport,deviceScaleFactor:1,mobile:false});
+  const facts=await ev("(()=>{const d=document.querySelector('.ws-navigation-settings'),r=d.getBoundingClientRect(),b=d.querySelector('.ws-navigation-settings__body');return {x:r.x,y:r.y,w:r.width,h:r.height,bodyClient:b.clientHeight,bodyScroll:b.scrollHeight,bodyOverflow:getComputedStyle(b).overflowY}})()");
+  assert.ok(facts.w<=viewport.width-20&&facts.h<=viewport.height-20,JSON.stringify({viewport,facts}));
+  assert.equal(facts.bodyOverflow,'auto');
+  if(viewport.width===600)await screenshot('P03-navigation-settings-600x480');
+ }
+ await p.send('Emulation.clearDeviceMetricsOverride');
+ await click('.ws-navigation-settings__cancel');await wait('!document.querySelector(".ws-navigation-settings[open]")');
+ await click('#workbench-navigation-settings');await wait('!!document.querySelector(".ws-navigation-settings[open]")');
+ await click('[data-navigation-visible="trash"]');
+ await click('[data-navigation-visible="plugin:weavespace.profile:profile"]');
+ await click('[data-navigation-move-group="diagnostics"]');
+ await screenshot('P03-navigation-settings-draft');
+ await click('.ws-navigation-settings__save');
+ await wait('!document.querySelector(".ws-navigation-settings[open]")&&document.activeElement?.id==="workbench-nav-projects"');
+ assert.equal(await ev('!!document.querySelector("#workbench-nav-trash")'),false,'hidden core page is removed from rail');
+ assert.equal(await ev('!!document.querySelector("[data-primary-nav=\\"plugin:weavespace.profile:profile\\"]")'),false,'hidden plugin page is removed from rail');
+ assert.equal(await ev('!!document.querySelector("#shell-navigation-items #workbench-nav-diagnostics")'),false,'moved core page leaves top group');
+ assert.equal(await ev('!!document.querySelector("#shell-navigation-bottom-items #workbench-nav-diagnostics")'),true,'moved core page enters bottom group');
+ const savedNavigation=await ev('localStorage.getItem("ws:preferences:v1:primary-navigation")');assert.ok(savedNavigation);
+ await plugin();assert.equal(await ev(q(toggle)+'.dataset.active'),'true','hiding Profile must not deactivate its plugin');
+ await closeBrowser();await launch('chrome-4');await plugin();
+ assert.equal(await ev('localStorage.getItem("ws:preferences:v1:primary-navigation")'),savedNavigation,'navigation preferences survive real Chrome restart');
+ assert.equal(await ev('!!document.querySelector("#workbench-nav-trash")'),false);
+ assert.equal(await ev('!!document.querySelector("[data-primary-nav=\\"plugin:weavespace.profile:profile\\"]")'),false);
+ assert.equal(await ev('!!document.querySelector("#shell-navigation-bottom-items #workbench-nav-diagnostics")'),true);
+ await click('#workbench-navigation-settings');await wait('!!document.querySelector(".ws-navigation-settings[open]")');
+ await click('.ws-navigation-settings__reset');await click('.ws-navigation-settings__save');
+ await wait('!document.querySelector(".ws-navigation-settings[open]")');
+ assert.equal(await ev('!!document.querySelector("#workbench-nav-trash")'),true,'restore defaults reintroduces core pages');
+ assert.equal(await ev('!!document.querySelector("[data-primary-nav=\\"plugin:weavespace.profile:profile\\"]")'),true,'restore defaults reintroduces active plugin pages');
+ assert.equal(await ev('!!document.querySelector("#shell-navigation-items #workbench-nav-diagnostics")'),true);
+ // A hidden core page remains command-accessible; unrelated preference saves must not eject it.
+ await click('#workbench-navigation-settings');await wait('!!document.querySelector(".ws-navigation-settings[open]")');
+ await click('[data-navigation-visible="trash"]');await click('.ws-navigation-settings__save');
+ await wait('!document.querySelector(".ws-navigation-settings[open]")');
+ assert.equal(await ev('!!document.querySelector("#workbench-nav-trash")'),false);
+ await click('#workbench-command-trigger');await wait('!!document.querySelector(".ws-command-palette[open]")');
+ await fill('[aria-label="搜索命令"]','回收区');
+ await wait('!!document.querySelector("[data-command-id=\\"navigate.trash\\"]:not(:disabled)")');
+ await click('[data-command-id="navigate.trash"]');
+ await wait('document.querySelector(".workbench-page h1")?.textContent==="回收区"');
+ assert.equal(await ev('!!document.querySelector("#workbench-nav-trash")'),false,'hidden page remains absent from the rail while opened by command');
+ await click('#workbench-navigation-settings');await wait('!!document.querySelector(".ws-navigation-settings[open]")');
+ await click('[data-navigation-move-group="diagnostics"]');await click('.ws-navigation-settings__save');
+ await wait('!document.querySelector(".ws-navigation-settings[open]")');
+ assert.equal(await ev('document.querySelector(".workbench-page h1")?.textContent'),'回收区','saving an unrelated preference must not eject an already-hidden command-opened page');
+ assert.equal(await ev('!!document.querySelector("#workbench-nav-trash")'),false);
+ await click('#workbench-navigation-settings');await wait('!!document.querySelector(".ws-navigation-settings[open]")');
+ await click('.ws-navigation-settings__reset');await click('.ws-navigation-settings__save');
+ await wait('!document.querySelector(".ws-navigation-settings[open]")');
+ assert.equal(await ev('document.querySelector(".workbench-page h1")?.textContent'),'回收区','restoring defaults must not change the current page');
+ assert.equal(await ev('!!document.querySelector("#workbench-nav-trash")'),true);
+ // A second native modal owns the top layer; the navigation dialog must not stack over it.
+ await click('#workbench-command-trigger');await wait('!!document.querySelector(".ws-command-palette[open]")');
+ await ev('document.querySelector("#workbench-navigation-settings").dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));true');
+ assert.equal(await ev('!!document.querySelector(".ws-navigation-settings[open]")'),false,'navigation settings must respect the existing modal guard');
+ await p.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await p.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await wait('!document.querySelector(".ws-command-palette[open]")');
+ // A failed storage write keeps the previous preference bytes and the dialog draft intact.
+ const beforeFailedWrite=await ev('localStorage.getItem("ws:preferences:v1:primary-navigation")');
+ assert.ok(beforeFailedWrite,'default preference snapshot must exist before the failure probe');
+ await ev('(()=>{window.__p03OriginalSetItem=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key==="ws:preferences:v1:primary-navigation")throw new Error("P03 injected storage denial");return window.__p03OriginalSetItem.call(this,key,value)};return true})()');
+ try{
+  await click('#workbench-navigation-settings');await wait('!!document.querySelector(".ws-navigation-settings[open]")');
+  await click('[data-navigation-visible="trash"]');await click('.ws-navigation-settings__save');
+  await wait('!!document.querySelector(".ws-navigation-settings__error")');
+  assert.equal(await ev('!!document.querySelector(".ws-navigation-settings[open]")'),true,'failed save must keep dialog open for retry');
+  assert.equal(await ev('localStorage.getItem("ws:preferences:v1:primary-navigation")'),beforeFailedWrite,'failed save must preserve the previous preference bytes');
+  assert.equal(await ev('!!document.querySelector("#workbench-nav-trash")'),true,'failed save must not project an uncommitted draft');
+ }finally{
+  await ev('if(window.__p03OriginalSetItem){Storage.prototype.setItem=window.__p03OriginalSetItem;delete window.__p03OriginalSetItem;}true');
+ }
+ await click('.ws-navigation-settings__cancel');await wait('!document.querySelector(".ws-navigation-settings[open]")');
+ assert.equal(await ev('localStorage.getItem("ws:preferences:v1:primary-navigation")'),beforeFailedWrite,'cancel after failed write still preserves committed bytes');
+ await screenshot('P03-navigation-settings-restored');
+ pass('P03',{scope:'native modal focus/cancel, mutual exclusion and shortcut blocking, hidden-page command reachability, protected entries, real mouse visibility/group changes, current-page fallback, active provider preserved, restart persistence, reset defaults, failed storage write, 1600x900/1024x660/800x560/600x480'});
+
+ await closeBrowser();
+ assert.deepEqual(results.map(x=>x.id),['B01','B02','B03','B04','B05','B06','B07','P03']);
 }catch(error){
  try{if(p)await screenshot('failure-state');}catch{/* preserve original failure */}
  throw error;
