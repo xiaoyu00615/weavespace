@@ -17,9 +17,14 @@ on:
       - 'apps/shell/src/state/TrashContext.tsx'
       - 'apps/shell/src/state/trash-ledger.ts'
       - 'apps/shell/src/state/trash.ts'
-      - 'apps/server/src/trash.ts'
-      - 'apps/server/src/trash-ledger.ts'
-      - 'apps/server/src/trash-ledger-guard.ts'
+      - 'apps/server/src/**'
+      - 'apps/shell/src/client/**'
+      - 'tools/browser/run-ui-f06-03b-layout-managed.ps1'
+      - 'tools/browser/side-dock-managed-host.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'apps/shell/package.json'
+      - 'apps/shell/package-lock.json'
       - 'plugins/trash-page/**'
       - 'tests/browser/166-ui-f06-03b-layout-managed.test.mjs'
       - 'tests/suites/87-s11ux02c03p2-trash-host.test.ts'
@@ -151,7 +156,7 @@ jobs:
           $report.cases | ForEach-Object { Write-Host "$($_.id) PASS" }
           Write-Host 'Real Shell + Host + Chrome 21/21 PASS'
 
-      - name: Preserve root logs and guard candidate production tree unchanged
+      - name: Preserve logs and enforce scope-appropriate source integrity
         if: always() && !cancelled()
         run: |
           $ErrorActionPreference = 'Stop'
@@ -161,8 +166,13 @@ jobs:
             $source = Join-Path $PWD $name
             if (Test-Path -LiteralPath $source) { Move-Item -LiteralPath $source -Destination (Join-Path $ev $name) -Force }
           }
-          git diff --exit-code dcc97ecd7f6ce251bb05c0f1b6419b6c13bbff2e HEAD -- apps packages plugins
-          if ($LASTEXITCODE -ne 0) { throw 'VERIFY branch changed production files' }
+          if ($env:GITHUB_REF -eq 'refs/heads/feat/page-plugin-05b-verify') {
+            git diff --exit-code dcc97ecd7f6ce251bb05c0f1b6419b6c13bbff2e HEAD -- apps packages plugins
+            if ($LASTEXITCODE -ne 0) { throw 'VERIFY branch changed production files' }
+            Write-Host 'Frozen candidate production-tree guard PASS'
+          } else {
+            Write-Host 'Integrated regression: validate actual checked-out SHA, not historical production-tree equality'
+          }
           git diff --exit-code HEAD --
           if ($LASTEXITCODE -ne 0) { throw 'Working tree has tracked changes' }
           $status = git status --porcelain
