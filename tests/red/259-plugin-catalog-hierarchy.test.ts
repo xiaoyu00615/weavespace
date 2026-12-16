@@ -285,7 +285,7 @@ test('P07-R21 Core manager recovery is available only for the exact trusted owne
  assert.match(recovery,/registry\.setEnabled\(owner,\s*true\)/,'retry must use the existing Registry lifecycle');
  assert.match(recovery,/data-plugin-manager-recovery/);
  assert.match(recovery,/onRetry\(\)/);
- assert.match(recovery,/返回项目|workbench-page__back/);
+ assert.match(source('apps/shell/src/components/WorkbenchSectionPage.tsx'),/WorkbenchPageFrame/);
  assert.doesNotMatch(recovery,/setEnabled\([^,]+,\s*false\)/,'recovery must never stop a plugin');
 });
 

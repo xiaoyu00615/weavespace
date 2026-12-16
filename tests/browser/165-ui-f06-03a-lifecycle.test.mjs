@@ -17,6 +17,14 @@ function send(method,params={}){
 async function ev(expression){const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
 async function wait(expr){for(let i=0;i<60;i++){try{if(await ev(expr))return;}catch{}await delay(100);}throw Error('Precondition timed out: '+expr);}
 async function click(sel){const ok=await ev('(()=>{const x=document.querySelector('+JSON.stringify(sel)+');if(!x||!x.getClientRects().length)return false;x.click();return true})()');assert.equal(ok,true,'visible click target '+sel);}
+async function nativeClick(sel){
+ await wait("!!document.querySelector("+JSON.stringify(sel)+")&&!document.querySelector("+JSON.stringify(sel)+").disabled");
+ await ev("document.querySelector("+JSON.stringify(sel)+").scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})");
+ const probe="(()=>{const e=document.querySelector("+JSON.stringify(sel)+");if(!e||e.disabled)return null;const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,h=document.elementFromPoint(x,y);return h&&e.contains(h)&&r.width>0&&r.height>0?{x,y}:null})()";
+ await wait(probe);const point=await ev(probe);assert.ok(point,'native pointer hit target '+sel);
+ await send('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',clickCount:1});
+ await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',clickCount:1});
+}
 async function reloadCatalog(){
  const origin=await ev('performance.timeOrigin');
  await send('Page.reload',{ignoreCache:true});
@@ -218,6 +226,41 @@ try{
     }
    }
  });
+ await test('P07C04-real-shell-manager-missing-render-fault-retry-and-no-loop',async()=>{
+   const recovery='[data-plugin-manager-recovery]';
+   const visible=selector=>'!!document.querySelector('+JSON.stringify(selector)+' )?.getClientRects().length';
+   for(const mode of ['missing','fault']){
+    await click('#p07c04-'+mode);
+    try{
+     await wait(exists('#workbench-nav-plugins'));
+     await nativeClick('#workbench-nav-plugins');
+     await wait(visible(recovery));
+     assert.equal(await ev("document.querySelector('.workbench-page')?.dataset.pageKind"),'plugins');
+     if(mode==='missing'){
+      assert.equal(await ev(recovery+".dataset.managerTrusted"),'false');
+      assert.equal(await ev(exists('[data-plugin-manager-retry]')),false,'missing manager must not expose a retry action');
+     }else{
+      assert.equal(await ev(recovery+".dataset.managerTrusted"),'true');
+      assert.equal(await ev(recovery+".dataset.managerActive"),'true');
+      assert.equal(await ev(exists('[data-plugin-manager-retry]')),true);
+      await nativeClick('[data-plugin-manager-retry]');
+      await wait(visible(recovery));await delay(250);
+      assert.equal(await ev(exists('[data-plugin-manager-retry]')),true,'failed render retry remains on the recovery page');
+      await click('#p07c04-release-fault');
+      await nativeClick('[data-plugin-manager-retry]');
+      await wait(visible('[data-p07c04-manager-rendered]'));
+      assert.equal(await ev(exists(recovery)),false,'successful retry replaces the recovery surface');
+     }
+     await delay(250);
+     assert.equal(await ev("document.querySelector('.workbench-page')?.dataset.pageKind"),'plugins','no automatic navigation loop');
+     await shot('p07c04-'+mode+'-recovery');
+     await nativeClick('.workbench-page__back');
+     await wait("document.activeElement?.id==='workbench-nav-projects'");
+    }finally{
+     await click('#p07c04-close');await wait(exists('#catalog-frame'));
+    }
+   }
+ });
  await test('A08-catalog-frame-responsive-cards-and-scroll',async()=>{
    await click('#catalog-frame');
    await wait("document.querySelectorAll('[data-plugin-select]').length>=32");
@@ -258,7 +301,7 @@ try{
    }
    await send('Emulation.clearDeviceMetricsOverride');
  });
- exit=report.cases.length===13&&report.cases.every(x=>x.ok)?0:1;
+ exit=report.cases.length===14&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'lifecycle-browser.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);

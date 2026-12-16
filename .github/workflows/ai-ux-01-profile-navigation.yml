@@ -11,7 +11,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -183,6 +183,12 @@ jobs:
         run: |
           set -o pipefail
           node tests/browser/190-ai-ux-01-profile-navigation.test.mjs 2>&1 | tee ai-ux-01-browser.log
+      - name: PAGE-PLUGIN-07C04 manager recovery real Chrome fixture
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -o pipefail
+          pwsh -NoProfile -File tools/browser/run-ui-f06-03a-lifecycle.ps1 2>&1 | tee page-plugin-07c04-browser.log
       - name: PAGE-PLUGIN-02 targeted contracts
         if: ${{ !cancelled() && steps.install.outcome == 'success' && github.ref_name == 'feat/page-plugin-02-primary-contributions' }}
         shell: bash
@@ -318,7 +324,9 @@ jobs:
             p07-baseline.tap
             p07-red.tap
             ai-ux-01-browser.log
+            page-plugin-07c04-browser.log
             ${{ runner.temp }}/ai-ux-01-browser-${{ github.run_id }}-${{ github.run_attempt }}/
+            ${{ runner.temp }}/lifecycle-browser-${{ github.run_id }}-${{ github.run_attempt }}/
       - name: Source integrity
         if: always()
         run: git diff --exit-code HEAD --

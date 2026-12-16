@@ -13,6 +13,7 @@ import { createShellCapabilityRegistry } from './capabilities/registry';
 import {resolvePrimaryNavKey,type PrimaryPageContribution} from './capabilities/primary-pages';
 import { PrimaryPageContent } from './components/PrimaryPageContent';
 import { WorkbenchSectionPage } from './components/WorkbenchSectionPage';
+import { WorkbenchPageFrame } from './components/WorkbenchPageFrame';
 import './styles/shell.css';
 const id='review.lifecycle', cap='workspace.side-panel';
 let busy=true, stops=0;
@@ -96,7 +97,21 @@ function WorkbenchRecoveryFixture({mode,close}:{mode:'missing'|'fault';close():v
    <button id="p06a-release-fault" onClick={()=>{broken.current=false;}}>Release fault</button>
    <button id="p06a-close-recovery" onClick={close}>Close recovery fixture</button>
   </div>
-  <WorkspaceProvider><CapabilityProvider renderProjectWorkbenchPage={render}><DocumentActionsProvider><TrashProvider>
+  <WorkspaceProvider><CapabilityProvider renderProjectWorkbenchPage={render} renderPluginManagerPage={()=><PluginPanel/>}><DocumentActionsProvider><TrashProvider>
+   <ShellLayout/>
+  </TrashProvider></DocumentActionsProvider></CapabilityProvider></WorkspaceProvider>
+ </div>;
+}
+/** Isolated manager failure injection around the real Shell, Registry and page boundary. */
+function PluginManagerRecoveryFixture({mode,close}:{mode:'missing'|'fault';close():void}){
+ const broken=useRef(true);
+ const render=mode==='fault'?()=>{if(broken.current)throw Error('P07C04 intentional manager render failure');return <div data-p07c04-manager-rendered="true">Trusted manager recovered</div>;}:undefined;
+ return <div style={{position:'fixed',inset:0}}>
+  <div style={{position:'fixed',right:8,bottom:2,zIndex:9999}}>
+   <button id="p07c04-release-fault" onClick={()=>{broken.current=false;}}>Release manager fault</button>
+   <button id="p07c04-close" onClick={close}>Close manager recovery fixture</button>
+  </div>
+  <WorkspaceProvider><CapabilityProvider renderPluginManagerPage={render}><DocumentActionsProvider><TrashProvider>
    <ShellLayout/>
   </TrashProvider></DocumentActionsProvider></CapabilityProvider></WorkspaceProvider>
  </div>;
@@ -110,6 +125,7 @@ function Fixture(){
   const [catalogFrame,setCatalogFrame]=useState(false);
   const [bindingProbe,setBindingProbe]=useState<'off'|'legacy'|'empty'>('off');
   const [recoveryMode,setRecoveryMode]=useState<'missing'|'fault'|null>(null);
+  const [managerRecoveryMode,setManagerRecoveryMode]=useState<'missing'|'fault'|null>(null);
   const [p02Result,setP02Result]=useState('');
   const [p02Pages,setP02Pages]=useState<readonly PrimaryPageContribution[]>([]);
   const [p02Selected,setP02Selected]=useState('');
@@ -140,7 +156,8 @@ function Fixture(){
     setCatalogFrame(true);
   };
   if(recoveryMode)return <WorkbenchRecoveryFixture key={recoveryMode} mode={recoveryMode} close={()=>setRecoveryMode(null)}/>;
-  if(catalogFrame)return <div data-lifecycle-ready={ready} style={{height:'100%',display:'grid',gridTemplateColumns:'52px minmax(0,1fr)',gridTemplateRows:'minmax(0,1fr)',overflow:'hidden'}}><WorkbenchSectionPage section="plugins"/></div>;
+  if(managerRecoveryMode)return <PluginManagerRecoveryFixture key={managerRecoveryMode} mode={managerRecoveryMode} close={()=>setManagerRecoveryMode(null)}/>;
+  if(catalogFrame)return <div data-lifecycle-ready={ready} style={{height:'100%',display:'grid',gridTemplateColumns:'52px minmax(0,1fr)',gridTemplateRows:'minmax(0,1fr)',overflow:'hidden'}}><WorkbenchPageFrame title="插件" description="目录布局测试夹具" identity="plugins-fixture" kind="plugins"><PluginPanel/></WorkbenchPageFrame></div>;
   return <div data-lifecycle-ready={ready}>
     <button id="p06a-probe" onClick={runP06a}>Protected workbench probe</button>
     <output id="p06a-result">{p06aResult}</output>
@@ -154,6 +171,8 @@ function Fixture(){
     </div>}
     <button id="p06a-missing" onClick={()=>setRecoveryMode('missing')}>Missing workbench</button>
     <button id="p06a-fault" onClick={()=>setRecoveryMode('fault')}>Faulted workbench</button>
+    <button id="p07c04-missing" onClick={()=>setManagerRecoveryMode('missing')}>Missing plugin manager</button>
+    <button id="p07c04-fault" onClick={()=>setManagerRecoveryMode('fault')}>Faulted plugin manager</button>
     <button id="p06b-legacy" onClick={()=>setBindingProbe('legacy')}>Legacy binding control</button>
     <button id="p06b-empty" onClick={()=>setBindingProbe('empty')}>Empty region binding</button>
     <button id="p06b-close" onClick={()=>setBindingProbe('off')}>Close region probe</button>
