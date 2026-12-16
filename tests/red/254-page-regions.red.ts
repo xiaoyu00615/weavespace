@@ -8,6 +8,7 @@ import {parsePageDescriptor} from '../../apps/shell/src/capabilities/primary-pag
 import {collectSidePanels,resolveSidePanelKey} from '../../apps/shell/src/capabilities/side-panels.ts';
 import {collectBottomPanels,resolveBottomPanelKey} from '../../apps/shell/src/capabilities/bottom-panels.ts';
 import {collectSettingsPages,resolveSettingsKey} from '../../apps/shell/src/capabilities/settings-pages.ts';
+import {projectNavigationItems} from '../../apps/shell/src/navigation/navigation-model.ts';
 import {INITIAL_STATE} from '../../apps/shell/src/state/workspace-reducer.ts';
 import {serializeWorkspace,encodeSnapshot} from '../../apps/shell/src/state/workspace-persistence.ts';
 
@@ -126,12 +127,15 @@ test('P04-05 duplicate region ID or duplicate role invalidates only that page',a
  assert.deepEqual(rows.map(x=>x.owner),['example.good']);
 });
 
-test('P04-06 placement uses canonical page identity, never core alias or unknown/stale page keys',async()=>{
+test('P04-06 placement uses canonical page identity; hiding a nav entry does not deactivate its page',async()=>{
  const d=await api(),r=createPluginRuntime(),owner='weavespace.trash-page';
  await addPage(r,owner,'trash',regionValue('trash'));
  const pages=collectPrimaryPages(r,[{owner,descriptor:{id:'trash',title:'trash',position:'bottom',order:0,apiVersion:1}}]);
  assert.equal(pages[0].navKey,'trash');
  const rows=d.collectPageRegions(r,pages);
+ const nav=projectNavigationItems(pages,pages,[{key:'trash',position:'top',hidden:true}]);
+ assert.equal(nav.find(row=>row.key==='trash')?.visible,false,'navigation hidden state remains a presentation preference');
+ assert.equal(rows.length,1,'a hidden navigation entry remains an active page capability');
  assert.equal(rows[0].pageKey,'plugin:weavespace.trash-page:trash');
  await add(r,'example.alias',[side],{[side]:panelValue('alias',0,[placement('trash','side')])});
  await add(r,'example.unknown',[side],{[side]:panelValue('unknown',0,[placement('plugin:unknown.page:page','side')])});
