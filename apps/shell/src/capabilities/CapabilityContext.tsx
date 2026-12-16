@@ -149,3 +149,15 @@ export function usePrimaryPages(){
  const {registry,revision,ready}=useCapabilities();
  return useMemo(()=>ready?registry.primaryPages():[],[registry,revision,ready]);
 }
+
+/** Page-owned region declarations follow the same active-owner lifecycle revision. */
+export function usePageRegions(){
+ const {registry,revision,ready}=useCapabilities();
+ return useMemo(()=>ready?registry.pageRegions():[],[registry,revision,ready]);
+}
+
+/** Read-only placement projection; rendering remains with the original panel owner. */
+export function usePageRegionPlacements(){
+ const {registry,revision,ready}=useCapabilities();
+ return useMemo(()=>ready?registry.pageRegionPlacements():{placements:[],rejected:[]},[registry,revision,ready]);
+}
