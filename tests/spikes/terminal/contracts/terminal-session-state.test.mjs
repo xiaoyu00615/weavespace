@@ -94,3 +94,68 @@ test('T03A-R05 stale or malformed events cannot mutate active or closing state',
     }
   }
 });
+
+test('T03A-V01 exhaustive phase/event matrix matches independent oracle',async()=>{
+  const {createSessionState,transitionSession}=await stateModule();
+  const p=createSessionState(generation);
+  const s=transitionSession(p,event('approvalAccepted'));
+  const r=transitionSession(s,event('workerReady'));
+  const c=transitionSession(r,event('closeRequested'));
+  const f=transitionSession(r,event('faultObserved'));
+  const closed=transitionSession(c,event('cleanupConfirmed'));
+  const failed=transitionSession(f,event('cleanupConfirmed'));
+  const events=['approvalAccepted','workerReady','closeRequested','faultObserved','cleanupConfirmed'];
+  const matrix=[
+    [p,['starting',null,'closing','closing!',null]],
+    [s,[null,'running','closing','closing!',null]],
+    [r,[null,null,'closing','closing!',null]],
+    [c,[null,null,'closing','closing!','closed']],
+    [f,[null,null,'closing!','closing!','failed!']],
+    [closed,[null,null,null,null,null]],
+    [failed,[null,null,null,null,null]]
+  ];
+  let checked=0;
+  for(const [state,expected] of matrix){
+    for(let i=0;i<events.length;i++){
+      const before=JSON.stringify(state);
+      const next=transitionSession(state,event(events[i]));
+      const actual=next===null?null:next.phase+(next.faulted?'!':'');
+      assert.equal(actual,expected[i],state.phase+':'+events[i]);
+      assert.equal(JSON.stringify(state),before);
+      if(next){assert.equal(next.generation,generation);assert.ok(Object.isFrozen(next));}
+      checked++;
+    }
+  }
+  assert.equal(checked,35);
+});
+test('T03A-V02 malformed snapshots and accessor/hidden/foreign events fail without getters',async()=>{
+  const {createSessionState,transitionSession}=await stateModule();
+  const valid=createSessionState(generation), close=event('closeRequested');
+  let reads=0;
+  const getterState={...valid,get phase(){reads++;return 'pendingApproval'}};
+  const getterEvent={...close,get kind(){reads++;return 'closeRequested'}};
+  for(const invalid of [null,[],{},getterState,{...valid,phase:'unknown'},{...valid,faulted:1},{...valid,faulted:true},{...valid,generation:0},{...valid,projectId:'fake'},Object.assign(Object.create(valid),valid)]){
+    assert.equal(transitionSession(invalid,close),null);
+  }
+  for(const invalid of [getterEvent,Object.defineProperty({...close},'extra',{value:true}),{...close,[Symbol('extra')]:true},Object.assign(Object.create(close),close),{...close,kind:{toString(){reads++;return 'closeRequested'}}}]){
+    assert.equal(transitionSession(valid,invalid),null);
+  }
+  assert.equal(reads,0);
+  assert.equal(valid.phase,'pendingApproval');
+});
+test('T03A-V03 uncertain cleanup continues to block existing stop projection',async()=>{
+  const {createSessionState,transitionSession}=await stateModule();
+  const start=transitionSession(createSessionState(generation),event('approvalAccepted'));
+  const running=transitionSession(start,event('workerReady'));
+  const closing=transitionSession(running,event('faultObserved'));
+  // Test projection only; actual counts are owned by future Host registry.
+  for(const kind of ['timeout','workerExited','closeRequested','faultObserved']){
+    const next=transitionSession(closing,event(kind))??closing;
+    assert.equal(next.phase,'closing');
+    assert.equal(canDeactivateTerminal({...idle,closing:1}),false);
+  }
+  const failed=transitionSession(closing,event('cleanupConfirmed'));
+  assert.equal(failed.phase,'failed');
+  assert.equal(canDeactivateTerminal(idle),true);
+  assert.equal(TERMINAL_EXECUTION_DEFAULT,false);
+});

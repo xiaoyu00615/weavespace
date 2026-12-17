@@ -15,7 +15,8 @@ export type TerminalActivitySnapshot = Readonly<{
 }>;
 
 /** Read exact own enumerable data fields, without coercing or invoking getters. */
-function exactData(raw: unknown, keys: readonly string[]): Record<string, unknown> | null {
+/** @internal Shared terminal-only shape reader; not exported from the contracts barrel. */
+export function exactData(raw: unknown, keys: readonly string[]): Record<string, unknown> | null {
   try {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
     const proto = Object.getPrototypeOf(raw);

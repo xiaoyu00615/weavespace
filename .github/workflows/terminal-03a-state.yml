@@ -33,7 +33,13 @@ jobs:
           "SPIKE_EVIDENCE=$evidence" >> $env:GITHUB_ENV
           git grep -nI -E 'TerminalActivitySnapshot|canDeactivateTerminal|decodeTerminalCreateIntent|TERMINAL_EXECUTION_DEFAULT|LocalHostExtension|assertUsable|withDiskOp' HEAD -- apps packages plugins tests/spikes/terminal | Set-Content "$evidence/consumers.txt"
           if ($LASTEXITCODE -ne 0) { throw 'inventory failed' }
-      - name: Preserve actual first RED and existing controls
+      - name: Install locked dependencies and typecheck pure module
+        run: |
+          npm ci --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { throw 'root install failed' }
+          npm run typecheck 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/typecheck.log"
+          if ($LASTEXITCODE -ne 0) { throw 'typecheck failed' }
+      - name: Run GREEN lifecycle and existing controls
         run: |
           node --experimental-strip-types --test tests/spikes/terminal/contracts/terminal-session-state.test.mjs tests/spikes/terminal/contracts/terminal-contract.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/state.tap"
           $rc=$LASTEXITCODE
