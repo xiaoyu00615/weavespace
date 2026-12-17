@@ -48,7 +48,7 @@ test('Host extension route enforces loopback Origin + session token, but token i
     assert.equal(accepted.status,200);
     assert.deepEqual(await accepted.json(),{status:'accepted'});
     assert.equal(calls.length,1);
-    assert.equal(calls[0].path,'/terminal/create');
+    assert.equal(calls[0].path,'/api/extensions/terminal/create');
     assert.equal(calls[0].authorized,true);
     assert.equal(calls[0].hasPluginId,false);
     assert.equal(calls[0].clientKey,createHash('sha256').update(tokenBody.token).digest('hex'));
