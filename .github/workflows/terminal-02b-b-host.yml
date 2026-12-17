@@ -89,6 +89,18 @@ jobs:
             $rc=$LASTEXITCODE
             "baseline-original=$rc" | Set-Content ../host-exits.log
           } finally { Pop-Location }
+          $tap=Get-Content host-baseline-original.tap -Raw
+          if ($tap -notmatch '(?m)^# tests 9\r?$' -or $tap -notmatch '(?m)^# skipped 0\r?$' -or $tap -notmatch '(?m)^# todo 0\r?$' -or $tap -notmatch '(?m)^# cancelled 0\r?$') { throw 'Incomplete original baseline evidence' }
+          if ($rc -eq 0) {
+            if ($tap -notmatch '(?m)^# pass 9\r?$' -or $tap -notmatch '(?m)^# fail 0\r?$') { throw 'Unexpected baseline result' }
+            'baseline-original=ALL_PASS' | Add-Content host-exits.log
+          } elseif ($rc -eq 1) {
+            $failures=@(Get-Content host-baseline-original.tap | Where-Object { $_ -match '^not ok ' })
+            if ($failures.Count -ne 2 -or $failures[0] -notmatch '^not ok \d+ - R2-02 ' -or $failures[1] -notmatch '^not ok \d+ - R3-03 ' -or $tap -notmatch '(?m)^# pass 7\r?$' -or $tap -notmatch '(?m)^# fail 2\r?$' -or [regex]::Matches($tap,'"reason":"REPARSE_POINT"').Count -ne 2) { throw 'Unexpected original baseline failure' }
+            'baseline-original=KNOWN_TEMP_ALIAS_REPRODUCED' | Add-Content host-exits.log
+          } else { throw "Unexpected original baseline exit $rc" }
+          # Only the observed non-gating comparison may return success; all later checks remain gating.
+          exit 0
       - name: Establish owned canonical TEMP (reuse existing CI pattern)
         run: |
           $ErrorActionPreference='Stop'
