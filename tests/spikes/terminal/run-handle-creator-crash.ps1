@@ -21,17 +21,19 @@ function Wait-H07Path([string]$Path,[string]$ErrorPath,[int]$Milliseconds=10000)
     }
     throw "H07 evidence deadline: $Path"
 }
-function Wait-H07Count([long]$Handle,[uint32]$Expected,[int]$Milliseconds=5000){
+function Wait-H07Count([SpikeJob]$Job,[uint32]$Expected,[int]$Milliseconds=5000){
     $timer=[Diagnostics.Stopwatch]::StartNew()
     while($timer.ElapsedMilliseconds -lt $Milliseconds){
-        if([SpikeHandleSupervisor]::GetJobActiveProcessCount($Handle) -eq $Expected){return}
+        if($Job.GetActiveProcessCount() -eq $Expected){return}
         Start-Sleep -Milliseconds 20
     }
     throw "H07 cleanup Job count deadline; expected $Expected"
 }
 function Start-H07Creator([string]$Mode,[string]$CaseRoot){
+    $cleanup=[SpikeJob]::new()
     $start=Join-Path $CaseRoot 'start.gate'
     $create=Join-Path $CaseRoot 'create.gate'
+    $cleanupHandleFile=Join-Path $CaseRoot 'cleanup-handle.txt'
     $readyCleanup=Join-Path $CaseRoot 'cleanup-ready.json'
     $readyTarget=Join-Path $CaseRoot 'target-ready.json'
     $release=Join-Path $CaseRoot 'release.gate'
@@ -43,7 +45,8 @@ function Start-H07Creator([string]$Mode,[string]$CaseRoot){
     $argumentList=@(
         '-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',(& $q $creatorScript),
         '-Mode',(& $q $Mode),'-StartGate',(& $q $start),'-CreateGate',(& $q $create),
-        '-ReadyCleanup',(& $q $readyCleanup),'-ReadyTarget',(& $q $readyTarget),'-ReleaseGate',(& $q $release),
+        '-CleanupHandleFile',(& $q $cleanupHandleFile),'-ReadyCleanup',(& $q $readyCleanup),
+        '-ReadyTarget',(& $q $readyTarget),'-ReleaseGate',(& $q $release),
         '-ErrorPath',(& $q $errorPath),'-ParentPid',[string]$PID,'-Node',(& $q $node),
         '-Fixture',(& $q $fixture),'-Marker',(& $q $marker)
     )
@@ -52,16 +55,25 @@ function Start-H07Creator([string]$Mode,[string]$CaseRoot){
     $psi.CreateNoWindow=$true
     $psi.WindowStyle=[Diagnostics.ProcessWindowStyle]::Hidden
     $psi.WorkingDirectory=$here
-    $process=[Diagnostics.Process]::Start($psi)
-    if($null -eq $process){throw 'creator process did not start'}
-    [IO.File]::WriteAllText($start,'go',[Text.Encoding]::ASCII)
-    Wait-H07Path $readyCleanup $errorPath
-    $cleanupInfo=ConvertFrom-Json ([IO.File]::ReadAllText($readyCleanup))
-    Assert-H07 $cleanupInfo.creatorAssignedToCleanup 'creator not assigned to independent cleanup Job'
-    $cleanupHandle=[Convert]::ToInt64($cleanupInfo.cleanupHandleHex,16)
-    $baseline=[SpikeHandleSupervisor]::GetJobActiveProcessCount($cleanupHandle)
-    Assert-H07 ($baseline -ge 1) 'creator absent from independent cleanup Job'
-    [ordered]@{process=$process;start=$start;create=$create;readyCleanup=$readyCleanup;readyTarget=$readyTarget;release=$release;errorPath=$errorPath;marker=$marker;cleanupHandle=$cleanupHandle;baseline=$baseline}
+    $process=$null
+    try{
+        $process=[Diagnostics.Process]::Start($psi)
+        if($null -eq $process){throw 'creator process did not start'}
+        # Duplicate only the cleanup Job handle into the creator; parent retains its own.
+        $remoteCleanup=$cleanup.DuplicateJobHandleTo([uint32]$process.Id)
+        [IO.File]::WriteAllText($cleanupHandleFile,$remoteCleanup.ToString('X'),[Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText($start,'go',[Text.Encoding]::ASCII)
+        Wait-H07Path $readyCleanup $errorPath
+        $info=ConvertFrom-Json ([IO.File]::ReadAllText($readyCleanup))
+        Assert-H07 $info.cleanupHandleAttached 'creator did not attach supervisor cleanup Job'
+        Assert-H07 ($info.cleanupActiveProcesses -eq 0) 'cleanup Job not empty before target creation'
+        Assert-H07 ($cleanup.GetActiveProcessCount() -eq 0) 'supervisor cleanup Job unexpectedly non-empty'
+        return [ordered]@{process=$process;cleanup=$cleanup;start=$start;create=$create;cleanupHandleFile=$cleanupHandleFile;readyCleanup=$readyCleanup;readyTarget=$readyTarget;release=$release;errorPath=$errorPath;marker=$marker}
+    }catch{
+        if($process){try{if(!$process.HasExited){$process.Kill();[void]$process.WaitForExit(5000)}}catch{};try{$process.Dispose()}catch{}}
+        try{$cleanup.Dispose()}catch{}
+        throw
+    }
 }
 function Stop-H07Creator($Case){
     $p=$Case.process
@@ -70,24 +82,24 @@ function Stop-H07Creator($Case){
     if($p){$p.Dispose();$Case.process=$null}
 }
 function Close-H07Files($Case){
-    foreach($p in @($Case.readyCleanup,$Case.readyTarget,$Case.start,$Case.create,$Case.release,$Case.errorPath)){
+    foreach($p in @($Case.cleanupHandleFile,$Case.readyCleanup,$Case.readyTarget,$Case.start,$Case.create,$Case.release,$Case.errorPath)){
         if($p -and (Test-Path -LiteralPath $p)){Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue}
     }
 }
 function Invoke-H07BeforeCreate {
     $caseRoot=Join-Path $root 'creator-before-create';New-Item -ItemType Directory -Path $caseRoot|Out-Null
-    $c=$null;$closed=$false
+    $c=$null;$cleanupClosed=$false
     try{
         $c=Start-H07Creator 'job-list' $caseRoot
         Assert-H07 (!(Test-Path -LiteralPath $c.readyTarget) -and !(Test-Path -LiteralPath $c.marker)) 'target exists before create gate'
         Stop-H07Creator $c
-        Wait-H07Count $c.cleanupHandle ([uint32]($c.baseline-1))
+        Wait-H07Count $c.cleanup 0
         Assert-H07 (!(Test-Path -LiteralPath $c.readyTarget) -and !(Test-Path -LiteralPath $c.marker)) 'creator-before-create produced target'
-        [SpikeHandleSupervisor]::Close($c.cleanupHandle);$closed=$true
-        [ordered]@{creatorKilledBeforeCreate=$true;targetCreated=$false;markerAbsent=$true;cleanupJobReturnedToBaseline=$true}
+        $c.cleanup.Dispose();$cleanupClosed=$true
+        [ordered]@{creatorKilledBeforeCreate=$true;targetCreated=$false;markerAbsent=$true;cleanupJobEmpty=$true}
     }finally{
         if($c -and $c.process){try{Stop-H07Creator $c}catch{}}
-        if($c -and !$closed){try{[SpikeHandleSupervisor]::Close($c.cleanupHandle)}catch{}}
+        if($c -and !$cleanupClosed){try{$c.cleanup.Dispose()}catch{}}
         if($c){Close-H07Files $c}
     }
 }
@@ -104,33 +116,32 @@ function Invoke-H07CreatorExit([string]$Mode){
         $duplicatedPid=[SpikeHandleSupervisor]::GetProcessIdFromOriginalHandle($remoteTarget)
         Assert-H07 $info.targetIdentity 'creator original target identity check failed'
         Assert-H07 ($duplicatedPid -eq $targetPid) 'duplicated original HANDLE identity differs'
-        Assert-H07 $info.targetInCleanupJob 'target not in independent cleanup Job'
+        Assert-H07 $info.targetInCleanupJob 'target not associated with outer cleanup Job'
         Assert-H07 $info.markerAbsent 'target marker was present before creator exit'
         if($Mode -eq 'job-list'){Assert-H07 $info.targetInTerminalJob 'JOB_LIST target missing terminal Job membership'}
         else{Assert-H07 (!$info.targetInTerminalJob) 'suspended-assign control unexpectedly joined terminal Job'}
         Assert-H07 (!(Test-Path -LiteralPath $c.marker)) 'target executed before explicit resume'
-        $afterCreate=[SpikeHandleSupervisor]::GetJobActiveProcessCount($c.cleanupHandle)
-        Assert-H07 ($afterCreate -eq ($c.baseline+1)) 'target did not add exactly one process to cleanup Job'
+        Assert-H07 ($c.cleanup.GetActiveProcessCount() -eq 1) 'target did not add exactly one process to cleanup Job'
         Stop-H07Creator $c
         if($Mode -eq 'job-list'){
             $exited=[SpikeHandleSupervisor]::WaitSignaled($remoteTarget,5000)
             Assert-H07 $exited 'creation-time Job target survived creator exit'
             [SpikeHandleSupervisor]::Close($remoteTarget);$targetHandleClosed=$true;$remoteTarget=0
-            Wait-H07Count $c.cleanupHandle ([uint32]($c.baseline-1))
+            Wait-H07Count $c.cleanup 0
             Assert-H07 (!(Test-Path -LiteralPath $c.marker)) 'job-list target executed'
-            [SpikeHandleSupervisor]::Close($c.cleanupHandle);$cleanupClosed=$true
-            [ordered]@{mode='job-list';targetInTerminalJob=$true;duplicatedIdentityMatched=$true;creatorExitedBeforeResume=$true;targetExitedOnTerminalJobClose=$true;cleanupJobReturnedToBaseline=$true;markerAbsent=$true}
+            $c.cleanup.Dispose();$cleanupClosed=$true
+            [ordered]@{mode='job-list';targetInTerminalJob=$true;targetInCleanupJob=$true;duplicatedIdentityMatched=$true;creatorExitedBeforeResume=$true;targetExitedOnTerminalJobClose=$true;cleanupJobEmpty=$true;markerAbsent=$true}
         }else{
             $exited=[SpikeHandleSupervisor]::WaitSignaled($remoteTarget,250)
             Assert-H07 (!$exited) 'legacy suspended-assign target unexpectedly died with creator'
-            Wait-H07Count $c.cleanupHandle ([uint32]$c.baseline)
-            Assert-H07 (!(Test-Path -LiteralPath $c.marker)) 'legacy suspended target executed before assignment'
+            Wait-H07Count $c.cleanup 1
+            Assert-H07 (!(Test-Path -LiteralPath $c.marker)) 'legacy suspended target executed before inner assignment'
             [SpikeHandleSupervisor]::Terminate($remoteTarget,1)
             Assert-H07 ([SpikeHandleSupervisor]::WaitSignaled($remoteTarget,5000)) 'supervisor could not terminate exact duplicated target HANDLE'
             [SpikeHandleSupervisor]::Close($remoteTarget);$targetHandleClosed=$true;$remoteTarget=0
-            Wait-H07Count $c.cleanupHandle ([uint32]($c.baseline-1))
-            [SpikeHandleSupervisor]::Close($c.cleanupHandle);$cleanupClosed=$true
-            [ordered]@{mode='unassigned';targetInTerminalJob=$false;duplicatedIdentityMatched=$true;creatorExitedBeforeAssign=$true;targetSurvivedCreatorExit=$true;supervisorTerminatedExactHandle=$true;cleanupJobReturnedToBaseline=$true;markerAbsent=$true}
+            Wait-H07Count $c.cleanup 0
+            $c.cleanup.Dispose();$cleanupClosed=$true
+            [ordered]@{mode='unassigned';targetInTerminalJob=$false;targetInCleanupJob=$true;duplicatedIdentityMatched=$true;creatorExitedBeforeInnerAssign=$true;targetSurvivedCreatorExit=$true;supervisorTerminatedExactHandle=$true;cleanupJobEmpty=$true;markerAbsent=$true}
         }
     }finally{
         if($c -and $c.process){try{Stop-H07Creator $c}catch{}}
@@ -138,7 +149,7 @@ function Invoke-H07CreatorExit([string]$Mode){
             try{if(![SpikeHandleSupervisor]::WaitSignaled($remoteTarget,0)){[SpikeHandleSupervisor]::Terminate($remoteTarget,1);[void][SpikeHandleSupervisor]::WaitSignaled($remoteTarget,5000)}}catch{}
             try{[SpikeHandleSupervisor]::Close($remoteTarget)}catch{}
         }
-        if($c -and !$cleanupClosed){try{[SpikeHandleSupervisor]::Close($c.cleanupHandle)}catch{}}
+        if($c -and !$cleanupClosed){try{$c.cleanup.Dispose()}catch{}}
         if($c){Close-H07Files $c}
     }
 }
