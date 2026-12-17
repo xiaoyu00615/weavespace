@@ -57,6 +57,7 @@ Invoke-HandleCase 'H01-H04-H06-create-time-nested-jobs' {
         Wait-HandleFixture {(Test-Path -LiteralPath $ownerMarker) -and (Test-Path -LiteralPath $workerMarker) -and (Test-Path -LiteralPath $canaryMarker)}
         $inner.Dispose()
         Assert-HandleFixture ($worker.WaitExited(5000) -and $worker.IdentityStillOriginal) 'inner worker exit unconfirmed'
+        $worker.Dispose() # Release the retained original process/thread handles only after identity-bound exit proof.
         Assert-HandleFixture (!$owner.WaitExited(0) -and !$canary.WaitExited(0)) 'inner close affected unrelated role'
         $script:outerAfterInner=$null
         try {
