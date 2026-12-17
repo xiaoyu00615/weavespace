@@ -268,7 +268,7 @@ try{
    await wait("document.querySelectorAll('[data-plugin-select]').length>=32");
    const facts=()=>ev("(()=>{const q=s=>document.querySelector(s),g=e=>({w:e.clientWidth,h:e.clientHeight,sw:e.scrollWidth,sh:e.scrollHeight,y:e.getBoundingClientRect().y,overflow:getComputedStyle(e).overflowY}),p=q('.workbench-page'),m=q('.plugin-manager'),c=q('.plugin-manager__cards');return {page:g(p),manager:g(m),cards:g(c),cols:getComputedStyle(c).gridTemplateColumns.split(' ').length,root:g(document.documentElement)}})()");
    await click('[data-plugin-view="cards"]');
-   for(const viewport of [{width:1440,height:900},{width:800,height:660},{width:600,height:480}]){
+   for(const viewport of [{width:1440,height:900},{width:800,height:660},{width:800,height:560},{width:600,height:480},{width:390,height:480}]){
      await send('Emulation.setDeviceMetricsOverride',{...viewport,deviceScaleFactor:1,mobile:false});
      await wait("innerWidth==="+viewport.width+"&&innerHeight==="+viewport.height);
      const g=await facts();report.snapshots.push({case:'A08',viewport,...g});
@@ -276,7 +276,7 @@ try{
      assert.ok(g.manager.w>0&&g.cards.w>0&&g.cards.sw<=g.cards.w+1,JSON.stringify(g));
      if(viewport.width===1440)assert.ok(g.cols>=3,JSON.stringify(g));
      if(viewport.width===600)assert.equal(g.cols,1);
-     const sel=viewport.height<=520?'.plugin-manager':'.plugin-manager__cards';
+     const sel=viewport.height<=600?'.plugin-manager':'.plugin-manager__cards';
      assert.ok(await ev("(()=>{const e=document.querySelector("+JSON.stringify(sel)+");e.scrollTop=e.scrollHeight;return e.scrollTop>0&&Math.abs(e.scrollHeight-e.clientHeight-e.scrollTop)<=2})()"),'last content reachable by internal scrolling '+JSON.stringify(viewport));
      await shot('catalog-cards-'+viewport.width);
      assert.equal(await ev('window.scrollY'),0);
@@ -286,12 +286,12 @@ try{
    await click('[data-plugin-view="list"]');
    const last='[data-plugin-select="review.catalog-31"]';
    const facts=()=>ev("(()=>{const q=s=>document.querySelector(s),g=e=>({w:e.clientWidth,h:e.clientHeight,sw:e.scrollWidth,sh:e.scrollHeight,x:e.getBoundingClientRect().x,y:e.getBoundingClientRect().y,overflow:getComputedStyle(e).overflowY}),l=q('.plugin-manager__list'),d=q('.plugin-manager__detail'),p=q('.workbench-page');return {list:g(l),detail:g(d),page:g(p),root:g(document.documentElement)}})()");
-   for(const viewport of [{width:1440,height:900},{width:800,height:660},{width:600,height:480}]){
+   for(const viewport of [{width:1440,height:900},{width:800,height:660},{width:800,height:560},{width:600,height:480},{width:390,height:480}]){
      await send('Emulation.setDeviceMetricsOverride',{...viewport,deviceScaleFactor:1,mobile:false});
      await wait("innerWidth==="+viewport.width+"&&innerHeight==="+viewport.height);
      const g=await facts();report.snapshots.push({case:'A09',viewport,...g});
      assert.ok(g.page.sh<=g.page.h+1&&g.root.sh<=g.root.h+1&&g.root.sw<=g.root.w+1,JSON.stringify(g));
-     assert.ok(g.list.h>0&&g.detail.h>0&&g.list.sw<=g.list.w+1&&g.detail.sw<=g.detail.w+1,JSON.stringify(g));
+     assert.ok(g.list.h>=96&&g.detail.h>=96&&g.list.sw<=g.list.w+1&&g.detail.sw<=g.detail.w+1,'list and detail must remain independently usable in short windows '+JSON.stringify({viewport,g}));
      assert.ok(viewport.width===1440?g.detail.x>g.list.x:g.detail.y>g.list.y,JSON.stringify(g));
      await ev("document.querySelector("+JSON.stringify(last)+").scrollIntoView({block:'nearest',inline:'nearest'})");
      await click(last);
