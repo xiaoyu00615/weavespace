@@ -62,14 +62,19 @@ public sealed partial class SpikeJob {
         return Path.GetFullPath(p);
     }
     static string Quote(string p){return "\""+p+"\"";}
-    static IntPtr FixtureEnvironment(){
+    static string FixtureEnvironmentText(){
         var env=new StringBuilder();
         foreach(string key in new[]{"SystemRoot","TEMP","TMP","WINDIR"}){
             string value=Environment.GetEnvironmentVariable(key);
             if(!String.IsNullOrEmpty(value))env.Append(key).Append('=').Append(value).Append('\0');
         }
-        env.Append('\0');return Marshal.StringToHGlobalUni(env.ToString());
+        env.Append('\0');
+        string result=env.ToString();
+        if(result.Length>32767)throw new InvalidOperationException("minimal environment block exceeds 32767 UTF-16 characters");
+        return result;
     }
+    public static int GetFixtureEnvironmentCharacterCount(){return FixtureEnvironmentText().Length;}
+    static IntPtr FixtureEnvironment(){return Marshal.StringToHGlobalUni(FixtureEnvironmentText());}
     // Only the inert Node marker fixture. No shell, arbitrary argument list,
     // PID reopening, raw HANDLE export or fallback after attribute failure.
     public OwnedFixture CreateSuspendedFixture(string node,string script,string marker,bool exitAfterMarker,SpikeJob inner,SpikeJob parent=null,bool detached=false){
