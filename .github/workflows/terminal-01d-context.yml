@@ -1,0 +1,48 @@
+name: WeaveSpace TERMINAL-01D context isolation and package audit
+on:
+  push:
+    branches: [feat/terminal-01d-context]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-context:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Initialize isolated evidence
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'checkout mismatch' }
+          $evidence = Join-Path $env:RUNNER_TEMP "terminal-01d-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory $evidence | Out-Null
+          "SPIKE_EVIDENCE=$evidence" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          $chrome = @((Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),(Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (!$chrome) { throw 'Chrome not found' }
+          "SPIKE_CHROME=$chrome" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Real browser synthetic isolation fixture
+        run: |
+          node tests/spikes/terminal/security/context-browser.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/context.log"
+          if ($LASTEXITCODE -ne 0) { throw 'browser context PoC failed' }
+      - name: Verify exact registry bytes and metadata
+        if: always()
+        run: |
+          node tests/spikes/terminal/audit-packages.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/package-audit.log"
+          if ($LASTEXITCODE -ne 0) { throw 'package inventory failed' }
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminal-01d-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.SPIKE_EVIDENCE }}
+          if-no-files-found: error
