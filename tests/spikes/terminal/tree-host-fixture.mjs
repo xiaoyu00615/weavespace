@@ -9,12 +9,15 @@ import {createWindowsPtyAdapter} from '../../../plugins/terminal/host/windows-pt
 import {canDeactivateTerminal} from '../../../packages/contracts/terminal.ts';
 
 const [mode,root]=process.argv.slice(2);
-const known=['close','host-crash','owner-crash','worker-crash','interrupt'];
+const faultModes=['blocked-close','blocked-host-crash','close-proof-failure'];
+const known=['close','host-crash','owner-crash','worker-crash','interrupt',...faultModes];
 assert.ok(known.includes(mode)&&root&&process.platform==='win32');
 const require=createRequire(import.meta.url);
 const profileId=mode==='interrupt'?'windows-powershell-5.1':'cmd';
+if(faultModes.includes(mode))writeFileSync(join(root,'fault-mode.txt'),mode);
 const adapter=createWindowsPtyAdapter({ptyModuleEntry:require.resolve('node-pty'),
-  jobModuleEntry:require.resolve('@seydx/win-job'),cwd:root,profileId,startupMs:20000,cleanupMs:8000});
+  jobModuleEntry:require.resolve(faultModes.includes(mode)?'./fault-job-fixture.cjs':'@seydx/win-job'),
+  cwd:root,profileId,startupMs:20000,cleanupMs:8000});
 const deadline=ms=>fn=>{const t=setTimeout(fn,ms);return ()=>clearTimeout(t);};
 const s=createSessionSupervisor({limits:{maxActive:1,maxRecords:2},acquire:adapter.acquire,
   scheduleStartupDeadline:deadline(25000),scheduleDeadline:deadline(12000)});
@@ -68,7 +71,7 @@ try{
   }
   const close=await s.close(a.handle);
   assert.equal(adapter.write(a.handle,'x'),false);
-  const uncertain=mode==='owner-crash';
+  const uncertain=mode==='owner-crash'||faultModes.includes(mode);
   assert.deepEqual(close,{status:uncertain?'unconfirmed':'released'});
   assert.equal(read().phase,uncertain?'closing':mode==='worker-crash'?'failed':'closed');
   assert.equal(canDeactivateTerminal(s.activity()),!uncertain);

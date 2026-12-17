@@ -1,4 +1,6 @@
-param([Parameter(Mandatory=$true)][string]$Evidence)
+param([Parameter(Mandatory=$true)][string]$Evidence,
+  [ValidateSet('close','host-crash','owner-crash','worker-crash','interrupt','blocked-close','blocked-host-crash','close-proof-failure')]
+  [string[]]$Cases=@('close','host-crash','owner-crash','worker-crash','interrupt'))
 $ErrorActionPreference='Stop'
 $here=$PSScriptRoot
 $node=& node -p 'process.execPath'
@@ -55,10 +57,10 @@ function Gone($handles,[int]$ms=12000){
 $results=@()
 $canary=Start-Fixture @('-e','setInterval(()=>{},1000)') $Evidence
 try{
-  foreach($mode in @('close','host-crash','owner-crash','worker-crash','interrupt')){
+  foreach($mode in $Cases){
     $dir=Join-Path $Evidence $mode
     New-Item -ItemType Directory -Force $dir|Out-Null
-    $hostProc=$null;$handles=@{};$before=@();$left=@();$result=$null
+    $hostProc=$null;$handles=@{};$before=@();$left=@();$result=$null;$fault=$null;$hostResult=$null;$elapsedMs=$null
     try{
       $hostProc=Start-Fixture @('--experimental-strip-types',(Join-Path $here 'tree-host-fixture.mjs'),$mode,$dir) $dir
       $ready=Wait-Json (Join-Path $dir 'ready.json') $hostProc
@@ -83,11 +85,18 @@ try{
         $before+=@{role=$entry.Key;pid=$entry.Value.Id;startUtc=$entry.Value.StartTime.ToUniversalTime().ToString('o')}
       }
       $before|ConvertTo-Json -Depth 4|Set-Content (Join-Path $dir 'live-handles.json')
+      $actionAt=[DateTime]::UtcNow
       if($mode -eq 'host-crash'){$hostProc.Kill()}
       else{
         if($mode -eq 'owner-crash'){$handles.owner.Kill()}
         if($mode -eq 'worker-crash'){$handles.worker.Kill()}
         New-Item -ItemType File -Force (Join-Path $dir 'action.flag')|Out-Null
+        if($mode -eq 'blocked-host-crash'){
+          $fault=Wait-Json (Join-Path $dir 'native-fault.json') $hostProc 5000
+          if($fault.mode -ne $mode -or $fault.kind -ne 'terminate-block' -or $fault.ownerPid -ne $handles.owner.Id){throw 'blocking fault identity mismatch'}
+          foreach($role in @('owner','worker','shell','child')){if($handles[$role].HasExited){throw 'blocked crash live precondition lost'}}
+          $hostProc.Kill()
+        }
         if($mode -eq 'interrupt'){
           if(!$handles.child.WaitForExit(10000)){throw 'Ctrl+C did not terminate live child'}
           foreach($role in @('owner','worker','shell')){if($handles[$role].HasExited){throw 'Ctrl+C destroyed interactive session'}}
@@ -95,23 +104,31 @@ try{
         }
       }
       if(!$hostProc.WaitForExit(45000)){throw 'fixture host did not exit'}
+      $elapsedMs=[int]([DateTime]::UtcNow-$actionAt).TotalMilliseconds
+      if($mode -in @('blocked-close','close-proof-failure')){
+        $fault=Get-Content -LiteralPath (Join-Path $dir 'native-fault.json') -Raw|ConvertFrom-Json
+        $kind=if($mode -eq 'blocked-close'){'terminate-block'}else{'close-proof-failure'}
+        if($fault.mode -ne $mode -or $fault.kind -ne $kind -or $fault.ownerPid -ne $handles.owner.Id){throw 'fault injection evidence mismatch'}
+        if($mode -eq 'blocked-close' -and $elapsedMs -gt 15000){throw 'Host watchdog exceeded fixture bound'}
+      }
       $left=Gone $handles
-      if($mode -ne 'host-crash'){
+      if($mode -notin @('host-crash','blocked-host-crash')){
         $hostResult=Get-Content -LiteralPath (Join-Path $dir 'host-result.json') -Raw|ConvertFrom-Json
         if($hostProc.ExitCode -ne 0 -or !$hostResult.ok){throw 'Host lifecycle assertion failed'}
       }else{$hostResult=$null}
       if($left.Count -ne 0 -or $canary.HasExited){throw 'owned process survived or canary terminated'}
-      $result=@{case=$mode;ok=$true;liveBefore=$before;survivors=$left;canaryAlive=$true;hostResult=$hostResult}
+      $result=@{case=$mode;ok=$true;liveBefore=$before;survivors=$left;canaryAlive=$true;hostResult=$hostResult;fault=$fault;hostElapsedMs=$elapsedMs}
     }catch{
       $left=@(foreach($entry in $handles.GetEnumerator()){if(!$entry.Value.HasExited){@{role=$entry.Key;pid=$entry.Value.Id}}})
-      $result=@{case=$mode;ok=$false;error=$_.Exception.Message;liveBefore=$before;survivors=$left;canaryAlive=!$canary.HasExited}
+      $result=@{case=$mode;ok=$false;error=$_.Exception.Message;liveBefore=$before;survivors=$left;canaryAlive=!$canary.HasExited;hostResult=$hostResult;fault=$fault;hostElapsedMs=$elapsedMs}
     }finally{
       # First preserve observed failure, then clean only retained fixture handles.
       $result|ConvertTo-Json -Depth 8|Set-Content (Join-Path $dir 'verified-result.json')
       $results+=,$result
       if($null -ne $hostProc){try{if(!$hostProc.HasExited){$hostProc.Kill();$null=$hostProc.WaitForExit(5000)}}catch{};$hostProc.Dispose()}
       foreach($entry in $handles.GetEnumerator()){try{if(!$entry.Value.HasExited){$entry.Value.Kill();$null=$entry.Value.WaitForExit(5000)}}catch{};$entry.Value.Dispose()}
-      Write-Output ("T03CC1-{0} {1}" -f $mode, $(if($result.ok){'PASS'}else{'FAIL'}))
+      $gate=if($mode -in @('blocked-close','blocked-host-crash','close-proof-failure')){'T03CC2'}else{'T03CC1'}
+      Write-Output ("{0}-{1} {2}" -f $gate,$mode,$(if($result.ok){'PASS'}else{'FAIL'}))
     }
   }
 }finally{
@@ -119,4 +136,4 @@ try{
   $canary.Dispose()
   $results|ConvertTo-Json -Depth 9|Set-Content (Join-Path $Evidence 'summary.json')
 }
-if($results.Count -ne 5 -or @($results|Where-Object {!$_.ok}).Count -ne 0){throw 'T03CC1 real tree verification failed'}
+if($results.Count -ne $Cases.Count -or @($results|Where-Object {!$_.ok}).Count -ne 0){throw 'real tree verification failed'}
