@@ -70,10 +70,82 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'core typecheck failed' }
           npm --prefix apps/server run typecheck
           if ($LASTEXITCODE -ne 0) { throw 'Host typecheck failed' }
+      - name: Checkout unchanged main baseline for environment control
+        uses: actions/checkout@v4
+        with:
+          ref: a1aa70bf427e405a1bf9c6ebc4d79000855ca5af
+          path: terminal-baseline-control
+          persist-credentials: false
+      - name: Record unchanged baseline under original TEMP
+        run: |
+          $ErrorActionPreference='Stop'
+          $PSNativeCommandUseErrorActionPreference=$false
+          if ((git -C terminal-baseline-control rev-parse HEAD) -ne 'a1aa70bf427e405a1bf9c6ebc4d79000855ca5af') { throw 'baseline mismatch' }
+          node --input-type=module -e "import {tmpdir} from 'node:os';import {realpathSync} from 'node:fs';console.log(JSON.stringify({literal:tmpdir(),native:realpathSync.native(tmpdir())}))" | Tee-Object host-original-temp.json
+          if ($LASTEXITCODE -ne 0) { throw 'TEMP inspection failed' }
+          Push-Location terminal-baseline-control
+          try {
+            node --experimental-strip-types --test tests/suites/49-s11ux02b03r1-fixes.test.ts 2>&1 | Tee-Object ../host-baseline-original.tap
+            $rc=$LASTEXITCODE
+            "baseline-original=$rc" | Set-Content ../host-exits.log
+          } finally { Pop-Location }
+      - name: Establish owned canonical TEMP (reuse existing CI pattern)
+        run: |
+          $ErrorActionPreference='Stop'
+          $info = node --input-type=module -e "import {realpathSync,mkdtempSync,statSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';const old=tmpdir(),native=realpathSync.native(old),owned=mkdtempSync(join(native,'ws-terminal-02bb-')),s=statSync(owned,{bigint:true}),p=statSync(old,{bigint:true});if(s.dev!==p.dev)throw Error('volume changed');console.log(JSON.stringify({old,native,owned,dev:s.dev.toString(),ino:s.ino.toString(),birthtimeNs:s.birthtimeNs.toString()}))"
+          if ($LASTEXITCODE -ne 0 -or -not $info) { throw 'TEMP creation failed' }
+          $row=$info | ConvertFrom-Json
+          "WS_CI_OWNED_TEMP=$($row.owned)" >> $env:GITHUB_ENV
+          "WS_CI_OWNED_TEMP_TOKEN=$($row.dev):$($row.ino):$($row.birthtimeNs)" >> $env:GITHUB_ENV
+          "TEMP=$($row.owned)" >> $env:GITHUB_ENV
+          "TMP=$($row.owned)" >> $env:GITHUB_ENV
+          $info | Set-Content host-canonical-temp.json
+      - name: Reuse actual ordinary-root and junction safety controls
+        run: |
+          $ErrorActionPreference='Stop'
+          node --input-type=module -e "import {realpathSync} from 'node:fs';import {tmpdir} from 'node:os';const p=tmpdir();if(p!==process.env.WS_CI_OWNED_TEMP||p.toLowerCase()!==realpathSync.native(p).toLowerCase())process.exitCode=1"
+          if ($LASTEXITCODE -ne 0) { throw 'canonical TEMP mismatch' }
+          node tools/dev/ci-environment-probe.mjs 2>&1 | Tee-Object host-root-controls.log
+          if ($LASTEXITCODE -ne 0) { throw 'root controls failed' }
+          $events=@(Get-Content host-root-controls.log | Where-Object { $_ -match '^\{' } | ForEach-Object { $_ | ConvertFrom-Json })
+          $ordinary=@($events | Where-Object { $_.event -eq 'ordinary' -and $_.inspection.status -eq 'READY' -and $_.volume.value.FileSystem -eq 'NTFS' })
+          $links=@($events | Where-Object { $_.event -eq 'link-control' -and $_.status -eq 'REJECTED' -and $_.inspection.status -eq 'UNAVAILABLE' -and $_.link.value -eq $true })
+          if ($ordinary.Count -ne 3 -or $links.Count -ne 3) { throw 'Incomplete real NTFS controls' }
+      - name: Run unchanged baseline with canonical TEMP
+        run: |
+          $ErrorActionPreference='Stop'
+          $PSNativeCommandUseErrorActionPreference=$false
+          Push-Location terminal-baseline-control
+          try {
+            node --experimental-strip-types --test tests/suites/49-s11ux02b03r1-fixes.test.ts 2>&1 | Tee-Object ../host-baseline-canonical.tap
+            $rc=$LASTEXITCODE
+            "baseline-canonical=$rc" | Add-Content ../host-exits.log
+            if ($rc -ne 0) { throw 'unchanged baseline regression failed' }
+          } finally { Pop-Location }
       - name: Existing real Host security and Store lifecycle controls
         run: |
           node --experimental-strip-types --test tests/spikes/terminal/security/origin-boundary.test.mjs tests/suites/49-s11ux02b03r1-fixes.test.ts 2>&1 | Tee-Object host-regression.tap
-          if ($LASTEXITCODE -ne 0) { throw 'Host regression failed' }
+          $rc=$LASTEXITCODE
+          "candidate-canonical=$rc" | Add-Content host-exits.log
+          if ($rc -ne 0) { throw 'Host regression failed' }
+      - name: Cleanup only identity-verified owned TEMP
+        if: always() && !cancelled()
+        run: |
+          $p=$env:WS_CI_OWNED_TEMP
+          if (-not $p) { exit 0 }
+          if ((Split-Path -Leaf $p) -notmatch '^ws-terminal-02bb-[A-Za-z0-9]+
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminal-02bb-host-regression-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            host-*.tap
+            host-*.log
+            host-*.json
+          if-no-files-found: error
+) { throw 'Unexpected owned TEMP name' }
+          node --input-type=module -e "import {lstatSync,realpathSync,rmSync} from 'node:fs';const p=process.env.WS_CI_OWNED_TEMP,s=lstatSync(p,{bigint:true}),token=[s.dev,s.ino,s.birthtimeNs].join(':');if(!s.isDirectory()||s.isSymbolicLink()||realpathSync.native(p).toLowerCase()!==p.toLowerCase()||token!==process.env.WS_CI_OWNED_TEMP_TOKEN)throw Error('Owned TEMP identity changed; refusing cleanup');rmSync(p,{recursive:true});console.log('Removed identity-verified owned TEMP')" 2>&1 | Tee-Object host-cleanup.log
+          if ($LASTEXITCODE -ne 0) { throw 'TEMP cleanup failed' }
       - name: Preserve regression logs
         if: always()
         uses: actions/upload-artifact@v4
