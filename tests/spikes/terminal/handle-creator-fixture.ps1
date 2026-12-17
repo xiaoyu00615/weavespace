@@ -2,6 +2,7 @@ param(
     [Parameter(Mandatory=$true)][ValidateSet('job-list','unassigned')][string]$Mode,
     [Parameter(Mandatory=$true)][string]$StartGate,
     [Parameter(Mandatory=$true)][string]$CreateGate,
+    [Parameter(Mandatory=$true)][string]$CleanupHandleFile,
     [Parameter(Mandatory=$true)][string]$ReadyCleanup,
     [Parameter(Mandatory=$true)][string]$ReadyTarget,
     [Parameter(Mandatory=$true)][string]$ReleaseGate,
@@ -21,12 +22,11 @@ try{
         Start-Sleep -Milliseconds 20
     }
     Add-Type -Path @((Join-Path $here 'SpikeJob.cs'),(Join-Path $here 'SpikeHandleLaunch.cs'))
-    $cleanup=[SpikeJob]::new()
-    $cleanup.AssignCurrentProcess()
-    $remoteCleanup=$cleanup.DuplicateJobHandleTo($ParentPid)
+    $remoteCleanup=[Convert]::ToInt64([IO.File]::ReadAllText($CleanupHandleFile).Trim(),16)
+    $cleanup=[SpikeJob]::AttachExistingHandle($remoteCleanup)
     [IO.File]::WriteAllText($ReadyCleanup,(ConvertTo-Json -Compress ([ordered]@{
-        creatorAssignedToCleanup=$cleanup.ContainsCurrentProcess()
-        cleanupHandleHex=$remoteCleanup.ToString('X')
+        cleanupHandleAttached=$true
+        cleanupActiveProcesses=$cleanup.GetActiveProcessCount()
     })),[Text.Encoding]::UTF8)
     while(!(Test-Path -LiteralPath $CreateGate)){
         if($timer.ElapsedMilliseconds -gt 25000){throw 'creator create gate timeout'}
@@ -34,17 +34,19 @@ try{
     }
     $terminal=[SpikeJob]::new()
     if($Mode -eq 'job-list'){
-        # Explicit ordered hierarchy: inherited test cleanup Job, then terminal Job.
+        # Proposed path: assign outer cleanup + inner terminal Job at creation.
         $target=$terminal.CreateSuspendedFixture($Node,$Fixture,$Marker,$false,$null,$cleanup,$true)
     }else{
-        # Negative control: suspended process exists in cleanup Job, but not terminal Job.
+        # Legacy contrast: create suspended, assign only outer Job, then creator
+        # dies before the later inner terminal Job assignment.
         $target=$terminal.CreateSuspendedUnassignedFixture($Node,$Fixture,$Marker,$false,$true)
+        $target.AssignTo($cleanup)
     }
     $inTerminal=$target.IsIn($terminal)
     $inCleanup=$target.IsIn($cleanup)
     if($Mode -eq 'job-list' -and !$inTerminal){throw 'creation-time JOB_LIST membership missing'}
-    if($Mode -eq 'unassigned' -and $inTerminal){throw 'unassigned control unexpectedly joined terminal Job'}
-    if(!$inCleanup){throw 'target did not inherit the independent cleanup Job'}
+    if($Mode -eq 'unassigned' -and $inTerminal){throw 'suspended-assign control unexpectedly joined terminal Job'}
+    if(!$inCleanup){throw 'target not associated with outer cleanup Job'}
     if(Test-Path -LiteralPath $Marker){throw 'target executed before explicit resume'}
     $remoteTarget=$target.DuplicateProcessHandleTo($ParentPid)
     [IO.File]::WriteAllText($ReadyTarget,(ConvertTo-Json -Compress ([ordered]@{
