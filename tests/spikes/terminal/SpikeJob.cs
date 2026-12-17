@@ -1,8 +1,8 @@
-// Test-only Windows Job Object handle owner. No production dependency.
+// Test-only Windows Job Object owner.
 using System;
 using System.ComponentModel;
-using System.Runtime.InteropServices;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 public sealed class SpikeJob : IDisposable {
     [StructLayout(LayoutKind.Sequential)] struct Basic {
         public long ProcessTime, JobTime;
@@ -16,21 +16,20 @@ public sealed class SpikeJob : IDisposable {
         public ulong ReadOps, WriteOps, OtherOps, ReadBytes, WriteBytes, OtherBytes;
     }
     [StructLayout(LayoutKind.Sequential)] struct Extended {
-        public Basic Basic;
-        public Io Io;
+        public Basic Basic; public Io Io;
         public UIntPtr ProcessMemory, JobMemory, PeakProcessMemory, PeakJobMemory;
     }
     [DllImport("kernel32.dll", SetLastError=true)] static extern IntPtr CreateJobObjectW(IntPtr a, IntPtr n);
     [DllImport("kernel32.dll", SetLastError=true)] static extern bool SetInformationJobObject(IntPtr h, int c, ref Extended info, uint len);
     [DllImport("kernel32.dll", SetLastError=true)] static extern bool AssignProcessToJobObject(IntPtr h, IntPtr p);
     [DllImport("kernel32.dll", SetLastError=true)] static extern bool IsProcessInJob(IntPtr p, IntPtr h, out bool result);
+    [DllImport("kernel32.dll", SetLastError=true)] static extern bool QueryInformationJobObject(IntPtr h,int c,IntPtr info,uint len,out uint returned);
     [DllImport("kernel32.dll", SetLastError=true)] static extern bool CloseHandle(IntPtr h);
     IntPtr handle;
     public SpikeJob() {
         handle=CreateJobObjectW(IntPtr.Zero, IntPtr.Zero);
         if(handle==IntPtr.Zero) throw new Win32Exception();
-        var info=new Extended();
-        info.Basic.Flags=0x2000; // KILL_ON_JOB_CLOSE, no breakaway flags
+        var info=new Extended(); info.Basic.Flags=0x2000;
         if(!SetInformationJobObject(handle,9,ref info,(uint)Marshal.SizeOf<Extended>())) {
             int error=Marshal.GetLastWin32Error(); Dispose(); throw new Win32Exception(error);
         }
@@ -46,10 +45,29 @@ public sealed class SpikeJob : IDisposable {
         if(!IsProcessInJob(p.Handle,handle,out result)) throw new Win32Exception();
         return result;
     }
-    public void Dispose() {
-        if(handle!=IntPtr.Zero) {
-            var h=handle; handle=IntPtr.Zero;
-            if(!CloseHandle(h)) throw new Win32Exception();
+    public long[] GetProcessIds() {
+        if(handle==IntPtr.Zero) throw new ObjectDisposedException("SpikeJob");
+        int capacity=64;
+        while(true) {
+            int bytes=8+capacity*IntPtr.Size;
+            IntPtr buffer=Marshal.AllocHGlobal(bytes);
+            try {
+                uint returned;
+                bool ok=QueryInformationJobObject(handle,3,buffer,(uint)bytes,out returned);
+                int assigned=Marshal.ReadInt32(buffer,0);
+                int count=Marshal.ReadInt32(buffer,4);
+                if(!ok) {
+                    int error=Marshal.GetLastWin32Error();
+                    if(error==234 || error==122) { capacity=Math.Max(capacity*2,assigned); continue; }
+                    throw new Win32Exception(error);
+                }
+                var ids=new long[count];
+                for(int i=0;i<count;i++) ids[i]=Marshal.ReadIntPtr(buffer,8+i*IntPtr.Size).ToInt64();
+                return ids;
+            } finally { Marshal.FreeHGlobal(buffer); }
         }
+    }
+    public void Dispose() {
+        if(handle!=IntPtr.Zero) { var h=handle; handle=IntPtr.Zero; if(!CloseHandle(h)) throw new Win32Exception(); }
     }
 }
