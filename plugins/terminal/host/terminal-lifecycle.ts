@@ -24,6 +24,10 @@ export function createTerminalLifecycle(raw:unknown){
   if(!o||!gate||!clients||!confirmation||typeof o.isDisposed!=='function'||typeof o.scheduleDeadline!=='function'||
     !duration(o.checkMs)||!duration(o.checkTimeoutMs)||o.checkTimeoutMs<o.checkMs||!duration(o.shutdownMs))
     throw Error('Invalid terminal lifecycle options');
+  // Capture the validated functions; nested callbacks retain non-null types.
+  const {sweep,shutdown:shutdownClients}=clients;
+  const {refresh,shutdown:shutdownGate}=gate;
+  const {shutdown:shutdownConfirmation}=confirmation;
   const disposed=o.isDisposed as Action,schedule=o.scheduleDeadline as (ms:number,fn:()=>void)=>unknown;
   const checkMs=o.checkMs,checkTimeoutMs=o.checkTimeoutMs,shutdownMs=o.shutdownMs;
   const periodic:Slot={},checkDeadline:Slot={},stopDeadline:Slot={};
@@ -77,7 +81,7 @@ export function createTerminalLifecycle(raw:unknown){
     if(sealed){clear(checkDeadline);return;}
     // Start both checks synchronously. An uncertain client close must not
     // postpone checking unrelated sessions.
-    const jobs=[invoke(clients.sweep),invoke(gate.refresh)];
+    const jobs=[invoke(sweep),invoke(refresh)];
     void Promise.all(jobs).then(results=>{
       if(sealed)return;
       clear(checkDeadline);checking=false;
@@ -104,7 +108,7 @@ export function createTerminalLifecycle(raw:unknown){
     }
     // Local owner seals before aborting the gate's dialog. Gate seals new
     // sessions; client shutdown invalidates every retained connection.
-    const jobs=[invoke(confirmation.shutdown),invoke(gate.shutdown),invoke(clients.shutdown)];
+    const jobs=[invoke(shutdownConfirmation),invoke(shutdownGate),invoke(shutdownClients)];
     clear(periodic);clear(checkDeadline);
     if(!arm(stopDeadline,shutdownMs,()=>finish(false)))finish(false);
     void Promise.all(jobs).then(results=>finish(results.every(r=>r.status==='released')));
