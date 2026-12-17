@@ -80,3 +80,11 @@ Candidate `4508b009f481e70020f6e90f8bc71c6a0baa6de0`; native Run 50098626598/job
 No raw HANDLE was exported to JS; no target was opened or terminated by PID. This is a test-only first-party C++17 / Node-API v8 async-work feasibility proof, not production startup or ConPTY. It does not claim to interrupt CreateProcessW while inside the kernel. A 30-second fail-closed watchdog was added in successor `ad914721833b7e92de9bb24a1d6e182988611838`; follow-up CI is pending. Dual Run 50098626659 Ubuntu 187/187 passed; Windows encountered one unrelated existing root-security/volume-probe PowerShell spawn timeout and the failed job was requeued without test relaxation.
 
 Next: H08-RED-04 exact frame-size boundaries, 128 KiB queue-byte cap, unrelated inheritable-handle canary exclusion, environment-block limits and forced owner/worker exit cleanup. H08 GREEN and H02 production migration remain HOLD.
+
+
+## H08-RED-03 final — watchdog-inclusive async native proof
+Final watchdog-inclusive candidate `f027f72bc66576c98b001da9643864f6c175113c`. Native Run 50099850170/job 154468258078 passed: H08-RED-03 7/7, native regression 48/48, H07 and H08-RED-01/02 all PASS. Dual Run 50099850169 passed Windows 187/187 and Ubuntu 187/187, zero fail/cancel/skip/TODO. The earlier Windows volume-probe timeout in Run 50098626659 was preserved; rerunning only failed jobs also passed Windows and Ubuntu 187/187.
+
+Artifact 17139170077: 112 files, SHA256 `43917ec3fd9e6adb7b52bc3c8a42ba0270f0863f2b9a15bad1c24d16926899f7`, ZIP CRC PASS. Node v22.23.5, runtime N-API 10, addon target N-API 8, Windows Server 2025 Datacenter x64. Event loop advanced 36 ticks during bounded native work. Abort-before/during create, abort after CreateProcessW before ResumeThread, late-result cleanup, concurrent operation isolation and post-completion cancel all passed. The 30-second fail-closed watchdog is included and was not triggered. No raw HANDLE exposure, PID open/termination, production startup or ConPTY claim.
+
+Next: H08-RED-04A exact accepted frame boundaries, 128 KiB pending-byte queue, inheritable-handle canary exclusion and environment-block ceiling; then H08-RED-04B forced owner/worker exit cleanup. H08 GREEN and H02 production migration remain HOLD.
