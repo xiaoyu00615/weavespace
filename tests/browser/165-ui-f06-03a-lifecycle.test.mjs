@@ -49,27 +49,48 @@ try{
  await wait("document.querySelector('[data-lifecycle-ready]')?.dataset.lifecycleReady==='true'");
  await test('T02BA-terminal-UI-enable-reload-disable',async()=>{
    const select='[data-plugin-select="weavespace.terminal"]',toggle='[data-plugin="weavespace.terminal"]';
-   const prefKey='ws:preferences:v1:plugin-extensions',dockKey='ws:preferences:v1:bottom-dock';
+   const keys=['ws:preferences:v1:plugin-extensions','ws:preferences:v1:bottom-dock','ws:preferences:v1:plugin-catalog-view'];
+   const [prefKey]=keys;
    const terminalTab='.ws-dock [role=tab][id$="-tab-weavespace.terminal:terminal"]';
    const active=v=>"document.querySelector("+JSON.stringify(toggle)+")?.dataset.active==="+JSON.stringify(v);
    const saved=v=>"JSON.parse(localStorage.getItem("+JSON.stringify(prefKey)+")||'{}').overrides?.['weavespace.terminal']==="+v;
-   await wait(exists(select));await click(select);await wait(active('false'));
-   await click('#p06b-legacy');await wait(exists('.ws-dock__toggle'));
-   if(await ev("document.querySelector('.ws-dock__toggle').getAttribute('aria-expanded')==='false'"))await click('.ws-dock__toggle');
-   assert.equal(await ev(exists(terminalTab)),false);
-   await nativeClick(toggle);await wait(active('true'));await wait(saved(true));await wait(exists(terminalTab));
-   await click(terminalTab);
-   await wait("document.querySelector('.ws-dock [role=tabpanel]:not([hidden])')?.textContent.includes('终端执行功能尚未开放')");
-   await shot('terminal-inert-enabled');
-   await reloadCatalog();await click(select);await wait(active('true'));
-   await click('#p06b-legacy');await wait(exists(terminalTab));
-   assert.equal(await ev("document.querySelector("+JSON.stringify(terminalTab)+")?.getAttribute('aria-selected')"),'true');
-   await nativeClick(toggle);await wait(active('false'));await wait(saved(false));await wait("!document.querySelector("+JSON.stringify(terminalTab)+")");
-   await reloadCatalog();await click(select);await wait(active('false'));
-   await click('#p06b-legacy');await wait(exists('.ws-dock__toggle'));
-   assert.equal(await ev(exists(terminalTab)),false);
-   await ev("localStorage.removeItem("+JSON.stringify(dockKey)+");localStorage.removeItem("+JSON.stringify(prefKey)+")");
-   await reloadCatalog();
+   const prior=await ev("("+JSON.stringify(keys)+").map(k=>localStorage.getItem(k))");
+   const hit=async sel=>{
+     try{await nativeClick(sel);}
+     catch(e){
+       const facts=await ev("(()=>{const e=document.querySelector("+JSON.stringify(sel)+");if(!e)return {missing:true};const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,h=document.elementFromPoint(x,y);return {rect:{x:r.x,y:r.y,w:r.width,h:r.height},viewport:{w:innerWidth,h:innerHeight},disabled:e.disabled??null,hit:h?{tag:h.tagName,id:h.id,cls:String(h.className)}:null,scroll:{x:scrollX,y:scrollY}}})()");
+       report.snapshots.push({case:'T02BA-hit-failure',selector:sel,...facts});await shot('terminal-hit-failure');throw e;
+     }
+   };
+   const catalog=async fresh=>{
+     await click(fresh?'#terminal-frame':'#terminal-catalog');
+     await wait(exists('[data-plugin-view="list"]'));
+     if(await ev("document.querySelector('[data-plugin-view=\"list\"]').getAttribute('aria-pressed')!=='true'"))await hit('[data-plugin-view="list"]');
+     await wait(exists(select));await hit(select);await wait(exists(toggle));
+   };
+   const dock=async()=>{
+     await click('#terminal-dock');await wait(exists('.ws-dock__toggle'));
+     if(await ev("document.querySelector('.ws-dock__toggle').getAttribute('aria-expanded')==='false'"))await hit('.ws-dock__toggle');
+     await wait(exists('.ws-dock__tabs'));
+   };
+   try{
+     await catalog(true);await wait(active('false'));
+     await dock();assert.equal(await ev(exists(terminalTab)),false);
+     await catalog(false);await hit(toggle);await wait(active('true'));await wait(saved(true));
+     await dock();await wait(exists(terminalTab));await hit(terminalTab);
+     await wait("document.querySelector('.ws-dock [role=tabpanel]:not([hidden])')?.textContent.includes('终端执行功能尚未开放')");
+     await shot('terminal-inert-enabled');
+     await reloadCatalog();await catalog(true);await wait(active('true'));
+     await dock();await wait(exists(terminalTab));
+     assert.equal(await ev("document.querySelector("+JSON.stringify(terminalTab)+")?.getAttribute('aria-selected')"),'true');
+     await catalog(false);await hit(toggle);await wait(active('false'));await wait(saved(false));
+     await dock();assert.equal(await ev(exists(terminalTab)),false);
+     await reloadCatalog();await catalog(true);await wait(active('false'));
+     await dock();assert.equal(await ev(exists(terminalTab)),false);
+   }finally{
+     await ev("(()=>{const k="+JSON.stringify(keys)+",v="+JSON.stringify(prior)+";k.forEach((x,i)=>v[i]===null?localStorage.removeItem(x):localStorage.setItem(x,v[i]));})()");
+     await reloadCatalog();
+   }
  });
  await test('A01-direct-registration-and-activation-publish',async()=>{
    assert.equal(await ev(exists(button)),false);

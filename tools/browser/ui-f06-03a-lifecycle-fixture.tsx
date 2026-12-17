@@ -147,6 +147,7 @@ function Fixture(){
   const runP06a=()=>{setP06aResult('pending');void probeProtectedWorkbench().then(result=>setP06aResult(JSON.stringify(result)),error=>setP06aResult(String(error)));};
   const [allowed,setAllowed]=useState(false);
   const [catalogFrame,setCatalogFrame]=useState(false);
+  const [terminalFrame,setTerminalFrame]=useState<'catalog'|'dock'|null>(null);
   const [bindingProbe,setBindingProbe]=useState<'off'|'legacy'|'empty'>('off');
   const [recoveryMode,setRecoveryMode]=useState<'missing'|'fault'|null>(null);
   const [managerRecoveryMode,setManagerRecoveryMode]=useState<'missing'|'fault'|null>(null);
@@ -181,6 +182,12 @@ function Fixture(){
   };
   if(recoveryMode)return <WorkbenchRecoveryFixture key={recoveryMode} mode={recoveryMode} close={()=>setRecoveryMode(null)}/>;
   if(managerRecoveryMode)return <PluginManagerRecoveryFixture key={managerRecoveryMode} mode={managerRecoveryMode} close={()=>setManagerRecoveryMode(null)}/>;
+  if(terminalFrame)return <div data-lifecycle-ready={ready} style={{position:'fixed',inset:0,display:'grid',gridTemplateRows:'36px minmax(0,1fr)',overflow:'hidden'}}>
+    <div><button id="terminal-catalog" onClick={()=>setTerminalFrame('catalog')}>Catalog</button><button id="terminal-dock" onClick={()=>setTerminalFrame('dock')}>Dock</button></div>
+    {terminalFrame==='catalog'
+      ? <div style={{minHeight:0,display:'grid',gridTemplateColumns:'52px minmax(0,1fr)',gridTemplateRows:'minmax(0,1fr)',overflow:'hidden'}}><WorkbenchPageFrame title="插件" description="终端插件测试夹具" identity="terminal-catalog-fixture" kind="plugins"><PluginPanel/></WorkbenchPageFrame></div>
+      : <div style={{display:'flex',flexDirection:'column',minHeight:0,overflow:'hidden'}}><div style={{flex:1,minHeight:0}}/><BottomDock projectVisible/></div>}
+  </div>;
   if(catalogFrame)return <div data-lifecycle-ready={ready} style={{height:'100%',display:'grid',gridTemplateColumns:'52px minmax(0,1fr)',gridTemplateRows:'minmax(0,1fr)',overflow:'hidden'}}><WorkbenchPageFrame title="插件" description="目录布局测试夹具" identity="plugins-fixture" kind="plugins"><PluginPanel/></WorkbenchPageFrame></div>;
   return <div data-lifecycle-ready={ready}>
     <button id="p06a-probe" onClick={runP06a}>Protected workbench probe</button>
@@ -201,6 +208,7 @@ function Fixture(){
     <button id="p06b-empty" onClick={()=>setBindingProbe('empty')}>Empty region binding</button>
     <button id="p06b-close" onClick={()=>setBindingProbe('off')}>Close region probe</button>
     <button id="catalog-frame" onClick={openCatalogFrame}>Open catalog layout fixture</button>
+    <button id="terminal-frame" onClick={()=>setTerminalFrame('catalog')}>Open terminal layout fixture</button>
     <button id="register" onClick={register}>Register</button>
     <button id="direct-start" onClick={()=>direct(true)}>Direct start</button>
     <button id="direct-stop" onClick={()=>direct(false)}>Direct stop</button>
