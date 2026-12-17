@@ -1,0 +1,41 @@
+name: WeaveSpace TERMINAL-01C Host origin and trusted launcher security
+on:
+  push:
+    branches: [feat/terminal-01c-security]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-security-poc:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Verify exact Node and run Host security regression PoCs
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'checkout mismatch' }
+          if ((node --version) -ne 'v22.23.5') { throw 'Node mismatch' }
+          $evidence = Join-Path $env:RUNNER_TEMP "ws-terminal-01c-$env:GITHUB_RUN_ID"
+          New-Item -ItemType Directory -Force $evidence | Out-Null
+          "SPIKE_EVIDENCE=$evidence" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          node --experimental-strip-types --test tests/spikes/terminal/security/origin-boundary.test.mjs tests/spikes/terminal/security/launcher-approval.test.mjs 2>&1 | Tee-Object "$evidence/security-tests.tap"
+          if ($LASTEXITCODE -ne 0) { throw 'security regression PoC failed' }
+          node -e 'console.log(JSON.stringify({node:process.version,napi:process.versions.napi,platform:process.platform,arch:process.arch}))' | Set-Content "$evidence/platform.json"
+      - name: Preserve raw evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminal-01c-security-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env:SPIKE_EVIDENCE }}
+          if-no-files-found: error

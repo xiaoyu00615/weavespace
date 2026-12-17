@@ -51,3 +51,9 @@ Dock(现有) -> terminal plugin client/controller -> terminal-only authenticated
 
 - TERMINAL-01A PASS: Windows run 49972140135 / job 154032739037 / artifact 17077799843; CMD, Windows PowerShell 5.1, Unicode, resize, Ctrl+C, 12 independent lifecycle cycles, Job Object tree and unrelated-process negative control all pass. Details: [01A evidence](01a-spike.md).
 - TERMINAL-01B in progress: test Node Host ownership with @seydx/win-job 0.1.0 N-API package, abrupt Host/worker death, process cleanup, and standard npm ci under Windows PowerShell 5.1. This is a new candidate only, not an approved production dependency. Details: [01B evidence](01b-spike.md).
+
+
+## 2026-12-17 TERMINAL-01B final and 01C security gate
+
+- 01B PASS: Node 22 N-API Job Object owner, Host hard-crash, worker crash, descendant/ConPTY cleanup and unrelated canary; standard npm ci from Windows PowerShell 5.1 also passed. Run 49973636859 / job 154037668682 / artifact 17079717805. See [01B final evidence](01b-spike.md).
+- 01C in progress: real Host Origin/CSRF boundary and trusted parent-launcher IPC approval tests. Current same-origin renderer is trusted bundled code, not sandboxed; token is not plugin identity. See [01C security design](01c-security.md).
