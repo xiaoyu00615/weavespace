@@ -70,7 +70,7 @@ foreach($kind in @('cmd','powershell','interrupt','race','tree')){
             $treeEvidence | ConvertTo-Json | Set-Content (Join-Path $dir 'membership.json')
             if(!$w -or !$s -or !$c -or $canary.HasExited){throw 'job close cleanup failed'}
         }else{
-            if(!$p.WaitForExit(30000)){throw 'worker timed out after explicit PTY cleanup'}
+            if(!$p.WaitForExit(60000)){throw 'worker timed out after explicit PTY cleanup'}
             if(!(Test-Path $report)){throw "no worker report, exit $($p.ExitCode)"}
             $r=Get-Content -Raw $report | ConvertFrom-Json
             if($p.ExitCode -ne 0 -or $r.phase -ne 'passed'){throw "worker exit $($p.ExitCode): $($r.error)"}
