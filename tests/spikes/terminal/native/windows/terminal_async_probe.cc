@@ -17,6 +17,7 @@ struct Work {
     napi_async_work async = nullptr;
     std::atomic<bool> cancelled{false};
     std::atomic<bool> completed{false};
+    std::atomic<bool> nativeFinished{false};
     std::wstring nodePath;
     std::wstring scriptPath;
     std::wstring markerPath;
@@ -196,6 +197,7 @@ void TerminateAndWait(HANDLE process) {
 
 void Execute(napi_env, void* data) {
     auto work = *static_cast<std::shared_ptr<Work>*>(data);
+    struct FinishGuard { Work& work; ~FinishGuard() { work.nativeFinished.store(true); } } finish{*work};
     UniqueHandle job;
     UniqueHandle process;
     UniqueHandle thread;
@@ -395,7 +397,7 @@ napi_value Cancel(napi_env env, napi_callback_info info) {
     }
     auto* holder = static_cast<std::shared_ptr<Work>*>(data);
     auto work = *holder;
-    const bool accepted = !work->completed.load() && !work->cancelled.exchange(true);
+    const bool accepted = !work->completed.load() && !work->nativeFinished.load() && !work->cancelled.exchange(true);
     napi_value result;
     napi_get_boolean(env, accepted, &result);
     return result;
