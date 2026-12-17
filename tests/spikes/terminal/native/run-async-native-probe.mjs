@@ -18,6 +18,29 @@ const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'weavespace-terminal-asyn
 const results = [];
 const activeOperations = new Set();
 let observedTicks = 0;
+const watchdog = setTimeout(() => {
+  const summary = {
+    platform: process.platform,
+    arch: process.arch,
+    nodeVersion: process.version,
+    napiVersion: process.versions.napi,
+    osVersion: os.version(),
+    observedEventLoopTicks: observedTicks,
+    cases: results,
+    passed: results.filter(item => item.pass).length,
+    failed: 1,
+    pendingNativeOperations: activeOperations.size,
+    error: 'H08-RED-03 hard deadline: native work did not settle after cancellation',
+    usesNapiAsyncWork: true,
+    nativeHandlesExportedToJs: false,
+    targetOpenedByPid: false,
+    targetTerminatedByPid: false,
+    nativeCreateCallInterruptionClaimed: false
+  };
+  fs.writeFileSync(path.join(evidencePath, 'summary.json'), JSON.stringify(summary, null, 2) + '\n');
+  process.stderr.write('H08-RED-03 hard deadline; terminating probe process to close owned Job handles\n');
+  process.exit(124);
+}, 30000);
 
 function makeCase(name, delayBeforeMs = 0, delayAfterCreateMs = 0) {
   const directory = path.join(tempRoot, name);
@@ -211,6 +234,7 @@ try {
   process.stderr.write('H08-RED-03 FAIL: ' + (error?.stack || String(error)) + '\n');
   process.exitCode = 1;
 } finally {
+  clearTimeout(watchdog);
   for (const operation of activeOperations) addon.cancel(operation.token);
   await Promise.allSettled([...activeOperations].map(operation => operation.promise));
   fs.rmSync(tempRoot, { recursive: true, force: true });
