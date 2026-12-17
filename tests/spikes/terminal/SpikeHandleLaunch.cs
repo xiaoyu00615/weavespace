@@ -39,6 +39,20 @@ public sealed partial class SpikeJob {
     static void Require(bool ok) { if(!ok)throw new Win32Exception(Marshal.GetLastWin32Error()); }
     static bool InJob(IntPtr process,IntPtr job) {bool yes;Require(IsProcessInJob(process,job,out yes));return yes;}
     public static bool CreatorInAnyJob(){return InJob(GetCurrentProcess(),IntPtr.Zero);}
+    public void AssignCurrentProcess(){
+        RequireOpen();Require(AssignProcessToJobObject(handle,GetCurrentProcess()));
+        if(!ContainsCurrentProcess())throw new InvalidOperationException("creator not associated with cleanup Job");
+    }
+    public long DuplicateJobHandleTo(uint supervisorPid){
+        RequireOpen();if(supervisorPid==0)throw new ArgumentOutOfRangeException("supervisorPid");
+        IntPtr supervisor=OpenProcess(0x0040,false,supervisorPid);
+        if(supervisor==IntPtr.Zero)throw new Win32Exception(Marshal.GetLastWin32Error());
+        try{
+            IntPtr remote;
+            Require(DuplicateHandle(GetCurrentProcess(),handle,supervisor,out remote,0x0004,false,0));
+            return remote.ToInt64();
+        }finally{if(!CloseHandle(supervisor))throw new Win32Exception(Marshal.GetLastWin32Error());}
+    }
     void RequireOpen(){if(handle==IntPtr.Zero)throw new ObjectDisposedException("SpikeJob");}
     static string FixturePath(string p){
         if(String.IsNullOrEmpty(p)||!Path.IsPathRooted(p)||p.IndexOf('"')>=0||p.IndexOf('\0')>=0)
@@ -181,14 +195,33 @@ public sealed partial class SpikeJob {
 }
 
 public static class SpikeHandleSupervisor {
+    [StructLayout(LayoutKind.Sequential)] struct Accounting {
+        public long TotalUserTime, TotalKernelTime, ThisPeriodTotalUserTime, ThisPeriodTotalKernelTime;
+        public uint TotalPageFaultCount, TotalProcesses, ActiveProcesses, TotalTerminatedProcesses;
+    }
     [DllImport("kernel32.dll",SetLastError=true)] static extern uint WaitForSingleObject(IntPtr handle,uint ms);
     [DllImport("kernel32.dll",SetLastError=true)] static extern bool TerminateProcess(IntPtr process,uint code);
     [DllImport("kernel32.dll",SetLastError=true)] static extern bool CloseHandle(IntPtr handle);
+    [DllImport("kernel32.dll",SetLastError=true)] static extern uint GetProcessId(IntPtr process);
+    [DllImport("kernel32.dll",SetLastError=true)] static extern bool QueryInformationJobObject(IntPtr h,int c,ref Accounting info,uint len,out uint returned);
     public static bool WaitSignaled(long remoteHandle,uint ms){
         if(remoteHandle==0)throw new ArgumentOutOfRangeException("remoteHandle");
         uint state=WaitForSingleObject(new IntPtr(remoteHandle),ms);
         if(state==0)return true;if(state==258)return false;
         throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+    public static uint GetProcessIdFromOriginalHandle(long remoteHandle){
+        if(remoteHandle==0)throw new ArgumentOutOfRangeException("remoteHandle");
+        uint pid=GetProcessId(new IntPtr(remoteHandle));
+        if(pid==0)throw new Win32Exception(Marshal.GetLastWin32Error());
+        return pid;
+    }
+    public static uint GetJobActiveProcessCount(long remoteHandle){
+        if(remoteHandle==0)throw new ArgumentOutOfRangeException("remoteHandle");
+        var info=new Accounting();uint returned;
+        if(!QueryInformationJobObject(new IntPtr(remoteHandle),1,ref info,(uint)Marshal.SizeOf<Accounting>(),out returned))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+        return info.ActiveProcesses;
     }
     public static void Terminate(long remoteHandle,uint code){
         if(remoteHandle==0||!TerminateProcess(new IntPtr(remoteHandle),code))throw new Win32Exception(Marshal.GetLastWin32Error());
