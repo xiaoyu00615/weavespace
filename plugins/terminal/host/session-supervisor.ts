@@ -1,11 +1,11 @@
 import {exactData} from '../../../packages/contracts/terminal.ts';
 import {createSessionRegistry, type TerminalSessionHandle, type TerminalSessionSnapshot} from './session-registry.ts';
 import type {TerminalSessionEventKind} from './session-state.ts';
+import {createWorkerLifecycle, type WorkerLifecycle, type WorkerContext, type ScheduleDeadline} from './worker-lifecycle.ts';
 
 type Outcome = Readonly<{status: 'released' | 'unconfirmed'}>;
 type CloseOutcome = Outcome | Readonly<{status: 'unknown'}>;
-type Acquire = (handle: TerminalSessionHandle) => unknown;
-type ScheduleDeadline = (callback: () => void) => unknown;
+type Acquire = (handle: TerminalSessionHandle, context: WorkerContext) => unknown;
 const RELEASED: Outcome = Object.freeze({status: 'released'});
 const UNCONFIRMED: Outcome = Object.freeze({status: 'unconfirmed'});
 const UNKNOWN: CloseOutcome = Object.freeze({status: 'unknown'});
@@ -22,6 +22,7 @@ interface Ownership {
   acquisition: 'idle' | 'queued' | 'pending' | 'owned' | 'none' | 'uncertain';
   release?: () => unknown;
   releaseStarted: boolean;
+  lifecycle?: WorkerLifecycle;
   closing?: CloseJob;
 }
 function closeJob(): CloseJob {
@@ -44,11 +45,14 @@ function settle(job: CloseJob, result: CloseOutcome): void {
 
 /** Inert internal supervisor. Injected ports are trusted; no actual approval or OS proof here. */
 export function createSessionSupervisor(rawOptions: unknown) {
-  const options = exactData(rawOptions, ['limits', 'acquire', 'scheduleDeadline']);
-  if (!options || typeof options.acquire !== 'function' || typeof options.scheduleDeadline !== 'function') {
+  const extended = exactData(rawOptions, ['limits', 'acquire', 'scheduleDeadline', 'scheduleStartupDeadline']);
+  const options = extended ?? exactData(rawOptions, ['limits', 'acquire', 'scheduleDeadline']);
+  if (!options || typeof options.acquire !== 'function' || typeof options.scheduleDeadline !== 'function' ||
+      (extended && typeof extended.scheduleStartupDeadline !== 'function')) {
     throw new Error('Invalid terminal supervisor options');
   }
   const acquire = options.acquire as Acquire, scheduleDeadline = options.scheduleDeadline as ScheduleDeadline;
+  const scheduleStartupDeadline = extended?.scheduleStartupDeadline as ScheduleDeadline | undefined;
   const ledger = createSessionRegistry(options.limits);
   const ownership = new Map<object, Ownership>();
   const seenOwners = new WeakSet<object>();
@@ -113,6 +117,7 @@ export function createSessionSupervisor(rawOptions: unknown) {
     const job = closeJob();
     entry.closing = job; // publish before scheduler, release, or reentrant callbacks
     advance(entry, 'closeRequested');
+    entry.lifecycle?.stop();
     void Promise.resolve().then(() => {arm(entry, job); drive(entry, job);});
     return job.promise;
   }
@@ -133,9 +138,25 @@ export function createSessionSupervisor(rawOptions: unknown) {
       drive(entry, entry.closing!);
       return current(entry);
     }
+    const lifecycle = createWorkerLifecycle(entry.handle, () => current(entry)?.phase, kind => {
+      if (kind === 'fault') advance(entry, 'faultObserved');
+      void close(entry.handle);
+    });
+    entry.lifecycle = lifecycle;
+    lifecycle.armStartup(scheduleStartupDeadline, () => {
+      advance(entry, 'faultObserved');
+      void close(entry.handle);
+    });
+    if (current(entry)?.phase !== 'starting') {
+      entry.acquisition = 'none';
+      void close(entry.handle);
+      drive(entry, entry.closing!);
+      return current(entry);
+    }
     entry.acquisition = 'pending'; // established before invoking acquire
     try {
-      const result = await acquire(entry.handle);
+      const result = await acquire(entry.handle, lifecycle.context);
+      lifecycle.finishStartup();
       const empty = exactData(result, ['status']);
       if (empty?.status === 'not-acquired') failAcquisition(entry, true);
       else {
@@ -155,16 +176,19 @@ export function createSessionSupervisor(rawOptions: unknown) {
           }
         }
       }
-    } catch {failAcquisition(entry, false);}
+    } catch {lifecycle.finishStartup(); failAcquisition(entry, false);}
     return current(entry);
   }
   function shutdown(): Promise<Outcome> {
     if (shutdownJob) return shutdownJob;
     ledger.seal();
+    // Publish shared shutdown before abort callbacks can reenter it.
+    const jobs: Promise<CloseOutcome>[] = [];
     shutdownJob = Promise.resolve().then(async () => {
-      const results = await Promise.all([...ownership.values()].map(entry => close(entry.handle)));
+      const results = await Promise.all(jobs);
       return results.every(result => result.status === 'released') ? RELEASED : UNCONFIRMED;
     });
+    for (const entry of ownership.values()) jobs.push(close(entry.handle));
     return shutdownJob;
   }
   return Object.freeze({reserve, read: ledger.read, activity: ledger.activity, start, close, shutdown});

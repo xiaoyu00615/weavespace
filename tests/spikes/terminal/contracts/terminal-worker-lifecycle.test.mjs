@@ -131,3 +131,55 @@ test('T03CA-R08 synchronous startup expiry or scheduler failure never invokes ac
     assert.equal(read(s,a).phase,'failed');assert.equal(read(s,a).faulted,true);
   }
 });
+
+test('T03CA-V01 startup timer is cancelled on readiness; late callback is inert',async()=>{
+  let callback,cancels=0,ctx;
+  const s=createSessionSupervisor({limits:{maxActive:1,maxRecords:2},
+    acquire:(_h,c)=>{ctx=c;return owned(()=>released)},scheduleDeadline:clock().schedule,
+    scheduleStartupDeadline(fn){callback=fn;return ()=>{cancels++;fn()}}});
+  const a=reserve(s);assert.equal((await s.start(a.handle)).phase,'running');
+  assert.equal(cancels,1);callback();assert.equal(read(s,a).phase,'running');
+  assert.equal(ctx.signal.aborted,false);
+  assert.deepEqual(await s.close(a.handle),released);
+  assert.equal(cancels,1);assert.equal(ctx.signal.aborted,true);
+});
+test('T03CA-V02 synchronous acquire notification cannot publish running',async()=>{
+  let a,ctx,releases=0;
+  const {s,startClock}=fixture((_h,c)=>{
+    ctx=c;assert.equal(c.notify(event(a,'exited')),true);
+    assert.equal(c.signal.aborted,true);
+    return owned(()=>{releases++;return released});
+  },true);
+  a=reserve(s);const result=await s.start(a.handle);
+  assert.notEqual(result.phase,'running');assert.deepEqual(await s.close(a.handle),released);
+  assert.equal(read(s,a).phase,'failed');assert.equal(releases,1);
+  assert.equal(startClock.pending,0);assert.equal(ctx.notify(event(a,'exited')),false);
+});
+test('T03CA-V03 close reentry inside startup scheduling prevents acquisition',async()=>{
+  let s,a,calls=0,cancels=0,close;
+  s=createSessionSupervisor({limits:{maxActive:1,maxRecords:2},acquire:()=>{calls++;return empty},
+    scheduleDeadline:clock().schedule,scheduleStartupDeadline(fn){
+      close=s.close(a.handle);return ()=>{cancels++;fn()};
+    }});
+  a=reserve(s);await s.start(a.handle);
+  assert.deepEqual(await close,released);assert.equal(read(s,a).phase,'closed');
+  assert.equal(calls,0);assert.equal(cancels,1);
+});
+test('T03CA-V04 cancellation does not certify rejected acquisition',async()=>{
+  let ctx,reject;
+  const {s,startClock}=fixture((_h,c)=>{ctx=c;return new Promise((_r,j)=>{reject=j})},true);
+  const a=reserve(s),started=s.start(a.handle);await tick();
+  const close=s.close(a.handle);assert.equal(ctx.signal.aborted,true);
+  assert.equal(startClock.pending,0);reject(Error('fixture uncertain'));
+  await started;assert.deepEqual(await close,{status:'unconfirmed'});
+  assert.equal(read(s,a).phase,'closing');assert.equal(canDeactivateTerminal(s.activity()),false);
+});
+test('T03CA-V05 malformed optional scheduler configuration fails before any acquisition',()=>{
+  let reads=0;
+  const base={limits:{maxActive:1,maxRecords:2},acquire:()=>empty,scheduleDeadline:clock().schedule};
+  for(const raw of [{...base,scheduleStartupDeadline:undefined},{...base,scheduleStartupDeadline:1},
+    {...base,get scheduleStartupDeadline(){reads++;return ()=>()=>{}}},{...base,extra:true}]){
+    assert.throws(()=>createSessionSupervisor(raw));
+  }
+  assert.equal(reads,0);
+});
