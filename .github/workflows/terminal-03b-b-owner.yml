@@ -113,6 +113,13 @@ jobs:
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/dialog-arbitration-exit-code.txt"
           if ($rc -ne 0) { throw 'native dialog arbitration contract failed' }
+      - name: Existing project picker, provider management and trusted launcher regression
+        if: success() && github.ref_name == 'feat/terminal-03d-c2-local-arbitration'
+        run: |
+          node --experimental-strip-types --test --test-timeout=45000 tests/suites/47-s11ux02b03-folder-picker.test.ts tests/suites/48-s11ux02b03-picker-adapters.test.ts tests/suites/188-ai-provider-management.test.ts tests/spikes/terminal/security/launcher-approval.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/dialog-compatibility.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/dialog-compatibility-exit-code.txt"
+          if ($rc -ne 0) { throw 'existing picker/provider/launcher regression failed' }
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
