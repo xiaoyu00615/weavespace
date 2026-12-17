@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {execFileSync} from 'node:child_process';
 import {join} from 'node:path';
+import {randomUUID} from 'node:crypto';
+import {runProviderApproval} from '../../apps/server/src/ai-provider-native-approval.ts';
 import {TERMINAL_APPROVAL_SCRIPT} from '../../plugins/terminal/host/terminal-local-approval.ts';
 import {runNativeConfirmation} from '../../apps/server/src/windows-native-confirmation.ts';
 
@@ -22,4 +24,23 @@ test('T03DB2-W02 shared close-observing transport exact stdout and abort; synthe
   const c=new AbortController(),timer=setTimeout(()=>c.abort(),300);
   try{assert.equal(await runNativeConfirmation("[void][Console]::In.ReadToEnd(); Start-Sleep -Seconds 30; exit 0",'fixture',c.signal,1024,true),false);}
   finally{clearTimeout(timer);}
+});
+
+test('C2-W03 actual Windows child excludes V2 until close-observing abort; no interactive UI',async()=>{
+ assert.equal(process.platform,'win32');
+ const c=new AbortController();
+ const hold=runNativeConfirmation("[void][Console]::In.ReadToEnd(); Start-Sleep -Seconds 30; exit 0",'fixture',c.signal,1024,true);
+ try{
+  assert.equal(await runProviderApproval("[void][Console]::In.ReadToEnd(); [Console]::Out.Write('APPROVED'); exit 0",'fixture',new AbortController().signal,1024),'approval-unavailable');
+ }finally{c.abort();assert.equal(await hold,false);}
+ assert.equal(await runNativeConfirmation("[void][Console]::In.ReadToEnd(); [Console]::Out.Write('APPROVED'); exit 0",'fixture',new AbortController().signal,1024,true),true);
+});
+test('C2-W04 real asynchronous missing executable closes before next native approval',async()=>{
+ assert.equal(process.platform,'win32');
+ const old=process.env.SystemRoot;
+ try{
+  process.env.SystemRoot=join(old,'__weavespace_missing_'+randomUUID());
+  assert.equal(await runNativeConfirmation('exit 0','fixture',new AbortController().signal,1024,true),'approval-unavailable');
+ }finally{process.env.SystemRoot=old;}
+ assert.equal(await runNativeConfirmation("[void][Console]::In.ReadToEnd(); [Console]::Out.Write('APPROVED'); exit 0",'fixture',new AbortController().signal,1024,true),true);
 });
