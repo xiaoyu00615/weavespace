@@ -29,6 +29,7 @@ struct Work {
     std::wstring createdSignalPath;
     uint32_t delayBeforeMs = 0;
     uint32_t delayAfterCreateMs = 0;
+    uint32_t environmentCharacters = 0;
     bool created = false;
     bool markerWritten = false;
     std::string status = "failed";
@@ -249,6 +250,8 @@ void Execute(napi_env, void* data) {
         std::vector<wchar_t> mutableCommand(command.begin(), command.end());
         mutableCommand.push_back(L'\0');
         std::vector<wchar_t> environment = BuildMinimalEnvironment();
+        if(environment.size()>32767)throw std::runtime_error("minimal environment block exceeds 32767 UTF-16 characters");
+        work->environmentCharacters=static_cast<uint32_t>(environment.size());
         const std::wstring workingDirectory = ParentDirectory(work->scriptPath);
         const DWORD flags = CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT |
             EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW;
@@ -328,6 +331,9 @@ void Complete(napi_env env, napi_status status, void* data) {
     napi_get_boolean(env, work->markerWritten, &markerWritten);
     SetProperty(env, result, "markerWritten", markerWritten);
     SetProperty(env, result, "error", MakeString(env, work->error));
+    napi_value environmentCharacters;
+    napi_create_uint32(env, work->environmentCharacters, &environmentCharacters);
+    SetProperty(env, result, "environmentCharacters", environmentCharacters);
     napi_resolve_deferred(env, work->deferred, result);
     napi_delete_async_work(env, work->async);
     delete holder;
