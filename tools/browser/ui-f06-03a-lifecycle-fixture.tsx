@@ -12,7 +12,6 @@ import { PluginPanel } from './components/PluginPanel';
 import { createShellCapabilityRegistry } from './capabilities/registry';
 import {resolvePrimaryNavKey,type PrimaryPageContribution} from './capabilities/primary-pages';
 import { PrimaryPageContent } from './components/PrimaryPageContent';
-import { WorkbenchSectionPage } from './components/WorkbenchSectionPage';
 import { WorkbenchPageFrame } from './components/WorkbenchPageFrame';
 import './styles/shell.css';
 const id='review.lifecycle', cap='workspace.side-panel';
