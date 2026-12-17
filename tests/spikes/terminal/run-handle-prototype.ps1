@@ -56,7 +56,10 @@ Invoke-HandleCase 'H01-H04-H06-create-time-nested-jobs' {
         $owner.Resume();$worker.Resume();$canary.Resume()
         Wait-HandleFixture {(Test-Path -LiteralPath $ownerMarker) -and (Test-Path -LiteralPath $workerMarker) -and (Test-Path -LiteralPath $canaryMarker)}
         $inner.Dispose()
-        Assert-HandleFixture ($worker.WaitExited(5000) -and $worker.IdentityStillOriginal) 'inner worker exit unconfirmed'
+        $workerPid=$worker.DiagnosticId;$ownerPid=$owner.DiagnosticId
+        $workerExitedBeforeRelease=$worker.WaitExited(5000)
+        $workerIdentityBeforeRelease=$worker.IdentityStillOriginal
+        Assert-HandleFixture ($workerExitedBeforeRelease -and $workerIdentityBeforeRelease) 'inner worker exit or original identity unconfirmed'
         $worker.Dispose() # Release the retained original process/thread handles only after identity-bound exit proof.
         Assert-HandleFixture (!$owner.WaitExited(0) -and !$canary.WaitExited(0)) 'inner close affected unrelated role'
         $script:outerAfterInner=$null
@@ -65,10 +68,11 @@ Invoke-HandleCase 'H01-H04-H06-create-time-nested-jobs' {
                 $remaining=@($outer.GetProcessIds())
                 $script:outerAfterInner=[ordered]@{
                     count=$remaining.Count
-                    ownerPresent=[bool]($remaining -contains [long]$owner.DiagnosticId)
-                    workerPresent=[bool]($remaining -contains [long]$worker.DiagnosticId)
+                    ownerPresent=[bool]($remaining -contains [long]$ownerPid)
+                    workerPresent=[bool]($remaining -contains [long]$workerPid)
                     ownerAlive=(!$owner.WaitExited(0))
-                    workerExited=$worker.WaitExited(0)
+                    workerExitedBeforeRelease=$workerExitedBeforeRelease
+                    workerIdentityBeforeRelease=$workerIdentityBeforeRelease
                     ownerInOuter=$owner.IsIn($outer)
                 }
                 $script:outerAfterInner.count -eq 1 -and $script:outerAfterInner.ownerPresent
