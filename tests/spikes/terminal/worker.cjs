@@ -66,7 +66,7 @@ async function output(s,command,expected,isPs) {
   assert.ok(!command.includes(expected),'marker is present in input command');
   s.out='';
   await sendLine(s,command,isPs);
-  const pattern=new RegExp(expected.replace(/[.*+?^$(){}|[\]\\]/g,'\\const cmdArgs=['/D','/Q','/K','echo WS-READY'];'));
+  const pattern={source:expected,test:text=>text.includes(expected)};
   await until(s,pattern);
   return plain(s);
 }

@@ -26,6 +26,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.23.5'
+      - name: Validate fixture syntax before native execution
+        run: |
+          node --check tests/spikes/terminal/worker.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'worker syntax invalid' }
+          $tokens = $null; $errors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Get-Location) 'tests/spikes/terminal/run.ps1'), [ref]$tokens, [ref]$errors)
+          if ($errors.Count -gt 0) { $errors | Out-String | Write-Host; throw 'supervisor syntax invalid' }
       - name: Install frozen isolated package inventory
         run: |
           $ErrorActionPreference = 'Stop'
