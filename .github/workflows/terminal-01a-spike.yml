@@ -1,0 +1,54 @@
+name: WeaveSpace TERMINAL-01A isolated PTY feasibility
+on:
+  push:
+    branches: [feat/terminal-01-spike]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-pty-spike:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      SPIKE_EVIDENCE: ${{ runner.temp }}/ws-terminal-spike-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Resolve isolated package inventory
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'checkout mismatch' }
+          if ((node --version) -ne 'v22.23.5') { throw 'Node mismatch' }
+          New-Item -ItemType Directory -Force $env:SPIKE_EVIDENCE | Out-Null
+          node -p 'JSON.stringify({node:process.version,arch:process.arch,abi:process.versions.modules,napi:process.versions.napi,os:require("node:os").release()})' | Set-Content "$env:SPIKE_EVIDENCE/platform.json"
+          Push-Location tests/spikes/terminal
+          try {
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+            if ($LASTEXITCODE -ne 0) { throw 'lock resolution failed' }
+            Copy-Item package-lock.json "$env:SPIKE_EVIDENCE/package-lock.json"
+            npm ci --ignore-scripts --no-audit --no-fund
+            if ($LASTEXITCODE -ne 0) { throw 'isolated npm ci failed' }
+            node -e 'for(const n of ["node-pty","@xterm/xterm","@xterm/addon-fit"]){const p=require("./node_modules/"+n+"/package.json");console.log(JSON.stringify({name:p.name,version:p.version,license:p.license,scripts:p.scripts,dependencies:p.dependencies,peerDependencies:p.peerDependencies}))}' | Set-Content "$env:SPIKE_EVIDENCE/packages.ndjson"
+            Get-ChildItem node_modules/node-pty -Recurse -File -Include *.node,*.dll,OpenConsole.exe | ForEach-Object { [PSCustomObject]@{file=$_.FullName.Substring((Get-Location).Path.Length);sha256=(Get-FileHash -Algorithm SHA256 $_.FullName).Hash} } | ConvertTo-Json -Depth 3 | Set-Content "$env:SPIKE_EVIDENCE/native-files.json"
+            node -e 'require("node-pty");console.log("native load without install scripts PASS")' 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/native-load.txt"
+            if ($LASTEXITCODE -ne 0) { throw 'prebuilt native load failed; no silent rebuild or fallback' }
+          } finally { Pop-Location }
+      - name: Run owned real PTY fixtures
+        run: |
+          & tests/spikes/terminal/run.ps1 -Evidence $env:SPIKE_EVIDENCE
+      - name: Preserve raw evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminal-01a-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.SPIKE_EVIDENCE }}
+          if-no-files-found: error
