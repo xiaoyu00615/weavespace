@@ -40,13 +40,14 @@ const send=(s,str)=>s.t.write(str+'\r');
 const psPrompt=/(?:^|\n)PS [^\n]*>\s*$/;
 const cmdPrompt=/(?:^|\n)[A-Za-z]:\\[^\n]*>\s*$/i;
 async function ready(s,isPs) {
+  // Seed a deterministic readiness marker in the shell's startup command, not
+  // by racing the first interactive keystroke against ConPTY initialization.
+  await until(s,/WS-READY/,15000);
   await until(s,isPs?psPrompt:cmdPrompt,15000);
-  await delay(500);
-  send(s,isPs?'Write-Output WS-READY':'echo WS-READY');
-  await until(s,/WS-READY/);
+  await delay(300);
 }
-const psArgs=['-NoLogo','-NoProfile'];
-const cmdArgs=['/D','/Q'];
+const psArgs=['-NoLogo','-NoProfile','-NoExit','-Command','Write-Output WS-READY'];
+const cmdArgs=['/D','/Q','/K','echo WS-READY'];
 function fixtureCommand(isPs,file) {
   assert.ok(!/["\r\n]/.test(process.execPath+file));
   return (isPs?'& ':'')+'"'+process.execPath+'" "'+file+'"';
