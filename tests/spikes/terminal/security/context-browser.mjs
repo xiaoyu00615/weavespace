@@ -66,15 +66,41 @@ try{
   assert.equal(fixture.count(),1);
   assert.ok(fixture.events.some(e=>e.path==='/write'&&e.origin===fixture.shellOrigin&&e.accepted===false));
   record('shell-origin-rejected-even-with-test-credentials');
-  // Real browser framing attempt. CSP frame-ancestors and X-Frame-Options deny it.
-  await ev(shell,'new Promise(resolve=>{const f=document.createElement("iframe");f.id="attack";f.onload=()=>resolve(true);f.src='+origin+'+"/";document.body.append(f)})');
+  // Use a positive control, real network/security events, and server-side request
+  // evidence. A blocked/OOPIF document need not appear in Page.getFrameTree.
+  const logs=[], requests=new Map(), failures=[], responses=[];
+  shell.on('Log.entryAdded',({entry})=>logs.push({source:entry.source,text:entry.text}));
+  shell.on('Network.requestWillBeSent',e=>requests.set(e.requestId,e.request.url));
+  shell.on('Network.loadingFailed',e=>failures.push({requestId:e.requestId,errorText:e.errorText,blockedReason:e.blockedReason??null}));
+  shell.on('Network.responseReceived',e=>responses.push({url:e.response.url,status:e.response.status,headers:e.response.headers}));
+  await shell.send('Log.enable');
+  await shell.send('Network.enable');
+  const insertFrame=(id,url)=>ev(shell,'new Promise(resolve=>{const f=document.createElement("iframe");f.id='+JSON.stringify(id)+';f.onload=()=>resolve(true);f.src='+JSON.stringify(url)+';document.body.append(f)})');
+  await insertFrame('control',fixture.origin+'/frame-control');
+  assert.ok(fixture.events.some(e=>e.path==='/frame-control'&&e.dest==='iframe'),'control navigation did not reach server');
+  assert.ok(fixture.events.some(e=>e.path==='/frame-control.js'&&e.dest==='script'),'allowed cross-origin frame did not load script');
+  assert.equal(await ev(shell,'document.querySelector("#control").contentDocument===null'),true);
+  const deniedUrl=fixture.origin+'/?frame-probe=1';
+  await insertFrame('attack',deniedUrl);
+  // Browser security diagnostics can arrive after iframe onload.
+  const isSecurityLog=e=>e.text.includes(fixture.origin)&&/frame-ancestors|X-Frame-Options/i.test(e.text)&&/refused|violat|blocked/i.test(e.text);
+  const isBlockedFailure=e=>requests.get(e.requestId)===deniedUrl&&(
+    e.errorText==='net::ERR_BLOCKED_BY_RESPONSE'||e.blockedReason==='csp');
+  for(let i=0;i<30&&!logs.some(isSecurityLog)&&!failures.some(isBlockedFailure);i++)await sleep(100);
+  const securityLogs=logs.filter(isSecurityLog),blockedFailures=failures.filter(isBlockedFailure);
+  const framing={positiveControlScriptLoaded:fixture.events.some(e=>e.path==='/frame-control.js'),
+    deniedNavigationReachedServer:fixture.events.some(e=>e.path==='/?frame-probe=1'&&e.dest==='iframe'),
+    deniedScriptRequested:fixture.events.some(e=>e.path==='/client.js?frame-probe=1'),
+    securityLogs,blockedFailures,
+    navigationResponses:responses.filter(e=>e.url===deniedUrl).map(e=>({status:e.status,headers:e.headers})),
+    frameTree:await shell.send('Page.getFrameTree')};
+  await writeFile(join(evidence,'framing-diagnostics.json'),JSON.stringify(framing,null,2));
+  assert.ok(framing.deniedNavigationReachedServer,'denied navigation never reached server');
+  assert.equal(framing.deniedScriptRequested,false,'protected frame requested executable script');
+  assert.ok(securityLogs.length||blockedFailures.length,'no explicit browser framing-denial evidence');
   assert.equal(await ev(shell,'document.querySelector("#attack").contentDocument===null'),true);
-  const tree=await shell.send('Page.getFrameTree');
-  const child=tree.frameTree.childFrames?.[0]?.frame;
-  assert.ok(child,'framing attempt missing CDP child frame');
-  assert.ok(child.unreachableUrl?.startsWith(fixture.origin)||child.url.startsWith('chrome-error:'),'frame was not blocked: '+JSON.stringify(child));
   assert.equal(fixture.count(),1);
-  record('shell-framing-denied',{blocked:true});
+  record('shell-framing-denied',{blocked:true,positiveControl:true,securityLogs:securityLogs.length,blockedFailures:blockedFailures.length});
   await writeFile(join(evidence,'context-summary.json'),JSON.stringify({browser:version.Browser,cases,events:fixture.events,syntheticWrites:fixture.count()},null,2));
   assert.equal(cases.length,6);
 }finally{

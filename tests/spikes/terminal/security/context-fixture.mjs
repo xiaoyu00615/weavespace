@@ -21,15 +21,28 @@ export async function createContextFixture(){
   const server=createServer(async(req,res)=>{
     try{
       if(req.headers.host!==new URL(origin).host)return send(res,403,'{}');
-      if(req.method==='GET'&&req.url==='/'){
+      // Test-only, permissionless cross-origin frame control; no tokens or API bridge.
+      if(req.method==='GET'&&req.url==='/frame-control'){
+        events.push({path:req.url,dest:req.headers['sec-fetch-dest']??null});
+        return send(res,200,'<!doctype html><title>Frame control</title><script src="/frame-control.js"></script>','text/html');
+      }
+      if(req.method==='GET'&&req.url==='/frame-control.js'){
+        events.push({path:req.url,dest:req.headers['sec-fetch-dest']??null});
+        return send(res,200,'window.frameControlReady=true;','application/javascript');
+      }
+      if(req.method==='GET'&&(req.url==='/'||req.url==='/?frame-probe=1')){
+        const probe=req.url==='/?frame-probe=1';
+        if(probe)events.push({path:req.url,dest:req.headers['sec-fetch-dest']??null});
         res.writeHead(200,{
           'Content-Type':'text/html','Cache-Control':'no-store',
           'Content-Security-Policy':"default-src 'none'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
           'Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Resource-Policy':'same-origin',
           'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY'});
-        return res.end('<!doctype html><title>Trusted terminal fixture</title><main id="status">fixture</main><script src="/client.js"></script>');
+        const script=probe?'/client.js?frame-probe=1':'/client.js';
+        return res.end('<!doctype html><title>Trusted terminal fixture</title><main id="status">fixture</main><script src="'+script+'"></script>');
       }
-      if(req.method==='GET'&&req.url==='/client.js'){
+      if(req.method==='GET'&&(req.url==='/client.js'||req.url==='/client.js?frame-probe=1')){
+        if(req.url.includes('frame-probe'))events.push({path:req.url,dest:req.headers['sec-fetch-dest']??null});
         if(req.headers['sec-fetch-site']!=='same-origin')return send(res,403,'{}');
         return send(res,200,"window.fixtureReady=true; window.callFixture=async(path,body,token)=>{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','x-fixture-token':token},body:JSON.stringify(body)});return {status:r.status,data:await r.json()}};",'application/javascript');
       }
