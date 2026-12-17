@@ -161,7 +161,7 @@ public sealed partial class SpikeJob {
             if(supervisor==IntPtr.Zero)throw new Win32Exception(Marshal.GetLastWin32Error());
             try{
                 IntPtr remote;
-                Require(DuplicateHandle(GetCurrentProcess(),process,supervisor,out remote,0x00100001,false,0));
+                Require(DuplicateHandle(GetCurrentProcess(),process,supervisor,out remote,0x00101001,false,0));
                 return remote.ToInt64();
             }finally{if(!CloseHandle(supervisor))throw new Win32Exception(Marshal.GetLastWin32Error());}
         }
