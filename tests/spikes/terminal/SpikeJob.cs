@@ -3,7 +3,7 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-public sealed class SpikeJob : IDisposable {
+public sealed partial class SpikeJob : IDisposable {
     [StructLayout(LayoutKind.Sequential)] struct Basic {
         public long ProcessTime, JobTime;
         public uint Flags;
