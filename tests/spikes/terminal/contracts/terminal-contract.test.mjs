@@ -15,7 +15,7 @@ async function contract(){
   assert.ok(existsSync(contractUrl),'T02A missing terminal contract');
   return import(contractUrl.href);
 }
-const fixtureManifest={id:'fixture.guard',version:'0.1.0',apiVersion:'0.1',fileExtensions:[],provides:[],requires:[],requestedPermissions:[],activationEvents:[],entrypoints:{client:'fixture'}};
+const fixtureManifest={id:'fixture.guard',version:'0.1.0',apiVersion:'0.1',fileExtensions:[],provides:['workspace.bottom-panel'],requires:[],requestedPermissions:[],activationEvents:[],entrypoints:{client:'fixture'}};
 const idle={state:'known',pendingApprovals:0,starting:0,running:0,closing:0};
 
 test('T02A-P01 existing bottom region and status contribution are preserved',()=>{
