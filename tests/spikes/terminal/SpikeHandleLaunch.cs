@@ -54,8 +54,10 @@ public sealed partial class SpikeJob {
     }
     // Only the inert Node marker fixture. No shell, arbitrary argument list,
     // PID reopening, raw HANDLE export or fallback after attribute failure.
-    public OwnedFixture CreateSuspendedFixture(string node,string script,string marker,bool exitAfterMarker,SpikeJob inner){
-        RequireOpen();if(inner!=null){inner.RequireOpen();if(Object.ReferenceEquals(this,inner))throw new ArgumentException("duplicate Job");}
+    public OwnedFixture CreateSuspendedFixture(string node,string script,string marker,bool exitAfterMarker,SpikeJob inner,SpikeJob parent=null){
+        RequireOpen();
+        if(inner!=null){inner.RequireOpen();if(Object.ReferenceEquals(this,inner))throw new ArgumentException("duplicate Job");}
+        if(parent!=null){parent.RequireOpen();if(Object.ReferenceEquals(parent,this)||Object.ReferenceEquals(parent,inner))throw new ArgumentException("duplicate parent Job");}
         node=FixturePath(node);script=FixturePath(script);marker=FixturePath(marker);
         if(!String.Equals(Path.GetFileName(node),"node.exe",StringComparison.OrdinalIgnoreCase)||
            !String.Equals(Path.GetFileName(script),"handle-marker-fixture.cjs",StringComparison.Ordinal)||
@@ -69,10 +71,12 @@ public sealed partial class SpikeJob {
             if(sizing||error!=122||bytes==UIntPtr.Zero)throw new Win32Exception(error);
             list=Marshal.AllocHGlobal(checked((int)bytes.ToUInt64()));
             Require(InitializeProcThreadAttributeList(list,1,0,ref bytes));initialized=true;
-            int count=inner==null?1:2;
+            int count=1+(inner==null?0:1)+(parent==null?0:1);
             values=Marshal.AllocHGlobal(IntPtr.Size*count);
-            Marshal.WriteIntPtr(values,0,handle);
-            if(inner!=null)Marshal.WriteIntPtr(values,IntPtr.Size,inner.handle);
+            int index=0;
+            if(parent!=null)Marshal.WriteIntPtr(values,IntPtr.Size*index++,parent.handle);
+            Marshal.WriteIntPtr(values,IntPtr.Size*index++,handle);
+            if(inner!=null)Marshal.WriteIntPtr(values,IntPtr.Size*index++,inner.handle);
             // PROC_THREAD_ATTRIBUTE_JOB_LIST; ordered handles remain alive through deletion.
             Require(UpdateProcThreadAttribute(list,0,new UIntPtr(0x0002000D),values,
                 new UIntPtr((uint)(IntPtr.Size*count)),IntPtr.Zero,IntPtr.Zero));
@@ -84,9 +88,9 @@ public sealed partial class SpikeJob {
                 Suspended|UnicodeEnvironment|ExtendedStartup|NoWindow,environment,
                 Path.GetDirectoryName(marker),ref startup,out created));
             // The only process identity is the original returned process handle.
-            var owned=new OwnedFixture(this,inner,created.process,created.thread,created.pid);
+            var owned=new OwnedFixture(parent??this,parent!=null?this:inner,parent!=null?inner:null,created.process,created.thread,created.pid);
             try{
-                if(!owned.IdentityStillOriginal||!owned.IsIn(this)||(inner!=null&&!owned.IsIn(inner))||owned.WaitExited(0))
+                if(!owned.IdentityStillOriginal||!owned.IsIn(this)||(inner!=null&&!owned.IsIn(inner))||(parent!=null&&!owned.IsIn(parent))||owned.WaitExited(0))
                     throw new InvalidOperationException("creation-time identity or membership missing");
                 return owned;
             }catch{owned.Dispose();throw;}
@@ -98,10 +102,10 @@ public sealed partial class SpikeJob {
         }
     }
     public sealed class OwnedFixture : IDisposable {
-        readonly SpikeJob first,second; readonly uint originalId;
+        readonly SpikeJob first,second,third; readonly uint originalId;
         IntPtr process,thread; bool resumed;
-        internal OwnedFixture(SpikeJob first,SpikeJob second,IntPtr process,IntPtr thread,uint pid){
-            this.first=first;this.second=second;this.process=process;this.thread=thread;originalId=pid;
+        internal OwnedFixture(SpikeJob first,SpikeJob second,SpikeJob third,IntPtr process,IntPtr thread,uint pid){
+            this.first=first;this.second=second;this.third=third;this.process=process;this.thread=thread;originalId=pid;
         }
         void RequireProcess(){if(process==IntPtr.Zero)throw new ObjectDisposedException("OwnedFixture");}
         public bool IdentityStillOriginal {get{RequireProcess();return originalId!=0&&GetProcessId(process)==originalId;}}
@@ -116,7 +120,7 @@ public sealed partial class SpikeJob {
         public void Resume(){
             RequireProcess();
             if(resumed||thread==IntPtr.Zero||WaitExited(0)||!IdentityStillOriginal||
-               !IsIn(first)||(second!=null&&!IsIn(second)))throw new InvalidOperationException("fixture not eligible for resume");
+               !IsIn(first)||(second!=null&&!IsIn(second))||(third!=null&&!IsIn(third)))throw new InvalidOperationException("fixture not eligible for resume");
             // Consume resume permission before the call; no retry on ambiguous failure.
             resumed=true;
             uint previous=ResumeThread(thread);
