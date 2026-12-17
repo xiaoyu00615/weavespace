@@ -79,7 +79,7 @@ jobs:
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/client-lifetime-exit-code.txt"
           if ($rc -ne 0) { throw 'client lifetime tests failed' }
-      - name: Terminal scoped interaction and proactive validation first RED
+      - name: Terminal scoped interaction GREEN and proactive validation
         if: success()
         run: |
           git grep -nI -E 'createPtyHostPort|createWindowsPtyAdapter|validInput|validSize|canUse|createTerminalApprovalGate|resolveClientContext' HEAD -- apps packages plugins tests/spikes/terminal | Set-Content "$env:SPIKE_EVIDENCE/terminal-operation-consumers.txt"

@@ -1,6 +1,7 @@
 import {decodeTerminalCreateIntent,exactData,opaqueId,type TerminalCreateIntent} from '../../../packages/contracts/terminal.ts';
 import type {createSessionSupervisor} from './session-supervisor.ts';
 import type {TerminalSessionHandle} from './session-registry.ts';
+import {decodeOperationPort,decodeOperation,dispatchOperation,OP_INVALID,OP_DENIED} from './terminal-operations.ts';
 
 type Supervisor=ReturnType<typeof createSessionSupervisor>;
 type Facts=Readonly<{rootIdentity:string;contextId:string;executionAllowed:true}>;
@@ -19,7 +20,10 @@ function decodeFacts(raw:unknown):Facts|null {
 
 /** Inert private approval boundary. Injected ports are trusted; no renderer decision or native import. */
 export function createTerminalApprovalGate(raw:unknown) {
-  const x=exactData(raw,['supervisor','now','approvalTtlMs','resolveContext','requestApproval','scheduleApprovalDeadline']);
+  const keys=['supervisor','now','approvalTtlMs','resolveContext','requestApproval','scheduleApprovalDeadline'];
+  const extended=exactData(raw,[...keys,'operations']),x=extended??exactData(raw,keys);
+  const operations=extended?decodeOperationPort(extended.operations):null;
+  if(extended&&!operations)throw Error('Invalid terminal operations port');
   const s=exactData(x?.supervisor,['reserve','read','activity','start','close','shutdown']);
   if(!x||!s||Object.values(s).some(v=>typeof v!=='function')||
     typeof x.now!=='function'||typeof x.resolveContext!=='function'||typeof x.requestApproval!=='function'||
@@ -33,7 +37,7 @@ export function createTerminalApprovalGate(raw:unknown) {
   const schedule=x.scheduleApprovalDeadline as (ms:number,expire:()=>void)=>unknown;
   // Only private bindings and one-shot decisions; phases/capacity/release belong to supervisor.
   const entries=new Map<string,Entry>();
-  let sealed=false,shutdownJob:ReturnType<Supervisor['shutdown']>|undefined;
+  let sealed=false,checking=false,shutdownJob:ReturnType<Supervisor['shutdown']>|undefined;
   function time():number|null {
     try{const v=now();return typeof v==='number'&&Number.isSafeInteger(v)&&v>=0?v:null;}
     catch{return null;}
@@ -111,6 +115,7 @@ export function createTerminalApprovalGate(raw:unknown) {
   }
   function begin(clientKey:unknown,rawIntent:unknown){
     if(sealed)return Object.freeze({status:'sealed'} as const);
+    if(checking)return OP_DENIED;
     const intent=decodeTerminalCreateIntent(rawIntent);
     if(!intent||!opaqueId(clientKey,256))return Object.freeze({status:'invalid'} as const);
     const f=facts(clientKey,intent.projectId),issued=time();
@@ -132,13 +137,37 @@ export function createTerminalApprovalGate(raw:unknown) {
     return Object.freeze({status:'reserved' as const,session:result.session});
   }
   function read(clientKey:unknown,sessionId:unknown){const e=own(clientKey,sessionId);return e?current(e):null;}
-  function canUse(clientKey:unknown,sessionId:unknown):boolean {
-    const e=own(clientKey,sessionId);
-    if(sealed||!e||e.decision!=='approved'||current(e)?.phase!=='running')return false;
+  function running(e:Entry):boolean {
+    return !sealed&&e.decision==='approved'&&current(e)?.phase==='running';
+  }
+  function authorized(e:Entry):boolean {
+    if(!running(e))return false;
     const f=facts(e.binding.clientKey,e.binding.projectId);
-    if(sealed||e.decision!=='approved'||current(e)?.phase!=='running')return false;
+    if(!running(e))return false;
     if(!matching(e,f)){void closeEntry(e);return false;}
     return true;
+  }
+  function canUse(clientKey:unknown,sessionId:unknown):boolean {
+    const e=own(clientKey,sessionId);
+    if(checking||!e)return false;
+    checking=true;
+    try{return authorized(e);}finally{checking=false;}
+  }
+  function operate(clientKey:unknown,raw:unknown){
+    if(sealed||checking)return OP_DENIED;
+    checking=true;
+    try{
+      const op=decodeOperation(raw);
+      if(!op)return OP_INVALID;
+      const e=own(clientKey,op.sessionId);
+      if(!operations||!e||e.handle.generation!==op.generation||!authorized(e))return OP_DENIED;
+      try{
+        const result=dispatchOperation(operations,e.handle,op);
+        // Do not expose drained data after reentrant revocation or root change.
+        // Already-dispatched input is not reversible.
+        return (op.kind==='drain'?authorized(e):running(e))?result:OP_DENIED;
+      }catch{void closeEntry(e);return OP_DENIED;}
+    }finally{checking=false;}
   }
   function close(clientKey:unknown,sessionId:unknown){
     const e=own(clientKey,sessionId);return e?closeEntry(e):Promise.resolve(UNKNOWN);
@@ -156,6 +185,25 @@ export function createTerminalApprovalGate(raw:unknown) {
   function revokeClient(clientKey:unknown){
     return revokeEntries([...entries.values()].filter(e=>e.binding.clientKey===clientKey));
   }
+  /** Trusted notification/sweep entry. No timer or transport is created here. */
+  function refresh(){
+    if(checking)return Promise.resolve(UNCONFIRMED);
+    if(sealed)return shutdownJob??Promise.resolve(UNCONFIRMED);
+    checking=true;
+    try{
+      const affected:Entry[]=[];
+      for(const e of entries.values()){
+        const phase=current(e)?.phase;
+        if(phase==='closing'){affected.push(e);continue;}
+        if(phase!=='pendingApproval'&&phase!=='starting'&&phase!=='running')continue;
+        const live=facts(e.binding.clientKey,e.binding.projectId);
+        if(sealed||e.decision==='revoked'||!matching(e,live)||current(e)?.phase==='closing')
+          affected.push(e);
+      }
+      // Keep operations blocked until the entire invalid set is marked revoked.
+      return revokeEntries(affected);
+    }finally{checking=false;}
+  }
   function shutdown():ReturnType<Supervisor['shutdown']> {
     if(shutdownJob)return shutdownJob;
     sealed=true;
@@ -165,5 +213,5 @@ export function createTerminalApprovalGate(raw:unknown) {
     for(const e of entries.values())void closeEntry(e);
     return shutdownJob;
   }
-  return Object.freeze({begin,read,canUse,close,revoke,revokeClient,shutdown});
+  return Object.freeze({begin,read,canUse,operate,refresh,close,revoke,revokeClient,shutdown});
 }
