@@ -184,3 +184,17 @@ PRE 固定 911b16fe24b63fb3d723bed8435b269fe9aa65e1；Run 49789602235，Ubuntu j
 **07C-04 结论：** Core 恢复入口、可信重试门禁、渲染故障隔离、失败留在原路由、成功后恢复和返回项目焦点均完成；无第二套注册表/Runtime/PluginPanel、无新增持久化、无启停权限绕过。PR #62 保持 Draft/Open，main 未变；不合并、不发布、不启用 DSH。
 
 **下一项 PAGE-PLUGIN-07C-05：** 把 `ShellLayout` 中 plugins 专用 `WorkbenchSectionPage` 分支迁移到统一 `PrimaryPageContent` / `PageBoundary`；为统一页面内容入口提供受保护 manager 的 `kind=plugins` 与 Core Recovery fallback；缺失/伪造/渲染异常仍留在 canonical `plugins` 路由；通过后删除 `WorkbenchSectionPage.tsx`，保留现有 `PluginPanel` 作为 manager render port。继续复用现有 Registry、descriptor、PageBoundary、WorkbenchPageFrame 和偏好存储，不新增第二套管理器或持久化格式。随后进入 07D 小窗响应式与真实浏览器完整验收，再进入 07-FINAL 独立终审及合并建议。
+
+## 12. PAGE-PLUGIN-07C-05 统一页面渲染入口迁移（2026-12-17）
+
+**状态：07C-05_IMPLEMENTED_PENDING_CI。** 本阶段沿 PR #62 原分支推进，未创建重复分支；固定 main 仍为 `af125b572291a74945bb247397063eed412c6cdf`，未合并、未发布、未启用 DSH。07C-04 固定基线为 `b51055a98b9ca42d47c6e331e0dcdeada7ff3925`。
+
+**RED 证据：** 首次统一宿主契约提交 `39873fd95dab7e056e0dfdb4e4534352ebda65b8` 的 AI-UX Run `49841043139` 双平台失败，失败仅落在新建的 R19、R23、R26：旧 ShellLayout 仍引用 WorkbenchSectionPage，PrimaryPageContent 尚未接收 Core fallback，缺失 manager 分支也尚未由统一 frame 承载。Root/Shell build 与旧页面/区域基线通过；该 RED 保留为迁移前证据，不删除、不改写为通过。
+
+**本轮实现候选：**
+- `ShellLayout` 不再导入或渲染 `WorkbenchSectionPage`。plugins canonical route 仍通过既有 `findActiveCorePage(primaryPages,'plugins')` 取得可信 manager contribution，并把 Core-owned `PluginManagerRecovery` 作为 fallback 注入 `PrimaryPageContent`；用户重试仍只增加 manager attempt，不改变 navKey。
+- `PrimaryPageContent` 扩展为统一独立页面宿主：可选接收可信页面 contribution、`kind='plugins'`、Core 标题/说明与 fallback。页面缺失时，fallback 仍位于统一 `WorkbenchPageFrame`；页面存在但 render/React 子树异常时，由既有 `PageBoundary` 呈现同一 fallback。没有新增第二套 Error Boundary、Registry、Runtime 或持久化。
+- 删除不再被 Shell 使用的 `WorkbenchSectionPage.tsx`。保留 diagnostics/trash 的真实业务注入在 App/Registry 中，不将其重新写回 Core 路由。
+- 更新历史兼容测试：诊断/回收区测试改为断言 ShellLayout 不再硬编码业务 renderer；命令面板测试以 PrimaryPageContent 为宿主顺序锚点；P07-R21/23/26 断言恢复注入、统一 PageBoundary 与 missing fallback。真实浏览器 fixture 移除无用旧组件导入；原 P07C04 missing/fault/retry/no-loop 鼠标与焦点场景保持原测试入口。
+
+**待验收：** AI-UX Run `49942228828`（Windows job `153932926195`、Ubuntu job `153932926712`）正在执行 Root/Shell typecheck、Shell build、旧页面/区域基线、P07 RED 与 Windows 真实 Chrome recovery fixture。只有两端全部通过且原 P07C04 浏览器证据复验成功，才将状态改为 FINAL 并进入 07D；任何失败均保留首次日志并做最小修复。其他同 SHA workflows 也需完成核验。此阶段不合并 main、不发布、不启用 DSH。
