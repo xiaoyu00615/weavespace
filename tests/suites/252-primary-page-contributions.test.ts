@@ -154,13 +154,15 @@ test('P02-02d descriptor accessors are rejected without invoking them; invalid t
  assert.deepEqual(candidate.collectPrimaryPages(r,[invalid]),[]);
 });
 
-// P05B merge readiness: only migrated identities change route admission; V1 persistence is unchanged.
-test('P05B-compat unmigrated canonical identities require a unique row and preserve V1 fallback',()=>{
+// P07 changes one reserved route only: the protected manager alias remains a Core recovery destination.
+test('P05B-compat / P07 protected manager canonical route remains recoverable; V1 persistence is unchanged',()=>{
  const plugins='plugin:weavespace.plugin-manager:plugins' as const;
- assert.equal(nav.resolvePrimaryNavKey([],plugins),'projects');
- assert.equal(nav.resolvePrimaryNavKey([{key:plugins,navKey:plugins}],plugins),plugins);
+ assert.equal(nav.resolvePrimaryNavKey([],plugins),'plugins','missing manager must retain its Core recovery route');
+ assert.equal(nav.resolvePrimaryNavKey([{key:plugins,navKey:plugins}],plugins),'plugins','untrusted page identity must not redirect away from recovery');
  assert.equal(nav.resolvePrimaryNavKey([{key:plugins,navKey:'plugins'}],plugins),'plugins');
- assert.equal(nav.resolvePrimaryNavKey([{key:plugins,navKey:'plugins'},{key:plugins,navKey:'plugins'}],plugins),'projects');
+ assert.equal(nav.resolvePrimaryNavKey([{key:plugins,navKey:'plugins'},{key:plugins,navKey:'plugins'}],plugins),'plugins','ambiguous manager identity still goes to Core recovery');
+ assert.equal(nav.resolvePrimaryNavKey([],'plugin:weavespace.diagnostics-page:diagnostics'),'projects');
+ assert.equal(nav.resolvePrimaryNavKey([],'plugin:weavespace.trash-page:trash'),'projects');
  for(const alias of ['projects','plugins','trash','diagnostics'] as const)assert.equal(nav.persistableNavKey(alias),alias);
  for(const key of [plugins,'plugin:weavespace.diagnostics-page:diagnostics','plugin:weavespace.trash-page:trash'])assert.equal(nav.persistableNavKey(key),'projects');
 });

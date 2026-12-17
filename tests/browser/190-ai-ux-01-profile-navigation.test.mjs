@@ -36,6 +36,7 @@ async function connect(endpoint){
 }
 const nav='[data-primary-nav="plugin:weavespace.profile:profile"]',page='[data-primary-page="plugin:weavespace.profile:profile"]',name='[data-profile-name]',bio='[data-profile-bio]',save='[data-profile-save]';
 const select='[data-plugin-select="weavespace.profile"]',toggle='[data-plugin="weavespace.profile"]';
+const managerSelect='[data-plugin-select="weavespace.plugin-manager"]',managerToggle='[data-plugin="weavespace.plugin-manager"]';
 const q=s=>'document.querySelector('+JSON.stringify(s)+')';
 let browser,cdp,p,url;
 async function ev(expression){const r=await p.send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value;}
@@ -82,6 +83,14 @@ async function observeLocalDiagnostics(){
 }
 async function openProfile(){await click(nav);await wait('!!'+q(page)+'&&!!'+q(name));assert.equal(await ev('document.querySelector(".project-workspace").hidden'),true);}
 async function plugin(){await click('#workbench-nav-plugins');await click(select);await wait('!!'+q(toggle));}
+async function verifyProtectedManager(){
+ await click('#workbench-nav-plugins');await click(managerSelect);await wait('!!'+q(managerToggle));
+ assert.equal(await ev(q(managerToggle)+'.disabled'),true);
+ assert.equal(await ev(q(managerToggle)+'.title'),'此页面为受保护页面，不能停用');
+ assert.equal(await ev(q(managerToggle)+'.textContent.trim()'),'受保护');
+ await screenshot('P07C03-manager-protected');pass('P07C03-manager-protected');
+ await click('#workbench-nav-projects');await wait('!document.querySelector(".project-workspace").hidden');
+}
 async function setActive(value){await plugin();const before=await ev(q(toggle)+'.dataset.active');assert.notEqual(before,String(value));await click(toggle);await wait(q(toggle)+'?.dataset.active==='+JSON.stringify(String(value)));await wait((value?'!!':'!')+q(nav));}
 try{
  const port=await freePort(),unusedHostPort=await freePort();url='http://127.0.0.1:'+port+'/';
@@ -89,6 +98,7 @@ try{
  await until(async()=>vite.exitCode===null&&(await fetch(url,{signal:AbortSignal.timeout(1000)})).ok,'production Shell');
  await launch('chrome-1');
  await wait('!!'+q(nav));
+ await verifyProtectedManager();
  // Actual pane focus and geometry in the production Shell (not static CSS fixture).
  await wait('!!document.querySelector(".pane--active .pane__title")');
  const paneFacts=()=>ev("(()=>Array.from(document.querySelectorAll('.pane'),e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e),h=getComputedStyle(e.querySelector('.pane__header'));return {id:e.dataset.groupId,active:e.classList.contains('pane--active'),current:e.querySelector('.pane__title').getAttribute('aria-current'),w:r.width,h:r.height,x:r.x,y:r.y,outline:c.outlineWidth,outlineStyle:c.outlineStyle,outlineOffset:c.outlineOffset,color:c.outlineColor,shadow:h.boxShadow}}))()");
@@ -156,15 +166,17 @@ try{
   await wait(viewPressed('cards')+'&&!!document.querySelector(".plugin-manager__cards")');
   const frame=()=>ev("(()=>{const p=document.querySelector('.workbench-page'),i=p.querySelector('.workbench-page__inner'),b=p.querySelector('.workbench-page__body'),r=p.getBoundingClientRect(),h=p.querySelector('header').getBoundingClientRect();return {w:r.width,h:r.height,client:p.clientHeight,scroll:p.scrollHeight,inner:i.clientWidth,body:b.getBoundingClientRect().width,bodyHeight:b.clientHeight,headerY:h.y,windowScroll:document.documentElement.scrollHeight-document.documentElement.clientHeight}})()");
   const g=await frame();assert.ok(g.body/g.w>=.91&&g.scroll<=g.client+1&&g.windowScroll<=1&&g.bodyHeight>80,JSON.stringify({viewport,g}));
-  const grid=await ev("(()=>{const e=document.querySelector('.plugin-manager__cards');return {client:e.clientHeight,scroll:e.scrollHeight,overflow:getComputedStyle(e).overflowY}})()");
-  assert.equal(grid.overflow,'auto');
-  if(viewport.width===800)assert.ok(grid.scroll>grid.client);
-  await ev("document.querySelector('.plugin-manager__cards').scrollTop=99999");
+  const grid=await ev("(()=>{const e=document.querySelector('.plugin-manager__cards'),m=document.querySelector('.plugin-manager');return {client:e.clientHeight,scroll:e.scrollHeight,overflow:getComputedStyle(e).overflowY,managerClient:m.clientHeight,managerScroll:m.scrollHeight,managerOverflow:getComputedStyle(m).overflowY}})()");
+  const compact=viewport.height<=700;
+  assert.equal(grid.overflow,compact?'visible':'auto',JSON.stringify({viewport,grid}));
+  const scroller=compact?'.plugin-manager':'.plugin-manager__cards';
+  const scroll=await ev("(()=>{const e=document.querySelector("+JSON.stringify(scroller)+");e.scrollTop=e.scrollHeight;return {top:e.scrollTop,client:e.clientHeight,height:e.scrollHeight}})()");
+  assert.ok(scroll.top>0&&Math.abs(scroll.height-scroll.client-scroll.top)<=2,'last catalog item must be reachable inside its own scroll region '+JSON.stringify({viewport,scroll}));
   assert.equal((await frame()).headerY,g.headerY);
   await click('[data-plugin-view=list]');
   await wait(viewPressed('list')+'&&!!document.querySelector(".plugin-manager__detail")');
   const panes=await ev("(()=>{const a=document.querySelector('.plugin-manager__list'),b=document.querySelector('.plugin-manager__detail');return [a,b].map(e=>({h:e.clientHeight,overflow:getComputedStyle(e).overflowY}))})()");
-  assert.ok(panes.every(p=>p.h>0&&p.overflow==='auto'),JSON.stringify(panes));
+  assert.ok(panes.every(p=>p.h>=96&&p.overflow==='auto'),'list and detail panes must remain independently usable at compact heights '+JSON.stringify({viewport,panes}));
   console.log('PAGE01 viewport PASS',JSON.stringify({viewport,frame:g,grid,panes}));
   await screenshot('PAGE01-'+viewport.width+'-plugins');
   await click('#workbench-nav-trash');await wait('!!document.querySelector(".trash")');assert.ok((await frame()).scroll<=(await frame()).client+1);
@@ -321,7 +333,7 @@ try{
  pass('P03',{scope:'native modal focus/cancel, mutual exclusion and shortcut blocking, hidden-page command reachability, protected entries, real mouse visibility/group changes, current-page fallback, active provider preserved, restart persistence, reset defaults, failed storage write, 1600x900/1024x660/800x560/600x480'});
 
  await closeBrowser();
- assert.deepEqual(results.map(x=>x.id),['B01','B02','B03','B04','B05','B06','B07','P03']);
+ assert.deepEqual(results.map(x=>x.id),['P07C03-manager-protected','B01','B02','B03','B04','B05','B06','B07','P03']);
 }catch(error){
  try{if(p)await screenshot('failure-state');}catch{/* preserve original failure */}
  throw error;

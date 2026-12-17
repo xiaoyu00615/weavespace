@@ -957,3 +957,85 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+
+/* Three-level catalog navigation: page -> region -> plugin results. */
+.plugin-manager__placement-nav {
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 22px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-alt);
+}
+
+.plugin-manager__placement-level {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.plugin-manager__placement-label {
+  width: 58px;
+  flex: 0 0 58px;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 650;
+}
+
+.plugin-manager__placement-button {
+  display: inline-flex;
+  min-height: 25px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 9px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.plugin-manager__placement-button:hover:not(:disabled) {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.plugin-manager__placement-button--active,
+.plugin-manager__placement-button--active:hover {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 650;
+}
+
+.plugin-manager__placement-button span {
+  color: var(--muted);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+.plugin-manager__placement-button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.plugin-manager__placement-hint {
+  color: var(--muted);
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+
+.plugin-manager__placement-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

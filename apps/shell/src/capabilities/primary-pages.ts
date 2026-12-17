@@ -23,6 +23,9 @@ export function resolvePrimaryNavKey(pages:readonly {key:string;navKey?:NavKey}[
  // The protected projects destination is always reachable; only the host's
  // exact active contribution may provide its business view.
  if(alias==='projects')return 'projects';
+ // Keep the canonical manager route available even when its trusted page is missing;
+ // Shell Core must render recovery instead of redirecting away or executing a spoof.
+ if(alias==='plugins')return 'plugins';
  if(alias&&isMigratedCoreAlias(alias))return findActiveCorePage(pages,alias)?alias:'projects';
  if(isCoreNavKey(requested))return requested;
  if(!/^plugin:[a-z][a-z0-9.-]{2,100}:[a-z][a-z0-9-]{0,47}$/.test(requested))return 'projects';

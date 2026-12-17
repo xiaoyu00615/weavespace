@@ -114,10 +114,22 @@
   }
 }
 
-/* Short-window fallback: the inner manager scrolls, never the page frame. */
-@media (max-height: 520px) {
+/* Compact-window fallback: preserve usable catalog panes and scroll inside the manager. */
+@media (max-height: 700px) {
   .plugin-manager { overflow: auto; overscroll-behavior: contain; }
   .plugin-manager__content { flex: 0 0 auto; overflow: visible; min-height: 180px; }
   .plugin-manager__cards { overflow: visible; }
-  .plugin-manager__list-layout { height: clamp(180px, 55vh, 360px); flex: 0 0 auto; }
+  .plugin-manager__list-layout { height: clamp(360px, 65vh, 460px); flex: 0 0 auto; }
+}
+
+
+@container plugin-center (max-width: 760px) {
+  .plugin-manager__placement-nav { padding-inline: 14px; }
+}
+
+@container plugin-center (max-width: 520px) {
+  .plugin-manager__placement-label { width: 48px; flex-basis: 48px; }
+  .plugin-manager__placement-level { gap: 3px; }
+  .plugin-manager__placement-button { min-height: 27px; padding-inline: 7px; }
+  .plugin-manager__placement-hint { white-space: normal; }
 }

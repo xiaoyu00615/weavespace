@@ -1,0 +1,17 @@
+{
+  "id": "weavespace.plugin-manager",
+  "displayName": "插件管理",
+  "description": "管理本机已注册插件，查看能力、投放位置、运行状态与权限声明。",
+  "version": "0.1.0",
+  "apiVersion": "0.1",
+  "fileExtensions": [],
+  "provides": [
+    "workspace.primary-page"
+  ],
+  "requires": [],
+  "requestedPermissions": [],
+  "activationEvents": [],
+  "entrypoints": {
+    "client": "./client.ts"
+  }
+}

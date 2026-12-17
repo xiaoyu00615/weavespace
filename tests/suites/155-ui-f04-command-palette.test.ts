@@ -77,7 +77,7 @@ test('F04-P07 global host and visible entry are wired outside the hidden project
   const nav=readFileSync(new URL('../../apps/shell/src/components/GlobalNav.tsx',import.meta.url),'utf8');
   assert.match(shell, /<GlobalNav onOpenCommands=\{openCommands\}/);
   assert.match(shell, /<CommandPalette[\s\S]*?\/\>/);
-  assert.ok(shell.lastIndexOf('<CommandPalette') > shell.lastIndexOf('<WorkbenchSectionPage'));
+  assert.ok(shell.lastIndexOf('<CommandPalette') > shell.lastIndexOf('<PrimaryPageContent'));
   assert.match(nav,/aria-label="命令面板"/);
   assert.match(nav,/onClick=\{onOpenCommands\}/);
 });

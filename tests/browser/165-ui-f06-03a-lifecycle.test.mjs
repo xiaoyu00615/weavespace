@@ -17,6 +17,14 @@ function send(method,params={}){
 async function ev(expression){const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
 async function wait(expr){for(let i=0;i<60;i++){try{if(await ev(expr))return;}catch{}await delay(100);}throw Error('Precondition timed out: '+expr);}
 async function click(sel){const ok=await ev('(()=>{const x=document.querySelector('+JSON.stringify(sel)+');if(!x||!x.getClientRects().length)return false;x.click();return true})()');assert.equal(ok,true,'visible click target '+sel);}
+async function nativeClick(sel){
+ await wait("!!document.querySelector("+JSON.stringify(sel)+")&&!document.querySelector("+JSON.stringify(sel)+").disabled");
+ await ev("document.querySelector("+JSON.stringify(sel)+").scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})");
+ const probe="(()=>{const e=document.querySelector("+JSON.stringify(sel)+");if(!e||e.disabled)return null;const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,h=document.elementFromPoint(x,y);return h&&e.contains(h)&&r.width>0&&r.height>0?{x,y}:null})()";
+ await wait(probe);const point=await ev(probe);assert.ok(point,'native pointer hit target '+sel);
+ await send('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',clickCount:1});
+ await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',clickCount:1});
+}
 async function reloadCatalog(){
  const origin=await ev('performance.timeOrigin');
  await send('Page.reload',{ignoreCache:true});
@@ -218,12 +226,49 @@ try{
     }
    }
  });
+ await test('P07C04-real-shell-manager-missing-render-fault-retry-and-no-loop',async()=>{
+   const recovery='[data-plugin-manager-recovery]';
+   const visible=selector=>'!!document.querySelector('+JSON.stringify(selector)+' )?.getClientRects().length';
+   const managerData=field=>'document.querySelector('+JSON.stringify(recovery)+')?.dataset.'+field;
+   for(const mode of ['missing','fault']){
+    await click('#p07c04-'+mode);
+    try{
+     await wait(exists('#workbench-nav-plugins'));
+     await nativeClick('#workbench-nav-plugins');
+     await wait(visible(recovery));
+     assert.equal(await ev("document.querySelector('.workbench-page:not([data-workbench-recovery])')?.dataset.pageKind"),'plugins');
+     if(mode==='missing'){
+      assert.equal(await ev(managerData('managerTrusted')),'false');
+      assert.equal(await ev(exists('[data-plugin-manager-retry]')),false,'missing manager must not expose a retry action');
+     }else{
+      await wait(managerData('managerActive')+"==='true'");
+      assert.equal(await ev(managerData('managerTrusted')),'true');
+      assert.equal(await ev(managerData('managerActive')),'true');
+      assert.equal(await ev(exists('[data-plugin-manager-retry]')),true);
+      await nativeClick('[data-plugin-manager-retry]');
+      await wait(visible(recovery));await delay(250);
+      assert.equal(await ev(exists('[data-plugin-manager-retry]')),true,'failed render retry remains on the recovery page');
+      await click('#p07c04-release-fault');
+      await nativeClick('[data-plugin-manager-retry]');
+      await wait(visible('[data-p07c04-manager-rendered]'));
+      assert.equal(await ev(exists(recovery)),false,'successful retry replaces the recovery surface');
+     }
+     await delay(250);
+     assert.equal(await ev("document.querySelector('.workbench-page:not([data-workbench-recovery])')?.dataset.pageKind"),'plugins','no automatic navigation loop');
+     await shot('p07c04-'+mode+'-recovery');
+     await nativeClick('.workbench-page__back');
+     await wait("document.activeElement?.id==='workbench-nav-projects'");
+    }finally{
+     await click('#p07c04-close');await wait(exists('#catalog-frame'));
+    }
+   }
+ });
  await test('A08-catalog-frame-responsive-cards-and-scroll',async()=>{
    await click('#catalog-frame');
    await wait("document.querySelectorAll('[data-plugin-select]').length>=32");
    const facts=()=>ev("(()=>{const q=s=>document.querySelector(s),g=e=>({w:e.clientWidth,h:e.clientHeight,sw:e.scrollWidth,sh:e.scrollHeight,y:e.getBoundingClientRect().y,overflow:getComputedStyle(e).overflowY}),p=q('.workbench-page'),m=q('.plugin-manager'),c=q('.plugin-manager__cards');return {page:g(p),manager:g(m),cards:g(c),cols:getComputedStyle(c).gridTemplateColumns.split(' ').length,root:g(document.documentElement)}})()");
    await click('[data-plugin-view="cards"]');
-   for(const viewport of [{width:1440,height:900},{width:800,height:660},{width:600,height:480}]){
+   for(const viewport of [{width:1440,height:900},{width:800,height:660},{width:800,height:560},{width:600,height:480},{width:390,height:480}]){
      await send('Emulation.setDeviceMetricsOverride',{...viewport,deviceScaleFactor:1,mobile:false});
      await wait("innerWidth==="+viewport.width+"&&innerHeight==="+viewport.height);
      const g=await facts();report.snapshots.push({case:'A08',viewport,...g});
@@ -231,7 +276,7 @@ try{
      assert.ok(g.manager.w>0&&g.cards.w>0&&g.cards.sw<=g.cards.w+1,JSON.stringify(g));
      if(viewport.width===1440)assert.ok(g.cols>=3,JSON.stringify(g));
      if(viewport.width===600)assert.equal(g.cols,1);
-     const sel=viewport.height<=520?'.plugin-manager':'.plugin-manager__cards';
+     const sel=viewport.height<=700?'.plugin-manager':'.plugin-manager__cards';
      assert.ok(await ev("(()=>{const e=document.querySelector("+JSON.stringify(sel)+");e.scrollTop=e.scrollHeight;return e.scrollTop>0&&Math.abs(e.scrollHeight-e.clientHeight-e.scrollTop)<=2})()"),'last content reachable by internal scrolling '+JSON.stringify(viewport));
      await shot('catalog-cards-'+viewport.width);
      assert.equal(await ev('window.scrollY'),0);
@@ -241,12 +286,12 @@ try{
    await click('[data-plugin-view="list"]');
    const last='[data-plugin-select="review.catalog-31"]';
    const facts=()=>ev("(()=>{const q=s=>document.querySelector(s),g=e=>({w:e.clientWidth,h:e.clientHeight,sw:e.scrollWidth,sh:e.scrollHeight,x:e.getBoundingClientRect().x,y:e.getBoundingClientRect().y,overflow:getComputedStyle(e).overflowY}),l=q('.plugin-manager__list'),d=q('.plugin-manager__detail'),p=q('.workbench-page');return {list:g(l),detail:g(d),page:g(p),root:g(document.documentElement)}})()");
-   for(const viewport of [{width:1440,height:900},{width:800,height:660},{width:600,height:480}]){
+   for(const viewport of [{width:1440,height:900},{width:800,height:660},{width:800,height:560},{width:600,height:480},{width:390,height:480}]){
      await send('Emulation.setDeviceMetricsOverride',{...viewport,deviceScaleFactor:1,mobile:false});
      await wait("innerWidth==="+viewport.width+"&&innerHeight==="+viewport.height);
      const g=await facts();report.snapshots.push({case:'A09',viewport,...g});
      assert.ok(g.page.sh<=g.page.h+1&&g.root.sh<=g.root.h+1&&g.root.sw<=g.root.w+1,JSON.stringify(g));
-     assert.ok(g.list.h>0&&g.detail.h>0&&g.list.sw<=g.list.w+1&&g.detail.sw<=g.detail.w+1,JSON.stringify(g));
+     assert.ok(g.list.h>=96&&g.detail.h>=96&&g.list.sw<=g.list.w+1&&g.detail.sw<=g.detail.w+1,'list and detail must remain independently usable in short windows '+JSON.stringify({viewport,g}));
      assert.ok(viewport.width===1440?g.detail.x>g.list.x:g.detail.y>g.list.y,JSON.stringify(g));
      await ev("document.querySelector("+JSON.stringify(last)+").scrollIntoView({block:'nearest',inline:'nearest'})");
      await click(last);
@@ -258,7 +303,7 @@ try{
    }
    await send('Emulation.clearDeviceMetricsOverride');
  });
- exit=report.cases.length===13&&report.cases.every(x=>x.ok)?0:1;
+ exit=report.cases.length===14&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'lifecycle-browser.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);
