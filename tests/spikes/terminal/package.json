@@ -1,0 +1,10 @@
+{
+  "name": "weavespace-terminal-spike",
+  "version": "0.0.0",
+  "private": true,
+  "dependencies": {
+    "node-pty": "1.1.0",
+    "@xterm/xterm": "5.5.0",
+    "@xterm/addon-fit": "0.10.0"
+  }
+}
