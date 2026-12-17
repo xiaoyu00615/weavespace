@@ -1,35 +1,25 @@
 /** Shared trusted Windows confirmation transport; no renderer-supplied script. */
-import {execFile} from 'node:child_process';
+import {startNativeDialog} from './native-dialog-process.ts';
 import {join} from 'node:path';
 export type NativeConfirmationOutcome=boolean|'approval-timeout'|'approval-unavailable';
 export const NATIVE_CONFIRMATION_MS=60_000;
-export function runNativeConfirmation(script:string,text:string,signal:AbortSignal,maxBytes:number,observeClose=false):Promise<NativeConfirmationOutcome>{
- if(signal.aborted)return Promise.resolve(false);
- if(process.platform!=='win32'||!process.env.SystemRoot)return Promise.resolve('approval-unavailable');
+export async function runNativeConfirmation(script:string,text:string,signal:AbortSignal,maxBytes:number,observeClose=false,timeoutMs:60000|120000=NATIVE_CONFIRMATION_MS):Promise<NativeConfirmationOutcome>{
+ if(signal.aborted)return false;
+ if(process.platform!=='win32'||!process.env.SystemRoot)return 'approval-unavailable';
  const bytes=Buffer.from(text,'utf8');
- if(bytes.length>maxBytes)return Promise.resolve('approval-unavailable');
+ if(bytes.length>maxBytes)return 'approval-unavailable';
  const exe=join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
- return new Promise(resolve=>{
-  let closed=false,outcome:NativeConfirmationOutcome|undefined;
-  const complete=(value:NativeConfirmationOutcome)=>{
-   outcome=value;
-   if(!observeClose||closed)resolve(signal.aborted?false:value);
-  };
-  try{
-   const child=execFile(exe,['-NoProfile','-NonInteractive','-STA','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')],{
-    shell:false,windowsHide:true,timeout:NATIVE_CONFIRMATION_MS,maxBuffer:4096,encoding:'utf8',signal,
-   },(error,stdout)=>{
-    if(signal.aborted)return complete(false);
-    if(!error)return complete(stdout==='APPROVED'?true:'approval-unavailable');
-    if(error.code===1)return complete(false);
-    return complete(error.killed?'approval-timeout':'approval-unavailable');
-   });
-   // execFile's abort callback can precede child close. Terminal single-flight
-   // retains its slot until the actual child and stdio close are observed.
-   child.once('close',()=>{closed=true;if(outcome!==undefined)resolve(signal.aborted?false:outcome);});
-   child.stdin?.on('error',()=>{});child.stdin?.end(bytes.toString('base64'));
-  }catch{resolve('approval-unavailable');}
- });
+ const dialog=startNativeDialog(exe,['-NoProfile','-NonInteractive','-STA','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')],{
+  shell:false,windowsHide:true,timeout:timeoutMs,maxBuffer:4096,encoding:'utf8',signal,
+ },bytes.toString('base64'));
+ if(!dialog)return 'approval-unavailable';
+ const {error,stdout}=await dialog.result;
+ if(observeClose)await dialog.closed;
+ if(signal.aborted)return false;
+ if(error===null)return stdout==='APPROVED'?true:'approval-unavailable';
+ const failure=error as {code?:unknown;killed?:unknown}|undefined;
+ if(failure?.code===1)return false;
+ return failure?.killed===true?'approval-timeout':'approval-unavailable';
 }
 /** Fixed trusted UI text, never interpolates renderer data into executable script. */
 export function localizeNativeConfirmation(script:string){
