@@ -16,7 +16,7 @@ export function createTerminalRuntimeBinding(raw:unknown){
   const disposed=o.isDisposed as ()=>unknown;
   const context=o.resolveClientContext as (clientKey:string)=>unknown;
   const eligible=o.executionEligible as (clientKey:string,projectId:string)=>unknown;
-  function rootIdentity(projectId:string):string|null {
+  function rootProof(projectId:string):Readonly<{rootIdentity:string;canonicalRoot:string}>|null {
     const h=runtime.assertUsable(projectId);
     if(h.projectId!==projectId||typeof h.providerId!=='string'||!h.providerId||
       typeof h.canonicalRoot!=='string'||!isAbsolute(h.canonicalRoot)||h.canonicalRoot.includes('\0')||
@@ -25,20 +25,27 @@ export function createTerminalRuntimeBinding(raw:unknown){
       if(permission.authorize({actorId,action,resourcePath:'',providerId:h.providerId}).allowed!==true)return null;
     }
     // Private binding identity, not a bearer credential or atomic filesystem proof.
-    return createHash('sha256').update(JSON.stringify(['terminal-root-v1',projectId,h.providerId,h.canonicalRoot,h.rootToken])).digest('hex');
+    const rootIdentity=createHash('sha256').update(JSON.stringify(['terminal-root-v1',projectId,h.providerId,h.canonicalRoot,h.rootToken])).digest('hex');
+    return Object.freeze({rootIdentity,canonicalRoot:h.canonicalRoot});
   }
-  function resolveContext(clientKey:unknown,projectId:unknown){
+  // Private Host-only details for the native dialog; never serialize this port.
+  function resolveDetails(clientKey:unknown,projectId:unknown){
     if(!opaqueId(clientKey,256)||!opaqueId(projectId,128))return null;
     try{
       if(disposed()!==false)return null;
       const first=context(clientKey);
       if(!opaqueId(first,256)||eligible(clientKey,projectId)!==true)return null;
-      const root=rootIdentity(projectId);
+      const root=rootProof(projectId);
       if(!root||context(clientKey)!==first||eligible(clientKey,projectId)!==true||disposed()!==false)return null;
       // Re-read real root and grants after trusted lifetime/eligibility callbacks.
-      if(rootIdentity(projectId)!==root)return null;
-      return Object.freeze({rootIdentity:root,contextId:first,executionAllowed:true as const});
+      const latest=rootProof(projectId);
+      if(!latest||latest.rootIdentity!==root.rootIdentity||latest.canonicalRoot!==root.canonicalRoot)return null;
+      return Object.freeze({...latest,contextId:first});
     }catch{return null;}
   }
-  return Object.freeze({resolveContext});
+  function resolveContext(clientKey:unknown,projectId:unknown){
+    const d=resolveDetails(clientKey,projectId);
+    return d?Object.freeze({rootIdentity:d.rootIdentity,contextId:d.contextId,executionAllowed:true as const}):null;
+  }
+  return Object.freeze({resolveContext,resolveDetails});
 }

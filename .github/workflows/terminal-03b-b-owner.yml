@@ -61,7 +61,7 @@ jobs:
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/runtime-binding-exit-code.txt"
           if ($rc -ne 0) { throw 'runtime binding tests failed' }
-      - name: Terminal native confirmation boundary first RED (synthetic transport)
+      - name: Terminal local confirmation GREEN and cancellation controls (synthetic transport)
         if: success()
         run: |
           git grep -nI -E 'runProviderApproval|APPROVAL_SCRIPT_SOURCE|localizeProviderApproval|createSessionTokenStore|requestApproval' HEAD -- apps packages plugins tests | Set-Content "$env:SPIKE_EVIDENCE/local-approval-consumers.txt"

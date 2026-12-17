@@ -191,3 +191,15 @@ test('T03DB1-V03 permission revoked during final eligibility callback remains de
     assert.equal(checks,2);
   });
 });
+
+test('T03DB1-V04 trusted local details share live identity but context projection never exposes path',async()=>{
+  const {createTerminalRuntimeBinding}=await load();
+  await withRuntime(f=>{
+    const b=createTerminalRuntimeBinding(f.opts);
+    const d=b.resolveDetails(client,projectId),c=b.resolveContext(client,projectId);
+    assert.deepEqual(d,{rootIdentity:c.rootIdentity,contextId:c.contextId,canonicalRoot:f.runtime.assertUsable(projectId).canonicalRoot});
+    assert.ok(Object.isFrozen(d));assert.equal(Object.hasOwn(c,'canonicalRoot'),false);
+    assert.equal(b.resolveDetails('foreign',projectId),null);
+    f.eligible(false);assert.equal(b.resolveDetails(client,projectId),null);
+  });
+});

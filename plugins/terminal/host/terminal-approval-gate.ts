@@ -7,7 +7,7 @@ type Facts=Readonly<{rootIdentity:string;contextId:string;executionAllowed:true}
 type Binding=Readonly<Omit<Facts,'executionAllowed'>&Pick<TerminalCreateIntent,'projectId'|'profileId'>&
   {clientKey:string;sessionId:string;generation:number}>;
 type Entry={binding:Binding;handle:TerminalSessionHandle;issued:number;expires:number;
-  decision:'pending'|'approved'|'revoked';cancel?:()=>unknown};
+  decision:'pending'|'approved'|'revoked';cancel?:()=>unknown;dialog?:AbortController};
 const RELEASED=Object.freeze({status:'released'} as const);
 const UNKNOWN=Object.freeze({status:'unknown'} as const);
 const UNCONFIRMED=Object.freeze({status:'unconfirmed'} as const);
@@ -29,7 +29,7 @@ export function createTerminalApprovalGate(raw:unknown) {
   const supervisor=Object.freeze(s) as Supervisor;
   const now=x.now as ()=>unknown,ttl=x.approvalTtlMs;
   const resolveContext=x.resolveContext as (clientKey:string,projectId:string)=>unknown;
-  const requestApproval=x.requestApproval as (binding:Binding)=>unknown;
+  const requestApproval=x.requestApproval as (binding:Binding,signal:AbortSignal)=>unknown;
   const schedule=x.scheduleApprovalDeadline as (ms:number,expire:()=>void)=>unknown;
   // Only private bindings and one-shot decisions; phases/capacity/release belong to supervisor.
   const entries=new Map<string,Entry>();
@@ -56,7 +56,8 @@ export function createTerminalApprovalGate(raw:unknown) {
   function closeEntry(e:Entry):ReturnType<Supervisor['close']> {
     e.decision='revoked';
     const result=supervisor.close(e.handle);
-    cancelTimer(e);return result;
+    const dialog=e.dialog;e.dialog=undefined;
+    dialog?.abort();cancelTimer(e);return result;
   }
   function freshPending(e:Entry):boolean {
     if(sealed||e.decision!=='pending'||current(e)?.phase!=='pendingApproval')return false;
@@ -98,10 +99,15 @@ export function createTerminalApprovalGate(raw:unknown) {
     }catch{void closeEntry(e);return;}
     if(!freshPending(e)){void closeEntry(e);return;}
     // Do not open a dialog from an already expired or synchronously revoked record.
+    const dialog=new AbortController();e.dialog=dialog;
+    function settled(value:unknown):void {
+      if(e.dialog===dialog)e.dialog=undefined;
+      decide(e,value);
+    }
     try{
-      const result=requestApproval(e.binding);
-      void Promise.resolve(result).then(value=>decide(e,value),()=>decide(e,false));
-    }catch{decide(e,false);}
+      const result=requestApproval(e.binding,dialog.signal);
+      void Promise.resolve(result).then(settled,()=>settled(false));
+    }catch{settled(false);}
   }
   function begin(clientKey:unknown,rawIntent:unknown){
     if(sealed)return Object.freeze({status:'sealed'} as const);

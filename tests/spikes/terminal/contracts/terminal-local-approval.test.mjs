@@ -144,3 +144,33 @@ test('T03DB2-R06 integrated synthetic native confirmation cannot admit after clo
     assert.equal(acquires,0);assert.equal(calls,1);
   }finally{answer.resolve(false);await gate.shutdown();}
 });
+
+test('T03DB2-V01 pre-abort, oversized display and resolver reentry never launch another dialog',async()=>{
+  const {createTerminalLocalApproval}=await load();
+  let calls=0,resolves=0,local,nested;
+  const c=new AbortController();c.abort();
+  local=createTerminalLocalApproval({resolveDetails:(key,id)=>{
+    resolves++;assert.equal(key,clientKey);assert.equal(id,projectId);
+    nested=local.requestApproval(binding,new AbortController().signal);return details;
+  },runConfirmation:()=>{calls++;return true;}});
+  assert.equal(await local.requestApproval(binding,c.signal),false);assert.equal(resolves,0);
+  assert.equal(await local.requestApproval(binding,new AbortController().signal),true);
+  assert.equal(await nested,false);assert.equal(calls,1);
+  const large=createTerminalLocalApproval({resolveDetails:()=>({...details,canonicalRoot:resolve('界'.repeat(6000))}),
+    runConfirmation:()=>{calls++;return true;}});
+  assert.equal(await large.requestApproval(binding,new AbortController().signal),false);assert.equal(calls,1);
+});
+test('T03DB2-V02 changed canonical path with same synthetic identity still denies; resolver exception frees slot',async()=>{
+  const {createTerminalLocalApproval}=await load();
+  let live=details,fail=true,calls=0;
+  const answer=deferred();
+  const local=createTerminalLocalApproval({resolveDetails:()=>{if(fail)throw Error('fixture');return live;},
+    runConfirmation:()=>{calls++;return calls===1?answer.promise:true;}});
+  assert.equal(await local.requestApproval(binding,new AbortController().signal),false);
+  assert.equal(calls,0);fail=false;
+  const pending=local.requestApproval(binding,new AbortController().signal);
+  live={...details,canonicalRoot:resolve('different root')};answer.resolve(true);
+  assert.equal(await pending,false);
+  assert.equal(await local.requestApproval(binding,new AbortController().signal),true);
+  assert.equal(calls,2);
+});

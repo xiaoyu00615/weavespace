@@ -8,6 +8,7 @@ on:
       - 'packages/contracts/ai-client.ts'
       - 'packages/ai/**'
       - 'apps/server/src/ai-*.ts'
+      - 'apps/server/src/windows-native-confirmation.ts'
       - 'apps/server/src/main.ts'
       - 'apps/shell/src/client/ai-client.ts'
       - 'plugins/ai-chat/**'

@@ -120,6 +120,13 @@ jobs:
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/ai-confirmation-regression-exit-code.txt"
           if ($rc -ne 0) { throw 'AI confirmation regression failed' }
+      - name: Terminal confirmation fixed script and close-observing native transport
+        if: ${{ !cancelled() && steps.native_install.outcome == 'success' }}
+        run: |
+          node --experimental-strip-types --test --test-timeout=45000 tests/native/terminal-local-approval-process.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/terminal-confirmation-native.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/terminal-confirmation-native-exit-code.txt"
+          if ($rc -ne 0) { throw 'terminal confirmation native regression failed' }
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
