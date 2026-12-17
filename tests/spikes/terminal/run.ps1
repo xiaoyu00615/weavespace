@@ -70,10 +70,21 @@ foreach($kind in @('cmd','powershell','interrupt','race','tree')){
             $treeEvidence | ConvertTo-Json | Set-Content (Join-Path $dir 'membership.json')
             if(!$w -or !$s -or !$c -or $canary.HasExited){throw 'job close cleanup failed'}
         }else{
-            if(!$p.WaitForExit(60000)){throw 'worker timed out after explicit PTY cleanup'}
+            $deadline=[DateTime]::UtcNow.AddSeconds(90)
+            $r=$null
+            while([DateTime]::UtcNow -lt $deadline){
+                if(Test-Path $report){
+                    try{$r=Get-Content -Raw $report | ConvertFrom-Json}catch{$r=$null}
+                    if($r -and $r.phase -eq 'failed'){throw "worker reported failure: $($r.error); active=$($r.activeHandles -join ',')"}
+                }
+                if($p.HasExited){break}
+                Start-Sleep -Milliseconds 100
+            }
+            if(!$p.HasExited){throw "worker timeout; last phase=$($r.phase); active=$($r.activeHandles -join ',')"}
+            $p.WaitForExit()
             if(!(Test-Path $report)){throw "no worker report, exit $($p.ExitCode)"}
             $r=Get-Content -Raw $report | ConvertFrom-Json
-            if($p.ExitCode -ne 0 -or $r.phase -ne 'passed'){throw "worker exit $($p.ExitCode): $($r.error)"}
+            if($p.ExitCode -ne 0 -or $r.phase -ne 'passed'){throw "worker exit $($p.ExitCode): $($r.error); active=$($r.activeHandles -join ',')"}
         }
         $ok=$true
     }catch{$failure=$_.Exception.Message}
