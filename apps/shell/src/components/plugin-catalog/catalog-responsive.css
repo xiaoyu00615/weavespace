@@ -114,8 +114,8 @@
   }
 }
 
-/* Short-window fallback: the inner manager scrolls, never the page frame. */
-@media (max-height: 520px) {
+/* Compact-window fallback: preserve usable catalog panes and scroll inside the manager. */
+@media (max-height: 700px) {
   .plugin-manager { overflow: auto; overscroll-behavior: contain; }
   .plugin-manager__content { flex: 0 0 auto; overflow: visible; min-height: 180px; }
   .plugin-manager__cards { overflow: visible; }
