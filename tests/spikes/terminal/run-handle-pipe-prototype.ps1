@@ -51,7 +51,9 @@ function Start-H08PipeCase {
         $pipe.Resume()
         $ready=Read-H08Message $pipe
         Assert-H08 ($ready.kind -eq 'ready' -and $ready.sessionId -eq $session -and $ready.generation -eq $generation) 'pipe child ready identity mismatch'
-        return [ordered]@{job=$job;pipe=$pipe}
+        Assert-H08 ([string]$ready.nodeVersion -match '^v\\d+\\.') 'Node runtime version missing from pipe handshake'
+        $script:observedNodeVersion=[string]$ready.nodeVersion
+        return [ordered]@{job=$job;pipe=$pipe;nodeVersion=[string]$ready.nodeVersion}
     }catch{
         if($pipe){try{$pipe.Dispose()}catch{}}
         if($job){try{$job.Dispose()}catch{}}
@@ -165,6 +167,7 @@ try{
         osVersion=[Environment]::OSVersion.Version.ToString()
         osBuild=[Environment]::OSVersion.Version.Build
         creatorRuntime='Node process via CreateProcessW'
+        nodeVersion=$script:observedNodeVersion
         cases=@($results.ToArray())
         passed=$results.Count
         failed=0
@@ -172,7 +175,8 @@ try{
         jobListAttribute=$true
         handleListAttribute=$true
         inheritedHandles=@('stdin pipe','stdout pipe','NUL stderr')
-        unrelatedHandlesInHandleList=$false
+        handleListEntryCount=3
+        unrelatedHandleCanaryProbePerformed=$false
         targetOpenedByPid=$false
         targetTerminatedByPid=$false
         privateNodeForkInternalsUsed=$false
