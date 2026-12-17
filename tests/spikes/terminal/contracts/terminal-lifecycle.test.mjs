@@ -151,3 +151,59 @@ test('T03DC2-R07 malformed lifecycle ports and timing configuration rejected bef
     assert.equal(reads,0);assert.equal(f.clock.pending.size,0);assert.equal(f.acquires,0);
   }finally{await f.cleanup();}
 });
+
+test('T03DC2-V01 synchronous or reentrant timer registration cannot overlap checks or reopen owner',async()=>{
+  const {createTerminalLifecycle}=await load(),f=fixture();
+  let owner,starts=0,nested;
+  owner=createTerminalLifecycle({...f.opts,scheduleDeadline:(ms,fn)=>{
+    if(ms===100){starts++;nested=owner.start();fn();return ()=>{};}
+    return f.clock.schedule(ms,fn);
+  }});
+  try{
+    assert.equal(owner.start(),false);assert.equal(nested,false);assert.equal(starts,1);
+    assert.equal(f.begin().status,'sealed');assert.deepEqual(await owner.shutdown(),unconfirmed);
+    assert.equal(f.clock.pending.size,0);
+  }finally{await owner.shutdown();await f.cleanup();}
+});
+test('T03DC2-V02 malformed check outcome seals owner; all shutdown ports still observed',async()=>{
+  const {createTerminalLifecycle}=await load(),f=fixture(),calls=[];
+  const owner=createTerminalLifecycle({...f.opts,
+    clients:{...f.clients,sweep:()=>({status:'released',extra:true}),shutdown:()=>{calls.push('client');return f.clients.shutdown();}},
+    gate:{...f.gate,refresh:()=>{calls.push('refresh');return f.gate.refresh();},shutdown:()=>{calls.push('gate');return f.gate.shutdown();}},
+    confirmation:{...f.confirmation,shutdown:()=>{calls.push('confirmation');return f.confirmation.shutdown();}}
+  });
+  try{
+    assert.equal(owner.start(),true);f.clock.fire(100);
+    await until(()=>calls.includes('client'));
+    assert.deepEqual(await owner.shutdown(),unconfirmed);
+    assert.deepEqual(calls,['refresh','confirmation','gate','client']);
+    assert.equal(f.begin().status,'sealed');assert.equal(f.clock.pending.size,0);
+  }finally{await owner.shutdown();await f.cleanup();}
+});
+test('T03DC2-V03 existing Host close maps terminal unconfirmed to failure without skipping unrelated owner',async()=>{
+  const {createTerminalLifecycle}=await load(),answer=deferred(),f=fixture({answer:()=>answer.promise});
+  const owner=createTerminalLifecycle(f.opts);let other=0;
+  const config=prepareLocalExtensionFactories(undefined,[
+    {namespace:'terminal',create:()=>({handlePost:async()=>null,close:owner.close})},
+    {namespace:'other',create:()=>({handlePost:async()=>null,close:()=>{other++;}})}
+  ]);
+  const host=createLocalHostExtensions(config,{isDisposed:()=>false});
+  try{
+    assert.equal(owner.start(),true);f.begin();await until(()=>f.dialogs.length===1);
+    const closed=host.close(),assertion=assert.rejects(closed,/Local extension cleanup incomplete/);
+    assert.equal(host.close(),closed);
+    await until(()=>f.clock.count(800)===1);
+    assert.equal(f.dialogs[0].aborted,true);assert.equal(other,1);
+    f.clock.fire(800);await assertion;
+    assert.equal(host.available('terminal'),false);
+    assert.deepEqual(await owner.shutdown(),unconfirmed);
+  }finally{answer.resolve(false);await owner.shutdown();await f.cleanup();}
+});
+test('T03DC2-V04 local owner shutdown during resolver callback prevents transport launch',async()=>{
+  let local,stop,calls=0;
+  const binding={rootIdentity,contextId:'context-a',clientKey:'client-a',projectId:'p1',profileId:'cmd',sessionId:'session-a',generation:1};
+  local=createTerminalLocalApproval({resolveDetails:()=>{stop=local.shutdown();return {rootIdentity,contextId:'context-a',canonicalRoot};},
+    runConfirmation:()=>{calls++;return true;}});
+  assert.equal(await local.requestApproval(binding,new AbortController().signal),false);
+  assert.equal(calls,0);assert.deepEqual(await stop,released);assert.equal(local.shutdown(),stop);
+});

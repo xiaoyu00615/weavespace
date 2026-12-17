@@ -203,3 +203,40 @@ test('T03DB1-V04 trusted local details share live identity but context projectio
     f.eligible(false);assert.equal(b.resolveDetails(client,projectId),null);
   });
 });
+
+test('T03DB1-V05 actual PermissionService revocation is observed by composed lifecycle without operation',async()=>{
+  const {createTerminalRuntimeBinding}=await load();
+  const {createTerminalClientLifetime}=await import('../../../../plugins/terminal/host/terminal-client-lifetime.ts');
+  const {createTerminalLocalApproval}=await import('../../../../plugins/terminal/host/terminal-local-approval.ts');
+  const {createTerminalLifecycle}=await import('../../../../plugins/terminal/host/terminal-lifecycle.ts');
+  await withRuntime(async f=>{
+    let gate,releases=0;
+    const clients=createTerminalClientLifetime({maxClients:1,idleMs:1000,now:()=>1000,
+      scheduleDeadline:()=>()=>{},revokeClient:key=>gate.revokeClient(key)});
+    const lease=clients.attach({signal:new AbortController().signal,isLive:()=>true});
+    const binding=createTerminalRuntimeBinding({...f.opts,resolveClientContext:clients.resolveClientContext,
+      executionEligible:(key,id)=>key===lease.clientKey&&id===projectId});
+    const confirmation=createTerminalLocalApproval({resolveDetails:binding.resolveDetails,runConfirmation:()=>true});
+    const supervisor=createSessionSupervisor({limits:{maxActive:1,maxRecords:3},
+      acquire:()=>({status:'owned',owner:{release:()=>{releases++;return released;}}}),scheduleDeadline:()=>()=>{}});
+    gate=createTerminalApprovalGate({supervisor,now:()=>1000,approvalTtlMs:1000,resolveContext:binding.resolveContext,
+      requestApproval:confirmation.requestApproval,scheduleApprovalDeadline:()=>()=>{}});
+    const timers=new Map();
+    const owner=createTerminalLifecycle({gate,clients,confirmation,isDisposed:f.opts.isDisposed,
+      checkMs:100,checkTimeoutMs:500,shutdownMs:800,scheduleDeadline:(ms,fn)=>{
+        const token={};timers.set(ms,{token,fn});
+        return ()=>{if(timers.get(ms)?.token===token)timers.delete(ms);};
+      }});
+    try{
+      assert.equal(owner.start(),true);
+      const a=gate.begin(lease.clientKey,intent);assert.equal(a.status,'reserved');
+      await until(()=>gate.read(lease.clientKey,a.session.sessionId).phase==='running');
+      const h=f.runtime.assertUsable(projectId);
+      f.permission.revoke({actorId,action:'write',scope:'',providerId:h.providerId});
+      timers.get(100).fn();
+      assert.equal(gate.read(lease.clientKey,a.session.sessionId).phase,'closing');
+      await until(()=>releases===1&&timers.has(100));
+      assert.deepEqual(await owner.shutdown(),released);assert.equal(timers.size,0);
+    }finally{await owner.shutdown();}
+  });
+});

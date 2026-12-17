@@ -35,7 +35,8 @@ export function createTerminalLocalApproval(raw:unknown){
   const run=(o.runConfirmation??((script:string,text:string,signal:AbortSignal,maxBytes:number)=>
     runNativeConfirmation(script,text,signal,maxBytes,true))) as
     (script:string,text:string,signal:AbortSignal,maxBytes:number)=>unknown;
-  let busy=false;
+  const RELEASED=Object.freeze({status:'released'} as const);
+  let sealed=false,active:Promise<void>|undefined,shutdownJob:Promise<typeof RELEASED>|undefined;
   function cwd(b:Binding):string|null{
     const x=exactData(resolveDetails(b.clientKey,b.projectId),['rootIdentity','contextId','canonicalRoot']);
     return x&&x.rootIdentity===b.rootIdentity&&x.contextId===b.contextId&&
@@ -44,18 +45,26 @@ export function createTerminalLocalApproval(raw:unknown){
   }
   async function requestApproval(rawBinding:unknown,signal:unknown):Promise<boolean>{
     const b=decodeBinding(rawBinding);
-    if(!b||!(signal instanceof AbortSignal)||signal.aborted||busy)return false;
-    busy=true; // publish before any trusted callback can reenter
+    if(!b||!(signal instanceof AbortSignal)||signal.aborted||active||sealed)return false;
+    let done!:()=>void;
+    active=new Promise<void>(resolve=>{done=resolve;}); // publish before any trusted callback
     try{
       const root=cwd(b);
-      if(!root||signal.aborted)return false;
+      if(!root||signal.aborted||sealed)return false;
       const profile=b.profileId==='cmd'?'CMD':'Windows PowerShell 5.1';
       const text='项目：'+display(b.projectId)+'\n终端类型：'+profile+'\n初始工作目录：'+display(root);
       if(Buffer.byteLength(text,'utf8')>MAX_BYTES)return false;
       const result=await run(TERMINAL_APPROVAL_SCRIPT,text,signal,MAX_BYTES);
-      return result===true&&!signal.aborted&&cwd(b)===root&&!signal.aborted;
+      return result===true&&!sealed&&!signal.aborted&&cwd(b)===root&&!signal.aborted&&!sealed;
     }catch{return false;}
-    finally{busy=false;} // only actual transport settlement frees the slot
+    finally{active=undefined;done();} // only actual transport settlement frees the slot
   }
-  return Object.freeze({requestApproval});
+  /** Seal and observe actual completion. The gate owns and aborts the dialog signal. */
+  function shutdown():Promise<typeof RELEASED>{
+    if(shutdownJob)return shutdownJob;
+    sealed=true;
+    shutdownJob=(active??Promise.resolve()).then(()=>RELEASED);
+    return shutdownJob;
+  }
+  return Object.freeze({requestApproval,shutdown});
 }
