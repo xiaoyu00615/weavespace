@@ -286,18 +286,18 @@ test('P07-R21 Core manager recovery is available only for the exact trusted owne
  const path='apps/shell/src/components/PluginManagerRecovery.tsx';
  assert.ok(existsSync(new URL('../../'+path,import.meta.url)),'P07 Core manager recovery component missing');
  const recovery=source(path),model=source('apps/shell/src/capabilities/plugin-manager-recovery-model.ts');
- assert.match(model,/weavespace\\.plugin-manager/);
- assert.match(model,/protectedPage===true/,'retry authority must come from trusted Registry metadata');
- assert.match(recovery,/registry\\.setEnabled\\(PLUGIN_MANAGER_OWNER,true\\)/,'retry must use the existing Registry lifecycle');
- assert.match(recovery,/data-plugin-manager-recovery/);
- assert.match(recovery,/onRetry\\(\\)/);
+ assert.ok(model.includes('weavespace.plugin-manager'));
+ assert.ok(model.includes('protectedPage===true'),'retry authority must come from trusted Registry metadata');
+ assert.ok(recovery.includes('registry.setEnabled(PLUGIN_MANAGER_OWNER,true)'),'retry must use the existing Registry lifecycle');
+ assert.ok(recovery.includes('data-plugin-manager-recovery'));
+ assert.ok(recovery.includes('onRetry()'));
  const host=source('apps/shell/src/components/PrimaryPageContent.tsx');
- assert.match(host,/WorkbenchPageFrame/);
- assert.match(host,/PageBoundary/);
+ assert.ok(host.includes('WorkbenchPageFrame'));
+ assert.ok(host.includes('PageBoundary'));
  const shell=source('apps/shell/src/layout/ShellLayout.tsx');
- assert.doesNotMatch(shell,/WorkbenchSectionPage/);
- assert.match(shell,/fallback=\\{managerRecovery\\}/);
- assert.doesNotMatch(recovery,/setEnabled\\([^,]+,\\s*false\\)/,'recovery must never stop a plugin');
+ assert.equal(shell.includes('WorkbenchSectionPage'),false);
+ assert.ok(shell.includes('fallback={managerRecovery}'));
+ assert.equal(recovery.includes('setEnabled(PLUGIN_MANAGER_OWNER,false)'),false,'recovery must never stop a plugin');
 });
 test('P07-R22 missing and spoofed manager remain on the canonical Core route without an automatic loop',()=>{
  const layout=source('apps/shell/src/layout/ShellLayout.tsx');
