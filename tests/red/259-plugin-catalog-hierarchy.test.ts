@@ -186,7 +186,7 @@ test('P07-R13 built-in inactive placement declarations share exact identities wi
  const registry=source('apps/shell/src/capabilities/registry.ts');
  assert.ok(registry.includes('pluginCatalogFacts()'));
  assert.ok(registry.includes('WORKBENCH_CATALOG_PLACEMENTS'));
- assert.equal(/components\\/plugin-catalog|projectPluginCatalog/.test(registry),false,'capability registry must not depend on catalog UI projection');
+ assert.equal(registry.includes('components/plugin-catalog'),false,'capability registry must not depend on catalog UI projection');assert.equal(registry.includes('projectPluginCatalog'),false);
 });
 
 
