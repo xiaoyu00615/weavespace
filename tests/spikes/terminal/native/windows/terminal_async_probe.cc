@@ -11,6 +11,10 @@
 #include <string>
 #include <vector>
 
+#ifndef PROC_THREAD_ATTRIBUTE_JOB_LIST
+#define PROC_THREAD_ATTRIBUTE_JOB_LIST 0x0002000D
+#endif
+
 namespace {
 struct Work {
     napi_deferred deferred = nullptr;
