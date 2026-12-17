@@ -4,6 +4,7 @@ import {createRequire} from 'node:module';
 import {join} from 'node:path';
 import {writeFileSync,renameSync,existsSync,readFileSync} from 'node:fs';
 import {setTimeout as delay} from 'node:timers/promises';
+import {plain as strip,hasPowerShellPrompt} from './pty-prompt-fixture.mjs';
 import {createSessionSupervisor} from '../../../plugins/terminal/host/session-supervisor.ts';
 import {createWindowsPtyAdapter} from '../../../plugins/terminal/host/windows-pty.ts';
 import {canDeactivateTerminal} from '../../../packages/contracts/terminal.ts';
@@ -40,7 +41,7 @@ async function until(fn,ms=20000,label='condition'){
   assert.fail('tree fixture deadline: '+label);
 }
 let text='';
-const strip=t=>t.replace(/\x1b\][^\x07]*(?:\x07|\x1b\\)/g,'').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g,'').replace(/\r/g,'');
+
 const pump=setInterval(()=>{
   const chunk=adapter.drainOutput(a.handle);
   if(typeof chunk==='string')text=(text+chunk).slice(-32768);
@@ -68,7 +69,7 @@ try{
     // Child exit can precede PSReadLine restoring an interactive prompt. Reuse
     // the 01A worker's post-interrupt prompt gate, not a blind command retry.
     // text was cleared immediately before Ctrl+C, so this is a new observation.
-    await until(()=>/PS [^\n]*>\s*$/.test(strip(text)),15000,'post-interrupt PowerShell prompt');
+    await until(()=>hasPowerShellPrompt(text),15000,'post-interrupt PowerShell prompt');
     interruptEvidence.promptObserved=true;
     await delay(300);
     assert.equal(read().phase,'running');

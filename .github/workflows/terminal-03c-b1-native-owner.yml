@@ -37,6 +37,7 @@ jobs:
           git diff --exit-code -- tests/spikes/terminal/package.json tests/spikes/terminal/package-lock.json
           if ($LASTEXITCODE -ne 0) { throw 'native lock changed' }
       - name: Native owner GREEN and real IPC controls
+        id: native_regression
         run: |
           node --experimental-strip-types --test --test-timeout=30000 tests/spikes/terminal/contracts/terminal-native-owner.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/native.tap"
           $rc=$LASTEXITCODE
@@ -50,13 +51,20 @@ jobs:
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/pty-exit-code.txt"
           if ($rc -ne 0) { throw 'PTY integration tests failed' }
+      - name: Independent full PTY regression repeat (no command retry)
+        if: ${{ !cancelled() && steps.native_regression.outcome == 'success' }}
+        run: |
+          node --experimental-strip-types --test --test-timeout=60000 tests/spikes/terminal/contracts/terminal-pty-integration.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/pty-repeat.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/pty-repeat-exit-code.txt"
+          if ($rc -ne 0) { throw 'PTY repeat regression failed' }
       - name: Real PTY process tree and retained handle verification
-        if: success()
+        if: ${{ !cancelled() && steps.native_regression.outcome == 'success' }}
         run: |
           & tests/spikes/terminal/run-03c-tree.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE 'tree')
           if ($LASTEXITCODE -ne 0) { throw 'process tree verification failed' }
       - name: Repeat independent retained-handle Ctrl+C recovery twice
-        if: ${{ !cancelled() && steps.pty_regression.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.native_regression.outcome == 'success' }}
         run: |
           $failures=0
           foreach ($attempt in 1,2) {
@@ -79,8 +87,8 @@ jobs:
             Get-ChildItem -LiteralPath $install -File | Copy-Item -Destination $env:SPIKE_EVIDENCE
             Remove-Item -LiteralPath $install -Recurse -Force
           }
-      - name: C2 blocked owner and lost proof first RED
-        if: ${{ !cancelled() && steps.pty_regression.outcome == 'success' }}
+      - name: C2 blocked owner and lost proof guarded regression
+        if: ${{ !cancelled() && steps.native_regression.outcome == 'success' }}
         run: |
           & tests/spikes/terminal/run-03c-tree.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE 'faults') -Cases blocked-close,blocked-host-crash,close-proof-failure
           if ($LASTEXITCODE -ne 0) { throw 'C2 fault verification failed' }

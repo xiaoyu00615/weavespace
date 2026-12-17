@@ -5,6 +5,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
+import {plain,hasPowerShellPrompt} from '../pty-prompt-fixture.mjs';
 import {createSessionSupervisor} from '../../../../plugins/terminal/host/session-supervisor.ts';
 
 const require=createRequire(import.meta.url);
@@ -12,11 +13,11 @@ const ptyModuleEntry=require.resolve('node-pty');
 const jobModuleEntry=require.resolve('@seydx/win-job');
 const load=()=>import('../../../../plugins/terminal/host/windows-pty.ts');
 const deadline=ms=>fn=>{const id=setTimeout(fn,ms);return ()=>clearTimeout(id)};
-const plain=text=>text.replace(/\x1b\][^\x07]*(?:\x07|\x1b\\)/g,'').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g,'').replace(/\r/g,'');
-async function eventually(fn,ms=15000){
+
+async function eventually(fn,ms=15000,label='condition'){
   const end=Date.now()+ms;
   while(Date.now()<end){if(fn())return;await delay(25);}
-  assert.fail('expected condition not observed before fixture deadline');
+  assert.fail('expected '+label+' not observed before fixture deadline');
 }
 function options(cwd,profileId){return {ptyModuleEntry,jobModuleEntry,cwd,profileId,startupMs:20000,cleanupMs:8000,guard:{jobModuleEntry,deadlineMs:5000}}}
 async function setup(cwd,profileId){
@@ -33,13 +34,13 @@ async function withFixture(profileId,run){
   try{f=await setup(cwd,profileId);await run(f);}
   finally{try{if(f)await f.s.shutdown();}finally{await rm(cwd,{recursive:true,force:true,maxRetries:5,retryDelay:200});}}
 }
-async function output(f,expected,ms=15000){
+async function output(f,expected,ms=15000,label=expected){
   let text='';
   await eventually(()=>{
     const chunk=f.adapter.drainOutput(f.a.handle);
     if(typeof chunk==='string')text=(text+chunk).slice(-131072);
-    return plain(text).includes(expected);
-  },ms);
+    return typeof expected==='function'?expected(text):plain(text).includes(expected);
+  },ms,label);
 }
 async function line(f,command,isPs=false){
   if(isPs){assert.equal(f.adapter.write(f.a.handle,command),true);await delay(100);assert.equal(f.adapter.write(f.a.handle,'\r'),true);}
@@ -85,10 +86,22 @@ test('T03CB2-R02 actual PS5.1 Unicode, resize and interrupt returns to prompt',a
     await output(f,'WS-B2-SIZE-101x37');
     await line(f,"'WS-B2-'+'WAIT'; Start-Sleep -Seconds 30",true);
     await output(f,'WS-B2-WAIT');
-    assert.equal(f.adapter.interrupt(f.a.handle),true);await delay(500);
-    await line(f,"'WS-B2-'+'AFTER-INTERRUPT'",true);
-    await output(f,'WS-B2-AFTER-INTERRUPT',10000);
-    assert.equal(f.read().phase,'running');
+    const recovery={interruptAccepted:false,promptObserved:false,recoveryInputSent:false,recoveryOutputObserved:false};
+    try {
+      // Discard the previous command's remaining synthetic output, then require
+      // a fresh prompt observation after Ctrl+C, as in the C1 retained-handle test.
+      f.adapter.drainOutput(f.a.handle);
+      assert.equal(f.adapter.interrupt(f.a.handle),true);recovery.interruptAccepted=true;
+      await output(f,hasPowerShellPrompt,15000,'post-interrupt PowerShell prompt');
+      recovery.promptObserved=true;
+      await delay(300);
+      assert.equal(f.read().phase,'running');
+      f.adapter.drainOutput(f.a.handle);
+      await line(f,"'WS-B2-'+'AFTER-INTERRUPT'",true);recovery.recoveryInputSent=true;
+      await output(f,'WS-B2-AFTER-INTERRUPT',10000);
+      recovery.recoveryOutputObserved=true;
+      assert.equal(f.read().phase,'running');
+    }finally{console.log(JSON.stringify({case:'B2-interrupt-recovery',...recovery}));}
     assert.deepEqual(await f.s.close(f.a.handle),{status:'released'});
   });
 });
