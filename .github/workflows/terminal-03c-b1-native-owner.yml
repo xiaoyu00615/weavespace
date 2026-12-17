@@ -154,7 +154,15 @@ jobs:
           $base='e5665129f4fcdcd2cfaae0c1c527350f4870a405'
           git cat-file -e "$base^{commit}"
           if ($LASTEXITCODE -ne 0) { throw 'fixed PRE unavailable' }
-          git grep -inI -E 'OpenProcess|CreateProcess|AssignProcessToJobObject|PROC_THREAD_ATTRIBUTE|TerminateProcess|TerminateJobObject|CloseHandle|DuplicateHandle|WaitForSingleObject|IsProcessInJob|Stop-Process|taskkill|\.kill\(|fork\(|spawn(Sync)?\(|execFile\(|win-job|createWindowsOwnerAdapter|attachWindowsLifetimeGuard' $base -- . ':!docs/evidence' ':!**/package-lock.json' ':!package-lock.json' | Set-Content "$env:SPIKE_EVIDENCE/handle-consumers-supplement.txt"
+          "$base" | Set-Content "$env:SPIKE_EVIDENCE/handle-inventory-base.txt"
+          git rev-parse HEAD | Set-Content "$env:SPIKE_EVIDENCE/handle-inventory-candidate.txt"
+          git ls-tree -r --name-only $base | Set-Content "$env:SPIKE_EVIDENCE/handle-tracked-tree-base.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'fixed PRE tracked-tree inventory failed' }
+          git ls-tree -r --name-only HEAD | Set-Content "$env:SPIKE_EVIDENCE/handle-tracked-tree-candidate.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'candidate tracked-tree inventory failed' }
+          git diff --name-only "$base" HEAD | Set-Content "$env:SPIKE_EVIDENCE/handle-inventory-delta.txt"
+          $pattern='HANDLE|hProcess|hThread|OpenProcess|CreateProcess|AssignProcessToJobObject|PROC_THREAD_ATTRIBUTE|TerminateProcess|TerminateJobObject|CloseHandle|DuplicateHandle|WaitForSingleObject|GetProcessId|GetProcessTimes|IsProcessInJob|QueryInformationJobObject|win-job|\.assign\(|fork\(|\.kill\(|spawn(Sync)?\(|execFile\(|Stop-Process|taskkill|createWindowsOwnerAdapter|createWindowsPtyAdapter|attachWindowsLifetimeGuard|windows-owner-process|windows-lifetime-guard-thread'
+          git grep -inI -E $pattern $base -- . ':!docs/evidence' ':!**/package-lock.json' ':!package-lock.json' | Set-Content "$env:SPIKE_EVIDENCE/handle-consumers-supplement.txt"
           if ($LASTEXITCODE -ne 0) { throw 'supplemental native consumer inventory failed' }
           $ps51=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
           & $ps51 -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/spikes/terminal/run-handle-prototype.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE 'handle-prototype') 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/handle-prototype.log"
