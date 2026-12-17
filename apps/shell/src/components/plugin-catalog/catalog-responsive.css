@@ -119,7 +119,7 @@
   .plugin-manager { overflow: auto; overscroll-behavior: contain; }
   .plugin-manager__content { flex: 0 0 auto; overflow: visible; min-height: 180px; }
   .plugin-manager__cards { overflow: visible; }
-  .plugin-manager__list-layout { height: clamp(320px, 60vh, 420px); grid-template-rows: minmax(140px, 3fr) minmax(160px, 4fr); flex: 0 0 auto; }
+  .plugin-manager__list-layout { height: clamp(360px, 65vh, 460px); flex: 0 0 auto; }
 }
 
 
