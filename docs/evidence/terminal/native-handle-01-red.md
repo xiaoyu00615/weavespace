@@ -64,3 +64,11 @@ H08-RED-01/02 passed on fixed candidate `c9cad87544215c9a3bf5c27031f698ed8e02a32
 The key result: a creator already in the outer Job created a suspended worker with `JOB_LIST [inner]` only; the worker's original process HANDLE confirmed both inherited outer and explicit inner membership. The creator closed its temporary outer-Job handle before readiness. Closing the supervisor's sole outer-Job handle terminated both creator and worker. No target PID open/termination and no marker execution. This is proven on CI build 26100; local Windows and other supported builds remain open.
 
 H08 PRE is complete; H08-RED-01 is PASS. Next: H08-RED-02 bounded pipe transport/frame parser, then abort/late readiness/blocked-native-work proofs. Production launcher remains unchanged.
+
+
+## H08-RED-02 final — native pipe handle list and bounded frames
+H08-RED-02 passed on candidate `b7e632c03757ff4c7e118fc8d4f75a1a1fe3638a`. Native Run 50095597148/job 154453351597: 48/48; dual Run 50095597064: Windows 187/187 (job 154453351719), Ubuntu 187/187 (job 154453351431); zero fail/cancel/skip/TODO. Both pwsh 7.6.11 and Windows PowerShell 5.1 supervisors passed all 8 pipe cases. Windows CI build 26100, Node v22.23.5. Artifact 17134579168: 111 files, SHA256 `0533cf94acde3e27f3ad76c3c7f23297b4c597421cfc61d31ced0c6907b5d58f`, ZIP CRC PASS.
+
+The test launches Node via CreateProcessW with JOB_LIST and HANDLE_LIST in the same STARTUPINFOEX list. The explicit handle list contains only child stdin, child stdout and NUL stderr; parent ends are non-inheritable. Length-prefixed UTF-8 framing, partial/coalesced reads, oversize control/PTy rejection, invalid UTF-8, wrong session, replay, 16-credit backpressure and EOF all pass. The test did not enumerate the child handle table with an unrelated inheritable canary, and it did not prove the proposed 128 KiB byte-queue cap or exact accepted-size boundaries.
+
+H08 toolchain audit found existing first-party C++17 / Node-API v8 / node-gyp@13.1.0 / MSVC patterns. The terminal spike's @seydx/win-job package remains PID-oriented and test-only; do not use it as the process-launcher. Next: H08-RED-03 async native work, event-loop responsiveness, abort and late-result cleanup. Production launcher remains unchanged.
