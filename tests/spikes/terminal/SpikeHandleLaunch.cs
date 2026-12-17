@@ -8,7 +8,7 @@ using System.Text;
 
 public sealed partial class SpikeJob {
     const uint Suspended=0x00000004, UnicodeEnvironment=0x00000400,
-        ExtendedStartup=0x00080000, NoWindow=0x08000000;
+        ExtendedStartup=0x00080000, NoWindow=0x08000000, DetachedProcess=0x00000008;
     const uint WaitSignaled=0, WaitTimeout=258;
     [StructLayout(LayoutKind.Sequential)] struct Startup {
         public uint cb; public IntPtr reserved,desktop,title;
@@ -32,6 +32,8 @@ public sealed partial class SpikeJob {
     [DllImport("kernel32.dll",SetLastError=true)] static extern uint ResumeThread(IntPtr thread);
     [DllImport("kernel32.dll",SetLastError=true)] static extern uint WaitForSingleObject(IntPtr process,uint ms);
     [DllImport("kernel32.dll",SetLastError=true)] static extern uint GetProcessId(IntPtr process);
+    [DllImport("kernel32.dll",SetLastError=true)] static extern IntPtr OpenProcess(uint access,bool inherit,uint pid);
+    [DllImport("kernel32.dll",SetLastError=true)] static extern bool DuplicateHandle(IntPtr sourceProcess,IntPtr sourceHandle,IntPtr targetProcess,out IntPtr targetHandle,uint access,bool inherit,uint options);
     [DllImport("kernel32.dll",SetLastError=true)] static extern bool TerminateProcess(IntPtr process,uint code);
     [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
     static void Require(bool ok) { if(!ok)throw new Win32Exception(Marshal.GetLastWin32Error()); }
@@ -54,10 +56,21 @@ public sealed partial class SpikeJob {
     }
     // Only the inert Node marker fixture. No shell, arbitrary argument list,
     // PID reopening, raw HANDLE export or fallback after attribute failure.
-    public OwnedFixture CreateSuspendedFixture(string node,string script,string marker,bool exitAfterMarker,SpikeJob inner,SpikeJob parent=null){
+    public OwnedFixture CreateSuspendedFixture(string node,string script,string marker,bool exitAfterMarker,SpikeJob inner,SpikeJob parent=null,bool detached=false){
+        return CreateSuspendedFixtureCore(node,script,marker,exitAfterMarker,inner,parent,true,detached);
+    }
+    // Test-only old ordering control: create suspended outside this Job, then let
+    // the creator die before it can call AssignProcessToJobObject.
+    public OwnedFixture CreateSuspendedUnassignedFixture(string node,string script,string marker,bool exitAfterMarker,bool detached=true){
+        return CreateSuspendedFixtureCore(node,script,marker,exitAfterMarker,null,null,false,detached);
+    }
+    private OwnedFixture CreateSuspendedFixtureCore(string node,string script,string marker,bool exitAfterMarker,
+        SpikeJob inner,SpikeJob parent,bool assignJobs,bool detached){
         RequireOpen();
-        if(inner!=null){inner.RequireOpen();if(Object.ReferenceEquals(this,inner))throw new ArgumentException("duplicate Job");}
-        if(parent!=null){parent.RequireOpen();if(Object.ReferenceEquals(parent,this)||Object.ReferenceEquals(parent,inner))throw new ArgumentException("duplicate parent Job");}
+        if(assignJobs){
+            if(inner!=null){inner.RequireOpen();if(Object.ReferenceEquals(this,inner))throw new ArgumentException("duplicate Job");}
+            if(parent!=null){parent.RequireOpen();if(Object.ReferenceEquals(parent,this)||Object.ReferenceEquals(parent,inner))throw new ArgumentException("duplicate parent Job");}
+        }else if(inner!=null||parent!=null)throw new ArgumentException("unassigned control cannot include Job list");
         node=FixturePath(node);script=FixturePath(script);marker=FixturePath(marker);
         if(!String.Equals(Path.GetFileName(node),"node.exe",StringComparison.OrdinalIgnoreCase)||
            !String.Equals(Path.GetFileName(script),"handle-marker-fixture.cjs",StringComparison.Ordinal)||
@@ -65,33 +78,42 @@ public sealed partial class SpikeJob {
             throw new ArgumentException("expected owned inert fixture");
         IntPtr list=IntPtr.Zero,values=IntPtr.Zero,environment=IntPtr.Zero;bool initialized=false;
         try{
-            UIntPtr bytes=UIntPtr.Zero;
-            bool sizing=InitializeProcThreadAttributeList(IntPtr.Zero,1,0,ref bytes);
-            int error=Marshal.GetLastWin32Error();
-            if(sizing||error!=122||bytes==UIntPtr.Zero)throw new Win32Exception(error);
-            list=Marshal.AllocHGlobal(checked((int)bytes.ToUInt64()));
-            Require(InitializeProcThreadAttributeList(list,1,0,ref bytes));initialized=true;
-            int count=1+(inner==null?0:1)+(parent==null?0:1);
-            values=Marshal.AllocHGlobal(IntPtr.Size*count);
-            int index=0;
-            if(parent!=null)Marshal.WriteIntPtr(values,IntPtr.Size*index++,parent.handle);
-            Marshal.WriteIntPtr(values,IntPtr.Size*index++,handle);
-            if(inner!=null)Marshal.WriteIntPtr(values,IntPtr.Size*index++,inner.handle);
-            // PROC_THREAD_ATTRIBUTE_JOB_LIST; ordered handles remain alive through deletion.
-            Require(UpdateProcThreadAttribute(list,0,new UIntPtr(0x0002000D),values,
-                new UIntPtr((uint)(IntPtr.Size*count)),IntPtr.Zero,IntPtr.Zero));
+            if(assignJobs){
+                UIntPtr bytes=UIntPtr.Zero;
+                bool sizing=InitializeProcThreadAttributeList(IntPtr.Zero,1,0,ref bytes);
+                int error=Marshal.GetLastWin32Error();
+                if(sizing||error!=122||bytes==UIntPtr.Zero)throw new Win32Exception(error);
+                list=Marshal.AllocHGlobal(checked((int)bytes.ToUInt64()));
+                Require(InitializeProcThreadAttributeList(list,1,0,ref bytes));initialized=true;
+                int count=1+(inner==null?0:1)+(parent==null?0:1);
+                values=Marshal.AllocHGlobal(IntPtr.Size*count);
+                int index=0;
+                if(parent!=null)Marshal.WriteIntPtr(values,IntPtr.Size*index++,parent.handle);
+                Marshal.WriteIntPtr(values,IntPtr.Size*index++,handle);
+                if(inner!=null)Marshal.WriteIntPtr(values,IntPtr.Size*index++,inner.handle);
+                // PROC_THREAD_ATTRIBUTE_JOB_LIST; ordered handles remain alive through deletion.
+                Require(UpdateProcThreadAttribute(list,0,new UIntPtr(0x0002000D),values,
+                    new UIntPtr((uint)(IntPtr.Size*count)),IntPtr.Zero,IntPtr.Zero));
+            }
             environment=FixtureEnvironment();
-            var startup=new StartupEx();startup.info.cb=(uint)Marshal.SizeOf(typeof(StartupEx));startup.attributes=list;
+            var startup=new StartupEx();
+            startup.info.cb=(uint)(assignJobs?Marshal.SizeOf(typeof(StartupEx)):Marshal.SizeOf(typeof(Startup)));
+            startup.attributes=list;
             var command=new StringBuilder(Quote(node)+" "+Quote(script)+" "+Quote(marker)+(exitAfterMarker?" exit":" hold"));
             Created created;
-            Require(CreateProcessW(node,command,IntPtr.Zero,IntPtr.Zero,false,
-                Suspended|UnicodeEnvironment|ExtendedStartup|NoWindow,environment,
+            uint flags=Suspended|UnicodeEnvironment|NoWindow|(detached?DetachedProcess:0);
+            if(assignJobs)flags|=ExtendedStartup;
+            Require(CreateProcessW(node,command,IntPtr.Zero,IntPtr.Zero,false,flags,environment,
                 Path.GetDirectoryName(marker),ref startup,out created));
-            // The only process identity is the original returned process handle.
-            var owned=new OwnedFixture(parent??this,parent!=null?this:inner,parent!=null?inner:null,created.process,created.thread,created.pid);
+            var owned=new OwnedFixture(assignJobs?(parent??this):this,
+                assignJobs?(parent!=null?this:inner):null,
+                assignJobs&&parent!=null?inner:null,created.process,created.thread,created.pid);
             try{
-                if(!owned.IdentityStillOriginal||!owned.IsIn(this)||(inner!=null&&!owned.IsIn(inner))||(parent!=null&&!owned.IsIn(parent))||owned.WaitExited(0))
-                    throw new InvalidOperationException("creation-time identity or membership missing");
+                bool membership=assignJobs
+                    ? owned.IsIn(this)&&(inner==null||owned.IsIn(inner))&&(parent==null||owned.IsIn(parent))
+                    : !owned.IsIn(this);
+                if(!owned.IdentityStillOriginal||!membership||owned.WaitExited(0))
+                    throw new InvalidOperationException("creation identity or expected Job membership missing");
                 return owned;
             }catch{owned.Dispose();throw;}
         }finally{
@@ -116,6 +138,18 @@ public sealed partial class SpikeJob {
             RequireProcess();uint state=WaitForSingleObject(process,ms);
             if(state==WaitSignaled)return true;if(state==WaitTimeout)return false;
             throw new Win32Exception(Marshal.GetLastWin32Error());
+        }
+        // Test-only: duplicate the original process HANDLE into a supervisor.
+        // The target process itself is never reopened by PID.
+        public long DuplicateProcessHandleTo(uint supervisorPid){
+            RequireProcess();if(supervisorPid==0)throw new ArgumentOutOfRangeException("supervisorPid");
+            IntPtr supervisor=OpenProcess(0x0040,false,supervisorPid);
+            if(supervisor==IntPtr.Zero)throw new Win32Exception(Marshal.GetLastWin32Error());
+            try{
+                IntPtr remote;
+                Require(DuplicateHandle(GetCurrentProcess(),process,supervisor,out remote,0x00100001,false,0));
+                return remote.ToInt64();
+            }finally{if(!CloseHandle(supervisor))throw new Win32Exception(Marshal.GetLastWin32Error());}
         }
         public void Resume(){
             RequireProcess();
@@ -143,5 +177,23 @@ public sealed partial class SpikeJob {
             if(p!=IntPtr.Zero&&!CloseHandle(p)&&failure==null)failure=new Win32Exception(Marshal.GetLastWin32Error());
             if(failure!=null)throw new InvalidOperationException("owned fixture cleanup unconfirmed",failure);
         }
+    }
+}
+
+public static class SpikeHandleSupervisor {
+    [DllImport("kernel32.dll",SetLastError=true)] static extern uint WaitForSingleObject(IntPtr handle,uint ms);
+    [DllImport("kernel32.dll",SetLastError=true)] static extern bool TerminateProcess(IntPtr process,uint code);
+    [DllImport("kernel32.dll",SetLastError=true)] static extern bool CloseHandle(IntPtr handle);
+    public static bool WaitSignaled(long remoteHandle,uint ms){
+        if(remoteHandle==0)throw new ArgumentOutOfRangeException("remoteHandle");
+        uint state=WaitForSingleObject(new IntPtr(remoteHandle),ms);
+        if(state==0)return true;if(state==258)return false;
+        throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+    public static void Terminate(long remoteHandle,uint code){
+        if(remoteHandle==0||!TerminateProcess(new IntPtr(remoteHandle),code))throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+    public static void Close(long remoteHandle){
+        if(remoteHandle==0||!CloseHandle(new IntPtr(remoteHandle)))throw new Win32Exception(Marshal.GetLastWin32Error());
     }
 }
