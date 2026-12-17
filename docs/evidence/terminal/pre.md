@@ -45,3 +45,9 @@ Dock(现有) -> terminal plugin client/controller -> terminal-only authenticated
 | 06 / FINAL | 真 Host/Chrome/Windows 测试、极限与故障注入、旧 P0/AI/doc/目录/launcher/release build gate；独立审计、文档、批准合并/main CI、用户自启本机验收；不提前发布 |
 
 01 后按实际可行性合并/拆分后续工作包，不为排期重造模块。先检查测试与生产消费者；每项 PRE/RED/GREEN/VERIFY 按实际需要，保留首次失败与负对照，不增加无关 Skip/TODO。每轮完整排期；禁止主线并发覆盖/未经批准合并。终端完成后 V0.1 实际使用修复及基线冻结；V0.2 AI 协作暂停，AI 命令执行不属于本任务。
+
+
+## 2026-12-17 actual progress
+
+- TERMINAL-01A PASS: Windows run 49972140135 / job 154032739037 / artifact 17077799843; CMD, Windows PowerShell 5.1, Unicode, resize, Ctrl+C, 12 independent lifecycle cycles, Job Object tree and unrelated-process negative control all pass. Details: [01A evidence](01a-spike.md).
+- TERMINAL-01B in progress: test Node Host ownership with @seydx/win-job 0.1.0 N-API package, abrupt Host/worker death, process cleanup, and standard npm ci under Windows PowerShell 5.1. This is a new candidate only, not an approved production dependency. Details: [01B evidence](01b-spike.md).

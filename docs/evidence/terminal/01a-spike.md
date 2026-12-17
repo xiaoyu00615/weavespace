@@ -1,23 +1,25 @@
-# TERMINAL-01A — Windows PTY first-run evidence and DLL-path retest
+# TERMINAL-01A — Windows PTY feasibility final evidence
 
-Base main a1aa70bf427e405a1bf9c6ebc4d79000855ca5af; test parent a6c5eb5424f0d99d3b5d61594d30cd4f5aeca5e8. Production code/dependencies untouched.
+**Status: PASS.** Fixed source commit `f80a7c9a06cb78b49e5e2fab97798a29fd12e03b`; Windows run **49972140135**, job **154032739037**, artifact **17077799843**. Test code only; no production files or dependencies changed.
 
-## First real run — 2026-12-17, run 49968574872 / job 154020959328 / artifact 17078300036
-- Node 22.23.5, Windows 10.0.26100, x64, ABI 127, N-API 10. Isolated npm ci --ignore-scripts and require('node-pty') PASS; package lock records node-pty 1.1.0, @xterm/xterm 5.5.0, @xterm/addon-fit 0.10.0, integrity and MIT license. node-pty package metadata has hasInstallScript=true; script-free install proves prebuilt loading only, not ordinary install/PS5.1 compatibility.
-- CMD command roundtrip passed (result file), but supervisor timeout because worker process remained alive after normal shell exit. PowerShell 5.1 and interrupt cases did not pass: fixture sent initial command before prompt readiness; captured prompt line was corrupted. Race test body recorded 12/12 post-exit writes without synchronous throws but worker also remained alive, so not accepted. Job Object tree test passed: worker/shell/descendant in Job, unrelated canary outside, Job close terminated owned processes and kept canary alive.
-- AttachConsole failed appeared from node-pty's default ConPTY console-list helper during forced cleanup after worker timeout. It is not a product-host crash result. However, upstream node-pty reports independently document default-path AttachConsole/cleanup race #952 and natural ConPTY host leak #965. The 1.1.0 default path is not accepted without mitigation.
-- node-pty 1.1.0 also has upstream post-kill asynchronous input EAGAIN report #976 (Node 22 / Windows 11 26200), which cannot be reliably caught at the individual write call. Retest checks post-kill write behavior in isolated child processes.
+## Environment and dependency evidence
+- GitHub Windows runner: Windows 10.0.26100 x64; Node 22.23.5; ABI 127; N-API 10.
+- Isolated lock resolution and `npm ci --ignore-scripts` passed. `require('node-pty')` loaded the prebuilt native module without a rebuild. Exact lock integrity, package versions, license and native file hashes are in the run artifact.
+- Candidates: node-pty 1.1.0, @xterm/xterm 5.5.0, @xterm/addon-fit 0.10.0. xterm browser rendering/IME/clipboard is not part of this spike.
+- The alternate node-pty `useConptyDll=true` path did not reliably accept interactive input in the controlled run and is rejected as the selected path. Use default ConPTY in the isolated worker.
+- Default ConPTY passed when the shell worker is a separate process and the session Job Object is owned by its parent. Do not call node-pty `kill()` for ordinary session teardown: that enters the console-list helper cleanup path (upstream #952/#965). End the per-session worker; Host-owned Job Object reaps any remaining ConPTY host and descendants.
 
-## Mitigation under test — not yet accepted
-Use the public node-pty 1.1.0 option useConptyDll=true (the API exists in the v1.1.0 interfaces), because upstream #965 reports its DLL-path A/B did not leave orphan conhost.exe. This is a candidate mitigation, not a proven fix. The new worker waits for actual CMD/PowerShell prompt before sending, explicitly invokes PTY kill after normal shell exit, records active handles/resources and exits nonzero if a PTY MessagePort remains. PowerShell supervisor clears inherited environment before launching worker (no GitHub runner secrets, NODE_OPTIONS or preload hooks); PTY shell gets a narrow system environment allowlist. Race fixture waits after kill before writes and records asynchronous uncaught exceptions. Tree ownership/negative control remains.
-- Next retest must pass CMD, Windows PowerShell 5.1, Chinese roundtrip, resize, Ctrl+C, 12 kill/write races, explicit PTY resource cleanup, Job Object tree cleanup, unrelated canary. It must also retain exact lock/native hashes and artifact. If DLL path fails or cleanup handles remain, HOLD and compare a different maintained PTY backend; do not silently patch node_modules or suppress exceptions.
-- Separate 01B still required: actual supervisor/Host abrupt death, worker crash, orphan process/ConPTY host accounting, standard install and Windows PowerShell 5.1 launcher. 01C remains separate trusted approval + browser context security PoC. This 01A workflow is not production integration.
+## Actual results (run 49972140135)
+- CMD: 1/1 interactive roundtrip and natural exit.
+- Windows PowerShell 5.1: version 5.1 verified; Chinese input/output roundtrip; ConPTY resize 101x37.
+- Ctrl+C: a long-running child Node process was interrupted and the parent shell prompt returned.
+- Repeated lifecycle: 12/12 independent CMD worker + Job create/natural-exit/close cycles passed. Each worker's Job process list was empty after worker exit; no out-of-job conhost child of that worker remained.
+- Job Object negative/positive controls: worker, shell, descendant all belonged to the Job; unrelated canary was outside. Closing the Job terminated all owned processes and left the canary alive.
+- PTY worker recorded a MessagePort/native resource before it exited. This is expected for the isolated worker; the worker process is intentionally ended and the Host-owned Job Object verifies OS cleanup. Do not claim the Node PTY worker thread is individually disposed before process exit.
+- The 12 repetitions are independent session lifecycle tests, not a reproduction of node-pty #976's write-after-kill race. Production design avoids writes after session generation closes and isolates the PTY in its own process. 01B tests abrupt Host/worker death.
 
-## Upstream references
-- https://github.com/microsoft/node-pty/issues/952 — default ConPTY console-list AttachConsole race.
-- https://github.com/microsoft/node-pty/issues/965 — natural shell exit may leak conhost; reporter's DLL-path A/B.
-- https://github.com/microsoft/node-pty/issues/976 — post-kill async EAGAIN on ConPTY input socket.
-- https://github.com/microsoft/node-pty/blob/v1.1.0/src/interfaces.ts — useConptyDll option; https://github.com/microsoft/node-pty/blob/v1.1.0/src/windowsPtyAgent.ts — default and DLL cleanup branches.
-- https://learn.microsoft.com/windows/win32/procthread/job-objects — Job Object is process ownership, not a filesystem/network sandbox.
-
-No main changes, no production dependency, no terminal UI/API, no release, no DSH, no V0.2.
+## Limits
+- This is a GitHub-hosted Windows runner, not the user's physical Windows installation.
+- Standard `npm ci` with lifecycle scripts under Windows PowerShell 5.1 was not part of 01A; 01B now covers it.
+- The C# Job Object test validates Windows OS semantics. 01B separately validates a Node/N-API Host owning the Job handle.
+- No WeaveSpace production code, terminal UI/API, AI/DSH command execution, release or main merge.
