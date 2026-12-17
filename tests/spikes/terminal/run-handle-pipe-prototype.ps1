@@ -107,7 +107,9 @@ function Invoke-H08ExactControlBoundary {
         $frame=New-H08ExactControlFrame 1
         $c.pipe.WriteBytes($frame)
         $ack=Read-H08Message $c.pipe
-        Assert-H08 ($ack.kind -eq 'ack' -and $ack.seq -eq 1 -and $ack.text.Length -eq (262144-[Text.Encoding]::UTF8.GetByteCount('{"kind":"echo","sessionId":"' + $session + '","generation":' + $generation + ',"seq":1,"text":"')-2)) 'exact 256 KiB control frame was not accepted'
+        $prefix='{"kind":"echo","sessionId":"' + $session + '","generation":' + $generation + ',"seq":1,"text":"'
+        $expectedTextLength=262144-[Text.Encoding]::UTF8.GetByteCount($prefix)-2
+        Assert-H08 ($ack.kind -eq 'ack' -and $ack.seq -eq 1 -and $ack.text.Length -eq $expectedTextLength) 'exact 256 KiB control frame was not accepted'
         $c.pipe.WriteBytes((New-H08Frame ([ordered]@{kind='close';sessionId=$session;generation=$generation;seq=2})))
         $bye=Read-H08Message $c.pipe
         Assert-H08 ($bye.kind -eq 'bye') 'exact control boundary close missing'
