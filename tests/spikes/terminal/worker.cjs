@@ -37,6 +37,7 @@ async function until(s,re,ms=12000) {
 }
 async function waitExit(s,ms=12000){const end=Date.now()+ms;while(!s.exit&&Date.now()<end)await delay(30);assert.ok(s.exit,'PTY exit timed out');return s.exit}
 const send=(s,str)=>s.t.write(str+'\r');
+async function sendLine(s,str,isPs){if(isPs){s.t.write(str);await delay(80);s.t.write('\r')}else send(s,str)}
 const psPrompt=/(?:^|\n)PS [^\n]*>\s*$/;
 const cmdPrompt=/[A-Za-z]:\\[^\n]*>\s*$/i;
 async function ready(s,isPs) {
@@ -46,8 +47,8 @@ async function ready(s,isPs) {
   await until(s,isPs?psPrompt:cmdPrompt,15000);
   await delay(300);
 }
-const psArgs=['-NoLogo','-NoProfile','-NoExit','-Command','Write-Output WS-READY'];
 const cmdArgs=['/D','/Q','/K','echo WS-READY'];
+function psArgs(root){const file=path.join(root,'startup.ps1');fs.writeFileSync(file,"Write-Output 'WS-READY'\\r\\n");return ['-NoLogo','-NoProfile','-NoExit','-File',file];}
 function fixtureCommand(isPs,file) {
   assert.ok(!/["\r\n]/.test(process.execPath+file));
   return (isPs?'& ':'')+'"'+process.execPath+'" "'+file+'"';
@@ -61,29 +62,29 @@ async function run(pty) {
     return;
   }
   const isPs=kind==='powershell'||kind==='interrupt';
-  const s=spawn(pty,isPs?powershell:cmd,isPs?psArgs:cmdArgs);
+  const s=spawn(pty,isPs?powershell:cmd,isPs?psArgs(root):cmdArgs);
   await ready(s,isPs);check('interactive-start',{pid:s.t.pid});
   if(kind==='cmd'){
     send(s,'set WS_SPIKE_MARK=CMD_OK');send(s,'echo WS-%WS_SPIKE_MARK%');
     await until(s,/WS-CMD_OK/);check('cmd-roundtrip');
   }else if(kind==='powershell'){
-    send(s,'Write-Output WS-PS-$($PSVersionTable.PSVersion.Major).$($PSVersionTable.PSVersion.Minor)');
+    await sendLine(s,'Write-Output WS-PS-$($PSVersionTable.PSVersion.Major).$($PSVersionTable.PSVersion.Minor)',true);
     await until(s,/WS-PS-5\.1/);check('powershell-5.1');
-    send(s,'Write-Output WS-UNICODE-中文');
+    await sendLine(s,'Write-Output WS-UNICODE-中文',true);
     await until(s,/WS-UNICODE-中文/);check('unicode-input-output');
     s.t.resize(101,37);await delay(500);
-    send(s,'Write-Output WS-SIZE-$([Console]::WindowWidth)x$([Console]::WindowHeight)');
+    await sendLine(s,'Write-Output WS-SIZE-$([Console]::WindowWidth)x$([Console]::WindowHeight)',true);
     await until(s,/WS-SIZE-101x37/);check('resize');
   }else{
     const childFile=path.join(root,'child-'+kind+'.cjs');
     const pidFile=path.join(root,'child-'+kind+'.pid');
     fs.writeFileSync(childFile,'require("node:fs").writeFileSync('+JSON.stringify(pidFile)+',String(process.pid));console.log("WS-CHILD-READY");setInterval(()=>{},1000);');
-    send(s,fixtureCommand(isPs,childFile));await until(s,/WS-CHILD-READY/);
+    await sendLine(s,fixtureCommand(isPs,childFile),isPs);await until(s,/WS-CHILD-READY/);
     assert.ok(fs.existsSync(pidFile));state.shellPid=s.t.pid;state.childPid=Number(fs.readFileSync(pidFile,'utf8'));
     check('long-lived-child');
     if(kind==='tree'){state.phase='tree-ready';writeReport();await new Promise(()=>{});return}
     s.t.write('\x03');await until(s,isPs?psPrompt:cmdPrompt,15000);
-    send(s,isPs?'Write-Output WS-AFTER-CTRL-C':'echo WS-AFTER-CTRL-C');
+    await sendLine(s,isPs?'Write-Output WS-AFTER-CTRL-C':'echo WS-AFTER-CTRL-C',isPs);
     await until(s,/WS-AFTER-CTRL-C/);check('ctrl-c-return-to-shell');
   }
   send(s,'exit');const e=await waitExit(s);assert.ok(e.exitCode===0||e.exitCode===null);await delay(1200);check('natural-exit',{exitCode:e.exitCode});
