@@ -32,3 +32,17 @@ Artifact 17132965644: 106 files; SHA256 `1e4d2c133426ee11983a8d48563a948f15563ce
 The evidence proves the tested Windows x64 creation-time JOB_LIST path and the outer-only negative control. It does not prove arbitrary failure atomicity while CreateProcessW is executing, every Windows build, real shell/descendant behavior, or local approval. Those remain separate gates.
 
 Next: H08 Integration PRE. No production launcher changes until that audit and an explicit implementation decision.
+
+
+## H07 PowerShell 5.1 host-side confirmation
+The first passing H07 run used a PowerShell 7 supervisor while its creator child was Windows PowerShell 5.1. To match the project's actual Windows host, the H07 orchestrator was then run independently under both PowerShell 7 and Windows PowerShell 5.1.
+
+Fixed confirmation candidate `ade8aff16b8a12d0501ff63e1be3d3b070e7cda9`:
+- Native Run 50090939565 / job 154436628766: PASS; H07-A/B/C each passed under pwsh 7.6.11 and again under Windows PowerShell 5.1.
+- Dual Run 50090939648: Windows job 154436629609 = 187/187; Ubuntu job 154436630095 = 187/187.
+- Native regression = 48/48; all three jobs had zero fail/cancel/skip/TODO.
+- OS reported by both supervisors: Windows `10.0.26100.0`, build `26100`, x64. PowerShell 7 supervisor `7.6.11`; PowerShell 5.1 supervisor and creator child `5.1.26100.34029`.
+- Artifact 17132728134: 107 files; SHA256 `e9c1ad3440f3acc7e3a6d19bf6f22d190e0c7a7c96f7436d425e5a787274a491`, exactly matching the GitHub digest; ZIP CRC passed. Both H07 evidence directories contain only redacted summaries after temporary HANDLE/PID transport files were removed.
+- Each PowerShell supervisor run passed all three H07 cases. Across both runs, H07-A/B/C were executed six times with six passes. `targetOpenedByPid=false` and `targetTerminatedByPid=false` in both summaries.
+
+This closes the PowerShell 5.1 harness compatibility gap for the tested Windows build. It remains Windows CI evidence; `creatorInAnyJob=true` records the inherited CI runner Job and does not replace independent local-machine testing.
