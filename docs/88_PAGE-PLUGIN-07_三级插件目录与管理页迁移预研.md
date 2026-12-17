@@ -187,7 +187,7 @@ PRE 固定 911b16fe24b63fb3d723bed8435b269fe9aa65e1；Run 49789602235，Ubuntu j
 
 ## 12. PAGE-PLUGIN-07C-05 统一页面渲染入口迁移（2026-12-17）
 
-**状态：07C-05_IMPLEMENTED_PENDING_CI。** 本阶段沿 PR #62 原分支推进，未创建重复分支；固定 main 仍为 `af125b572291a74945bb247397063eed412c6cdf`，未合并、未发布、未启用 DSH。07C-04 固定基线为 `b51055a98b9ca42d47c6e331e0dcdeada7ff3925`。
+**状态：07C-05_IMPLEMENTED_AND_VERIFIED。** 本阶段沿 PR #62 原分支推进，未创建重复分支；固定 main 仍为 `af125b572291a74945bb247397063eed412c6cdf`，未合并、未发布、未启用 DSH。07C-04 固定基线为 `b51055a98b9ca42d47c6e331e0dcdeada7ff3925`。
 
 **RED 证据：** 首次统一宿主契约提交 `39873fd95dab7e056e0dfdb4e4534352ebda65b8` 的 AI-UX Run `49841043139` 双平台失败，失败仅落在新建的 R19、R23、R26：旧 ShellLayout 仍引用 WorkbenchSectionPage，PrimaryPageContent 尚未接收 Core fallback，缺失 manager 分支也尚未由统一 frame 承载。Root/Shell build 与旧页面/区域基线通过；该 RED 保留为迁移前证据，不删除、不改写为通过。
 
@@ -197,4 +197,31 @@ PRE 固定 911b16fe24b63fb3d723bed8435b269fe9aa65e1；Run 49789602235，Ubuntu j
 - 删除不再被 Shell 使用的 `WorkbenchSectionPage.tsx`。保留 diagnostics/trash 的真实业务注入在 App/Registry 中，不将其重新写回 Core 路由。
 - 更新历史兼容测试：诊断/回收区测试改为断言 ShellLayout 不再硬编码业务 renderer；命令面板测试以 PrimaryPageContent 为宿主顺序锚点；P07-R21/23/26 断言恢复注入、统一 PageBoundary 与 missing fallback。真实浏览器 fixture 移除无用旧组件导入；原 P07C04 missing/fault/retry/no-loop 鼠标与焦点场景保持原测试入口。
 
-**待验收：** AI-UX Run `49942228828`（Windows job `153932926195`、Ubuntu job `153932926712`）正在执行 Root/Shell typecheck、Shell build、旧页面/区域基线、P07 RED 与 Windows 真实 Chrome recovery fixture。只有两端全部通过且原 P07C04 浏览器证据复验成功，才将状态改为 FINAL 并进入 07D；任何失败均保留首次日志并做最小修复。其他同 SHA workflows 也需完成核验。此阶段不合并 main、不发布、不启用 DSH。
+**双平台最终证据：**
+- AI-UX Run `49942410752`：Windows job `153933543898`、Ubuntu job `153933545366` 均 SUCCESS；Root/Shell typecheck 与 Shell build SUCCESS；旧页面/区域基线 81/81 PASS；P07-R01–R26 共 26/26 PASS；真实 Chrome profile、P07C04 missing/render-fault/retry/no-loop、A08/A09 浏览器用例全部通过。Artifacts：Windows `17066670132`、Ubuntu `17066002085`。
+- 同一候选 SHA `78867e7c1be54d903f45bfd9424e5ea9b063dd98` 的 DOC-TOOLS focused、DOC-TOOLS native editor、AI-IMAGE-01A、AI-IMAGE-01B 均 SUCCESS；V0.1 AI provider settings 与 V0.1.3 provider model contract 后续仍按各自最新 workflow 状态核验。
+- **07C-05 结论：** 统一页面入口、受保护管理器 fallback、缺失管理器保留 canonical frame、旧 WorkbenchSectionPage 删除均已双平台和真实浏览器验证。进入 07D，不合并 main、不发布、不启用 DSH。
+
+## 13. PAGE-PLUGIN-07D 小窗口响应式与滚动可用性（2026-12-17）
+
+**状态：07D_IMPLEMENTED / AI-UX 双平台 PASS；同 SHA 兼容 workflows 收尾中。** 固定 main 仍为 `af125b572291a74945bb247397063eed412c6cdf`；PR #62 保持 Draft/Open，未合并、未发布、未启用 DSH。
+
+**RED 与根因证据：**
+- 首次扩大视口覆盖的 RED SHA `f4dd5b9f86a544ed2fbd43f6eba0abc73f218199`，Run `49943120312`。Windows lifecycle fixture 的 A08/A09 在 800x560 暴露 compact manager 仍未接管滚动，卡片内容不能通过预期内部滚动到达；A09 在 800x660 发现列表可视区仅 27px。Ubuntu 的静态契约/构建通过。
+- 真实生产 Shell RED SHA `c4b6448fb2b29a516a6f9b9af303ec16eeb1fbe2`，Run `49943206691`，Windows browser profile 在 PAGE01 800x560 实际测得 list/detail 可视高度仅 14px / 41px；Root/Shell build、旧基线和 P07 26 项均通过。这证明问题不是测试 fixture 假象，而是实际 Shell 的高度分配缺陷。
+- 第一轮 compact scroll 修复 SHA `e92ac74b0490b41684cd8ddbab8acb8977c0c2a7`，Run `49943384110`。生产 Shell 检查暴露测试契约需同步：compact 模式滚动责任已从 cards 移至 manager；该轮还未通过 pane 最小高度检查。
+- 后续 RED SHA `bd065d3563a577fa1b99943d8ad38d4488f88521` 之前的 Run `49943654345` 显示 800x560 list 内容区仍只有 79px，说明只扩大断点不够，必须给列表/详情布局留出实际高度。
+
+**实现：**
+- 将短窗口断点从 `max-height:520px` 扩展到 `max-height:700px`。高度不足时由 `.plugin-manager` 自身承担纵向滚动；内容和卡片区不再被错误地压缩成独立小滚动窗口；页面 frame 与浏览器根视口保持不滚动。
+- compact 模式下 list/detail layout 使用 `height: clamp(360px, 65vh, 460px)` 并保留既有 760px 容器查询的垂直两段布局；不覆盖宽屏原本的双栏 grid。
+- 更新真实生产 Shell PAGE01 浏览器契约：在 1600x900、1024x660、800x560 验证实际页面几何、滚动责任和 list/detail 各自至少 96px 可视区；compact 时验证 manager 可滚到最后一项。
+- 更新 lifecycle fixture A08/A09：覆盖 1440x900、800x660、800x560、600x480、390x480；验证卡片/列表/详情内部滚动、根页面无横向或纵向溢出、列表与详情可视区不低于 96px。
+
+**双平台最终证据：**
+- AI-UX Run `49943913826`：Windows job `153938675142`、Ubuntu job `153938675510` 均 SUCCESS；Root/Shell typecheck 与 Shell build SUCCESS；旧页面/区域基线 81/81 PASS；P07-R01–R26 26/26 PASS；真实 Chrome profile 与 P07C04 recovery 场景通过；A08/A09 14 个 lifecycle/browser cases 全部 PASS。Artifacts：Windows `17065914683`、Ubuntu `17067090490`。
+- 真实生产 Shell PAGE01 实测：1600x900 list/detail 为 367px / 409px；1024x660 为 385px / 427px；800x560 为 102px / 217px。compact manager 内部滚动生效，page/root 无滚动溢出。
+- lifecycle A09 实测：800x660 为 128px / 256px；800x560 为 102px / 217px；600x480 为 100px / 215px；390x480 为 100px / 215px。卡片模式 A08 同样可在 manager 内到达最后一项。
+- 同一最终 SHA 的 DOC-TOOLS focused、DOC-TOOLS native editor、AI-IMAGE-01A、AI-IMAGE-01B 工作流均 SUCCESS；V0.1 AI provider settings 与 V0.1.3 provider model contract 尚待最终状态核验。
+
+**07D 结论：** 已修复真实 Shell 800x560 及窄窗口下列表/详情高度坍缩；不改变页面路由、Registry、Runtime、偏好格式或数据模型。下一项 07-FINAL：独立复审 PR #62 完整 diff、路径预算、模块复用、skip/TODO、CI/浏览器原始证据、响应式截图与发布边界；形成合并建议。未经明确批准不合并 main。
