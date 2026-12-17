@@ -13,12 +13,17 @@ function PageBody({page,throwOnFailure=false}:{page:PrimaryPageContribution;thro
  if(!result.ok&&throwOnFailure)throw Error('Primary page render failed');
  return result.ok?result.node as ReactNode:<Failure/>;
 }
-export function PrimaryPageContent({page}:{page:PrimaryPageContribution}){
- const diagnostics=!!findActiveCorePage([page],'diagnostics');
- const trash=!!findActiveCorePage([page],'trash');
- return <WorkbenchPageFrame title={page.title} identity={page.key} primaryKey={page.key}
-  kind={diagnostics?'diagnostics':trash?'trash':'standard'} description={diagnostics?'查看工作台当前状态，按需检查本机 Host 连接，不扫描或修改文件。':trash?'查看当前项目的回收记录，并将可以恢复的项目放回原位置。':undefined}>
-  <PageBoundary key={page.key}><PageBody page={page}/></PageBoundary>
+/** One independent-page host for plugin contributions and protected Core fallback routes. */
+export function PrimaryPageContent({page,fallback,kind,title,description}:{page?:PrimaryPageContribution;fallback?:ReactNode;kind?:'plugins';title?:string;description?:string}){
+ const diagnostics=page?!!findActiveCorePage([page],'diagnostics'):false;
+ const trash=page?!!findActiveCorePage([page],'trash'):false;
+ const resolvedKind=kind??(diagnostics?'diagnostics':trash?'trash':'standard');
+ const content=page
+  ?<PageBoundary key={page.key} fallback={fallback}><PageBody page={page} throwOnFailure/></PageBoundary>
+  :(fallback??<Failure/>);
+ return <WorkbenchPageFrame title={page?.title??title??'页面'} identity={page?.key??'core:'+resolvedKind} primaryKey={page?.key}
+  kind={resolvedKind} description={description??(diagnostics?'查看工作台当前状态，按需检查本机 Host 连接，不扫描或修改文件。':trash?'查看当前项目的回收记录，并将可以恢复的项目放回原位置。':undefined)}>
+  {content}
  </WorkbenchPageFrame>;
 }
 /** Workbench uses the same boundary without the independent-page grid frame. */
