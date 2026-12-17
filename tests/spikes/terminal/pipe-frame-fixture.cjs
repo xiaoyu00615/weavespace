@@ -152,4 +152,4 @@ process.stdin.on('end', () => {
   send({ kind: 'eof' }, () => process.exit(0));
 });
 
-send({ kind: 'ready', sessionId: EXPECTED_SESSION, generation: EXPECTED_GENERATION });
+send({ kind: 'ready', sessionId: EXPECTED_SESSION, generation: EXPECTED_GENERATION, nodeVersion: process.version });
