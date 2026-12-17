@@ -1,7 +1,7 @@
 name: WeaveSpace AI-UX-01 primary page and profile
 on:
   push:
-    branches: [wip/ai-ux-01-profile-navigation, wip/v015-nav-fixed-icons, wip/v015-responsive-pages, candidate/plugin-catalog-final, feat/page-plugin-02-primary-contributions, feat/page-plugin-03-navigation-projection, feat/page-plugin-04-regions-red, feat/page-plugin-05a-diagnostics-red, feat/page-plugin-05b-trash-red, feat/page-plugin-06a-workbench-pre, feat/page-plugin-06a-workbench-red, feat/page-plugin-06b-regions-pre, feat/page-plugin-07-catalog-pre]
+    branches: [wip/ai-ux-01-profile-navigation, wip/v015-nav-fixed-icons, wip/v015-responsive-pages, candidate/plugin-catalog-final, feat/page-plugin-02-primary-contributions, feat/page-plugin-03-navigation-projection, feat/page-plugin-04-regions-red, feat/page-plugin-05a-diagnostics-red, feat/page-plugin-05b-trash-red, feat/page-plugin-06a-workbench-pre, feat/page-plugin-06a-workbench-red, feat/page-plugin-06b-regions-pre, feat/page-plugin-07-catalog-pre, feat/page-plugin-08-recovery-pre]
 permissions:
   contents: read
 jobs:
@@ -158,6 +158,16 @@ jobs:
           git grep -nI -E 'plugin-manager|catalog-responsive|800.{0,15}560|data-plugin-select|CAT-0' HEAD -- apps/shell tests/browser tools/browser > p07-layout-consumers.txt
           cat p07-production-consumers.txt
           wc -l p07-*.txt
+      - name: PAGE-PLUGIN-08 fixed checkout regression inventory
+        if: github.ref_name == 'feat/page-plugin-08-recovery-pre'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git grep -nI -E '253-primary-navigation|256-trash-page|259-plugin-catalog-hierarchy' HEAD -- apps packages plugins tests tools .github/workflows package.json > p08-test-consumers.txt
+          git ls-tree -r --name-only HEAD -- tests/suites > p08-suite-inventory.txt
+          git grep -nI -E 'pluginCatalogFacts|workbenchRegionPanels|collectBottomPanels|persistableNavKey|resolvePrimaryNavKey|readBottomDockPreference|setDirtyChecker|canDeactivate' HEAD -- apps/shell packages plugins tests tools > p08-lifecycle-consumers.txt
+          cat p08-test-consumers.txt
+          wc -l p08-*.txt
       - name: Install locked dependencies
         id: install
         shell: bash
@@ -200,7 +210,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          node --experimental-strip-types --test tests/red/253-primary-navigation.red.ts 2>&1 | tee p03-navigation.tap
+          node --experimental-strip-types --test tests/suites/253-primary-navigation.test.ts 2>&1 | tee p03-navigation.tap
       - name: PAGE-PLUGIN-04 targeted contract suite
         if: ${{ !cancelled() && steps.install.outcome == 'success' && github.ref_name == 'feat/page-plugin-04-regions-red' }}
         shell: bash
@@ -212,7 +222,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          node --experimental-strip-types --test tests/suites/252-primary-page-contributions.test.ts tests/red/253-primary-navigation.red.ts tests/suites/254-page-regions-contract.test.ts 2>&1 | tee p05a-prior-pages.tap
+          node --experimental-strip-types --test tests/suites/252-primary-page-contributions.test.ts tests/suites/253-primary-navigation.test.ts tests/suites/254-page-regions-contract.test.ts 2>&1 | tee p05a-prior-pages.tap
       - name: PAGE-PLUGIN-05A continuous diagnostic page contracts
         if: ${{ !cancelled() && steps.install.outcome == 'success' && github.ref_name == 'feat/page-plugin-05a-diagnostics-red' }}
         shell: bash
@@ -224,19 +234,19 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          node --experimental-strip-types --test tests/suites/252-primary-page-contributions.test.ts tests/red/253-primary-navigation.red.ts tests/suites/254-page-regions-contract.test.ts tests/suites/255-diagnostics-page.test.ts 2>&1 | tee p05b-prior-pages.tap
+          node --experimental-strip-types --test tests/suites/252-primary-page-contributions.test.ts tests/suites/253-primary-navigation.test.ts tests/suites/254-page-regions-contract.test.ts tests/suites/255-diagnostics-page.test.ts 2>&1 | tee p05b-prior-pages.tap
       - name: PAGE-PLUGIN-05B isolated RED contracts
         if: ${{ !cancelled() && steps.install.outcome == 'success' && github.ref_name == 'feat/page-plugin-05b-trash-red' }}
         shell: bash
         run: |
           set -o pipefail
-          node --experimental-strip-types --test tests/red/256-trash-page.red.ts 2>&1 | tee p05b-trash.tap
+          node --experimental-strip-types --test tests/suites/256-trash-page.test.ts 2>&1 | tee p05b-trash.tap
       - name: PAGE-PLUGIN-06A unchanged page baseline
         if: ${{ !cancelled() && steps.install.outcome == 'success' && (github.ref_name == 'feat/page-plugin-06a-workbench-red' || github.ref_name == 'feat/page-plugin-06a-workbench-pre') }}
         shell: bash
         run: |
           set -o pipefail
-          node --experimental-strip-types --test tests/suites/252-primary-page-contributions.test.ts tests/red/253-primary-navigation.red.ts tests/suites/254-page-regions-contract.test.ts tests/suites/255-diagnostics-page.test.ts tests/red/256-trash-page.red.ts 2>&1 | tee p06a-baseline.tap
+          node --experimental-strip-types --test tests/suites/252-primary-page-contributions.test.ts tests/suites/253-primary-navigation.test.ts tests/suites/254-page-regions-contract.test.ts tests/suites/255-diagnostics-page.test.ts tests/suites/256-trash-page.test.ts 2>&1 | tee p06a-baseline.tap
       - name: PAGE-PLUGIN-06A continuous workbench contract
         if: ${{ !cancelled() && steps.install.outcome == 'success' && github.ref_name == 'feat/page-plugin-06a-workbench-red' }}
         shell: bash
@@ -248,7 +258,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          node --experimental-strip-types --test tests/suites/252-primary-page-contributions.test.ts tests/red/253-primary-navigation.red.ts tests/suites/254-page-regions-contract.test.ts tests/suites/255-diagnostics-page.test.ts tests/red/256-trash-page.red.ts tests/suites/257-project-workbench.test.ts 2>&1 | tee p06b-baseline.tap
+          node --experimental-strip-types --test tests/suites/252-primary-page-contributions.test.ts tests/suites/253-primary-navigation.test.ts tests/suites/254-page-regions-contract.test.ts tests/suites/255-diagnostics-page.test.ts tests/suites/256-trash-page.test.ts tests/suites/257-project-workbench.test.ts 2>&1 | tee p06b-baseline.tap
       - name: PAGE-PLUGIN-06B continuous workbench placement contract
         if: ${{ !cancelled() && steps.install.outcome == 'success' && github.ref_name == 'feat/page-plugin-06b-regions-pre' }}
         shell: bash
@@ -260,13 +270,19 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          node --experimental-strip-types --test tests/suites/252-primary-page-contributions.test.ts tests/red/253-primary-navigation.red.ts tests/suites/254-page-regions-contract.test.ts tests/suites/255-diagnostics-page.test.ts tests/red/256-trash-page.red.ts tests/suites/257-project-workbench.test.ts tests/suites/258-workbench-region-panels.test.ts 2>&1 | tee p07-baseline.tap
+          node --experimental-strip-types --test tests/suites/252-primary-page-contributions.test.ts tests/suites/253-primary-navigation.test.ts tests/suites/254-page-regions-contract.test.ts tests/suites/255-diagnostics-page.test.ts tests/suites/256-trash-page.test.ts tests/suites/257-project-workbench.test.ts tests/suites/258-workbench-region-panels.test.ts 2>&1 | tee p07-baseline.tap
       - name: PAGE-PLUGIN-07 isolated RED contracts
         if: ${{ !cancelled() && steps.install.outcome == 'success' && github.ref_name == 'feat/page-plugin-07-catalog-pre' }}
         shell: bash
         run: |
           set -o pipefail
-          node --experimental-strip-types --test tests/red/259-plugin-catalog-hierarchy.test.ts 2>&1 | tee p07-red.tap
+          node --experimental-strip-types --test tests/suites/259-plugin-catalog-hierarchy.test.ts 2>&1 | tee p07-red.tap
+      - name: PAGE-PLUGIN-08 promoted regression contracts
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && github.ref_name == 'feat/page-plugin-08-recovery-pre' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          node --experimental-strip-types --test tests/suites/253-primary-navigation.test.ts tests/suites/256-trash-page.test.ts tests/suites/259-plugin-catalog-hierarchy.test.ts 2>&1 | tee p08-promoted.tap
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -323,6 +339,10 @@ jobs:
             p07-layout-consumers.txt
             p07-baseline.tap
             p07-red.tap
+            p08-test-consumers.txt
+            p08-suite-inventory.txt
+            p08-lifecycle-consumers.txt
+            p08-promoted.tap
             ai-ux-01-browser.log
             page-plugin-07c04-browser.log
             ${{ runner.temp }}/ai-ux-01-browser-${{ github.run_id }}-${{ github.run_attempt }}/

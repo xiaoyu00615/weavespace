@@ -235,10 +235,13 @@ export function createShellCapabilityRegistry(
   }
 
   Object.freeze(trustedPages);
-  const workbenchRegionPanels=()=>{
+  const collectWorkbenchRegionFacts=()=>{
     const pages=collectPrimaryPages(runtime,trustedPages);
-    return projectWorkbenchRegionPanels(pages,collectPageRegions(runtime,pages),collectSidePanels(runtime),collectBottomPanels(runtime,'page-region'));
+    const regions=collectPageRegions(runtime,pages);
+    const snapshot=projectWorkbenchRegionPanels(pages,regions,collectSidePanels(runtime),collectBottomPanels(runtime,'page-region'));
+    return {pages,regions,snapshot};
   };
+  const workbenchRegionPanels=()=>collectWorkbenchRegionFacts().snapshot;
 
   /** 启动结果只计算一次；StrictMode 重放时复用同一个 Promise。 */
   let startPromise: Promise<void> | null = null;
@@ -253,9 +256,7 @@ export function createShellCapabilityRegistry(
     workbenchRegionPanels,
     pageRegionPlacements:()=>workbenchRegionPanels().projection,
     pluginCatalogFacts() {
-      const pages=collectPrimaryPages(runtime,trustedPages);
-      const regions=collectPageRegions(runtime,pages);
-      const snapshot=projectWorkbenchRegionPanels(pages,regions,collectSidePanels(runtime),collectBottomPanels(runtime));
+      const {pages,regions,snapshot}=collectWorkbenchRegionFacts();
       const declarations=WORKBENCH_CATALOG_PLACEMENTS.filter(declaration=>{
         const manifest=manifestOf(declaration.pluginId);
         return manifest?.id===declaration.pluginId&&manifest.provides.includes(declaration.capability);

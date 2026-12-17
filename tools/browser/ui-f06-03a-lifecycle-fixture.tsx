@@ -85,7 +85,19 @@ async function probeProtectedWorkbench(){
  const fakeStop=await spoof.setEnabled(owner,false);
  const snapshot=actual.workbenchRegionPanels(),projection=actual.pageRegionPlacements();
  const regionFacts={side:snapshot.side.region?.id,bottom:snapshot.bottom.region?.id,sideKeys:snapshot.side.panels.map(p=>p.key),bottomKeys:snapshot.bottom.panels.map(p=>p.key),tuples:snapshot.projection.placements.map(p=>p.key),sameProjection:JSON.stringify(snapshot.projection)===JSON.stringify(projection),headlessRegions:headless.workbenchRegionPanels().projection.placements.length,spoofRegions:spoof.workbenchRegionPanels().projection.placements.length};
- return {regionFacts,before,count:rows.length,activeBefore,nav:rows[0]?.navKey,protectedPage,renders,writes,stopped:stopped.ok,stopCode:stopped.errorCode??null,normal:normal.ok,normalCode:normal.errorCode??null,forced:forced.ok,forceCode:forced.errorCode??null,activeAfter:actual.isActive(owner),headless:headless.list().some(p=>p.pluginId===owner),fakeCount:fake.length,fakeRoute,fakeStop:fakeStop.ok,dsh:actual.isActive('weavespace.dsh-ai')};
+ // P08: exercise actual Registry allocation after the unchanged P06B controls.
+ const bottomCap='workspace.bottom-panel';
+ let bottomRenders=0;
+ for(let i=0;i<6;i++){
+  const id='review.bottom'+i;
+  const result=actual.runtime.register({id,version:'0.1.0',apiVersion:'0.1',fileExtensions:[],provides:[bottomCap],requires:[],requestedPermissions:[],activationEvents:[],entrypoints:{client:'fixture'}},{
+   capabilities:{[bottomCap]:{id:'status',title:id,order:i+1,apiVersion:1,render:()=>{bottomRenders++;return null;},...(i===5?{placements:[{pageKey:key,regionId:'bottom-dock',order:-10}]}:{})}}
+  });
+  if(!result.ok||(await actual.runtime.activate(id))?.status!=='ACTIVE')throw Error('P08 fixture registration/activation failed '+id);
+ }
+ const allocation=actual.workbenchRegionPanels(),catalog=actual.pluginCatalogFacts(),legacy=actual.bottomPanels();
+ const catalogAllocation={mount:allocation.bottom.panels.map(p=>p.key),legacy:legacy.map(p=>p.key),accepted:allocation.projection.placements,rejected:allocation.projection.rejected,catalogAccepted:catalog.projection.placements,catalogRejected:catalog.projection.rejected,bottomRenders};
+ return {catalogAllocation,regionFacts,before,count:rows.length,activeBefore,nav:rows[0]?.navKey,protectedPage,renders,writes,stopped:stopped.ok,stopCode:stopped.errorCode??null,normal:normal.ok,normalCode:normal.errorCode??null,forced:forced.ok,forceCode:forced.errorCode??null,activeAfter:actual.isActive(owner),headless:headless.list().some(p=>p.pluginId===owner),fakeCount:fake.length,fakeRoute,fakeStop:fakeStop.ok,dsh:actual.isActive('weavespace.dsh-ai')};
 }
 /** Only the test supplies a faulty/missing render port; use the real Shell and providers. */
 function WorkbenchRecoveryFixture({mode,close}:{mode:'missing'|'fault';close():void}){
