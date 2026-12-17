@@ -84,6 +84,11 @@ jobs:
         run: |
           & tests/spikes/terminal/run-03c-tree.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE 'faults') -Cases blocked-close,blocked-host-crash,close-proof-failure
           if ($LASTEXITCODE -ne 0) { throw 'C2 fault verification failed' }
+      - name: C2 independent blocked child lifetime controls
+        if: ${{ !cancelled() && steps.native_install.outcome == 'success' }}
+        run: |
+          & tests/spikes/terminal/run-03c-tree.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE 'lifetime') -Cases lifetime-plain,lifetime-job
+          if ($LASTEXITCODE -ne 0) { throw 'C2 lifetime controls failed' }
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4

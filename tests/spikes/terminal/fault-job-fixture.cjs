@@ -6,7 +6,7 @@ const mode=fs.readFileSync(path.join(process.cwd(),'fault-mode.txt'),'utf8');
 if(!['blocked-close','blocked-host-crash','close-proof-failure'].includes(mode))throw Error('invalid fixture fault');
 function evidence(kind){
   const file=path.join(process.cwd(),'native-fault.json');
-  fs.writeFileSync(file+'.tmp',JSON.stringify({mode,kind,ownerPid:process.pid}));
+  fs.writeFileSync(file+'.tmp',JSON.stringify({mode,kind,ownerPid:process.pid,enteredAt:Date.now(),...(kind==='terminate-block'?{stallMs:60000}:{})}));
   fs.renameSync(file+'.tmp',file);
 }
 class Job {
@@ -19,6 +19,7 @@ class Job {
       // Finite synchronous stall emulates a native call that cannot dispatch JS.
       // Test runner retains exact handles and cleans them on any failed assertion.
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,60000);
+      fs.writeFileSync(path.join(process.cwd(),'stall-returned.json'),JSON.stringify({ownerPid:process.pid,returnedAt:Date.now()}));
     }
     return this.native.terminate(code);
   }

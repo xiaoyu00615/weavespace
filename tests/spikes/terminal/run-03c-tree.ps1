@@ -1,5 +1,5 @@
 param([Parameter(Mandatory=$true)][string]$Evidence,
-  [ValidateSet('close','host-crash','owner-crash','worker-crash','interrupt','blocked-close','blocked-host-crash','close-proof-failure')]
+  [ValidateSet('close','host-crash','owner-crash','worker-crash','interrupt','blocked-close','blocked-host-crash','close-proof-failure','lifetime-plain','lifetime-job')]
   [string[]]$Cases=@('close','host-crash','owner-crash','worker-crash','interrupt'))
 $ErrorActionPreference='Stop'
 $here=$PSScriptRoot
@@ -54,13 +54,69 @@ function Gone($handles,[int]$ms=12000){
   }
   return ,$left
 }
+if(-not ('WeaveSpaceFixtureJobProbe' -as [type])){
+  Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.ComponentModel;
+public static class WeaveSpaceFixtureJobProbe {
+  [DllImport("kernel32.dll", SetLastError=true)]
+  [return: MarshalAs(UnmanagedType.Bool)]
+  private static extern bool IsProcessInJob(IntPtr process, IntPtr job,
+    [MarshalAs(UnmanagedType.Bool)] out bool result);
+  public static bool InAnyJob(IntPtr process) {
+    bool result;
+    if(!IsProcessInJob(process, IntPtr.Zero, out result)) throw new Win32Exception(Marshal.GetLastWin32Error());
+    return result;
+  }
+}
+'@
+}
+function Invoke-LifetimeProbe([string]$mode,[string]$dir,$canary){
+  $parent=$null;$child=$null;$result=$null;$parentInfo=$null;$childInfo=$null
+  try{
+    $parent=Start-Fixture @((Join-Path $here 'lifetime-probe.cjs'),$mode) $dir
+    $ready=Wait-Json (Join-Path $dir 'probe-ready.json') $parent 5000
+    $stall=Wait-Json (Join-Path $dir 'probe-stall.json') $parent 5000
+    if($ready.parentPid -ne $parent.Id -or $ready.mode -ne $mode -or
+       $stall.childPid -ne $ready.childPid -or $stall.stallMs -ne 30000){throw 'probe identity mismatch'}
+    $row=Find-Child $parent 'lifetime-probe.cjs'
+    if($row.ProcessId -ne $ready.childPid){throw 'probe child mismatch'}
+    $child=Retain $row
+    $parentInfo=@{pid=$parent.Id;startUtc=$parent.StartTime.ToUniversalTime().ToString('o');inAnyJob=[WeaveSpaceFixtureJobProbe]::InAnyJob($parent.Handle)}
+    $childInfo=@{pid=$child.Id;startUtc=$child.StartTime.ToUniversalTime().ToString('o');inAnyJob=[WeaveSpaceFixtureJobProbe]::InAnyJob($child.Handle)}
+    if($mode -eq 'lifetime-job' -and (!$ready.guardMember -or !$childInfo.inAnyJob)){throw 'explicit guard membership missing'}
+    if($mode -eq 'lifetime-plain' -and $ready.guardMember){throw 'plain probe unexpectedly assigned by fixture'}
+    Start-Sleep -Milliseconds 500
+    if($parent.HasExited -or $child.HasExited -or (Test-Path (Join-Path $dir 'probe-returned.json'))){throw 'stall not live before parent kill'}
+    $killAt=[DateTime]::UtcNow
+    $parent.Kill()
+    if(!$parent.WaitForExit(5000)){throw 'parent kill not confirmed'}
+    $childExited=$child.WaitForExit(2500)
+    $stallReturned=Test-Path (Join-Path $dir 'probe-returned.json')
+    if($stallReturned -or $canary.HasExited){throw 'probe precondition or canary failure'}
+    $childExitMs=if($childExited){[int]($child.ExitTime.ToUniversalTime()-$killAt).TotalMilliseconds}else{$null}
+    $ok=$mode -eq 'lifetime-plain' -or $childExited
+    $result=@{case=$mode;ok=$ok;parent=$parentInfo;child=$childInfo;explicitGuard=$ready.guardMember;
+      parentKilled=$true;childExitedWithin2500ms=$childExited;childExitMs=$childExitMs;
+      classification=$(if($childExited){'exited'}else{'survived-before-fixture-cleanup'});stallReturned=$stallReturned;canaryAlive=$true}
+  }catch{
+    $result=@{case=$mode;ok=$false;error=$_.Exception.Message;parent=$parentInfo;child=$childInfo;canaryAlive=!$canary.HasExited}
+  }finally{
+    $result|ConvertTo-Json -Depth 6|Set-Content (Join-Path $dir 'verified-result.json')
+    foreach($proc in @($parent,$child)){if($null -ne $proc){try{if(!$proc.HasExited){$proc.Kill();$null=$proc.WaitForExit(5000)}}catch{};$proc.Dispose()}}
+  }
+  Write-Host ("T03CC2-{0} {1} ({2})" -f $mode,$(if($result.ok){'PASS'}else{'FAIL'}),$result.classification)
+  return $result
+}
 $results=@()
 $canary=Start-Fixture @('-e','setInterval(()=>{},1000)') $Evidence
 try{
   foreach($mode in $Cases){
     $dir=Join-Path $Evidence $mode
     New-Item -ItemType Directory -Force $dir|Out-Null
-    $hostProc=$null;$handles=@{};$before=@();$left=@();$result=$null;$fault=$null;$hostResult=$null;$elapsedMs=$null
+    if($mode -in @('lifetime-plain','lifetime-job')){$results+=,(Invoke-LifetimeProbe $mode $dir $canary);continue}
+    $hostProc=$null;$handles=@{};$before=@();$left=@();$result=$null;$fault=$null;$hostResult=$null;$elapsedMs=$null;$killAt=$null;$stallLive=$null;$ownerExitMs=$null;$stallReturned=$null
     try{
       $hostProc=Start-Fixture @('--experimental-strip-types',(Join-Path $here 'tree-host-fixture.mjs'),$mode,$dir) $dir
       $ready=Wait-Json (Join-Path $dir 'ready.json') $hostProc
@@ -82,9 +138,10 @@ try{
       if($handles.Values.Id -contains $canary.Id -or $handles.Values.Id -contains $hostProc.Id){throw 'unexpected ownership overlap'}
       foreach($entry in $handles.GetEnumerator()){
         if($entry.Value.HasExited){throw 'live precondition lost'}
-        $before+=@{role=$entry.Key;pid=$entry.Value.Id;startUtc=$entry.Value.StartTime.ToUniversalTime().ToString('o')}
+        $before+=@{role=$entry.Key;pid=$entry.Value.Id;startUtc=$entry.Value.StartTime.ToUniversalTime().ToString('o');inAnyJob=[WeaveSpaceFixtureJobProbe]::InAnyJob($entry.Value.Handle)}
       }
       $before|ConvertTo-Json -Depth 4|Set-Content (Join-Path $dir 'live-handles.json')
+      $hostInAnyJob=[WeaveSpaceFixtureJobProbe]::InAnyJob($hostProc.Handle)
       $actionAt=[DateTime]::UtcNow
       if($mode -eq 'host-crash'){$hostProc.Kill()}
       else{
@@ -94,7 +151,12 @@ try{
         if($mode -eq 'blocked-host-crash'){
           $fault=Wait-Json (Join-Path $dir 'native-fault.json') $hostProc 5000
           if($fault.mode -ne $mode -or $fault.kind -ne 'terminate-block' -or $fault.ownerPid -ne $handles.owner.Id){throw 'blocking fault identity mismatch'}
+          if($fault.stallMs -ne 60000 -or $fault.enteredAt -le 0){throw 'stall duration evidence missing'}
+          Start-Sleep -Milliseconds 500
           foreach($role in @('owner','worker','shell','child')){if($handles[$role].HasExited){throw 'blocked crash live precondition lost'}}
+          if($hostProc.HasExited -or (Test-Path (Join-Path $dir 'stall-returned.json'))){throw 'stall not live before Host kill'}
+          $stallLive=$true
+          $killAt=[DateTime]::UtcNow
           $hostProc.Kill()
         }
         if($mode -eq 'interrupt'){
@@ -112,15 +174,20 @@ try{
         if($mode -eq 'blocked-close' -and $elapsedMs -gt 15000){throw 'Host watchdog exceeded fixture bound'}
       }
       $left=Gone $handles
+      if($mode -eq 'blocked-host-crash'){
+        $stallReturned=Test-Path (Join-Path $dir 'stall-returned.json')
+        if($handles.owner.HasExited){$ownerExitMs=[int]($handles.owner.ExitTime.ToUniversalTime()-$killAt).TotalMilliseconds}
+        if($stallReturned){throw 'stall returned before observed tree cleanup'}
+      }
       if($mode -notin @('host-crash','blocked-host-crash')){
         $hostResult=Get-Content -LiteralPath (Join-Path $dir 'host-result.json') -Raw|ConvertFrom-Json
         if($hostProc.ExitCode -ne 0 -or !$hostResult.ok){throw 'Host lifecycle assertion failed'}
       }else{$hostResult=$null}
       if($left.Count -ne 0 -or $canary.HasExited){throw 'owned process survived or canary terminated'}
-      $result=@{case=$mode;ok=$true;liveBefore=$before;survivors=$left;canaryAlive=$true;hostResult=$hostResult;fault=$fault;hostElapsedMs=$elapsedMs}
+      $result=@{case=$mode;ok=$true;liveBefore=$before;survivors=$left;canaryAlive=$true;hostResult=$hostResult;fault=$fault;hostElapsedMs=$elapsedMs;hostInAnyJob=$hostInAnyJob;stallLiveBeforeKill=$stallLive;stallReturned=$stallReturned;ownerExitAfterKillMs=$ownerExitMs}
     }catch{
       $left=@(foreach($entry in $handles.GetEnumerator()){if(!$entry.Value.HasExited){@{role=$entry.Key;pid=$entry.Value.Id}}})
-      $result=@{case=$mode;ok=$false;error=$_.Exception.Message;liveBefore=$before;survivors=$left;canaryAlive=!$canary.HasExited;hostResult=$hostResult;fault=$fault;hostElapsedMs=$elapsedMs}
+      $result=@{case=$mode;ok=$false;error=$_.Exception.Message;liveBefore=$before;survivors=$left;canaryAlive=!$canary.HasExited;hostResult=$hostResult;fault=$fault;hostElapsedMs=$elapsedMs;stallLiveBeforeKill=$stallLive;stallReturned=$stallReturned;ownerExitAfterKillMs=$ownerExitMs}
     }finally{
       # First preserve observed failure, then clean only retained fixture handles.
       $result|ConvertTo-Json -Depth 8|Set-Content (Join-Path $dir 'verified-result.json')
