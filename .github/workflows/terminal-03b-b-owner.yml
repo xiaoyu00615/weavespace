@@ -1,7 +1,7 @@
 name: WeaveSpace TERMINAL-03B-B inert owner supervision
 on:
   push:
-    branches: [feat/terminal-03b-b-owner-red, feat/terminal-03c-pre, feat/terminal-03c-a-worker-red, feat/terminal-03c-b1-native-owner-red, feat/terminal-03c-b2-pty-red, feat/terminal-03c-c1-tree-verify, feat/terminal-03c-c2-fault-red, feat/terminal-03c-c2-lifetime-guard-red, feat/terminal-03c-c2-g2-guarded-owner-red]
+    branches: [feat/terminal-03b-b-owner-red, feat/terminal-03c-pre, feat/terminal-03c-a-worker-red, feat/terminal-03c-b1-native-owner-red, feat/terminal-03c-b2-pty-red, feat/terminal-03c-c1-tree-verify, feat/terminal-03c-c2-fault-red, feat/terminal-03c-c2-lifetime-guard-red, feat/terminal-03c-c2-g2-guarded-owner-red, feat/terminal-03d-a-approval-red]
   workflow_dispatch:
 permissions:
   contents: read
@@ -45,6 +45,15 @@ jobs:
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/exit-code.txt"
           if ($rc -ne 0) { throw 'pure lifecycle tests failed' }
+      - name: Terminal approval gate first RED (inert supervisor)
+        if: success()
+        run: |
+          git grep -nI -E 'createIntentRegistry|createPickRegistry|createSessionSupervisor|approvalAccepted|rootToken|assertUsable' HEAD -- apps/server packages plugins tests/spikes/terminal | Set-Content "$env:SPIKE_EVIDENCE/approval-consumers.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'approval inventory failed' }
+          node --experimental-strip-types --test --test-timeout=10000 tests/spikes/terminal/contracts/terminal-approval-gate.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/approval.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/approval-exit-code.txt"
+          if ($rc -ne 0) { throw 'approval gate tests failed' }
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
