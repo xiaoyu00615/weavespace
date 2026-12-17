@@ -1,17 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { inspectProjectRoot } from '../../../../packages/project-registry/root-status.ts';
+import { serializeConfig } from '../../../../apps/server/src/store/config.ts';
 import { createShellServer } from '../../../../apps/server/src/server.ts';
 
 test('Host extension route enforces loopback Origin + session token, but token is not plugin identity', async () => {
-  const rootDir=mkdtempSync(join(tmpdir(),'ws-terminal-origin-'));
+  const base=mkdtempSync(join(realpathSync.native(tmpdir()),'ws-terminal-origin-'));
+  const store=join(base,'store'),projectDir=join(base,'project');
+  mkdirSync(store);mkdirSync(projectDir);writeFileSync(join(projectDir,'doc.md'),'fixture');
+  const info=inspectProjectRoot(projectDir);assert.equal(info.status,'READY');
+  writeFileSync(join(store,'workspace.json'),serializeConfig({version:5,commitSeq:0,issuedIds:['project-a'],revoked:[],projects:[{projectId:'project-a',name:'Fixture',rootDir:projectDir,canonicalRoot:info.canonicalRoot,rootToken:info.rootToken,grantedAt:new Date().toISOString(),grantSource:'os-dialog'}],hidden:[],trash:[],metadata:[]}));
   const calls=[];
   const server=await createShellServer({
     port:0,
-    rootDir,
+    managedStore:{dir:store,picker:{pick:async()=>null}},
     createLocalExtension:()=>({
       async handlePost(path,body,request){
         calls.push({
@@ -73,6 +79,6 @@ test('Host extension route enforces loopback Origin + session token, but token i
     assert.equal(tokenResponse.headers.get('access-control-allow-origin'),null);
   }finally{
     await server.close();
-    rmSync(rootDir,{recursive:true,force:true});
+    rmSync(base,{recursive:true,force:true});
   }
 });
