@@ -59,6 +59,18 @@ Invoke-HandleCase 'H01-H04-H06-create-time-nested-jobs' {
         $workerPid=$worker.DiagnosticId;$ownerPid=$owner.DiagnosticId
         $workerExitedBeforeRelease=$worker.WaitExited(5000)
         $workerIdentityBeforeRelease=$worker.IdentityStillOriginal
+        $workerInOuterAfterExit=$false;$workerMembershipError=$null
+        try {$workerInOuterAfterExit=$worker.IsIn($outer)} catch {$workerMembershipError=$_.Exception.Message}
+        $beforeRelease=@($outer.GetProcessIds())
+        $script:outerBeforeRelease=[ordered]@{
+            count=$beforeRelease.Count
+            ownerPresent=[bool]($beforeRelease -contains [long]$ownerPid)
+            workerPresent=[bool]($beforeRelease -contains [long]$workerPid)
+            workerInOuterAfterExit=$workerInOuterAfterExit
+            workerMembershipError=$workerMembershipError
+            workerExited=$workerExitedBeforeRelease
+            workerIdentity=$workerIdentityBeforeRelease
+        }
         Assert-HandleFixture ($workerExitedBeforeRelease -and $workerIdentityBeforeRelease) 'inner worker exit or original identity unconfirmed'
         $worker.Dispose() # Release the retained original process/thread handles only after identity-bound exit proof.
         Assert-HandleFixture (!$owner.WaitExited(0) -and !$canary.WaitExited(0)) 'inner close affected unrelated role'
@@ -71,15 +83,14 @@ Invoke-HandleCase 'H01-H04-H06-create-time-nested-jobs' {
                     ownerPresent=[bool]($remaining -contains [long]$ownerPid)
                     workerPresent=[bool]($remaining -contains [long]$workerPid)
                     ownerAlive=(!$owner.WaitExited(0))
-                    workerExitedBeforeRelease=$workerExitedBeforeRelease
-                    workerIdentityBeforeRelease=$workerIdentityBeforeRelease
                     ownerInOuter=$owner.IsIn($outer)
                 }
                 $script:outerAfterInner.count -eq 1 -and $script:outerAfterInner.ownerPresent
             }
         } catch {
-            Write-Output ("H01-outer-after-inner="+($script:outerAfterInner | ConvertTo-Json -Compress))
-            throw
+            $before=ConvertTo-Json -Compress $script:outerBeforeRelease
+            $after=ConvertTo-Json -Compress $script:outerAfterInner
+            throw [InvalidOperationException]::new("outer Job did not drain; before=$before; after=$after")
         }
         $outer.Dispose()
         Assert-HandleFixture ($owner.WaitExited(5000) -and $owner.IdentityStillOriginal) 'outer owner exit unconfirmed'
