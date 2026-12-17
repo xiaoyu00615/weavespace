@@ -276,7 +276,7 @@ try{
      assert.ok(g.manager.w>0&&g.cards.w>0&&g.cards.sw<=g.cards.w+1,JSON.stringify(g));
      if(viewport.width===1440)assert.ok(g.cols>=3,JSON.stringify(g));
      if(viewport.width===600)assert.equal(g.cols,1);
-     const sel=viewport.height<=600?'.plugin-manager':'.plugin-manager__cards';
+     const sel=viewport.height<=700?'.plugin-manager':'.plugin-manager__cards';
      assert.ok(await ev("(()=>{const e=document.querySelector("+JSON.stringify(sel)+");e.scrollTop=e.scrollHeight;return e.scrollTop>0&&Math.abs(e.scrollHeight-e.clientHeight-e.scrollTop)<=2})()"),'last content reachable by internal scrolling '+JSON.stringify(viewport));
      await shot('catalog-cards-'+viewport.width);
      assert.equal(await ev('window.scrollY'),0);
