@@ -60,7 +60,7 @@ PRE 固定 911b16fe24b63fb3d723bed8435b269fe9aa65e1；Run 49789602235，Ubuntu j
 
 **已实现：**
 - 新增 \`apps/shell/src/components/plugin-catalog/catalog-placement-model.ts\`（178 行纯数据投影）：按唯一 pluginId 汇总；相同重复事实去重，冲突事实 fail closed 且不暴露首条插件对象；accepted placement 必须同时匹配唯一 Registry row、ACTIVE owner、installed+active page、owner-bound active region、capability 和 P04 tuple key；declared 仅来自可信 Shell 静态声明，要求插件存在、manifest capability 匹配、page/region 当前有效；accepted 优先于同 tuple declared；多位置保留多 location，不增加 pluginCount；Host-only row 单列 global-service，未知 UI 能力保持 unplaced。全程不 render/activate/持久化，不复制 P04 排序或容量算法。
-- \`ShellCapabilityRegistry.catalogProjection()\` 组合现有 \`list()\`、\`installedPrimaryPages()\`、active \`primaryPages()\`、\`collectPageRegions\` 与 \`projectWorkbenchRegionPanels(...).projection\`，统一输出目录只读投影；Registry 仍是插件生命周期和身份事实唯一来源。
+- `ShellCapabilityRegistry.pluginCatalogFacts()` 只暴露原始 Registry facts（插件、已安装/激活页面、区域、P04 accepted projection，以及经过本地 Manifest 校验的可信静态声明）；`PluginPanel` 在 UI 层用 `useMemo` 组合纯 `projectPluginCatalog`。Registry 不再依赖 `components/plugin-catalog`，保持 capability → UI 的单向依赖。
 - \`packages/contracts/project-workbench-regions.ts\` 新增 summary / AI chat / Dock status 的共享身份与静态位置声明。三个 client 改为使用共享 contributionLocalId；Registry 只在 manifest id 与 provides capability 精确匹配时提供声明。插件停用时可显示 trusted declared，但不会伪装 accepted 或触发实现解析。
 - 259 RED 追加 R13，验证静态身份、Manifest capability 与三个 client 共用常量一致。
 
@@ -222,6 +222,37 @@ PRE 固定 911b16fe24b63fb3d723bed8435b269fe9aa65e1；Run 49789602235，Ubuntu j
 - AI-UX Run `49943913826`：Windows job `153938675142`、Ubuntu job `153938675510` 均 SUCCESS；Root/Shell typecheck 与 Shell build SUCCESS；旧页面/区域基线 81/81 PASS；P07-R01–R26 26/26 PASS；真实 Chrome profile 与 P07C04 recovery 场景通过；A08/A09 14 个 lifecycle/browser cases 全部 PASS。Artifacts：Windows `17065914683`、Ubuntu `17067090490`。
 - 真实生产 Shell PAGE01 实测：1600x900 list/detail 为 367px / 409px；1024x660 为 385px / 427px；800x560 为 102px / 217px。compact manager 内部滚动生效，page/root 无滚动溢出。
 - lifecycle A09 实测：800x660 为 128px / 256px；800x560 为 102px / 217px；600x480 为 100px / 215px；390x480 为 100px / 215px。卡片模式 A08 同样可在 manager 内到达最后一项。
-- 同一最终 SHA 的 DOC-TOOLS focused、DOC-TOOLS native editor、AI-IMAGE-01A、AI-IMAGE-01B 工作流均 SUCCESS；V0.1 AI provider settings 与 V0.1.3 provider model contract 尚待最终状态核验。
+- 同一最终代码 SHA `0d9a9be2624dfb8b7bfc967263538113088f279c` 的 DOC-TOOLS focused、DOC-TOOLS native editor、AI-IMAGE-01A、AI-IMAGE-01B、V0.1 AI provider settings 与 V0.1.3 provider model contract 均 SUCCESS。
 
-**07D 结论：** 已修复真实 Shell 800x560 及窄窗口下列表/详情高度坍缩；不改变页面路由、Registry、Runtime、偏好格式或数据模型。下一项 07-FINAL：独立复审 PR #62 完整 diff、路径预算、模块复用、skip/TODO、CI/浏览器原始证据、响应式截图与发布边界；形成合并建议。未经明确批准不合并 main。
+**07D 结论：** 已修复真实 Shell 800x560 及窄窗口下列表/详情高度坍缩；不改变页面路由、Registry、Runtime、偏好格式或数据模型。进入 07-FINAL 独立终审。
+
+## 14. PAGE-PLUGIN-07-FINAL 独立终审（2026-12-17）
+
+**状态：07-FINAL_PASS / 等待用户明确批准合并。** 最终代码与测试 SHA：`0d9a9be2624dfb8b7bfc967263538113088f279c`；AI-UX Run `49945043958` Windows job `153942539616`、Ubuntu job `153942540072` 均 SUCCESS。main 仍以 `af125b572291a74945bb247397063eed412c6cdf` 为 merge base；与当前 `main` 比较 ahead 72 / behind 0。PR #62 保持 Draft/Open。
+
+**终审发现及修正：**
+- 首轮终审发现 Registry 直接 import UI 层的 `catalog-placement-model`，违反 capability → UI 单向依赖。
+- 已改为 `ShellCapabilityRegistry.pluginCatalogFacts()` 输出只读原始事实和 Manifest 校验后的静态声明；`PluginPanel` 在 UI 层用 `projectPluginCatalog` 组合视图模型。
+- P07-R13/R14 增加边界断言：Registry 不得 import `components/plugin-catalog` 或 `projectPluginCatalog`；UI 必须复用 Registry facts。最终 P07 26/26 PASS。
+- 没有移动/新增生产路径，保持冻结路径预算；没有把投影/生命周期逻辑复制到第二套 Registry、Runtime 或 Host。
+
+**完整 Diff / 路径预算：**
+- PR 共 33 个变更路径，其中生产路径 23 个，恰好达到 PRE-FINAL 冻结上限 23；其余为 workflow、docs 和测试。没有越过预算或暗中扩张。
+- 总变更约 1958 行新增 / 564 行删除；`PluginPanel.tsx` 194 行；新增 catalog 模块 controls 200、details 168、items 125、placement model 182、primitives 174 行；Core Recovery 33 行、Recovery model 13 行、manager client 15 行、responsive CSS 136 行。新生产模块均不超过 200 行。
+- 既有 `PluginPanel.css` 为旧样式基线，本 PR 只做必要的 82 行增量；响应式规则独立在 `catalog-responsive.css`，未借本任务进行无关全量 CSS 重写。
+- Diff 检查：0 trailing whitespace、0 conflict markers、0 test.skip / test.only / test.todo、0 新增 TODO/FIXME。Source integrity SUCCESS。
+
+**复用与安全审计：**
+- 唯一插件身份按 pluginId 汇总；多 placement 只增加 location/placementCount，不增加 pluginCount；重复事实一致时去重，冲突事实 fail closed 且不暴露首条 owner 对象。
+- accepted placement 继续以 P04 projection 为唯一排序、容量和 owner 权限事实；静态声明只来自可信 Shell 常量并经本地 Manifest capability 校验；inactive plugin 只显示 declared，不伪装成 accepted/active。
+- 插件管理器只在真实 Shell render port 存在时作为 bundled trusted owner 注册；extraPlugins 无法冒领；普通/force deactivate 都被原 Runtime guard 阻止；Core retry 仅使用既有 Registry `setEnabled` / PageBoundary reset。
+- 项目/文档/会话存储格式、Host 协议、权限模型和 DSH 均未改变；没有启用 DSH、发布或合并。
+
+**最终 CI / 浏览器矩阵（最终代码 SHA）：**
+- AI-UX Run `49945043958`：Windows + Ubuntu SUCCESS；Root/Shell typecheck/build SUCCESS；旧页面/区域基线 81/81；P07 26/26；真实 Chrome 14/14。Windows artifact `17067295569`，Ubuntu artifact `17065728996`。
+- DOC-TOOLS focused Run `49945054019`、DOC-TOOLS native editor Run `49945054165`：SUCCESS。
+- AI-IMAGE-01A Run `49945054187`、AI-IMAGE-01B Run `49945054039`：SUCCESS。
+- V0.1 AI provider settings Run `49945054099`、V0.1.3 provider model contract Run `49945054020`：SUCCESS。
+- 07C-05 / 07D 独立 RED 首次失败均保留：`49841043139`、`49943120312`、`49943206691`、`49943654345`；失败均由后续最小修复解决，没有删除断言或将失败标记为 skip。
+
+**最终建议：** PAGE-PLUGIN-07 范围、架构、路径预算、跨平台 CI、真实浏览器和兼容性工作流均通过。建议以 Merge Commit 合并 PR #62，保留完整阶段历史；但 PR 继续保持 Draft/Open，未经用户明确批准不合并 main。合并前不发布、不启用 DSH。
