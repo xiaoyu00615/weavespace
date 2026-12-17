@@ -5,6 +5,7 @@ import {exactData} from '../../../packages/contracts/terminal.ts';
 import {decodeOwnerConfig, decodeOwnerHandle, ownerEnvironment, ownerMessage, readOwnerMessage,
   type OwnerConfig, type OwnerKind} from './windows-owner-protocol.ts';
 import type {TerminalSessionHandle} from './session-registry.ts';
+import {ptyEnvelope,readPtyEnvelope,toWorker} from './pty-wire.ts';
 
 interface NativeJob {
   assign(pid:number):void;
@@ -16,7 +17,7 @@ const require = createRequire(import.meta.url);
 let identity: TerminalSessionHandle | undefined, config: OwnerConfig | undefined;
 let job: NativeJob | undefined, worker: ChildProcess | undefined;
 let workerExit: Promise<void> | undefined, exitObserved=false, assigned=false;
-let ready=false, closing=false, closeAttempted=false, nativeCreationFailed=false;
+let ready=false, closing=false, closeAttempted=false, nativeCreationFailed=false, shellVerified=false;
 
 function send(kind: OwnerKind): Promise<void> {
   return new Promise((resolve,reject)=>{
@@ -73,7 +74,7 @@ function start(): void {
     nativeCreationFailed=true;
     job=new binding.Job({killOnClose:true,allowBreakaway:false});
     nativeCreationFailed=false;
-    worker=fork(config.workerEntry,[...config.workerArgs],{execArgv:[],env:ownerEnvironment(),
+    worker=fork(config.workerEntry,[...config.workerArgs],{execArgv:config.pty?['--experimental-strip-types']:[],env:ownerEnvironment(config.pty),
       stdio:['ignore','ignore','ignore','ipc'],windowsHide:true});
     workerExit=new Promise(resolve=>{
       worker!.once('exit',(code,signal)=>{
@@ -89,17 +90,34 @@ function start(): void {
     });
     worker.on('message',raw=>{
       if(closing)return;
-      const m=exactData(raw,['kind']);
-      if(!assigned || ready || m?.kind!=='ready') {stop('fault');return;}
-      if(!worker?.pid || !job?.pids().includes(worker.pid)) {stop('fault');return;}
-      ready=true;
-      void send('ready').catch(()=>stop('fault'));
+      try {
+        if(!assigned||!worker?.pid||!identity){stop('fault');return;}
+        const frame=config?.pty&&readPtyEnvelope(raw,identity);
+        if(frame){
+          if(!ready||toWorker(frame)||!process.send||!process.connected){stop('fault');return;}
+          if(!process.send(ptyEnvelope(identity,frame),err=>{if(err)stop('fault');}))stop('fault');
+          return;
+        }
+        const shell=exactData(raw,['kind','pid']);
+        if(config?.pty&&!shellVerified&&!ready&&shell?.kind==='shell'&&
+            typeof shell.pid==='number'&&Number.isSafeInteger(shell.pid)&&shell.pid>0&&shell.pid!==worker.pid){
+          const members=job?.pids()??[];
+          if(!members.includes(worker.pid)||!members.includes(shell.pid)||members.includes(process.pid)){stop('fault');return;}
+          shellVerified=true;
+          worker.send({kind:'admit'},err=>{if(err)stop('fault');});
+          return;
+        }
+        const m=exactData(raw,['kind']);
+        if(ready||m?.kind!=='ready'||(config?.pty&&!shellVerified)||!job?.pids().includes(worker.pid)){stop('fault');return;}
+        ready=true;
+        void send('ready').catch(()=>stop('fault'));
+      } catch {stop('fault');}
     });
     if(!worker.pid) {stop('fault');return;}
     job.assign(worker.pid);assigned=true;
     const members=job.pids();
     if(!members.includes(worker.pid)||members.includes(process.pid)) {stop('fault');return;}
-    worker.send({kind:'go'},error=>{if(error)stop('fault');});
+    worker.send(config.pty?{kind:'go',identity}:{kind:'go'},error=>{if(error)stop('fault');});
   } catch {stop('fault');}
 }
 process.once('disconnect',()=>stop());
@@ -112,6 +130,11 @@ process.on('message',raw=>{
     if(m?.kind!=='init'||!identity||!config){stop('fault');return;}
     start();
   } else if(readOwnerMessage(raw,identity)==='close') stop();
-  else stop('fault');
+  else {
+    const frame=config?.pty&&readPtyEnvelope(raw,identity);
+    if(!frame||!ready||!toWorker(frame)||!worker?.connected){stop('fault');return;}
+    try {if(!worker.send(ptyEnvelope(identity,frame),err=>{if(err)stop('fault');}))stop('fault');}
+    catch {stop('fault');}
+  }
 });
 if(!process.connected)process.exit(1);

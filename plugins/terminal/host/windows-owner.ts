@@ -4,6 +4,8 @@ import type {TerminalSessionHandle} from './session-registry.ts';
 import type {WorkerContext} from './worker-lifecycle.ts';
 import {decodeOwnerConfig, decodeOwnerHandle, ownerEnvironment, ownerMessage, readOwnerMessage,
   type OwnerConfig} from './windows-owner-protocol.ts';
+import {ptyEnvelope,readPtyEnvelope,toWorker,type PtyFrame} from './pty-wire.ts';
+import type {OwnerPtyPort} from './pty-host-port.ts';
 
 type ReleaseResult = Readonly<{status:'released'|'unconfirmed'}>;
 type AcquireResult = Readonly<{status:'not-acquired'}> |
@@ -14,23 +16,25 @@ const UNCONFIRMED = Object.freeze({status:'unconfirmed'} as const);
 const ownerEntry = fileURLToPath(new URL('./windows-owner-process.ts', import.meta.url));
 
 /** Unregistered candidate adapter. No shell, HTTP route, or approval authority in B1. */
-export function createWindowsOwnerAdapter(raw: unknown) {
+type BindPty=(handle:TerminalSessionHandle,context:WorkerContext,send:(frame:PtyFrame)=>boolean)=>OwnerPtyPort;
+export function createWindowsOwnerAdapter(raw: unknown,bindPty?:BindPty) {
   const config = decodeOwnerConfig(raw);
-  if (!config) throw Error('Invalid native owner configuration');
+  if (!config || Boolean(config.pty)!==Boolean(bindPty)) throw Error('Invalid native owner configuration');
   return (handle: TerminalSessionHandle, context: WorkerContext): Promise<AcquireResult> => {
     if (context.signal.aborted || process.platform !== 'win32' || process.arch !== 'x64') return Promise.resolve(NONE);
     const identity = decodeOwnerHandle(handle);
     if (!identity) return Promise.reject(Error('Invalid native owner identity'));
-    return acquireOwner(config, identity, context);
+    return acquireOwner(config, identity, context,handle,bindPty);
   };
 }
-function acquireOwner(config: OwnerConfig, identity: TerminalSessionHandle, context: WorkerContext): Promise<AcquireResult> {
+function acquireOwner(config: OwnerConfig, identity: TerminalSessionHandle, context: WorkerContext, original:TerminalSessionHandle, bindPty?:BindPty): Promise<AcquireResult> {
   // Native calls are never made in the Host process. The dedicated owner is itself
   // supervised by a JS watchdog in this separate process.
   const child = fork(ownerEntry, [], {execArgv:['--experimental-strip-types'],
-    env:ownerEnvironment(),stdio:['ignore','ignore','ignore','ipc'],windowsHide:true});
+    env:ownerEnvironment(config.pty),stdio:['ignore','ignore','ignore','ipc'],windowsHide:true});
   let ready = false, closing = false, proof = false, invalid = false, finished = false, acquiredSettled = false;
   let startupTimer: NodeJS.Timeout | undefined, cleanupTimer: NodeJS.Timeout | undefined;
+  let pty:OwnerPtyPort|undefined;
   let resolveAcquire!: (value: AcquireResult) => void, rejectAcquire!: (error: Error) => void;
   let resolveRelease!: (value: ReleaseResult) => void;
   const acquisition = new Promise<AcquireResult>((resolve,reject)=>{resolveAcquire=resolve;rejectAcquire=reject;});
@@ -43,6 +47,7 @@ function acquireOwner(config: OwnerConfig, identity: TerminalSessionHandle, cont
   function finish(ok: boolean): void {
     if (finished) return;
     finished = true;
+    pty?.stop();
     clearTimeout(startupTimer);clearTimeout(cleanupTimer);
     context.signal.removeEventListener('abort',requestClose);
     if (!ok) notice('fault');
@@ -62,6 +67,7 @@ function acquireOwner(config: OwnerConfig, identity: TerminalSessionHandle, cont
   function requestClose(): void {
     if (closing || finished) return;
     closing = true;
+    pty?.stop();
     clearTimeout(startupTimer);
     cleanupTimer = setTimeout(watchdog,config.cleanupMs);
     if (child.connected) {
@@ -74,13 +80,28 @@ function acquireOwner(config: OwnerConfig, identity: TerminalSessionHandle, cont
     notice('fault');
     requestClose();
   }
+  function sendPty(frame:PtyFrame):boolean {
+    if(!ready||closing||finished||context.signal.aborted||!child.connected||!toWorker(frame))return false;
+    try {
+      const ok=child.send(ptyEnvelope(identity,frame),err=>{if(err&&!closing)protocolFault();});
+      if(!ok)protocolFault();
+      return ok;
+    } catch {protocolFault();return false;}
+  }
   child.on('message',raw=>{
     if (finished) return;
+    const frame=pty&&readPtyEnvelope(raw,identity);
+    if(frame){
+      if(closing)return;
+      if(!ready||toWorker(frame)||!pty!.receive(frame))protocolFault();
+      return;
+    }
     const kind = readOwnerMessage(raw,identity);
     if (kind === 'ready' && !ready && !proof) {
       ready = true;
       clearTimeout(startupTimer);
       if (closing || context.signal.aborted) {requestClose();return;}
+      pty?.ready();
       acquiredSettled = true;
       resolveAcquire(Object.freeze({status:'owned',owner}));
     } else if (kind === 'fault' || kind === 'exited') {
@@ -107,6 +128,7 @@ function acquireOwner(config: OwnerConfig, identity: TerminalSessionHandle, cont
   startupTimer = setTimeout(()=>{notice('fault');requestClose();},config.startupMs);
   context.signal.addEventListener('abort',requestClose,{once:true});
   try {
+    pty=bindPty?.(original,context,sendPty);
     child.send({kind:'init',identity,config},error=>{if(error&&!finished)protocolFault();});
   } catch {protocolFault();}
   if (context.signal.aborted) requestClose();

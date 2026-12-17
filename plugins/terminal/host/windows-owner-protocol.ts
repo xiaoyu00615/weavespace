@@ -4,7 +4,7 @@ import type {TerminalSessionHandle} from './session-registry.ts';
 
 export type OwnerConfig = Readonly<{
   workerEntry: string; workerArgs: readonly string[]; jobModuleEntry: string;
-  startupMs: number; cleanupMs: number;
+  startupMs: number; cleanupMs: number; pty?: true;
 }>;
 export type OwnerKind = 'ready' | 'fault' | 'exited' | 'released' | 'close';
 function boundedPath(v: unknown): v is string {
@@ -15,7 +15,9 @@ function duration(v: unknown): v is number {
 }
 /** Trusted internal fixture/packaging inputs only, never renderer data. */
 export function decodeOwnerConfig(raw: unknown): OwnerConfig | null {
-  const x = exactData(raw, ['workerEntry','workerArgs','jobModuleEntry','startupMs','cleanupMs']);
+  const extended = exactData(raw, ['workerEntry','workerArgs','jobModuleEntry','startupMs','cleanupMs','pty']);
+  const x = extended ?? exactData(raw, ['workerEntry','workerArgs','jobModuleEntry','startupMs','cleanupMs']);
+  if (extended && extended.pty!==true) return null;
   if (!x || !boundedPath(x.workerEntry) || !boundedPath(x.jobModuleEntry) ||
       !duration(x.startupMs) || !duration(x.cleanupMs) || !Array.isArray(x.workerArgs) ||
       x.workerArgs.length > 8) return null;
@@ -29,7 +31,7 @@ export function decodeOwnerConfig(raw: unknown): OwnerConfig | null {
     args.push(d.value);
   }
   return Object.freeze({workerEntry:x.workerEntry, workerArgs:Object.freeze(args),
-    jobModuleEntry:x.jobModuleEntry, startupMs:x.startupMs, cleanupMs:x.cleanupMs});
+    jobModuleEntry:x.jobModuleEntry, startupMs:x.startupMs, cleanupMs:x.cleanupMs,...(extended?{pty:true as const}:{})});
 }
 export function decodeOwnerHandle(raw: unknown): TerminalSessionHandle | null {
   const h = exactData(raw, ['sessionId','generation']);
@@ -47,6 +49,7 @@ export function readOwnerMessage(raw: unknown, handle: TerminalSessionHandle): O
     m.kind === 'released' || m.kind === 'close' ? m.kind : null;
 }
 /** Minimal inherited environment for B1 inert Node fixture, not a shell environment policy. */
-export function ownerEnvironment(): NodeJS.ProcessEnv {
-  return Object.fromEntries(Object.entries(process.env).filter(([k])=>/^(SystemRoot|WINDIR|PATH|TEMP|TMP)$/i.test(k)));
+export function ownerEnvironment(pty=false): NodeJS.ProcessEnv {
+  const keys=pty?/^(SystemRoot|WINDIR|PATH|TEMP|TMP|PATHEXT|ComSpec|USERPROFILE|HOMEDRIVE|HOMEPATH|LOCALAPPDATA|APPDATA|SystemDrive|PSModulePath|ProgramFiles|ProgramFiles\(x86\)|ProgramW6432|PUBLIC|USERDOMAIN|LOGONSERVER|SESSIONNAME|PROCESSOR_ARCHITECTURE|PROCESSOR_IDENTIFIER|NUMBER_OF_PROCESSORS)$/i:/^(SystemRoot|WINDIR|PATH|TEMP|TMP)$/i;
+  return Object.fromEntries(Object.entries(process.env).filter(([k])=>keys.test(k)));
 }

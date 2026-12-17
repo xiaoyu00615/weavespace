@@ -127,3 +127,31 @@ test('T03CB2-R04 reject invalid profile and trusted composition fields before la
     assert.equal(reads,0);
   }finally{await rm(cwd,{recursive:true,force:true});}
 });
+
+test('T03CB2-V01 bounded host credit, sequence and close revocation without native I/O',async()=>{
+  const {createPtyHostPort}=await import('../../../../plugins/terminal/host/pty-host-port.ts');
+  const c=new AbortController(),sent=[];
+  const port=createPtyHostPort({signal:c.signal,notify:()=>false},frame=>{sent.push(frame);return true});
+  assert.equal(port.write('x'),false);port.ready();
+  for(let i=0;i<16;i++)assert.equal(port.write('x'),true);
+  assert.equal(port.write('x'),false);assert.equal(port.receive({kind:'inputAck',seq:2}),false);
+  assert.equal(port.receive({kind:'inputAck',seq:1}),true);assert.equal(port.interrupt(),true);
+  assert.equal(port.receive({kind:'output',seq:2,text:'wrong'}),false);
+  for(let i=1;i<=16;i++)assert.equal(port.receive({kind:'output',seq:i,text:'a'}),true);
+  assert.equal(port.receive({kind:'output',seq:17,text:'overflow'}),false);
+  assert.equal(port.drain(),'a'.repeat(16));
+  assert.deepEqual(sent.filter(x=>x.kind==='outputAck').map(x=>x.seq),Array.from({length:16},(_,i)=>i+1));
+  c.abort();assert.equal(port.write('x'),false);assert.equal(port.drain(),null);
+  port.stop();assert.equal(port.resize(80,24),false);
+});
+test('T03CB2-V02 exact bounded PTY wire rejects accessor, extra fields and wrong identity',async()=>{
+  const {readPtyFrame,readPtyEnvelope,ptyEnvelope}=await import('../../../../plugins/terminal/host/pty-wire.ts');
+  let reads=0;
+  for(const bad of [{kind:'write',seq:1,text:'文'.repeat(1366)},{kind:'resize',seq:1,cols:1,rows:24},
+    {kind:'interrupt',seq:0},{kind:'outputAck',seq:1,extra:true},
+    {kind:'write',seq:1,get text(){reads++;return 'x'}}])assert.equal(readPtyFrame(bad),null);
+  assert.equal(reads,0);
+  const id={sessionId:'fixture-a',generation:1},frame={kind:'write',seq:1,text:'中文'};
+  assert.deepEqual(readPtyEnvelope(ptyEnvelope(id,frame),id),frame);
+  assert.equal(readPtyEnvelope(ptyEnvelope(id,frame),{...id,generation:2}),null);
+});
