@@ -93,3 +93,40 @@ test('T02A-R07 syntax acceptance is not execution admission',async()=>{
   assert.ok(decodeTerminalCreateIntent(proposed));
   assert.equal(TERMINAL_EXECUTION_DEFAULT,false);
 });
+
+test('T02A-V01 exact plain data only; no accessors, symbols or hidden keys',async()=>{
+  const {decodeTerminalCreateIntent,canDeactivateTerminal}=await contract();
+  let getterCalls=0;
+  const accessor={...proposed,get projectId(){getterCalls++;return 'fixture-project'}};
+  const hidden=Object.defineProperty({...proposed},'approved',{value:true});
+  const symbol={...proposed,[Symbol('extra')]:true};
+  const inherited=Object.assign(Object.create({approved:true}),proposed);
+  for(const input of [accessor,hidden,symbol,inherited,{...proposed,projectId:'a/b'},{...proposed,projectId:'C:\\fake'},{...proposed,projectId:'x'.repeat(129)},{...proposed,operationId:'x\n'},{...proposed,operationId:' x'}]){
+    assert.equal(decodeTerminalCreateIntent(input),null);
+  }
+  assert.equal(getterCalls,0);
+  assert.deepEqual(decodeTerminalCreateIntent(Object.assign(Object.create(null),proposed)),proposed);
+  assert.ok(Object.isFrozen(decodeTerminalCreateIntent(proposed)));
+  assert.equal(canDeactivateTerminal({...idle,extra:true}),false);
+  assert.equal(canDeactivateTerminal({...idle,get running(){getterCalls++;return 0}}),false);
+  assert.equal(getterCalls,0);
+});
+test('T02A-V02 real presentation-only module can register without runtime auto-start or Host authority',async()=>{
+  const {validateManifest}=await import('../../../../packages/plugin-runtime/index.ts');
+  const m=JSON.parse(readFileSync(manifestUrl,'utf8'));
+  assert.deepEqual(validateManifest(m),[]);
+  const {createTerminalClientModule}=await import('../../../../plugins/terminal/client.ts');
+  const runtime=createPluginRuntime(),module=createTerminalClientModule();
+  assert.deepEqual(Object.keys(module),['capabilities']);
+  assert.deepEqual(Object.keys(module.capabilities),[capability]);
+  assert.equal(runtime.register(m,module).ok,true);
+  assert.notEqual(runtime.status(owner)?.status,'ACTIVE');
+  assert.equal(runtime.resolveCapability(capability).ok,false);
+  assert.equal((await runtime.activate(owner))?.status,'ACTIVE');
+  const p=runtime.resolveCapability(capability);
+  assert.equal(p.ok,true);
+  assert.equal(p.value.id,'terminal');
+  assert.deepEqual(p.value.placements,[{pageKey:WORKBENCH_PAGE_KEY,regionId:WORKBENCH_BOTTOM_REGION}]);
+  assert.equal(typeof p.value.render({visiblePaneCount:1}),'string');
+  assert.equal((await runtime.deactivate(owner)).ok,true);
+});

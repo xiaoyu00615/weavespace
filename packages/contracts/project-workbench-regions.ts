@@ -20,6 +20,7 @@ export const WORKBENCH_PANEL_IDENTITIES=Object.freeze({
  workspaceSummary:Object.freeze({pluginId:'weavespace.workspace-summary',contributionLocalId:'pane-summary',capability:'workspace.side-panel' as const}),
  aiChat:Object.freeze({pluginId:'weavespace.ai-chat',contributionLocalId:'ai-chat',capability:'workspace.side-panel' as const}),
  dockStatus:Object.freeze({pluginId:'weavespace.dock-status',contributionLocalId:'workspace-status',capability:'workspace.bottom-panel' as const}),
+ terminal:Object.freeze({pluginId:'weavespace.terminal',contributionLocalId:'terminal',capability:'workspace.bottom-panel' as const}),
 });
 export interface WorkbenchCatalogPlacementDeclaration extends PageRegionPlacement {
  readonly pluginId:string;
@@ -32,4 +33,5 @@ export const WORKBENCH_CATALOG_PLACEMENTS:readonly WorkbenchCatalogPlacementDecl
  Object.freeze({...WORKBENCH_PANEL_IDENTITIES.workspaceSummary,apiVersion:1 as const,...WORKBENCH_SIDE_PLACEMENTS[0]}),
  Object.freeze({...WORKBENCH_PANEL_IDENTITIES.aiChat,apiVersion:1 as const,...WORKBENCH_SIDE_PLACEMENTS[0]}),
  Object.freeze({...WORKBENCH_PANEL_IDENTITIES.dockStatus,apiVersion:1 as const,...WORKBENCH_BOTTOM_PLACEMENTS[0]}),
+ Object.freeze({...WORKBENCH_PANEL_IDENTITIES.terminal,apiVersion:1 as const,...WORKBENCH_BOTTOM_PLACEMENTS[0]}),
 ]);
