@@ -1,0 +1,64 @@
+name: WeaveSpace TERMINAL-02-PRE dependency signatures and advisories
+on:
+  push:
+    branches: [feat/terminal-02-pre]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-x64-audit:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: tests/spikes/terminal
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Initialize isolated audit evidence
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'checkout mismatch' }
+          if ((node --version) -ne 'v22.23.5') { throw 'Node mismatch' }
+          $evidence = Join-Path $env:RUNNER_TEMP "terminal-02-pre-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory $evidence | Out-Null
+          "SPIKE_EVIDENCE=$evidence" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          node -p 'JSON.stringify({node:process.version,platform:process.platform,arch:process.arch,napi:process.versions.napi})' | Set-Content "$evidence/platform.json"
+          npm --version | Set-Content "$evidence/npm-version.txt"
+          Copy-Item package-lock.json "$evidence/package-lock.json"
+      - name: Install exact x64 dependency inventory without scripts
+        id: install
+        run: |
+          $ErrorActionPreference = 'Stop'
+          npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+          if ($LASTEXITCODE -ne 0) { throw 'isolated lock install failed' }
+          node -e 'const fs=require("node:fs");const p=require("./package-lock.json").packages;const actual=Object.keys(p).filter(k=>k&&fs.existsSync(k+"/package.json")).map(k=>({name:k.slice(13),version:JSON.parse(fs.readFileSync(k+"/package.json")).version}));if(process.arch!=="x64"||actual.length!==6||!actual.some(x=>x.name==="@seydx/win-job-win32-x64-msvc"))throw Error("unexpected installed inventory");console.log(JSON.stringify(actual))' | Set-Content "$env:SPIKE_EVIDENCE/installed.json"
+          if ($LASTEXITCODE -ne 0) { throw 'installed inventory mismatch' }
+          if ((git diff --name-only -- package-lock.json)) { throw 'lock changed during install' }
+      - name: Verify registry signatures and available provenance
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          npm audit signatures --json --registry=https://registry.npmjs.org 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/signatures.log"
+          $code = $LASTEXITCODE
+          "$code" | Set-Content "$env:SPIKE_EVIDENCE/signatures-exit.txt"
+          if ($code -ne 0) { throw 'npm signature/provenance verification failed' }
+      - name: Audit known dependency advisories
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          npm audit --json --audit-level=low --registry=https://registry.npmjs.org 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/advisories.json"
+          $code = $LASTEXITCODE
+          "$code" | Set-Content "$env:SPIKE_EVIDENCE/advisories-exit.txt"
+          if ($code -ne 0) { throw 'npm advisory audit did not pass' }
+      - name: Preserve original audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminal-02-pre-audit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.SPIKE_EVIDENCE }}
+          if-no-files-found: error
