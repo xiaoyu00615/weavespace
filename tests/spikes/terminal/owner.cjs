@@ -15,11 +15,17 @@ const env=Object.fromEntries(keys.filter(k=>process.env[k]!==undefined).map(k=>[
 env.TERM='xterm-256color';
 const write=(file,value)=>{fs.writeFileSync(file+'.tmp',JSON.stringify(value,null,2));fs.renameSync(file+'.tmp',file)};
 const alive=pid=>{try{process.kill(pid,0);return true}catch(e){return e.code==='EPERM'}};
-async function waitReport(worker){
+async function waitReport(worker,job){
   const end=Date.now()+30000;
   while(Date.now()<end){
     if(fs.existsSync(workerReport)){
       const r=JSON.parse(fs.readFileSync(workerReport,'utf8'));
+      if(r.phase==='session-ready'&&!fs.existsSync(path.join(dir,'session.go'))){
+        // Shared 01A worker waits for the supervisor to confirm shell membership.
+        const pids=job.pids();
+        if(!pids.includes(worker.pid)||!pids.includes(r.shellPid))throw new Error('shell not owned before admission');
+        fs.writeFileSync(path.join(dir,'session.go'),'GO');
+      }
       if(r.phase==='tree-ready')return r;
       if(r.phase==='failed')throw new Error(r.error||'worker failed');
     }
@@ -50,7 +56,7 @@ async function waitGone(pids,ms=10000){
     // Worker blocks on stdin until the Host assigns it to the Job Object.
     job.assign(worker.pid);
     worker.stdin.write('GO\n');worker.stdin.end();
-    const tree=await waitReport(worker);
+    const tree=await waitReport(worker,job);
     const pids=job.pids();
     const required=[worker.pid,tree.shellPid,tree.childPid];
     const missing=required.filter(pid=>!pids.includes(pid));

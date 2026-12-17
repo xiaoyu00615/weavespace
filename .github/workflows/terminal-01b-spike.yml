@@ -1,7 +1,7 @@
 name: WeaveSpace TERMINAL-01B Node Host Job Object and PowerShell 5.1 install
 on:
   push:
-    branches: [feat/terminal-01b-spike]
+    branches: [feat/terminal-01b-spike, feat/terminal-01-final]
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.23.5'
-      - name: Resolve isolated lock and install without lifecycle scripts
+      - name: Install frozen isolated lock without lifecycle scripts
         run: |
           $ErrorActionPreference = 'Stop'
           if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'checkout mismatch' }
@@ -31,8 +31,7 @@ jobs:
           "SPIKE_EVIDENCE=$evidence" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Push-Location tests/spikes/terminal
           try {
-            npm install --package-lock-only --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
-            if ($LASTEXITCODE -ne 0) { throw 'lock resolution failed' }
+            if (!(Test-Path package-lock.json)) { throw 'missing reviewed spike lock' }
             Copy-Item package-lock.json "$evidence/package-lock.json"
             npm ci --ignore-scripts --no-audit --no-fund
             if ($LASTEXITCODE -ne 0) { throw 'isolated script-free install failed' }

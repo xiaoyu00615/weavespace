@@ -1,7 +1,7 @@
 name: WeaveSpace TERMINAL-01C Host origin and trusted launcher security
 on:
   push:
-    branches: [feat/terminal-01c-security]
+    branches: [feat/terminal-01c-security, feat/terminal-01-final]
   workflow_dispatch:
 permissions:
   contents: read
