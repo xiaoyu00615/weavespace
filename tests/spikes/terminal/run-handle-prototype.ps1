@@ -62,10 +62,15 @@ Invoke-HandleCase 'H01-H04-H06-create-time-nested-jobs' {
         $workerInOuterAfterExit=$false;$workerMembershipError=$null
         try {$workerInOuterAfterExit=$worker.IsIn($outer)} catch {$workerMembershipError=$_.Exception.Message}
         $beforeRelease=@($outer.GetProcessIds())
+        $beforeExtraNames=@()
+        foreach($candidate in $beforeRelease){if($candidate -ne [long]$ownerPid -and $candidate -ne [long]$workerPid){$p=Get-Process -Id ([int]$candidate) -ErrorAction SilentlyContinue;$beforeExtraNames+=if($null -eq $p){'unresolved'}else{$p.ProcessName}}}
         $script:outerBeforeRelease=[ordered]@{
             count=$beforeRelease.Count
             ownerPresent=[bool]($beforeRelease -contains [long]$ownerPid)
             workerPresent=[bool]($beforeRelease -contains [long]$workerPid)
+            extraProcessNames=$beforeExtraNames
+            activeProcesses=$outer.GetActiveProcessCount()
+            creatorInOuter=$outer.ContainsCurrentProcess()
             workerInOuterAfterExit=$workerInOuterAfterExit
             workerMembershipError=$workerMembershipError
             workerExited=$workerExitedBeforeRelease
@@ -78,10 +83,15 @@ Invoke-HandleCase 'H01-H04-H06-create-time-nested-jobs' {
         try {
             Wait-HandleFixture {
                 $remaining=@($outer.GetProcessIds())
+                $extraNames=@()
+                foreach($candidate in $remaining){if($candidate -ne [long]$ownerPid -and $candidate -ne [long]$workerPid){$p=Get-Process -Id ([int]$candidate) -ErrorAction SilentlyContinue;$extraNames+=if($null -eq $p){'unresolved'}else{$p.ProcessName}}}
                 $script:outerAfterInner=[ordered]@{
                     count=$remaining.Count
                     ownerPresent=[bool]($remaining -contains [long]$ownerPid)
                     workerPresent=[bool]($remaining -contains [long]$workerPid)
+                    extraProcessNames=$extraNames
+                    activeProcesses=$outer.GetActiveProcessCount()
+                    creatorInOuter=$outer.ContainsCurrentProcess()
                     ownerAlive=(!$owner.WaitExited(0))
                     ownerInOuter=$owner.IsIn($outer)
                 }
