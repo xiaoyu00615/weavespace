@@ -309,11 +309,12 @@ test('P07-R22 missing and spoofed manager remain on the canonical Core route wit
 
 test('P07-R23 unified primary-page host keeps manager render faults inside the existing boundary',()=>{
  const page=source('apps/shell/src/components/PrimaryPageContent.tsx');
- assert.match(page,/fallback\??:\s*ReactNode/);
+ assert.match(page,/fallback\\??:\\s*ReactNode/);
  assert.match(page,/PageBoundary/);
  assert.match(page,/fallback/);
  assert.match(page,/throwOnFailure/);
- assert.match(page,/PluginManagerRecovery/,'the shared host must not own a second recovery implementation');
+ assert.match(page,/WorkbenchPageFrame/);
+ assert.doesNotMatch(page,/PluginManagerRecovery/,'the shared host receives Core recovery rather than owning a second recovery implementation');
 });
 
 test('P07-R24 retry authority requires the exact protected Registry owner and ignores ACTIVE spoof status',()=>{
