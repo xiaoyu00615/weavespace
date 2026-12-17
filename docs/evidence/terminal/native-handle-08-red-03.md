@@ -1,0 +1,28 @@
+# NATIVE-HANDLE-08 RED-03 — async native work, abort and late completion
+
+Status: test-only native feasibility gate; CI result pending. No production launcher or startup changes.
+
+## Implementation under test
+- First-party C++17 Node-API v8 addon, built using the repository's existing `node-gyp@13.1.0` / MSVC 2022 pattern.
+- `napi_async_work` executes blocking Win32 work on the libuv worker pool; the JavaScript event loop remains free to process timers and cancellation requests.
+- Native worker creates a kill-on-close Job, creates the fixed inert Node marker child suspended with `PROC_THREAD_ATTRIBUTE_JOB_LIST [job]`, verifies membership through the original process HANDLE, and retains the original process/thread handles.
+- The addon exports only `start(options) -> { promise, token }` and `cancel(token)`. Raw process, thread and Job HANDLE values are never exposed to JS.
+- The cancellation token sets an atomic flag. The native worker checks before CreateProcessW and after CreateProcessW returns but before ResumeThread. A late-created suspended child is terminated through the retained original process HANDLE, waited to signaled, and its Job is closed. No PID reopening or PID termination.
+- The worker writes test-only started/created signal files so the supervisor can deterministically cancel during the pre-create delay or after CreateProcessW has returned.
+
+## Required cases
+1. Main event loop continues ticking while native work sleeps before and after CreateProcessW.
+2. Abort before native work starts: no child is created.
+3. Abort during pre-create native work: no child is created.
+4. Abort after CreateProcessW returns but before ResumeThread: exact child HANDLE is terminated; marker remains absent.
+5. Timeout followed by late native completion: no session admission; late suspended child is cleaned; marker remains absent.
+6. Two concurrent operations: cancellation of one does not affect the other.
+7. Cancellation after successful completion is inert.
+
+## Explicit non-claims
+- The test uses bounded delays around CreateProcessW; it does not forcibly interrupt the kernel while the thread is inside CreateProcessW.
+- If CreateProcessW itself never returns, the main event loop remains responsive but the operation remains unconfirmed; this test does not claim a safe in-call cancellation primitive.
+- This is a native feasibility probe, not a production owner, not a ConPTY session, and not permission to activate the terminal launcher.
+
+## Next
+After RED-03 passes, H08-RED-04 must prove exact accepted frame-size boundaries, 128 KiB byte-queue bounds, unrelated inheritable-handle canary exclusion, environment-block limits, and cleanup under forced owner/worker exit. Only then can H08 GREEN and H02 production migration be considered.
