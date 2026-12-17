@@ -58,7 +58,24 @@ Invoke-HandleCase 'H01-H04-H06-create-time-nested-jobs' {
         $inner.Dispose()
         Assert-HandleFixture ($worker.WaitExited(5000) -and $worker.IdentityStillOriginal) 'inner worker exit unconfirmed'
         Assert-HandleFixture (!$owner.WaitExited(0) -and !$canary.WaitExited(0)) 'inner close affected unrelated role'
-        Wait-HandleFixture {$remaining=@($outer.GetProcessIds());$remaining.Count -eq 1 -and $remaining -contains $owner.DiagnosticId}
+        $script:outerAfterInner=$null
+        try {
+            Wait-HandleFixture {
+                $remaining=@($outer.GetProcessIds())
+                $script:outerAfterInner=[ordered]@{
+                    count=$remaining.Count
+                    ownerPresent=[bool]($remaining -contains [long]$owner.DiagnosticId)
+                    workerPresent=[bool]($remaining -contains [long]$worker.DiagnosticId)
+                    ownerAlive=(!$owner.WaitExited(0))
+                    workerExited=$worker.WaitExited(0)
+                    ownerInOuter=$owner.IsIn($outer)
+                }
+                $script:outerAfterInner.count -eq 1 -and $script:outerAfterInner.ownerPresent
+            }
+        } catch {
+            Write-Output ("H01-outer-after-inner="+($script:outerAfterInner | ConvertTo-Json -Compress))
+            throw
+        }
         $outer.Dispose()
         Assert-HandleFixture ($owner.WaitExited(5000) -and $owner.IdentityStillOriginal) 'outer owner exit unconfirmed'
         Assert-HandleFixture (!$canary.WaitExited(0) -and $canary.IdentityStillOriginal) 'outer close affected foreign canary'
