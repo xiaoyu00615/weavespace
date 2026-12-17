@@ -114,10 +114,10 @@ test('P05A-R08 diagnostic activation survives preference reload and does not cha
 
 test('P05A-R09 old core business fallback is removed; real production App owns injection',()=>{
  const shell=source('apps/shell/src/layout/ShellLayout.tsx');
- assert.doesNotMatch(shell,/WorkbenchSectionPage/,'legacy independent-page wrapper must be removed from ShellLayout');
- assert.doesNotMatch(shell,/DiagnosticCenter|diagnostics\\s*:/,'ShellLayout must not hard-code the diagnostics business renderer');
+ assert.equal(shell.includes('WorkbenchSectionPage'),false,'legacy independent-page wrapper must be removed from ShellLayout');
+ assert.equal(shell.includes('DiagnosticCenter'),false,'ShellLayout must not hard-code the diagnostics business renderer');
  const app=source('apps/shell/src/App.tsx');
- assert.match(app,/DiagnosticCenter/,'production composition must inject actual view');
+ assert.equal(app.includes('DiagnosticCenter'),true,'production composition must inject actual view');
 });
 test('P05A-R10 V1 persistence retains all four compatible keys; other three core routes and invalid routes keep behavior',()=>{
  for(const alias of ['projects','trash','plugins','diagnostics'])assert.equal(persistableNavKey(alias),alias);
