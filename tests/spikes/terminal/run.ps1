@@ -2,11 +2,9 @@ param([Parameter(Mandatory=$true)][string]$Evidence)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 Add-Type -Path (Join-Path $here 'SpikeJob.cs')
-# Resolve the executable that actually ran, not the array of every PATH match.
+# Resolve the executable that actually ran, not every PATH match.
 $node = & node -p 'process.execPath'
-if ($LASTEXITCODE -ne 0 -or $node -isnot [string] -or ![IO.Path]::IsPathFullyQualified($node) -or !(Test-Path -LiteralPath $node -PathType Leaf)) {
-    throw 'Failed to resolve exactly one existing Node executable'
-}
+if ($LASTEXITCODE -ne 0 -or $node -isnot [string] -or ![IO.Path]::IsPathFullyQualified($node) -or !(Test-Path -LiteralPath $node -PathType Leaf)) { throw 'Failed to resolve exactly one existing Node executable' }
 $version = & $node --version
 if ($LASTEXITCODE -ne 0 -or $version -ne 'v22.23.5') { throw 'Resolved Node version mismatch' }
 Write-Host "Resolved one Node executable: $node ($version)"
@@ -18,6 +16,13 @@ function Start-OwnedFixture([string[]]$Argv) {
     $start.WorkingDirectory = $Evidence
     $start.UseShellExecute = $false
     $start.RedirectStandardInput = $true
+    # The supervisor and PTY worker do not inherit GitHub runner credentials,
+    # NODE_OPTIONS, preload hooks, or unrelated environment state.
+    $start.Environment.Clear()
+    foreach($key in @('SystemRoot','WINDIR','PATH','PATHEXT','ComSpec','USERPROFILE','HOMEDRIVE','HOMEPATH','TEMP','TMP','LOCALAPPDATA','APPDATA','SystemDrive')){
+        $value=[Environment]::GetEnvironmentVariable($key)
+        if($null -ne $value){$start.Environment[$key]=$value}
+    }
     foreach($a in $Argv){$start.ArgumentList.Add($a)}
     $p = [Diagnostics.Process]::Start($start)
     if(!$p){throw 'fixture process not started'}
@@ -45,7 +50,7 @@ foreach($kind in @('cmd','powershell','interrupt','race','tree')){
     $ok=$false; $failure=$null; $treeEvidence=$null
     try{
         $j=[SpikeJob]::new()
-        $p=Start-OwnedFixture -Argv @((Join-Path $here 'worker.cjs'),$kind,$report)
+        $p=Start-OwnedFixture -Argv @((Join-Path $here 'worker.cjs'),$kind,$report,'dll')
         $j.Assign($p)
         $p.StandardInput.WriteLine('GO');$p.StandardInput.Flush();$p.StandardInput.Close()
         if($kind -eq 'tree'){
@@ -53,7 +58,6 @@ foreach($kind in @('cmd','powershell','interrupt','race','tree')){
             $r=Wait-TreeReport $p $report
             $shell=[Diagnostics.Process]::GetProcessById([int]$r.shellPid)
             $child=[Diagnostics.Process]::GetProcessById([int]$r.childPid)
-            # Open and retain handles before checking membership/exit, avoiding PID-only assertions.
             $null=$shell.Handle; $null=$child.Handle; $null=$canary.Handle
             $insideWorker=$j.Contains($p);$insideShell=$j.Contains($shell);$insideChild=$j.Contains($child)
             $outsideCanary=!$j.Contains($canary)
@@ -66,7 +70,7 @@ foreach($kind in @('cmd','powershell','interrupt','race','tree')){
             $treeEvidence | ConvertTo-Json | Set-Content (Join-Path $dir 'membership.json')
             if(!$w -or !$s -or !$c -or $canary.HasExited){throw 'job close cleanup failed'}
         }else{
-            if(!$p.WaitForExit(120000)){throw 'worker timed out'}
+            if(!$p.WaitForExit(30000)){throw 'worker timed out after explicit PTY cleanup'}
             if(!(Test-Path $report)){throw "no worker report, exit $($p.ExitCode)"}
             $r=Get-Content -Raw $report | ConvertFrom-Json
             if($p.ExitCode -ne 0 -or $r.phase -ne 'passed'){throw "worker exit $($p.ExitCode): $($r.error)"}
