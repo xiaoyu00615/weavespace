@@ -1,9 +1,9 @@
 # NATIVE-HANDLE-08 PRE — Windows owner launch and bounded private transport
 
-Base: `3cd25fbb19e7e1f02930b4d0e98e2c4ca8cad175` (H07 FINAL). Main at H07 start: `a1aa70bf427e405a1bf9c6ebc4d79000855ca5af`. This is an integration PRE/audit only. It does not alter the production launcher, register the terminal plugin, add a dependency, expose a renderer capability, or enable shell execution.
+Source baseline: H07 prototype candidate `5b703321acfbeddefe0f6a0320117b3ebd5c5bcafd`; final H07 PowerShell 5.1 confirmation candidate `ade8aff16b8a12d0501ff63e1be3d3b070e7cda9`. Main at H07 start: `a1aa70bf427e405a1bf9c6ebc4d79000855ca5af`. This is an integration PRE/audit only. It does not alter the production launcher, register the terminal plugin, add a dependency, expose a renderer capability, or enable shell execution.
 
 ## 1. H07 evidence consumed
-H07-A/B/C passed on Windows x64 in Run 50087734339, job 154425301773. Dual regression Run 50087734095 passed 187/187 on Windows and 187/187 on Ubuntu. Native TAP was 48/48. Artifact 17132965644 matched SHA256 `1e4d2c133426ee11983a8d48563a948f15563ce41642775d1eaa1a1a89bfa19f` and passed ZIP CRC. H07 proves creation-time `PROC_THREAD_ATTRIBUTE_JOB_LIST` for the inert fixture and the outer-only suspended-create/assign comparison. It is not proof for real ConPTY, arbitrary CreateProcessW interruption, independent local Windows, or production activation.
+H07-A/B/C passed under both pwsh 7.6.11 and Windows PowerShell 5.1 supervisors on Windows `10.0.26100.0`, build 26100, x64. Final confirmation Run 50090939565/job 154436628766 passed all six scenario executions; dual Run 50090939648 passed Windows 187/187 (job 154436629609) and Ubuntu 187/187 (job 154436630095); native TAP was 48/48. Artifact 17132728134 contained 107 files, matched SHA256 `e9c1ad3440f3acc7e3a6d19bf6f22d190e0c7a7c96f7436d425e5a787274a491`, and passed ZIP CRC. H07 proves creation-time `PROC_THREAD_ATTRIBUTE_JOB_LIST` for the inert fixture and the outer-only suspended-create/assign comparison. It is not proof for real ConPTY, arbitrary CreateProcessW interruption, independent local Windows, or production activation.
 
 ## 2. Fixed-source consumer map
 
@@ -61,9 +61,9 @@ The current repository manifests describe a Node Host and Vite/React Shell; they
 | H01 | CreateProcessW/JOB_LIST prototype and suspended control | PASS (prototype scope) |
 | H02 | Replace outer and inner PID assignment in production launch path | HOLD; requires H08 design and implementation approval |
 | H03–H06 | Original HANDLE identity, pre-resume, failure cleanup, canary controls | PASS for current inert prototype scope; production re-proof remains |
-| H07 | Creator exit and suspended-assign comparison | PASS 3/3; Windows CI only; parent orchestrator was pwsh 7.6.10, creator child was Windows PowerShell 5.1; full PS5.1 orchestrator repeat added next |
+| H07 | Creator exit and suspended-assign comparison | PASS 3/3 under pwsh 7.6.11 and PS5.1; Windows CI build 26100 only |
 | H08 | Integration PRE / bounded IPC design | This document; no production changes |
 | H09 | Unsupported native/platform failure closed, no PID fallback | Open for integration |
 | H10 | Full native + dual-platform regression and independent local Windows proof | Open |
 
-After H08 approval: first add the inherited-outer/inner-JOB_LIST RED test and run the H07 orchestrator under Windows PowerShell 5.1; then implement H08 RED/GREEN in the isolated native spike. Only after that perform H02 outer/inner migration with production startup still disabled. Follow with H09/H10, 03C-C real shell tree proof, 03D local per-session approval/revocation, and the existing 04 activation gate. Main merge, release, DSH and V0.2 remain prohibited.
+After H08 approval: add the inherited-outer/inner-JOB_LIST RED test and Host-only outer-handle-close control, then implement H08 RED/GREEN in the isolated native spike. Only after that perform H02 outer/inner migration with production startup still disabled. Follow with H09/H10, 03C-C real shell tree proof, 03D local per-session approval/revocation, and the existing 04 activation gate. Main merge, release, DSH and V0.2 remain prohibited.
