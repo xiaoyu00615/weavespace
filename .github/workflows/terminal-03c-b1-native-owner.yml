@@ -89,7 +89,7 @@ jobs:
         run: |
           & tests/spikes/terminal/run-03c-tree.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE 'lifetime') -Cases lifetime-plain,lifetime-job
           if ($LASTEXITCODE -ne 0) { throw 'C2 lifetime controls failed' }
-      - name: Host-owned lifetime guard first RED
+      - name: Host-owned lifetime guard GREEN and negative controls
         if: ${{ !cancelled() && steps.native_install.outcome == 'success' }}
         run: |
           node --experimental-strip-types --test --test-timeout=45000 tests/spikes/terminal/contracts/terminal-lifetime-guard.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/lifetime-guard.tap"

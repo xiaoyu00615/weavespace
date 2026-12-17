@@ -104,3 +104,35 @@ test('T03CC2G1-R04 blocked native guard call does not block Host; uncertainty is
     assert.deepEqual(result,unconfirmed);
   }finally{clearInterval(timer);try{await cleanup(f);}finally{await rm(root,{recursive:true,force:true,maxRetries:5,retryDelay:200});}}
 });
+
+test('T03CC2G1-V01 duplicate attachment is rejected; original guard remains usable',async()=>{
+  const {attachWindowsLifetimeGuard}=await load();
+  const f=start(workerEntry,['wait']);
+  let guard;
+  try{
+    const first=attachWindowsLifetimeGuard(f.child,options());
+    await assert.rejects(()=>attachWindowsLifetimeGuard(f.child,options()));
+    guard=await bounded(first);
+    assert.equal(guard.status,'guarded');
+    assert.deepEqual(await bounded(guard.close()),released);
+  }finally{try{if(guard?.status==='guarded')await bounded(guard.close());}finally{await cleanup(f);}}
+});
+test('T03CC2G1-V02 lost outer native close proof stays unconfirmed even after actual exit',async()=>{
+  const {attachWindowsLifetimeGuard}=await load();
+  const root=await mkdtemp(join(tmpdir(),'ws-guard-close-fault-'));
+  const f=start(workerEntry,['wait']);
+  let guard;
+  try{
+    const moduleEntry=join(root,'close-fault.cjs');
+    await writeFile(moduleEntry,'const {Job:Native,supported}=require('+JSON.stringify(jobModuleEntry)+');'+
+      'class Job{constructor(o){this.j=new Native(o)}assign(p){this.j.assign(p)}pids(){return this.j.pids()}'+
+      'terminate(c){this.j.terminate(c)}close(){this.j.close();throw Error("fixture lost proof")}}module.exports={Job,supported}');
+    guard=await bounded(attachWindowsLifetimeGuard(f.child,options(moduleEntry)));
+    assert.equal(guard.status,'guarded');
+    const first=guard.close();
+    assert.deepEqual(await bounded(first),unconfirmed);
+    await bounded(f.exited);
+    assert.equal(guard.close(),first);
+    assert.deepEqual(await guard.close(),unconfirmed);
+  }finally{try{if(guard?.status==='guarded')await bounded(guard.close());}finally{await cleanup(f);await rm(root,{recursive:true,force:true,maxRetries:5,retryDelay:200});}}
+});
