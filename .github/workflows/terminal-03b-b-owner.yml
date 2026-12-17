@@ -1,0 +1,54 @@
+name: WeaveSpace TERMINAL-03B-B inert owner supervision
+on:
+  push:
+    branches: [feat/terminal-03b-b-owner-red]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  focused:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Exact checkout and existing consumer inventory
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          $evidence=Join-Path $env:RUNNER_TEMP "terminal-03bb-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory $evidence | Out-Null
+          "SPIKE_EVIDENCE=$evidence" >> $env:GITHUB_ENV
+          git grep -nI -E 'TerminalActivitySnapshot|canDeactivateTerminal|decodeTerminalCreateIntent|TERMINAL_EXECUTION_DEFAULT|LocalHostExtension|assertUsable|withDiskOp|createPickRegistry|createIntentRegistry|transitionSession|operationId|createSessionRegistry|confirmCleanup|closeAllConnections' HEAD -- apps packages plugins tests/spikes/terminal | Set-Content "$evidence/consumers.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'inventory failed' }
+      - name: Install locked dependencies and typecheck pure module
+        run: |
+          npm ci --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { throw 'root install failed' }
+          npm run typecheck 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/typecheck.log"
+          if ($LASTEXITCODE -ne 0) { throw 'typecheck failed' }
+      - name: Run first owner supervision RED and unchanged contracts
+        run: |
+          node --experimental-strip-types --test --test-timeout=10000 tests/spikes/terminal/contracts/terminal-session-owner.test.mjs tests/spikes/terminal/contracts/terminal-session-registry.test.mjs tests/spikes/terminal/contracts/terminal-session-state.test.mjs tests/spikes/terminal/contracts/terminal-contract.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/state.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/exit-code.txt"
+          if ($rc -ne 0) { throw 'pure lifecycle tests failed' }
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminal-03bb-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.SPIKE_EVIDENCE }}
+          if-no-files-found: error
