@@ -1,0 +1,48 @@
+name: WeaveSpace TERMINAL-03A pure lifecycle
+on:
+  push:
+    branches: [feat/terminal-03a-state-red]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  focused:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Exact checkout and existing consumer inventory
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          $evidence=Join-Path $env:RUNNER_TEMP "terminal-03a-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory $evidence | Out-Null
+          "SPIKE_EVIDENCE=$evidence" >> $env:GITHUB_ENV
+          git grep -nI -E 'TerminalActivitySnapshot|canDeactivateTerminal|decodeTerminalCreateIntent|TERMINAL_EXECUTION_DEFAULT|LocalHostExtension|assertUsable|withDiskOp' HEAD -- apps packages plugins tests/spikes/terminal | Set-Content "$evidence/consumers.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'inventory failed' }
+      - name: Preserve actual first RED and existing controls
+        run: |
+          node --experimental-strip-types --test tests/spikes/terminal/contracts/terminal-session-state.test.mjs tests/spikes/terminal/contracts/terminal-contract.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/state.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/exit-code.txt"
+          if ($rc -ne 0) { throw 'pure lifecycle tests failed' }
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminal-03a-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.SPIKE_EVIDENCE }}
+          if-no-files-found: error
