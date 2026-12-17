@@ -18,7 +18,7 @@ const cmd=path.join(system,'System32','cmd.exe');
 let activePty=null;
 function spawn(pty,exe,args) {
   assert.ok(fs.existsSync(exe));
-  const env={}; for(const key of ['SystemRoot','WINDIR','PATH','PATHEXT','ComSpec','USERPROFILE','HOMEDRIVE','HOMEPATH','TEMP','TMP','LOCALAPPDATA','APPDATA','SystemDrive']) {
+  const env={}; for(const key of ['SystemRoot','WINDIR','PATH','PATHEXT','ComSpec','USERPROFILE','HOMEDRIVE','HOMEPATH','TEMP','TMP','LOCALAPPDATA','APPDATA','SystemDrive','PSModulePath','ProgramFiles','ProgramFiles(x86)','ProgramW6432','PUBLIC','USERDOMAIN','LOGONSERVER','SESSIONNAME','PROCESSOR_ARCHITECTURE','PROCESSOR_IDENTIFIER','NUMBER_OF_PROCESSORS']) {
     const value=Object.entries(process.env).find(([k])=>k.toLowerCase()===key.toLowerCase())?.[1];if(value!==undefined)env[key]=value;
   }
   env.TERM='xterm-256color';
@@ -43,12 +43,12 @@ const cmdPrompt=/[A-Za-z]:\\[^\n]*>\s*$/i;
 async function ready(s,isPs) {
   // Seed a deterministic readiness marker in the shell's startup command, not
   // by racing the first interactive keystroke against ConPTY initialization.
-  await until(s,/WS-READY/,15000);
+  await until(s,/WS-READY/,20000);
   await until(s,isPs?psPrompt:cmdPrompt,15000);
   await delay(300);
 }
 const cmdArgs=['/D','/Q','/K','echo WS-READY'];
-function psArgs(root){const file=path.join(root,'startup.ps1');fs.writeFileSync(file,"Write-Output 'WS-READY'\r\n");return ['-NoLogo','-NoProfile','-NoExit','-File',file];}
+function psArgs(){const encoded=Buffer.from("Write-Output 'WS-READY'",'utf16le').toString('base64');return ['-NoLogo','-NoProfile','-NoExit','-EncodedCommand',encoded];}
 function fixtureCommand(isPs,file) {
   assert.ok(!/["\r\n]/.test(process.execPath+file));
   return (isPs?'& ':'')+'"'+process.execPath+'" "'+file+'"';
@@ -62,7 +62,7 @@ async function run(pty) {
     return;
   }
   const isPs=kind==='powershell'||kind==='interrupt';
-  const s=spawn(pty,isPs?powershell:cmd,isPs?psArgs(root):cmdArgs);
+  const s=spawn(pty,isPs?powershell:cmd,isPs?psArgs():cmdArgs);
   await ready(s,isPs);check('interactive-start',{pid:s.t.pid});
   if(kind==='cmd'){
     send(s,'set WS_SPIKE_MARK=CMD_OK');send(s,'echo WS-%WS_SPIKE_MARK%');

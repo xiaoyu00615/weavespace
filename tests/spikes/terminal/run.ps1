@@ -14,7 +14,7 @@ function Start-OwnedFixture([string[]]$Argv) {
     $start.FileName = $node; $start.WorkingDirectory = $Evidence
     $start.UseShellExecute = $false; $start.RedirectStandardInput = $true
     $start.Environment.Clear()
-    foreach($key in @('SystemRoot','WINDIR','PATH','PATHEXT','ComSpec','USERPROFILE','HOMEDRIVE','HOMEPATH','TEMP','TMP','LOCALAPPDATA','APPDATA','SystemDrive')){
+    foreach($key in @('SystemRoot','WINDIR','PATH','PATHEXT','ComSpec','USERPROFILE','HOMEDRIVE','HOMEPATH','TEMP','TMP','LOCALAPPDATA','APPDATA','SystemDrive','PSModulePath','ProgramFiles','ProgramFiles(x86)','ProgramW6432','PUBLIC','USERDOMAIN','LOGONSERVER','SESSIONNAME','PROCESSOR_ARCHITECTURE','PROCESSOR_IDENTIFIER','NUMBER_OF_PROCESSORS')){
         $value=[Environment]::GetEnvironmentVariable($key); if($null -ne $value){$start.Environment[$key]=$value}
     }
     foreach($a in $Argv){$start.ArgumentList.Add($a)}
@@ -80,7 +80,7 @@ function Run-OwnedFixture([string]$kind,[string]$label) {
     return @{case=$label;ok=$ok;error=$failure;ownedAfterWorkerExit=$ownedInfo;tree=$treeEvidence}
 }
 $results=@()
-foreach($kind in @('cmd','powershell','interrupt')){$results+=Run-OwnedFixture $kind $kind;Write-Host "SPIKE $kind $($results[-1].ok) $($results[-1].error)"}
+foreach($spec in @(@{kind='cmd';label='cmd'},@{kind='powershell';label='ps51'},@{kind='interrupt';label='interrupt'})){$results+=Run-OwnedFixture $spec.kind $spec.label;Write-Host "SPIKE $($spec.label) $($results[-1].ok) $($results[-1].error)"}
 for($i=0;$i -lt 12;$i++){$label=('race-{0:d2}' -f $i);$results+=Run-OwnedFixture 'race' $label;Write-Host "SPIKE $label $($results[-1].ok) $($results[-1].error)"}
 $results+=Run-OwnedFixture 'tree' 'tree'
 $results|ConvertTo-Json -Depth 8|Set-Content (Join-Path $Evidence 'summary.json')
