@@ -40,14 +40,14 @@ function Start-H07Creator([string]$Mode,[string]$CaseRoot){
     $psi=New-Object Diagnostics.ProcessStartInfo
     $psi.FileName=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $q={param([string]$v) '"' + $v.Replace('"','\"') + '"'}
-    $args=@(
+    $argumentList=@(
         '-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',(& $q $creatorScript),
         '-Mode',(& $q $Mode),'-StartGate',(& $q $start),'-CreateGate',(& $q $create),
         '-ReadyCleanup',(& $q $readyCleanup),'-ReadyTarget',(& $q $readyTarget),'-ReleaseGate',(& $q $release),
         '-ErrorPath',(& $q $errorPath),'-ParentPid',[string]$PID,'-Node',(& $q $node),
         '-Fixture',(& $q $fixture),'-Marker',(& $q $marker)
     )
-    $psi.Arguments=$args -join ' '
+    $psi.Arguments=$argumentList -join ' '
     $psi.UseShellExecute=$false
     $psi.CreateNoWindow=$true
     $psi.WindowStyle=[Diagnostics.ProcessWindowStyle]::Hidden
