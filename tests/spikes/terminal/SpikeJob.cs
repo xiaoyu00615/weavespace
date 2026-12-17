@@ -19,11 +19,16 @@ public sealed partial class SpikeJob : IDisposable {
         public Basic Basic; public Io Io;
         public UIntPtr ProcessMemory, JobMemory, PeakProcessMemory, PeakJobMemory;
     }
+    [StructLayout(LayoutKind.Sequential)] struct Accounting {
+        public long TotalUserTime, TotalKernelTime, ThisPeriodTotalUserTime, ThisPeriodTotalKernelTime;
+        public uint TotalPageFaultCount, TotalProcesses, ActiveProcesses, TotalTerminatedProcesses;
+    }
     [DllImport("kernel32.dll", SetLastError=true)] static extern IntPtr CreateJobObjectW(IntPtr a, IntPtr n);
     [DllImport("kernel32.dll", SetLastError=true)] static extern bool SetInformationJobObject(IntPtr h, int c, ref Extended info, uint len);
     [DllImport("kernel32.dll", SetLastError=true)] static extern bool AssignProcessToJobObject(IntPtr h, IntPtr p);
     [DllImport("kernel32.dll", SetLastError=true)] static extern bool IsProcessInJob(IntPtr p, IntPtr h, out bool result);
     [DllImport("kernel32.dll", SetLastError=true)] static extern bool QueryInformationJobObject(IntPtr h,int c,IntPtr info,uint len,out uint returned);
+    [DllImport("kernel32.dll", SetLastError=true)] static extern bool QueryInformationJobObject(IntPtr h,int c,ref Accounting info,uint len,out uint returned);
     [DllImport("kernel32.dll", SetLastError=true)] static extern bool CloseHandle(IntPtr h);
     IntPtr handle;
     public SpikeJob() {
@@ -44,6 +49,16 @@ public sealed partial class SpikeJob : IDisposable {
         if(handle==IntPtr.Zero) throw new ObjectDisposedException("SpikeJob");
         if(!IsProcessInJob(p.Handle,handle,out result)) throw new Win32Exception();
         return result;
+    }
+    public uint GetActiveProcessCount() {
+        if(handle==IntPtr.Zero) throw new ObjectDisposedException("SpikeJob");
+        var info=new Accounting();uint returned;
+        if(!QueryInformationJobObject(handle,1,ref info,(uint)Marshal.SizeOf<Accounting>(),out returned)) throw new Win32Exception();
+        return info.ActiveProcesses;
+    }
+    public bool ContainsCurrentProcess() {
+        if(handle==IntPtr.Zero) throw new ObjectDisposedException("SpikeJob");
+        return InJob(GetCurrentProcess(),handle);
     }
     public long[] GetProcessIds() {
         if(handle==IntPtr.Zero) throw new ObjectDisposedException("SpikeJob");
