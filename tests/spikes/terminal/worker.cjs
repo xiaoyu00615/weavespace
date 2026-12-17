@@ -46,13 +46,15 @@ async function ready(s,isPs) {
   // Wait for the real shell prompt before writing. Sending during ConPTY startup
   // races PSReadLine/console initialization and can corrupt the first command.
   await until(s,isPs?psPrompt:cmdPrompt,20000);
+  // ConPTY can publish the prompt before its input side has completed startup.
+  await delay(500);
   send(s,isPs?'Write-Output WS-READY':'echo WS-READY');
   await until(s,/WS-READY/);
 }
 async function cleanup(s) {
   if(!s)return;
   try{s.t.kill()}catch{}
-  await delay(1200);
+  await delay(6000);
 }
 const psArgs=['-NoLogo','-NoProfile'];
 const cmdArgs=['/D','/Q'];
@@ -125,6 +127,5 @@ async function run(pty) {
   }
   // If node-pty leaves native handles after kill, fail with evidence instead of
   // hanging the supervising job until its global timeout.
-  if(state.phase==='passed')process.exit(0);
-  process.exit(1);
-})().catch(e=>{state.phase='failed';state.error=String(e.stack||e);writeReport();process.exit(1)});
+  if(state.phase!=='passed')process.exitCode=1;
+})().catch(e=>{state.phase='failed';state.error=String(e.stack||e);writeReport();process.exitCode=1});
