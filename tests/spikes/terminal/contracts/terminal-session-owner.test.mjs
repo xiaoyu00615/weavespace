@@ -132,3 +132,62 @@ test('T03BB-R07 shutdown synchronously seals admission; shares bounded outcome f
   assert.equal(read(s,a).phase,'closing');gate.resolve(released);await tick();
   assert.equal(read(s,a).phase,'failed');assert.equal(s.shutdown(),first);
 });
+
+test('T03BB-V01 close wins before queued acquisition invokes port',async()=>{
+  let calls=0;const {s,timer}=await fixture(()=>{calls++;return noResource});
+  const a=reserve(s),start=s.start(a.handle),close=s.close(a.handle);
+  assert.equal(read(s,a).phase,'closing');
+  await start;assert.deepEqual(await close,released);
+  assert.equal(calls,0);assert.equal(read(s,a).phase,'closed');assert.equal(timer.pending,0);
+});
+test('T03BB-V02 late acquired owner after deadline is still released exactly once',async()=>{
+  const pending=deferred();let releases=0;
+  const {s,timer}=await fixture(()=>pending.promise,1);
+  const a=reserve(s),start=s.start(a.handle);await tick();
+  const close=s.close(a.handle);await tick();timer.fire();
+  assert.deepEqual(await close,{status:'unconfirmed'});
+  assert.equal(reserve(s,'op-2').status,'capacity');
+  pending.resolve(owned(()=>{releases++;assert.equal(read(s,a).phase,'closing');return released}));
+  await start;await tick();
+  assert.equal(read(s,a).phase,'failed');assert.equal(releases,1);
+  assert.deepEqual(await close,{status:'unconfirmed'});
+});
+test('T03BB-V03 malformed proof and accessor port never certify cleanup',async()=>{
+  let reads=0;const {s,timer}=await fixture(handle=>handle.generation===1
+    ? owned(()=>({get status(){reads++;return 'released'}}))
+    : {status:'owned',owner:{get release(){reads++;return ()=>released}}});
+  const a=reserve(s),b=reserve(s,'op-2');await Promise.all([s.start(a.handle),s.start(b.handle)]);
+  for(const x of [a,b]){
+    assert.deepEqual(await s.close(x.handle),{status:'unconfirmed'});
+    assert.equal(read(s,x).phase,'closing');assert.equal(read(s,x).faulted,true);
+  }
+  assert.equal(reads,0);assert.equal(timer.pending,0);
+});
+test('T03BB-V04 a reused owner identity cannot acquire two independent sessions',async()=>{
+  let releases=0;const result=owned(()=>{releases++;return released});
+  const {s}=await fixture(()=>result);
+  const a=reserve(s),b=reserve(s,'op-2');await s.start(a.handle);await s.start(b.handle);
+  assert.equal(read(s,a).phase,'running');assert.equal(read(s,b).phase,'closing');
+  assert.deepEqual(await s.close(b.handle),{status:'unconfirmed'});
+  assert.deepEqual(await s.close(a.handle),released);assert.equal(releases,1);
+  assert.equal(canDeactivateTerminal(s.activity()),false);
+});
+test('T03BB-V05 synchronous deadline and reentry retain shared result and cancel exactly once',async()=>{
+  const {createSessionSupervisor}=await load();
+  let s,a,observed,cancelled=0,releases=0;
+  s=createSessionSupervisor({limits:{maxActive:1,maxRecords:2},acquire:()=>owned(()=>{releases++;return released}),
+    scheduleDeadline(fn){observed=s.close(a.handle);fn();return ()=>{cancelled++}}});
+  a=reserve(s);await s.start(a.handle);
+  const closing=s.close(a.handle);assert.deepEqual(await closing,{status:'unconfirmed'});await tick();
+  assert.equal(observed,closing);assert.equal(cancelled,1);assert.equal(releases,1);
+  assert.equal(read(s,a).phase,'failed');
+});
+test('T03BB-V06 deadline adapter failure still attempts release and retains honest outcome',async()=>{
+  const {createSessionSupervisor}=await load();
+  let releases=0;
+  const s=createSessionSupervisor({limits:{maxActive:1,maxRecords:2},acquire:()=>owned(()=>{releases++;return released}),
+    scheduleDeadline(){throw Error('fixture timer failure')}});
+  const a=reserve(s);await s.start(a.handle);
+  assert.deepEqual(await s.close(a.handle),{status:'unconfirmed'});await tick();
+  assert.equal(releases,1);assert.equal(read(s,a).phase,'failed');
+});
