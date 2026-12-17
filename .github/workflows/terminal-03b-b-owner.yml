@@ -54,7 +54,7 @@ jobs:
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/approval-exit-code.txt"
           if ($rc -ne 0) { throw 'approval gate tests failed' }
-      - name: Terminal runtime binding and queued acquisition first RED
+      - name: Terminal runtime binding GREEN and queued admission controls
         if: success()
         run: |
           node --experimental-strip-types --test --test-timeout=15000 tests/spikes/terminal/contracts/terminal-runtime-binding.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/runtime-binding.tap"

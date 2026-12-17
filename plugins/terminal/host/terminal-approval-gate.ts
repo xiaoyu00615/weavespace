@@ -77,8 +77,15 @@ export function createTerminalApprovalGate(raw:unknown) {
     const at=time(),latest=facts(e.binding.clientKey,e.binding.projectId);
     if(sealed||e.decision!=='approved'||at===null||at<e.issued||at>=e.expires||
       !matching(e,latest)||current(e)?.phase!=='pendingApproval'){void closeEntry(e);return;}
-    // No await between final trusted check and the existing supervisor transition.
-    void supervisor.start(e.handle).then(result=>{
+    // Recheck inside the supervisor after its queued startup and timer callbacks.
+    // The original private entry and decision are captured, not renderer fields.
+    const admit=()=>{
+      if(sealed||e.decision!=='approved'||current(e)?.phase!=='starting')return false;
+      const at=time(),live=facts(e.binding.clientKey,e.binding.projectId);
+      return !sealed&&e.decision==='approved'&&at!==null&&at>=e.issued&&at<e.expires&&
+        matching(e,live)&&current(e)?.phase==='starting';
+    };
+    void supervisor.start(e.handle,admit).then(result=>{
       if(!result)void closeEntry(e);
     },()=>{void closeEntry(e);});
   }

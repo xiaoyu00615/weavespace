@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {mkdtemp,mkdir,rm,rename} from 'node:fs/promises';
+import {realpathSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setImmediate as tick} from 'node:timers/promises';
@@ -16,11 +17,20 @@ const intent={projectId,profileId:'cmd',operationId:'op-a'};
 const released={status:'released'};
 async function until(fn){for(let i=0;i<100;i++){if(fn())return;await tick();}assert.fail('fixture state deadline');}
 async function withRuntime(fn){
-  const base=await mkdtemp(join(tmpdir(),'ws-term-runtime-'));
-  const root=join(base,'root');
+  const created=await mkdtemp(join(tmpdir(),'ws-term-runtime-'));
+  let base=created;
   try{
+    // Normalize only the directory this test created. Never normalize a user
+    // project around the runtime's existing root rejection.
+    const original=inspectProjectRoot(created);
+    base=realpathSync.native(created);
+    const root=join(base,'root');
     await mkdir(root);
-    const i=inspectProjectRoot(root);assert.equal(i.status,'READY');
+    const i=inspectProjectRoot(root);
+    console.log(JSON.stringify({case:'B1-fixture-root',original:original.status,
+      ...(original.status==='UNAVAILABLE'?{reason:original.reason}:{}),canonical:i.status,
+      ...(i.status==='UNAVAILABLE'?{canonicalReason:i.reason}:{})}));
+    assert.equal(i.status,'READY');
     const permission=createPermissionService([]);
     // Same minimal document stats and memory store composition as suite 42.
     const store={durability:'memory',load:()=>[{projectId,name:'Fixture A',rootDir:root,
@@ -134,5 +144,50 @@ test('T03DB1-R06 real permission revoked during queued startup prevents inert ac
       assert.equal(gate.canUse(client,r.session.sessionId),false);
       assert.deepEqual(await gate.shutdown(),released);
     }finally{await gate.shutdown();}
+  });
+});
+
+test('T03DB1-V01 final admission reentrant close and shutdown cannot acquire resources',async()=>{
+  for(const mode of ['close','shutdown']){
+    let calls=0,checks=0;
+    const s=createSessionSupervisor({limits:{maxActive:1,maxRecords:2},
+      acquire:()=>{calls++;return {status:'not-acquired'};},scheduleDeadline:()=>()=>{}});
+    const a=s.reserve(client,'root-a',intent);
+    try{
+      await s.start(a.handle,()=>{
+        checks++;
+        if(mode==='close')void s.close(a.handle);else void s.shutdown();
+        return true;
+      });
+      assert.equal(checks,1);assert.equal(calls,0);
+      assert.deepEqual(await s.close(a.handle),released);
+    }finally{await s.shutdown();}
+  }
+});
+test('T03DB1-V02 final admission is strict synchronous boolean and positive control only acquires once',async()=>{
+  for(const [check,expected] of [[true,0],[null,0],[()=>Promise.resolve(true),0],[()=>true,1]]){
+    let calls=0;
+    const s=createSessionSupervisor({limits:{maxActive:1,maxRecords:2},
+      acquire:()=>{calls++;return {status:'owned',owner:{release:()=>released}};},scheduleDeadline:()=>()=>{}});
+    try{
+      const a=s.reserve(client,'root-a',intent);
+      const snap=await s.start(a.handle,check);
+      assert.equal(calls,expected);
+      assert.equal(snap.phase==='running',expected===1);
+      assert.equal(await s.start(a.handle,()=>true),null);
+      assert.deepEqual(await s.close(a.handle),released);
+    }finally{await s.shutdown();}
+  }
+});
+test('T03DB1-V03 permission revoked during final eligibility callback remains denied',async()=>{
+  const {createTerminalRuntimeBinding}=await load();
+  await withRuntime(f=>{
+    const h=f.runtime.assertUsable(projectId);let checks=0;
+    const b=createTerminalRuntimeBinding({...f.opts,executionEligible:()=>{
+      if(++checks===2)f.permission.revoke({actorId,action:'write',scope:'',providerId:h.providerId});
+      return true;
+    }});
+    assert.equal(b.resolveContext(client,projectId),null);
+    assert.equal(checks,2);
   });
 });

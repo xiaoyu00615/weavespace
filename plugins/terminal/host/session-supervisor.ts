@@ -127,7 +127,7 @@ export function createSessionSupervisor(rawOptions: unknown) {
     void close(entry.handle);
     drive(entry, entry.closing!);
   }
-  async function start(handle: unknown): Promise<TerminalSessionSnapshot | null> {
+  async function start(handle: unknown, admission?:unknown): Promise<TerminalSessionSnapshot | null> {
     const entry = find(handle);
     if (!entry || entry.acquisition !== 'idle' || !advance(entry, 'approvalAccepted')) return null;
     entry.acquisition = 'queued';
@@ -151,6 +151,21 @@ export function createSessionSupervisor(rawOptions: unknown) {
       entry.acquisition = 'none';
       void close(entry.handle);
       drive(entry, entry.closing!);
+      return current(entry);
+    }
+    // Legacy internal callers may omit this predicate. The approval gate always
+    // supplies it; no request/renderer receives this trusted supervisor port.
+    let allowed=admission===undefined;
+    if(typeof admission==='function'){
+      try{allowed=admission()===true;}catch{allowed=false;}
+    }
+    if(current(entry)?.phase!=='starting'){
+      entry.acquisition='none';
+      void close(entry.handle);drive(entry,entry.closing!);
+      return current(entry);
+    }
+    if(!allowed){
+      lifecycle.finishStartup();failAcquisition(entry,true);
       return current(entry);
     }
     entry.acquisition = 'pending'; // established before invoking acquire
