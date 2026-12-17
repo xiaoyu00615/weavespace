@@ -18,6 +18,7 @@ const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'weavespace-terminal-asyn
 const results = [];
 const activeOperations = new Set();
 let observedTicks = 0;
+let environmentBlockCharacters = 0;
 const watchdog = setTimeout(() => {
   const summary = {
     platform: process.platform,
@@ -26,6 +27,8 @@ const watchdog = setTimeout(() => {
     napiVersion: process.versions.napi,
     osVersion: os.version(),
     observedEventLoopTicks: observedTicks,
+    environmentBlockCharacters,
+    environmentBlockLimit: 32767,
     cases: results,
     passed: results.filter(item => item.pass).length,
     failed: 1,
@@ -105,6 +108,8 @@ try {
     assert.equal(result.status, 'completed', result.error);
     assert.equal(result.created, true);
     assert.equal(result.markerWritten, true);
+    assert.ok(result.environmentCharacters > 0 && result.environmentCharacters <= 32767, 'native environment block exceeded Windows limit');
+    environmentBlockCharacters = result.environmentCharacters;
     assert.ok(ticks >= 20, 'main event loop did not make progress during native worker delay: ' + ticks);
     assert.equal(fs.existsSync(paths.markerPath), true);
     return { ticks, created: result.created, markerWritten: result.markerWritten };
