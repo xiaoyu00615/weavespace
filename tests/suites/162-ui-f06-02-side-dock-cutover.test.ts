@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
+import { WORKBENCH_PANEL_IDENTITIES } from '../../packages/contracts/project-workbench-regions.ts';
 const root=new URL('../../',import.meta.url);
 const read=(path:string)=>readFileSync(new URL(path,root),'utf8');
 const exists=(path:string)=>existsSync(new URL(path,root));
@@ -50,7 +51,10 @@ test('C03 migrated summary owns its view; no mandatory native title in Shell',()
   assert.deepEqual(m.requestedPermissions,[]);
   assert.deepEqual(m.fileExtensions,[]);
   const client=read('plugins/workspace-summary/client.tsx');
-  assert.match(client,/pane-summary/);
+  assert.equal(WORKBENCH_PANEL_IDENTITIES.workspaceSummary.pluginId,m.id);
+  assert.equal(WORKBENCH_PANEL_IDENTITIES.workspaceSummary.contributionLocalId,'pane-summary');
+  assert.equal(WORKBENCH_PANEL_IDENTITIES.workspaceSummary.capability,'workspace.side-panel');
+  assert.ok(client.includes('id:WORKBENCH_PANEL_IDENTITIES.workspaceSummary.contributionLocalId'),'client must use the canonical summary identity');
   assert.match(client,/workspace\.side-panel/);
   assert.ok(exists('plugins/workspace-summary/panels/summary-panel.tsx'));
   assert.ok(exists('plugins/workspace-summary/panels/summary-panel.css'));
