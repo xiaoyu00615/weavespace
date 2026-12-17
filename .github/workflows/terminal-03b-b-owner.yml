@@ -1,7 +1,7 @@
 name: WeaveSpace TERMINAL-03B-B inert owner supervision
 on:
   push:
-    branches: [feat/terminal-03b-b-owner-red, feat/terminal-03c-pre, feat/terminal-03c-a-worker-red, feat/terminal-03c-b1-native-owner-red, feat/terminal-03c-b2-pty-red, feat/terminal-03c-c1-tree-verify, feat/terminal-03c-c2-fault-red, feat/terminal-03c-c2-lifetime-guard-red, feat/terminal-03c-c2-g2-guarded-owner-red, feat/terminal-03d-a-approval-red, feat/terminal-03d-b1-runtime-red, feat/terminal-03d-b2-local-approval-red, feat/terminal-03d-b2-client-red]
+    branches: [feat/terminal-03b-b-owner-red, feat/terminal-03c-pre, feat/terminal-03c-a-worker-red, feat/terminal-03c-b1-native-owner-red, feat/terminal-03c-b2-pty-red, feat/terminal-03c-c1-tree-verify, feat/terminal-03c-c2-fault-red, feat/terminal-03c-c2-lifetime-guard-red, feat/terminal-03c-c2-g2-guarded-owner-red, feat/terminal-03d-a-approval-red, feat/terminal-03d-b1-runtime-red, feat/terminal-03d-b2-local-approval-red, feat/terminal-03d-b2-client-red, feat/terminal-03d-c1-operation-red]
   workflow_dispatch:
 permissions:
   contents: read
@@ -79,6 +79,15 @@ jobs:
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/client-lifetime-exit-code.txt"
           if ($rc -ne 0) { throw 'client lifetime tests failed' }
+      - name: Terminal scoped interaction and proactive validation first RED
+        if: success()
+        run: |
+          git grep -nI -E 'createPtyHostPort|createWindowsPtyAdapter|validInput|validSize|canUse|createTerminalApprovalGate|resolveClientContext' HEAD -- apps packages plugins tests/spikes/terminal | Set-Content "$env:SPIKE_EVIDENCE/terminal-operation-consumers.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'operation inventory failed' }
+          node --experimental-strip-types --test --test-timeout=15000 tests/spikes/terminal/contracts/terminal-authorized-operations.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/authorized-operations.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/authorized-operations-exit-code.txt"
+          if ($rc -ne 0) { throw 'authorized operation tests failed' }
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
