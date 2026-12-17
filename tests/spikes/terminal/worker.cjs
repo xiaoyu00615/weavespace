@@ -48,7 +48,7 @@ async function ready(s,isPs) {
   await delay(300);
 }
 const cmdArgs=['/D','/Q','/K','echo WS-READY'];
-function psArgs(root){const file=path.join(root,'startup.ps1');fs.writeFileSync(file,"Write-Output 'WS-READY'\\r\\n");return ['-NoLogo','-NoProfile','-NoExit','-File',file];}
+function psArgs(root){const file=path.join(root,'startup.ps1');fs.writeFileSync(file,"Write-Output 'WS-READY'\r\n");return ['-NoLogo','-NoProfile','-NoExit','-File',file];}
 function fixtureCommand(isPs,file) {
   assert.ok(!/["\r\n]/.test(process.execPath+file));
   return (isPs?'& ':'')+'"'+process.execPath+'" "'+file+'"';
