@@ -1,7 +1,7 @@
 name: WeaveSpace TERMINAL-03B-B inert owner supervision
 on:
   push:
-    branches: [feat/terminal-03b-b-owner-red, feat/terminal-03c-pre, feat/terminal-03c-a-worker-red, feat/terminal-03c-b1-native-owner-red, feat/terminal-03c-b2-pty-red, feat/terminal-03c-c1-tree-verify, feat/terminal-03c-c2-fault-red, feat/terminal-03c-c2-lifetime-guard-red, feat/terminal-03c-c2-g2-guarded-owner-red, feat/terminal-03d-a-approval-red, feat/terminal-03d-b1-runtime-red]
+    branches: [feat/terminal-03b-b-owner-red, feat/terminal-03c-pre, feat/terminal-03c-a-worker-red, feat/terminal-03c-b1-native-owner-red, feat/terminal-03c-b2-pty-red, feat/terminal-03c-c1-tree-verify, feat/terminal-03c-c2-fault-red, feat/terminal-03c-c2-lifetime-guard-red, feat/terminal-03c-c2-g2-guarded-owner-red, feat/terminal-03d-a-approval-red, feat/terminal-03d-b1-runtime-red, feat/terminal-03d-b2-local-approval-red]
   workflow_dispatch:
 permissions:
   contents: read
@@ -61,6 +61,15 @@ jobs:
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/runtime-binding-exit-code.txt"
           if ($rc -ne 0) { throw 'runtime binding tests failed' }
+      - name: Terminal native confirmation boundary first RED (synthetic transport)
+        if: success()
+        run: |
+          git grep -nI -E 'runProviderApproval|APPROVAL_SCRIPT_SOURCE|localizeProviderApproval|createSessionTokenStore|requestApproval' HEAD -- apps packages plugins tests | Set-Content "$env:SPIKE_EVIDENCE/local-approval-consumers.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'local approval inventory failed' }
+          node --experimental-strip-types --test --test-timeout=15000 tests/spikes/terminal/contracts/terminal-local-approval.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/local-approval.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/local-approval-exit-code.txt"
+          if ($rc -ne 0) { throw 'local approval tests failed' }
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
