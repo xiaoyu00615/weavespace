@@ -1,7 +1,7 @@
 name: WeaveSpace TERMINAL-03C-B1 Windows native owner
 on:
   push:
-    branches: [feat/terminal-03c-b1-native-owner-red, feat/terminal-03c-b2-pty-red]
+    branches: [feat/terminal-03c-b1-native-owner-red, feat/terminal-03c-b2-pty-red, feat/terminal-03c-c1-tree-verify]
   workflow_dispatch:
 permissions:
   contents: read
@@ -48,6 +48,11 @@ jobs:
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/pty-exit-code.txt"
           if ($rc -ne 0) { throw 'PTY integration tests failed' }
+      - name: Real PTY process tree and retained handle verification
+        if: success()
+        run: |
+          & tests/spikes/terminal/run-03c-tree.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE 'tree')
+          if ($LASTEXITCODE -ne 0) { throw 'process tree verification failed' }
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
