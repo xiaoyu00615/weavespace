@@ -21,6 +21,7 @@ jobs:
         with:
           node-version: '22.23.5'
       - name: Install reviewed isolated native lock
+        id: native_install
         run: |
           $ErrorActionPreference='Stop'
           if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
@@ -42,6 +43,7 @@ jobs:
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/exit-code.txt"
           if ($rc -ne 0) { throw 'native owner tests failed' }
       - name: PTY integration GREEN and bounded transport controls
+        id: pty_regression
         if: success()
         run: |
           node --experimental-strip-types --test --test-timeout=60000 tests/spikes/terminal/contracts/terminal-pty-integration.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/pty.tap"
@@ -53,8 +55,19 @@ jobs:
         run: |
           & tests/spikes/terminal/run-03c-tree.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE 'tree')
           if ($LASTEXITCODE -ne 0) { throw 'process tree verification failed' }
+      - name: Repeat independent retained-handle Ctrl+C recovery twice
+        if: ${{ !cancelled() && steps.pty_regression.outcome == 'success' }}
+        run: |
+          $failures=0
+          foreach ($attempt in 1,2) {
+            try {
+              & tests/spikes/terminal/run-03c-tree.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE "interrupt-repeat-$attempt") -Cases interrupt
+              if ($LASTEXITCODE -ne 0) { throw 'interrupt repeat failed' }
+            } catch { $failures++; Write-Output ("interrupt repeat {0} failed: {1}" -f $attempt,$_.Exception.Message) }
+          }
+          if ($failures -ne 0) { throw 'interrupt repeat regression failed' }
       - name: Standard Windows PowerShell 5.1 locked install
-        if: success()
+        if: ${{ !cancelled() && steps.native_install.outcome == 'success' }}
         run: |
           $install=Join-Path $env:RUNNER_TEMP "terminal-ps51-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
           New-Item -ItemType Directory -Force $install | Out-Null
@@ -67,7 +80,7 @@ jobs:
             Remove-Item -LiteralPath $install -Recurse -Force
           }
       - name: C2 blocked owner and lost proof first RED
-        if: success()
+        if: ${{ !cancelled() && steps.pty_regression.outcome == 'success' }}
         run: |
           & tests/spikes/terminal/run-03c-tree.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE 'faults') -Cases blocked-close,blocked-host-crash,close-proof-failure
           if ($LASTEXITCODE -ne 0) { throw 'C2 fault verification failed' }

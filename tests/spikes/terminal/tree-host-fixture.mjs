@@ -33,10 +33,10 @@ async function line(command){
   if(profileId==='cmd')checkWrite(command+'\r');
   else {checkWrite(command);await delay(100);checkWrite('\r');}
 }
-async function until(fn,ms=20000){
+async function until(fn,ms=20000,label='condition'){
   const end=Date.now()+ms;
   while(Date.now()<end){if(fn())return;await delay(25);}
-  assert.fail('tree fixture condition deadline');
+  assert.fail('tree fixture deadline: '+label);
 }
 let text='';
 const strip=t=>t.replace(/\x1b\][^\x07]*(?:\x07|\x1b\\)/g,'').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g,'').replace(/\r/g,'');
@@ -45,6 +45,7 @@ const pump=setInterval(()=>{
   if(typeof chunk==='string')text=(text+chunk).slice(-32768);
 },20);
 let result;
+const interruptEvidence={childExitConfirmed:false,promptObserved:false,recoveryInputSent:false,recoveryOutputObserved:false};
 try{
   assert.ok(!/["\r\n%!\x60$]/.test(process.execPath+childFile),'unsafe fixture path');
   writeFileSync(childFile,'require("node:fs").writeFileSync('+JSON.stringify(pidFile)+',String(process.pid));setInterval(()=>{},1000);');
@@ -61,9 +62,20 @@ try{
   if(mode==='interrupt'){
     text='';assert.equal(adapter.interrupt(a.handle),true);
     // Independent runner checks the retained child handle before allowing further input.
-    await until(()=>existsSync(join(root,'interrupt-checked.flag')),15000);
+    await until(()=>existsSync(join(root,'interrupt-checked.flag')),15000,'retained child exit');
+    interruptEvidence.childExitConfirmed=true;
+    // Child exit can precede PSReadLine restoring an interactive prompt. Reuse
+    // the 01A worker's post-interrupt prompt gate, not a blind command retry.
+    // text was cleared immediately before Ctrl+C, so this is a new observation.
+    await until(()=>/PS [^\n]*>\s*$/.test(strip(text)),15000,'post-interrupt PowerShell prompt');
+    interruptEvidence.promptObserved=true;
+    await delay(300);
+    assert.equal(read().phase,'running');
+    text='';
     await line("'WS-C-'+'AFTER-INTERRUPT'");
-    await until(()=>strip(text).includes('WS-C-AFTER-INTERRUPT'),10000);
+    interruptEvidence.recoveryInputSent=true;
+    await until(()=>strip(text).includes('WS-C-AFTER-INTERRUPT'),10000,'transformed recovery output');
+    interruptEvidence.recoveryOutputObserved=true;
     assert.equal(read().phase,'running');
   }
   if(mode==='worker-crash'||mode==='owner-crash'){
@@ -76,9 +88,10 @@ try{
   assert.equal(read().phase,uncertain?'closing':mode==='worker-crash'?'failed':'closed');
   assert.equal(canDeactivateTerminal(s.activity()),!uncertain);
   result={mode,ok:true,close:close.status,phase:read().phase,stopAllowed:canDeactivateTerminal(s.activity()),
-    interruptRecovery:mode==='interrupt'};
+    interruptRecovery:mode==='interrupt',...(mode==='interrupt'?{interruptEvidence}:{})};
 }catch(e){
-  result={mode,ok:false,error:e instanceof Error?e.name:'Error',phase:read()?.phase??null};
+  result={mode,ok:false,error:e instanceof Error?e.name:'Error',phase:read()?.phase??null,
+    ...(mode==='interrupt'?{interruptEvidence}:{})};
   console.error(e instanceof Error?e.stack:'fixture failed');process.exitCode=1;
 }finally{
   clearInterval(pump);text='';
