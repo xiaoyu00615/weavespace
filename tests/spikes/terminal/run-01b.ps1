@@ -69,10 +69,13 @@ try{
   $workerResult=Get-Content -Raw (Join-Path $dir 'result.json')|ConvertFrom-Json
   $left=Wait-HandlesGone $handles 10000
   $canary.Refresh();$canaryAlive=!$canary.HasExited
-  $workerEvidence=@{ownerExitCode=$owner.ExitCode;workerExitCode=$workerResult.workerExitCode;workerSignal=$workerResult.workerSignal;shellAliveBeforeJobClose=$workerResult.shellAliveBeforeClose;descendantAliveBeforeJobClose=$workerResult.descendantAliveBeforeClose;pidsBeforeClose=$workerResult.pidsBeforeClose;survivorsAfterClose=$workerResult.survivorsAfterClose;processHandlesSurviving=$left;unrelatedCanaryAlive=$canaryAlive}
+  $ownerExitCode=$owner.ExitCode
+  $survivorsAfterClose=@($workerResult.survivorsAfterClose|Where-Object {$null -ne $_})
+  $leftItems=@($left|Where-Object {$null -ne $_})
+  $workerEvidence=@{ownerExitCode=$ownerExitCode;workerExitCode=$workerResult.workerExitCode;workerSignal=$workerResult.workerSignal;shellAliveBeforeJobClose=$workerResult.shellAliveBeforeClose;descendantAliveBeforeJobClose=$workerResult.descendantAliveBeforeClose;pidsBeforeClose=$workerResult.pidsBeforeClose;survivorsAfterClose=$survivorsAfterClose;processHandlesSurviving=$leftItems;unrelatedCanaryAlive=$canaryAlive}
   $workerEvidence|ConvertTo-Json -Depth 6|Set-Content (Join-Path $dir 'verified-result.json')
   foreach($p in $handles){$p.Dispose()};$owner.Dispose()
-  if($owner.ExitCode -ne 0 -or $workerResult.survivorsAfterClose.Count -gt 0 -or $left.Count -gt 0 -or !$canaryAlive){throw 'Worker crash cleanup failed'}
+  if($ownerExitCode -ne 0 -or $survivorsAfterClose.Count -gt 0 -or $leftItems.Count -gt 0 -or !$canaryAlive){throw 'Worker crash cleanup failed'}
   $results+=@{case='worker-crash';ok=$true;evidence=$workerEvidence}
   $results|ConvertTo-Json -Depth 8|Set-Content (Join-Path $Evidence 'summary.json')
   if($results.Count -ne 2){throw 'missing 01B cases'}
