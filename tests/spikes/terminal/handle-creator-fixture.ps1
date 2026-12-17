@@ -41,13 +41,16 @@ try{
         $target=$terminal.CreateSuspendedUnassignedFixture($Node,$Fixture,$Marker,$false,$true)
     }
     $inTerminal=$target.IsIn($terminal)
+    $inCleanup=$target.IsIn($cleanup)
     if($Mode -eq 'job-list' -and !$inTerminal){throw 'creation-time JOB_LIST membership missing'}
     if($Mode -eq 'unassigned' -and $inTerminal){throw 'unassigned control unexpectedly joined terminal Job'}
+    if(!$inCleanup){throw 'target did not inherit the independent cleanup Job'}
     if(Test-Path -LiteralPath $Marker){throw 'target executed before explicit resume'}
     $remoteTarget=$target.DuplicateProcessHandleTo($ParentPid)
     [IO.File]::WriteAllText($ReadyTarget,(ConvertTo-Json -Compress ([ordered]@{
         mode=$Mode
         targetInTerminalJob=$inTerminal
+        targetInCleanupJob=$inCleanup
         targetIdentity=$target.IdentityStillOriginal
         targetPid=[string]$target.DiagnosticId
         targetHandleHex=$remoteTarget.ToString('X')
