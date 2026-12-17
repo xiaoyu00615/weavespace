@@ -179,6 +179,7 @@ jobs:
           & $ps51 -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/spikes/terminal/run-handle-creator-crash.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE 'handle-creator-crash-ps51')
           if ($LASTEXITCODE -ne 0) { throw 'H07 PowerShell 5.1 creator-exit verification failed' }
       - name: H08-RED-01 inherited outer Job and Host-only last-handle close
+        id: h08_red01
         if: ${{ !cancelled() && steps.h07_verify.outcome == 'success' && github.ref_name == 'wip/terminal-native-handle-h07' }}
         run: |
           & tests/spikes/terminal/run-handle-inherited-outer.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE 'handle-inherited-outer')
@@ -186,6 +187,14 @@ jobs:
           $ps51=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
           & $ps51 -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/spikes/terminal/run-handle-inherited-outer.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE 'handle-inherited-outer-ps51')
           if ($LASTEXITCODE -ne 0) { throw 'H08 inherited outer Job verification failed under PowerShell 5.1' }
+      - name: H08-RED-02 bounded private pipe and frame parser
+        if: ${{ !cancelled() && steps.h08_red01.outcome == 'success' && github.ref_name == 'wip/terminal-native-handle-h07' }}
+        run: |
+          & tests/spikes/terminal/run-handle-pipe-prototype.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE 'handle-pipe-prototype')
+          if ($LASTEXITCODE -ne 0) { throw 'H08 bounded pipe verification failed under pwsh' }
+          $ps51=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+          & $ps51 -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/spikes/terminal/run-handle-pipe-prototype.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE 'handle-pipe-prototype-ps51')
+          if ($LASTEXITCODE -ne 0) { throw 'H08 bounded pipe verification failed under PowerShell 5.1' }
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
