@@ -20,7 +20,6 @@ import {
   PluginCatalogHeader, PluginCategoryNav, PluginPlacementNav, PluginStatusFilters,
 } from './plugin-catalog/catalog-controls';
 import { PluginCatalogItems } from './plugin-catalog/catalog-items';
-import { WORKBENCH_CATALOG_PLACEMENTS } from '../../../../packages/contracts/project-workbench-regions.ts';
 import './PluginPanel.css';
 import './plugin-catalog/catalog-responsive.css';
 
@@ -103,7 +102,7 @@ export function PluginPanel() {
   // revision 是注册表订阅信号：状态变化后重新读取唯一插件事实与位置投影。
   void revision;
   const projection = useMemo(() => ready
-    ? projectPluginCatalog({ ...registry.pluginCatalogFacts(), declarations: WORKBENCH_CATALOG_PLACEMENTS })
+    ? projectPluginCatalog(registry.pluginCatalogFacts())
     : EMPTY_PROJECTION,
     [registry, ready, revision, hostRevision]);
   const items = projection.rows.map(toCatalogItem);
