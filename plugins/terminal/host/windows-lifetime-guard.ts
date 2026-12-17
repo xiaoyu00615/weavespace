@@ -14,19 +14,25 @@ function live(child:ChildProcess):boolean {
     child.exitCode===null&&child.signalCode===null;
 }
 
-/** Internal retained-fork port. Does not authorize any request or solve native PID reuse. */
-export async function attachWindowsLifetimeGuard(rawChild:unknown,rawOptions:unknown):Promise<Attachment> {
-  const cfg=exactData(rawOptions,['jobModuleEntry','deadlineMs']);
+export type GuardOptions=Readonly<{jobModuleEntry:string;deadlineMs:number}>;
+export function decodeGuardOptions(raw:unknown):GuardOptions|null {
+  const cfg=exactData(raw,['jobModuleEntry','deadlineMs']);
   if(!cfg||typeof cfg.jobModuleEntry!=='string'||!isAbsolute(cfg.jobModuleEntry)||
     cfg.jobModuleEntry.length>32767||cfg.jobModuleEntry.includes('\0')||
     typeof cfg.deadlineMs!=='number'||!Number.isSafeInteger(cfg.deadlineMs)||
-    cfg.deadlineMs<100||cfg.deadlineMs>60000||!(rawChild instanceof ChildProcess)||
-    !live(rawChild)||claimed.has(rawChild))throw Error('Invalid lifetime guard attachment');
+    cfg.deadlineMs<100||cfg.deadlineMs>60000)return null;
+  return Object.freeze({jobModuleEntry:cfg.jobModuleEntry,deadlineMs:cfg.deadlineMs});
+}
+/** Internal retained-fork port. Does not authorize any request or solve native PID reuse. */
+export async function attachWindowsLifetimeGuard(rawChild:unknown,rawOptions:unknown,onFault?:()=>void):Promise<Attachment> {
+  const cfg=decodeGuardOptions(rawOptions);
+  if(!cfg||!(rawChild instanceof ChildProcess)||!live(rawChild)||claimed.has(rawChild)||
+    (onFault!==undefined&&typeof onFault!=='function'))throw Error('Invalid lifetime guard attachment');
   if(process.platform!=='win32'||process.arch!=='x64')return UNCONFIRMED;
   claimed.add(rawChild);
-  return observe(rawChild,cfg.jobModuleEntry,cfg.deadlineMs);
+  return observe(rawChild,cfg.jobModuleEntry,cfg.deadlineMs,onFault);
 }
-function observe(child:ChildProcess,jobModuleEntry:string,deadlineMs:number):Promise<Attachment> {
+function observe(child:ChildProcess,jobModuleEntry:string,deadlineMs:number,onFault?:()=>void):Promise<Attachment> {
   const pid=child.pid!;
   let thread:Worker;
   try {
@@ -71,7 +77,9 @@ function observe(child:ChildProcess,jobModuleEntry:string,deadlineMs:number):Pro
     return closeResult;
   }
   function fail():void {
+    const notify=attached&&!closing;
     invalid=true;settleAttach(UNCONFIRMED);void requestClose();settleClose(UNCONFIRMED);
+    if(notify){try{onFault?.();}catch{/* trusted observer cannot restore admission */}}
   }
   function onChildExit():void {childExited=true;void requestClose();checkComplete();}
   function onChildError():void {fail();}
@@ -95,7 +103,7 @@ function observe(child:ChildProcess,jobModuleEntry:string,deadlineMs:number):Pro
   thread.once('error',fail);
   thread.once('exit',code=>{
     threadExited=true;
-    if(code!==0||!proof||!closing)invalid=true;
+    if(code!==0||!proof||!closing)fail();
     if(!attachSettled)settleAttach(UNCONFIRMED);
     checkComplete();
   });

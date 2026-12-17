@@ -12,14 +12,14 @@ function pathValue(raw:unknown):raw is string {
 }
 /** Internal test/candidate composition, never directly exposed to renderer requests. */
 export function createWindowsPtyAdapter(raw:unknown) {
-  const cfg=exactData(raw,['ptyModuleEntry','jobModuleEntry','cwd','profileId','startupMs','cleanupMs']);
+  const cfg=exactData(raw,['ptyModuleEntry','jobModuleEntry','cwd','profileId','startupMs','cleanupMs','guard']);
   if(!cfg||!pathValue(cfg.ptyModuleEntry)||!pathValue(cfg.jobModuleEntry)||!pathValue(cfg.cwd)||
     (cfg.profileId!=='cmd'&&cfg.profileId!=='windows-powershell-5.1'))throw Error('Invalid PTY configuration');
   const ports=new WeakMap<object,ReturnType<typeof createPtyHostPort>>();
   const acquireOwner=createWindowsOwnerAdapter({
     workerEntry,workerArgs:[cfg.ptyModuleEntry,cfg.cwd,cfg.profileId],jobModuleEntry:cfg.jobModuleEntry,
     startupMs:cfg.startupMs,cleanupMs:cfg.cleanupMs,pty:true
-  },(handle,context,send)=>{
+  },cfg.guard,(handle,context,send)=>{
     const port=createPtyHostPort(context,send);
     ports.set(handle,port);return port;
   });

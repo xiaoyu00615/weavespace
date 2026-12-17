@@ -142,3 +142,30 @@ test('T03CC2G2-R06 actual PTY composition propagates guard before real shell and
     assert.deepEqual(await json(f.paths['outer-close']),{members:[]});
   });
 });
+
+test('T03CC2G2-V01 failed outer guard denies real PTY input and never initializes inner binding',async()=>{
+  await fixture('fail',async f=>{
+    const adapter=createWindowsPtyAdapter({...ptyOptions(f.root,f.inner.jobModuleEntry),guard:f.outer});
+    const {s,a,read}=f.start(adapter.acquire);
+    assert.notEqual((await s.start(a.handle)).phase,'running');
+    assert.equal(adapter.write(a.handle,'x'),false);
+    assert.equal(adapter.resize(a.handle,80,24),false);
+    assert.equal(adapter.interrupt(a.handle),false);
+    assert.equal(adapter.drainOutput(a.handle),null);
+    assert.deepEqual(await s.close(a.handle),unconfirmed);
+    assert.equal(await exists(f.paths['inner-init']),false);
+    assert.equal(read().phase,'closing');
+  });
+});
+test('T03CC2G2-V02 late outer proof after attachment deadline never admits inner owner',async()=>{
+  await fixture('stall',async f=>{
+    const {s,a,read}=f.start(createWindowsOwnerAdapter(f.inner,{...f.outer,deadlineMs:500}));
+    assert.notEqual((await s.start(a.handle)).phase,'running');
+    assert.deepEqual(await s.close(a.handle),unconfirmed);
+    await until(()=>exists(f.paths['outer-close']),10000);
+    assert.equal(await exists(f.paths['inner-init']),false);
+    assert.deepEqual(await json(f.paths['outer-close']),{members:[]});
+    assert.equal(read().phase,'closing');
+    assert.equal(canDeactivateTerminal(s.activity()),false);
+  });
+});

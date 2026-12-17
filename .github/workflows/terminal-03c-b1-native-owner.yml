@@ -96,7 +96,7 @@ jobs:
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/lifetime-guard-exit-code.txt"
           if ($rc -ne 0) { throw 'lifetime guard tests failed' }
-      - name: G2 existing owner admission and dual proof first RED
+      - name: G2 guarded owner GREEN and negative controls
         if: ${{ !cancelled() && steps.native_install.outcome == 'success' }}
         run: |
           git grep -nI -E 'createWindowsOwnerAdapter|createWindowsPtyAdapter|attachWindowsLifetimeGuard|windows-owner-process.ts' HEAD -- apps packages plugins tests/spikes/terminal | Set-Content "$env:SPIKE_EVIDENCE/guard-consumers.txt"
