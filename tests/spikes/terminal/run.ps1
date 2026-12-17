@@ -53,7 +53,7 @@ function Run-OwnedFixture([string]$kind,[string]$label) {
     $report=Join-Path $dir 'result.json';$j=$null;$p=$null;$canary=$null;$held=@{}
     $ok=$false;$failure=$null;$treeEvidence=$null;$interruptEvidence=$null;$ownedInfo=@()
     $admitted=$false;$interruptAdmitted=$false;$interruptVerified=$false;$treeReady=$false
-    $shellId=0L;$childId=0L
+    $ptyShellProcessId=0L;$childId=0L
     try{
         $j=[SpikeJob]::new()
         $p=Start-OwnedFixture -Argv @((Join-Path $here 'worker.cjs'),$kind,$report)
@@ -67,7 +67,7 @@ function Run-OwnedFixture([string]$kind,[string]$label) {
                 if($r){
                     if($r.phase -eq 'failed'){throw "worker reported failure: $($r.error)"}
                     if($r.phase -eq 'session-ready' -and !$admitted){
-                        $shellId=[long]$r.shellPid;Capture-Owned $j $held $shellId $true
+                        $ptyShellProcessId=[long]$r.shellPid;Capture-Owned $j $held $ptyShellProcessId $true
                         Capture-Job $j $held;Assert-NoOutsideConhost $j $p $held
                         $admitted=$true
                         Set-Content (Join-Path $dir 'session.go') 'GO'
@@ -83,7 +83,7 @@ function Run-OwnedFixture([string]$kind,[string]$label) {
                     if($r.phase -eq 'interrupt-returned' -and !$interruptVerified){
                         if(!$interruptAdmitted){throw 'interrupt return without child handle'}
                         $interruptEvidence.childExitedBeforeJobClose=$held[$childId].WaitForExit(8000)
-                        $interruptEvidence.shellAliveAfterInterrupt=!$held[$shellId].HasExited
+                        $interruptEvidence.shellAliveAfterInterrupt=!$held[$ptyShellProcessId].HasExited
                         if(!$interruptEvidence.childExitedBeforeJobClose -or !$interruptEvidence.shellAliveAfterInterrupt){throw 'Ctrl+C did not end child while keeping shell alive'}
                         $interruptVerified=$true
                         Set-Content (Join-Path $dir 'interrupt.checked') 'GO'
@@ -92,7 +92,7 @@ function Run-OwnedFixture([string]$kind,[string]$label) {
                         if(!$admitted){throw 'tree without session admission'}
                         $childId=[long]$r.childPid;Capture-Owned $j $held $childId $true
                         Capture-Job $j $held;Assert-NoOutsideConhost $j $p $held
-                        $treeEvidence=@{worker=$j.Contains($p);shell=$j.Contains($held[$shellId]);descendant=$j.Contains($held[$childId]);unrelatedOutside=!$j.Contains($canary)}
+                        $treeEvidence=@{worker=$j.Contains($p);shell=$j.Contains($held[$ptyShellProcessId]);descendant=$j.Contains($held[$childId]);unrelatedOutside=!$j.Contains($canary)}
                         if(!$treeEvidence.worker -or !$treeEvidence.shell -or !$treeEvidence.descendant -or !$treeEvidence.unrelatedOutside){throw 'ownership containment failed'}
                         $treeReady=$true;break
                     }
@@ -109,7 +109,7 @@ function Run-OwnedFixture([string]$kind,[string]$label) {
             $r=Get-Content -Raw $report|ConvertFrom-Json
             if($p.ExitCode -ne 0 -or $r.phase -ne 'passed'){throw "worker exit $($p.ExitCode): $($r.error)"}
             if($kind -eq 'interrupt' -and !$interruptVerified){throw 'missing independent Ctrl+C process proof'}
-            if(!$held[$shellId].HasExited){throw 'shell survived natural exit case before Job close'}
+            if(!$held[$ptyShellProcessId].HasExited){throw 'shell survived natural exit case before Job close'}
             if($kind -eq 'race'){
                 $race=@($r.checks|Where-Object {$_.name -eq 'concurrent-exit-input'})
                 if($race.Count -ne 1 -or $race[0].writes -le 0 -or !$race[0].exitObserved -or !$race[0].lateInputRejected){throw 'race proof missing'}
@@ -124,7 +124,7 @@ function Run-OwnedFixture([string]$kind,[string]$label) {
             if(!$exited){throw "held owned process $id survived Job close"}
         }
         if($kind -eq 'tree'){
-            $treeEvidence.workerExited=$p.HasExited;$treeEvidence.shellExited=$held[$shellId].HasExited
+            $treeEvidence.workerExited=$p.HasExited;$treeEvidence.shellExited=$held[$ptyShellProcessId].HasExited
             $treeEvidence.descendantExited=$held[$childId].HasExited;$treeEvidence.unrelatedAlive=!$canary.HasExited
             if(!$treeEvidence.workerExited -or !$treeEvidence.shellExited -or !$treeEvidence.descendantExited -or !$treeEvidence.unrelatedAlive){throw 'job close cleanup failed'}
         }
