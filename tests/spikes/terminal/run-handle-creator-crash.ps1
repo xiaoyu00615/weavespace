@@ -68,7 +68,7 @@ function Start-H07Creator([string]$Mode,[string]$CaseRoot){
         Assert-H07 $info.cleanupHandleAttached 'creator did not attach supervisor cleanup Job'
         Assert-H07 ($info.cleanupActiveProcesses -eq 0) 'cleanup Job not empty before target creation'
         Assert-H07 ($cleanup.GetActiveProcessCount() -eq 0) 'supervisor cleanup Job unexpectedly non-empty'
-        return [ordered]@{process=$process;cleanup=$cleanup;start=$start;create=$create;cleanupHandleFile=$cleanupHandleFile;readyCleanup=$readyCleanup;readyTarget=$readyTarget;release=$release;errorPath=$errorPath;marker=$marker}
+        return [ordered]@{process=$process;cleanup=$cleanup;creatorPSVersion=$info.creatorPSVersion;creatorOSVersion=$info.creatorOSVersion;start=$start;create=$create;cleanupHandleFile=$cleanupHandleFile;readyCleanup=$readyCleanup;readyTarget=$readyTarget;release=$release;errorPath=$errorPath;marker=$marker}
     }catch{
         if($process){try{if(!$process.HasExited){$process.Kill();[void]$process.WaitForExit(5000)}}catch{};try{$process.Dispose()}catch{}}
         try{$cleanup.Dispose()}catch{}
@@ -96,7 +96,7 @@ function Invoke-H07BeforeCreate {
         Wait-H07Count $c.cleanup 0
         Assert-H07 (!(Test-Path -LiteralPath $c.readyTarget) -and !(Test-Path -LiteralPath $c.marker)) 'creator-before-create produced target'
         $c.cleanup.Dispose();$cleanupClosed=$true
-        [ordered]@{creatorKilledBeforeCreate=$true;targetCreated=$false;markerAbsent=$true;cleanupJobEmpty=$true}
+        [ordered]@{creatorKilledBeforeCreate=$true;targetCreated=$false;markerAbsent=$true;cleanupJobEmpty=$true;creatorPSVersion=$c.creatorPSVersion;creatorOSVersion=$c.creatorOSVersion}
     }finally{
         if($c -and $c.process){try{Stop-H07Creator $c}catch{}}
         if($c -and !$cleanupClosed){try{$c.cleanup.Dispose()}catch{}}
@@ -130,7 +130,7 @@ function Invoke-H07CreatorExit([string]$Mode){
             Wait-H07Count $c.cleanup 0
             Assert-H07 (!(Test-Path -LiteralPath $c.marker)) 'job-list target executed'
             $c.cleanup.Dispose();$cleanupClosed=$true
-            [ordered]@{mode='job-list';targetInTerminalJob=$true;targetInCleanupJob=$true;duplicatedIdentityMatched=$true;creatorExitedBeforeResume=$true;targetExitedOnTerminalJobClose=$true;cleanupJobEmpty=$true;markerAbsent=$true}
+            [ordered]@{mode='job-list';targetInTerminalJob=$true;targetInCleanupJob=$true;duplicatedIdentityMatched=$true;creatorExitedBeforeResume=$true;targetExitedOnTerminalJobClose=$true;cleanupJobEmpty=$true;markerAbsent=$true;creatorPSVersion=$c.creatorPSVersion;creatorOSVersion=$c.creatorOSVersion}
         }else{
             $exited=[SpikeHandleSupervisor]::WaitSignaled($remoteTarget,250)
             Assert-H07 (!$exited) 'legacy suspended-assign target unexpectedly died with creator'
@@ -141,7 +141,7 @@ function Invoke-H07CreatorExit([string]$Mode){
             [SpikeHandleSupervisor]::Close($remoteTarget);$targetHandleClosed=$true;$remoteTarget=0
             Wait-H07Count $c.cleanup 0
             $c.cleanup.Dispose();$cleanupClosed=$true
-            [ordered]@{mode='unassigned';targetInTerminalJob=$false;targetInCleanupJob=$true;duplicatedIdentityMatched=$true;creatorExitedBeforeInnerAssign=$true;targetSurvivedCreatorExit=$true;supervisorTerminatedExactHandle=$true;cleanupJobEmpty=$true;markerAbsent=$true}
+            [ordered]@{mode='unassigned';targetInTerminalJob=$false;targetInCleanupJob=$true;duplicatedIdentityMatched=$true;creatorExitedBeforeInnerAssign=$true;targetSurvivedCreatorExit=$true;supervisorTerminatedExactHandle=$true;cleanupJobEmpty=$true;markerAbsent=$true;creatorPSVersion=$c.creatorPSVersion;creatorOSVersion=$c.creatorOSVersion}
         }
     }finally{
         if($c -and $c.process){try{Stop-H07Creator $c}catch{}}
@@ -161,6 +161,8 @@ try{
         platform=$env:OS
         pointerSize=[IntPtr]::Size
         psVersion=$PSVersionTable.PSVersion.ToString()
+        osVersion=[Environment]::OSVersion.Version.ToString()
+        osBuild=[Environment]::OSVersion.Version.Build
         creatorInAnyJob=[SpikeJob]::CreatorInAnyJob()
         cases=@($results.ToArray())
         passed=$results.Count
@@ -176,7 +178,7 @@ try{
     exit 0
 }catch{
     $results.Add([ordered]@{case='H07-FAIL';ok=$false;error=$_.Exception.Message;stack=$_.ScriptStackTrace})
-    $summary=[ordered]@{platform=$env:OS;pointerSize=[IntPtr]::Size;psVersion=$PSVersionTable.PSVersion.ToString();cases=@($results.ToArray());passed=0;failed=1;targetOpenedByPid=$false;targetTerminatedByPid=$false}
+    $summary=[ordered]@{platform=$env:OS;pointerSize=[IntPtr]::Size;psVersion=$PSVersionTable.PSVersion.ToString();osVersion=[Environment]::OSVersion.Version.ToString();osBuild=[Environment]::OSVersion.Version.Build;cases=@($results.ToArray());passed=0;failed=1;targetOpenedByPid=$false;targetTerminatedByPid=$false}
     $summary|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $root 'summary.json') -Encoding UTF8
     Write-Output "H07 FAIL: $($_.Exception.Message)"
     exit 1
