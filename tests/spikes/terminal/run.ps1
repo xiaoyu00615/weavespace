@@ -1,0 +1,79 @@
+param([Parameter(Mandatory=$true)][string]$Evidence)
+$ErrorActionPreference = 'Stop'
+$here = $PSScriptRoot
+Add-Type -Path (Join-Path $here 'SpikeJob.cs')
+$node = (Get-Command node -CommandType Application).Source
+$Evidence = [IO.Path]::GetFullPath($Evidence)
+New-Item -ItemType Directory -Force $Evidence | Out-Null
+function Start-OwnedFixture([string[]]$Argv) {
+    $start = [Diagnostics.ProcessStartInfo]::new()
+    $start.FileName = $node
+    $start.WorkingDirectory = $Evidence
+    $start.UseShellExecute = $false
+    $start.RedirectStandardInput = $true
+    foreach($a in $Argv){$start.ArgumentList.Add($a)}
+    $p = [Diagnostics.Process]::Start($start)
+    if(!$p){throw 'fixture process not started'}
+    return $p
+}
+function Wait-TreeReport($p,[string]$report){
+    $deadline = [DateTime]::UtcNow.AddSeconds(25)
+    while([DateTime]::UtcNow -lt $deadline){
+        if(Test-Path $report){
+            $r = Get-Content -Raw $report | ConvertFrom-Json
+            if($r.phase -eq 'tree-ready'){return $r}
+            if($r.phase -eq 'failed'){throw $r.error}
+        }
+        if($p.HasExited){throw "tree worker exited: $($p.ExitCode)"}
+        Start-Sleep -Milliseconds 100
+    }
+    throw 'tree-ready timeout'
+}
+$results = @()
+foreach($kind in @('cmd','powershell','interrupt','race','tree')){
+    $dir=Join-Path $Evidence $kind
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    $report=Join-Path $dir 'result.json'
+    $j=$null; $p=$null; $shell=$null; $child=$null; $canary=$null
+    $ok=$false; $failure=$null; $treeEvidence=$null
+    try{
+        $j=[SpikeJob]::new()
+        $p=Start-OwnedFixture -Argv @((Join-Path $here 'worker.cjs'),$kind,$report)
+        $j.Assign($p)
+        $p.StandardInput.WriteLine('GO');$p.StandardInput.Flush();$p.StandardInput.Close()
+        if($kind -eq 'tree'){
+            $canary=Start-OwnedFixture -Argv @('-e','setInterval(()=>{},1000)')
+            $r=Wait-TreeReport $p $report
+            $shell=[Diagnostics.Process]::GetProcessById([int]$r.shellPid)
+            $child=[Diagnostics.Process]::GetProcessById([int]$r.childPid)
+            # Open and retain handles before checking membership/exit, avoiding PID-only assertions.
+            $null=$shell.Handle; $null=$child.Handle; $null=$canary.Handle
+            $insideWorker=$j.Contains($p);$insideShell=$j.Contains($shell);$insideChild=$j.Contains($child)
+            $outsideCanary=!$j.Contains($canary)
+            $treeEvidence=@{worker=$insideWorker;shell=$insideShell;descendant=$insideChild;unrelatedOutside=$outsideCanary}
+            $treeEvidence | ConvertTo-Json | Set-Content (Join-Path $dir 'membership.json')
+            if(!$insideWorker -or !$insideShell -or !$insideChild -or !$outsideCanary){throw 'ownership containment failed'}
+            $j.Dispose();$j=$null
+            $w=$p.WaitForExit(8000);$s=$shell.WaitForExit(8000);$c=$child.WaitForExit(8000)
+            $treeEvidence.workerExited=$w;$treeEvidence.shellExited=$s;$treeEvidence.descendantExited=$c;$treeEvidence.unrelatedAlive=!$canary.HasExited
+            $treeEvidence | ConvertTo-Json | Set-Content (Join-Path $dir 'membership.json')
+            if(!$w -or !$s -or !$c -or $canary.HasExited){throw 'job close cleanup failed'}
+        }else{
+            if(!$p.WaitForExit(120000)){throw 'worker timed out'}
+            if(!(Test-Path $report)){throw "no worker report, exit $($p.ExitCode)"}
+            $r=Get-Content -Raw $report | ConvertFrom-Json
+            if($p.ExitCode -ne 0 -or $r.phase -ne 'passed'){throw "worker exit $($p.ExitCode): $($r.error)"}
+        }
+        $ok=$true
+    }catch{$failure=$_.Exception.Message}
+    finally{
+        if($j){$j.Dispose()}
+        foreach($proc in @($child,$shell,$p,$canary)){
+            if($null -ne $proc){try{if(!$proc.HasExited){$proc.Kill();$null=$proc.WaitForExit(5000)}}finally{$proc.Dispose()}}
+        }
+    }
+    $results+=@{case=$kind;ok=$ok;error=$failure;tree=$treeEvidence}
+    Write-Host "SPIKE $kind ok=$ok $failure"
+    $results | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $Evidence 'summary.json')
+}
+if($results.Count -ne 5 -or @($results|Where-Object {!$_.ok}).Count -ne 0){throw 'PTY feasibility gate failed; inspect first evidence'}
