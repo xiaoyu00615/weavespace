@@ -34,7 +34,8 @@ export function exactData(raw: unknown, keys: readonly string[]): Record<string,
   }
 }
 
-function opaqueId(value: unknown, max: number): value is string {
+/** @internal Terminal-only opaque identity syntax, not an authorization check. */
+export function opaqueId(value: unknown, max: number): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= max &&
     value.trim() === value && !/[\u0000-\u001f\u007f/\\:]/.test(value);
 }

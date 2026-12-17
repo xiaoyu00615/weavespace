@@ -131,3 +131,56 @@ test('T03BA-R07 invalid bounds and malformed input fail without reservation',asy
   assert.deepEqual(r.activity(),counts());
   assert.equal(reserve(r).status,'reserved');
 });
+
+test('T03BA-V01 operation tuple isolation and replay reflects latest immutable state',async()=>{
+  const r=await registry(),a=reserve(r,'b|c','a'),b=reserve(r,'c','a|b');
+  assert.equal(a.status,'reserved');assert.equal(b.status,'reserved');
+  assert.notEqual(a.session.sessionId,b.session.sessionId);
+  const running=(()=>{r.advance(a.handle,event(a.session,'approvalAccepted'));return r.advance(a.handle,event(a.session,'workerReady'));})();
+  const replay=reserve(r,'b|c','a');
+  assert.equal(replay.status,'replayed');assert.deepEqual(replay.session,running);
+  assert.equal(a.session.phase,'pendingApproval');assert.ok(Object.isFrozen(replay));
+  assert.throws(()=>{replay.session.phase='closed'},TypeError);
+  assert.equal(r.read('a',a.session.sessionId).phase,'running');
+  assert.equal(r.read('a|b',a.session.sessionId),null);
+  assert.deepEqual(r.activity(),counts(1,0,1));
+});
+test('T03BA-V02 exact bounded inputs and event copy reject malformed data without getters',async()=>{
+  const {createSessionRegistry,MAX_SESSION_LEDGER_RECORDS}=await module();
+  let reads=0;
+  for(const options of [null,{}, {maxActive:1,maxRecords:MAX_SESSION_LEDGER_RECORDS+1},{maxActive:1,maxRecords:2,extra:true},{get maxActive(){reads++;return 1},maxRecords:2}]){
+    assert.throws(()=>createSessionRegistry(options));
+  }
+  const r=await registry(),a=reserve(r);
+  for(const value of ['x'.repeat(257),' x','x/y','x\\y','x:y','x\u0000y',1,{}]){
+    assert.equal(r.reserve(value,'root-a',intent('op-2')).status,'invalid');
+    assert.equal(r.reserve('client-a',value,intent('op-2')).status,'invalid');
+  }
+  assert.equal(r.reserve('client-a','root-a',{...intent('op-2'),get projectId(){reads++;return 'project-a'}}).status,'invalid');
+  assert.equal(r.advance(a.handle,{...event(a.session,'approvalAccepted'),get kind(){reads++;return 'approvalAccepted'}}),null);
+  assert.equal(r.advance(a.handle,{...event(a.session,'approvalAccepted'),extra:true}),null);
+  assert.equal(reads,0);
+  assert.deepEqual(r.activity(),counts(1));
+  assert.equal(reserve(r,'op-2').status,'reserved');
+});
+test('T03BA-V03 sealed ledger preserves terminal history and closing fault without resurrection',async()=>{
+  const r=await registry(),a=reserve(r),b=reserve(r,'op-2');
+  r.advance(a.handle,event(a.session,'closeRequested'));
+  r.confirmCleanup(a.handle);
+  r.advance(b.handle,event(b.session,'faultObserved'));
+  r.seal();
+  assert.equal(r.read('client-a',a.session.sessionId).phase,'closed');
+  assert.equal(r.read('client-a',b.session.sessionId).faulted,true);
+  assert.deepEqual(r.activity(),counts(0,0,0,1));
+  assert.equal(r.advance(b.handle,event(b.session,'cleanupConfirmed')),null);
+  assert.equal(r.confirmCleanup(b.handle).phase,'failed');
+  assert.equal(r.reserve('client-a','root-identity-a',intent()).status,'sealed');
+  assert.deepEqual(r.activity(),counts());
+});
+test('T03BA-V04 reentrant validation cannot reserve after irreversible seal',async()=>{
+  const r=await registry();
+  const raw=new Proxy(intent(),{getOwnPropertyDescriptor(target,key){r.seal();return Reflect.getOwnPropertyDescriptor(target,key)}});
+  assert.equal(r.reserve('client-a','root-a',raw).status,'sealed');
+  assert.deepEqual(r.activity(),counts());
+  assert.equal(reserve(r).status,'sealed');
+});

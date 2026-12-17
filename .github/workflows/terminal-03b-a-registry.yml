@@ -39,7 +39,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'root install failed' }
           npm run typecheck 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/typecheck.log"
           if ($LASTEXITCODE -ne 0) { throw 'typecheck failed' }
-      - name: Run first session ledger RED and unchanged contracts
+      - name: Run session ledger GREEN and unchanged contracts
         run: |
           node --experimental-strip-types --test tests/spikes/terminal/contracts/terminal-session-registry.test.mjs tests/spikes/terminal/contracts/terminal-session-state.test.mjs tests/spikes/terminal/contracts/terminal-contract.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/state.tap"
           $rc=$LASTEXITCODE
