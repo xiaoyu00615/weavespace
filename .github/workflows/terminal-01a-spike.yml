@@ -35,11 +35,12 @@ jobs:
           node -p 'JSON.stringify({node:process.version,arch:process.arch,abi:process.versions.modules,napi:process.versions.napi,os:require("node:os").release()})' | Set-Content "$env:SPIKE_EVIDENCE/platform.json"
           Push-Location tests/spikes/terminal
           try {
-            npm install --package-lock-only --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
-            if ($LASTEXITCODE -ne 0) { throw 'lock resolution failed' }
+            $lockHash = (Get-FileHash package-lock.json -Algorithm SHA256).Hash
             Copy-Item package-lock.json "$env:SPIKE_EVIDENCE/package-lock.json"
-            npm ci --ignore-scripts --no-audit --no-fund
+            npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
             if ($LASTEXITCODE -ne 0) { throw 'isolated npm ci failed' }
+            if ((Get-FileHash package-lock.json -Algorithm SHA256).Hash -ne $lockHash) { throw 'locked dependency bytes changed' }
+            Write-Host "Frozen spike lock SHA256 $lockHash"
             node -e 'for(const n of ["node-pty","@xterm/xterm","@xterm/addon-fit"]){const p=require("./node_modules/"+n+"/package.json");console.log(JSON.stringify({name:p.name,version:p.version,license:p.license,scripts:p.scripts,dependencies:p.dependencies,peerDependencies:p.peerDependencies}))}' | Set-Content "$env:SPIKE_EVIDENCE/packages.ndjson"
             Get-ChildItem node_modules/node-pty -Recurse -File -Include *.node,*.dll,OpenConsole.exe | ForEach-Object { [PSCustomObject]@{file=$_.FullName.Substring((Get-Location).Path.Length);sha256=(Get-FileHash -Algorithm SHA256 $_.FullName).Hash} } | ConvertTo-Json -Depth 3 | Set-Content "$env:SPIKE_EVIDENCE/native-files.json"
             node -e 'require("node-pty");console.log("native load without install scripts PASS")' 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/native-load.txt"
