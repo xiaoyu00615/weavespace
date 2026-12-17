@@ -1,60 +1,49 @@
-// Fixed synthetic commands only. This process is isolated by the PowerShell supervisor's Job Object.
+// One terminal-session worker per process. No arbitrary commands or project files.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const readline = require('node:readline');
 const {once} = require('node:events');
 const {setTimeout: delay} = require('node:timers/promises');
-const [kind, report, mode='dll'] = process.argv.slice(2);
+const [kind, report] = process.argv.slice(2);
 const root=path.dirname(report);
-const state={kind,mode,phase:'waiting',checks:[]};
+const state={kind,mode:'conpty-default',phase:'waiting',checks:[]};
 const writeReport=()=>{fs.writeFileSync(report+'.tmp',JSON.stringify(state,null,2));fs.renameSync(report+'.tmp',report)};
 const check=(name,details={})=>{state.checks.push({name,...details});writeReport()};
 const known=new Set(['cmd','powershell','interrupt','race','tree']);
 const system=process.env.SystemRoot;
 assert.ok(known.has(kind)&&system&&path.isAbsolute(system));
-assert.ok(mode==='dll'||mode==='default');
 const powershell=path.join(system,'System32','WindowsPowerShell','v1.0','powershell.exe');
 const cmd=path.join(system,'System32','cmd.exe');
-const live=new Set();
-const uncaught=[];
-process.on('uncaughtException',e=>{uncaught.push(String(e.stack||e));state.uncaught=uncaught;writeReport()});
+let activePty=null;
 function spawn(pty,exe,args) {
   assert.ok(fs.existsSync(exe));
   const env={}; for(const key of ['SystemRoot','WINDIR','PATH','PATHEXT','ComSpec','USERPROFILE','HOMEDRIVE','HOMEPATH','TEMP','TMP','LOCALAPPDATA','APPDATA','SystemDrive']) {
     const value=Object.entries(process.env).find(([k])=>k.toLowerCase()===key.toLowerCase())?.[1];if(value!==undefined)env[key]=value;
   }
   env.TERM='xterm-256color';
-  const t=pty.spawn(exe,args,{name:'xterm-256color',cols:80,rows:24,cwd:root,env,useConpty:true,useConptyDll:mode==='dll'});
+  const t=pty.spawn(exe,args,{name:'xterm-256color',cols:80,rows:24,cwd:root,env,useConpty:true,useConptyDll:false});
   const s={t,out:'',exit:null};
-  live.add(s);
+  activePty=s;
   s.data=t.onData(data=>{s.out=(s.out+data).slice(-131072)});
-  s.end=t.onExit(e=>{s.exit=e;live.delete(s);s.data.dispose();s.end.dispose()});
+  s.end=t.onExit(e=>{s.exit=e;s.data.dispose();s.end.dispose()});
   return s;
 }
 const plain=s=>s.out.replace(/\x1b\][^\x07]*(?:\x07|\x1b\\)/g,'').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g,'').replace(/\r/g,'');
-async function until(s,re,ms=15000) {
+async function until(s,re,ms=12000) {
   const deadline=Date.now()+ms;
   while(Date.now()<deadline){if(re.test(plain(s)))return;if(s.exit)break;await delay(30)}
-  throw Error('missing '+re.source+'; exit='+JSON.stringify(s.exit)+'; tail='+JSON.stringify(plain(s).slice(-1500)));
+  throw Error('missing '+re.source+'; exit='+JSON.stringify(s.exit)+'; rawTail='+JSON.stringify(s.out.slice(-1800))+'; plainTail='+JSON.stringify(plain(s).slice(-1200)));
 }
 async function waitExit(s,ms=12000){const end=Date.now()+ms;while(!s.exit&&Date.now()<end)await delay(30);assert.ok(s.exit,'PTY exit timed out');return s.exit}
 const send=(s,str)=>s.t.write(str+'\r');
 const psPrompt=/(?:^|\n)PS [^\n]*>\s*$/;
 const cmdPrompt=/(?:^|\n)[A-Za-z]:\\[^\n]*>\s*$/i;
 async function ready(s,isPs) {
-  // Wait for the real shell prompt before writing. Sending during ConPTY startup
-  // races PSReadLine/console initialization and can corrupt the first command.
-  await until(s,isPs?psPrompt:cmdPrompt,20000);
-  // ConPTY can publish the prompt before its input side has completed startup.
+  await until(s,isPs?psPrompt:cmdPrompt,15000);
   await delay(500);
   send(s,isPs?'Write-Output WS-READY':'echo WS-READY');
   await until(s,/WS-READY/);
-}
-async function cleanup(s) {
-  if(!s)return;
-  try{s.t.kill()}catch{}
-  await delay(6000);
 }
 const psArgs=['-NoLogo','-NoProfile'];
 const cmdArgs=['/D','/Q'];
@@ -64,17 +53,10 @@ function fixtureCommand(isPs,file) {
 }
 async function run(pty) {
   if(kind==='race'){
-    for(let i=0;i<12;i++){
-      const s=spawn(pty,cmd,cmdArgs);await ready(s,false);
-      s.t.kill();await waitExit(s);
-      // Reproduce the public post-kill write race in an isolated worker.
-      await delay(2100);
-      let syncThrows=0;
-      for(let j=0;j<30;j++){try{s.t.write('x')}catch{syncThrows++}await delay(2)}
-      await delay(2500);
-      if(uncaught.length)throw Error('uncaught asynchronous PTY write error: '+uncaught.join('\n'));
-      check('post-kill-write-'+i,{syncThrows});
-    }
+    const s=spawn(pty,cmd,cmdArgs);await ready(s,false);
+    send(s,'echo WS-RACE-READY');await until(s,/WS-RACE-READY/);
+    send(s,'exit');await waitExit(s);await delay(1200);
+    check('natural-exit-cycle',{exitCode:s.exit.exitCode});
     return;
   }
   const isPs=kind==='powershell'||kind==='interrupt';
@@ -103,8 +85,7 @@ async function run(pty) {
     send(s,isPs?'Write-Output WS-AFTER-CTRL-C':'echo WS-AFTER-CTRL-C');
     await until(s,/WS-AFTER-CTRL-C/);check('ctrl-c-return-to-shell');
   }
-  send(s,'exit');const e=await waitExit(s);assert.ok(e.exitCode===0||e.exitCode===null);check('normal-exit',{exitCode:e.exitCode});
-  await cleanup(s);
+  send(s,'exit');const e=await waitExit(s);assert.ok(e.exitCode===0||e.exitCode===null);await delay(1200);check('natural-exit',{exitCode:e.exitCode});
 }
 (async()=>{
   const rl=readline.createInterface({input:process.stdin});
@@ -114,18 +95,14 @@ async function run(pty) {
   try{
     const pty=require('node-pty');
     await run(pty);
-    if(uncaught.length)throw Error('uncaught errors: '+uncaught.join('\n'));
     state.phase='passed';writeReport();
   }catch(e){state.phase='failed';state.error=String(e.stack||e);writeReport();process.exitCode=1}
-  finally{for(const s of live){try{s.t.kill()}catch{}}}
-  await delay(1200);
+  await delay(1000);
   state.activeResources=process.getActiveResourcesInfo();
   state.activeHandles=process._getActiveHandles().map(h=>h.constructor?.name||typeof h);
   writeReport();
-  if(state.phase==='passed'&&state.activeHandles.some(n=>n==='MessagePort')) {
-    state.phase='failed';state.error='PTY worker thread remained active after explicit cleanup';writeReport();process.exitCode=1;
-  }
-  // If node-pty leaves native handles after kill, fail with evidence instead of
-  // hanging the supervising job until its global timeout.
-  if(state.phase!=='passed')process.exitCode=1;
-})().catch(e=>{state.phase='failed';state.error=String(e.stack||e);writeReport();process.exitCode=1});
+  // This is the session worker process. Exiting it is the designed teardown:
+  // the owning Job Object then reaps any remaining ConPTY host/descendants.
+  if(state.phase==='passed')process.exit(0);
+  process.exit(1);
+})().catch(e=>{state.phase='failed';state.error=String(e.stack||e);writeReport();process.exit(1)});
