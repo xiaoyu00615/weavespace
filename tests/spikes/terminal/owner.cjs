@@ -15,7 +15,7 @@ const env=Object.fromEntries(keys.filter(k=>process.env[k]!==undefined).map(k=>[
 env.TERM='xterm-256color';
 const write=(file,value)=>{fs.writeFileSync(file+'.tmp',JSON.stringify(value,null,2));fs.renameSync(file+'.tmp',file)};
 const alive=pid=>{try{process.kill(pid,0);return true}catch(e){return e.code==='EPERM'}};
-async function waitReport(){
+async function waitReport(worker){
   const end=Date.now()+30000;
   while(Date.now()<end){
     if(fs.existsSync(workerReport)){
@@ -50,7 +50,7 @@ async function waitGone(pids,ms=10000){
     // Worker blocks on stdin until the Host assigns it to the Job Object.
     job.assign(worker.pid);
     worker.stdin.write('GO\n');worker.stdin.end();
-    const tree=await waitReport();
+    const tree=await waitReport(worker);
     const pids=job.pids();
     const required=[worker.pid,tree.shellPid,tree.childPid];
     const missing=required.filter(pid=>!pids.includes(pid));
