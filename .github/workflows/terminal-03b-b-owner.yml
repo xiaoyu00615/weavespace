@@ -1,7 +1,7 @@
 name: WeaveSpace TERMINAL-03B-B inert owner supervision
 on:
   push:
-    branches: [feat/terminal-03b-b-owner-red, feat/terminal-03c-pre]
+    branches: [feat/terminal-03b-b-owner-red, feat/terminal-03c-pre, feat/terminal-03c-a-worker-red]
   workflow_dispatch:
 permissions:
   contents: read
@@ -39,9 +39,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'root install failed' }
           npm run typecheck 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/typecheck.log"
           if ($LASTEXITCODE -ne 0) { throw 'typecheck failed' }
-      - name: Run owner supervision GREEN and unchanged contracts
+      - name: Run worker lifecycle and unchanged contracts
         run: |
-          node --experimental-strip-types --test --test-timeout=10000 tests/spikes/terminal/contracts/terminal-session-owner.test.mjs tests/spikes/terminal/contracts/terminal-session-registry.test.mjs tests/spikes/terminal/contracts/terminal-session-state.test.mjs tests/spikes/terminal/contracts/terminal-contract.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/state.tap"
+          node --experimental-strip-types --test --test-timeout=10000 tests/spikes/terminal/contracts/terminal-worker-lifecycle.test.mjs tests/spikes/terminal/contracts/terminal-session-owner.test.mjs tests/spikes/terminal/contracts/terminal-session-registry.test.mjs tests/spikes/terminal/contracts/terminal-session-state.test.mjs tests/spikes/terminal/contracts/terminal-contract.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/state.tap"
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/exit-code.txt"
           if ($rc -ne 0) { throw 'pure lifecycle tests failed' }
