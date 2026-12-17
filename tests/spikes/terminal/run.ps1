@@ -2,7 +2,14 @@ param([Parameter(Mandatory=$true)][string]$Evidence)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 Add-Type -Path (Join-Path $here 'SpikeJob.cs')
-$node = (Get-Command node -CommandType Application).Source
+# Resolve the executable that actually ran, not the array of every PATH match.
+$node = & node -p 'process.execPath'
+if ($LASTEXITCODE -ne 0 -or $node -isnot [string] -or ![IO.Path]::IsPathFullyQualified($node) -or !(Test-Path -LiteralPath $node -PathType Leaf)) {
+    throw 'Failed to resolve exactly one existing Node executable'
+}
+$version = & $node --version
+if ($LASTEXITCODE -ne 0 -or $version -ne 'v22.23.5') { throw 'Resolved Node version mismatch' }
+Write-Host "Resolved one Node executable: $node ($version)"
 $Evidence = [IO.Path]::GetFullPath($Evidence)
 New-Item -ItemType Directory -Force $Evidence | Out-Null
 function Start-OwnedFixture([string[]]$Argv) {
