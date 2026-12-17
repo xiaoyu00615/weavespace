@@ -17,7 +17,7 @@ New native-handle-legacy-boundary.test.mjs invokes actual existing Windows owner
 | H04 | Prototype | Fixed inert marker absent before explicit admission; exact Job membership first; no shell or user command |
 | H05 | Prototype | Create/attribute/association/resume failures; no admitted process, close original handles once; exact release proof or uncertainty; no foreign process kill |
 | H06 | Prototype | Close/terminate only private owned Job or retained handle; real independent canary remains alive and responsive; wait on original process and empty Job proof |
-| H07 | Prototype/standalone | Controlled creator death before/after creation/association/resume, independently observe original handle and cleanup; no assertion of atomic crash rollback from docs or runner confound |
+| H07 | Prototype/standalone — PASS | Windows x64 creator-before-create, creation-time JOB_LIST then creator exit before resume, and outer-only suspended-create/assign negative control; original HANDLE identity/cleanup proven; see native-handle-07-red.md |
 | H08 | Integration PRE | Documented private bounded IPC compatible with current generation/owner protocol, abort/late readiness/deadlines, no private Node fork internals |
 | H09 | Prototype/integration | Unsupported OS/build/native failure fails closed, no legacy PID fallback or arbitrary executable surface |
 | H10 | Regression | Existing 60 native and dual-platform 187 each unchanged, then full integration/P0 gates when production changes |
@@ -44,3 +44,9 @@ Actual summary: Windows_NT, x64, PS5.1 5.1.26100.33822, creatorInAnyJob=true. H0
 The CI creator itself was in an inherited runner Job. Results are not independent local-Windows evidence. H07 remains gated on the corrected prototype VERIFY passing.
 
 The first minimal R1 rerun (candidate 253716eed7c0d9660cc9725d6b6daddd5c5bcafd; Run 50081298106) reached the prototype but exposed a second test-only diagnostic defect: after releasing the worker fixture, the diagnostic closure queried WaitExited/DiagnosticId on the disposed wrapper. The second failure is preserved; it is not a native API or production regression. Successor c70cbd8d2c8043b7d4d55af5655a7c4d9019ed92 snapshots worker/owner diagnostic IDs and the worker's identity-bound exit result before disposal, then diagnostics use only those immutable scalar observations after handle release. No assertion weakened. Its CI result is pending at time of this evidence update.
+
+
+## H07 VERIFY FINAL / H08 next
+H07 is closed on fixed candidate `5b703321acfbeddefe0f6a0320117b3ebf838c30`. Native Run 50087734339 (job 154425301773) passed H07-A/B/C; dual Run 50087734095 passed Windows 187/187 (job 154425301339) and Ubuntu 187/187 (job 154425302095). Native TAP 48/48; zero fail/cancel/skip/TODO. Artifact 17132965644 SHA256 `1e4d2c133426ee11983a8d48563a948f15563ce41642775d1eaa1a1a89bfa19f`, ZIP CRC PASS. Full evidence and exact control semantics are in native-handle-07-red.md.
+
+H08 is now the next gate: integration PRE only. Fixed-source review must map both PID-based assignment boundaries, preserve the one SessionRegistry/SessionSupervisor and WorkerLifecycle, retain session+generation-bound owner messages and current abort/late-ready/deadline behavior, and define a bounded private transport without Node private fork internals. H08 must not change the production launcher or enable terminal execution. H02 migration remains HOLD until a separately approved implementation and RED/GREEN evidence. H09 fail-closed and H10 full regression remain open. No main merge, release, DSH or V0.2.
