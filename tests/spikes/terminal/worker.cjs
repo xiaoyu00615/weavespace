@@ -38,7 +38,7 @@ async function until(s,re,ms=12000) {
 async function waitExit(s,ms=12000){const end=Date.now()+ms;while(!s.exit&&Date.now()<end)await delay(30);assert.ok(s.exit,'PTY exit timed out');return s.exit}
 const send=(s,str)=>s.t.write(str+'\r');
 const psPrompt=/(?:^|\n)PS [^\n]*>\s*$/;
-const cmdPrompt=/(?:^|\n)[A-Za-z]:\\[^\n]*>\s*$/i;
+const cmdPrompt=/[A-Za-z]:\\[^\n]*>\s*$/i;
 async function ready(s,isPs) {
   // Seed a deterministic readiness marker in the shell's startup command, not
   // by racing the first interactive keystroke against ConPTY initialization.
