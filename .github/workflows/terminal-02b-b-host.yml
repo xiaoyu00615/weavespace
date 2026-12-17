@@ -33,16 +33,51 @@ jobs:
           "SPIKE_EVIDENCE=$evidence" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           git grep -nI -E 'LocalHostExtension|createLocalExtension|localExtension|/api/extensions/ai/availability|closeAllConnections' HEAD -- apps packages plugins tests tools .github/workflows | Set-Content "$evidence/consumers.txt"
           if ($LASTEXITCODE -ne 0) { throw 'consumer inventory failed' }
-      - name: Run real Host lifecycle first RED
+      - name: Run real Host lifecycle GREEN and verification
         run: |
           node --experimental-strip-types --test tests/spikes/terminal/contracts/host-extension-lifecycle.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/host.tap"
           $code = $LASTEXITCODE
           "$code" | Set-Content "$env:SPIKE_EVIDENCE/exit-code.txt"
           if ($code -ne 0) { throw 'Host lifecycle contracts failed' }
-      - name: Preserve first evidence
+      - name: Preserve focused evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: terminal-02bb-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.SPIKE_EVIDENCE }}
           if-no-files-found: error
+
+  host-build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Install locked root dependencies and typecheck Host
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          npm ci
+          if ($LASTEXITCODE -ne 0) { throw 'root install failed' }
+          npm run typecheck
+          if ($LASTEXITCODE -ne 0) { throw 'core typecheck failed' }
+          npm --prefix apps/server run typecheck
+          if ($LASTEXITCODE -ne 0) { throw 'Host typecheck failed' }
+      - name: Existing real Host security and Store lifecycle controls
+        run: |
+          node --experimental-strip-types --test tests/spikes/terminal/security/origin-boundary.test.mjs tests/suites/49-s11ux02b03r1-fixes.test.ts 2>&1 | Tee-Object host-regression.tap
+          if ($LASTEXITCODE -ne 0) { throw 'Host regression failed' }
+      - name: Preserve regression logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminal-02bb-host-regression-${{ github.run_id }}-${{ github.run_attempt }}
+          path: host-regression.tap
+          if-no-files-found: warn

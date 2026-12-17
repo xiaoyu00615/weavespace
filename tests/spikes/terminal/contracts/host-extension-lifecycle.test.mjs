@@ -115,3 +115,44 @@ test('T02BB-R06 named shutdown attempts every owner even after a close error and
   await assert.rejects(host.close());
   assert.equal(calls.length,2);
 });
+
+test('T02BB-V01 closing Host revokes in-flight authorization before owner cleanup',async()=>{
+  let entered,request,release,authorizedAtClose;
+  const ready=new Promise(resolve=>{entered=resolve});
+  const pending=new Promise(resolve=>{release=resolve});
+  const host=await createShellServer({port:0,managed,localExtensionFactories:[descriptor('fixture',()=>({
+    async handlePost(p,b,r){request=r;entered();await pending;return reply('fixture')},
+    async close(){authorizedAtClose=request?.isAuthorized();release();}
+  }))]});
+  const response=post(host,path('fixture')).catch(()=>null);
+  try{
+    await Promise.race([ready,new Promise((_,reject)=>{const timer=setTimeout(()=>reject(Error('request did not enter')),4000);timer.unref()})]);
+    assert.equal(request.isAuthorized(),true);
+    await host.close();
+    assert.equal(authorizedAtClose,false);
+    assert.equal(request.isAuthorized(),false);
+    await response;
+  }finally{release();await host.close();}
+});
+test('T02BB-V02 fixture-only availability and throwing handler never cross owners',async()=>{
+  let calls=0;
+  await withHost({localExtensionFactories:[
+    descriptor('fixture',()=>({async handlePost(){calls++;throw Error('synthetic handler failure')}})),
+    descriptor('other',()=>({async handlePost(){throw Error('wrong owner')}}))
+  ]},async h=>{
+    assert.equal(await availability(h),false);
+    assert.equal((await post(h,path('ai'))).status,404);
+    const failed=await post(h,path('fixture'));
+    assert.equal(failed.status,500);
+    assert.doesNotMatch(JSON.stringify(failed.body),/synthetic handler failure/);
+    assert.equal(calls,1);
+  });
+});
+test('T02BB-V03 invalid definitions rejected before managed resource construction',async()=>{
+  let resources=0;
+  const unusable={create(){resources++;throw Error('must not construct')}};
+  for(const definitions of [null,[descriptor('AI',noSideEffects)],[descriptor('fixture',null)],[null],Array.from({length:33},(_,i)=>descriptor('fixture-'+i,noSideEffects))]){
+    await assert.rejects(createShellServer({port:0,managed:unusable,localExtensionFactories:definitions}),/Invalid local extension configuration/);
+  }
+  assert.equal(resources,0);
+});

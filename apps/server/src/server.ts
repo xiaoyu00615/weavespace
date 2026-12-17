@@ -144,21 +144,9 @@ export interface DocumentDto {
 
 import {observeFileMutation,type FileMutationObserver,type FileMutationReceipt} from './file-mutation-observer.ts';
 
-export interface LocalHostExtensionRequest {
-  readonly clientKey:string;
-  readonly isAuthorized:()=>boolean;
-  readonly signal:AbortSignal;
-  readonly stream:(event:unknown)=>void;
-}
-export interface LocalHostExtension {
-  handlePost(path:string,body:Record<string,unknown>,request:LocalHostExtensionRequest):Promise<{readonly httpStatus:number;readonly body:unknown}|null>;
-}
-export interface LocalHostExtensionDeps {
-  readonly actorId:string;
-  readonly runtime:ProjectRuntime;
-  readonly permission:PermissionService;
-  readonly isDisposed:()=>boolean;
-}
+import { prepareLocalExtensionFactories, createLocalHostExtensions, type LocalHostExtension, type LocalHostExtensionDeps, type LocalHostExtensionFactory } from './local-host-extensions.ts';
+export type { LocalHostExtension, LocalHostExtensionDeps, LocalHostExtensionRequest, LocalHostExtensionFactory } from './local-host-extensions.ts';
+
 export interface ShellServerOptions {
   /** Trusted internal diagnostic sink; never supplied by a request. */
   readonly diagnosticLogger?: Logger;
@@ -166,6 +154,8 @@ export interface ShellServerOptions {
   readonly diagnosticRecorder?: ReturnType<typeof import('../../../packages/observability/index.ts').createDiagnosticRecorder>;
   /** Optional trusted local extension, composed once by startup. */
   readonly createLocalExtension?: (deps:LocalHostExtensionDeps)=>LocalHostExtension;
+  /** Trusted named owners, mutually exclusive with the legacy factory. */
+  readonly localExtensionFactories?: readonly LocalHostExtensionFactory[];
   /** Trusted internal extension seam, never supplied by an HTTP request. */
   readonly fileMutationObserver?: FileMutationObserver;
   /** Legacy：受信任的项目根，只能来自启动配置，不能来自请求。 */
@@ -847,6 +837,7 @@ function parseClientInstanceId(body: Record<string, unknown>): string | null {
 }
 
 export async function createShellServer(options: ShellServerOptions): Promise<ShellServer> {
+  const extensionFactories=prepareLocalExtensionFactories(options.createLocalExtension,options.localExtensionFactories);
   const actorId = options.actorId ?? 'local-user';
   const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY;
   const bindHost = options.host ?? '127.0.0.1';
@@ -1070,11 +1061,7 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
   let disposed = false;
   const diagnosticReader=managedFileStore&&!options.managedStore?.storeIo&&options.diagnosticRecorder&&options.diagnosticRecorder.logger===options.diagnosticLogger?createDiagnosticReader(options.diagnosticRecorder):undefined;
   let diagnosticHistoryState:()=> 'ready'|'memory-only'|'degraded'=()=> 'memory-only';
-  let localExtension:LocalHostExtension|undefined;
-  if(runtime&&options.createLocalExtension){
-    try{localExtension=options.createLocalExtension({actorId,runtime,permission,isDisposed:()=>disposed});}
-    catch{process.stderr.write('[extension] optional local extension unavailable\n');}
-  }
+
 
 
   /** Provider 解析：托管模式按 Runtime 现查（不再是启动时的 Map 快照）。 */
@@ -2120,7 +2107,7 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
     if (method === 'GET' && pathname === '/api/extensions/ai/availability') {
       sendJson(res, 200, {
         status: 'APPLIED',
-        available: localExtension !== undefined && !disposed,
+        available: localExtensions.available('ai') && !disposed,
       });
       return;
     }
@@ -2839,7 +2826,7 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
       if(imageSend){
         requireSessionToken(req);
         if(req.headers.origin===undefined)throw new HttpError(403,'ERR_PERMISSION_DENIED','扩展请求必须声明 Origin');
-        if(!localExtension||disposed){sendJson(res,501,{status:'unavailable'});return;}
+        if(!localExtensions.available('ai')||disposed){sendJson(res,501,{status:'unavailable'});return;}
       }
       const body = await readJsonBody(req, imageSend?AI_IMAGE_INPUT_BODY_BYTES:maxBodyBytes);
       rejectTrustedFields(body, mode);
@@ -2847,7 +2834,9 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
       if(pathname.startsWith('/api/extensions/')){
         requireSessionToken(req);
         if(req.headers.origin===undefined)throw new HttpError(403,'ERR_PERMISSION_DENIED','扩展请求必须声明 Origin');
-        if(!localExtension||disposed){sendJson(res,501,{status:'unavailable'});return;}
+        if(disposed){sendJson(res,501,{status:'unavailable'});return;}
+        const route=localExtensions.select(pathname);
+        if(!route.ok){sendJson(res,route.httpStatus,{status:'unavailable'});return;}
         const abort=new AbortController();
         const disconnected=()=>abort.abort();
         res.once('close',disconnected);
@@ -2865,7 +2854,7 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
         const raw=req.headers['x-ws-token'];
         const clientKey=createHash('sha256').update(Array.isArray(raw)?raw[0]??'':raw??'').digest('hex');
         try{
-          const invoke=()=>localExtension!.handlePost(pathname,body,{clientKey,isAuthorized:()=>!disposed&&!abort.signal.aborted&&tokenStore.validate(Array.isArray(raw)?raw[0]:raw),signal:abort.signal,stream});
+          const invoke=()=>route.extension.handlePost(pathname,body,{clientKey,isAuthorized:()=>!disposed&&!abort.signal.aborted&&tokenStore.validate(Array.isArray(raw)?raw[0]:raw),signal:abort.signal,stream});
           const aiAction=pathname==='/api/extensions/ai/send'?'send-text':pathname==='/api/extensions/ai/send-images'?'send-images':pathname==='/api/extensions/ai/cancel'?'cancel-request':undefined;
           const result=aiAction?await observeDiagnosticOperation(options.diagnosticLogger,'AI_REQUEST_RESULT',{action:aiAction},invoke,value=>{
             const payload=value?.body;
@@ -4453,6 +4442,8 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
    * 状态，用户可能对着一条其实已经移动成功的记录点"恢复"。失败只记录、不阻塞启动。
    */
   await reconcileTrashAtBoot().catch(() => undefined);
+  // Acquire extensions only after core construction, before accepting HTTP.
+  const localExtensions=createLocalHostExtensions(extensionFactories,runtime?{actorId,runtime,permission,isDisposed:()=>disposed}:undefined);
 
   try {
     await new Promise<void>((resolve, reject) => {
@@ -4464,7 +4455,10 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
       });
     });
   } catch (err) {
-    managedFileStore?.close();
+    disposed=true;
+    try{await localExtensions.close();}catch{process.stderr.write('[extension] startup cleanup incomplete\n');}
+    try{diagnosticReader?.close();}catch{/* preserve startup error */}
+    try{managedFileStore?.close();}catch{/* preserve startup error */}
     managedFileStore = undefined;
     // 未成功监听时 close() 的语义是"回调收到 ERR_SERVER_NOT_RUNNING"，不会抛；
     // 必须给回调，否则错误会以 'error' 事件冒出来变成未捕获异常。
@@ -4490,6 +4484,7 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
   }catch{/* unavailable history is memory-only; never blocks Host */}
   const address = server.address() as AddressInfo;
   const host = address.address === '::1' ? '[::1]' : address.address;
+  let closePromise:Promise<void>|undefined;
 
   return {
     url: `http://${host}:${address.port}`,
@@ -4498,16 +4493,25 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
     // Multi 不向外部暴露任何本机路径
     rootDir: mode === 'legacy' ? (options.rootDir as string) : '',
     mode,
-    async close() {
-      // 先停受理：选择器任务即使之后返回，也不会再写 Store（pending 记录随进程消失，
-      // 客户端拿 410 重试——见 S-13）。
+    close() {
+      // Stop admission synchronously; all callers share the same cleanup outcome.
       disposed = true;
-      server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-      diagnosticReader?.close();
-      try{await stopHistory?.();}catch{/* history never prevents Store lock release */}
-      managedFileStore?.close();
-      managedFileStore = undefined;
+      return closePromise??=Promise.resolve().then(async()=>{
+        try{
+          const stopped=new Promise<void>((resolve)=>server.close(()=>resolve()));
+          server.closeAllConnections();
+          await stopped;
+        }finally{
+          try{await localExtensions.close();}
+          finally{
+            try{diagnosticReader?.close();}
+            finally{
+              try{await stopHistory?.();}catch{/* history never prevents Store lock release */}
+              try{managedFileStore?.close();}finally{managedFileStore=undefined;}
+            }
+          }
+        }
+      });
     },
   };
 }
