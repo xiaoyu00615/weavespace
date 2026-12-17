@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   getBrowserPreferenceStorage,
   readPluginCatalogViewMode,
@@ -14,12 +14,13 @@ import {
   type PluginStatusFilter,
   type PluginViewMode,
 } from './plugin-catalog/catalog-model';
-import type { PluginCatalogProjection, PluginCatalogProjectionRow } from './plugin-catalog/catalog-placement-model';
+import { projectPluginCatalog, type PluginCatalogProjection, type PluginCatalogProjectionRow } from './plugin-catalog/catalog-placement-model';
 import type { PluginCatalogItem } from './plugin-catalog/catalog-primitives';
 import {
   PluginCatalogHeader, PluginCategoryNav, PluginPlacementNav, PluginStatusFilters,
 } from './plugin-catalog/catalog-controls';
 import { PluginCatalogItems } from './plugin-catalog/catalog-items';
+import { WORKBENCH_CATALOG_PLACEMENTS } from '../../../../packages/contracts/project-workbench-regions.ts';
 import './PluginPanel.css';
 import './plugin-catalog/catalog-responsive.css';
 
@@ -101,7 +102,10 @@ export function PluginPanel() {
 
   // revision 是注册表订阅信号：状态变化后重新读取唯一插件事实与位置投影。
   void revision;
-  const projection = ready ? registry.catalogProjection() : EMPTY_PROJECTION;
+  const projection = useMemo(() => ready
+    ? projectPluginCatalog({ ...registry.pluginCatalogFacts(), declarations: WORKBENCH_CATALOG_PLACEMENTS })
+    : EMPTY_PROJECTION,
+    [registry, ready, revision, hostRevision]);
   const items = projection.rows.map(toCatalogItem);
   const counts = getPluginCategoryCounts(items);
   const categories = getVisiblePluginCategories(items);
