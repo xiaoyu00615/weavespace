@@ -84,6 +84,19 @@ async function probeProtectedWorkbench(){
  const fakeRoute=resolvePrimaryNavKey(fake,key);
  const fakeStop=await spoof.setEnabled(owner,false);
  const snapshot=actual.workbenchRegionPanels(),projection=actual.pageRegionPlacements();
+ // Separate real registry instance: no global storage or terminal process.
+ const terminal='weavespace.terminal',terminalKey=terminal+':terminal';
+ let terminalPreference:boolean|undefined,allowWrite=true;
+ const terminalRegistry=createShellCapabilityRegistry({...port,preferences:{get:id=>id===terminal?terminalPreference:undefined,set(id,value){if(id!==terminal||!allowWrite)return false;terminalPreference=value;return true;}}});
+ await terminalRegistry.start();
+ const facts=()=>({rows:terminalRegistry.list().filter(p=>p.pluginId===terminal).length,active:terminalRegistry.isActive(terminal),declared:terminalRegistry.pluginCatalogFacts().declarations.filter(p=>p.pluginId===terminal).length,placed:terminalRegistry.workbenchRegionPanels().bottom.panels.filter(p=>p.key===terminalKey).length});
+ const terminalBefore=facts();
+ allowWrite=false;
+ const denied=await terminalRegistry.setEnabled(terminal,true),terminalDenied=facts();
+ allowWrite=true;
+ const started=await terminalRegistry.setEnabled(terminal,true),terminalActive=facts();
+ const stoppedTerminal=await terminalRegistry.setEnabled(terminal,false),terminalStopped=facts();
+ const terminalFacts={before:terminalBefore,denied:terminalDenied,deniedCode:denied.errorCode,started:started.ok,active:terminalActive,stopped:stoppedTerminal.ok,after:terminalStopped,saved:terminalPreference,dsh:terminalRegistry.isActive('weavespace.dsh-ai')};
  const regionFacts={side:snapshot.side.region?.id,bottom:snapshot.bottom.region?.id,sideKeys:snapshot.side.panels.map(p=>p.key),bottomKeys:snapshot.bottom.panels.map(p=>p.key),tuples:snapshot.projection.placements.map(p=>p.key),sameProjection:JSON.stringify(snapshot.projection)===JSON.stringify(projection),headlessRegions:headless.workbenchRegionPanels().projection.placements.length,spoofRegions:spoof.workbenchRegionPanels().projection.placements.length};
  // P08: exercise actual Registry allocation after the unchanged P06B controls.
  const bottomCap='workspace.bottom-panel';
@@ -97,7 +110,7 @@ async function probeProtectedWorkbench(){
  }
  const allocation=actual.workbenchRegionPanels(),catalog=actual.pluginCatalogFacts(),legacy=actual.bottomPanels();
  const catalogAllocation={mount:allocation.bottom.panels.map(p=>p.key),legacy:legacy.map(p=>p.key),accepted:allocation.projection.placements,rejected:allocation.projection.rejected,catalogAccepted:catalog.projection.placements,catalogRejected:catalog.projection.rejected,bottomRenders};
- return {catalogAllocation,regionFacts,before,count:rows.length,activeBefore,nav:rows[0]?.navKey,protectedPage,renders,writes,stopped:stopped.ok,stopCode:stopped.errorCode??null,normal:normal.ok,normalCode:normal.errorCode??null,forced:forced.ok,forceCode:forced.errorCode??null,activeAfter:actual.isActive(owner),headless:headless.list().some(p=>p.pluginId===owner),fakeCount:fake.length,fakeRoute,fakeStop:fakeStop.ok,dsh:actual.isActive('weavespace.dsh-ai')};
+ return {catalogAllocation,regionFacts,terminalFacts,before,count:rows.length,activeBefore,nav:rows[0]?.navKey,protectedPage,renders,writes,stopped:stopped.ok,stopCode:stopped.errorCode??null,normal:normal.ok,normalCode:normal.errorCode??null,forced:forced.ok,forceCode:forced.errorCode??null,activeAfter:actual.isActive(owner),headless:headless.list().some(p=>p.pluginId===owner),fakeCount:fake.length,fakeRoute,fakeStop:fakeStop.ok,dsh:actual.isActive('weavespace.dsh-ai')};
 }
 /** Only the test supplies a faulty/missing render port; use the real Shell and providers. */
 function WorkbenchRecoveryFixture({mode,close}:{mode:'missing'|'fault';close():void}){

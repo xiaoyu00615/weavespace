@@ -33,7 +33,7 @@ jobs:
           "SPIKE_EVIDENCE=$evidence" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           git grep -nI -E 'createShellCapabilityRegistry|BUILTIN_PLUGINS|EXTENDED_PERSISTABLE_PLUGIN_IDS|isPersistablePluginId|shouldActivatePlugin|expectedPlugins|pluginCount|registry\.list\(|LocalHostExtension|createLocalExtension|localExtension|weavespace\.dock-status' HEAD -- apps packages plugins tests tools .github/workflows | Set-Content "$evidence/consumers.txt"
           if ($LASTEXITCODE -ne 0) { throw 'consumer inventory failed' }
-      - name: Run registry RED and existing controls
+      - name: Run registry GREEN and existing controls
         run: |
           node --experimental-strip-types --test tests/spikes/terminal/contracts/terminal-registry.test.mjs tests/spikes/terminal/contracts/terminal-contract.test.mjs tests/suites/172-workbench-preferences.test.ts tests/suites/259-plugin-catalog-hierarchy.test.ts 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/contracts.tap"
           $code = $LASTEXITCODE
@@ -46,3 +46,47 @@ jobs:
           name: terminal-02ba-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.SPIKE_EVIDENCE }}
           if-no-files-found: error
+
+  actual-shell:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Install existing root and Shell dependencies
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          npm ci
+          if ($LASTEXITCODE -ne 0) { throw 'root install failed' }
+          npm ci --prefix apps/shell
+          if ($LASTEXITCODE -ne 0) { throw 'Shell install failed' }
+      - name: Core and Shell typecheck and build
+        run: |
+          npm run typecheck
+          if ($LASTEXITCODE -ne 0) { throw 'core typecheck failed' }
+          npm --prefix apps/shell run typecheck
+          if ($LASTEXITCODE -ne 0) { throw 'Shell typecheck failed' }
+          npm run build:shell
+          if ($LASTEXITCODE -ne 0) { throw 'Shell build failed' }
+      - name: Actual existing Chrome lifecycle fixture and terminal controls
+        run: |
+          & .\tools\browser\run-ui-f06-03a-lifecycle.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'browser lifecycle failed' }
+      - name: Preserve browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminal-02ba-browser-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/lifecycle-browser-${{ github.run_id }}-${{ github.run_attempt }}/*.log
+            ${{ runner.temp }}/lifecycle-browser-${{ github.run_id }}-${{ github.run_attempt }}/*.json
+            ${{ runner.temp }}/lifecycle-browser-${{ github.run_id }}-${{ github.run_attempt }}/*.png
+          if-no-files-found: warn
