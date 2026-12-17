@@ -183,7 +183,7 @@ test('P07-R13 built-in inactive placement declarations share exact identities wi
   assert.equal(manifest.id,declaration.pluginId);assert.ok(manifest.provides.includes(declaration.capability));
   assert.match(source(clientPath),new RegExp('WORKBENCH_PANEL_IDENTITIES'));
  }
- assert.match(source('apps/shell/src/capabilities/registry.ts'),/catalogProjection\(\)/);
+ assert.match(source('apps/shell/src/capabilities/registry.ts'),/pluginCatalogFacts\(\)/);
 });
 
 
@@ -197,7 +197,7 @@ test('P07-R14 plugin catalog UI is split into small composable modules',()=>{
  ]) assert.ok(existsSync(new URL('../../'+path,import.meta.url)),path+' missing');
  assert.ok(panel.split('\n').length<240,'PluginPanel must remain a thin composition root');
  assert.match(panel,/PluginCatalogHeader/);assert.match(panel,/PluginPlacementNav/);
- assert.match(panel,/registry\.catalogProjection\(\)/);
+ assert.match(panel,/registry\.pluginCatalogFacts\(\)/);
  assert.doesNotMatch(panel,/function PluginGlyph|function PluginStatus|function PluginAction|function PluginDetails/);
 });
 
