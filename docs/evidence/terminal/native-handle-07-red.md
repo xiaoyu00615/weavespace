@@ -1,0 +1,13 @@
+# NATIVE-HANDLE-07 — creator-exit / JOB_LIST vs suspended-assign
+Base prototype VERIFY: ee8164b5fa3227ef6fd2403b85a09d62a99108b7. Scope is isolated Windows test harness only; no production launcher, renderer, IPC, package dependency or terminal adapter changes.
+
+## Frozen cases
+- H07-A creator exits after cleanup-Job setup but before CreateProcessW: no target is created; the independent cleanup Job returns to its pre-target baseline.
+- H07-B creation-time association: creator creates a suspended inert Node marker target with ordered PROC_THREAD_ATTRIBUTE_JOB_LIST [cleanup Job, terminal Job], retains the original process HANDLE, verifies membership and duplicates that original HANDLE to the supervisor. Supervisor kills creator before ResumeThread. The terminal Job's last handle closes; target's duplicated HANDLE must become signaled; marker remains absent; cleanup Job returns to baseline.
+- H07-C legacy comparison: creator creates the same target suspended without terminal Job association, while it remains in the independent cleanup Job. Supervisor kills creator before the later AssignProcessToJobObject step. Target must remain alive and marker absent, reproducing the suspended-create/assign gap. Supervisor terminates only through the duplicated original process HANDLE, waits for signal and proves cleanup Job returns to baseline.
+- The cleanup Job handle is duplicated to supervisor with JOB_OBJECT_QUERY only; the terminal Job handle is never duplicated. The target process handle is duplicated from the original CreateProcessW hProcess with SYNCHRONIZE, PROCESS_TERMINATE and PROCESS_QUERY_LIMITED_INFORMATION. Parent never opens target by PID. Parent PID is used only by test fixture to open supervisor process for DuplicateHandle.
+- Child target uses DETACHED_PROCESS because H07 is testing process identity/Job lifetime, not console-host behavior; H01 separately records conhost ownership under the outer Job. No shell, command execution, user files or network.
+- Temporary ready files carry remote handle values only inside the isolated test directory; successful run removes them before artifact upload. Summary contains booleans/counts, no raw PID/HANDLE.
+
+## Limits
+This deterministically tests creator exit before target creation and after CreateProcessW has returned but before explicit ResumeThread. It does not kill a creator at an arbitrary instruction while the kernel is inside CreateProcessW; no all-or-nothing rollback or mid-call atomicity claim is made. If the documented JOB_LIST path fails, retain evidence and HOLD; never fall back to PID reopening. Existing H01–H06 and H09 controls plus 48 native and 187-per-platform regression suites remain required.
