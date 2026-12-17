@@ -63,7 +63,7 @@ Invoke-HandleCase 'H01-H04-H06-create-time-nested-jobs' {
         try {$workerInOuterAfterExit=$worker.IsIn($outer)} catch {$workerMembershipError=$_.Exception.Message}
         $beforeRelease=@($outer.GetProcessIds())
         $beforeExtraNames=@()
-        foreach($candidate in $beforeRelease){if($candidate -ne [long]$ownerPid -and $candidate -ne [long]$workerPid){$p=Get-Process -Id ([int]$candidate) -ErrorAction SilentlyContinue;$beforeExtraNames+=if($null -eq $p){'unresolved'}else{$p.ProcessName}}}
+        foreach($candidate in $beforeRelease){if($candidate -ne [long]$ownerPid -and $candidate -ne [long]$workerPid){$p=Get-Process -Id ([int]$candidate) -ErrorAction SilentlyContinue;if($null -eq $p){$beforeExtraNames+='unresolved'}else{$beforeExtraNames+=$p.ProcessName}}}
         $script:outerBeforeRelease=[ordered]@{
             count=$beforeRelease.Count
             ownerPresent=[bool]($beforeRelease -contains [long]$ownerPid)
@@ -84,7 +84,7 @@ Invoke-HandleCase 'H01-H04-H06-create-time-nested-jobs' {
             Wait-HandleFixture {
                 $remaining=@($outer.GetProcessIds())
                 $extraNames=@()
-                foreach($candidate in $remaining){if($candidate -ne [long]$ownerPid -and $candidate -ne [long]$workerPid){$p=Get-Process -Id ([int]$candidate) -ErrorAction SilentlyContinue;$extraNames+=if($null -eq $p){'unresolved'}else{$p.ProcessName}}}
+                foreach($candidate in $remaining){if($candidate -ne [long]$ownerPid -and $candidate -ne [long]$workerPid){$p=Get-Process -Id ([int]$candidate) -ErrorAction SilentlyContinue;if($null -eq $p){$extraNames+='unresolved'}else{$extraNames+=$p.ProcessName}}}
                 $script:outerAfterInner=[ordered]@{
                     count=$remaining.Count
                     ownerPresent=[bool]($remaining -contains [long]$ownerPid)
