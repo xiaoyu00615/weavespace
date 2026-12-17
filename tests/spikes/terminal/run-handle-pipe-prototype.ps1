@@ -51,7 +51,7 @@ function Start-H08PipeCase {
         $pipe.Resume()
         $ready=Read-H08Message $pipe
         Assert-H08 ($ready.kind -eq 'ready' -and $ready.sessionId -eq $session -and $ready.generation -eq $generation) 'pipe child ready identity mismatch'
-        Assert-H08 ([string]$ready.nodeVersion -match '^v\\d+\\.') 'Node runtime version missing from pipe handshake'
+        Assert-H08 ([string]$ready.nodeVersion -match '^v\d+\.') 'Node runtime version missing from pipe handshake'
         $script:observedNodeVersion=[string]$ready.nodeVersion
         return [ordered]@{job=$job;pipe=$pipe;nodeVersion=[string]$ready.nodeVersion}
     }catch{
