@@ -12,9 +12,12 @@ jobs:
     defaults:
       run:
         shell: pwsh
-    env:
-      SPIKE_EVIDENCE: ${{ runner.temp }}/ws-terminal-spike-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
+      - name: Initialize runner-owned evidence path
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "ws-terminal-spike-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          "SPIKE_EVIDENCE=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Checkout exact candidate
         uses: actions/checkout@v4
         with:
