@@ -93,10 +93,11 @@ test('P05B-R08 exact preference identity survives reload and preserves previous 
  assert.equal(reloaded.set(owner,true),true);assert.equal(createPluginPreferenceStore(storage).get(owner),true);
  assert.equal(shouldActivatePlugin('weavespace.dsh-ai',true,reloaded),false);
 });
-test('P05B-R09 remove old core business renderer and inject actual TrashPanel from App',()=>{
- const core=source('apps/shell/src/components/WorkbenchSectionPage.tsx');
- assert.doesNotMatch(core,/TrashPanel|trash\s*:/,'old core trash renderer must be removed');
- const app=source('apps/shell/src/App.tsx');assert.match(app,/renderTrashPage\s*=\s*\{\s*\(\)\s*=>\s*<TrashPanel/);
+test('P05B-R09 old core business fallback is removed; real production App owns injection',()=>{
+ const shell=source('apps/shell/src/layout/ShellLayout.tsx');
+ assert.doesNotMatch(shell,/WorkbenchSectionPage/,'legacy independent-page wrapper must be removed from ShellLayout');
+ assert.doesNotMatch(shell,/TrashPanel|trash\\s*:/,'ShellLayout must not hard-code the trash business renderer');
+ const app=source('apps/shell/src/App.tsx');assert.match(app,/renderTrashPage\\s*=\\s*\\{\\s*\\(\\)\\s*=>\\s*<TrashPanel/);
 });
 test('P05B-R10 V1 four keys and already migrated diagnostics remain compatible',()=>{
  for(const alias of ['projects','trash','plugins','diagnostics'])assert.equal(persistableNavKey(alias),alias);
