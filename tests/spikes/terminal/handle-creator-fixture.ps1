@@ -27,6 +27,8 @@ try{
     [IO.File]::WriteAllText($ReadyCleanup,(ConvertTo-Json -Compress ([ordered]@{
         cleanupHandleAttached=$true
         cleanupActiveProcesses=$cleanup.GetActiveProcessCount()
+        creatorPSVersion=$PSVersionTable.PSVersion.ToString()
+        creatorOSVersion=[Environment]::OSVersion.Version.ToString()
     })),[Text.Encoding]::UTF8)
     while(!(Test-Path -LiteralPath $CreateGate)){
         if($timer.ElapsedMilliseconds -gt 25000){throw 'creator create gate timeout'}
