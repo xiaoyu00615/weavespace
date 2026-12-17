@@ -18,9 +18,9 @@ export function PrimaryPageContent({page,fallback,kind,title,description}:{page?
  const diagnostics=page?!!findActiveCorePage([page],'diagnostics'):false;
  const trash=page?!!findActiveCorePage([page],'trash'):false;
  const resolvedKind=kind??(diagnostics?'diagnostics':trash?'trash':'standard');
- const content=page
-  ?<PageBoundary key={page.key} fallback={fallback}><PageBody page={page} throwOnFailure/></PageBoundary>
-  :(fallback??<Failure/>);
+ const content=!page
+  ?(fallback??<Failure/>)
+  :<PageBoundary key={page.key} fallback={fallback}><PageBody page={page} throwOnFailure/></PageBoundary>;
  return <WorkbenchPageFrame title={page?.title??title??'页面'} identity={page?.key??'core:'+resolvedKind} primaryKey={page?.key}
   kind={resolvedKind} description={description??(diagnostics?'查看工作台当前状态，按需检查本机 Host 连接，不扫描或修改文件。':trash?'查看当前项目的回收记录，并将可以恢复的项目放回原位置。':undefined)}>
   {content}
