@@ -16,6 +16,7 @@ fs.mkdirSync(evidencePath, { recursive: true });
 
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'weavespace-terminal-async-'));
 const results = [];
+const activeOperations = new Set();
 let observedTicks = 0;
 
 function makeCase(name, delayBeforeMs = 0, delayAfterCreateMs = 0) {
@@ -40,7 +41,7 @@ async function waitForFile(file, timeoutMs = 5000) {
 }
 
 function start(options) {
-  return addon.start({
+  const operation = addon.start({
     nodePath,
     scriptPath,
     markerPath: options.markerPath,
@@ -49,6 +50,9 @@ function start(options) {
     delayBeforeMs: options.delayBeforeMs,
     delayAfterCreateMs: options.delayAfterCreateMs
   });
+  activeOperations.add(operation);
+  operation.promise.finally(() => activeOperations.delete(operation));
+  return operation;
 }
 
 async function runCase(name, body) {
@@ -112,6 +116,7 @@ try {
     const paths = makeCase('abort-after-create', 0, 350);
     const operation = start(paths);
     await waitForFile(paths.createdSignalPath);
+    assert.equal(fs.existsSync(paths.markerPath), false, 'suspended child ran before resume');
     assert.equal(addon.cancel(operation.token), true);
     const result = await operation.promise;
     assert.equal(result.status, 'cancelled-after-create', result.error);
@@ -139,7 +144,7 @@ try {
   });
 
   await runCase('concurrent-operation-cancellation-is-isolated', async () => {
-    const cancelledPaths = makeCase('concurrent-cancel', 0, 400);
+    const cancelledPaths = makeCase('concurrent-cancel', 0, 800);
     const completedPaths = makeCase('concurrent-complete', 0, 80);
     const cancelled = start(cancelledPaths);
     const completed = start(completedPaths);
@@ -206,5 +211,7 @@ try {
   process.stderr.write('H08-RED-03 FAIL: ' + (error?.stack || String(error)) + '\n');
   process.exitCode = 1;
 } finally {
+  for (const operation of activeOperations) addon.cancel(operation.token);
+  await Promise.allSettled([...activeOperations].map(operation => operation.promise));
   fs.rmSync(tempRoot, { recursive: true, force: true });
 }
