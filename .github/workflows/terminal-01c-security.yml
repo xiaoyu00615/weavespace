@@ -37,5 +37,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: terminal-01c-security-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ env:SPIKE_EVIDENCE }}
+          path: ${{ env.SPIKE_EVIDENCE }}
           if-no-files-found: error
