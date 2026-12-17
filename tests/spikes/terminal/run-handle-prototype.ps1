@@ -35,14 +35,14 @@ function Invoke-HandleCase([string]$Name,[scriptblock]$Body){
     }
 }
 Invoke-HandleCase 'H01-H04-H06-create-time-nested-jobs' {
-    $outer=$null;$inner=$null;$canaryJob=$null;$owner=$null;$worker=$null;$canary=$null
+    $cleanup=$null;$outer=$null;$inner=$null;$canaryJob=$null;$owner=$null;$worker=$null;$canary=$null
     $ownerMarker=Join-Path $root 'nested-owner.flag'
     $workerMarker=Join-Path $root 'nested-worker.flag'
     $canaryMarker=Join-Path $root 'nested-canary.flag'
     try{
-        $outer=[SpikeJob]::new();$inner=[SpikeJob]::new();$canaryJob=[SpikeJob]::new()
-        $owner=$outer.CreateSuspendedFixture($node,$fixture,$ownerMarker,$false,$null)
-        $worker=$outer.CreateSuspendedFixture($node,$fixture,$workerMarker,$false,$inner)
+        $cleanup=[SpikeJob]::new();$outer=[SpikeJob]::new();$inner=[SpikeJob]::new();$canaryJob=[SpikeJob]::new()
+        $owner=$outer.CreateSuspendedFixture($node,$fixture,$ownerMarker,$false,$null,$cleanup)
+        $worker=$outer.CreateSuspendedFixture($node,$fixture,$workerMarker,$false,$inner,$cleanup)
         $canary=$canaryJob.CreateSuspendedFixture($node,$fixture,$canaryMarker,$false,$null)
         Assert-HandleFixture ($owner.IdentityStillOriginal -and $worker.IdentityStillOriginal -and $canary.IdentityStillOriginal) 'original identity mismatch'
         Assert-HandleFixture ($owner.IsIn($outer) -and !$owner.IsIn($inner)) 'owner Job role mismatch'
@@ -63,7 +63,7 @@ Invoke-HandleCase 'H01-H04-H06-create-time-nested-jobs' {
         try {$workerInOuterAfterExit=$worker.IsIn($outer)} catch {$workerMembershipError=$_.Exception.Message}
         $beforeRelease=@($outer.GetProcessIds())
         $beforeExtraNames=@()
-        foreach($candidate in $beforeRelease){if($candidate -ne [long]$ownerPid -and $candidate -ne [long]$workerPid){$p=Get-Process -Id ([int]$candidate) -ErrorAction SilentlyContinue;if($null -eq $p){$beforeExtraNames+='unresolved'}else{$beforeExtraNames+=$p.ProcessName}}}
+        foreach($candidate in $beforeRelease){if($candidate -ne [long]$ownerPid -and $candidate -ne [long]$workerPid){$p=Get-Process -Id ([int]$candidate) -ErrorAction SilentlyContinue;if($null -eq $p){$beforeExtraNames+='unresolved'}else{$beforeExtraNames+=$p.ProcessName;$p.Dispose()}}}
         $script:outerBeforeRelease=[ordered]@{
             count=$beforeRelease.Count
             ownerPresent=[bool]($beforeRelease -contains [long]$ownerPid)
@@ -71,6 +71,7 @@ Invoke-HandleCase 'H01-H04-H06-create-time-nested-jobs' {
             extraProcessNames=$beforeExtraNames
             activeProcesses=$outer.GetActiveProcessCount()
             creatorInOuter=$outer.ContainsCurrentProcess()
+            cleanupActiveProcesses=$cleanup.GetActiveProcessCount()
             workerInOuterAfterExit=$workerInOuterAfterExit
             workerMembershipError=$workerMembershipError
             workerExited=$workerExitedBeforeRelease
@@ -84,7 +85,7 @@ Invoke-HandleCase 'H01-H04-H06-create-time-nested-jobs' {
             Wait-HandleFixture {
                 $remaining=@($outer.GetProcessIds())
                 $extraNames=@()
-                foreach($candidate in $remaining){if($candidate -ne [long]$ownerPid -and $candidate -ne [long]$workerPid){$p=Get-Process -Id ([int]$candidate) -ErrorAction SilentlyContinue;if($null -eq $p){$extraNames+='unresolved'}else{$extraNames+=$p.ProcessName}}}
+                foreach($candidate in $remaining){if($candidate -ne [long]$ownerPid -and $candidate -ne [long]$workerPid){$p=Get-Process -Id ([int]$candidate) -ErrorAction SilentlyContinue;if($null -eq $p){$extraNames+='unresolved'}else{$extraNames+=$p.ProcessName;$p.Dispose()}}}
                 $script:outerAfterInner=[ordered]@{
                     count=$remaining.Count
                     ownerPresent=[bool]($remaining -contains [long]$ownerPid)
@@ -92,23 +93,26 @@ Invoke-HandleCase 'H01-H04-H06-create-time-nested-jobs' {
                     extraProcessNames=$extraNames
                     activeProcesses=$outer.GetActiveProcessCount()
                     creatorInOuter=$outer.ContainsCurrentProcess()
+                    cleanupActiveProcesses=$cleanup.GetActiveProcessCount()
                     ownerAlive=(!$owner.WaitExited(0))
                     ownerInOuter=$owner.IsIn($outer)
                 }
-                $script:outerAfterInner.count -eq 1 -and $script:outerAfterInner.ownerPresent
+                $script:outerAfterInner.count -eq 2 -and $script:outerAfterInner.ownerPresent -and !$script:outerAfterInner.workerPresent -and $script:outerAfterInner.extraProcessNames.Count -eq 1 -and $script:outerAfterInner.extraProcessNames[0] -eq 'conhost' -and $script:outerAfterInner.activeProcesses -eq 2 -and $script:outerAfterInner.cleanupActiveProcesses -eq 2
             }
         } catch {
             $before=ConvertTo-Json -Compress $script:outerBeforeRelease
             $after=ConvertTo-Json -Compress $script:outerAfterInner
-            throw [InvalidOperationException]::new("outer Job did not drain; before=$before; after=$after")
+            throw [InvalidOperationException]::new("outer Job did not retain only Owner plus its console host; before=$before; after=$after")
         }
         $outer.Dispose()
         Assert-HandleFixture ($owner.WaitExited(5000) -and $owner.IdentityStillOriginal) 'outer owner exit unconfirmed'
+        Wait-HandleFixture {$cleanup.GetActiveProcessCount() -eq 0}
+        Assert-HandleFixture (@($cleanup.GetProcessIds()).Count -eq 0) 'outer close left a process in the independent cleanup Job'
         Assert-HandleFixture (!$canary.WaitExited(0) -and $canary.IdentityStillOriginal) 'outer close affected foreign canary'
         $size=(Get-Item -LiteralPath $canaryMarker).Length
         Wait-HandleFixture {(Get-Item -LiteralPath $canaryMarker).Length -gt $size}
-        [ordered]@{bothJobsBeforeResume=$true;markersAbsentBeforeResume=$true;innerWorkerExited=$true;outerOwnerExited=$true;foreignCanaryResponsive=$true}
-    }finally{Close-HandleFixtures @($worker,$owner,$canary,$inner,$outer,$canaryJob)}
+        [ordered]@{bothJobsBeforeResume=$true;markersAbsentBeforeResume=$true;innerWorkerExited=$true;outerJobRetainedConsoleHost=$true;outerOwnerExited=$true;outerAndConsoleHostDrained=$true;foreignCanaryResponsive=$true}
+    }finally{Close-HandleFixtures @($worker,$owner,$canary,$inner,$outer,$canaryJob,$cleanup)}
 }
 Invoke-HandleCase 'H03-retained-exited-identity' {
     $first=$null;$second=$null;$exited=$null;$canary=$null
