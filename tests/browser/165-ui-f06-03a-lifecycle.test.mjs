@@ -192,6 +192,16 @@ try{
     report.snapshots.push({case:'P06B',regionFacts:facts,legacy,empty,restored:true});
    }finally{await click('#p06b-close');}
  });
+ await test('P08-real-registry-catalog-and-region-allocation-agree',async()=>{
+   const f=JSON.parse(await ev("document.querySelector('#p06a-result').textContent")).catalogAllocation;
+   report.snapshots.push({case:'P08',...f});console.log('P08 allocation facts',JSON.stringify(f));
+   assert.deepEqual(f.legacy,['weavespace.dock-status:workspace-status','review.bottom0:status','review.bottom1:status','review.bottom2:status'],'legacy cap/order positive control');
+   assert.deepEqual(f.mount,['review.bottom5:status','weavespace.dock-status:workspace-status','review.bottom0:status','review.bottom1:status'],'actual region accepts explicit priority even after legacy cap');
+   assert.equal(f.rejected.filter(p=>p.reason==='capacity-exceeded'&&p.pluginId.startsWith('review.bottom')).length,3);
+   assert.equal(f.bottomRenders,0,'discovery and allocation must not render');
+   assert.deepEqual(f.catalogAccepted,f.accepted,'P08 catalog must use the same accepted placement facts as the actual region');
+   assert.deepEqual(f.catalogRejected,f.rejected,'P08 rejected facts must also match actual allocation');
+ });
  await test('P06A-real-shell-missing-and-faulted-workbench-recovery',async()=>{
    const recovery='[data-workbench-recovery=true]',alert=recovery+' [role=alert]';
    const visible=selector=>'!!document.querySelector('+JSON.stringify(selector)+')?.getClientRects().length';
@@ -303,7 +313,7 @@ try{
    }
    await send('Emulation.clearDeviceMetricsOverride');
  });
- exit=report.cases.length===14&&report.cases.every(x=>x.ok)?0:1;
+ exit=report.cases.length===15&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'lifecycle-browser.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);
