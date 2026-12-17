@@ -70,7 +70,7 @@ jobs:
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/local-approval-exit-code.txt"
           if ($rc -ne 0) { throw 'local approval tests failed' }
-      - name: Terminal trusted client lifetime first RED (inert connections)
+      - name: Terminal client lifetime GREEN and revocation controls (inert connections)
         if: success()
         run: |
           git grep -nI -E 'createSessionTokenStore|LocalHostExtensionRequest|isAuthorized|clientKey|createTerminalApprovalGate|revokeClient' HEAD -- apps/server packages plugins tests/spikes/terminal | Set-Content "$env:SPIKE_EVIDENCE/client-lifetime-consumers.txt"

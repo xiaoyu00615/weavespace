@@ -168,3 +168,61 @@ test('T03DB2C-R08 shutdown seals every client before invoking revoke; reentry ca
   assert.deepEqual(observed,[null,null,false,null]);assert.equal(f.calls.length,2);
   assert.equal(f.timers.size,0);
 });
+
+test('T03DB2C-V01 duplicate signal wrapper and reentrant liveness cannot register or renew',async()=>{
+  const f=await fixture(),c=new AbortController();
+  let lease,nested,inside;
+  const proof={signal:c.signal,isLive:()=>{
+    nested=f.lifetime.attach({signal:c.signal,isLive:()=>true});
+    if(lease)inside=f.lifetime.resolveClientContext(lease.clientKey);
+    return true;
+  }};
+  try{
+    lease=f.lifetime.attach(proof);assert.ok(lease);assert.equal(nested,null);
+    assert.equal(f.lifetime.resolveClientContext(lease.clientKey),lease.contextId);
+    assert.equal(inside,null);assert.equal(nested,null);
+    assert.equal(f.lifetime.attach({...proof}),null);
+  }finally{await f.lifetime.shutdown();}
+});
+test('T03DB2C-V02 malformed, throwing or synchronous deadline scheduler fails closed',async()=>{
+  const {createTerminalClientLifetime}=await load();
+  for(const schedule of [()=>null,()=>{throw Error('fixture');},(_ms,expire)=>{expire();return ()=>{};}]){
+    let calls=0;
+    const l=createTerminalClientLifetime({maxClients:1,idleMs:1000,now:()=>1000,scheduleDeadline:schedule,
+      revokeClient:()=>{calls++;return released;}});
+    try{assert.equal(l.attach(connection().proof),null);assert.equal(calls,1);}
+    finally{assert.deepEqual(await l.shutdown(),released);}
+  }
+});
+test('T03DB2C-V03 disconnect during pending acquire denies readiness and releases late owned resource',async()=>{
+  let gate,acquires=0,releases=0,workerSignal;
+  const owned=deferred(),conn=connection(),f=await fixture(key=>gate.revokeClient(key));
+  const s=createSessionSupervisor({limits:{maxActive:1,maxRecords:3},acquire:(_handle,context)=>{
+    acquires++;workerSignal=context.signal;return owned.promise;
+  },scheduleDeadline:()=>()=>{}});
+  gate=createTerminalApprovalGate({supervisor:s,now:()=>1000,approvalTtlMs:1000,
+    resolveContext:key=>{const contextId=f.lifetime.resolveClientContext(key);return contextId?{rootIdentity:'root-a',contextId,executionAllowed:true}:null;},
+    requestApproval:()=>true,scheduleApprovalDeadline:()=>()=>{}});
+  try{
+    const lease=f.lifetime.attach(conn.proof),r=gate.begin(lease.clientKey,intent('p1','op1'));
+    await until(()=>acquires===1);
+    assert.equal(gate.read(lease.clientKey,r.session.sessionId).phase,'starting');
+    conn.disconnect();assert.equal(workerSignal.aborted,true);
+    assert.equal(gate.read(lease.clientKey,r.session.sessionId).phase,'closing');
+    assert.equal(gate.canUse(lease.clientKey,r.session.sessionId),false);
+    owned.resolve({status:'owned',owner:{release:()=>{releases++;return released;}}});
+    assert.deepEqual(await f.lifetime.invalidate(lease),released);assert.equal(releases,1);
+    assert.equal(gate.canUse(lease.clientKey,r.session.sessionId),false);
+  }finally{owned.resolve({status:'not-acquired'});await f.lifetime.shutdown();await gate.shutdown();}
+});
+test('T03DB2C-V04 actual request token eviction is observed through trusted proof; no token stored in lease',async()=>{
+  const f=await fixture(),t=createSessionTokenStore({maxTokens:1}),token=t.issue(),c=new AbortController();
+  try{
+    const lease=f.lifetime.attach({signal:c.signal,isLive:()=>t.validate(token)});
+    assert.ok(lease);assert.equal(JSON.stringify(lease).includes(token),false);
+    t.issue();assert.equal(t.validate(token),false);
+    assert.deepEqual(await f.lifetime.sweep(),released);
+    assert.equal(f.lifetime.resolveClientContext(lease.clientKey),null);
+    assert.deepEqual(f.calls,[lease.clientKey]);
+  }finally{await f.lifetime.shutdown();}
+});

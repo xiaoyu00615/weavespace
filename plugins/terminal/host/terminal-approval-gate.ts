@@ -143,12 +143,18 @@ export function createTerminalApprovalGate(raw:unknown) {
   function close(clientKey:unknown,sessionId:unknown){
     const e=own(clientKey,sessionId);return e?closeEntry(e):Promise.resolve(UNKNOWN);
   }
-  function revoke(clientKey:unknown,projectId:unknown){
-    const affected=[...entries.values()].filter(e=>e.binding.clientKey===clientKey&&e.binding.projectId===projectId);
+  function revokeEntries(affected:Entry[]){
     // Revoke the entire scope before any timer or supervisor callback reenters.
     for(const e of affected)e.decision='revoked';
     const jobs=affected.map(closeEntry);
     return Promise.all(jobs).then(results=>results.every(r=>r.status==='released')?RELEASED:UNCONFIRMED);
+  }
+  function revoke(clientKey:unknown,projectId:unknown){
+    return revokeEntries([...entries.values()].filter(e=>e.binding.clientKey===clientKey&&e.binding.projectId===projectId));
+  }
+  /** Called only after trusted client lifetime authority invalidates its context. */
+  function revokeClient(clientKey:unknown){
+    return revokeEntries([...entries.values()].filter(e=>e.binding.clientKey===clientKey));
   }
   function shutdown():ReturnType<Supervisor['shutdown']> {
     if(shutdownJob)return shutdownJob;
@@ -159,5 +165,5 @@ export function createTerminalApprovalGate(raw:unknown) {
     for(const e of entries.values())void closeEntry(e);
     return shutdownJob;
   }
-  return Object.freeze({begin,read,canUse,close,revoke,shutdown});
+  return Object.freeze({begin,read,canUse,close,revoke,revokeClient,shutdown});
 }
