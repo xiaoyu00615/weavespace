@@ -155,3 +155,22 @@ test('R10 parent IPC remains independent; native decision cannot answer parent n
   assert.equal(broker.line('DENY'),true);assert.deepEqual(sent,[{type:'ws-ai-mode-answer',id,approved:false}]);
  }finally{broker.close();}
 }));
+
+// Append-only VERIFY: original P01/R01-R10 assertions remain byte-identical.
+test('V01 close without decision fails closed and stale success cannot change it',()=>fixture(async f=>{
+ const a=save(),old=f.last;old.close();assert.equal(await a,'approval-unavailable');
+ const b=probe(),current=f.last;expectSpawn(f,2);old.complete(null,'APPROVED');
+ await denied(v1(),false);expectSpawn(f,2);finish(current);assert.equal(await b,true);
+}));
+test('V02 terminal post-acquisition transport fault holds shutdown until actual close',()=>fixture(async f=>{
+ const owner=terminal();f.throwWrite();const pending=owner.requestApproval(binding,signal()),child=f.last;
+ const stopped=track(owner.shutdown());await flush();assert.equal(stopped.settled,false);
+ await denied(save(),'approval-unavailable');expectSpawn(f,1);child.close();
+ assert.equal(await pending,false);assert.deepEqual(await stopped.done,{status:'released'});
+ const next=save();expectSpawn(f,2);finish(f.last);assert.equal(await next,true);
+}));
+test('V03 picker timeout cannot release occupied native lease before close',()=>fixture(async f=>{
+ const a=pick(),child=f.last;child.complete(Object.assign(Error('timeout'),{killed:true}),'');
+ assert.equal((await a).status,'timeout');await denied(save(),'approval-unavailable');expectSpawn(f,1);
+ child.close();const b=save();expectSpawn(f,2);finish(f.last);assert.equal(await b,true);
+}));
