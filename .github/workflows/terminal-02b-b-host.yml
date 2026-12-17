@@ -1,0 +1,48 @@
+name: WeaveSpace TERMINAL-02B-B Host lifecycle contracts
+on:
+  push:
+    branches: [feat/terminal-02b-b-host-red]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  focused:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Exact checkout and extension consumer inventory
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'checkout mismatch' }
+          $evidence = Join-Path $env:RUNNER_TEMP "terminal-02bb-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory $evidence | Out-Null
+          "SPIKE_EVIDENCE=$evidence" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          git grep -nI -E 'LocalHostExtension|createLocalExtension|localExtension|/api/extensions/ai/availability|closeAllConnections' HEAD -- apps packages plugins tests tools .github/workflows | Set-Content "$evidence/consumers.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'consumer inventory failed' }
+      - name: Run real Host lifecycle first RED
+        run: |
+          node --experimental-strip-types --test tests/spikes/terminal/contracts/host-extension-lifecycle.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/host.tap"
+          $code = $LASTEXITCODE
+          "$code" | Set-Content "$env:SPIKE_EVIDENCE/exit-code.txt"
+          if ($code -ne 0) { throw 'Host lifecycle contracts failed' }
+      - name: Preserve first evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminal-02bb-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.SPIKE_EVIDENCE }}
+          if-no-files-found: error
