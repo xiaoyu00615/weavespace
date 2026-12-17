@@ -508,7 +508,14 @@ test('S10A-08b 插件激活抛错 → QUARANTINED，其他插件与 Core 不受�
 
 test('S10A-08c 插件面板读取的是真实 Runtime 状态', async () => {
   const panel = await readFile(resolve(ROOT, 'apps/shell/src/components/PluginPanel.tsx'), 'utf8');
-  assert.match(panel, /registry\.list\(\)/, '面板必须来自注册表而不是硬编码列表');
+  const registry = await readFile(resolve(ROOT, 'apps/shell/src/capabilities/registry.ts'), 'utf8');
+  const context = await readFile(resolve(ROOT, 'apps/shell/src/capabilities/CapabilityContext.tsx'), 'utf8');
+  assert.ok(panel.includes('projectPluginCatalog(registry.pluginCatalogFacts())'), '面板必须使用真实注册表事实投影');
+  const facts = registry.slice(registry.indexOf('    pluginCatalogFacts() {'), registry.indexOf('    start() {'));
+  assert.ok(facts.includes('plugins:this.list()'), '目录事实必须复用注册表列表');
+  const list = registry.slice(registry.indexOf('    list() {'), registry.indexOf('    isActive(pluginId)'));
+  assert.ok(list.includes('runtime.list().map(') && list.includes('status: record.status'), '注册表列表必须读取真实 Runtime 状态');
+  assert.ok(context.includes('await registry.setEnabled(pluginId, enabled)'), '启停必须委托真实注册表');
   assert.match(panel, /toggle\(/, '面板必须能启用/停用');
   assert.equal(/插件中心（后续阶段）/.test(panel), false);
 });
