@@ -1,0 +1,50 @@
+name: WeaveSpace TERMINAL-03C-B1 Windows native owner
+on:
+  push:
+    branches: [feat/terminal-03c-b1-native-owner-red]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-owner:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Install reviewed isolated native lock
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          $evidence=Join-Path $env:RUNNER_TEMP "terminal-03cb1-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory $evidence | Out-Null
+          "SPIKE_EVIDENCE=$evidence" >> $env:GITHUB_ENV
+          Copy-Item tests/spikes/terminal/package-lock.json "$evidence/package-lock.json"
+          Push-Location tests/spikes/terminal
+          try {
+            npm ci --ignore-scripts --no-audit --no-fund
+            if ($LASTEXITCODE -ne 0) { throw 'isolated native install failed' }
+          } finally { Pop-Location }
+          git diff --exit-code -- tests/spikes/terminal/package.json tests/spikes/terminal/package-lock.json
+          if ($LASTEXITCODE -ne 0) { throw 'native lock changed' }
+      - name: Native owner positive controls and first RED
+        run: |
+          node --experimental-strip-types --test --test-timeout=30000 tests/spikes/terminal/contracts/terminal-native-owner.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/native.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/exit-code.txt"
+          if ($rc -ne 0) { throw 'native owner tests failed' }
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminal-03cb1-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.SPIKE_EVIDENCE }}
+          if-no-files-found: error
