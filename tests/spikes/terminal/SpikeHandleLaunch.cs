@@ -7,6 +7,8 @@ using System.Runtime.InteropServices;
 using System.Text;
 
 public sealed partial class SpikeJob {
+    private SpikeJob(IntPtr existing){if(existing==IntPtr.Zero)throw new ArgumentOutOfRangeException("existing");handle=existing;}
+    public static SpikeJob AttachExistingHandle(long existing){return new SpikeJob(new IntPtr(existing));}
     const uint Suspended=0x00000004, UnicodeEnvironment=0x00000400,
         ExtendedStartup=0x00080000, NoWindow=0x08000000, DetachedProcess=0x00000008;
     const uint WaitSignaled=0, WaitTimeout=258;
@@ -49,7 +51,7 @@ public sealed partial class SpikeJob {
         if(supervisor==IntPtr.Zero)throw new Win32Exception(Marshal.GetLastWin32Error());
         try{
             IntPtr remote;
-            Require(DuplicateHandle(GetCurrentProcess(),handle,supervisor,out remote,0x0004,false,0));
+            Require(DuplicateHandle(GetCurrentProcess(),handle,supervisor,out remote,0x0005,false,0));
             return remote.ToInt64();
         }finally{if(!CloseHandle(supervisor))throw new Win32Exception(Marshal.GetLastWin32Error());}
     }
@@ -164,6 +166,11 @@ public sealed partial class SpikeJob {
                 Require(DuplicateHandle(GetCurrentProcess(),process,supervisor,out remote,0x00101001,false,0));
                 return remote.ToInt64();
             }finally{if(!CloseHandle(supervisor))throw new Win32Exception(Marshal.GetLastWin32Error());}
+        }
+        public void AssignTo(SpikeJob job){
+            RequireProcess();if(job==null)throw new ArgumentNullException("job");job.RequireOpen();
+            Require(AssignProcessToJobObject(job.handle,process));
+            if(!IsIn(job))throw new InvalidOperationException("original-handle Job assignment not observed");
         }
         public void Resume(){
             RequireProcess();
