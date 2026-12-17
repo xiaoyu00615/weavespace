@@ -4,6 +4,8 @@ const { TextDecoder } = require('node:util');
 
 const MAX_CONTROL_BYTES = 256 * 1024;
 const MAX_PTY_BYTES = 4096;
+const MAX_PENDING_OUTPUT_BYTES = 128 * 1024;
+const MAX_OUTSTANDING = 16;
 const EXPECTED_SESSION = process.argv[2];
 const EXPECTED_GENERATION = Number(process.argv[3]);
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -14,6 +16,11 @@ let exiting = false;
 let outputSequence = 0;
 let outstanding = 0;
 let pendingOutput = [];
+let pendingBytes = 0;
+
+function frameSize(value) {
+  return 4 + Buffer.byteLength(JSON.stringify(value), 'utf8');
+}
 
 function send(value, callback) {
   const payload = Buffer.from(JSON.stringify(value), 'utf8');
@@ -54,11 +61,28 @@ function validateIdentityAndSequence(value, keys) {
   return true;
 }
 
-function flushBurst() {
-  while (!exiting && pendingOutput.length > 0 && outstanding < 16) {
-    const next = pendingOutput.shift();
+function queueOutput(message) {
+  const bytes = frameSize(message);
+  if (outstanding < MAX_OUTSTANDING) {
     outstanding++;
-    send(next);
+    send(message);
+    return true;
+  }
+  if (pendingBytes + bytes > MAX_PENDING_OUTPUT_BYTES) {
+    fail('QUEUE_LIMIT_EXCEEDED', 10);
+    return false;
+  }
+  pendingOutput.push({ message, bytes });
+  pendingBytes += bytes;
+  return true;
+}
+
+function flushBurst() {
+  while (!exiting && pendingOutput.length > 0 && outstanding < MAX_OUTSTANDING) {
+    const next = pendingOutput.shift();
+    pendingBytes -= next.bytes;
+    outstanding++;
+    send(next.message);
   }
 }
 
@@ -84,20 +108,34 @@ function handle(value) {
     if (!validateIdentityAndSequence(value, ['kind', 'sessionId', 'generation', 'seq', 'count'])) return false;
     if (value.count !== 17) { fail('SCHEMA_MISMATCH', 4); return false; }
     for (let i = 0; i < value.count; i++) {
-      pendingOutput.push({
+      if (!queueOutput({
         kind: 'pty-output',
         sessionId: EXPECTED_SESSION,
         generation: EXPECTED_GENERATION,
         seq: ++outputSequence,
         text: 'frame-' + (i + 1)
-      });
+      })) return false;
     }
     flushBurst();
     return true;
   }
+  if (value.kind === 'queue-probe') {
+    if (!validateIdentityAndSequence(value, ['kind', 'sessionId', 'generation', 'seq', 'count', 'frameBytes'])) return false;
+    if (value.count !== 33 || value.frameBytes !== 8192) { fail('SCHEMA_MISMATCH', 4); return false; }
+    for (let i = 0; i < value.count; i++) {
+      const seq = ++outputSequence;
+      const base = { kind: 'pty-output', sessionId: EXPECTED_SESSION, generation: EXPECTED_GENERATION, seq, text: '' };
+      const textBytes = value.frameBytes - frameSize(base);
+      if (textBytes < 0) { fail('FRAME_SIZE_MISMATCH', 11); return false; }
+      const message = { ...base, text: 'x'.repeat(textBytes) };
+      if (frameSize(message) !== value.frameBytes) { fail('FRAME_SIZE_MISMATCH', 11); return false; }
+      if (!queueOutput(message)) return false;
+    }
+    return true;
+  }
   if (value.kind === 'credit') {
     if (!validateIdentityAndSequence(value, ['kind', 'sessionId', 'generation', 'seq', 'credits'])) return false;
-    if (!Number.isInteger(value.credits) || value.credits < 1 || value.credits > 16) {
+    if (!Number.isInteger(value.credits) || value.credits < 1 || value.credits > MAX_OUTSTANDING) {
       fail('SCHEMA_MISMATCH', 4);
       return false;
     }
