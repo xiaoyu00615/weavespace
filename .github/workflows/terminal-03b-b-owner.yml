@@ -1,7 +1,7 @@
 name: WeaveSpace TERMINAL-03B-B inert owner supervision
 on:
   push:
-    branches: [feat/terminal-03b-b-owner-red]
+    branches: [feat/terminal-03b-b-owner-red, feat/terminal-03c-pre]
   workflow_dispatch:
 permissions:
   contents: read
