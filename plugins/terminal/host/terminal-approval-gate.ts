@@ -1,0 +1,150 @@
+import {decodeTerminalCreateIntent,exactData,opaqueId,type TerminalCreateIntent} from '../../../packages/contracts/terminal.ts';
+import type {createSessionSupervisor} from './session-supervisor.ts';
+import type {TerminalSessionHandle} from './session-registry.ts';
+
+type Supervisor=ReturnType<typeof createSessionSupervisor>;
+type Facts=Readonly<{rootIdentity:string;contextId:string;executionAllowed:true}>;
+type Binding=Readonly<Omit<Facts,'executionAllowed'>&Pick<TerminalCreateIntent,'projectId'|'profileId'>&
+  {clientKey:string;sessionId:string;generation:number}>;
+type Entry={binding:Binding;handle:TerminalSessionHandle;issued:number;expires:number;
+  decision:'pending'|'approved'|'revoked';cancel?:()=>unknown};
+const RELEASED=Object.freeze({status:'released'} as const);
+const UNKNOWN=Object.freeze({status:'unknown'} as const);
+const UNCONFIRMED=Object.freeze({status:'unconfirmed'} as const);
+function decodeFacts(raw:unknown):Facts|null {
+  const x=exactData(raw,['rootIdentity','contextId','executionAllowed']);
+  return x&&opaqueId(x.rootIdentity,256)&&opaqueId(x.contextId,256)&&x.executionAllowed===true
+    ?Object.freeze({rootIdentity:x.rootIdentity,contextId:x.contextId,executionAllowed:true}):null;
+}
+
+/** Inert private approval boundary. Injected ports are trusted; no renderer decision or native import. */
+export function createTerminalApprovalGate(raw:unknown) {
+  const x=exactData(raw,['supervisor','now','approvalTtlMs','resolveContext','requestApproval','scheduleApprovalDeadline']);
+  const s=exactData(x?.supervisor,['reserve','read','activity','start','close','shutdown']);
+  if(!x||!s||Object.values(s).some(v=>typeof v!=='function')||
+    typeof x.now!=='function'||typeof x.resolveContext!=='function'||typeof x.requestApproval!=='function'||
+    typeof x.scheduleApprovalDeadline!=='function'||typeof x.approvalTtlMs!=='number'||
+    !Number.isSafeInteger(x.approvalTtlMs)||x.approvalTtlMs<1||x.approvalTtlMs>120000)
+    throw Error('Invalid terminal approval gate options');
+  const supervisor=Object.freeze(s) as Supervisor;
+  const now=x.now as ()=>unknown,ttl=x.approvalTtlMs;
+  const resolveContext=x.resolveContext as (clientKey:string,projectId:string)=>unknown;
+  const requestApproval=x.requestApproval as (binding:Binding)=>unknown;
+  const schedule=x.scheduleApprovalDeadline as (ms:number,expire:()=>void)=>unknown;
+  // Only private bindings and one-shot decisions; phases/capacity/release belong to supervisor.
+  const entries=new Map<string,Entry>();
+  let sealed=false,shutdownJob:ReturnType<Supervisor['shutdown']>|undefined;
+  function time():number|null {
+    try{const v=now();return typeof v==='number'&&Number.isSafeInteger(v)&&v>=0?v:null;}
+    catch{return null;}
+  }
+  function facts(clientKey:string,projectId:string):Facts|null {
+    try{return decodeFacts(resolveContext(clientKey,projectId));}catch{return null;}
+  }
+  function matching(e:Entry,f:Facts|null):boolean {
+    return f!==null&&f.rootIdentity===e.binding.rootIdentity&&f.contextId===e.binding.contextId;
+  }
+  function current(e:Entry){return supervisor.read(e.binding.clientKey,e.binding.sessionId);}
+  function own(clientKey:unknown,sessionId:unknown):Entry|undefined {
+    if(typeof clientKey!=='string'||typeof sessionId!=='string')return undefined;
+    const e=entries.get(sessionId);return e?.binding.clientKey===clientKey?e:undefined;
+  }
+  function cancelTimer(e:Entry):void {
+    const cancel=e.cancel;e.cancel=undefined;
+    try{cancel?.();}catch{/* revocation/consumption is already published */}
+  }
+  function closeEntry(e:Entry):ReturnType<Supervisor['close']> {
+    e.decision='revoked';
+    const result=supervisor.close(e.handle);
+    cancelTimer(e);return result;
+  }
+  function freshPending(e:Entry):boolean {
+    if(sealed||e.decision!=='pending'||current(e)?.phase!=='pendingApproval')return false;
+    const at=time();
+    return !sealed&&e.decision==='pending'&&at!==null&&at>=e.issued&&at<e.expires&&
+      current(e)?.phase==='pendingApproval';
+  }
+  function decide(e:Entry,value:unknown):void {
+    if(e.decision!=='pending')return;
+    if(value!==true||!freshPending(e)){void closeEntry(e);return;}
+    const f=facts(e.binding.clientKey,e.binding.projectId);
+    if(!matching(e,f)||!freshPending(e)){void closeEntry(e);return;}
+    // Consume before invoking any cancellation callback. A reentrant close/revoke
+    // cannot restore the decision; perform one final live context check afterwards.
+    e.decision='approved';
+    cancelTimer(e);
+    if(sealed||e.decision!=='approved'||current(e)?.phase!=='pendingApproval'){void closeEntry(e);return;}
+    const at=time(),latest=facts(e.binding.clientKey,e.binding.projectId);
+    if(sealed||e.decision!=='approved'||at===null||at<e.issued||at>=e.expires||
+      !matching(e,latest)||current(e)?.phase!=='pendingApproval'){void closeEntry(e);return;}
+    // No await between final trusted check and the existing supervisor transition.
+    void supervisor.start(e.handle).then(result=>{
+      if(!result)void closeEntry(e);
+    },()=>{void closeEntry(e);});
+  }
+  function arm(e:Entry):void {
+    try{
+      const cancel=schedule(ttl,()=>{if(e.decision==='pending')void closeEntry(e);});
+      if(typeof cancel!=='function'){void closeEntry(e);return;}
+      e.cancel=cancel as ()=>unknown;
+      if(e.decision!=='pending'){cancelTimer(e);return;}
+    }catch{void closeEntry(e);return;}
+    if(!freshPending(e)){void closeEntry(e);return;}
+    // Do not open a dialog from an already expired or synchronously revoked record.
+    try{
+      const result=requestApproval(e.binding);
+      void Promise.resolve(result).then(value=>decide(e,value),()=>decide(e,false));
+    }catch{decide(e,false);}
+  }
+  function begin(clientKey:unknown,rawIntent:unknown){
+    if(sealed)return Object.freeze({status:'sealed'} as const);
+    const intent=decodeTerminalCreateIntent(rawIntent);
+    if(!intent||!opaqueId(clientKey,256))return Object.freeze({status:'invalid'} as const);
+    const f=facts(clientKey,intent.projectId),issued=time();
+    if(sealed)return Object.freeze({status:'sealed'} as const);
+    if(!f||issued===null||!Number.isSafeInteger(issued+ttl))return Object.freeze({status:'denied'} as const);
+    const result=supervisor.reserve(clientKey,f.rootIdentity,intent);
+    if(result.status==='replayed'){
+      const e=own(clientKey,result.session.sessionId);
+      if(!e||!matching(e,f)){if(e)void closeEntry(e);return Object.freeze({status:'denied'} as const);}
+      return Object.freeze({status:'replayed' as const,session:result.session});
+    }
+    if(result.status!=='reserved')return result;
+    const binding:Binding=Object.freeze({clientKey,projectId:intent.projectId,rootIdentity:f.rootIdentity,
+      contextId:f.contextId,profileId:intent.profileId,sessionId:result.session.sessionId,generation:result.handle.generation});
+    const e:Entry={binding,handle:result.handle,issued,expires:issued+ttl,decision:'pending'};
+    entries.set(binding.sessionId,e);
+    // Publish pending before running a trusted scheduler/dialog callback.
+    arm(e);
+    return Object.freeze({status:'reserved' as const,session:result.session});
+  }
+  function read(clientKey:unknown,sessionId:unknown){const e=own(clientKey,sessionId);return e?current(e):null;}
+  function canUse(clientKey:unknown,sessionId:unknown):boolean {
+    const e=own(clientKey,sessionId);
+    if(sealed||!e||e.decision!=='approved'||current(e)?.phase!=='running')return false;
+    const f=facts(e.binding.clientKey,e.binding.projectId);
+    if(sealed||e.decision!=='approved'||current(e)?.phase!=='running')return false;
+    if(!matching(e,f)){void closeEntry(e);return false;}
+    return true;
+  }
+  function close(clientKey:unknown,sessionId:unknown){
+    const e=own(clientKey,sessionId);return e?closeEntry(e):Promise.resolve(UNKNOWN);
+  }
+  function revoke(clientKey:unknown,projectId:unknown){
+    const affected=[...entries.values()].filter(e=>e.binding.clientKey===clientKey&&e.binding.projectId===projectId);
+    // Revoke the entire scope before any timer or supervisor callback reenters.
+    for(const e of affected)e.decision='revoked';
+    const jobs=affected.map(closeEntry);
+    return Promise.all(jobs).then(results=>results.every(r=>r.status==='released')?RELEASED:UNCONFIRMED);
+  }
+  function shutdown():ReturnType<Supervisor['shutdown']> {
+    if(shutdownJob)return shutdownJob;
+    sealed=true;
+    for(const e of entries.values())e.decision='revoked';
+    // Publish the shared promise before invoking external cancellation callbacks.
+    shutdownJob=Promise.resolve().then(()=>supervisor.shutdown());
+    for(const e of entries.values())void closeEntry(e);
+    return shutdownJob;
+  }
+  return Object.freeze({begin,read,canUse,close,revoke,shutdown});
+}

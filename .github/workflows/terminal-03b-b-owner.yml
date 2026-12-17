@@ -45,7 +45,7 @@ jobs:
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/exit-code.txt"
           if ($rc -ne 0) { throw 'pure lifecycle tests failed' }
-      - name: Terminal approval gate first RED (inert supervisor)
+      - name: Terminal approval gate GREEN and reentrancy controls (inert supervisor)
         if: success()
         run: |
           git grep -nI -E 'createIntentRegistry|createPickRegistry|createSessionSupervisor|approvalAccepted|rootToken|assertUsable' HEAD -- apps/server packages plugins tests/spikes/terminal | Set-Content "$env:SPIKE_EVIDENCE/approval-consumers.txt"

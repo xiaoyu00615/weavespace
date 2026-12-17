@@ -149,3 +149,49 @@ test('T03DA-R08 shutdown seals new requests before late dialog response; no nati
   assert.equal(f.acquires,0);assert.equal(f.gate.canUse(client,id),false);
   assert.equal(f.timers.size,0);
 });
+
+test('T03DA-V01 expiry without scheduler callback and clock rollback cannot admit late approval',async()=>{
+  for(const offset of [1000,-1]){
+    const f=await fixture();
+    try{
+      const id=await pending(f);f.advance(offset);f.dialogs[0].resolve(true);
+      await until(()=>['closed','failed'].includes(f.read(id).phase));
+      assert.equal(f.acquires,0);assert.equal(f.timers.size,0);
+    }finally{await f.gate.shutdown();}
+  }
+});
+test('T03DA-V02 synchronous expiry and malformed scheduler result never open a dialog',async()=>{
+  const {createTerminalApprovalGate}=await load();
+  for(const scheduler of [(_ms,expire)=>{expire();return ()=>{};},()=>null,()=>{throw Error('timer failed');}]){
+    let dialogs=0,acquires=0;
+    const s=createSessionSupervisor({limits:{maxActive:1,maxRecords:2},
+      acquire:()=>{acquires++;return {status:'not-acquired'};},scheduleDeadline:()=>()=>{}});
+    const gate=createTerminalApprovalGate({supervisor:s,now:()=>1000,approvalTtlMs:1000,
+      resolveContext:()=>({rootIdentity:root,contextId:context,executionAllowed:true}),
+      requestApproval:()=>{dialogs++;return true;},scheduleApprovalDeadline:scheduler});
+    try{
+      const r=gate.begin(client,intent());assert.equal(r.status,'reserved');
+      await until(()=>['closed','failed'].includes(gate.read(client,r.session.sessionId).phase));
+      assert.equal(dialogs,0);assert.equal(acquires,0);
+    }finally{await gate.shutdown();}
+  }
+});
+test('T03DA-V03 reentrant cancellation and changed context during final check cannot admit',async()=>{
+  const {createTerminalApprovalGate}=await load();
+  for(const mode of ['cancel-reentry','changed-context']){
+    let gate,id,acquires=0,resolve,changed=false;
+    const answer=new Promise(r=>{resolve=r;});
+    const s=createSessionSupervisor({limits:{maxActive:1,maxRecords:2},
+      acquire:()=>{acquires++;return {status:'not-acquired'};},scheduleDeadline:()=>()=>{}});
+    gate=createTerminalApprovalGate({supervisor:s,now:()=>1000,approvalTtlMs:1000,
+      resolveContext:()=>({rootIdentity:root,contextId:changed?'context-new':context,executionAllowed:true}),
+      requestApproval:()=>answer,scheduleApprovalDeadline:()=>()=>{
+        if(mode==='cancel-reentry')void gate.close(client,id);else changed=true;
+      }});
+    try{
+      id=gate.begin(client,intent()).session.sessionId;resolve(true);
+      await until(()=>['closed','failed'].includes(gate.read(client,id).phase));
+      assert.equal(acquires,0);assert.equal(gate.canUse(client,id),false);
+    }finally{await gate.shutdown();}
+  }
+});
