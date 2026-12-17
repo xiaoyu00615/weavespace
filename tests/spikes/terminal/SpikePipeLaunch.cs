@@ -21,6 +21,10 @@ public sealed partial class SpikeJob {
     static extern bool SetHandleInformation(IntPtr handle,uint mask,uint flags);
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true,ExactSpelling=true)]
     static extern IntPtr CreateFileW(string name,uint access,uint share,ref PipeSecurityAttributes attributes,uint creation,uint flags,IntPtr template);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true,ExactSpelling=true)]
+    static extern IntPtr CreateEventW(ref PipeSecurityAttributes attributes,bool manualReset,bool initialState,string name);
+    [DllImport("kernel32.dll",SetLastError=true)]
+    static extern bool GetHandleInformation(IntPtr handle,out uint flags);
     [DllImport("kernel32.dll",SetLastError=true)]
     static extern bool ReadFile(IntPtr handle,byte[] buffer,uint count,out uint read,IntPtr overlapped);
     [DllImport("kernel32.dll",SetLastError=true)]
@@ -41,7 +45,7 @@ public sealed partial class SpikeJob {
            sessionId.Length>128||generation==0)
             throw new ArgumentException("expected fixed Node pipe fixture and bounded identity");
         IntPtr childRead=IntPtr.Zero,parentWrite=IntPtr.Zero,parentRead=IntPtr.Zero,childWrite=IntPtr.Zero;
-        IntPtr nul=IntPtr.Zero,list=IntPtr.Zero,jobValues=IntPtr.Zero,handleValues=IntPtr.Zero,environment=IntPtr.Zero;
+        IntPtr nul=IntPtr.Zero,sentinel=IntPtr.Zero,list=IntPtr.Zero,jobValues=IntPtr.Zero,handleValues=IntPtr.Zero,environment=IntPtr.Zero;
         bool initialized=false,transferred=false,createdOk=false;
         Created created=new Created();
         try {
@@ -57,6 +61,12 @@ public sealed partial class SpikeJob {
             Require(SetHandleInformation(parentRead,1,0));
             nul=CreateFileW("NUL",0x40000000,0x00000003,ref sa,3,0x00000080,IntPtr.Zero);
             if(nul==IntPtr.Zero||nul==new IntPtr(-1))throw new Win32Exception(Marshal.GetLastWin32Error());
+            // Inheritable canary is deliberately excluded from HANDLE_LIST.
+            sentinel=CreateEventW(ref sa,true,false,null);
+            if(sentinel==IntPtr.Zero)throw new Win32Exception(Marshal.GetLastWin32Error());
+            uint sentinelFlags;
+            if(!GetHandleInformation(sentinel,out sentinelFlags)||(sentinelFlags&1)==0)
+                throw new InvalidOperationException("sentinel canary is not inheritable");
 
             UIntPtr bytes=UIntPtr.Zero;
             bool sizing=InitializeProcThreadAttributeList(IntPtr.Zero,2,0,ref bytes);
@@ -94,9 +104,9 @@ public sealed partial class SpikeJob {
 
             // The parent must not retain child-side pipe handles or NUL.
             ClosePipeHandle(ref childRead);ClosePipeHandle(ref childWrite);ClosePipeHandle(ref nul);
-            var fixture=new SpikePipeFixture(created.process,created.thread,parentRead,parentWrite,created.pid);
+            var fixture=new SpikePipeFixture(created.process,created.thread,parentRead,parentWrite,sentinel,created.pid);
             created.process=IntPtr.Zero;created.thread=IntPtr.Zero;
-            parentRead=IntPtr.Zero;parentWrite=IntPtr.Zero;transferred=true;
+            parentRead=IntPtr.Zero;parentWrite=IntPtr.Zero;sentinel=IntPtr.Zero;transferred=true;
             return fixture;
         } finally {
             if(initialized)DeleteProcThreadAttributeList(list);
@@ -104,7 +114,7 @@ public sealed partial class SpikeJob {
             if(handleValues!=IntPtr.Zero)Marshal.FreeHGlobal(handleValues);
             if(list!=IntPtr.Zero)Marshal.FreeHGlobal(list);
             if(environment!=IntPtr.Zero)Marshal.FreeHGlobal(environment);
-            ClosePipeHandle(ref childRead);ClosePipeHandle(ref childWrite);ClosePipeHandle(ref nul);
+            ClosePipeHandle(ref childRead);ClosePipeHandle(ref childWrite);ClosePipeHandle(ref nul);ClosePipeHandle(ref sentinel);
             ClosePipeHandle(ref parentRead);ClosePipeHandle(ref parentWrite);
             if(createdOk&&!transferred){
                 if(created.process!=IntPtr.Zero){
@@ -125,7 +135,7 @@ public sealed partial class SpikeJob {
 
 public sealed class SpikePipeFixture : IDisposable {
     const uint WaitSignaled=0,WaitTimeout=258;
-    IntPtr process,thread,readPipe,writePipe;
+    IntPtr process,thread,readPipe,writePipe,sentinel;
     readonly uint originalPid;
     bool resumed;
     [DllImport("kernel32.dll",SetLastError=true)] static extern bool CloseHandle(IntPtr handle);
@@ -133,18 +143,38 @@ public sealed class SpikePipeFixture : IDisposable {
     [DllImport("kernel32.dll",SetLastError=true)] static extern uint ResumeThread(IntPtr thread);
     [DllImport("kernel32.dll",SetLastError=true)] static extern bool TerminateProcess(IntPtr process,uint code);
     [DllImport("kernel32.dll",SetLastError=true)] static extern uint GetProcessId(IntPtr process);
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll",SetLastError=true)] static extern bool DuplicateHandle(IntPtr sourceProcess,IntPtr sourceHandle,IntPtr targetProcess,out IntPtr targetHandle,uint access,bool inherit,uint options);
+    [DllImport("kernel32.dll",SetLastError=true)] static extern bool CompareObjectHandles(IntPtr first,IntPtr second);
+    [DllImport("kernel32.dll",SetLastError=true)] static extern bool GetHandleInformation(IntPtr handle,out uint flags);
     [DllImport("kernel32.dll",SetLastError=true)] static extern bool GetExitCodeProcess(IntPtr process,out uint code);
     [DllImport("kernel32.dll",SetLastError=true)] static extern bool ReadFile(IntPtr handle,byte[] buffer,uint count,out uint read,IntPtr overlapped);
     [DllImport("kernel32.dll",SetLastError=true)] static extern bool WriteFile(IntPtr handle,byte[] buffer,uint count,out uint written,IntPtr overlapped);
     [DllImport("kernel32.dll",SetLastError=true)] static extern bool PeekNamedPipe(IntPtr handle,IntPtr buffer,uint size,IntPtr bytesRead,out uint available,IntPtr left);
-    public SpikePipeFixture(IntPtr process,IntPtr thread,IntPtr readPipe,IntPtr writePipe,uint pid) {
-        if(process==IntPtr.Zero||thread==IntPtr.Zero||readPipe==IntPtr.Zero||writePipe==IntPtr.Zero||pid==0)
+    public SpikePipeFixture(IntPtr process,IntPtr thread,IntPtr readPipe,IntPtr writePipe,IntPtr sentinel,uint pid) {
+        if(process==IntPtr.Zero||thread==IntPtr.Zero||readPipe==IntPtr.Zero||writePipe==IntPtr.Zero||sentinel==IntPtr.Zero||pid==0)
             throw new ArgumentException("invalid pipe process fixture");
-        this.process=process;this.thread=thread;this.readPipe=readPipe;this.writePipe=writePipe;originalPid=pid;
+        this.process=process;this.thread=thread;this.readPipe=readPipe;this.writePipe=writePipe;this.sentinel=sentinel;originalPid=pid;
     }
     void RequireOpen(){if(process==IntPtr.Zero)throw new ObjectDisposedException("SpikePipeFixture");}
     public uint DiagnosticId {get{RequireOpen();return originalPid;}}
     public bool IdentityStillOriginal {get{RequireOpen();return GetProcessId(process)==originalPid;}}
+    public bool SentinelNotInherited {
+        get{
+            RequireOpen();
+            uint flags;
+            if(!GetHandleInformation(sentinel,out flags)||(flags&1)==0)
+                throw new InvalidOperationException("parent sentinel lost its inheritable flag");
+            IntPtr duplicate=IntPtr.Zero;
+            if(!DuplicateHandle(process,sentinel,GetCurrentProcess(),out duplicate,0,false,2)){
+                int error=Marshal.GetLastWin32Error();
+                if(error==6)return true; // ERROR_INVALID_HANDLE: child has no such inherited handle.
+                throw new Win32Exception(error);
+            }
+            try{return !CompareObjectHandles(duplicate,sentinel);}
+            finally{if(!CloseHandle(duplicate))throw new Win32Exception(Marshal.GetLastWin32Error());}
+        }
+    }
     public bool IsIn(SpikeJob job){RequireOpen();if(job==null)throw new ArgumentNullException("job");return job.ContainsProcessHandle(process);}
     public void Resume(){
         RequireOpen();
@@ -209,7 +239,7 @@ public sealed class SpikePipeFixture : IDisposable {
         get{RequireOpen();uint code;if(!GetExitCodeProcess(process,out code))throw new Win32Exception(Marshal.GetLastWin32Error());return code;}
     }
     public void Dispose(){
-        if(process==IntPtr.Zero&&thread==IntPtr.Zero&&readPipe==IntPtr.Zero&&writePipe==IntPtr.Zero)return;
+        if(process==IntPtr.Zero&&thread==IntPtr.Zero&&readPipe==IntPtr.Zero&&writePipe==IntPtr.Zero&&sentinel==IntPtr.Zero)return;
         Exception failure=null;
         try{
             if(process!=IntPtr.Zero&&WaitForSingleObject(process,0)==WaitTimeout){
@@ -217,7 +247,7 @@ public sealed class SpikePipeFixture : IDisposable {
                 if(WaitForSingleObject(process,5000)!=WaitSignaled)throw new Win32Exception(requested?1460:error);
             }
         }catch(Exception e){failure=e;}
-        ClosePipeHandle(ref writePipe,ref failure);ClosePipeHandle(ref readPipe,ref failure);
+        ClosePipeHandle(ref writePipe,ref failure);ClosePipeHandle(ref readPipe,ref failure);ClosePipeHandle(ref sentinel,ref failure);
         ClosePipeHandle(ref thread,ref failure);ClosePipeHandle(ref process,ref failure);
         if(failure!=null)throw new InvalidOperationException("pipe fixture cleanup unconfirmed",failure);
     }
