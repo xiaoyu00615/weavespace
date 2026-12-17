@@ -166,10 +166,12 @@ try{
   await wait(viewPressed('cards')+'&&!!document.querySelector(".plugin-manager__cards")');
   const frame=()=>ev("(()=>{const p=document.querySelector('.workbench-page'),i=p.querySelector('.workbench-page__inner'),b=p.querySelector('.workbench-page__body'),r=p.getBoundingClientRect(),h=p.querySelector('header').getBoundingClientRect();return {w:r.width,h:r.height,client:p.clientHeight,scroll:p.scrollHeight,inner:i.clientWidth,body:b.getBoundingClientRect().width,bodyHeight:b.clientHeight,headerY:h.y,windowScroll:document.documentElement.scrollHeight-document.documentElement.clientHeight}})()");
   const g=await frame();assert.ok(g.body/g.w>=.91&&g.scroll<=g.client+1&&g.windowScroll<=1&&g.bodyHeight>80,JSON.stringify({viewport,g}));
-  const grid=await ev("(()=>{const e=document.querySelector('.plugin-manager__cards');return {client:e.clientHeight,scroll:e.scrollHeight,overflow:getComputedStyle(e).overflowY}})()");
-  assert.equal(grid.overflow,'auto');
-  if(viewport.width===800)assert.ok(grid.scroll>grid.client);
-  await ev("document.querySelector('.plugin-manager__cards').scrollTop=99999");
+  const grid=await ev("(()=>{const e=document.querySelector('.plugin-manager__cards'),m=document.querySelector('.plugin-manager');return {client:e.clientHeight,scroll:e.scrollHeight,overflow:getComputedStyle(e).overflowY,managerClient:m.clientHeight,managerScroll:m.scrollHeight,managerOverflow:getComputedStyle(m).overflowY}})()");
+  const compact=viewport.height<=700;
+  assert.equal(grid.overflow,compact?'visible':'auto',JSON.stringify({viewport,grid}));
+  const scroller=compact?'.plugin-manager':'.plugin-manager__cards';
+  const scroll=await ev("(()=>{const e=document.querySelector("+JSON.stringify(scroller)+");e.scrollTop=e.scrollHeight;return {top:e.scrollTop,client:e.clientHeight,height:e.scrollHeight}})()");
+  assert.ok(scroll.top>0&&Math.abs(scroll.height-scroll.client-scroll.top)<=2,'last catalog item must be reachable inside its own scroll region '+JSON.stringify({viewport,scroll}));
   assert.equal((await frame()).headerY,g.headerY);
   await click('[data-plugin-view=list]');
   await wait(viewPressed('list')+'&&!!document.querySelector(".plugin-manager__detail")');
