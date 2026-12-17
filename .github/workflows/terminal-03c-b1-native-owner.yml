@@ -188,6 +188,7 @@ jobs:
           & $ps51 -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/spikes/terminal/run-handle-inherited-outer.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE 'handle-inherited-outer-ps51')
           if ($LASTEXITCODE -ne 0) { throw 'H08 inherited outer Job verification failed under PowerShell 5.1' }
       - name: H08-RED-02 bounded private pipe and frame parser
+        id: h08_red02
         if: ${{ !cancelled() && steps.h08_red01.outcome == 'success' && github.ref_name == 'wip/terminal-native-handle-h07' }}
         run: |
           & tests/spikes/terminal/run-handle-pipe-prototype.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE 'handle-pipe-prototype')
@@ -195,6 +196,13 @@ jobs:
           $ps51=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
           & $ps51 -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/spikes/terminal/run-handle-pipe-prototype.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE 'handle-pipe-prototype-ps51')
           if ($LASTEXITCODE -ne 0) { throw 'H08 bounded pipe verification failed under PowerShell 5.1' }
+      - name: H08-RED-03 async native work, abort and late-result cleanup
+        if: ${{ !cancelled() && steps.h08_red02.outcome == 'success' && github.ref_name == 'wip/terminal-native-handle-h07' }}
+        run: |
+          node tools/build-terminal-async-probe.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'H08 async native probe build failed' }
+          node tests/spikes/terminal/native/run-async-native-probe.mjs (Join-Path $env:SPIKE_EVIDENCE 'handle-async-native-probe')
+          if ($LASTEXITCODE -ne 0) { throw 'H08 async native cancellation probe failed' }
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
