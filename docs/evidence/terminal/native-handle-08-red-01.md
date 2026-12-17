@@ -1,6 +1,6 @@
 # NATIVE-HANDLE-08 RED-01 — inherited outer Job + Host-only last-handle close
 
-Status: <success>PASS</success> — test-only feasibility gate closed on Windows CI build 26100. Base: H07 final candidate `ade8aff16b8a12d0501ff63e1be3d3b070e7cda9`.
+Status: PASS — test-only feasibility gate closed on Windows CI build 26100. Base: H07 final candidate `ade8aff16b8a12d0501ff63e1be3d3b070e7cda9`.
 
 ## Purpose
 Prove or reject the preferred Host-crash-safe topology before selecting the production launcher design:
