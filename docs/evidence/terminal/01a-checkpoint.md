@@ -1,0 +1,17 @@
+# TERMINAL-01A — independent evidence checkpoint
+
+Main a1aa70bf427e405a1bf9c6ebc4d79000855ca5af. Fixed retest f6f79d43cf537ab6001b5f3b8c44d6fd00529756. Evidence-only assembly branch; do not fast-forward active branch until other work is reconciled. No production integration.
+
+## Verified logs and archives
+- Run 49968574872 / job 154020959328 / artifact 17078300036: extracted. CMD worker report passed three checks but supervisor timed out. Race 12 exit-input checks with no synchronous exceptions, supervisor timed out. PS and interrupt startup failed. Tree 8 membership/exit/canary booleans true; only tree passed end-to-end.
+- DLL run 49969743062 / job 154024772399 / artifact 17078650182: extracted, 0/5. Echo can match a marker without executing the command; active MessagePort in failed workers. DLL runs 49970246978 and 49970546667 also failed (raw logs reviewed). Do not adopt DLL as proven fix.
+- Default per-session Worker retest 49971186926 / job 154029571340 / artifact 17077913578: extracted, 14/16. CMD worker roundtrip and exitCode 0, 12 repeated normal CMD exit cycles, tree 8 ownership/exit/canary booleans true. PowerShell and interrupt missing WS-READY; raw VT startup bytes, no visible prompt/marker. CMD/race reports still have MessagePort and PipeWrap before intentional process.exit; per-worker containment is NOT natural node-pty cleanup. ownedAfterWorkerExit empty and parent-PID console-host heuristic passed, not proof of all conhost ownership. 12 natural cycles are NOT the original exit/write race. Preserve initial failure; no claim native defect fixed.
+
+## Frozen dependencies
+Two earlier extracted package-lock.json files identical in resolved packages and integrity strings; freeze four package records in isolated test folder only, npm ci --ignore-scripts, before/after hash. Manifest licenses MIT; not full redistribution/advisory audit. Normal install/PowerShell 5.1 launcher, build packaging remain pending.
+
+## Remaining original gates / next focused experiment
+1. PowerShell startup: isolate PS startup args, env differences and terminal protocol handling with fixed synthetic commands. Compare normal -NoLogo -NoProfile prompt and controlled fixed startup script; run real terminal emulator path or verified headless emulator if required rather than treating stripped VT chunks as screen state. Verify actual command execution via split marker plus known test-only side effect. Separate Chinese input/output/size; echo alone is insufficient. No execution-policy bypass, disable-security workaround or claim of root cause without measurement. References: https://github.com/microsoft/node-pty and https://github.com/microsoft/terminal/issues/19926 (VT query behavior is a hypothesis, not observed cause in this run).
+2. Reinstate 12 actual closing/write race or guarded late-input cases; assert zero writes forwarded after closing admission and no uncaught native exception, distinguish from 12 normal exit cycles. Keep raw-native risk #976 tracked. 
+3. Retain real owned process handles and membership before Job close; verify exact handles exit, Ctrl+C terminates exact test child, avoid PID reacquisition after close. Distinguish console-host correlation limits; no broad process-name kills.
+4. 01B actual abrupt supervisor/worker death, full owned tree/console accounting, normal Windows install; 01C trusted execution and browser scripting isolation. All original gates remain, no new production work or fake pass.
