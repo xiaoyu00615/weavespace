@@ -134,10 +134,17 @@ test('T03A-V02 malformed snapshots and accessor/hidden/foreign events fail witho
   let reads=0;
   const getterState={...valid,get phase(){reads++;return 'pendingApproval'}};
   const getterEvent={...close,get kind(){reads++;return 'closeRequested'}};
-  for(const invalid of [null,[],{},getterState,{...valid,phase:'unknown'},{...valid,faulted:1},{...valid,faulted:true},{...valid,generation:0},{...valid,projectId:'fake'},Object.assign(Object.create(valid),valid)]){
+  // Define own descriptors explicitly: inherited frozen fields cannot be assigned.
+  const foreignState=Object.create(valid,Object.getOwnPropertyDescriptors(valid));
+  const foreignEvent=Object.create(close,Object.getOwnPropertyDescriptors(close));
+  assert.equal(Object.getPrototypeOf(foreignState),valid);
+  assert.equal(Object.getPrototypeOf(foreignEvent),close);
+  assert.deepEqual({...foreignState},valid);
+  assert.deepEqual({...foreignEvent},close);
+  for(const invalid of [null,[],{},getterState,{...valid,phase:'unknown'},{...valid,faulted:1},{...valid,faulted:true},{...valid,generation:0},{...valid,projectId:'fake'},foreignState]){
     assert.equal(transitionSession(invalid,close),null);
   }
-  for(const invalid of [getterEvent,Object.defineProperty({...close},'extra',{value:true}),{...close,[Symbol('extra')]:true},Object.assign(Object.create(close),close),{...close,kind:{toString(){reads++;return 'closeRequested'}}}]){
+  for(const invalid of [getterEvent,Object.defineProperty({...close},'extra',{value:true}),{...close,[Symbol('extra')]:true},foreignEvent,{...close,kind:{toString(){reads++;return 'closeRequested'}}}]){
     assert.equal(transitionSession(valid,invalid),null);
   }
   assert.equal(reads,0);
