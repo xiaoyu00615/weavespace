@@ -29,6 +29,16 @@ function Join-H08Bytes([byte[]]$A,[byte[]]$B){
     [Array]::Copy($B,0,$joined,$A.Length,$B.Length)
     return ,$joined
 }
+function New-H08ExactControlFrame([uint32]$Sequence){
+    $prefix='{"kind":"echo","sessionId":"' + $session + '","generation":' + $generation + ',"seq":' + $Sequence + ',"text":"'
+    $suffix='"}'
+    $textLength=262144-[Text.Encoding]::UTF8.GetByteCount($prefix)-[Text.Encoding]::UTF8.GetByteCount($suffix)
+    if($textLength -lt 0){throw 'exact control boundary prefix too large'}
+    $json=$prefix+('A' * $textLength)+$suffix
+    $payload=[Text.Encoding]::UTF8.GetBytes($json)
+    if($payload.Length -ne 262144){throw "exact control frame payload is $($payload.Length), expected 262144"}
+    return (Join-H08Bytes ([BitConverter]::GetBytes([uint32]$payload.Length)) $payload)
+}
 function Read-H08Message([SpikePipeFixture]$Pipe,[uint32]$Timeout=5000){
     $bytes=$Pipe.ReadFrame($Timeout,[uint32]262144)
     $json=[Text.Encoding]::UTF8.GetString($bytes)
@@ -42,6 +52,7 @@ function Start-H08PipeCase {
         Assert-H08 $pipe.IdentityStillOriginal 'pipe child original process HANDLE identity mismatch'
         Assert-H08 ($pipe.DiagnosticId -gt 0) 'pipe child diagnostic PID missing'
         Assert-H08 ($pipe.IsIn($job)) 'pipe child not in creation-time Job before resume'
+        Assert-H08 $pipe.SentinelNotInherited 'unrelated inheritable sentinel handle leaked into child'
         try{
             [void]$pipe.ReadFrame([uint32]100,[uint32]262144)
             throw 'pipe child executed before explicit resume'
@@ -87,6 +98,52 @@ function Invoke-H08PartialCoalesced {
         Assert-H08 ($bye.kind -eq 'bye') 'close acknowledgement missing'
         Assert-H08 ($c.pipe.WaitExit(5000) -and $c.pipe.ExitCode -eq 0) 'partial/coalesced fixture did not exit cleanly'
         [ordered]@{case='partial-header-body-and-coalesced-frames';pass=$true;creationJobMembership=$true;noPreResumeExecution=$true}
+    }finally{if($c){Close-H08PipeCase $c}}
+}
+function Invoke-H08ExactControlBoundary {
+    $c=$null
+    try{
+        $c=Start-H08PipeCase
+        $frame=New-H08ExactControlFrame 1
+        $c.pipe.WriteBytes($frame)
+        $ack=Read-H08Message $c.pipe
+        Assert-H08 ($ack.kind -eq 'ack' -and $ack.seq -eq 1 -and $ack.text.Length -eq (262144-[Text.Encoding]::UTF8.GetByteCount('{"kind":"echo","sessionId":"' + $session + '","generation":' + $generation + ',"seq":1,"text":"')-2)) 'exact 256 KiB control frame was not accepted'
+        $c.pipe.WriteBytes((New-H08Frame ([ordered]@{kind='close';sessionId=$session;generation=$generation;seq=2})))
+        $bye=Read-H08Message $c.pipe
+        Assert-H08 ($bye.kind -eq 'bye') 'exact control boundary close missing'
+        Assert-H08 ($c.pipe.WaitExit(5000) -and $c.pipe.ExitCode -eq 0) 'exact control boundary child did not exit cleanly'
+        [ordered]@{case='exact-256KiB-control-frame-accepted';pass=$true;payloadBytes=262144}
+    }finally{if($c){Close-H08PipeCase $c}}
+}
+function Invoke-H08ExactPtyBoundary {
+    $c=$null
+    try{
+        $c=Start-H08PipeCase
+        $c.pipe.WriteBytes((New-H08Frame ([ordered]@{kind='pty-data';sessionId=$session;generation=$generation;seq=1;text=('A'*4096)})))
+        $ack=Read-H08Message $c.pipe
+        Assert-H08 ($ack.kind -eq 'pty-ack' -and $ack.seq -eq 1) 'exact 4096-byte PTY frame was not accepted'
+        $c.pipe.WriteBytes((New-H08Frame ([ordered]@{kind='close';sessionId=$session;generation=$generation;seq=2})))
+        $bye=Read-H08Message $c.pipe
+        Assert-H08 ($bye.kind -eq 'bye') 'exact PTY boundary close missing'
+        Assert-H08 ($c.pipe.WaitExit(5000) -and $c.pipe.ExitCode -eq 0) 'exact PTY boundary child did not exit cleanly'
+        [ordered]@{case='exact-4096-byte-pty-frame-accepted';pass=$true;payloadBytes=4096}
+    }finally{if($c){Close-H08PipeCase $c}}
+}
+function Invoke-H08QueueByteLimit {
+    $c=$null
+    try{
+        $c=Start-H08PipeCase
+        $c.pipe.WriteBytes((New-H08Frame ([ordered]@{kind='queue-probe';sessionId=$session;generation=$generation;seq=1;count=33;frameBytes=8192})))
+        for($i=1;$i -le 16;$i++){
+            $payload=$c.pipe.ReadFrame([uint32]5000,[uint32]262144)
+            Assert-H08 (($payload.Length+4) -eq 8192) "queue probe output $i was not exactly 8192 bytes"
+            $message=ConvertFrom-Json -InputObject ([Text.Encoding]::UTF8.GetString($payload))
+            Assert-H08 ($message.kind -eq 'pty-output' -and $message.seq -eq $i) "queue probe output $i missing or out of order"
+        }
+        $errorMessage=Read-H08Message $c.pipe
+        Assert-H08 ($errorMessage.kind -eq 'error' -and $errorMessage.code -eq 'QUEUE_LIMIT_EXCEEDED') '128 KiB pending queue overflow was not rejected'
+        Assert-H08 ($c.pipe.WaitExit(5000) -and $c.pipe.ExitCode -eq 10) 'queue byte-limit fixture wrong exit code'
+        [ordered]@{case='128KiB-pending-output-queue-cap';pass=$true;maxPendingBytes=131072;frameBytes=8192;outstandingCredits=16;overflowRejected=$true}
     }finally{if($c){Close-H08PipeCase $c}}
 }
 function Invoke-H08ErrorCase([string]$Name,[byte[]]$Bytes,[string]$ExpectedCode,[uint32]$ExpectedExit){
@@ -149,7 +206,11 @@ function Invoke-H08Disconnect {
     }finally{if($c){Close-H08PipeCase $c}}
 }
 try{
+    $environmentChars=[SpikeJob]::GetFixtureEnvironmentCharacterCount()
+    Assert-H08 ($environmentChars -le 32767) 'minimal environment block exceeds Windows limit'
     $results.Add((Invoke-H08PartialCoalesced))
+    $results.Add((Invoke-H08ExactControlBoundary))
+    $results.Add((Invoke-H08ExactPtyBoundary))
     $results.Add((Invoke-H08ErrorCase 'oversized-control-frame' ([BitConverter]::GetBytes([uint32](262144+1))) 'FRAME_TOO_LARGE' 2))
     $badUtf8=Join-H08Bytes ([BitConverter]::GetBytes([uint32]2)) ([byte[]]@(0xC3,0x28))
     $results.Add((Invoke-H08ErrorCase 'invalid-utf8' $badUtf8 'INVALID_UTF8_OR_JSON' 3))
@@ -159,6 +220,7 @@ try{
     $tooLarge=New-H08Frame ([ordered]@{kind='pty-data';sessionId=$session;generation=$generation;seq=1;text=('A'*4097)})
     $results.Add((Invoke-H08ErrorCase 'oversized-pty-frame' $tooLarge 'PTY_FRAME_TOO_LARGE' 7))
     $results.Add((Invoke-H08Backpressure))
+    $results.Add((Invoke-H08QueueByteLimit))
     $results.Add((Invoke-H08Disconnect))
     $summary=[ordered]@{
         platform=$env:OS
@@ -176,15 +238,19 @@ try{
         handleListAttribute=$true
         inheritedHandles=@('stdin pipe','stdout pipe','NUL stderr')
         handleListEntryCount=3
-        unrelatedHandleCanaryProbePerformed=$false
+        unrelatedHandleCanaryProbePerformed=$true
+        canaryHandleInherited=$false
+        environmentBlockCharacters=$environmentChars
+        environmentBlockLimit=32767
+        pendingOutputQueueLimitBytes=131072
         targetOpenedByPid=$false
         targetTerminatedByPid=$false
         privateNodeForkInternalsUsed=$false
     }
     $summary|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $root 'summary.json') -Encoding UTF8
-    Write-Output 'H08-RED-02A native pipe handle-list and pre-resume gate PASS'
-    Write-Output 'H08-RED-02B partial/coalesced, bounds, identity, sequence and credit controls PASS'
-    Write-Output 'H08-RED-02C disconnect and EOF cleanup PASS'
+    Write-Output 'H08-RED-04A exact 256KiB/4096-byte frame boundaries PASS'
+    Write-Output 'H08-RED-04A 128KiB pending queue, inheritable canary and environment bounds PASS'
+    Write-Output 'H08 pipe protocol regression PASS'
     exit 0
 }catch{
     $summary=[ordered]@{platform=$env:OS;pointerSize=[IntPtr]::Size;psVersion=$PSVersionTable.PSVersion.ToString();osVersion=[Environment]::OSVersion.Version.ToString();osBuild=[Environment]::OSVersion.Version.Build;cases=@($results.ToArray());passed=$results.Count;failed=1;error=$_.Exception.Message;stack=$_.ScriptStackTrace;targetOpenedByPid=$false;targetTerminatedByPid=$false;privateNodeForkInternalsUsed=$false}
