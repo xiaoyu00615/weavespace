@@ -35,7 +35,7 @@ jobs:
           } finally { Pop-Location }
           git diff --exit-code -- tests/spikes/terminal/package.json tests/spikes/terminal/package-lock.json
           if ($LASTEXITCODE -ne 0) { throw 'native lock changed' }
-      - name: Native owner positive controls and first RED
+      - name: Native owner GREEN and real IPC controls
         run: |
           node --experimental-strip-types --test --test-timeout=30000 tests/spikes/terminal/contracts/terminal-native-owner.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/native.tap"
           $rc=$LASTEXITCODE

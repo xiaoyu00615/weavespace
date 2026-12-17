@@ -103,3 +103,46 @@ test('T03CB1-R03 early real worker exit never publishes running',async()=>{
     assert.equal(read().phase,result.status==='released'?'failed':'closing');
   }finally{await bounded(s.shutdown());}
 });
+
+test('T03CB1-V01 pending real worker cancellation completes without running',async()=>{
+  const acquire=await adapter('wait'),{s,a,read}=session(acquire);
+  try{
+    const started=s.start(a.handle);
+    await delay(300);
+    assert.equal(read().phase,'starting');
+    const closed=s.close(a.handle);
+    assert.equal(read().phase,'closing');
+    assert.notEqual((await bounded(started)).phase,'running');
+    assert.deepEqual(await bounded(closed),{status:'released'});
+    assert.equal(read().phase,'failed');
+  }finally{await bounded(s.shutdown());}
+});
+test('T03CB1-V02 malformed real IPC readiness is rejected and cleaned',async()=>{
+  const acquire=await adapter('bad-ready'),{s,a,read}=session(acquire);
+  try{
+    assert.notEqual((await bounded(s.start(a.handle))).phase,'running');
+    assert.deepEqual(await bounded(s.close(a.handle)),{status:'released'});
+    assert.equal(read().phase,'failed');
+  }finally{await bounded(s.shutdown());}
+});
+test('T03CB1-V03 natural worker exit notifies supervisor and confirms cleanup separately',async()=>{
+  const acquire=await adapter('natural-exit'),{s,a,read}=session(acquire);
+  try{
+    assert.equal((await bounded(s.start(a.handle))).phase,'running');
+    const end=Date.now()+8000;
+    while(read().phase!=='closed'&&Date.now()<end)await delay(25);
+    assert.equal(read().phase,'closed');
+    assert.deepEqual(await s.close(a.handle),{status:'released'});
+  }finally{await bounded(s.shutdown());}
+});
+test('T03CB1-V04 exact trusted options reject malformed input without calling getters',async()=>{
+  const {createWindowsOwnerAdapter}=await load();
+  const good={workerEntry,workerArgs:['ready'],jobModuleEntry,startupMs:5000,cleanupMs:5000};
+  let reads=0;
+  for(const invalid of [{...good,workerEntry:'relative.cjs'},{...good,cleanupMs:0},
+    {...good,extra:true},{...good,get workerEntry(){reads++;return workerEntry}},
+    {...good,workerArgs:Object.defineProperty(['ready'],'0',{get(){reads++;return 'ready'}})}]){
+    assert.throws(()=>createWindowsOwnerAdapter(invalid));
+  }
+  assert.equal(reads,0);
+});
