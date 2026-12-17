@@ -174,7 +174,7 @@ try{
   await click('[data-plugin-view=list]');
   await wait(viewPressed('list')+'&&!!document.querySelector(".plugin-manager__detail")');
   const panes=await ev("(()=>{const a=document.querySelector('.plugin-manager__list'),b=document.querySelector('.plugin-manager__detail');return [a,b].map(e=>({h:e.clientHeight,overflow:getComputedStyle(e).overflowY}))})()");
-  assert.ok(panes.every(p=>p.h>0&&p.overflow==='auto'),JSON.stringify(panes));
+  assert.ok(panes.every(p=>p.h>=96&&p.overflow==='auto'),'list and detail panes must remain independently usable at compact heights '+JSON.stringify({viewport,panes}));
   console.log('PAGE01 viewport PASS',JSON.stringify({viewport,frame:g,grid,panes}));
   await screenshot('PAGE01-'+viewport.width+'-plugins');
   await click('#workbench-nav-trash');await wait('!!document.querySelector(".trash")');assert.ok((await frame()).scroll<=(await frame()).client+1);
