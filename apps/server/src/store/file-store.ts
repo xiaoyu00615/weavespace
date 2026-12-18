@@ -1,3 +1,4 @@
+import {bindOwnedBootstrapReader,captureOwnedReadRoot,type ReadWithOwnedStore} from './owned-bootstrap-reader.ts';
 /**
  * 真实 ProjectStore v2（UX-02B-02）。
  *
@@ -65,6 +66,8 @@ export interface FileStoreOptions {
   /** 仅测试注入：替换 I/O 层以复现崩溃点。 */
   readonly io?: StoreIo;
   readonly clock?: () => Date;
+  /** Trusted internal opt-in; not a CLI flag or exposed Host API. */
+  readonly enableOwnedReadAuthority?: boolean;
 }
 
 /**
@@ -100,6 +103,7 @@ export interface FileProjectStore {
   readonly durability: 'durable';
   /** Internal-only diagnostic capability derived from this Store's actual lock. */
   openDiagnosticHistory?(): DiagnosticHistoryPort|undefined;
+  readWithOwnedStore?: ReadWithOwnedStore;
   load(): readonly StoredProjectRecord[];
   loadState(): StoreLoadState;
   /** 历史签发集合（含已撤销）：Runtime 重启时继承，保证 id 不复用。 */
@@ -376,11 +380,14 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
   io.mkdirp(dir);
 
   // ---- 单实例锁（先于任何读写，避免两个写者交错）----
+  const optInOwnedRead=options.enableOwnedReadAuthority===true&&!options.io;
+  const ownedReadRoot=optInOwnedRead?captureOwnedReadRoot(dir):undefined;
+  let closed = false;
   const lockReceipt = acquireLock();
+  const ownedRead=optInOwnedRead?bindOwnedBootstrapReader(dir,LOCK_PATH,lockReceipt.payload,ownedReadRoot,()=>!closed):undefined;
   const lockToken=lockReceipt.token;
   let diagnosticPort:DiagnosticHistoryPort|undefined;
 
-  let closed = false;
   let state: StoreLoadState;
   let current: ConfigState;
   let projects: readonly StoredProjectRecord[];
@@ -873,6 +880,7 @@ export function createFileProjectStore(options: FileStoreOptions): FileProjectSt
 
   return {
     durability: 'durable',
+    ...(ownedRead?{readWithOwnedStore:ownedRead}:{}),
     openDiagnosticHistory(){
       if(closed||options.io)return undefined;
       if(!diagnosticPort)diagnosticPort=openOwnedDiagnosticHistory(dir,lockReceipt.payload);
