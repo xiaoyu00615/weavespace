@@ -66,7 +66,7 @@ The current repository manifests describe a Node Host and Vite/React Shell; they
 | H02 | Replace outer and inner PID assignment in production launch path | HOLD; requires H08 design and implementation approval |
 | H03–H06 | Original HANDLE identity, pre-resume, failure cleanup, canary controls | PASS for current inert prototype scope; production re-proof remains |
 | H07 | Creator exit and suspended-assign comparison | PASS 3/3 under pwsh 7.6.11 and PS5.1; Windows CI build 26100 only |
-| H08 | Integration PRE / bounded IPC design | PRE complete; RED-01 inherited outer Job/Host-only close PASS; RED-02 bounded pipe protocol PASS; RED-03 native async/cancel 7/7 PASS including watchdog; RED-04A 13 protocol/bounds/canary/environment cases PASS under pwsh + PS5.1; RED-04B first RED found unexpected inner Job count 4 vs expected 2; sanitized diagnostic rerun in progress |
+| H08 | Integration PRE / bounded IPC design | PRE complete; RED-01 inherited outer Job/Host-only close PASS; RED-02 bounded pipe protocol PASS; RED-03 native async/cancel 7/7 PASS including watchdog; RED-04A 13 protocol/bounds/canary/environment cases PASS under pwsh + PS5.1; RED-04B identified two expected Windows conhost members (inner Job=4, outer Job=5); exact topology/cleanup revalidation in progress |
 | H09 | Unsupported native/platform failure closed, no PID fallback | Open for integration |
 | H10 | Full native + dual-platform regression and independent local Windows proof | Open |
 
