@@ -113,6 +113,10 @@ function Start-H08BOwner([string]$Name){
         if($remoteWorker -ne 0){try{if(![SpikeHandleSupervisor]::WaitSignaled($remoteWorker,0)){[SpikeHandleSupervisor]::Terminate($remoteWorker,1);[void][SpikeHandleSupervisor]::WaitSignaled($remoteWorker,5000)}}catch{};try{[SpikeHandleSupervisor]::Close($remoteWorker)}catch{}}
         if($process){try{if(!$process.HasExited){$process.Kill();[void]$process.WaitForExit(5000)}}catch{};try{$process.Dispose()}catch{}}
         try{$cleanup.Dispose()}catch{}
+        foreach($name in @('cleanupHandleFile','readyTarget','readyCleanup','start','create','release','innerClosed','finalize')){
+            $p=$paths[$name]
+            if($p -and (Test-Path -LiteralPath $p)){Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue}
+        }
         throw
     }
 }
@@ -169,8 +173,10 @@ function Invoke-H08BForcedWorkerExit {
         [SpikeHandleSupervisor]::Terminate($case.remoteWorker,1)
         Assert-H08B ([SpikeHandleSupervisor]::WaitSignaled($case.remoteWorker,5000)) 'forced Worker exit not observed through original HANDLE'
         Wait-H08BCount $case.cleanup 2
-        Assert-H08BStable $case.paths.rootMarker $rootBefore 'forced Worker exit left root marker writing'
-        Wait-H08BGrowth $case.paths.childMarker $childBefore 3000
+        $rootAfterExit=(Get-Item -LiteralPath $case.paths.rootMarker).Length
+        Assert-H08BStable $case.paths.rootMarker $rootAfterExit 'forced Worker exit left root marker writing'
+        $childAfterExit=(Get-Item -LiteralPath $case.paths.childMarker).Length
+        Wait-H08BGrowth $case.paths.childMarker $childAfterExit 3000
         Assert-H08B (!$case.process.HasExited) 'Owner exited when only Worker was terminated'
         [IO.File]::WriteAllText($case.paths.release,'release',[Text.Encoding]::ASCII)
         Wait-H08BPath $case.paths.innerClosed $case.paths.errorPath
