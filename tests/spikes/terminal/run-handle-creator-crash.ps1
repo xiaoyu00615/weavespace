@@ -4,6 +4,7 @@ param(
 )
 $ErrorActionPreference='Stop'
 $here=$PSScriptRoot
+. (Join-Path $here 'handshake-io.ps1')
 if($IndependentWindows -and ($env:CI -or $env:GITHUB_ACTIONS)){
     throw 'H07 independent mode refuses CI'
 }
@@ -23,7 +24,7 @@ function Assert-H07([bool]$Condition,[string]$Message){if(!$Condition){throw $Me
 function Wait-H07Path([string]$Path,[string]$ErrorPath,[int]$Milliseconds=10000){
     $timer=[Diagnostics.Stopwatch]::StartNew()
     while($timer.ElapsedMilliseconds -lt $Milliseconds){
-        if(Test-Path -LiteralPath $ErrorPath){throw ([IO.File]::ReadAllText($ErrorPath))}
+        if(Test-Path -LiteralPath $ErrorPath){throw (Read-HandshakeText -Path $ErrorPath)}
         if(Test-Path -LiteralPath $Path){return}
         Start-Sleep -Milliseconds 20
     }
@@ -75,7 +76,7 @@ function Start-H07Creator([string]$Mode,[string]$CaseRoot){
         [IO.File]::WriteAllText($cleanupHandleFile,$remoteCleanup.ToString('X'),[Text.Encoding]::ASCII)
         [IO.File]::WriteAllText($start,'go',[Text.Encoding]::ASCII)
         Wait-H07Path $readyCleanup $errorPath
-        $info=ConvertFrom-Json ([IO.File]::ReadAllText($readyCleanup))
+        $info=ConvertFrom-Json (Read-HandshakeText -Path $readyCleanup)
         Assert-H07 $info.cleanupHandleAttached 'creator did not attach supervisor cleanup Job'
         Assert-H07 ($info.cleanupActiveProcesses -eq 0) 'cleanup Job not empty before target creation'
         Assert-H07 ($cleanup.GetActiveProcessCount() -eq 0) 'supervisor cleanup Job unexpectedly non-empty'
@@ -123,7 +124,7 @@ function Invoke-H07CreatorExit([string]$Mode){
         $c=Start-H07Creator $Mode $caseRoot
         [IO.File]::WriteAllText($c.create,'create',[Text.Encoding]::ASCII)
         Wait-H07Path $c.readyTarget $c.errorPath
-        $info=ConvertFrom-Json ([IO.File]::ReadAllText($c.readyTarget))
+        $info=ConvertFrom-Json (Read-HandshakeText -Path $c.readyTarget)
         $remoteTarget=[Convert]::ToInt64($info.targetHandleHex,16)
         $targetPid=[uint32]$info.targetPid
         $duplicatedPid=[SpikeHandleSupervisor]::GetProcessIdFromOriginalHandle($remoteTarget)

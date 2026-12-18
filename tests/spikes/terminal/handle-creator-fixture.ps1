@@ -14,6 +14,7 @@ param(
 )
 $ErrorActionPreference='Stop'
 $here=$PSScriptRoot
+. (Join-Path $here 'handshake-io.ps1')
 $timer=[Diagnostics.Stopwatch]::StartNew()
 $cleanup=$null;$terminal=$null;$target=$null
 # Preserve timing breadcrumbs in CI artifacts without changing the handshake or its deadlines.
@@ -37,13 +38,13 @@ try{
     $remoteCleanup=[Convert]::ToInt64([IO.File]::ReadAllText($CleanupHandleFile).Trim(),16)
     $cleanup=[SpikeJob]::AttachExistingHandle($remoteCleanup)
     Write-H07StartupStage 'cleanup-handle-attached'
-    [IO.File]::WriteAllText($ReadyCleanup,(ConvertTo-Json -Compress ([ordered]@{
+    Write-HandshakeText -Path $ReadyCleanup -Text (ConvertTo-Json -Compress ([ordered]@{
         cleanupHandleAttached=$true
         cleanupActiveProcesses=$cleanup.GetActiveProcessCount()
         creatorPSVersion=$PSVersionTable.PSVersion.ToString()
         creatorOSVersion=[Environment]::OSVersion.Version.ToString()
         creatorInAnyJob=[SpikeJob]::CreatorInAnyJob()
-    })),[Text.Encoding]::UTF8)
+    }))
     Write-H07StartupStage 'cleanup-ready-written'
     while(!(Test-Path -LiteralPath $CreateGate)){
         if($timer.ElapsedMilliseconds -gt 25000){throw 'creator create gate timeout'}
@@ -66,7 +67,7 @@ try{
     if(!$inCleanup){throw 'target not associated with outer cleanup Job'}
     if(Test-Path -LiteralPath $Marker){throw 'target executed before explicit resume'}
     $remoteTarget=$target.DuplicateProcessHandleTo($ParentPid)
-    [IO.File]::WriteAllText($ReadyTarget,(ConvertTo-Json -Compress ([ordered]@{
+    Write-HandshakeText -Path $ReadyTarget -Text (ConvertTo-Json -Compress ([ordered]@{
         mode=$Mode
         targetInTerminalJob=$inTerminal
         targetInCleanupJob=$inCleanup
@@ -74,14 +75,14 @@ try{
         targetPid=[string]$target.DiagnosticId
         targetHandleHex=$remoteTarget.ToString('X')
         markerAbsent=$true
-    })),[Text.Encoding]::UTF8)
+    }))
     while(!(Test-Path -LiteralPath $ReleaseGate)){
         if($timer.ElapsedMilliseconds -gt 30000){throw 'creator release gate timeout'}
         Start-Sleep -Milliseconds 20
     }
 }catch{
     Write-H07StartupStage 'script-error'
-    try{[IO.File]::WriteAllText($ErrorPath,$_.Exception.ToString(),[Text.Encoding]::UTF8)}catch{}
+    try{Write-HandshakeText -Path $ErrorPath -Text $_.Exception.ToString()}catch{}
     exit 1
 }finally{
     if($target){try{$target.Dispose()}catch{}}

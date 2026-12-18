@@ -4,6 +4,7 @@ param(
 )
 $ErrorActionPreference='Stop'
 $here=$PSScriptRoot
+. (Join-Path $here 'handshake-io.ps1')
 if($IndependentWindows -and ($env:CI -or $env:GITHUB_ACTIONS)){
     throw 'H08 independent mode refuses CI'
 }
@@ -22,7 +23,7 @@ function Assert-H08([bool]$Condition,[string]$Message){if(!$Condition){throw $Me
 function Wait-H08Path([string]$Path,[string]$ErrorPath,[int]$Milliseconds=10000){
     $timer=[Diagnostics.Stopwatch]::StartNew()
     while($timer.ElapsedMilliseconds -lt $Milliseconds){
-        if(Test-Path -LiteralPath $ErrorPath){throw ([IO.File]::ReadAllText($ErrorPath))}
+        if(Test-Path -LiteralPath $ErrorPath){throw (Read-HandshakeText -Path $ErrorPath)}
         if(Test-Path -LiteralPath $Path){return}
         Start-Sleep -Milliseconds 20
     }
@@ -73,7 +74,7 @@ function Start-H08Creator([string]$CaseRoot){
         [IO.File]::WriteAllText($cleanupHandleFile,$remoteCleanup.ToString('X'),[Text.Encoding]::ASCII)
         [IO.File]::WriteAllText($start,'go',[Text.Encoding]::ASCII)
         Wait-H08Path $readyCleanup $errorPath
-        $info=ConvertFrom-Json ([IO.File]::ReadAllText($readyCleanup))
+        $info=ConvertFrom-Json (Read-HandshakeText -Path $readyCleanup)
         Assert-H08 $info.cleanupHandleAttached 'creator did not attach outer Job'
         Assert-H08 ($info.cleanupActiveProcesses -eq 0) 'outer Job not empty before creator assignment'
         Assert-H08 ($cleanup.GetActiveProcessCount() -eq 0) 'supervisor outer Job unexpectedly non-empty'
@@ -100,7 +101,7 @@ function Close-H08Files($Case){
 function Read-H08Target($Case){
     [IO.File]::WriteAllText($Case.create,'create',[Text.Encoding]::ASCII)
     Wait-H08Path $Case.readyTarget $Case.errorPath
-    $info=ConvertFrom-Json ([IO.File]::ReadAllText($Case.readyTarget))
+    $info=ConvertFrom-Json (Read-HandshakeText -Path $Case.readyTarget)
     Assert-H08 $info.creatorInOuterJob 'creator not in outer Job'
     Assert-H08 $info.targetInOuterJob 'worker did not inherit parent outer Job when JOB_LIST listed only inner Job'
     Assert-H08 $info.targetInInnerJob 'worker not in explicitly listed inner Job'

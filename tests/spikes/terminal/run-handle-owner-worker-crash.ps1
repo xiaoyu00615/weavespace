@@ -1,6 +1,7 @@
 param([Parameter(Mandatory=$true)][string]$Evidence)
 $ErrorActionPreference='Stop'
 $here=$PSScriptRoot
+. (Join-Path $here 'handshake-io.ps1')
 if(Test-Path -LiteralPath $Evidence){throw 'expected fresh H08-RED-04B evidence directory'}
 New-Item -ItemType Directory -Path $Evidence | Out-Null
 $root=(Resolve-Path -LiteralPath $Evidence).Path
@@ -15,7 +16,7 @@ function Assert-H08B([bool]$Condition,[string]$Message){if(!$Condition){throw $M
 function Wait-H08BPath([string]$Path,[string]$ErrorPath,[int]$Milliseconds=10000){
     $watch=[Diagnostics.Stopwatch]::StartNew()
     while($watch.ElapsedMilliseconds -lt $Milliseconds){
-        if($ErrorPath -and (Test-Path -LiteralPath $ErrorPath)){throw ([IO.File]::ReadAllText($ErrorPath))}
+        if($ErrorPath -and (Test-Path -LiteralPath $ErrorPath)){throw (Read-HandshakeText -Path $ErrorPath)}
         if(Test-Path -LiteralPath $Path){return}
         Start-Sleep -Milliseconds 20
     }
@@ -118,13 +119,13 @@ function Start-H08BOwner([string]$Name){
         [IO.File]::WriteAllText($paths.cleanupHandleFile,$remoteCleanup.ToString('X'),[Text.Encoding]::ASCII)
         [IO.File]::WriteAllText($paths.start,'go',[Text.Encoding]::ASCII)
         Wait-H08BPath $paths.readyCleanup $paths.errorPath
-        $ownerInfo=ConvertFrom-Json ([IO.File]::ReadAllText($paths.readyCleanup))
+        $ownerInfo=ConvertFrom-Json (Read-HandshakeText -Path $paths.readyCleanup)
         Assert-H08B $ownerInfo.ownerInOuterJob 'Owner failed outer Job assignment'
         Assert-H08B ($ownerInfo.outerActiveProcesses -eq 1) 'outer Job not owner-only before worker creation'
         Assert-H08B ($cleanup.GetActiveProcessCount() -eq 1) 'supervisor outer Job not owner-only before worker creation'
         [IO.File]::WriteAllText($paths.create,'create',[Text.Encoding]::ASCII)
         Wait-H08BPath $paths.readyTarget $paths.errorPath
-        $workerInfo=ConvertFrom-Json ([IO.File]::ReadAllText($paths.readyTarget))
+        $workerInfo=ConvertFrom-Json (Read-HandshakeText -Path $paths.readyTarget)
         $remoteWorker=[Convert]::ToInt64($workerInfo.workerHandleHex,16)
         Assert-H08B $workerInfo.ownerInOuterJob 'Owner not in outer Job'
         Assert-H08B $workerInfo.workerInOuterJob 'Worker did not inherit outer Job'

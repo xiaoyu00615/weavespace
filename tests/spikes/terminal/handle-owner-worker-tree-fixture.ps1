@@ -16,12 +16,13 @@ param(
 )
 $ErrorActionPreference='Stop'
 $here=$PSScriptRoot
+. (Join-Path $here 'handshake-io.ps1')
 $timer=[Diagnostics.Stopwatch]::StartNew()
 $cleanup=$null;$inner=$null;$target=$null
 function Wait-OwnerTreeFile([string]$Path,[int]$Milliseconds=10000){
     $watch=[Diagnostics.Stopwatch]::StartNew()
     while($watch.ElapsedMilliseconds -lt $Milliseconds){
-        if(Test-Path -LiteralPath $ErrorPath){throw ([IO.File]::ReadAllText($ErrorPath))}
+        if(Test-Path -LiteralPath $ErrorPath){throw (Read-HandshakeText -Path $ErrorPath)}
         if(Test-Path -LiteralPath $Path){return}
         Start-Sleep -Milliseconds 20
     }
@@ -32,7 +33,7 @@ function Wait-OwnerTreeHeartbeat([string]$Path){
     $initial=(Get-Item -LiteralPath $Path).Length
     $watch=[Diagnostics.Stopwatch]::StartNew()
     while($watch.ElapsedMilliseconds -lt 5000){
-        if(Test-Path -LiteralPath $ErrorPath){throw ([IO.File]::ReadAllText($ErrorPath))}
+        if(Test-Path -LiteralPath $ErrorPath){throw (Read-HandshakeText -Path $ErrorPath)}
         if((Get-Item -LiteralPath $Path).Length -gt $initial){return}
         Start-Sleep -Milliseconds 20
     }
@@ -50,12 +51,12 @@ try{
     if(!$cleanup.ContainsCurrentProcess()){throw 'owner not associated with Host outer Job'}
     $outerBefore=$cleanup.GetActiveProcessCount()
     if($outerBefore -ne 1){throw "outer Job should contain only Owner before Worker creation; actual=$outerBefore"}
-    [IO.File]::WriteAllText($ReadyCleanup,(ConvertTo-Json -Compress ([ordered]@{
+    Write-HandshakeText -Path $ReadyCleanup -Text (ConvertTo-Json -Compress ([ordered]@{
         ownerInOuterJob=$true
         outerActiveProcesses=$outerBefore
         ownerPSVersion=$PSVersionTable.PSVersion.ToString()
         ownerOSVersion=[Environment]::OSVersion.Version.ToString()
-    })),[Text.Encoding]::UTF8)
+    }))
     Wait-OwnerTreeFile $CreateGate
     $inner=[SpikeJob]::new()
     $target=$inner.CreateSuspendedTreeFixture($Node,$Fixture,$RootMarker,$ChildMarker)
@@ -158,7 +159,7 @@ try{
     # Host becomes the sole outer Job handle owner before the test begins.
     $cleanup.Dispose()
     $cleanup=$null
-    [IO.File]::WriteAllText($ReadyTarget,(ConvertTo-Json -Compress ([ordered]@{
+    Write-HandshakeText -Path $ReadyTarget -Text (ConvertTo-Json -Compress ([ordered]@{
         ownerInOuterJob=$ownerInOuter
         workerInOuterJob=$workerInOuter
         workerInInnerJob=$workerInInner
@@ -174,7 +175,7 @@ try{
         descendantHeartbeat=$true
         ownerPSVersion=$PSVersionTable.PSVersion.ToString()
         ownerOSVersion=[Environment]::OSVersion.Version.ToString()
-    })),[Text.Encoding]::UTF8)
+    }))
     Wait-OwnerTreeFile $ReleaseGate 30000
     # The Worker may already have been force-terminated by the supervisor.
     # Closing the inner Job must still terminate any surviving descendant.
@@ -182,13 +183,13 @@ try{
     $target=$null
     $inner.Dispose()
     $inner=$null
-    [IO.File]::WriteAllText($InnerClosed,(ConvertTo-Json -Compress ([ordered]@{
+    Write-HandshakeText -Path $InnerClosed -Text (ConvertTo-Json -Compress ([ordered]@{
         innerJobLastHandleClosed=$true
         ownerStillAlive=$true
-    })),[Text.Encoding]::UTF8)
+    }))
     Wait-OwnerTreeFile $FinalizeGate 10000
 }catch{
-    try{[IO.File]::WriteAllText($ErrorPath,$_.Exception.ToString(),[Text.Encoding]::UTF8)}catch{}
+    try{Write-HandshakeText -Path $ErrorPath -Text $_.Exception.ToString()}catch{}
     exit 1
 }finally{
     if($target){try{$target.Dispose()}catch{}}

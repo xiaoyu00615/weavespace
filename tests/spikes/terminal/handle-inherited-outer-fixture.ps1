@@ -13,6 +13,7 @@ param(
 )
 $ErrorActionPreference='Stop'
 $here=$PSScriptRoot
+. (Join-Path $here 'handshake-io.ps1')
 $timer=[Diagnostics.Stopwatch]::StartNew()
 $cleanup=$null;$inner=$null;$target=$null
 try{
@@ -23,13 +24,13 @@ try{
     Add-Type -Path @((Join-Path $here 'SpikeJob.cs'),(Join-Path $here 'SpikeHandleLaunch.cs'))
     $remoteCleanup=[Convert]::ToInt64([IO.File]::ReadAllText($CleanupHandleFile).Trim(),16)
     $cleanup=[SpikeJob]::AttachExistingHandle($remoteCleanup)
-    [IO.File]::WriteAllText($ReadyCleanup,(ConvertTo-Json -Compress ([ordered]@{
+    Write-HandshakeText -Path $ReadyCleanup -Text (ConvertTo-Json -Compress ([ordered]@{
         cleanupHandleAttached=$true
         creatorInAnyJobBeforeAssignment=[SpikeJob]::CreatorInAnyJob()
         cleanupActiveProcesses=$cleanup.GetActiveProcessCount()
         creatorPSVersion=$PSVersionTable.PSVersion.ToString()
         creatorOSVersion=[Environment]::OSVersion.Version.ToString()
-    })),[Text.Encoding]::UTF8)
+    }))
     while(!(Test-Path -LiteralPath $CreateGate)){
         if($timer.ElapsedMilliseconds -gt 25000){throw 'H08 creator create gate timeout'}
         Start-Sleep -Milliseconds 20
@@ -52,7 +53,7 @@ try{
     # is now the sole owner of that handle, while creator/target retain membership.
     $cleanup.Dispose()
     $cleanup=$null
-    [IO.File]::WriteAllText($ReadyTarget,(ConvertTo-Json -Compress ([ordered]@{
+    Write-HandshakeText -Path $ReadyTarget -Text (ConvertTo-Json -Compress ([ordered]@{
         creatorInOuterJob=$creatorInOuter
         targetInOuterJob=$targetInOuter
         targetInInnerJob=$targetInInner
@@ -62,13 +63,13 @@ try{
         markerAbsent=$true
         creatorPSVersion=$PSVersionTable.PSVersion.ToString()
         creatorOSVersion=[Environment]::OSVersion.Version.ToString()
-    })),[Text.Encoding]::UTF8)
+    }))
     while(!(Test-Path -LiteralPath $ReleaseGate)){
         if($timer.ElapsedMilliseconds -gt 30000){throw 'H08 creator release gate timeout'}
         Start-Sleep -Milliseconds 20
     }
 }catch{
-    try{[IO.File]::WriteAllText($ErrorPath,$_.Exception.ToString(),[Text.Encoding]::UTF8)}catch{}
+    try{Write-HandshakeText -Path $ErrorPath -Text $_.Exception.ToString()}catch{}
     exit 1
 }finally{
     if($target){try{$target.Dispose()}catch{}}
