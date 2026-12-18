@@ -20,8 +20,25 @@ an existing workspace, production account, Provider key, or real project.
 Check out the reviewed exact commit; record `git rev-parse HEAD` and the OS
 build. From the repo root, build the native receipt module by following
 [the preflight setup](native-receipt-preflight.md). In an interactive PowerShell
-session, set `$env:WEAVESPACE_AUTH04B2_DESKTOP_FIXTURE = '1'`, then run
-one case at a time, replacing CASE:
+session, prefer the single-command desktop evaluator (replace the placeholder
+with the exact reviewed commit SHA):
+
+```powershell
+node --experimental-strip-types tests/acceptance/fixtures/auth-04b2-desktop-runner.mjs --desktop-evaluation REVIEWED_FULL_SHA
+```
+
+The runner checks the clean checkout, Windows x64 interactive session and
+built native module before requesting explicit operator confirmation. It walks
+the seven cases in order, stops on the first failure or missing observation,
+and writes an evidence JSON to a fresh temporary directory. The JSON includes
+only the SHA, Windows build, UTC times, expected case fields and operator
+observations. Share the file contents, not the local path or raw logs.
+An operator-completed record still requires review; it is not visual proof by
+itself. In CI or a non-interactive terminal the runner refuses to start.
+
+For isolated diagnosis only, set
+`$env:WEAVESPACE_AUTH04B2_DESKTOP_FIXTURE = '1'` and run one case at a time,
+replacing CASE:
 
 ```powershell
 node --experimental-strip-types tests/acceptance/fixtures/auth-04b2-dialog-harness.mjs --desktop-fixture CASE

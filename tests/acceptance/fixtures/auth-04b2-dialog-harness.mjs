@@ -76,7 +76,7 @@ export async function exerciseDialog({operation,signal,present,mode='file'}){
  }
 }
 
-const manualCases={
+export const manualCases=Object.freeze({
  'allow-grant':['grant','approved','committed',true,1,true],
  'allow-revoke':['revoke','approved','committed',true,1,false],
  reject:['grant','declined','denied',false,0,false],
@@ -84,7 +84,7 @@ const manualCases={
  timeout:['grant','timeout','denied',false,0,false],
  unavailable:['revoke','unavailable','denied',false,0,true],
  disconnect:['grant','declined','denied',false,0,false],
-};
+});
 if(process.argv[1]===fileURLToPath(import.meta.url)){
  const [, , flag,caseId,...rest]=process.argv;
  if(process.platform!=='win32'||process.arch!=='x64'||process.env.CI||flag!=='--desktop-fixture'||
