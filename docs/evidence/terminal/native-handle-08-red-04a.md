@@ -31,4 +31,4 @@ The existing native async/abort checks also passed in the same native-owner job.
 
 ## Next
 
-H08-RED-04B: force Owner exit while an active Worker plus descendant are in the nested Jobs; separately force Worker exit while Owner remains alive, then prove the Owner's last inner-Job-handle close terminates the surviving descendant. H08 GREEN and H02 production migration remain HOLD until RED-04B passes.
+H08-RED-04B passed 2/2 under pwsh 7.6.11 and Windows PowerShell 5.1. H08-04C remains open for combined command-line and environment-block fail-closed negative controls, including the secret-variable canary. H08 GREEN and H02 production migration remain HOLD until H08-04C, same-SHA full regression and independent Windows verification pass.

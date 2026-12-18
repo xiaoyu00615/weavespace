@@ -85,6 +85,17 @@ Both environments verified:
 
 Artifact: [17181339378](https://github.com/xiaoyu00615/weavespace/actions/runs/50195374318/artifacts/17181339378), 122 files, 45,559 bytes, SHA-256 `662c30b14fbbab86ba0339297ac012c49797319f008d326b0142e86d9f1c68ae`. Both PowerShell summaries report two cases passed and zero failed. Raw HANDLE values and gate files are deleted before artifact upload; summaries retain booleans, counts and runtime versions only.
 
+
+
+## Final metadata-aligned repeat — Run 50196021186
+
+After correcting the evidence label to reflect the observed single Worker console-host member, the same two cases were repeated again on the same Windows build and both supervisor versions:
+
+- [Run 50196021186](https://github.com/xiaoyu00615/weavespace/actions/runs/50196021186), job 154805138347: all workflow steps passed.
+- PowerShell 7.6.11: 2/2; Windows PowerShell 5.1: 2/2.
+- Both summaries report the exact fixture topology as one Windows console-host support process, targetOpenedByPid=false, targetTerminatedByPid=false, and Owner-only inner Job handle ownership.
+- Artifact [17181986824](https://github.com/xiaoyu00615/weavespace/actions/runs/50196021186/artifacts/17181986824): 122 files, 45,557 bytes, SHA-256 28a1a79e3461fefeb47cf9f873537b5ec077686e5c044a05723f3dba5b22db7f.
+
 ## Safety and evidence
 
 - Owner is a fixed Windows PowerShell 5.1 fixture; Worker and descendant are fixed Node scripts with closed argument shapes.
