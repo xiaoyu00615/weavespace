@@ -45,7 +45,7 @@ function fixture(){
   calls:[],approved:true,active:false,reserved:false,receipt:'verified',
   published:0,restricted:0};
  const signal=new AbortController();
- let approvalHook=()=>{};
+ let approvalHook=()=>{},receiptHook=()=>{};
  const service=create({
   enabled:()=>state.mode==='development',
   ownsStore:()=>state.owned,
@@ -56,11 +56,11 @@ function fixture(){
    state.reserved=true;return ()=>{state.reserved=false;};
   },
   withCommit:async work=>{state.calls.push('commit-admission');return work();},
-  commit:async()=>{state.calls.push('receipt-write');return state.receipt;},
+  commit:async(_plan,canCommit)=>{receiptHook();if(!canCommit())return 'not-committed';state.calls.push('receipt-write');return state.receipt;},
   publish:next=>{state.calls.push('publish');state.published++;state.grants=structuredClone(next);},
   restrict:()=>{state.calls.push('restrict');state.restricted++;},
  });
- return {state,signal,onApproval:fn=>{approvalHook=fn;},
+ return {state,signal,onApproval:fn=>{approvalHook=fn;},onReceipt:fn=>{receiptHook=fn;},
   edit:req=>service.edit(req,{signal:signal.signal,isAuthorized:()=>state.allowed})};
 }
 
@@ -122,4 +122,21 @@ test('AUTH03-R07 confirmed receipt precedes publication and reservation is relea
  assert.ok(f.state.calls.indexOf('receipt-write')<f.state.calls.indexOf('publish'));
  assert.deepEqual(f.state.grants,[A,B]);
  assert.equal(f.state.reserved,false);
+});
+
+
+test('AUTH03-R08 adapter rechecks ownership immediately before touching its receipt',pending,async()=>{
+ const f=fixture();f.onReceipt(()=>{f.state.owned=false;});
+ assert.equal(await f.edit(grant),'unavailable');
+ assert.equal(f.state.calls.includes('receipt-write'),false);
+ assert.equal(f.state.published,0);
+ assert.equal(f.state.reserved,false);
+});
+
+test('AUTH03-R09 uncertain result blocks repeating the same operation in this owner',pending,async()=>{
+ const f=fixture();f.state.receipt='unknown';
+ assert.equal(await f.edit(revoke),'unknown');
+ const count=f.state.calls.length;f.state.receipt='verified';
+ assert.equal(await f.edit(revoke),'unknown');
+ assert.equal(f.state.calls.length,count);
 });
