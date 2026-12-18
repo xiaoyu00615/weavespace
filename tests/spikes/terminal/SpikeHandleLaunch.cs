@@ -78,25 +78,41 @@ public sealed partial class SpikeJob {
     // Only the inert Node marker fixture. No shell, arbitrary argument list,
     // PID reopening, raw HANDLE export or fallback after attribute failure.
     public OwnedFixture CreateSuspendedFixture(string node,string script,string marker,bool exitAfterMarker,SpikeJob inner,SpikeJob parent=null,bool detached=false){
-        return CreateSuspendedFixtureCore(node,script,marker,exitAfterMarker,inner,parent,true,detached);
+        return CreateSuspendedFixtureCore(node,script,marker,exitAfterMarker,inner,parent,true,detached,null);
+    }
+    // Test-only fixed process-tree fixture. The root Node process starts one
+    // fixed inert Node child; both inherit the same outer/inner Job chain.
+    public OwnedFixture CreateSuspendedTreeFixture(string node,string script,string rootMarker,string childMarker){
+        return CreateSuspendedFixtureCore(node,script,rootMarker,false,null,null,true,false,childMarker);
     }
     // Test-only old ordering control: create suspended outside this Job, then let
     // the creator die before it can call AssignProcessToJobObject.
     public OwnedFixture CreateSuspendedUnassignedFixture(string node,string script,string marker,bool exitAfterMarker,bool detached=true){
-        return CreateSuspendedFixtureCore(node,script,marker,exitAfterMarker,null,null,false,detached);
+        return CreateSuspendedFixtureCore(node,script,marker,exitAfterMarker,null,null,false,detached,null);
     }
     private OwnedFixture CreateSuspendedFixtureCore(string node,string script,string marker,bool exitAfterMarker,
-        SpikeJob inner,SpikeJob parent,bool assignJobs,bool detached){
+        SpikeJob inner,SpikeJob parent,bool assignJobs,bool detached,string childMarker=null){
         RequireOpen();
         if(assignJobs){
             if(inner!=null){inner.RequireOpen();if(Object.ReferenceEquals(this,inner))throw new ArgumentException("duplicate Job");}
             if(parent!=null){parent.RequireOpen();if(Object.ReferenceEquals(parent,this)||Object.ReferenceEquals(parent,inner))throw new ArgumentException("duplicate parent Job");}
         }else if(inner!=null||parent!=null)throw new ArgumentException("unassigned control cannot include Job list");
         node=FixturePath(node);script=FixturePath(script);marker=FixturePath(marker);
-        if(!String.Equals(Path.GetFileName(node),"node.exe",StringComparison.OrdinalIgnoreCase)||
-           !String.Equals(Path.GetFileName(script),"handle-marker-fixture.cjs",StringComparison.Ordinal)||
-           !File.Exists(node)||!File.Exists(script)||File.Exists(marker)||!Directory.Exists(Path.GetDirectoryName(marker)))
-            throw new ArgumentException("expected owned inert fixture");
+        if(!String.Equals(Path.GetFileName(node),"node.exe",StringComparison.OrdinalIgnoreCase)||!File.Exists(node))
+            throw new ArgumentException("expected owned Node executable");
+        if(childMarker==null){
+            if(!String.Equals(Path.GetFileName(script),"handle-marker-fixture.cjs",StringComparison.Ordinal)||
+               !File.Exists(script)||File.Exists(marker)||!Directory.Exists(Path.GetDirectoryName(marker)))
+                throw new ArgumentException("expected owned inert marker fixture");
+        }else{
+            childMarker=FixturePath(childMarker);
+            if(!String.Equals(Path.GetFileName(script),"handle-tree-marker-fixture.cjs",StringComparison.Ordinal)||
+               !File.Exists(script)||File.Exists(marker)||File.Exists(childMarker)||
+               String.Equals(marker,childMarker,StringComparison.OrdinalIgnoreCase)||
+               !Directory.Exists(Path.GetDirectoryName(marker))||
+               !Directory.Exists(Path.GetDirectoryName(childMarker)))
+                throw new ArgumentException("expected owned fixed process-tree fixture");
+        }
         IntPtr list=IntPtr.Zero,values=IntPtr.Zero,environment=IntPtr.Zero;bool initialized=false;
         try{
             if(assignJobs){
@@ -120,7 +136,9 @@ public sealed partial class SpikeJob {
             var startup=new StartupEx();
             startup.info.cb=(uint)(assignJobs?Marshal.SizeOf(typeof(StartupEx)):Marshal.SizeOf(typeof(Startup)));
             startup.attributes=list;
-            var command=new StringBuilder(Quote(node)+" "+Quote(script)+" "+Quote(marker)+(exitAfterMarker?" exit":" hold"));
+            var command=childMarker==null
+                ? new StringBuilder(Quote(node)+" "+Quote(script)+" "+Quote(marker)+(exitAfterMarker?" exit":" hold"))
+                : new StringBuilder(Quote(node)+" "+Quote(script)+" "+Quote(marker)+" "+Quote(childMarker)+" root");
             Created created;
             uint flags=Suspended|UnicodeEnvironment|NoWindow|(detached?DetachedProcess:0);
             if(assignJobs)flags|=ExtendedStartup;
