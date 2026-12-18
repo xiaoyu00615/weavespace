@@ -3,6 +3,9 @@
  * Text chat uses explicit project and request admission; no Agent tools.
  */
 import {randomUUID,createHash} from 'node:crypto';
+import {AI_PROJECT_AUTHORIZATION_READ_ACTION,type AiProjectAuthorizationState} from '../../../packages/contracts/ai-project-authorization-read.ts';
+import {readAiProjectAuthorization} from './ai-project-authorization-read.ts';
+import type {ProjectRuntime} from './project-runtime.ts';
 import {parseAiImageInput} from './ai-image-input.ts';
 import {checkIncomingWebpCodec} from '../../../packages/storage/ai-image-codec-probe.ts';
 import {parseTitleRename} from '../../../packages/storage/ai-session-title.ts';
@@ -28,7 +31,7 @@ export interface AiHostConfig {
 }
 export interface AiHostDeps {
  readonly actorId:string;
- readonly runtime:ProjectSessionServiceDeps['runtime'];
+ readonly runtime:ProjectSessionServiceDeps['runtime']&Partial<Pick<ProjectRuntime,'list'>>;
  readonly permission:ProjectSessionServiceDeps['permission'];
  readonly config:AiHostConfig;
  readonly isDisposed:()=>boolean;
@@ -60,14 +63,16 @@ export function createAiHostExtension(deps:AiHostDeps){
    typeof p.rootToken!=='string'||!/^\d+:\d+:\d+$/.test(p.rootToken))throw Error('invalid AI project config');
   roots.set(p.projectId,p.rootToken);
  }
- const allowProject=(projectId:string)=>{
+ const projectState=(projectId:string):AiProjectAuthorizationState=>{
   try{
-   if(deps.isDisposed()||!roots.has(projectId))return false;
+   if(deps.isDisposed())return 'unavailable';
    const handle=deps.runtime.assertUsable(projectId);
-   return handle.rootToken===roots.get(projectId)&&deps.permission.authorize({actorId:deps.actorId,
-    action:'read',resourcePath:'',providerId:handle.providerId}).allowed===true;
-  }catch{return false;}
+   if(deps.permission.authorize({actorId:deps.actorId,action:'read',resourcePath:'',providerId:handle.providerId}).allowed!==true)return 'unavailable';
+   if(!roots.has(projectId))return 'not-authorized';
+   return handle.rootToken===roots.get(projectId)?'authorized':'unavailable';
+  }catch{return 'unavailable';}
  };
+ const allowProject=(projectId:string)=>roots.has(projectId)&&projectState(projectId)==='authorized';
  const services=createHostAiServices({actorId:deps.actorId,sessions:{
   runtime:deps.runtime,permission:deps.permission,actorId:deps.actorId,native:deps.config.native,
   allow:(projectId,_sessionId,_op)=>allowProject(projectId),
@@ -99,6 +104,15 @@ export function createAiHostExtension(deps:AiHostDeps){
 
  return Object.freeze({
   async handlePost(path:string,body:Record<string,unknown>,request:LocalHostExtensionRequest):Promise<Reply|null>{
+   if(path==='/api/extensions/ai/'+AI_PROJECT_AUTHORIZATION_READ_ACTION){
+    const permitted=()=>request.isAuthorized()&&!request.signal.aborted&&!deps.isDisposed();
+    if(!permitted())return rejected();
+    if(!exact(body,[]))return invalid();
+    const list=deps.runtime.list;
+    const view=list?readAiProjectAuthorization(()=>list.call(deps.runtime),projectState):null;
+    if(!permitted())return rejected();
+    return view?reply(200,view):reply(501,{status:'unavailable'});
+   }
    if(path.startsWith('/api/extensions/ai/')&&manager?.adapterPlugins){await manager.adapterPlugins.ready;}
    if(path.startsWith('/api/extensions/ai/provider-settings-')){
     if(!manager)return null;

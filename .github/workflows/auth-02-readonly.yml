@@ -1,0 +1,36 @@
+name: AUTH-02 read-only authorization
+on:
+  push:
+    branches: [wip/auth-02-readonly-pre]
+  pull_request:
+    paths:
+      - 'apps/server/src/ai-*'
+      - 'apps/shell/src/client/ai-client.ts'
+      - 'packages/contracts/ai-*'
+      - 'plugins/ai-chat/**'
+      - 'tests/acceptance/auth-02-*'
+      - 'tests/suites/261-ai-project-authorization-read.test.ts'
+      - '.github/workflows/auth-02-readonly.yml'
+permissions:
+  contents: read
+jobs:
+  focused:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - run: npm ci --ignore-scripts
+      - run: npm ci --prefix apps/shell
+      - run: node --experimental-strip-types --test tests/suites/25-ai-project-authorization-plan.test.ts tests/suites/261-ai-project-authorization-read.test.ts
+      - run: npm run typecheck
+      - run: npm run typecheck:apps
+      - run: npm run build:shell
