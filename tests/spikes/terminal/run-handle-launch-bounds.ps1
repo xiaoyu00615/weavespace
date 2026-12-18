@@ -13,10 +13,10 @@ function Assert-H08C([bool]$condition,[string]$message){
 }
 $node='C:\n'
 $script='C:\s'
-$exactMarker='C:\'+('m'*32747)
+$exactMarker='C:\'+('m'*32742)
 $exact=[SpikeJob]::GetFixtureCommandLineCharacterCountForTest($node,$script,$exactMarker)
 Assert-H08C ($exact -eq 32767) 'C# command line exact boundary including NUL mismatch'
-$overMarker='C:\'+('m'*32748)
+$overMarker='C:\'+('m'*32743)
 $overRejected=$false
 try {
     [void][SpikeJob]::GetFixtureCommandLineCharacterCountForTest($node,$script,$overMarker)
