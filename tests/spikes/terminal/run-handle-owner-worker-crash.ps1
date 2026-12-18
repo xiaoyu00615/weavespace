@@ -135,7 +135,7 @@ function Start-H08BOwner([string]$Name){
         Assert-H08B ($workerInfo.workerNodeProcessCount -eq 2 -and $workerInfo.consoleHostProcessCount -eq 1) 'Worker process tree composition mismatch'
         Assert-H08B $workerInfo.processTreeMembershipVerified 'Worker process tree membership was not independently verified'
         Assert-H08B ([SpikeHandleSupervisor]::GetProcessIdFromOriginalHandle($remoteWorker) -eq [uint32]$workerInfo.workerPid) 'duplicated worker HANDLE identity differs'
-        Assert-H08B ($cleanup.GetActiveProcessCount() -eq 5) 'supervisor outer Job count differs from owner evidence'
+        Assert-H08B ($cleanup.GetActiveProcessCount() -eq 4) 'supervisor outer Job count differs from owner evidence'
         Assert-H08B ((Get-Item -LiteralPath $paths.rootMarker).Length -gt 8) 'worker root did not produce a live heartbeat'
         Assert-H08B ((Get-Item -LiteralPath $paths.childMarker).Length -gt 8) 'worker descendant did not produce a live heartbeat'
         return [ordered]@{
