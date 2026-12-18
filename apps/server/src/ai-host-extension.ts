@@ -1,3 +1,4 @@
+import type {createAiProjectAdmission} from './ai-project-admission.ts';
 /**
  * AI feature registration for a trusted local Host. No generic file API.
  * Text chat uses explicit project and request admission; no Agent tools.
@@ -35,7 +36,10 @@ export interface AiHostDeps {
  readonly permission:ProjectSessionServiceDeps['permission'];
  readonly config:AiHostConfig;
  readonly isDisposed:()=>boolean;
+ /** Optional internal composition; startup intentionally does not supply it. */
+ readonly projectAdmission?:Pick<ReturnType<typeof createAiProjectAdmission>,'rootToken'|'projectIds'|'isRestricted'|'begin'>;
 }
+const PROJECT_ACTIONS=new Set(['/api/extensions/ai/projects','/api/extensions/ai/list','/api/extensions/ai/create','/api/extensions/ai/read','/api/extensions/ai/read-turns','/api/extensions/ai/read-image-turns','/api/extensions/ai/read-turn-images','/api/extensions/ai/session-titles','/api/extensions/ai/rename-session','/api/extensions/ai/turn-capabilities','/api/extensions/ai/models','/api/extensions/ai/model-visuals','/api/extensions/ai/model-catalog','/api/extensions/ai/model-catalog-state','/api/extensions/ai/model-catalog-stage','/api/extensions/ai/send','/api/extensions/ai/send-images','/api/extensions/ai/cancel','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test','/api/extensions/ai/agent-status']);
 type Reply={readonly httpStatus:number;readonly body:unknown};
 const reply=(httpStatus:number,body:unknown):Reply=>({httpStatus,body});
 const rejected=()=>reply(403,{status:'unavailable'});
@@ -63,16 +67,18 @@ export function createAiHostExtension(deps:AiHostDeps){
    typeof p.rootToken!=='string'||!/^\d+:\d+:\d+$/.test(p.rootToken))throw Error('invalid AI project config');
   roots.set(p.projectId,p.rootToken);
  }
+ const rootFor=(id:string)=>deps.projectAdmission?deps.projectAdmission.rootToken(id):roots.get(id);
  const projectState=(projectId:string):AiProjectAuthorizationState=>{
   try{
-   if(deps.isDisposed())return 'unavailable';
+   if(deps.isDisposed()||deps.projectAdmission?.isRestricted(projectId))return 'unavailable';
    const handle=deps.runtime.assertUsable(projectId);
    if(deps.permission.authorize({actorId:deps.actorId,action:'read',resourcePath:'',providerId:handle.providerId}).allowed!==true)return 'unavailable';
-   if(!roots.has(projectId))return 'not-authorized';
-   return handle.rootToken===roots.get(projectId)?'authorized':'unavailable';
+   const root=rootFor(projectId);
+   if(root===undefined)return 'not-authorized';
+   return handle.rootToken===root?'authorized':'unavailable';
   }catch{return 'unavailable';}
  };
- const allowProject=(projectId:string)=>roots.has(projectId)&&projectState(projectId)==='authorized';
+ const allowProject=(projectId:string)=>rootFor(projectId)!==undefined&&projectState(projectId)==='authorized';
  const services=createHostAiServices({actorId:deps.actorId,sessions:{
   runtime:deps.runtime,permission:deps.permission,actorId:deps.actorId,native:deps.config.native,
   allow:(projectId,_sessionId,_op)=>allowProject(projectId),
@@ -102,8 +108,7 @@ export function createAiHostExtension(deps:AiHostDeps){
   }catch{return false;}
  };
 
- return Object.freeze({
-  async handlePost(path:string,body:Record<string,unknown>,request:LocalHostExtensionRequest):Promise<Reply|null>{
+ async function handlePost(path:string,body:Record<string,unknown>,request:LocalHostExtensionRequest):Promise<Reply|null>{
    if(path==='/api/extensions/ai/'+AI_PROJECT_AUTHORIZATION_READ_ACTION){
     const permitted=()=>request.isAuthorized()&&!request.signal.aborted&&!deps.isDisposed();
     if(!permitted())return rejected();
@@ -159,13 +164,13 @@ export function createAiHostExtension(deps:AiHostDeps){
      return null;
     }catch{return reply(409,{status:'unavailable'});}
    }
-   if(!['/api/extensions/ai/projects','/api/extensions/ai/list','/api/extensions/ai/create','/api/extensions/ai/read','/api/extensions/ai/read-turns','/api/extensions/ai/read-image-turns','/api/extensions/ai/read-turn-images','/api/extensions/ai/session-titles','/api/extensions/ai/rename-session','/api/extensions/ai/turn-capabilities','/api/extensions/ai/models','/api/extensions/ai/model-visuals','/api/extensions/ai/model-catalog','/api/extensions/ai/model-catalog-state','/api/extensions/ai/model-catalog-stage','/api/extensions/ai/send','/api/extensions/ai/send-images','/api/extensions/ai/cancel','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test','/api/extensions/ai/agent-status'].includes(path))return null;
+   if(!PROJECT_ACTIONS.has(path))return null;
    if(!request.isAuthorized())return rejected();
    // Enumeration is read-only, uses the same current admission check as every
    // AI operation, and returns IDs only (never root paths or identity tokens).
    if(path==='/api/extensions/ai/projects'){
     if(!exact(body,[]))return invalid();
-    const projectIds=[...roots.keys()].filter(allowProject);
+    const projectIds=(deps.projectAdmission?.projectIds()??[...roots.keys()]).filter(allowProject);
     if(!request.isAuthorized()||deps.isDisposed())return rejected();
     return reply(200,{status:'ready',projectIds});
    }
@@ -371,6 +376,18 @@ export function createAiHostExtension(deps:AiHostDeps){
     if(!allowProject(projectId))return rejected();
     return result.status==='ready'&&!result.messages.some(m=>m.images?.length)?reply(200,result):rejected();
    }catch{return rejected();}
+ }
+ return Object.freeze({
+  async handlePost(path:string,body:Record<string,unknown>,request:LocalHostExtensionRequest):Promise<Reply|null>{
+   const key=body.projectId,gate=deps.projectAdmission;
+   if(!gate||!PROJECT_ACTIONS.has(path)||path==='/api/extensions/ai/projects'||typeof key!=='string'||!key||key.length>128){
+    return handlePost(path,body,request);
+   }
+   if(!request.isAuthorized()||request.signal.aborted||deps.isDisposed())return rejected();
+   const release=gate.begin(key);
+   if(!release)return rejected();
+   try{return await handlePost(path,body,request);}
+   finally{release();}
   },
  });
 }

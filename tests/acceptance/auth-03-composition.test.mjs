@@ -109,6 +109,7 @@ test('AUTH03-COMP-R01 a running project list returns normally and revocation mus
   assert.deepEqual(f.saved(),['project-a','project-b']);
   assert.equal(f.writes(),1);
  }finally{held.release();await open;}
+ assert.equal((await open).status,200,'pre-existing request was not interrupted');
  assert.equal((await f.list()).status,200);
 }));
 
@@ -123,6 +124,7 @@ test('AUTH03-COMP-R02 reservation blocks new same-project requests; verified rev
  assert.equal((await f.list()).status,403);
  assert.deepEqual((await f.post('projects')).body.projectIds,['project-b']);
  assert.deepEqual(f.saved(),['project-b']);
+ assert.equal((await f.post('models',{projectId:'project-a'})).status,403);
  assert.equal(f.writes(),2);
 }));
 
@@ -131,5 +133,6 @@ test('AUTH03-COMP-R03 uncertain receipt restricts only the target and is not ret
  assert.equal(await f.revoke(),'unknown');
  assert.equal((await f.list()).status,403);
  assert.equal((await f.list('project-b')).status,200);
+ assert.equal((await f.post('project-authorization-read')).body.projects.find(p=>p.projectId==='project-a')?.state,'unavailable');
  assert.equal(f.writes(),2);
 }));
