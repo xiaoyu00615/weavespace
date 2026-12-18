@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>WeaveSpace · Dock 终端预览</title><link rel="stylesheet" href="dock.css"><script src="dock.js" defer></script></head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+<symbol id="i-terminal" viewBox="0 0 20 20"><rect x="2.5" y="4" width="15" height="12" rx="2"/><path d="m6 8 2 2-2 2m4 0h4"/></symbol>
+<symbol id="i-plus" viewBox="0 0 20 20"><path d="M5 10h10m-5-5v10"/></symbol>
+<symbol id="i-up" viewBox="0 0 20 20"><path d="m5 12 5-5 5 5"/></symbol>
+<symbol id="i-down" viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></symbol>
+<symbol id="i-x" viewBox="0 0 20 20"><path d="m6 6 8 8m0-8-8 8"/></symbol>
+<symbol id="i-folder" viewBox="0 0 20 20"><path d="M2.5 6a1 1 0 0 1 1-1h4l2 2h7a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1Z"/></symbol>
+<symbol id="i-file" viewBox="0 0 20 20"><path d="M5 2.5h6l4 4v10a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1Zm6 0v5h4M8 11h4m-4 3h4"/></symbol>
+<symbol id="i-split" viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M10 4v12"/></symbol>
+<symbol id="i-return" viewBox="0 0 20 20"><path d="M16 5v6H5m4-4-4 4 4 4"/></symbol>
+</defs></svg>
+<header class="top"><span class="mark" aria-hidden="true">W</span><strong>WeaveSpace</strong><span class="top-sep"></span><span>项目工作台</span><span class="top-spacer"></span><span class="top-tag">交互原型</span></header>
+<main class="workbench">
+  <aside class="tree" aria-label="示例项目"><div class="tree-heading">项目 <small>示例工作区</small></div>
+    <div class="tree-root"><svg><use href="#i-folder"/></svg>WeaveSpace</div>
+    <div class="tree-item checked"><svg><use href="#i-file"/></svg>README.md</div>
+    <div class="tree-item"><svg><use href="#i-folder"/></svg>docs</div>
+    <div class="tree-item"><svg><use href="#i-folder"/></svg>plugins</div>
+  </aside>
+  <article class="editor" aria-label="示例编辑器"><div class="editor-head"><span><svg><use href="#i-file"/></svg>README.md</span><svg><use href="#i-split"/></svg></div>
+    <div class="editor-content"><div class="crumb">WeaveSpace / README.md</div><h1>项目工作台</h1><p>文档留在上面，终端收在下面。</p><p class="sub">切换终端会话不影响正在打开的文档。</p></div>
+  </article>
+</main>
+<div class="resize" id="resize" tabindex="0" role="separator" aria-label="调整终端高度" aria-controls="terminal" aria-orientation="horizontal"></div>
+<section class="dock" id="terminal" aria-label="底部 Dock">
+  <header class="dock-bar">
+    <button id="fold" class="dock-title" type="button" aria-controls="dock-body" aria-expanded="true" title="展开或收起终端"><svg aria-hidden="true"><use href="#i-terminal"/></svg>终端</button>
+    <span class="bar-divider"></span>
+    <div class="sessions" id="sessions" aria-label="模拟会话"></div>
+    <div class="actions" aria-label="终端操作">
+      <div class="profile">
+        <label class="sr" for="profile">新建会话类型</label><select id="profile"><option>PowerShell</option><option>CMD</option></select>
+        <button id="add" class="icon" type="button" title="新建模拟会话" aria-label="新建模拟会话"><svg aria-hidden="true"><use href="#i-plus"/></svg></button>
+      </div>
+      <button id="end" class="icon" type="button" title="结束当前模拟会话" aria-label="结束当前模拟会话"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+  </header>
+  <div id="dock-body" class="dock-body">
+    <div class="console"><div class="scope"><svg aria-hidden="true"><use href="#i-folder"/></svg> 示例项目 <span aria-hidden="true">/</span> <span id="role">PowerShell</span><span class="scope-space"></span><strong>仅模拟 · 不执行命令</strong></div>
+      <div id="transcript" class="transcript" role="log" aria-label="模拟终端输出"></div>
+      <p id="empty" class="empty" hidden>没有模拟会话。选 CMD 或 PowerShell，点「＋」开始。</p>
+      <form id="composer"><label id="prompt" for="input"></label><input id="input" aria-label="模拟输入" placeholder="试试 help 或 dir" autocomplete="off" spellcheck="false" maxlength="160"><button type="submit" class="icon" aria-label="提交模拟输入" title="提交模拟输入"><svg aria-hidden="true"><use href="#i-return"/></svg></button></form>
+    </div>
+  </div>
+</section>
+<footer class="status"><span><span class="dot"></span> 本地预览</span><span>无网络 · 无命令执行</span></footer>
+</body></html>
