@@ -1,10 +1,13 @@
-name: AUTH-03 owned Store read verification
+name: AUTH-03 owned Store and receipt verification
 on:
   push:
     branches: [wip/auth-03-pre]
     paths:
       - 'apps/server/src/store/**'
       - 'apps/server/src/ai-project-authorization-edit.ts'
+      - 'apps/server/src/ai-owned-bootstrap-persistence.ts'
+      - 'packages/ai/ai-bootstrap-receipt.ts'
+      - 'tools/dev/v01-ai-bootstrap.mjs'
       - 'tests/acceptance/auth-03-*.test.mjs'
       - '.github/workflows/auth-03-owned-store.yml'
 permissions:
@@ -26,6 +29,6 @@ jobs:
         with:
           node-version: '22.23.5'
       - run: npm ci --ignore-scripts
-      - run: node --experimental-strip-types --test tests/acceptance/auth-03-owned-bootstrap.test.mjs tests/acceptance/auth-03-project-authorization-edit.test.mjs tests/acceptance/auth-02-project-authorization.test.mjs tests/suites/25-ai-project-authorization-plan.test.ts tests/dev/v01-ai-bootstrap.test.mjs
+      - run: node --experimental-strip-types --test tests/acceptance/auth-03-owned-bootstrap-write.test.mjs tests/acceptance/auth-03-owned-bootstrap.test.mjs tests/acceptance/auth-03-project-authorization-edit.test.mjs tests/acceptance/auth-02-project-authorization.test.mjs tests/suites/25-ai-project-authorization-plan.test.ts tests/dev/v01-ai-bootstrap.test.mjs
       - run: npm run typecheck
       - run: npm --prefix apps/server run typecheck
