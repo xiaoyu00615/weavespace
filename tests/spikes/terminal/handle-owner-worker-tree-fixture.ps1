@@ -72,10 +72,26 @@ try{
     $target.Resume()
     Wait-OwnerTreeHeartbeat $RootMarker
     Wait-OwnerTreeHeartbeat $ChildMarker
-    $innerCount=@($inner.GetProcessIds()).Count
-    $outerCount=@($cleanup.GetProcessIds()).Count
-    if($innerCount -ne 2){throw "inner Job should contain worker and one descendant; actual=$innerCount"}
-    if($outerCount -ne 3){throw "outer Job should contain Owner, Worker and descendant; actual=$outerCount"}
+    $innerIds=@($inner.GetProcessIds())
+    $outerIds=@($cleanup.GetProcessIds())
+    $innerCount=$innerIds.Count
+    $outerCount=$outerIds.Count
+    $ownerPid=[long]$PID
+    $workerPid=[long]$target.DiagnosticId
+    $innerHasOwner=($innerIds -contains $ownerPid)
+    $innerHasWorker=($innerIds -contains $workerPid)
+    $outerHasOwner=($outerIds -contains $ownerPid)
+    $outerHasWorker=($outerIds -contains $workerPid)
+    $innerUnknown=@($innerIds | Where-Object { $_ -ne $ownerPid -and $_ -ne $workerPid }).Count
+    $outerUnknown=@($outerIds | Where-Object { $_ -ne $ownerPid -and $_ -ne $workerPid }).Count
+    $innerActive=$inner.GetActiveProcessCount()
+    $outerActive=$cleanup.GetActiveProcessCount()
+    if($innerCount -ne 2){
+        throw "inner Job count mismatch; ids=$innerCount active=$innerActive ownerMember=$innerHasOwner workerMember=$innerHasWorker unknown=$innerUnknown outerIds=$outerCount outerActive=$outerActive outerOwner=$outerHasOwner outerWorker=$outerHasWorker outerUnknown=$outerUnknown"
+    }
+    if($outerCount -ne 3){
+        throw "outer Job count mismatch; ids=$outerCount active=$outerActive ownerMember=$outerHasOwner workerMember=$outerHasWorker unknown=$outerUnknown"
+    }
     # Host becomes the sole outer Job handle owner before the test begins.
     $cleanup.Dispose()
     $cleanup=$null
