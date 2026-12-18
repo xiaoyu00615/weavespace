@@ -32,11 +32,15 @@ test('T02BA-P02 terminal has no production execution admission',()=>{
   assert.equal(manifest.entrypoints.host,undefined);
   const client=source('plugins/terminal/client.ts');
   assert.doesNotMatch(client,/fetch\s*\(|node:child_process|node-pty|WebSocket|localStorage/);
+  for(const path of ['plugins/terminal/dock-view.tsx','plugins/terminal/panels/terminal-dock-panel.tsx']){
+    assert.doesNotMatch(source(path),/fetch\s*\(|node:child_process|node-pty|WebSocket|localStorage/);
+  }
+
 });
 test('T02BA-R01 actual registry imports and registers terminal exactly once, default off before extras',()=>{
   assert.match(registry,/import terminalManifest from ['"][^'"]*plugins\/terminal\/manifest\.json['"]/);
-  assert.match(registry,/import \{\s*createTerminalClientModule\s*\} from ['"][^'"]*plugins\/terminal\/client\.ts['"]/);
-  const rows=[...registry.matchAll(/\{\s*manifest:\s*terminalManifest as PluginManifest,\s*module:\s*createTerminalClientModule\(\),\s*activate:\s*false\s*\}/g)];
+  assert.match(registry,/import \{\s*createTerminalDockViewModule\s*\} from ['"][^'"]*plugins\/terminal\/dock-view\.tsx['"]/);
+  const rows=[...registry.matchAll(/\{\s*manifest:\s*terminalManifest as PluginManifest,\s*module:\s*createTerminalDockViewModule\(\),\s*activate:\s*false\s*\}/g)];
   assert.equal(rows.length,1,'expected exactly one trusted default-off registration');
   assert.ok(rows[0].index<registry.indexOf('...(options.extraPlugins ?? []).map'));
   assert.match(registry,/const diagnostics=createShellDiagnostics\(\[\.\.\.BUILTIN_PLUGINS\.map/);

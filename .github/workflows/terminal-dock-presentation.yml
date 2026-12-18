@@ -1,0 +1,47 @@
+name: Terminal Dock presentation (execution off)
+on:
+  push:
+    branches: [wip/terminal-dock-presentation]
+permissions:
+  contents: read
+jobs:
+  presentation:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - run: npm ci --ignore-scripts
+      - run: npm ci --prefix apps/shell
+      - run: node --experimental-strip-types --test tests/spikes/terminal/contracts/terminal-contract.test.mjs tests/spikes/terminal/contracts/terminal-registry.test.mjs
+      - run: npm run typecheck
+      - run: npm run typecheck:apps
+      - run: npm run build:shell
+      - uses: actions/setup-python@v5
+        if: runner.os == 'Linux'
+        with:
+          python-version: '3.12'
+      - name: Actual bundled Shell in Chrome (no Host)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -eu
+          python -m pip install playwright==1.62.0
+          export WS_TEST_CHROMIUM="$(command -v google-chrome)"
+          python -m http.server 8877 --directory apps/shell/dist --bind 127.0.0.1 > shell-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..20}; do
+            if curl -fsS http://127.0.0.1:8877/ -o /dev/null; then break; fi
+            sleep 0.3
+          done
+          python tests/browser/terminal-dock-presentation.py http://127.0.0.1:8877/

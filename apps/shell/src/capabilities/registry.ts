@@ -37,7 +37,7 @@ import { collectSidePanels, type SidePanelContribution } from './side-panels.ts'
 import dockStatusManifest from '../../../../plugins/dock-status/manifest.json';
 import { createDockStatusClientModule } from '../../../../plugins/dock-status/client.tsx';
 import terminalManifest from '../../../../plugins/terminal/manifest.json';
-import { createTerminalClientModule } from '../../../../plugins/terminal/client.ts';
+import { createTerminalDockViewModule } from '../../../../plugins/terminal/dock-view.tsx';
 import { collectBottomPanels, type BottomPanelContribution } from './bottom-panels.ts';
 import profileManifest from '../../../../plugins/profile/manifest.json';
 import { createProfileClientModule, PROFILE_PAGE_DESCRIPTOR } from '../../../../plugins/profile/client.tsx';
@@ -155,7 +155,7 @@ const BUILTIN_PLUGINS: readonly RegistryPlugin[] = [
   { manifest: imageManifest as PluginManifest, module: createImageViewerClientModule(), activate: true },
   { manifest: summaryManifest as PluginManifest, module: createWorkspaceSummaryClientModule(), activate: true },
   { manifest: dockStatusManifest as PluginManifest, module: createDockStatusClientModule(), activate: true },
-  { manifest: terminalManifest as PluginManifest, module: createTerminalClientModule(), activate: false },
+  { manifest: terminalManifest as PluginManifest, module: createTerminalDockViewModule(), activate: false },
 ];
 
 export interface ShellCapabilityRegistryOptions {

@@ -1,0 +1,55 @@
+.ws-terminal-dock {
+  box-sizing: border-box;
+  height: 100%;
+  min-width: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--ws-terminal-surface, #fff);
+  color: var(--ws-terminal-ink, #303136);
+  font-size: 12px;
+}
+.ws-terminal-dock__bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--ws-terminal-line, #e4e4e7);
+}
+.ws-terminal-dock__controls, .ws-terminal-dock__profile {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.ws-terminal-dock__profile > span { white-space: nowrap; }
+.ws-terminal-dock__profile > select, .ws-terminal-dock__controls > button {
+  height: 24px;
+  font: inherit;
+  border: 1px solid var(--ws-terminal-line, #e4e4e7);
+  border-radius: 4px;
+  background: var(--ws-terminal-muted-surface, #f5f5f6);
+  color: var(--ws-terminal-muted-ink, #626369);
+}
+.ws-terminal-dock__profile > select { max-width: 100%; }
+.ws-terminal-dock__controls > button { display: grid; place-items: center; width: 25px; padding: 0; }
+.ws-terminal-dock__badge {
+  padding: 1px 6px;
+  color: var(--ws-terminal-muted-ink, #626369);
+  background: var(--ws-terminal-muted-surface, #f5f5f6);
+  border-radius: 3px;
+  white-space: nowrap;
+}
+.ws-terminal-dock__empty {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}
+.ws-terminal-dock__empty > span { color: var(--ws-terminal-muted-ink, #626369); }
