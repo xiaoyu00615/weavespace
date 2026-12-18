@@ -198,7 +198,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'H08 bounded pipe verification failed under PowerShell 5.1' }
       - name: H08-RED-03 async native work, abort and late-result cleanup
         id: h08_red03
-        if: ${{ !cancelled() && steps.h08_red02.outcome == 'success' && github.ref_name == 'wip/terminal-native-handle-h07' }}
+        if: ${{ !cancelled() && steps.h08_red04a.outcome == 'success' && github.ref_name == 'wip/terminal-native-handle-h07' }}
         run: |
           node tools/build-terminal-async-probe.mjs
           if ($LASTEXITCODE -ne 0) { throw 'H08 async native probe build failed' }
