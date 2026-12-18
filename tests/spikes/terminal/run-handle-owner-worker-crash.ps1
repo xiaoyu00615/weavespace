@@ -130,9 +130,9 @@ function Start-H08BOwner([string]$Name){
         Assert-H08B $workerInfo.workerInOuterJob 'Worker did not inherit outer Job'
         Assert-H08B $workerInfo.workerInInnerJob 'Worker missing inner Job membership'
         Assert-H08B $workerInfo.workerIdentity 'worker original HANDLE identity mismatch'
-        Assert-H08B ($workerInfo.innerJobProcessCount -eq 4) 'inner Job must contain Worker, one Node descendant and two Windows console hosts'
-        Assert-H08B ($workerInfo.outerJobProcessCount -eq 5) 'outer Job must contain Owner plus the four-member Worker process tree'
-        Assert-H08B ($workerInfo.workerNodeProcessCount -eq 2 -and $workerInfo.consoleHostProcessCount -eq 2) 'Worker process tree composition mismatch'
+        Assert-H08B ($workerInfo.innerJobProcessCount -eq 3) 'inner Job must contain Worker, one detached Node descendant and one Worker console host'
+        Assert-H08B ($workerInfo.outerJobProcessCount -eq 4) 'outer Job must contain Owner plus the three-member Worker process tree'
+        Assert-H08B ($workerInfo.workerNodeProcessCount -eq 2 -and $workerInfo.consoleHostProcessCount -eq 1) 'Worker process tree composition mismatch'
         Assert-H08B $workerInfo.processTreeMembershipVerified 'Worker process tree membership was not independently verified'
         Assert-H08B ([SpikeHandleSupervisor]::GetProcessIdFromOriginalHandle($remoteWorker) -eq [uint32]$workerInfo.workerPid) 'duplicated worker HANDLE identity differs'
         Assert-H08B ($cleanup.GetActiveProcessCount() -eq 5) 'supervisor outer Job count differs from owner evidence'
@@ -206,18 +206,18 @@ function Invoke-H08BForcedWorkerExit {
         $case=Start-H08BOwner 'worker-forced-exit-owner-retains-inner-job'
         [SpikeHandleSupervisor]::Terminate($case.remoteWorker,1)
         Assert-H08B ([SpikeHandleSupervisor]::WaitSignaled($case.remoteWorker,5000)) 'forced Worker exit not observed through original HANDLE'
-        Wait-H08BCount $case.cleanup 3
+        Wait-H08BCount $case.cleanup 2
         $rootAfterExit=(Get-Item -LiteralPath $case.paths.rootMarker).Length
         Assert-H08BStable $case.paths.rootMarker $rootAfterExit 'forced Worker exit left root marker writing'
         $childAfterExit=(Get-Item -LiteralPath $case.paths.childMarker).Length
         Wait-H08BGrowth $case.paths.childMarker $childAfterExit 3000
         Assert-H08B (!$case.process.HasExited) 'Owner exited when only Worker was terminated'
         $afterWorker=Get-H08BJobProcessSummary $case.cleanup ([uint32]$case.process.Id) $case.workerPid
-        Assert-H08B ($afterWorker.processCount -eq 3 -and $afterWorker.activeCount -eq 3 -and
+        Assert-H08B ($afterWorker.processCount -eq 2 -and $afterWorker.activeCount -eq 2 -and
             $afterWorker.ownerCount -eq 1 -and $afterWorker.workerCount -eq 0 -and
-            $afterWorker.descendantCount -eq 1 -and $afterWorker.consoleHostCount -eq 1 -and
+            $afterWorker.descendantCount -eq 1 -and $afterWorker.consoleHostCount -eq 0 -and
             $afterWorker.otherCount -eq 0 -and $afterWorker.descendantParentWorkerCount -eq 1 -and
-            $afterWorker.consoleParentDescendantCount -eq 1) ("post-Worker-exit process tree mismatch: " + (ConvertTo-Json -Compress $afterWorker))
+            $afterWorker.consoleParentDescendantCount -eq 0) ("post-Worker-exit process tree mismatch: " + (ConvertTo-Json -Compress $afterWorker))
         [IO.File]::WriteAllText($case.paths.release,'release',[Text.Encoding]::ASCII)
         Wait-H08BPath $case.paths.innerClosed $case.paths.errorPath
         Wait-H08BCount $case.cleanup 1
@@ -235,7 +235,7 @@ function Invoke-H08BForcedWorkerExit {
         [ordered]@{
             case='forced-worker-exit-owner-closes-inner-job';pass=$true
             workerForcedExitByOriginalHandle=$true;ownerRemainedAlive=$true;descendantSurvivedWorkerExit=$true
-            descendantTerminatedByInnerJobClose=$true;outerJobCounts=5;afterWorkerExit=3;afterInnerJobClose=1;finalOuterJobCount=0;consoleHostsInitially=2
+            descendantTerminatedByInnerJobClose=$true;outerJobCounts=4;afterWorkerExit=2;afterInnerJobClose=1;finalOuterJobCount=0;consoleHostsInitially=1
             targetOpenedByPid=$false;targetTerminatedByPid=$false
             ownerPSVersion=$case.ownerPSVersion;ownerOSVersion=$case.ownerOSVersion
         }
