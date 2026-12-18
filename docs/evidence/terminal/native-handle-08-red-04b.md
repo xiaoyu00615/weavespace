@@ -37,6 +37,17 @@ The first native CI attempt preserved a real failure before either termination c
 
 A follow-up adds sanitized membership diagnostics: inner/outer process-list counts, active counts, and booleans indicating whether the Owner and Worker identities appear in each Job. It intentionally does not write raw PIDs or handles into the artifact. The next run must identify the extra membership before changing the expected process tree.
 
+## Process-tree diagnosis — Run 50190956436
+
+The sanitized Win32 process-table correlation identified the four inner-Job members:
+
+- One `node.exe` Worker, parented by Owner.
+- One `node.exe` descendant, parented by Worker.
+- Two `conhost.exe` Windows console-host support processes. One is parented by Worker; the other is parented by a process already in the same inner/outer Job tree.
+- Owner is not in the inner Job; all four inner members are also in the outer Job.
+
+Thus the initial expectation of two total Job members was wrong: hiding the console window does not remove Windows console-host processes. The correct initial accounting is four inner members and five outer members (Owner + four Worker-tree members). The next test version asserts the exact process-name composition and parent relationships, then verifies console-host cleanup after Worker and Owner termination. This is an evidence-based correction, not a relaxed threshold.
+
 ## Safety and evidence
 
 - Owner is a fixed Windows PowerShell 5.1 fixture; Worker and descendant are fixed Node scripts with closed argument shapes.
