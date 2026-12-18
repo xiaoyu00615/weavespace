@@ -1,0 +1,51 @@
+WeaveSpace 版本快照（版本锁定）
+================================
+Snapshot ID : ws-snapshot-20261219T001011+0800
+创建时间    : 2026-12-19T00:10:11.115+08:00
+用途        : 锁定当前基线，等待用户审核后再开始开发
+
+[锁定版本]
+分支 / 提交 : main @ 22b35a9fd2d753bcd7c5c18f574b57a16834a654
+提交时间    : 2026-12-18 11:36:37 +0800
+提交标题    : Merge pull request #66 from xiaoyu00615/wip/auth-02-readonly-pre
+Git 树      : b1d190f307f4b08c6e1f2b69e456ca3c359c249c
+产品版本    : package.json=0.1.5-rc.1 / README=V0.1.5-rc.1（个人开发候选）
+发布状态    : HOLD（个人候选；按发布规则未创建 Git tag / Release）
+
+[快照内容]
+- 本快照分支 snapshot/v0.1.5-rc.1-20261219 仅新增 snapshots/2026-12-19_v0.1.5-rc.1/ 清单，不改动任何源码。
+- 已跟踪文件: 2364 个，共 58467551 字节；每个文件含 mode / git blob / size / SHA-256。
+- 目录分布  : docs: 1214, tests: 369, apps: 313, packages: 122, tools: 113, plugins: 111, .github: 84, diagrams: 19, (root): 8, examples: 6, contracts: 3, config: 1, references: 1
+- 本地分支: 96 个；远端分支: 457 个；tag: 1 个（完整列表见 snapshot.json）。
+- 工作区状态: clean
+- 本地 stash: 1 条（仅本机，不随分支上传）：stash@{0} 779754f897e8a31b3663810132712b6d5e485fa8 "On wip/dev-local-02a-add-project-contract-20261210: pre-pull 20261218: server.ts registration mode static + suite 54"
+
+[校验方式]
+1) git checkout 22b35a9fd2d753bcd7c5c18f574b57a16834a654
+2) 对每个已跟踪文件计算 SHA-256，与 snapshot.json 的 files[].sha256 逐项比对；
+3) 或直接核对 Git commit / tree SHA（Git 对象级完整性）。
+
+[运行环境]
+win32 10.0.26200 x64 | Node v22.23.4 | npm 10.9.9 | git version 2.55.0.windows.3
+
+[当前远端活跃分支 Top 15（按提交时间）]
+- 2026-12-18T20:43:34+08:00  5cc52790  wip/terminal-h08-independent-windows  test(terminal): include H08 topology in independent Windows evidence
+- 2026-12-18T20:22:08+08:00  d076b5d2  wip/terminal-dock-presentation  feat(terminal): assemble default-off Dock presentation in the existing Shell
+- 2026-12-18T19:55:30+08:00  16fbce64  wip/terminal-dock-ui-preview  feat(terminal): add isolated neutral Dock interaction preview
+- 2026-12-18T17:30:17+08:00  8b863e3c  wip/v01-windows-daily-acceptance  docs: pin Windows everyday acceptance to verified V0.1 candidate
+- 2026-12-18T17:06:16+08:00  314ce21c  wip/v01-historical-launcher-recovery  test(release): rehearse Windows launcher rollback across exact historical commits
+- 2026-12-18T16:18:22+08:00  e73e3579  wip/v01-two-snapshot-recovery  test(release): rehearse recovery across two historical source snapshots
+- 2026-12-18T14:40:30+08:00  c4425a88  wip/v01-rollback-evidence-review  docs(release): pin V0.1 rollback and recovery audit evidence
+- 2026-12-18T14:18:08+08:00  a080ffe2  wip/auth-04b2-desktop-runner  test(auth): add guided Windows desktop approval evidence runner
+- 2026-12-18T14:04:03+08:00  4b717f5e  wip/auth-04b2-project-dialog  test(auth): stage isolated Windows project approval dialog and desktop gate
+- 2026-12-18T13:54:28+08:00  18e22904  wip/auth-04b-native-preflight  test(auth): preflight Windows native receipt recovery in an isolated fixture
+- 2026-12-18T12:28:22+08:00  e3bb1ee7  wip/auth-04-recovery  test(auth): verify disposable child termination and receipt recovery
+- 2026-12-18T12:15:05+08:00  7f26aa4e  wip/auth-03-pre  feat(auth): share opt-in admission between project reads and revocation tests
+- 2026-12-18T11:30:17+08:00  e248f315  wip/auth-02-readonly-pre  feat(auth): show read-only AI project authorization in settings
+- 2026-12-18T09:48:58+08:00  6d1c30af  wip/terminal-native-handle-h07  test(terminal): preserve H07 creator handshake timing evidence
+- 2026-12-17T23:08:52+08:00  ee8164b5  wip/terminal-handle-prototype-r1  test(terminal): prove outer Job owns console host and drains it independently
+
+[锁定约定]
+- 后续开发必须从 main @ 22b35a9fd2d753bcd7c5c18f574b57a16834a654 新建任务分支，不修改 main；
+- 任何变更完成后以本清单的 files[].sha256 与 tree 作为回归对比基线；
+- 本快照待用户审核；审核前不开始功能开发。
