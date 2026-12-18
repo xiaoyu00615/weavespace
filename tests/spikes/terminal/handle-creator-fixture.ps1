@@ -42,6 +42,7 @@ try{
         cleanupActiveProcesses=$cleanup.GetActiveProcessCount()
         creatorPSVersion=$PSVersionTable.PSVersion.ToString()
         creatorOSVersion=[Environment]::OSVersion.Version.ToString()
+        creatorInAnyJob=[SpikeJob]::CreatorInAnyJob()
     })),[Text.Encoding]::UTF8)
     Write-H07StartupStage 'cleanup-ready-written'
     while(!(Test-Path -LiteralPath $CreateGate)){

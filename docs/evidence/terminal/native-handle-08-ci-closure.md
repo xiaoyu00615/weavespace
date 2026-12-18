@@ -11,27 +11,29 @@
 
 ## 下一关：独立 Windows x64
 
-用干净的 Windows x64 测试机或 VM，直接打开正常桌面终端，非 GitHub runner / CI。使用仓库的固定原型提交，不修改日常项目。验证前检查 Node 版本、Git HEAD 与工作区状态；仓库已验证 Node v22.23.5。用新测试目录保存每次证据，保留首败，不反复覆盖：
+用干净的 Windows x64 测试机或 VM，直接打开正常桌面终端，非 GitHub runner / CI。使用本页所在的固定验收提交（原型断言与超时均不变），不修改日常项目。验证前检查 Node 版本、Git HEAD 与工作区状态；仓库已验证 Node v22.23.5。用新测试目录保存每次证据，保留首败，不反复覆盖：
 
 ```powershell
-$sha = '6d1c30affdeff7aa74e46a4e5e3fde2a2b33b592'
+$sha = '<完整验收提交 SHA>'
 if ((git rev-parse HEAD) -ne $sha -or (git status --porcelain)) { throw 'Need clean pinned checkout' }
 if ((node -p 'process.versions.node') -ne '22.23.5') { throw 'Need pinned Node' }
 if ($env:CI -or $env:GITHUB_ACTIONS) { throw 'Need independent Windows desktop' }
 $evidence = Join-Path $env:TEMP ('ws-h07-' + [guid]::NewGuid().ToString('n'))
 $script = (Resolve-Path 'tests/spikes/terminal/run-handle-creator-crash.ps1').Path
 $ps51 = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-& $ps51 -NoProfile -File $script -Evidence (Join-Path $evidence 'ps51')
+& $ps51 -NoProfile -File $script -IndependentWindows -Evidence (Join-Path $evidence 'ps51')
 $rc51 = $LASTEXITCODE
-& pwsh -NoProfile -File $script -Evidence (Join-Path $evidence 'pwsh')
+& pwsh -NoProfile -File $script -IndependentWindows -Evidence (Join-Path $evidence 'pwsh')
 $rc7 = $LASTEXITCODE
 foreach ($engine in @('ps51','pwsh')) {
   $summary = Get-Content (Join-Path (Join-Path $evidence $engine) 'summary.json') -Raw | ConvertFrom-Json
-  [pscustomobject]@{ Engine=$engine; OSBuild=$summary.osBuild; PowerShell=$summary.psVersion; OuterJob=$summary.creatorInAnyJob; Passed=$summary.passed; Failed=$summary.failed }
+  [pscustomobject]@{ Engine=$engine; OSBuild=$summary.osBuild; PowerShell=$summary.psVersion; SupervisorInJob=$summary.supervisorInAnyJob; CreatorsInJob=(@($summary.cases.creatorInAnyJob) -join ','); Passed=$summary.passed; Failed=$summary.failed }
 }
 if ($rc51 -ne 0 -or $rc7 -ne 0) { throw 'Keep the first failure evidence' }
 ```
 
-通过条件：两套监控进程各 3/3 且各自摘要 `creatorInAnyJob=false`；A 未创建目标，B 创建时已绑定 Job，创建者退出后未执行任何标记并正常清空，C 旧式先挂起后绑定的对照仍出现间隙并由测试拥有的原始进程句柄清理。若外层 Job 存在、脚本策略拒绝、没有 64 位环境或有测试失败，记阻塞/失败，不提升权限、不关掉系统策略、不放宽门限。只共享 OS build、PowerShell 版本、标志与脱敏首败；保留完整日志在测试机，不公开绝对路径、PID、句柄值或用户文件。
+旧版摘要顶层 `creatorInAnyJob` 实际量测的是监控进程。新版保留该字段供旧证据对照，并在 A/B/C 各自进入目标创建前，从创建者进程本身测量其 Job 状态。独立模式拒绝 CI，且不覆盖子进程执行策略。脚本启动前被系统策略拒绝时，原样记录，不修改策略。
+
+通过条件：两套监控进程各 3/3 且各自摘要 `independentMode=true`、`supervisorInAnyJob=false`，且 A/B/C 各自明确记录 `creatorInAnyJob=false`；A 未创建目标，B 创建时已绑定 Job，创建者退出后未执行任何标记并正常清空，C 旧式先挂起后绑定的对照仍出现间隙并由测试拥有的原始进程句柄清理。若外层 Job 存在、脚本策略拒绝、没有 64 位环境或有测试失败，记阻塞/失败，不提升权限、不关掉系统策略、不放宽门限。只共享 OS build、PowerShell 版本、标志与脱敏首败；保留完整日志在测试机，不公开绝对路径、PID、句柄值或用户文件。
 
 此独立 Windows 结果尚未取得。另需对声明支持的系统版本和原型超时首败作最终裁决，才能启动 H02 正式迁移；H09 失败时拒绝启动与 H10 独立回归仍开，随后才能验收 Dock 中可用的 CMD / PowerShell。未合并、未发布、DSH 保持关闭，不进 V0.2。

@@ -1,6 +1,12 @@
-param([Parameter(Mandatory=$true)][string]$Evidence)
+param(
+    [Parameter(Mandatory=$true)][string]$Evidence,
+    [switch]$IndependentWindows
+)
 $ErrorActionPreference='Stop'
 $here=$PSScriptRoot
+if($IndependentWindows -and ($env:CI -or $env:GITHUB_ACTIONS)){
+    throw 'H07 independent mode refuses CI'
+}
 if(Test-Path -LiteralPath $Evidence){throw 'expected fresh H07 evidence directory'}
 New-Item -ItemType Directory -Path $Evidence | Out-Null
 $root=(Resolve-Path -LiteralPath $Evidence).Path
@@ -10,6 +16,8 @@ if($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $node -PathType Leaf)){throw
 $fixture=Join-Path $here 'handle-marker-fixture.cjs'
 $creatorScript=Join-Path $here 'handle-creator-fixture.ps1'
 Add-Type -Path @((Join-Path $here 'SpikeJob.cs'),(Join-Path $here 'SpikeHandleLaunch.cs'))
+$supervisorInAnyJob=[SpikeJob]::CreatorInAnyJob()
+if($IndependentWindows -and $supervisorInAnyJob){throw 'H07 independent supervisor already belongs to a Job'}
 $results=New-Object 'System.Collections.Generic.List[object]'
 function Assert-H07([bool]$Condition,[string]$Message){if(!$Condition){throw $Message}}
 function Wait-H07Path([string]$Path,[string]$ErrorPath,[int]$Milliseconds=10000){
@@ -43,14 +51,17 @@ function Start-H07Creator([string]$Mode,[string]$CaseRoot){
     $psi.FileName=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $q={param([string]$v) '"' + $v.Replace('"','\"') + '"'}
     $argumentList=@(
-        '-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',(& $q $creatorScript),
+        '-File',(& $q $creatorScript),
         '-Mode',(& $q $Mode),'-StartGate',(& $q $start),'-CreateGate',(& $q $create),
         '-CleanupHandleFile',(& $q $cleanupHandleFile),'-ReadyCleanup',(& $q $readyCleanup),
         '-ReadyTarget',(& $q $readyTarget),'-ReleaseGate',(& $q $release),
         '-ErrorPath',(& $q $errorPath),'-ParentPid',[string]$PID,'-Node',(& $q $node),
         '-Fixture',(& $q $fixture),'-Marker',(& $q $marker)
     )
-    $psi.Arguments=$argumentList -join ' '
+    $commonArgs=@('-NoLogo','-NoProfile','-NonInteractive','-WindowStyle','Hidden')
+    # Historical CI mode is unchanged; independent mode obeys the machine policy.
+    if(!$IndependentWindows){$commonArgs+=@('-ExecutionPolicy','Bypass')}
+    $psi.Arguments=($commonArgs+$argumentList) -join ' '
     $psi.UseShellExecute=$false
     $psi.CreateNoWindow=$true
     $psi.WindowStyle=[Diagnostics.ProcessWindowStyle]::Hidden
@@ -68,7 +79,9 @@ function Start-H07Creator([string]$Mode,[string]$CaseRoot){
         Assert-H07 $info.cleanupHandleAttached 'creator did not attach supervisor cleanup Job'
         Assert-H07 ($info.cleanupActiveProcesses -eq 0) 'cleanup Job not empty before target creation'
         Assert-H07 ($cleanup.GetActiveProcessCount() -eq 0) 'supervisor cleanup Job unexpectedly non-empty'
-        return [ordered]@{process=$process;cleanup=$cleanup;creatorPSVersion=$info.creatorPSVersion;creatorOSVersion=$info.creatorOSVersion;start=$start;create=$create;cleanupHandleFile=$cleanupHandleFile;readyCleanup=$readyCleanup;readyTarget=$readyTarget;release=$release;errorPath=$errorPath;marker=$marker}
+        Assert-H07 ($info.creatorInAnyJob -is [bool]) 'creator Job observation missing'
+        if($IndependentWindows){Assert-H07 (!$info.creatorInAnyJob) 'H07 independent creator already belongs to a Job'}
+        return [ordered]@{creatorInAnyJob=$info.creatorInAnyJob;process=$process;cleanup=$cleanup;creatorPSVersion=$info.creatorPSVersion;creatorOSVersion=$info.creatorOSVersion;start=$start;create=$create;cleanupHandleFile=$cleanupHandleFile;readyCleanup=$readyCleanup;readyTarget=$readyTarget;release=$release;errorPath=$errorPath;marker=$marker}
     }catch{
         if($process){try{if(!$process.HasExited){$process.Kill();[void]$process.WaitForExit(5000)}}catch{};try{$process.Dispose()}catch{}}
         try{$cleanup.Dispose()}catch{}
@@ -96,7 +109,7 @@ function Invoke-H07BeforeCreate {
         Wait-H07Count $c.cleanup 0
         Assert-H07 (!(Test-Path -LiteralPath $c.readyTarget) -and !(Test-Path -LiteralPath $c.marker)) 'creator-before-create produced target'
         $c.cleanup.Dispose();$cleanupClosed=$true
-        [ordered]@{creatorKilledBeforeCreate=$true;targetCreated=$false;markerAbsent=$true;cleanupJobEmpty=$true;creatorPSVersion=$c.creatorPSVersion;creatorOSVersion=$c.creatorOSVersion}
+        [ordered]@{creatorKilledBeforeCreate=$true;targetCreated=$false;markerAbsent=$true;cleanupJobEmpty=$true;creatorPSVersion=$c.creatorPSVersion;creatorOSVersion=$c.creatorOSVersion;creatorInAnyJob=$c.creatorInAnyJob}
     }finally{
         if($c -and $c.process){try{Stop-H07Creator $c}catch{}}
         if($c -and !$cleanupClosed){try{$c.cleanup.Dispose()}catch{}}
@@ -130,7 +143,7 @@ function Invoke-H07CreatorExit([string]$Mode){
             Wait-H07Count $c.cleanup 0
             Assert-H07 (!(Test-Path -LiteralPath $c.marker)) 'job-list target executed'
             $c.cleanup.Dispose();$cleanupClosed=$true
-            [ordered]@{mode='job-list';targetInTerminalJob=$true;targetInCleanupJob=$true;duplicatedIdentityMatched=$true;creatorExitedBeforeResume=$true;targetExitedOnTerminalJobClose=$true;cleanupJobEmpty=$true;markerAbsent=$true;creatorPSVersion=$c.creatorPSVersion;creatorOSVersion=$c.creatorOSVersion}
+            [ordered]@{mode='job-list';targetInTerminalJob=$true;targetInCleanupJob=$true;duplicatedIdentityMatched=$true;creatorExitedBeforeResume=$true;targetExitedOnTerminalJobClose=$true;cleanupJobEmpty=$true;markerAbsent=$true;creatorPSVersion=$c.creatorPSVersion;creatorOSVersion=$c.creatorOSVersion;creatorInAnyJob=$c.creatorInAnyJob}
         }else{
             $exited=[SpikeHandleSupervisor]::WaitSignaled($remoteTarget,250)
             Assert-H07 (!$exited) 'legacy suspended-assign target unexpectedly died with creator'
@@ -141,7 +154,7 @@ function Invoke-H07CreatorExit([string]$Mode){
             [SpikeHandleSupervisor]::Close($remoteTarget);$targetHandleClosed=$true;$remoteTarget=0
             Wait-H07Count $c.cleanup 0
             $c.cleanup.Dispose();$cleanupClosed=$true
-            [ordered]@{mode='unassigned';targetInTerminalJob=$false;targetInCleanupJob=$true;duplicatedIdentityMatched=$true;creatorExitedBeforeInnerAssign=$true;targetSurvivedCreatorExit=$true;supervisorTerminatedExactHandle=$true;cleanupJobEmpty=$true;markerAbsent=$true;creatorPSVersion=$c.creatorPSVersion;creatorOSVersion=$c.creatorOSVersion}
+            [ordered]@{mode='unassigned';targetInTerminalJob=$false;targetInCleanupJob=$true;duplicatedIdentityMatched=$true;creatorExitedBeforeInnerAssign=$true;targetSurvivedCreatorExit=$true;supervisorTerminatedExactHandle=$true;cleanupJobEmpty=$true;markerAbsent=$true;creatorPSVersion=$c.creatorPSVersion;creatorOSVersion=$c.creatorOSVersion;creatorInAnyJob=$c.creatorInAnyJob}
         }
     }finally{
         if($c -and $c.process){try{Stop-H07Creator $c}catch{}}
@@ -163,7 +176,10 @@ try{
         psVersion=$PSVersionTable.PSVersion.ToString()
         osVersion=[Environment]::OSVersion.Version.ToString()
         osBuild=[Environment]::OSVersion.Version.Build
-        creatorInAnyJob=[SpikeJob]::CreatorInAnyJob()
+        # Legacy field samples the process running this script (the supervisor).
+        creatorInAnyJob=$supervisorInAnyJob
+        supervisorInAnyJob=$supervisorInAnyJob
+        independentMode=[bool]$IndependentWindows
         cases=@($results.ToArray())
         passed=$results.Count
         failed=0
@@ -178,7 +194,7 @@ try{
     exit 0
 }catch{
     $results.Add([ordered]@{case='H07-FAIL';ok=$false;error=$_.Exception.Message;stack=$_.ScriptStackTrace})
-    $summary=[ordered]@{platform=$env:OS;pointerSize=[IntPtr]::Size;psVersion=$PSVersionTable.PSVersion.ToString();osVersion=[Environment]::OSVersion.Version.ToString();osBuild=[Environment]::OSVersion.Version.Build;cases=@($results.ToArray());passed=0;failed=1;targetOpenedByPid=$false;targetTerminatedByPid=$false}
+    $summary=[ordered]@{platform=$env:OS;pointerSize=[IntPtr]::Size;psVersion=$PSVersionTable.PSVersion.ToString();osVersion=[Environment]::OSVersion.Version.ToString();osBuild=[Environment]::OSVersion.Version.Build;cases=@($results.ToArray());supervisorInAnyJob=$supervisorInAnyJob;independentMode=[bool]$IndependentWindows;passed=0;failed=1;targetOpenedByPid=$false;targetTerminatedByPid=$false}
     $summary|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $root 'summary.json') -Encoding UTF8
     Write-Output "H07 FAIL: $($_.Exception.Message)"
     exit 1
