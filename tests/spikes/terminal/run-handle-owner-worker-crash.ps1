@@ -42,6 +42,39 @@ function Assert-H08BStable([string]$Path,[long]$Initial,[string]$Message){
     $current=(Get-Item -LiteralPath $Path).Length
     Assert-H08B ($current -eq $Initial) $Message
 }
+function Get-H08BJobProcessSummary([SpikeJob]$Job,[uint32]$OwnerPid,[uint32]$WorkerPid){
+    $ids=@($Job.GetProcessIds())
+    $rows=@(Get-CimInstance -ClassName Win32_Process -ErrorAction Stop)
+    $byId=@{}
+    foreach($row in $rows){$byId[[string]$row.ProcessId]=$row}
+    $jobRows=@()
+    foreach($id in $ids){
+        $key=[string]$id
+        if($byId.ContainsKey($key)){$jobRows+=,$byId[$key]}
+    }
+    $ownerCount=@($jobRows | Where-Object {[long]$_.ProcessId -eq [long]$OwnerPid}).Count
+    $workerCount=@($jobRows | Where-Object {[long]$_.ProcessId -eq [long]$WorkerPid}).Count
+    $descendants=@($jobRows | Where-Object {$_.Name -ieq 'node.exe' -and [long]$_.ProcessId -ne [long]$WorkerPid})
+    $descendantPid=0
+    if($descendants.Count -eq 1){$descendantPid=[long]$descendants[0].ProcessId}
+    $consoleHosts=@($jobRows | Where-Object {$_.Name -ieq 'conhost.exe'})
+    $otherCount=@($jobRows | Where-Object {
+        ([long]$_.ProcessId -ne [long]$OwnerPid) -and
+        ($_.Name -ine 'node.exe') -and ($_.Name -ine 'conhost.exe')
+    }).Count
+    [ordered]@{
+        processCount=$ids.Count
+        activeCount=$Job.GetActiveProcessCount()
+        ownerCount=$ownerCount
+        workerCount=$workerCount
+        descendantCount=$descendants.Count
+        consoleHostCount=$consoleHosts.Count
+        otherCount=$otherCount
+        descendantParentWorkerCount=@($descendants | Where-Object {[long]$_.ParentProcessId -eq [long]$WorkerPid}).Count
+        consoleParentWorkerCount=@($consoleHosts | Where-Object {[long]$_.ParentProcessId -eq [long]$WorkerPid}).Count
+        consoleParentDescendantCount=@($consoleHosts | Where-Object {[long]$_.ParentProcessId -eq [long]$descendantPid}).Count
+    }
+}
 function Start-H08BOwner([string]$Name){
     $caseRoot=Join-Path $root $Name
     New-Item -ItemType Directory -Path $caseRoot | Out-Null
@@ -97,15 +130,18 @@ function Start-H08BOwner([string]$Name){
         Assert-H08B $workerInfo.workerInOuterJob 'Worker did not inherit outer Job'
         Assert-H08B $workerInfo.workerInInnerJob 'Worker missing inner Job membership'
         Assert-H08B $workerInfo.workerIdentity 'worker original HANDLE identity mismatch'
-        Assert-H08B ($workerInfo.innerJobProcessCount -eq 2) 'inner Job did not contain worker plus one descendant'
-        Assert-H08B ($workerInfo.outerJobProcessCount -eq 3) 'outer Job did not contain Owner, Worker and descendant'
+        Assert-H08B ($workerInfo.innerJobProcessCount -eq 4) 'inner Job must contain Worker, one Node descendant and two Windows console hosts'
+        Assert-H08B ($workerInfo.outerJobProcessCount -eq 5) 'outer Job must contain Owner plus the four-member Worker process tree'
+        Assert-H08B ($workerInfo.workerNodeProcessCount -eq 2 -and $workerInfo.consoleHostProcessCount -eq 2) 'Worker process tree composition mismatch'
+        Assert-H08B $workerInfo.processTreeMembershipVerified 'Worker process tree membership was not independently verified'
         Assert-H08B ([SpikeHandleSupervisor]::GetProcessIdFromOriginalHandle($remoteWorker) -eq [uint32]$workerInfo.workerPid) 'duplicated worker HANDLE identity differs'
-        Assert-H08B ($cleanup.GetActiveProcessCount() -eq 3) 'supervisor outer Job count differs from owner evidence'
+        Assert-H08B ($cleanup.GetActiveProcessCount() -eq 5) 'supervisor outer Job count differs from owner evidence'
         Assert-H08B ((Get-Item -LiteralPath $paths.rootMarker).Length -gt 8) 'worker root did not produce a live heartbeat'
         Assert-H08B ((Get-Item -LiteralPath $paths.childMarker).Length -gt 8) 'worker descendant did not produce a live heartbeat'
         return [ordered]@{
             process=$process;cleanup=$cleanup;remoteWorker=$remoteWorker;remoteClosed=$false;cleanupClosed=$false
             paths=$paths;ownerPSVersion=$ownerInfo.ownerPSVersion;ownerOSVersion=$ownerInfo.ownerOSVersion
+            workerPid=[uint32]$workerInfo.workerPid
             rootLength=(Get-Item -LiteralPath $paths.rootMarker).Length
             childLength=(Get-Item -LiteralPath $paths.childMarker).Length
         }
@@ -168,19 +204,28 @@ function Invoke-H08BForcedWorkerExit {
     $case=$null
     try{
         $case=Start-H08BOwner 'worker-forced-exit-owner-retains-inner-job'
-        $rootBefore=(Get-Item -LiteralPath $case.paths.rootMarker).Length
-        $childBefore=(Get-Item -LiteralPath $case.paths.childMarker).Length
         [SpikeHandleSupervisor]::Terminate($case.remoteWorker,1)
         Assert-H08B ([SpikeHandleSupervisor]::WaitSignaled($case.remoteWorker,5000)) 'forced Worker exit not observed through original HANDLE'
-        Wait-H08BCount $case.cleanup 2
+        Wait-H08BCount $case.cleanup 3
         $rootAfterExit=(Get-Item -LiteralPath $case.paths.rootMarker).Length
         Assert-H08BStable $case.paths.rootMarker $rootAfterExit 'forced Worker exit left root marker writing'
         $childAfterExit=(Get-Item -LiteralPath $case.paths.childMarker).Length
         Wait-H08BGrowth $case.paths.childMarker $childAfterExit 3000
         Assert-H08B (!$case.process.HasExited) 'Owner exited when only Worker was terminated'
+        $afterWorker=Get-H08BJobProcessSummary $case.cleanup ([uint32]$case.process.Id) $case.workerPid
+        Assert-H08B ($afterWorker.processCount -eq 3 -and $afterWorker.activeCount -eq 3 -and
+            $afterWorker.ownerCount -eq 1 -and $afterWorker.workerCount -eq 0 -and
+            $afterWorker.descendantCount -eq 1 -and $afterWorker.consoleHostCount -eq 1 -and
+            $afterWorker.otherCount -eq 0 -and $afterWorker.descendantParentWorkerCount -eq 1 -and
+            $afterWorker.consoleParentDescendantCount -eq 1) ("post-Worker-exit process tree mismatch: " + (ConvertTo-Json -Compress $afterWorker))
         [IO.File]::WriteAllText($case.paths.release,'release',[Text.Encoding]::ASCII)
         Wait-H08BPath $case.paths.innerClosed $case.paths.errorPath
         Wait-H08BCount $case.cleanup 1
+        $afterInnerClose=Get-H08BJobProcessSummary $case.cleanup ([uint32]$case.process.Id) $case.workerPid
+        Assert-H08B ($afterInnerClose.processCount -eq 1 -and $afterInnerClose.activeCount -eq 1 -and
+            $afterInnerClose.ownerCount -eq 1 -and $afterInnerClose.workerCount -eq 0 -and
+            $afterInnerClose.descendantCount -eq 0 -and $afterInnerClose.consoleHostCount -eq 0 -and
+            $afterInnerClose.otherCount -eq 0) ("post-inner-Job-close process tree mismatch: " + (ConvertTo-Json -Compress $afterInnerClose))
         Assert-H08BStable $case.paths.childMarker (Get-Item -LiteralPath $case.paths.childMarker).Length 'descendant survived Owner closing inner Job'
         [IO.File]::WriteAllText($case.paths.finalize,'finalize',[Text.Encoding]::ASCII)
         Assert-H08B ($case.process.WaitForExit(5000)) 'Owner did not exit after inner Job cleanup acknowledgement'
@@ -190,7 +235,7 @@ function Invoke-H08BForcedWorkerExit {
         [ordered]@{
             case='forced-worker-exit-owner-closes-inner-job';pass=$true
             workerForcedExitByOriginalHandle=$true;ownerRemainedAlive=$true;descendantSurvivedWorkerExit=$true
-            descendantTerminatedByInnerJobClose=$true;outerJobCounts=3;afterWorkerExit=2;afterInnerJobClose=1;finalOuterJobCount=0
+            descendantTerminatedByInnerJobClose=$true;outerJobCounts=5;afterWorkerExit=3;afterInnerJobClose=1;finalOuterJobCount=0;consoleHostsInitially=2
             targetOpenedByPid=$false;targetTerminatedByPid=$false
             ownerPSVersion=$case.ownerPSVersion;ownerOSVersion=$case.ownerOSVersion
         }
@@ -205,7 +250,7 @@ try{
         cases=@($results.ToArray());passed=$results.Count;failed=0
         workerIdentityTransport='DuplicateHandle(original process HANDLE)'
         ownerTermination='retained System.Diagnostics.Process handle'
-        processTreeFixture='fixed Node root plus one fixed Node descendant; no shell or arbitrary command'
+        processTreeFixture='fixed Node root plus one fixed Node descendant; two Windows conhost support processes are explicitly accounted; no shell or arbitrary command'
         targetOpenedByPid=$false;targetTerminatedByPid=$false;innerJobHandleHeldByOwnerOnly=$true
     }
     $summary|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $root 'summary.json') -Encoding UTF8
