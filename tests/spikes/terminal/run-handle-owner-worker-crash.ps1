@@ -250,7 +250,7 @@ try{
         cases=@($results.ToArray());passed=$results.Count;failed=0
         workerIdentityTransport='DuplicateHandle(original process HANDLE)'
         ownerTermination='retained System.Diagnostics.Process handle'
-        processTreeFixture='fixed Node root plus one fixed Node descendant; two Windows conhost support processes are explicitly accounted; no shell or arbitrary command'
+        processTreeFixture='fixed Node root plus one fixed Node descendant; one Windows conhost support process is explicitly accounted; no shell or arbitrary command'
         targetOpenedByPid=$false;targetTerminatedByPid=$false;innerJobHandleHeldByOwnerOnly=$true
     }
     $summary|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $root 'summary.json') -Encoding UTF8
