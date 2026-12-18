@@ -9,6 +9,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #ifndef PROC_THREAD_ATTRIBUTE_JOB_LIST
@@ -25,6 +26,9 @@ struct Work {
     std::wstring nodePath;
     std::wstring scriptPath;
     std::wstring markerPath;
+    std::wstring commandLine;
+    std::vector<std::pair<std::wstring, std::wstring>> environmentOverride;
+    bool hasEnvironmentOverride = false;
     std::wstring startedSignalPath;
     std::wstring createdSignalPath;
     uint32_t delayBeforeMs = 0;
@@ -92,6 +96,59 @@ std::wstring ToWide(const std::string& value) {
     return result;
 }
 
+std::wstring Quote(const std::wstring& value) {
+    if (value.find(L'"') != std::wstring::npos || value.find(L'\0') != std::wstring::npos)
+        throw std::runtime_error("invalid quote or NUL in command path");
+    return L"\"" + value + L"\"";
+}
+
+std::wstring BuildCommandLine(const std::wstring& node, const std::wstring& script, const std::wstring& marker) {
+    std::wstring command = Quote(node) + L" " + Quote(script) + L" " + Quote(marker);
+    if (command.size() + 1 > 32767)
+        throw std::runtime_error("command line exceeds 32767 UTF-16 characters including NUL");
+    return command;
+}
+
+void AddOptionalEnvironmentOverride(napi_env env, napi_value object, const char* key, Work& work) {
+    bool has = false;
+    if (napi_has_named_property(env, object, key, &has) != napi_ok)
+        throw std::runtime_error("cannot inspect environment override");
+    if (!has) return;
+    napi_value value;
+    if (napi_get_named_property(env, object, key, &value) != napi_ok)
+        throw std::runtime_error("cannot read environment override");
+    napi_valuetype type;
+    if (napi_typeof(env, value, &type) != napi_ok || type != napi_string)
+        throw std::runtime_error(std::string("environment override must be string: ") + key);
+    size_t length = 0;
+    if (napi_get_value_string_utf8(env, value, nullptr, 0, &length) != napi_ok || length > 32760)
+        throw std::runtime_error(std::string("environment override too long: ") + key);
+    if (length == 0) return;
+    std::string raw(length + 1, '\0');
+    if (napi_get_value_string_utf8(env, value, raw.data(), raw.size(), &length) != napi_ok)
+        throw std::runtime_error(std::string("cannot read environment override: ") + key);
+    raw.resize(length);
+    work.environmentOverride.emplace_back(ToWide(key), ToWide(raw));
+}
+
+void ReadEnvironmentOverride(napi_env env, napi_value options, Work& work) {
+    bool has = false;
+    if (napi_has_named_property(env, options, "environmentOverride", &has) != napi_ok)
+        throw std::runtime_error("cannot inspect environmentOverride");
+    if (!has) return;
+    napi_value object;
+    if (napi_get_named_property(env, options, "environmentOverride", &object) != napi_ok)
+        throw std::runtime_error("cannot read environmentOverride");
+    napi_valuetype type;
+    bool isArray = false;
+    if (napi_typeof(env, object, &type) != napi_ok || type != napi_object ||
+        napi_is_array(env, object, &isArray) != napi_ok || isArray)
+        throw std::runtime_error("environmentOverride must be a plain object");
+    work.hasEnvironmentOverride = true;
+    const char* keys[] = { "SystemRoot", "TEMP", "TMP", "WINDIR", "WEAVESPACE_H08_SECRET_CANARY" };
+    for (const char* key : keys) AddOptionalEnvironmentOverride(env, object, key, work);
+}
+
 bool IsAbsoluteDrivePath(const std::wstring& path) {
     return path.size() >= 3 && ((path[0] >= L'A' && path[0] <= L'Z') || (path[0] >= L'a' && path[0] <= L'z')) &&
         path[1] == L':' && (path[2] == L'\\' || path[2] == L'/') &&
@@ -130,6 +187,8 @@ void ValidateOptions(Work& work, napi_env env, napi_value options) {
     ThrowIf(!IsAbsoluteDrivePath(work.nodePath) || !IsAbsoluteDrivePath(work.scriptPath) ||
         !IsAbsoluteDrivePath(work.markerPath) || !IsAbsoluteDrivePath(work.startedSignalPath) ||
         !IsAbsoluteDrivePath(work.createdSignalPath), "all paths must be absolute Windows paths without quotes");
+    work.commandLine = BuildCommandLine(work.nodePath, work.scriptPath, work.markerPath);
+    ReadEnvironmentOverride(env, options, work);
     ThrowIf(_wcsicmp(FileName(work.nodePath).c_str(), L"node.exe") != 0, "only node.exe is accepted");
     ThrowIf(FileName(work.scriptPath) != L"async-marker-fixture.cjs", "only the fixed inert marker fixture is accepted");
     ThrowIf(!Exists(work.nodePath) || IsDirectory(work.nodePath) || !Exists(work.scriptPath) || IsDirectory(work.scriptPath),
@@ -156,12 +215,22 @@ std::wstring GetEnvironmentValue(const wchar_t* key) {
     return std::wstring(value.data(), copied);
 }
 
-std::vector<wchar_t> BuildMinimalEnvironment() {
-    const wchar_t* keys[] = { L"SystemRoot", L"TEMP", L"TMP", L"WINDIR" };
+std::vector<wchar_t> BuildEnvironmentBlock(const std::vector<std::pair<std::wstring, std::wstring>>& source) {
+    const wchar_t* allowed[] = { L"SystemRoot", L"TEMP", L"TMP", L"WINDIR" };
     std::vector<std::wstring> entries;
-    for (const wchar_t* key : keys) {
-        std::wstring value = GetEnvironmentValue(key);
-        if (!value.empty()) entries.push_back(std::wstring(key) + L"=" + value);
+    for (const wchar_t* key : allowed) {
+        const std::wstring* selected = nullptr;
+        for (const auto& candidate : source) {
+            if (_wcsicmp(candidate.first.c_str(), key) == 0) {
+                if (selected) throw std::runtime_error("duplicate environment key");
+                selected = &candidate.second;
+            }
+        }
+        if (selected && !selected->empty()) {
+            if (selected->find(L'\0') != std::wstring::npos)
+                throw std::runtime_error("environment value contains NUL");
+            entries.push_back(std::wstring(key) + L"=" + *selected);
+        }
     }
     std::sort(entries.begin(), entries.end(), [](const std::wstring& a, const std::wstring& b) {
         return _wcsicmp(a.c_str(), b.c_str()) < 0;
@@ -173,12 +242,19 @@ std::vector<wchar_t> BuildMinimalEnvironment() {
     }
     block.push_back(L'\0');
     if (block.size() == 1) block.push_back(L'\0');
+    if (block.size() > 32767)
+        throw std::runtime_error("environment block exceeds 32767 UTF-16 characters");
     return block;
 }
 
-std::wstring Quote(const std::wstring& value) {
-    if (value.find(L'"') != std::wstring::npos) throw std::runtime_error("quote in command path");
-    return L"\"" + value + L"\"";
+std::vector<wchar_t> BuildMinimalEnvironment() {
+    const wchar_t* keys[] = { L"SystemRoot", L"TEMP", L"TMP", L"WINDIR" };
+    std::vector<std::pair<std::wstring, std::wstring>> source;
+    for (const wchar_t* key : keys) {
+        std::wstring value = GetEnvironmentValue(key);
+        if (!value.empty()) source.emplace_back(key, value);
+    }
+    return BuildEnvironmentBlock(source);
 }
 
 void WriteSignal(const std::wstring& path) {
@@ -246,11 +322,10 @@ void Execute(napi_env, void* data) {
         startup.StartupInfo.cb = sizeof(startup);
         startup.lpAttributeList = attributes;
         PROCESS_INFORMATION created{};
-        std::wstring command = Quote(work->nodePath) + L" " + Quote(work->scriptPath) + L" " + Quote(work->markerPath);
-        std::vector<wchar_t> mutableCommand(command.begin(), command.end());
+        std::vector<wchar_t> mutableCommand(work->commandLine.begin(), work->commandLine.end());
         mutableCommand.push_back(L'\0');
-        std::vector<wchar_t> environment = BuildMinimalEnvironment();
-        if(environment.size()>32767)throw std::runtime_error("minimal environment block exceeds 32767 UTF-16 characters");
+        std::vector<wchar_t> environment = work->hasEnvironmentOverride ?
+            BuildEnvironmentBlock(work->environmentOverride) : BuildMinimalEnvironment();
         work->environmentCharacters=static_cast<uint32_t>(environment.size());
         const std::wstring workingDirectory = ParentDirectory(work->scriptPath);
         const DWORD flags = CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT |
@@ -331,12 +406,39 @@ void Complete(napi_env env, napi_status status, void* data) {
     napi_get_boolean(env, work->markerWritten, &markerWritten);
     SetProperty(env, result, "markerWritten", markerWritten);
     SetProperty(env, result, "error", MakeString(env, work->error));
+    napi_value commandLineCharacters;
+    napi_create_uint32(env, static_cast<uint32_t>(work->commandLine.size() + 1), &commandLineCharacters);
+    SetProperty(env, result, "commandLineCharacters", commandLineCharacters);
     napi_value environmentCharacters;
     napi_create_uint32(env, work->environmentCharacters, &environmentCharacters);
     SetProperty(env, result, "environmentCharacters", environmentCharacters);
     napi_resolve_deferred(env, work->deferred, result);
     napi_delete_async_work(env, work->async);
     delete holder;
+}
+
+napi_value MeasureCommandLine(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value argv[1];
+    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+    if (argc != 1) {
+        napi_throw_type_error(env, "EINVAL", "measureCommandLine requires one options object");
+        return nullptr;
+    }
+    try {
+        const std::wstring node = ToWide(GetString(env, argv[0], "nodePath"));
+        const std::wstring script = ToWide(GetString(env, argv[0], "scriptPath"));
+        const std::wstring marker = ToWide(GetString(env, argv[0], "markerPath"));
+        ThrowIf(!IsAbsoluteDrivePath(node) || !IsAbsoluteDrivePath(script) || !IsAbsoluteDrivePath(marker),
+            "all measured paths must be absolute Windows paths without quotes");
+        const std::wstring command = BuildCommandLine(node, script, marker);
+        napi_value result;
+        napi_create_uint32(env, static_cast<uint32_t>(command.size() + 1), &result);
+        return result;
+    } catch (const std::exception& error) {
+        napi_throw_error(env, "EINVAL", error.what());
+        return nullptr;
+    }
 }
 
 napi_value Start(napi_env env, napi_callback_info info) {
@@ -416,10 +518,13 @@ napi_value Cancel(napi_env env, napi_callback_info info) {
 napi_value Init(napi_env env, napi_value exports) {
     napi_value start;
     napi_value cancel;
+    napi_value measureCommandLine;
     napi_create_function(env, "start", NAPI_AUTO_LENGTH, Start, nullptr, &start);
     napi_create_function(env, "cancel", NAPI_AUTO_LENGTH, Cancel, nullptr, &cancel);
+    napi_create_function(env, "measureCommandLine", NAPI_AUTO_LENGTH, MeasureCommandLine, nullptr, &measureCommandLine);
     SetProperty(env, exports, "start", start);
     SetProperty(env, exports, "cancel", cancel);
+    SetProperty(env, exports, "measureCommandLine", measureCommandLine);
     return exports;
 }
 } // namespace

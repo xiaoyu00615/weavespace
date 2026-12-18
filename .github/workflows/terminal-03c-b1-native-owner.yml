@@ -213,6 +213,17 @@ jobs:
           $ps51=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
           & $ps51 -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/spikes/terminal/run-handle-owner-worker-crash.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE 'handle-owner-worker-crash-ps51')
           if ($LASTEXITCODE -ne 0) { throw 'H08 forced Owner/Worker crash cleanup failed under PowerShell 5.1' }
+      - name: H08-RED-04C command-line and environment fail-closed bounds
+        id: h08_red04c
+        if: ${{ !cancelled() && steps.h08_red04b.outcome == 'success' && github.ref_name == 'wip/terminal-native-handle-h07' }}
+        run: |
+          node tests/spikes/terminal/native/run-launch-bounds-probe.mjs (Join-Path $env:SPIKE_EVIDENCE 'launch-bounds')
+          if ($LASTEXITCODE -ne 0) { throw 'H08 native launch-boundary verification failed' }
+          & tests/spikes/terminal/run-handle-launch-bounds.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE 'launch-bounds-pwsh')
+          if ($LASTEXITCODE -ne 0) { throw 'H08 C# command-line boundary verification failed under pwsh' }
+          $ps51=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+          & $ps51 -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/spikes/terminal/run-handle-launch-bounds.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE 'launch-bounds-ps51')
+          if ($LASTEXITCODE -ne 0) { throw 'H08 C# command-line boundary verification failed under PowerShell 5.1' }
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4

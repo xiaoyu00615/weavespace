@@ -61,7 +61,22 @@ public sealed partial class SpikeJob {
             throw new ArgumentException("invalid fixture path");
         return Path.GetFullPath(p);
     }
-    static string Quote(string p){return "\""+p+"\"";}
+    static string Quote(string p){
+        if(String.IsNullOrEmpty(p)||p.IndexOf('"')>=0||p.IndexOf('\0')>=0)
+            throw new ArgumentException("invalid fixture command argument");
+        return "\""+p+"\"";
+    }
+    static string BuildFixtureCommandLine(string node,string script,string marker,bool exitAfterMarker,string childMarker){
+        string command=childMarker==null
+            ? Quote(node)+" "+Quote(script)+" "+Quote(marker)+(exitAfterMarker?" exit":" hold")
+            : Quote(node)+" "+Quote(script)+" "+Quote(marker)+" "+Quote(childMarker)+" root";
+        if(command.Length+1>32767)
+            throw new ArgumentException("command line exceeds 32767 UTF-16 characters including NUL");
+        return command;
+    }
+    public static int GetFixtureCommandLineCharacterCountForTest(string node,string script,string marker){
+        return BuildFixtureCommandLine(node,script,marker,false,null).Length+1;
+    }
     static string FixtureEnvironmentText(){
         var env=new StringBuilder();
         foreach(string key in new[]{"SystemRoot","TEMP","TMP","WINDIR"}){
@@ -136,9 +151,7 @@ public sealed partial class SpikeJob {
             var startup=new StartupEx();
             startup.info.cb=(uint)(assignJobs?Marshal.SizeOf(typeof(StartupEx)):Marshal.SizeOf(typeof(Startup)));
             startup.attributes=list;
-            var command=childMarker==null
-                ? new StringBuilder(Quote(node)+" "+Quote(script)+" "+Quote(marker)+(exitAfterMarker?" exit":" hold"))
-                : new StringBuilder(Quote(node)+" "+Quote(script)+" "+Quote(marker)+" "+Quote(childMarker)+" root");
+            var command=new StringBuilder(BuildFixtureCommandLine(node,script,marker,exitAfterMarker,childMarker));
             Created created;
             uint flags=Suspended|UnicodeEnvironment|NoWindow|(detached?DetachedProcess:0);
             if(assignJobs)flags|=ExtendedStartup;
