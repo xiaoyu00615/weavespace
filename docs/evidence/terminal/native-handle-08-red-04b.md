@@ -26,6 +26,17 @@ The fixed inert process tree is one Node root Worker that starts exactly one sam
    - Release Owner. Its normal cleanup closes the last inner Job handle.
    - Require outer Job count to move to one (Owner only), descendant marker stop, then Owner exit and outer Job count reach zero.
 
+## First RED — Run 50189631687
+
+The first native CI attempt preserved a real failure before either termination case could proceed:
+
+- Windows Server build 26100 / x64, supervisor pwsh 7.6.11.
+- The expected inner Job process list was two entries (Worker + one descendant); the observed count was four.
+- H08-RED-03 passed 7/7 in the same run; RED-01 and RED-04A passed.
+- The test was stopped at the unexpected count. No process-count threshold was relaxed and no Owner/Worker cleanup PASS is claimed.
+
+A follow-up adds sanitized membership diagnostics: inner/outer process-list counts, active counts, and booleans indicating whether the Owner and Worker identities appear in each Job. It intentionally does not write raw PIDs or handles into the artifact. The next run must identify the extra membership before changing the expected process tree.
+
 ## Safety and evidence
 
 - Owner is a fixed Windows PowerShell 5.1 fixture; Worker and descendant are fixed Node scripts with closed argument shapes.
