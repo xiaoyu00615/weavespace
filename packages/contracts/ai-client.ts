@@ -1,3 +1,4 @@
+import type {AiProjectAuthorizationRead} from './ai-project-authorization-read.ts';
 import type {AiInputLimits} from './ai-local-model-limits.ts';
 import type {AiAdapterPluginsPort} from './ai-adapter-plugins.ts';
 import type {AiProviderSettingsPort} from './ai-provider-settings.ts';
@@ -30,6 +31,7 @@ export type AiTurnResult={readonly status:'completed'|'cancelled'|'failed'|'unav
 export type AiHostAvailability='available'|'not-allowed'|'unavailable';
 export interface AiCatalogState {readonly catalog:readonly AiCatalogProfile[];readonly activeCount:number;readonly pending:boolean;readonly revision:string;readonly canStage:boolean}
 export interface AiClientPort {
+ readonly projectAuthorization?: (signal:AbortSignal)=>Promise<AiProjectAuthorizationRead>;
  /** Explicit V2 capability; old Host stays on V1 until integration. */
  readonly providerSettings?:AiProviderSettingsPort;
  readonly adapterPlugins?:AiAdapterPluginsPort;
