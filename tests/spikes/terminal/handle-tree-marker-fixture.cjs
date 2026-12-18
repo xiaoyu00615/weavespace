@@ -30,10 +30,15 @@ if (args.length === 3 && args[2] === 'root') {
   if (rootMarker.toLowerCase() === childMarker.toLowerCase()) process.exit(2);
   keepAlive(rootMarker);
   const child = spawn(process.execPath, [__filename, childMarker, 'leaf'], {
-    detached: false,
+    // A Windows child sharing the worker's console can be torn down with that
+    // console when the worker is force-terminated. Give the inert descendant
+    // its own process group/console so this test isolates Job containment from
+    // console lifetime. It still inherits both non-breakaway Job memberships.
+    detached: true,
     windowsHide: true,
     stdio: 'ignore',
   });
+  child.unref();
   child.on('error', () => process.exit(20));
 } else if (args.length === 2 && args[1] === 'leaf') {
   keepAlive(requireMarker(args[0]));
