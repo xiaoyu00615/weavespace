@@ -1,0 +1,24 @@
+name: V0.1 two historical snapshots recovery rehearsal
+on:
+  push:
+    branches: [wip/v01-two-snapshot-recovery]
+permissions:
+  contents: read
+jobs:
+  historical-recovery:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - run: node tests/acceptance/fixtures/v01-two-snapshot-recovery.mjs
