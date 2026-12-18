@@ -78,56 +78,82 @@ try{
     $outerCount=$outerIds.Count
     $ownerPid=[long]$PID
     $workerPid=[long]$target.DiagnosticId
-    $innerHasOwner=($innerIds -contains $ownerPid)
-    $innerHasWorker=($innerIds -contains $workerPid)
-    $outerHasOwner=($outerIds -contains $ownerPid)
-    $outerHasWorker=($outerIds -contains $workerPid)
-    $innerUnknown=@($innerIds | Where-Object { $_ -ne $ownerPid -and $_ -ne $workerPid }).Count
-    $outerUnknown=@($outerIds | Where-Object { $_ -ne $ownerPid -and $_ -ne $workerPid }).Count
     $innerActive=$inner.GetActiveProcessCount()
     $outerActive=$cleanup.GetActiveProcessCount()
-    $processRows=@()
-    $processQuery='available'
-    try{$processRows=@(Get-CimInstance -ClassName Win32_Process -ErrorAction Stop)}catch{$processQuery='unavailable'}
-    $innerDetails=@()
+    $processRows=@(Get-CimInstance -ClassName Win32_Process -ErrorAction Stop)
+    $rowsById=@{}
+    foreach($row in $processRows){$rowsById[[string]$row.ProcessId]=$row}
+    $innerRows=@()
     foreach($id in $innerIds){
-        $row=$processRows | Where-Object { [long]$_.ProcessId -eq [long]$id } | Select-Object -First 1
+        $key=[string]$id
+        if($rowsById.ContainsKey($key)){$innerRows+=,$rowsById[$key]}else{$innerRows+=,$null}
+    }
+    $workerDescendantRows=@($innerRows | Where-Object { $null -ne $_ -and $_.Name -ieq 'node.exe' -and [long]$_.ProcessId -ne $workerPid })
+    $workerDescendantPid=0
+    if($workerDescendantRows.Count -eq 1){$workerDescendantPid=[long]$workerDescendantRows[0].ProcessId}
+    $innerDetails=@()
+    foreach($row in $innerRows){
         if($null -eq $row){
-            $innerDetails+=,[ordered]@{role='other';name='unavailable';parentIsOwner=$false;parentIsWorker=$false;parentInInnerJob=$false;parentInOuterJob=$false}
+            $innerDetails+=,[ordered]@{role='unavailable';name='unavailable';parentIsOwner=$false;parentIsWorker=$false;parentIsWorkerDescendant=$false}
         }else{
-            $role='other'
-            if([long]$id -eq $ownerPid){$role='owner'}elseif([long]$id -eq $workerPid){$role='worker'}
+            $id=[long]$row.ProcessId
+            $role='unexpected'
+            if($id -eq $workerPid){$role='worker'}
+            elseif($id -eq $workerDescendantPid){$role='worker-descendant'}
+            elseif($row.Name -ieq 'conhost.exe'){$role='console-host'}
             $parent=[long]$row.ParentProcessId
             $innerDetails+=,[ordered]@{
                 role=$role;name=[string]$row.Name
-                parentIsOwner=($parent -eq $ownerPid);parentIsWorker=($parent -eq $workerPid)
-                parentInInnerJob=($innerIds -contains $parent);parentInOuterJob=($outerIds -contains $parent)
+                parentIsOwner=($parent -eq $ownerPid)
+                parentIsWorker=($parent -eq $workerPid)
+                parentIsWorkerDescendant=($parent -eq $workerDescendantPid)
             }
         }
     }
     $outerDetails=@()
     foreach($id in $outerIds){
-        $row=$processRows | Where-Object { [long]$_.ProcessId -eq [long]$id } | Select-Object -First 1
+        $key=[string]$id
+        $row=$rowsById[$key]
         if($null -eq $row){
-            $outerDetails+=,[ordered]@{role='other';name='unavailable';parentIsOwner=$false;parentIsWorker=$false;parentInInnerJob=$false;parentInOuterJob=$false}
+            $outerDetails+=,[ordered]@{role='unavailable';name='unavailable';parentIsOwner=$false;parentIsWorker=$false;parentIsWorkerDescendant=$false}
         }else{
-            $role='other'
-            if([long]$id -eq $ownerPid){$role='owner'}elseif([long]$id -eq $workerPid){$role='worker'}
+            $idValue=[long]$row.ProcessId
+            $role='unexpected'
+            if($idValue -eq $ownerPid){$role='owner'}
+            elseif($idValue -eq $workerPid){$role='worker'}
+            elseif($idValue -eq $workerDescendantPid){$role='worker-descendant'}
+            elseif($row.Name -ieq 'conhost.exe'){$role='console-host'}
             $parent=[long]$row.ParentProcessId
             $outerDetails+=,[ordered]@{
                 role=$role;name=[string]$row.Name
-                parentIsOwner=($parent -eq $ownerPid);parentIsWorker=($parent -eq $workerPid)
-                parentInInnerJob=($innerIds -contains $parent);parentInOuterJob=($outerIds -contains $parent)
+                parentIsOwner=($parent -eq $ownerPid)
+                parentIsWorker=($parent -eq $workerPid)
+                parentIsWorkerDescendant=($parent -eq $workerDescendantPid)
             }
         }
     }
-    if($innerCount -ne 2){
+    $innerWorkerCount=@($innerDetails | Where-Object {$_.role -eq 'worker'}).Count
+    $innerDescendantCount=@($innerDetails | Where-Object {$_.role -eq 'worker-descendant'}).Count
+    $innerConsoleCount=@($innerDetails | Where-Object {$_.role -eq 'console-host'}).Count
+    $innerUnexpectedCount=@($innerDetails | Where-Object {$_.role -notin @('worker','worker-descendant','console-host')}).Count
+    $consoleForWorkerCount=@($innerDetails | Where-Object {$_.role -eq 'console-host' -and $_.parentIsWorker}).Count
+    $consoleForDescendantCount=@($innerDetails | Where-Object {$_.role -eq 'console-host' -and $_.parentIsWorkerDescendant}).Count
+    $descendantParentCount=@($innerDetails | Where-Object {$_.role -eq 'worker-descendant' -and $_.parentIsWorker}).Count
+    $innerOwnerMember=($innerIds -contains $ownerPid)
+    $outerOwnerMember=($outerIds -contains $ownerPid)
+    $outerWorkerMember=($outerIds -contains $workerPid)
+    $innerMissingOuter=@($innerIds | Where-Object {$outerIds -notcontains $_}).Count
+    if($innerCount -ne 4 -or $innerActive -ne 4 -or $innerOwnerMember -or !$outerWorkerMember -or
+       $innerWorkerCount -ne 1 -or $innerDescendantCount -ne 1 -or $innerConsoleCount -ne 2 -or
+       $innerUnexpectedCount -ne 0 -or $descendantParentCount -ne 1 -or
+       $consoleForWorkerCount -ne 1 -or $consoleForDescendantCount -ne 1 -or $innerMissingOuter -ne 0){
         $innerJson=ConvertTo-Json -InputObject @($innerDetails) -Compress -Depth 4
         $outerJson=ConvertTo-Json -InputObject @($outerDetails) -Compress -Depth 4
-        throw "inner Job count mismatch; ids=$innerCount active=$innerActive ownerMember=$innerHasOwner workerMember=$innerHasWorker unknown=$innerUnknown outerIds=$outerCount outerActive=$outerActive outerOwner=$outerHasOwner outerWorker=$outerHasWorker outerUnknown=$outerUnknown processQuery=$processQuery innerProcesses=$innerJson outerProcesses=$outerJson"
+        throw "inner Job process tree mismatch; ids=$innerCount active=$innerActive ownerMember=$innerOwnerMember workerMember=$($innerIds -contains $workerPid) nodeRoots=$innerWorkerCount nodeDescendants=$innerDescendantCount consoleHosts=$innerConsoleCount unexpected=$innerUnexpectedCount descendantParent=$descendantParentCount consoleForWorker=$consoleForWorkerCount consoleForDescendant=$consoleForDescendantCount innerMissingOuter=$innerMissingOuter outerIds=$outerCount outerActive=$outerActive outerOwner=$outerOwnerMember outerWorker=$outerWorkerMember innerProcesses=$innerJson outerProcesses=$outerJson"
     }
-    if($outerCount -ne 3){
-        throw "outer Job count mismatch; ids=$outerCount active=$outerActive ownerMember=$outerHasOwner workerMember=$outerHasWorker unknown=$outerUnknown"
+    if($outerCount -ne 5 -or $outerActive -ne 5 -or !$outerOwnerMember -or $innerMissingOuter -ne 0){
+        $outerJson=ConvertTo-Json -InputObject @($outerDetails) -Compress -Depth 4
+        throw "outer Job process tree mismatch; ids=$outerCount active=$outerActive ownerMember=$outerOwnerMember workerMember=$outerWorkerMember processes=$outerJson"
     }
     # Host becomes the sole outer Job handle owner before the test begins.
     $cleanup.Dispose()
@@ -138,6 +164,9 @@ try{
         workerInInnerJob=$workerInInner
         innerJobProcessCount=$innerCount
         outerJobProcessCount=$outerCount
+        workerNodeProcessCount=$innerWorkerCount+$innerDescendantCount
+        consoleHostProcessCount=$innerConsoleCount
+        processTreeMembershipVerified=$true
         workerIdentity=$target.IdentityStillOriginal
         workerPid=[string]$target.DiagnosticId
         workerHandleHex=$remoteWorker.ToString('X')
