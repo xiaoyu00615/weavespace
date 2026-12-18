@@ -1,4 +1,6 @@
 /** Disposable-process fixture, never a production launcher or credential backend. */
+import {createHash} from 'node:crypto';
+import {createRequire} from 'node:module';
 import {closeSync,fsyncSync,openSync,readFileSync,renameSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {createFileProjectStore} from '../../../apps/server/src/store/file-store.ts';
@@ -30,8 +32,28 @@ export function fixtureVault(root,hooks={}){
  };
 }
 
+// Maps the codec's single logical receipt to an in-process test-only capability.
+export function nativeFixtureVault(nonce,hooks={}){
+ if(process.platform!=='win32'||process.arch!=='x64')throw Error('native fixture requires Windows x64');
+ if(!/^[0-9a-f]{64}$/.test(nonce??''))throw Error('invalid native fixture nonce');
+ const target=createHash('sha256').update('weavespace-auth04-native-fixture:'+nonce).digest('hex');
+ const native=createRequire(import.meta.url)('../../../packages/ai/native/windows/build/Release/ai_credential_vault.node');
+ let logicalKey;
+ const check=(key)=>{
+  if(!/^[0-9a-f]{64}$/.test(key)||logicalKey&&key!==logicalKey)throw Error('unexpected logical receipt');
+  logicalKey=key;
+ };
+ return {
+  assertEmpty(){if(native.read(target)!==null)throw Error('native fixture target is already occupied');},
+  read(key){check(key);return native.read(target);},
+  write(key,value){check(key);hooks.before?.();const result=native.write(target,value);if(result)hooks.after?.();return result;},
+  invalidate(){if(!native.write(target,'auth04-synthetic-invalid'))throw Error('native fixture invalidation failed');},
+  remove(){if(!native.remove(target)||native.read(target)!==null)throw Error('native fixture cleanup failed');}
+ };
+}
+
 if(process.argv[2]==='--run-disposable-child'){
- const [, , ,parent,point]=process.argv;
+ const [, , ,parent,point,nonce]=process.argv;
  if(!['before-receipt','after-receipt','after-verified'].includes(point))throw Error('invalid fixture phase');
  const pause=phase=>{
   if(phase!==point)return;
@@ -44,7 +66,8 @@ if(process.argv[2]==='--run-disposable-child'){
  };
  const owner=createFileProjectStore({dir:join(parent,'store'),enableOwnedReadAuthority:true});
  try{
-  const vault=fixtureVault(parent,{before:()=>pause('before-receipt'),after:()=>pause('after-receipt')});
+  const hooks={before:()=>pause('before-receipt'),after:()=>pause('after-receipt')};
+  const vault=nonce?nativeFixtureVault(nonce,hooks):fixtureVault(parent,hooks);
   const store=createOwnedAiBootstrapPersistence(owner.readWithOwnedStore,vault);
   const before=store.read();if(before.status!=='ready')throw Error('fixture startup unavailable');
   const result=store.commit({revision:before.revision,next:[B]},()=>true);

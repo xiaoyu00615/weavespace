@@ -1,0 +1,29 @@
+name: AUTH-04B native receipt preflight (not human sign-off)
+on:
+  push:
+    branches: [wip/auth-04b-native-preflight]
+permissions:
+  contents: read
+jobs:
+  native-receipt:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - run: npm ci --ignore-scripts
+      - name: Build existing native credential binding
+        run: node tools/build-ai-credential-native.mjs
+      - name: Run mock control first
+        run: node --experimental-strip-types --test --test-timeout=15000 tests/acceptance/auth-04-crash-recovery.test.mjs
+      - name: Verify native receipts across process termination
+        env:
+          WEAVESPACE_AUTH04_NATIVE_RECEIPT: '1'
+        run: node --experimental-strip-types --test --test-timeout=15000 tests/acceptance/auth-04-crash-recovery.test.mjs
+      - run: npm run typecheck
+      - run: npm --prefix apps/server run typecheck
