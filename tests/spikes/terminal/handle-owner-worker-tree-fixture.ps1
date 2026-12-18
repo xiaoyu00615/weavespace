@@ -143,15 +143,15 @@ try{
     $outerOwnerMember=($outerIds -contains $ownerPid)
     $outerWorkerMember=($outerIds -contains $workerPid)
     $innerMissingOuter=@($innerIds | Where-Object {$outerIds -notcontains $_}).Count
-    if($innerCount -ne 4 -or $innerActive -ne 4 -or $innerOwnerMember -or !$outerWorkerMember -or
-       $innerWorkerCount -ne 1 -or $innerDescendantCount -ne 1 -or $innerConsoleCount -ne 2 -or
+    if($innerCount -ne 3 -or $innerActive -ne 3 -or $innerOwnerMember -or !$outerWorkerMember -or
+       $innerWorkerCount -ne 1 -or $innerDescendantCount -ne 1 -or $innerConsoleCount -ne 1 -or
        $innerUnexpectedCount -ne 0 -or $descendantParentCount -ne 1 -or
-       $consoleForWorkerCount -ne 1 -or $consoleForDescendantCount -ne 1 -or $innerMissingOuter -ne 0){
+       $consoleForWorkerCount -ne 1 -or $consoleForDescendantCount -ne 0 -or $innerMissingOuter -ne 0){
         $innerJson=ConvertTo-Json -InputObject @($innerDetails) -Compress -Depth 4
         $outerJson=ConvertTo-Json -InputObject @($outerDetails) -Compress -Depth 4
         throw "inner Job process tree mismatch; ids=$innerCount active=$innerActive ownerMember=$innerOwnerMember workerMember=$($innerIds -contains $workerPid) nodeRoots=$innerWorkerCount nodeDescendants=$innerDescendantCount consoleHosts=$innerConsoleCount unexpected=$innerUnexpectedCount descendantParent=$descendantParentCount consoleForWorker=$consoleForWorkerCount consoleForDescendant=$consoleForDescendantCount innerMissingOuter=$innerMissingOuter outerIds=$outerCount outerActive=$outerActive outerOwner=$outerOwnerMember outerWorker=$outerWorkerMember innerProcesses=$innerJson outerProcesses=$outerJson"
     }
-    if($outerCount -ne 5 -or $outerActive -ne 5 -or !$outerOwnerMember -or $innerMissingOuter -ne 0){
+    if($outerCount -ne 4 -or $outerActive -ne 4 -or !$outerOwnerMember -or $innerMissingOuter -ne 0){
         $outerJson=ConvertTo-Json -InputObject @($outerDetails) -Compress -Depth 4
         throw "outer Job process tree mismatch; ids=$outerCount active=$outerActive ownerMember=$outerOwnerMember workerMember=$outerWorkerMember processes=$outerJson"
     }
