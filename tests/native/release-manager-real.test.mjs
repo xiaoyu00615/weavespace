@@ -1,6 +1,7 @@
 /**
  * Real two-version build and production preview on an isolated Windows CI runner.
- * Local Git refs and a local-only HTML change; no actual publication.
+ * Default fixture: a local-only HTML change. Historical lane: two exact
+ * commits in a disposable bare remote. Neither lane publishes a release.
  * REL11 uses the same external store/project/AI session across A -> B -> A.
  * Only assertion-failure cleanup may force-kill the disposable CI process tree.
  */
@@ -16,18 +17,26 @@ import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {createReleaseManager,ensureStoreKind} from '../../tools/release/manager.mjs';
 
+const historical=process.env.WS_RELEASE_HISTORICAL_PAIR==='1';
+const SNAPSHOT_A='951c67041547051109283b2d8c8e197ec0cae1d3';
+const SNAPSHOT_B='22b35a9fd2d753bcd7c5c18f574b57a16834a654';
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const request=async path=>fetch('http://127.0.0.1:5178'+path,{signal:AbortSignal.timeout(3000)});
 const git=(cwd,...args)=>execFileSync('git',args,{cwd,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
 
 test('REL07 real pinned source prepare, REL10 actual update and rollback, REL11 normal shutdown and shared state',{timeout:900000},async t=>{
  assert.equal(process.platform,'win32');
- const source=resolve('.'),head=git(source,'rev-parse','HEAD');
- assert.equal(head,process.env.GITHUB_SHA);
- git(source,'update-ref','refs/heads/release/stable',head);
+ const source=resolve('.'),testHead=git(source,'rev-parse','HEAD');
+ assert.equal(testHead,process.env.GITHUB_SHA);
+ if(historical){
+  assert.equal(process.env.GITHUB_ACTIONS,'true','Historical lane runs only in disposable GitHub Actions');
+  assert.equal(git(source,'merge-base',SNAPSHOT_A,SNAPSHOT_B),SNAPSHOT_A);
+  assert.notEqual(SNAPSHOT_A,SNAPSHOT_B);
+ }
+ const head=historical?SNAPSHOT_A:testHead;
  const base=mkdtempSync(join(realpathSync.native(tmpdir()),'wr-')),root=join(base,'app');
- const fixture=join(base,'edit');
- const manager=createReleaseManager({root,remote:source});
+ const fixture=join(base,'edit'),remote=historical?join(base,'source.git'):source;
+ const manager=createReleaseManager({root,remote});
  const managerUrl=pathToFileURL(join(source,'tools/release/manager.mjs')).href;
  const launcherUrl=pathToFileURL(join(source,'tools/release/launcher.mjs')).href;
  const snapshots=[];let formalSlot;
@@ -55,10 +64,12 @@ test('REL07 real pinned source prepare, REL10 actual update and rollback, REL11 
  const profile={id:'release-'+randomUUID().slice(0,12),label:'Release CI',model:'synthetic',endpoint:'https://provider.example/v1/chat/completions'};
  const secret='synthetic-release-'+randomUUID();
  const configBytes=JSON.stringify({version:1,projects:[{projectId:record.projectId,rootToken:record.rootToken}],catalog:[profile]});writeFileSync(aiConfig,configBytes);
- let sessionRef;
+ let sessionRef,newSessionRef;
+ let body='original project bytes';
+ const historicalBody='# Saved by historical B\n\n回退后仍应可读。\n';
  function checkStores(){
   assert.equal(readFileSync(aiConfig,'utf8'),configBytes);
-  assert.equal(readFileSync(join(project,'doc.md'),'utf8'),'original project bytes');
+  assert.deepEqual(readFileSync(join(project,'doc.md')),Buffer.from(body));
   assert.equal(readFileSync(join(shared,'sentinel.txt'),'utf8'),'preserve');
   for(const {store,snapshot} of snapshots){
    assert.equal(readFileSync(join(store,'sentinel.txt'),'utf8'),'preserve');
@@ -68,10 +79,19 @@ test('REL07 real pinned source prepare, REL10 actual update and rollback, REL11 
  async function probe(sha,name,marker,phase){
   const store=phase?shared:join(base,name);
   if(!phase){mkdirSync(store);ensureStoreKind(store,'release');writeFileSync(join(store,'sentinel.txt'),'preserve');}
+  let versionLauncher=launcherUrl;
+  if(historical){
+   const active=manager.beginLaunch();
+   try{
+    assert.equal(active.sha,sha);
+    assert.equal(git(active.cwd,'rev-parse','HEAD'),sha);
+    versionLauncher=pathToFileURL(join(active.cwd,'tools/release/launcher.mjs')).href;
+   }finally{active.unlock();}
+  }
   const code=[
    'import {createReleaseManager} from '+JSON.stringify(managerUrl)+';',
-   'import {launch} from '+JSON.stringify(launcherUrl)+';',
-   'const options='+JSON.stringify({root,store,remote:source,...(phase==='formal'?{ai:true}:phase&&phase!=='formal-off'?{aiConfig}:{})})+';',
+   'import {launch} from '+JSON.stringify(versionLauncher)+';',
+   'const options='+JSON.stringify({root,store,remote,...(phase==='formal'?{ai:true}:phase&&phase!=='formal-off'?{aiConfig}:{})})+';',
    'await launch({manager:createReleaseManager(options),root:options.root,store:options.store,aiConfig:options.aiConfig,ai:options.ai});',
   ].join('\n');
   const child=spawn(process.execPath,['--input-type=module','-e',code],{cwd:source,stdio:['pipe','pipe','pipe'],windowsHide:true});
@@ -101,17 +121,39 @@ test('REL07 real pinned source prepare, REL10 actual update and rollback, REL11 
    else{
     assert.deepEqual(rows.map(p=>[p.projectId,p.name,p.status]),[[record.projectId,record.name,'READY']]);
     const token=(await (await request('/api/session-token')).json()).token;assert.ok(token);
-    const post=async(action,body)=>{
-     const r=await fetch('http://127.0.0.1:5178/api/extensions/ai/'+action,{method:'POST',headers:{'content-type':'application/json','x-ws-token':token,origin:'http://127.0.0.1:5178'},body:JSON.stringify(body),signal:AbortSignal.timeout(5000)});
-     assert.equal(r.status,200,action);return r.json();
+    const postPath=async(path,payload)=>{
+     const r=await fetch('http://127.0.0.1:5178'+path,{method:'POST',headers:{'content-type':'application/json','x-ws-token':token,origin:'http://127.0.0.1:5178'},body:JSON.stringify(payload),signal:AbortSignal.timeout(5000)});
+     assert.equal(r.status,200,path);return r.json();
     };
+    const post=(action,payload)=>postPath('/api/extensions/ai/'+action,payload);
+    if(historical){
+     const opened=await postPath('/api/open',{projectId:record.projectId,path:'doc.md'});
+     assert.equal(opened.status,'APPLIED');
+     const {sessionId,viewId,baseVersion,content,dirty}=opened.document;
+     assert.equal(content,body);assert.equal(dirty,false);
+     if(name==='shared-b'){
+      const edit=await postPath('/api/edit',{sessionId,viewId,expectedVersion:baseVersion,buffer:historicalBody});
+      assert.equal(edit.status,'APPLIED');assert.equal(edit.document.dirty,true);
+      const saved=await postPath('/api/save',{sessionId,viewId,expectedVersion:edit.document.baseVersion});
+      assert.equal(saved.status,'COMMITTED');assert.equal(saved.document.dirty,false);
+      body=historicalBody;
+      assert.deepEqual(readFileSync(join(project,'doc.md')),Buffer.from(historicalBody));
+      newSessionRef=(await post('create',{projectId:record.projectId})).ref;
+      assert.ok(newSessionRef?.sessionId);assert.notEqual(newSessionRef.sessionId,sessionRef.sessionId);
+      assert.equal(newSessionRef.projectDataId,sessionRef.projectDataId);
+      console.log('HISTORICAL B saved document via Host and created a second native AI session');
+     }
+    }
     const settings={projectId:record.projectId,profileId:profile.id};
     if(phase==='create'){
      const created=await post('create',{projectId:record.projectId});sessionRef=created.ref;assert.ok(sessionRef?.sessionId);
-     assert.deepEqual(await post('credential-set',{...settings,secret}),{status:'ready'});
+     if(!historical)assert.deepEqual(await post('credential-set',{...settings,secret}),{status:'ready'});
     }
-    const list=await post('list',{projectId:record.projectId});assert.deepEqual(list.sessionIds,[sessionRef.sessionId]);assert.equal(list.projectDataId,sessionRef.projectDataId);
+    const list=await post('list',{projectId:record.projectId});
+    assert.deepEqual([...list.sessionIds].sort(),[sessionRef.sessionId,...(newSessionRef?[newSessionRef.sessionId]:[])].sort());
+    assert.equal(list.projectDataId,sessionRef.projectDataId);
     assert.deepEqual((await post('read',sessionRef)).messages,[]);
+    if(newSessionRef)assert.deepEqual((await post('read',newSessionRef)).messages,[]);
     if(phase==='formal'){
      // Once the authenticated V2 provider manager is active, legacy V1 credential
      // endpoints intentionally fail closed. Read the migrated credential state
@@ -139,7 +181,7 @@ test('REL07 real pinned source prepare, REL10 actual update and rollback, REL11 
      assert.equal(legacyCatalog.status,409,'legacy model catalog must remain closed after V2 activation');
      assert.deepEqual(await legacyCatalog.json(),{status:'unavailable'});
     }else{
-     assert.deepEqual(await post('credential-status',settings),{status:'ready',configured:true});
+     assert.deepEqual(await post('credential-status',settings),{status:'ready',configured:!historical});
     }
     if(phase==='clear'){
      assert.deepEqual(await post('credential-clear',settings),{status:'ready'});
@@ -168,6 +210,8 @@ test('REL07 real pinned source prepare, REL10 actual update and rollback, REL11 
   checkStores();
  }
  try{
+  if(historical)git(base,'clone','--bare','--no-hardlinks',source,remote);
+  git(remote,'update-ref','refs/heads/release/stable',head);
   manager.init('stable');assert.equal(manager.check().latest,head);
   assert.equal(manager.update(head).sha,head);
   let prepared=manager.beginLaunch(),oldPath=prepared.cwd;
@@ -178,15 +222,20 @@ test('REL07 real pinned source prepare, REL10 actual update and rollback, REL11 
   await probe(head,'shared-a',false,'create');
   console.log('REL07 real staged build and proxied managed Host health verified at '+head);
   await t.test('REL10 real successor build, active version switch and previous version rollback',async()=>{
-   git(source,'worktree','add','--detach',fixture,head);
-   const html=join(fixture,'apps/shell/index.html');
-   const original=readFileSync(html,'utf8');assert.ok(original.includes('</title>'));
-   writeFileSync(html,original.replace('</title>',' REL10-CI-NEW-VERSION</title>'));
-   git(fixture,'add','apps/shell/index.html');
-   git(fixture,'-c','user.name=Release CI','-c','user.email=release-ci@example.invalid','commit','-m','CI-only version marker');
-   const next=git(fixture,'rev-parse','HEAD');
-   assert.equal(git(fixture,'rev-parse','HEAD^'),head);
-   git(source,'update-ref','refs/heads/release/stable',next,head);
+   let next=SNAPSHOT_B;
+   if(!historical){
+    git(source,'worktree','add','--detach',fixture,head);
+    const html=join(fixture,'apps/shell/index.html');
+    const original=readFileSync(html,'utf8');assert.ok(original.includes('</title>'));
+    writeFileSync(html,original.replace('</title>',' REL10-CI-NEW-VERSION</title>'));
+    git(fixture,'add','apps/shell/index.html');
+    git(fixture,'-c','user.name=Release CI','-c','user.email=release-ci@example.invalid','commit','-m','CI-only version marker');
+    next=git(fixture,'rev-parse','HEAD');
+    assert.equal(git(fixture,'rev-parse','HEAD^'),head);
+   }else{
+    assert.equal(git(remote,'rev-parse',next+'^{commit}'),next);
+   }
+   git(remote,'update-ref','refs/heads/release/stable',next,head);
    assert.equal(manager.check().latest,next);assert.equal(manager.check().updateAvailable,true);
    assert.equal(manager.update(next).sha,next);
    assert.deepEqual(manager.status(),{channel:'stable',current:next,previous:head});
@@ -195,13 +244,25 @@ test('REL07 real pinned source prepare, REL10 actual update and rollback, REL11 
    try{assert.notEqual(prepared.cwd,oldPath);assert.equal(prepared.sha,next);}
    finally{prepared.unlock();}
    checkStores();
-   await probe(next,'shared-b',true,'read');
+   await probe(next,'shared-b',!historical,'read');
    assert.equal(manager.rollback().sha,head);
    assert.deepEqual(manager.status(),{channel:'stable',current:head,previous:next});
    checkStores();
-   await probe(head,'shared-c',false,'clear');
+   if(historical){
+    await probe(head,'shared-c',false,'read');
+    assert.equal(body,historicalBody);
+    console.log('HISTORICAL rollback A reopened B-saved bytes and both native AI sessions');
+    assert.equal(manager.check().latest,next);
+    assert.equal(manager.rollback().sha,next); // Switch to the already-built previous slot (B).
+    assert.deepEqual(manager.status(),{channel:'stable',current:next,previous:head});
+    await probe(next,'shared-d',false,'read');
+    console.log('HISTORICAL A -> B -> A -> B completed with normal shutdown at each launch');
+   }else{
+    await probe(head,'shared-c',false,'clear');
+   }
    checkStores();
    console.log('REL10 actual two-version build, activation, rollback, and external-store preservation verified');
+   if(historical)return;
    console.log('REL11 normal shutdown, same project/store, native AI session and synthetic Windows credential preserved across A/B/A');
    const active=manager.beginLaunch();
    try{formalSlot=active.cwd;formalReceipts('save');}finally{active.unlock();}

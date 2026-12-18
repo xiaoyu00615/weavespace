@@ -1,0 +1,36 @@
+name: V0.1 historical Windows launcher recovery
+on:
+  push:
+    branches: [wip/v01-historical-launcher-recovery]
+permissions:
+  contents: read
+jobs:
+  windows-historical-launcher:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Build and launch pinned A and B through the real release manager
+        shell: pwsh
+        env:
+          WS_RELEASE_HISTORICAL_PAIR: '1'
+        run: |
+          node --experimental-strip-types --test --test-name-pattern='^REL07 real pinned source prepare' tests/native/release-manager-real.test.mjs 2>&1 | Tee-Object -FilePath historical-launcher.tap
+          $testExit = $LASTEXITCODE
+          if ($testExit -ne 0) { exit $testExit }
+          $verified = Select-String -Path historical-launcher.tap -SimpleMatch 'HISTORICAL A -> B -> A -> B completed with normal shutdown at each launch'
+          if (-not $verified) { throw 'Missing historical rollback completion evidence' }
+      - name: Retain first-run evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: historical-launcher-evidence
+          path: historical-launcher.tap
+          if-no-files-found: warn
