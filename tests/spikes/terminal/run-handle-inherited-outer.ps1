@@ -1,6 +1,12 @@
-param([Parameter(Mandatory=$true)][string]$Evidence)
+param(
+    [Parameter(Mandatory=$true)][string]$Evidence,
+    [switch]$IndependentWindows
+)
 $ErrorActionPreference='Stop'
 $here=$PSScriptRoot
+if($IndependentWindows -and ($env:CI -or $env:GITHUB_ACTIONS)){
+    throw 'H08 independent mode refuses CI'
+}
 if(Test-Path -LiteralPath $Evidence){throw 'expected fresh H08 evidence directory'}
 New-Item -ItemType Directory -Path $Evidence | Out-Null
 $root=(Resolve-Path -LiteralPath $Evidence).Path
@@ -10,6 +16,8 @@ if($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $node -PathType Leaf)){throw
 $fixture=Join-Path $here 'handle-marker-fixture.cjs'
 $creatorScript=Join-Path $here 'handle-inherited-outer-fixture.ps1'
 Add-Type -Path @((Join-Path $here 'SpikeJob.cs'),(Join-Path $here 'SpikeHandleLaunch.cs'))
+$supervisorInAnyJob=[SpikeJob]::CreatorInAnyJob()
+if($IndependentWindows -and $supervisorInAnyJob){throw 'H08 independent supervisor already belongs to a Job'}
 function Assert-H08([bool]$Condition,[string]$Message){if(!$Condition){throw $Message}}
 function Wait-H08Path([string]$Path,[string]$ErrorPath,[int]$Milliseconds=10000){
     $timer=[Diagnostics.Stopwatch]::StartNew()
@@ -42,14 +50,17 @@ function Start-H08Creator([string]$CaseRoot){
     $psi.FileName=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $q={param([string]$v) '"' + $v.Replace('"','\"') + '"'}
     $argumentList=@(
-        '-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',(& $q $creatorScript),
+        '-File',(& $q $creatorScript),
         '-StartGate',(& $q $start),'-CreateGate',(& $q $create),
         '-CleanupHandleFile',(& $q $cleanupHandleFile),'-ReadyCleanup',(& $q $readyCleanup),
         '-ReadyTarget',(& $q $readyTarget),'-ReleaseGate',(& $q $release),
         '-ErrorPath',(& $q $errorPath),'-ParentPid',[string]$PID,'-Node',(& $q $node),
         '-Fixture',(& $q $fixture),'-Marker',(& $q $marker)
     )
-    $psi.Arguments=$argumentList -join ' '
+    $commonArgs=@('-NoLogo','-NoProfile','-NonInteractive','-WindowStyle','Hidden')
+    # Historical CI mode is unchanged; independent mode obeys the machine policy.
+    if(!$IndependentWindows){$commonArgs+=@('-ExecutionPolicy','Bypass')}
+    $psi.Arguments=($commonArgs+$argumentList) -join ' '
     $psi.UseShellExecute=$false
     $psi.CreateNoWindow=$true
     $psi.WindowStyle=[Diagnostics.ProcessWindowStyle]::Hidden
@@ -66,7 +77,9 @@ function Start-H08Creator([string]$CaseRoot){
         Assert-H08 $info.cleanupHandleAttached 'creator did not attach outer Job'
         Assert-H08 ($info.cleanupActiveProcesses -eq 0) 'outer Job not empty before creator assignment'
         Assert-H08 ($cleanup.GetActiveProcessCount() -eq 0) 'supervisor outer Job unexpectedly non-empty'
-        return [ordered]@{process=$process;cleanup=$cleanup;creatorPSVersion=$info.creatorPSVersion;creatorOSVersion=$info.creatorOSVersion;start=$start;create=$create;cleanupHandleFile=$cleanupHandleFile;readyCleanup=$readyCleanup;readyTarget=$readyTarget;release=$release;errorPath=$errorPath;marker=$marker}
+        Assert-H08 ($info.creatorInAnyJobBeforeAssignment -is [bool]) 'pre-assignment creator Job observation missing'
+        if($IndependentWindows){Assert-H08 (!$info.creatorInAnyJobBeforeAssignment) 'H08 independent creator already belongs to a Job'}
+        return [ordered]@{creatorInAnyJobBeforeAssignment=$info.creatorInAnyJobBeforeAssignment;process=$process;cleanup=$cleanup;creatorPSVersion=$info.creatorPSVersion;creatorOSVersion=$info.creatorOSVersion;start=$start;create=$create;cleanupHandleFile=$cleanupHandleFile;readyCleanup=$readyCleanup;readyTarget=$readyTarget;release=$release;errorPath=$errorPath;marker=$marker}
     }catch{
         if($process){try{if(!$process.HasExited){$process.Kill();[void]$process.WaitForExit(5000)}}catch{};try{$process.Dispose()}catch{}}
         try{$cleanup.Dispose()}catch{}
@@ -111,7 +124,7 @@ function Invoke-H08CreatorExit {
         Wait-H08Count $c.cleanup 0
         Assert-H08 (!(Test-Path -LiteralPath $c.marker)) 'worker executed before resume'
         $c.cleanup.Dispose();$cleanupClosed=$true
-        [ordered]@{creatorExited=$true;creatorInOuterJob=$true;workerInOuterJob=$true;workerInInnerJob=$true;outerJobHandleStayedWithSupervisor=$true;innerJobCloseKilledWorker=$true;outerJobEmpty=$true;markerAbsent=$true;creatorPSVersion=$c.creatorPSVersion;creatorOSVersion=$c.creatorOSVersion}
+        [ordered]@{creatorExited=$true;creatorInOuterJob=$true;workerInOuterJob=$true;workerInInnerJob=$true;outerJobHandleStayedWithSupervisor=$true;innerJobCloseKilledWorker=$true;outerJobEmpty=$true;markerAbsent=$true;creatorPSVersion=$c.creatorPSVersion;creatorOSVersion=$c.creatorOSVersion;creatorInAnyJobBeforeAssignment=$c.creatorInAnyJobBeforeAssignment}
     }finally{
         if($c -and $c.process){try{Stop-H08Creator $c}catch{}}
         if($remote -ne 0 -and !$remoteClosed){try{if(![SpikeHandleSupervisor]::WaitSignaled($remote,0)){[SpikeHandleSupervisor]::Terminate($remote,1);[void][SpikeHandleSupervisor]::WaitSignaled($remote,5000)}}catch{};try{[SpikeHandleSupervisor]::Close($remote)}catch{}}
@@ -131,7 +144,7 @@ function Invoke-H08HostClose {
         Assert-H08 ([SpikeHandleSupervisor]::WaitSignaled($remote,5000)) 'worker survived last outer Job handle close'
         [SpikeHandleSupervisor]::Close($remote);$remoteClosed=$true;$remote=0
         Assert-H08 (!(Test-Path -LiteralPath $c.marker)) 'worker executed before resume'
-        [ordered]@{hostClosedLastOuterJobHandle=$true;creatorTerminated=$true;workerTerminated=$true;outerJobHandleWasSupervisorOnly=$true;markerAbsent=$true;creatorPSVersion=$c.creatorPSVersion;creatorOSVersion=$c.creatorOSVersion}
+        [ordered]@{hostClosedLastOuterJobHandle=$true;creatorTerminated=$true;workerTerminated=$true;outerJobHandleWasSupervisorOnly=$true;markerAbsent=$true;creatorPSVersion=$c.creatorPSVersion;creatorOSVersion=$c.creatorOSVersion;creatorInAnyJobBeforeAssignment=$c.creatorInAnyJobBeforeAssignment}
     }finally{
         if($c -and $c.process){try{Stop-H08Creator $c}catch{}}
         if($remote -ne 0 -and !$remoteClosed){try{if(![SpikeHandleSupervisor]::WaitSignaled($remote,0)){[SpikeHandleSupervisor]::Terminate($remote,1);[void][SpikeHandleSupervisor]::WaitSignaled($remote,5000)}}catch{};try{[SpikeHandleSupervisor]::Close($remote)}catch{}}
@@ -149,6 +162,8 @@ try{
         psVersion=$PSVersionTable.PSVersion.ToString()
         osVersion=[Environment]::OSVersion.Version.ToString()
         osBuild=[Environment]::OSVersion.Version.Build
+        supervisorInAnyJob=$supervisorInAnyJob
+        independentMode=[bool]$IndependentWindows
         creatorPSVersion='Recorded per creator case'
         cases=$cases
         passed=$cases.Count
@@ -163,7 +178,7 @@ try{
     Write-Output 'H08-RED-02 supervisor-only outer Job last-handle close PASS'
     exit 0
 }catch{
-    $summary=[ordered]@{platform=$env:OS;pointerSize=[IntPtr]::Size;psVersion=$PSVersionTable.PSVersion.ToString();osVersion=[Environment]::OSVersion.Version.ToString();osBuild=[Environment]::OSVersion.Version.Build;cases=@([ordered]@{ok=$false;error=$_.Exception.Message;stack=$_.ScriptStackTrace});passed=0;failed=1;outerJobHandleDuplicatedToCreatorAfterReady=$false;targetOpenedByPid=$false;targetTerminatedByPid=$false}
+    $summary=[ordered]@{platform=$env:OS;pointerSize=[IntPtr]::Size;psVersion=$PSVersionTable.PSVersion.ToString();osVersion=[Environment]::OSVersion.Version.ToString();osBuild=[Environment]::OSVersion.Version.Build;supervisorInAnyJob=$supervisorInAnyJob;independentMode=[bool]$IndependentWindows;cases=@([ordered]@{ok=$false;error=$_.Exception.Message;stack=$_.ScriptStackTrace});passed=0;failed=1;outerJobHandleDuplicatedToCreatorAfterReady=$false;targetOpenedByPid=$false;targetTerminatedByPid=$false}
     $summary|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $root 'summary.json') -Encoding UTF8
     Write-Output "H08-RED-01 FAIL: $($_.Exception.Message)"
     exit 1

@@ -1,4 +1,4 @@
-name: WeaveSpace H07 independent harness regression
+name: WeaveSpace H07 and H08 independent harness regression
 on:
   push:
     branches: [wip/terminal-h08-independent-windows]
@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.23.5'
-      - name: Check CI refusal and existing A/B/C controls
+      - name: Check CI refusal and existing H07 and H08 controls
         shell: pwsh
         env:
           H07_TEST_SHELL: ${{ matrix.shell }}
@@ -49,6 +49,28 @@ jobs:
           }
           if ($s.targetOpenedByPid -ne $false -or $s.targetTerminatedByPid -ne $false) { throw 'target PID boundary changed' }
           Write-Output 'H07 harness regression PASS (CI only; not independent evidence)'
+          $blockedH08 = Join-Path $env:RUNNER_TEMP 'h08-independent-must-not-run'
+          $refused = $false
+          try {
+            & tests/spikes/terminal/run-handle-inherited-outer.ps1 -Evidence $blockedH08 -IndependentWindows
+          } catch {
+            if ($_.Exception.Message -ne 'H08 independent mode refuses CI') { throw }
+            $refused = $true
+          }
+          if (!$refused -or (Test-Path -LiteralPath $blockedH08)) { throw 'H08 independent CI gate did not fail before setup' }
+          Write-Output 'H08 independent mode refused CI before setup'
+          $evidenceH08 = Join-Path $env:RUNNER_TEMP 'h08-default-harness'
+          & tests/spikes/terminal/run-handle-inherited-outer.ps1 -Evidence $evidenceH08
+          if ($LASTEXITCODE -ne 0) { throw 'existing H08 topology controls failed' }
+          $t = Get-Content -LiteralPath (Join-Path $evidenceH08 'summary.json') -Raw | ConvertFrom-Json
+          if ($t.passed -ne 2 -or $t.failed -ne 0 -or $t.cases.Count -ne 2) { throw 'expected both H08 topology controls' }
+          if ($t.independentMode -ne $false -or $t.supervisorInAnyJob -isnot [bool]) { throw 'H08 supervisor observation missing' }
+          foreach ($case in $t.cases) {
+            if ($case.creatorInAnyJobBeforeAssignment -isnot [bool]) { throw 'H08 initial creator observation missing' }
+          }
+          if ($t.cases[0].workerInOuterJob -ne $true -or $t.cases[0].workerInInnerJob -ne $true -or $t.cases[1].workerTerminated -ne $true -or $t.cases[1].creatorTerminated -ne $true) { throw 'H08 inheritance or last-handle-close evidence missing' }
+          if ($t.targetOpenedByPid -ne $false -or $t.targetTerminatedByPid -ne $false) { throw 'H08 target PID boundary changed' }
+          Write-Output 'H08 harness regression PASS (CI only; not independent evidence)'
           '@ | Set-Content -LiteralPath $verification -Encoding UTF8
           $engine = if ($env:H07_TEST_SHELL -eq 'powershell') {
             Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'

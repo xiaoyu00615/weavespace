@@ -25,6 +25,7 @@ try{
     $cleanup=[SpikeJob]::AttachExistingHandle($remoteCleanup)
     [IO.File]::WriteAllText($ReadyCleanup,(ConvertTo-Json -Compress ([ordered]@{
         cleanupHandleAttached=$true
+        creatorInAnyJobBeforeAssignment=[SpikeJob]::CreatorInAnyJob()
         cleanupActiveProcesses=$cleanup.GetActiveProcessCount()
         creatorPSVersion=$PSVersionTable.PSVersion.ToString()
         creatorOSVersion=[Environment]::OSVersion.Version.ToString()
