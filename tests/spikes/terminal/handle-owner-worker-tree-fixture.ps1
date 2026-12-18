@@ -86,8 +86,45 @@ try{
     $outerUnknown=@($outerIds | Where-Object { $_ -ne $ownerPid -and $_ -ne $workerPid }).Count
     $innerActive=$inner.GetActiveProcessCount()
     $outerActive=$cleanup.GetActiveProcessCount()
+    $processRows=@()
+    $processQuery='available'
+    try{$processRows=@(Get-CimInstance -ClassName Win32_Process -ErrorAction Stop)}catch{$processQuery='unavailable'}
+    $innerDetails=@()
+    foreach($id in $innerIds){
+        $row=$processRows | Where-Object { [long]$_.ProcessId -eq [long]$id } | Select-Object -First 1
+        if($null -eq $row){
+            $innerDetails+=,[ordered]@{role='other';name='unavailable';parentIsOwner=$false;parentIsWorker=$false;parentInInnerJob=$false;parentInOuterJob=$false}
+        }else{
+            $role='other'
+            if([long]$id -eq $ownerPid){$role='owner'}elseif([long]$id -eq $workerPid){$role='worker'}
+            $parent=[long]$row.ParentProcessId
+            $innerDetails+=,[ordered]@{
+                role=$role;name=[string]$row.Name
+                parentIsOwner=($parent -eq $ownerPid);parentIsWorker=($parent -eq $workerPid)
+                parentInInnerJob=($innerIds -contains $parent);parentInOuterJob=($outerIds -contains $parent)
+            }
+        }
+    }
+    $outerDetails=@()
+    foreach($id in $outerIds){
+        $row=$processRows | Where-Object { [long]$_.ProcessId -eq [long]$id } | Select-Object -First 1
+        if($null -eq $row){
+            $outerDetails+=,[ordered]@{role='other';name='unavailable';parentIsOwner=$false;parentIsWorker=$false;parentInInnerJob=$false;parentInOuterJob=$false}
+        }else{
+            $role='other'
+            if([long]$id -eq $ownerPid){$role='owner'}elseif([long]$id -eq $workerPid){$role='worker'}
+            $parent=[long]$row.ParentProcessId
+            $outerDetails+=,[ordered]@{
+                role=$role;name=[string]$row.Name
+                parentIsOwner=($parent -eq $ownerPid);parentIsWorker=($parent -eq $workerPid)
+                parentInInnerJob=($innerIds -contains $parent);parentInOuterJob=($outerIds -contains $parent)
+            }
+        }
+    }
     if($innerCount -ne 2){
-        throw "inner Job count mismatch; ids=$innerCount active=$innerActive ownerMember=$innerHasOwner workerMember=$innerHasWorker unknown=$innerUnknown outerIds=$outerCount outerActive=$outerActive outerOwner=$outerHasOwner outerWorker=$outerHasWorker outerUnknown=$outerUnknown"
+        $innerJson=ConvertTo-Json -InputObject @($innerDetails) -Compress -Depth 4
+        $outerJson=ConvertTo-Json -InputObject @($outerDetails) -Compress -Depth 4
+        throw "inner Job count mismatch; ids=$innerCount active=$innerActive ownerMember=$innerHasOwner workerMember=$innerHasWorker unknown=$innerUnknown outerIds=$outerCount outerActive=$outerActive outerOwner=$outerHasOwner outerWorker=$outerHasWorker outerUnknown=$outerUnknown processQuery=$processQuery innerProcesses=$innerJson outerProcesses=$outerJson"
     }
     if($outerCount -ne 3){
         throw "outer Job count mismatch; ids=$outerCount active=$outerActive ownerMember=$outerHasOwner workerMember=$outerHasWorker unknown=$outerUnknown"
