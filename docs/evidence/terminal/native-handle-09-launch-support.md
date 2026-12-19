@@ -2,7 +2,7 @@
 
 日期：2026-12-19
 分支：`wip/terminal-h08-independent-windows`（父提交 `bc56d5d1`）
-状态：**本地门禁 PASS**；同 SHA 全回归（H10）待推送后 CI 复核。
+状态：**本地门禁 PASS**；同 SHA CI 三条工作流 success（Run 50443974358 / 50443974346 / 50443974448，见 [H10 记录](native-handle-10-full-regression.md)），Artifact 原始计数待有凭据复核。
 
 ## 1. 范围（EXTEND，非新架构）
 
