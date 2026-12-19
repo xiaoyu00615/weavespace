@@ -1,3 +1,7 @@
+## Result (2026-12-19)
+
+Passed on `5f961d587a0ee29a5cb4304c4c094cbc89d5d3ee` in a clean Windows Sandbox (build 26100, interactive, Node 22.23.5): mock control 5/5 and native receipt 5/5, 0 fail/skip/TODO. Full log and context: [desktop-acceptance-20261219.md](desktop-acceptance-20261219.md).
+
 # AUTH-04B1 · Native receipt preflight (not interactive sign-off)
 
 Baseline: AUTH-04A e3bb1ee7204d46387f693a02fa427e2a8de3437e,

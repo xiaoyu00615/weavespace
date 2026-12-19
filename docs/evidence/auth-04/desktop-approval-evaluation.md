@@ -13,7 +13,11 @@ authorization service, real temporary FileStore and a randomized synthetic
 credential scoped to the test. The automatic contract uses simulated
 decisions to validate the transaction separately.
 
-## Manual gate (pending)
+## Result (2026-12-19)
+
+Completed on `5f961d587a0ee29a5cb4304c4c094cbc89d5d3ee` in an interactive, clean Windows Sandbox (build 26100) by the tester, 7/7 `operator-observed`. The first attempt on `a080ffe2` uncovered a real production defect: `windowsHide:true` made WinForms approval dialogs invisible (both native approval transports). Fixed in `5f961d58`; full record and diagnostics: [desktop-acceptance-20261219.md](desktop-acceptance-20261219.md).
+
+## Manual gate (performed; kept for reference)
 
 Use a dedicated, interactive Windows x64 VM or disposable account. Do not use
 an existing workspace, production account, Provider key, or real project.
