@@ -7,6 +7,7 @@ import {decodeOwnerConfig, decodeOwnerHandle, ownerEnvironment, ownerMessage, re
 import {ptyEnvelope,readPtyEnvelope,toWorker,type PtyFrame} from './pty-wire.ts';
 import type {OwnerPtyPort} from './pty-host-port.ts';
 import {attachWindowsLifetimeGuard,decodeGuardOptions,type GuardOptions} from './windows-lifetime-guard.ts';
+import {currentWindowsLaunchSupport,type LaunchSupportVerdict} from './windows-launch-support.ts';
 
 type ReleaseResult = Readonly<{status:'released'|'unconfirmed'}>;
 type AcquireResult = Readonly<{status:'not-acquired'}> |
@@ -18,12 +19,12 @@ const ownerEntry = fileURLToPath(new URL('./windows-owner-process.ts', import.me
 
 /** Unregistered candidate adapter. No shell, HTTP route, or approval authority in B1. */
 type BindPty=(handle:TerminalSessionHandle,context:WorkerContext,send:(frame:PtyFrame)=>boolean)=>OwnerPtyPort;
-export function createWindowsOwnerAdapter(raw: unknown,rawGuard:unknown,bindPty?:BindPty) {
+export function createWindowsOwnerAdapter(raw: unknown,rawGuard:unknown,bindPty?:BindPty,support:LaunchSupportVerdict=currentWindowsLaunchSupport()) {
   const config = decodeOwnerConfig(raw);
   const guardOptions=decodeGuardOptions(rawGuard);
   if (!config || !guardOptions || Boolean(config.pty)!==Boolean(bindPty)) throw Error('Invalid native owner configuration');
   return (handle: TerminalSessionHandle, context: WorkerContext): Promise<AcquireResult> => {
-    if (context.signal.aborted || process.platform !== 'win32' || process.arch !== 'x64') return Promise.resolve(NONE);
+    if (context.signal.aborted || !support.supported) return Promise.resolve(NONE);
     const identity = decodeOwnerHandle(handle);
     if (!identity) return Promise.reject(Error('Invalid native owner identity'));
     return acquireOwner(config,guardOptions,identity,context,handle,bindPty);

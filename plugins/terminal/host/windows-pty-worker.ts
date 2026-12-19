@@ -4,6 +4,7 @@ import {exactData} from '../../../packages/contracts/terminal.ts';
 import {decodeOwnerHandle,ownerEnvironment} from './windows-owner-protocol.ts';
 import {PTY_CREDITS,PTY_OUTPUT_BYTES,ptyEnvelope,readPtyEnvelope,toWorker,type PtyFrame} from './pty-wire.ts';
 import type {TerminalSessionHandle} from './session-registry.ts';
+import {currentWindowsLaunchSupport} from './windows-launch-support.ts';
 
 interface Pty {
   pid:number;write(data:string):void;resize(cols:number,rows:number):void;
@@ -48,7 +49,7 @@ function data(text:string):void {
 }
 function launch():void {
   const system=process.env.SystemRoot;
-  if(process.platform!=='win32'||process.arch!=='x64'||!system||!isAbsolute(system)||
+  if(!currentWindowsLaunchSupport().supported||!system||!isAbsolute(system)||
     !moduleEntry||!isAbsolute(moduleEntry)||!cwd||!isAbsolute(cwd)||
     (profile!=='cmd'&&profile!=='windows-powershell-5.1'))fail();
   const exe=profile==='cmd'?join(system,'System32','cmd.exe'):

@@ -3,6 +3,7 @@ import {createRequire} from 'node:module';
 import {isAbsolute} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {exactData} from '../../../packages/contracts/terminal.ts';
+import {currentWindowsLaunchSupport} from './windows-launch-support.ts';
 
 interface NativeJob {
   assign(pid:number):void;
@@ -42,7 +43,7 @@ async function cleanup(eligible:boolean):Promise<void> {
   }
   finish(proved?'released':'failed');
 }
-if(!port||!cfg||process.platform!=='win32'||process.arch!=='x64'||
+if(!port||!cfg||!currentWindowsLaunchSupport().supported||
   typeof cfg.pid!=='number'||!Number.isSafeInteger(cfg.pid)||cfg.pid<=0||cfg.pid===process.pid||
   typeof cfg.jobModuleEntry!=='string'||!isAbsolute(cfg.jobModuleEntry)||
   typeof cfg.deadlineMs!=='number'||!Number.isSafeInteger(cfg.deadlineMs)||cfg.deadlineMs<100||cfg.deadlineMs>60000){

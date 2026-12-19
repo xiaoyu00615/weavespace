@@ -2,6 +2,7 @@ import {ChildProcess} from 'node:child_process';
 import {Worker} from 'node:worker_threads';
 import {isAbsolute} from 'node:path';
 import {exactData} from '../../../packages/contracts/terminal.ts';
+import {currentWindowsLaunchSupport} from './windows-launch-support.ts';
 
 type Outcome=Readonly<{status:'released'|'unconfirmed'}>;
 type Guard=Readonly<{status:'guarded';close:()=>Promise<Outcome>}>;
@@ -28,7 +29,7 @@ export async function attachWindowsLifetimeGuard(rawChild:unknown,rawOptions:unk
   const cfg=decodeGuardOptions(rawOptions);
   if(!cfg||!(rawChild instanceof ChildProcess)||!live(rawChild)||claimed.has(rawChild)||
     (onFault!==undefined&&typeof onFault!=='function'))throw Error('Invalid lifetime guard attachment');
-  if(process.platform!=='win32'||process.arch!=='x64')return UNCONFIRMED;
+  if(!currentWindowsLaunchSupport().supported)return UNCONFIRMED;
   claimed.add(rawChild);
   return observe(rawChild,cfg.jobModuleEntry,cfg.deadlineMs,onFault);
 }

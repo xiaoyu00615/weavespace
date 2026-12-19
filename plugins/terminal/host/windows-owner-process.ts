@@ -6,6 +6,7 @@ import {decodeOwnerConfig, decodeOwnerHandle, ownerEnvironment, ownerMessage, re
   type OwnerConfig, type OwnerKind} from './windows-owner-protocol.ts';
 import type {TerminalSessionHandle} from './session-registry.ts';
 import {ptyEnvelope,readPtyEnvelope,toWorker} from './pty-wire.ts';
+import {currentWindowsLaunchSupport} from './windows-launch-support.ts';
 
 interface NativeJob {
   assign(pid:number):void;
@@ -67,7 +68,7 @@ function stop(kind?:'exited'|'fault'): void {
 }
 function start(): void {
   if (!config || !identity || closing || !process.connected) {stop('fault');return;}
-  if (process.platform!=='win32' || process.arch!=='x64') {stop('fault');return;}
+  if (!currentWindowsLaunchSupport().supported) {stop('fault');return;}
   try {
     const binding = require(config.jobModuleEntry) as {supported?:boolean;Job?:new(options:{killOnClose:boolean;allowBreakaway:boolean})=>NativeJob};
     if (binding.supported!==true || typeof binding.Job!=='function') {stop('fault');return;}
