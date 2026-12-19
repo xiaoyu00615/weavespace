@@ -64,3 +64,9 @@
 - 真实 Chrome 浏览器中的设置页管理交互（按钮、等待确认、冲突/忙碌/未知提示、只读降级）与浏览器证据。
 - 旧 CLI `ai-init`/旧授权路径组合的负对照与混用回归（现由 `test:p0` 的 AUTH-02/启动参数套件覆盖基础），待接入 A4 清单。
 - 未合并到 `main`；`main` 仍为 `22b35a9f`；DSH 关闭，发布 HOLD。
+
+## 5. 2026-12-19 更新：A4 沙盒人工复核已通过
+
+- 在 Windows Sandbox（Windows 11 Enterprise 26100、Node 22.23.5）使用真实生产 Host（`--project-authorization`）完成人工弹窗复核：grant 项目 B、revoke 项目 A 均由操作者点击「确认此操作」并提交（HTTP 200 committed、收据与允许列表即时更新）；重新允许项目 A 被操作者点击「拒绝」（HTTP 403 denied、收据与 revision 不变）；Host 重启后状态保持。
+- 同时用无头 Edge 驱动真实 Shell 设置页核对「项目授权」区：基线及重启后的按钮/状态均正确（撤销授权 / 允许 AI 访问），两张截图与原始 JSON 已归档在 `windows-sandbox-acceptance-20261219.md`、`AUTH03-sandbox-acceptance-20261219T040852Z.json`、`AUTH03-ui-baseline-20261219.png`、`AUTH03-ui-after-20261219.png`。
+- 上节“尚未完成”中，A4 真实沙盒人工复核与真实 Shell 设置页按钮/状态检查已完成；仍未覆盖：真实浏览器中的 conflict/busy/unknown 提示交互、旧 CLI `ai-init` 混用负对照、合并到 `main`（保持 HOLD）。

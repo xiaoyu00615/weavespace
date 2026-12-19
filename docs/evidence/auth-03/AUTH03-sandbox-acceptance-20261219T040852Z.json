@@ -1,0 +1,238 @@
+{
+  "kind": "AUTH-03 production wiring acceptance (Windows Sandbox)",
+  "sha": null,
+  "windows": {
+    "release": "10.0.26100",
+    "version": "Windows 11 Enterprise"
+  },
+  "node": "v22.23.5",
+  "operator": "human (native confirmation windows)",
+  "startedUtc": "2026-12-19T04:01:05.645Z",
+  "status": "PASS",
+  "steps": [
+    {
+      "id": "grant-project-b",
+      "operation": "grant",
+      "projectId": "project-b",
+      "expected": {
+        "http": 200,
+        "status": "committed",
+        "receiptIds": [
+          "project-a",
+          "project-b"
+        ],
+        "allowedIds": [
+          "project-a",
+          "project-b"
+        ]
+      },
+      "actual": {
+        "http": 200,
+        "status": "committed",
+        "receiptIds": [
+          "project-a",
+          "project-b"
+        ],
+        "allowedIds": [
+          "project-a",
+          "project-b"
+        ],
+        "revisionChanged": true
+      },
+      "operatorObserved": true,
+      "elapsedMs": 13937,
+      "pass": true
+    },
+    {
+      "id": "revoke-project-a",
+      "operation": "revoke",
+      "projectId": "project-a",
+      "expected": {
+        "http": 200,
+        "status": "committed",
+        "receiptIds": [
+          "project-b"
+        ],
+        "allowedIds": [
+          "project-b"
+        ]
+      },
+      "actual": {
+        "http": 200,
+        "status": "committed",
+        "receiptIds": [
+          "project-b"
+        ],
+        "allowedIds": [
+          "project-b"
+        ],
+        "revisionChanged": true
+      },
+      "operatorObserved": true,
+      "elapsedMs": 8137,
+      "pass": true
+    },
+    {
+      "id": "reject-grant-project-a",
+      "operation": "grant",
+      "projectId": "project-a",
+      "expected": {
+        "http": 403,
+        "status": "denied",
+        "receiptIds": [
+          "project-b"
+        ],
+        "allowedIds": [
+          "project-b"
+        ]
+      },
+      "actual": {
+        "http": 403,
+        "status": "denied",
+        "receiptIds": [
+          "project-b"
+        ],
+        "allowedIds": [
+          "project-b"
+        ],
+        "revisionChanged": false
+      },
+      "operatorObserved": true,
+      "elapsedMs": 8168,
+      "pass": true
+    }
+  ],
+  "ui": {
+    "baseline": {
+      "expectedRows": [
+        {
+          "name": "A",
+          "state": "已授权",
+          "button": "撤销授权"
+        },
+        {
+          "name": "B",
+          "state": "未授权",
+          "button": "允许 AI 访问"
+        }
+      ],
+      "facts": {
+        "text": "项目授权 管理当前工作台的普通 AI 项目授权。每次允许或撤销都会先在本机桌面弹窗确认项目名称与根目录。 A 已授权 撤销授权 B 未授权 允许 AI 访问 刷新授权状态",
+        "readonly": false,
+        "manages": true,
+        "rows": [
+          {
+            "name": "A",
+            "state": "已授权",
+            "button": "撤销授权",
+            "buttonDisabled": false
+          },
+          {
+            "name": "B",
+            "state": "未授权",
+            "button": "允许 AI 访问",
+            "buttonDisabled": false
+          }
+        ],
+        "notice": null
+      },
+      "pass": true,
+      "screenshot": "auth03-ui-baseline.png"
+    },
+    "afterRestart": {
+      "expectedRows": [
+        {
+          "name": "A",
+          "state": "未授权",
+          "button": "允许 AI 访问"
+        },
+        {
+          "name": "B",
+          "state": "已授权",
+          "button": "撤销授权"
+        }
+      ],
+      "facts": {
+        "text": "项目授权 管理当前工作台的普通 AI 项目授权。每次允许或撤销都会先在本机桌面弹窗确认项目名称与根目录。 A 未授权 允许 AI 访问 B 已授权 撤销授权 刷新授权状态",
+        "readonly": false,
+        "manages": true,
+        "rows": [
+          {
+            "name": "A",
+            "state": "未授权",
+            "button": "允许 AI 访问",
+            "buttonDisabled": false
+          },
+          {
+            "name": "B",
+            "state": "已授权",
+            "button": "撤销授权",
+            "buttonDisabled": false
+          }
+        ],
+        "notice": null
+      },
+      "pass": true,
+      "screenshot": "auth03-ui-after.png"
+    }
+  },
+  "restart": {
+    "rows": [
+      {
+        "projectId": "project-a",
+        "name": "A",
+        "state": "not-authorized",
+        "canGrant": true,
+        "canRevoke": false
+      },
+      {
+        "projectId": "project-b",
+        "name": "B",
+        "state": "authorized",
+        "canGrant": false,
+        "canRevoke": true
+      }
+    ],
+    "workspaceKeySame": true,
+    "revisionSame": true,
+    "receiptIds": [
+      "project-b"
+    ],
+    "allowedIds": [
+      "project-b"
+    ],
+    "listA": 403,
+    "listB": 200,
+    "pass": true
+  },
+  "errors": [],
+  "gitDirty": null,
+  "baseline": {
+    "rows": [
+      {
+        "projectId": "project-a",
+        "name": "A",
+        "state": "authorized",
+        "canGrant": false,
+        "canRevoke": true
+      },
+      {
+        "projectId": "project-b",
+        "name": "B",
+        "state": "not-authorized",
+        "canGrant": true,
+        "canRevoke": false
+      }
+    ],
+    "receiptIds": [
+      "project-a"
+    ],
+    "allowedIds": [
+      "project-a"
+    ],
+    "listA": 200,
+    "listB": 403
+  },
+  "uiPass": true,
+  "finishedUtc": "2026-12-19T04:08:52.854Z"
+}
