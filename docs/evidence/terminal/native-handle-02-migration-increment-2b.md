@@ -1,8 +1,8 @@
 # NATIVE-HANDLE-02 生产迁移 · 增量 2b：外层（Host → owner）原生接线
 
 日期：2026-12-19
-分支：`wip/terminal-h08-independent-windows`（父提交 `625aec37`）
-状态：增量 2b 本地门禁 PASS；CI 待推送。**内层（owner → worker）仍为旧 `fork + assign(pid)`**，H02b 仍为预期 RED，H02 仍 HOLD。
+分支：`wip/terminal-h08-independent-windows`（父提交 `625aec37`；实现 `0d00c312`；进程树夹具修复 `0ced54e9`）
+状态：增量 2b 本地门禁 PASS；同 SHA 三条 CI 成功（`0ced54e9`）。**内层（owner → worker）仍为旧 `fork + assign(pid)`**，H02b 仍为预期 RED，H02 仍 HOLD。
 
 ## 1. 范围与结果
 
@@ -36,6 +36,7 @@
   - 启动时解码 `WEAVESPACE_TERMINAL_CHANNEL` 并连接通道；缺失/畸形/连接失败直接 `exit(1)`（无 IPC 回退）。
   - 父通道收发全部改走私有管道；清理末尾 `send('released')` 后 `channel.flush(2000)` 成功才 `exit(0)`，否则 `exit(1)`。
   - 内层 worker 仍 `fork` + `worker.send`（未改）。
+- `tests/spikes/terminal/tree-host-fixture.mjs`：删除已废弃的 `guard` 配置字段（真实进程树 / 故障注入夹具仍传给 `createWindowsPtyAdapter`，首轮 CI 因此失败，见 §6）。
 - `plugins/terminal/host/windows-pty.ts`
   - PTY 配置去掉旧 `guard` 字段，调用新 `createWindowsOwnerAdapter(config, bindPty)`。
 - 删除：`plugins/terminal/host/windows-lifetime-guard.ts`、`plugins/terminal/host/windows-lifetime-guard-thread.ts`、`tests/spikes/terminal/contracts/terminal-lifetime-guard.test.mjs`。
@@ -80,9 +81,18 @@
 | `npm run build:shell` | 通过 |
 | `git diff --check` | 通过 |
 
-## 6. 边界与下一步（增量 2c）
+## 6. CI 记录（同分支，固定 SHA）
+
+- 首轮 `0d00c312`（Run `50452971468`，native-owner）**失败**：步骤 10「Real PTY process tree and retained handle verification」、11「Repeat independent retained-handle Ctrl+C recovery twice」、13「C2 blocked owner and lost proof guarded regression」失败。原因：`tree-host-fixture.mjs` 仍向 `createWindowsPtyAdapter` 传已删除的 `guard` 字段，配置校验直接拒绝；同轮 JS 契约（步骤 7/8/9/15/16）均已通过。
+  - 修复 `0ced54e9`：删除该旧字段。本地复跑默认进程树 5/5 PASS（close/host-crash/owner-crash/worker-crash/interrupt）、故障注入 3/3 PASS（blocked-close/blocked-host-crash/close-proof-failure）。
+- 修复后 `0ced54e9` 三条工作流全部 `success`：
+  - `50453487427` native-owner（含步骤 10/11/13/15/16 全部成功；H07/H08 原型步骤成功）；
+  - `50453487400` dual-platform owner 回归；
+  - `50453487407` H07/H08 独立验收回归。
+- 同轮 `0d00c312` 的 dual-platform（`50452971415`）与独立验收（`50452971434`）本身已成功，失败仅限上述原生步骤。
+
+## 7. 边界与下一步（增量 2c）
 
 - 本轮只改外层；内层 `windows-owner-process.ts` 仍是 `fork(workerEntry)` + `job.assign(worker.pid)` + 旧 IPC；`native-handle-legacy-boundary` 的 H02b 仍为预期 RED，`@seydx/win-job` 仍被内层引用；H02 仍 HOLD。
 - 未合并 `main`、未发布、未启用 DSH；未开启终端 UI/执行（04/05/06 未做）。
 - 增量 2c：内层 owner → worker 改为原生创建（继承外层 Job + 显式内层 Job）与私有管道；删除内层 `fork/assign/win-job` 与本轮保留的旧 worker IPC；之后 H02b 转绿、H02 闭环并进入 03 收口复验。
-- CI：待推送后记录同 SHA 运行结果。
