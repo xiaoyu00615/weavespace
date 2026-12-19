@@ -3,6 +3,7 @@
 日期：2026-12-19
 状态：**任务书（待批准）**。本轮只写文档，不改生产启动器、Host、插件、`main`、发布通道。
 前置：H08 GREEN（[08 最终裁决](native-handle-08-green-audit.md)）、H09（[启动支持门禁](native-handle-09-launch-support.md)）、H10（[同 SHA 回归](native-handle-10-full-regression.md)）。
+实施记录（2026-12-19）：增量 1 [原生启动模块](native-handle-02-migration-increment-1.md)、增量 2a [私有通道方案](native-handle-02-transport-design.md)、增量 2b [外层接线](native-handle-02-migration-increment-2b.md)、增量 2c [内层接线与 H02 闭环](native-handle-02-migration-increment-2c.md)。两处 PID 边界已迁移且旧路径清零；下一步 T5（03 收口复验）。
 
 ## 1. 目标
 
