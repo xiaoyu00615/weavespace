@@ -19,7 +19,7 @@ async function eventually(fn,ms=15000,label='condition'){
   while(Date.now()<end){if(fn())return;await delay(25);}
   assert.fail('expected '+label+' not observed before fixture deadline');
 }
-function options(cwd,profileId){return {ptyModuleEntry,jobModuleEntry,cwd,profileId,startupMs:20000,cleanupMs:8000,guard:{jobModuleEntry,deadlineMs:5000}}}
+function options(cwd,profileId){return {ptyModuleEntry,jobModuleEntry,cwd,profileId,startupMs:20000,cleanupMs:8000}}
 async function setup(cwd,profileId){
   const {createWindowsPtyAdapter}=await load();
   const adapter=createWindowsPtyAdapter(options(cwd,profileId));

@@ -115,13 +115,13 @@ jobs:
         run: |
           & tests/spikes/terminal/run-03c-tree.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE 'lifetime') -Cases lifetime-plain,lifetime-job
           if ($LASTEXITCODE -ne 0) { throw 'C2 lifetime controls failed' }
-      - name: Host-owned lifetime guard GREEN and negative controls
+      - name: Outer native owner contract (H02 migration increment 2b)
         if: ${{ !cancelled() && steps.native_install.outcome == 'success' }}
         run: |
-          node --experimental-strip-types --test --test-timeout=45000 tests/spikes/terminal/contracts/terminal-lifetime-guard.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/lifetime-guard.tap"
+          node --experimental-strip-types --test --test-timeout=45000 tests/spikes/terminal/contracts/terminal-outer-native.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/outer-native.tap"
           $rc=$LASTEXITCODE
-          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/lifetime-guard-exit-code.txt"
-          if ($rc -ne 0) { throw 'lifetime guard tests failed' }
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/outer-native-exit-code.txt"
+          if ($rc -ne 0) { throw 'outer native owner contract failed' }
       - name: G2 guarded owner GREEN and negative controls
         if: ${{ !cancelled() && steps.native_install.outcome == 'success' }}
         run: |

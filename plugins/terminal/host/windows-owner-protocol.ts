@@ -1,6 +1,40 @@
 import {isAbsolute} from 'node:path';
+import {randomBytes} from 'node:crypto';
 import {exactData, opaqueId} from '../../../packages/contracts/terminal.ts';
 import type {TerminalSessionHandle} from './session-registry.ts';
+
+/** Internal environment key carrying the private owner channel address and one-time token. */
+export const TERMINAL_CHANNEL_ENV = 'WEAVESPACE_TERMINAL_CHANNEL';
+export type TerminalChannelSpec = Readonly<{pipe: string; token: string}>;
+const CHANNEL_PIPE = /^\\\\\.\\pipe\\weavespace-terminal-[0-9a-f]{16,64}$/;
+const CHANNEL_TOKEN = /^[0-9a-f]{64}$/;
+
+export function createTerminalChannelSpec(): TerminalChannelSpec {
+  return Object.freeze({
+    pipe: '\\\\.\\pipe\\weavespace-terminal-' + randomBytes(16).toString('hex'),
+    token: randomBytes(32).toString('hex')
+  });
+}
+
+function decodeChannelSpec(raw: unknown): TerminalChannelSpec | null {
+  const s = exactData(raw, ['pipe', 'token']);
+  if (!s || typeof s.pipe !== 'string' || !CHANNEL_PIPE.test(s.pipe) ||
+      typeof s.token !== 'string' || !CHANNEL_TOKEN.test(s.token)) return null;
+  return Object.freeze({pipe: s.pipe, token: s.token});
+}
+
+export function encodeChannelEnvironment(spec: unknown): string {
+  const valid = decodeChannelSpec(spec);
+  if (!valid) throw Error('Invalid terminal channel specification');
+  return JSON.stringify({pipe: valid.pipe, token: valid.token});
+}
+
+export function decodeChannelEnvironment(raw: unknown): TerminalChannelSpec | null {
+  if (typeof raw !== 'string' || raw.length < 2 || raw.length > 1024) return null;
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); } catch { return null; }
+  return decodeChannelSpec(parsed);
+}
 
 export type OwnerConfig = Readonly<{
   workerEntry: string; workerArgs: readonly string[]; jobModuleEntry: string;

@@ -125,6 +125,62 @@ test('H02-N05 bounded environment: exact 32767 accepted, overflow and non-allowl
   assert.equal(existsSync(marker2), false);
 });
 
+test('H02-N07 Job activeCount observes a live member, empties after exit and rejects closed Job', async (t) => {
+  const dir = await freshDir(t);
+  const marker = join(dir, 'marker.txt');
+  const job = native.createJob();
+  try {
+    assert.equal(job.activeCount(), 0);
+    const lease = native.launch(launchOptions(dir, marker, { jobs: [job] }));
+    try {
+      assert.equal(lease.inJob(job), true);
+      assert.ok(job.activeCount() >= 1, 'suspended child is an active Job member');
+      lease.resume();
+      assert.equal(lease.waitExit(10000).exited, true);
+      let count = job.activeCount();
+      for (let i = 0; i < 100 && count !== 0; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        count = job.activeCount();
+      }
+      assert.equal(count, 0);
+    } finally {
+      lease.close();
+    }
+  } finally {
+    job.close();
+  }
+  assert.throws(() => job.activeCount(), /closed/i);
+});
+
+test('H02-N08 channel environment key is allowlisted for the owner; other WEAVESPACE keys stay rejected', async (t) => {
+  const dir = await freshDir(t);
+  const marker = join(dir, 'marker.txt');
+  const channel = JSON.stringify({ pipe: '\\\\.\\pipe\\weavespace-terminal-0123456789abcdef', token: 'a'.repeat(64) });
+  const fixture = fileURLToPath(new URL('../native/async-marker-fixture.cjs', import.meta.url));
+  const lease = native.launch({
+    application: process.execPath, args: [fixture, marker], cwd: dir,
+    environment: { SystemRoot: process.env.SystemRoot || 'C:\\Windows', WEAVESPACE_TERMINAL_CHANNEL: channel }
+  });
+  try {
+    lease.resume();
+    assert.equal(lease.waitExit(10000).exited, true);
+  } finally {
+    lease.close();
+  }
+  const report = JSON.parse(await readFile(marker, 'utf8'));
+  assert.equal(report.started, true);
+  assert.ok(report.environmentKeys.includes('WEAVESPACE_TERMINAL_CHANNEL'));
+  assert.equal(report.secretCanaryPresent, false);
+
+  assert.throws(
+    () => native.launch({
+      application: process.execPath, args: [fixture, join(dir, 'm2.txt')], cwd: dir,
+      environment: { SystemRoot: process.env.SystemRoot || 'C:\\Windows', WEAVESPACE_OTHER_SECRET: 'x' }
+    }),
+    /environment/i
+  );
+});
+
 test('H02-N06 malformed launch input and double close are rejected deterministically', async (t) => {
   const dir = await freshDir(t);
   const marker = join(dir, 'marker.txt');

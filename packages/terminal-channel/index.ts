@@ -11,6 +11,8 @@ export type ChannelFault = 'closed' | 'protocol-fault';
 
 export interface TerminalChannel {
   send(message: unknown): boolean;
+  /** Resolves when all frames handed to `send` have been flushed to the OS pipe. */
+  flush(timeoutMs?: number): Promise<void>;
   onMessage(listener: (message: ChannelMessage) => void): void;
   onFault(listener: (reason: ChannelFault) => void): void;
   close(): void;
@@ -88,11 +90,30 @@ function createChannel(socket: net.Socket, initial: Buffer): TerminalChannel {
   let messageListener: ((message: ChannelMessage) => void) | undefined;
   let faultListener: ((reason: ChannelFault) => void) | undefined;
   const pending: ChannelMessage[] = [];
+  let pendingWrites = 0;
+  const flushWaiters: Array<{resolve: () => void; reject: (error: Error) => void; timer: NodeJS.Timeout}> = [];
+
+  function resolveFlushWaiters(): void {
+    const waiters = flushWaiters.splice(0, flushWaiters.length);
+    for (const waiter of waiters) {
+      clearTimeout(waiter.timer);
+      waiter.resolve();
+    }
+  }
+
+  function rejectFlushWaiters(error: Error): void {
+    const waiters = flushWaiters.splice(0, flushWaiters.length);
+    for (const waiter of waiters) {
+      clearTimeout(waiter.timer);
+      waiter.reject(error);
+    }
+  }
 
   function finish(reason: ChannelFault): void {
     if (closed) return;
     closed = true;
     faultReason = reason;
+    rejectFlushWaiters(Error('channel closed'));
     socket.destroy();
     if (faultListener) faultListener(reason);
   }
@@ -110,7 +131,38 @@ function createChannel(socket: net.Socket, initial: Buffer): TerminalChannel {
     send(message) {
       if (closed) return false;
       const frame = encodeFrame(message);
-      return socket.write(frame);
+      pendingWrites++;
+      let ok = false;
+      try {
+        ok = socket.write(frame, (error) => {
+          pendingWrites--;
+          if (error) {
+            if (!closed) finish('closed');
+            return;
+          }
+          if (!closed && pendingWrites === 0) resolveFlushWaiters();
+        });
+      } catch {
+        pendingWrites--;
+        finish('protocol-fault');
+        return false;
+      }
+      return ok;
+    },
+    flush(timeoutMs = 5000) {
+      if (typeof timeoutMs !== 'number' || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000) {
+        return Promise.reject(Error('Invalid channel flush timeout'));
+      }
+      if (closed) return Promise.reject(Error('channel closed'));
+      if (pendingWrites === 0) return Promise.resolve();
+      return new Promise<void>((resolve, reject) => {
+        const waiter = {resolve, reject, timer: setTimeout(() => {
+          const index = flushWaiters.indexOf(waiter);
+          if (index >= 0) flushWaiters.splice(index, 1);
+          reject(Error('channel flush timeout'));
+        }, timeoutMs)};
+        flushWaiters.push(waiter);
+      });
     },
     onMessage(listener) {
       messageListener = listener;

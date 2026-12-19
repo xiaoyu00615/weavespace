@@ -153,6 +153,31 @@ test('H02-C07 fragmented frames arrive intact and exact max frame is accepted', 
   } finally { server.close(); }
 });
 
+test('H02-C09 flush waits until queued frames are written and rejects once closed', async () => {
+  const path = pipePath(), secret = token();
+  const server = await openChannelServer({path, token: secret});
+  let client, end;
+  try {
+    const accepted = server.accept(5000);
+    client = await connectChannel({path, token: secret}).catch(() => null);
+    if (!client) { accepted.catch(() => {}); assert.fail('client connect failed'); }
+    end = await accepted;
+    const got = [];
+    end.onMessage((m) => got.push(m));
+    assert.equal(typeof client.flush, 'function', 'channel exposes bounded flush');
+    await client.flush(2000);
+    for (let i = 0; i < 5; i++) assert.equal(client.send({ kind: 'seq', i }), true);
+    await client.flush(2000);
+    await until(() => got.length === 5);
+    assert.deepEqual(got.map((m) => m.i), [0, 1, 2, 3, 4]);
+    client.close();
+    await assert.rejects(() => client.flush(100), /closed/i);
+    await assert.rejects(() => end.flush(0), /timeout/i);
+  } finally {
+    client?.close(); end?.close(); server.close();
+  }
+});
+
 test('H02-C08 sender refuses an oversized frame and malformed options', async () => {
   const path = pipePath(), secret = token();
   const server = await openChannelServer({path, token: secret});

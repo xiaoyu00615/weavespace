@@ -65,7 +65,7 @@ test('T03CB1-P02 actual Job owns child before private go and empties; canary sur
 });
 async function adapter(mode){
   const {createWindowsOwnerAdapter}=await load();
-  return createWindowsOwnerAdapter({workerEntry,workerArgs:[mode],jobModuleEntry,startupMs:5000,cleanupMs:5000},{jobModuleEntry,deadlineMs:3000});
+  return createWindowsOwnerAdapter({workerEntry,workerArgs:[mode],jobModuleEntry,startupMs:5000,cleanupMs:5000});
 }
 function session(acquire){
   const s=createSessionSupervisor({limits:{maxActive:1,maxRecords:2},acquire,
@@ -142,7 +142,7 @@ test('T03CB1-V04 exact trusted options reject malformed input without calling ge
   for(const invalid of [{...good,workerEntry:'relative.cjs'},{...good,cleanupMs:0},
     {...good,extra:true},{...good,get workerEntry(){reads++;return workerEntry}},
     {...good,workerArgs:Object.defineProperty(['ready'],'0',{get(){reads++;return 'ready'}})}]){
-    assert.throws(()=>createWindowsOwnerAdapter(invalid,{jobModuleEntry,deadlineMs:3000}));
+    assert.throws(()=>createWindowsOwnerAdapter(invalid));
   }
   assert.equal(reads,0);
 });

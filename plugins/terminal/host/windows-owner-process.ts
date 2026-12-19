@@ -2,7 +2,9 @@ import {fork, type ChildProcess} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {setTimeout as delay} from 'node:timers/promises';
 import {exactData} from '../../../packages/contracts/terminal.ts';
-import {decodeOwnerConfig, decodeOwnerHandle, ownerEnvironment, ownerMessage, readOwnerMessage,
+import {connectChannel, type TerminalChannel} from '../../../packages/terminal-channel/index.ts';
+import {decodeChannelEnvironment, decodeOwnerConfig, decodeOwnerHandle, ownerEnvironment, ownerMessage,
+  readOwnerMessage, TERMINAL_CHANNEL_ENV,
   type OwnerConfig, type OwnerKind} from './windows-owner-protocol.ts';
 import type {TerminalSessionHandle} from './session-registry.ts';
 import {ptyEnvelope,readPtyEnvelope,toWorker} from './pty-wire.ts';
@@ -16,15 +18,22 @@ interface NativeJob {
 }
 const require = createRequire(import.meta.url);
 let identity: TerminalSessionHandle | undefined, config: OwnerConfig | undefined;
+let channel: TerminalChannel | undefined;
 let job: NativeJob | undefined, worker: ChildProcess | undefined;
 let workerExit: Promise<void> | undefined, exitObserved=false, assigned=false;
 let ready=false, closing=false, closeAttempted=false, nativeCreationFailed=false, shellVerified=false;
 
+function sendMessage(message: unknown): boolean {
+  if (!channel) return false;
+  try { return channel.send(message) === true; }
+  catch { return false; }
+}
 function send(kind: OwnerKind): Promise<void> {
   return new Promise((resolve,reject)=>{
-    if (!identity || !process.connected || !process.send) {reject(Error('Private owner channel closed'));return;}
-    try {process.send(ownerMessage(identity,kind),error=>error?reject(error):resolve());}
-    catch (error) {reject(error);}
+    if (!identity || !channel || !sendMessage(ownerMessage(identity,kind))) {
+      reject(Error('Private owner channel closed'));return;
+    }
+    resolve();
   });
 }
 function notify(kind:'exited'|'fault'): void {void send(kind).catch(()=>{});}
@@ -56,8 +65,9 @@ async function cleanup(): Promise<void> {
     try {closeJob();} catch {/* no retry; OS will close at owner exit */}
     if (worker && !assigned && !exitObserved) {try {worker.kill();} catch {}}
   }
-  // The Host requires both this report and actual successful owner process exit.
-  if (proved) {try {await send('released');} catch {proved=false;}}
+  // The Host requires both this report (actually flushed to the private pipe)
+  // and successful owner process exit.
+  if (proved) {try {await send('released'); await channel?.flush(2000);} catch {proved=false;}}
   process.exit(proved?0:1);
 }
 function stop(kind?:'exited'|'fault'): void {
@@ -67,7 +77,7 @@ function stop(kind?:'exited'|'fault'): void {
   void cleanup().catch(()=>process.exit(1));
 }
 function start(): void {
-  if (!config || !identity || closing || !process.connected) {stop('fault');return;}
+  if (!config || !identity || closing || !channel) {stop('fault');return;}
   if (!currentWindowsLaunchSupport().supported) {stop('fault');return;}
   try {
     const binding = require(config.jobModuleEntry) as {supported?:boolean;Job?:new(options:{killOnClose:boolean;allowBreakaway:boolean})=>NativeJob};
@@ -95,8 +105,8 @@ function start(): void {
         if(!assigned||!worker?.pid||!identity){stop('fault');return;}
         const frame=config?.pty&&readPtyEnvelope(raw,identity);
         if(frame){
-          if(!ready||toWorker(frame)||!process.send||!process.connected){stop('fault');return;}
-          if(!process.send(ptyEnvelope(identity,frame),err=>{if(err)stop('fault');}))stop('fault');
+          if(!ready||toWorker(frame)||!channel){stop('fault');return;}
+          if(!sendMessage(ptyEnvelope(identity,frame)))stop('fault');
           return;
         }
         const shell=exactData(raw,['kind','pid']);
@@ -121,8 +131,7 @@ function start(): void {
     worker.send(config.pty?{kind:'go',identity}:{kind:'go'},error=>{if(error)stop('fault');});
   } catch {stop('fault');}
 }
-process.once('disconnect',()=>stop());
-process.on('message',raw=>{
+function dispatch(raw: unknown): void {
   if(closing)return;
   if(!identity) {
     const m=exactData(raw,['kind','identity','config']);
@@ -137,5 +146,20 @@ process.on('message',raw=>{
     try {if(!worker.send(ptyEnvelope(identity,frame),err=>{if(err)stop('fault');}))stop('fault');}
     catch {stop('fault');}
   }
-});
-if(!process.connected)process.exit(1);
+}
+async function boot(): Promise<void> {
+  try {
+    const spec = decodeChannelEnvironment(process.env[TERMINAL_CHANNEL_ENV]);
+    if (!spec) process.exit(1);
+    let opened: TerminalChannel;
+    try { opened = await connectChannel({path:spec.pipe, token:spec.token}); }
+    catch { process.exit(1); }
+    if (channel) { try { opened.close(); } catch { /* closed */ } process.exit(1); }
+    channel = opened;
+    opened.onMessage(dispatch);
+    opened.onFault(() => { if (!closing) stop('fault'); });
+  } catch {
+    process.exit(1);
+  }
+}
+void boot();

@@ -74,10 +74,9 @@ test('H09-05 refused support verdict returns not-acquired without starting an ow
     workerEntry: missing, workerArgs: ['ready'], jobModuleEntry: missing,
     startupMs: 5000, cleanupMs: 5000
   };
-  const guard = {jobModuleEntry: missing, deadlineMs: 5000};
   let created = 0;
   const refused = Object.freeze({supported: false as const, reason: 'unsupported-windows-build' as const});
-  const acquire = createWindowsOwnerAdapter(config, guard, undefined, refused);
+  const acquire = createWindowsOwnerAdapter(config, undefined, refused);
   assert.equal(typeof acquire, 'function');
   const controller = new AbortController();
   const handle = Object.freeze({sessionId: 'fixture-h09', generation: 1});
@@ -97,9 +96,8 @@ test('H09-06 admitted support verdict keeps the existing aborted-context refusal
     workerEntry: missing, workerArgs: ['ready'], jobModuleEntry: missing,
     startupMs: 5000, cleanupMs: 5000
   };
-  const guard = {jobModuleEntry: missing, deadlineMs: 5000};
   const admitted = Object.freeze({supported: true as const, windowsBuild: 26200});
-  const acquire = createWindowsOwnerAdapter(config, guard, undefined, admitted);
+  const acquire = createWindowsOwnerAdapter(config, undefined, admitted);
   const controller = new AbortController();
   controller.abort();
   const result = await acquire(Object.freeze({sessionId: 'fixture-h09', generation: 1}),

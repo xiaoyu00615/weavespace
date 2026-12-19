@@ -111,7 +111,8 @@ const wchar_t* const kAllowedEnvironmentKeys[] = {
     L"SystemRoot", L"WINDIR", L"PATH", L"TEMP", L"TMP", L"PATHEXT", L"ComSpec", L"SystemDrive",
     L"USERPROFILE", L"HOMEDRIVE", L"HOMEPATH", L"LOCALAPPDATA", L"APPDATA", L"PSModulePath",
     L"ProgramFiles", L"ProgramFiles(x86)", L"ProgramW6432", L"PUBLIC", L"USERDOMAIN", L"LOGONSERVER",
-    L"SESSIONNAME", L"PROCESSOR_ARCHITECTURE", L"PROCESSOR_IDENTIFIER", L"NUMBER_OF_PROCESSORS"
+    L"SESSIONNAME", L"PROCESSOR_ARCHITECTURE", L"PROCESSOR_IDENTIFIER", L"NUMBER_OF_PROCESSORS",
+    L"WEAVESPACE_TERMINAL_CHANNEL"
 };
 
 bool IsAllowedEnvironmentKey(const std::wstring& key) {
@@ -199,6 +200,7 @@ napi_value MakeBoolean(napi_env env, bool value) {
 }
 
 napi_value JobClose(napi_env env, napi_callback_info info);
+napi_value JobActiveCount(napi_env env, napi_callback_info info);
 napi_value ProcessInJob(napi_env env, napi_callback_info info);
 napi_value ProcessResume(napi_env env, napi_callback_info info);
 napi_value ProcessWaitExit(napi_env env, napi_callback_info info);
@@ -214,7 +216,26 @@ napi_value WrapJob(napi_env env, HANDLE handle) {
         throw std::runtime_error("cannot wrap Job lease");
     }
     SetMethod(env, object, "close", JobClose);
+    SetMethod(env, object, "activeCount", JobActiveCount);
     return object;
+}
+
+napi_value JobActiveCount(napi_env env, napi_callback_info info) {
+    try {
+        auto* state = UnwrapThis<JobState>(env, info);
+        if (state->closed || !state->handle) throw std::runtime_error("Job lease is closed");
+        JOBOBJECT_BASIC_ACCOUNTING_INFORMATION accounting{};
+        if (!QueryInformationJobObject(state->handle, JobObjectBasicAccountingInformation,
+                &accounting, sizeof(accounting), nullptr))
+            throw std::runtime_error("QueryInformationJobObject active process count failed");
+        napi_value result;
+        if (napi_create_uint32(env, accounting.ActiveProcesses, &result) != napi_ok)
+            throw std::runtime_error("cannot allocate active process count");
+        return result;
+    } catch (const std::exception& error) {
+        ThrowError(env, error.what());
+        return nullptr;
+    }
 }
 
 napi_value JobClose(napi_env env, napi_callback_info info) {
