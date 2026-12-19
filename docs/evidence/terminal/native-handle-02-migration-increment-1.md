@@ -2,7 +2,7 @@
 
 日期：2026-12-19
 分支：`wip/terminal-h08-independent-windows`（父提交 `5ea066a1`，T4 任务书）
-状态：增量 1 本地门禁 PASS；CI 待推送；**尚未接线到 owner/pty**，旧 PID 路径仍在，H02a/H02b 仍为预期 RED。
+状态：增量 1 本地门禁 PASS；同 SHA CI 三条工作流 success（Run 50447491364 原生（含新步骤 step 5 success）/ 50447491266 双平台 / 50447491329 harness，SHA `092c69a2`）；**尚未接线到 owner/pty**，旧 PID 路径仍在，H02a/H02b 仍为预期 RED。
 
 ## 1. 新增/改动
 
