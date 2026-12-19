@@ -47,6 +47,13 @@ jobs:
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/terminal-native-launch-exit-code.txt"
           if ($rc -ne 0) { throw 'terminal native launch contract failed' }
+      - name: Terminal private channel contract
+        if: ${{ !cancelled() && steps.native_install.outcome == 'success' && (github.ref_name == 'wip/terminal-native-handle-h07' || github.ref_name == 'wip/terminal-h08-independent-windows') }}
+        run: |
+          node --experimental-strip-types --test --test-timeout=60000 tests/spikes/terminal/contracts/terminal-channel.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/terminal-channel.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/terminal-channel-exit-code.txt"
+          if ($rc -ne 0) { throw 'terminal private channel contract failed' }
       - name: Native owner GREEN and real IPC controls
         id: native_regression
         run: |
