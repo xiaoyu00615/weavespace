@@ -70,3 +70,9 @@
 - 在 Windows Sandbox（Windows 11 Enterprise 26100、Node 22.23.5）使用真实生产 Host（`--project-authorization`）完成人工弹窗复核：grant 项目 B、revoke 项目 A 均由操作者点击「确认此操作」并提交（HTTP 200 committed、收据与允许列表即时更新）；重新允许项目 A 被操作者点击「拒绝」（HTTP 403 denied、收据与 revision 不变）；Host 重启后状态保持。
 - 同时用无头 Edge 驱动真实 Shell 设置页核对「项目授权」区：基线及重启后的按钮/状态均正确（撤销授权 / 允许 AI 访问），两张截图与原始 JSON 已归档在 `windows-sandbox-acceptance-20261219.md`、`AUTH03-sandbox-acceptance-20261219T040852Z.json`、`AUTH03-ui-baseline-20261219.png`、`AUTH03-ui-after-20261219.png`。
 - 上节“尚未完成”中，A4 真实沙盒人工复核与真实 Shell 设置页按钮/状态检查已完成；仍未覆盖：真实浏览器中的 conflict/busy/unknown 提示交互、旧 CLI `ai-init` 混用负对照、合并到 `main`（保持 HOLD）。
+
+## 6. 2026-12-19 收口更新：剩余两项检查已完成
+
+- 旧 CLI/未授权负对照：`tests/acceptance/auth-03-production-wiring.test.mjs` 新增 W08（Host 持锁时旧 bootstrap CLI 写入被拒、Host 关闭后互读、旧 CLI 显式重写被下次 Host 识别）与 W09（缺 token / 错误 origin / 旧只读路由非空 body 拒绝，只读字段最小化，未授权项目仍被拒绝）；套件 263 现 11/11。
+- 真实浏览器 UI：`tests/browser/auth-03-project-authorization.test.mjs` + `tools/browser/auth-03-managed-host.mjs` 在真实 Shell + 真实服务端组合上验证等待态、全部 8 种结果提示、真实 UI 授权/撤销、只读降级与无路径/令牌泄漏；证据见 `browser-verify-20261219/`。
+- 总报告与门禁结果见 `closure-20261219.md`。仍待批准合入 `main`；发布 HOLD、DSH 关闭。

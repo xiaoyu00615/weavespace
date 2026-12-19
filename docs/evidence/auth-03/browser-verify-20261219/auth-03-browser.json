@@ -1,0 +1,181 @@
+{
+  "scope": "real Shell + managed Host fixture (real composition, memory vault + approval stub) + headless Chrome CDP",
+  "head": "2b4033fc2dad292001b3d57b916a9ce2be8dbd7b",
+  "cases": [
+    {
+      "id": "AUTH03-UI-01 baseline manage view from real Host",
+      "pass": true,
+      "facts": {
+        "rows": [
+          {
+            "name": "A",
+            "state": "已授权",
+            "button": "撤销授权",
+            "disabled": false
+          },
+          {
+            "name": "B",
+            "state": "未授权",
+            "button": "允许 AI 访问",
+            "disabled": false
+          }
+        ],
+        "text": "项目授权 管理当前工作台的普通 AI 项目授权。每次允许或撤销都会先在本机桌面弹窗确认项目名称与根目录。 A 已授权 撤销授权 B 未授权 允许 AI 访问 刷新授权状态"
+      }
+    },
+    {
+      "id": "AUTH03-UI-02 waiting state and every outcome notice",
+      "pass": true,
+      "facts": {
+        "outcomes": [
+          {
+            "outcome": "unchanged",
+            "status": 200,
+            "notice": "项目授权状态未变化。",
+            "pendingButton": "等待确认…",
+            "allDisabled": true,
+            "pass": true
+          },
+          {
+            "outcome": "conflict",
+            "status": 409,
+            "notice": "项目授权已被其他操作更新，请核对后重试。",
+            "pendingButton": "等待确认…",
+            "allDisabled": true,
+            "pass": true
+          },
+          {
+            "outcome": "busy",
+            "status": 409,
+            "notice": "当前项目有进行中的 AI 请求或操作，请结束后重试。",
+            "pendingButton": "等待确认…",
+            "allDisabled": true,
+            "pass": true
+          },
+          {
+            "outcome": "denied",
+            "status": 403,
+            "notice": "未获批准，项目授权未改变。",
+            "pendingButton": "等待确认…",
+            "allDisabled": true,
+            "pass": true
+          },
+          {
+            "outcome": "unknown",
+            "status": 503,
+            "notice": "结果未确认，该项目已被暂停 AI 访问；请刷新并核对。",
+            "pendingButton": "等待确认…",
+            "allDisabled": true,
+            "pass": true
+          },
+          {
+            "outcome": "unavailable",
+            "status": 503,
+            "notice": "授权管理当前不可用（需 development Store、Host 持有锁并启用 --project-authorization）。",
+            "pendingButton": "等待确认…",
+            "allDisabled": true,
+            "pass": true
+          },
+          {
+            "outcome": "invalid",
+            "status": 400,
+            "notice": "请求无效，项目授权未改变。",
+            "pendingButton": "等待确认…",
+            "allDisabled": true,
+            "pass": true
+          },
+          {
+            "outcome": "committed",
+            "status": 200,
+            "notice": "项目授权已更新。",
+            "pendingButton": "等待确认…",
+            "allDisabled": true,
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "AUTH03-UI-03 real UI grant and revoke commit through the wired Host",
+      "pass": true,
+      "facts": {
+        "granted": [
+          {
+            "name": "A",
+            "state": "已授权",
+            "button": "撤销授权",
+            "disabled": false
+          },
+          {
+            "name": "B",
+            "state": "已授权",
+            "button": "撤销授权",
+            "disabled": false
+          }
+        ],
+        "revoked": [
+          {
+            "name": "A",
+            "state": "未授权",
+            "button": "允许 AI 访问",
+            "disabled": false
+          },
+          {
+            "name": "B",
+            "state": "已授权",
+            "button": "撤销授权",
+            "disabled": false
+          }
+        ],
+        "notice": "项目授权已更新。"
+      }
+    },
+    {
+      "id": "AUTH03-UI-04 manage unavailable falls back to read-only view",
+      "pass": true,
+      "facts": {
+        "fallback": {
+          "text": "项目授权 仅查看当前工作台的普通 AI 项目授权。当前 Host 未开放授权写入；不改变现有授权或会话。 A 未授权 B 已授权 刷新授权状态",
+          "rows": [
+            {
+              "name": "A",
+              "state": "未授权",
+              "button": null,
+              "disabled": null
+            },
+            {
+              "name": "B",
+              "state": "已授权",
+              "button": null,
+              "disabled": null
+            }
+          ],
+          "buttonsInRows": 0
+        },
+        "restoredRows": [
+          {
+            "name": "A",
+            "state": "未授权",
+            "button": "允许 AI 访问",
+            "disabled": false
+          },
+          {
+            "name": "B",
+            "state": "已授权",
+            "button": "撤销授权",
+            "disabled": false
+          }
+        ]
+      }
+    }
+  ],
+  "screenshots": [
+    "auth03-browser-baseline.png",
+    "auth03-browser-busy.png",
+    "auth03-browser-after-grant.png",
+    "auth03-browser-after-revoke.png",
+    "auth03-browser-readonly.png"
+  ],
+  "browser": "Edg/159.0.4402.55",
+  "status": "PASS"
+}
