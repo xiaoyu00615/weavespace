@@ -1,0 +1,68 @@
+﻿{
+    "kind":  "build 26200 local non-independent host replay",
+    "host":  "local Windows 11 x64 build 26200 (interactive desktop, non-CI, supervisor inside inherited Job)",
+    "sourceCommit":  "bc56d5d1",
+    "note":  "Not independent-mode evidence: supervisorInAnyJob=true on this host; the independent gate remains the Windows Sandbox build 26100 record.",
+    "results":  [
+                    {
+                        "suite":  "H07",
+                        "engine":  "ps51",
+                        "exitCode":  0,
+                        "osBuild":  26200,
+                        "osVersion":  "10.0.26200.0",
+                        "psVersion":  "5.1.26100.10248",
+                        "independentMode":  false,
+                        "supervisorInAnyJob":  true,
+                        "passed":  3,
+                        "failed":  0,
+                        "caseCount":  3,
+                        "targetOpenedByPid":  false,
+                        "targetTerminatedByPid":  false
+                    },
+                    {
+                        "suite":  "H07",
+                        "engine":  "pwsh",
+                        "exitCode":  0,
+                        "osBuild":  26200,
+                        "osVersion":  "10.0.26200.0",
+                        "psVersion":  "7.6.11",
+                        "independentMode":  false,
+                        "supervisorInAnyJob":  true,
+                        "passed":  3,
+                        "failed":  0,
+                        "caseCount":  3,
+                        "targetOpenedByPid":  false,
+                        "targetTerminatedByPid":  false
+                    },
+                    {
+                        "suite":  "H08-topology",
+                        "engine":  "ps51",
+                        "exitCode":  0,
+                        "osBuild":  26200,
+                        "osVersion":  "10.0.26200.0",
+                        "psVersion":  "5.1.26100.10248",
+                        "independentMode":  false,
+                        "supervisorInAnyJob":  true,
+                        "passed":  2,
+                        "failed":  0,
+                        "caseCount":  2,
+                        "targetOpenedByPid":  false,
+                        "targetTerminatedByPid":  false
+                    },
+                    {
+                        "suite":  "H08-topology",
+                        "engine":  "pwsh",
+                        "exitCode":  0,
+                        "osBuild":  26200,
+                        "osVersion":  "10.0.26200.0",
+                        "psVersion":  "7.6.11",
+                        "independentMode":  false,
+                        "supervisorInAnyJob":  true,
+                        "passed":  2,
+                        "failed":  0,
+                        "caseCount":  2,
+                        "targetOpenedByPid":  false,
+                        "targetTerminatedByPid":  false
+                    }
+                ]
+}

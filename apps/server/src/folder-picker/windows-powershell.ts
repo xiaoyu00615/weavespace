@@ -13,7 +13,7 @@
  * 输出编码：`SelectedPath` 先 UTF-8 字节再 Base64，规避控制台代码页导致的
  * 非 ASCII 路径乱码（中文目录名是常态）。
  */
-import { execFile } from 'node:child_process';
+import { startNativeDialog } from '../native-dialog-process.ts';
 import type { FolderPicker, PickOutcome } from './types.ts';
 
 /**
@@ -53,16 +53,16 @@ export type ExecFileImpl = (
 ) => Promise<{ readonly stdout: string }>;
 
 /** 默认实现：唯一真实进程入口。测试通过注入替换，**不**在生产可配置。 */
-const defaultExecFile: ExecFileImpl = (file, args, options) =>
-  new Promise((resolve, reject) => {
-    execFile(file, [...args], options, (err, stdout) => {
-      if (err) {
-        reject(Object.assign(err, { stdout: typeof stdout === 'string' ? stdout : '' }));
-        return;
-      }
-      resolve({ stdout: typeof stdout === 'string' ? stdout : '' });
-    });
-  });
+const defaultExecFile: ExecFileImpl = async (file, args, options) => {
+  const dialog=startNativeDialog(file,args,options);
+  if(!dialog)throw Object.assign(new Error('Native dialog busy'),{code:'NATIVE_DIALOG_BUSY'});
+  const {error,stdout}=await dialog.result;
+  if(error!==null){
+    if(error instanceof Error)throw Object.assign(error,{stdout});
+    throw Error('Native dialog process failed');
+  }
+  return {stdout};
+};
 
 const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 
@@ -113,6 +113,7 @@ export function createWindowsFolderPicker(options: WindowsPickerOptions = {}): F
         const raw = err as { killed?: boolean; code?: unknown };
         if (raw.killed === true) return { status: 'timeout' };
         if (raw.code === 1) return { status: 'cancelled' };
+        if (raw.code === 'NATIVE_DIALOG_BUSY') return { status: 'unavailable', detail: '已有本机确认窗口正在使用，请稍后重试' };
         if (raw.code === 'ENOENT') {
           return { status: 'unavailable', detail: '找不到 powershell.exe' };
         }

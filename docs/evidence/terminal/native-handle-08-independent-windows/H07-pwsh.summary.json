@@ -1,0 +1,53 @@
+{
+  "platform": "Windows_NT",
+  "pointerSize": 8,
+  "psVersion": "7.6.11",
+  "osVersion": "10.0.26100.0",
+  "osBuild": 26100,
+  "creatorInAnyJob": false,
+  "supervisorInAnyJob": false,
+  "independentMode": true,
+  "cases": [
+    {
+      "creatorKilledBeforeCreate": true,
+      "targetCreated": false,
+      "markerAbsent": true,
+      "cleanupJobEmpty": true,
+      "creatorPSVersion": "5.1.26100.10248",
+      "creatorOSVersion": "10.0.26100.0",
+      "creatorInAnyJob": false
+    },
+    {
+      "mode": "job-list",
+      "targetInTerminalJob": true,
+      "targetInCleanupJob": true,
+      "duplicatedIdentityMatched": true,
+      "creatorExitedBeforeResume": true,
+      "targetExitedOnTerminalJobClose": true,
+      "cleanupJobEmpty": true,
+      "markerAbsent": true,
+      "creatorPSVersion": "5.1.26100.10248",
+      "creatorOSVersion": "10.0.26100.0",
+      "creatorInAnyJob": false
+    },
+    {
+      "mode": "unassigned",
+      "targetInTerminalJob": false,
+      "targetInCleanupJob": true,
+      "duplicatedIdentityMatched": true,
+      "creatorExitedBeforeInnerAssign": true,
+      "targetSurvivedCreatorExit": true,
+      "supervisorTerminatedExactHandle": true,
+      "cleanupJobEmpty": true,
+      "markerAbsent": true,
+      "creatorPSVersion": "5.1.26100.10248",
+      "creatorOSVersion": "10.0.26100.0",
+      "creatorInAnyJob": false
+    }
+  ],
+  "passed": 3,
+  "failed": 0,
+  "targetOpenedByPid": false,
+  "targetTerminatedByPid": false,
+  "targetIdentityTransport": "DuplicateHandle(original process HANDLE)"
+}

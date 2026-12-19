@@ -30,7 +30,7 @@ const PERSISTABLE_PLUGIN_IDS = new Set([
   AI_CHAT_PLUGIN_ID,
 ]);
 export const EXTENDED_PLUGIN_PREFERENCES_STORAGE_KEY = 'ws:preferences:v1:plugin-extensions';
-const EXTENDED_PERSISTABLE_PLUGIN_IDS = new Set(['weavespace.profile','weavespace.json-tools','weavespace.diagnostics-page','weavespace.trash-page']);
+const EXTENDED_PERSISTABLE_PLUGIN_IDS = new Set(['weavespace.profile','weavespace.json-tools','weavespace.diagnostics-page','weavespace.trash-page','weavespace.terminal']);
 const MAX_PLUGIN_PREFERENCES_BYTES = 4096;
 const MIN_SIDEBAR_WIDTH = 1;
 const MAX_SIDEBAR_WIDTH = 560;

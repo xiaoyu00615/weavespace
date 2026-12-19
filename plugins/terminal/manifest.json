@@ -1,0 +1,17 @@
+{
+  "id": "weavespace.terminal",
+  "displayName": "终端",
+  "description": "底部终端面板。当前仅预留插件界面，尚未开放执行能力。",
+  "version": "0.1.0",
+  "apiVersion": "0.1",
+  "fileExtensions": [],
+  "provides": [
+    "workspace.bottom-panel"
+  ],
+  "requires": [],
+  "requestedPermissions": [],
+  "activationEvents": [],
+  "entrypoints": {
+    "client": "./client.ts"
+  }
+}

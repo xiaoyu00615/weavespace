@@ -47,6 +47,51 @@ try{
  ws.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result)}};
  await send('Runtime.enable');await send('Page.enable');await send('Page.bringToFront');await send('Page.navigate',{url});
  await wait("document.querySelector('[data-lifecycle-ready]')?.dataset.lifecycleReady==='true'");
+ await test('T02BA-terminal-UI-enable-reload-disable',async()=>{
+   const select='[data-plugin-select="weavespace.terminal"]',toggle='[data-plugin="weavespace.terminal"]';
+   const keys=['ws:preferences:v1:plugin-extensions','ws:preferences:v1:bottom-dock','ws:preferences:v1:plugin-catalog-view'];
+   const [prefKey]=keys;
+   const terminalTab='.ws-dock [role=tab][id$="-tab-weavespace.terminal:terminal"]';
+   const active=v=>"document.querySelector("+JSON.stringify(toggle)+")?.dataset.active==="+JSON.stringify(v);
+   const saved=v=>"JSON.parse(localStorage.getItem("+JSON.stringify(prefKey)+")||'{}').overrides?.['weavespace.terminal']==="+v;
+   const prior=await ev("("+JSON.stringify(keys)+").map(k=>localStorage.getItem(k))");
+   const hit=async sel=>{
+     try{await nativeClick(sel);}
+     catch(e){
+       const facts=await ev("(()=>{const e=document.querySelector("+JSON.stringify(sel)+");if(!e)return {missing:true};const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,h=document.elementFromPoint(x,y);return {rect:{x:r.x,y:r.y,w:r.width,h:r.height},viewport:{w:innerWidth,h:innerHeight},disabled:e.disabled??null,hit:h?{tag:h.tagName,id:h.id,cls:String(h.className)}:null,scroll:{x:scrollX,y:scrollY}}})()");
+       report.snapshots.push({case:'T02BA-hit-failure',selector:sel,...facts});await shot('terminal-hit-failure');throw e;
+     }
+   };
+   const catalog=async fresh=>{
+     await click(fresh?'#terminal-frame':'#terminal-catalog');
+     await wait(exists('[data-plugin-view="list"]'));
+     if(await ev("document.querySelector('[data-plugin-view=\"list\"]').getAttribute('aria-pressed')!=='true'"))await hit('[data-plugin-view="list"]');
+     await wait(exists(select));await hit(select);await wait(exists(toggle));
+   };
+   const dock=async()=>{
+     await click('#terminal-dock');await wait(exists('.ws-dock__toggle'));
+     if(await ev("document.querySelector('.ws-dock__toggle').getAttribute('aria-expanded')==='false'"))await hit('.ws-dock__toggle');
+     await wait(exists('.ws-dock__tabs'));
+   };
+   try{
+     await catalog(true);await wait(active('false'));
+     await dock();assert.equal(await ev(exists(terminalTab)),false);
+     await catalog(false);await hit(toggle);await wait(active('true'));await wait(saved(true));
+     await dock();await wait(exists(terminalTab));await hit(terminalTab);
+     await wait("document.querySelector('.ws-dock [role=tabpanel]:not([hidden])')?.textContent.includes('终端执行功能尚未开放')");
+     await shot('terminal-inert-enabled');
+     await reloadCatalog();await catalog(true);await wait(active('true'));
+     await dock();await wait(exists(terminalTab));
+     assert.equal(await ev("document.querySelector("+JSON.stringify(terminalTab)+")?.getAttribute('aria-selected')"),'true');
+     await catalog(false);await hit(toggle);await wait(active('false'));await wait(saved(false));
+     await dock();assert.equal(await ev(exists(terminalTab)),false);
+     await reloadCatalog();await catalog(true);await wait(active('false'));
+     await dock();assert.equal(await ev(exists(terminalTab)),false);
+   }finally{
+     await ev("(()=>{const k="+JSON.stringify(keys)+",v="+JSON.stringify(prior)+";k.forEach((x,i)=>v[i]===null?localStorage.removeItem(x):localStorage.setItem(x,v[i]));})()");
+     await reloadCatalog();
+   }
+ });
  await test('A01-direct-registration-and-activation-publish',async()=>{
    assert.equal(await ev(exists(button)),false);
    await click('#register');await wait(exists('[data-plugin-select="review.lifecycle"]'));await click('[data-plugin-select="review.lifecycle"]');await wait(status('未启用'));
@@ -168,6 +213,8 @@ try{
    const facts=JSON.parse(await ev("document.querySelector('#p06a-result').textContent"));
    report.snapshots.push({case:'P06A',...facts});console.log('P06A registry facts',JSON.stringify(facts));
    assert.equal(facts.headless,false);assert.equal(facts.fakeCount,1);assert.equal(facts.fakeStop,true);
+   const terminalIdle={rows:1,active:false,declared:1,placed:0};
+   assert.deepEqual(facts.terminalFacts,{before:terminalIdle,denied:terminalIdle,deniedCode:'ERR_PLUGIN_PREFERENCE_UNAVAILABLE',started:true,active:{rows:1,active:true,declared:1,placed:1},stopped:true,after:terminalIdle,saved:false,dsh:false});
    assert.equal(facts.before,1,'trusted composition must install exactly one protected workbench');
    assert.equal(facts.count,1);assert.equal(facts.activeBefore,true);assert.equal(facts.nav,'projects');assert.equal(facts.protectedPage,true);
    assert.equal(facts.renders,0);assert.equal(facts.writes,0);assert.equal(facts.stopped,false);
@@ -313,7 +360,7 @@ try{
    }
    await send('Emulation.clearDeviceMetricsOverride');
  });
- exit=report.cases.length===15&&report.cases.every(x=>x.ok)?0:1;
+ exit=report.cases.length===16&&report.cases.every(x=>x.ok)?0:1;
 }catch(e){report.fatal=String(e);console.error(report.fatal);}
 finally{report.exit=exit;writeFileSync(join(dir,'lifecycle-browser.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({cases:report.cases,exit}));for(const p of pending.values())clearTimeout(p.timer);ws?.close();}
 process.exit(exit);

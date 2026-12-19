@@ -1,0 +1,44 @@
+name: WeaveSpace TERMINAL-02A focused contracts
+on:
+  push:
+    branches: [feat/terminal-02a-contract-red]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  focused-contract:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Run pure contract and existing catalog regression tests
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'checkout mismatch' }
+          $evidence = Join-Path $env:RUNNER_TEMP "terminal-02a-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory $evidence | Out-Null
+          "SPIKE_EVIDENCE=$evidence" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          node --experimental-strip-types --test tests/spikes/terminal/contracts/terminal-contract.test.mjs tests/suites/259-plugin-catalog-hierarchy.test.ts 2>&1 | Tee-Object "$evidence/contracts.tap"
+          $code = $LASTEXITCODE
+          "$code" | Set-Content "$evidence/exit-code.txt"
+          if ($code -ne 0) { throw 'terminal contract tests failed' }
+      - name: Preserve focused evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminal-02a-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.SPIKE_EVIDENCE }}
+          if-no-files-found: error

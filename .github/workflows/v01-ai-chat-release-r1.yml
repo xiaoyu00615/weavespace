@@ -38,6 +38,7 @@ on:
       - fix/v01-audit-f05-shortcut-arbitration
       - wip/v01-final-delivery-integration
       - wip/img-view-multi-pane
+      - feat/terminal-02b-b-host-red
   pull_request:
     branches: [wip/ai-f05-model-broker-candidate]
 permissions:

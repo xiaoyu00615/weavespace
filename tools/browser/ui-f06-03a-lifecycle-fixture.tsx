@@ -84,6 +84,19 @@ async function probeProtectedWorkbench(){
  const fakeRoute=resolvePrimaryNavKey(fake,key);
  const fakeStop=await spoof.setEnabled(owner,false);
  const snapshot=actual.workbenchRegionPanels(),projection=actual.pageRegionPlacements();
+ // Separate real registry instance: no global storage or terminal process.
+ const terminal='weavespace.terminal',terminalKey=terminal+':terminal';
+ let terminalPreference:boolean|undefined,allowWrite=true;
+ const terminalRegistry=createShellCapabilityRegistry({...port,preferences:{get:id=>id===terminal?terminalPreference:undefined,set(id,value){if(id!==terminal||!allowWrite)return false;terminalPreference=value;return true;}}});
+ await terminalRegistry.start();
+ const facts=()=>({rows:terminalRegistry.list().filter(p=>p.pluginId===terminal).length,active:terminalRegistry.isActive(terminal),declared:terminalRegistry.pluginCatalogFacts().declarations.filter(p=>p.pluginId===terminal).length,placed:terminalRegistry.workbenchRegionPanels().bottom.panels.filter(p=>p.key===terminalKey).length});
+ const terminalBefore=facts();
+ allowWrite=false;
+ const denied=await terminalRegistry.setEnabled(terminal,true),terminalDenied=facts();
+ allowWrite=true;
+ const started=await terminalRegistry.setEnabled(terminal,true),terminalActive=facts();
+ const stoppedTerminal=await terminalRegistry.setEnabled(terminal,false),terminalStopped=facts();
+ const terminalFacts={before:terminalBefore,denied:terminalDenied,deniedCode:denied.errorCode,started:started.ok,active:terminalActive,stopped:stoppedTerminal.ok,after:terminalStopped,saved:terminalPreference,dsh:terminalRegistry.isActive('weavespace.dsh-ai')};
  const regionFacts={side:snapshot.side.region?.id,bottom:snapshot.bottom.region?.id,sideKeys:snapshot.side.panels.map(p=>p.key),bottomKeys:snapshot.bottom.panels.map(p=>p.key),tuples:snapshot.projection.placements.map(p=>p.key),sameProjection:JSON.stringify(snapshot.projection)===JSON.stringify(projection),headlessRegions:headless.workbenchRegionPanels().projection.placements.length,spoofRegions:spoof.workbenchRegionPanels().projection.placements.length};
  // P08: exercise actual Registry allocation after the unchanged P06B controls.
  const bottomCap='workspace.bottom-panel';
@@ -97,7 +110,7 @@ async function probeProtectedWorkbench(){
  }
  const allocation=actual.workbenchRegionPanels(),catalog=actual.pluginCatalogFacts(),legacy=actual.bottomPanels();
  const catalogAllocation={mount:allocation.bottom.panels.map(p=>p.key),legacy:legacy.map(p=>p.key),accepted:allocation.projection.placements,rejected:allocation.projection.rejected,catalogAccepted:catalog.projection.placements,catalogRejected:catalog.projection.rejected,bottomRenders};
- return {catalogAllocation,regionFacts,before,count:rows.length,activeBefore,nav:rows[0]?.navKey,protectedPage,renders,writes,stopped:stopped.ok,stopCode:stopped.errorCode??null,normal:normal.ok,normalCode:normal.errorCode??null,forced:forced.ok,forceCode:forced.errorCode??null,activeAfter:actual.isActive(owner),headless:headless.list().some(p=>p.pluginId===owner),fakeCount:fake.length,fakeRoute,fakeStop:fakeStop.ok,dsh:actual.isActive('weavespace.dsh-ai')};
+ return {catalogAllocation,regionFacts,terminalFacts,before,count:rows.length,activeBefore,nav:rows[0]?.navKey,protectedPage,renders,writes,stopped:stopped.ok,stopCode:stopped.errorCode??null,normal:normal.ok,normalCode:normal.errorCode??null,forced:forced.ok,forceCode:forced.errorCode??null,activeAfter:actual.isActive(owner),headless:headless.list().some(p=>p.pluginId===owner),fakeCount:fake.length,fakeRoute,fakeStop:fakeStop.ok,dsh:actual.isActive('weavespace.dsh-ai')};
 }
 /** Only the test supplies a faulty/missing render port; use the real Shell and providers. */
 function WorkbenchRecoveryFixture({mode,close}:{mode:'missing'|'fault';close():void}){
@@ -134,6 +147,7 @@ function Fixture(){
   const runP06a=()=>{setP06aResult('pending');void probeProtectedWorkbench().then(result=>setP06aResult(JSON.stringify(result)),error=>setP06aResult(String(error)));};
   const [allowed,setAllowed]=useState(false);
   const [catalogFrame,setCatalogFrame]=useState(false);
+  const [terminalFrame,setTerminalFrame]=useState<'catalog'|'dock'|null>(null);
   const [bindingProbe,setBindingProbe]=useState<'off'|'legacy'|'empty'>('off');
   const [recoveryMode,setRecoveryMode]=useState<'missing'|'fault'|null>(null);
   const [managerRecoveryMode,setManagerRecoveryMode]=useState<'missing'|'fault'|null>(null);
@@ -168,6 +182,12 @@ function Fixture(){
   };
   if(recoveryMode)return <WorkbenchRecoveryFixture key={recoveryMode} mode={recoveryMode} close={()=>setRecoveryMode(null)}/>;
   if(managerRecoveryMode)return <PluginManagerRecoveryFixture key={managerRecoveryMode} mode={managerRecoveryMode} close={()=>setManagerRecoveryMode(null)}/>;
+  if(terminalFrame)return <div data-lifecycle-ready={ready} style={{position:'fixed',inset:0,display:'grid',gridTemplateRows:'36px minmax(0,1fr)',overflow:'hidden'}}>
+    <div><button id="terminal-catalog" onClick={()=>setTerminalFrame('catalog')}>Catalog</button><button id="terminal-dock" onClick={()=>setTerminalFrame('dock')}>Dock</button></div>
+    {terminalFrame==='catalog'
+      ? <div style={{minHeight:0,display:'grid',gridTemplateColumns:'52px minmax(0,1fr)',gridTemplateRows:'minmax(0,1fr)',overflow:'hidden'}}><WorkbenchPageFrame title="插件" description="终端插件测试夹具" identity="terminal-catalog-fixture" kind="plugins"><PluginPanel/></WorkbenchPageFrame></div>
+      : <div style={{display:'flex',flexDirection:'column',minHeight:0,overflow:'hidden'}}><div style={{flex:1,minHeight:0}}/><BottomDock projectVisible/></div>}
+  </div>;
   if(catalogFrame)return <div data-lifecycle-ready={ready} style={{height:'100%',display:'grid',gridTemplateColumns:'52px minmax(0,1fr)',gridTemplateRows:'minmax(0,1fr)',overflow:'hidden'}}><WorkbenchPageFrame title="插件" description="目录布局测试夹具" identity="plugins-fixture" kind="plugins"><PluginPanel/></WorkbenchPageFrame></div>;
   return <div data-lifecycle-ready={ready}>
     <button id="p06a-probe" onClick={runP06a}>Protected workbench probe</button>
@@ -188,6 +208,7 @@ function Fixture(){
     <button id="p06b-empty" onClick={()=>setBindingProbe('empty')}>Empty region binding</button>
     <button id="p06b-close" onClick={()=>setBindingProbe('off')}>Close region probe</button>
     <button id="catalog-frame" onClick={openCatalogFrame}>Open catalog layout fixture</button>
+    <button id="terminal-frame" onClick={()=>setTerminalFrame('catalog')}>Open terminal layout fixture</button>
     <button id="register" onClick={register}>Register</button>
     <button id="direct-start" onClick={()=>direct(true)}>Direct start</button>
     <button id="direct-stop" onClick={()=>direct(false)}>Direct stop</button>

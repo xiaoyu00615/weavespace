@@ -1,0 +1,97 @@
+import {createRequire} from 'node:module';
+import {join,isAbsolute} from 'node:path';
+import {exactData} from '../../../packages/contracts/terminal.ts';
+import {decodeOwnerHandle,ownerEnvironment} from './windows-owner-protocol.ts';
+import {PTY_CREDITS,PTY_OUTPUT_BYTES,ptyEnvelope,readPtyEnvelope,toWorker,type PtyFrame} from './pty-wire.ts';
+import type {TerminalSessionHandle} from './session-registry.ts';
+import {currentWindowsLaunchSupport} from './windows-launch-support.ts';
+
+interface Pty {
+  pid:number;write(data:string):void;resize(cols:number,rows:number):void;
+  onData(fn:(data:string)=>void):{dispose():void};
+  onExit(fn:(event:{exitCode:number})=>void):{dispose():void};
+}
+const [moduleEntry,cwd,profile]=process.argv.slice(2);
+const require=createRequire(import.meta.url);
+let identity:TerminalSessionHandle|undefined, terminal:Pty|undefined, admitted=false, ended=false, announced=false;
+let nextInput=1,nextOutput=1,nextAck=1,bytes=0;
+const queued:string[]=[],inflight=new Map<number,number>();
+function fail():never {ended=true;process.exit(1);}
+function send(raw:object):void {
+  if(!process.send||!process.connected)fail();
+  try {if(!process.send(raw,err=>{if(err&&!ended)fail();}))fail();}
+  catch {fail();}
+}
+function sendFrame(frame:PtyFrame):void {if(!identity)fail();send(ptyEnvelope(identity,frame));}
+function flush():void {
+  while(admitted&&!ended&&queued.length&&inflight.size<PTY_CREDITS){
+    const text=queued.shift()!;
+    if(!Number.isSafeInteger(nextOutput))fail();
+    const seq=nextOutput++;
+    inflight.set(seq,Buffer.byteLength(text,'utf8'));
+    sendFrame({kind:'output',seq,text});
+  }
+}
+function data(text:string):void {
+  if(ended||!text)return;
+  const added=Buffer.byteLength(text,'utf8');
+  if(added+bytes>PTY_OUTPUT_BYTES)fail();
+  // <=1024 UTF-16 units / <=4096 UTF-8 bytes; avoid splitting surrogate pairs.
+  for(let at=0;at<text.length;){
+    let end=Math.min(at+1024,text.length);
+    const c=text.charCodeAt(end-1);
+    if(end<text.length&&c>=0xd800&&c<=0xdbff)end--;
+    queued.push(text.slice(at,end));at=end;
+  }
+  bytes+=added;
+  if(!announced&&terminal){announced=true;send({kind:'shell',pid:terminal.pid});}
+  flush();
+}
+function launch():void {
+  const system=process.env.SystemRoot;
+  if(!currentWindowsLaunchSupport().supported||!system||!isAbsolute(system)||
+    !moduleEntry||!isAbsolute(moduleEntry)||!cwd||!isAbsolute(cwd)||
+    (profile!=='cmd'&&profile!=='windows-powershell-5.1'))fail();
+  const exe=profile==='cmd'?join(system,'System32','cmd.exe'):
+    join(system,'System32','WindowsPowerShell','v1.0','powershell.exe');
+  const args=profile==='cmd'?['/D','/Q']:['-NoLogo','-NoProfile'];
+  const pty=require(moduleEntry) as {spawn:(exe:string,args:string[],options:object)=>Pty};
+  terminal=pty.spawn(exe,args,{name:'xterm-256color',cols:80,rows:24,cwd,
+    env:{...ownerEnvironment(true),TERM:'xterm-256color'},useConpty:true,useConptyDll:false});
+  terminal.onData(data);
+  terminal.onExit(e=>{
+    ended=true;admitted=false;queued.length=0;inflight.clear();
+    // PTY exit is a notification; the owner separately proves Job cleanup.
+    process.exit(e.exitCode===0?0:1);
+  });
+}
+process.once('disconnect',()=>{ended=true;process.exit(1);});
+process.on('message',raw=>{
+  if(ended)return;
+  try {
+    if(!identity){
+      const m=exactData(raw,['kind','identity']);
+      const h=decodeOwnerHandle(m?.identity);
+      if(m?.kind!=='go'||!h)fail();
+      identity=h;launch();return;
+    }
+    const m=exactData(raw,['kind']);
+    if(!admitted&&announced&&m?.kind==='admit'){
+      admitted=true;send({kind:'ready'});flush();return;
+    }
+    const frame=readPtyEnvelope(raw,identity);
+    if(!admitted||!terminal||!frame||!toWorker(frame))fail();
+    if(frame.kind==='outputAck'){
+      const n=inflight.get(frame.seq);
+      if(n===undefined||frame.seq!==nextAck)fail();
+      nextAck++;inflight.delete(frame.seq);bytes-=n;flush();return;
+    }
+    if(frame.seq!==nextInput++)fail();
+    if(frame.kind==='write')terminal.write(frame.text);
+    else if(frame.kind==='resize')terminal.resize(frame.cols,frame.rows);
+    else if(frame.kind==='interrupt')terminal.write('\x03');
+    else fail();
+    sendFrame({kind:'inputAck',seq:frame.seq});
+  } catch {fail();}
+});
+if(!process.connected)fail();

@@ -1,0 +1,38 @@
+﻿{
+    "kind":  "T2 independent Windows sandbox run",
+    "host":  "WindowsSandbox",
+    "snapshotId":  "20261218T170727Z",
+    "sourceCommit":  "5cc52790894da955ade07693df76fac2ad5af8fa",
+    "startedAt":  "2026-12-18T17:07:27.6055228Z",
+    "results":  [
+                    {
+                        "suite":  "H07",
+                        "engine":  "ps51",
+                        "exitCode":  1,
+                        "summaryExists":  true,
+                        "osBuild":  26100,
+                        "psVersion":  "5.1.26100.10248",
+                        "independentMode":  true,
+                        "supervisorInAnyJob":  false,
+                        "passed":  0,
+                        "failed":  1,
+                        "caseCount":  3,
+                        "caseCreatorInJob":  [
+                                                 false,
+                                                 false,
+                                                 null
+                                             ],
+                        "caseOk":  [
+                                       null,
+                                       null,
+                                       false
+                                   ],
+                        "error":  null
+                    }
+                ],
+    "status":  "FAIL",
+    "error":  "Suite H07 / ps51 failed with exit 1",
+    "sourceTreeSha1":  "fb1cb1d17adc006a56d38473bfa7bf0b6475f966",
+    "sourceFileCount":  58,
+    "finishedAt":  "2026-12-18T17:07:48.0084921Z"
+}

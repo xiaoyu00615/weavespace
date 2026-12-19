@@ -1,0 +1,178 @@
+name: WeaveSpace TERMINAL-03B-B inert owner supervision
+on:
+  push:
+    branches: [feat/terminal-03b-b-owner-red, feat/terminal-03c-pre, feat/terminal-03c-a-worker-red, feat/terminal-03c-b1-native-owner-red, feat/terminal-03c-b2-pty-red, feat/terminal-03c-c1-tree-verify, feat/terminal-03c-c2-fault-red, feat/terminal-03c-c2-lifetime-guard-red, feat/terminal-03c-c2-g2-guarded-owner-red, feat/terminal-03d-a-approval-red, feat/terminal-03d-b1-runtime-red, feat/terminal-03d-b2-local-approval-red, feat/terminal-03d-b2-client-red, feat/terminal-03d-c1-operation-red, feat/terminal-03d-c2-lifecycle-red, feat/terminal-03d-c2-local-arbitration, feat/terminal-native-handle-identity, feat/terminal-native-handle-prototype, wip/terminal-handle-prototype-r1, wip/terminal-native-handle-h07, wip/terminal-h08-independent-windows]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  focused:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Exact checkout and existing consumer inventory
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'SHA mismatch' }
+          $evidence=Join-Path $env:RUNNER_TEMP "terminal-03bb-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory $evidence | Out-Null
+          "SPIKE_EVIDENCE=$evidence" >> $env:GITHUB_ENV
+          git grep -nI -E 'TerminalActivitySnapshot|canDeactivateTerminal|decodeTerminalCreateIntent|TERMINAL_EXECUTION_DEFAULT|LocalHostExtension|assertUsable|withDiskOp|createPickRegistry|createIntentRegistry|transitionSession|operationId|createSessionRegistry|confirmCleanup|closeAllConnections' HEAD -- apps packages plugins tests/spikes/terminal | Set-Content "$evidence/consumers.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'inventory failed' }
+      - name: Install locked dependencies and typecheck pure module
+        run: |
+          npm ci --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { throw 'root install failed' }
+          npm run typecheck 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/typecheck.log"
+          if ($LASTEXITCODE -ne 0) { throw 'typecheck failed' }
+      - name: Run worker lifecycle and unchanged contracts
+        run: |
+          node --experimental-strip-types --test --test-timeout=10000 tests/spikes/terminal/contracts/terminal-worker-lifecycle.test.mjs tests/spikes/terminal/contracts/terminal-session-owner.test.mjs tests/spikes/terminal/contracts/terminal-session-registry.test.mjs tests/spikes/terminal/contracts/terminal-session-state.test.mjs tests/spikes/terminal/contracts/terminal-contract.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/state.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/exit-code.txt"
+          if ($rc -ne 0) { throw 'pure lifecycle tests failed' }
+      - name: Terminal approval gate GREEN and reentrancy controls (inert supervisor)
+        if: success()
+        run: |
+          git grep -nI -E 'createIntentRegistry|createPickRegistry|createSessionSupervisor|approvalAccepted|rootToken|assertUsable' HEAD -- apps/server packages plugins tests/spikes/terminal | Set-Content "$env:SPIKE_EVIDENCE/approval-consumers.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'approval inventory failed' }
+          node --experimental-strip-types --test --test-timeout=10000 tests/spikes/terminal/contracts/terminal-approval-gate.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/approval.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/approval-exit-code.txt"
+          if ($rc -ne 0) { throw 'approval gate tests failed' }
+      - name: Terminal runtime binding GREEN and queued admission controls
+        if: success()
+        run: |
+          node --experimental-strip-types --test --test-timeout=15000 tests/spikes/terminal/contracts/terminal-runtime-binding.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/runtime-binding.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/runtime-binding-exit-code.txt"
+          if ($rc -ne 0) { throw 'runtime binding tests failed' }
+      - name: Terminal local confirmation GREEN and cancellation controls (synthetic transport)
+        if: success()
+        run: |
+          git grep -nI -E 'runProviderApproval|APPROVAL_SCRIPT_SOURCE|localizeProviderApproval|createSessionTokenStore|requestApproval' HEAD -- apps packages plugins tests | Set-Content "$env:SPIKE_EVIDENCE/local-approval-consumers.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'local approval inventory failed' }
+          node --experimental-strip-types --test --test-timeout=15000 tests/spikes/terminal/contracts/terminal-local-approval.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/local-approval.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/local-approval-exit-code.txt"
+          if ($rc -ne 0) { throw 'local approval tests failed' }
+      - name: Terminal client lifetime GREEN and revocation controls (inert connections)
+        if: success()
+        run: |
+          git grep -nI -E 'createSessionTokenStore|LocalHostExtensionRequest|isAuthorized|clientKey|createTerminalApprovalGate|revokeClient' HEAD -- apps/server packages plugins tests/spikes/terminal | Set-Content "$env:SPIKE_EVIDENCE/client-lifetime-consumers.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'client lifetime inventory failed' }
+          node --experimental-strip-types --test --test-timeout=15000 tests/spikes/terminal/contracts/terminal-client-lifetime.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/client-lifetime.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/client-lifetime-exit-code.txt"
+          if ($rc -ne 0) { throw 'client lifetime tests failed' }
+      - name: Terminal scoped interaction GREEN and proactive validation
+        if: success()
+        run: |
+          git grep -nI -E 'createPtyHostPort|createWindowsPtyAdapter|validInput|validSize|canUse|createTerminalApprovalGate|resolveClientContext' HEAD -- apps packages plugins tests/spikes/terminal | Set-Content "$env:SPIKE_EVIDENCE/terminal-operation-consumers.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'operation inventory failed' }
+          node --experimental-strip-types --test --test-timeout=15000 tests/spikes/terminal/contracts/terminal-authorized-operations.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/authorized-operations.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/authorized-operations-exit-code.txt"
+          if ($rc -ne 0) { throw 'authorized operation tests failed' }
+      - name: Terminal lifecycle coordination GREEN and close proof (inert resources)
+        if: success()
+        run: |
+          git grep -nI -E 'createLocalHostExtensions|createTerminalClientLifetime|createTerminalApprovalGate|createTerminalLocalApproval|runNativeConfirmation|approveCatalogOnWindows|scheduleDeadline' HEAD -- apps/server packages plugins tests/spikes/terminal | Set-Content "$env:SPIKE_EVIDENCE/terminal-lifecycle-consumers.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'lifecycle inventory failed' }
+          node --experimental-strip-types --test --test-timeout=15000 tests/spikes/terminal/contracts/terminal-lifecycle.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/terminal-lifecycle.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/terminal-lifecycle-exit-code.txt"
+          if ($rc -ne 0) { throw 'terminal lifecycle tests failed' }
+      - name: Fixed PRE and candidate full-tree native dialog consumer inventory
+        if: success() && (github.ref_name == 'feat/terminal-03d-c2-local-arbitration' || github.ref_name == 'feat/terminal-native-handle-identity' || (github.ref_name == 'feat/terminal-native-handle-prototype' || github.ref_name == 'wip/terminal-handle-prototype-r1' || (github.ref_name == 'wip/terminal-native-handle-h07' || github.ref_name == 'wip/terminal-h08-independent-windows')))
+        run: |
+          $pattern='execFile|spawn(Sync)?\(|ShowDialog|FolderBrowserDialog|runNativeConfirmation|runProviderApproval|approveCatalogOnWindows|approvePersonalInTerminal|attachAiModeTerminal|ws-ai-mode-(request|answer|dismiss)|createWindowsFolderPicker|createHostFolderPicker|createTerminalLocalApproval|createPickRegistry|native.dialog|confirmation'
+          git grep -nI -E $pattern HEAD -- . ':!package-lock.json' ':!**/package-lock.json' ':!docs/evidence' | Set-Content "$env:SPIKE_EVIDENCE/dialog-consumers.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'dialog consumer inventory failed' }
+          git ls-tree -r --name-only HEAD | Set-Content "$env:SPIKE_EVIDENCE/tracked-tree.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'tree inventory failed' }
+          git rev-parse HEAD | Set-Content "$env:SPIKE_EVIDENCE/dialog-inventory-sha.txt"
+      - name: Native dialog arbitration contract and compatibility controls
+        if: success() && (github.ref_name == 'feat/terminal-03d-c2-local-arbitration' || github.ref_name == 'feat/terminal-native-handle-identity' || (github.ref_name == 'feat/terminal-native-handle-prototype' || github.ref_name == 'wip/terminal-handle-prototype-r1' || (github.ref_name == 'wip/terminal-native-handle-h07' || github.ref_name == 'wip/terminal-h08-independent-windows')))
+        run: |
+          node --experimental-strip-types --test --test-timeout=15000 tests/spikes/terminal/contracts/native-dialog-arbitration.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/dialog-arbitration.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/dialog-arbitration-exit-code.txt"
+          if ($rc -ne 0) { throw 'native dialog arbitration contract failed' }
+      - name: Establish owned canonical TEMP
+        if: success() && runner.os == 'Windows' && (github.ref_name == 'feat/terminal-03d-c2-local-arbitration' || github.ref_name == 'feat/terminal-native-handle-identity' || (github.ref_name == 'feat/terminal-native-handle-prototype' || github.ref_name == 'wip/terminal-handle-prototype-r1' || (github.ref_name == 'wip/terminal-native-handle-h07' || github.ref_name == 'wip/terminal-h08-independent-windows')))
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $actual = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $actual -ne $env:GITHUB_SHA) { throw 'Checkout SHA mismatch' }
+          $nodeVersion = node --version
+          if ($LASTEXITCODE -ne 0 -or $nodeVersion -ne 'v22.23.5') { throw 'Unexpected Node version' }
+          $npmVersion = npm --version
+          if ($LASTEXITCODE -ne 0) { throw 'npm unavailable' }
+          $info = node --input-type=module -e "import {realpathSync,mkdtempSync,statSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';const old=tmpdir(),native=realpathSync.native(old),owned=mkdtempSync(join(native,'ws-terminal-dialog-')),s=statSync(owned,{bigint:true}),p=statSync(old,{bigint:true});if(s.dev!==p.dev)throw Error('volume changed');console.log(JSON.stringify({old,native,owned,dev:s.dev.toString(),ino:s.ino.toString(),birthtimeNs:s.birthtimeNs.toString()}))"
+          if ($LASTEXITCODE -ne 0 -or -not $info) { throw 'TEMP creation failed' }
+          $row = $info | ConvertFrom-Json
+          $owned = $row.owned
+          "WS_CI_OWNED_TEMP=$owned" >> $env:GITHUB_ENV
+          "WS_CI_OWNED_TEMP_TOKEN=$($row.dev):$($row.ino):$($row.birthtimeNs)" >> $env:GITHUB_ENV
+          "TEMP=$owned" >> $env:GITHUB_ENV
+          "TMP=$owned" >> $env:GITHUB_ENV
+          "TMPDIR=$owned" >> $env:GITHUB_ENV
+          $header = [ordered]@{ sha=$actual; node=$nodeVersion; npm=$npmVersion; runner=$env:RUNNER_OS; os=[System.Environment]::OSVersion.VersionString; cwd=(Get-Location).Path; temp=$row }
+          $header | ConvertTo-Json -Depth 6 | Tee-Object -FilePath $env:SPIKE_EVIDENCE/ci-environment.json
+          Get-CimInstance Win32_LogicalDisk | Select-Object DeviceID,FileSystem,DriveType | ConvertTo-Json | Tee-Object -FilePath $env:SPIKE_EVIDENCE/ci-volumes.json
+      - name: Root security and actual volume controls
+        if: success() && runner.os == 'Windows' && (github.ref_name == 'feat/terminal-03d-c2-local-arbitration' || github.ref_name == 'feat/terminal-native-handle-identity' || (github.ref_name == 'feat/terminal-native-handle-prototype' || github.ref_name == 'wip/terminal-handle-prototype-r1' || (github.ref_name == 'wip/terminal-native-handle-h07' || github.ref_name == 'wip/terminal-h08-independent-windows')))
+        run: |
+          node --input-type=module -e "import {tmpdir} from 'node:os';import {realpathSync} from 'node:fs';const p=tmpdir();console.log(JSON.stringify({actual:p,native:realpathSync.native(p),owned:process.env.WS_CI_OWNED_TEMP}));if(p!==process.env.WS_CI_OWNED_TEMP||p.toLowerCase()!==realpathSync.native(p).toLowerCase())process.exitCode=1" 2>&1 | Tee-Object -FilePath $env:SPIKE_EVIDENCE/ci-temp-check.log
+          $rc = $LASTEXITCODE
+          "temp-check=$rc" | Tee-Object -FilePath $env:SPIKE_EVIDENCE/ci-exits.log -Append
+          if ($rc -ne 0) { exit $rc }
+          node tools/dev/ci-environment-probe.mjs 2>&1 | Tee-Object -FilePath $env:SPIKE_EVIDENCE/ci-root-controls.log
+          $rc = $LASTEXITCODE
+          "root-controls=$rc" | Tee-Object -FilePath $env:SPIKE_EVIDENCE/ci-exits.log -Append
+          if ($rc -ne 0) { exit $rc }
+          # Require all three real junction controls and actual NTFS observations.
+          $events = @(Get-Content $env:SPIKE_EVIDENCE/ci-root-controls.log | Where-Object { $_ -match '^\{' } | ForEach-Object { $_ | ConvertFrom-Json })
+          $ordinary = @($events | Where-Object { $_.event -eq 'ordinary' -and $_.inspection.status -eq 'READY' -and $_.volume.value.FileSystem -eq 'NTFS' })
+          $links = @($events | Where-Object { $_.event -eq 'link-control' -and $_.status -eq 'REJECTED' -and $_.inspection.reason -eq 'REPARSE_POINT' -and $_.link.value -eq $true })
+          if ($ordinary.Count -ne 3 -or $links.Count -ne 3) { throw 'Incomplete root/volume/junction evidence' }
+          Write-Host 'Three ordinary NTFS roots READY; three actual junctions rejected.'
+      - name: Existing project picker, provider management and trusted launcher regression
+        if: success() && (github.ref_name == 'feat/terminal-03d-c2-local-arbitration' || github.ref_name == 'feat/terminal-native-handle-identity' || (github.ref_name == 'feat/terminal-native-handle-prototype' || github.ref_name == 'wip/terminal-handle-prototype-r1' || (github.ref_name == 'wip/terminal-native-handle-h07' || github.ref_name == 'wip/terminal-h08-independent-windows')))
+        run: |
+          node --experimental-strip-types --test --test-timeout=45000 tests/suites/47-s11ux02b03-folder-picker.test.ts tests/suites/48-s11ux02b03-picker-adapters.test.ts tests/suites/188-ai-provider-management.test.ts tests/spikes/terminal/security/launcher-approval.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/dialog-compatibility.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/dialog-compatibility-exit-code.txt"
+          if ($rc -ne 0) { throw 'existing picker/provider/launcher regression failed' }
+      - name: Cleanup owned TEMP
+        if: always() && !cancelled() && runner.os == 'Windows' && (github.ref_name == 'feat/terminal-03d-c2-local-arbitration' || github.ref_name == 'feat/terminal-native-handle-identity' || (github.ref_name == 'feat/terminal-native-handle-prototype' || github.ref_name == 'wip/terminal-handle-prototype-r1' || (github.ref_name == 'wip/terminal-native-handle-h07' || github.ref_name == 'wip/terminal-h08-independent-windows')))
+        run: |
+          $p = $env:WS_CI_OWNED_TEMP
+          if (-not $p) { Write-Host 'No owned TEMP recorded'; exit 0 }
+          if ((Split-Path -Leaf $p) -notmatch '^ws-terminal-dialog-[A-Za-z0-9]+$') { throw 'Unexpected owned TEMP name' }
+          node --input-type=module -e "import {lstatSync,realpathSync,rmSync} from 'node:fs';const p=process.env.WS_CI_OWNED_TEMP,s=lstatSync(p,{bigint:true}),token=[s.dev,s.ino,s.birthtimeNs].join(':');if(!s.isDirectory()||s.isSymbolicLink()||realpathSync.native(p).toLowerCase()!==p.toLowerCase()||token!==process.env.WS_CI_OWNED_TEMP_TOKEN)throw Error('Owned TEMP identity changed; refusing cleanup');rmSync(p,{recursive:true});console.log('Removed identity-verified owned TEMP: '+p)" 2>&1 | Tee-Object -FilePath $env:SPIKE_EVIDENCE/ci-cleanup.log
+          $rc = $LASTEXITCODE
+          "cleanup=$rc" | Tee-Object -FilePath $env:SPIKE_EVIDENCE/ci-exits.log -Append
+          exit $rc
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminal-03bb-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.SPIKE_EVIDENCE }}
+          if-no-files-found: error
