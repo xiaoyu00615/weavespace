@@ -94,11 +94,19 @@ async function fixture(run,options={}){
    assert.match(current.body.revision,/^[a-f0-9]{64}$/);
    return current.body.revision;
   };
+  const raw=async(action,{headers={},body={}}={})=>{
+   const r=await fetch(server.url+api+action,{method:'POST',headers:{'content-type':'application/json',...headers},
+    body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});
+   return {status:r.status,body:await r.json().catch(()=>null)};
+  };
   await run({
-   roots,post,manage,read,edit,list,saved,revision,approvals,barrier,
+   roots,store,vault,bootstrap,post,manage,read,edit,list,saved,revision,approvals,barrier,raw,
+   url:()=>server.url,currentToken:()=>token,
    holdRead(){readBarrier=barrier();return readBarrier;},
    setApprove(fn){approveImpl=fn;},
    failWrites(){failWrites=true;},
+   async stop(){await server.close();server=undefined;},
+   async startFresh(){await start();},
    async restart(){await server.close();server=undefined;await start();},
   });
  }finally{
@@ -242,3 +250,44 @@ test('AUTH03-W07 an unreadable or missing receipt denies AI admission and never 
  ]});
  assert.equal(f.approvals.length,0);
 }, {missingReceipt:true}));
+
+
+test('AUTH03-W08 old bootstrap CLI cannot write under the live Host lock and interoperates after close',()=>fixture(async f=>{
+ const rev=await f.revision();
+ assert.deepEqual(await f.edit({expectedRevision:rev,projectId:'project-b',operation:'grant'}),{status:200,body:{status:'committed'}});
+ const cli=createBootstrapStore(f.store,f.vault);
+ assert.throws(()=>cli.save({version:1,projects:[{projectId:'project-a',rootToken:f.roots[0].rootToken}],catalog:[]}),/Close Host/);
+ assert.deepEqual(f.saved().map(g=>g.projectId),['project-a','project-b']);
+ await f.stop();
+ const loaded=JSON.parse(createBootstrapStore(f.store,f.vault).load());
+ assert.deepEqual(loaded.projects.map(g=>g.projectId),['project-a','project-b']);
+ createBootstrapStore(f.store,f.vault).save({version:1,projects:[{projectId:'project-a',rootToken:f.roots[0].rootToken}],catalog:[]});
+ await f.startFresh();
+ assert.deepEqual((await f.manage()).body.projects.map(r=>[r.projectId,r.state,r.canGrant,r.canRevoke]),[
+  ['project-a','authorized',false,true],
+  ['project-b','not-authorized',true,false],
+ ]);
+ assert.equal((await f.list('project-b')).status,403);
+ assert.equal((await f.list('project-a')).status,200);
+ assert.equal((await f.post('projects')).body.projectIds.join(','),'project-a');
+}));
+
+test('AUTH03-W09 unauthenticated, wrong-origin and legacy calls cannot grant or bypass admission',()=>fixture(async f=>{
+ const rev=await f.revision();
+ for(const [action,body] of [
+  ['project-authorization-edit',{expectedRevision:rev,projectId:'project-b',operation:'grant'}],
+  ['project-authorization-manage',{}],
+ ]){
+  assert.equal((await f.raw(action,{headers:{origin:f.url()},body})).status,403,'missing token '+action);
+  assert.equal((await f.raw(action,{headers:{origin:'http://127.0.0.1:9','x-ws-token':f.currentToken()},body})).status,403,'wrong origin '+action);
+ }
+ assert.equal(f.approvals.length,0);
+ assert.deepEqual(f.saved().map(g=>g.projectId),['project-a']);
+ assert.equal((await f.raw('project-authorization-read',{headers:{origin:f.url(),'x-ws-token':f.currentToken()},body:{operation:'grant'}})).status,400);
+ const read=await f.read();
+ assert.equal(read.status,200);
+ assert.deepEqual(Object.keys(read.body).sort(),['projects','status']);
+ for(const row of read.body.projects)assert.deepEqual(Object.keys(row).sort(),['name','projectId','state']);
+ assert.equal((await f.list('project-b')).status,403);
+ assert.deepEqual((await f.post('projects')).body,{status:'ready',projectIds:['project-a']});
+}));
