@@ -22,6 +22,11 @@ test('development defaults isolate data by worktree and reserve release ports', 
     assert.throws(()=>parseDevArgs(['all','--approval-mode','personal'],a,home),/only/);
     assert.throws(()=>parseDevArgs(['ai','--approval-mode','unknown'],a,home),/strict or personal/);
     assert.throws(()=>parseDevArgs(['ai','--approval-mode','personal','--approval-mode','strict'],a,home),/duplicate/);
+    assert.equal(parseDevArgs(['ai','--project-authorization'],a,home).projectAuthorization,true);
+    assert.equal(parseDevArgs(['ai-host','--project-authorization'],a,home).projectAuthorization,true);
+    assert.equal(parseDevArgs(['ai'],a,home).projectAuthorization,false);
+    assert.throws(()=>parseDevArgs(['all','--project-authorization'],a,home),/only for dev:ai/);
+    assert.throws(()=>parseDevArgs(['ai','--project-authorization','--project-authorization'],a,home),/Duplicate/);
     assert.throws(() => parseDevArgs(['all','--host-port','5177'], a, home), /Reserved/);
     assert.throws(() => parseDevArgs(['all','--shell-port','5178'], a, home), /Reserved/);
     assert.throws(() => parseDevArgs(['all','--host-port','5198'], a, home), /must differ/);

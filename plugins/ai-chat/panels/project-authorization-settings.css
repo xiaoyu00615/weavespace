@@ -4,3 +4,5 @@
 .ws-ai-authorization__body li{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:6px 0}
 .ws-ai-authorization__body li span:first-child{min-width:0;overflow-wrap:anywhere}
 .ws-ai-authorization__body li span:last-child{white-space:nowrap}
+.ws-ai-authorization__actions{display:inline-flex;align-items:center;gap:8px}
+.ws-ai-authorization__notice{margin:8px 0}

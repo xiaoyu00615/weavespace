@@ -19,6 +19,7 @@ import agnesManifest from '../../../plugins/agnes-adapter/manifest.json' with {t
 import { createShellServer } from './server.ts';
 import {approvePersonalInTerminal} from './ai-terminal-approval.ts';
 import {readAiStartup} from './ai-startup.ts';
+import {isDevelopmentStore} from './store/store-kind.ts';
 import { StartupArgsError, parseStartup, type StartupArgs } from './startup-args.ts';
 
 let args: StartupArgs;
@@ -36,15 +37,19 @@ try {
 
 // Process-owned diagnostic buffer; never receives arbitrary browser payloads.
 const diagnostics=createDiagnosticRecorder([agnesManifest.id]);
+const projectAuthorization = args.mode==='managed'&&args.projectAuthorization===true&&isDevelopmentStore(args.storeDir);
+if(args.mode==='managed'&&args.projectAuthorization===true&&!projectAuthorization){
+  process.stderr.write('[ai] project authorization disabled: development managed Store required\n');
+}
 let createLocalExtension:ReturnType<typeof readAiStartup>;
 try{
-  if(args.mode==='managed')createLocalExtension=readAiStartup(process.env.WS_AI_HOST_CONFIG,process.platform,undefined,resolve(args.storeDir),true,args.aiApprovalMode??'strict',args.aiApprovalMode!==undefined&&process.connected?approvePersonalInTerminal:undefined,diagnostics.logger);
+  if(args.mode==='managed')createLocalExtension=readAiStartup(process.env.WS_AI_HOST_CONFIG,process.platform,undefined,resolve(args.storeDir),true,args.aiApprovalMode??'strict',args.aiApprovalMode!==undefined&&process.connected?approvePersonalInTerminal:undefined,diagnostics.logger,projectAuthorization);
 }catch{
   process.stderr.write('[extension] AI startup configuration unavailable; base workspace remains enabled\n');
 }
 const server = await observeHostStart(diagnostics.logger,async()=>
   args.mode === 'managed'
-    ? createShellServer({ managedStore: { dir: resolve(args.storeDir) }, port: args.port, diagnosticLogger:diagnostics.logger, diagnosticRecorder:diagnostics, ...(createLocalExtension?{createLocalExtension}:{}) })
+    ? createShellServer({ managedStore: { dir: resolve(args.storeDir), ...(projectAuthorization?{enableOwnedReadAuthority:true}:{}) }, port: args.port, diagnosticLogger:diagnostics.logger, diagnosticRecorder:diagnostics, ...(createLocalExtension?{createLocalExtension}:{}) })
     : args.mode === 'multi'
       ? createShellServer({ workspacePath: resolve(args.workspacePath), port: args.port, diagnosticLogger:diagnostics.logger })
       : createShellServer({ rootDir: resolve(args.rootDir), port: args.port, diagnosticLogger:diagnostics.logger }));

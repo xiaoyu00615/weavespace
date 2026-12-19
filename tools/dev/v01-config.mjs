@@ -40,8 +40,15 @@ export function parseDevArgs(argv, root, home = homedir()) {
   const bootstrap = command === 'ai' || command === 'ai-host';
   const mode = command === 'ai' ? 'all' : command === 'ai-host' ? 'host' : command;
   const flags = new Map();
+  let projectAuthorization = false;
   while (args.length) {
     const k = args.shift();
+    if (k === '--project-authorization') {
+      if (projectAuthorization) throw Error('Duplicate option: ' + k);
+      if (!bootstrap) throw Error('Project authorization is available only for dev:ai / dev:ai:host');
+      projectAuthorization = true;
+      continue;
+    }
     const v = args.shift();
     if (!['--host-port', '--shell-port', '--store', '--ai-config', '--approval-mode'].includes(k) || !v || v.startsWith('--') || flags.has(k)) throw Error('Unknown, duplicate or incomplete option: ' + k);
     flags.set(k, v);
@@ -58,7 +65,7 @@ export function parseDevArgs(argv, root, home = homedir()) {
   const approvalMode=flags.get('--approval-mode')??'strict';
   if(!['strict','personal'].includes(approvalMode))throw Error('AI approval mode must be strict or personal');
   if(flags.has('--approval-mode')&&!bootstrap)throw Error('AI approval mode is available only for dev:ai / dev:ai:host');
-  return { mode, hostPort, shellPort, store, aiConfig, bootstrap, approvalMode, approvalModeExplicit:flags.has('--approval-mode'), explicitStore: flags.has('--store') };
+  return { mode, hostPort, shellPort, store, aiConfig, bootstrap, approvalMode, approvalModeExplicit:flags.has('--approval-mode'), projectAuthorization, explicitStore: flags.has('--store') };
 }
 export function childEnv(env, hostPort, aiConfig) {
   const result = { ...env };

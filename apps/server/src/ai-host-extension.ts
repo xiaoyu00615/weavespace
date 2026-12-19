@@ -1,10 +1,18 @@
 import type {createAiProjectAdmission} from './ai-project-admission.ts';
+import type {AiProjectAuthorizationControl} from './ai-project-authorization-wiring.ts';
 /**
  * AI feature registration for a trusted local Host. No generic file API.
  * Text chat uses explicit project and request admission; no Agent tools.
  */
 import {randomUUID,createHash} from 'node:crypto';
 import {AI_PROJECT_AUTHORIZATION_READ_ACTION,type AiProjectAuthorizationState} from '../../../packages/contracts/ai-project-authorization-read.ts';
+import {
+ AI_PROJECT_AUTHORIZATION_EDIT_ACTION,
+ AI_PROJECT_AUTHORIZATION_MANAGE_ACTION,
+ aiProjectGrantOutcomeHttpStatus,
+ parseAiProjectGrantEdit,
+} from '../../../packages/contracts/ai-project-authorization.ts';
+import {buildAiProjectGrantView} from './ai-project-authorization-manage.ts';
 import {readAiProjectAuthorization} from './ai-project-authorization-read.ts';
 import type {ProjectRuntime} from './project-runtime.ts';
 import {parseAiImageInput} from './ai-image-input.ts';
@@ -29,6 +37,8 @@ export interface AiHostConfig {
  readonly catalogActivation?:{readonly store:ApprovedCatalogStore;readonly approve:CatalogApproval};
  /** Supplied only by trusted startup config. Never inferred from HTTP input. */
  readonly projects:readonly {readonly projectId:string;readonly rootToken:string}[];
+ /** Internal: receipt authority could not be read; deny AI project admission until restored. */
+ readonly projectAuthorityUnavailable?:boolean;
 }
 export interface AiHostDeps {
  readonly actorId:string;
@@ -36,8 +46,10 @@ export interface AiHostDeps {
  readonly permission:ProjectSessionServiceDeps['permission'];
  readonly config:AiHostConfig;
  readonly isDisposed:()=>boolean;
- /** Optional internal composition; startup intentionally does not supply it. */
- readonly projectAdmission?:Pick<ReturnType<typeof createAiProjectAdmission>,'rootToken'|'projectIds'|'isRestricted'|'begin'>;
+ /** Composed only by trusted startup on a locked development Store. */
+ readonly projectAdmission?:Pick<ReturnType<typeof createAiProjectAdmission>,'rootToken'|'grantRoot'|'projectIds'|'isRestricted'|'begin'>;
+ /** Management/edit capability; absent on read-only or legacy Hosts. */
+ readonly projectAuthorization?:AiProjectAuthorizationControl;
 }
 const PROJECT_ACTIONS=new Set(['/api/extensions/ai/projects','/api/extensions/ai/list','/api/extensions/ai/create','/api/extensions/ai/read','/api/extensions/ai/read-turns','/api/extensions/ai/read-image-turns','/api/extensions/ai/read-turn-images','/api/extensions/ai/session-titles','/api/extensions/ai/rename-session','/api/extensions/ai/turn-capabilities','/api/extensions/ai/models','/api/extensions/ai/model-visuals','/api/extensions/ai/model-catalog','/api/extensions/ai/model-catalog-state','/api/extensions/ai/model-catalog-stage','/api/extensions/ai/send','/api/extensions/ai/send-images','/api/extensions/ai/cancel','/api/extensions/ai/credential-status','/api/extensions/ai/credential-set','/api/extensions/ai/credential-clear','/api/extensions/ai/connection-test','/api/extensions/ai/agent-status']);
 type Reply={readonly httpStatus:number;readonly body:unknown};
@@ -68,9 +80,12 @@ export function createAiHostExtension(deps:AiHostDeps){
   roots.set(p.projectId,p.rootToken);
  }
  const rootFor=(id:string)=>deps.projectAdmission?deps.projectAdmission.rootToken(id):roots.get(id);
+ const isGranted=(id:string)=>deps.projectAdmission?deps.projectAdmission.grantRoot(id)!==undefined:roots.has(id);
+ const isRestricted=(id:string)=>deps.projectAdmission?.isRestricted(id)===true;
+ const grantedIds=()=>deps.projectAdmission?.projectIds()??[...roots.keys()];
  const projectState=(projectId:string):AiProjectAuthorizationState=>{
   try{
-   if(deps.isDisposed()||deps.projectAdmission?.isRestricted(projectId))return 'unavailable';
+   if(deps.isDisposed()||deps.config.projectAuthorityUnavailable||isRestricted(projectId))return 'unavailable';
    const handle=deps.runtime.assertUsable(projectId);
    if(deps.permission.authorize({actorId:deps.actorId,action:'read',resourcePath:'',providerId:handle.providerId}).allowed!==true)return 'unavailable';
    const root=rootFor(projectId);
@@ -117,6 +132,31 @@ export function createAiHostExtension(deps:AiHostDeps){
     const view=list?readAiProjectAuthorization(()=>list.call(deps.runtime),projectState):null;
     if(!permitted())return rejected();
     return view?reply(200,view):reply(501,{status:'unavailable'});
+   }
+   if(path==='/api/extensions/ai/'+AI_PROJECT_AUTHORIZATION_MANAGE_ACTION){
+    const permitted=()=>request.isAuthorized()&&!request.signal.aborted&&!deps.isDisposed();
+    if(!permitted())return rejected();
+    if(!exact(body,[]))return invalid();
+    const control=deps.projectAuthorization,list=deps.runtime.list;
+    if(!control||!list)return reply(501,{status:'unavailable'});
+    const snapshot=control.snapshot();
+    if(snapshot.status!=='ready')return reply(503,{status:'unavailable'});
+    const view=buildAiProjectGrantView({
+     revision:snapshot.revision,visible:list.call(deps.runtime),grantedIds:grantedIds(),
+     stateOf:projectState,isGranted,isRestricted,
+    });
+    if(!permitted())return rejected();
+    return view?reply(200,{status:'ready',...view}):reply(503,{status:'unavailable'});
+   }
+   if(path==='/api/extensions/ai/'+AI_PROJECT_AUTHORIZATION_EDIT_ACTION){
+    const permitted=()=>request.isAuthorized()&&!request.signal.aborted&&!deps.isDisposed();
+    if(!permitted())return rejected();
+    const edit=parseAiProjectGrantEdit(body);
+    if(!edit)return invalid();
+    const control=deps.projectAuthorization;
+    if(!control)return reply(501,{status:'unavailable'});
+    const outcome=await control.edit(edit,{signal:request.signal,isAuthorized:permitted});
+    return reply(aiProjectGrantOutcomeHttpStatus(outcome),{status:outcome});
    }
    if(path.startsWith('/api/extensions/ai/')&&manager?.adapterPlugins){await manager.adapterPlugins.ready;}
    if(path.startsWith('/api/extensions/ai/provider-settings-')){

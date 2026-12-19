@@ -60,6 +60,8 @@ import {
 import { buildResourceTree, buildTreePage, TREE_PAGE_DEFAULT_LIMIT, TREE_PAGE_MAX_LIMIT, type ResourceNodeDto } from './tree.ts';
 import { createProjectRuntime, type ProjectRuntime } from './project-runtime.ts';
 import { createFileProjectStore, type FileProjectStore, type StoreIo } from './store/index.ts';
+import type { ReadWithOwnedStore } from './store/owned-bootstrap-reader.ts';
+import { isDevelopmentStore } from './store/store-kind.ts';
 import { createHostFolderPicker, type ExecFileImpl, type FolderPicker } from './folder-picker/index.ts';
 import { createIntentRegistry, type IntentRegistry } from './project-intents.ts';
 import { createPickRegistry, type PickRegistry } from './pick-registry.ts';
@@ -158,6 +160,8 @@ export interface LocalHostExtensionDeps {
   readonly runtime:ProjectRuntime;
   readonly permission:PermissionService;
   readonly isDisposed:()=>boolean;
+  /** Internal-only proof bound to this Host's managed Store lock; never request-derived. */
+  readonly ownedStoreRead?:ReadWithOwnedStore;
 }
 export interface ShellServerOptions {
   /** Trusted internal diagnostic sink; never supplied by a request. */
@@ -241,6 +245,11 @@ export interface ShellServerOptions {
     readonly pickerTimeoutMs?: number;
     /** 仅测试注入：可控时钟（意图过期/请求保留期断言用）。 */
     readonly now?: () => number;
+    /**
+     * Internal trusted opt-in: expose an owned-read proof bound to this Store's
+     * lock, and only for a development Store marker. Never a request field.
+     */
+    readonly enableOwnedReadAuthority?: boolean;
   };
   /**
    * 诊断事件接收器（UX-02C-03-P1-R1）。
@@ -1009,15 +1018,23 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
    * Runtime 的 `addProject` 只能由下面 T3 路径在拿到选择器结果后调用。
    */
   let managedFileStore: FileProjectStore | undefined;
+  let ownedStoreRead: ReadWithOwnedStore | undefined;
   const runtime: ProjectRuntime | undefined = (() => {
     if (options.managed) return options.managed.create({ actorId, document, permission });
     const config = options.managedStore;
     if (!config) return undefined;
+    // Trusted gate: the development Store marker is checked before enabling the
+    // owned-read capability and rechecked after the Store acquired its own lock.
+    const ownedReadAllowed = config.enableOwnedReadAuthority === true && isDevelopmentStore(config.dir);
     const store = createFileProjectStore({
       dir: config.dir,
       ...(config.storeIo ? { io: config.storeIo } : {}),
+      ...(ownedReadAllowed ? { enableOwnedReadAuthority: true } : {}),
     });
     managedFileStore = store;
+    if (ownedReadAllowed && store.readWithOwnedStore && isDevelopmentStore(config.dir)) {
+      ownedStoreRead = store.readWithOwnedStore;
+    }
     try {
       return createProjectRuntime({
         actorId,
@@ -1072,7 +1089,7 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
   let diagnosticHistoryState:()=> 'ready'|'memory-only'|'degraded'=()=> 'memory-only';
   let localExtension:LocalHostExtension|undefined;
   if(runtime&&options.createLocalExtension){
-    try{localExtension=options.createLocalExtension({actorId,runtime,permission,isDisposed:()=>disposed});}
+    try{localExtension=options.createLocalExtension({actorId,runtime,permission,isDisposed:()=>disposed,...(ownedStoreRead?{ownedStoreRead}:{})});}
     catch{process.stderr.write('[extension] optional local extension unavailable\n');}
   }
 

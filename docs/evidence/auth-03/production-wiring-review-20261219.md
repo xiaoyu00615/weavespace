@@ -59,3 +59,7 @@
 4. 生产写入开放/合并 main 前是否必须再由你在独立 Windows 沙盒手动走一遍 grant/revoke 弹窗（按 AUTH-04B2 方式）。
 
 未获确认前：不修改生产写路径和 UI，`main` 不动，DSH 关闭，发布 HOLD。
+
+---
+
+2026-12-19 更新：用户已确认上述四条决策（按第 3 节最小接线实施；确认窗显示项目显示名 + 真实根路径且不出浏览器/日志；加显式 `--project-authorization` 开关默认关闭；接线后须在 Windows 沙盒由真人复核 grant/revoke 弹窗）。实现与自动化验证见 `production-wiring-implementation-20261219.md`。
