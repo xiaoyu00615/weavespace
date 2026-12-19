@@ -10,7 +10,7 @@ export async function runNativeConfirmation(script:string,text:string,signal:Abo
  if(bytes.length>maxBytes)return 'approval-unavailable';
  const exe=join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
  const dialog=startNativeDialog(exe,['-NoProfile','-NonInteractive','-STA','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')],{
-  shell:false,windowsHide:true,timeout:timeoutMs,maxBuffer:4096,encoding:'utf8',signal,
+  shell:false,windowsHide:false,timeout:timeoutMs,maxBuffer:4096,encoding:'utf8',signal,
  },bytes.toString('base64'));
  if(!dialog)return 'approval-unavailable';
  const {error,stdout}=await dialog.result;

@@ -1,0 +1,89 @@
+﻿AUTH-04B1 native receipt preflight (Windows Sandbox)
+OS=Microsoft Windows NT 10.0.26100.0 Build=26100 Interactive=True
+Node=v22.23.5 npm=10.9.9 Git=git version 2.56.1.windows.2
+HEAD=5f961d587a0ee29a5cb4304c4c094cbc89d5d3ee dirty=0
+--- mock control (no native receipt) ---
+TAP version 13
+# Subtest: AUTH04-REC before-receipt restores the receipt-selected state
+ok 1 - AUTH04-REC before-receipt restores the receipt-selected state
+  ---
+  duration_ms: 1050.2309
+  type: 'test'
+  ...
+# Subtest: AUTH04-REC after-receipt restores the receipt-selected state
+ok 2 - AUTH04-REC after-receipt restores the receipt-selected state
+  ---
+  duration_ms: 970.6657
+  type: 'test'
+  ...
+# Subtest: AUTH04-REC after-verified restores the receipt-selected state
+ok 3 - AUTH04-REC after-verified restores the receipt-selected state
+  ---
+  duration_ms: 996.4646
+  type: 'test'
+  ...
+# Subtest: AUTH04-REC unreadable authoritative receipt does not fall back to another config
+ok 4 - AUTH04-REC unreadable authoritative receipt does not fall back to another config
+  ---
+  duration_ms: 998.9435
+  type: 'test'
+  ...
+# Subtest: AUTH04-REC missing authoritative receipt never selects a staged file
+ok 5 - AUTH04-REC missing authoritative receipt never selects a staged file
+  ---
+  duration_ms: 930.6234
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6045.3807
+MOCK_EXIT=0
+--- native receipt preflight (random isolated test targets) ---
+TAP version 13
+# Subtest: AUTH04-NATIVE-CI before-receipt restores the receipt-selected state
+ok 1 - AUTH04-NATIVE-CI before-receipt restores the receipt-selected state
+  ---
+  duration_ms: 991.9262
+  type: 'test'
+  ...
+# Subtest: AUTH04-NATIVE-CI after-receipt restores the receipt-selected state
+ok 2 - AUTH04-NATIVE-CI after-receipt restores the receipt-selected state
+  ---
+  duration_ms: 1015.3346
+  type: 'test'
+  ...
+# Subtest: AUTH04-NATIVE-CI after-verified restores the receipt-selected state
+ok 3 - AUTH04-NATIVE-CI after-verified restores the receipt-selected state
+  ---
+  duration_ms: 993.0683
+  type: 'test'
+  ...
+# Subtest: AUTH04-NATIVE-CI unreadable authoritative receipt does not fall back to another config
+ok 4 - AUTH04-NATIVE-CI unreadable authoritative receipt does not fall back to another config
+  ---
+  duration_ms: 923.4208
+  type: 'test'
+  ...
+# Subtest: AUTH04-NATIVE-CI missing authoritative receipt never selects a staged file
+ok 5 - AUTH04-NATIVE-CI missing authoritative receipt never selects a staged file
+  ---
+  duration_ms: 981.7527
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5811.9444
+NATIVE_EXIT=0
+AUTH04B1_RESULT=PASS

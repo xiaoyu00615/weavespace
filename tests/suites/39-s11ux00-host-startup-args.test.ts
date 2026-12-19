@@ -240,3 +240,14 @@ test('R1-07 多余位置参数的文案指出数量与被拒的第一个多余�
     assert.ok((e.message ?? '').includes('typo-root'), '应给出第一个多余值，便于定位');
   }
 });
+
+test('R1-08 --project-authorization is an explicit managed-store-only switch', () => {
+  assert.equal(parseStartup(['--workspace-store', 'store', '5197', '--project-authorization']).mode, 'managed');
+  assert.deepEqual(parseStartup(['--project-authorization', '--workspace-store', 'store', '5197']), {
+    mode: 'managed', storeDir: 'store', port: 5197, projectAuthorization: true,
+  });
+  assert.equal(Object.hasOwn(parseStartup(['--workspace-store', 'store', '5197']), 'projectAuthorization'), false);
+  assert.equal(codeOf(['D:/demo', '--project-authorization']), 'ERR_STARTUP_MODE_CONFLICT');
+  assert.equal(codeOf(['--workspace', 'ws.json', '--project-authorization']), 'ERR_STARTUP_MODE_CONFLICT');
+  assert.equal(codeOf(['--workspace-store', 'store', '--project-authorization', '--project-authorization']), 'ERR_STARTUP_UNKNOWN_OPTION');
+});

@@ -60,6 +60,8 @@ import {
 import { buildResourceTree, buildTreePage, TREE_PAGE_DEFAULT_LIMIT, TREE_PAGE_MAX_LIMIT, type ResourceNodeDto } from './tree.ts';
 import { createProjectRuntime, type ProjectRuntime } from './project-runtime.ts';
 import { createFileProjectStore, type FileProjectStore, type StoreIo } from './store/index.ts';
+import type { ReadWithOwnedStore } from './store/owned-bootstrap-reader.ts';
+import { isDevelopmentStore } from './store/store-kind.ts';
 import { createHostFolderPicker, type ExecFileImpl, type FolderPicker } from './folder-picker/index.ts';
 import { createIntentRegistry, type IntentRegistry } from './project-intents.ts';
 import { createPickRegistry, type PickRegistry } from './pick-registry.ts';
@@ -146,7 +148,6 @@ import {observeFileMutation,type FileMutationObserver,type FileMutationReceipt} 
 
 import { prepareLocalExtensionFactories, createLocalHostExtensions, type LocalHostExtension, type LocalHostExtensionDeps, type LocalHostExtensionFactory } from './local-host-extensions.ts';
 export type { LocalHostExtension, LocalHostExtensionDeps, LocalHostExtensionRequest, LocalHostExtensionFactory } from './local-host-extensions.ts';
-
 export interface ShellServerOptions {
   /** Trusted internal diagnostic sink; never supplied by a request. */
   readonly diagnosticLogger?: Logger;
@@ -231,6 +232,11 @@ export interface ShellServerOptions {
     readonly pickerTimeoutMs?: number;
     /** 仅测试注入：可控时钟（意图过期/请求保留期断言用）。 */
     readonly now?: () => number;
+    /**
+     * Internal trusted opt-in: expose an owned-read proof bound to this Store's
+     * lock, and only for a development Store marker. Never a request field.
+     */
+    readonly enableOwnedReadAuthority?: boolean;
   };
   /**
    * 诊断事件接收器（UX-02C-03-P1-R1）。
@@ -1000,15 +1006,23 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
    * Runtime 的 `addProject` 只能由下面 T3 路径在拿到选择器结果后调用。
    */
   let managedFileStore: FileProjectStore | undefined;
+  let ownedStoreRead: ReadWithOwnedStore | undefined;
   const runtime: ProjectRuntime | undefined = (() => {
     if (options.managed) return options.managed.create({ actorId, document, permission });
     const config = options.managedStore;
     if (!config) return undefined;
+    // Trusted gate: the development Store marker is checked before enabling the
+    // owned-read capability and rechecked after the Store acquired its own lock.
+    const ownedReadAllowed = config.enableOwnedReadAuthority === true && isDevelopmentStore(config.dir);
     const store = createFileProjectStore({
       dir: config.dir,
       ...(config.storeIo ? { io: config.storeIo } : {}),
+      ...(ownedReadAllowed ? { enableOwnedReadAuthority: true } : {}),
     });
     managedFileStore = store;
+    if (ownedReadAllowed && store.readWithOwnedStore && isDevelopmentStore(config.dir)) {
+      ownedStoreRead = store.readWithOwnedStore;
+    }
     try {
       return createProjectRuntime({
         actorId,
@@ -1061,7 +1075,6 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
   let disposed = false;
   const diagnosticReader=managedFileStore&&!options.managedStore?.storeIo&&options.diagnosticRecorder&&options.diagnosticRecorder.logger===options.diagnosticLogger?createDiagnosticReader(options.diagnosticRecorder):undefined;
   let diagnosticHistoryState:()=> 'ready'|'memory-only'|'degraded'=()=> 'memory-only';
-
 
 
   /** Provider 解析：托管模式按 Runtime 现查（不再是启动时的 Map 快照）。 */
@@ -4443,7 +4456,7 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
    */
   await reconcileTrashAtBoot().catch(() => undefined);
   // Acquire extensions only after core construction, before accepting HTTP.
-  const localExtensions=createLocalHostExtensions(extensionFactories,runtime?{actorId,runtime,permission,isDisposed:()=>disposed}:undefined);
+  const localExtensions=createLocalHostExtensions(extensionFactories,runtime?{actorId,runtime,permission,isDisposed:()=>disposed,...(ownedStoreRead?{ownedStoreRead}:{})}:undefined);
 
   try {
     await new Promise<void>((resolve, reject) => {

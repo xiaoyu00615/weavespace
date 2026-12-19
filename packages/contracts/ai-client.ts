@@ -1,3 +1,5 @@
+import type {AiProjectAuthorizationRead} from './ai-project-authorization-read.ts';
+import type {AiProjectGrantEdit,AiProjectGrantManage,AiProjectGrantOutcome} from './ai-project-authorization.ts';
 import type {AiInputLimits} from './ai-local-model-limits.ts';
 import type {AiAdapterPluginsPort} from './ai-adapter-plugins.ts';
 import type {AiProviderSettingsPort} from './ai-provider-settings.ts';
@@ -30,6 +32,11 @@ export type AiTurnResult={readonly status:'completed'|'cancelled'|'failed'|'unav
 export type AiHostAvailability='available'|'not-allowed'|'unavailable';
 export interface AiCatalogState {readonly catalog:readonly AiCatalogProfile[];readonly activeCount:number;readonly pending:boolean;readonly revision:string;readonly canStage:boolean}
 export interface AiClientPort {
+ readonly projectAuthorization?: (signal:AbortSignal)=>Promise<AiProjectAuthorizationRead>;
+ /** Development-only management view; absent or unavailable on read-only Hosts. */
+ readonly projectAuthorizationManage?: (signal:AbortSignal)=>Promise<AiProjectGrantManage>;
+ /** Request one grant/revoke; the Host shows a native confirmation before any durable change. */
+ readonly projectAuthorizationEdit?: (edit:AiProjectGrantEdit)=>Promise<AiProjectGrantOutcome>;
  /** Explicit V2 capability; old Host stays on V1 until integration. */
  readonly providerSettings?:AiProviderSettingsPort;
  readonly adapterPlugins?:AiAdapterPluginsPort;

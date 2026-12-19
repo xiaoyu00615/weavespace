@@ -1,3 +1,5 @@
+import {AI_PROJECT_AUTHORIZATION_READ_ACTION,parseAiProjectAuthorizationRead} from '../../../../packages/contracts/ai-project-authorization-read.ts';
+import {AI_PROJECT_AUTHORIZATION_EDIT_ACTION,AI_PROJECT_AUTHORIZATION_MANAGE_ACTION,parseAiProjectGrantEdit,parseAiProjectGrantManage,parseAiProjectGrantOutcome} from '../../../../packages/contracts/ai-project-authorization.ts';
 import type {AiAdapterPluginInfo,AiAdapterPluginsPort,AiAdapterPluginChange} from '../../../../packages/contracts/ai-adapter-plugins.ts';
 import type {PluginManifest,PluginStatus} from '../../../../packages/contracts/types.ts';
 import {validateManifest} from '../../../../packages/plugin-runtime/index.ts';
@@ -22,8 +24,8 @@ const object=(v:unknown):Record<string,unknown>=>{
  return v as Record<string,unknown>;
 };
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(v);
-async function token():Promise<string>{
- const r=await fetch('/api/session-token',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(JSON_TIMEOUT)}),b=object(await r.json());
+async function token(signal=AbortSignal.timeout(JSON_TIMEOUT)):Promise<string>{
+ const r=await fetch('/api/session-token',{cache:'no-store',redirect:'error',signal}),b=object(await r.json());
  if(!r.ok||typeof b.token!=='string'||!b.token)throw Error('Host 未就绪');
  return b.token;
 }
@@ -339,6 +341,48 @@ export function createAiClient(allowed:()=>boolean=()=>false,readDisplayName:()=
      return await send(ref,profileId,content,emit,signal,extended?name:undefined,stopSignal);
     }catch{return {status:signal.aborted?'cancelled':'unavailable'};}
    }
+  },
+  async projectAuthorization(signal){
+   const requestSignal=AbortSignal.any([signal,AbortSignal.timeout(JSON_TIMEOUT)]);
+   requestSignal.throwIfAborted();
+   if(!allowed())return {status:'unavailable'};
+   const t=await token(requestSignal);
+   requestSignal.throwIfAborted();ensure();
+   const r=await request(AI_PROJECT_AUTHORIZATION_READ_ACTION,{},t,requestSignal);
+   requestSignal.throwIfAborted();ensure();
+   if(r.status===403||r.status===404||r.status===501)return {status:'unavailable'};
+   if(!r.ok)throw Error('无法确认 AI 项目授权状态');
+   const view=parseAiProjectAuthorizationRead(await r.json());
+   requestSignal.throwIfAborted();ensure();
+   if(!view)throw Error('AI 项目授权响应异常');
+   return view;
+  },
+  async projectAuthorizationManage(signal){
+   const requestSignal=AbortSignal.any([signal,AbortSignal.timeout(JSON_TIMEOUT)]);
+   requestSignal.throwIfAborted();
+   if(!allowed())return {status:'unavailable'};
+   const t=await token(requestSignal);
+   requestSignal.throwIfAborted();ensure();
+   const r=await request(AI_PROJECT_AUTHORIZATION_MANAGE_ACTION,{},t,requestSignal);
+   requestSignal.throwIfAborted();ensure();
+   if(r.status===403||r.status===404||r.status===501||r.status===503)return {status:'unavailable'};
+   if(!r.ok)throw Error('无法读取项目授权管理状态');
+   const view=parseAiProjectGrantManage(await r.json());
+   requestSignal.throwIfAborted();ensure();
+   if(!view)throw Error('项目授权管理响应异常');
+   return view;
+  },
+  async projectAuthorizationEdit(edit){
+   const parsed=parseAiProjectGrantEdit({expectedRevision:edit.expectedRevision,projectId:edit.projectId,operation:edit.operation});
+   if(!parsed)throw Error('项目授权请求无效');
+   if(!allowed())return 'unavailable';
+   const t=await token();
+   ensure();
+   const r=await request(AI_PROJECT_AUTHORIZATION_EDIT_ACTION,parsed,t,AbortSignal.timeout(APPROVAL_TIMEOUT));
+   ensure();
+   const outcome=parseAiProjectGrantOutcome(object(await r.json()).status);
+   if(!outcome)throw Error('项目授权结果未确认');
+   return outcome;
   },
   async availability(){
    try{if(!allowed())return 'not-allowed';}catch{return 'not-allowed';}

@@ -1,5 +1,6 @@
 import type { PermissionService } from '../../../packages/permission/index.ts';
 import type { ProjectRuntime } from './project-runtime.ts';
+import type { ReadWithOwnedStore } from './store/owned-bootstrap-reader.ts';
 
 export interface LocalHostExtensionRequest {
   readonly clientKey:string;
@@ -17,6 +18,8 @@ export interface LocalHostExtensionDeps {
   readonly runtime:ProjectRuntime;
   readonly permission:PermissionService;
   readonly isDisposed:()=>boolean;
+  /** Internal-only proof bound to this Host's managed Store lock; never request-derived. */
+  readonly ownedStoreRead?:ReadWithOwnedStore;
 }
 type Factory=(deps:LocalHostExtensionDeps)=>LocalHostExtension;
 export interface LocalHostExtensionFactory {

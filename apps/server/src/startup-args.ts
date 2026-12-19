@@ -31,7 +31,9 @@ export const USAGE =
   '用法:\n' +
   '  node apps/server/src/main.ts <项目根目录> [端口]                    （Legacy 单项目）\n' +
   '  node apps/server/src/main.ts --workspace <workspace.json> [端口]    （Multi 多项目，静态）\n' +
-  '  node apps/server/src/main.ts --workspace-store <dir> [端口]         （Multi 多项目，可运行期添加）\n';
+  '  node apps/server/src/main.ts --workspace-store <dir> [端口]         （Multi 多项目，可运行期添加）\n' +
+  '  node apps/server/src/main.ts --workspace-store <dir> --project-authorization\n' +
+  '                                                                      （development Store 专用：开放 AI 项目授权管理）\n';
 
 /** 启动参数错误码：测试断言错误码，不依赖中文文案。 */
 export type StartupArgsErrorCode =
@@ -74,6 +76,8 @@ export type StartupArgs =
       readonly storeDir: string;
       readonly port: number;
       readonly aiApprovalMode?: 'strict'|'personal'|'auto';
+      /** Explicit development-only opt-in for AUTH-03 project authorization management. */
+      readonly projectAuthorization?: true;
     };
 
 /** 只声明用到的环境变量，避免把整个 `process.env` 当输入。 */
@@ -122,9 +126,17 @@ export function parseStartup(argv: readonly string[], env: StartupEnv = {}): Sta
   let missingWorkspaceValue = false;
   let missingStoreValue = false;
   let aiApprovalMode:'strict'|'personal'|'auto'|undefined;
+  let projectAuthorization = false;
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
+    if (arg === '--project-authorization') {
+      if (projectAuthorization) {
+        throw new StartupArgsError('ERR_STARTUP_UNKNOWN_OPTION', '--project-authorization 只能指定一次');
+      }
+      projectAuthorization = true;
+      continue;
+    }
     if(arg==='--ai-approval'){
       const mode=argv[++i];
       if(aiApprovalMode!==undefined||(mode!=='strict'&&mode!=='personal'&&mode!=='auto'))throw new StartupArgsError('ERR_STARTUP_UNKNOWN_OPTION','Invalid or duplicate AI approval mode');
@@ -211,6 +223,7 @@ export function parseStartup(argv: readonly string[], env: StartupEnv = {}): Sta
   }
 
   if(aiApprovalMode!==undefined&&!storeFlagSeen)throw new StartupArgsError('ERR_STARTUP_MODE_CONFLICT','AI approval mode requires a managed Store');
+  if(projectAuthorization&&!storeFlagSeen)throw new StartupArgsError('ERR_STARTUP_MODE_CONFLICT','项目授权管理需要 --workspace-store 托管模式');
 
   // 关键修复：`--workspace` / `--workspace-store` 一旦出现就是 Multi，**与是否有端口无关**。
   if (workspaceFlagSeen || storeFlagSeen) {
@@ -230,7 +243,7 @@ export function parseStartup(argv: readonly string[], env: StartupEnv = {}): Sta
     }
     const port = resolvePort(portArg, env);
     return storeFlagSeen
-      ? { mode: 'managed', storeDir: storeValues[0], port, ...(aiApprovalMode?{aiApprovalMode}:{}) }
+      ? { mode: 'managed', storeDir: storeValues[0], port, ...(aiApprovalMode?{aiApprovalMode}:{}), ...(projectAuthorization?{projectAuthorization:true as const}:{}) }
       : { mode: 'multi', workspacePath: workspaceValues[0], port };
   }
 

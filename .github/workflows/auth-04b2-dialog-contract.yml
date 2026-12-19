@@ -1,0 +1,38 @@
+name: AUTH-04B2 project dialog contract (not human sign-off)
+on:
+  push:
+    branches: [wip/auth-04b2-project-dialog, wip/auth-04b2-desktop-runner]
+permissions:
+  contents: read
+jobs:
+  contract:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - run: npm ci --ignore-scripts
+      - name: Parse presenter with Windows PowerShell 5.1 without running it
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          $path = (Resolve-Path 'tests/acceptance/fixtures/auth-04b2-project-dialog.ps1').Path
+          $source = [System.IO.File]::ReadAllText($path, [System.Text.Encoding]::UTF8)
+          $null = [System.Management.Automation.Language.Parser]::ParseInput($source, [ref]$tokens, [ref]$errors)
+          if ($errors.Count) { $errors | Format-List; exit 1 }
+          Write-Output 'AUTH04B2 syntax parse passed; native form not opened'
+      - name: Verify dialog protocol and receipt controls
+        run: node --experimental-strip-types --test --test-timeout=15000 tests/acceptance/auth-04b2-desktop-runner.test.mjs tests/acceptance/auth-04b2-project-dialog.test.mjs tests/acceptance/auth-04-crash-recovery.test.mjs tests/acceptance/auth-03-composition.test.mjs tests/acceptance/auth-03-owned-bootstrap-write.test.mjs tests/acceptance/auth-03-owned-bootstrap.test.mjs tests/acceptance/auth-03-project-authorization-edit.test.mjs tests/acceptance/auth-02-project-authorization.test.mjs tests/suites/25-ai-project-authorization-plan.test.ts tests/dev/v01-ai-bootstrap.test.mjs
+      - run: npm run typecheck
+      - run: npm --prefix apps/server run typecheck

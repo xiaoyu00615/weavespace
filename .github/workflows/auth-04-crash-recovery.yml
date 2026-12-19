@@ -1,0 +1,33 @@
+name: AUTH-04 isolated child termination and recovery
+on:
+  push:
+    branches: [wip/auth-04-recovery]
+    paths:
+      - 'tests/acceptance/auth-04-*'
+      - 'tests/acceptance/fixtures/auth-04-*'
+      - '.github/workflows/auth-04-crash-recovery.yml'
+      - 'apps/server/src/ai-*'
+      - 'apps/server/src/store/**'
+      - 'packages/ai/ai-bootstrap-receipt.ts'
+permissions:
+  contents: read
+jobs:
+  focused:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - run: npm ci --ignore-scripts
+      - run: node --experimental-strip-types --test --test-timeout=15000 tests/acceptance/auth-04-crash-recovery.test.mjs tests/acceptance/auth-03-composition.test.mjs tests/acceptance/auth-03-owned-bootstrap-write.test.mjs tests/acceptance/auth-03-owned-bootstrap.test.mjs tests/acceptance/auth-03-project-authorization-edit.test.mjs tests/acceptance/auth-02-project-authorization.test.mjs tests/suites/25-ai-project-authorization-plan.test.ts tests/dev/v01-ai-bootstrap.test.mjs
+      - run: npm run typecheck
+      - run: npm --prefix apps/server run typecheck
