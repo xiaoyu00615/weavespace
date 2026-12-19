@@ -23,10 +23,10 @@ function Settings({port,work}:{port:AiClientPort;work:AiWorkState}){
  if(route==='unavailable'||route==='unconfirmed')return <div className="ws-ai-settings" aria-label="AI 对话设置">
   <p role="status">{route==='unavailable'?'普通 AI Host 未启用或当前工作区不支持 AI。保存文档、正常关闭后，使用相同 store 运行 npm run dev:ai。首次授权才运行 npm run dev:ai:init。':'无法确认 AI 设置接口。请检查当前工作区与 Host 后重试。'}</p>
   <button type="button" onClick={()=>{setRoute(null);setRetry(n=>n+1);}}>重新检查 Host</button>
-  <ProjectAuthorizationSettings read={port.projectAuthorization}/>
+  <ProjectAuthorizationSettings read={port.projectAuthorization} manage={port.projectAuthorizationManage} edit={port.projectAuthorizationEdit}/>
  </div>;
  return <>
-  <ProjectAuthorizationSettings read={port.projectAuthorization}/>
+  <ProjectAuthorizationSettings read={port.projectAuthorization} manage={port.projectAuthorizationManage} edit={port.projectAuthorizationEdit}/>
   {route==='provider'&&port.providerSettings?<ProviderSettingsPage port={port.providerSettings} work={work}/>:<AiSettingsPage port={port} work={work}/>}
  </>;
 }

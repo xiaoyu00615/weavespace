@@ -52,7 +52,7 @@ export const approveCatalogOnWindows:CatalogApproval=async(catalog,signal)=>{
  return new Promise<boolean>(resolve=>{
   try{
    const child=execFile(exe,['-NoProfile','-NonInteractive','-STA','-EncodedCommand',encoded],{
-    shell:false,windowsHide:true,timeout:120000,maxBuffer:4096,encoding:'utf8',signal,
+    shell:false,windowsHide:false,timeout:120000,maxBuffer:4096,encoding:'utf8',signal,
    },(error,stdout)=>resolve(!error&&!signal.aborted&&stdout==='APPROVED'));
    child.stdin?.on('error',()=>{});
    child.stdin?.end(bytes.toString('base64'));

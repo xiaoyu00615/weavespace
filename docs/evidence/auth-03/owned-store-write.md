@@ -1,0 +1,9 @@
+# AUTH-03 · isolated held-Store commit
+
+1. **Base:** `49ffd162e7908cb1bee349d09ed16b372fe21aff`; prior read slice passed on Ubuntu and Windows 36/36 on Run 50220920214.
+2. **First RED:** `c4d4d9800e0da6e33b1c96647204752b304fb2d4`; 7 expected failures, all at missing adapter, reported in [first evidence](store-write-red.md).
+3. **Implementation:** One shared bootstrap codec maintains the existing revision-1 file/receipt vocabulary. The old CLI keeps its pre-stage and pre-publish lock refusals. A separate, unregistered Server adapter gets authority only via the opt-in owned Store read gate. It loads the current receipt-derived revision, requires matching revision and caller admission, stages an immutable file, rechecks before changing the receipt, and verifies the resulting receipt and file before acknowledging success. Unknown outcomes are not retried by the adapter. No change to launch, permission maps, HTTP, or production registration.
+4. **Actual temporary disk, fake credential service:** verified commit is readable by the legacy reader after closing the owner; stale revision, lost lock, denied admission, uninitialized and opt-out cannot commit; false acknowledgement and readback of old receipt remain unknown. The filesystem used by FileStore is real. Credential receipt behavior is injected, not Windows Credential Manager. These tests do not prove cross-process crash recovery, power-loss behavior, native UI or production admission.
+5. **Result:** Linux Node 24 targeted 43/43, no skip/TODO; root and Server typechecks pass. Same seven write assertions as RED. Scoped Ubuntu/Windows CI independently rechecks. No full regression claim.
+
+Next: integrate the isolated transaction policy with this adapter in a disposable composition fixture, prove real admission gating with the normal AI operations, and require native confirmation and crash/restart evidence before any production write entry.

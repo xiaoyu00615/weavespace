@@ -1,0 +1,80 @@
+{
+  "kind": "AUTH-04B2 desktop evaluation",
+  "sha": "5f961d587a0ee29a5cb4304c4c094cbc89d5d3ee",
+  "windowsBuild": 26100,
+  "startedUtc": "2026-12-19T03:15:13.102Z",
+  "status": "operator-completed",
+  "cases": [
+    {
+      "caseId": "allow-grant",
+      "operation": "grant",
+      "decision": "approved",
+      "result": "committed",
+      "receiptChanged": true,
+      "commitWrites": 1,
+      "grantExists": true,
+      "status": "operator-observed"
+    },
+    {
+      "caseId": "allow-revoke",
+      "operation": "revoke",
+      "decision": "approved",
+      "result": "committed",
+      "receiptChanged": true,
+      "commitWrites": 1,
+      "grantExists": false,
+      "status": "operator-observed"
+    },
+    {
+      "caseId": "reject",
+      "operation": "grant",
+      "decision": "declined",
+      "result": "denied",
+      "receiptChanged": false,
+      "commitWrites": 0,
+      "grantExists": false,
+      "status": "operator-observed"
+    },
+    {
+      "caseId": "close",
+      "operation": "revoke",
+      "decision": "declined",
+      "result": "denied",
+      "receiptChanged": false,
+      "commitWrites": 0,
+      "grantExists": true,
+      "status": "operator-observed"
+    },
+    {
+      "caseId": "timeout",
+      "operation": "grant",
+      "decision": "timeout",
+      "result": "denied",
+      "receiptChanged": false,
+      "commitWrites": 0,
+      "grantExists": false,
+      "status": "operator-observed"
+    },
+    {
+      "caseId": "unavailable",
+      "operation": "revoke",
+      "decision": "unavailable",
+      "result": "denied",
+      "receiptChanged": false,
+      "commitWrites": 0,
+      "grantExists": true,
+      "status": "operator-observed"
+    },
+    {
+      "caseId": "disconnect",
+      "operation": "grant",
+      "decision": "declined",
+      "result": "denied",
+      "receiptChanged": false,
+      "commitWrites": 0,
+      "grantExists": false,
+      "status": "operator-observed"
+    }
+  ],
+  "finishedUtc": "2026-12-19T03:18:29.007Z"
+}

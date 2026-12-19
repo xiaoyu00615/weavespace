@@ -1,6 +1,6 @@
 /** Trusted CLI-side configuration. No project data or credentials in this JSON. */
-import {realpathSync,lstatSync,readFileSync} from 'node:fs';
-import {resolve,join} from 'node:path';
+import {realpathSync} from 'node:fs';
+import {resolve} from 'node:path';
 import {createApprovedProviderStore} from './ai-approved-provider-store.ts';
 import {createProviderManagement} from './ai-provider-management.ts';
 import {approveProviderSaveOnWindows} from './ai-provider-save-approval.ts';
@@ -9,11 +9,14 @@ import {createRequire} from 'node:module';
 import {createApprovedCatalogStore} from './ai-approved-catalog.ts';
 import {approveCatalogOnWindows} from './ai-catalog-approval.ts';
 import {createAiHostExtension,type AiHostConfig} from './ai-host-extension.ts';
+import {composeProjectAuthorization} from './ai-project-authorization-wiring.ts';
+import {isDevelopmentStore} from './store/store-kind.ts';
 import type {LocalHostExtensionDeps,LocalHostExtension} from './server.ts';
 import type {CredentialVault} from '../../../packages/ai/global-model-config.ts';
 import {createAdapterPluginHost,createAdapterPluginPreference} from './ai-adapter-plugins.ts';
 import {createApprovalPreference} from './ai-approval-preference.ts';
 import type {ProviderApprovalOutcome} from './ai-provider-native-approval.ts';
+import type {ProjectAuthorizationApprovalDetails} from './ai-project-authorization-approval.ts';
 import type {Logger} from '../../../packages/observability/index.ts';
 import type {AiProviderApprovalMode} from '../../../packages/contracts/ai-provider-settings.ts';
 /** Personal mode is an explicit local startup choice, only for marked development Stores.
@@ -22,11 +25,7 @@ import type {AiProviderApprovalMode} from '../../../packages/contracts/ai-provid
 export function validateApprovalMode(mode:unknown,storeDir:string|undefined,enableProviderV2:boolean):AiProviderApprovalMode{
  if(mode==='strict')return mode;
  if(mode!=='personal'||!storeDir||!enableProviderV2)throw Error('AI approval mode unavailable');
- const marker=join(realpathSync.native(resolve(storeDir)),'.weavespace-store-kind.json');
- const stat=lstatSync(marker);
- if(!stat.isFile()||stat.isSymbolicLink()||stat.size>1024||realpathSync.native(marker)!==marker)throw Error('AI approval mode requires development Store');
- const value:unknown=JSON.parse(readFileSync(marker,'utf8'));
- if(!exact(value,['version','kind'])||value.version!==1||value.kind!=='development')throw Error('AI approval mode requires development Store');
+ if(!isDevelopmentStore(storeDir))throw Error('AI approval mode requires development Store');
  return mode;
 }
 type Loader=(path:string)=>unknown;
@@ -34,7 +33,7 @@ const loadNative=createRequire(import.meta.url);
 function exact(value:unknown,keys:string[]):value is Record<string,unknown>{
  return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===keys.length&&keys.every(k=>Object.hasOwn(value,k));
 }
-export function readAiStartup(raw:string|undefined,platform=process.platform,load:Loader=loadNative,storeDir?:string,enableProviderV2=false,requestedApprovalMode:AiProviderApprovalMode|'auto'='strict',terminalApproval?:(remember:boolean,signal:AbortSignal)=>Promise<ProviderApprovalOutcome>,diagnosticLogger?:Logger):
+export function readAiStartup(raw:string|undefined,platform=process.platform,load:Loader=loadNative,storeDir?:string,enableProviderV2=false,requestedApprovalMode:AiProviderApprovalMode|'auto'='strict',terminalApproval?:(remember:boolean,signal:AbortSignal)=>Promise<ProviderApprovalOutcome>,diagnosticLogger?:Logger,projectAuthorization=false,approveProjectAuthorization?:(details:ProjectAuthorizationApprovalDetails,signal:AbortSignal)=>Promise<boolean>):
  ((deps:LocalHostExtensionDeps)=>LocalHostExtension)|undefined {
  const startupMode=validateApprovalMode(requestedApprovalMode==='auto'?'personal':requestedApprovalMode,storeDir,enableProviderV2);
  if(raw===undefined)return undefined;
@@ -77,7 +76,14 @@ export function readAiStartup(raw:string|undefined,platform=process.platform,loa
    storeScope:realpathSync.native(resolve(storeDir)).toLowerCase(),actorId:deps.actorId,
    authorize:()=>!deps.isDisposed(),approvalMode,...(preference&&terminalApproval?{modePreference:preference,approveMode:terminalApproval}:{}),approveSave:approveProviderSaveOnWindows,approveProbe:approveProviderProbeOnWindows,
   }):undefined;
-  return createAiHostExtension({...deps,config:{native,projects,models,
-   ...(providerManagement?{providerManagement}:approved?{catalogActivation:{store:approved,approve:approveCatalogOnWindows}}:{})}});
+  // Explicit development-only capability: requires both the startup request and
+  // an owned-read proof handed over by the Host after it locked a development Store.
+  const authorization=projectAuthorization?composeProjectAuthorization(deps,vault,approveProjectAuthorization):undefined;
+  const authorityDeps=authorization?.status==='ready'
+   ?{projectAdmission:authorization.admission,projectAuthorization:authorization.control}
+   :{};
+  const authorityConfig=authorization?.status==='unavailable'?{projectAuthorityUnavailable:true as const}:{};
+  return createAiHostExtension({...deps,...authorityDeps,config:{native,projects:authorization?authorization.projects:projects,models,
+   ...(providerManagement?{providerManagement}:approved?{catalogActivation:{store:approved,approve:approveCatalogOnWindows}}:{}),...authorityConfig}});
  };
 }

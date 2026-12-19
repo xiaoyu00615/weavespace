@@ -1,0 +1,13 @@
+{
+  "kind": "AUTH-04B2 desktop evaluation",
+  "sha": "a080ffe2a255ccbce88f2dd2d569c8be0f990b90",
+  "windowsBuild": 26100,
+  "startedUtc": "2026-12-19T02:56:21.810Z",
+  "status": "incomplete",
+  "cases": [
+    {
+      "caseId": "allow-grant",
+      "status": "fixture-failed"
+    }
+  ]
+}

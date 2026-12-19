@@ -139,8 +139,9 @@ export async function run(c) {
     console.log('Save documents first; then enter q + Enter or Ctrl+C to stop owned processes.');
     if (withHost) {
       if(c.bootstrap)console.log('AI APPROVAL MODE: '+(c.approvalModeExplicit?(c.approvalMode==='personal'?'PERSONAL (trusted local plugins; configuration and probes skip per-operation approval)':'STRICT (Windows approval for each configuration operation)'):'RESTORE (strict if no trusted saved preference)'));
+      if(c.bootstrap&&c.projectAuthorization)console.log('PROJECT AUTHORIZATION: enabled for development managed Store (native confirmation per change).');
       ensureStoreKind(c.store,'development',{create:true});
-      host = child(['--experimental-strip-types', ipcEntry, hostEntry, '--workspace-store', c.store, String(c.hostPort), ...(c.bootstrap?['--ai-approval',c.approvalModeExplicit?c.approvalMode:'auto']:[])], root, childEnv(process.env, c.hostPort, aiRaw), true);
+      host = child(['--experimental-strip-types', ipcEntry, hostEntry, '--workspace-store', c.store, String(c.hostPort), ...(c.bootstrap?['--ai-approval',c.approvalModeExplicit?c.approvalMode:'auto']:[]), ...(c.projectAuthorization?['--project-authorization']:[])], root, childEnv(process.env, c.hostPort, aiRaw), true);
       if(c.bootstrap)modeTerminal=attachAiModeTerminal(host.p);
       console.log('Host PID: ' + host.p.pid);
     }
