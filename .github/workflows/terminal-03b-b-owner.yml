@@ -1,7 +1,7 @@
 name: WeaveSpace TERMINAL-03B-B inert owner supervision
 on:
   push:
-    branches: [feat/terminal-03b-b-owner-red, feat/terminal-03c-pre, feat/terminal-03c-a-worker-red, feat/terminal-03c-b1-native-owner-red, feat/terminal-03c-b2-pty-red, feat/terminal-03c-c1-tree-verify, feat/terminal-03c-c2-fault-red, feat/terminal-03c-c2-lifetime-guard-red, feat/terminal-03c-c2-g2-guarded-owner-red, feat/terminal-03d-a-approval-red, feat/terminal-03d-b1-runtime-red, feat/terminal-03d-b2-local-approval-red, feat/terminal-03d-b2-client-red, feat/terminal-03d-c1-operation-red, feat/terminal-03d-c2-lifecycle-red, feat/terminal-03d-c2-local-arbitration, feat/terminal-native-handle-identity, feat/terminal-native-handle-prototype, wip/terminal-handle-prototype-r1, wip/terminal-native-handle-h07, wip/terminal-h08-independent-windows, wip/terminal-h02-inner-native-20261219]
+    branches: [feat/terminal-03b-b-owner-red, feat/terminal-03c-pre, feat/terminal-03c-a-worker-red, feat/terminal-03c-b1-native-owner-red, feat/terminal-03c-b2-pty-red, feat/terminal-03c-c1-tree-verify, feat/terminal-03c-c2-fault-red, feat/terminal-03c-c2-lifetime-guard-red, feat/terminal-03c-c2-g2-guarded-owner-red, feat/terminal-03d-a-approval-red, feat/terminal-03d-b1-runtime-red, feat/terminal-03d-b2-local-approval-red, feat/terminal-03d-b2-client-red, feat/terminal-03d-c1-operation-red, feat/terminal-03d-c2-lifecycle-red, feat/terminal-03d-c2-local-arbitration, feat/terminal-native-handle-identity, feat/terminal-native-handle-prototype, wip/terminal-handle-prototype-r1, wip/terminal-native-handle-h07, wip/terminal-h08-independent-windows, wip/terminal-h02-inner-native-20261219, wip/terminal-t5-03-closure-20261219]
   workflow_dispatch:
 permissions:
   contents: read
@@ -97,6 +97,13 @@ jobs:
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/terminal-lifecycle-exit-code.txt"
           if ($rc -ne 0) { throw 'terminal lifecycle tests failed' }
+      - name: Terminal shutdown policy GREEN and fatal cleanup controls (inert)
+        if: success()
+        run: |
+          node --experimental-strip-types --test --test-timeout=15000 tests/spikes/terminal/contracts/terminal-shutdown-policy.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/shutdown-policy.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/shutdown-policy-exit-code.txt"
+          if ($rc -ne 0) { throw 'terminal shutdown policy tests failed' }
       - name: Fixed PRE and candidate full-tree native dialog consumer inventory
         if: success() && (github.ref_name == 'feat/terminal-03d-c2-local-arbitration' || github.ref_name == 'feat/terminal-native-handle-identity' || (github.ref_name == 'feat/terminal-native-handle-prototype' || github.ref_name == 'wip/terminal-handle-prototype-r1' || (github.ref_name == 'wip/terminal-native-handle-h07' || (github.ref_name == 'wip/terminal-h08-independent-windows' || github.ref_name == 'wip/terminal-h02-inner-native-20261219'))))
         run: |
