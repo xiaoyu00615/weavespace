@@ -12,7 +12,7 @@ export function runProviderApproval(script:string,text:string,signal:AbortSignal
  return new Promise(resolve=>{
   try{
    const child=execFile(exe,['-NoProfile','-NonInteractive','-STA','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')],{
-    shell:false,windowsHide:true,timeout:PROVIDER_APPROVAL_MS,maxBuffer:4096,encoding:'utf8',signal,
+    shell:false,windowsHide:false,timeout:PROVIDER_APPROVAL_MS,maxBuffer:4096,encoding:'utf8',signal,
    },(error,stdout)=>{
     if(signal.aborted)return resolve(false);
     if(!error)return resolve(stdout==='APPROVED'?true:'approval-unavailable');

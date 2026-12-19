@@ -19,6 +19,7 @@ try {
         $form.StartPosition = 'CenterScreen'
         $form.FormBorderStyle = 'FixedDialog'
         $form.ShowInTaskbar = $true
+        $form.TopMost = $true
         $form.MinimizeBox = $false
         $form.MaximizeBox = $false
         $form.AutoScaleMode = 'Dpi'

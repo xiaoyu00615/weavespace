@@ -57,3 +57,12 @@ test('AUTH04B2 actual transport refuses invalid payload without opening a deskto
  // Windows sends this through PowerShell; Linux refuses transport up front.
  assert.equal(await runProviderApproval(script,'invalid',signal(),16),'approval-unavailable');
 });
+
+test('AUTH04B2 native approval transports keep the desktop prompt visible',()=>{
+ const src=path=>readFileSync(new URL(path,import.meta.url),'utf8');
+ for(const file of ['../../apps/server/src/ai-provider-native-approval.ts','../../apps/server/src/ai-catalog-approval.ts']){
+  assert.doesNotMatch(src(file),/windowsHide\s*:\s*true/,file);
+ }
+ const presenter=src('./fixtures/auth-04b2-project-dialog.ps1');
+ assert.match(presenter,/\$form\.TopMost\s*=\s*\$true/);
+});
