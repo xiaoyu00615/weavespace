@@ -39,6 +39,7 @@ on:
       - wip/v01-final-delivery-integration
       - wip/img-view-multi-pane
       - feat/terminal-02b-b-host-red
+      - fix/main-p0-native-addon-20261219
   pull_request:
     branches: [wip/ai-f05-model-broker-candidate]
 permissions:
@@ -103,6 +104,11 @@ jobs:
           node-version: '22.23.5'
       - name: Install locked core dependencies
         run: npm ci --ignore-scripts
+      - name: Build pinned Node-API native backend
+        shell: pwsh
+        run: |
+          node tools/build-ai-session-native.mjs 2>&1 | Tee-Object -FilePath ai-session-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Establish canonical owned Windows TEMP
         shell: pwsh
         run: |
@@ -120,7 +126,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ai-agent-panel-p0
-          path: ai-p0.tap
+          path: |
+            ai-p0.tap
+            ai-session-build.log
           if-no-files-found: warn
   shell-build:
     runs-on: windows-latest
