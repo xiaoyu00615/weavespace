@@ -1,49 +1,46 @@
-// H02 boundary probe. Outer owner now binds at native process creation; the
-// inner owner->worker boundary still records its legacy numeric-PID assignment
-// until the next increment. Real owner and Job; no simulated PID reuse.
+// H02 boundary probe. Both production boundaries (Host->owner and owner->worker)
+// use creation-time native Job binding and the private channel; the legacy
+// fork + numeric-PID assign paths must be gone from production sources. Real
+// owner and real Jobs; no simulated PID reuse.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
-import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createWindowsOwnerAdapter} from '../../../../plugins/terminal/host/windows-owner.ts';
 
-const require=createRequire(import.meta.url);
-const nativeEntry=require.resolve('@seydx/win-job');
-const workerEntry=fileURLToPath(new URL('../native-owner-fixture.cjs',import.meta.url));
-const ownerSource=fileURLToPath(new URL('../../../../plugins/terminal/host/windows-owner.ts',import.meta.url));
-async function observeLegacy(){
+const workerEntry=fileURLToPath(new URL('../native-channel-worker-fixture.mjs',import.meta.url));
+const outerSource=fileURLToPath(new URL('../../../../plugins/terminal/host/windows-owner.ts',import.meta.url));
+const innerSource=fileURLToPath(new URL('../../../../plugins/terminal/host/windows-owner-process.ts',import.meta.url));
+const ptyWorkerSource=fileURLToPath(new URL('../../../../plugins/terminal/host/windows-pty-worker.ts',import.meta.url));
+async function observe(){
  assert.equal(process.platform,'win32');assert.equal(process.arch,'x64');
- const root=await mkdtemp(join(tmpdir(),'ws-handle-red-'));
+ const root=await mkdtemp(join(tmpdir(),'ws-handle-green-'));
  const controller=new AbortController();
  let owned;
  try{
-  const entry=join(root,'inner.cjs'),log=join(root,'inner.jsonl');
-  const q=JSON.stringify;
-  await writeFile(entry,'const fs=require("node:fs");const {Job:Native,supported}=require('+q(nativeEntry)+');'+
-    'const record=v=>fs.appendFileSync('+q(log)+',JSON.stringify(v)+"\\n");'+
-    'class Job{constructor(o){this.j=new Native(o)}'+
-    'assign(v){this.j.assign(v);record({kind:"assign",argumentType:typeof v})}'+
-    'pids(){return this.j.pids()}terminate(c){this.j.terminate(c)}'+
-    'close(){const empty=this.j.pids().length===0;this.j.close();record({kind:"close",empty})}}'+
-    'module.exports={Job,supported};');
   const acquire=createWindowsOwnerAdapter({
-   workerEntry,workerArgs:['ready'],jobModuleEntry:entry,startupMs:10000,cleanupMs:8000
+   workerEntry,workerArgs:['ready'],startupMs:10000,cleanupMs:8000
   });
   owned=await acquire(Object.freeze({sessionId:'handle-baseline',generation:1}),
    Object.freeze({signal:controller.signal,notify:()=>false}));
   assert.equal(owned.status,'owned','real owner must reach ready');
-  assert.deepEqual(await owned.owner.release(),{status:'released'},'close must actually settle');
-  const rows=(await readFile(log,'utf8')).trim().split(/\r?\n/).map(JSON.parse);
-  const assigns=rows.filter(r=>r.kind==='assign');
-  assert.equal(assigns.length,1);
-  assert.deepEqual(rows.filter(r=>r.kind==='close'),[{kind:'close',empty:true}]);
-  const source=await readFile(ownerSource,'utf8');
-  const outerLegacyPatterns=['attachWindowsLifetimeGuard','job.assign(','fork(','win-job','windows-lifetime-guard']
-    .filter(p=>source.includes(p));
-  const result={innerArgumentType:assigns[0].argumentType,innerCloseEmpty:true,outerLegacyPatterns};
+  const released=await owned.owner.release();
+  assert.deepEqual(released,{status:'released'},'inner Job emptiness and owner exit must be proven');
+  const outer=await readFile(outerSource,'utf8');
+  const inner=await readFile(innerSource,'utf8');
+  const ptyWorker=await readFile(ptyWorkerSource,'utf8');
+  const outerLegacyPatterns=['attachWindowsLifetimeGuard','job.assign(','assign(pid','fork(','win-job','windows-lifetime-guard']
+    .filter(p=>outer.includes(p));
+  const innerLegacyPatterns=['fork(','child_process','job.assign(','assign(worker','win-job','@seydx','process.send']
+    .filter(p=>inner.includes(p));
+  const ptyWorkerLegacyPatterns=['process.send','process.on(\'message\'','process.once(\'disconnect\'','node:child_process']
+    .filter(p=>ptyWorker.includes(p));
+  const result={releaseStatus:released.status,outerLegacyPatterns,innerLegacyPatterns,ptyWorkerLegacyPatterns,
+    outerUsesNativeLauncher:outer.includes('loadTerminalNativeLauncher'),
+    innerUsesNativeLauncher:inner.includes('loadTerminalNativeLauncher')&&inner.includes('jobs: [job]'),
+    ptyWorkerUsesPrivateChannel:ptyWorker.includes('connectChannel')};
   console.log(JSON.stringify({case:'H02-boundary',...result}));
   return result;
  }finally{
@@ -52,15 +49,19 @@ async function observeLegacy(){
   finally{await rm(root,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
  }
 }
-test('HANDLE-P01 real nested owner reaches ready and proves inner Job empty',async()=>{
- const result=await observeLegacy();
- assert.equal(result.innerCloseEmpty,true);
+test('HANDLE-P01 real nested owner reaches ready and proves inner Job empty on release',async()=>{
+ const result=await observe();
+ assert.equal(result.releaseStatus,'released');
 });
 test('HANDLE-H02a outer acquisition must not reopen a numeric PID',async()=>{
- const result=await observeLegacy();
+ const result=await observe();
  assert.deepEqual(result.outerLegacyPatterns,[],'outer owner source still contains legacy PID assignment path');
+ assert.equal(result.outerUsesNativeLauncher,true);
 });
 test('HANDLE-H02b inner acquisition must not reopen a numeric PID',async()=>{
- const result=await observeLegacy();
- assert.notEqual(result.innerArgumentType,'number','H02b inner native binding receives numeric PID rather than original process identity');
+ const result=await observe();
+ assert.deepEqual(result.innerLegacyPatterns,[],'inner owner source still contains legacy fork/PID path');
+ assert.deepEqual(result.ptyWorkerLegacyPatterns,[],'pty worker still uses legacy process IPC');
+ assert.equal(result.innerUsesNativeLauncher,true);
+ assert.equal(result.ptyWorkerUsesPrivateChannel,true);
 });

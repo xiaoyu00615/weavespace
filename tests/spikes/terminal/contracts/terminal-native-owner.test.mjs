@@ -9,11 +9,12 @@ import {createSessionSupervisor} from '../../../../plugins/terminal/host/session
 
 const require=createRequire(import.meta.url);
 const jobModuleEntry=require.resolve('@seydx/win-job');
-const workerEntry=fileURLToPath(new URL('../native-owner-fixture.cjs',import.meta.url));
+const legacyWorkerEntry=fileURLToPath(new URL('../native-owner-fixture.cjs',import.meta.url));
+const workerEntry=fileURLToPath(new URL('../native-channel-worker-fixture.mjs',import.meta.url));
 const load=()=>import('../../../../plugins/terminal/host/windows-owner.ts');
 const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>/^(SystemRoot|WINDIR|PATH|TEMP|TMP)$/i.test(k)));
 function child(mode){
-  return fork(workerEntry,[mode],{execArgv:[],env,stdio:['ignore','ignore','ignore','ipc'],windowsHide:true});
+  return fork(legacyWorkerEntry,[mode],{execArgv:[],env,stdio:['ignore','ignore','ignore','ipc'],windowsHide:true});
 }
 function deadline(ms){return fn=>{const timer=setTimeout(fn,ms);return ()=>clearTimeout(timer)};}
 function bounded(p,ms=10000){
@@ -65,7 +66,7 @@ test('T03CB1-P02 actual Job owns child before private go and empties; canary sur
 });
 async function adapter(mode){
   const {createWindowsOwnerAdapter}=await load();
-  return createWindowsOwnerAdapter({workerEntry,workerArgs:[mode],jobModuleEntry,startupMs:5000,cleanupMs:5000});
+  return createWindowsOwnerAdapter({workerEntry,workerArgs:[mode],startupMs:5000,cleanupMs:5000});
 }
 function session(acquire){
   const s=createSessionSupervisor({limits:{maxActive:1,maxRecords:2},acquire,
@@ -137,7 +138,7 @@ test('T03CB1-V03 natural worker exit notifies supervisor and confirms cleanup se
 });
 test('T03CB1-V04 exact trusted options reject malformed input without calling getters',async()=>{
   const {createWindowsOwnerAdapter}=await load();
-  const good={workerEntry,workerArgs:['ready'],jobModuleEntry,startupMs:5000,cleanupMs:5000};
+  const good={workerEntry,workerArgs:['ready'],startupMs:5000,cleanupMs:5000};
   let reads=0;
   for(const invalid of [{...good,workerEntry:'relative.cjs'},{...good,cleanupMs:0},
     {...good,extra:true},{...good,get workerEntry(){reads++;return workerEntry}},

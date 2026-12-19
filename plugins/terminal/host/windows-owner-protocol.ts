@@ -36,8 +36,11 @@ export function decodeChannelEnvironment(raw: unknown): TerminalChannelSpec | nu
   return decodeChannelSpec(parsed);
 }
 
+export type OwnerOptions = Readonly<{
+  workerEntry: string; workerArgs: readonly string[]; startupMs: number; cleanupMs: number; pty?: true;
+}>;
 export type OwnerConfig = Readonly<{
-  workerEntry: string; workerArgs: readonly string[]; jobModuleEntry: string;
+  workerEntry: string; workerArgs: readonly string[]; nativeLauncherEntry: string;
   startupMs: number; cleanupMs: number; pty?: true;
 }>;
 export type OwnerKind = 'ready' | 'fault' | 'exited' | 'released' | 'close';
@@ -47,25 +50,42 @@ function boundedPath(v: unknown): v is string {
 function duration(v: unknown): v is number {
   return typeof v === 'number' && Number.isSafeInteger(v) && v >= 100 && v <= 60000;
 }
-/** Trusted internal fixture/packaging inputs only, never renderer data. */
-export function decodeOwnerConfig(raw: unknown): OwnerConfig | null {
-  const extended = exactData(raw, ['workerEntry','workerArgs','jobModuleEntry','startupMs','cleanupMs','pty']);
-  const x = extended ?? exactData(raw, ['workerEntry','workerArgs','jobModuleEntry','startupMs','cleanupMs']);
-  if (extended && extended.pty!==true) return null;
-  if (!x || !boundedPath(x.workerEntry) || !boundedPath(x.jobModuleEntry) ||
-      !duration(x.startupMs) || !duration(x.cleanupMs) || !Array.isArray(x.workerArgs) ||
-      x.workerArgs.length > 8) return null;
+function readWorkerArgs(value: unknown): string[] | null {
+  if (!Array.isArray(value) || value.length > 8) return null;
   const args: string[] = [];
   // Do not invoke array accessors or accept sparse/extra fields.
-  if (Reflect.ownKeys(x.workerArgs).length !== x.workerArgs.length + 1) return null;
-  for (let i = 0; i < x.workerArgs.length; i++) {
-    const d = Object.getOwnPropertyDescriptor(x.workerArgs, String(i));
+  if (Reflect.ownKeys(value).length !== value.length + 1) return null;
+  for (let i = 0; i < value.length; i++) {
+    const d = Object.getOwnPropertyDescriptor(value, String(i));
     if (!d || !d.enumerable || !('value' in d) || typeof d.value !== 'string' ||
         d.value.length > 1024 || d.value.includes('\0')) return null;
     args.push(d.value);
   }
+  return args;
+}
+/** Trusted internal fixture/packaging inputs only, never renderer data. */
+export function decodeOwnerOptions(raw: unknown): OwnerOptions | null {
+  const extended = exactData(raw, ['workerEntry','workerArgs','startupMs','cleanupMs','pty']);
+  const x = extended ?? exactData(raw, ['workerEntry','workerArgs','startupMs','cleanupMs']);
+  if (extended && extended.pty !== true) return null;
+  if (!x || !boundedPath(x.workerEntry) || !duration(x.startupMs) || !duration(x.cleanupMs)) return null;
+  const args = readWorkerArgs(x.workerArgs);
+  if (!args) return null;
   return Object.freeze({workerEntry:x.workerEntry, workerArgs:Object.freeze(args),
-    jobModuleEntry:x.jobModuleEntry, startupMs:x.startupMs, cleanupMs:x.cleanupMs,...(extended?{pty:true as const}:{})});
+    startupMs:x.startupMs, cleanupMs:x.cleanupMs,...(extended ? {pty:true as const} : {})});
+}
+/** Owner-wire configuration: same fields plus the trusted native launcher module entry. */
+export function decodeOwnerConfig(raw: unknown): OwnerConfig | null {
+  const extended = exactData(raw, ['workerEntry','workerArgs','nativeLauncherEntry','startupMs','cleanupMs','pty']);
+  const x = extended ?? exactData(raw, ['workerEntry','workerArgs','nativeLauncherEntry','startupMs','cleanupMs']);
+  if (extended && extended.pty !== true) return null;
+  if (!x || !boundedPath(x.workerEntry) || !boundedPath(x.nativeLauncherEntry) ||
+      !duration(x.startupMs) || !duration(x.cleanupMs)) return null;
+  const args = readWorkerArgs(x.workerArgs);
+  if (!args) return null;
+  return Object.freeze({workerEntry:x.workerEntry, workerArgs:Object.freeze(args),
+    nativeLauncherEntry:x.nativeLauncherEntry, startupMs:x.startupMs, cleanupMs:x.cleanupMs,
+    ...(extended ? {pty:true as const} : {})});
 }
 export function decodeOwnerHandle(raw: unknown): TerminalSessionHandle | null {
   const h = exactData(raw, ['sessionId','generation']);
@@ -83,7 +103,20 @@ export function readOwnerMessage(raw: unknown, handle: TerminalSessionHandle): O
     m.kind === 'released' || m.kind === 'close' ? m.kind : null;
 }
 /** Minimal inherited environment for B1 inert Node fixture, not a shell environment policy. */
-export function ownerEnvironment(pty=false): NodeJS.ProcessEnv {
+export function ownerEnvironment(pty=false, source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const keys=pty?/^(SystemRoot|WINDIR|PATH|TEMP|TMP|PATHEXT|ComSpec|USERPROFILE|HOMEDRIVE|HOMEPATH|LOCALAPPDATA|APPDATA|SystemDrive|PSModulePath|ProgramFiles|ProgramFiles\(x86\)|ProgramW6432|PUBLIC|USERDOMAIN|LOGONSERVER|SESSIONNAME|PROCESSOR_ARCHITECTURE|PROCESSOR_IDENTIFIER|NUMBER_OF_PROCESSORS)$/i:/^(SystemRoot|WINDIR|PATH|TEMP|TMP)$/i;
-  return Object.fromEntries(Object.entries(process.env).filter(([k])=>keys.test(k)));
+  return Object.fromEntries(Object.entries(source).filter(([k])=>keys.test(k)));
+}
+/**
+ * Worker environment: the owner's own allowlisted process environment plus the
+ * worker's fresh private channel credential. Any outer channel credential present
+ * in the owner environment is filtered out by ownerEnvironment before encoding.
+ */
+export function workerEnvironment(pty: boolean, spec: TerminalChannelSpec,
+  source: NodeJS.ProcessEnv = process.env): Readonly<Record<string, string>> {
+  if (typeof spec !== 'object' || spec === null) throw Error('Invalid terminal channel specification');
+  return Object.freeze({
+    ...(ownerEnvironment(pty, source) as Record<string, string>),
+    [TERMINAL_CHANNEL_ENV]: encodeChannelEnvironment(spec)
+  });
 }

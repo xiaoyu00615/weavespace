@@ -71,7 +71,7 @@ test('H09-04 malformed support input is rejected, never silently admitted', () =
 test('H09-05 refused support verdict returns not-acquired without starting an owner', async () => {
   const missing = fileURLToPath(new URL('./__h09_missing_fixture__.cjs', import.meta.url));
   const config = {
-    workerEntry: missing, workerArgs: ['ready'], jobModuleEntry: missing,
+    workerEntry: missing, workerArgs: ['ready'],
     startupMs: 5000, cleanupMs: 5000
   };
   let created = 0;
@@ -93,7 +93,7 @@ test('H09-05 refused support verdict returns not-acquired without starting an ow
 test('H09-06 admitted support verdict keeps the existing aborted-context refusal', async () => {
   const missing = fileURLToPath(new URL('./__h09_missing_fixture__.cjs', import.meta.url));
   const config = {
-    workerEntry: missing, workerArgs: ['ready'], jobModuleEntry: missing,
+    workerEntry: missing, workerArgs: ['ready'],
     startupMs: 5000, cleanupMs: 5000
   };
   const admitted = Object.freeze({supported: true as const, windowsBuild: 26200});

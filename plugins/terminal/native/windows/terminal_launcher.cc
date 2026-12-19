@@ -201,6 +201,7 @@ napi_value MakeBoolean(napi_env env, bool value) {
 
 napi_value JobClose(napi_env env, napi_callback_info info);
 napi_value JobActiveCount(napi_env env, napi_callback_info info);
+napi_value JobTerminate(napi_env env, napi_callback_info info);
 napi_value ProcessInJob(napi_env env, napi_callback_info info);
 napi_value ProcessResume(napi_env env, napi_callback_info info);
 napi_value ProcessWaitExit(napi_env env, napi_callback_info info);
@@ -217,6 +218,7 @@ napi_value WrapJob(napi_env env, HANDLE handle) {
     }
     SetMethod(env, object, "close", JobClose);
     SetMethod(env, object, "activeCount", JobActiveCount);
+    SetMethod(env, object, "terminate", JobTerminate);
     return object;
 }
 
@@ -232,6 +234,28 @@ napi_value JobActiveCount(napi_env env, napi_callback_info info) {
         if (napi_create_uint32(env, accounting.ActiveProcesses, &result) != napi_ok)
             throw std::runtime_error("cannot allocate active process count");
         return result;
+    } catch (const std::exception& error) {
+        ThrowError(env, error.what());
+        return nullptr;
+    }
+}
+
+napi_value JobTerminate(napi_env env, napi_callback_info info) {
+    try {
+        size_t argc = 0;
+        napi_value argv[1];
+        auto* state = UnwrapThis<JobState>(env, info, &argc, argv, 1);
+        if (state->closed || !state->handle) throw std::runtime_error("Job lease is closed");
+        uint32_t code = 1;
+        if (argc == 1) {
+            napi_valuetype type;
+            if (napi_typeof(env, argv[0], &type) != napi_ok || type != napi_number ||
+                napi_get_value_uint32(env, argv[0], &code) != napi_ok)
+                throw std::runtime_error("terminate code must be a number");
+        }
+        if (!TerminateJobObject(state->handle, code))
+            throw std::runtime_error("TerminateJobObject failed for retained Job HANDLE");
+        return MakeBoolean(env, true);
     } catch (const std::exception& error) {
         ThrowError(env, error.what());
         return nullptr;

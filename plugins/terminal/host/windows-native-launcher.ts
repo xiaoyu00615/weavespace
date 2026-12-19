@@ -11,6 +11,7 @@ export const TERMINAL_NATIVE_LAUNCHER_ENTRY = fileURLToPath(
 
 export interface TerminalNativeJob {
   activeCount(): number;
+  terminate(code?: number): boolean;
   close(): void;
 }
 export interface TerminalNativeProcess {
@@ -52,6 +53,7 @@ function method(object: RawNativeObject, name: string): (...args: unknown[]) => 
 function wrapJob(raw: RawNativeObject): TerminalNativeJob {
   const close = method(raw, 'close');
   const activeCount = method(raw, 'activeCount');
+  const terminate = method(raw, 'terminate');
   const job: TerminalNativeJob = Object.freeze({
     activeCount: () => {
       const count = activeCount();
@@ -59,6 +61,12 @@ function wrapJob(raw: RawNativeObject): TerminalNativeJob {
         throw Error('Native Job activeCount returned an invalid value');
       }
       return count;
+    },
+    terminate(code = 1) {
+      if (typeof code !== 'number' || !Number.isSafeInteger(code) || code < 0 || code > 0xffffffff) {
+        throw Error('Native Job terminate code is invalid');
+      }
+      return terminate(code) === true;
     },
     close: () => { close(); }
   });

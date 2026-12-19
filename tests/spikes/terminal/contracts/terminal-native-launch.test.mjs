@@ -152,6 +152,37 @@ test('H02-N07 Job activeCount observes a live member, empties after exit and rej
   assert.throws(() => job.activeCount(), /closed/i);
 });
 
+test('H02-N09 Job terminate stops live members via the Job HANDLE, empties activeCount and rejects closed', async (t) => {
+  const dir = await freshDir(t);
+  const marker = join(dir, 'hold-marker.txt');
+  const job = native.createJob();
+  try {
+    const options = launchOptions(dir, marker, {jobs: [job]});
+    const lease = native.launch({...options, args: [fixture, marker, 'hold']});
+    try {
+      lease.resume();
+      for (let i = 0; i < 100 && !existsSync(marker); i++) await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.equal(existsSync(marker), true);
+      assert.ok(job.activeCount() >= 1);
+      assert.equal(job.terminate(7), true);
+      const exited = lease.waitExit(10000);
+      assert.equal(exited.exited, true);
+      assert.equal(exited.exitCode, 7);
+      let count = job.activeCount();
+      for (let i = 0; i < 100 && count !== 0; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        count = job.activeCount();
+      }
+      assert.equal(count, 0);
+    } finally {
+      lease.close();
+    }
+  } finally {
+    job.close();
+  }
+  assert.throws(() => job.terminate(1), /closed/i);
+});
+
 test('H02-N08 channel environment key is allowlisted for the owner; other WEAVESPACE keys stay rejected', async (t) => {
   const dir = await freshDir(t);
   const marker = join(dir, 'marker.txt');

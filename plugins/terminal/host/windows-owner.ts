@@ -3,7 +3,7 @@ import {isAbsolute} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import type {TerminalSessionHandle} from './session-registry.ts';
 import type {WorkerContext} from './worker-lifecycle.ts';
-import {createTerminalChannelSpec, decodeOwnerConfig, decodeOwnerHandle, encodeChannelEnvironment,
+import {createTerminalChannelSpec, decodeOwnerOptions, decodeOwnerHandle, encodeChannelEnvironment,
   ownerEnvironment, ownerMessage, readOwnerMessage, TERMINAL_CHANNEL_ENV,
   type OwnerConfig} from './windows-owner-protocol.ts';
 import {openChannelServer, type ChannelServer, type ChannelFault, type TerminalChannel}
@@ -26,12 +26,15 @@ const ownerEntry = fileURLToPath(new URL('./windows-owner-process.ts', import.me
 type BindPty=(handle:TerminalSessionHandle,context:WorkerContext,send:(frame:PtyFrame)=>boolean)=>OwnerPtyPort;
 export function createWindowsOwnerAdapter(raw: unknown,bindPty?:BindPty,
   support:LaunchSupportVerdict=currentWindowsLaunchSupport(),launcherEntry:string=TERMINAL_NATIVE_LAUNCHER_ENTRY) {
-  const config = decodeOwnerConfig(raw);
-  if (!config || Boolean(config.pty)!==Boolean(bindPty)) throw Error('Invalid native owner configuration');
+  const options = decodeOwnerOptions(raw);
+  if (!options || Boolean(options.pty)!==Boolean(bindPty)) throw Error('Invalid native owner configuration');
   if (typeof launcherEntry !== 'string' || launcherEntry.length === 0 || launcherEntry.length > 32767 ||
       !isAbsolute(launcherEntry) || launcherEntry.includes('\0')) {
     throw Error('Invalid native owner launcher entry');
   }
+  // The same trusted launcher module is used for the outer Host->owner boundary
+  // and, inside the owner process, for the inner owner->worker Job boundary.
+  const config: OwnerConfig = Object.freeze({...options, nativeLauncherEntry: launcherEntry});
   return (handle: TerminalSessionHandle, context: WorkerContext): Promise<AcquireResult> => {
     if (context.signal.aborted || !support.supported) return Promise.resolve(NONE);
     const identity = decodeOwnerHandle(handle);
@@ -44,9 +47,9 @@ function acquireOwner(config: OwnerConfig, identity: TerminalSessionHandle, cont
   launcherEntry: string): Promise<AcquireResult> {
   if (!support.supported) return Promise.resolve(NONE);
   // The outer owner is created suspended inside the native outer Job, verified by
-  // its retained original HANDLE, then resumed. Host talks to it only over the
-  // authenticated private pipe; inner worker creation is still the legacy fork
-  // path until the next H02 increment.
+  // its retained original HANDLE, then resumed. Host and owner exchange only the
+  // authenticated private pipe; the owner runs the same creation-time native
+  // boundary for its inner worker Job.
   let ready = false, closing = false, proof = false, invalid = false, finished = false, acquiredSettled = false;
   let initSent = false, ownerExited = false;
   let startupTimer: NodeJS.Timeout | undefined, cleanupTimer: NodeJS.Timeout | undefined;
