@@ -1,0 +1,106 @@
+﻿{
+    "kind":  "T2 independent Windows sandbox run",
+    "host":  "WindowsSandbox",
+    "snapshotId":  "20261219T023822Z",
+    "sourceCommit":  "8100020e2accae4b0dd9ccf62985bef329e6a447",
+    "startedAt":  "2026-12-19T02:38:22.9467563Z",
+    "results":  [
+                    {
+                        "suite":  "H07",
+                        "engine":  "ps51",
+                        "exitCode":  0,
+                        "summaryExists":  true,
+                        "osBuild":  26100,
+                        "psVersion":  "5.1.26100.10248",
+                        "independentMode":  true,
+                        "supervisorInAnyJob":  false,
+                        "passed":  3,
+                        "failed":  0,
+                        "caseCount":  3,
+                        "caseCreatorInJob":  [
+                                                 false,
+                                                 false,
+                                                 false
+                                             ],
+                        "caseOk":  [
+                                       null,
+                                       null,
+                                       null
+                                   ],
+                        "error":  null
+                    },
+                    {
+                        "suite":  "H07",
+                        "engine":  "pwsh",
+                        "exitCode":  0,
+                        "summaryExists":  true,
+                        "osBuild":  26100,
+                        "psVersion":  "7.6.11",
+                        "independentMode":  true,
+                        "supervisorInAnyJob":  false,
+                        "passed":  3,
+                        "failed":  0,
+                        "caseCount":  3,
+                        "caseCreatorInJob":  [
+                                                 false,
+                                                 false,
+                                                 false
+                                             ],
+                        "caseOk":  [
+                                       null,
+                                       null,
+                                       null
+                                   ],
+                        "error":  null
+                    },
+                    {
+                        "suite":  "H08-topology",
+                        "engine":  "ps51",
+                        "exitCode":  0,
+                        "summaryExists":  true,
+                        "osBuild":  26100,
+                        "psVersion":  "5.1.26100.10248",
+                        "independentMode":  true,
+                        "supervisorInAnyJob":  false,
+                        "passed":  2,
+                        "failed":  0,
+                        "caseCount":  2,
+                        "caseCreatorInJob":  [
+                                                 false,
+                                                 false
+                                             ],
+                        "caseOk":  [
+                                       null,
+                                       null
+                                   ],
+                        "error":  null
+                    },
+                    {
+                        "suite":  "H08-topology",
+                        "engine":  "pwsh",
+                        "exitCode":  0,
+                        "summaryExists":  true,
+                        "osBuild":  26100,
+                        "psVersion":  "7.6.11",
+                        "independentMode":  true,
+                        "supervisorInAnyJob":  false,
+                        "passed":  2,
+                        "failed":  0,
+                        "caseCount":  2,
+                        "caseCreatorInJob":  [
+                                                 false,
+                                                 false
+                                             ],
+                        "caseOk":  [
+                                       null,
+                                       null
+                                   ],
+                        "error":  null
+                    }
+                ],
+    "status":  "PASS",
+    "error":  null,
+    "sourceTreeSha1":  "752b5b121f8acadee4c597e8b28c330f2514c188",
+    "sourceFileCount":  59,
+    "finishedAt":  "2026-12-19T02:39:19.2859365Z"
+}

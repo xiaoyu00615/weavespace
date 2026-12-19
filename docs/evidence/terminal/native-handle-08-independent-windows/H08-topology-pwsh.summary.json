@@ -1,0 +1,41 @@
+{
+  "platform": "Windows_NT",
+  "pointerSize": 8,
+  "psVersion": "7.6.11",
+  "osVersion": "10.0.26100.0",
+  "osBuild": 26100,
+  "supervisorInAnyJob": false,
+  "independentMode": true,
+  "creatorPSVersion": "Recorded per creator case",
+  "cases": [
+    {
+      "creatorExited": true,
+      "creatorInOuterJob": true,
+      "workerInOuterJob": true,
+      "workerInInnerJob": true,
+      "outerJobHandleStayedWithSupervisor": true,
+      "innerJobCloseKilledWorker": true,
+      "outerJobEmpty": true,
+      "markerAbsent": true,
+      "creatorPSVersion": "5.1.26100.10248",
+      "creatorOSVersion": "10.0.26100.0",
+      "creatorInAnyJobBeforeAssignment": false
+    },
+    {
+      "hostClosedLastOuterJobHandle": true,
+      "creatorTerminated": true,
+      "workerTerminated": true,
+      "outerJobHandleWasSupervisorOnly": true,
+      "markerAbsent": true,
+      "creatorPSVersion": "5.1.26100.10248",
+      "creatorOSVersion": "10.0.26100.0",
+      "creatorInAnyJobBeforeAssignment": false
+    }
+  ],
+  "passed": 2,
+  "failed": 0,
+  "outerJobHandleDuplicatedToCreatorAfterReady": false,
+  "targetOpenedByPid": false,
+  "targetTerminatedByPid": false,
+  "targetIdentityTransport": "DuplicateHandle(original process HANDLE)"
+}

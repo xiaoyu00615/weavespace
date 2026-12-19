@@ -51,4 +51,6 @@ H07 通过条件：两套监控进程各 3/3 且各自摘要 `independentMode=tr
 
 H08 拓扑通过条件：两套监控进程各 2/2。每组量测创建者**加入测试专用外层 Job 之前**不属于任何现有 Job；随后必须证实工作进程继承外层、同时进入显式内层。创建者退出时内层须清空；另一个用例关闭 Host 持有的最后一个外层 Job 句柄，必须同时清理创建者与工作进程。生产 Host 和真实 CMD / PowerShell 不参与这组复验。
 
-此独立 Windows 结果尚未取得。另需对声明支持的系统版本和原型超时首败作最终裁决，才能启动 H02 正式迁移；H09 失败时拒绝启动与 H10 独立回归仍开，随后才能验收 Dock 中可用的 CMD / PowerShell。未合并、未发布、DSH 保持关闭，不进 V0.2。
+独立 Windows 结果已取得：干净 Windows Sandbox（Windows 11 x64 build 26100，非 CI、交互桌面，Node 22.23.5，PS5.1 与 pwsh 7.6.11）在 `8100020e` 上 H07 两套各 3/3、H08 拓扑两套各 2/2，四次运行均 `independentMode=true`、`supervisorInAnyJob=false`，每个用例创建者 Job 基线均为 false。首跑（`5cc52790`）暴露的是测试夹具握手文件共享竞态，已由 `8100020e` 的原子写入/重试读取修复；同提交 CI 回归（Run 50346850064）两个矩阵 Job 通过。详见 [独立 Windows 证据](native-handle-08-independent-windows.md)。
+
+本次只覆盖 build 26100 x64（Windows Sandbox）；声明支持矩阵中的其余 Windows 构建与原型超时首败作最终裁决后，才能启动 H02 正式迁移；H09/H10 仍开，随后才能验收 Dock 中可用的 CMD / PowerShell。未合并、未发布、DSH 保持关闭，不进 V0.2。
