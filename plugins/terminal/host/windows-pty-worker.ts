@@ -1,7 +1,9 @@
 import {createRequire} from 'node:module';
 import {join,isAbsolute} from 'node:path';
 import {exactData} from '../../../packages/contracts/terminal.ts';
-import {decodeOwnerHandle,ownerEnvironment} from './windows-owner-protocol.ts';
+import {connectChannel, type TerminalChannel} from '../../../packages/terminal-channel/index.ts';
+import {decodeChannelEnvironment,decodeOwnerHandle,ownerEnvironment,TERMINAL_CHANNEL_ENV}
+  from './windows-owner-protocol.ts';
 import {PTY_CREDITS,PTY_OUTPUT_BYTES,ptyEnvelope,readPtyEnvelope,toWorker,type PtyFrame} from './pty-wire.ts';
 import type {TerminalSessionHandle} from './session-registry.ts';
 import {currentWindowsLaunchSupport} from './windows-launch-support.ts';
@@ -14,12 +16,13 @@ interface Pty {
 const [moduleEntry,cwd,profile]=process.argv.slice(2);
 const require=createRequire(import.meta.url);
 let identity:TerminalSessionHandle|undefined, terminal:Pty|undefined, admitted=false, ended=false, announced=false;
+let channel:TerminalChannel|undefined;
 let nextInput=1,nextOutput=1,nextAck=1,bytes=0;
 const queued:string[]=[],inflight=new Map<number,number>();
-function fail():never {ended=true;process.exit(1);}
-function send(raw:object):void {
-  if(!process.send||!process.connected)fail();
-  try {if(!process.send(raw,err=>{if(err&&!ended)fail();}))fail();}
+function fail():never {ended=true;try{channel?.close();}catch{/* closed */}process.exit(1);}
+function send(raw:unknown):void {
+  if(!channel||ended)fail();
+  try {if(!channel.send(raw))fail();}
   catch {fail();}
 }
 function sendFrame(frame:PtyFrame):void {if(!identity)fail();send(ptyEnvelope(identity,frame));}
@@ -62,11 +65,11 @@ function launch():void {
   terminal.onExit(e=>{
     ended=true;admitted=false;queued.length=0;inflight.clear();
     // PTY exit is a notification; the owner separately proves Job cleanup.
-    process.exit(e.exitCode===0?0:1);
+    const code=e.exitCode===0?0:1, finish=()=>process.exit(code);
+    if(channel)channel.flush(2000).then(finish,finish);else finish();
   });
 }
-process.once('disconnect',()=>{ended=true;process.exit(1);});
-process.on('message',raw=>{
+function handleMessage(raw:unknown):void {
   if(ended)return;
   try {
     if(!identity){
@@ -93,5 +96,18 @@ process.on('message',raw=>{
     else fail();
     sendFrame({kind:'inputAck',seq:frame.seq});
   } catch {fail();}
-});
-if(!process.connected)fail();
+}
+async function boot():Promise<void> {
+  try {
+    const spec=decodeChannelEnvironment(process.env[TERMINAL_CHANNEL_ENV]);
+    if(!spec)process.exit(1);
+    let opened:TerminalChannel;
+    try {opened=await connectChannel({path:spec.pipe,token:spec.token});}
+    catch {process.exit(1);}
+    if(channel){try{opened.close();}catch{/* closed */}process.exit(1);}
+    channel=opened;
+    opened.onMessage(handleMessage);
+    opened.onFault(()=>{ended=true;try{channel?.close();}catch{/* closed */}process.exit(1);});
+  } catch {process.exit(1);}
+}
+void boot();

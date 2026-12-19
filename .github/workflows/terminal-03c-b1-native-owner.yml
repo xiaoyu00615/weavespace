@@ -1,7 +1,7 @@
 name: WeaveSpace TERMINAL-03C-B1 Windows native owner
 on:
   push:
-    branches: [feat/terminal-03c-b1-native-owner-red, feat/terminal-03c-b2-pty-red, feat/terminal-03c-c1-tree-verify, feat/terminal-03c-c2-fault-red, feat/terminal-03c-c2-lifetime-guard-red, feat/terminal-03c-c2-g2-guarded-owner-red, feat/terminal-03d-a-approval-red, feat/terminal-03d-b1-runtime-red, feat/terminal-03d-b2-local-approval-red, feat/terminal-03d-b2-client-red, feat/terminal-03d-c1-operation-red, feat/terminal-03d-c2-lifecycle-red, feat/terminal-03d-c2-local-arbitration, feat/terminal-native-handle-identity, feat/terminal-native-handle-prototype, wip/terminal-handle-prototype-r1, wip/terminal-native-handle-h07, wip/terminal-h08-independent-windows]
+    branches: [feat/terminal-03c-b1-native-owner-red, feat/terminal-03c-b2-pty-red, feat/terminal-03c-c1-tree-verify, feat/terminal-03c-c2-fault-red, feat/terminal-03c-c2-lifetime-guard-red, feat/terminal-03c-c2-g2-guarded-owner-red, feat/terminal-03d-a-approval-red, feat/terminal-03d-b1-runtime-red, feat/terminal-03d-b2-local-approval-red, feat/terminal-03d-b2-client-red, feat/terminal-03d-c1-operation-red, feat/terminal-03d-c2-lifecycle-red, feat/terminal-03d-c2-local-arbitration, feat/terminal-native-handle-identity, feat/terminal-native-handle-prototype, wip/terminal-handle-prototype-r1, wip/terminal-native-handle-h07, wip/terminal-h08-independent-windows, wip/terminal-h02-inner-native-20261219]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
-          fetch-depth: ${{ (github.ref_name == 'feat/terminal-native-handle-identity' || (github.ref_name == 'feat/terminal-native-handle-prototype' || github.ref_name == 'wip/terminal-handle-prototype-r1' || (github.ref_name == 'wip/terminal-native-handle-h07' || github.ref_name == 'wip/terminal-h08-independent-windows'))) && '0' || '1' }}
+          fetch-depth: ${{ (github.ref_name == 'feat/terminal-native-handle-identity' || (github.ref_name == 'feat/terminal-native-handle-prototype' || github.ref_name == 'wip/terminal-handle-prototype-r1' || (github.ref_name == 'wip/terminal-native-handle-h07' || (github.ref_name == 'wip/terminal-h08-independent-windows' || github.ref_name == 'wip/terminal-h02-inner-native-20261219')))) && '0' || '1' }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -39,7 +39,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'native lock changed' }
       - name: Terminal native launcher build and bounded launch contract
         id: native_launcher
-        if: ${{ !cancelled() && steps.native_install.outcome == 'success' && (github.ref_name == 'wip/terminal-native-handle-h07' || github.ref_name == 'wip/terminal-h08-independent-windows') }}
+        if: ${{ !cancelled() && steps.native_install.outcome == 'success' && (github.ref_name == 'wip/terminal-native-handle-h07' || (github.ref_name == 'wip/terminal-h08-independent-windows' || github.ref_name == 'wip/terminal-h02-inner-native-20261219')) }}
         run: |
           node tools/build-terminal-launcher-native.mjs
           if ($LASTEXITCODE -ne 0) { throw 'terminal native launcher build failed' }
@@ -48,7 +48,7 @@ jobs:
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/terminal-native-launch-exit-code.txt"
           if ($rc -ne 0) { throw 'terminal native launch contract failed' }
       - name: Terminal private channel contract
-        if: ${{ !cancelled() && steps.native_install.outcome == 'success' && (github.ref_name == 'wip/terminal-native-handle-h07' || github.ref_name == 'wip/terminal-h08-independent-windows') }}
+        if: ${{ !cancelled() && steps.native_install.outcome == 'success' && (github.ref_name == 'wip/terminal-native-handle-h07' || (github.ref_name == 'wip/terminal-h08-independent-windows' || github.ref_name == 'wip/terminal-h02-inner-native-20261219')) }}
         run: |
           node --experimental-strip-types --test --test-timeout=60000 tests/spikes/terminal/contracts/terminal-channel.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/terminal-channel.tap"
           $rc=$LASTEXITCODE
@@ -188,7 +188,7 @@ jobs:
           if ($rc -ne 0) { throw 'creation-time HANDLE feasibility prototype failed' }
       - name: H07 creator death and suspended-assign negative control (pwsh + PS5.1)
         id: h07_verify
-        if: ${{ !cancelled() && steps.native_install.outcome == 'success' && (github.ref_name == 'wip/terminal-native-handle-h07' || github.ref_name == 'wip/terminal-h08-independent-windows') }}
+        if: ${{ !cancelled() && steps.native_install.outcome == 'success' && (github.ref_name == 'wip/terminal-native-handle-h07' || (github.ref_name == 'wip/terminal-h08-independent-windows' || github.ref_name == 'wip/terminal-h02-inner-native-20261219')) }}
         run: |
           & tests/spikes/terminal/run-handle-creator-crash.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE 'handle-creator-crash')
           if ($LASTEXITCODE -ne 0) { throw 'H07 pwsh creator-exit verification failed' }
@@ -197,7 +197,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'H07 PowerShell 5.1 creator-exit verification failed' }
       - name: H08-RED-01 inherited outer Job and Host-only last-handle close
         id: h08_red01
-        if: ${{ !cancelled() && steps.h07_verify.outcome == 'success' && (github.ref_name == 'wip/terminal-native-handle-h07' || github.ref_name == 'wip/terminal-h08-independent-windows') }}
+        if: ${{ !cancelled() && steps.h07_verify.outcome == 'success' && (github.ref_name == 'wip/terminal-native-handle-h07' || (github.ref_name == 'wip/terminal-h08-independent-windows' || github.ref_name == 'wip/terminal-h02-inner-native-20261219')) }}
         run: |
           & tests/spikes/terminal/run-handle-inherited-outer.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE 'handle-inherited-outer')
           if ($LASTEXITCODE -ne 0) { throw 'H08 inherited outer Job verification failed under pwsh' }
@@ -206,7 +206,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'H08 inherited outer Job verification failed under PowerShell 5.1' }
       - name: H08-RED-04A exact frame bounds, queue cap, canary and environment
         id: h08_red04a
-        if: ${{ !cancelled() && steps.h08_red01.outcome == 'success' && (github.ref_name == 'wip/terminal-native-handle-h07' || github.ref_name == 'wip/terminal-h08-independent-windows') }}
+        if: ${{ !cancelled() && steps.h08_red01.outcome == 'success' && (github.ref_name == 'wip/terminal-native-handle-h07' || (github.ref_name == 'wip/terminal-h08-independent-windows' || github.ref_name == 'wip/terminal-h02-inner-native-20261219')) }}
         run: |
           & tests/spikes/terminal/run-handle-pipe-prototype.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE 'handle-pipe-prototype')
           if ($LASTEXITCODE -ne 0) { throw 'H08 bounded pipe verification failed under pwsh' }
@@ -215,7 +215,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'H08 bounded pipe verification failed under PowerShell 5.1' }
       - name: H08-RED-03 async native work, abort and late-result cleanup
         id: h08_red03
-        if: ${{ !cancelled() && steps.h08_red04a.outcome == 'success' && (github.ref_name == 'wip/terminal-native-handle-h07' || github.ref_name == 'wip/terminal-h08-independent-windows') }}
+        if: ${{ !cancelled() && steps.h08_red04a.outcome == 'success' && (github.ref_name == 'wip/terminal-native-handle-h07' || (github.ref_name == 'wip/terminal-h08-independent-windows' || github.ref_name == 'wip/terminal-h02-inner-native-20261219')) }}
         run: |
           node tools/build-terminal-async-probe.mjs
           if ($LASTEXITCODE -ne 0) { throw 'H08 async native probe build failed' }
@@ -223,7 +223,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'H08 async native cancellation probe failed' }
       - name: H08-RED-04B forced Owner/Worker exit and nested Job cleanup
         id: h08_red04b
-        if: ${{ !cancelled() && steps.h08_red03.outcome == 'success' && (github.ref_name == 'wip/terminal-native-handle-h07' || github.ref_name == 'wip/terminal-h08-independent-windows') }}
+        if: ${{ !cancelled() && steps.h08_red03.outcome == 'success' && (github.ref_name == 'wip/terminal-native-handle-h07' || (github.ref_name == 'wip/terminal-h08-independent-windows' || github.ref_name == 'wip/terminal-h02-inner-native-20261219')) }}
         run: |
           & tests/spikes/terminal/run-handle-owner-worker-crash.ps1 -Evidence (Join-Path $env:SPIKE_EVIDENCE 'handle-owner-worker-crash')
           if ($LASTEXITCODE -ne 0) { throw 'H08 forced Owner/Worker crash cleanup failed under pwsh' }
@@ -232,7 +232,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'H08 forced Owner/Worker crash cleanup failed under PowerShell 5.1' }
       - name: H08-RED-04C command-line and environment fail-closed bounds
         id: h08_red04c
-        if: ${{ !cancelled() && steps.h08_red04b.outcome == 'success' && (github.ref_name == 'wip/terminal-native-handle-h07' || github.ref_name == 'wip/terminal-h08-independent-windows') }}
+        if: ${{ !cancelled() && steps.h08_red04b.outcome == 'success' && (github.ref_name == 'wip/terminal-native-handle-h07' || (github.ref_name == 'wip/terminal-h08-independent-windows' || github.ref_name == 'wip/terminal-h02-inner-native-20261219')) }}
         run: |
           node tests/spikes/terminal/native/run-launch-bounds-probe.mjs (Join-Path $env:SPIKE_EVIDENCE 'launch-bounds')
           if ($LASTEXITCODE -ne 0) { throw 'H08 native launch-boundary verification failed' }

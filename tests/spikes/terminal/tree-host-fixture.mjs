@@ -17,8 +17,8 @@ const require=createRequire(import.meta.url);
 const profileId=mode==='interrupt'?'windows-powershell-5.1':'cmd';
 if(faultModes.includes(mode))writeFileSync(join(root,'fault-mode.txt'),mode);
 const adapter=createWindowsPtyAdapter({ptyModuleEntry:require.resolve('node-pty'),
-  jobModuleEntry:require.resolve(faultModes.includes(mode)?'./fault-job-fixture.cjs':'@seydx/win-job'),
-  cwd:root,profileId,startupMs:20000,cleanupMs:8000});
+  cwd:root,profileId,startupMs:20000,cleanupMs:8000},
+  faultModes.includes(mode)?require.resolve('./fault-launcher-fixture.cjs'):undefined);
 const deadline=ms=>fn=>{const t=setTimeout(fn,ms);return ()=>clearTimeout(t);};
 const s=createSessionSupervisor({limits:{maxActive:1,maxRecords:2},acquire:adapter.acquire,
   scheduleStartupDeadline:deadline(25000),scheduleDeadline:deadline(12000)});

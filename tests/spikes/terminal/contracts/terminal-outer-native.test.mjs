@@ -14,6 +14,7 @@ import {
   createTerminalChannelSpec,
   encodeChannelEnvironment,
   decodeChannelEnvironment,
+  workerEnvironment,
   TERMINAL_CHANNEL_ENV
 } from '../../../../plugins/terminal/host/windows-owner-protocol.ts';
 import {
@@ -23,8 +24,7 @@ import {
 import {createWindowsOwnerAdapter} from '../../../../plugins/terminal/host/windows-owner.ts';
 
 const require = createRequire(import.meta.url);
-const jobModuleEntry = require.resolve('@seydx/win-job');
-const envWorker = fileURLToPath(new URL('../outer-env-worker-fixture.cjs', import.meta.url));
+const envWorker = fileURLToPath(new URL('../outer-env-worker-fixture.mjs', import.meta.url));
 const handle = Object.freeze({sessionId: 'h02-outer', generation: 1});
 
 async function freshDir(t) {
@@ -99,7 +99,7 @@ test('H02-O03 missing native launcher refuses before any owner process or inner 
   const dir = await freshDir(t);
   const report = join(dir, 'inner-report.json');
   const acquire = createWindowsOwnerAdapter({
-    workerEntry: envWorker, workerArgs: [report], jobModuleEntry,
+    workerEntry: envWorker, workerArgs: [report],
     startupMs: 5000, cleanupMs: 5000
   }, undefined, undefined, join(dir, 'missing-launcher.node'));
   const controller = new AbortController();
@@ -113,7 +113,7 @@ test('H02-O04 unsupported launch verdict returns not-acquired without notifying 
   const dir = await freshDir(t);
   const report = join(dir, 'inner-report.json');
   const acquire = createWindowsOwnerAdapter({
-    workerEntry: envWorker, workerArgs: [report], jobModuleEntry,
+    workerEntry: envWorker, workerArgs: [report],
     startupMs: 5000, cleanupMs: 5000
   }, undefined, Object.freeze({supported: false, reason: 'unsupported-windows-build'}));
   const controller = new AbortController();
@@ -123,11 +123,11 @@ test('H02-O04 unsupported launch verdict returns not-acquired without notifying 
   assert.equal(existsSync(report), false);
 });
 
-test('H02-O05 inner worker receives no terminal channel or token environment', async (t) => {
+test('H02-O05 inner worker receives only its own fresh channel credential, never another WEAVESPACE variable', async (t) => {
   const dir = await freshDir(t);
   const report = join(dir, 'inner-report.json');
   const acquire = createWindowsOwnerAdapter({
-    workerEntry: envWorker, workerArgs: [report], jobModuleEntry,
+    workerEntry: envWorker, workerArgs: [report],
     startupMs: 8000, cleanupMs: 8000
   });
   const controller = new AbortController();
@@ -140,8 +140,20 @@ test('H02-O05 inner worker receives no terminal channel or token environment', a
     controller.abort();
   }
   const observed = JSON.parse(await readFile(report, 'utf8'));
-  assert.deepEqual(observed.keys, []);
+  assert.deepEqual(observed.keys, [TERMINAL_CHANNEL_ENV]);
+  assert.equal(observed.specValid, true);
+  assert.equal(observed.tokenLength, 64);
   assert.equal(Object.prototype.hasOwnProperty.call(process.env, TERMINAL_CHANNEL_ENV), false);
+  const inner = createTerminalChannelSpec();
+  const outerCanary = JSON.stringify({pipe: '\\\\.\\pipe\\weavespace-terminal-' + 'a'.repeat(32), token: 'b'.repeat(64)});
+  const built = workerEnvironment(false, inner, {
+    SystemRoot: 'C:\\Windows',
+    WEAVESPACE_TERMINAL_CHANNEL: outerCanary,
+    WEAVESPACE_OUTER_SECRET: 'must-not-leak'
+  });
+  assert.deepEqual(Object.keys(built).filter((key) => /^WEAVESPACE_/i.test(key)), [TERMINAL_CHANNEL_ENV]);
+  assert.deepEqual(decodeChannelEnvironment(built[TERMINAL_CHANNEL_ENV]), inner);
+  assert.notEqual(decodeChannelEnvironment(built[TERMINAL_CHANNEL_ENV]).token, 'b'.repeat(64));
 });
 
 test('H02-O07 failed membership proof terminates and closes without ever resuming the owner', async (t) => {
@@ -151,7 +163,11 @@ test('H02-O07 failed membership proof terminates and closes without ever resumin
   await writeFile(fake, `const fs=require('node:fs');
 const mark=(name)=>fs.appendFileSync(${JSON.stringify(marker)},name+'\\n');
 module.exports={supported:true,
-  createJob(){mark('createJob');return {close(){mark('job.close');},activeCount(){return 0;}};},
+  createJob(){mark('createJob');return {
+    close(){mark('job.close');},
+    activeCount(){return 0;},
+    terminate(){mark('job.terminate');return true;}
+  };},
   launch(){mark('launch');return {
     inJob(){mark('inJob');return false;},
     resume(){mark('resume');return true;},
@@ -161,7 +177,7 @@ module.exports={supported:true,
   };},
   measureCommandLine(){return 1;}};\n`);
   const acquire = createWindowsOwnerAdapter({
-    workerEntry: envWorker, workerArgs: [join(dir, 'unused.json')], jobModuleEntry,
+    workerEntry: envWorker, workerArgs: [join(dir, 'unused.json')],
     startupMs: 5000, cleanupMs: 5000
   }, undefined, undefined, fake);
   const controller = new AbortController();
@@ -195,7 +211,8 @@ test('H02-O08 owner process refuses to boot without a valid private channel envi
 });
 
 test('H02-O06 adapter rejects malformed trusted configuration without invoking getters', () => {
-  const good = {workerEntry: envWorker, workerArgs: ['ready'], jobModuleEntry, startupMs: 5000, cleanupMs: 5000};
+  const good = {workerEntry: envWorker, workerArgs: ['ready'], startupMs: 5000, cleanupMs: 5000};
+  assert.throws(() => createWindowsOwnerAdapter({...good, jobModuleEntry: 'legacy-field-is-gone'}));
   assert.throws(() => createWindowsOwnerAdapter({...good, extra: true}));
   assert.throws(() => createWindowsOwnerAdapter({...good, workerArgs: 'x'}));
   assert.throws(() => createWindowsOwnerAdapter({...good, pty: true}), /Invalid native owner configuration/);
