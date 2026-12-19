@@ -92,6 +92,11 @@ H02 迁移闭环：外层（增量 2b）+ 内层（本增量）都只走“创�
 | TERMINAL-03B-B 双平台 owner 回归 | `50462224282` | `focused (windows-latest)` 与 `focused (ubuntu-latest)` 均成功（步骤 4–18 全部成功） |
 | H07/H08 独立验收回归 | `50462224317` | `h07-harness (pwsh)` 与 `(powershell)` 均成功 |
 
+### 文档提交 `e83d29ec` 的 CI 记录（仅文档变更）
+
+- `50462786420`（H07/H08 独立回归）成功；`50462786540`（双平台）成功；`50462786480`（native-owner）**失败**于步骤 26「H08-RED-04B forced Owner/Worker exit and nested Job cleanup」。
+- 该步骤是未改动的 H08 原型 C#/PowerShell 夹具（`run-handle-owner-worker-crash.ps1`），与 2c 代码无关：同一代码树 `3001834f` 的步骤 26 在 Run `50462224289` 已成功；本地以 pwsh 7 与 Windows PowerShell 5.1 按工作流同样参数复跑该脚本均 2/2 PASS。匿名 API 无法下载 job 日志（403），根因未能从 CI 日志确认；首败记录保留，未放宽任何断言。
+
 ## 7. 边界与下一步
 
 - 未合并 `main`、未发布、未启用 DSH；未开启终端 UI/执行（04/05/06 未做）；未改 AUTH/发布通道。
