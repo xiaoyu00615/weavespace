@@ -118,7 +118,7 @@
 
 - 未合并 `main`、未发布、未启用 DSH；未开放终端生产路由/启动装配；未做物理人工确认。
 - T5「03 收口」清单剩余：
-  1. 独立于 runner Job 的 Windows 实测（生产原生启动链，非仅 H07/H08 原型；需 Windows Sandbox 人工执行）；
+  1. 独立于 runner Job 的 Windows 实测（生产原生启动链，非仅 H07/H08 原型；需 Windows Sandbox 人工执行）——验收包已备（固定提交 `d319dcd7`，见 `docs/evidence/terminal/t5-03-gate3-sandbox-package.md`），待人工运行；
   2. 本机审批与父 IPC 竞争（含跨 Host / parent-prompt 隔离裁决）；
   3. 01C/03D 安全表面问题按用户裁决闭环（已定 G-TERM 方案 A，需落威胁模型与负对照）；
   4. 03 收口汇总复验与文档。
