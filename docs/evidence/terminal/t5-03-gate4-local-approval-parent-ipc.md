@@ -2,7 +2,7 @@
 
 日期：2026-12-22
 分支：`wip/terminal-t5-03-closure-20261219`
-固定提交：自动化 `091adaf03cdc2491d1a0e1de615d7f205d9c309f`（父 `abc03970`）；人工验收包 `50af8fdbd2f32d86d98d884428cf6c8e80851cac`（先修运行器导入 `faf884dd`，再修入口脚本路径 `50af8fdb`，见 §6 首败）
+固定提交：自动化 `091adaf03cdc2491d1a0e1de615d7f205d9c309f`（父 `abc03970`）；人工验收包 `cfdc565c5d0c91f1330162b0696d6942ce26642f`（先修运行器导入 `faf884dd`，再修入口脚本路径 `50af8fdb`，再修子夹具输入输出接线 `cfdc565c`，见 §6 首败）
 状态：**自动化部分 PASS（审计/裁决/父提示关闭确认修复/负对照）；物理本机审批（真实弹窗人工操作）= NOT_RUN，验收包已生成待在 Windows Sandbox 运行；生产路由未开放**
 
 ## 1. 范围与依据
@@ -80,25 +80,27 @@
 
 ## 6. 物理本机审批人工验收包（待运行）
 
-宿主机位置：`D:\Workspace\projects\weavespace-t5-gate4-sandbox-v3\`（约 190 MB，勿提交仓库；旧 `…-gate4-sandbox`、`…-gate4-sandbox-v2` 因沙盒仍开着被占用且各含一次首败，故依次重建）：
+宿主机位置：`D:\Workspace\projects\weavespace-t5-gate4-sandbox-v4\`（约 190 MB，勿提交仓库；旧 `…-gate4-sandbox`、`…-v2`、`…-v3` 因沙盒仍开着被占用且各含一次首败，故依次重建）：
 
 ```
-weavespace-t5-gate4-sandbox-v3\
+weavespace-t5-gate4-sandbox-v4\
   WeaveSpace-T5-Gate4.wsb        双击启动 Windows Sandbox（Networking=Disable，剪贴板禁用）
   bundle\                        映射到沙盒桌面 C:\Users\WDAGUtilityAccount\Desktop\gate4bundle
     run-gate4.cmd                沙盒内双击入口
     README.txt                   沙盒内操作说明
     evidence\                    结果写回（宿主机可见）
     tools\node-v22.23.5-win-x64\ 便携 Node v22.23.5
-    repo\                        固定提交 50af8fdb 的干净运行时子集 + node_modules + 包内构建的 terminal_launcher.node
-      t5-gate4-manifest.json     清单：commit、1181 个源文件 SHA-256、启动器 SHA-256（716fe323…）、便携 Node 版本
+    repo\                        固定提交 cfdc565c 的干净运行时子集 + node_modules + 包内构建的 terminal_launcher.node
+      t5-gate4-manifest.json     清单：commit、1181 个源文件 SHA-256、启动器 SHA-256（30e451b3…）、便携 Node 版本
 ```
 
 **保留首败（沙盒第一次运行 `091adaf0` 首包）**：`bundle\evidence\run-20261221-164445` 与 `run-20261221-164735` 两个目录为空；控制台在 `run-t5-gate4.cmd` 清单校验通过、建好 `run-*` 后，Node 立即报 `ERR_MODULE_NOT_FOUND` 退出——`t5-gate4-approval-runner.mjs` 里 `import {attachAiModeTerminal} from '../../../../tools/dev/ai-mode-terminal.mjs'` 多写了一级 `../`（从 `repo/tests/acceptance/fixtures` 出发应为三级到 `repo`）。顶层 import 失败发生在 `try` 之前，所以既没进交互也没写出证据 JSON。修复：改为 `'../../../tools/dev/ai-mode-terminal.mjs'`（提交 `faf884dd`）。
 
 **保留首败（沙盒第二次运行 `faf884dd` 的 v2 包，`run-20261221-165601`）**：清单通过后 Node 报 `Cannot find module 'C:\...\gate4bundle\repo\tests\spikes\acceptance\fixtures\t5-gate4-approval-runner.mjs'`——`tests/spikes/terminal/run-t5-gate4.ps1` 用 `Join-Path $here '..\acceptance\fixtures\…'` 拼接运行器路径，`$here` 是 `tests/spikes/terminal`，少了一级，实际落到了 `tests/spikes/acceptance\fixtures`。修复：改为 `'..\..\acceptance\fixtures\t5-gate4-approval-runner.mjs'`（提交 `50af8fdb`）。
 
-**v3 包本地预检（50af8fdb，包内便携 Node 22.23.5）**：清单 1181 文件 0 坏、启动器 `716fe323…` 哈希一致；包内 `run-t5-gate4.ps1` 能输出 `bundle manifest ok`、建好 `run-*`、打印标题与固定提交 `50af8fdb` 并进入 `TEST-ONLY` 与首个用例提示（管道提前 EOF 才出现 unsettled top-level await，交互控制台不会），证据 JSON 写出 `commit=50af8fdb`；子夹具 `--project='bad/project'` 输出 `reservation rejected: invalid`、`started:false`。
+**保留首败（沙盒第三次运行 `50af8fdb` 的 v3 包，`run-20261221-170006`）**：运行器与 `allow` 用例的弹窗都正常出现，点「允许本次启动」后会话确实启动（`started:true`），但随即报 `Expected values to be strictly equal: false !== true`、`markerObserved:false`、`closeStatus:null`、`phaseFinal:"running"`。原因：`t5-gate4-approval-child.mjs` 误以为 `gate.begin()` 返回带 `handle`（其实门禁按安全设计不暴露句柄），`adapter.write(reservation.handle,…)` 恒返回 false。修复：子夹具给门禁注入 `operations` 端口（`write/resize/interrupt/drainOutput` 全部来自 `adapter`），写入与读输出都改走 `gate.operate(client,{sessionId,snapshot.generation,kind:'write'|'drain'})`（提交 `cfdc565c`）。用自动批准变体在仓库与 v4 包内各实测一次生产链：`started:true, markerObserved:true, closeStatus:"released", phaseFinal:"closed"`（dialogMs≈560 ms，exit 0）。
+
+**v4 包本地预检（cfdc565c，包内便携 Node 22.23.5）**：清单 1181 文件 0 坏、启动器 `30e451b3…` 哈希一致；包内 `run-t5-gate4.ps1` 能输出 `bundle manifest ok`、建好 `run-*`、打印标题与固定提交 `cfdc565c` 并进入 `TEST-ONLY` 与首个用例提示（管道提前 EOF 才出现 unsettled top-level await，交互控制台不会），证据 JSON 写出 `commit=cfdc565c`；子夹具 `--project='bad/project'` 输出 `reservation rejected: invalid`、`started:false`；包内自动批准变体跑通 `allow` 全链路（见上）。
 
 八个操作者逐项确认（`operator-observed`）的用例：
 
@@ -113,10 +115,10 @@ weavespace-t5-gate4-sandbox-v3\
 
 测试者步骤：
 
-1. 关闭旧沙盒窗口（映射了旧 `weavespace-t5-gate4-sandbox` / `…-v2` 的那个），双击 `D:\Workspace\projects\weavespace-t5-gate4-sandbox-v3\WeaveSpace-T5-Gate4.wsb`。
+1. 关闭旧沙盒窗口（映射了旧 `…-gate4-sandbox` / `…-v2` / `…-v3` 的那个），双击 `D:\Workspace\projects\weavespace-t5-gate4-sandbox-v4\WeaveSpace-T5-Gate4.wsb`。
 2. 沙盒桌面打开 `gate4bundle`，双击 `run-gate4.cmd`。
 3. 控制台输入 `TEST-ONLY` 回车，按屏幕提示逐项操作弹窗并按提示输入 `y` 确认；全部通过时最后显示 `T5 GATE 4 OPERATOR ACCEPTANCE PASS`。若中途失败或不确定，**不要重跑**，直接保留结果回传（保留首败）。
-4. 关闭沙盒后，把宿主机 `D:\Workspace\projects\weavespace-t5-gate4-sandbox-v3\bundle\evidence\run-<UTC时间戳>\gate4-approval-evidence.json` 发回；本轮将据此回填本文件并提交证据。
+4. 关闭沙盒后，把宿主机 `D:\Workspace\projects\weavespace-t5-gate4-sandbox-v4\bundle\evidence\run-<UTC时间戳>\gate4-approval-evidence.json` 发回；本轮将据此回填本文件并提交证据。
 
 验收包本地预检：清单 1181 文件哈希与启动器哈希逐一核对通过（`launcher match=True`）；`run-t5-gate4.ps1` PowerShell 解析 0 错误；CI 环境变量存在时启动即拒绝（`T5 GATE 4 ERROR: T5 gate 4 refuses CI`，exit 1）。
 
