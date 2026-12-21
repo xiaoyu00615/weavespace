@@ -132,9 +132,13 @@ function createChannel(socket: net.Socket, initial: Buffer): TerminalChannel {
       if (closed) return false;
       const frame = encodeFrame(message);
       pendingWrites++;
-      let ok = false;
       try {
-        ok = socket.write(frame, (error) => {
+        // A queued write below or above the socket high-water mark was accepted.
+        // Callers bound in-flight frames with their own credits and use flush()
+        // to await OS-pipe drainage; false means closed or faulted, never a
+        // merely buffered frame (returning socket.write's boolean would make
+        // callers misread backpressure as failure and retry/duplicate input).
+        socket.write(frame, (error) => {
           pendingWrites--;
           if (error) {
             if (!closed) finish('closed');
@@ -147,7 +151,7 @@ function createChannel(socket: net.Socket, initial: Buffer): TerminalChannel {
         finish('protocol-fault');
         return false;
       }
-      return ok;
+      return true;
     },
     flush(timeoutMs = 5000) {
       if (typeof timeoutMs !== 'number' || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000) {

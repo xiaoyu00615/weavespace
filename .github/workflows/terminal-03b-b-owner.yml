@@ -104,6 +104,13 @@ jobs:
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/shutdown-policy-exit-code.txt"
           if ($rc -ne 0) { throw 'terminal shutdown policy tests failed' }
+      - name: Terminal input budget GREEN and backpressure controls (inert)
+        if: success()
+        run: |
+          node --experimental-strip-types --test --test-timeout=15000 tests/spikes/terminal/contracts/terminal-input-budget.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/input-budget.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/input-budget-exit-code.txt"
+          if ($rc -ne 0) { throw 'terminal input budget tests failed' }
       - name: Fixed PRE and candidate full-tree native dialog consumer inventory
         if: success() && (github.ref_name == 'feat/terminal-03d-c2-local-arbitration' || github.ref_name == 'feat/terminal-native-handle-identity' || (github.ref_name == 'feat/terminal-native-handle-prototype' || github.ref_name == 'wip/terminal-handle-prototype-r1' || (github.ref_name == 'wip/terminal-native-handle-h07' || (github.ref_name == 'wip/terminal-h08-independent-windows' || (github.ref_name == 'wip/terminal-h02-inner-native-20261219' || github.ref_name == 'wip/terminal-t5-03-closure-20261219')))))
         run: |

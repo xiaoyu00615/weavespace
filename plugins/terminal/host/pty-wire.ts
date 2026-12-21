@@ -2,6 +2,8 @@ import {exactData} from '../../../packages/contracts/terminal.ts';
 import type {TerminalSessionHandle} from './session-registry.ts';
 
 export const PTY_INPUT_BYTES=4096, PTY_OUTPUT_BYTES=131072, PTY_CREDITS=16;
+// Host-side input budget: 64 KiB burst, 4 KiB/s sustained refill, 8 MiB per-session ceiling.
+export const PTY_INPUT_BURST_BYTES=65536, PTY_INPUT_REFILL_BYTES_PER_SECOND=4096, PTY_INPUT_TOTAL_BYTES=8388608;
 export type PtyFrame =
   | {kind:'write';seq:number;text:string}
   | {kind:'resize';seq:number;cols:number;rows:number}
