@@ -69,7 +69,7 @@ try {
 
     Write-Host ('T5 gate 4 run directory: ' + $runDir)
     Write-Host ('windowsBuild=' + $build + ' node=' + $nodeVersion + ' ps=' + $psVersion)
-    $runner = Join-Path $here '..\acceptance\fixtures\t5-gate4-approval-runner.mjs'
+    $runner = Join-Path $here '..\..\acceptance\fixtures\t5-gate4-approval-runner.mjs'
     & $node '--experimental-strip-types' $runner ('--evidence=' + $runDir)
     $rc = $LASTEXITCODE
     Write-Host ''
