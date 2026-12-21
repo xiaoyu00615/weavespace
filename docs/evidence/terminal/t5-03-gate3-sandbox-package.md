@@ -1,9 +1,9 @@
 # T5（03 收口）门禁 3：独立于 runner Job 的 Windows 实测 · Windows Sandbox 验收包
 
-日期：2026-12-21
+日期：2026-12-21（证据回填 2026-12-22）
 分支：`wip/terminal-t5-03-closure-20261219`
 包内固定提交：`d319dcd7616ae3a5e6891832e245a9f2b3233fa0`（`09c9113e` 引入验收包，`27f00b93`/`d319dcd7` 修脚本编码与 cmd 行拼接）
-状态：**验收包已生成；门禁 3 本身 = NOT_RUN（等待测试者在 Windows Sandbox 人工运行并回传证据）；生产路由未开放**
+状态：**门禁 3 PASS（2026-12-21T16:04:12Z–16:04:34Z，测试者在 Windows Sandbox build 26100 一次运行通过，`independentMode=true`）；生产路由未开放**
 
 ## 1. 范围与依据
 
@@ -55,7 +55,7 @@ weavespace-t5-gate3-sandbox\
    - 预期最后显示 `T5 GATE 3 PASS`、退出码 0；窗口停在 `Press any key to close this window`。
    - 若显示 `T5 GATE 3 FAIL` 或 `T5 GATE 3 ERROR`：**不要重复运行**，直接关闭窗口，把输出目录和窗口文字（截图/抄录）一起回传，按“保留首败”处理。
 4. 关闭窗口并关闭沙盒（沙盒内数据自动销毁；宿主机 `bundle\evidence\` 保留）。
-5. 把宿主机目录 `D:\Workspace\projects\weavespace-t5-gate3-sandbox\bundle\evidence\run-<UTC时间戳>\` 整个打包发回（至少 `summary.json`；同目录 `observation-*.json`、`runner-result.json`、`observe-reply-*.json` 是原始证据）。本次结果回填到本文档后，门禁 3 才算有独立证据。
+5. 把宿主机目录 `D:\Workspace\projects\weavespace-t5-gate3-sandbox\bundle\evidence\run-<UTC时间戳>\` 整个打包发回（至少 `summary.json`；同目录 `observation-*.json`、`runner-result.json`、`observe-reply-*.json` 是原始证据）。本次回填见 §5。
 
 沙盒里 `run-gate3.cmd` 等价于（仅供理解，不需要手敲）：
 
@@ -81,7 +81,27 @@ powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "<bundle>\repo\t
 - 监督者退出后：其遗留后代数为 0；整轮结束时命令行含 `windows-owner-process.ts` / `windows-pty-worker.ts` / `t5-gate3-holder.mjs` 的残留进程数为 0；
 - 以上全部通过才写 `status='pass'` 并退出 0；`summary.json` 记录环境（OS build、PS 版本、Node 版本/路径、是否交互式会话、sessionId）、清单摘要、监督者 Job 归属、runner 原始结果、全部 cases、残留列表。
 
-## 5. 本地干跑记录（不是独立证据，仅验证脚本机械正确）
+## 5. 独立 Windows Sandbox 实测结果（门禁 3 PASS）
+
+测试者回传：`bundle\evidence\run-20261221-160418.zip`（宿主机路径，未入库）；原始证据已归档至 [t5-03-gate3-sandbox/](t5-03-gate3-sandbox/)（`summary.json`、`runner-result.json`、`observation-*.json`、`observe-reply-*.json`、`observe-request-*.json`、`kill-holder-ready.json`）。
+
+环境：Windows Sandbox 一次性干净账户、交互桌面、网络已禁用；OS `10.0.26100.0` / build `26100` x64；Windows PowerShell `5.1.26100.10248`；包内便携 Node `v22.23.5`；node-pty `1.1.0`；`userInteractive=true`、`sessionId=1`、`ciPresent=false`。
+
+执行方式：双击 `WeaveSpace-T5-Gate3.wsb` → 桌面 `gate3bundle\run-gate3.cmd`。**一次运行通过，无首败**（启动至结束约 22 秒：`16:04:12.210Z`–`16:04:34.268Z`）。
+
+摘要（`summary.json`）：`status=pass`、`independentMode=true`、`localDryRun=false`、`commit=d319dcd7`、`manifest.filesChecked=1176`、`manifestSha256=32dc1ac8…`、`nativeLauncherSha256=1320b9c5…`、`error=null`、`residualTerminalProcesses=[]`。
+
+监督者 Job 归属：`wrapperPsInAnyJob=false`；Node 监督者（pid 2304）`runnerInAnyJob=false`；观察握手服务 2 次；`runnerExitCode=0`；`runnerLeftoverPids=[]`。
+
+| 用例 | 结果 | 关键证据 |
+| --- | --- | --- |
+| `cmd-production-session` | PASS（4011 ms） | 外部快照：owner node pid 2836（父 2304）→ conhost 2872 + worker node 5884（父 2836）→ conhost 1840/2324 + `cmd.exe` 3916（父 5884）；全部 `inAnyJob=true`，`supervisorInAnyJob=false`；输出标记命中；关闭 `released`、`shutdown` `released` |
+| `ps51-production-session` | PASS（7104 ms） | owner node 6668 → conhost 6652 + worker node 5544 → conhost 5548/4844 + `powershell.exe` 5248；全部 `inAnyJob=true`；PS 5.1 身份、Unicode `中文` 往返、resize `101x37`、阻塞命令 Ctrl+C 后提示符恢复并继续输入均通过；关闭/`shutdown` 均 `released` |
+| `host-hard-kill-job-cascade` | PASS | holder 监督者 pid 5160 `holderInAnyJob=false`；杀前 1 owner（3568）+ 1 worker（1540）+ 1 `cmd.exe`（6532）+ conhost 均在 Job；`Process.Kill()` 硬杀后 **80 ms** 后代树清空，零幸存者 |
+
+结论：在非 CI、监督者不在任何 Job 的交互 Windows 环境中，生产原生启动链（Host → 原生 owner → 原生 worker → node-pty shell）建立的两层 Job 归属、会话功能与释放证明全部成立；硬杀监督者后仅靠 Job 级联在 80 ms 内清理整棵进程树，不依赖任何清理代码或 runner 外围 Job。
+
+## 6. 本地干跑记录（不是独立证据，仅验证脚本机械正确）
 
 用包内便携 Node 22.23.5 + 包内脚本、宿主机 Windows 11 x64 build 26200 以 `-LocalDryRun` 跑通整包（含清单校验）；原始摘要见 [t5-03-gate3-local-dry-run.json](t5-03-gate3-local-dry-run.json)：
 
@@ -99,21 +119,20 @@ powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "<bundle>\repo\t
 因此同一份包在本地以**独立模式**（不带 `-LocalDryRun`）运行，按设计在启动前拒绝：
 `T5 GATE 3 ERROR: T5 gate 3 independent supervisor already belongs to a Job`（exit 1）。这正好证明“监督者不在 Job”不是纸面假设，而是硬门禁。独立证据必须在 Windows Sandbox 交互桌面里取得，本地干跑不能代替。
 
-## 6. 保留的首败与打包过程修复
+## 7. 保留的首败与打包过程修复
 
 - **首败 1（编码）**：`Prepare-T5Gate3Sandbox.ps1` 首次在 Windows PowerShell 5.1 运行即解析失败——脚本含中文字符串但为 UTF-8 无 BOM，PS 5.1 按系统 ANSI（GBK）读取导致乱码与语法错误。修复：脚本保存为 UTF-8 with BOM（`27f00b93`），逻辑未改。
 - **首败 2（cmd 行拼接）**：首个成功生成的包（`27f00b93` 之前那次尝试的输出已核对）里 `run-gate3.cmd` 的 `echo Fixed commit:` 与 commit 被拆成两行——PowerShell 逗号优先级高于 `+`，`'echo Fixed commit: ' + $commit,` 被解析为两个数组元素。修复：加括号 `('echo Fixed commit: ' + $commit),`（`d319dcd7`）并 `-Force` 重打包；当前交付包为 `d319dcd7`。
 - 两次均未放宽任何验收断言。
 
-## 7. 边界与未完成项
+## 8. 边界与未完成项
 
-- 本文件提交时门禁 3 = **NOT_RUN**：没有沙盒运行证据，不得据此宣称独立 Windows 实测通过。
-- 验收包只覆盖 Windows 11 x64 build 26100（沙盒镜像）这一环境；其他声明支持的 Windows 构建未复验。
-- 沙盒内的 `Win32_Process` 快照与 `Add-Type`（.NET Framework 编译器）行为与本地一致的前提由本节运行结果检验；若沙盒内失败，保留输出即为有效首败。
+- 门禁 3 已由 Windows Sandbox 独立实测 PASS（§5）；该证据只覆盖 Windows 11 x64 build 26100（沙盒镜像）这一环境，其他声明支持的 Windows 构建未复验。
+- 沙盒内运行由测试者发起（双击 `.wsb` 与 `run-gate3.cmd`），未做屏幕录制；证据为运行器自动写出的 `summary.json` 及原始观察文件，未人工改写。
+- `host-hard-kill-job-cascade` 只硬杀了监督者进程（`Process.Kill()`），不是断电/系统崩溃测试。
 - 未合并 `main`、未发布、未启用 DSH、未开放终端生产路由（保持 `main` `04ffbe13` 不动）。
 - T5「03 收口」清单剩余：
-  1. 本验收包在 Windows Sandbox 人工运行并回填结果（门禁 3）；
-  2. 本机审批与父 IPC 竞争（含跨 Host / parent-prompt 隔离裁决）（门禁 4）；
-  3. 01C/03D 安全表面按用户裁决的 G-TERM 方案 A 落威胁模型与负对照（门禁 5）；
-  4. 03 收口汇总复验与文档。
+  1. 本机审批与父 IPC 竞争（含跨 Host / parent-prompt 隔离裁决）（门禁 4）；
+  2. 01C/03D 安全表面按用户裁决的 G-TERM 方案 A 落威胁模型与负对照（门禁 5）；
+  3. 03 收口汇总复验与文档。
 - 之后是 T6（04 UI，xterm）→ T7（05）→ T8（06）→ T9（FINAL 独立审计、批准合入、本机验收）。

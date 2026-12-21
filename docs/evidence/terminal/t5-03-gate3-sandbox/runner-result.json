@@ -1,0 +1,254 @@
+{
+  "kind": "T5 gate 3 production native chain runner",
+  "independentMode": true,
+  "localDryRun": false,
+  "runnerPid": 2304,
+  "nodeVersion": "v22.23.5",
+  "nodePtyVersion": "1.1.0",
+  "windowsBuild": 26100,
+  "platform": "win32",
+  "arch": "x64",
+  "launcherEntry": "C:\\Users\\WDAGUtilityAccount\\Desktop\\gate3bundle\\repo\\plugins\\terminal\\native\\windows\\build\\Release\\terminal_launcher.node",
+  "launcherPresent": true,
+  "launchSupport": {
+    "supported": true,
+    "windowsBuild": 26100
+  },
+  "tokenTag": "DAFC2420",
+  "startedAt": "2026-12-21T16:04:19.465Z",
+  "finishedAt": "2026-12-21T16:04:30.598Z",
+  "status": "pass",
+  "preflight": {
+    "ok": true,
+    "problems": []
+  },
+  "cases": [
+    {
+      "case": "cmd-production-session",
+      "status": "pass",
+      "durationMs": 4011,
+      "detail": {
+        "profile": "cmd",
+        "started": true,
+        "markerObserved": true,
+        "observation": {
+          "id": "cmd-1",
+          "supervisorInAnyJob": false,
+          "roles": [
+            {
+              "pid": 2836,
+              "parentPid": 2304,
+              "name": "node.exe",
+              "role": "owner",
+              "inAnyJob": true
+            },
+            {
+              "pid": 2872,
+              "parentPid": 2836,
+              "name": "conhost.exe",
+              "role": "conhost",
+              "inAnyJob": true
+            },
+            {
+              "pid": 5884,
+              "parentPid": 2836,
+              "name": "node.exe",
+              "role": "worker",
+              "inAnyJob": true
+            },
+            {
+              "pid": 1840,
+              "parentPid": 5884,
+              "name": "conhost.exe",
+              "role": "conhost",
+              "inAnyJob": true
+            },
+            {
+              "pid": 2324,
+              "parentPid": 5884,
+              "name": "conhost.exe",
+              "role": "conhost",
+              "inAnyJob": true
+            },
+            {
+              "pid": 3916,
+              "parentPid": 5884,
+              "name": "cmd.exe",
+              "role": "shell",
+              "inAnyJob": true
+            }
+          ]
+        },
+        "close": "released",
+        "shutdown": "released"
+      }
+    },
+    {
+      "case": "ps51-production-session",
+      "status": "pass",
+      "durationMs": 7104,
+      "detail": {
+        "profile": "windows-powershell-5.1",
+        "started": true,
+        "powershell51": true,
+        "unicode": true,
+        "resize": "101x37",
+        "interruptRecovered": true,
+        "observation": {
+          "id": "ps51-2",
+          "supervisorInAnyJob": false,
+          "roles": [
+            {
+              "pid": 6668,
+              "parentPid": 2304,
+              "name": "node.exe",
+              "role": "owner",
+              "inAnyJob": true
+            },
+            {
+              "pid": 6652,
+              "parentPid": 6668,
+              "name": "conhost.exe",
+              "role": "conhost",
+              "inAnyJob": true
+            },
+            {
+              "pid": 5544,
+              "parentPid": 6668,
+              "name": "node.exe",
+              "role": "worker",
+              "inAnyJob": true
+            },
+            {
+              "pid": 5548,
+              "parentPid": 5544,
+              "name": "conhost.exe",
+              "role": "conhost",
+              "inAnyJob": true
+            },
+            {
+              "pid": 4844,
+              "parentPid": 5544,
+              "name": "conhost.exe",
+              "role": "conhost",
+              "inAnyJob": true
+            },
+            {
+              "pid": 5248,
+              "parentPid": 5544,
+              "name": "powershell.exe",
+              "role": "shell",
+              "inAnyJob": true
+            }
+          ]
+        },
+        "close": "released",
+        "shutdown": "released"
+      }
+    }
+  ],
+  "observations": [
+    {
+      "id": "cmd-1",
+      "profile": "cmd",
+      "supervisorInAnyJob": false,
+      "roles": [
+        {
+          "pid": 2836,
+          "parentPid": 2304,
+          "name": "node.exe",
+          "role": "owner",
+          "inAnyJob": true
+        },
+        {
+          "pid": 2872,
+          "parentPid": 2836,
+          "name": "conhost.exe",
+          "role": "conhost",
+          "inAnyJob": true
+        },
+        {
+          "pid": 5884,
+          "parentPid": 2836,
+          "name": "node.exe",
+          "role": "worker",
+          "inAnyJob": true
+        },
+        {
+          "pid": 1840,
+          "parentPid": 5884,
+          "name": "conhost.exe",
+          "role": "conhost",
+          "inAnyJob": true
+        },
+        {
+          "pid": 2324,
+          "parentPid": 5884,
+          "name": "conhost.exe",
+          "role": "conhost",
+          "inAnyJob": true
+        },
+        {
+          "pid": 3916,
+          "parentPid": 5884,
+          "name": "cmd.exe",
+          "role": "shell",
+          "inAnyJob": true
+        }
+      ],
+      "problems": [],
+      "ok": true
+    },
+    {
+      "id": "ps51-2",
+      "profile": "windows-powershell-5.1",
+      "supervisorInAnyJob": false,
+      "roles": [
+        {
+          "pid": 6668,
+          "parentPid": 2304,
+          "name": "node.exe",
+          "role": "owner",
+          "inAnyJob": true
+        },
+        {
+          "pid": 6652,
+          "parentPid": 6668,
+          "name": "conhost.exe",
+          "role": "conhost",
+          "inAnyJob": true
+        },
+        {
+          "pid": 5544,
+          "parentPid": 6668,
+          "name": "node.exe",
+          "role": "worker",
+          "inAnyJob": true
+        },
+        {
+          "pid": 5548,
+          "parentPid": 5544,
+          "name": "conhost.exe",
+          "role": "conhost",
+          "inAnyJob": true
+        },
+        {
+          "pid": 4844,
+          "parentPid": 5544,
+          "name": "conhost.exe",
+          "role": "conhost",
+          "inAnyJob": true
+        },
+        {
+          "pid": 5248,
+          "parentPid": 5544,
+          "name": "powershell.exe",
+          "role": "shell",
+          "inAnyJob": true
+        }
+      ],
+      "problems": [],
+      "ok": true
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+    "id":  "ps51-2",
+    "runnerPid":  2304,
+    "supervisorInAnyJob":  false,
+    "capturedAt":  "2026-12-21T16:04:30.4576672Z",
+    "descendants":  [
+                        {
+                            "pid":  6668,
+                            "parentPid":  2304,
+                            "name":  "node.exe",
+                            "commandLine":  "\"C:\\Users\\WDAGUtilityAccount\\Desktop\\gate3bundle\\tools\\node-v22.23.5-win-x64\\node.exe\" \"--experimental-strip-types\" \"C:\\Users\\WDAGUtilityAccount\\Desktop\\gate3bundle\\repo\\plugins\\terminal\\host\\windows-owner-process.ts\"",
+                            "inAnyJob":  true
+                        },
+                        {
+                            "pid":  6652,
+                            "parentPid":  6668,
+                            "name":  "conhost.exe",
+                            "commandLine":  "\\??\\C:\\Windows\\system32\\conhost.exe 0x4",
+                            "inAnyJob":  true
+                        },
+                        {
+                            "pid":  5544,
+                            "parentPid":  6668,
+                            "name":  "node.exe",
+                            "commandLine":  "\"C:\\Users\\WDAGUtilityAccount\\Desktop\\gate3bundle\\tools\\node-v22.23.5-win-x64\\node.exe\" \"--experimental-strip-types\" \"C:\\Users\\WDAGUtilityAccount\\Desktop\\gate3bundle\\repo\\plugins\\terminal\\host\\windows-pty-worker.ts\" \"C:\\Users\\WDAGUtilityAccount\\Desktop\\gate3bundle\\repo\\tests\\spikes\\terminal\\node_modules\\node-pty\\lib\\index.js\" \"C:\\Users\\WDAGUtilityAccount\\AppData\\Local\\Temp\\ws-gate3-windows-powershell-5.1-F9lSOZ\" \"windows-powershell-5.1\"",
+                            "inAnyJob":  true
+                        },
+                        {
+                            "pid":  5548,
+                            "parentPid":  5544,
+                            "name":  "conhost.exe",
+                            "commandLine":  "\\??\\C:\\Windows\\system32\\conhost.exe 0x4",
+                            "inAnyJob":  true
+                        },
+                        {
+                            "pid":  4844,
+                            "parentPid":  5544,
+                            "name":  "conhost.exe",
+                            "commandLine":  "\\\\?\\C:\\Windows\\system32\\conhost.exe --headless --width 80 --height 24 --signal 0x2ec --server 0x2e0",
+                            "inAnyJob":  true
+                        },
+                        {
+                            "pid":  5248,
+                            "parentPid":  5544,
+                            "name":  "powershell.exe",
+                            "commandLine":  "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoLogo -NoProfile",
+                            "inAnyJob":  true
+                        }
+                    ]
+}
