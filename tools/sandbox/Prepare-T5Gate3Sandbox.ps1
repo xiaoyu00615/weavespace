@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$OutputRoot = '',
     [string]$PortableNodeDir = '',
     [switch]$Force
