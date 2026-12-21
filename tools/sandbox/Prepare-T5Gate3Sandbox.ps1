@@ -191,7 +191,7 @@ $runCmd = @(
     'set "TMPDIR=%TEMP%"',
     'set "TMP=%TEMP%"',
     'echo WeaveSpace T5 gate 3 (production native launch chain, independent of runner Job)',
-    'echo Fixed commit: ' + $commit,
+    ('echo Fixed commit: ' + $commit),
     'powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%BUNDLE%repo\tests\spikes\terminal\run-t5-gate3.ps1" -Evidence "%BUNDLE%evidence"',
     'set RC=%ERRORLEVEL%',
     'echo.',
