@@ -149,6 +149,6 @@ weavespace-t5-gate4-sandbox-v4\
 - 物理验收只覆盖 Windows 11 x64 build 26100 的 Windows Sandbox 交互桌面；单测试者、合成项目名与临时目录；弹窗由测试者肉眼确认（每步输入 `y`），非屏幕录制。
 - 未合并 `main`、未发布、未启用 DSH、未开放终端生产路由/启动装配（main 保持 `04ffbe13`）。
 - T5「03 收口」剩余：
-  1. 门禁 5：01C/03D 安全表面按用户裁决的 G-TERM 方案 A 落威胁模型与负对照；
-  2. 03 收口汇总复验与文档。
+  1. 03 收口汇总复验与文档。
+  （门禁 5 G-TERM 方案 A 威胁模型与负对照已 PASS，见 `t5-03-gate5-surface-a-threat-model.md`。）
 - 之后是 T6（04 UI，xterm）→ T7（05）→ T8（06）→ T9（FINAL 独立审计、批准合入、本机验收）。

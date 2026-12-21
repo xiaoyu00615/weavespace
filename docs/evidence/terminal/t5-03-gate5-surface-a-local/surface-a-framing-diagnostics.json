@@ -1,0 +1,57 @@
+{
+  "positiveControlScriptLoaded": true,
+  "deniedNavigationReachedServer": true,
+  "deniedScriptRequested": false,
+  "securityLogs": [
+    {
+      "source": "security",
+      "text": "Framing 'http://127.0.0.1:52249/' violates the following Content Security Policy directive: \"frame-ancestors http://127.0.0.1:52245\". The request has been blocked.\n"
+    }
+  ],
+  "blockedFailures": [
+    {
+      "requestId": "6285827C0016F4C313B8D5DDC2D984E6",
+      "errorText": "net::ERR_BLOCKED_BY_RESPONSE",
+      "blockedReason": "other"
+    }
+  ],
+  "navigationResponses": [
+    {
+      "status": 200,
+      "headers": {
+        "Cache-Control": "no-store",
+        "Connection": "keep-alive",
+        "Content-Security-Policy": "default-src 'none'; script-src 'self'; connect-src 'self'; frame-ancestors http://127.0.0.1:52245; base-uri 'none'; form-action 'none'",
+        "Content-Type": "text/html",
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Date": "Mon, 21 Dec 2026 17:19:59 GMT",
+        "Keep-Alive": "timeout=5",
+        "Referrer-Policy": "no-referrer",
+        "Transfer-Encoding": "chunked",
+        "X-Content-Type-Options": "nosniff"
+      }
+    }
+  ],
+  "frameTree": {
+    "frameTree": {
+      "frame": {
+        "id": "9CDF41B08EEB2B23F82EFB5AD2D41F00",
+        "loaderId": "2A263D6E8060D11AA13636BCB3559604",
+        "url": "http://127.0.0.1:52247/",
+        "domainAndRegistry": "",
+        "securityOrigin": "http://127.0.0.1:52247",
+        "securityOriginDetails": {
+          "isLocalhost": true
+        },
+        "mimeType": "text/html",
+        "adFrameStatus": {
+          "adFrameType": "none"
+        },
+        "secureContextType": "SecureLocalhost",
+        "crossOriginIsolatedContextType": "NotIsolated",
+        "gatedAPIFeatures": []
+      }
+    }
+  }
+}

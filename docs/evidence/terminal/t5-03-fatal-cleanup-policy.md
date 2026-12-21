@@ -95,10 +95,10 @@
 
 - 未合并 `main`、未发布、未启用 DSH；未开放任何终端生产路由或启动装配；
   未做真实终端执行或物理人工确认。
-- T5「03 收口」清单剩余：
-  1. 原生输入队列/背压预算实测（真实阻塞消费者下的有界输入/预算证据）；
-  2. 独立于 runner Job 的 Windows 实测（生产原生启动链路，非仅 H07/H08 原型）；
-  3. 本机审批与父 IPC 竞争（含跨 Host / parent-prompt 隔离裁决）；
-  4. 01C/03D 安全表面问题按用户裁决闭环（已定 G-TERM 方案 A，需落威胁模型与负对照）；
-  5. 其余收口复验与文档（真实 shell 树、审批/撤销/中断恢复在同一固定 SHA 的汇总）。
+- T5「03 收口」清单：
+  1. 原生输入/背压预算实测 — 已 PASS（`t5-03-input-budget.md`）；
+  2. 独立于 runner Job 的 Windows 实测 — 已 PASS（`t5-03-gate3-sandbox-package.md` §5）；
+  3. 本机审批与父 IPC 竞争 — 已 PASS（`t5-03-gate4-local-approval-parent-ipc.md` §6.1）；
+  4. 01C/03D 安全表面 G-TERM 方案 A 威胁模型与负对照 — 已 PASS（`t5-03-gate5-surface-a-threat-model.md`）；
+  5. 剩余：03 收口汇总复验与文档（真实 shell 树、审批/撤销/中断恢复在同一固定 SHA 的汇总）。
 - 之后才是 T6（04 UI）→ T7（05）→ T8（06）→ T9（FINAL 独立审计、批准合入、本机验收）。

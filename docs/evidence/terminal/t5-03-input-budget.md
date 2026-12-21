@@ -117,9 +117,5 @@
 ## 8. 边界与 T5 剩余门禁
 
 - 未合并 `main`、未发布、未启用 DSH；未开放终端生产路由/启动装配；未做物理人工确认。
-- T5「03 收口」清单剩余：
-  1. 独立于 runner Job 的 Windows 实测（生产原生启动链，非仅 H07/H08 原型；需 Windows Sandbox 人工执行）——已 PASS：固定提交 `d319dcd7`，Windows Sandbox build 26100 `independentMode=true`，见 `docs/evidence/terminal/t5-03-gate3-sandbox-package.md` §5；
-  2. 本机审批与父 IPC 竞争（含跨 Host / parent-prompt 隔离裁决）；
-  3. 01C/03D 安全表面问题按用户裁决闭环（已定 G-TERM 方案 A，需落威胁模型与负对照）；
-  4. 03 收口汇总复验与文档。
+- T5「03 收口」清单：门禁 1/2（本文件）、门禁 3（`t5-03-gate3-sandbox-package.md` §5 PASS）、门禁 4（`t5-03-gate4-local-approval-parent-ipc.md` §6.1 PASS）、门禁 5（`t5-03-gate5-surface-a-threat-model.md` PASS）均已完成；剩余仅 **03 收口汇总复验与文档**。
 - 之后才是 T6（04 UI）→ T7（05）→ T8（06）→ T9（FINAL 独立审计、批准合入、本机验收）。

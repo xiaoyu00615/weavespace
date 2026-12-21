@@ -132,7 +132,6 @@ powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "<bundle>\repo\t
 - `host-hard-kill-job-cascade` 只硬杀了监督者进程（`Process.Kill()`），不是断电/系统崩溃测试。
 - 未合并 `main`、未发布、未启用 DSH、未开放终端生产路由（保持 `main` `04ffbe13` 不动）。
 - T5「03 收口」清单剩余：
-  1. 01C/03D 安全表面按用户裁决的 G-TERM 方案 A 落威胁模型与负对照（门禁 5）；
-  2. 03 收口汇总复验与文档。
-  （门禁 4 本机审批与父 IPC 竞争已 PASS，见 `t5-03-gate4-local-approval-parent-ipc.md` §6.1。）
+  1. 03 收口汇总复验与文档。
+  （门禁 4 已 PASS，见 `t5-03-gate4-local-approval-parent-ipc.md` §6.1；门禁 5 已 PASS，见 `t5-03-gate5-surface-a-threat-model.md`。）
 - 之后是 T6（04 UI，xterm）→ T7（05）→ T8（06）→ T9（FINAL 独立审计、批准合入、本机验收）。
