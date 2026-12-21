@@ -3,6 +3,10 @@ import {test} from 'node:test';
 import cp from 'node:child_process';
 import {syncBuiltinESMExports} from 'node:module';
 import {EventEmitter} from 'node:events';
+import {existsSync,mkdtempSync,readFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {approveCatalogOnWindows,APPROVAL_SCRIPT_SOURCE} from '../../../../apps/server/src/ai-catalog-approval.ts';
 import {approveProviderSaveOnWindows,PROVIDER_SAVE_SCRIPT} from '../../../../apps/server/src/ai-provider-save-approval.ts';
 import {approveProviderProbeOnWindows,PROBE_APPROVAL_SCRIPT} from '../../../../apps/server/src/ai-provider-probe-approval.ts';
@@ -173,4 +177,116 @@ test('V03 picker timeout cannot release occupied native lease before close',()=>
  const a=pick(),child=f.last;child.complete(Object.assign(Error('timeout'),{killed:true}),'');
  assert.equal((await a).status,'timeout');await denied(save(),'approval-unavailable');expectSpawn(f,1);
  child.close();const b=save();expectSpawn(f,2);finish(f.last);assert.equal(await b,true);
+}));
+
+// T5 gate 4: parent-launcher prompt (stdin IPC) vs native terminal confirmation isolation.
+const parentIpcFixture=fileURLToPath(new URL('../security/parent-ipc-child-fixture.mjs',import.meta.url));
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function waitFor(fn,ms=15000){const end=Date.now()+ms;while(Date.now()<end){const hit=fn();if(hit)return hit;await wait(20);}assert.fail('fixture deadline');}
+function forkPrompt(mode,dir){
+ const out=join(dir,mode+'-'+randomUUID()+'.json');
+ const child=cp.fork(parentIpcFixture,[mode,out],{execArgv:['--experimental-strip-types'],stdio:['ignore','ignore','ignore','ipc'],windowsHide:true});
+ const messages=[];child.on('message',m=>messages.push(m));
+ const done=new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',(code,signal)=>resolve({code,signal}));});
+ return {child,out,messages,done};
+}
+function readOutcome(out){assert.ok(existsSync(out),'parent IPC child outcome missing');return JSON.parse(readFileSync(out,'utf8'));}
+function fakePromptChild(){const child=new EventEmitter();child.connected=true;child.sent=[];child.send=(message,callback)=>{child.sent.push(message);callback?.(null);return true;};return child;}
+function trustCode(lines){const line=lines.find(value=>/\bTRUST [A-F0-9]{8}\b/.test(value));assert.ok(line,'parent prompt must print a one-time code');return line.match(/\bTRUST ([A-F0-9]{8})\b/)[1];}
+async function withTempDir(fn){const dir=mkdtempSync(join(tmpdir(),'ws-gate4-ipc-'));try{return await fn(dir);}finally{rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:200});}}
+
+test('T5G4-H01 Host parent prompt accepts only exact matching boolean answer and dismisses after settlement',()=>withTempDir(async dir=>{
+ const c=forkPrompt('approve-after-junk',dir);
+ try{
+  const request=await waitFor(()=>c.messages.find(m=>m?.type==='ws-ai-mode-request'));
+  assert.equal(request.remember,true);assert.match(request.id,/^[0-9a-f-]{36}$/);
+  c.child.send({type:'ws-ai-mode-answer',id:randomUUID(),approved:true});
+  c.child.send({type:'ws-ai-mode-answer',id:request.id,approved:'true'});
+  c.child.send({type:'ws-ai-mode-answer',id:request.id});
+  await wait(150);
+  assert.equal(existsSync(c.out),false,'foreign or malformed answers must not settle');
+  c.child.send({type:'ws-ai-mode-answer',id:request.id,approved:true});
+  const exit=await c.done;assert.equal(exit.code,0);
+  assert.deepEqual(readOutcome(c.out),{mode:'approve-after-junk',outcome:true});
+  assert.ok(c.messages.some(m=>m?.type==='ws-ai-mode-dismiss'&&m.id===request.id),'Host must dismiss the parent prompt after settlement');
+ }finally{try{c.child.kill();}catch{}}
+}));
+
+test('T5G4-H02 abort, parent disconnect and missing IPC fail closed',()=>withTempDir(async dir=>{
+ const abort=forkPrompt('abort',dir);
+ const request=await waitFor(()=>abort.messages.find(m=>m?.type==='ws-ai-mode-request'));
+ await abort.done;
+ assert.deepEqual(readOutcome(abort.out),{mode:'abort',outcome:false});
+ assert.ok(abort.messages.some(m=>m?.type==='ws-ai-mode-dismiss'&&m.id===request.id));
+ const disconnect=forkPrompt('disconnect',dir);
+ await waitFor(()=>disconnect.messages.find(m=>m?.type==='ws-ai-mode-request'));
+ await disconnect.done;
+ assert.deepEqual(readOutcome(disconnect.out),{mode:'disconnect',outcome:'approval-unavailable'});
+ const out=join(dir,'no-ipc.json');
+ const noIpc=cp.spawnSync(process.execPath,['--experimental-strip-types',parentIpcFixture,'no-ipc',out],{encoding:'utf8',timeout:15000,windowsHide:true});
+ assert.equal(noIpc.status,0);assert.deepEqual(JSON.parse(readFileSync(out,'utf8')),{mode:'no-ipc',outcome:'approval-unavailable'});
+}));
+
+test('T5G4-H03 two concurrent parent prompts have distinct ids and are answered independently',()=>withTempDir(async dir=>{
+ const c=forkPrompt('concurrent',dir);
+ try{
+  await waitFor(()=>c.messages.filter(m=>m?.type==='ws-ai-mode-request').length===2);
+  const requests=c.messages.filter(m=>m?.type==='ws-ai-mode-request');
+  assert.notEqual(requests[0].id,requests[1].id);
+  assert.equal(requests[0].remember,false);assert.equal(requests[1].remember,true);
+  c.child.send({type:'ws-ai-mode-answer',id:requests[1].id,approved:false});
+  c.child.send({type:'ws-ai-mode-answer',id:requests[0].id,approved:true});
+  const exit=await c.done;assert.equal(exit.code,0);
+  assert.deepEqual(readOutcome(c.out),{mode:'concurrent',first:true,second:false});
+  assert.equal(c.messages.filter(m=>m?.type==='ws-ai-mode-dismiss').length,2);
+ }finally{try{c.child.kill();}catch{}}
+}));
+
+test('T5G4-D01 pending parent prompt does not occupy the native dialog lease and its approval cannot settle a terminal dialog',()=>fixture(async f=>{
+ const child=fakePromptChild();const lines=[];const broker=attachAiModeTerminal(child,line=>lines.push(line));
+ const terminalPromise=terminal().requestApproval(binding,signal());const dialog=f.last;expectSpawn(f,1);
+ try{
+  const parentId=randomUUID();
+  child.emit('message',{type:'ws-ai-mode-request',id:parentId,remember:false});
+  const code=trustCode(lines);
+  assert.equal(await broker.line('TRUST '+code),true);
+  assert.deepEqual(child.sent,[{type:'ws-ai-mode-answer',id:parentId,approved:true}]);
+  let settled=false;void terminalPromise.then(()=>{settled=true;});
+  await flush();
+  assert.equal(settled,false,'parent prompt approval must not settle the terminal dialog');
+  await denied(v1(),false);expectSpawn(f,1);
+  finish(dialog);assert.equal(await terminalPromise,true);
+ }finally{broker.close();}
+}));
+
+test('T5G4-D02 native dialog close without decision denies terminal only; parent prompt stays pending until answered',()=>fixture(async f=>{
+ const child=fakePromptChild();const lines=[];const broker=attachAiModeTerminal(child,line=>lines.push(line));
+ const terminalPromise=terminal().requestApproval(binding,signal());const dialog=f.last;expectSpawn(f,1);
+ try{
+  const parentId=randomUUID();
+  child.emit('message',{type:'ws-ai-mode-request',id:parentId,remember:false});
+  const code=trustCode(lines);
+  dialog.close();assert.equal(await terminalPromise,false);
+  assert.equal(child.sent.length,0,'native close must not answer the parent prompt');
+  assert.equal(broker.line('TRUST '+code),true);
+  assert.deepEqual(child.sent,[{type:'ws-ai-mode-answer',id:parentId,approved:true}]);
+  const allowed=terminal().requestApproval(binding,signal());expectSpawn(f,2);finish(f.last);assert.equal(await allowed,true);
+  const free=v1();expectSpawn(f,3);finish(f.last);assert.equal(await free,true);
+ }finally{broker.close();}
+}));
+
+test('T5G4-D03 parent prompt close acknowledgement denies only its own pending request and leaves native dialog live',()=>fixture(async f=>{
+ const child=fakePromptChild();const lines=[];const broker=attachAiModeTerminal(child,line=>lines.push(line));
+ try{
+  const parentId=randomUUID();
+  child.emit('message',{type:'ws-ai-mode-request',id:parentId,remember:false});trustCode(lines);
+  const terminalPromise=terminal().requestApproval(binding,signal());const dialog=f.last;expectSpawn(f,1);
+  broker.close();
+  assert.deepEqual(child.sent,[{type:'ws-ai-mode-answer',id:parentId,approved:false}]);
+  assert.equal(dialog.options.signal.aborted,false,'closing the parent broker must not abort the native dialog');
+  const laterId=randomUUID();
+  child.emit('message',{type:'ws-ai-mode-request',id:laterId,remember:false});
+  assert.deepEqual(child.sent[1],{type:'ws-ai-mode-answer',id:laterId,approved:false},'closed broker denies later parent prompts immediately');
+  finish(dialog);assert.equal(await terminalPromise,true);
+ }finally{broker.close();}
 }));

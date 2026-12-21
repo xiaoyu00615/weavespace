@@ -133,6 +133,9 @@ export async function run(c) {
     if (requested) return;
     reader = createInterface({ input: process.stdin, terminal: false });
     reader.on('line', line => { if (line.trim().toLowerCase() === 'q') stop(); else modeTerminal?.line(line.trim()); });
+    // stdin EOF means the operator can no longer answer a pending parent prompt:
+    // acknowledge it as denied immediately instead of waiting for the Host timeout.
+    reader.on('close', () => { modeTerminal?.close(); });
     console.log('DEV ONLY | store=' + c.store + ' | Host=' + c.hostPort + ' | Shell=' + c.shellPort);
     console.log('Host API: ' + url(c.hostPort) + '/');
     console.log('Shell URL: ' + url(c.shellPort) + '/'+ (withShell?' (this launcher)':' (start separately; not verified by Host-only mode)'));
