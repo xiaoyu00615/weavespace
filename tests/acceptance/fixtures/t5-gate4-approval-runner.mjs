@@ -6,7 +6,7 @@ import {release as osRelease} from 'node:os';
 import {join,isAbsolute} from 'node:path';
 import {createInterface} from 'node:readline/promises';
 import {fileURLToPath} from 'node:url';
-import {attachAiModeTerminal} from '../../../../tools/dev/ai-mode-terminal.mjs';
+import {attachAiModeTerminal} from '../../../tools/dev/ai-mode-terminal.mjs';
 
 const repo=fileURLToPath(new URL('../../../',import.meta.url));
 const approvalChild=fileURLToPath(new URL('./t5-gate4-approval-child.mjs',import.meta.url));
