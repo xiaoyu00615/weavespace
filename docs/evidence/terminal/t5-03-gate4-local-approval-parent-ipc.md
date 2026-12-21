@@ -3,7 +3,7 @@
 日期：2026-12-22
 分支：`wip/terminal-t5-03-closure-20261219`
 固定提交：自动化 `091adaf03cdc2491d1a0e1de615d7f205d9c309f`（父 `abc03970`）；人工验收包 `cfdc565c5d0c91f1330162b0696d6942ce26642f`（先修运行器导入 `faf884dd`，再修入口脚本路径 `50af8fdb`，再修子夹具输入输出接线 `cfdc565c`，见 §6 首败）
-状态：**自动化部分 PASS（审计/裁决/父提示关闭确认修复/负对照）；物理本机审批（真实弹窗人工操作）= NOT_RUN，验收包已生成待在 Windows Sandbox 运行；生产路由未开放**
+状态：**自动化部分 PASS（审计/裁决/父提示关闭确认修复/负对照）；物理本机审批（真实弹窗人工操作）= PASS（Windows Sandbox 交互桌面一次运行成功，8/8 `operator-observed`，见 §6.1）；生产路由未开放**
 
 ## 1. 范围与依据
 
@@ -78,7 +78,7 @@
 
 环境注意事项（保留，不伪装）：首次在 Git Bash 工具里直接跑 P0 时，继承的 `TEMP` 为 8.3 短路径 `C:\Users\ADMINI~1\AppData\Local\Temp`，`tests/suites/101` 等项目根身份套件出现 26 项 `ERR_PROJECT_UNAVAILABLE` 并在套件 99 后挂起（两次复现）；显式设置长路径 `TEMP/TMP/TMPDIR=C:\Users\Administrator\AppData\Local\Temp` 后 1 分 41 秒全量通过 3560。该现象与基线文档记载的 canonical TEMP 约束一致，与本轮改动的文件无关（改动仅在 `tools/dev` 与终端/验收测试）。
 
-## 6. 物理本机审批人工验收包（待运行）
+## 6. 物理本机审批人工验收包（已运行）
 
 宿主机位置：`D:\Workspace\projects\weavespace-t5-gate4-sandbox-v4\`（约 190 MB，勿提交仓库；旧 `…-gate4-sandbox`、`…-v2`、`…-v3` 因沙盒仍开着被占用且各含一次首败，故依次重建）：
 
@@ -122,13 +122,33 @@ weavespace-t5-gate4-sandbox-v4\
 
 验收包本地预检：清单 1181 文件哈希与启动器哈希逐一核对通过（`launcher match=True`）；`run-t5-gate4.ps1` PowerShell 解析 0 错误；CI 环境变量存在时启动即拒绝（`T5 GATE 4 ERROR: T5 gate 4 refuses CI`，exit 1）。
 
+## 6.1 实测结果回填（2026-12-22）
+
+回传包：`D:\Workspace\projects\weavespace-t5-gate4-sandbox-v4\bundle\evidence\run-20261221-170643.zip`，已解包归档到 `docs/evidence/terminal/t5-03-gate4-sandbox/`（`gate4-approval-evidence.json`、`parent-out-contention-a.json`、`parent-out-contention-b.json`）。
+
+- 环境：Windows Sandbox 交互桌面，`windowsBuild=26100`，便携 `node=v22.23.5`，包固定提交 `cfdc565c`，网络禁用。
+- 摘要：`status="operator-completed"`，8 个用例全部 `operator-observed`；开始 `2026-12-21T17:06:46Z`、结束 `2026-12-21T17:12:38Z`，约 6 分钟（等待含一个 60 秒超时）。
+- 逐项结果：
+
+| 用例 | 实测关键字段 | 结论 |
+| --- | --- | --- |
+| `allow` | `started:true, markerObserved:true, closeStatus:"released", phaseFinal:"closed", dialogMs:10489` | PASS |
+| `default-enter` | `started:false, phaseFinal:"closed", dialogMs:5324`（默认焦点取消） | PASS |
+| `cancel-button` | `started:false, phaseFinal:"closed", dialogMs:4463` | PASS |
+| `close-x` | `started:false, phaseFinal:"closed", dialogMs:5255` | PASS |
+| `timeout` | `started:false, phaseFinal:"closed", dialogMs:60092`（≥50000 约 60 秒自动关闭） | PASS |
+| `parent-prompt-while-dialog` | 父提示 `parentAccepted:true, outcome:{mode:"approve-after-junk",outcome:true}`；终端 `started:false, phaseFinal:"closed", dialogMs:46620`（弹窗未被自动批准，由测试者点取消） | PASS |
+| `dialog-while-parent-prompt` | 终端先 `started:true, markerObserved:true, closeStatus:"released"`；随后父提示 `parentAccepted:true, outcome:{…,outcome:false}`（DENY） | PASS |
+| `cross-host-two-dialogs` | `alpha:{projectId:"project-alpha", started:true, markerObserved:true, closeStatus:"released"}`；`beta:{projectId:"project-beta", started:false, phaseFinal:"closed"}` | PASS |
+
+回填结论：门禁 4 的物理弹窗人工验收 = **PASS**；配合前文本地自动化证据，门禁 4 完成。
+
 ## 7. 边界与 T5 剩余
 
-- 本轮完成的是门禁 4 的自动化证据（审计、裁决、关闭确认修复与双向隔离负对照）；物理弹窗人工操作尚未发生，**不得在回填前宣称门禁 4 全部通过**。
-- 物理验收只覆盖 Windows 11 x64 build 26100 的 Windows Sandbox 交互桌面；单测试者、合成项目名与临时目录；弹窗由测试者肉眼确认，非屏幕录制。
+- 门禁 4 自动化证据（审计、裁决、关闭确认修复与双向隔离负对照）与物理弹窗人工验收（§6.1）均已完成。
+- 物理验收只覆盖 Windows 11 x64 build 26100 的 Windows Sandbox 交互桌面；单测试者、合成项目名与临时目录；弹窗由测试者肉眼确认（每步输入 `y`），非屏幕录制。
 - 未合并 `main`、未发布、未启用 DSH、未开放终端生产路由/启动装配（main 保持 `04ffbe13`）。
 - T5「03 收口」剩余：
-  1. 门禁 4 人工验收运行并回填（§6）；
-  2. 门禁 5：01C/03D 安全表面按用户裁决的 G-TERM 方案 A 落威胁模型与负对照；
-  3. 03 收口汇总复验与文档。
+  1. 门禁 5：01C/03D 安全表面按用户裁决的 G-TERM 方案 A 落威胁模型与负对照；
+  2. 03 收口汇总复验与文档。
 - 之后是 T6（04 UI，xterm）→ T7（05）→ T8（06）→ T9（FINAL 独立审计、批准合入、本机验收）。
