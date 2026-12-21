@@ -49,6 +49,9 @@ async function main() {
     approvalTtlMs: 120000,
     resolveContext: () => ({rootIdentity, contextId, executionAllowed: true}),
     requestApproval: local.requestApproval,
+    operations: {
+      write: adapter.write, resize: adapter.resize, interrupt: adapter.interrupt, drainOutput: adapter.drainOutput
+    },
     scheduleApprovalDeadline: (ms, fn) => { const timer = setTimeout(fn, ms); return () => clearTimeout(timer); }
   });
   const token = Math.random().toString(16).slice(2, 10).toUpperCase();
@@ -71,12 +74,16 @@ async function main() {
         result.started = true;
         result.dialogMs = Date.now() - startedAt;
         const marker = 'WS-GATE4-' + token;
-        assert.equal(adapter.write(reservation.handle, 'echo ' + marker + '\r'), true);
+        const address = {sessionId, generation: snapshot.generation};
+        const written = gate.operate(clientKey, {...address, kind: 'write', text: 'echo ' + marker + '\r'});
+        assert.equal(written?.status, 'accepted');
         let text = '';
         const outputEnd = Date.now() + 20000;
         while (Date.now() < outputEnd) {
-          const chunk = adapter.drainOutput(reservation.handle);
-          if (typeof chunk === 'string') text = (text + chunk).slice(-65536);
+          const drained = gate.operate(clientKey, {...address, kind: 'drain'});
+          if (drained?.status === 'output' && typeof drained.text === 'string') {
+            text = (text + drained.text).slice(-65536);
+          }
           if (plain(text).includes(marker)) { result.markerObserved = true; break; }
           await delay(25);
         }
