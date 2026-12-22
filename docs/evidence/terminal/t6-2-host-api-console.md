@@ -36,6 +36,7 @@
 | `test:p0` | 固定提交第二次运行 **3561 项 = 3558 过 / 0 失败 / 2 跳过 / 1 待办**（较 T5 的 3560 增加 Suite 39 R1-09 终端参数用例） | `gates.txt` / `p0-excerpts.txt` |
 | `typecheck` / `typecheck:apps` / `build:shell` / `build:terminal` | 全部退出码 0 | `gates.txt` |
 | `git diff --check` | 干净 | 提交前检查 |
+| CI（推送后） | `TERMINAL-T6 04 UI security surface` **#4 (`93fe5d44`) success**、**#5 (`77d872e3`) success**（含新增步骤 7 构建原生启动器、步骤 8 T6-2 Host wire/console/startup/HTTP、步骤 9 真实 Windows CMD 进程测试；全部 success）；03B-B #179/#180、H07/H08 #44/#45、gate5 #10/#11 success；03C-B1 #174/#175 当时仍在运行（以 GitHub 为准） | GitHub Actions API；`git log` 见最终提交 |
 
 ### 保留的首败与波动
 
