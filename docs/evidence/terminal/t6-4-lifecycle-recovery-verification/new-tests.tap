@@ -1,0 +1,70 @@
+TAP version 13
+# Subtest: T64-G01 idle guard allows deactivation and sends exact credentialed request
+ok 1 - T64-G01 idle guard allows deactivation and sends exact credentialed request
+  ---
+  duration_ms: 91.4259
+  type: 'test'
+  ...
+# Subtest: T64-G02 any active activity counter blocks deactivation with fixed code and reason
+ok 2 - T64-G02 any active activity counter blocks deactivation with fixed code and reason
+  ---
+  duration_ms: 2.8865
+  type: 'test'
+  ...
+# Subtest: T64-G03 guard 404 means terminal service not enabled and allows deactivation
+ok 3 - T64-G03 guard 404 means terminal service not enabled and allows deactivation
+  ---
+  duration_ms: 0.4989
+  type: 'test'
+  ...
+# Subtest: T64-G04 malformed, erroneous, aborted or timed-out guard fails closed with fixed reason
+ok 4 - T64-G04 malformed, erroneous, aborted or timed-out guard fails closed with fixed reason
+  ---
+  duration_ms: 74.6727
+  type: 'test'
+  ...
+# Subtest: T64-G05 synchronous canDeactivate is conservative until a known idle snapshot
+ok 5 - T64-G05 synchronous canDeactivate is conservative until a known idle snapshot
+  ---
+  duration_ms: 1.9524
+  type: 'test'
+  ...
+# Subtest: T64-G06 guard source has no logging, storage, bridge or leaked secrets
+ok 6 - T64-G06 guard source has no logging, storage, bridge or leaked secrets
+  ---
+  duration_ms: 1.9573
+  type: 'test'
+  ...
+# Subtest: T64-S01 terminal recovery controller resets on attach, clears pending input and refreshes after close
+ok 7 - T64-S01 terminal recovery controller resets on attach, clears pending input and refreshes after close
+  ---
+  duration_ms: 3.1147
+  type: 'test'
+  ...
+# Subtest: T64-S02 status bar exposes revoked project and lost session notices with frozen anchors
+ok 8 - T64-S02 status bar exposes revoked project and lost session notices with frozen anchors
+  ---
+  duration_ms: 0.5884
+  type: 'test'
+  ...
+# Subtest: T64-S03 session tabs and panes expose accessible tab relationships and small-size rules
+ok 9 - T64-S03 session tabs and panes expose accessible tab relationships and small-size rules
+  ---
+  duration_ms: 0.8096
+  type: 'test'
+  ...
+# Subtest: T64-S04 Shell registry checks the Host guard before preference or deactivation
+ok 10 - T64-S04 Shell registry checks the Host guard before preference or deactivation
+  ---
+  duration_ms: 2.8211
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 333.6158

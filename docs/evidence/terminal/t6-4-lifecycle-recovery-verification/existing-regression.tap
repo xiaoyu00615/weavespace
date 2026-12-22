@@ -1,0 +1,567 @@
+TAP version 13
+# Subtest: T02BB-P01 original absent extension availability and HTTP contract
+ok 1 - T02BB-P01 original absent extension availability and HTTP contract
+  ---
+  duration_ms: 273.9834
+  type: 'test'
+  ...
+# Subtest: T02BB-P02 original legacy factory is called once and keeps token/Origin gate
+ok 2 - T02BB-P02 original legacy factory is called once and keeps token/Origin gate
+  ---
+  duration_ms: 83.951
+  type: 'test'
+  ...
+# [extension] optional local extension unavailable
+# Subtest: T02BB-R01 named factories route exactly once and never fall back
+ok 3 - T02BB-R01 named factories route exactly once and never fall back
+  ---
+  duration_ms: 79.2249
+  type: 'test'
+  ...
+# Subtest: T02BB-R02 one failed factory does not affect another or advertise AI
+ok 4 - T02BB-R02 one failed factory does not affect another or advertise AI
+  ---
+  duration_ms: 31.1185
+  type: 'test'
+  ...
+# Subtest: T02BB-R03 ambiguous configuration fails before any factory is invoked
+ok 5 - T02BB-R03 ambiguous configuration fails before any factory is invoked
+  ---
+  duration_ms: 1.9628
+  type: 'test'
+  ...
+# Subtest: T02BB-R04 concurrent and repeated Host close invokes legacy close once after admission closes
+ok 6 - T02BB-R04 concurrent and repeated Host close invokes legacy close once after admission closes
+  ---
+  duration_ms: 3.5472
+  type: 'test'
+  ...
+# Subtest: T02BB-R05 listen collision closes acquired extension and preserves startup error
+ok 7 - T02BB-R05 listen collision closes acquired extension and preserves startup error
+  ---
+  duration_ms: 5.6639
+  type: 'test'
+  ...
+# Subtest: T02BB-R06 named shutdown attempts every owner even after a close error and reports failure
+ok 8 - T02BB-R06 named shutdown attempts every owner even after a close error and reports failure
+  ---
+  duration_ms: 4.6717
+  type: 'test'
+  ...
+# Subtest: T02BB-V01 closing Host revokes in-flight authorization before owner cleanup
+ok 9 - T02BB-V01 closing Host revokes in-flight authorization before owner cleanup
+  ---
+  duration_ms: 35.5081
+  type: 'test'
+  ...
+# Subtest: T02BB-V02 fixture-only availability and throwing handler never cross owners
+ok 10 - T02BB-V02 fixture-only availability and throwing handler never cross owners
+  ---
+  duration_ms: 29.8168
+  type: 'test'
+  ...
+# Subtest: T02BB-V03 invalid definitions rejected before managed resource construction
+ok 11 - T02BB-V03 invalid definitions rejected before managed resource construction
+  ---
+  duration_ms: 1.1687
+  type: 'test'
+  ...
+# Subtest: T03DA-P01 existing ledger and inert supervisor remain available without native modules
+ok 12 - T03DA-P01 existing ledger and inert supervisor remain available without native modules
+  ---
+  duration_ms: 6.6453
+  type: 'test'
+  ...
+# Subtest: T03DA-R01 only trusted asynchronous approval starts the original session once; replay never opens another dialog
+ok 13 - T03DA-R01 only trusted asynchronous approval starts the original session once; replay never opens another dialog
+  ---
+  duration_ms: 166.1841
+  type: 'test'
+  ...
+# Subtest: T03DA-R02 raw renderer approval, root and context fields cannot bypass exact intent syntax
+ok 14 - T03DA-R02 raw renderer approval, root and context fields cannot bypass exact intent syntax
+  ---
+  duration_ms: 34.1036
+  type: 'test'
+  ...
+# Subtest: T03DA-R03 denial, malformed decision and dialog rejection never acquire resources
+ok 15 - T03DA-R03 denial, malformed decision and dialog rejection never acquire resources
+  ---
+  duration_ms: 10.3274
+  type: 'test'
+  ...
+# Subtest: T03DA-R04 fresh root, context and permission must still match after approval
+ok 16 - T03DA-R04 fresh root, context and permission must still match after approval
+  ---
+  duration_ms: 4.6328
+  type: 'test'
+  ...
+# Subtest: T03DA-R05 approval timeout closes pending session even without a dialog response and late true cannot start
+ok 17 - T03DA-R05 approval timeout closes pending session even without a dialog response and late true cannot start
+  ---
+  duration_ms: 1.6587
+  type: 'test'
+  ...
+# Subtest: T03DA-R06 scoped revocation synchronously blocks use and pending approval; unrelated client cannot close
+ok 18 - T03DA-R06 scoped revocation synchronously blocks use and pending approval; unrelated client cannot close
+  ---
+  duration_ms: 3.76
+  type: 'test'
+  ...
+# Subtest: T03DA-R07 use requires fresh live binding; changed root revokes synchronously before release
+ok 19 - T03DA-R07 use requires fresh live binding; changed root revokes synchronously before release
+  ---
+  duration_ms: 3.2022
+  type: 'test'
+  ...
+# Subtest: T03DA-R08 shutdown seals new requests before late dialog response; no native acquisition
+ok 20 - T03DA-R08 shutdown seals new requests before late dialog response; no native acquisition
+  ---
+  duration_ms: 2.9502
+  type: 'test'
+  ...
+# Subtest: T03DA-V01 expiry without scheduler callback and clock rollback cannot admit late approval
+ok 21 - T03DA-V01 expiry without scheduler callback and clock rollback cannot admit late approval
+  ---
+  duration_ms: 4.976
+  type: 'test'
+  ...
+# Subtest: T03DA-V02 synchronous expiry and malformed scheduler result never open a dialog
+ok 22 - T03DA-V02 synchronous expiry and malformed scheduler result never open a dialog
+  ---
+  duration_ms: 2.3133
+  type: 'test'
+  ...
+# Subtest: T03DA-V03 reentrant cancellation and changed context during final check cannot admit
+ok 23 - T03DA-V03 reentrant cancellation and changed context during final check cannot admit
+  ---
+  duration_ms: 4.7408
+  type: 'test'
+  ...
+# Subtest: T62-C01 status, projects and sessions expose no paths and fail closed when unavailable
+ok 24 - T62-C01 status, projects and sessions expose no paths and fail closed when unavailable
+  ---
+  duration_ms: 44.8665
+  type: 'test'
+  ...
+# Subtest: T62-C02 pending approval, replay, BUSY, running I/O and close diagnostics
+ok 25 - T62-C02 pending approval, replay, BUSY, running I/O and close diagnostics
+  ---
+  duration_ms: 66.3123
+  type: 'test'
+  ...
+# Subtest: T62-C03 output pump drains without attach, bounds 64 KiB buffer and reports exact gap
+ok 26 - T62-C03 output pump drains without attach, bounds 64 KiB buffer and reports exact gap
+  ---
+  duration_ms: 206.5371
+  type: 'test'
+  ...
+# Subtest: T62-C04 capacity, project unavailable, unknown and generation failures stay precise
+ok 27 - T62-C04 capacity, project unavailable, unknown and generation failures stay precise
+  ---
+  duration_ms: 81.63
+  type: 'test'
+  ...
+# Subtest: T62-C05 unconfirmed cleanup is sticky and natural exit closes released
+ok 28 - T62-C05 unconfirmed cleanup is sticky and natural exit closes released
+  ---
+  duration_ms: 158.8174
+  type: 'test'
+  ...
+# Subtest: T02A-P01 existing bottom region and status contribution are preserved
+ok 29 - T02A-P01 existing bottom region and status contribution are preserved
+  ---
+  duration_ms: 15.1357
+  type: 'test'
+  ...
+# Subtest: T02A-P02 existing default-off helper and DSH policy remain intact
+ok 30 - T02A-P02 existing default-off helper and DSH policy remain intact
+  ---
+  duration_ms: 0.5338
+  type: 'test'
+  ...
+# Subtest: T02A-P03 existing runtime owner guard cannot be bypassed by force
+ok 31 - T02A-P03 existing runtime owner guard cannot be bypassed by force
+  ---
+  duration_ms: 7.4703
+  type: 'test'
+  ...
+# Subtest: T02A-R01 stable terminal identity and exactly one bottom placement
+ok 32 - T02A-R01 stable terminal identity and exactly one bottom placement
+  ---
+  duration_ms: 2.6352
+  type: 'test'
+  ...
+# Subtest: T02A-R02 presentation-only manifest adds no authority or auto activation events
+ok 33 - T02A-R02 presentation-only manifest adds no authority or auto activation events
+  ---
+  duration_ms: 1.5959
+  type: 'test'
+  ...
+# Subtest: T02A-R03 exact create intent accepts only built-in profile identifiers
+ok 34 - T02A-R03 exact create intent accepts only built-in profile identifiers
+  ---
+  duration_ms: 6.1716
+  type: 'test'
+  ...
+# Subtest: T02A-R04 create intent must not accept execution parameters or approval claims
+ok 35 - T02A-R04 create intent must not accept execution parameters or approval claims
+  ---
+  duration_ms: 1.1719
+  type: 'test'
+  ...
+# Subtest: T02A-R05 malformed create intent fails closed without coercion
+ok 36 - T02A-R05 malformed create intent fails closed without coercion
+  ---
+  duration_ms: 0.7455
+  type: 'test'
+  ...
+# Subtest: T02A-R06 stop guard permits only an explicit known idle snapshot
+ok 37 - T02A-R06 stop guard permits only an explicit known idle snapshot
+  ---
+  duration_ms: 1.424
+  type: 'test'
+  ...
+# Subtest: T02A-R07 syntax acceptance is not execution admission
+ok 38 - T02A-R07 syntax acceptance is not execution admission
+  ---
+  duration_ms: 1.6817
+  type: 'test'
+  ...
+# Subtest: T02A-V01 exact plain data only; no accessors, symbols or hidden keys
+ok 39 - T02A-V01 exact plain data only; no accessors, symbols or hidden keys
+  ---
+  duration_ms: 1.8606
+  type: 'test'
+  ...
+# Subtest: T02A-V02 real presentation-only module can register without runtime auto-start or Host authority
+ok 40 - T02A-V02 real presentation-only module can register without runtime auto-start or Host authority
+  ---
+  duration_ms: 5.4289
+  type: 'test'
+  ...
+# Subtest: T61-S01 Shell terminal contribution stays inert and path-compatible
+ok 41 - T61-S01 Shell terminal contribution stays inert and path-compatible
+  ---
+  duration_ms: 65.6803
+  type: 'test'
+  ...
+# Subtest: T61-S02 terminal manifest keeps empty permissions and no Host entrypoint
+ok 42 - T61-S02 terminal manifest keeps empty permissions and no Host entrypoint
+  ---
+  duration_ms: 8.3241
+  type: 'test'
+  ...
+# Subtest: T61-S03 terminal app has no scripts, storage, message bridge or remote URLs
+ok 43 - T61-S03 terminal app has no scripts, storage, message bridge or remote URLs
+  ---
+  duration_ms: 182.8313
+  type: 'test'
+  ...
+# Subtest: T61-S04 terminal Vite config uses strict headers and no React preamble plugin
+ok 44 - T61-S04 terminal Vite config uses strict headers and no React preamble plugin
+  ---
+  duration_ms: 0.8577
+  type: 'test'
+  ...
+# Subtest: T62-H01 disabled terminal namespace and guard return 404 unavailable
+ok 45 - T62-H01 disabled terminal namespace and guard return 404 unavailable
+  ---
+  duration_ms: 180.9425
+  type: 'test'
+  ...
+# Subtest: T62-H02 exact Origin, Sec-Fetch-Site, token and action checks reject before any controller action
+ok 46 - T62-H02 exact Origin, Sec-Fetch-Site, token and action checks reject before any controller action
+  ---
+  duration_ms: 118.3338
+  type: 'test'
+  ...
+# Subtest: T62-H03 full HTTP flow: create, attach NDJSON, write, output, resize, interrupt, close, guard
+ok 47 - T62-H03 full HTTP flow: create, attach NDJSON, write, output, resize, interrupt, close, guard
+  ---
+  duration_ms: 192.2218
+  type: 'test'
+  ...
+# Subtest: T62-H04 guard body/auth validation and host-close fail-closed
+ok 48 - T62-H04 guard body/auth validation and host-close fail-closed
+  ---
+  duration_ms: 46.5343
+  type: 'test'
+  ...
+# Subtest: T61-P01 parseLoopbackOrigin accepts only exact 127.0.0.1 http origins
+ok 49 - T61-P01 parseLoopbackOrigin accepts only exact 127.0.0.1 http origins
+  ---
+  duration_ms: 110.7677
+  type: 'test'
+  ...
+# Subtest: T61-P02 resolveTerminalOrigin rejects the Shell origin and malformed values
+ok 50 - T61-P02 resolveTerminalOrigin rejects the Shell origin and malformed values
+  ---
+  duration_ms: 0.8634
+  type: 'test'
+  ...
+# Subtest: T61-P03 terminalSecurityHeaders is the exact frozen header set
+ok 51 - T61-P03 terminalSecurityHeaders is the exact frozen header set
+  ---
+  duration_ms: 2.9934
+  type: 'test'
+  ...
+# Subtest: T61-P04 shellSecurityHeaders enables only an exact terminal frame-src
+ok 52 - T61-P04 shellSecurityHeaders enables only an exact terminal frame-src
+  ---
+  duration_ms: 1.3922
+  type: 'test'
+  ...
+# Subtest: T02BA-P01 existing preferences and DSH policy stay unchanged
+ok 53 - T02BA-P01 existing preferences and DSH policy stay unchanged
+  ---
+  duration_ms: 3.1198
+  type: 'test'
+  ...
+# Subtest: T02BA-P02 terminal has no production execution admission
+ok 54 - T02BA-P02 terminal has no production execution admission
+  ---
+  duration_ms: 2.7764
+  type: 'test'
+  ...
+# Subtest: T02BA-R01 actual registry imports and registers terminal exactly once, default off before extras
+ok 55 - T02BA-R01 actual registry imports and registers terminal exactly once, default off before extras
+  ---
+  duration_ms: 0.9081
+  type: 'test'
+  ...
+# Subtest: T02BA-R02 terminal UI preference round trips independently from legacy keys
+ok 56 - T02BA-R02 terminal UI preference round trips independently from legacy keys
+  ---
+  duration_ms: 0.6263
+  type: 'test'
+  ...
+# Subtest: T02BA-R03 explicit off and reset are durable, failed writes preserve prior state
+ok 57 - T02BA-R03 explicit off and reset are durable, failed writes preserve prior state
+  ---
+  duration_ms: 0.6582
+  type: 'test'
+  ...
+# Subtest: T02BA-R04 valid terminal override restores; invalid/foreign payloads never grant a preference
+ok 58 - T02BA-R04 valid terminal override restores; invalid/foreign payloads never grant a preference
+  ---
+  duration_ms: 0.5374
+  type: 'test'
+  ...
+# {"case":"B1-fixture-root","original":"UNAVAILABLE","reason":"REPARSE_POINT","canonical":"READY"}
+# Subtest: T03DB1-P01 actual ProjectRuntime and PermissionService root grant control
+ok 59 - T03DB1-P01 actual ProjectRuntime and PermissionService root grant control
+  ---
+  duration_ms: 51.0171
+  type: 'test'
+  ...
+# {"case":"B1-fixture-root","original":"UNAVAILABLE","reason":"REPARSE_POINT","canonical":"READY"}
+# Subtest: T03DB1-R01 actual runtime resolves only private opaque facts with separate execution eligibility
+ok 60 - T03DB1-R01 actual runtime resolves only private opaque facts with separate execution eligibility
+  ---
+  duration_ms: 74.9314
+  type: 'test'
+  ...
+# {"case":"B1-fixture-root","original":"UNAVAILABLE","reason":"REPARSE_POINT","canonical":"READY"}
+# {"case":"B1-fixture-root","original":"UNAVAILABLE","reason":"REPARSE_POINT","canonical":"READY"}
+# Subtest: T03DB1-R02 actual permission loss, unavailable root, client change and disposal fail closed
+ok 61 - T03DB1-R02 actual permission loss, unavailable root, client change and disposal fail closed
+  ---
+  duration_ms: 132.463
+  type: 'test'
+  ...
+# {"case":"B1-fixture-root","original":"UNAVAILABLE","reason":"REPARSE_POINT","canonical":"READY"}
+# Subtest: T03DB1-R03 actual structure barrier denies terminal resolution without taking a disk lease
+ok 62 - T03DB1-R03 actual structure barrier denies terminal resolution without taking a disk lease
+  ---
+  duration_ms: 33.5353
+  type: 'test'
+  ...
+# {"case":"B1-fixture-root","original":"UNAVAILABLE","reason":"REPARSE_POINT","canonical":"READY"}
+# Subtest: T03DB1-R04 malformed or throwing trusted context ports deny before approval
+ok 63 - T03DB1-R04 malformed or throwing trusted context ports deny before approval
+  ---
+  duration_ms: 34.9783
+  type: 'test'
+  ...
+# Subtest: T03DB1-R05 supervisor final queued admission rejects false, malformed and throwing predicate
+ok 64 - T03DB1-R05 supervisor final queued admission rejects false, malformed and throwing predicate
+  ---
+  duration_ms: 8.9314
+  type: 'test'
+  ...
+# {"case":"B1-fixture-root","original":"UNAVAILABLE","reason":"REPARSE_POINT","canonical":"READY"}
+# Subtest: T03DB1-R06 real permission revoked during queued startup prevents inert acquisition
+ok 65 - T03DB1-R06 real permission revoked during queued startup prevents inert acquisition
+  ---
+  duration_ms: 41.2835
+  type: 'test'
+  ...
+# Subtest: T03DB1-V01 final admission reentrant close and shutdown cannot acquire resources
+ok 66 - T03DB1-V01 final admission reentrant close and shutdown cannot acquire resources
+  ---
+  duration_ms: 3.7696
+  type: 'test'
+  ...
+# Subtest: T03DB1-V02 final admission is strict synchronous boolean and positive control only acquires once
+ok 67 - T03DB1-V02 final admission is strict synchronous boolean and positive control only acquires once
+  ---
+  duration_ms: 3.7544
+  type: 'test'
+  ...
+# {"case":"B1-fixture-root","original":"UNAVAILABLE","reason":"REPARSE_POINT","canonical":"READY"}
+# Subtest: T03DB1-V03 permission revoked during final eligibility callback remains denied
+ok 68 - T03DB1-V03 permission revoked during final eligibility callback remains denied
+  ---
+  duration_ms: 21.6474
+  type: 'test'
+  ...
+# {"case":"B1-fixture-root","original":"UNAVAILABLE","reason":"REPARSE_POINT","canonical":"READY"}
+# Subtest: T03DB1-V04 trusted local details share live identity but context projection never exposes path
+ok 69 - T03DB1-V04 trusted local details share live identity but context projection never exposes path
+  ---
+  duration_ms: 30.8909
+  type: 'test'
+  ...
+# {"case":"B1-fixture-root","original":"UNAVAILABLE","reason":"REPARSE_POINT","canonical":"READY"}
+# Subtest: T03DB1-V05 actual PermissionService revocation is observed by composed lifecycle without operation
+ok 70 - T03DB1-V05 actual PermissionService revocation is observed by composed lifecycle without operation
+  ---
+  duration_ms: 51.5134
+  type: 'test'
+  ...
+# Subtest: T62-S01 managed --terminal and --terminal-origin must be paired and exact
+ok 71 - T62-S01 managed --terminal and --terminal-origin must be paired and exact
+  ---
+  duration_ms: 5.9023
+  type: 'test'
+  ...
+# Subtest: T62-S02 startup availability maps unsupported platform/build and missing native/pty
+ok 72 - T62-S02 startup availability maps unsupported platform/build and missing native/pty
+  ---
+  duration_ms: 71.3668
+  type: 'test'
+  ...
+# Subtest: T62-S03 terminal factory composes console from trusted deps and guard counts only
+ok 73 - T62-S03 terminal factory composes console from trusted deps and guard counts only
+  ---
+  duration_ms: 49.3831
+  type: 'test'
+  ...
+# Subtest: T62-W01 frozen T6-2 constants match PRE values
+ok 74 - T62-W01 frozen T6-2 constants match PRE values
+  ---
+  duration_ms: 4.906
+  type: 'test'
+  ...
+# Subtest: T62-W02 request decoders are exact and never invoke getters
+ok 75 - T62-W02 request decoders are exact and never invoke getters
+  ---
+  duration_ms: 2.0718
+  type: 'test'
+  ...
+# Subtest: T62-W03 action decoder rejects PS7, extra fields, malformed empty bodies
+ok 76 - T62-W03 action decoder rejects PS7, extra fields, malformed empty bodies
+  ---
+  duration_ms: 8.2207
+  type: 'test'
+  ...
+# Subtest: T62-W04 fixed error replies, HTTP mapping and messages never contain raw input
+ok 77 - T62-W04 fixed error replies, HTTP mapping and messages never contain raw input
+  ---
+  duration_ms: 1.0385
+  type: 'test'
+  ...
+# Subtest: T63-S01 terminal app exists with expected files and no bridge, storage, dangerous render or remote URLs
+ok 78 - T63-S01 terminal app exists with expected files and no bridge, storage, dangerous render or remote URLs
+  ---
+  duration_ms: 29.8682
+  type: 'test'
+  ...
+# Subtest: T63-S02 xterm and fit dependencies stay pinned and integrity matches the audit record
+ok 79 - T63-S02 xterm and fit dependencies stay pinned and integrity matches the audit record
+  ---
+  duration_ms: 11.4686
+  type: 'test'
+  ...
+# Subtest: T63-S03 terminal UI has the frozen anchors, accessibility and fixed copy wiring
+ok 80 - T63-S03 terminal UI has the frozen anchors, accessibility and fixed copy wiring
+  ---
+  duration_ms: 5.0647
+  type: 'test'
+  ...
+# Subtest: T63-S04 terminal html keeps no inline script and source has no forbidden inline style
+ok 81 - T63-S04 terminal html keeps no inline script and source has no forbidden inline style
+  ---
+  duration_ms: 1.7664
+  type: 'test'
+  ...
+# Subtest: T63-C01 bootstrap stores token only in closure and calls fixed endpoints
+ok 82 - T63-C01 bootstrap stores token only in closure and calls fixed endpoints
+  ---
+  duration_ms: 165.7118
+  type: 'test'
+  ...
+# Subtest: T63-C02 fixed error mapping never leaks raw exceptions, bodies or token
+ok 83 - T63-C02 fixed error mapping never leaks raw exceptions, bodies or token
+  ---
+  duration_ms: 5.9195
+  type: 'test'
+  ...
+# Subtest: T63-C03 attach decodes split NDJSON frames in order and stops at closed
+ok 84 - T63-C03 attach decodes split NDJSON frames in order and stops at closed
+  ---
+  duration_ms: 3.0365
+  type: 'test'
+  ...
+# Subtest: T63-C04 attach rejects malformed, oversized and over-buffer frames with fixed errors
+ok 85 - T63-C04 attach rejects malformed, oversized and over-buffer frames with fixed errors
+  ---
+  duration_ms: 8.2355
+  type: 'test'
+  ...
+# Subtest: T63-C05 attach drops out-of-order output frames, reports fixed faults and keeps stream alive
+ok 86 - T63-C05 attach drops out-of-order output frames, reports fixed faults and keeps stream alive
+  ---
+  duration_ms: 1.06
+  type: 'test'
+  ...
+# Subtest: T63-C06 attach respects external abort without fault and attach HTTP errors map to codes
+ok 87 - T63-C06 attach respects external abort without fault and attach HTTP errors map to codes
+  ---
+  duration_ms: 14.9681
+  type: 'test'
+  ...
+# Subtest: T63-I01 splitInputChunks keeps every chunk within 4096 UTF-8 bytes and code-point safe
+ok 88 - T63-I01 splitInputChunks keeps every chunk within 4096 UTF-8 bytes and code-point safe
+  ---
+  duration_ms: 138.0922
+  type: 'test'
+  ...
+# Subtest: T63-I02 per-session queue bounds pending input at 64 KiB, rejects overflow and clears
+ok 89 - T63-I02 per-session queue bounds pending input at 64 KiB, rejects overflow and clears
+  ---
+  duration_ms: 24.0644
+  type: 'test'
+  ...
+# Subtest: T63-I03 normalizeTerminalSize clamps to legal ranges and falls back for invalid input
+ok 90 - T63-I03 normalizeTerminalSize clamps to legal ranges and falls back for invalid input
+  ---
+  duration_ms: 0.9357
+  type: 'test'
+  ...
+# Subtest: T63-I04 phase labels, interaction gates and fixed Chinese copy match the frozen contract
+ok 91 - T63-I04 phase labels, interaction gates and fixed Chinese copy match the frozen contract
+  ---
+  duration_ms: 0.9533
+  type: 'test'
+  ...
+1..91
+# tests 91
+# suites 0
+# pass 91
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1923.7972
