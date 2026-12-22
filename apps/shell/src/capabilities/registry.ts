@@ -38,6 +38,10 @@ import dockStatusManifest from '../../../../plugins/dock-status/manifest.json';
 import { createDockStatusClientModule } from '../../../../plugins/dock-status/client.tsx';
 import terminalManifest from '../../../../plugins/terminal/manifest.json';
 import { createTerminalClientModule } from '../../../../plugins/terminal/client.tsx';
+import {
+  createTerminalDeactivationGuard,
+  type TerminalDeactivationGuardPort
+} from './terminal-guard.ts';
 import { collectBottomPanels, type BottomPanelContribution } from './bottom-panels.ts';
 import profileManifest from '../../../../plugins/profile/manifest.json';
 import { createProfileClientModule, PROFILE_PAGE_DESCRIPTOR } from '../../../../plugins/profile/client.tsx';
@@ -174,6 +178,8 @@ export interface ShellCapabilityRegistryOptions {
   renderPluginManagerPage?: () => unknown;
   /** 初始就停用的插件 id（用于验证回退路径）。 */
   disabled?: readonly string[];
+  /** Trusted test/composition port for terminal deactivation; defaults to the real Host guard fetch. */
+  terminalDeactivationGuard?: TerminalDeactivationGuardPort;
 }
 
 export function createShellCapabilityRegistry(
@@ -184,6 +190,9 @@ export function createShellCapabilityRegistry(
   const runtime = createPluginRuntime({
     hasDirtyState: (pluginId) => dirtyChecker(pluginId),
   });
+  const terminalDeactivation = options.terminalDeactivationGuard ?? createTerminalDeactivationGuard({
+    isActive: () => runtime.status(terminalManifest.id)?.status === 'ACTIVE'
+  });
 
   const profileStore=createProfileStore(options.profileStorage??null);
   const profile:LocalProfileReader=Object.freeze({read:()=>profileStore.read(),effectiveDisplayName:()=>profileStore.effectiveDisplayName()});
@@ -193,8 +202,19 @@ export function createShellCapabilityRegistry(
     async()=> (await aiClient.adapterPlugins!.list()).filter(p=>!runtime.status(p.manifest.id)),
   );
   const refreshHostPlugins=hostSnapshot.refresh;
+  const guardedBuiltinPlugins: readonly RegistryPlugin[] = BUILTIN_PLUGINS.map((plugin) =>
+    plugin.manifest.id === terminalManifest.id
+      ? {
+          ...plugin,
+          module: {
+            ...plugin.module,
+            canDeactivate: () => terminalDeactivation.canDeactivate()
+          }
+        }
+      : plugin
+  );
   const plugins: RegistryPlugin[] = [
-    ...BUILTIN_PLUGINS,
+    ...guardedBuiltinPlugins,
     { manifest: profileManifest as PluginManifest, module: createProfileClientModule(profileStore), activate: true, primaryPage: PROFILE_PAGE_DESCRIPTOR },
     ...(options.renderDiagnosticsPage ? [{ manifest: diagnosticsPageManifest as PluginManifest, module: createDiagnosticsPageClientModule(options.renderDiagnosticsPage), activate: true, primaryPage: DIAGNOSTICS_PAGE_DESCRIPTOR }] : []),
     ...(options.renderTrashPage ? [{ manifest: trashPageManifest as PluginManifest, module: createTrashPageClientModule(options.renderTrashPage), activate: true, primaryPage: TRASH_PAGE_DESCRIPTOR }] : []),
@@ -334,6 +354,12 @@ export function createShellCapabilityRegistry(
         const reason = isProtectedWorkbench(pluginId) ? '项目工作台为受保护页面，不能停用' : '插件管理页面为受保护页面，不能停用';
         return { ok: false, errorCode: 'ERR_PLUGIN_DEACTIVATE_BLOCKED', reason };
       }
+      if (pluginId === terminalManifest.id && !enabled) {
+        const result = await terminalDeactivation.check();
+        if (!result.ok) {
+          return { ok: false, errorCode: result.errorCode, reason: result.reason };
+        }
+      }
       const preferenceStore = isPersistablePluginId(pluginId) ? options.preferences : undefined;
       const previousPreference = preferenceStore?.get(pluginId);
       if (preferenceStore && !preferenceStore.set(pluginId, enabled)) {
@@ -355,6 +381,7 @@ export function createShellCapabilityRegistry(
             reason: (activated?.lastErrorMessage ?? '激活失败') + (restored ? '' : '；插件偏好回滚失败'),
           };
         }
+        if (pluginId === terminalManifest.id) terminalDeactivation.noteActivated();
         return { ok: true };
       }
       const result = await runtime.deactivate(pluginId);

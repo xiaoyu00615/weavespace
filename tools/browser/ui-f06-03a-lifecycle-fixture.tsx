@@ -15,6 +15,9 @@ import { PrimaryPageContent } from './components/PrimaryPageContent';
 import { WorkbenchPageFrame } from './components/WorkbenchPageFrame';
 import './styles/shell.css';
 const id='review.lifecycle', cap='workspace.side-panel';
+// Offline fixture has no Host; inject the trusted idle guard port so the
+// existing enable/reload/disable lifecycle assertions keep their exact meaning.
+const idleTerminalGuard={check:async()=>({ok:true as const,decision:'allow' as const,reason:'idle' as const}),canDeactivate:()=>true,noteActivated(){}};
 let busy=true, stops=0;
 let releaseActivation: (()=>void)|undefined;
 let releaseDeactivation: (()=>void)|undefined;
@@ -87,7 +90,7 @@ async function probeProtectedWorkbench(){
  // Separate real registry instance: no global storage or terminal process.
  const terminal='weavespace.terminal',terminalKey=terminal+':terminal';
  let terminalPreference:boolean|undefined,allowWrite=true;
- const terminalRegistry=createShellCapabilityRegistry({...port,preferences:{get:id=>id===terminal?terminalPreference:undefined,set(id,value){if(id!==terminal||!allowWrite)return false;terminalPreference=value;return true;}}});
+ const terminalRegistry=createShellCapabilityRegistry({...port,terminalDeactivationGuard:idleTerminalGuard,preferences:{get:id=>id===terminal?terminalPreference:undefined,set(id,value){if(id!==terminal||!allowWrite)return false;terminalPreference=value;return true;}}});
  await terminalRegistry.start();
  const facts=()=>({rows:terminalRegistry.list().filter(p=>p.pluginId===terminal).length,active:terminalRegistry.isActive(terminal),declared:terminalRegistry.pluginCatalogFacts().declarations.filter(p=>p.pluginId===terminal).length,placed:terminalRegistry.workbenchRegionPanels().bottom.panels.filter(p=>p.key===terminalKey).length});
  const terminalBefore=facts();
@@ -224,4 +227,4 @@ function Fixture(){
     {bindingProbe!=='off'&&<BottomDock projectVisible regionBinding={bindingProbe==='empty'?EMPTY_WORKBENCH_REGION_PANELS.bottom:undefined}/> }
   </div>;
 }
-createRoot(document.querySelector('#root')!).render(<WorkspaceProvider><CapabilityProvider><Fixture/></CapabilityProvider></WorkspaceProvider>);
+createRoot(document.querySelector('#root')!).render(<WorkspaceProvider><CapabilityProvider terminalDeactivationGuard={idleTerminalGuard}><Fixture/></CapabilityProvider></WorkspaceProvider>);

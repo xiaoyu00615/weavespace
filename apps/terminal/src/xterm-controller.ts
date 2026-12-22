@@ -11,6 +11,7 @@ export interface XtermControllerOptions {
 
 export interface XtermController {
   write(text: string): void;
+  reset(): void;
   setInteractive(interactive: boolean): void;
   fit(): void;
   focus(): void;
@@ -122,6 +123,9 @@ export function createXtermController(options: XtermControllerOptions): XtermCon
   return {
     write(text: string): void {
       if (!disposed && text.length > 0) terminal.write(text);
+    },
+    reset(): void {
+      if (!disposed) terminal.reset();
     },
     setInteractive(enabled: boolean): void {
       if (disposed) return;

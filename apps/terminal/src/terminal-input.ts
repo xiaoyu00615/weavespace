@@ -126,6 +126,8 @@ export const TERMINAL_COPY = Object.freeze({
   approvalClosedNotice: '本机审批未通过、已取消或超时，会话未启动。',
   cleanupWarning: '终端清理未确认，请重启应用。',
   reconnectNotice: '连接已断开，正在重新接入…',
+  projectRevokedNotice: '项目已不可用或授权已撤销，会话已关闭。',
+  sessionLostNotice: '会话已不存在（应用可能已重启），请移除该标签后重新新建。',
   disabledNotice: '终端服务未启用',
   noProjects: '没有可用的授权项目，暂时无法新建会话。',
   noProfiles: '没有可用的终端配置。',

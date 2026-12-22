@@ -10,6 +10,8 @@ export interface StatusBarProps {
   readonly cleanupUnconfirmed: boolean;
   readonly reconnecting: boolean;
   readonly approvalClosed: boolean;
+  readonly projectRevoked: boolean;
+  readonly sessionLost: boolean;
 }
 
 export function StatusBar(props: StatusBarProps) {
@@ -20,6 +22,16 @@ export function StatusBar(props: StatusBarProps) {
       {props.reconnecting ? (
         <span className="ws-terminal__notice" data-testid="terminal-reconnect-notice">
           {TERMINAL_COPY.reconnectNotice}
+        </span>
+      ) : null}
+      {props.projectRevoked ? (
+        <span className="ws-terminal__notice" data-testid="terminal-project-revoked">
+          {TERMINAL_COPY.projectRevokedNotice}
+        </span>
+      ) : null}
+      {props.sessionLost ? (
+        <span className="ws-terminal__warning" data-testid="terminal-session-lost">
+          {TERMINAL_COPY.sessionLostNotice}
         </span>
       ) : null}
       {props.gap ? (

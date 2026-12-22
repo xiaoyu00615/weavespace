@@ -40,11 +40,20 @@ export interface SessionUpdate {
   readonly cleanup?: TerminalCleanup;
   readonly reconnecting?: boolean;
   readonly everActive?: boolean;
+  readonly lost?: boolean;
+}
+
+export interface TerminalViewSession extends TerminalSession {
+  readonly gap: boolean;
+  readonly cleanup: TerminalCleanup | null;
+  readonly reconnecting: boolean;
+  readonly everActive: boolean;
+  readonly lost: boolean;
 }
 
 export interface SessionTerminalProps {
   readonly client: TerminalClient;
-  readonly session: TerminalSession;
+  readonly session: TerminalViewSession;
   readonly active: boolean;
   readonly onUpdate: (sessionId: string, update: SessionUpdate) => void;
   readonly onNotice: (message: string | null) => void;
@@ -95,9 +104,8 @@ export function SessionTerminal(props: SessionTerminalProps) {
         } catch (error) {
           queue.clear();
           if (aliveRef.current && error instanceof TerminalClientFailure &&
-              error.code !== 'ERR_TERMINAL_NOT_RUNNING' && error.code !== 'ERR_TERMINAL_NOT_FOUND' &&
-              error.code !== 'ERR_TERMINAL_UNAVAILABLE' && error.code !== 'ERR_TERMINAL_FORBIDDEN' &&
-              error.code !== 'ERR_TERMINAL_DISABLED') {
+              (error.code === 'ERR_TERMINAL_UNAVAILABLE' || error.code === 'ERR_TERMINAL_FORBIDDEN' ||
+               error.code === 'ERR_TERMINAL_DISABLED')) {
             noticeRef.current(error.message);
           }
           return;
@@ -136,9 +144,8 @@ export function SessionTerminal(props: SessionTerminalProps) {
       );
     } catch (error) {
       if (aliveRef.current && error instanceof TerminalClientFailure &&
-          error.code !== 'ERR_TERMINAL_NOT_RUNNING' && error.code !== 'ERR_TERMINAL_NOT_FOUND' &&
-          error.code !== 'ERR_TERMINAL_UNAVAILABLE' && error.code !== 'ERR_TERMINAL_FORBIDDEN' &&
-          error.code !== 'ERR_TERMINAL_DISABLED') {
+          (error.code === 'ERR_TERMINAL_UNAVAILABLE' || error.code === 'ERR_TERMINAL_FORBIDDEN' ||
+           error.code === 'ERR_TERMINAL_DISABLED')) {
         noticeRef.current(error.message);
       }
     }
@@ -151,7 +158,8 @@ export function SessionTerminal(props: SessionTerminalProps) {
     const controller = createXtermController({
       container,
       onInput: (text) => {
-        if (!canWritePhase(sessionRef.current.phase)) return;
+        if (!canWritePhase(sessionRef.current.phase) || sessionRef.current.reconnecting ||
+            sessionRef.current.lost) return;
         const result = getQueue().enqueue(text);
         if (!result.accepted) {
           noticeRef.current(TERMINAL_COPY.backpressureNotice);
@@ -167,7 +175,7 @@ export function SessionTerminal(props: SessionTerminalProps) {
       }
     });
     controllerRef.current = controller;
-    controller.setInteractive(canWritePhase(sessionRef.current.phase));
+    controller.setInteractive(canWritePhase(sessionRef.current.phase) && !sessionRef.current.reconnecting);
     controller.fit();
     return () => {
       aliveRef.current = false;
@@ -180,20 +188,41 @@ export function SessionTerminal(props: SessionTerminalProps) {
 
   useEffect(() => {
     const sessionId = props.session.sessionId;
-    if (sessionRef.current.phase === 'closed' || sessionRef.current.phase === 'failed') return;
     let stopped = false;
     let sawClosed = false;
     let generation = sessionRef.current.generation;
     const abort = new AbortController();
 
+    const refreshAfterClose = async (): Promise<void> => {
+      try {
+        const list = await client.sessions();
+        if (stopped || abort.signal.aborted) return;
+        const found = list.find((item) => item.sessionId === sessionId);
+        if (!found) return;
+        updateRef.current(sessionId, {
+          snapshot: found,
+          phase: found.phase,
+          faulted: found.faulted,
+          generation: found.generation,
+          reconnecting: false
+        });
+      } catch {
+        // The session is already closed and cleanup was shown; refresh is best-effort.
+      }
+    };
+
     const handleEvent = (event: TerminalAttachEvent): void => {
       if (stopped) return;
       switch (event.type) {
         case 'attached': {
+          // Rebuilt from the Host's bounded buffer; never append a replay to stale local rows.
+          controllerRef.current?.reset();
+          queueRef.current?.clear();
           const snapshot = event.session;
           const activeNow = snapshot.phase === 'starting' || snapshot.phase === 'running' ||
             snapshot.phase === 'closing';
           generation = snapshot.generation;
+          controllerRef.current?.setInteractive(canWritePhase(snapshot.phase));
           updateRef.current(sessionId, {
             snapshot,
             gap: event.gap,
@@ -201,6 +230,7 @@ export function SessionTerminal(props: SessionTerminalProps) {
             faulted: snapshot.faulted,
             generation: snapshot.generation,
             reconnecting: false,
+            lost: false,
             ...(activeNow ? { everActive: true } : {})
           });
           break;
@@ -214,6 +244,7 @@ export function SessionTerminal(props: SessionTerminalProps) {
         case 'state': {
           const activeNow = event.phase === 'starting' || event.phase === 'running' ||
             event.phase === 'closing';
+          controllerRef.current?.setInteractive(canWritePhase(event.phase));
           updateRef.current(sessionId, {
             phase: event.phase,
             faulted: event.faulted,
@@ -226,6 +257,7 @@ export function SessionTerminal(props: SessionTerminalProps) {
         case 'closed':
           sawClosed = true;
           queueRef.current?.clear();
+          controllerRef.current?.setInteractive(false);
           updateRef.current(sessionId, {
             phase: event.phase,
             cleanup: event.cleanup,
@@ -247,38 +279,62 @@ export function SessionTerminal(props: SessionTerminalProps) {
               if (!stopped) noticeRef.current(terminalErrorMessage('ERR_TERMINAL_UNAVAILABLE'));
             }
           );
-          if (stopped || abort.signal.aborted || sawClosed) return;
+          if (stopped || abort.signal.aborted) return;
+          if (sawClosed) {
+            await refreshAfterClose();
+            return;
+          }
         } catch (error) {
           if (stopped || abort.signal.aborted) return;
           const code = error instanceof TerminalClientFailure ? error.code : 'ERR_TERMINAL_UNAVAILABLE';
           if (code === 'ERR_TERMINAL_NOT_FOUND') {
+            let found: TerminalSession | null = null;
             try {
               const list = await client.sessions();
-              if (stopped || abort.signal.aborted) return;
-              const found = list.find((item) => item.sessionId === sessionId);
-              if (found) {
-                generation = found.generation;
-                updateRef.current(sessionId, {
-                  snapshot: found,
-                  phase: found.phase,
-                  faulted: found.faulted,
-                  generation: found.generation,
-                  reconnecting: false
-                });
-                if (found.phase !== 'closed' && found.phase !== 'failed') continue;
+              if (!stopped && !abort.signal.aborted) {
+                found = list.find((item) => item.sessionId === sessionId) ?? null;
               }
             } catch {
-              // Fall through to stop reconnecting.
+              // Treat an unavailable session list as a lost session.
             }
-            updateRef.current(sessionId, { reconnecting: false });
+            if (stopped || abort.signal.aborted) return;
+            if (found !== null) {
+              generation = found.generation;
+              updateRef.current(sessionId, {
+                snapshot: found,
+                phase: found.phase,
+                faulted: found.faulted,
+                generation: found.generation,
+                reconnecting: false
+              });
+              // Closed/failed sessions attach once more for final cleanup diagnostics.
+              continue;
+            }
+            queueRef.current?.clear();
+            controllerRef.current?.setInteractive(false);
+            updateRef.current(sessionId, {
+              phase: 'failed',
+              faulted: true,
+              reconnecting: false,
+              lost: true
+            });
+            noticeRef.current(TERMINAL_COPY.sessionLostNotice);
             return;
           }
           if (code === 'ERR_TERMINAL_DISABLED' || code === 'ERR_TERMINAL_FORBIDDEN') {
-            if (!stopped) noticeRef.current(terminalErrorMessage(code));
-            updateRef.current(sessionId, { reconnecting: false });
+            queueRef.current?.clear();
+            controllerRef.current?.setInteractive(false);
+            updateRef.current(sessionId, {
+              phase: 'failed',
+              faulted: true,
+              reconnecting: false
+            });
+            noticeRef.current(terminalErrorMessage(code));
             return;
           }
         }
+        queueRef.current?.clear();
+        controllerRef.current?.setInteractive(false);
         updateRef.current(sessionId, { reconnecting: true });
         await delay(800);
         if (stopped || abort.signal.aborted) return;
@@ -286,17 +342,14 @@ export function SessionTerminal(props: SessionTerminalProps) {
           const list = await client.sessions();
           if (stopped || abort.signal.aborted) return;
           const found = list.find((item) => item.sessionId === sessionId);
-          if (!found || found.phase === 'closed' || found.phase === 'failed') {
-            if (found) {
-              updateRef.current(sessionId, {
-                snapshot: found,
-                phase: found.phase,
-                faulted: found.faulted,
-                reconnecting: false
-              });
-            } else {
-              updateRef.current(sessionId, { reconnecting: false });
-            }
+          if (!found) {
+            updateRef.current(sessionId, {
+              phase: 'failed',
+              faulted: true,
+              reconnecting: false,
+              lost: true
+            });
+            noticeRef.current(TERMINAL_COPY.sessionLostNotice);
             return;
           }
           generation = found.generation;
@@ -322,7 +375,8 @@ export function SessionTerminal(props: SessionTerminalProps) {
   useEffect(() => {
     const controller = controllerRef.current;
     if (!controller) return;
-    const interactive = canWritePhase(props.session.phase);
+    const interactive = canWritePhase(props.session.phase) && !props.session.reconnecting &&
+      !props.session.lost;
     controller.setInteractive(interactive);
     if (!interactive) {
       queueRef.current?.clear();
@@ -332,7 +386,8 @@ export function SessionTerminal(props: SessionTerminalProps) {
     const size = controller.size();
     void sendResize(size.cols, size.rows);
     void pump();
-  }, [props.session.phase, props.session.generation, pump, sendResize]);
+  }, [props.session.phase, props.session.generation, props.session.reconnecting, props.session.lost,
+    pump, sendResize]);
 
   useEffect(() => {
     if (!props.active) return;
@@ -345,6 +400,9 @@ export function SessionTerminal(props: SessionTerminalProps) {
 
   return (
     <div
+      id={'terminal-pane-' + props.session.sessionId}
+      role="tabpanel"
+      aria-labelledby={'terminal-tab-' + props.session.sessionId}
       className="ws-terminal__pane"
       data-session-id={props.session.sessionId}
       data-active={props.active ? 'true' : 'false'}

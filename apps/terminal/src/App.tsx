@@ -19,6 +19,7 @@ interface UiSession extends TerminalSession {
   cleanup: TerminalCleanup | null;
   reconnecting: boolean;
   everActive: boolean;
+  lost: boolean;
 }
 
 type Screen =
@@ -33,7 +34,8 @@ function toUi(session: TerminalSession): UiSession {
     gap: false,
     cleanup: null,
     reconnecting: false,
-    everActive: session.phase === 'starting' || session.phase === 'running' || session.phase === 'closing'
+    everActive: session.phase !== 'pendingApproval',
+    lost: false
   };
 }
 
@@ -141,6 +143,7 @@ export function App() {
       if (update.cleanup !== undefined) next = { ...next, cleanup: update.cleanup };
       if (update.reconnecting !== undefined) next = { ...next, reconnecting: update.reconnecting };
       if (update.everActive === true) next = { ...next, everActive: true };
+      if (update.lost !== undefined) next = { ...next, lost: update.lost };
       return next;
     }));
   }, []);
@@ -338,6 +341,9 @@ export function App() {
         cleanupUnconfirmed={activeSession?.cleanup?.status === 'unconfirmed'}
         reconnecting={activeSession?.reconnecting === true}
         approvalClosed={activeSession?.phase === 'closed' && activeSession.everActive === false}
+        projectRevoked={activeSession !== null && activeSession.projectLabel === '项目已不可用' &&
+          (activeSession.phase === 'closed' || activeSession.phase === 'failed')}
+        sessionLost={activeSession?.lost === true}
       />
     </main>
   );

@@ -29,6 +29,8 @@ export function SessionTabs(props: SessionTabsProps) {
             <button
               type="button"
               role="tab"
+              id={'terminal-tab-' + session.sessionId}
+              aria-controls={'terminal-pane-' + session.sessionId}
               aria-selected={active}
               className="ws-terminal__tab"
               data-testid="terminal-session-tab"
