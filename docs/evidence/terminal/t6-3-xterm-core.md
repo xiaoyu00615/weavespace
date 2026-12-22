@@ -57,6 +57,7 @@
 | `npm run test:p0` | **3561 项 = 3558 过 / 0 失败 / 2 跳过 / 1 待办**（固定提交单次通过，无需重试） | `p0-excerpts.txt` |
 | 真实 Chrome T6-3 交互 | **11/11 PASS**，Chrome `159.0.8154.60`，Windows 11 x64 build 26200，根 `node-pty@1.1.0` + 已构建原生启动器 | `t6-3-ui-browser-summary.json`、`t6-3-browser-stdout.txt` |
 | T6-1 安全表面浏览器回归 | **4/4 PASS**（更新精确头后；不可信嵌入拒绝、Shell 读不到 DOM、postMessage 无副作用、禁用兜底均保持） | `t6-1-surface-summary.json`、`t6-1-browser-stdout.txt` |
+| CI（推送后） | `TERMINAL-T6 04 UI security surface` **#7（`0e85c387`）completed / success**；T6-3 新步骤 11（纯测试）与 13（真实 Chrome CMD/PS5.1 交互）及既有步骤 1–14/29 全部 `success` | GitHub Actions API `run 51116734620`，`https://github.com/xiaoyu00615/weavespace/actions/runs/51116734620` |
 
 ### 3.1 真实 Chrome T6-3 用例摘要（`t6-3-ui-browser-summary.json`）
 
@@ -101,6 +102,6 @@
 
 ## 6. 下一步
 
-1. 等待 CI `TERMINAL-T6 04 UI security surface` 在固定提交/T6-3 证据提交上的结果并补记；若失败先保留首败再定位。
+1. CI 已在 `0e85c387` 通过（run `51116734620`，#7 success，T6-3 两个新步骤均 success），结论已补记于上表；不合并 `main`。
 2. 进入 **T6-4 生命周期与恢复**：Dock 折叠/切页/刷新重新接入与缺口提示、停用守卫（`/api/terminal/guard` + Shell `setEnabled` 拒绝）、项目撤销/主机关闭/清理未确认、空态/错误/小尺寸 88px/可访问性完整矩阵；先写计划文档并提交 git。
 3. 之后 T6-5 安全与收尾（T13 完整负对照、日志/存储扫描、全套回归、T6 汇总）→ T7(05) → T8(06) → T9(FINAL 审计/合入/验收)。
