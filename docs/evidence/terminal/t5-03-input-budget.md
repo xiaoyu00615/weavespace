@@ -3,7 +3,7 @@
 日期：2026-12-21
 分支：`wip/terminal-t5-03-closure-20261219`（父提交 `55125e69`）
 固定提交：`fb9a99af`
-状态：**本门禁 PASS（输入预算与真实阻塞消费者实测）；T5 剩余 3 项未开始；生产路由未开放**
+状态：**本门禁 PASS（输入预算与真实阻塞消费者实测）；T5 全部五项门禁与 03 收口汇总已完成（`t5-03-closure-summary.md`）；生产路由未开放**
 
 ## 1. 范围与依据
 
@@ -117,5 +117,5 @@
 ## 8. 边界与 T5 剩余门禁
 
 - 未合并 `main`、未发布、未启用 DSH；未开放终端生产路由/启动装配；未做物理人工确认。
-- T5「03 收口」清单：门禁 1/2（本文件）、门禁 3（`t5-03-gate3-sandbox-package.md` §5 PASS）、门禁 4（`t5-03-gate4-local-approval-parent-ipc.md` §6.1 PASS）、门禁 5（`t5-03-gate5-surface-a-threat-model.md` PASS）均已完成；剩余仅 **03 收口汇总复验与文档**。
+- T5「03 收口」清单：门禁 1/2（本文件）、门禁 3（`t5-03-gate3-sandbox-package.md` §5 PASS）、门禁 4（`t5-03-gate4-local-approval-parent-ipc.md` §6.1 PASS）、门禁 5（`t5-03-gate5-surface-a-threat-model.md` PASS）与 **03 收口汇总（`t5-03-closure-summary.md`，固定提交 `d6a2e83d`）** 全部完成。
 - 之后才是 T6（04 UI）→ T7（05）→ T8（06）→ T9（FINAL 独立审计、批准合入、本机验收）。

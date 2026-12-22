@@ -90,7 +90,10 @@
   - 5 类 `postMessage` 注入后 `writes` 不变；
   - 不可信 origin 嵌入 `/evil-probe`：导航到达服务端返回带精确 `frame-ancestors` 的 200 响应头，但浏览器以 `Framing '…' violates … "frame-ancestors http://127.0.0.1:…"` + `net::ERR_BLOCKED_BY_RESPONSE` 拒绝，被拒帧未请求 `/terminal-client.js?evil-probe=1`。
 
-CI（GitHub Actions）：run `50856495432`，job `windows-surface-a`，`head_sha=f8822afa…`，结论 **success**（`2026-12-21T17:19:50Z` → `17:20:22Z`）；同次推送的 H07/H08 harness 亦 success，其余原生/宿主工作流见 GitHub 运行列表。
+CI（GitHub Actions）：
+- run `50856495432`（`f8822afa…`，job `windows-surface-a`）结论 **success**（`2026-12-21T17:19:50Z` → `17:20:22Z`）；同次推送的 03B-B #170、H07/H08 #35 亦 success。
+- **保留首败**：仅改文档的提交 `a2112b38…` 触发的 run `50856861489`（#2）在 step 6 “Real Chrome surface A negative controls” **failure**；公开 API 读取 job 日志返回 403（需仓库 admin），无法取得具体断言行；同脚本在本地连续 5 次运行全部 8/8 通过，代码相对 `f8822afa` 无变化，判定为 CI 冷启动/多标签时序类偶发。按“不改断言、只加固环境等待与现场记录”处理：冷启动 CDP 等待 10s→30s、标签页 `Page.bringToFront`、框定诊断等待 4s→12s、失败时也写出 `surface-a-summary.json`（含 `failedCase` 与事件）——提交 `d6a2e83d…`。加固后 run `50934395441`（#3，`d6a2e83d…`）结论 **success**，同次 03B-B #172、H07/H08 #37 success，03C-B1 #167 见 GitHub 运行列表。
+- 结论：负对照断言从未放宽；`f8822afa` 与本文件所在提交均保留首败/失败记录，后续以 `d6a2e83d…` 的绿色运行作为 CI 证据。
 
 ## 6. 04/06 生产实现必须遵守的约束（激活前复验）
 
@@ -105,5 +108,5 @@ CI（GitHub Actions）：run `50856495432`，job `windows-surface-a`，`head_sha
 
 - 本门禁只冻结威胁模型并给出惰性夹具负对照；**生产终端路由/启动装配仍未开放**，`main` 未动，未发布，DSH 关闭。
 - 未做屏幕录制/人工渗透；CI 为合成夹具与真实 Chrome，不是对真实生产 UI 的证明。
-- T5「03 收口」剩余：03 收口汇总复验与文档。
+- T5「03 收口」：五项门禁 + 03 收口汇总全部完成（见 `t5-03-closure-summary.md`）。
 - 之后是 T6（04 UI，xterm；按本威胁模型实现）→ T7（05）→ T8（06）→ T9（FINAL）。

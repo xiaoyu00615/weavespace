@@ -100,5 +100,5 @@
   2. 独立于 runner Job 的 Windows 实测 — 已 PASS（`t5-03-gate3-sandbox-package.md` §5）；
   3. 本机审批与父 IPC 竞争 — 已 PASS（`t5-03-gate4-local-approval-parent-ipc.md` §6.1）；
   4. 01C/03D 安全表面 G-TERM 方案 A 威胁模型与负对照 — 已 PASS（`t5-03-gate5-surface-a-threat-model.md`）；
-  5. 剩余：03 收口汇总复验与文档（真实 shell 树、审批/撤销/中断恢复在同一固定 SHA 的汇总）。
+  5. 03 收口汇总复验与文档 — 已完成（`t5-03-closure-summary.md`，固定提交 `d6a2e83d`）。
 - 之后才是 T6（04 UI）→ T7（05）→ T8（06）→ T9（FINAL 独立审计、批准合入、本机验收）。

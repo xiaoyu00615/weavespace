@@ -1,0 +1,365 @@
+TAP version 13
+# Subtest: T03DB2-W01 actual PS5.1 parses terminal confirmation; no interactive dialog in CI
+ok 1 - T03DB2-W01 actual PS5.1 parses terminal confirmation; no interactive dialog in CI
+  ---
+  duration_ms: 1072.1432
+  type: 'test'
+  ...
+# Subtest: T03DB2-W02 shared close-observing transport exact stdout and abort; synthetic script only
+ok 2 - T03DB2-W02 shared close-observing transport exact stdout and abort; synthetic script only
+  ---
+  duration_ms: 4957.0831
+  type: 'test'
+  ...
+# Subtest: C2-W03 actual Windows child excludes V2 until close-observing abort; no interactive UI
+ok 3 - C2-W03 actual Windows child excludes V2 until close-observing abort; no interactive UI
+  ---
+  duration_ms: 660.8354
+  type: 'test'
+  ...
+# Subtest: C2-W04 real asynchronous missing executable closes before next native approval
+ok 4 - C2-W04 real asynchronous missing executable closes before next native approval
+  ---
+  duration_ms: 644.8788
+  type: 'test'
+  ...
+# Subtest: T5G4-W05 real Windows child processes: parent prompt answer/close and live native dialog stay independent
+ok 5 - T5G4-W05 real Windows child processes: parent prompt answer/close and live native dialog stay independent
+  ---
+  duration_ms: 4161.6127
+  type: 'test'
+  ...
+# {"case":"H02-boundary","releaseStatus":"released","outerLegacyPatterns":[],"innerLegacyPatterns":[],"ptyWorkerLegacyPatterns":[],"outerUsesNativeLauncher":true,"innerUsesNativeLauncher":true,"ptyWorkerUsesPrivateChannel":true}
+# Subtest: HANDLE-P01 real nested owner reaches ready and proves inner Job empty on release
+ok 6 - HANDLE-P01 real nested owner reaches ready and proves inner Job empty on release
+  ---
+  duration_ms: 950.4018
+  type: 'test'
+  ...
+# {"case":"H02-boundary","releaseStatus":"released","outerLegacyPatterns":[],"innerLegacyPatterns":[],"ptyWorkerLegacyPatterns":[],"outerUsesNativeLauncher":true,"innerUsesNativeLauncher":true,"ptyWorkerUsesPrivateChannel":true}
+# Subtest: HANDLE-H02a outer acquisition must not reopen a numeric PID
+ok 7 - HANDLE-H02a outer acquisition must not reopen a numeric PID
+  ---
+  duration_ms: 1206.7713
+  type: 'test'
+  ...
+# {"case":"H02-boundary","releaseStatus":"released","outerLegacyPatterns":[],"innerLegacyPatterns":[],"ptyWorkerLegacyPatterns":[],"outerUsesNativeLauncher":true,"innerUsesNativeLauncher":true,"ptyWorkerUsesPrivateChannel":true}
+# Subtest: HANDLE-H02b inner acquisition must not reopen a numeric PID
+ok 8 - HANDLE-H02b inner acquisition must not reopen a numeric PID
+  ---
+  duration_ms: 1788.0938
+  type: 'test'
+  ...
+# Subtest: H02-C01 authenticated server and client exchange messages both ways
+ok 9 - H02-C01 authenticated server and client exchange messages both ways
+  ---
+  duration_ms: 61.7581
+  type: 'test'
+  ...
+# Subtest: H02-C02 wrong token is rejected by the server handshake
+ok 10 - H02-C02 wrong token is rejected by the server handshake
+  ---
+  duration_ms: 22.9738
+  type: 'test'
+  ...
+# Subtest: H02-C03 declared frame above the 256 KiB limit is a protocol fault
+ok 11 - H02-C03 declared frame above the 256 KiB limit is a protocol fault
+  ---
+  duration_ms: 35.1364
+  type: 'test'
+  ...
+# Subtest: H02-C04 invalid JSON and non-object frames are protocol faults
+ok 12 - H02-C04 invalid JSON and non-object frames are protocol faults
+  ---
+  duration_ms: 71.8674
+  type: 'test'
+  ...
+# Subtest: H02-C05 accept times out when no peer connects
+ok 13 - H02-C05 accept times out when no peer connects
+  ---
+  duration_ms: 269.5259
+  type: 'test'
+  ...
+# Subtest: H02-C06 close is idempotent and each end observes one closed event
+ok 14 - H02-C06 close is idempotent and each end observes one closed event
+  ---
+  duration_ms: 67.9625
+  type: 'test'
+  ...
+# Subtest: H02-C07 fragmented frames arrive intact and exact max frame is accepted
+ok 15 - H02-C07 fragmented frames arrive intact and exact max frame is accepted
+  ---
+  duration_ms: 79.8704
+  type: 'test'
+  ...
+# Subtest: H02-C09 flush waits until queued frames are written and rejects once closed
+ok 16 - H02-C09 flush waits until queued frames are written and rejects once closed
+  ---
+  duration_ms: 6.4083
+  type: 'test'
+  ...
+# Subtest: H02-C08 sender refuses an oversized frame and malformed options
+ok 17 - H02-C08 sender refuses an oversized frame and malformed options
+  ---
+  duration_ms: 18.2198
+  type: 'test'
+  ...
+# Subtest: H02-C10 send accepts frames beyond socket high-water mark, returns true and flush delivers all
+ok 18 - H02-C10 send accepts frames beyond socket high-water mark, returns true and flush delivers all
+  ---
+  duration_ms: 10.8732
+  type: 'test'
+  ...
+# Subtest: H02-G2-O01 real native owner and inner worker reach running, prove closure and release
+ok 19 - H02-G2-O01 real native owner and inner worker reach running, prove closure and release
+  ---
+  duration_ms: 945.6199
+  type: 'test'
+  ...
+# Subtest: H02-G2-O02 actual PTY composition reaches a real shell through both native Jobs and releases
+ok 20 - H02-G2-O02 actual PTY composition reaches a real shell through both native Jobs and releases
+  ---
+  duration_ms: 3866.4407
+  type: 'test'
+  ...
+# Subtest: H02-G2-O03 startup timeout without readiness never publishes running and still proves cleanup
+ok 21 - H02-G2-O03 startup timeout without readiness never publishes running and still proves cleanup
+  ---
+  duration_ms: 681.0127
+  type: 'test'
+  ...
+# Subtest: H02-G2-O04 malformed pty/owner configuration is rejected before any spawn
+ok 22 - H02-G2-O04 malformed pty/owner configuration is rejected before any spawn
+  ---
+  duration_ms: 10.0178
+  type: 'test'
+  ...
+# Subtest: H02-G2-O05 missing inner native binding fails closed without publishing running
+ok 23 - H02-G2-O05 missing inner native binding fails closed without publishing running
+  ---
+  duration_ms: 384.4541
+  type: 'test'
+  ...
+# Subtest: H02-G2-O06 failed inner membership proof terminates and closes without ever resuming the worker
+ok 24 - H02-G2-O06 failed inner membership proof terminates and closes without ever resuming the worker
+  ---
+  duration_ms: 1205.0123
+  type: 'test'
+  ...
+# Subtest: H02-N01 production launcher module loads on Windows x64
+ok 25 - H02-N01 production launcher module loads on Windows x64
+  ---
+  duration_ms: 2.1301
+  type: 'test'
+  ...
+# Subtest: H02-N02 job-list launch stays suspended, proves membership, resumes and exits with marker
+ok 26 - H02-N02 job-list launch stays suspended, proves membership, resumes and exits with marker
+  ---
+  duration_ms: 346.4233
+  type: 'test'
+  ...
+# Subtest: H02-N03 closed Job is rejected before any process is created
+ok 27 - H02-N03 closed Job is rejected before any process is created
+  ---
+  duration_ms: 13.2033
+  type: 'test'
+  ...
+# Subtest: H02-N04 bounded command line: exact 32767 including NUL accepted, overflow rejected before create
+ok 28 - H02-N04 bounded command line: exact 32767 including NUL accepted, overflow rejected before create
+  ---
+  duration_ms: 8.656
+  type: 'test'
+  ...
+# Subtest: H02-N05 bounded environment: exact 32767 accepted, overflow and non-allowlisted keys rejected before create
+ok 29 - H02-N05 bounded environment: exact 32767 accepted, overflow and non-allowlisted keys rejected before create
+  ---
+  duration_ms: 342.2518
+  type: 'test'
+  ...
+# Subtest: H02-N07 Job activeCount observes a live member, empties after exit and rejects closed Job
+ok 30 - H02-N07 Job activeCount observes a live member, empties after exit and rejects closed Job
+  ---
+  duration_ms: 459.3973
+  type: 'test'
+  ...
+# Subtest: H02-N09 Job terminate stops live members via the Job HANDLE, empties activeCount and rejects closed
+ok 31 - H02-N09 Job terminate stops live members via the Job HANDLE, empties activeCount and rejects closed
+  ---
+  duration_ms: 462.8777
+  type: 'test'
+  ...
+# Subtest: H02-N08 channel environment key is allowlisted for the owner; other WEAVESPACE keys stay rejected
+ok 32 - H02-N08 channel environment key is allowlisted for the owner; other WEAVESPACE keys stay rejected
+  ---
+  duration_ms: 453.0102
+  type: 'test'
+  ...
+# Subtest: H02-N06 malformed launch input and double close are rejected deterministically
+ok 33 - H02-N06 malformed launch input and double close are rejected deterministically
+  ---
+  duration_ms: 76.9675
+  type: 'test'
+  ...
+# {"platform":"win32","arch":"x64","node":"v22.23.5","napi":"10","job":"0.1.0","pty":"1.1.0"}
+# Subtest: T03CB1-P01 actual Windows x64 pinned native bindings load
+ok 34 - T03CB1-P01 actual Windows x64 pinned native bindings load
+  ---
+  duration_ms: 32.1907
+  type: 'test'
+  ...
+# {"case":"actual-job","assignedBeforeGo":true,"workerExitObserved":true,"jobEmptyBeforeClose":true,"canaryResponsive":true}
+# Subtest: T03CB1-P02 actual Job owns child before private go and empties; canary survives
+ok 35 - T03CB1-P02 actual Job owns child before private go and empties; canary survives
+  ---
+  duration_ms: 229.4611
+  type: 'test'
+  ...
+# Subtest: T03CB1-R01 pre-aborted context cannot start native acquisition
+ok 36 - T03CB1-R01 pre-aborted context cannot start native acquisition
+  ---
+  duration_ms: 28.5238
+  type: 'test'
+  ...
+# Subtest: T03CB1-R02 real isolated owner reaches running then proves release through supervisor
+ok 37 - T03CB1-R02 real isolated owner reaches running then proves release through supervisor
+  ---
+  duration_ms: 924.4482
+  type: 'test'
+  ...
+# Subtest: T03CB1-R03 early real worker exit never publishes running
+ok 38 - T03CB1-R03 early real worker exit never publishes running
+  ---
+  duration_ms: 1346.706
+  type: 'test'
+  ...
+# Subtest: T03CB1-V01 pending real worker cancellation completes without running
+ok 39 - T03CB1-V01 pending real worker cancellation completes without running
+  ---
+  duration_ms: 420.0395
+  type: 'test'
+  ...
+# Subtest: T03CB1-V02 malformed real IPC readiness is rejected and cleaned
+ok 40 - T03CB1-V02 malformed real IPC readiness is rejected and cleaned
+  ---
+  duration_ms: 1250.9668
+  type: 'test'
+  ...
+# Subtest: T03CB1-V03 natural worker exit notifies supervisor and confirms cleanup separately
+ok 41 - T03CB1-V03 natural worker exit notifies supervisor and confirms cleanup separately
+  ---
+  duration_ms: 1559.267
+  type: 'test'
+  ...
+# Subtest: T03CB1-V04 exact trusted options reject malformed input without calling getters
+ok 42 - T03CB1-V04 exact trusted options reject malformed input without calling getters
+  ---
+  duration_ms: 2.7201
+  type: 'test'
+  ...
+# Subtest: H02-O01 channel environment spec is strict and round-trips
+ok 43 - H02-O01 channel environment spec is strict and round-trips
+  ---
+  duration_ms: 11.8284
+  type: 'test'
+  ...
+# Subtest: H02-O02 native launcher facade exposes opaque leases and refuses missing/malformed modules
+ok 44 - H02-O02 native launcher facade exposes opaque leases and refuses missing/malformed modules
+  ---
+  duration_ms: 83.2952
+  type: 'test'
+  ...
+# Subtest: H02-O03 missing native launcher refuses before any owner process or inner worker starts
+ok 45 - H02-O03 missing native launcher refuses before any owner process or inner worker starts
+  ---
+  duration_ms: 12.2852
+  type: 'test'
+  ...
+# Subtest: H02-O04 unsupported launch verdict returns not-acquired without notifying or spawning
+ok 46 - H02-O04 unsupported launch verdict returns not-acquired without notifying or spawning
+  ---
+  duration_ms: 8.3175
+  type: 'test'
+  ...
+# Subtest: H02-O05 inner worker receives only its own fresh channel credential, never another WEAVESPACE variable
+ok 47 - H02-O05 inner worker receives only its own fresh channel credential, never another WEAVESPACE variable
+  ---
+  duration_ms: 1149.9175
+  type: 'test'
+  ...
+# Subtest: H02-O07 failed membership proof terminates and closes without ever resuming the owner
+ok 48 - H02-O07 failed membership proof terminates and closes without ever resuming the owner
+  ---
+  duration_ms: 82.1213
+  type: 'test'
+  ...
+# Subtest: H02-O08 owner process refuses to boot without a valid private channel environment
+ok 49 - H02-O08 owner process refuses to boot without a valid private channel environment
+  ---
+  duration_ms: 2407.5482
+  type: 'test'
+  ...
+# Subtest: H02-O06 adapter rejects malformed trusted configuration without invoking getters
+ok 50 - H02-O06 adapter rejects malformed trusted configuration without invoking getters
+  ---
+  duration_ms: 2.0261
+  type: 'test'
+  ...
+# Subtest: T03CB2-P01 actual pinned native modules and temporary fixture directory
+ok 51 - T03CB2-P01 actual pinned native modules and temporary fixture directory
+  ---
+  duration_ms: 63.2634
+  type: 'test'
+  ...
+# Subtest: T03CB2-R01 real CMD transformed output and natural exit, no late writes
+ok 52 - T03CB2-R01 real CMD transformed output and natural exit, no late writes
+  ---
+  duration_ms: 4308.6427
+  type: 'test'
+  ...
+# {"case":"B2-interrupt-recovery","interruptAccepted":true,"promptObserved":true,"recoveryInputSent":true,"recoveryOutputObserved":true}
+# Subtest: T03CB2-R02 actual PS5.1 Unicode, resize and interrupt returns to prompt
+ok 53 - T03CB2-R02 actual PS5.1 Unicode, resize and interrupt returns to prompt
+  ---
+  duration_ms: 4092.8459
+  type: 'test'
+  ...
+# Subtest: T03CB2-R03 actual session transport rejects copied handles and invalid I/O, isolates output
+ok 54 - T03CB2-R03 actual session transport rejects copied handles and invalid I/O, isolates output
+  ---
+  duration_ms: 2767.0249
+  type: 'test'
+  ...
+# Subtest: T03CB2-R04 reject invalid profile and trusted composition fields before launch
+ok 55 - T03CB2-R04 reject invalid profile and trusted composition fields before launch
+  ---
+  duration_ms: 6.2549
+  type: 'test'
+  ...
+# Subtest: T03CB2-V01 bounded host credit, sequence and close revocation without native I/O
+ok 56 - T03CB2-V01 bounded host credit, sequence and close revocation without native I/O
+  ---
+  duration_ms: 1.4054
+  type: 'test'
+  ...
+# Subtest: T03CB2-V02 exact bounded PTY wire rejects accessor, extra fields and wrong identity
+ok 57 - T03CB2-V02 exact bounded PTY wire rejects accessor, extra fields and wrong identity
+  ---
+  duration_ms: 0.7307
+  type: 'test'
+  ...
+# {"case":"input-budget-burst","acceptedChunks":16,"acceptedBytes":65536,"burstMs":272}
+# Subtest: T03CB2-V03 real blocked consumer bounds burst input, keeps Ctrl+C available and recovers after refill
+ok 58 - T03CB2-V03 real blocked consumer bounds burst input, keeps Ctrl+C available and recovers after refill
+  ---
+  duration_ms: 3294.3235
+  type: 'test'
+  ...
+1..58
+# tests 58
+# suites 0
+# pass 58
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 16117.1046

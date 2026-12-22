@@ -131,7 +131,7 @@ powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "<bundle>\repo\t
 - 沙盒内运行由测试者发起（双击 `.wsb` 与 `run-gate3.cmd`），未做屏幕录制；证据为运行器自动写出的 `summary.json` 及原始观察文件，未人工改写。
 - `host-hard-kill-job-cascade` 只硬杀了监督者进程（`Process.Kill()`），不是断电/系统崩溃测试。
 - 未合并 `main`、未发布、未启用 DSH、未开放终端生产路由（保持 `main` `04ffbe13` 不动）。
-- T5「03 收口」清单剩余：
-  1. 03 收口汇总复验与文档。
+- T5「03 收口」清单：
+  1. 03 收口汇总复验与文档 — 已完成（`t5-03-closure-summary.md`）。
   （门禁 4 已 PASS，见 `t5-03-gate4-local-approval-parent-ipc.md` §6.1；门禁 5 已 PASS，见 `t5-03-gate5-surface-a-threat-model.md`。）
 - 之后是 T6（04 UI，xterm）→ T7（05）→ T8（06）→ T9（FINAL 独立审计、批准合入、本机验收）。
