@@ -146,7 +146,7 @@ test('T6-1 opt-in terminal dev server starts with exact headers and stops cleanl
     assert.equal(terminal.status,200);
     assert.equal(terminal.headers.get('x-frame-options'),null);
     assert.equal(terminal.headers.get('content-security-policy'),
-      "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; "+
+      "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; "+
       "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors "+shellOrigin);
     assert.equal(terminal.headers.get('cache-control'),'no-store');
     assert.match(await terminal.text(),/src="\/src\/main\.tsx"/);

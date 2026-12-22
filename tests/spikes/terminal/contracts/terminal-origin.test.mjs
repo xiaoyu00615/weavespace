@@ -41,7 +41,7 @@ test('T61-P03 terminalSecurityHeaders is the exact frozen header set', async () 
     'Referrer-Policy', 'X-Content-Type-Options'
   ]);
   assert.equal(headers['Content-Security-Policy'],
-    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; " +
+    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; " +
     "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors http://127.0.0.1:5198");
   assert.equal(headers['Cross-Origin-Opener-Policy'], 'same-origin');
   assert.equal(headers['Cross-Origin-Resource-Policy'], 'same-origin');

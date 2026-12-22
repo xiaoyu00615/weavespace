@@ -49,7 +49,7 @@ test('T61-S02 terminal manifest keeps empty permissions and no Host entrypoint',
   assert.equal(typeof manifest.entrypoints.client, 'string');
 });
 
-test('T61-S03 terminal skeleton app has no scripts, network, storage or message bridge', () => {
+test('T61-S03 terminal app has no scripts, storage, message bridge or remote URLs', () => {
   const files = filesUnder('apps/terminal').filter(file => !file.includes('node_modules') && !file.startsWith('apps/terminal/dist'));
   const src = files.filter(file => file.startsWith('apps/terminal/src/') && /\.(ts|tsx|css)$/.test(file));
   assert.ok(src.length >= 3, 'apps/terminal source skeleton must exist');
@@ -64,15 +64,27 @@ test('T61-S03 terminal skeleton app has no scripts, network, storage or message 
   assert.match(html, /<script type="module" src="\/src\/main\.tsx"><\/script>/);
   for (const file of src) {
     const text = read(file);
-    for (const pattern of [/\bfetch\s*\(/, /WebSocket/, /EventSource/, /postMessage/,
-      /addEventListener\s*\(\s*['"]message['"]/, /localStorage/, /sessionStorage/, /innerHTML/, /dangerouslySetInnerHTML/]) {
+    for (const pattern of [/postMessage/, /addEventListener\s*\(\s*['"]message['"]/, /window\.parent/,
+      /WebSocket/, /EventSource/, /localStorage/, /sessionStorage/, /innerHTML/, /dangerouslySetInnerHTML/]) {
       assert.doesNotMatch(text, pattern, file + ' contains ' + pattern);
     }
     assert.doesNotMatch(text, /https?:\/\//, file + ' embeds an absolute URL');
+    if (file === 'apps/terminal/src/terminal-client.ts') {
+      // T6-3: only the same-origin API client may fetch, and only the frozen endpoints.
+      const literals = [...text.matchAll(/['"`](\/api\/[^'"`]*)['"`]/g)].map(match => match[1]);
+      assert.ok(literals.length >= 2, 'terminal client must name its endpoints');
+      for (const literal of literals) {
+        assert.ok(literal === '/api/session-token' || literal.startsWith('/api/extensions/terminal/'),
+          'unexpected terminal client API literal: ' + literal);
+      }
+      assert.doesNotMatch(text, /WebSocket|EventSource|XMLHttpRequest|sendBeacon/, 'terminal client uses a non-HTTP transport');
+    } else {
+      assert.doesNotMatch(text, /\bfetch\s*\(/, file + ' must not call fetch directly');
+      assert.doesNotMatch(text, /\btoken\b|capability/i, file + ' must not reference credentials');
+    }
   }
   const app = read('apps/terminal/src/App.tsx');
   assert.match(app, /data-testid="terminal-root"/);
-  assert.doesNotMatch(app, /token|capability/i);
 });
 
 test('T61-S04 terminal Vite config uses strict headers and no React preamble plugin', () => {

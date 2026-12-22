@@ -86,7 +86,7 @@ async function readResponse(url) {
 
 function assertTerminalHeaders(headers, shellOrigin, label) {
   assert.equal(headers['content-security-policy'],
-    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; " +
+    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; " +
     "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors " + shellOrigin, label + ' CSP');
   assert.equal(headers['cross-origin-opener-policy'], 'same-origin', label);
   assert.equal(headers['cross-origin-resource-policy'], 'same-origin', label);
@@ -248,11 +248,12 @@ try {
   let terminalText = null;
   for (let i = 0; i < 200; i++) {
     terminalText = await evalCtx(good.tab, terminalContext.id,
-      "document.querySelector('[data-testid=\"terminal-root\"]')?.textContent ?? null").catch(() => null);
+      "(()=>{const r=document.querySelector('[data-testid=\"terminal-root\"]');const u=document.querySelector('[data-testid=\"terminal-unavailable\"]');return r&&u?r.textContent:null;})()").catch(() => null);
     if (terminalText) break;
     await sleep(100);
   }
-  assert.ok(terminalText && terminalText.includes('终端界面（骨架）'), 'terminal skeleton did not render in iframe: ' + terminalText);
+  assert.ok(terminalText && terminalText.includes('终端') && !terminalText.includes('骨架'),
+    'real terminal page must render its deterministic unavailable state when Host API is unreachable: ' + terminalText);
 
   const isolation = await ev(good.tab, `(()=>{const f=document.querySelector('[data-testid="terminal-iframe"]');let href='ok',err=null;try{href=f.contentWindow.location.href;}catch(e){err=e.name}return {docNull:f.contentDocument===null,err,href:err?null:href};})()`);
   assert.equal(isolation.docNull, true);

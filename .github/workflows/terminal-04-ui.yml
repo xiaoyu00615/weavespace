@@ -90,16 +90,36 @@ jobs:
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/launcher-exit-code.txt"
           if ($rc -ne 0) { throw 'launcher live test failed' }
+      - name: T6-3 terminal client, input queue and static UI tests
+        run: |
+          $ErrorActionPreference='Stop'
+          node --experimental-strip-types --test --test-timeout=30000 `
+            tests/spikes/terminal/ui/terminal-client.test.mjs `
+            tests/spikes/terminal/ui/terminal-input.test.mjs `
+            tests/spikes/terminal/ui/t6-3-terminal-ui-static.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t6-3-pure.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t6-3-pure-exit-code.txt"
+          if ($rc -ne 0) { throw 'T6-3 client/input/static tests failed' }
       - name: T6-1 real Chrome header and embedding negative controls
         run: |
           $ErrorActionPreference='Stop'
           $chrome=@((Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),(Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1
           if (-not $chrome) { throw 'Chrome unavailable' }
           $env:SPIKE_CHROME=$chrome
-          node tests/spikes/terminal/security/t6-1-terminal-surface-browser.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/browser.log"
+          node --experimental-strip-types tests/spikes/terminal/security/t6-1-terminal-surface-browser.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/browser.log"
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/browser-exit-code.txt"
           if ($rc -ne 0) { throw 'real Chrome T6-1 surface test failed' }
+      - name: T6-3 real Chrome terminal UI interaction (CMD and PowerShell 5.1)
+        run: |
+          $ErrorActionPreference='Stop'
+          $chrome=@((Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),(Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $chrome) { throw 'Chrome unavailable' }
+          $env:SPIKE_CHROME=$chrome
+          node --experimental-strip-types tests/spikes/terminal/ui/t6-3-terminal-ui-browser.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t6-3-browser.log"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t6-3-browser-exit-code.txt"
+          if ($rc -ne 0) { throw 'real Chrome T6-3 terminal UI test failed' }
       - name: Preserve T6-1 evidence
         if: always()
         uses: actions/upload-artifact@v4
