@@ -26,11 +26,14 @@ npm audit --prefix apps/terminal --omit=dev
 found 0 vulnerabilities
 ```
 
-## 3. 安装后复核（安装完成后追加，不修改上述安装前事实）
+## 3. 安装后复核（2026-12-23，`npm install --prefix apps/terminal --save-exact @xterm/xterm@5.5.0 @xterm/addon-fit@0.10.0`）
 
-待安装后记录：
-
-- `apps/terminal/package-lock.json` 中两个包的 `version`/`resolved`/`integrity` 是否与上表 SRI 一致；
-- `node_modules/@xterm/xterm`、`node_modules/@xterm/addon-fit` 实际安装版本与文件清单（限制数量）；
-- 安装后 `npm audit --prefix apps/terminal --omit=dev` 输出；
-- 未新增其他运行时依赖（lockfile `packages` 中运行时树只增加这两个包）。
+- `apps/terminal/package.json`：`"@xterm/addon-fit": "0.10.0"`、`"@xterm/xterm": "5.5.0"`（精确，无 `^`/`~`）。
+- `apps/terminal/package-lock.json` 新增且仅新增两个包条目（diff 16 行）；`resolved`/`version`/`integrity`：
+  - `node_modules/@xterm/xterm`：`5.5.0`，`sha512-hqJHYaQb5OptNunnyAnkHyM8aCjZ1MEIDTQu1iIbbTD/xops91NB5yq1ZK/dC2JDbVWtF23zUtl9JE2NqwT87A==`（与安装前 SRI 一致）；
+  - `node_modules/@xterm/addon-fit`：`0.10.0`，`sha512-UFYkDm4HUahf2lnEyHvio51TNGiLK66mqP2JoATy7hRZeXaGMRDr00JiSF7m63vR5WKATF605yEggJKsw0JpMQ==`（与安装前 SRI 一致）；`peerDependencies: {"@xterm/xterm": "^5.0.0"}` 由 `5.5.0` 满足。
+- 实际安装包元数据：`@xterm/xterm` `5.5.0` MIT、无 dependencies；`@xterm/addon-fit` `0.10.0` MIT、仅 peer。安装顶层文件：
+  - `@xterm/xterm`: `LICENSE`、`README.md`、`css/xterm.css`、`lib/xterm.js`、`lib/xterm.js.map`、`src/`、`typings/`、`package.json`；
+  - `@xterm/addon-fit`: `LICENSE`、`README.md`、`lib/addon-fit.js`、`lib/addon-fit.js.map`、`src/`、`typings/`、`package.json`。
+- 安装后审计：`npm audit --prefix apps/terminal --omit=dev` → `found 0 vulnerabilities`。
+- 未新增其他运行时依赖；未引入 WebLinks/Clipboard/Search 附加组件。
