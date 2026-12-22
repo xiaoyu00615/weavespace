@@ -1,0 +1,302 @@
+TAP version 13
+# Subtest: T61-S01 Shell terminal contribution stays inert and path-compatible
+ok 1 - T61-S01 Shell terminal contribution stays inert and path-compatible
+  ---
+  duration_ms: 5.5678
+  type: 'test'
+  ...
+# Subtest: T61-S02 terminal manifest keeps empty permissions and no Host entrypoint
+ok 2 - T61-S02 terminal manifest keeps empty permissions and no Host entrypoint
+  ---
+  duration_ms: 5.0908
+  type: 'test'
+  ...
+# Subtest: T61-S03 terminal app has no scripts, storage, message bridge or remote URLs
+ok 3 - T61-S03 terminal app has no scripts, storage, message bridge or remote URLs
+  ---
+  duration_ms: 88.9041
+  type: 'test'
+  ...
+# Subtest: T61-S04 terminal Vite config uses strict headers and no React preamble plugin
+ok 4 - T61-S04 terminal Vite config uses strict headers and no React preamble plugin
+  ---
+  duration_ms: 0.7189
+  type: 'test'
+  ...
+# Subtest: T63-S01 terminal app exists with expected files and no bridge, storage, dangerous render or remote URLs
+not ok 5 - T63-S01 terminal app exists with expected files and no bridge, storage, dangerous render or remote URLs
+  ---
+  duration_ms: 3.4295
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\t6-3-terminal-ui-static.test.mjs:43:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    apps/terminal/src/terminal-client.ts must exist
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t6-3-terminal-ui-static.test.mjs:55:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: T63-S02 xterm and fit dependencies stay pinned and integrity matches the audit record
+ok 6 - T63-S02 xterm and fit dependencies stay pinned and integrity matches the audit record
+  ---
+  duration_ms: 5.173
+  type: 'test'
+  ...
+# Subtest: T63-S03 terminal UI has the frozen anchors, accessibility and fixed copy wiring
+not ok 7 - T63-S03 terminal UI has the frozen anchors, accessibility and fixed copy wiring
+  ---
+  duration_ms: 3.0141
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\t6-3-terminal-ui-static.test.mjs:118:1'
+  failureType: 'testCodeFailure'
+  error: 'missing anchor terminal-unavailable'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t6-3-terminal-ui-static.test.mjs:127:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: T63-S04 terminal html keeps no inline script and source has no forbidden inline style
+ok 8 - T63-S04 terminal html keeps no inline script and source has no forbidden inline style
+  ---
+  duration_ms: 1.1793
+  type: 'test'
+  ...
+# Subtest: T63-C01 bootstrap stores token only in closure and calls fixed endpoints
+not ok 9 - T63-C01 bootstrap stores token only in closure and calls fixed endpoints
+  ---
+  duration_ms: 3.0414
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\terminal-client.test.mjs:68:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot find module 'D:\\Workspace\\projects\\weavespace\\apps\\terminal\\src\\terminal-client.ts' imported from D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\terminal-client.test.mjs"
+  code: 'ERR_MODULE_NOT_FOUND'
+  stack: |-
+    finalizeResolution (node:internal/modules/esm/resolve:275:11)
+    moduleResolve (node:internal/modules/esm/resolve:865:10)
+    defaultResolve (node:internal/modules/esm/resolve:989:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+    ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+    ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+    onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:680:36)
+    TracingChannel.tracePromise (node:diagnostics_channel:350:14)
+    ModuleLoader.import (node:internal/modules/esm/loader:679:21)
+    defaultImportModuleDynamicallyForModule (node:internal/modules/esm/utils:222:31)
+  ...
+# Subtest: T63-C02 fixed error mapping never leaks raw exceptions, bodies or token
+not ok 10 - T63-C02 fixed error mapping never leaks raw exceptions, bodies or token
+  ---
+  duration_ms: 1.5952
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\terminal-client.test.mjs:133:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot find module 'D:\\Workspace\\projects\\weavespace\\apps\\terminal\\src\\terminal-client.ts' imported from D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\terminal-client.test.mjs"
+  code: 'ERR_MODULE_NOT_FOUND'
+  stack: |-
+    finalizeResolution (node:internal/modules/esm/resolve:275:11)
+    moduleResolve (node:internal/modules/esm/resolve:865:10)
+    defaultResolve (node:internal/modules/esm/resolve:989:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+    ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+    ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+    onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:680:36)
+    TracingChannel.tracePromise (node:diagnostics_channel:350:14)
+    ModuleLoader.import (node:internal/modules/esm/loader:679:21)
+    defaultImportModuleDynamicallyForModule (node:internal/modules/esm/utils:222:31)
+  ...
+# Subtest: T63-C03 attach decodes split NDJSON frames in order and stops at closed
+not ok 11 - T63-C03 attach decodes split NDJSON frames in order and stops at closed
+  ---
+  duration_ms: 1.7356
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\terminal-client.test.mjs:178:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot find module 'D:\\Workspace\\projects\\weavespace\\apps\\terminal\\src\\terminal-client.ts' imported from D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\terminal-client.test.mjs"
+  code: 'ERR_MODULE_NOT_FOUND'
+  stack: |-
+    finalizeResolution (node:internal/modules/esm/resolve:275:11)
+    moduleResolve (node:internal/modules/esm/resolve:865:10)
+    defaultResolve (node:internal/modules/esm/resolve:989:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+    ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+    ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+    onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:680:36)
+    TracingChannel.tracePromise (node:diagnostics_channel:350:14)
+    ModuleLoader.import (node:internal/modules/esm/loader:679:21)
+    defaultImportModuleDynamicallyForModule (node:internal/modules/esm/utils:222:31)
+  ...
+# Subtest: T63-C04 attach rejects malformed, oversized and over-buffer frames with fixed errors
+not ok 12 - T63-C04 attach rejects malformed, oversized and over-buffer frames with fixed errors
+  ---
+  duration_ms: 1.2752
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\terminal-client.test.mjs:214:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot find module 'D:\\Workspace\\projects\\weavespace\\apps\\terminal\\src\\terminal-client.ts' imported from D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\terminal-client.test.mjs"
+  code: 'ERR_MODULE_NOT_FOUND'
+  stack: |-
+    finalizeResolution (node:internal/modules/esm/resolve:275:11)
+    moduleResolve (node:internal/modules/esm/resolve:865:10)
+    defaultResolve (node:internal/modules/esm/resolve:989:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+    ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+    ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+    onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:680:36)
+    TracingChannel.tracePromise (node:diagnostics_channel:350:14)
+    ModuleLoader.import (node:internal/modules/esm/loader:679:21)
+    defaultImportModuleDynamicallyForModule (node:internal/modules/esm/utils:222:31)
+  ...
+# Subtest: T63-C05 attach drops out-of-order output frames, reports fixed faults and keeps stream alive
+not ok 13 - T63-C05 attach drops out-of-order output frames, reports fixed faults and keeps stream alive
+  ---
+  duration_ms: 1.32
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\terminal-client.test.mjs:241:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot find module 'D:\\Workspace\\projects\\weavespace\\apps\\terminal\\src\\terminal-client.ts' imported from D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\terminal-client.test.mjs"
+  code: 'ERR_MODULE_NOT_FOUND'
+  stack: |-
+    finalizeResolution (node:internal/modules/esm/resolve:275:11)
+    moduleResolve (node:internal/modules/esm/resolve:865:10)
+    defaultResolve (node:internal/modules/esm/resolve:989:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+    ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+    ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+    onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:680:36)
+    TracingChannel.tracePromise (node:diagnostics_channel:350:14)
+    ModuleLoader.import (node:internal/modules/esm/loader:679:21)
+    defaultImportModuleDynamicallyForModule (node:internal/modules/esm/utils:222:31)
+  ...
+# Subtest: T63-C06 attach respects external abort without fault and attach HTTP errors map to codes
+not ok 14 - T63-C06 attach respects external abort without fault and attach HTTP errors map to codes
+  ---
+  duration_ms: 5.1777
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\terminal-client.test.mjs:266:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot find module 'D:\\Workspace\\projects\\weavespace\\apps\\terminal\\src\\terminal-client.ts' imported from D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\terminal-client.test.mjs"
+  code: 'ERR_MODULE_NOT_FOUND'
+  stack: |-
+    finalizeResolution (node:internal/modules/esm/resolve:275:11)
+    moduleResolve (node:internal/modules/esm/resolve:865:10)
+    defaultResolve (node:internal/modules/esm/resolve:989:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+    ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+    ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+    onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:680:36)
+    TracingChannel.tracePromise (node:diagnostics_channel:350:14)
+    ModuleLoader.import (node:internal/modules/esm/loader:679:21)
+    defaultImportModuleDynamicallyForModule (node:internal/modules/esm/utils:222:31)
+  ...
+# Subtest: T63-I01 splitInputChunks keeps every chunk within 4096 UTF-8 bytes and code-point safe
+not ok 15 - T63-I01 splitInputChunks keeps every chunk within 4096 UTF-8 bytes and code-point safe
+  ---
+  duration_ms: 3.6489
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\terminal-input.test.mjs:8:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot find module 'D:\\Workspace\\projects\\weavespace\\apps\\terminal\\src\\terminal-input.ts' imported from D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\terminal-input.test.mjs"
+  code: 'ERR_MODULE_NOT_FOUND'
+  stack: |-
+    finalizeResolution (node:internal/modules/esm/resolve:275:11)
+    moduleResolve (node:internal/modules/esm/resolve:865:10)
+    defaultResolve (node:internal/modules/esm/resolve:989:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+    ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+    ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+    onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:680:36)
+    TracingChannel.tracePromise (node:diagnostics_channel:350:14)
+    ModuleLoader.import (node:internal/modules/esm/loader:679:21)
+    defaultImportModuleDynamicallyForModule (node:internal/modules/esm/utils:222:31)
+  ...
+# Subtest: T63-I02 per-session queue bounds pending input at 64 KiB, rejects overflow and clears
+not ok 16 - T63-I02 per-session queue bounds pending input at 64 KiB, rejects overflow and clears
+  ---
+  duration_ms: 1.2188
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\terminal-input.test.mjs:54:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot find module 'D:\\Workspace\\projects\\weavespace\\apps\\terminal\\src\\terminal-input.ts' imported from D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\terminal-input.test.mjs"
+  code: 'ERR_MODULE_NOT_FOUND'
+  stack: |-
+    finalizeResolution (node:internal/modules/esm/resolve:275:11)
+    moduleResolve (node:internal/modules/esm/resolve:865:10)
+    defaultResolve (node:internal/modules/esm/resolve:989:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+    ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+    ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+    onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:680:36)
+    TracingChannel.tracePromise (node:diagnostics_channel:350:14)
+    ModuleLoader.import (node:internal/modules/esm/loader:679:21)
+    defaultImportModuleDynamicallyForModule (node:internal/modules/esm/utils:222:31)
+  ...
+# Subtest: T63-I03 normalizeTerminalSize clamps to legal ranges and falls back for invalid input
+not ok 17 - T63-I03 normalizeTerminalSize clamps to legal ranges and falls back for invalid input
+  ---
+  duration_ms: 2.3609
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\terminal-input.test.mjs:97:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot find module 'D:\\Workspace\\projects\\weavespace\\apps\\terminal\\src\\terminal-input.ts' imported from D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\terminal-input.test.mjs"
+  code: 'ERR_MODULE_NOT_FOUND'
+  stack: |-
+    finalizeResolution (node:internal/modules/esm/resolve:275:11)
+    moduleResolve (node:internal/modules/esm/resolve:865:10)
+    defaultResolve (node:internal/modules/esm/resolve:989:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+    ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+    ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+    onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:680:36)
+    TracingChannel.tracePromise (node:diagnostics_channel:350:14)
+    ModuleLoader.import (node:internal/modules/esm/loader:679:21)
+    defaultImportModuleDynamicallyForModule (node:internal/modules/esm/utils:222:31)
+  ...
+# Subtest: T63-I04 phase labels, interaction gates and fixed Chinese copy match the frozen contract
+not ok 18 - T63-I04 phase labels, interaction gates and fixed Chinese copy match the frozen contract
+  ---
+  duration_ms: 1.2459
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\terminal-input.test.mjs:115:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot find module 'D:\\Workspace\\projects\\weavespace\\apps\\terminal\\src\\terminal-input.ts' imported from D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\terminal-input.test.mjs"
+  code: 'ERR_MODULE_NOT_FOUND'
+  stack: |-
+    finalizeResolution (node:internal/modules/esm/resolve:275:11)
+    moduleResolve (node:internal/modules/esm/resolve:865:10)
+    defaultResolve (node:internal/modules/esm/resolve:989:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+    ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+    ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+    onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:680:36)
+    TracingChannel.tracePromise (node:diagnostics_channel:350:14)
+    ModuleLoader.import (node:internal/modules/esm/loader:679:21)
+    defaultImportModuleDynamicallyForModule (node:internal/modules/esm/utils:222:31)
+  ...
+1..18
+# tests 18
+# suites 0
+# pass 6
+# fail 12
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 282.7866

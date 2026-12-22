@@ -1,0 +1,80 @@
+commit: fceb8e2969b4d1a86a4f32a46854335e6eafc285
+date: 2026-12-23T00:53:41+08:00
+=== npm run typecheck ===
+
+> weavespace@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+
+exit=0
+=== npm run typecheck:apps ===
+
+> weavespace@0.1.5-rc.1 typecheck:apps
+> npm --prefix apps/shell run typecheck && npm --prefix apps/server run typecheck
+
+
+> weavespace-shell@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+
+
+> weavespace-server@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+
+exit=0
+=== npm --prefix apps/terminal run typecheck ===
+
+> weavespace-terminal@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+
+exit=0
+=== npm run build:shell ===
+
+> weavespace@0.1.5-rc.1 build:shell
+> npm --prefix apps/shell run build
+
+
+> weavespace-shell@0.1.5-rc.1 build
+> vite build
+
+[36mvite v8.3.8 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 415 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                     0.44 kB │ gzip:   0.33 kB
+dist/assets/index-Ckn_dRag.css    127.38 kB │ gzip:  21.82 kB
+dist/assets/index-GgU3Z3yL.js   1,133.40 kB │ gzip: 344.55 kB
+
+[32m✓ built in 1.10s[39m
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+exit=0
+=== npm run build:terminal ===
+
+> weavespace@0.1.5-rc.1 build:terminal
+> npm --prefix apps/terminal run build
+
+
+> weavespace-terminal@0.1.5-rc.1 build
+> vite build
+
+[36mvite v8.3.8 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 27 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.40 kB │ gzip:   0.29 kB
+dist/assets/index-CbKh7SEt.css    8.51 kB │ gzip:   2.07 kB
+dist/assets/index-GTOV4_ai.js   537.38 kB │ gzip: 145.83 kB
+
+[32m✓ built in 584ms[39m
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+exit=0
+=== git diff --check ===
+exit=0
