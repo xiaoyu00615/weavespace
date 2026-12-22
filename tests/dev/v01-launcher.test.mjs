@@ -129,3 +129,37 @@ test('F07-05 developer Host refuses marked formal Store without touching lock or
   assert.equal(existsSync(join(fixture,'workspace.lock')),false);
  }finally{if(child&&!child.closed)await stop(child);rmSync(fixture,{recursive:true,force:true});}
 });
+
+test('T6-1 opt-in terminal dev server starts with exact headers and stops cleanly', {timeout:180000}, async () => {
+  assert.ok(existsSync(join(root,'apps/terminal/node_modules/vite/bin/vite.js')), 'install terminal dependencies first');
+  const fixture=mkdtempSync(join(tmpdir(),'ws-dev-terminal-'));
+  const store=join(fixture,'store');
+  const hp=await port();let sp=await port();while(sp===hp)sp=await port();
+  let tp=await port();while([hp,sp].includes(tp))tp=await port();
+  const live=launch(['all','--terminal','--store',store,'--host-port',String(hp),'--shell-port',String(sp),'--terminal-port',String(tp)]);
+  try {
+    await until(()=>live.output.includes('DEV READY:'),live,90000);
+    const terminalOrigin='http://127.0.0.1:'+tp,shellOrigin='http://127.0.0.1:'+sp;
+    assert.ok(live.output.includes('Terminal URL: '+terminalOrigin+'/'));
+    assert.ok(live.output.includes('Terminal PID:'));
+    const terminal=await fetch(terminalOrigin+'/',{signal:AbortSignal.timeout(5000)});
+    assert.equal(terminal.status,200);
+    assert.equal(terminal.headers.get('x-frame-options'),null);
+    assert.equal(terminal.headers.get('content-security-policy'),
+      "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; "+
+      "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors "+shellOrigin);
+    assert.equal(terminal.headers.get('cache-control'),'no-store');
+    assert.match(await terminal.text(),/src="\/src\/main\.tsx"/);
+    const shell=await fetch(shellOrigin+'/',{signal:AbortSignal.timeout(5000)});
+    assert.equal(shell.headers.get('x-frame-options'),'DENY');
+    assert.equal(shell.headers.get('content-security-policy'),"frame-ancestors 'none'; frame-src "+terminalOrigin);
+    const html=await shell.text();
+    assert.ok(html.includes('<meta name="ws-terminal-origin" content="'+terminalOrigin+'" />'));
+    assert.equal((await health(sp)).mode,'live');
+    assert.equal(await stop(live),0);
+    assert.match(live.output,/Terminal shutdown confirmed/);
+  } finally {
+    if(!live.closed){live.p.stdin.write('q\n');try{await until(()=>live.closed,live,15000)}catch{}}
+    rmSync(fixture,{recursive:true,force:true});
+  }
+});

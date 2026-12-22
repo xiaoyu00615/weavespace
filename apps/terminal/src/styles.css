@@ -1,0 +1,86 @@
+:root {
+  color-scheme: light;
+  --ws-term-bg: #fbfbfc;
+  --ws-term-panel: #f3f4f6;
+  --ws-term-border: #d8dce2;
+  --ws-term-text: #1f2933;
+  --ws-term-muted: #5f6b78;
+  --ws-term-accent: #374151;
+  font-family: "Microsoft YaHei UI", "Segoe UI", "PingFang SC", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--ws-term-bg);
+  color: var(--ws-term-text);
+}
+
+.ws-terminal {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  background: var(--ws-term-bg);
+}
+
+.ws-terminal__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 10px;
+  background: var(--ws-term-panel);
+  border-bottom: 1px solid var(--ws-term-border);
+}
+
+.ws-terminal__header h1 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ws-terminal__badge {
+  padding: 1px 6px;
+  border: 1px solid var(--ws-term-border);
+  border-radius: 3px;
+  color: var(--ws-term-muted);
+  font-size: 11px;
+}
+
+.ws-terminal__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 16px;
+  text-align: center;
+}
+
+.ws-terminal__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ws-terminal__hint {
+  margin: 0;
+  color: var(--ws-term-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ws-term-accent);
+  outline-offset: 1px;
+}

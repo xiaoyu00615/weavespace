@@ -140,8 +140,11 @@ jobs:
           node-version: '22.23.5'
       - run: npm ci --ignore-scripts
       - run: npm ci --prefix apps/shell
+      - run: npm ci --prefix apps/terminal
       - run: npm --prefix apps/shell run typecheck
+      - run: npm --prefix apps/terminal run typecheck
       - run: npm run build:shell
+      - run: npm run build:terminal
   managed-browser:
     runs-on: windows-latest
     timeout-minutes: 25

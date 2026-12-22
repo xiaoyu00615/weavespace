@@ -115,8 +115,17 @@ test('T02A-V02 real presentation-only module can register without runtime auto-s
   const {validateManifest}=await import('../../../../packages/plugin-runtime/index.ts');
   const m=JSON.parse(readFileSync(manifestUrl,'utf8'));
   assert.deepEqual(validateManifest(m),[]);
-  const {createTerminalClientModule}=await import('../../../../plugins/terminal/client.ts');
-  const runtime=createPluginRuntime(),module=createTerminalClientModule();
+  // T6-1: the real module renders a React iframe shell, so Node cannot import TSX/CSS.
+  // Verify its source contract here and exercise registry behavior with a same-shape panel.
+  const clientSource=readFileSync(new URL('../../../../plugins/terminal/client.tsx',import.meta.url),'utf8');
+  assert.match(clientSource,/export function createTerminalClientModule\s*\(\):\s*PluginModule/);
+  assert.match(clientSource,/workspace\.bottom-panel/);
+  assert.match(clientSource,/render:\s*\(\)\s*=>\s*<TerminalFrame\s*\/>/);
+  assert.doesNotMatch(clientSource,/\bfetch\s*\(|node:child_process|node-pty|WebSocket|localStorage|postMessage/);
+  const runtime=createPluginRuntime();
+  const panel={id:'terminal',title:'终端',order:10,apiVersion:1,
+    placements:[{pageKey:WORKBENCH_PAGE_KEY,regionId:WORKBENCH_BOTTOM_REGION}],render:()=>({shell:'terminal-frame'})};
+  const module={capabilities:{[capability]:panel}};
   assert.deepEqual(Object.keys(module),['capabilities']);
   assert.deepEqual(Object.keys(module.capabilities),[capability]);
   assert.equal(runtime.register(m,module).ok,true);
@@ -127,6 +136,6 @@ test('T02A-V02 real presentation-only module can register without runtime auto-s
   assert.equal(p.ok,true);
   assert.equal(p.value.id,'terminal');
   assert.deepEqual(p.value.placements,[{pageKey:WORKBENCH_PAGE_KEY,regionId:WORKBENCH_BOTTOM_REGION}]);
-  assert.equal(typeof p.value.render({visiblePaneCount:1}),'string');
+  assert.deepEqual(p.value.render({visiblePaneCount:1}),{shell:'terminal-frame'});
   assert.equal((await runtime.deactivate(owner)).ok,true);
 });

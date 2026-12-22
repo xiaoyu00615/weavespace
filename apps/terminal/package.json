@@ -1,0 +1,23 @@
+{
+  "name": "weavespace-terminal",
+  "private": true,
+  "version": "0.1.5-rc.1",
+  "type": "module",
+  "description": "WeaveSpace terminal renderer (independent loopback origin; default disabled)",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "typescript": "7.0.2",
+    "vite": "8.3.8"
+  }
+}

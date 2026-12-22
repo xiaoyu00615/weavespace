@@ -37,7 +37,7 @@ import { collectSidePanels, type SidePanelContribution } from './side-panels.ts'
 import dockStatusManifest from '../../../../plugins/dock-status/manifest.json';
 import { createDockStatusClientModule } from '../../../../plugins/dock-status/client.tsx';
 import terminalManifest from '../../../../plugins/terminal/manifest.json';
-import { createTerminalClientModule } from '../../../../plugins/terminal/client.ts';
+import { createTerminalClientModule } from '../../../../plugins/terminal/client.tsx';
 import { collectBottomPanels, type BottomPanelContribution } from './bottom-panels.ts';
 import profileManifest from '../../../../plugins/profile/manifest.json';
 import { createProfileClientModule, PROFILE_PAGE_DESCRIPTOR } from '../../../../plugins/profile/client.tsx';

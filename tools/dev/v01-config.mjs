@@ -41,6 +41,7 @@ export function parseDevArgs(argv, root, home = homedir()) {
   const mode = command === 'ai' ? 'all' : command === 'ai-host' ? 'host' : command;
   const flags = new Map();
   let projectAuthorization = false;
+  let terminalFlag = false;
   while (args.length) {
     const k = args.shift();
     if (k === '--project-authorization') {
@@ -49,13 +50,22 @@ export function parseDevArgs(argv, root, home = homedir()) {
       projectAuthorization = true;
       continue;
     }
+    if (k === '--terminal') {
+      if (terminalFlag) throw Error('Duplicate option: ' + k);
+      if (bootstrap || !['all', 'preview'].includes(mode)) throw Error('Terminal mode is available only for dev / dev:preview');
+      terminalFlag = true;
+      continue;
+    }
     const v = args.shift();
-    if (!['--host-port', '--shell-port', '--store', '--ai-config', '--approval-mode'].includes(k) || !v || v.startsWith('--') || flags.has(k)) throw Error('Unknown, duplicate or incomplete option: ' + k);
+    if (!['--host-port', '--shell-port', '--terminal-port', '--store', '--ai-config', '--approval-mode'].includes(k) || !v || v.startsWith('--') || flags.has(k)) throw Error('Unknown, duplicate or incomplete option: ' + k);
     flags.set(k, v);
   }
+  if (flags.has('--terminal-port') && !terminalFlag) throw Error('--terminal-port requires --terminal');
   const hostPort = port(flags.get('--host-port') ?? '5197');
   const shellPort = port(flags.get('--shell-port') ?? '5198');
   if (hostPort === shellPort) throw Error('Host and Shell ports must differ');
+  const terminalPort = port(flags.get('--terminal-port') ?? '5196');
+  if (terminalFlag && (terminalPort === hostPort || terminalPort === shellPort)) throw Error('Host, Shell and Terminal ports must differ');
   const hash = createHash('sha256').update(canonical(root)).digest('hex').slice(0, 20);
   const store = externalPath(root, flags.get('--store') ?? join(home, '.weavespace-dev', hash, 'store'));
   const aiConfig = flags.has('--ai-config') ? externalPath(root, flags.get('--ai-config')) : undefined;
@@ -65,16 +75,18 @@ export function parseDevArgs(argv, root, home = homedir()) {
   const approvalMode=flags.get('--approval-mode')??'strict';
   if(!['strict','personal'].includes(approvalMode))throw Error('AI approval mode must be strict or personal');
   if(flags.has('--approval-mode')&&!bootstrap)throw Error('AI approval mode is available only for dev:ai / dev:ai:host');
-  return { mode, hostPort, shellPort, store, aiConfig, bootstrap, approvalMode, approvalModeExplicit:flags.has('--approval-mode'), projectAuthorization, explicitStore: flags.has('--store') };
+  return { mode, hostPort, shellPort, terminalEnabled: terminalFlag, terminalPort, store, aiConfig, bootstrap, approvalMode, approvalModeExplicit:flags.has('--approval-mode'), projectAuthorization, explicitStore: flags.has('--store') };
 }
-export function childEnv(env, hostPort, aiConfig) {
+export function childEnv(env, hostPort, aiConfig, extra) {
   const result = { ...env };
-  // Do not inherit another instance's startup settings.
-  const reserved = new Set(['WS_AI_HOST_CONFIG','NODE_OPTIONS','WS_PORT','WS_API_TARGET']);
+  // Do not inherit another instance's startup settings (terminal origins included).
+  const reserved = new Set(['WS_AI_HOST_CONFIG','NODE_OPTIONS','WS_PORT','WS_API_TARGET','WS_TERMINAL_ORIGIN','WS_SHELL_ORIGIN']);
   for (const key of Object.keys(result)) {
     if (reserved.has(key.toUpperCase())) delete result[key];
   }
   result.WS_API_TARGET = 'http://127.0.0.1:' + hostPort;
   if (aiConfig !== undefined) result.WS_AI_HOST_CONFIG = aiConfig;
+  if (extra && extra.terminalOrigin !== undefined) result.WS_TERMINAL_ORIGIN = extra.terminalOrigin;
+  if (extra && extra.shellOrigin !== undefined) result.WS_SHELL_ORIGIN = extra.shellOrigin;
   return result;
 }

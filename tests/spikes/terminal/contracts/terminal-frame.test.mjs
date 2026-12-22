@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../../../../', import.meta.url));
+const read = rel => readFileSync(join(root, rel), 'utf8');
+const source = rel => read(rel);
+
+function filesUnder(dir) {
+  const out = [], full = join(root, dir);
+  for (const name of readdirSync(full)) {
+    const child = dir + '/' + name;
+    if (statSync(join(root, child)).isDirectory()) out.push(...filesUnder(child));
+    else out.push(child);
+  }
+  return out;
+}
+
+test('T61-S01 Shell terminal contribution stays inert and path-compatible', () => {
+  const client = source('plugins/terminal/client.tsx');
+  const frame = source('plugins/terminal/ui/terminal-frame.tsx');
+  for (const [name, text] of [['client.tsx', client], ['terminal-frame.tsx', frame]]) {
+    for (const pattern of [/postMessage/, /addEventListener\s*\(\s*['"]message['"]/, /window\.parent/,
+      /\bfetch\s*\(/, /WebSocket/, /localStorage/, /sessionStorage/, /innerHTML/, /dangerouslySetInnerHTML/]) {
+      assert.doesNotMatch(text, pattern, name + ' contains ' + pattern);
+    }
+  }
+  assert.match(client, /from\s+['"]\.\/ui\/terminal-frame\.tsx['"]/);
+  assert.match(client, /render:\s*\(\)\s*=>\s*(?:<\s*TerminalFrame\b|createElement\s*\(\s*TerminalFrame)/);
+  // The iframe source is built only from the validated origin plus a literal '/'.
+  assert.match(frame, /src=\{origin \+ '\/'\}/);
+  assert.match(frame, /title="终端"/);
+  assert.match(frame, /data-testid="terminal-frame-unavailable"/);
+  assert.match(frame, /resolveTerminalOrigin\(/);
+  assert.doesNotMatch(frame, /\?[a-z]+=|capability|token\s*=|sandbox|allow=/i);
+});
+
+test('T61-S02 terminal manifest keeps empty permissions and no Host entrypoint', () => {
+  const manifest = JSON.parse(read('plugins/terminal/manifest.json'));
+  assert.equal(manifest.id, 'weavespace.terminal');
+  assert.deepEqual(manifest.provides, ['workspace.bottom-panel']);
+  assert.deepEqual(manifest.requestedPermissions, []);
+  assert.deepEqual(manifest.activationEvents, []);
+  assert.deepEqual(manifest.fileExtensions, []);
+  assert.deepEqual(manifest.requires, []);
+  assert.equal(manifest.entrypoints.host, undefined);
+  assert.equal(typeof manifest.entrypoints.client, 'string');
+});
+
+test('T61-S03 terminal skeleton app has no scripts, network, storage or message bridge', () => {
+  const files = filesUnder('apps/terminal').filter(file => !file.includes('node_modules') && !file.startsWith('apps/terminal/dist'));
+  const src = files.filter(file => file.startsWith('apps/terminal/src/') && /\.(ts|tsx|css)$/.test(file));
+  assert.ok(src.length >= 3, 'apps/terminal source skeleton must exist');
+  for (const file of files.filter(f => f.endsWith('.html'))) {
+    const html = read(file);
+    assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/i, file + ' has an inline script');
+    assert.doesNotMatch(html, /<script[^>]*\bsrc=["']https?:/i, file + ' loads a remote script');
+    assert.doesNotMatch(html, /<style[\s>]/i, file + ' has inline style');
+    assert.doesNotMatch(html, /\son[a-z]+\s*=/i, file + ' has an inline event handler');
+  }
+  const html = read('apps/terminal/index.html');
+  assert.match(html, /<script type="module" src="\/src\/main\.tsx"><\/script>/);
+  for (const file of src) {
+    const text = read(file);
+    for (const pattern of [/\bfetch\s*\(/, /WebSocket/, /EventSource/, /postMessage/,
+      /addEventListener\s*\(\s*['"]message['"]/, /localStorage/, /sessionStorage/, /innerHTML/, /dangerouslySetInnerHTML/]) {
+      assert.doesNotMatch(text, pattern, file + ' contains ' + pattern);
+    }
+    assert.doesNotMatch(text, /https?:\/\//, file + ' embeds an absolute URL');
+  }
+  const app = read('apps/terminal/src/App.tsx');
+  assert.match(app, /data-testid="terminal-root"/);
+  assert.doesNotMatch(app, /token|capability/i);
+});
+
+test('T61-S04 terminal Vite config uses strict headers and no React preamble plugin', () => {
+  const config = read('apps/terminal/vite.config.ts');
+  assert.match(config, /terminalSecurityHeaders\(/);
+  assert.match(config, /WS_SHELL_ORIGIN/);
+  assert.match(config, /hmr:\s*false/);
+  assert.doesNotMatch(config, /@vitejs\/plugin-react/);
+  assert.doesNotMatch(config, /plugins:\s*\[[^\]]*react/);
+  assert.match(config, /server:\s*\{/);
+  assert.match(config, /preview:\s*\{/);
+  assert.match(config, /host:\s*'127\.0\.0\.1'/);
+});

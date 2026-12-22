@@ -1,7 +1,7 @@
 {
   "id": "weavespace.terminal",
   "displayName": "终端",
-  "description": "底部终端面板。当前仅预留插件界面，尚未开放执行能力。",
+  "description": "底部终端面板（默认关闭；显式启用且 Host 以终端模式启动后可用）。",
   "version": "0.1.0",
   "apiVersion": "0.1",
   "fileExtensions": [],
@@ -12,6 +12,6 @@
   "requestedPermissions": [],
   "activationEvents": [],
   "entrypoints": {
-    "client": "./client.ts"
+    "client": "./client.tsx"
   }
 }
