@@ -1,0 +1,11 @@
+fixed code commit: 93fe5d44e893c3b63132302a8ce90ca50e9a95f5
+plan commit: 9841eae4
+root typecheck exit: 0
+apps typecheck exit: 0
+build:shell exit: 0
+build:terminal exit: 0
+new tests: 17/17 pass
+existing terminal regression: 55/55 pass
+dev config+launcher: 9/9 pass (incl. T6-2 Host status via launcher)
+P0 fixed-tree second run: 3561 total, 3558 pass, 0 fail, 2 skipped, 1 todo
+P0 fixed-tree first run: 3557 pass, 1 fail (G0-10c transient ERR_PERMISSION_DENIED); standalone suite 30/30 pass and second run pass

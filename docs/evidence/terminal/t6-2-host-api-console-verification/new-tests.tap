@@ -1,0 +1,112 @@
+TAP version 13
+# Subtest: T62-P01 real Windows Host HTTP terminal create, CMD I/O, attach stream, close release
+ok 1 - T62-P01 real Windows Host HTTP terminal create, CMD I/O, attach stream, close release
+  ---
+  duration_ms: 917.8168
+  type: 'test'
+  ...
+# Subtest: T62-C01 status, projects and sessions expose no paths and fail closed when unavailable
+ok 2 - T62-C01 status, projects and sessions expose no paths and fail closed when unavailable
+  ---
+  duration_ms: 36.1803
+  type: 'test'
+  ...
+# Subtest: T62-C02 pending approval, replay, BUSY, running I/O and close diagnostics
+ok 3 - T62-C02 pending approval, replay, BUSY, running I/O and close diagnostics
+  ---
+  duration_ms: 61.4858
+  type: 'test'
+  ...
+# Subtest: T62-C03 output pump drains without attach, bounds 64 KiB buffer and reports exact gap
+ok 4 - T62-C03 output pump drains without attach, bounds 64 KiB buffer and reports exact gap
+  ---
+  duration_ms: 175.9842
+  type: 'test'
+  ...
+# Subtest: T62-C04 capacity, project unavailable, unknown and generation failures stay precise
+ok 5 - T62-C04 capacity, project unavailable, unknown and generation failures stay precise
+  ---
+  duration_ms: 18.4893
+  type: 'test'
+  ...
+# Subtest: T62-C05 unconfirmed cleanup is sticky and natural exit closes released
+ok 6 - T62-C05 unconfirmed cleanup is sticky and natural exit closes released
+  ---
+  duration_ms: 44.7718
+  type: 'test'
+  ...
+# Subtest: T62-H01 disabled terminal namespace and guard return 404 unavailable
+ok 7 - T62-H01 disabled terminal namespace and guard return 404 unavailable
+  ---
+  duration_ms: 103.337
+  type: 'test'
+  ...
+# Subtest: T62-H02 exact Origin, Sec-Fetch-Site, token and action checks reject before any controller action
+ok 8 - T62-H02 exact Origin, Sec-Fetch-Site, token and action checks reject before any controller action
+  ---
+  duration_ms: 99.7893
+  type: 'test'
+  ...
+# Subtest: T62-H03 full HTTP flow: create, attach NDJSON, write, output, resize, interrupt, close, guard
+ok 9 - T62-H03 full HTTP flow: create, attach NDJSON, write, output, resize, interrupt, close, guard
+  ---
+  duration_ms: 151.1596
+  type: 'test'
+  ...
+# Subtest: T62-H04 guard body/auth validation and host-close fail-closed
+ok 10 - T62-H04 guard body/auth validation and host-close fail-closed
+  ---
+  duration_ms: 32.1984
+  type: 'test'
+  ...
+# Subtest: T62-S01 managed --terminal and --terminal-origin must be paired and exact
+ok 11 - T62-S01 managed --terminal and --terminal-origin must be paired and exact
+  ---
+  duration_ms: 6.4418
+  type: 'test'
+  ...
+# Subtest: T62-S02 startup availability maps unsupported platform/build and missing native/pty
+ok 12 - T62-S02 startup availability maps unsupported platform/build and missing native/pty
+  ---
+  duration_ms: 66.8007
+  type: 'test'
+  ...
+# Subtest: T62-S03 terminal factory composes console from trusted deps and guard counts only
+ok 13 - T62-S03 terminal factory composes console from trusted deps and guard counts only
+  ---
+  duration_ms: 50.822
+  type: 'test'
+  ...
+# Subtest: T62-W01 frozen T6-2 constants match PRE values
+ok 14 - T62-W01 frozen T6-2 constants match PRE values
+  ---
+  duration_ms: 3.0118
+  type: 'test'
+  ...
+# Subtest: T62-W02 request decoders are exact and never invoke getters
+ok 15 - T62-W02 request decoders are exact and never invoke getters
+  ---
+  duration_ms: 3.1959
+  type: 'test'
+  ...
+# Subtest: T62-W03 action decoder rejects PS7, extra fields, malformed empty bodies
+ok 16 - T62-W03 action decoder rejects PS7, extra fields, malformed empty bodies
+  ---
+  duration_ms: 6.6224
+  type: 'test'
+  ...
+# Subtest: T62-W04 fixed error replies, HTTP mapping and messages never contain raw input
+ok 17 - T62-W04 fixed error replies, HTTP mapping and messages never contain raw input
+  ---
+  duration_ms: 0.9108
+  type: 'test'
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1743.5627
