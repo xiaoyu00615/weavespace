@@ -527,27 +527,32 @@ try {
   pass('U07-resize-fit', { before: beforeRect, after: afterRect });
 
   // U08 Ctrl+C in terminal and toolbar interrupt both work and keep session running.
+  const promptCount = text => (text.match(/project> /g) || []).length;
   await termEval(`(()=>{window.__t63keys=[];window.addEventListener('keydown',e=>{window.__t63keys.push({key:e.key,code:e.code,ctrl:e.ctrlKey,shift:e.shiftKey,meta:e.metaKey});},true);return true;})()`);
   await focusActiveTerminal();
   await typeLine(`Write-Output WS-T6-3-BEFORE-CANCEL; Start-Sleep -Seconds 20`);
   await waitRows(psTab.id, 'WS-T6-3-BEFORE-CANCEL', 10000, 'PS before cancel');
+  const ctrlBasePrompts = promptCount(await paneRowsText(psTab.id));
   await focusActiveTerminal();
   await pressCtrlKey('c', 'KeyC', 67);
-  await sleep(300);
+  await sleep(200);
   const ctrlCKeys = await termEval(`({keys:window.__t63keys.slice(-6),active:document.activeElement?.className ?? null})`);
+  await waitFor(async () => promptCount(await paneRowsText(psTab.id)) > ctrlBasePrompts, 15000, 'PS prompt returned after Ctrl+C ' + JSON.stringify(ctrlCKeys));
   await typeLine(`Write-Output WS-T6-3-AFTER-CTRL-C`);
-  await waitRows(psTab.id, 'WS-T6-3-AFTER-CTRL-C', 15000, 'PS after Ctrl+C (' + JSON.stringify(ctrlCKeys) + ')');
+  await waitRows(psTab.id, 'WS-T6-3-AFTER-CTRL-C', 15000, 'PS after Ctrl+C');
   await waitTab(psTab.id, '运行中', 3000, 'PS running after Ctrl+C');
   await focusActiveTerminal();
   await typeLine(`Write-Output WS-T6-3-BEFORE-BUTTON; Start-Sleep -Seconds 20`);
   await waitRows(psTab.id, 'WS-T6-3-BEFORE-BUTTON', 10000, 'PS before toolbar interrupt');
+  const buttonBasePrompts = promptCount(await paneRowsText(psTab.id));
   await clickTestId('terminal-toolbar-interrupt');
-  await sleep(500);
+  await sleep(100);
   const interruptUi = await termEval(`({status:document.querySelector('[data-testid="terminal-status"]')?.textContent ?? '',interruptDisabled:document.querySelector('[data-testid="terminal-toolbar-interrupt"]')?.disabled ?? null})`);
+  await waitFor(async () => promptCount(await paneRowsText(psTab.id)) > buttonBasePrompts, 15000, 'PS prompt returned after toolbar interrupt ' + JSON.stringify(interruptUi));
   await typeLine(`Write-Output WS-T6-3-AFTER-BUTTON`);
   await waitRows(psTab.id, 'WS-T6-3-AFTER-BUTTON', 15000, 'PS after toolbar interrupt ' + JSON.stringify(interruptUi));
   await waitTab(psTab.id, '运行中', 3000, 'PS running after button interrupt');
-  pass('U08-ctrl-c-and-interrupt', { ctrlCRecovered: true, toolbarInterruptRecovered: true, phaseStillRunning: true });
+  pass('U08-ctrl-c-and-interrupt', { ctrlCRecovered: true, toolbarInterruptRecovered: true, phaseStillRunning: true, promptsReturned: true });
 
   // U09 clipboard/OSC52/XSS-lite safety spies before sending escape payloads.
   await termEval(`(()=>{
