@@ -59,6 +59,7 @@
 | 真实 Chrome T6-3 回归 | **11/11 PASS**（多会话隔离、中文 I/O、resize、Ctrl+C/中断、OSC52/XSS、剪贴板路径保持） | `t6-3-ui-browser-summary.json`、`t6-3-browser-stdout.txt` |
 | 真实 Chrome T6-1 安全表面回归 | **4/4 PASS**（精确头、受信嵌入、不可信嵌入拒绝、Shell 读不到跨域 DOM、禁用兜底保持） | `t6-1-surface-summary.json`、`t6-1-browser-stdout.txt` |
 | 165 Shell 生命周期浏览器回归 | **16/16 PASS**（含 `T02BA-terminal-UI-enable-reload-disable`；离线夹具注入受信空闲守卫端口） | `lifecycle-165-stdout.txt` |
+| CI（推送后） | `TERMINAL-T6 04 UI security surface` **#9（`a144efac57a045d0b88689daa03627e27a918b64`）completed / success**；步骤 12（T6-4 纯测试）、15（T6-4 真实 Chrome 生命周期）及既有 T6-1/T6-2/T6-3 步骤全部 `success` | GitHub Actions API `run 51126799186`，`https://github.com/xiaoyu00615/weavespace/actions/runs/51126799186` |
 
 ### 3.1 真实 Chrome T6-4 用例摘要（`t6-4-ui-browser-summary.json`）
 
@@ -79,7 +80,7 @@
 - **项目撤销存储**：T6-4 真实 Chrome 用例使用测试允许的 memory store（`allowEphemeralRevocation:true`）；持久化 Store 撤销流程由既有 project-runtime 套件覆盖。
 - **剪贴板往返**：T6-4 不重复 OS 剪贴板往返；显式复制/粘贴与 OSC52 自动调用检查仍由 T6-3 套件覆盖。
 - **跨 Host 重启恢复**：按设计 V0.1 不做；Host 重启后会话丢失只显示固定失败/不可用提示，不自动重建。
-- **CI**：推送后结果见 §6 补记。
+- **CI 范围**：终端专用工作流在 `a144efac` 上 #9 通过；本机 165 回归与 P0 全量在固定实现 `98895f26` 的同一代码树上完成（证据提交仅新增文档/日志）。
 
 ## 4. 安全边界核对
 
@@ -101,6 +102,6 @@
 
 ## 6. 下一步
 
-1. 推送固定提交并等待 `TERMINAL-T6 04 UI security surface` CI 结果，补记运行号/结论到本节。
+1. CI 已在 `a144efac` 通过（`run 51126799186`，#9 success，T6-4 两个新步骤均 success），结论已补记于上表；不合并 `main`。
 2. 进入 **T6-5 安全与收尾**：T13 DOM/行为完整负对照（`<script>`/`<img onerror>`/OSC52/超长输出/无隐藏 IO）、日志与存储扫描、完整 Chrome 套件、T6 汇总文档与门禁评审；先写计划文档并提交 git。
 3. 之后 T7（05 项目绑定与设置）→ T8（06）→ T9（FINAL 独立审计、批准合入 main、本机验收）。
