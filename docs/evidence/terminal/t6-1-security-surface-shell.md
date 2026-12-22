@@ -65,6 +65,8 @@ X-Frame-Options: DENY
 | 构建 | `npm run build:shell`、`npm run build:terminal` 均通过（终端产物含 CSS/JS，无内联脚本） | `gates.txt` |
 | 真实 Chrome | **4/4 PASS** | `chrome-surface-summary.json` |
 
+CI（GitHub Actions，head `733fefaa`）：`TERMINAL-T6 04 UI security surface` #1 **success**、`TERMINAL-03B-B` #176 **success**、`H07/H08` #41 **success**、`gate 5` #7 **success**；`TERMINAL-03C-B1` #171 仍在运行（最终以 GitHub 运行页为准）。
+
 ## 5. 保留的首败与修订（均先记录文档/原样保留）
 
 1. **T02A-V02 旧 Node 直载预期**：首批绿灯时 `terminal-contract.test.mjs` 失败 `Cannot find package 'react' imported from plugins/terminal/client.ts`，随后发现旧断言要求 `render()` 返回字符串；原因是 T6-1 将占位字符串换为 React iframe 外壳，Node 无法直接导入 TSX/CSS。先在计划文档追加 §7 修订（提交 `63e39c8c`）再改：按 dock-status 惯例迁移为 `client.tsx`，测试改为源码契约 + 同形 panel 运行时注册；默认关闭/不自动 ACTIVE/无 Host 权限断言保留。
