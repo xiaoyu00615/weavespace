@@ -163,3 +163,15 @@ SPIKE_CHROME="C:\Program Files\Google\Chrome\Application\chrome.exe" SPIKE_EVIDE
 - **终端 Vite `WS_SHELL_ORIGIN` 缺失**：启动即失败，避免发出无 `frame-ancestors` 页面；启动器在未传 `--terminal` 时不启动该服务。
 - **启动器测试**：新增终端子进程可能拉长/占用端口；严格 `strictPort` 与 `portFree` 前置，停止时等待实际退出。
 - **首败保留**：任何测试失败原样保留日志，不先改断言；环境缺失（如未安装依赖/无 Chrome）如实记录为 NOT_RUN 并补跑，不冒充通过。
+
+## 7. 实施中发现并先记录的修订（2026-12-22，先改文档再继续代码）
+
+T6-1 首批红测（`/tmp/t6-1-red.tap`：9 失败 / 3 通过）与首轮绿灯中发现两处计划遗漏，先补记本文档再继续改动：
+
+1. **`plugins/terminal/client.ts` 不能保留 Node 直载路径**：旧测试 `tests/spikes/terminal/contracts/terminal-contract.test.mjs` 的 `T02A-V02` 会在 Node 里直接 `import('plugins/terminal/client.ts')` 并调用 `render()` 断言返回字符串；新外壳需要 React 元素/TSX/CSS，Node 无法解析。修订为与 `plugins/dock-status/client.tsx` 一致的既有惯例：
+   - 重命名 `plugins/terminal/client.ts` → `plugins/terminal/client.tsx`（JSX 返回 `<TerminalFrame />`），`manifest.entrypoints.client` 改 `./client.tsx`，`apps/shell/src/capabilities/registry.ts` 导入改 `.tsx`；
+   - 更新 `tests/spikes/terminal/contracts/terminal-registry.test.mjs`（源码路径/导入正则改 `client.tsx`，`T02BA-P02` 的无 fetch/Node/存储断言保留）、`tests/suites/259-plugin-catalog-hierarchy.test.ts`（期望路径 `client.tsx`）；
+   - `terminal-contract.test.mjs` 的 `T02A-V02` 改为：保留 manifest 校验与「注册后不自动 ACTIVE、不自动拿到 Host 权限」的运行时断言（使用同形 panel 夹具验证 registry 行为），并对真实 `plugins/terminal/client.tsx` 做源码层断言（导出 `createTerminalClientModule`、只声明 `workspace.bottom-panel`、无 `fetch`/Node/存储/消息桥）。不删该测试、不放宽既有注册/默认关闭断言。
+2. **终端应用 TypeScript 细节**：Vite 8 的 `esbuild` 选项类型不接受 `jsx:'automatic'` 字面量，移除该显式覆盖，改用 Vite 默认 TSX 处理（构建产物必须确认走 `react/jsx-runtime` 自动运行时，且 dev HTML 仍无内联脚本）；新增 `apps/terminal/src/vite-env.d.ts`（`/// <reference types="vite/client" />`）以允许 `styles.css` 副作用导入。测试断言的小修正（文件数阈值 3、路径分隔符、duplicate 大小写）不影响安全断言。
+
+以上修订在提交本文档后执行；其余 §2–§5 计划不变。
