@@ -19,6 +19,7 @@ import agnesManifest from '../../../plugins/agnes-adapter/manifest.json' with {t
 import { createShellServer } from './server.ts';
 import {approvePersonalInTerminal} from './ai-terminal-approval.ts';
 import {readAiStartup} from './ai-startup.ts';
+import {createTerminalHostStartup} from './terminal-startup.ts';
 import {isDevelopmentStore} from './store/store-kind.ts';
 import { StartupArgsError, parseStartup, type StartupArgs } from './startup-args.ts';
 
@@ -47,9 +48,27 @@ try{
 }catch{
   process.stderr.write('[extension] AI startup configuration unavailable; base workspace remains enabled\n');
 }
+let terminalStartup: ReturnType<typeof createTerminalHostStartup> | undefined;
+if (args.mode === 'managed' && args.terminal) {
+  try { terminalStartup = createTerminalHostStartup({ terminalOrigin: args.terminal.origin }); }
+  catch { process.stderr.write('[terminal] startup configuration unavailable; terminal remains disabled\n'); }
+}
+type HostOptions = Parameters<typeof createShellServer>[0];
+let extensionOptions: Partial<Pick<HostOptions,'createLocalExtension'|'localExtensionFactories'|'terminalGuard'>> = {};
+if (args.mode === 'managed' && terminalStartup) {
+  extensionOptions = {
+    localExtensionFactories: [
+      ...(createLocalExtension ? [{namespace:'ai', create:createLocalExtension}] : []),
+      terminalStartup.factory
+    ],
+    terminalGuard: terminalStartup.guard
+  };
+} else if (createLocalExtension) {
+  extensionOptions = { createLocalExtension };
+}
 const server = await observeHostStart(diagnostics.logger,async()=>
   args.mode === 'managed'
-    ? createShellServer({ managedStore: { dir: resolve(args.storeDir), ...(projectAuthorization?{enableOwnedReadAuthority:true}:{}) }, port: args.port, diagnosticLogger:diagnostics.logger, diagnosticRecorder:diagnostics, ...(createLocalExtension?{createLocalExtension}:{}) })
+    ? createShellServer({ managedStore: { dir: resolve(args.storeDir), ...(projectAuthorization?{enableOwnedReadAuthority:true}:{}) }, port: args.port, diagnosticLogger:diagnostics.logger, diagnosticRecorder:diagnostics, ...extensionOptions })
     : args.mode === 'multi'
       ? createShellServer({ workspacePath: resolve(args.workspacePath), port: args.port, diagnosticLogger:diagnostics.logger })
       : createShellServer({ rootDir: resolve(args.rootDir), port: args.port, diagnosticLogger:diagnostics.logger }));

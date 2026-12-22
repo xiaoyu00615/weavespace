@@ -155,6 +155,16 @@ test('T6-1 opt-in terminal dev server starts with exact headers and stops cleanl
     assert.equal(shell.headers.get('content-security-policy'),"frame-ancestors 'none'; frame-src "+terminalOrigin);
     const html=await shell.text();
     assert.ok(html.includes('<meta name="ws-terminal-origin" content="'+terminalOrigin+'" />'));
+    // T6-2: launcher passed paired --terminal/--terminal-origin to the managed Host.
+    const token=(await (await fetch(terminalOrigin+'/api/session-token',{signal:AbortSignal.timeout(5000)})).json()).token;
+    const statusRes=await fetch(terminalOrigin+'/api/extensions/terminal/status',{method:'POST',headers:{
+      'content-type':'application/json','x-ws-token':token,origin:terminalOrigin,'sec-fetch-site':'same-origin'
+    },body:'{}',signal:AbortSignal.timeout(5000)});
+    assert.equal(statusRes.status,200);
+    const statusBody=await statusRes.json();
+    assert.equal(statusBody.status,'ok');
+    assert.equal(typeof statusBody.available,'boolean');
+    assert.ok(['ready','unsupported-platform','unsupported-build','native-launcher-missing'].includes(statusBody.reason));
     assert.equal((await health(sp)).mode,'live');
     assert.equal(await stop(live),0);
     assert.match(live.output,/Terminal shutdown confirmed/);

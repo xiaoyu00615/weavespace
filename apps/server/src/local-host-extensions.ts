@@ -7,9 +7,18 @@ export interface LocalHostExtensionRequest {
   readonly isAuthorized:()=>boolean;
   readonly signal:AbortSignal;
   readonly stream:(event:unknown)=>void;
+  /** Trusted request-header facts filled by server.ts; never renderer payload fields. */
+  readonly origin?:string;
+  readonly secFetchSite?:string;
+}
+export interface LocalHostExtensionReply {
+  readonly httpStatus:number;
+  readonly body:unknown;
+  /** Extension already emitted its final stream frame; server ends without a result frame. */
+  readonly streamHandled?:true;
 }
 export interface LocalHostExtension {
-  handlePost(path:string,body:Record<string,unknown>,request:LocalHostExtensionRequest):Promise<{readonly httpStatus:number;readonly body:unknown}|null>;
+  handlePost(path:string,body:Record<string,unknown>,request:LocalHostExtensionRequest):Promise<LocalHostExtensionReply|null>;
   /** Release acquired resources; optional for existing stateless extensions. */
   close?():void|Promise<void>;
 }

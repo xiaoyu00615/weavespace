@@ -60,6 +60,29 @@ jobs:
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/pure-exit-code.txt"
           if ($rc -ne 0) { throw 'pure contract tests failed' }
+      - name: Build terminal native launcher for T6-2 real process test
+        run: |
+          $ErrorActionPreference='Stop'
+          node tools/build-terminal-launcher-native.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'terminal native launcher build failed' }
+      - name: T6-2 Host wire/controller/startup/HTTP tests
+        run: |
+          $ErrorActionPreference='Stop'
+          node --experimental-strip-types --test --test-timeout=45000 `
+            tests/spikes/terminal/contracts/terminal-wire.test.mjs `
+            tests/spikes/terminal/contracts/terminal-console.test.mjs `
+            tests/spikes/terminal/contracts/terminal-startup.test.mjs `
+            tests/spikes/terminal/contracts/terminal-host-extension.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t6-2-host.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t6-2-host-exit-code.txt"
+          if ($rc -ne 0) { throw 'T6-2 Host tests failed' }
+      - name: T6-2 real Windows CMD Host process test
+        run: |
+          $ErrorActionPreference='Stop'
+          node --experimental-strip-types --test --test-timeout=120000 tests/native/terminal-host-extension-process.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t6-2-process.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t6-2-process-exit-code.txt"
+          if ($rc -ne 0) { throw 'T6-2 real process test failed' }
       - name: T6-1 launcher opt-in live test
         run: |
           $ErrorActionPreference='Stop'

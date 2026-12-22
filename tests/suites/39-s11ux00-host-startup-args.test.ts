@@ -251,3 +251,23 @@ test('R1-08 --project-authorization is an explicit managed-store-only switch', (
   assert.equal(codeOf(['--workspace', 'ws.json', '--project-authorization']), 'ERR_STARTUP_MODE_CONFLICT');
   assert.equal(codeOf(['--workspace-store', 'store', '--project-authorization', '--project-authorization']), 'ERR_STARTUP_UNKNOWN_OPTION');
 });
+
+test('R1-09 --terminal and --terminal-origin are paired managed-only exact loopback args', () => {
+  const origin = 'http://127.0.0.1:5196';
+  const parsed = parseStartup(['--workspace-store', 'store', '5197', '--terminal', '--terminal-origin', origin]);
+  assert.equal(parsed.mode, 'managed');
+  if (parsed.mode === 'managed') assert.deepEqual(parsed.terminal, { origin });
+  assert.equal(Object.hasOwn(parseStartup(['--workspace-store', 'store', '5197']), 'terminal'), false);
+  for (const argv of [
+    ['--workspace-store', 'store', '--terminal'],
+    ['--workspace-store', 'store', '--terminal-origin', origin],
+    ['--workspace-store', 'store', '--terminal', '--terminal-origin', 'http://localhost:5196'],
+    ['--workspace-store', 'store', '--terminal', '--terminal-origin', 'http://127.0.0.1:5196/'],
+    ['--workspace-store', 'store', '5196', '--terminal', '--terminal-origin', origin],
+    ['--workspace', 'ws.json', '--terminal', '--terminal-origin', origin],
+    ['D:/demo', '--terminal', '--terminal-origin', origin],
+    ['--workspace-store', 'store', '--terminal', '--terminal', '--terminal-origin', origin],
+  ]) {
+    assert.equal(codeOf(argv), 'ERR_STARTUP_INVALID_TERMINAL', argv.join(' '));
+  }
+});
