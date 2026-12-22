@@ -1,0 +1,225 @@
+TAP version 13
+# Subtest: development defaults isolate data by worktree and reserve release ports
+ok 1 - development defaults isolate data by worktree and reserve release ports
+  ---
+  duration_ms: 63.1371
+  type: 'test'
+  ...
+# Subtest: child environment ignores ambient AI, NODE_OPTIONS, port and proxy; only Host receives explicit AI config
+ok 2 - child environment ignores ambient AI, NODE_OPTIONS, port and proxy; only Host receives explicit AI config
+  ---
+  duration_ms: 0.6891
+  type: 'test'
+  ...
+# Subtest: T6-1 development terminal flags are opt-in and validated
+not ok 3 - T6-1 development terminal flags are opt-in and validated
+  ---
+  duration_ms: 28.9341
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\dev\\v01-config.test.mjs:61:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + undefined
+    - false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/dev/v01-config.test.mjs:67:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: T6-1 child env strips ambient terminal origins and only injects trusted values
+not ok 4 - T6-1 child env strips ambient terminal origins and only injects trusted values
+  ---
+  duration_ms: 0.5866
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\dev\\v01-config.test.mjs:90:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'http://127.0.0.1:5999'
+    - undefined
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  actual: 'http://127.0.0.1:5999'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/dev/v01-config.test.mjs:93:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: T61-S01 Shell terminal contribution stays inert and path-compatible
+not ok 5 - T61-S01 Shell terminal contribution stays inert and path-compatible
+  ---
+  duration_ms: 5.6119
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\contracts\\terminal-frame.test.mjs:21:1'
+  failureType: 'testCodeFailure'
+  error: "ENOENT: no such file or directory, open 'D:\\Workspace\\projects\\weavespace\\plugins\\terminal\\ui\\terminal-frame.tsx'"
+  code: 'ENOENT'
+  stack: |-
+    readFileSync (node:fs:440:20)
+    read (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/contracts/terminal-frame.test.mjs:8:21)
+    source (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/contracts/terminal-frame.test.mjs:9:23)
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/contracts/terminal-frame.test.mjs:23:17)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: T61-S02 terminal manifest keeps empty permissions and no Host entrypoint
+ok 6 - T61-S02 terminal manifest keeps empty permissions and no Host entrypoint
+  ---
+  duration_ms: 3.5917
+  type: 'test'
+  ...
+# Subtest: T61-S03 terminal skeleton app has no scripts, network, storage or message bridge
+not ok 7 - T61-S03 terminal skeleton app has no scripts, network, storage or message bridge
+  ---
+  duration_ms: 0.6581
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\contracts\\terminal-frame.test.mjs:53:1'
+  failureType: 'testCodeFailure'
+  error: "ENOENT: no such file or directory, scandir 'D:\\Workspace\\projects\\weavespace\\apps\\terminal'"
+  code: 'ENOENT'
+  stack: |-
+    readdirSync (node:fs:1590:26)
+    filesUnder (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/contracts/terminal-frame.test.mjs:13:22)
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/contracts/terminal-frame.test.mjs:54:17)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: T61-S04 terminal Vite config uses strict headers and no React preamble plugin
+not ok 8 - T61-S04 terminal Vite config uses strict headers and no React preamble plugin
+  ---
+  duration_ms: 0.5453
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\contracts\\terminal-frame.test.mjs:79:1'
+  failureType: 'testCodeFailure'
+  error: "ENOENT: no such file or directory, open 'D:\\Workspace\\projects\\weavespace\\apps\\terminal\\vite.config.ts'"
+  code: 'ENOENT'
+  stack: |-
+    readFileSync (node:fs:440:20)
+    read (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/contracts/terminal-frame.test.mjs:8:21)
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/contracts/terminal-frame.test.mjs:80:18)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: T61-P01 parseLoopbackOrigin accepts only exact 127.0.0.1 http origins
+not ok 9 - T61-P01 parseLoopbackOrigin accepts only exact 127.0.0.1 http origins
+  ---
+  duration_ms: 4.1882
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\contracts\\terminal-origin.test.mjs:6:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot find module 'D:\\Workspace\\projects\\weavespace\\packages\\contracts\\terminal-origin.ts' imported from D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\contracts\\terminal-origin.test.mjs"
+  code: 'ERR_MODULE_NOT_FOUND'
+  stack: |-
+    finalizeResolution (node:internal/modules/esm/resolve:275:11)
+    moduleResolve (node:internal/modules/esm/resolve:865:10)
+    defaultResolve (node:internal/modules/esm/resolve:989:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+    ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+    ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+    onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:680:36)
+    TracingChannel.tracePromise (node:diagnostics_channel:350:14)
+    ModuleLoader.import (node:internal/modules/esm/loader:679:21)
+    defaultImportModuleDynamicallyForModule (node:internal/modules/esm/utils:222:31)
+  ...
+# Subtest: T61-P02 resolveTerminalOrigin rejects the Shell origin and malformed values
+not ok 10 - T61-P02 resolveTerminalOrigin rejects the Shell origin and malformed values
+  ---
+  duration_ms: 0.8764
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\contracts\\terminal-origin.test.mjs:23:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot find module 'D:\\Workspace\\projects\\weavespace\\packages\\contracts\\terminal-origin.ts' imported from D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\contracts\\terminal-origin.test.mjs"
+  code: 'ERR_MODULE_NOT_FOUND'
+  stack: |-
+    finalizeResolution (node:internal/modules/esm/resolve:275:11)
+    moduleResolve (node:internal/modules/esm/resolve:865:10)
+    defaultResolve (node:internal/modules/esm/resolve:989:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+    ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+    ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+    onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:680:36)
+    TracingChannel.tracePromise (node:diagnostics_channel:350:14)
+    ModuleLoader.import (node:internal/modules/esm/loader:679:21)
+    defaultImportModuleDynamicallyForModule (node:internal/modules/esm/utils:222:31)
+  ...
+# Subtest: T61-P03 terminalSecurityHeaders is the exact frozen header set
+not ok 11 - T61-P03 terminalSecurityHeaders is the exact frozen header set
+  ---
+  duration_ms: 1.046
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\contracts\\terminal-origin.test.mjs:35:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot find module 'D:\\Workspace\\projects\\weavespace\\packages\\contracts\\terminal-origin.ts' imported from D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\contracts\\terminal-origin.test.mjs"
+  code: 'ERR_MODULE_NOT_FOUND'
+  stack: |-
+    finalizeResolution (node:internal/modules/esm/resolve:275:11)
+    moduleResolve (node:internal/modules/esm/resolve:865:10)
+    defaultResolve (node:internal/modules/esm/resolve:989:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+    ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+    ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+    onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:680:36)
+    TracingChannel.tracePromise (node:diagnostics_channel:350:14)
+    ModuleLoader.import (node:internal/modules/esm/loader:679:21)
+    defaultImportModuleDynamicallyForModule (node:internal/modules/esm/utils:222:31)
+  ...
+# Subtest: T61-P04 shellSecurityHeaders enables only an exact terminal frame-src
+not ok 12 - T61-P04 shellSecurityHeaders enables only an exact terminal frame-src
+  ---
+  duration_ms: 0.7536
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\contracts\\terminal-origin.test.mjs:58:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot find module 'D:\\Workspace\\projects\\weavespace\\packages\\contracts\\terminal-origin.ts' imported from D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\contracts\\terminal-origin.test.mjs"
+  code: 'ERR_MODULE_NOT_FOUND'
+  stack: |-
+    finalizeResolution (node:internal/modules/esm/resolve:275:11)
+    moduleResolve (node:internal/modules/esm/resolve:865:10)
+    defaultResolve (node:internal/modules/esm/resolve:989:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+    ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+    ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+    onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:680:36)
+    TracingChannel.tracePromise (node:diagnostics_channel:350:14)
+    ModuleLoader.import (node:internal/modules/esm/loader:679:21)
+    defaultImportModuleDynamicallyForModule (node:internal/modules/esm/utils:222:31)
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 3
+# fail 9
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 287.8916

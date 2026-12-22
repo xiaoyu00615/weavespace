@@ -1,0 +1,190 @@
+TAP version 13
+# Subtest: development defaults isolate data by worktree and reserve release ports
+ok 1 - development defaults isolate data by worktree and reserve release ports
+  ---
+  duration_ms: 85.4015
+  type: 'test'
+  ...
+# Subtest: child environment ignores ambient AI, NODE_OPTIONS, port and proxy; only Host receives explicit AI config
+ok 2 - child environment ignores ambient AI, NODE_OPTIONS, port and proxy; only Host receives explicit AI config
+  ---
+  duration_ms: 0.5962
+  type: 'test'
+  ...
+# Subtest: T6-1 development terminal flags are opt-in and validated
+ok 3 - T6-1 development terminal flags are opt-in and validated
+  ---
+  duration_ms: 46.7423
+  type: 'test'
+  ...
+# Subtest: T6-1 child env strips ambient terminal origins and only injects trusted values
+ok 4 - T6-1 child env strips ambient terminal origins and only injects trusted values
+  ---
+  duration_ms: 0.526
+  type: 'test'
+  ...
+# Subtest: T02A-P01 existing bottom region and status contribution are preserved
+ok 5 - T02A-P01 existing bottom region and status contribution are preserved
+  ---
+  duration_ms: 2.8869
+  type: 'test'
+  ...
+# Subtest: T02A-P02 existing default-off helper and DSH policy remain intact
+ok 6 - T02A-P02 existing default-off helper and DSH policy remain intact
+  ---
+  duration_ms: 0.4518
+  type: 'test'
+  ...
+# Subtest: T02A-P03 existing runtime owner guard cannot be bypassed by force
+ok 7 - T02A-P03 existing runtime owner guard cannot be bypassed by force
+  ---
+  duration_ms: 5.311
+  type: 'test'
+  ...
+# Subtest: T02A-R01 stable terminal identity and exactly one bottom placement
+ok 8 - T02A-R01 stable terminal identity and exactly one bottom placement
+  ---
+  duration_ms: 2.7609
+  type: 'test'
+  ...
+# Subtest: T02A-R02 presentation-only manifest adds no authority or auto activation events
+ok 9 - T02A-R02 presentation-only manifest adds no authority or auto activation events
+  ---
+  duration_ms: 1.2616
+  type: 'test'
+  ...
+# Subtest: T02A-R03 exact create intent accepts only built-in profile identifiers
+ok 10 - T02A-R03 exact create intent accepts only built-in profile identifiers
+  ---
+  duration_ms: 4.0128
+  type: 'test'
+  ...
+# Subtest: T02A-R04 create intent must not accept execution parameters or approval claims
+ok 11 - T02A-R04 create intent must not accept execution parameters or approval claims
+  ---
+  duration_ms: 0.824
+  type: 'test'
+  ...
+# Subtest: T02A-R05 malformed create intent fails closed without coercion
+ok 12 - T02A-R05 malformed create intent fails closed without coercion
+  ---
+  duration_ms: 0.4939
+  type: 'test'
+  ...
+# Subtest: T02A-R06 stop guard permits only an explicit known idle snapshot
+ok 13 - T02A-R06 stop guard permits only an explicit known idle snapshot
+  ---
+  duration_ms: 1.1609
+  type: 'test'
+  ...
+# Subtest: T02A-R07 syntax acceptance is not execution admission
+ok 14 - T02A-R07 syntax acceptance is not execution admission
+  ---
+  duration_ms: 1.0004
+  type: 'test'
+  ...
+# Subtest: T02A-V01 exact plain data only; no accessors, symbols or hidden keys
+ok 15 - T02A-V01 exact plain data only; no accessors, symbols or hidden keys
+  ---
+  duration_ms: 0.8895
+  type: 'test'
+  ...
+# Subtest: T02A-V02 real presentation-only module can register without runtime auto-start or Host authority
+ok 16 - T02A-V02 real presentation-only module can register without runtime auto-start or Host authority
+  ---
+  duration_ms: 2.624
+  type: 'test'
+  ...
+# Subtest: T61-S01 Shell terminal contribution stays inert and path-compatible
+ok 17 - T61-S01 Shell terminal contribution stays inert and path-compatible
+  ---
+  duration_ms: 8.2961
+  type: 'test'
+  ...
+# Subtest: T61-S02 terminal manifest keeps empty permissions and no Host entrypoint
+ok 18 - T61-S02 terminal manifest keeps empty permissions and no Host entrypoint
+  ---
+  duration_ms: 2.1797
+  type: 'test'
+  ...
+# Subtest: T61-S03 terminal skeleton app has no scripts, network, storage or message bridge
+ok 19 - T61-S03 terminal skeleton app has no scripts, network, storage or message bridge
+  ---
+  duration_ms: 86.6563
+  type: 'test'
+  ...
+# Subtest: T61-S04 terminal Vite config uses strict headers and no React preamble plugin
+ok 20 - T61-S04 terminal Vite config uses strict headers and no React preamble plugin
+  ---
+  duration_ms: 0.9093
+  type: 'test'
+  ...
+# Subtest: T61-P01 parseLoopbackOrigin accepts only exact 127.0.0.1 http origins
+ok 21 - T61-P01 parseLoopbackOrigin accepts only exact 127.0.0.1 http origins
+  ---
+  duration_ms: 95.6511
+  type: 'test'
+  ...
+# Subtest: T61-P02 resolveTerminalOrigin rejects the Shell origin and malformed values
+ok 22 - T61-P02 resolveTerminalOrigin rejects the Shell origin and malformed values
+  ---
+  duration_ms: 0.6161
+  type: 'test'
+  ...
+# Subtest: T61-P03 terminalSecurityHeaders is the exact frozen header set
+ok 23 - T61-P03 terminalSecurityHeaders is the exact frozen header set
+  ---
+  duration_ms: 1.2789
+  type: 'test'
+  ...
+# Subtest: T61-P04 shellSecurityHeaders enables only an exact terminal frame-src
+ok 24 - T61-P04 shellSecurityHeaders enables only an exact terminal frame-src
+  ---
+  duration_ms: 0.787
+  type: 'test'
+  ...
+# Subtest: T02BA-P01 existing preferences and DSH policy stay unchanged
+ok 25 - T02BA-P01 existing preferences and DSH policy stay unchanged
+  ---
+  duration_ms: 2.7606
+  type: 'test'
+  ...
+# Subtest: T02BA-P02 terminal has no production execution admission
+ok 26 - T02BA-P02 terminal has no production execution admission
+  ---
+  duration_ms: 1.8931
+  type: 'test'
+  ...
+# Subtest: T02BA-R01 actual registry imports and registers terminal exactly once, default off before extras
+ok 27 - T02BA-R01 actual registry imports and registers terminal exactly once, default off before extras
+  ---
+  duration_ms: 0.611
+  type: 'test'
+  ...
+# Subtest: T02BA-R02 terminal UI preference round trips independently from legacy keys
+ok 28 - T02BA-R02 terminal UI preference round trips independently from legacy keys
+  ---
+  duration_ms: 0.4972
+  type: 'test'
+  ...
+# Subtest: T02BA-R03 explicit off and reset are durable, failed writes preserve prior state
+ok 29 - T02BA-R03 explicit off and reset are durable, failed writes preserve prior state
+  ---
+  duration_ms: 0.4666
+  type: 'test'
+  ...
+# Subtest: T02BA-R04 valid terminal override restores; invalid/foreign payloads never grant a preference
+ok 30 - T02BA-R04 valid terminal override restores; invalid/foreign payloads never grant a preference
+  ---
+  duration_ms: 0.5209
+  type: 'test'
+  ...
+1..30
+# tests 30
+# suites 0
+# pass 30
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 431.5202
