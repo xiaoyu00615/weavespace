@@ -106,5 +106,16 @@
 
 ## 6. CI 与远端记录
 
-- 计划提交 `e9217518` 与计划澄清 `205b45f8` 推送后，CI 在后续实现提交前运行；实现与证据推送后的最终 CI 结论待补记（见下一提交）。
-- 固定验证提交 `cffdd326`（实现与测试）；证据、结果文档、工作流与总计划状态更新随后续文档提交推送并触发 `TERMINAL-T6 04 UI security surface`（Node 22.23.5，新增 `T7-3 deactivation toggle, guard and static tests` 与 `T7-3 real Chrome deactivation conflict matrix test` 两步）。
+- 计划提交 `e9217518`（CI #23，run `51394742695`）与计划澄清 `205b45f8`（CI #24，run `51394955272`）：`TERMINAL-T6 04 UI security surface` 均 **success**（当时仅有文档/既有步骤）。
+- 实现与证据推送后 CI #25（run `51397655461`，提交 `381d632c`，包含 `cffdd326` 实现与全部 T7-3 测试/证据/工作流）：`TERMINAL-T6 04 UI security surface` **success**（Node 22.23.5）。关键步骤结果：
+  - `T7-1 project binding pure, allowlist and static tests`：success
+  - `T6-1 real Chrome header and embedding negative controls`：success
+  - `T6-3 real Chrome terminal UI interaction (CMD and PowerShell 5.1)`：success
+  - `T6-4 real Chrome terminal lifecycle, guard and recovery (PowerShell 5.1)`：success
+  - `T7-1 real Chrome project binding hint test`：success
+  - `T7-2 settings contract, store, wire and static tests`：success
+  - `T7-2 real Chrome settings persistence test`：success
+  - `T7-3 deactivation toggle, guard and static tests`：success
+  - `T7-3 real Chrome deactivation conflict matrix test`：success
+- 本证据提交仅为文档补记（不改生产代码/测试）；推送后触发的文档提交 CI 结果不改变上述固定提交结论。
+- 未合并 `main`、未发布、未打 tag、未改版本、DSH 关闭、终端默认关闭。
