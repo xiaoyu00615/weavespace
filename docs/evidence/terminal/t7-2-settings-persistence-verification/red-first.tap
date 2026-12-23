@@ -1,0 +1,1822 @@
+TAP version 13
+# Subtest: T62-H01 disabled terminal namespace and guard return 404 unavailable
+ok 1 - T62-H01 disabled terminal namespace and guard return 404 unavailable
+  ---
+  duration_ms: 115.2978
+  type: 'test'
+  ...
+# Subtest: T62-H02 exact Origin, Sec-Fetch-Site, token and action checks reject before any controller action
+ok 2 - T62-H02 exact Origin, Sec-Fetch-Site, token and action checks reject before any controller action
+  ---
+  duration_ms: 57.5648
+  type: 'test'
+  ...
+# Subtest: T62-H03 full HTTP flow: create, attach NDJSON, write, output, resize, interrupt, close, guard
+ok 3 - T62-H03 full HTTP flow: create, attach NDJSON, write, output, resize, interrupt, close, guard
+  ---
+  duration_ms: 112.3793
+  type: 'test'
+  ...
+# Subtest: T72-H01 settings endpoints keep origin/token checks and read or save fixed four-field preferences
+not ok 4 - T72-H01 settings endpoints keep origin/token checks and read or save fixed four-field preferences
+  ---
+  duration_ms: 12.2823
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\contracts\\terminal-host-extension.test.mjs:189:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    404 !== 200
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 200
+  actual: 404
+  operator: 'strictEqual'
+  stack: |-
+    file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/contracts/terminal-host-extension.test.mjs:197:12
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async withHost (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/contracts/terminal-host-extension.test.mjs:44:7)
+    async TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/contracts/terminal-host-extension.test.mjs:193:3)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: T62-H04 guard body/auth validation and host-close fail-closed
+ok 5 - T62-H04 guard body/auth validation and host-close fail-closed
+  ---
+  duration_ms: 23.5552
+  type: 'test'
+  ...
+# file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/contracts/terminal-settings.test.mjs:7
+#   TERMINAL_SETTINGS_LIMITS, TERMINAL_SETTINGS_DEFAULTS, TERMINAL_SETTINGS_FILE_MAX_BYTES,
+#                             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+# SyntaxError: The requested module '../../../../packages/contracts/terminal.ts' does not provide an export named 'TERMINAL_SETTINGS_DEFAULTS'
+#     at ModuleJob._instantiate (node:internal/modules/esm/module_job:226:21)
+#     at async ModuleJob.run (node:internal/modules/esm/module_job:335:5)
+#     at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)
+#     at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)
+# Node.js v22.23.4
+# Subtest: tests\\spikes\\terminal\\contracts\\terminal-settings.test.mjs
+not ok 2 - tests\\spikes\\terminal\\contracts\\terminal-settings.test.mjs
+  ---
+  duration_ms: 457.0271
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\contracts\\terminal-settings.test.mjs:1:1'
+  failureType: 'testCodeFailure'
+  exitCode: 1
+  signal: ~
+  error: 'test failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# Subtest: T62-S01 managed --terminal and --terminal-origin must be paired and exact
+ok 7 - T62-S01 managed --terminal and --terminal-origin must be paired and exact
+  ---
+  duration_ms: 5.4859
+  type: 'test'
+  ...
+# Subtest: T62-S02 startup availability maps unsupported platform/build and missing native/pty
+ok 8 - T62-S02 startup availability maps unsupported platform/build and missing native/pty
+  ---
+  duration_ms: 62.6138
+  type: 'test'
+  ...
+# Subtest: T62-S03 terminal factory composes console from trusted deps and guard counts only
+ok 9 - T62-S03 terminal factory composes console from trusted deps and guard counts only
+  ---
+  duration_ms: 64.9709
+  type: 'test'
+  ...
+# Subtest: T72-S01 startup injects trusted storeDir into settings storage only
+not ok 10 - T72-S01 startup injects trusted storeDir into settings storage only
+  ---
+  duration_ms: 60.5284
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\contracts\\terminal-startup.test.mjs:83:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    404 !== 200
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 200
+  actual: 404
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/contracts/terminal-startup.test.mjs:101:14)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: T62-W01 frozen T6-2 constants match PRE values
+ok 11 - T62-W01 frozen T6-2 constants match PRE values
+  ---
+  duration_ms: 3.6642
+  type: 'test'
+  ...
+# Subtest: T62-W02 request decoders are exact and never invoke getters
+ok 12 - T62-W02 request decoders are exact and never invoke getters
+  ---
+  duration_ms: 7.572
+  type: 'test'
+  ...
+# Subtest: T62-W03 action decoder rejects PS7, extra fields, malformed empty bodies
+ok 13 - T62-W03 action decoder rejects PS7, extra fields, malformed empty bodies
+  ---
+  duration_ms: 50.0558
+  type: 'test'
+  ...
+# Subtest: T62-W04 fixed error replies, HTTP mapping and messages never contain raw input
+not ok 14 - T62-W04 fixed error replies, HTTP mapping and messages never contain raw input
+  ---
+  duration_ms: 3.3581
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\contracts\\terminal-wire.test.mjs:64:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + '操作未完成，请稍后重试'
+    - '终端设置无法保存，请稍后重试'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: '终端设置无法保存，请稍后重试'
+  actual: '操作未完成，请稍后重试'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/contracts/terminal-wire.test.mjs:80:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: T72-W01 settings actions decode exact four-field requests only
+not ok 15 - T72-W01 settings actions decode exact four-field requests only
+  ---
+  duration_ms: 2.6107
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\contracts\\terminal-wire.test.mjs:85:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      {
+    +   errorCode: 'ERR_TERMINAL_INVALID',
+    +   ok: false
+    -   ok: true,
+    -   value: {}
+      }
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    ok: true
+    value:
+  actual:
+    ok: false
+    errorCode: 'ERR_TERMINAL_INVALID'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/contracts/terminal-wire.test.mjs:87:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: T65-SCAN-01 audit scope exists and production terminal modules emit no logs
+ok 16 - T65-SCAN-01 audit scope exists and production terminal modules emit no logs
+  ---
+  duration_ms: 147.2199
+  type: 'test'
+  ...
+# Subtest: T65-SCAN-02 terminal page, Shell frame and Host terminal modules never persist terminal data
+not ok 17 - T65-SCAN-02 terminal page, Shell frame and Host terminal modules never persist terminal data
+  ---
+  duration_ms: 11.2794
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\security\\t6-5-log-storage-scan.test.mjs:116:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    plugins/terminal/host/terminal-settings.ts must exist
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/security/t6-5-log-storage-scan.test.mjs:127:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: T65-SCAN-03 no message bridge, dangerous DOM API, remote resource, auto navigation or clipboard API
+ok 18 - T65-SCAN-03 no message bridge, dangerous DOM API, remote resource, auto navigation or clipboard API
+  ---
+  duration_ms: 61.5162
+  type: 'test'
+  ...
+# Subtest: T65-SCAN-04 credentials stay in the terminal client closure and Host checks only
+ok 19 - T65-SCAN-04 credentials stay in the terminal client closure and Host checks only
+  ---
+  duration_ms: 18.5754
+  type: 'test'
+  ...
+# Subtest: T65-SCAN-06 PTY worker keeps the output cap bounded with pause/resume backpressure
+ok 20 - T65-SCAN-06 PTY worker keeps the output cap bounded with pause/resume backpressure
+  ---
+  duration_ms: 1.7294
+  type: 'test'
+  ...
+# Subtest: T65-SCAN-05 dependencies stay pinned with no extra xterm addons or remote assets
+ok 21 - T65-SCAN-05 dependencies stay pinned with no extra xterm addons or remote assets
+  ---
+  duration_ms: 2.6978
+  type: 'test'
+  ...
+# Subtest: T63-S01 terminal app exists with expected files and no bridge, storage, dangerous render or remote URLs
+ok 22 - T63-S01 terminal app exists with expected files and no bridge, storage, dangerous render or remote URLs
+  ---
+  duration_ms: 35.976
+  type: 'test'
+  ...
+# Subtest: T63-S02 xterm and fit dependencies stay pinned and integrity matches the audit record
+ok 23 - T63-S02 xterm and fit dependencies stay pinned and integrity matches the audit record
+  ---
+  duration_ms: 34.896
+  type: 'test'
+  ...
+# Subtest: T63-S03 terminal UI has the frozen anchors, accessibility and fixed copy wiring
+not ok 24 - T63-S03 terminal UI has the frozen anchors, accessibility and fixed copy wiring
+  ---
+  duration_ms: 67.2611
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\t6-3-terminal-ui-static.test.mjs:119:1'
+  failureType: 'testCodeFailure'
+  error: 'missing anchor terminal-settings'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t6-3-terminal-ui-static.test.mjs:132:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: T63-S04 terminal html keeps no inline script and source has no forbidden inline style
+ok 25 - T63-S04 terminal html keeps no inline script and source has no forbidden inline style
+  ---
+  duration_ms: 1.3071
+  type: 'test'
+  ...
+# Subtest: T72-S01 settings contract and Host store keep fixed fields and fixed file only
+not ok 26 - T72-S01 settings contract and Host store keep fixed fields and fixed file only
+  ---
+  duration_ms: 3.5277
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\t7-2-settings-persistence-static.test.mjs:10:1'
+  failureType: 'testCodeFailure'
+  error: 'terminal contract missing TERMINAL_SETTINGS_LIMITS'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t7-2-settings-persistence-static.test.mjs:18:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: T72-S02 Host startup and extension wire the trusted storeDir and guarded settings actions
+not ok 27 - T72-S02 Host startup and extension wire the trusted storeDir and guarded settings actions
+  ---
+  duration_ms: 2.7404
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\t7-2-settings-persistence-static.test.mjs:45:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /'settings'/. Input:
+    
+    "import type {LocalHostExtension, LocalHostExtensionRequest} from '../../../apps/server/src/local-host-extensions.ts';\r\n" +
+      'import type {\r\n' +
+      '  TerminalAddressRequest, TerminalCloseRequest, TerminalCreateIntent,\r\n' +
+      '  TerminalResizeRequest, TerminalWriteRequest\r\n' +
+      "} from '../../../packages/contracts/terminal.ts';\r\n" +
+      "import type {TerminalConsole} from './terminal-console.ts';\r\n" +
+      "import {decodeTerminalAction, terminalFail, type TerminalWireReply} from './terminal-wire.ts';\r\n" +
+      '\r\n' +
+      "const PREFIX = '/api/extensions/terminal/';\r\n" +
+      "const ACTIONS = new Set(['status', 'projects', 'sessions', 'create', 'attach', 'write', 'resize', 'interrupt', 'close']);\r\n" +
+      '\r\n' +
+      'export interface TerminalExtensionOptions {\r\n' +
+      '  readonly console: TerminalConsole | null;\r\n' +
+      '  readonly terminalOrigin: string;\r\n' +
+      '}\r\n' +
+      '\r\n' +
+      'type ExtensionReply = TerminalWireReply & {readonly streamHandled?: true};\r\n' +
+      '\r\n' +
+      'function forbidden(): ExtensionReply {\r\n' +
+      "  return Object.freeze({httpStatus: 403, body: terminalFail('ERR_TERMINAL_FORBIDDEN')});\r\n" +
+      '}\r\n' +
+      'function unavailable(): ExtensionReply {\r\n' +
+      "  return Object.freeze({httpStatus: 503, body: terminalFail('ERR_TERMINAL_UNAVAILABLE')});\r\n" +
+      '}\r\n' +
+      '\r\n' +
+      '/** Trusted Host-local terminal extension. Every request rechecks exact origin/site/token. */\r\n' +
+      'export function createTerminalExtension(options: TerminalExtensionOptions): LocalHostExtension {\r\n' +
+      '  const controller = options.console;\r\n' +
+      '  const terminalOrigin = options.terminalOrigin;\r\n' +
+      '  async function handlePost(path: string, body: Record<string, unknown>, request: LocalHostExtensionRequest): Promise<ExtensionReply | null> {\r\n' +
+      '    try {\r\n' +
+      "      if (typeof path !== 'string' || !path.startsWith(PREFIX)) return null;\r\n" +
+      "      const origin = typeof request.origin === 'string' ? request.origin : undefined;\r\n" +
+      "      const secFetchSite = typeof request.secFetchSite === 'string' ? request.secFetchSite : undefined;\r\n" +
+      "      if (origin !== terminalOrigin || secFetchSite !== 'same-origin' ||\r\n" +
+      '          !request.isAuthorized() || request.signal.aborted) {\r\n' +
+      '        return forbidden();\r\n' +
+      '      }\r\n' +
+      '      const action = path.slice(PREFIX.length);\r\n' +
+      '      if (!ACTIONS.has(action)) {\r\n' +
+      "        return Object.freeze({httpStatus: 404, body: terminalFail('ERR_TERMINAL_NOT_FOUND')});\r\n" +
+      '      }\r\n' +
+      '      const decoded = decodeTerminalAction(action, body);\r\n' +
+      '      if (!decoded.ok) {\r\n' +
+      "        return Object.freeze({httpStatus: 400, body: terminalFail('ERR_TERMINAL_INVALID')});\r\n" +
+      '      }\r\n' +
+      '      if (!controller) return unavailable();\r\n' +
+      '      switch (action) {\r\n' +
+      "        case 'status':\r\n" +
+      '          return controller.status();\r\n' +
+      "        case 'projects':\r\n" +
+      '          return controller.projects();\r\n' +
+      "        case 'sessions':\r\n" +
+      '          return controller.sessions();\r\n' +
+      "        case 'create': {\r\n" +
+      '          const result = await controller.create(decoded.value as TerminalCreateIntent);\r\n' +
+      '          if (!request.isAuthorized() && !request.signal.aborted) return forbidden();\r\n' +
+      '          return result;\r\n' +
+      '        }\r\n' +
+      "        case 'write':\r\n" +
+      '          return controller.write(decoded.value as TerminalWriteRequest);\r\n' +
+      "        case 'resize':\r\n" +
+      '          return controller.resize(decoded.value as TerminalResizeRequest);\r\n' +
+      "        case 'interrupt':\r\n" +
+      '          return controller.interrupt(decoded.value as TerminalAddressRequest);\r\n' +
+      "        case 'close': {\r\n" +
+      '          const result = await controller.closeSession((decoded.value as TerminalCloseRequest).sessionId);\r\n' +
+      '          if (!request.isAuthorized() && !request.signal.aborted) return forbidden();\r\n' +
+      '          return result;\r\n' +
+      '        }\r\n' +
+      "        case 'attach': {\r\n" +
+      '          const guarded = (event: unknown): void => {\r\n' +
+      "            if (!request.isAuthorized() || request.signal.aborted) throw Error('extension disconnected');\r\n" +
+      '            request.stream(event);\r\n' +
+      '          };\r\n' +
+      '          const result = await controller.attach(\r\n' +
+      '            decoded.value as TerminalAddressRequest, guarded, request.signal\r\n' +
+      '          );\r\n' +
+      '          if (result.httpStatus === 200 && result.streamHandled === true) {\r\n' +
+      '            return Object.freeze({httpStatus: 200, body: null, streamHandled: true as const});\r\n' +
+      '          }\r\n' +
+      '          if (!request.isAuthorized() && !request.signal.aborted) return forbidden();\r\n' +
+      '          return result;\r\n' +
+      '        }\r\n' +
+      '        default:\r\n' +
+      "          return Object.freeze({httpStatus: 404, body: terminalFail('ERR_TERMINAL_NOT_FOUND')});\r\n" +
+      '      }\r\n' +
+      '    } catch {\r\n' +
+      '      return unavailable();\r\n' +
+      '    }\r\n' +
+      '  }\r\n' +
+      '  return Object.freeze({\r\n' +
+      '    handlePost,\r\n' +
+      '    async close(): Promise<void> {\r\n' +
+      '      await controller?.close();\r\n' +
+      '    }\r\n' +
+      '  });\r\n' +
+      '}\r\n'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    import type {LocalHostExtension, LocalHostExtensionRequest} from '../../../apps/server/src/local-host-extensions.ts';
+    import type {
+      TerminalAddressRequest, TerminalCloseRequest, TerminalCreateIntent,
+      TerminalResizeRequest, TerminalWriteRequest
+    } from '../../../packages/contracts/terminal.ts';
+    import type {TerminalConsole} from './terminal-console.ts';
+    import {decodeTerminalAction, terminalFail, type TerminalWireReply} from './terminal-wire.ts';
+    
+    const PREFIX = '/api/extensions/terminal/';
+    const ACTIONS = new Set(['status', 'projects', 'sessions', 'create', 'attach', 'write', 'resize', 'interrupt', 'close']);
+    
+    export interface TerminalExtensionOptions {
+      readonly console: TerminalConsole | null;
+      readonly terminalOrigin: string;
+    }
+    
+    type ExtensionReply = TerminalWireReply & {readonly streamHandled?: true};
+    
+    function forbidden(): ExtensionReply {
+      return Object.freeze({httpStatus: 403, body: terminalFail('ERR_TERMINAL_FORBIDDEN')});
+    }
+    function unavailable(): ExtensionReply {
+      return Object.freeze({httpStatus: 503, body: terminalFail('ERR_TERMINAL_UNAVAILABLE')});
+    }
+    
+    /** Trusted Host-local terminal extension. Every request rechecks exact origin/site/token. */
+    export function createTerminalExtension(options: TerminalExtensionOptions): LocalHostExtension {
+      const controller = options.console;
+      const terminalOrigin = options.terminalOrigin;
+      async function handlePost(path: string, body: Record<string, unknown>, request: LocalHostExtensionRequest): Promise<ExtensionReply | null> {
+        try {
+          if (typeof path !== 'string' || !path.startsWith(PREFIX)) return null;
+          const origin = typeof request.origin === 'string' ? request.origin : undefined;
+          const secFetchSite = typeof request.secFetchSite === 'string' ? request.secFetchSite : undefined;
+          if (origin !== terminalOrigin || secFetchSite !== 'same-origin' ||
+              !request.isAuthorized() || request.signal.aborted) {
+            return forbidden();
+          }
+          const action = path.slice(PREFIX.length);
+          if (!ACTIONS.has(action)) {
+            return Object.freeze({httpStatus: 404, body: terminalFail('ERR_TERMINAL_NOT_FOUND')});
+          }
+          const decoded = decodeTerminalAction(action, body);
+          if (!decoded.ok) {
+            return Object.freeze({httpStatus: 400, body: terminalFail('ERR_TERMINAL_INVALID')});
+          }
+          if (!controller) return unavailable();
+          switch (action) {
+            case 'status':
+              return controller.status();
+            case 'projects':
+              return controller.projects();
+            case 'sessions':
+              return controller.sessions();
+            case 'create': {
+              const result = await controller.create(decoded.value as TerminalCreateIntent);
+              if (!request.isAuthorized() && !request.signal.aborted) return forbidden();
+              return result;
+            }
+            case 'write':
+              return controller.write(decoded.value as TerminalWriteRequest);
+            case 'resize':
+              return controller.resize(decoded.value as TerminalResizeRequest);
+            case 'interrupt':
+              return controller.interrupt(decoded.value as TerminalAddressRequest);
+            case 'close': {
+              const result = await controller.closeSession((decoded.value as TerminalCloseRequest).sessionId);
+              if (!request.isAuthorized() && !request.signal.aborted) return forbidden();
+              return result;
+            }
+            case 'attach': {
+              const guarded = (event: unknown): void => {
+                if (!request.isAuthorized() || request.signal.aborted) throw Error('extension disconnected');
+                request.stream(event);
+              };
+              const result = await controller.attach(
+                decoded.value as TerminalAddressRequest, guarded, request.signal
+              );
+              if (result.httpStatus === 200 && result.streamHandled === true) {
+                return Object.freeze({httpStatus: 200, body: null, streamHandled: true as const});
+              }
+              if (!request.isAuthorized() && !request.signal.aborted) return forbidden();
+              return result;
+            }
+            default:
+              return Object.freeze({httpStatus: 404, body: terminalFail('ERR_TERMINAL_NOT_FOUND')});
+          }
+        } catch {
+          return unavailable();
+        }
+      }
+      return Object.freeze({
+        handlePost,
+        async close(): Promise<void> {
+          await controller?.close();
+        }
+      });
+    }
+    
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t7-2-settings-persistence-static.test.mjs:47:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: T72-S03 terminal client and settings UI apply saved preferences without new storage or bridges
+not ok 28 - T72-S03 terminal client and settings UI apply saved preferences without new storage or bridges
+  ---
+  duration_ms: 2.7484
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\t7-2-settings-persistence-static.test.mjs:76:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /settings\(\):\s*Promise<TerminalSettings>/. Input:
+    
+    '/**\n' +
+      ' * Same-origin terminal API client. The bootstrap token lives only in this closure;\n' +
+      ' * no storage, logging, message bridge or absolute URL is used here.\n' +
+      ' */\n' +
+      'import {\n' +
+      '  TERMINAL_BUFFER_BYTES, TERMINAL_OUTPUT_BYTES, TERMINAL_ERROR_MESSAGES,\n' +
+      '  exactData, terminalErrorMessage,\n' +
+      '  type TerminalActivitySnapshot, type TerminalProfileOption, type TerminalStatusReason,\n' +
+      '  type TerminalUiProfileId, type TerminalWireErrorCode\n' +
+      "} from '../../../packages/contracts/terminal.ts';\n" +
+      "import type { TerminalUiPhase } from './terminal-input.ts';\n" +
+      '\n' +
+      "const API_BASE = '/api/extensions/terminal/';\n" +
+      "const TOKEN_PATH = '/api/session-token';\n" +
+      'const encoder = new TextEncoder();\n' +
+      '\n' +
+      'export const TERMINAL_CLIENT_LIMITS = Object.freeze({\n' +
+      '  maxFrameBytes: 512 * 1024,\n' +
+      '  maxStreamBufferBytes: 1024 * 1024\n' +
+      '});\n' +
+      '\n' +
+      'export class TerminalClientFailure extends Error {\n' +
+      '  readonly code: TerminalWireErrorCode;\n' +
+      '  constructor(code: TerminalWireErrorCode) {\n' +
+      '    super(terminalErrorMessage(code));\n' +
+      "    this.name = 'TerminalClientFailure';\n" +
+      '    this.code = code;\n' +
+      '  }\n' +
+      '}\n' +
+      '\n' +
+      'export type TerminalAddress = Readonly<{ sessionId: string; generation: number }>;\n' +
+      'export type TerminalProject = Readonly<{ projectId: string; displayName: string }>;\n' +
+      'export type TerminalSession = Readonly<{\n' +
+      '  sessionId: string;\n' +
+      '  profileId: string;\n' +
+      '  projectId: string;\n' +
+      '  projectLabel: string;\n' +
+      '  profileLabel: string;\n' +
+      '  phase: TerminalUiPhase;\n' +
+      '  faulted: boolean;\n' +
+      '  generation: number;\n' +
+      '}>;\n' +
+      'export type TerminalAvailability = Readonly<{\n' +
+      '  available: boolean;\n' +
+      '  reason: TerminalStatusReason;\n' +
+      '  profiles: readonly TerminalProfileOption[];\n' +
+      '  activity: TerminalActivitySnapshot;\n' +
+      '}>;\n' +
+      'export type TerminalCleanup =\n' +
+      "  | Readonly<{ status: 'released'; restartRequired: false }>\n" +
+      "  | Readonly<{ status: 'unconfirmed'; restartRequired: true; code: 'terminal-cleanup-unconfirmed' }>;\n" +
+      "export type TerminalCreateOutcome = Readonly<{ outcome: 'pending' | 'replayed'; session: TerminalSession }>;\n" +
+      'export type TerminalAttachEvent =\n' +
+      "  | Readonly<{ type: 'attached'; session: TerminalSession; gap: boolean }>\n" +
+      "  | Readonly<{ type: 'buffer'; text: string }>\n" +
+      "  | Readonly<{ type: 'output'; seq: number; text: string }>\n" +
+      "  | Readonly<{ type: 'state'; phase: TerminalUiPhase; faulted: boolean }>\n" +
+      "  | Readonly<{ type: 'closed'; phase: TerminalUiPhase; cleanup: TerminalCleanup }>;\n" +
+      '\n' +
+      'export interface TerminalClientOptions {\n' +
+      '  readonly fetchImpl?: typeof fetch;\n' +
+      '  readonly maxFrameBytes?: number;\n' +
+      '  readonly maxStreamBufferBytes?: number;\n' +
+      '}\n' +
+      '\n' +
+      'export interface TerminalClient {\n' +
+      '  bootstrap(): Promise<void>;\n' +
+      '  status(): Promise<TerminalAvailability>;\n' +
+      '  projects(): Promise<readonly TerminalProject[]>;\n' +
+      '  sessions(): Promise<readonly TerminalSession[]>;\n' +
+      '  create(intent: Readonly<{ projectId: string; profileId: TerminalUiProfileId; operationId: string }>): Promise<TerminalCreateOutcome>;\n' +
+      '  attach(\n' +
+      '    addr: TerminalAddress,\n' +
+      '    onEvent: (event: TerminalAttachEvent) => void,\n' +
+      '    signal?: AbortSignal,\n' +
+      '    onFault?: (code: TerminalWireErrorCode) => void\n' +
+      '  ): Promise<void>;\n' +
+      '  write(addr: TerminalAddress, text: string): Promise<boolean>;\n' +
+      '  resize(addr: TerminalAddress, cols: number, rows: number): Promise<boolean>;\n' +
+      '  interrupt(addr: TerminalAddress): Promise<boolean>;\n' +
+      '  close(sessionId: string): Promise<TerminalCleanup>;\n' +
+      '}\n' +
+      '\n' +
+      'function byteLength(text: string): number {\n' +
+      '  return encoder.encode(text).length;\n' +
+      '}\n' +
+      'function isPlainRecord(value: unknown): value is Record<string, unknown> {\n' +
+      "  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;\n" +
+      '  const proto = Object.getPrototypeOf(value);\n' +
+      '  return proto === Object.prototype || proto === null;\n' +
+      '}\n' +
+      'function isPhase(value: unknown): value is TerminalUiPhase {\n' +
+      "  return value === 'pendingApproval' || value === 'starting' || value === 'running' ||\n" +
+      "    value === 'closing' || value === 'closed' || value === 'failed';\n" +
+      '}\n' +
+      'function isReason(value: unknown): value is TerminalStatusReason {\n' +
+      "  return value === 'ready' || value === 'unsupported-platform' ||\n" +
+      "    value === 'unsupported-build' || value === 'native-launcher-missing';\n" +
+      '}\n' +
+      'function nonNegInt(value: unknown): value is number {\n' +
+      "  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;\n" +
+      '}\n' +
+      'function positiveInt(value: unknown): value is number {\n' +
+      "  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;\n" +
+      '}\n' +
+      'function boundedText(value: unknown, max: number): value is string {\n' +
+      "  return typeof value === 'string' && value.length > 0 && value.length <= max;\n" +
+      '}\n' +
+      'function limitOf(value: unknown, fallback: number): number {\n' +
+      "  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : fallback;\n" +
+      '}\n' +
+      '\n' +
+      'function decodeSession(raw: unknown): TerminalSession | null {\n' +
+      '  const x = exactData(raw, [\n' +
+      "    'sessionId', 'profileId', 'projectId', 'projectLabel', 'profileLabel', 'phase', 'faulted', 'generation'\n" +
+      '  ]);\n' +
+      '  if (!x) return null;\n' +
+      '  if (!boundedText(x.sessionId, 256) || !boundedText(x.profileId, 64) ||\n' +
+      '      !boundedText(x.projectId, 256) || !boundedText(x.projectLabel, 256) ||\n' +
+      '      !boundedText(x.profileLabel, 128) || !isPhase(x.phase) ||\n' +
+      "      typeof x.faulted !== 'boolean' || !positiveInt(x.generation)) return null;\n" +
+      '  return Object.freeze({\n' +
+      '    sessionId: x.sessionId,\n' +
+      '    profileId: x.profileId,\n' +
+      '    projectId: x.projectId,\n' +
+      '    projectLabel: x.projectLabel,\n' +
+      '    profileLabel: x.profileLabel,\n' +
+      '    phase: x.phase,\n' +
+      '    faulted: x.faulted,\n' +
+      '    generation: x.generation\n' +
+      '  });\n' +
+      '}\n' +
+      '\n' +
+      'function decodeCleanup(raw: unknown): TerminalCleanup | null {\n' +
+      '  if (!isPlainRecord(raw)) return null;\n' +
+      "  if (raw.status === 'released') {\n" +
+      "    const x = exactData(raw, ['status', 'restartRequired']);\n" +
+      '    if (!x || x.restartRequired !== false) return null;\n' +
+      "    return Object.freeze({ status: 'released' as const, restartRequired: false as const });\n" +
+      '  }\n' +
+      "  if (raw.status === 'unconfirmed') {\n" +
+      "    const x = exactData(raw, ['status', 'restartRequired', 'code']);\n" +
+      "    if (!x || x.restartRequired !== true || x.code !== 'terminal-cleanup-unconfirmed') return null;\n" +
+      '    return Object.freeze({\n' +
+      "      status: 'unconfirmed' as const,\n" +
+      '      restartRequired: true as const,\n' +
+      "      code: 'terminal-cleanup-unconfirmed' as const\n" +
+      '    });\n' +
+      '  }\n' +
+      '  return null;\n' +
+      '}\n' +
+      '\n' +
+      '/** Strict decoder for one attach NDJSON frame; malformed frames are rejected, never coerced. */\n' +
+      'export function decodeAttachEvent(raw: unknown): TerminalAttachEvent | null {\n' +
+      '  if (!isPlainRecord(raw)) return null;\n' +
+      '  switch (raw.type) {\n' +
+      "    case 'attached': {\n" +
+      "      const x = exactData(raw, ['type', 'session', 'gap']);\n" +
+      "      if (!x || x.type !== 'attached' || typeof x.gap !== 'boolean') return null;\n" +
+      '      const session = decodeSession(x.session);\n' +
+      '      if (!session) return null;\n' +
+      "      return Object.freeze({ type: 'attached' as const, session, gap: x.gap });\n" +
+      '    }\n' +
+      "    case 'buffer': {\n" +
+      "      const x = exactData(raw, ['type', 'text']);\n" +
+      "      if (!x || typeof x.text !== 'string' || byteLength(x.text) > TERMINAL_BUFFER_BYTES) return null;\n" +
+      "      return Object.freeze({ type: 'buffer' as const, text: x.text });\n" +
+      '    }\n' +
+      "    case 'output': {\n" +
+      "      const x = exactData(raw, ['type', 'seq', 'text']);\n" +
+      "      if (!x || !positiveInt(x.seq) || typeof x.text !== 'string' ||\n" +
+      '          byteLength(x.text) > TERMINAL_OUTPUT_BYTES) return null;\n' +
+      "      return Object.freeze({ type: 'output' as const, seq: x.seq, text: x.text });\n" +
+      '    }\n' +
+      "    case 'state': {\n" +
+      "      const x = exactData(raw, ['type', 'phase', 'faulted']);\n" +
+      "      if (!x || !isPhase(x.phase) || typeof x.faulted !== 'boolean') return null;\n" +
+      "      return Object.freeze({ type: 'state' as const, phase: x.phase, faulted: x.faulted });\n" +
+      '    }\n' +
+      "    case 'closed': {\n" +
+      "      const x = exactData(raw, ['type', 'phase', 'cleanup']);\n" +
+      '      if (!x || !isPhase(x.phase)) return null;\n' +
+      '      const cleanup = decodeCleanup(x.cleanup);\n' +
+      '      if (!cleanup) return null;\n' +
+      "      return Object.freeze({ type: 'closed' as const, phase: x.phase, cleanup });\n" +
+      '    }\n' +
+      '    default:\n' +
+      '      return null;\n' +
+      '  }\n' +
+      '}\n' +
+      '\n' +
+      'function decodeActivity(raw: unknown): TerminalActivitySnapshot | null {\n' +
+      "  const x = exactData(raw, ['state', 'pendingApprovals', 'starting', 'running', 'closing']);\n" +
+      "  if (!x || x.state !== 'known') return null;\n" +
+      '  const { pendingApprovals, starting, running, closing } = x;\n' +
+      '  if (!nonNegInt(pendingApprovals) || !nonNegInt(starting) ||\n' +
+      '      !nonNegInt(running) || !nonNegInt(closing)) return null;\n' +
+      "  return Object.freeze({ state: 'known' as const, pendingApprovals, starting, running, closing });\n" +
+      '}\n' +
+      '\n' +
+      'function decodeStatus(raw: unknown): TerminalAvailability | null {\n' +
+      "  const x = exactData(raw, ['status', 'available', 'reason', 'profiles', 'activity']);\n" +
+      "  if (!x || x.status !== 'ok' || typeof x.available !== 'boolean' ||\n" +
+      '      !isReason(x.reason) || !Array.isArray(x.profiles)) return null;\n' +
+      "  if (x.available !== (x.reason === 'ready')) return null;\n" +
+      '  const activity = decodeActivity(x.activity);\n' +
+      '  if (!activity) return null;\n' +
+      '  const profiles: TerminalProfileOption[] = [];\n' +
+      '  for (const item of x.profiles) {\n' +
+      "    const p = exactData(item, ['profileId', 'label']);\n" +
+      '    if (!p || !boundedText(p.profileId, 64) || !boundedText(p.label, 128)) return null;\n' +
+      '    profiles.push(Object.freeze({ profileId: p.profileId as TerminalUiProfileId, label: p.label }));\n' +
+      '  }\n' +
+      '  return Object.freeze({\n' +
+      '    available: x.available,\n' +
+      '    reason: x.reason,\n' +
+      '    profiles: Object.freeze(profiles),\n' +
+      '    activity\n' +
+      '  });\n' +
+      '}\n' +
+      '\n' +
+      'function decodeProjects(raw: unknown): readonly TerminalProject[] | null {\n' +
+      "  const x = exactData(raw, ['status', 'projects']);\n" +
+      "  if (!x || x.status !== 'ok' || !Array.isArray(x.projects)) return null;\n" +
+      '  const projects: TerminalProject[] = [];\n' +
+      '  for (const item of x.projects) {\n' +
+      "    const p = exactData(item, ['projectId', 'displayName']);\n" +
+      '    if (!p || !boundedText(p.projectId, 256) || !boundedText(p.displayName, 256)) return null;\n' +
+      '    projects.push(Object.freeze({ projectId: p.projectId, displayName: p.displayName }));\n' +
+      '  }\n' +
+      '  return Object.freeze(projects);\n' +
+      '}\n' +
+      '\n' +
+      'function decodeSessions(raw: unknown): readonly TerminalSession[] | null {\n' +
+      "  const x = exactData(raw, ['status', 'sessions']);\n" +
+      "  if (!x || x.status !== 'ok' || !Array.isArray(x.sessions)) return null;\n" +
+      '  con'... 8806 more characters
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    /**
+     * Same-origin terminal API client. The bootstrap token lives only in this closure;
+     * no storage, logging, message bridge or absolute URL is used here.
+     */
+    import {
+      TERMINAL_BUFFER_BYTES, TERMINAL_OUTPUT_BYTES, TERMINAL_ERROR_MESSAGES,
+      exactData, terminalErrorMessage,
+      type TerminalActivitySnapshot, type TerminalProfileOption, type TerminalStatusReason,
+      type TerminalUiProfileId, type TerminalWireErrorCode
+    } from '../../../packages/contracts/terminal.ts';
+    import type { TerminalUiPhase } from './terminal-input.ts';
+    
+    const API_BASE = '/api/extensions/terminal/';
+    const TOKEN_PATH = '/api/session-token';
+    const encoder = new TextEncoder();
+    
+    export const TERMINAL_CLIENT_LIMITS = Object.freeze({
+      maxFrameBytes: 512 * 1024,
+      maxStreamBufferBytes: 1024 * 1024
+    });
+    
+    export class TerminalClientFailure extends Error {
+      readonly code: TerminalWireErrorCode;
+      constructor(code: TerminalWireErrorCode) {
+        super(terminalErrorMessage(code));
+        this.name = 'TerminalClientFailure';
+        this.code = code;
+      }
+    }
+    
+    export type TerminalAddress = Readonly<{ sessionId: string; generation: number }>;
+    export type TerminalProject = Readonly<{ projectId: string; displayName: string }>;
+    export type TerminalSession = Readonly<{
+      sessionId: string;
+      profileId: string;
+      projectId: string;
+      projectLabel: string;
+      profileLabel: string;
+      phase: TerminalUiPhase;
+      faulted: boolean;
+      generation: number;
+    }>;
+    export type TerminalAvailability = Readonly<{
+      available: boolean;
+      reason: TerminalStatusReason;
+      profiles: readonly TerminalProfileOption[];
+      activity: TerminalActivitySnapshot;
+    }>;
+    export type TerminalCleanup =
+      | Readonly<{ status: 'released'; restartRequired: false }>
+      | Readonly<{ status: 'unconfirmed'; restartRequired: true; code: 'terminal-cleanup-unconfirmed' }>;
+    export type TerminalCreateOutcome = Readonly<{ outcome: 'pending' | 'replayed'; session: TerminalSession }>;
+    export type TerminalAttachEvent =
+      | Readonly<{ type: 'attached'; session: TerminalSession; gap: boolean }>
+      | Readonly<{ type: 'buffer'; text: string }>
+      | Readonly<{ type: 'output'; seq: number; text: string }>
+      | Readonly<{ type: 'state'; phase: TerminalUiPhase; faulted: boolean }>
+      | Readonly<{ type: 'closed'; phase: TerminalUiPhase; cleanup: TerminalCleanup }>;
+    
+    export interface TerminalClientOptions {
+      readonly fetchImpl?: typeof fetch;
+      readonly maxFrameBytes?: number;
+      readonly maxStreamBufferBytes?: number;
+    }
+    
+    export interface TerminalClient {
+      bootstrap(): Promise<void>;
+      status(): Promise<TerminalAvailability>;
+      projects(): Promise<readonly TerminalProject[]>;
+      sessions(): Promise<readonly TerminalSession[]>;
+      create(intent: Readonly<{ projectId: string; profileId: TerminalUiProfileId; operationId: string }>): Promise<TerminalCreateOutcome>;
+      attach(
+        addr: TerminalAddress,
+        onEvent: (event: TerminalAttachEvent) => void,
+        signal?: AbortSignal,
+        onFault?: (code: TerminalWireErrorCode) => void
+      ): Promise<void>;
+      write(addr: TerminalAddress, text: string): Promise<boolean>;
+      resize(addr: TerminalAddress, cols: number, rows: number): Promise<boolean>;
+      interrupt(addr: TerminalAddress): Promise<boolean>;
+      close(sessionId: string): Promise<TerminalCleanup>;
+    }
+    
+    function byteLength(text: string): number {
+      return encoder.encode(text).length;
+    }
+    function isPlainRecord(value: unknown): value is Record<string, unknown> {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+      const proto = Object.getPrototypeOf(value);
+      return proto === Object.prototype || proto === null;
+    }
+    function isPhase(value: unknown): value is TerminalUiPhase {
+      return value === 'pendingApproval' || value === 'starting' || value === 'running' ||
+        value === 'closing' || value === 'closed' || value === 'failed';
+    }
+    function isReason(value: unknown): value is TerminalStatusReason {
+      return value === 'ready' || value === 'unsupported-platform' ||
+        value === 'unsupported-build' || value === 'native-launcher-missing';
+    }
+    function nonNegInt(value: unknown): value is number {
+      return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+    }
+    function positiveInt(value: unknown): value is number {
+      return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+    }
+    function boundedText(value: unknown, max: number): value is string {
+      return typeof value === 'string' && value.length > 0 && value.length <= max;
+    }
+    function limitOf(value: unknown, fallback: number): number {
+      return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : fallback;
+    }
+    
+    function decodeSession(raw: unknown): TerminalSession | null {
+      const x = exactData(raw, [
+        'sessionId', 'profileId', 'projectId', 'projectLabel', 'profileLabel', 'phase', 'faulted', 'generation'
+      ]);
+      if (!x) return null;
+      if (!boundedText(x.sessionId, 256) || !boundedText(x.profileId, 64) ||
+          !boundedText(x.projectId, 256) || !boundedText(x.projectLabel, 256) ||
+          !boundedText(x.profileLabel, 128) || !isPhase(x.phase) ||
+          typeof x.faulted !== 'boolean' || !positiveInt(x.generation)) return null;
+      return Object.freeze({
+        sessionId: x.sessionId,
+        profileId: x.profileId,
+        projectId: x.projectId,
+        projectLabel: x.projectLabel,
+        profileLabel: x.profileLabel,
+        phase: x.phase,
+        faulted: x.faulted,
+        generation: x.generation
+      });
+    }
+    
+    function decodeCleanup(raw: unknown): TerminalCleanup | null {
+      if (!isPlainRecord(raw)) return null;
+      if (raw.status === 'released') {
+        const x = exactData(raw, ['status', 'restartRequired']);
+        if (!x || x.restartRequired !== false) return null;
+        return Object.freeze({ status: 'released' as const, restartRequired: false as const });
+      }
+      if (raw.status === 'unconfirmed') {
+        const x = exactData(raw, ['status', 'restartRequired', 'code']);
+        if (!x || x.restartRequired !== true || x.code !== 'terminal-cleanup-unconfirmed') return null;
+        return Object.freeze({
+          status: 'unconfirmed' as const,
+          restartRequired: true as const,
+          code: 'terminal-cleanup-unconfirmed' as const
+        });
+      }
+      return null;
+    }
+    
+    /** Strict decoder for one attach NDJSON frame; malformed frames are rejected, never coerced. */
+    export function decodeAttachEvent(raw: unknown): TerminalAttachEvent | null {
+      if (!isPlainRecord(raw)) return null;
+      switch (raw.type) {
+        case 'attached': {
+          const x = exactData(raw, ['type', 'session', 'gap']);
+          if (!x || x.type !== 'attached' || typeof x.gap !== 'boolean') return null;
+          const session = decodeSession(x.session);
+          if (!session) return null;
+          return Object.freeze({ type: 'attached' as const, session, gap: x.gap });
+        }
+        case 'buffer': {
+          const x = exactData(raw, ['type', 'text']);
+          if (!x || typeof x.text !== 'string' || byteLength(x.text) > TERMINAL_BUFFER_BYTES) return null;
+          return Object.freeze({ type: 'buffer' as const, text: x.text });
+        }
+        case 'output': {
+          const x = exactData(raw, ['type', 'seq', 'text']);
+          if (!x || !positiveInt(x.seq) || typeof x.text !== 'string' ||
+              byteLength(x.text) > TERMINAL_OUTPUT_BYTES) return null;
+          return Object.freeze({ type: 'output' as const, seq: x.seq, text: x.text });
+        }
+        case 'state': {
+          const x = exactData(raw, ['type', 'phase', 'faulted']);
+          if (!x || !isPhase(x.phase) || typeof x.faulted !== 'boolean') return null;
+          return Object.freeze({ type: 'state' as const, phase: x.phase, faulted: x.faulted });
+        }
+        case 'closed': {
+          const x = exactData(raw, ['type', 'phase', 'cleanup']);
+          if (!x || !isPhase(x.phase)) return null;
+          const cleanup = decodeCleanup(x.cleanup);
+          if (!cleanup) return null;
+          return Object.freeze({ type: 'closed' as const, phase: x.phase, cleanup });
+        }
+        default:
+          return null;
+      }
+    }
+    
+    function decodeActivity(raw: unknown): TerminalActivitySnapshot | null {
+      const x = exactData(raw, ['state', 'pendingApprovals', 'starting', 'running', 'closing']);
+      if (!x || x.state !== 'known') return null;
+      const { pendingApprovals, starting, running, closing } = x;
+      if (!nonNegInt(pendingApprovals) || !nonNegInt(starting) ||
+          !nonNegInt(running) || !nonNegInt(closing)) return null;
+      return Object.freeze({ state: 'known' as const, pendingApprovals, starting, running, closing });
+    }
+    
+    function decodeStatus(raw: unknown): TerminalAvailability | null {
+      const x = exactData(raw, ['status', 'available', 'reason', 'profiles', 'activity']);
+      if (!x || x.status !== 'ok' || typeof x.available !== 'boolean' ||
+          !isReason(x.reason) || !Array.isArray(x.profiles)) return null;
+      if (x.available !== (x.reason === 'ready')) return null;
+      const activity = decodeActivity(x.activity);
+      if (!activity) return null;
+      const profiles: TerminalProfileOption[] = [];
+      for (const item of x.profiles) {
+        const p = exactData(item, ['profileId', 'label']);
+        if (!p || !boundedText(p.profileId, 64) || !boundedText(p.label, 128)) return null;
+        profiles.push(Object.freeze({ profileId: p.profileId as TerminalUiProfileId, label: p.label }));
+      }
+      return Object.freeze({
+        available: x.available,
+        reason: x.reason,
+        profiles: Object.freeze(profiles),
+        activity
+      });
+    }
+    
+    function decodeProjects(raw: unknown): readonly TerminalProject[] | null {
+      const x = exactData(raw, ['status', 'projects']);
+      if (!x || x.status !== 'ok' || !Array.isArray(x.projects)) return null;
+      const projects: TerminalProject[] = [];
+      for (const item of x.projects) {
+        const p = exactData(item, ['projectId', 'displayName']);
+        if (!p || !boundedText(p.projectId, 256) || !boundedText(p.displayName, 256)) return null;
+        projects.push(Object.freeze({ projectId: p.projectId, displayName: p.displayName }));
+      }
+      return Object.freeze(projects);
+    }
+    
+    function decodeSessions(raw: unknown): readonly TerminalSession[] | null {
+      const x = exactData(raw, ['status', 'sessions']);
+      if (!x || x.status !== 'ok' || !Array.isArray(x.sessions)) return null;
+      const sessions: TerminalSession[] = [];
+      for (const item of x.sessions) {
+        const session = decodeSession(item);
+        if (!session) return null;
+        sessions.push(session);
+      }
+      return Object.freeze(sessions);
+    }
+    
+    function decodeCreate(raw: unknown): TerminalCreateOutcome | null {
+      const x = exactData(raw, ['status', 'outcome', 'session']);
+      if (!x || x.status !== 'ok' || (x.outcome !== 'pending' && x.outcome !== 'replayed')) return null;
+      const session = decodeSession(x.session);
+      if (!session) return null;
+      return Object.freeze({ outcome: x.outcome, session });
+    }
+    
+    function decodeAccepted(raw: unknown): boolean | null {
+      const x = exactData(raw, ['status', 'accepted']);
+      if (!x || x.status !== 'ok' || typeof x.accepted !== 'boolean') return null;
+      return x.accepted;
+    }
+    
+    function decodeClose(raw: unknown): TerminalCleanup | null {
+      const x = exactData(raw, ['status', 'cleanup']);
+      if (!x || x.status !== 'ok') return null;
+      return decodeCleanup(x.cleanup);
+    }
+    
+    export function createTerminalClient(options: TerminalClientOptions = {}): TerminalClient {
+      const fetchImpl = options.fetchImpl ?? fetch;
+      const maxFrameBytes = limitOf(options.maxFrameBytes, TERMINAL_CLIENT_LIMITS.maxFrameBytes);
+      const maxStreamBufferBytes = limitOf(options.maxStreamBufferBytes, TERMINAL_CLIENT_LIMITS.maxStreamBufferBytes);
+      let token: string | null = null;
+    
+      function authHeaders(): Record<string, string> {
+        return { 'content-type': 'application/json', 'x-ws-token': token as string };
+      }
+      function unavailable(): TerminalClientFailure {
+        return new TerminalClientFailure('ERR_TERMINAL_UNAVAILABLE');
+      }
+      async function parseFailure(response: Response): Promise<TerminalClientFailure> {
+        let parsed: unknown = null;
+        try {
+          parsed = JSON.parse(await response.text()) as unknown;
+        } catch {
+          parsed = null;
+        }
+        if (isPlainRecord(parsed) && typeof parsed.errorCode === 'string' &&
+            Object.hasOwn(TERMINAL_ERROR_MESSAGES, parsed.errorCode)) {
+          return new TerminalClientFailure(parsed.errorCode as TerminalWireErrorCode);
+        }
+        if (response.status === 404) return new TerminalClientFailure('ERR_TERMINAL_DISABLED');
+        return unavailable();
+      }
+      async function readJson(response: Response): Promise<unknown> {
+        let text: string;
+        try {
+          text = await response.text();
+        } catch {
+          throw unavailable();
+        }
+        try {
+          return JSON.parse(text) as unknown;
+        } catch {
+          throw unavailable();
+        }
+      }
+      async function requestJson(action: string, body: unknown): Promise<Record<string, unknown>> {
+        if (token === null) throw new TerminalClientFailure('ERR_TERMINAL_DISABLED');
+        let response: Response;
+        try {
+          response = await fetchImpl(API_BASE + action, {
+            method: 'POST',
+            headers: authHeaders(),
+            body: JSON.stringify(body),
+            credentials: 'omit',
+            cache: 'no-store',
+            redirect: 'error'
+          });
+        } catch {
+          throw unavailable();
+        }
+        if (response.status !== 200) throw await parseFailure(response);
+        const parsed = await readJson(response);
+        if (!isPlainRecord(parsed) || parsed.status !== 'ok') throw unavailable();
+        return parsed;
+      }
+      function expect<T>(value: T | null): T {
+        if (value === null) throw unavailable();
+        return value;
+      }
+    
+      const api: TerminalClient = {
+        async bootstrap(): Promise<void> {
+          let response: Response;
+          try {
+            response = await fetchImpl(TOKEN_PATH, {
+              method: 'GET',
+              credentials: 'omit',
+              cache: 'no-store',
+              redirect: 'error'
+            });
+          } catch {
+            token = null;
+            throw unavailable();
+          }
+          if (response.status === 404) {
+            token = null;
+            throw new TerminalClientFailure('ERR_TERMINAL_DISABLED');
+          }
+          if (response.status !== 200) {
+            token = null;
+            throw await parseFailure(response);
+          }
+          const parsed = await readJson(response);
+          if (!isPlainRecord(parsed) || !boundedText(parsed.token, 4096)) {
+            token = null;
+            throw new TerminalClientFailure('ERR_TERMINAL_DISABLED');
+          }
+          token = parsed.token;
+        },
+    
+        async status(): Promise<TerminalAvailability> {
+          return expect(decodeStatus(await requestJson('status', {})));
+        },
+    
+        async projects(): Promise<readonly TerminalProject[]> {
+          return expect(decodeProjects(await requestJson('projects', {})));
+        },
+    
+        async sessions(): Promise<readonly TerminalSession[]> {
+          return expect(decodeSessions(await requestJson('sessions', {})));
+        },
+    
+        async create(intent): Promise<TerminalCreateOutcome> {
+          return expect(decodeCreate(await requestJson('create', {
+            projectId: intent.projectId,
+            profileId: intent.profileId,
+            operationId: intent.operationId
+          })));
+        },
+    
+        async attach(addr, onEvent, signal, onFault): Promise<void> {
+          if (token === null) throw new TerminalClientFailure('ERR_TERMINAL_DISABLED');
+          if (signal?.aborted) return;
+          let response: Response;
+          try {
+            response = await fetchImpl(API_BASE + 'attach', {
+              method: 'POST',
+              headers: authHeaders(),
+              body: JSON.stringify({ sessionId: addr.sessionId, generation: addr.generation }),
+              credentials: 'omit',
+              cache: 'no-store',
+              redirect: 'error',
+              signal
+            });
+          } catch {
+            if (signal?.aborted) return;
+            throw unavailable();
+          }
+          if (response.status !== 200) throw await parseFailure(response);
+          if (!response.body) throw unavailable();
+    
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder('utf-8');
+          let buffer = '';
+          let lastSeq = 0;
+          let closed = false;
+          let aborted = false;
+          const onAbort = (): void => {
+            aborted = true;
+            void reader.cancel().catch(() => undefined);
+          };
+          signal?.addEventListener('abort', onAbort, { once: true });
+    
+          try {
+            while (!closed && !aborted) {
+              let chunk: ReadableStreamReadResult<Uint8Array>;
+              try {
+                chunk = await reader.read();
+              } catch {
+                if (aborted || signal?.aborted) return;
+                throw unavailable();
+              }
+              if (chunk.done) {
+                if (aborted || signal?.aborted || closed) return;
+                throw unavailable();
+              }
+              const piece = decoder.decode(chunk.value, { stream: true });
+              if (piece.length === 0) continue;
+              buffer += piece;
+              if (buffer.indexOf('\n') < 0 && byteLength(buffer) > maxStreamBufferBytes) throw unavailable();
+              for (;;) {
+                const newline = buffer.indexOf('\n');
+                if (newline < 0) break;
+                const line = buffer.slice(0, newline);
+                buffer = buffer.slice(newline + 1);
+                if (line.trim().length === 0) continue;
+                if (byteLength(line) > maxFrameBytes) throw unavailable();
+                let parsed: unknown;
+                try {
+                  parsed = JSON.parse(line) as unknown;
+                } catch {
+                  throw unavailable();
+                }
+                const event = decodeAttachEvent(parsed);
+                if (!event) throw unavailable();
+                if (event.type === 'output') {
+                  if (event.seq !== lastSeq + 1) {
+                    onFault?.('ERR_TERMINAL_UNAVAILABLE');
+                    continue;
+                  }
+                  lastSeq = event.seq;
+                }
+                onEvent(event);
+                if (event.type === 'closed') {
+                  closed = true;
+                  break;
+                }
+              }
+              if (!closed && byteLength(buffer) > maxStreamBufferBytes) throw unavailable();
+            }
+          } finally {
+            signal?.removeEventListener('abort', onAbort);
+            try {
+              await reader.cancel();
+            } catch {
+              // Reader already closed or cancelled.
+            }
+          }
+          if (!closed && !aborted && !signal?.aborted) throw unavailable();
+        },
+    
+        async write(addr, text): Promise<boolean> {
+          return expect(decodeAccepted(await requestJson('write', {
+            sessionId: addr.sessionId, generation: addr.generation, text
+          })));
+        },
+    
+        async resize(addr, cols, rows): Promise<boolean> {
+          return expect(decodeAccepted(await requestJson('resize', {
+            sessionId: addr.sessionId, generation: addr.generation, cols, rows
+          })));
+        },
+    
+        async interrupt(addr): Promise<boolean> {
+          return expect(decodeAccepted(await requestJson('interrupt', {
+            sessionId: addr.sessionId, generation: addr.generation
+          })));
+        },
+    
+        async close(sessionId): Promise<TerminalCleanup> {
+          return expect(decodeClose(await requestJson('close', { sessionId })));
+        }
+      };
+      return Object.freeze(api);
+    }
+    
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t7-2-settings-persistence-static.test.mjs:78:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: T72-S04 T6-5 scan keeps the single narrow settings exemption and its structure assertions
+not ok 29 - T72-S04 T6-5 scan keeps the single narrow settings exemption and its structure assertions
+  ---
+  duration_ms: 4.1877
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\t7-2-settings-persistence-static.test.mjs:143:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /terminal-preferences-v1\.json/. Input:
+    
+    "import assert from 'node:assert/strict';\r\n" +
+      "import { test } from 'node:test';\r\n" +
+      "import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';\r\n" +
+      "import { join } from 'node:path';\r\n" +
+      "import { fileURLToPath } from 'node:url';\r\n" +
+      '\r\n' +
+      "const root = fileURLToPath(new URL('../../../../', import.meta.url));\r\n" +
+      "const read = (rel) => readFileSync(join(root, rel), 'utf8');\r\n" +
+      '\r\n' +
+      'function walk(relDir, out = []) {\r\n' +
+      '  const full = join(root, relDir);\r\n' +
+      '  for (const name of readdirSync(full)) {\r\n' +
+      "    if (name === 'node_modules' || name === 'dist' || name === 'build' || name === 'target') continue;\r\n" +
+      "    const rel = relDir + '/' + name;\r\n" +
+      '    if (statSync(join(root, rel)).isDirectory()) walk(rel, out);\r\n' +
+      '    else out.push(rel);\r\n' +
+      '  }\r\n' +
+      '  return out;\r\n' +
+      '}\r\n' +
+      '\r\n' +
+      'function terminalPageSources() {\r\n' +
+      '  const files = [\r\n' +
+      "    ...walk('apps/terminal/src').filter((f) => /\\.(ts|tsx|css)$/.test(f)),\r\n" +
+      "    'apps/terminal/index.html',\r\n" +
+      "    'apps/terminal/vite.config.ts'\r\n" +
+      '  ];\r\n' +
+      '  return [...new Set(files)].sort();\r\n' +
+      '}\r\n' +
+      '\r\n' +
+      'function shellSideSources() {\r\n' +
+      '  return [\r\n' +
+      "    'plugins/terminal/client.tsx',\r\n" +
+      "    ...walk('plugins/terminal/ui').filter((f) => /\\.(tsx|ts|css)$/.test(f))\r\n" +
+      '  ].sort();\r\n' +
+      '}\r\n' +
+      '\r\n' +
+      'function hostSources() {\r\n' +
+      '  return [\r\n' +
+      "    ...walk('plugins/terminal/host').filter((f) => /\\.(ts|js|mjs)$/.test(f)),\r\n" +
+      "    'plugins/terminal/manifest.json',\r\n" +
+      "    'plugins/terminal/native/windows/terminal_launcher.cc',\r\n" +
+      "    'plugins/terminal/native/windows/binding.gyp',\r\n" +
+      "    'apps/server/src/terminal-startup.ts',\r\n" +
+      "    'apps/server/src/startup-args.ts',\r\n" +
+      "    'packages/contracts/terminal.ts',\r\n" +
+      "    'packages/contracts/terminal-binding.ts',\r\n" +
+      "    'packages/contracts/terminal-origin.ts'\r\n" +
+      '  ].sort();\r\n' +
+      '}\r\n' +
+      '\r\n' +
+      'function allAuditedSources() {\r\n' +
+      '  return [...new Set([...terminalPageSources(), ...shellSideSources(), ...hostSources()])].sort();\r\n' +
+      '}\r\n' +
+      '\r\n' +
+      '/** Strip block/line comments and string-literal doc comments are not executable proof; keep code only for API bans. */\r\n' +
+      'function codeOnly(text) {\r\n' +
+      '  return text\r\n' +
+      "    .replace(/\\/\\*[\\s\\S]*?\\*\\//g, '')\r\n" +
+      "    .replace(/(^|[^:])\\/\\/.*$/gm, '$1');\r\n" +
+      '}\r\n' +
+      '\r\n' +
+      'function scan(files, rules, label) {\r\n' +
+      '  const violations = [];\r\n' +
+      '  for (const file of files) {\r\n' +
+      '    const text = read(file);\r\n' +
+      '    const code = codeOnly(text);\r\n' +
+      '    for (const [name, pattern] of rules) {\r\n' +
+      '      if (pattern.test(code)) violations.push({ file, rule: name });\r\n' +
+      '    }\r\n' +
+      '  }\r\n' +
+      "  assert.deepEqual(violations, [], label + ' violations: ' + JSON.stringify(violations));\r\n" +
+      '}\r\n' +
+      '\r\n' +
+      "test('T65-SCAN-01 audit scope exists and production terminal modules emit no logs', () => {\r\n" +
+      '  for (const file of [\r\n' +
+      "    'plugins/terminal/client.tsx',\r\n" +
+      "    'plugins/terminal/ui/terminal-frame.tsx',\r\n" +
+      "    'plugins/terminal/host/terminal-console.ts',\r\n" +
+      "    'plugins/terminal/host/terminal-extension.ts',\r\n" +
+      "    'plugins/terminal/native/windows/terminal_launcher.cc',\r\n" +
+      "    'apps/terminal/src/App.tsx',\r\n" +
+      "    'apps/terminal/src/terminal-client.ts',\r\n" +
+      "    'apps/terminal/src/xterm-controller.ts',\r\n" +
+      "    'apps/server/src/terminal-startup.ts',\r\n" +
+      "    'apps/server/src/startup-args.ts'\r\n" +
+      '  ]) {\r\n' +
+      "    assert.equal(existsSync(join(root, file)), true, file + ' must exist');\r\n" +
+      '  }\r\n' +
+      '  assert.ok(terminalPageSources().length >= 12);\r\n' +
+      '  assert.ok(hostSources().length >= 25);\r\n' +
+      '\r\n' +
+      '  scan([...terminalPageSources(), ...shellSideSources(), ...hostSources()], [\r\n' +
+      "    ['console call', /(?:^|[^A-Za-z0-9_$-])console\\s*\\./m],\r\n" +
+      "    ['stdout write', /process\\.stdout\\.write/],\r\n" +
+      "    ['stderr write', /process\\.stderr\\.write/],\r\n" +
+      "    ['native printf', /\\b(?:printf|fprintf|std::cout|std::cerr)\\b/],\r\n" +
+      "    ['OutputDebugString', /OutputDebugString/]\r\n" +
+      "  ], 'terminal sources must not log terminal data');\r\n" +
+      '\r\n' +
+      "  const main = read('apps/server/src/main.ts');\r\n" +
+      `  assert.ok(main.includes("process.stderr.write('[terminal] startup configuration unavailable; terminal remains disabled\\\\n');"));\r\n` +
+      "  const terminalBlock = main.slice(main.indexOf('let terminalStartup'), main.indexOf('type HostOptions'));\r\n" +
+      "  assert.match(terminalBlock, /catch \\{ process\\.stderr\\.write\\('\\[terminal\\] startup configuration unavailable; terminal remains disabled\\\\n'\\); \\}/,\r\n" +
+      "    'terminal startup catch must use the fixed message only');\r\n" +
+      "  assert.equal((terminalBlock.match(/stderr\\.write/g) || []).length, 1, 'terminal startup may emit only one fixed log');\r\n" +
+      "  assert.equal(/catch\\s*\\(\\s*\\w+/.test(terminalBlock), false, 'terminal startup catch must not bind/log the caught error');\r\n" +
+      "  assert.equal(/terminalBlock/.test('') || terminalBlock.includes('${'), false, 'terminal startup log must not interpolate runtime data');\r\n" +
+      "  const extensions = read('apps/server/src/local-host-extensions.ts');\r\n" +
+      `  assert.ok(extensions.includes("process.stderr.write('[extension] optional local extension unavailable\\\\n');"));\r\n` +
+      "  const acquire = extensions.slice(extensions.indexOf('function acquire'), extensions.indexOf('const available='));\r\n" +
+      "  assert.match(acquire, /catch\\{\\s*\\/\\/ Factories must clean[^\\n]*\\n\\s*process\\.stderr\\.write\\('\\[extension\\] optional local extension unavailable\\\\n'\\);\\s*return undefined;\\s*\\}/,\r\n" +
+      "    'extension factory catch must use the fixed unavailable message only');\r\n" +
+      "  assert.equal((acquire.match(/stderr\\.write/g) || []).length, 1, 'extension factory catch may emit only one fixed log');\r\n" +
+      '});\r\n' +
+      '\r\n' +
+      "test('T65-SCAN-02 terminal page, Shell frame and Host terminal modules never persist terminal data', () => {\r\n" +
+      '  const storageRules = [\r\n' +
+      "    ['localStorage', /\\blocalStorage\\b/],\r\n" +
+      "    ['sessionStorage', /\\bsessionStorage\\b/],\r\n" +
+      "    ['indexedDB', /\\bindexedDB\\b/],\r\n" +
+      "    ['document.cookie', /document\\.cookie/],\r\n" +
+      "    ['CacheStorage', /\\bcaches\\s*\\./],\r\n" +
+      "    ['window.name', /window\\.name\\b/]\r\n" +
+      '  ];\r\n' +
+      "  scan([...terminalPageSources(), ...shellSideSources()], storageRules, 'terminal browser surfaces must not persist');\r\n" +
+      "  const settingsModule = 'plugins/terminal/host/terminal-settings.ts';\r\n" +
+      "  assert.equal(existsSync(join(root, settingsModule)), true, settingsModule + ' must exist');\r\n" +
+      `  const fsImportPattern = /from\\s+['"]node:fs(?:\\/promises)?['"]|from\\s+['"]fs(?:\\/promises)?['"]|require\\(\\s*['"]fs/;\r\n` +
+      '  const hostFsAllowed = [settingsModule];\r\n' +
+      '  const hostWithoutSettings = hostSources().filter((file) => !hostFsAllowed.includes(file));\r\n' +
+      '  scan(hostWithoutSettings, [\r\n' +
+      '    ...storageRules,\r\n' +
+      "    ['fs import', fsImportPattern],\r\n" +
+      "    ['file write API', /\\b(?:writeFile|appendFile|createWriteStream|writeFileSync|appendFileSync|openSync)\\s*\\(/],\r\n" +
+      "    ['file read of data', /\\b(?:readFile|readFileSync|createReadStream)\\s*\\(/]\r\n" +
+      "  ], 'Host terminal modules must not persist or log terminal data to files');\r\n" +
+      '\r\n' +
+      '  scan(hostFsAllowed, [...storageRules,\r\n' +
+      "    ['console call', /(?:^|[^A-Za-z0-9_$-])console\\s*\\./m],\r\n" +
+      "    ['stdout write', /process\\.stdout\\.write/],\r\n" +
+      "    ['stderr write', /process\\.stderr\\.write/]\r\n" +
+      "  ], 'terminal settings module must not log or use browser storage');\r\n" +
+      '  const fsImporters = hostSources().filter((file) => fsImportPattern.test(codeOnly(read(file))));\r\n' +
+      "  assert.deepEqual(fsImporters, [settingsModule], 'only terminal-settings.ts may import node:fs for the fixed settings file');\r\n" +
+      '  const settingsCode = codeOnly(read(settingsModule));\r\n' +
+      "  assert.match(settingsCode, /terminal-preferences-v1\\.json/, 'settings module must use the fixed file name');\r\n" +
+      "  assert.match(settingsCode, /\\.tmp/, 'settings module must use the fixed temporary suffix');\r\n" +
+      "  assert.match(settingsCode, /storeDir/, 'settings module must derive its path only from trusted storeDir');\r\n" +
+      "  assert.match(settingsCode, /512/, 'settings module must enforce the 512-byte file cap');\r\n" +
+      "  for (const forbiddenKey of ['projectId', 'projectLabel', 'command', 'output', 'token', 'cwd', 'root', 'path', 'sessionId']) {\r\n" +
+      '    assert.doesNotMatch(settingsCode, new RegExp(`[\'"]${forbiddenKey}[\'"]\\\\s*:`), \'settings module must not write terminal field \' + forbiddenKey);\r\n' +
+      '  }\r\n' +
+      '\r\n' +
+      '  assert.equal(/\\b(?:history\\.(?:pushState|replaceState)|location\\.(?:href|assign|replace)\\s*=)/.test(\r\n' +
+      "    terminalPageSources().map((f) => read(f)).join('\\n')), false, 'terminal page must not write URL/history');\r\n" +
+      "  assert.equal(/[?&](?:token|capability|secret)=/i.test(allAuditedSources().map((f) => read(f)).join('\\n')), false,\r\n" +
+      "    'terminal sources must not put credentials in URLs');\r\n" +
+      '});\r\n' +
+      '\r\n' +
+      "test('T65-SCAN-03 no message bridge, dangerous DOM API, remote resource, auto navigation or clipboard API', () => {\r\n" +
+      '  scan(allAuditedSources(), [\r\n' +
+      "    ['postMessage', /\\bpostMessage\\b/],\r\n" +
+      `    ['message listener', /addEventListener\\s*\\(\\s*['"]message['"]/],\r\n` +
+      "    ['parent/opener access', /\\bwindow\\.(?:parent|opener|top)\\b/],\r\n" +
+      "    ['innerHTML', /\\binnerHTML\\b/],\r\n" +
+      "    ['outerHTML', /\\bouterHTML\\b/],\r\n" +
+      "    ['insertAdjacentHTML', /\\binsertAdjacentHTML\\b/],\r\n" +
+      "    ['document.write', /document\\.write\\b/],\r\n" +
+      "    ['eval', /\\beval\\s*\\(/],\r\n" +
+      "    ['Function constructor', /new\\s+Function\\b/],\r\n" +
+      `    ['string timer', /\\bset(?:Timeout|Interval)\\s*\\(\\s*['"]/],\r\n` +
+      "    ['WebSocket', /\\bWebSocket\\b/],\r\n" +
+      "    ['EventSource', /\\bEventSource\\b/],\r\n" +
+      "    ['XMLHttpRequest', /\\bXMLHttpRequest\\b/],\r\n" +
+      "    ['sendBeacon', /\\bsendBeacon\\b/],\r\n" +
+      "    ['importScripts', /\\bimportScripts\\b/],\r\n" +
+      "    ['window.open', /\\bwindow\\.open\\b/],\r\n" +
+      "    ['auto navigation', /\\blocation\\.(?:href|assign|replace)\\s*=/],\r\n" +
+      "    ['clipboard API', /navigator\\.clipboard/],\r\n" +
+      "    ['web links addon', /WebLinksAddon|addon-web-links/],\r\n" +
+      "    ['clipboard addon', /ClipboardAddon|addon-clipboard/],\r\n" +
+      "    ['search addon', /SearchAddon|addon-search/]\r\n" +
+      "  ], 'terminal surfaces must stay free of bridge/dangerous render/remote IO');\r\n" +
+      '\r\n' +
+      "  const page = terminalPageSources().map((f) => read(f)).join('\\n');\r\n" +
+      '  const externalUrls = [...page.matchAll(/https?:\\/\\/[^\\s\'"`)]+/g)].map((m) => m[0])\r\n' +
+      "    .filter((url) => !url.startsWith('http://127.0.0.1'));\r\n" +
+      "  assert.deepEqual(externalUrls, [], 'terminal page must not reference non-loopback URLs');\r\n" +
+      "  const html = read('apps/terminal/index.html');\r\n" +
+      '  assert.doesNotMatch(html, /<script(?![^>]*\\bsrc=)[^>]*>/i);\r\n' +
+      '  assert.doesNotMatch(html, /<link\\b/i);\r\n' +
+      '  assert.doesNotMatch(html, /https?:\\/\\//i);\r\n' +
+      "  for (const cssFile of terminalPageSources().filter((f) => f.endsWith('.css'))) {\r\n" +
+      '    con'... 4890 more characters
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    import assert from 'node:assert/strict';
+    import { test } from 'node:test';
+    import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+    import { join } from 'node:path';
+    import { fileURLToPath } from 'node:url';
+    
+    const root = fileURLToPath(new URL('../../../../', import.meta.url));
+    const read = (rel) => readFileSync(join(root, rel), 'utf8');
+    
+    function walk(relDir, out = []) {
+      const full = join(root, relDir);
+      for (const name of readdirSync(full)) {
+        if (name === 'node_modules' || name === 'dist' || name === 'build' || name === 'target') continue;
+        const rel = relDir + '/' + name;
+        if (statSync(join(root, rel)).isDirectory()) walk(rel, out);
+        else out.push(rel);
+      }
+      return out;
+    }
+    
+    function terminalPageSources() {
+      const files = [
+        ...walk('apps/terminal/src').filter((f) => /\.(ts|tsx|css)$/.test(f)),
+        'apps/terminal/index.html',
+        'apps/terminal/vite.config.ts'
+      ];
+      return [...new Set(files)].sort();
+    }
+    
+    function shellSideSources() {
+      return [
+        'plugins/terminal/client.tsx',
+        ...walk('plugins/terminal/ui').filter((f) => /\.(tsx|ts|css)$/.test(f))
+      ].sort();
+    }
+    
+    function hostSources() {
+      return [
+        ...walk('plugins/terminal/host').filter((f) => /\.(ts|js|mjs)$/.test(f)),
+        'plugins/terminal/manifest.json',
+        'plugins/terminal/native/windows/terminal_launcher.cc',
+        'plugins/terminal/native/windows/binding.gyp',
+        'apps/server/src/terminal-startup.ts',
+        'apps/server/src/startup-args.ts',
+        'packages/contracts/terminal.ts',
+        'packages/contracts/terminal-binding.ts',
+        'packages/contracts/terminal-origin.ts'
+      ].sort();
+    }
+    
+    function allAuditedSources() {
+      return [...new Set([...terminalPageSources(), ...shellSideSources(), ...hostSources()])].sort();
+    }
+    
+    /** Strip block/line comments and string-literal doc comments are not executable proof; keep code only for API bans. */
+    function codeOnly(text) {
+      return text
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/(^|[^:])\/\/.*$/gm, '$1');
+    }
+    
+    function scan(files, rules, label) {
+      const violations = [];
+      for (const file of files) {
+        const text = read(file);
+        const code = codeOnly(text);
+        for (const [name, pattern] of rules) {
+          if (pattern.test(code)) violations.push({ file, rule: name });
+        }
+      }
+      assert.deepEqual(violations, [], label + ' violations: ' + JSON.stringify(violations));
+    }
+    
+    test('T65-SCAN-01 audit scope exists and production terminal modules emit no logs', () => {
+      for (const file of [
+        'plugins/terminal/client.tsx',
+        'plugins/terminal/ui/terminal-frame.tsx',
+        'plugins/terminal/host/terminal-console.ts',
+        'plugins/terminal/host/terminal-extension.ts',
+        'plugins/terminal/native/windows/terminal_launcher.cc',
+        'apps/terminal/src/App.tsx',
+        'apps/terminal/src/terminal-client.ts',
+        'apps/terminal/src/xterm-controller.ts',
+        'apps/server/src/terminal-startup.ts',
+        'apps/server/src/startup-args.ts'
+      ]) {
+        assert.equal(existsSync(join(root, file)), true, file + ' must exist');
+      }
+      assert.ok(terminalPageSources().length >= 12);
+      assert.ok(hostSources().length >= 25);
+    
+      scan([...terminalPageSources(), ...shellSideSources(), ...hostSources()], [
+        ['console call', /(?:^|[^A-Za-z0-9_$-])console\s*\./m],
+        ['stdout write', /process\.stdout\.write/],
+        ['stderr write', /process\.stderr\.write/],
+        ['native printf', /\b(?:printf|fprintf|std::cout|std::cerr)\b/],
+        ['OutputDebugString', /OutputDebugString/]
+      ], 'terminal sources must not log terminal data');
+    
+      const main = read('apps/server/src/main.ts');
+      assert.ok(main.includes("process.stderr.write('[terminal] startup configuration unavailable; terminal remains disabled\\n');"));
+      const terminalBlock = main.slice(main.indexOf('let terminalStartup'), main.indexOf('type HostOptions'));
+      assert.match(terminalBlock, /catch \{ process\.stderr\.write\('\[terminal\] startup configuration unavailable; terminal remains disabled\\n'\); \}/,
+        'terminal startup catch must use the fixed message only');
+      assert.equal((terminalBlock.match(/stderr\.write/g) || []).length, 1, 'terminal startup may emit only one fixed log');
+      assert.equal(/catch\s*\(\s*\w+/.test(terminalBlock), false, 'terminal startup catch must not bind/log the caught error');
+      assert.equal(/terminalBlock/.test('') || terminalBlock.includes('${'), false, 'terminal startup log must not interpolate runtime data');
+      const extensions = read('apps/server/src/local-host-extensions.ts');
+      assert.ok(extensions.includes("process.stderr.write('[extension] optional local extension unavailable\\n');"));
+      const acquire = extensions.slice(extensions.indexOf('function acquire'), extensions.indexOf('const available='));
+      assert.match(acquire, /catch\{\s*\/\/ Factories must clean[^\n]*\n\s*process\.stderr\.write\('\[extension\] optional local extension unavailable\\n'\);\s*return undefined;\s*\}/,
+        'extension factory catch must use the fixed unavailable message only');
+      assert.equal((acquire.match(/stderr\.write/g) || []).length, 1, 'extension factory catch may emit only one fixed log');
+    });
+    
+    test('T65-SCAN-02 terminal page, Shell frame and Host terminal modules never persist terminal data', () => {
+      const storageRules = [
+        ['localStorage', /\blocalStorage\b/],
+        ['sessionStorage', /\bsessionStorage\b/],
+        ['indexedDB', /\bindexedDB\b/],
+        ['document.cookie', /document\.cookie/],
+        ['CacheStorage', /\bcaches\s*\./],
+        ['window.name', /window\.name\b/]
+      ];
+      scan([...terminalPageSources(), ...shellSideSources()], storageRules, 'terminal browser surfaces must not persist');
+      const settingsModule = 'plugins/terminal/host/terminal-settings.ts';
+      assert.equal(existsSync(join(root, settingsModule)), true, settingsModule + ' must exist');
+      const fsImportPattern = /from\s+['"]node:fs(?:\/promises)?['"]|from\s+['"]fs(?:\/promises)?['"]|require\(\s*['"]fs/;
+      const hostFsAllowed = [settingsModule];
+      const hostWithoutSettings = hostSources().filter((file) => !hostFsAllowed.includes(file));
+      scan(hostWithoutSettings, [
+        ...storageRules,
+        ['fs import', fsImportPattern],
+        ['file write API', /\b(?:writeFile|appendFile|createWriteStream|writeFileSync|appendFileSync|openSync)\s*\(/],
+        ['file read of data', /\b(?:readFile|readFileSync|createReadStream)\s*\(/]
+      ], 'Host terminal modules must not persist or log terminal data to files');
+    
+      scan(hostFsAllowed, [...storageRules,
+        ['console call', /(?:^|[^A-Za-z0-9_$-])console\s*\./m],
+        ['stdout write', /process\.stdout\.write/],
+        ['stderr write', /process\.stderr\.write/]
+      ], 'terminal settings module must not log or use browser storage');
+      const fsImporters = hostSources().filter((file) => fsImportPattern.test(codeOnly(read(file))));
+      assert.deepEqual(fsImporters, [settingsModule], 'only terminal-settings.ts may import node:fs for the fixed settings file');
+      const settingsCode = codeOnly(read(settingsModule));
+      assert.match(settingsCode, /terminal-preferences-v1\.json/, 'settings module must use the fixed file name');
+      assert.match(settingsCode, /\.tmp/, 'settings module must use the fixed temporary suffix');
+      assert.match(settingsCode, /storeDir/, 'settings module must derive its path only from trusted storeDir');
+      assert.match(settingsCode, /512/, 'settings module must enforce the 512-byte file cap');
+      for (const forbiddenKey of ['projectId', 'projectLabel', 'command', 'output', 'token', 'cwd', 'root', 'path', 'sessionId']) {
+        assert.doesNotMatch(settingsCode, new RegExp(`['"]${forbiddenKey}['"]\\s*:`), 'settings module must not write terminal field ' + forbiddenKey);
+      }
+    
+      assert.equal(/\b(?:history\.(?:pushState|replaceState)|location\.(?:href|assign|replace)\s*=)/.test(
+        terminalPageSources().map((f) => read(f)).join('\n')), false, 'terminal page must not write URL/history');
+      assert.equal(/[?&](?:token|capability|secret)=/i.test(allAuditedSources().map((f) => read(f)).join('\n')), false,
+        'terminal sources must not put credentials in URLs');
+    });
+    
+    test('T65-SCAN-03 no message bridge, dangerous DOM API, remote resource, auto navigation or clipboard API', () => {
+      scan(allAuditedSources(), [
+        ['postMessage', /\bpostMessage\b/],
+        ['message listener', /addEventListener\s*\(\s*['"]message['"]/],
+        ['parent/opener access', /\bwindow\.(?:parent|opener|top)\b/],
+        ['innerHTML', /\binnerHTML\b/],
+        ['outerHTML', /\bouterHTML\b/],
+        ['insertAdjacentHTML', /\binsertAdjacentHTML\b/],
+        ['document.write', /document\.write\b/],
+        ['eval', /\beval\s*\(/],
+        ['Function constructor', /new\s+Function\b/],
+        ['string timer', /\bset(?:Timeout|Interval)\s*\(\s*['"]/],
+        ['WebSocket', /\bWebSocket\b/],
+        ['EventSource', /\bEventSource\b/],
+        ['XMLHttpRequest', /\bXMLHttpRequest\b/],
+        ['sendBeacon', /\bsendBeacon\b/],
+        ['importScripts', /\bimportScripts\b/],
+        ['window.open', /\bwindow\.open\b/],
+        ['auto navigation', /\blocation\.(?:href|assign|replace)\s*=/],
+        ['clipboard API', /navigator\.clipboard/],
+        ['web links addon', /WebLinksAddon|addon-web-links/],
+        ['clipboard addon', /ClipboardAddon|addon-clipboard/],
+        ['search addon', /SearchAddon|addon-search/]
+      ], 'terminal surfaces must stay free of bridge/dangerous render/remote IO');
+    
+      const page = terminalPageSources().map((f) => read(f)).join('\n');
+      const externalUrls = [...page.matchAll(/https?:\/\/[^\s'"`)]+/g)].map((m) => m[0])
+        .filter((url) => !url.startsWith('http://127.0.0.1'));
+      assert.deepEqual(externalUrls, [], 'terminal page must not reference non-loopback URLs');
+      const html = read('apps/terminal/index.html');
+      assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/i);
+      assert.doesNotMatch(html, /<link\b/i);
+      assert.doesNotMatch(html, /https?:\/\//i);
+      for (const cssFile of terminalPageSources().filter((f) => f.endsWith('.css'))) {
+        const css = codeOnly(read(cssFile));
+        assert.doesNotMatch(css, /@import\b/i, cssFile + ' must not @import');
+        assert.doesNotMatch(css, /url\s*\(\s*['"]?https?:/i, cssFile + ' must not load remote CSS assets');
+      }
+      const controller = read('apps/terminal/src/xterm-controller.ts');
+      assert.ok(controller.includes("document.execCommand('copy')"), 'explicit copy remains allowed');
+      assert.equal(/document\.execCommand\((?!'copy'\))/.test(controller), false, 'only copy command may be used');
+      assert.equal(controller.includes("'paste'"), false, 'paste must stay native xterm input, not execCommand paste');
+    });
+    
+    test('T65-SCAN-04 credentials stay in the terminal client closure and Host checks only', () => {
+      const nonClientUi = [...shellSideSources(), ...terminalPageSources().filter((f) => !f.endsWith('/terminal-client.ts'))];
+      scan(nonClientUi, [
+        ['session token header', /x-ws-token/i],
+        ['session token path', /\/api\/session-token/],
+        ['root token', /\brootToken\b/],
+        ['canonical root', /\bcanonicalRoot\b/],
+        ['host session token variable', /\bhostToken\b/]
+      ], 'Shell frame and terminal UI must not touch tokens or roots');
+    
+      const client = read('apps/terminal/src/terminal-client.ts');
+      assert.ok(client.includes("'x-ws-token'"));
+      assert.ok(client.includes("'/api/session-token'"));
+      assert.ok(client.includes("'/api/extensions/terminal/'"));
+      for (const needle of ['localStorage', 'sessionStorage', 'console.', 'postMessage', 'window.parent']) {
+        assert.equal(client.includes(needle), false, 'terminal client closure must not contain ' + needle);
+      }
+      const shellFrame = read('plugins/terminal/ui/terminal-frame.tsx');
+      assert.ok(shellFrame.includes("origin + '/' + terminalProjectHash(normalizeTerminalProjectHint(activeProjectId))"),
+        'iframe src must stay origin-only, optionally followed by a canonical non-credential project hint');
+      const shellClient = read('plugins/terminal/client.tsx');
+      assert.equal(/fetch\s*\(|XMLHttpRequest|WebSocket|localStorage|sessionStorage|postMessage/.test(shellClient), false);
+      assert.equal(/fetch\s*\(|XMLHttpRequest|WebSocket|localStorage|sessionStorage/.test(shellFrame), false);
+      const host = allAuditedSources().filter((f) => f.startsWith('plugins/terminal/host/') || f.startsWith('packages/contracts/terminal'))
+        .map((f) => read(f)).join('\n');
+      assert.equal(/process\.(?:stdout|stderr)\.write|(?:^|[^A-Za-z0-9_$-])console\s*\./m.test(host), false, 'Host terminal code must not emit logs');
+    });
+    
+    test('T65-SCAN-06 PTY worker keeps the output cap bounded with pause/resume backpressure', () => {
+      const worker = codeOnly(read('plugins/terminal/host/windows-pty-worker.ts'));
+      assert.match(worker, /interface Pty \{[\s\S]*?pause\(\):void;resume\(\):void;/, 'worker PTY port must expose node-pty pause/resume');
+      assert.match(worker, /PTY_OUTPUT_HIGH_WATER=PTY_OUTPUT_BYTES\/2/);
+      assert.match(worker, /PTY_OUTPUT_LOW_WATER=PTY_OUTPUT_BYTES\/4/);
+      assert.match(worker, /if\(bytes>=PTY_OUTPUT_HIGH_WATER\)pausePty\(\);/, 'high-water output must pause the PTY');
+      assert.match(worker, /if\(bytes<=PTY_OUTPUT_LOW_WATER\)resumePty\(\);/, 'acked low-water output must resume the PTY');
+      assert.match(worker, /function pausePty\(\):void \{[\s\S]*?terminal\.pause\(\);[\s\S]*?\}/);
+      assert.match(worker, /function resumePty\(\):void \{[\s\S]*?terminal\.resume\(\);[\s\S]*?\}/);
+      assert.match(worker, /if\(added\+bytes>PTY_OUTPUT_BYTES\)fail\(\);/, 'hard cap violation must still fail closed');
+      assert.match(codeOnly(read('plugins/terminal/host/pty-host-port.ts')), /if\(bytes\+n>PTY_OUTPUT_BYTES\)return false;/, 'host PTY port must keep its bounded output cap');
+      assert.equal(/queued\.length=0/.test(worker), true, 'exit still clears queued output once');
+    });
+    
+    test('T65-SCAN-05 dependencies stay pinned with no extra xterm addons or remote assets', () => {
+      const pkg = JSON.parse(read('apps/terminal/package.json'));
+      assert.deepEqual(Object.keys(pkg.dependencies).sort(), ['@xterm/addon-fit', '@xterm/xterm', 'react', 'react-dom']);
+      assert.equal(pkg.dependencies['@xterm/xterm'], '5.5.0');
+      assert.equal(pkg.dependencies['@xterm/addon-fit'], '0.10.0');
+      for (const [name, version] of Object.entries(pkg.dependencies)) {
+        assert.doesNotMatch(version, /^[\^~]/, name + ' must stay exact');
+      }
+      const lock = JSON.parse(read('apps/terminal/package-lock.json'));
+      for (const name of ['@xterm/xterm', '@xterm/addon-fit']) {
+        assert.equal(lock.packages['node_modules/' + name].version, pkg.dependencies[name]);
+      }
+      assert.equal(Object.keys(lock.packages).filter((k) => /xterm/.test(k)).length, 2, 'only two xterm packages in lockfile');
+      const audit = read('docs/evidence/terminal/t6-3-xterm-dependency-audit.md');
+      assert.match(audit, /MIT/);
+      assert.match(audit, /found 0 vulnerabilities/);
+    });
+    
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t7-2-settings-persistence-static.test.mjs:146:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: T63-C01 bootstrap stores token only in closure and calls fixed endpoints
+ok 30 - T63-C01 bootstrap stores token only in closure and calls fixed endpoints
+  ---
+  duration_ms: 257.513
+  type: 'test'
+  ...
+# Subtest: T63-C02 fixed error mapping never leaks raw exceptions, bodies or token
+ok 31 - T63-C02 fixed error mapping never leaks raw exceptions, bodies or token
+  ---
+  duration_ms: 15.6426
+  type: 'test'
+  ...
+# Subtest: T63-C03 attach decodes split NDJSON frames in order and stops at closed
+ok 32 - T63-C03 attach decodes split NDJSON frames in order and stops at closed
+  ---
+  duration_ms: 5.2545
+  type: 'test'
+  ...
+# Subtest: T63-C04 attach rejects malformed, oversized and over-buffer frames with fixed errors
+ok 33 - T63-C04 attach rejects malformed, oversized and over-buffer frames with fixed errors
+  ---
+  duration_ms: 10.963
+  type: 'test'
+  ...
+# Subtest: T63-C05 attach drops out-of-order output frames, reports fixed faults and keeps stream alive
+ok 34 - T63-C05 attach drops out-of-order output frames, reports fixed faults and keeps stream alive
+  ---
+  duration_ms: 2.1226
+  type: 'test'
+  ...
+# Subtest: T72-C01 settings client uses fixed endpoints, exact four-field bodies and strict decoding
+not ok 35 - T72-C01 settings client uses fixed endpoints, exact four-field bodies and strict decoding
+  ---
+  duration_ms: 1.7022
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\terminal-client.test.mjs:266:1'
+  failureType: 'testCodeFailure'
+  error: 'client.settings is not a function'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/terminal-client.test.mjs:283:33)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: T63-C06 attach respects external abort without fault and attach HTTP errors map to codes
+ok 36 - T63-C06 attach respects external abort without fault and attach HTTP errors map to codes
+  ---
+  duration_ms: 19.1494
+  type: 'test'
+  ...
+1..36
+# tests 36
+# suites 0
+# pass 24
+# fail 12
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1384.8272

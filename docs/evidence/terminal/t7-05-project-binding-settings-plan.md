@@ -167,6 +167,7 @@ T7 需要处理的缺口：
 | `tests/browser/165-ui-f06-03a-lifecycle.test.mjs` 与夹具 | `setEnabled` 停用会二次调用守卫；夹具/注册表注入序列需兼容 | 保持 165 全部启用/刷新/停用/偏好断言不变；不放松守卫 |
 | `tests/spikes/terminal/security/t6-5-t13-render-browser.mjs` | T6-5 夹具无活动项目提示，URL 应仍无 hash | 原断言保持不变；T7 新浏览器用例单独断言唯一允许的 hash 形态且无 token/路径/query |
 | `tests/spikes/terminal/contracts/terminal-registry.test.mjs`、`tests/suites/259-plugin-catalog-hierarchy.test.ts` | 仅新增文件/描述不改路径 | 保持路径与默认关闭断言；如触及则按等价更新 |
+| `tests/suites/11-architecture.test.ts`（`CT-11e`） | 既有规则禁止任何 `plugins/**` 导入 `node:fs`；T7-2 固定设置存储位于 `plugins/terminal/host/terminal-settings.ts` | 仅对该文件做与 T6-5 扫描同口径的最小豁免并断言“插件中仅它导入 fs”，其它插件仍禁止；其余架构断言不变（T7-2 实施时补充） |
 
 ## 7. 非目标与如实边界
 
@@ -193,14 +194,16 @@ T7 需要处理的缺口：
 | --- | --- | --- | --- |
 | T7-0 总计划 | 完成（`7a5c369e`） | 本文 | 先于 T7 代码 |
 | T7-1 项目绑定通道 | **完成**（计划 `85500730` → 实现 `aeaff9c8` → 证据 `a8f1dd22` → CI 记录 `c6e5713e`） | `t7-1-project-binding-plan.md`、`t7-1-project-binding.md`、`t7-1-project-binding-verification/` | 真实 Chrome 5/5（P01–P05）；若提示变为非法/无提示，iframe 会导航到无 hash 文档（Host 会话仍存活，按 T6-4 重连）；CI #14 首败已保留、#15 成功 |
-| T7-2 设置与持久化 | **未开始** | 待写 `t7-2-*-plan.md` | 见 §3.2 冻结：四字段 `TerminalSettings`、`terminal-settings.ts` 固定文件、`settings`/`settings-save` 端点、设置面板；T6-5 扫描**仅**放行该模块固定文件读写并加结构断言 |
+| T7-2 设置与持久化 | **完成**（计划 `11a03a68` → 实现 `b34de727` → 架构测试等价修订 `68c5a4c9` → 证据见 `t7-2-settings-persistence.md`） | `t7-2-settings-persistence-plan.md`、`t7-2-settings-persistence.md`、`t7-2-settings-persistence-verification/` | 四字段 `TerminalSettings`、`terminal-settings.ts` 固定文件（512 B/`.tmp`/串行写/损坏回退/内存回退）、`settings`/`settings-save` 端点、设置面板与 xterm 应用；T6-5 扫描与 `CT-11e` 仅放行该模块固定文件读写；真实 Chrome S01–S04、真实进程 T72-P01、P0 3561/3561 全通 |
 | T7-3 启停细化与冲突矩阵 | **未开始** | 待写切片计划 | 二次 guard 复核与回滚（`ERR_TERMINAL_DEACTIVATE_RACE` / `ERR_TERMINAL_DEACTIVATE_ROLLBACK_FAILED`）、多页面/待审批/关闭中/重启用矩阵；165 夹具兼容 |
 | T7-4 外部修改提示与收口 | **未开始** | 待写切片计划；最终 `t7-05-project-binding-settings.md` | `externalChangeHint` + 锚点 `terminal-external-hint`；真实终端改文件 + Shell 保存/刷新/回收区集成测试；全套回归与 CI |
 
-**T7-2 开工前必须知道的现状**：
+**T7-2 开工前必须知道的现状**（历史记录，T7-2 已完成；当前状态见上表与 `t7-2-settings-persistence.md`）：
 
 - 当前 `packages/contracts/terminal.ts` 尚无 `TerminalSettings`/`ERR_TERMINAL_SETTINGS_SAVE_FAILED`；`plugins/terminal/host/` 无设置模块；`terminal-client.ts` 无 `settings`/`saveSettings`；终端页无设置 UI。
 - 当前 `apps/server/src/terminal-startup.ts` 的 `TerminalHostStartupOptions` 没有 `storeDir`；`apps/server/src/main.ts` 尚未向它传 `args.storeDir`。T7-2 需要从受信启动参数注入（与 §3.2 一致），**不能**从 HTTP 请求或环境变量读取路径。
 - 当前 T6-5 扫描禁止所有 Host 终端模块文件读写；T7-2 必须按 §3.2 第 5 条做**显式、最小**的等价修订并在证据中记录，不得删掉其它文件的禁令。
 - 改设置端点时复用 `terminal-extension.ts` 的逐请求 Origin/`Sec-Fetch-Site`/token/授权校验；不要新开未鉴权路由。
 - T7-2 起仍不新增依赖、不放宽 CSP/Origin/审批/T13 约束，不合并 `main`、不发布、终端默认关闭。
+
+**T7-2 收口补记**：实施中额外发现 `tests/suites/11-architecture.test.ts` 的 `CT-11e` 禁止所有插件导入 `fs`；已按同口径仅放行 `terminal-settings.ts` 并保留首败与等价断言（`68c5a4c9`）。T7-3 起请保持该文件是唯一可导入 `node:fs` 的插件文件，并继续把设置视为非授权偏好。

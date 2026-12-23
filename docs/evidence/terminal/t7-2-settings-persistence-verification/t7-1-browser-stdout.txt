@@ -1,0 +1,14 @@
+PASS P01-default-follows-shell-project {"name":"P01-default-follows-shell-project","ok":true,"selected":"project-b","options":[{"value":"project-a","label":"项目甲"},{"value":"project-b","label":"项目乙"}],"hint":"默认跟随当前项目，可更改","iframe":"http://127.0.0.1:58766/#project=project-b","url":{"pathname":"/","search":"","hash":"#project=project-b"}}
+PASS P02-switch-project-without-reload {"name":"P02-switch-project-without-reload","ok":true,"contextCreations":1,"markerKept":true,"iframeElementKept":true,"extraSessionCalls":0,"extraTokenCalls":0,"selectedAfterA":"project-a","selectedAfterB":"project-b"}
+PASS P03-invalid-or-unauthorized-hint-ignored {"name":"P03-invalid-or-unauthorized-hint-ignored","ok":true,"invalidSrc":"http://127.0.0.1:58766/","invalidSelected":"project-a","invalidHint":"默认选中第一项，可更改","unknownSelected":"project-a","unknownHint":"默认选中第一项，可更改","unauthorizedCreate":{"status":403,"errorCode":"ERR_TERMINAL_PROJECT_UNAVAILABLE"}}
+PASS P04-existing-session-keeps-project-binding {"name":"P04-existing-session-keeps-project-binding","ok":true,"sessionId":"de8d218c-0bb1-460f-8df5-f8ad97d0df11","beforeSwitchProject":"project-b","afterSwitchProject":"project-b","activeTab":"Windows PowerShell 5.1 · 项目乙 · 运行中","newPanelDefault":"project-a","markerKept":true,"guard":{"state":"known","pendingApprovals":0,"starting":0,"running":1,"closing":0}}
+PASS P05-no-token-leak-or-hidden-io {"name":"P05-no-token-leak-or-hidden-io","ok":true,"iframeSrc":"http://127.0.0.1:58766/#project=project-a","terminalStorage":[0,0],"contextsCreated":2,"requests":89,"origins":["http://127.0.0.1:58765","http://127.0.0.1:58766"]}
+{
+  "chrome": "Chrome/159.0.8154.60",
+  "requests": 89,
+  "limitations": [
+    "T7-1 approval uses a deterministic injected allow port (not the native dialog); real native confirmation remains covered by T5 gate 4 evidence and T6-2 Host tests.",
+    "T7-1 uses the test-allowed memory store with two projects and a test fixture driving production BottomPanelContent -> safe allowlist -> terminal contribution -> TerminalFrame; BottomDock passing state.activeProjectId is asserted by static tests.",
+    "Switching the hint updates the iframe URL fragment only; Chrome real-browser checks prove the document is not reloaded and no extra bootstrap/attach occurs."
+  ]
+}

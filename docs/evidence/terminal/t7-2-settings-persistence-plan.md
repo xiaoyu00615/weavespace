@@ -204,6 +204,7 @@
 | `tests/spikes/terminal/security/t6-5-log-storage-scan.test.mjs` | Host 设置模块需要唯一受控 `fs` 访问 | 按 §3.6 仅放行 `terminal-settings.ts` 固定文件读写并加结构断言；其它全部规则与扫描范围不变 |
 | `tests/spikes/terminal/contracts/terminal-shell-guard.test.mjs`、`terminal-binding.test.mjs`、`terminal-frame.test.mjs`、`terminal-contract.test.mjs`、`tests/suites/156-ui-f04-02-bottom-panel.test.ts`、`tests/browser/165-ui-f06-03a-lifecycle.test.mjs`、`tests/spikes/terminal/security/t6-5-t13-render-browser.mjs` | 预期无改动 | 运行后若因新锚点/常量受影响，只允许等价更新并记录；不得放宽既有安全/授权/无存储断言 |
 | `tests/spikes/terminal/ui/t7-1-project-binding-*.mjs/.test.mjs` 与夹具 | T7-1 默认“跟随当前项目”现在受 `followActiveProject` 控制；默认值为 `true`，既有行为应保持 | 预期无需修改；如因加载设置失败/额外请求导致断言变化，保持原有 P01–P05 结论不变并按等价更新记录（不删除任何断言） |
+| `tests/suites/11-architecture.test.ts`（`CT-11e`） | 既有架构测试禁止任何插件文件导入 `node:fs`；T7-2 的固定设置存储位于 `plugins/terminal/host/terminal-settings.ts` | 按 §3.6 同一原则做唯一最小等价豁免：仅该文件允许 `node:fs/promises`（固定文件名/`storeDir`/无存储/无网络），并断言插件中仅它导入 `fs`；其它插件文件禁令不变 |
 
 ### 4.5 真实 Chrome 用例（新）
 
@@ -255,3 +256,20 @@
 - 本计划先于任何 T7-2 代码提交并推送；红测 TAP、固定提交验证结果与证据目录完整。
 - §4 全部新测试与等价更新通过；T7-2 真实 Chrome S01–S03 全绿；T6 全套回归、T7-1 回归、165、P0、typecheck/build、`git diff --check` 通过；CI 成功。
 - `t7-2-settings-persistence.md` 与 `t7-2-settings-persistence-verification/` 完成；工作区干净、`main` 未动、未发布、DSH 关闭、终端默认仍关闭。
+
+## 9. 实施对照（T7-2 已完成，计划 → 实际）
+
+> 本节为事后对照，不改写上文计划原文；详细结果、固定 SHA、证据与限制见 `t7-2-settings-persistence.md`。
+
+| 计划要点 | 实际落点 | 结果 |
+| --- | --- | --- |
+| 契约、默认值、范围、错误码 | `packages/contracts/terminal.ts`：`TerminalSettings`、`TERMINAL_SETTINGS_LIMITS/DEFAULTS/FILE_MAX_BYTES`、`decodeTerminalSettings`、`decodeTerminalSettingsSaveRequest`、`ERR_TERMINAL_SETTINGS_SAVE_FAILED`（503，固定文案） | 已实现；`terminal-settings.test.mjs` 与 `T62-W04/T72-W01` 覆盖 |
+| Host 固定文件存储 | 新 `plugins/terminal/host/terminal-settings.ts`：`terminal-preferences-v1.json`、512 B、`.tmp` 替换、串行写、损坏回退默认、无 `storeDir`/非法时内存存储 | 已实现；`T72-SET-01..07` 覆盖读写、损坏、并发、失败保留旧文件与临时文件清理 |
+| 启动注入与端点 | `terminal-startup.ts` 注入 store、`main.ts` 传 `resolve(args.storeDir)`；`terminal-console.ts` 增 `settings/saveSettings`；`terminal-wire.ts`/`terminal-extension.ts` 增两动作并 `await` 后复核授权 | 已实现；`T72-S01`、`T72-H01`、`T62-H01..H04`、`T62-S01..S03` 通过 |
+| 真实 Host 进程持久化 | `tests/native/terminal-host-extension-process.test.mjs` T72-P01：写固定文件、非法 400、无令牌 403、重启同 `storeDir` 读回、无会话 | 2/2 通过（含既有 T62-P01） |
+| 客户端与设置面板 | `terminal-client.ts` 增严格解码的 `settings()/saveSettings()`；新 `SettingsPanel.tsx`；`App.tsx` 启动读取/警告/保存后应用/项目与配置推荐；`NewSessionPanel.tsx` 增 `recommendedProfileId` 与 `profileTouched`；`xterm-controller.ts` 增可配置字号/闪烁与 `applySettings`；`TerminalViewport.tsx` 同步属性与 `fit()` | 已实现；`T63-C01..C06`、`T72-C01`、`T63-S01..S04`、`T72-S01..S03` 通过；T7-2 真实 Chrome S01–S04 通过 |
+| T6-5 扫描等价修订 | 仅放行 `terminal-settings.ts` 的固定文件读写 + 结构断言；其它全部规则保持 | `t6-5-log-storage-scan.test.mjs` 6/6 通过；`T65-SCAN-01..06` 全绿 |
+| 计划外等价修订 | `tests/suites/11-architecture.test.ts` CT-11e 增加与 T6-5 同口径的唯一设置模块 fs 豁免与“仅该文件导入 fs”断言（提交 `68c5a4c9`） | 架构测试 6/6 通过；首次失败保留于 `p0-first-failure-ct11e.txt`；全量 P0 恢复 3558 过/0 失败/2 跳过/1 待办 |
+| 真实 Chrome 回归 | T6-1 4/4、T6-3 11/11、T6-4 8/8、T6-5 5/5、T7-1 5/5；165 16/16 | 全部通过；T7-2 真实 Chrome 首次运行即通过，无浏览器首败 |
+
+**后续接手提示**：T7-3 启停复核与回滚不得复用 `settings` 端点绕过 Host 准入；设置仍只影响新建面板默认与显示偏好，不授权、不改变已有会话。T7-4 外部修改提示为纯文案与集成验证，不应改变本切片四字段契约与固定设置文件格式。

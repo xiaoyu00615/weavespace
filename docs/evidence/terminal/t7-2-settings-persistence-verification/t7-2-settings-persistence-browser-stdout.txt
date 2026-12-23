@@ -1,0 +1,14 @@
+PASS S01-change-settings-applies-immediately {"name":"S01-change-settings-applies-immediately","ok":true,"sessionId":"4f97f81f-4d36-45b6-a2df-6b5156c6f25f","settings":{"defaultProfileId":"windows-powershell-5.1","followActiveProject":false,"fontSize":16,"cursorBlink":true},"xterm":{"font":"16","blink":"true","inlineSizes":["16px"]},"newPanel":{"projectId":"project-a","profile":"windows-powershell-5.1","hint":"默认选中第一项，可更改"},"guard":{"state":"known","pendingApprovals":0,"starting":0,"running":1,"closing":0},"approvalCalls":1}
+PASS S02-persist-after-reload-and-host-restart {"name":"S02-persist-after-reload-and-host-restart","ok":true,"afterReload":{"profile":"windows-powershell-5.1","follow":false,"font":"16","blink":true,"error":null,"readWarning":null},"xtermAfterReload":{"font":"16","blink":"true","inlineSizes":["16px"]},"afterRestart":{"profile":"windows-powershell-5.1","follow":false,"font":"16","blink":true,"error":null,"readWarning":null},"hostRestarts":1,"autoSessions":0}
+PASS S03-save-failure-keeps-old-values {"name":"S03-save-failure-keeps-old-values","ok":true,"error":"终端设置无法保存，请稍后重试","failedDraft":{"font":"18","blink":true},"reopened":{"profile":"","follow":true,"font":"13","blink":false,"error":null,"readWarning":null},"newPanel":{"projectId":"project-b","hint":"默认跟随当前项目，可更改","profile":"cmd"},"hostSettings":{"defaultProfileId":null,"followActiveProject":true,"fontSize":13,"cursorBlink":false},"faultInjection":"directory occupying terminal-preferences-v1.json in temporary storeDir"}
+PASS S04-no-token-leak-or-hidden-io {"name":"S04-no-token-leak-or-hidden-io","ok":true,"iframeSrc":"http://127.0.0.1:55362/#project=project-b","terminalStorage":[0,0],"contextCreations":4,"requests":222,"origins":["http://127.0.0.1:55361","http://127.0.0.1:55362"]}
+{
+  "chrome": "Chrome/159.0.8154.60",
+  "requests": 222,
+  "limitations": [
+    "T7-2 approval uses a deterministic injected allow port (not the native dialog); real native confirmation remains covered by T5 gate 4 evidence and T6-2/T7 native process tests.",
+    "T7-2 uses a test-allowed memory project store with two projects and the production BottomPanelContent -> safe allowlist -> terminal contribution -> TerminalFrame chain; Dock wiring is covered by static tests.",
+    "S03 triggers a real save failure by pre-creating a directory at the fixed settings file name inside a temporary storeDir (controlled filesystem fault), not by claiming a read-only directory; the settings read falls back to defaults with HTTP 200 so the read-warning UI is verified by static/client tests only.",
+    "Host restart reuses the same loopback Host port and storeDir so the Vite dev proxy target stays unchanged; sessions are intentionally not restored across Host restart (T6-4 boundary)."
+  ]
+}

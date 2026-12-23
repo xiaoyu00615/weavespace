@@ -1,0 +1,17 @@
+commit: 68c5a4c9dcf830cb515123a9278943b834a96a0c
+command: TEMP/TMP/TMPDIR=C://Users//Administrator//AppData//Local//Temp npm run test:p0
+exit=0
+  duration_ms: 1.2889
+  type: 'test'
+  ...
+1..3561
+# tests 3561
+# suites 0
+# pass 3558
+# fail 0
+# cancelled 0
+# skipped 2
+# todo 1
+# duration_ms 87718.4015
+--- known local-only difference ---
+pure regression single failure: terminal-native-owner.test.mjs T03CB1-P01 asserts Node v22.23.5; local Node is v22.23.4 (CI uses 22.23.5).
