@@ -1,0 +1,12 @@
+PASS P01-default-follows-shell-project {"name":"P01-default-follows-shell-project","ok":true,"selected":"project-b","options":[{"value":"project-a","label":"项目甲"},{"value":"project-b","label":"项目乙"}],"hint":"默认跟随当前项目，可更改","iframe":"http://127.0.0.1:52344/#project=project-b","url":{"pathname":"/","search":"","hash":"#project=project-b"}}
+PASS P02-switch-project-without-reload {"name":"P02-switch-project-without-reload","ok":true,"contextCreations":1,"markerKept":true,"iframeElementKept":true,"extraSessionCalls":0,"extraTokenCalls":0,"selectedAfterA":"project-a","selectedAfterB":"project-b"}
+FAIL Error: timeout waiting for terminal hash cleared for invalid hint: {"code":-32000,"message":"Cannot find context with specified id"}
+    at waitFor (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t7-1-project-binding-browser.mjs:151:9)
+    at runNextTicks (node:internal/process/task_queues:64:5)
+    at process.processTimers (node:internal/timers:518:9)
+    at async file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t7-1-project-binding-browser.mjs:443:3
+{
+  "chrome": "Chrome/159.0.8154.60",
+  "requests": 76,
+  "limitations": []
+}

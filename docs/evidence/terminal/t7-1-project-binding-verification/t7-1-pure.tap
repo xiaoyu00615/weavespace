@@ -1,0 +1,82 @@
+TAP version 13
+# Subtest: T71-H01 normalizeTerminalProjectHint accepts strict opaque project hints only
+ok 1 - T71-H01 normalizeTerminalProjectHint accepts strict opaque project hints only
+  ---
+  duration_ms: 1.3934
+  type: 'test'
+  ...
+# Subtest: T71-H02 terminalProjectHash / parseTerminalProjectHash round-trip canonical only
+ok 2 - T71-H02 terminalProjectHash / parseTerminalProjectHash round-trip canonical only
+  ---
+  duration_ms: 1.225
+  type: 'test'
+  ...
+# Subtest: T71-S01 shared binding contract is pure and strict
+ok 3 - T71-S01 shared binding contract is pure and strict
+  ---
+  duration_ms: 2.6483
+  type: 'test'
+  ...
+# Subtest: T71-S02 Shell chain forwards only the validated project hint
+ok 4 - T71-S02 Shell chain forwards only the validated project hint
+  ---
+  duration_ms: 3.3887
+  type: 'test'
+  ...
+# Subtest: T71-S03 terminal page treats the fragment as an untrusted hint only
+ok 5 - T71-S03 terminal page treats the fragment as an untrusted hint only
+  ---
+  duration_ms: 1.7318
+  type: 'test'
+  ...
+# Subtest: F04D-01 only declared ACTIVE exact owners contribute; never borrow fallback implementation
+ok 6 - F04D-01 only declared ACTIVE exact owners contribute; never borrow fallback implementation
+  ---
+  duration_ms: 32.3802
+  type: 'test'
+  ...
+# Subtest: F04D-02 deterministic order, bounded cardinality, owner-qualified duplicate local IDs
+ok 7 - F04D-02 deterministic order, bounded cardinality, owner-qualified duplicate local IDs
+  ---
+  duration_ms: 3.0066
+  type: 'test'
+  ...
+# Subtest: F04D-03 invalid descriptors, throwing getters and wrong version are contained
+ok 8 - F04D-03 invalid descriptors, throwing getters and wrong version are contained
+  ---
+  duration_ms: 3.9262
+  type: 'test'
+  ...
+# Subtest: F04D-04 only frozen allowlisted input is delivered, sync errors are local and redacted
+ok 9 - F04D-04 only frozen allowlisted input is delivered, sync errors are local and redacted
+  ---
+  duration_ms: 2.522
+  type: 'test'
+  ...
+# Subtest: F04D-05 selection falls back deterministically when owner disappears, never returns stale key
+ok 10 - F04D-05 selection falls back deterministically when owner disappears, never returns stale key
+  ---
+  duration_ms: 1.2518
+  type: 'test'
+  ...
+# Subtest: F04D-06 Shell mounts a generic Dock; only registry imports the concrete provider
+ok 11 - F04D-06 Shell mounts a generic Dock; only registry imports the concrete provider
+  ---
+  duration_ms: 2.8183
+  type: 'test'
+  ...
+# Subtest: F04D-07 built-in demonstration is a separate permission-free provider, not a terminal
+ok 12 - F04D-07 built-in demonstration is a separate permission-free provider, not a terminal
+  ---
+  duration_ms: 1.3462
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 322.3797
