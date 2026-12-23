@@ -1,0 +1,19 @@
+commit: cffdd326b5b243c565b5826a0d963ee7ba3f21cd
+command: TEMP/TMP/TMPDIR=C://Users//Administrator//AppData//Local//Temp npm run test:p0
+exit=0
+  duration_ms: 15.7344
+  type: 'test'
+  ...
+1..3561
+# tests 3561
+# suites 0
+# pass 3558
+# fail 0
+# cancelled 0
+# skipped 2
+# todo 1
+# duration_ms 111401.0385
+--- known local-only difference ---
+terminal pure regression single failure: terminal-native-owner.test.mjs T03CB1-P01 asserts Node v22.23.5; local Node is v22.23.4 (CI workflow uses 22.23.5).
+--- pre-implementation browser trial note ---
+browser baseline trial before production changes passed D01/D05/D02/D03 and failed D04 on the test's own audit assumption (xterm screen subtree can legitimately show shell prompt cwd); test audit refined before implementation. See pre-implementation-browser-trial.txt.

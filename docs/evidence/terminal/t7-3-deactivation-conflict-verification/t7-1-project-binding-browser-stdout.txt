@@ -1,0 +1,6 @@
+T7-1 UI PASS P01-default-follows-shell-project
+T7-1 UI PASS P02-switch-project-without-reload
+T7-1 UI PASS P03-invalid-or-unauthorized-hint-ignored
+T7-1 UI PASS P04-existing-session-keeps-project-binding
+T7-1 UI PASS P05-no-token-leak-or-hidden-io
+T7-1 UI BROWSER PASS

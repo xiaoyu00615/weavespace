@@ -1,0 +1,66 @@
+commit: cffdd326b5b243c565b5826a0d963ee7ba3f21cd
+date: 2026-12-24T01:40:05+08:00
+=== npm run typecheck ===
+
+> weavespace@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+
+exit=0
+=== npm run typecheck:apps ===
+
+> weavespace@0.1.5-rc.1 typecheck:apps
+> npm --prefix apps/shell run typecheck && npm --prefix apps/server run typecheck
+
+
+> weavespace-shell@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+
+
+> weavespace-server@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+
+exit=0
+=== npm --prefix apps/terminal run typecheck ===
+
+> weavespace-terminal@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+
+exit=0
+=== npm run build:shell ===
+rendering chunks...
+computing gzip size...
+dist/index.html                     0.44 kB │ gzip:   0.33 kB
+dist/assets/index-Ckn_dRag.css    127.38 kB │ gzip:  21.82 kB
+dist/assets/index-Db_miQbe.js   1,137.61 kB │ gzip: 346.12 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 1.33s[39m
+exit=0
+=== npm run build:terminal ===
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.40 kB │ gzip:   0.29 kB
+dist/assets/index-BuMV0dvl.css    8.81 kB │ gzip:   2.13 kB
+dist/assets/index-BL74nr5W.js   545.90 kB │ gzip: 147.86 kB
+
+[32m✓ built in 863ms[39m
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+exit=0
+=== git diff --check ===
+exit=0
+=== architecture test ===
+# tests 6
+# pass 6
+# fail 0
+=== dev launcher test ===
+# tests 9
+# pass 9
+# fail 0

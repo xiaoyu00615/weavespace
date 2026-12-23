@@ -186,7 +186,7 @@ T7 需要处理的缺口：
 - T7-1..T7-4 退出条件全部满足；T6 全套回归与 P0 保持通过；所有安全断言等价保留；首败如出现必须保留并说明修复。
 - 未合并 `main`、未发布、DSH 关闭、终端默认关闭；`t7-05-project-binding-settings.md` 如实记录偏离、限制与固定 SHA 证据。
 
-## 9. 执行状态与交接索引（截至 2026-12-23）
+## 9. 执行状态与交接索引（截至 2026-12-24）
 
 > 本文档是**计划与冻结边界**；已实现内容以对应切片结果文档与仓库代码为准。下列“计划中”条目尚未写代码。
 
@@ -195,7 +195,7 @@ T7 需要处理的缺口：
 | T7-0 总计划 | 完成（`7a5c369e`） | 本文 | 先于 T7 代码 |
 | T7-1 项目绑定通道 | **完成**（计划 `85500730` → 实现 `aeaff9c8` → 证据 `a8f1dd22` → CI 记录 `c6e5713e`） | `t7-1-project-binding-plan.md`、`t7-1-project-binding.md`、`t7-1-project-binding-verification/` | 真实 Chrome 5/5（P01–P05）；若提示变为非法/无提示，iframe 会导航到无 hash 文档（Host 会话仍存活，按 T6-4 重连）；CI #14 首败已保留、#15 成功 |
 | T7-2 设置与持久化 | **完成**（计划 `11a03a68` → 实现 `b34de727` → 架构测试等价修订 `68c5a4c9` → 证据见 `t7-2-settings-persistence.md`） | `t7-2-settings-persistence-plan.md`、`t7-2-settings-persistence.md`、`t7-2-settings-persistence-verification/` | 四字段 `TerminalSettings`、`terminal-settings.ts` 固定文件（512 B/`.tmp`/串行写/损坏回退/内存回退）、`settings`/`settings-save` 端点、设置面板与 xterm 应用；T6-5 扫描与 `CT-11e` 仅放行该模块固定文件读写；真实 Chrome S01–S04、真实进程 T72-P01、P0 3561/3561 全通 |
-| T7-3 启停细化与冲突矩阵 | **未开始** | 待写切片计划 | 二次 guard 复核与回滚（`ERR_TERMINAL_DEACTIVATE_RACE` / `ERR_TERMINAL_DEACTIVATE_ROLLBACK_FAILED`）、多页面/待审批/关闭中/重启用矩阵；165 夹具兼容 |
+| T7-3 启停细化与冲突矩阵 | **完成**（计划 `e9217518`/澄清 `205b45f8` → 实现 `cffdd326` → 证据见 `t7-3-deactivation-conflict.md`） | `t7-3-deactivation-conflict-plan.md`、`t7-3-deactivation-conflict.md`、`t7-3-deactivation-conflict-verification/` | 二次 guard 复核与回滚（`ERR_TERMINAL_DEACTIVATE_RACE` / `ERR_TERMINAL_DEACTIVATE_ROLLBACK_FAILED`，纯模块 `terminal-deactivation.ts` + 注册表接线）；真实 Chrome 6/6（空闲停用→重启用、第二 Shell 页面、待审批取消、`closing` 阻塞/释放、重载设置与项目一致、无泄漏）；T6 全套/T7-1/T7-2/165/P0 回归全绿 |
 | T7-4 外部修改提示与收口 | **未开始** | 待写切片计划；最终 `t7-05-project-binding-settings.md` | `externalChangeHint` + 锚点 `terminal-external-hint`；真实终端改文件 + Shell 保存/刷新/回收区集成测试；全套回归与 CI |
 
 **T7-2 开工前必须知道的现状**（历史记录，T7-2 已完成；当前状态见上表与 `t7-2-settings-persistence.md`）：
@@ -207,3 +207,5 @@ T7 需要处理的缺口：
 - T7-2 起仍不新增依赖、不放宽 CSP/Origin/审批/T13 约束，不合并 `main`、不发布、终端默认关闭。
 
 **T7-2 收口补记**：实施中额外发现 `tests/suites/11-architecture.test.ts` 的 `CT-11e` 禁止所有插件导入 `fs`；已按同口径仅放行 `terminal-settings.ts` 并保留首败与等价断言（`68c5a4c9`）。T7-3 起请保持该文件是唯一可导入 `node:fs` 的插件文件，并继续把设置视为非授权偏好。
+
+**T7-3 收口补记**：停用后二次复核与回滚抽成无 DOM/React 的纯模块 `apps/shell/src/capabilities/terminal-deactivation.ts`（纯测试可直接导入；真实注册表接线由 `T73-S03` 静态断言与真实 Chrome 夹具覆盖），该模块从 `apps/shell/src/capabilities/terminal-guard.ts` 读取新错误码/固定原因；`terminal-guard.ts`/`registry.ts` 之外未改 Host/终端页/设置链路。真实 Chrome 夹具的审批暂停与 PTY release 延迟均为受信测试注入端口，真实状态机与真实 PTY 清理仍执行；T7-4 不得复用这些测试端口作为生产能力，也不得放宽 `terminal-external-hint` 以外的安全边界。
