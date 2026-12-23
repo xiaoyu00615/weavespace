@@ -7,12 +7,15 @@ export interface XtermControllerOptions {
   readonly onInput: (text: string) => void;
   readonly onResize: (cols: number, rows: number) => void;
   readonly onCopyError?: () => void;
+  readonly fontSize?: number;
+  readonly cursorBlink?: boolean;
 }
 
 export interface XtermController {
   write(text: string): void;
   reset(): void;
   setInteractive(interactive: boolean): void;
+  applySettings(settings: Readonly<{fontSize: number; cursorBlink: boolean}>): void;
   fit(): void;
   focus(): void;
   size(): Readonly<{ cols: number; rows: number }>;
@@ -20,17 +23,27 @@ export interface XtermController {
 }
 
 const RESIZE_DEBOUNCE_MS = 150;
+const FONT_SIZE_MIN = 12;
+const FONT_SIZE_MAX = 20;
+const FONT_SIZE_DEFAULT = 13;
+
+function normalizeFontSize(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) &&
+    value >= FONT_SIZE_MIN && value <= FONT_SIZE_MAX
+    ? value
+    : FONT_SIZE_DEFAULT;
+}
 
 export function createXtermController(options: XtermControllerOptions): XtermController {
   const fitAddon = new FitAddon();
   const terminal = new Terminal({
     allowProposedApi: false,
-    cursorBlink: false,
+    cursorBlink: options.cursorBlink ?? false,
     scrollback: 500,
     convertEol: false,
     disableStdin: true,
     fontFamily: 'Consolas, "Cascadia Mono", "Microsoft YaHei UI", monospace',
-    fontSize: 13,
+    fontSize: options.fontSize ?? 13,
     lineHeight: 1.15,
     theme: {
       background: '#fbfbfc',
@@ -131,6 +144,12 @@ export function createXtermController(options: XtermControllerOptions): XtermCon
       if (disposed) return;
       interactive = enabled;
       terminal.options.disableStdin = !enabled;
+    },
+    applySettings(settings: Readonly<{fontSize: number; cursorBlink: boolean}>): void {
+      if (disposed) return;
+      terminal.options.fontSize = normalizeFontSize(settings.fontSize);
+      terminal.options.cursorBlink = settings.cursorBlink === true;
+      fitNow();
     },
     fit(): void {
       fitNow();

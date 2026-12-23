@@ -9,6 +9,7 @@ export interface NewSessionPanelProps {
   readonly profiles: readonly TerminalProfileOption[];
   readonly recommendedProjectId: string;
   readonly recommendedFollowsShellProject: boolean;
+  readonly recommendedProfileId: string;
   readonly submitting: boolean;
   readonly error: string | null;
   readonly onCreate: (projectId: string, profileId: TerminalUiProfileId) => void;
@@ -20,6 +21,7 @@ export function NewSessionPanel(props: NewSessionPanelProps) {
   const [projectId, setProjectId] = useState('');
   const [projectTouched, setProjectTouched] = useState(false);
   const [profileId, setProfileId] = useState<TerminalUiProfileId | ''>(props.profiles[0]?.profileId ?? '');
+  const [profileTouched, setProfileTouched] = useState(false);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -39,9 +41,12 @@ export function NewSessionPanel(props: NewSessionPanelProps) {
   const selectedProject = projectTouched && props.projects.some((item) => item.projectId === projectId)
     ? projectId
     : recommendedProject;
-  const selectedProfile = props.profiles.some((item) => item.profileId === profileId)
-    ? profileId
+  const recommendedProfile = props.profiles.some((item) => item.profileId === props.recommendedProfileId)
+    ? props.recommendedProfileId
     : (props.profiles[0]?.profileId ?? '');
+  const selectedProfile = profileTouched && props.profiles.some((item) => item.profileId === profileId)
+    ? profileId
+    : recommendedProfile;
   const canSubmit = !props.submitting && props.projects.length > 0 && props.profiles.length > 0 &&
     selectedProject.length > 0 && selectedProfile.length > 0;
 
@@ -87,6 +92,7 @@ export function NewSessionPanel(props: NewSessionPanelProps) {
             disabled={props.submitting || props.profiles.length === 0}
             onChange={(event) => {
               setProfileId(event.target.value as TerminalUiProfileId);
+              setProfileTouched(true);
               props.onClearError();
             }}
           >

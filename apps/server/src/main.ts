@@ -50,7 +50,7 @@ try{
 }
 let terminalStartup: ReturnType<typeof createTerminalHostStartup> | undefined;
 if (args.mode === 'managed' && args.terminal) {
-  try { terminalStartup = createTerminalHostStartup({ terminalOrigin: args.terminal.origin }); }
+  try { terminalStartup = createTerminalHostStartup({ terminalOrigin: args.terminal.origin, storeDir: resolve(args.storeDir) }); }
   catch { process.stderr.write('[terminal] startup configuration unavailable; terminal remains disabled\n'); }
 }
 type HostOptions = Parameters<typeof createShellServer>[0];

@@ -4,22 +4,25 @@ import {
   decodeTerminalCreateIntent,
   decodeTerminalEmptyRequest,
   decodeTerminalResizeRequest,
+  decodeTerminalSettingsSaveRequest,
   decodeTerminalWriteRequest,
   type TerminalAddressRequest,
   type TerminalCloseRequest,
   type TerminalCreateIntent,
   type TerminalEmptyRequest,
   type TerminalResizeRequest,
+  type TerminalSettings,
   type TerminalWireErrorCode,
   type TerminalWriteRequest
 } from '../../../packages/contracts/terminal.ts';
 
 export type TerminalAction =
-  'status' | 'projects' | 'sessions' | 'create' | 'attach' | 'write' | 'resize' | 'interrupt' | 'close';
+  'status' | 'projects' | 'sessions' | 'create' | 'attach' | 'write' | 'resize' | 'interrupt' | 'close' |
+  'settings' | 'settings-save';
 
 export type TerminalActionValue =
   | TerminalEmptyRequest | TerminalCreateIntent | TerminalAddressRequest
-  | TerminalWriteRequest | TerminalResizeRequest | TerminalCloseRequest;
+  | TerminalWriteRequest | TerminalResizeRequest | TerminalCloseRequest | TerminalSettings;
 
 export type TerminalDecoded =
   | Readonly<{ok: true; value: TerminalActionValue}>
@@ -35,8 +38,13 @@ export function decodeTerminalAction(action: unknown, body: unknown): TerminalDe
   switch (action) {
     case 'status':
     case 'projects':
-    case 'sessions': {
+    case 'sessions':
+    case 'settings': {
       const value = decodeTerminalEmptyRequest(body);
+      return value ? Object.freeze({ok: true as const, value}) : INVALID;
+    }
+    case 'settings-save': {
+      const value = decodeTerminalSettingsSaveRequest(body);
       return value ? Object.freeze({ok: true as const, value}) : INVALID;
     }
     case 'create': {

@@ -30,14 +30,14 @@ function adapterControl(){
     a.drainOutput=(handle)=>a.queue.shift()??null;return a;};
   return c;
 }
-async function withHost({terminal=true,control=adapterControl(),runConfirmation=()=>true}={},fn){
+async function withHost({terminal=true,control=adapterControl(),runConfirmation=()=>true,availability='ready',settingsStore}={},fn){
   const consoleRef={value:null};
   const guard={activity:()=>consoleRef.value.activity()};
   const host=await createShellServer({port:0,managed,allowedOrigins:[terminalOrigin,shellOrigin],
     ...(terminal?{localExtensionFactories:[{namespace:'terminal',create:()=>{
       const c=createTerminalConsole({actorId,terminalOrigin,runtime,permission,isDisposed:()=>false,
-        availability:'ready',ptyModuleEntry:resolve('node-pty-fixture.js'),createAdapter:control.factory,
-        runConfirmation,pumpIntervalMs:5});
+        availability,ptyModuleEntry:resolve('node-pty-fixture.js'),createAdapter:control.factory,
+        runConfirmation,pumpIntervalMs:5,...(settingsStore?{settingsStore}:{})});
       consoleRef.value=c;
       return createTerminalExtension({console:c,terminalOrigin});
     }}],terminalGuard:guard}:{})});
@@ -183,6 +183,94 @@ test('T62-H03 full HTTP flow: create, attach NDJSON, write, output, resize, inte
     const guard=await call(host,'/api/terminal/guard',{},headers);
     assert.deepEqual(guard.body,{status:'ok',state:'known',activity:{state:'known',pendingApprovals:0,starting:0,running:0,closing:0}});
     assert.equal(JSON.stringify(reader.events).includes(token),false);
+  });
+});
+
+test('T72-H01 settings endpoints keep origin/token checks and read or save fixed four-field preferences',async()=>{
+  const saved=[];
+  const settingsStore={async read(){return {defaultProfileId:null,followActiveProject:true,fontSize:13,cursorBlink:false};},
+    async save(next){saved.push(next);return true;}};
+  await withHost({settingsStore},async({host,control})=>{
+    const token=await tokenOf(host);
+    const headers={token,origin:terminalOrigin,site:'same-origin'};
+    const defaults=await call(host,'/api/extensions/terminal/settings',{},headers);
+    assert.equal(defaults.status,200);
+    assert.deepEqual(defaults.body,{status:'ok',settings:{defaultProfileId:null,followActiveProject:true,fontSize:13,cursorBlink:false}});
+    const next={defaultProfileId:'windows-powershell-5.1',followActiveProject:false,fontSize:16,cursorBlink:true};
+    const savedReply=await call(host,'/api/extensions/terminal/settings-save',next,headers);
+    assert.equal(savedReply.status,200);
+    assert.deepEqual(savedReply.body,{status:'ok',settings:next});
+    assert.deepEqual(saved, [next]);
+    assert.equal(JSON.stringify(savedReply.body).includes(token),false);
+    assert.equal(control.made.length,0,'settings must not create sessions');
+    assert.equal(control.writes.length+control.resizes.length+control.interrupts.length,0);
+
+    for(const bad of [{...next,extra:true},{...next,fontSize:11},{...next,fontSize:21},{...next,fontSize:13.5},
+      {...next,defaultProfileId:'powershell-7'},{...next,followActiveProject:'true'}]){
+      const reply=await call(host,'/api/extensions/terminal/settings-save',bad,headers);
+      assert.equal(reply.status,400);
+      assert.deepEqual(reply.body,{status:'error',errorCode:'ERR_TERMINAL_INVALID'});
+    }
+    assert.equal(saved.length,1,'invalid settings must never reach the store');
+    for(const badBody of [{extra:true},{settings:{}},null,[],{settings:{defaultProfileId:null}}]){
+      assert.equal((await call(host,'/api/extensions/terminal/settings',badBody,headers)).status,400);
+    }
+    assert.equal((await call(host,'/api/extensions/terminal/settings',{},{token,origin:shellOrigin})).status,403);
+    assert.equal((await call(host,'/api/extensions/terminal/settings',{},{token,origin:terminalOrigin,site:'cross-site'})).status,403);
+    assert.equal((await call(host,'/api/extensions/terminal/settings',{},{token:'bad-token'})).status,403);
+    assert.equal((await call(host,'/api/extensions/terminal/settings-save',next,{token,origin:shellOrigin})).status,403);
+    assert.equal((await call(host,'/api/extensions/terminal/settings-save',next,{token,origin:terminalOrigin,site:'cross-site'})).status,403);
+    assert.equal((await call(host,'/api/extensions/terminal/settings-save',next,{token:'bad-token'})).status,403);
+    assert.equal(saved.length,1);
+  });
+
+  await withHost({settingsStore:{async read(){return {defaultProfileId:null,followActiveProject:true,fontSize:13,cursorBlink:false};},async save(){return false;}}},async({host})=>{
+    const token=await tokenOf(host);
+    const failed=await call(host,'/api/extensions/terminal/settings-save',
+      {defaultProfileId:null,followActiveProject:true,fontSize:14,cursorBlink:false},
+      {token,origin:terminalOrigin,site:'same-origin'});
+    assert.equal(failed.status,503);
+    assert.deepEqual(failed.body,{status:'error',errorCode:'ERR_TERMINAL_SETTINGS_SAVE_FAILED'});
+  });
+
+  await withHost({availability:'unsupported-platform'},async({host})=>{
+    const token=await tokenOf(host);
+    const headers={token,origin:terminalOrigin,site:'same-origin'};
+    const status=await call(host,'/api/extensions/terminal/status',{},headers);
+    assert.equal(status.status,200);assert.equal(status.body.available,false);
+    const read=await call(host,'/api/extensions/terminal/settings',{},headers);
+    assert.equal(read.status,200);
+    assert.deepEqual(read.body,{status:'ok',settings:{defaultProfileId:null,followActiveProject:true,fontSize:13,cursorBlink:false}});
+    const save=await call(host,'/api/extensions/terminal/settings-save',
+      {defaultProfileId:'cmd',followActiveProject:false,fontSize:12,cursorBlink:true},headers);
+    assert.equal(save.status,200);
+    assert.equal(save.body.status,'ok');
+    const create=await call(host,'/api/extensions/terminal/create',{projectId:'project-a',profileId:'cmd',operationId:'op-unavailable'},headers);
+    assert.notEqual(create.status,200,'settings must not make terminal execution available');
+  });
+
+  const authGate={allowed:true};
+  const direct=createTerminalExtension({console:{
+    async settings(){return {httpStatus:200,body:{status:'ok',settings:{defaultProfileId:null,followActiveProject:true,fontSize:13,cursorBlink:false}}};},
+    async saveSettings(){authGate.allowed=false;return {httpStatus:200,body:{status:'ok',settings:{defaultProfileId:null,followActiveProject:true,fontSize:13,cursorBlink:false}}};}
+  },terminalOrigin});
+  const revoked=await direct.handlePost('/api/extensions/terminal/settings-save',
+    {defaultProfileId:null,followActiveProject:true,fontSize:13,cursorBlink:false},
+    {clientKey:'k',isAuthorized:()=>authGate.allowed,signal:new AbortController().signal,stream(){},origin:terminalOrigin,secFetchSite:'same-origin'});
+  assert.equal(revoked.httpStatus,403);
+  assert.deepEqual(revoked.body,{status:'error',errorCode:'ERR_TERMINAL_FORBIDDEN'});
+
+  await withHost({},async({host,consoleRef})=>{
+    const token=await tokenOf(host);
+    const headers={token,origin:terminalOrigin,site:'same-origin'};
+    await consoleRef.value.close();
+    const sealed=await call(host,'/api/extensions/terminal/settings',{},headers);
+    assert.equal(sealed.status,503);
+    assert.deepEqual(sealed.body,{status:'error',errorCode:'ERR_TERMINAL_UNAVAILABLE'});
+    const sealedSave=await call(host,'/api/extensions/terminal/settings-save',
+      {defaultProfileId:null,followActiveProject:true,fontSize:13,cursorBlink:false},headers);
+    assert.equal(sealedSave.status,503);
+    assert.deepEqual(sealedSave.body,{status:'error',errorCode:'ERR_TERMINAL_UNAVAILABLE'});
   });
 });
 

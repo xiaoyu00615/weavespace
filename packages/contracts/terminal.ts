@@ -88,7 +88,8 @@ export type TerminalWireErrorCode =
   | 'ERR_TERMINAL_CONFLICT'
   | 'ERR_TERMINAL_CAPACITY'
   | 'ERR_TERMINAL_BUSY'
-  | 'ERR_TERMINAL_UNAVAILABLE';
+  | 'ERR_TERMINAL_UNAVAILABLE'
+  | 'ERR_TERMINAL_SETTINGS_SAVE_FAILED';
 
 export const TERMINAL_ERROR_MESSAGES: Readonly<Record<TerminalWireErrorCode, string>> = Object.freeze({
   ERR_TERMINAL_DISABLED: '终端服务未启用',
@@ -100,7 +101,8 @@ export const TERMINAL_ERROR_MESSAGES: Readonly<Record<TerminalWireErrorCode, str
   ERR_TERMINAL_CONFLICT: '操作编号存在冲突',
   ERR_TERMINAL_CAPACITY: '终端会话数量已达上限',
   ERR_TERMINAL_BUSY: '已有待确认的终端请求，请先完成本机确认',
-  ERR_TERMINAL_UNAVAILABLE: '终端当前不可用'
+  ERR_TERMINAL_UNAVAILABLE: '终端当前不可用',
+  ERR_TERMINAL_SETTINGS_SAVE_FAILED: '终端设置无法保存，请稍后重试'
 });
 
 /** Fixed user-facing text for a wire error code; never includes raw exception text. */
@@ -167,4 +169,39 @@ export function decodeTerminalResizeRequest(raw: unknown): TerminalResizeRequest
     Number.isSafeInteger(x.generation) && x.generation > 0 && validTerminalSize(x.cols, x.rows)
     ? Object.freeze({sessionId: x.sessionId, generation: x.generation, cols: x.cols as number, rows: x.rows as number})
     : null;
+}
+
+/* ---------------- T7-2 non-sensitive terminal settings ---------------- */
+
+export type TerminalSettings = Readonly<{
+  defaultProfileId: TerminalUiProfileId | null;
+  followActiveProject: boolean;
+  fontSize: number;
+  cursorBlink: boolean;
+}>;
+
+export const TERMINAL_SETTINGS_LIMITS = Object.freeze({fontSizeMin: 12, fontSizeMax: 20} as const);
+export const TERMINAL_SETTINGS_FILE_MAX_BYTES = 512;
+export const TERMINAL_SETTINGS_DEFAULTS: TerminalSettings = Object.freeze({
+  defaultProfileId: null,
+  followActiveProject: true,
+  fontSize: 13,
+  cursorBlink: false
+});
+
+/** Exact four-field settings value/request decoder; no coercion, getters or extra keys. */
+export function decodeTerminalSettings(raw: unknown): TerminalSettings | null {
+  const x = exactData(raw, ['defaultProfileId', 'followActiveProject', 'fontSize', 'cursorBlink']);
+  if (!x) return null;
+  const {defaultProfileId, followActiveProject, fontSize, cursorBlink} = x;
+  if (defaultProfileId !== null && defaultProfileId !== 'cmd' && defaultProfileId !== 'windows-powershell-5.1') return null;
+  if (typeof followActiveProject !== 'boolean') return null;
+  if (typeof fontSize !== 'number' || !Number.isSafeInteger(fontSize) ||
+      fontSize < TERMINAL_SETTINGS_LIMITS.fontSizeMin || fontSize > TERMINAL_SETTINGS_LIMITS.fontSizeMax) return null;
+  if (typeof cursorBlink !== 'boolean') return null;
+  return Object.freeze({defaultProfileId, followActiveProject, fontSize, cursorBlink});
+}
+
+export function decodeTerminalSettingsSaveRequest(raw: unknown): TerminalSettings | null {
+  return decodeTerminalSettings(raw);
 }

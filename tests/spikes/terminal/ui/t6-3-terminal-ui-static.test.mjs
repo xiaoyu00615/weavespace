@@ -123,7 +123,10 @@ test('T63-S03 terminal UI has the frozen anchors, accessibility and fixed copy w
     'terminal-new-panel', 'terminal-project-select', 'terminal-profile-select', 'terminal-create-submit',
     'terminal-toolbar-interrupt', 'terminal-toolbar-close', 'terminal-status', 'terminal-gap-notice',
     'terminal-cleanup-warning', 'terminal-session-close', 'terminal-frame-unavailable',
-    'terminal-new-project-hint'
+    'terminal-new-project-hint', 'terminal-settings', 'terminal-settings-panel',
+    'terminal-settings-default-profile', 'terminal-settings-follow-project',
+    'terminal-settings-font-size', 'terminal-settings-cursor-blink',
+    'terminal-settings-save', 'terminal-settings-close', 'terminal-settings-error'
   ]) {
     if (anchor === 'terminal-frame-unavailable') continue;
     assert.ok(all.includes('data-testid="' + anchor + '"'), 'missing anchor ' + anchor);
@@ -139,7 +142,9 @@ test('T63-S03 terminal UI has the frozen anchors, accessibility and fixed copy w
   assert.match(controller, /from\s+['"]@xterm\/addon-fit['"]/);
   assert.match(controller, /scrollback:\s*500/);
   assert.match(controller, /allowProposedApi:\s*false/);
-  assert.match(controller, /cursorBlink:\s*false/);
+  assert.match(controller, /cursorBlink:\s*options\.cursorBlink\s*\?\?\s*false/);
+  assert.match(controller, /fontSize:\s*options\.fontSize\s*\?\?\s*13/);
+  assert.match(controller, /applySettings\s*\(/);
   assert.match(controller, /disableStdin/);
   assert.match(controller, /ResizeObserver/);
   assert.match(controller, /150/);
@@ -148,7 +153,8 @@ test('T63-S03 terminal UI has the frozen anchors, accessibility and fixed copy w
   assert.match(app, /createTerminalClient/);
   assert.match(app, /bootstrap/);
   assert.match(all, /\.attach\(/);
-  for (const method of ['status', 'projects', 'sessions', 'create', 'attach', 'write', 'resize', 'interrupt', 'close']) {
+  for (const method of ['status', 'projects', 'sessions', 'create', 'attach', 'write', 'resize', 'interrupt', 'close',
+    'settings', 'saveSettings']) {
     assert.match(all, new RegExp('\\.' + method + '\\('), 'terminal UI must use client.' + method);
   }
 });

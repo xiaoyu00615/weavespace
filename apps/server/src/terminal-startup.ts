@@ -12,9 +12,12 @@ import {
   createTerminalConsole, type TerminalConsoleOptions
 } from '../../../plugins/terminal/host/terminal-console.ts';
 import {createTerminalExtension} from '../../../plugins/terminal/host/terminal-extension.ts';
+import {createTerminalSettingsStore} from '../../../plugins/terminal/host/terminal-settings.ts';
 
 export interface TerminalHostStartupOptions {
   readonly terminalOrigin: string;
+  /** Trusted startup store directory for fixed terminal preferences; absent means memory only. */
+  readonly storeDir?: string;
   readonly platform?: string;
   readonly arch?: string;
   readonly osRelease?: string;
@@ -72,6 +75,9 @@ export function createTerminalHostStartup(options: TerminalHostStartupOptions): 
     reason = pty === null ? 'native-launcher-missing' : 'ready';
   }
   const ptyModuleEntry = resolvePtyModuleEntry(options.ptyModuleEntry);
+  const settingsStore = createTerminalSettingsStore(
+    validAbsolutePath(options.storeDir) ? {storeDir: options.storeDir} : {}
+  );
   let holder: ReturnType<typeof createTerminalConsole> | null = null;
   const factory: LocalHostExtensionFactory = Object.freeze({
     namespace: 'terminal',
@@ -84,6 +90,7 @@ export function createTerminalHostStartup(options: TerminalHostStartupOptions): 
         isDisposed: deps.isDisposed,
         availability: reason,
         ptyModuleEntry: reason === 'ready' ? ptyModuleEntry : null,
+        settingsStore,
         ...(options.createAdapter ? {createAdapter: options.createAdapter} : {}),
         ...(options.runConfirmation ? {runConfirmation: options.runConfirmation} : {}),
         ...(options.now ? {now: options.now} : {}),

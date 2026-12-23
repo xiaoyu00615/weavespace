@@ -263,6 +263,76 @@ test('T63-C05 attach drops out-of-order output frames, reports fixed faults and 
   assert.deepEqual(faults, ['ERR_TERMINAL_UNAVAILABLE', 'ERR_TERMINAL_UNAVAILABLE']);
 });
 
+test('T72-C01 settings client uses fixed endpoints, exact four-field bodies and strict decoding', async () => {
+  const { createTerminalClient, TerminalClientFailure } = await loadClient();
+  const defaults = { defaultProfileId: null, followActiveProject: true, fontSize: 13, cursorBlink: false };
+  let nextBody = { defaultProfileId: 'windows-powershell-5.1', followActiveProject: false, fontSize: 16, cursorBlink: true };
+  let failure = null;
+  const recorder = recordingFetch((call) => {
+    if (call.url === '/api/session-token') return jsonResponse({ token: 'tok-settings-1' });
+    if (call.url === '/api/extensions/terminal/settings') return jsonResponse({ status: 'ok', settings: defaults });
+    if (call.url === '/api/extensions/terminal/settings-save') {
+      if (failure) return failure;
+      return jsonResponse({ status: 'ok', settings: JSON.parse(call.body) });
+    }
+    throw Error('unexpected URL ' + call.url);
+  });
+  const client = createTerminalClient({ fetchImpl: recorder.fetchImpl });
+  await client.bootstrap();
+
+  assert.deepEqual(await client.settings(), defaults);
+  const readCall = recorder.calls.at(-1);
+  assert.equal(readCall.url, '/api/extensions/terminal/settings');
+  assert.equal(readCall.method, 'POST');
+  assert.equal(readCall.token, 'tok-settings-1');
+  assert.equal(readCall.contentType, 'application/json');
+  assert.equal(readCall.body, '{}');
+  assert.equal(readCall.init.credentials, 'omit');
+  assert.equal(readCall.init.cache, 'no-store');
+  assert.equal(readCall.init.redirect, 'error');
+
+  assert.deepEqual(await client.saveSettings(nextBody), nextBody);
+  const saveCall = recorder.calls.at(-1);
+  assert.equal(saveCall.url, '/api/extensions/terminal/settings-save');
+  assert.equal(saveCall.method, 'POST');
+  assert.equal(saveCall.token, 'tok-settings-1');
+  assert.deepEqual(JSON.parse(saveCall.body), nextBody);
+  assert.deepEqual(Object.keys(JSON.parse(saveCall.body)), ['defaultProfileId', 'followActiveProject', 'fontSize', 'cursorBlink']);
+
+  failure = jsonResponse({ status: 'error', errorCode: 'ERR_TERMINAL_SETTINGS_SAVE_FAILED' }, 503);
+  await assert.rejects(() => client.saveSettings(nextBody), (error) => {
+    assert.ok(error instanceof TerminalClientFailure);
+    assert.equal(error.code, 'ERR_TERMINAL_SETTINGS_SAVE_FAILED');
+    assert.equal(error.message, '终端设置无法保存，请稍后重试');
+    assert.equal(error.message.includes('tok-settings-1'), false);
+    return true;
+  });
+
+  for (const badResponse of [
+    { status: 'ok', settings: { ...defaults, extra: true } },
+    { status: 'ok', settings: { ...defaults, fontSize: 21 } },
+    { status: 'ok', settings: { ...defaults, defaultProfileId: 'powershell-7' } },
+    { status: 'ok', settings: { defaultProfileId: null, followActiveProject: true, fontSize: 13 } },
+    { status: 'ok', settings: defaults, extra: true },
+    { status: 'ok' }
+  ]) {
+    failure = null;
+    const badClient = createTerminalClient({
+      fetchImpl: async (input) => {
+        if (input === '/api/session-token') return jsonResponse({ token: 'tok-1' });
+        return jsonResponse(badResponse);
+      }
+    });
+    await badClient.bootstrap();
+    await assert.rejects(() => badClient.settings(),
+      (error) => error instanceof TerminalClientFailure && error.code === 'ERR_TERMINAL_UNAVAILABLE');
+  }
+  assert.equal(JSON.stringify(client).includes('tok-settings-1'), false);
+  for (const call of recorder.calls) {
+    assert.equal(call.url === '/api/session-token' || call.url.startsWith('/api/extensions/terminal/'), true, call.url);
+  }
+});
+
 test('T63-C06 attach respects external abort without fault and attach HTTP errors map to codes', async () => {
   const { createTerminalClient } = await loadClient();
   let controllerRef;

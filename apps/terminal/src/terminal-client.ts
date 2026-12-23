@@ -4,9 +4,9 @@
  */
 import {
   TERMINAL_BUFFER_BYTES, TERMINAL_OUTPUT_BYTES, TERMINAL_ERROR_MESSAGES,
-  exactData, terminalErrorMessage,
-  type TerminalActivitySnapshot, type TerminalProfileOption, type TerminalStatusReason,
-  type TerminalUiProfileId, type TerminalWireErrorCode
+  decodeTerminalSettings, exactData, terminalErrorMessage,
+  type TerminalActivitySnapshot, type TerminalProfileOption, type TerminalSettings,
+  type TerminalStatusReason, type TerminalUiProfileId, type TerminalWireErrorCode
 } from '../../../packages/contracts/terminal.ts';
 import type { TerminalUiPhase } from './terminal-input.ts';
 
@@ -79,6 +79,8 @@ export interface TerminalClient {
   resize(addr: TerminalAddress, cols: number, rows: number): Promise<boolean>;
   interrupt(addr: TerminalAddress): Promise<boolean>;
   close(sessionId: string): Promise<TerminalCleanup>;
+  settings(): Promise<TerminalSettings>;
+  saveSettings(settings: TerminalSettings): Promise<TerminalSettings>;
 }
 
 function byteLength(text: string): number {
@@ -261,6 +263,12 @@ function decodeClose(raw: unknown): TerminalCleanup | null {
   const x = exactData(raw, ['status', 'cleanup']);
   if (!x || x.status !== 'ok') return null;
   return decodeCleanup(x.cleanup);
+}
+
+function decodeSettings(raw: unknown): TerminalSettings | null {
+  const x = exactData(raw, ['status', 'settings']);
+  if (!x || x.status !== 'ok') return null;
+  return decodeTerminalSettings(x.settings);
 }
 
 export function createTerminalClient(options: TerminalClientOptions = {}): TerminalClient {
@@ -488,6 +496,19 @@ export function createTerminalClient(options: TerminalClientOptions = {}): Termi
 
     async close(sessionId): Promise<TerminalCleanup> {
       return expect(decodeClose(await requestJson('close', { sessionId })));
+    },
+
+    async settings(): Promise<TerminalSettings> {
+      return expect(decodeSettings(await requestJson('settings', {})));
+    },
+
+    async saveSettings(settings): Promise<TerminalSettings> {
+      return expect(decodeSettings(await requestJson('settings-save', {
+        defaultProfileId: settings.defaultProfileId,
+        followActiveProject: settings.followActiveProject,
+        fontSize: settings.fontSize,
+        cursorBlink: settings.cursorBlink
+      })));
     }
   };
   return Object.freeze(api);

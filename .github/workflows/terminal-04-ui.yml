@@ -176,6 +176,29 @@ jobs:
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t7-1-browser-exit-code.txt"
           if ($rc -ne 0) { throw 'real Chrome T7-1 project binding test failed' }
+      - name: T7-2 settings contract, store, wire and static tests
+        run: |
+          $ErrorActionPreference='Stop'
+          node --experimental-strip-types --test --test-timeout=45000 `
+            tests/spikes/terminal/contracts/terminal-settings.test.mjs `
+            tests/spikes/terminal/contracts/terminal-wire.test.mjs `
+            tests/spikes/terminal/contracts/terminal-host-extension.test.mjs `
+            tests/spikes/terminal/contracts/terminal-startup.test.mjs `
+            tests/spikes/terminal/ui/terminal-client.test.mjs `
+            tests/spikes/terminal/ui/t7-2-settings-persistence-static.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t7-2-pure.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t7-2-pure-exit-code.txt"
+          if ($rc -ne 0) { throw 'T7-2 settings pure/static tests failed' }
+      - name: T7-2 real Chrome settings persistence test
+        run: |
+          $ErrorActionPreference='Stop'
+          $chrome=@((Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),(Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $chrome) { throw 'Chrome unavailable' }
+          $env:SPIKE_CHROME=$chrome
+          node --experimental-strip-types tests/spikes/terminal/ui/t7-2-settings-persistence-browser.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t7-2-browser.log"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t7-2-browser-exit-code.txt"
+          if ($rc -ne 0) { throw 'real Chrome T7-2 settings persistence test failed' }
       - name: Preserve T6-1 evidence
         if: always()
         uses: actions/upload-artifact@v4

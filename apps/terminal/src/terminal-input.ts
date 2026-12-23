@@ -140,5 +140,16 @@ export const TERMINAL_COPY = Object.freeze({
   projectLabel: '项目',
   profileLabel: '配置',
   createButton: '确认新建',
+  settingsButton: '设置',
+  settingsTitle: '终端设置',
+  settingsDefaultProfileLabel: '默认配置',
+  settingsProfileAuto: '自动选择第一项',
+  settingsFollowLabel: '新建会话跟随当前项目',
+  settingsFontSizeLabel: '字号（12–20）',
+  settingsCursorBlinkLabel: '光标闪烁',
+  settingsSaveButton: '保存',
+  settingsCloseButton: '关闭',
+  settingsSaving: '正在保存…',
+  settingsReadWarning: '终端设置读取失败，已使用默认设置。',
   defaultOperationError: '操作未完成，请稍后重试'
 });

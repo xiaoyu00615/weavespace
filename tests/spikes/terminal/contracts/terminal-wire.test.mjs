@@ -77,5 +77,22 @@ test('T62-W04 fixed error replies, HTTP mapping and messages never contain raw i
   assert.equal(terminalHttpStatus('ERR_TERMINAL_DISABLED'),404);
   assert.equal(terminalErrorMessage('ERR_TERMINAL_DISABLED'),'终端服务未启用');
   assert.equal(terminalErrorMessage('ERR_TERMINAL_BUSY'),'已有待确认的终端请求，请先完成本机确认');
+  assert.equal(terminalErrorMessage('ERR_TERMINAL_SETTINGS_SAVE_FAILED'),'终端设置无法保存，请稍后重试');
+  assert.equal(terminalHttpStatus('ERR_TERMINAL_SETTINGS_SAVE_FAILED'),503);
   assert.equal(terminalErrorMessage('not-a-code'),'操作未完成，请稍后重试');
+});
+
+test('T72-W01 settings actions decode exact four-field requests only',async()=>{
+  const {decodeTerminalAction,terminalFail}=await loadWire();
+  assert.deepEqual(decodeTerminalAction('settings',{}),{ok:true,value:{}});
+  for(const bad of [{extra:true},{settings:true},null,[]])assert.equal(decodeTerminalAction('settings',bad).ok,false);
+  const good={defaultProfileId:null,followActiveProject:true,fontSize:13,cursorBlink:false};
+  assert.deepEqual(decodeTerminalAction('settings-save',good),{ok:true,value:good});
+  assert.deepEqual(decodeTerminalAction('settings-save',{...good,defaultProfileId:'windows-powershell-5.1',followActiveProject:false,fontSize:20,cursorBlink:true}),
+    {ok:true,value:{defaultProfileId:'windows-powershell-5.1',followActiveProject:false,fontSize:20,cursorBlink:true}});
+  for(const bad of [{}, {...good,extra:true},{...good,fontSize:11},{...good,fontSize:21},{...good,fontSize:13.5},
+    {...good,defaultProfileId:'powershell-7'},{...good,followActiveProject:'true'},{...good,cursorBlink:0}]){
+    assert.deepEqual(decodeTerminalAction('settings-save',bad),{ok:false,errorCode:'ERR_TERMINAL_INVALID'});
+  }
+  assert.deepEqual(terminalFail('ERR_TERMINAL_SETTINGS_SAVE_FAILED'),{status:'error',errorCode:'ERR_TERMINAL_SETTINGS_SAVE_FAILED'});
 });

@@ -1,9 +1,10 @@
 import {createHash, randomUUID} from 'node:crypto';
 import {
-  TERMINAL_APPROVAL_TTL_MS, TERMINAL_BUFFER_BYTES, TERMINAL_PROFILES, TERMINAL_SHUTDOWN_MS,
-  TERMINAL_UI_LIMITS, opaqueId, type TerminalActivitySnapshot, type TerminalCreateIntent,
-  type TerminalStatusReason, type TerminalWireErrorCode,
-  type TerminalAddressRequest, type TerminalResizeRequest, type TerminalWriteRequest
+  TERMINAL_APPROVAL_TTL_MS, TERMINAL_BUFFER_BYTES, TERMINAL_PROFILES, TERMINAL_SETTINGS_DEFAULTS,
+  TERMINAL_SHUTDOWN_MS, TERMINAL_UI_LIMITS, opaqueId, type TerminalActivitySnapshot,
+  type TerminalCreateIntent, type TerminalSettings, type TerminalStatusReason,
+  type TerminalWireErrorCode, type TerminalAddressRequest, type TerminalResizeRequest,
+  type TerminalWriteRequest
 } from '../../../packages/contracts/terminal.ts';
 import {parseLoopbackOrigin} from '../../../packages/contracts/terminal-origin.ts';
 import type {ProjectRuntime} from '../../../apps/server/src/project-runtime.ts';
@@ -15,6 +16,7 @@ import {createTerminalLocalApproval} from './terminal-local-approval.ts';
 import {createTerminalRuntimeBinding} from './terminal-runtime-binding.ts';
 import {createTerminalLifecycle} from './terminal-lifecycle.ts';
 import {createTerminalShutdownPolicy} from './terminal-shutdown-policy.ts';
+import {createTerminalSettingsStore, type TerminalSettingsStore} from './terminal-settings.ts';
 import type {TerminalSessionHandle, TerminalSessionSnapshot} from './session-registry.ts';
 import type {TerminalSessionPhase} from './session-state.ts';
 import type {WorkerContext} from './worker-lifecycle.ts';
@@ -58,6 +60,7 @@ export interface TerminalConsoleOptions {
   readonly shutdownMs?: number;
   readonly pumpIntervalMs?: number;
   readonly limits?: {readonly maxActive: number; readonly maxRecords: number};
+  readonly settingsStore?: TerminalSettingsStore;
 }
 
 type Cleanup =
@@ -80,6 +83,8 @@ export interface TerminalConsole {
   resize(req: TerminalResizeRequest): TerminalWireReply;
   interrupt(req: TerminalAddressRequest): TerminalWireReply;
   closeSession(sessionId: string): Promise<TerminalWireReply>;
+  settings(): Promise<TerminalWireReply>;
+  saveSettings(settings: TerminalSettings): Promise<TerminalWireReply>;
   activity(): TerminalActivitySnapshot;
   shutdown(): Promise<Readonly<{status: 'released' | 'unconfirmed'}>>;
   close(): Promise<void>;
@@ -197,6 +202,7 @@ export function createTerminalConsole(options: TerminalConsoleOptions): Terminal
   const shutdownMs = positiveDuration(options.shutdownMs ?? TERMINAL_SHUTDOWN_MS, TERMINAL_SHUTDOWN_MS);
   const pumpIntervalMs = positiveDuration(options.pumpIntervalMs ?? 16, 16);
   const limits = options.limits ?? TERMINAL_UI_LIMITS;
+  const settingsStore = options.settingsStore ?? createTerminalSettingsStore();
   const now = options.now ?? (() => Date.now());
   if (typeof now !== 'function') throw Error('Invalid terminal clock');
   const scheduleTimer = options.scheduleTimer ?? ((ms: number, fn: () => void) => {
@@ -704,6 +710,29 @@ export function createTerminalConsole(options: TerminalConsoleOptions): Terminal
       if (!state || !gate.read(principalKey, sessionId)) return failReply('ERR_TERMINAL_NOT_FOUND', 404);
       const cleanup = await ensureClose(state);
       return reply(200, terminalOk({cleanup}));
+    },
+    async settings(): Promise<TerminalWireReply> {
+      if (sealed || disposed()) return failReply('ERR_TERMINAL_UNAVAILABLE', 503);
+      let settings: TerminalSettings;
+      try {
+        settings = await settingsStore.read();
+      } catch {
+        settings = TERMINAL_SETTINGS_DEFAULTS;
+      }
+      if (sealed || disposed()) return failReply('ERR_TERMINAL_UNAVAILABLE', 503);
+      return reply(200, terminalOk({settings}));
+    },
+    async saveSettings(settings: TerminalSettings): Promise<TerminalWireReply> {
+      if (sealed || disposed()) return failReply('ERR_TERMINAL_UNAVAILABLE', 503);
+      let saved = false;
+      try {
+        saved = await settingsStore.save(settings);
+      } catch {
+        saved = false;
+      }
+      if (!saved) return failReply('ERR_TERMINAL_SETTINGS_SAVE_FAILED', 503);
+      if (sealed || disposed()) return failReply('ERR_TERMINAL_UNAVAILABLE', 503);
+      return reply(200, terminalOk({settings}));
     },
     activity(): TerminalActivitySnapshot {
       if (!isAlive()) throw Error('Terminal activity unavailable');

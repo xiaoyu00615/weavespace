@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  type TerminalProfileOption, type TerminalStatusReason, type TerminalUiProfileId
+  TERMINAL_SETTINGS_DEFAULTS,
+  type TerminalProfileOption, type TerminalSettings, type TerminalStatusReason, type TerminalUiProfileId
 } from '../../../packages/contracts/terminal.ts';
 import { parseTerminalProjectHash } from '../../../packages/contracts/terminal-binding.ts';
 import {
@@ -12,6 +13,7 @@ import {
 } from './terminal-input.ts';
 import { SessionTabs } from './components/SessionTabs.tsx';
 import { NewSessionPanel } from './components/NewSessionPanel.tsx';
+import { SettingsPanel } from './components/SettingsPanel.tsx';
 import { StatusBar } from './components/StatusBar.tsx';
 import { TerminalViewport, SessionTerminal, type SessionUpdate } from './components/TerminalViewport.tsx';
 
@@ -77,6 +79,11 @@ export function App() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [panelError, setPanelError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [settings, setSettings] = useState<TerminalSettings>(TERMINAL_SETTINGS_DEFAULTS);
+  const [settingsReadWarning, setSettingsReadWarning] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSaving, setSettingsSaving] = useState(false);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState<'interrupt' | 'close' | null>(null);
   const [busySessionId, setBusySessionId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -125,9 +132,24 @@ export function App() {
         }
         const [projectList, sessionList] = await Promise.all([client.projects(), client.sessions()]);
         if (cancelled) return;
+        let loadedSettings: TerminalSettings | null = null;
+        let readWarning = false;
+        try {
+          loadedSettings = await client.settings();
+        } catch (error) {
+          if (cancelled) return;
+          if (error instanceof TerminalClientFailure &&
+              (error.code === 'ERR_TERMINAL_DISABLED' || error.code === 'ERR_TERMINAL_FORBIDDEN')) {
+            throw error;
+          }
+          readWarning = true;
+        }
+        if (cancelled) return;
         const initial = sessionList.map(toUi);
         setProjects(projectList);
         setSessions(initial);
+        if (loadedSettings) setSettings(loadedSettings);
+        setSettingsReadWarning(readWarning);
         setActiveId((current) => current !== null && initial.some((item) => item.sessionId === current)
           ? current
           : (initial[0]?.sessionId ?? null));
@@ -227,6 +249,21 @@ export function App() {
     }
   };
 
+  const handleSaveSettings = async (next: TerminalSettings): Promise<void> => {
+    if (settingsSaving) return;
+    setSettingsSaving(true);
+    setSettingsError(null);
+    try {
+      const saved = await client.saveSettings(next);
+      setSettings(saved);
+      setSettingsOpen(false);
+    } catch (error) {
+      setSettingsError(error instanceof TerminalClientFailure ? error.message : TERMINAL_COPY.defaultOperationError);
+    } finally {
+      setSettingsSaving(false);
+    }
+  };
+
   if (screen.kind === 'loading') {
     return (
       <main className="ws-terminal" data-testid="terminal-root">
@@ -254,9 +291,13 @@ export function App() {
   const effectiveNotice = notice ?? (activeSession?.phase === 'pendingApproval' ? TERMINAL_COPY.pendingNotice : null);
   const canInterrupt = activeSession !== null && canInterruptPhase(activeSession.phase) && actionBusy === null;
   const canClose = activeSession !== null && canRequestClose(activeSession.phase) && actionBusy === null;
-  const matchedShellProject = shellProjectHint !== null &&
+  const matchedShellProject = settings.followActiveProject && shellProjectHint !== null &&
     projects.some((item) => item.projectId === shellProjectHint) ? shellProjectHint : null;
   const recommendedProjectId = matchedShellProject ?? (projects[0]?.projectId ?? '');
+  const recommendedProfileId = settings.defaultProfileId !== null &&
+    screen.profiles.some((item) => item.profileId === settings.defaultProfileId)
+    ? settings.defaultProfileId
+    : (screen.profiles[0]?.profileId ?? '');
 
   return (
     <main className="ws-terminal" data-testid="terminal-root">
@@ -272,11 +313,27 @@ export function App() {
         <div className="ws-terminal__actions">
           <button
             type="button"
+            className="ws-terminal__button"
+            data-testid="terminal-settings"
+            disabled={creating}
+            onClick={() => {
+              setSettingsError(null);
+              setPanelError(null);
+              setPanelOpen(false);
+              setSettingsOpen(true);
+            }}
+          >
+            {TERMINAL_COPY.settingsButton}
+          </button>
+          <button
+            type="button"
             className="ws-terminal__button ws-terminal__button--primary"
             data-testid="terminal-new"
             title={TERMINAL_COPY.shortcutsHint}
             onClick={() => {
               setPanelError(null);
+              setSettingsOpen(false);
+              setSettingsError(null);
               setPanelOpen(true);
             }}
           >
@@ -303,6 +360,12 @@ export function App() {
         </div>
       </header>
 
+      {settingsReadWarning ? (
+        <p className="ws-terminal__panel-error" role="status" data-testid="terminal-settings-read-warning">
+          {TERMINAL_COPY.settingsReadWarning}
+        </p>
+      ) : null}
+
       <SessionTabs
         sessions={sessions}
         activeSessionId={activeId}
@@ -326,6 +389,7 @@ export function App() {
           profiles={screen.profiles}
           recommendedProjectId={recommendedProjectId}
           recommendedFollowsShellProject={matchedShellProject !== null}
+          recommendedProfileId={recommendedProfileId}
           submitting={creating}
           error={panelError}
           onCreate={(projectId, profileId) => { void handleCreate(projectId, profileId); }}
@@ -338,6 +402,21 @@ export function App() {
         />
       ) : null}
 
+      {settingsOpen ? (
+        <SettingsPanel
+          settings={settings}
+          profiles={screen.profiles}
+          saving={settingsSaving}
+          error={settingsError}
+          onSave={(next) => { void handleSaveSettings(next); }}
+          onClose={() => {
+            if (settingsSaving) return;
+            setSettingsOpen(false);
+            setSettingsError(null);
+          }}
+        />
+      ) : null}
+
       <TerminalViewport empty={sessions.length === 0}>
         {sessions.map((session) => (
           <SessionTerminal
@@ -345,6 +424,8 @@ export function App() {
             client={client}
             session={session}
             active={session.sessionId === activeId}
+            fontSize={settings.fontSize}
+            cursorBlink={settings.cursorBlink}
             onUpdate={updateSession}
             onNotice={showNotice}
           />

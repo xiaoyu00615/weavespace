@@ -123,12 +123,33 @@ test('T65-SCAN-02 terminal page, Shell frame and Host terminal modules never per
     ['window.name', /window\.name\b/]
   ];
   scan([...terminalPageSources(), ...shellSideSources()], storageRules, 'terminal browser surfaces must not persist');
-  scan(hostSources(), [
+  const settingsModule = 'plugins/terminal/host/terminal-settings.ts';
+  assert.equal(existsSync(join(root, settingsModule)), true, settingsModule + ' must exist');
+  const fsImportPattern = /from\s+['"]node:fs(?:\/promises)?['"]|from\s+['"]fs(?:\/promises)?['"]|require\(\s*['"]fs/;
+  const hostFsAllowed = [settingsModule];
+  const hostWithoutSettings = hostSources().filter((file) => !hostFsAllowed.includes(file));
+  scan(hostWithoutSettings, [
     ...storageRules,
-    ['fs import', /from\s+['"]node:fs(?:\/promises)?['"]|from\s+['"]fs(?:\/promises)?['"]|require\(\s*['"]fs/],
+    ['fs import', fsImportPattern],
     ['file write API', /\b(?:writeFile|appendFile|createWriteStream|writeFileSync|appendFileSync|openSync)\s*\(/],
     ['file read of data', /\b(?:readFile|readFileSync|createReadStream)\s*\(/]
   ], 'Host terminal modules must not persist or log terminal data to files');
+
+  scan(hostFsAllowed, [...storageRules,
+    ['console call', /(?:^|[^A-Za-z0-9_$-])console\s*\./m],
+    ['stdout write', /process\.stdout\.write/],
+    ['stderr write', /process\.stderr\.write/]
+  ], 'terminal settings module must not log or use browser storage');
+  const fsImporters = hostSources().filter((file) => fsImportPattern.test(codeOnly(read(file))));
+  assert.deepEqual(fsImporters, [settingsModule], 'only terminal-settings.ts may import node:fs for the fixed settings file');
+  const settingsCode = codeOnly(read(settingsModule));
+  assert.match(settingsCode, /terminal-preferences-v1\.json/, 'settings module must use the fixed file name');
+  assert.match(settingsCode, /\.tmp/, 'settings module must use the fixed temporary suffix');
+  assert.match(settingsCode, /storeDir/, 'settings module must derive its path only from trusted storeDir');
+  assert.match(settingsCode, /512/, 'settings module must enforce the 512-byte file cap');
+  for (const forbiddenKey of ['projectId', 'projectLabel', 'command', 'output', 'token', 'cwd', 'root', 'path', 'sessionId']) {
+    assert.doesNotMatch(settingsCode, new RegExp(`['"]${forbiddenKey}['"]\\s*:`), 'settings module must not write terminal field ' + forbiddenKey);
+  }
 
   assert.equal(/\b(?:history\.(?:pushState|replaceState)|location\.(?:href|assign|replace)\s*=)/.test(
     terminalPageSources().map((f) => read(f)).join('\n')), false, 'terminal page must not write URL/history');

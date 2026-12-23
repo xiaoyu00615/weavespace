@@ -1,13 +1,16 @@
 import type {LocalHostExtension, LocalHostExtensionRequest} from '../../../apps/server/src/local-host-extensions.ts';
 import type {
   TerminalAddressRequest, TerminalCloseRequest, TerminalCreateIntent,
-  TerminalResizeRequest, TerminalWriteRequest
+  TerminalResizeRequest, TerminalSettings, TerminalWriteRequest
 } from '../../../packages/contracts/terminal.ts';
 import type {TerminalConsole} from './terminal-console.ts';
 import {decodeTerminalAction, terminalFail, type TerminalWireReply} from './terminal-wire.ts';
 
 const PREFIX = '/api/extensions/terminal/';
-const ACTIONS = new Set(['status', 'projects', 'sessions', 'create', 'attach', 'write', 'resize', 'interrupt', 'close']);
+const ACTIONS = new Set([
+  'status', 'projects', 'sessions', 'create', 'attach', 'write', 'resize', 'interrupt', 'close',
+  'settings', 'settings-save'
+]);
 
 export interface TerminalExtensionOptions {
   readonly console: TerminalConsole | null;
@@ -52,6 +55,16 @@ export function createTerminalExtension(options: TerminalExtensionOptions): Loca
           return controller.projects();
         case 'sessions':
           return controller.sessions();
+        case 'settings': {
+          const result = await controller.settings();
+          if (!request.isAuthorized() && !request.signal.aborted) return forbidden();
+          return result;
+        }
+        case 'settings-save': {
+          const result = await controller.saveSettings(decoded.value as TerminalSettings);
+          if (!request.isAuthorized() && !request.signal.aborted) return forbidden();
+          return result;
+        }
         case 'create': {
           const result = await controller.create(decoded.value as TerminalCreateIntent);
           if (!request.isAuthorized() && !request.signal.aborted) return forbidden();

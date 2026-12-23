@@ -203,7 +203,8 @@ body {
   background: var(--ws-term-failed);
 }
 
-.ws-terminal__new-panel {
+.ws-terminal__new-panel,
+.ws-terminal__settings-panel {
   display: flex;
   flex: 0 0 auto;
   flex-direction: column;
@@ -232,7 +233,8 @@ body {
   font-size: 11px;
 }
 
-.ws-terminal__field select {
+.ws-terminal__field select,
+.ws-terminal__field input[type='number'] {
   min-height: 26px;
   padding: 2px 6px;
   border: 1px solid var(--ws-term-border);
@@ -240,6 +242,15 @@ body {
   background: #ffffff;
   color: var(--ws-term-text);
   font: inherit;
+  font-size: 12px;
+}
+
+.ws-terminal__field--check {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--ws-term-text);
   font-size: 12px;
 }
 

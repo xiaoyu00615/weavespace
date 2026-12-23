@@ -55,6 +55,8 @@ export interface SessionTerminalProps {
   readonly client: TerminalClient;
   readonly session: TerminalViewSession;
   readonly active: boolean;
+  readonly fontSize: number;
+  readonly cursorBlink: boolean;
   readonly onUpdate: (sessionId: string, update: SessionUpdate) => void;
   readonly onNotice: (message: string | null) => void;
 }
@@ -172,7 +174,9 @@ export function SessionTerminal(props: SessionTerminalProps) {
       },
       onCopyError: () => {
         noticeRef.current(TERMINAL_COPY.defaultOperationError);
-      }
+      },
+      fontSize: props.fontSize,
+      cursorBlink: props.cursorBlink
     });
     controllerRef.current = controller;
     controller.setInteractive(canWritePhase(sessionRef.current.phase) && !sessionRef.current.reconnecting);
@@ -390,6 +394,10 @@ export function SessionTerminal(props: SessionTerminalProps) {
     pump, sendResize]);
 
   useEffect(() => {
+    controllerRef.current?.applySettings({ fontSize: props.fontSize, cursorBlink: props.cursorBlink });
+  }, [props.fontSize, props.cursorBlink]);
+
+  useEffect(() => {
     if (!props.active) return;
     const controller = controllerRef.current;
     if (!controller) return;
@@ -408,7 +416,13 @@ export function SessionTerminal(props: SessionTerminalProps) {
       data-active={props.active ? 'true' : 'false'}
       hidden={!props.active}
     >
-      <div ref={containerRef} className="ws-terminal__xterm" data-testid="terminal-xterm" />
+      <div
+        ref={containerRef}
+        className="ws-terminal__xterm"
+        data-testid="terminal-xterm"
+        data-terminal-font-size={String(props.fontSize)}
+        data-terminal-cursor-blink={props.cursorBlink ? 'true' : 'false'}
+      />
     </div>
   );
 }
