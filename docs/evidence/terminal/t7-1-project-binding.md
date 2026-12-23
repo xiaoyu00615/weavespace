@@ -54,6 +54,7 @@ T7-1 按要求先提交计划，再写红测并保留首败，然后实现“She
 | 开发配置/启动器测试 | **9/9 PASS** | `dev-config-launcher.tap` |
 | 全量 P0 | **3561 项 = 3558 过 / 0 失败 / 2 跳过 / 1 待办** | `p0-excerpts.txt` |
 | `typecheck`、`typecheck:apps`、`apps/terminal typecheck`、`build:shell`、`build:terminal`、`git diff --check` | 全部 exit 0 | `gates.txt` |
+| CI `TERMINAL-T6 04 UI security surface` | **#15（`a8f1dd22`）success**；步骤 13（T7-1 纯/白名单/静态）与步骤 19（T7-1 真实 Chrome）及全部既有步骤均 `success` | `https://github.com/xiaoyu00615/weavespace/actions/runs/51372845803` |
 
 真实 Chrome：`159.0.8154.60`（Windows 11 x64 本机）。T7-1 浏览器用例详情：
 
@@ -77,6 +78,7 @@ T7-1 按要求先提交计划，再写红测并保留首败，然后实现“She
    - `tests/spikes/terminal/ui/t6-3-terminal-ui-static.test.mjs`：新增 `terminal-new-project-hint` 锚点断言，既有禁止项保持。
    - `tests/spikes/terminal/security/t6-5-log-storage-scan.test.mjs`：把纯模块 `packages/contracts/terminal-binding.ts` 纳入审计范围；Shell 终端壳 `src` 断言改为“仅 origin + 合法提示片段”；其余扫码规则与 T6-5 浏览器 S05（无 hash 夹具）保持不变。
 4. **CI 工作流**：`.github/workflows/terminal-04-ui.yml` 在既有步骤之后新增 T7-1 纯/静态测试与真实 Chrome 步骤，既有步骤与证据归档不变。
+5. **CI 首次失败（保留记录，未通过放宽断言处理）**：T7-1 计划提交 `85500730`（仅新增 Markdown，与前一提交 `7a5c369e` 生产代码完全相同，后者运行 #13 为 success）触发的 CI **#14（run 51368299380）**在步骤 13 `T6-1 real Chrome header and embedding negative controls` 约 10 秒后失败，后续步骤跳过；失败发生于纯文档提交，未改任何测试/生产代码以变绿。无认证下载该运行日志返回 401/403，无法取得步骤原始输出；按既有规则保留为首次失败事实。实现提交 `aeaff9c8` + 证据提交 `a8f1dd22` 的 **#15（run 51372845803）** 同一 `T6-1` 真实 Chrome 步骤及新增 T7-1 两步全部 success，未做任何重试配置或断言放宽。
 
 ## 5. 已知限制与边界
 
@@ -90,7 +92,8 @@ T7-1 按要求先提交计划，再写红测并保留首败，然后实现“She
 
 - `85500730`：T7-1 计划（先于代码）
 - `aeaff9c8`：T7-1 实现、测试、夹具与 CI 步骤（固定实现提交）
-- 本证据文档与原始证据提交后将推送并补记 `TERMINAL-T6 04 UI security surface` CI 运行号/结论（待补记）。
+- `a8f1dd22`：T7-1 证据文档与原始证据提交并推送
+- CI：`TERMINAL-T6 04 UI security surface` **#15（`a8f1dd22`，run 51372845803）completed / success**；步骤 13（T7-1 纯/静态）与步骤 19（T7-1 真实 Chrome）成功，T6-1/T6-2/T6-3/T6-4/T6-5 全部既有步骤成功。此前的 #14（`85500730`，纯计划文档提交）在 T6-1 浏览器步骤失败，作为首败保留于 §4.5，未改代码/断言掩盖。
 
 ## 7. 下一步
 
