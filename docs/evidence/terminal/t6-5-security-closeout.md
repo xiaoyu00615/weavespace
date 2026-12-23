@@ -51,7 +51,7 @@
 | `build:shell` / `build:terminal` | 全部 exit 0 | `gates.txt` |
 | `git diff --check` | exit 0 | `gates.txt` |
 | `npm run test:p0` | **3561 项 = 3558 过 / 0 失败 / 2 跳过 / 1 待办**（固定提交单次通过） | `p0-excerpts.txt` |
-| CI（推送后） | 待补记 | — |
+| CI（推送后） | `TERMINAL-T6 04 UI security surface` **#11（`38bb4b24`）completed / success**；新增步骤 16（T6-5 静态扫描）、17（T6-5 真实 Chrome T13）及既有 T6-1/T6-2/T6-3/T6-4 与构建步骤全部 `success` | GitHub Actions API `run 51214035368`，`https://github.com/xiaoyu00615/weavespace/actions/runs/51214035368` |
 
 ## 4. 安全边界核对
 
@@ -80,6 +80,6 @@
 
 ## 7. 下一步
 
-1. 推送固定提交与证据，等待并补记 `TERMINAL-T6 04 UI security surface` CI 结果（含 T6-5 两个新步骤）。
+1. CI 已在证据提交 `38bb4b24` 上通过（run `51214035368`，#11 success；该提交树包含固定实现 `64a3520e` 的全部代码/测试，仅新增证据文档），T6-5 新增两个步骤（16、17）均 `success`；不合并 `main`。
 2. T6 汇总与门禁评审材料见 `docs/evidence/terminal/t6-closeout-summary.md`；在用户批准前不合并 `main`、不发布、不默认启用终端。
 3. 下一步进入 **T7（05 项目绑定与设置）**：先写计划文档并提交 git。
