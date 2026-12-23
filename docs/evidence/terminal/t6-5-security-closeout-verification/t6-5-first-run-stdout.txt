@@ -1,0 +1,12 @@
+T6-5 UI BROWSER FAIL AssertionError [ERR_ASSERTION]: output produced script/img/svg/iframe/style/anchor DOM: {"script":0,"img":0,"svg":0,"elements":2,"globalLink":false,"bodyDisplay":"block","rootVisible":true,"rowsLiteral":true}
+
+2 !== 0
+
+    at file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/security/t6-5-t13-render-browser.mjs:459:10 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 2,
+  expected: 0,
+  operator: 'strictEqual',
+  diff: 'simple'
+}

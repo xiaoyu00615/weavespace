@@ -1,0 +1,314 @@
+{
+  "scope": "T6-3 real terminal UI in real Chrome: xterm, new-session, approval wait/cancel/deny, CMD/PS5.1 I/O, unicode, resize, Ctrl+C, interrupt, multi-session, close, security spies",
+  "status": "pass",
+  "startedAt": "2026-12-23T00:54:32.757Z",
+  "cases": [
+    {
+      "name": "U01-embed-empty-state",
+      "ok": true,
+      "terminalRoot": true,
+      "emptyState": true,
+      "terminalOrigin": "http://127.0.0.1:55827",
+      "shellOrigin": "http://127.0.0.1:55826",
+      "localStorages": [
+        0,
+        0
+      ],
+      "tokenInDom": false,
+      "rootPathInDom": false
+    },
+    {
+      "name": "U02-new-panel-defaults",
+      "ok": true,
+      "projects": [
+        {
+          "value": "project-a",
+          "text": "项目甲"
+        }
+      ],
+      "profiles": [
+        {
+          "value": "cmd",
+          "text": "CMD"
+        },
+        {
+          "value": "windows-powershell-5.1",
+          "text": "Windows PowerShell 5.1"
+        }
+      ],
+      "defaultProject": "project-a",
+      "defaultProfile": "cmd",
+      "escapeClosed": true
+    },
+    {
+      "name": "U03-pending-cancel",
+      "ok": true,
+      "pendingLabel": true,
+      "pendingNotice": true,
+      "cancelLabel": "取消",
+      "approvalCalls": 1,
+      "guardIdle": true
+    },
+    {
+      "name": "U04-approval-denied",
+      "ok": true,
+      "approvalCalls": 1,
+      "closedLabel": "CMD · 项目甲 · 会话已结束",
+      "hostPhase": "closed",
+      "approvalClosedNotice": true,
+      "guard": {
+        "state": "known",
+        "pendingApprovals": 0,
+        "starting": 0,
+        "running": 0,
+        "closing": 0
+      }
+    },
+    {
+      "name": "U05-cmd-unicode-io",
+      "ok": true,
+      "marker": "WS-T6-3-CMD-中文-OK",
+      "tabLabel": "CMD · 项目甲 · 运行中",
+      "rowsTail": ".0.26200.10251](c) Microsoft Corporation。保留所有权利。C:\\Users\\Administrator\\AppData\\Local\\Temp\\ws-t63-browser-CSLeEm\\project>chcp 65001>nul & echo WS-T6-3-CMD-中文-OK "
+    },
+    {
+      "name": "U06-ps-unicode-and-isolation",
+      "ok": true,
+      "psTabLabel": "Windows PowerShell 5.1 · 项目甲 · 运行中",
+      "cmdHasPsMarker": false,
+      "psHasCmdMarker": false,
+      "cmdRetained": true
+    },
+    {
+      "name": "U07-resize-fit",
+      "ok": true,
+      "before": {
+        "w": 1244,
+        "h": 680
+      },
+      "after": {
+        "w": 943,
+        "h": 510,
+        "rows": 30
+      }
+    },
+    {
+      "name": "U08-ctrl-c-and-interrupt",
+      "ok": true,
+      "ctrlCRecovered": true,
+      "toolbarInterruptRecovered": true,
+      "phaseStillRunning": true,
+      "promptsReturned": true
+    },
+    {
+      "name": "U09-render-and-clipboard-safety",
+      "ok": true,
+      "osc52ClipboardWrites": 0,
+      "clipboardReads": 0,
+      "xssExecuted": 0,
+      "storage": [
+        0,
+        0
+      ],
+      "copyCommand": "copy",
+      "copyResult": true,
+      "copiedLength": 927,
+      "pasteEventDelivered": true,
+      "pasteMethod": "clipboard-event"
+    },
+    {
+      "name": "U10-multisession-close",
+      "ok": true,
+      "closedInputIgnored": true,
+      "otherSessionAlive": true,
+      "finalGuard": {
+        "state": "known",
+        "pendingApprovals": 0,
+        "starting": 0,
+        "running": 0,
+        "closing": 0
+      }
+    },
+    {
+      "name": "U11-no-hidden-io",
+      "ok": true,
+      "terminalRequestCount": 81,
+      "requestOrigins": [
+        "http://127.0.0.1:55826",
+        "http://127.0.0.1:55827"
+      ],
+      "consoleEntries": 5,
+      "exceptions": 0,
+      "logEntries": 1,
+      "shellStorage": [
+        0,
+        0
+      ],
+      "terminalStorage": [
+        0,
+        0
+      ]
+    }
+  ],
+  "limitations": [
+    "T6-3 U09 OS clipboard round-trip: headless Chromium blocks Clipboard API in the cross-origin iframe (no allow= delegation by design); explicit copy verified via execCommand(\"copy\") selection path and explicit paste via real ClipboardEvent dispatch to xterm, automatic clipboard API/OSC52 calls remain 0"
+  ],
+  "chrome": "Chrome/159.0.8154.60",
+  "requests": [
+    "http://127.0.0.1:55826/test-fixtures/t6-1-terminal-frame.html",
+    "http://127.0.0.1:55826/@vite/client",
+    "http://127.0.0.1:55826/test-fixtures/t6-1-terminal-frame.tsx",
+    "http://127.0.0.1:55826/@react-refresh",
+    "http://127.0.0.1:55826/node_modules/.vite/deps/react-dom_client.js?v=87dc325e",
+    "http://127.0.0.1:55826/@fs/D:/Workspace/projects/weavespace/plugins/terminal/ui/terminal-frame.tsx",
+    "http://127.0.0.1:55826/node_modules/.vite/deps/react_jsx-dev-runtime.js?v=87dc325e",
+    "http://127.0.0.1:55826/@fs/D:/Workspace/projects/weavespace/packages/contracts/terminal-origin.ts",
+    "http://127.0.0.1:55826/@fs/D:/Workspace/projects/weavespace/plugins/terminal/ui/terminal-frame.css",
+    "http://127.0.0.1:55826/node_modules/.vite/deps/react-DgVJeC5g.js?v=87dc325e",
+    "http://127.0.0.1:55826/node_modules/.vite/deps/react-dom-CFuoV50Q.js?v=87dc325e",
+    "http://127.0.0.1:55826/node_modules/vite/dist/client/env.mjs",
+    "http://127.0.0.1:55827/",
+    "http://127.0.0.1:55826/favicon.ico",
+    "http://127.0.0.1:55827/@vite/client",
+    "http://127.0.0.1:55827/src/main.tsx",
+    "http://127.0.0.1:55827/node_modules/.vite/deps/react-dom_client.js?v=f300d0c8",
+    "http://127.0.0.1:55827/node_modules/@xterm/xterm/css/xterm.css",
+    "http://127.0.0.1:55827/src/App.tsx",
+    "http://127.0.0.1:55827/src/styles.css",
+    "http://127.0.0.1:55827/node_modules/.vite/deps/react_jsx-dev-runtime.js?v=f300d0c8",
+    "http://127.0.0.1:55827/node_modules/.vite/deps/rolldown-runtime-B8NLbhFH.js?v=f300d0c8",
+    "http://127.0.0.1:55827/node_modules/.vite/deps/react-BGmjL7Fo.js?v=f300d0c8",
+    "http://127.0.0.1:55827/node_modules/.vite/deps/react.js?v=f300d0c8",
+    "http://127.0.0.1:55827/@fs/D:/Workspace/projects/weavespace/packages/contracts/terminal.ts",
+    "http://127.0.0.1:55827/src/terminal-client.ts",
+    "http://127.0.0.1:55827/src/terminal-input.ts",
+    "http://127.0.0.1:55827/src/components/SessionTabs.tsx",
+    "http://127.0.0.1:55827/src/components/NewSessionPanel.tsx",
+    "http://127.0.0.1:55827/src/components/StatusBar.tsx",
+    "http://127.0.0.1:55827/src/components/TerminalViewport.tsx",
+    "http://127.0.0.1:55827/node_modules/vite/dist/client/env.mjs",
+    "http://127.0.0.1:55827/src/xterm-controller.ts",
+    "http://127.0.0.1:55827/node_modules/.vite/deps/@xterm_xterm.js?v=f300d0c8",
+    "http://127.0.0.1:55827/node_modules/.vite/deps/@xterm_addon-fit.js?v=f300d0c8",
+    "http://127.0.0.1:55827/api/session-token",
+    "http://127.0.0.1:55827/api/extensions/terminal/status",
+    "http://127.0.0.1:55827/api/extensions/terminal/projects",
+    "http://127.0.0.1:55827/api/extensions/terminal/sessions",
+    "http://127.0.0.1:55827/api/extensions/terminal/create",
+    "http://127.0.0.1:55827/api/extensions/terminal/attach",
+    "http://127.0.0.1:55827/api/extensions/terminal/close",
+    "http://127.0.0.1:55827/api/extensions/terminal/sessions",
+    "http://127.0.0.1:55827/api/extensions/terminal/create",
+    "http://127.0.0.1:55827/api/extensions/terminal/attach",
+    "http://127.0.0.1:55827/api/extensions/terminal/sessions",
+    "http://127.0.0.1:55827/api/extensions/terminal/create",
+    "http://127.0.0.1:55827/api/extensions/terminal/attach",
+    "http://127.0.0.1:55827/api/extensions/terminal/resize",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/create",
+    "http://127.0.0.1:55827/api/extensions/terminal/attach",
+    "http://127.0.0.1:55827/api/extensions/terminal/resize",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/resize",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/resize",
+    "http://127.0.0.1:55827/api/extensions/terminal/resize",
+    "http://127.0.0.1:55827/api/extensions/terminal/resize",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/interrupt",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/resize",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/close",
+    "http://127.0.0.1:55827/api/extensions/terminal/sessions",
+    "http://127.0.0.1:55827/api/extensions/terminal/resize",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/write",
+    "http://127.0.0.1:55827/api/extensions/terminal/close",
+    "http://127.0.0.1:55827/api/extensions/terminal/sessions"
+  ],
+  "servers": [
+    {
+      "label": "shell-dev",
+      "exitCode": null,
+      "stderrTail": "",
+      "stdoutTail": "\n  \u001b[32m\u001b[1mVITE\u001b[22m v8.3.8\u001b[39m  \u001b[2mready in \u001b[0m\u001b[1m303\u001b[22m\u001b[2m\u001b[0m ms\u001b[22m\n\n  \u001b[32m➜\u001b[39m  \u001b[1mLocal\u001b[22m:   \u001b[36mhttp://127.0.0.1:\u001b[1m55826\u001b[22m/\u001b[39m\n"
+    },
+    {
+      "label": "terminal-dev",
+      "exitCode": null,
+      "stderrTail": "",
+      "stdoutTail": "\n  \u001b[32m\u001b[1mVITE\u001b[22m v8.3.8\u001b[39m  \u001b[2mready in \u001b[0m\u001b[1m287\u001b[22m\u001b[2m\u001b[0m ms\u001b[22m\n\n  \u001b[32m➜\u001b[39m  \u001b[1mLocal\u001b[22m:   \u001b[36mhttp://127.0.0.1:\u001b[1m55827\u001b[22m/\u001b[39m\n"
+    }
+  ],
+  "host": "http://127.0.0.1:55828",
+  "finishedAt": "2026-12-23T00:54:43.559Z",
+  "approvalCalls": 2,
+  "consoleTail": [
+    {
+      "type": "debug",
+      "text": "[vite] connecting..."
+    },
+    {
+      "type": "info",
+      "text": "%cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold"
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connected."
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connecting..."
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connected."
+    }
+  ],
+  "exceptionTail": [],
+  "logTail": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "networkFailures": [
+    {
+      "url": "20616.47",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "url": "20616.51",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "url": "20616.54",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "url": "20616.62",
+      "error": "net::ERR_ABORTED"
+    }
+  ]
+}
