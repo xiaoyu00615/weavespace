@@ -105,3 +105,44 @@
 1. CI 已在 `a144efac` 通过（`run 51126799186`，#9 success，T6-4 两个新步骤均 success），结论已补记于上表；不合并 `main`。
 2. 进入 **T6-5 安全与收尾**：T13 DOM/行为完整负对照（`<script>`/`<img onerror>`/OSC52/超长输出/无隐藏 IO）、日志与存储扫描、完整 Chrome 套件、T6 汇总文档与门禁评审；先写计划文档并提交 git。
 3. 之后 T7（05 项目绑定与设置）→ T8（06）→ T9（FINAL 独立审计、批准合入 main、本机验收）。
+
+## 7. 工程交接注记（后续维护/接手用）
+
+### 7.1 代码落点（已实现）
+
+| 关注点 | 文件/导出 | 行为 |
+| --- | --- | --- |
+| 停用守卫 | `apps/shell/src/capabilities/terminal-guard.ts`：`createTerminalDeactivationGuard`、`TERMINAL_GUARD_TIMEOUT_MS=1500`、`TERMINAL_DEACTIVATE_BLOCKED*`、`TERMINAL_GUARD_UNAVAILABLE*` | `check()`：取 token → `POST /api/terminal/guard`；404（未启用）→ 允许 `disabled`；200 且 `state==='known'` 且四计数全 0 → 允许 `idle`；任一非 0 → `busy` 拒绝；超时/网络/解析失败/未知状态/畸形结构 → `unavailable` 拒绝（fail-closed）。`canDeactivate()`：从未启用时返回 `isActive() !== true`，否则仅最近快照为 `idle`；`noteActivated()` 置 `everActivated=true`、快照 `unknown` |
+| 正确解析 guard 响应 | 同上 `idleActivity` | 精确接受“四字段计数”或“五字段 `state:'known'` + 四计数”；其它键、负数、非整数、getter、非普通对象均视为未知 → 拒绝停用 |
+| 注册表接线 | `apps/shell/src/capabilities/registry.ts` | 终端插件默认 `activate:false`；`setEnabled('weavespace.terminal', false)` 先 `await terminalDeactivation.check()`，失败直接返回 `{ok:false, errorCode, reason}`，**不写偏好、不改插件状态**；启用成功时 `noteActivated()`；`canDeactivate` 选项供同步判断；`CapabilityContext.tsx` 支持注入 `terminalDeactivationGuard`（测试用） |
+| 终端页重挂/刷新/丢失 | `apps/terminal/src/components/TerminalViewport.tsx`、`App.tsx` | 新页面 `bootstrap/status/projects/sessions` 自动挂载会话并 `attach`；`attached` 时先 `reset` 再写 `buffer/output`；断线标 `reconnecting` 并每 800 ms 复查；`ERR_TERMINAL_NOT_FOUND` 且列表无此会话 → `lost` + 固定提示；`ERR_TERMINAL_DISABLED`/`FORBIDDEN` → failed；`closed` 后刷新一次列表；`everActive` 区分“审批未通过关闭”和普通结束；`projectRevoked` 在 `projectLabel==='项目已不可用'` 且 closed/failed 时提示 |
+| 小尺寸与可访问性 | `apps/terminal/src/styles.css`、`SessionTabs.tsx`、`StatusBar.tsx` | 88px 高时容器 `overflow-y:auto`、无横向溢出；按钮不重叠；焦点环可见；标签 `role="tab"`/`aria-selected`，面板 `role="tabpanel"` + `aria-labelledby`；Tab 可移焦 |
+| 测试夹具 | `apps/shell/test-fixtures/t6-4-lifecycle.{html,tsx}`、`tools/browser/ui-f06-03a-lifecycle-fixture.tsx` | 受控空闲守卫端口注入（165 回归需要）；不修改生产逻辑 |
+
+### 7.2 关键不变量
+
+- 停用守卫是 **fail-closed**：只有明确读到“未启用 404”或“空闲且所有计数为 0”才允许停用；网络异常、1.5 s 超时、畸形 JSON、额外字段、`state` 非 `known` 都拒绝。
+- 守卫拒绝时 Shell 偏好与插件 ZUSTAND 均保持原样（测试断言偏好未被写入）。
+- 打开/关闭审批、`starting`、`running`、`closing` 任一 >0 都阻塞停用；项目撤销、会话丢失、Host 关闭只显示固定文案，不自动新建/重放。
+- 终端页不会自行判定“已释放”：清理状态只来自 Host 的 `closed` 帧/`close` 响应；`unconfirmed` 显示“终端清理未确认，请重启应用”，不显示成功。
+- 88px 布局的验证方法：真实 Chrome 视口设为 360×88，断言无水平滚动、`scrollHeight > clientHeight`、焦点元素可见、ARIA 关联成立；修改 `styles.css`/标签结构后需重跑。
+
+### 7.3 已知边界与后续扩展
+
+- 当前 `setEnabled(false)` 只做**一次**守卫检查；“检查通过后到 iframe 卸载之间又出现新会话”的极窄竞态尚未消除。T7-05 总计划 §3.3 安排 T7-3 增加停用后二次复核与回滚（新错误码 `ERR_TERMINAL_DEACTIVATE_RACE` / `ERR_TERMINAL_DEACTIVATE_ROLLBACK_FAILED`）；实现前不要把这当成已有保护。
+- 插件停用仅移除 Dock 入口，不会关闭 Host 终端服务；Host 服务生命周期由 `--terminal` 决定。
+- 浏览器用例使用内存项目存储（`allowEphemeralRevocation:true`）验证项目撤销；持久化 Store 的撤销由 `project-runtime` 既有套件覆盖。
+- 跨 Host 重启不做恢复（V0.1）。
+
+### 7.4 复现与验证
+
+```bash
+# 纯测试（守卫 + 静态）
+node --experimental-strip-types --test --test-timeout=30000 \
+  tests/spikes/terminal/contracts/terminal-shell-guard.test.mjs \
+  tests/spikes/terminal/ui/t6-4-terminal-lifecycle-static.test.mjs
+```
+
+- 真实 Chrome 8 项：`SPIKE_EVIDENCE=<证据目录> SPIKE_CHROME=<chrome.exe> node --experimental-strip-types tests/spikes/terminal/ui/t6-4-terminal-lifecycle-browser.mjs`。
+- 165 生命周期 16 项：`tools/browser/run-ui-f06-03a-lifecycle.ps1`（需 `GITHUB_SHA`/`GITHUB_RUN_ID`/`GITHUB_RUN_ATTEMPT`/`RUNNER_TEMP`，且跑前清理 `apps/shell/**/__lifecycle_fixture.*`）。
+- 修改注册表停用逻辑后，至少重跑：守卫纯测试、T6-4 真实 Chrome、165 生命周期、`npm run test:p0`。

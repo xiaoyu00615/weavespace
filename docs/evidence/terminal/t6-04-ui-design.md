@@ -323,3 +323,21 @@ Shell（可信第一方，origin S，如 http://127.0.0.1:5178）
 
 - 你确认本设计（尤其是 §11 六项）后，我按 §10 从 **T6-0 实现 PRE** 开始：只冻结协议/wire/CSS/测试改动清单，不写生产代码；再逐切片先红后绿实现并保留固定 SHA 证据。
 - T6 完成并评审后进入 T7（05 项目绑定与设置）。
+
+## 13. 实现状态与工程索引（2026-12-23 更新）
+
+> 本设计已在 2026-12-22 获用户确认六项默认决策并作为 T6 冻结依据；下面记录截至 2026-12-23 的实现状态，细节见各切片证据文档末尾的“工程交接注记”。
+
+- **T6（04 UI）**：T6-0 PRE → T6-1 安全外壳 → T6-2 Host API/控制器 → T6-3 xterm 核心 → T6-4 生命周期/停用守卫 → T6-5 安全收尾与汇总全部完成；结论见 `t6-closeout-summary.md`（建议门禁通过）。真实 Chrome 159 / Windows 11 26200 证据与固定 SHA 见各切片文档。
+- **T7（05）**：总计划 `t7-05-project-binding-settings-plan.md` 已提交；**T7-1 项目绑定提示通道已完成**（`t7-1-project-binding.md`）；**T7-2 设置与持久化、T7-3 启停细化、T7-4 外部修改提示收口尚未开始**（以 `t7-05…` §9 状态表为准）。
+- **设计 §9 验收项 → 证据入口**：
+  - 功能 8 项 → `t6-closeout-summary.md` §3（每项列实现位置与验证证据）。
+  - 安全 5 项 → `t6-closeout-summary.md` §4；T13 负对照细节 → `t6-5-security-closeout.md` §8.2。
+  - 质量/回归 → `t6-closeout-summary.md` §5；首败/偏离 → 各切片结果文档及 `t6-closeout-summary.md` §6–§8。
+- **关键工程约定**（后续改动必须维持）：
+  - 独立终端 origin（默认 5196）+ 精确安全头；终端页无 `X-Frame-Options`/无 ACAO，Shell 有 `X-Frame-Options: DENY`；唯一已记录的 CSP 放宽是终端 `style-src 'self' 'unsafe-inline'`（xterm 运行时要求）。
+  - 无 `postMessage` 桥、无 Shell 侧终端令牌、无 web 存储/日志；终端令牌只存在 `terminal-client.ts` 闭包。
+  - 每请求鉴权：token → `Origin` → `Sec-Fetch-Site: same-origin` → 授权复核；写操作还需会话归属 + `generation` + 阶段为 `running`。
+  - 会话由 Host 持有；V0.1 不做跨 Host 重启恢复；64 KiB 有界缓冲 + `gap` 提示；不落盘、不重放。
+  - T6 不提供 PowerShell 7 / Git Bash / WSL / 分屏 / 搜索 / 主题 / 历史解析 / AI 执行 / DSH 集成；默认关闭（插件 `activate:false` + Host 显式 `--terminal`）。
+- **后续阅读顺序**：`t6-0-implementation-pre.md` → `t6-1` → `t6-2` → `t6-3` → `t6-4` → `t6-5` → `t6-closeout-summary.md` → `t7-05` → `t7-1`。每篇结果文档末尾的“工程交接注记”给出代码落点、不变量、复现命令和注意点；源码入口优先看 `apps/terminal/src/`、`plugins/terminal/host/`、`packages/contracts/terminal*.ts`、`apps/shell/src/capabilities/{registry,terminal-guard,bottom-panels}.ts`。

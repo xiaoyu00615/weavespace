@@ -83,3 +83,49 @@
 1. CI 已在证据提交 `38bb4b24` 上通过（run `51214035368`，#11 success；该提交树包含固定实现 `64a3520e` 的全部代码/测试，仅新增证据文档），T6-5 新增两个步骤（16、17）均 `success`；不合并 `main`。
 2. T6 汇总与门禁评审材料见 `docs/evidence/terminal/t6-closeout-summary.md`；在用户批准前不合并 `main`、不发布、不默认启用终端。
 3. 下一步进入 **T7（05 项目绑定与设置）**：先写计划文档并提交 git。
+
+## 8. 工程交接注记（后续维护/接手用）
+
+### 8.1 安全扫描（`tests/spikes/terminal/security/t6-5-log-storage-scan.test.mjs`）
+
+- 审计范围：`apps/terminal/src/**`、`apps/terminal/index.html`、`apps/terminal/vite.config.ts`、`plugins/terminal/{client.tsx,ui/**,host/**,manifest.json}`、`packages/contracts/terminal.ts`、`terminal-origin.ts`、`terminal-binding.ts`（T7-1 新增纳入）、`apps/server/src/terminal-startup.ts`、`startup-args.ts` 等。
+- 当前规则（T6-5 时点）：Host 终端模块**禁止** `node:fs`/文件写入/`process.stdout|stderr`/`console.*`；终端页与 Shell 壳**禁止** `fetch`（`terminal-client.ts` 例外）、`localStorage`/`sessionStorage`/`postMessage`/`innerHTML`/`eval`/`WebSocket`/绝对 URL 等；依赖固定版本且无额外运行时依赖；Host 固定日志仅允许 `main.ts` 的固定 stderr 文案与 `local-host-extensions.ts` 的固定 unavailable 文案。
+- **例外只在 T7-2 打开一处**：`plugins/terminal/host/terminal-settings.ts` 允许 `node:fs`/`node:path` 操作 `<storeDir>/terminal-preferences-v1.json`（固定文件名 + `.tmp`）；其它 Host 终端文件仍禁止一切文件读写；扫描测试必须新增结构断言（只出现固定文件名/四字段，不写 project/command/output/token/cwd/root）。必须在 T7-2 切片计划/证据中显式记录，不得静默放宽。
+- 新增终端源文件/新导出模块时，应同步加入扫描文件清单；不要删除既有禁止项来“让测试过”。
+
+### 8.2 T13 真实 Chrome 负对照（`tests/spikes/terminal/security/t6-5-t13-render-browser.mjs`）
+
+| 用例 | 构造与断言要点 |
+| --- | --- |
+| `S01` 注入渲染 | PowerShell `Write-Output` 输出 `<script>`、`<img onerror>`、`<svg onload>`、`<iframe>`、`<style>`、`<a href>` 字面文本；断言 0 执行（`window.__wsScript/__wsImg/__wsSvg` 为 0）、xterm 容器内除 xterm 自有 2 个 `<style>` 外无注入元素、无全局链接/元素隐藏 |
+| `S02` OSC52/OSC8/BEL | 终端输出转义序列；断言剪贴板读/写 0 次、无导航/新窗口/自动链接 |
+| `S03` 超长单行 | 约 24,000 字符单行；无页面横向溢出，xterm DOM 行数保持约 39 行（有界） |
+| `S04` 大输出 + 重挂 | 4000 行 × 50 字符 ≈ 200 KB；会话保持 `running`；直连 `attach` 得到 `gap=true`、`buffer` 精确 65536 字节、尾部标记仅 1 次；guard 计数正常 |
+| `S05` 存储/日志/网络 | 终端页 `localStorage`/`sessionStorage`/cookie/IndexedDB/Cache 为空；Host 日志 0 行；请求仅 Shell 与终端两个回环 origin；UI chrome/标题/URL/存储/日志/API 无 token/项目根；**终端视口内 PowerShell 提示符正常显示 cwd 不算 UI 泄漏**（已记限制） |
+
+- 首次运行 S04 曾失败：>200 KiB 输出后会话变 `failed`，首败摘要保留为 `t6-5-s04-first-defect-summary.json` / `t6-5-s04-first-defect-stdout.txt`。
+
+### 8.3 PTY Worker 背压修复（`plugins/terminal/host/windows-pty-worker.ts`）
+
+- 原因：旧实现未确认输出达到 131072 字节（`PTY_OUTPUT_BYTES`）时直接 `fail()` 退出 Worker → 会话 failed；真实大输出可触发。
+- 现实现：
+  - `PTY_OUTPUT_HIGH_WATER = PTY_OUTPUT_BYTES / 2`（65536）、`PTY_OUTPUT_LOW_WATER = PTY_OUTPUT_BYTES / 4`（32768）；
+  - 收到数据后累计未确认字节达到高水位即 `pausePty()`（`terminal.pause()`），降到低水位（ack 后 `bytes` 减小）时 `resumePty()`；
+  - 仍保留硬上限：`added + bytes > PTY_OUTPUT_BYTES` → `fail()`；`PTY_CREDITS=16` 在途帧上限；输出切片 ≤1024 UTF-16 单元 / ≤4096 UTF-8 字节，不拆代理对；
+  - Host 侧 `terminal-console.ts` 的 64 KiB 环形缓冲与 `attach` 帧契约未改，不丢输出、不落盘。
+- 复现/回归：
+  ```bash
+  node --experimental-strip-types --test --test-timeout=30000 tests/spikes/terminal/security/t6-5-log-storage-scan.test.mjs
+  node --experimental-strip-types --test --test-timeout=120000 \
+    tests/spikes/terminal/contracts/terminal-pty-integration.test.mjs \
+    tests/spikes/terminal/contracts/native-handle-legacy-boundary.test.mjs \
+    tests/spikes/terminal/contracts/terminal-guarded-owner.test.mjs
+  ```
+  再加真实 Chrome T13 脚本（`SPIKE_EVIDENCE`/`SPIKE_CHROME`）与 §8.2 的 S04。
+
+### 8.4 交接注意
+
+- 不要把“未确认输出上限”调大或绕过背压；这会重新引入 Worker 退出/内存增长风险。
+- 内存有界性由四层共同证明：Host 64 KiB 环形缓冲、`gap`/`buffer` 字节断言、xterm `scrollback:500`、DOM 行数上界与静态扫描；**精确 V8 堆字节数未测量**，不要宣称测过。
+- 修改安全扫描/安全头/渲染配置后重跑完整套件：T6-1（4）、T6-3（11）、T6-4（8）、T6-5（5）、T7-1（5）真实 Chrome、扫描测试、P0 与构建门禁。
+- 证据目录 `t6-5-security-closeout-verification/`：`t6-5-scan.tap`、`t6-5-t13-summary.json`、`t6-5-browser-stdout.txt`、`t6-5-s04-first-defect-summary.json`、`t6-5-s04-first-defect-stdout.txt`、`t6-1/t6-3/t6-4-browser-stdout.txt`、`lifecycle-165-stdout.txt`、`p0-excerpts.txt`、`gates.txt`。

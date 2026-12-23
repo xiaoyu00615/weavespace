@@ -184,3 +184,23 @@ T7 需要处理的缺口：
 - 本计划已作为独立提交进入 git（先于任何 T7 代码）；每个实施切片均有先提交的切片计划、红测 TAP、固定提交证据与推送后的 CI 结论。
 - T7-1..T7-4 退出条件全部满足；T6 全套回归与 P0 保持通过；所有安全断言等价保留；首败如出现必须保留并说明修复。
 - 未合并 `main`、未发布、DSH 关闭、终端默认关闭；`t7-05-project-binding-settings.md` 如实记录偏离、限制与固定 SHA 证据。
+
+## 9. 执行状态与交接索引（截至 2026-12-23）
+
+> 本文档是**计划与冻结边界**；已实现内容以对应切片结果文档与仓库代码为准。下列“计划中”条目尚未写代码。
+
+| 切片 | 状态 | 计划/结果/证据 | 备注 |
+| --- | --- | --- | --- |
+| T7-0 总计划 | 完成（`7a5c369e`） | 本文 | 先于 T7 代码 |
+| T7-1 项目绑定通道 | **完成**（计划 `85500730` → 实现 `aeaff9c8` → 证据 `a8f1dd22` → CI 记录 `c6e5713e`） | `t7-1-project-binding-plan.md`、`t7-1-project-binding.md`、`t7-1-project-binding-verification/` | 真实 Chrome 5/5（P01–P05）；若提示变为非法/无提示，iframe 会导航到无 hash 文档（Host 会话仍存活，按 T6-4 重连）；CI #14 首败已保留、#15 成功 |
+| T7-2 设置与持久化 | **未开始** | 待写 `t7-2-*-plan.md` | 见 §3.2 冻结：四字段 `TerminalSettings`、`terminal-settings.ts` 固定文件、`settings`/`settings-save` 端点、设置面板；T6-5 扫描**仅**放行该模块固定文件读写并加结构断言 |
+| T7-3 启停细化与冲突矩阵 | **未开始** | 待写切片计划 | 二次 guard 复核与回滚（`ERR_TERMINAL_DEACTIVATE_RACE` / `ERR_TERMINAL_DEACTIVATE_ROLLBACK_FAILED`）、多页面/待审批/关闭中/重启用矩阵；165 夹具兼容 |
+| T7-4 外部修改提示与收口 | **未开始** | 待写切片计划；最终 `t7-05-project-binding-settings.md` | `externalChangeHint` + 锚点 `terminal-external-hint`；真实终端改文件 + Shell 保存/刷新/回收区集成测试；全套回归与 CI |
+
+**T7-2 开工前必须知道的现状**：
+
+- 当前 `packages/contracts/terminal.ts` 尚无 `TerminalSettings`/`ERR_TERMINAL_SETTINGS_SAVE_FAILED`；`plugins/terminal/host/` 无设置模块；`terminal-client.ts` 无 `settings`/`saveSettings`；终端页无设置 UI。
+- 当前 `apps/server/src/terminal-startup.ts` 的 `TerminalHostStartupOptions` 没有 `storeDir`；`apps/server/src/main.ts` 尚未向它传 `args.storeDir`。T7-2 需要从受信启动参数注入（与 §3.2 一致），**不能**从 HTTP 请求或环境变量读取路径。
+- 当前 T6-5 扫描禁止所有 Host 终端模块文件读写；T7-2 必须按 §3.2 第 5 条做**显式、最小**的等价修订并在证据中记录，不得删掉其它文件的禁令。
+- 改设置端点时复用 `terminal-extension.ts` 的逐请求 Origin/`Sec-Fetch-Site`/token/授权校验；不要新开未鉴权路由。
+- T7-2 起仍不新增依赖、不放宽 CSP/Origin/审批/T13 约束，不合并 `main`、不发布、终端默认关闭。

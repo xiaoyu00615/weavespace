@@ -105,3 +105,51 @@
 1. CI 已在 `0e85c387` 通过（run `51116734620`，#7 success，T6-3 两个新步骤均 success），结论已补记于上表；不合并 `main`。
 2. 进入 **T6-4 生命周期与恢复**：Dock 折叠/切页/刷新重新接入与缺口提示、停用守卫（`/api/terminal/guard` + Shell `setEnabled` 拒绝）、项目撤销/主机关闭/清理未确认、空态/错误/小尺寸 88px/可访问性完整矩阵；先写计划文档并提交 git。
 3. 之后 T6-5 安全与收尾（T13 完整负对照、日志/存储扫描、全套回归、T6 汇总）→ T7(05) → T8(06) → T9(FINAL 审计/合入/验收)。
+
+## 7. 工程交接注记（后续维护/接手用）
+
+### 7.1 代码落点（已实现）
+
+| 模块 | 文件/导出 | 职责与关键行为 |
+| --- | --- | --- |
+| 同源 API 客户端 | `apps/terminal/src/terminal-client.ts`：`createTerminalClient`、`TerminalClientFailure`、`decodeAttachEvent`、`TERMINAL_CLIENT_LIMITS` | token 仅存闭包（`bootstrap()` 调 `GET /api/session-token`）；请求统一 `credentials:'omit'`、`cache:'no-store'`、`redirect:'error'`；响应 `exactData` 精确解码；非 200 读 `errorCode` 并映射固定文案，404 兜底 `ERR_TERMINAL_DISABLED`；`attach` 逐行解码，单帧 ≤512 KiB、累积缓冲 ≤1 MiB、`output.seq` 必须 `lastSeq+1`（否则 `onFault`），`closed` 后正常结束 |
+| 输入队列与文案 | `apps/terminal/src/terminal-input.ts`：`splitInputChunks`、`TerminalInputQueue`、`normalizeTerminalSize`、`canWritePhase`/`canInterruptPhase`/`canRequestClose`/`closeButtonLabel`、`TERMINAL_COPY` | 4096 字节分块不拆代理对；队列上限 64 KiB，`ack()` 才出队；尺寸夹到 2–500 × 2–200；所有文案固定中文常量，UI 不拼接原始异常 |
+| xterm 控制器 | `apps/terminal/src/xterm-controller.ts`：`createXtermController` | xterm 5.5.0 + FitAddon 0.10.0；`allowProposedApi:false`、`scrollback:500`、`cursorBlink:false`、`convertEol:false`、`disableStdin:true`、字号 13、行高 1.15；`ResizeObserver` 去抖 150 ms 后 `fit` 并回调；仅 `interactive` 时转发 `onData`；`Ctrl+Shift+C` 在选中文本时用隐藏只读 textarea + `document.execCommand('copy')`；不加载 WebLinks/Clipboard/Search |
+| 页面与组件 | `apps/terminal/src/App.tsx`、`components/TerminalViewport.tsx`、`SessionTabs.tsx`、`NewSessionPanel.tsx`、`StatusBar.tsx`、`styles.css` | `App`：`bootstrap→status→projects/sessions`，`pendingApproval` 提示/取消，错误码与空态/不可用屏；`SessionTerminal`：`attach` 首帧 `reset` 后写 `buffer/output`、输入泵串行写并在 `accepted:false` 时 60 ms 重试、断线 800 ms 重连、`closed` 后刷新一次；新建面板默认项目/配置、`Escape` 取消 |
+| 入口与构建 | `apps/terminal/index.html`、`src/main.tsx` | 无内联脚本/事件/远程资源；**不包 `<StrictMode>`**；Vite 8 默认 TSX 变换（不装 `@vitejs/plugin-react`，`hmr:false`） |
+
+### 7.2 关键不变量
+
+- `attach` 帧到达顺序固定 `attached → buffer → output/state* → closed`；`buffer` 是快照，前端收到 `attached` 先 `controller.reset()`，避免重挂后旧行残留导致重复追加。
+- `write`/`resize`/`interrupt` 必须带当前 `generation`；阶段不是 `running` 时按钮禁用且客户端队列清空；`accepted:false` 只表示背压，不显示成功也不丢弃待发文本。
+- 终端页与 Shell 壳禁止：`localStorage`/`sessionStorage`/`postMessage`/`innerHTML`/`dangerouslySetInnerHTML`/`console.*`/`WebSocket`/`EventSource`/`XMLHttpRequest`/`sendBeacon`/`window.open`/绝对 URL；`fetch` 只允许出现在 `terminal-client.ts`。
+- 绝对不启用 WebLinksAddon（自动链接可造成外链/恶意链接）、不接 OSC52 剪贴板、不引入 `@xterm/addon-search` 等额外插件。
+- 真实 Chrome 交互测试要求先聚焦终端（`focusActiveTerminal()`）再发按键；Ctrl+C 与工具栏中断后要等 shell 提示符恢复再输入，避免测试时序误判。
+
+### 7.3 复现与验证
+
+```bash
+# 客户端 / 输入队列 / 静态 UI 断言
+node --experimental-strip-types --test --test-timeout=30000 \
+  tests/spikes/terminal/ui/terminal-client.test.mjs \
+  tests/spikes/terminal/ui/terminal-input.test.mjs \
+  tests/spikes/terminal/ui/t6-3-terminal-ui-static.test.mjs
+```
+
+真实 Chrome（真实 CMD 与 PowerShell 5.1，11 项）：
+
+```powershell
+$env:SPIKE_CHROME = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+$env:SPIKE_EVIDENCE = 'D:\Workspace\projects\weavespace\docs\evidence\terminal\<切片>-verification'
+node --experimental-strip-types tests/spikes/terminal/ui/t6-3-terminal-ui-browser.mjs
+```
+
+- 审批在浏览器脚本中使用**注入确认端口**（可控允许/拒绝），不冒充人工弹窗；真实弹窗证据归 T5 门禁 4 与 `terminal-local-approval-process.test.mjs`。
+- 滑块/视口变化需等待去抖（150 ms）后再断言 `cols/rows`；xterm 内部两个 `<style>` 由 xterm 自己创建，T13 负对照已将其与注入样式区分。
+
+### 7.4 交接注意
+
+- **CSP `style-src` 已是 `'self' 'unsafe-inline'`**（PRE §3.1 允许的唯一放宽）；不要因此放宽 `script-src`/`connect-src`。
+- **不要给 `apps/terminal` 重新包 StrictMode**：xterm 在双挂载 dispose 后会异步回调抛错；生产单挂载不受影响。
+- **不要把手势复制改成 `navigator.clipboard.writeText`**：跨源 iframe 没有 `allow="clipboard-write"`，控件策略会拒绝；当前 `execCommand('copy')` 已被真实 Chrome 验证。
+- 修改 `TerminalViewport` 的重连/缓冲逻辑时，保持“不自动新建、不重放输入/中断/关闭、不重复追加输出”；重连与缺口相关断言在 T6-4/T6-5 真实 Chrome 中延续验证。

@@ -56,3 +56,53 @@
 
 1. 等待 `93fe5d44`（及本证据提交）的 CI 运行结论并补记（尤其 `TERMINAL-T6 04 UI` 中新增的原生构建与真实进程步骤）。
 2. 进入 **T6-3 xterm 核心**：终端页安装并接入 xterm/fit（依赖许可/完整性审计）、真实 API 客户端、会话标签/新建/审批等待/输入输出/resize/Ctrl+C/粘贴复制/重连展示与样式锚点；真实 Chrome 与 Windows CMD + PowerShell 5.1 验证。
+
+## 5. 工程交接注记（后续维护/接手用）
+
+### 5.1 代码落点（已实现）
+
+| 关注点 | 文件/函数 | 说明 |
+| --- | --- | --- |
+| 精确请求解码 | `packages/contracts/terminal.ts` | `TERMINAL_UI_LIMITS`、`TERMINAL_BUFFER_BYTES`、`TERMINAL_INPUT_BYTES`、`TERMINAL_OUTPUT_BYTES`、`TERMINAL_APPROVAL_TTL_MS`、`TERMINAL_SHUTDOWN_MS`；`decodeTerminalCreateIntent/EmptyRequest/AddressRequest/WriteRequest/ResizeRequest/CloseRequest`；`exactData`、`opaqueId`、`validTerminalInput`、`validTerminalSize`；`TERMINAL_ERROR_MESSAGES`、`terminalErrorMessage` |
+| action 分发与 HTTP 映射 | `plugins/terminal/host/terminal-wire.ts`：`decodeTerminalAction`、`terminalOk`、`terminalFail`、`terminalHttpStatus` | `create` 只接受 `cmd`/`windows-powershell-5.1`（`powershell-7` 返回 400 `INVALID`）；未知 action 404 `NOT_FOUND` |
+| 控制器 | `plugins/terminal/host/terminal-console.ts`：`createTerminalConsole` | 组合既有 `createSessionSupervisor`、`createTerminalApprovalGate`、`createTerminalLocalApproval`、`createTerminalRuntimeBinding`、`createTerminalLifecycle`、`createTerminalShutdownPolicy`；`principalKey = sha256('weavespace-terminal-ui-v1:' + actorId + ':' + terminalOrigin)`；输出泵 16 ms；`appendOutput`/`tailByBytes` 维护 64 KiB 缓冲；`ensureClose` 的 `closeJob` 幂等；`shutdownConsole` 广播终态后释放订阅者；`close()` 在 `unconfirmed` 时抛错 |
+| 扩展鉴权 | `plugins/terminal/host/terminal-extension.ts`：`createTerminalExtension` | 每个请求校验 `origin === configuredTerminalOrigin && secFetchSite === 'same-origin' && isAuthorized() && !signal.aborted`；`create`/`close` 在 `await` 后复核；`attach` 用受信 `request.stream(event)`，返回 `streamHandled:true` 后服务端不再追加 result 帧 |
+| 启动装配 | `apps/server/src/terminal-startup.ts`：`createTerminalHostStartup` | 可用性探测（平台/build/原生启动器/node-pty）；`factory` 在收到 deps 时创建控制器；`guard.activity()` 只读；`resolvePtyModuleEntry` 优先显式注入，否则 `createRequire(import.meta.url).resolve('node-pty')` |
+| 启动参数 | `apps/server/src/startup-args.ts` | `--terminal`/`--terminal-origin` 成对、仅 managed、精确回环 origin、端口与 Host 不同；错误码 `ERR_STARTUP_INVALID_TERMINAL` |
+| 服务端接线 | `apps/server/src/server.ts`、`local-host-extensions.ts`、`main.ts` | 扩展请求填受信 `origin`/`secFetchSite`；`POST /api/terminal/guard` 校验 token、允许 Origin（默认 `http://<Host>` + `VITE_DEV_ORIGINS`）、`Sec-Fetch-Site`（缺失允许，出现则仅 `same-origin`/`none`）、精确 `{}`；终端命名空间未启用统一 404 `{status:'unavailable'}`；`stream()` 帧 ≤512 KiB、写缓冲 >256 KiB 触发背压中止 |
+| 本机审批 | `plugins/terminal/host/terminal-local-approval.ts` | 标题「WeaveSpace - 终端执行授权」、按钮「允许本次启动」、消息含「以当前操作系统用户权限运行，项目目录不是安全沙箱」；单飞（`active` 未结算前拒绝新审批）；批准前/后都校验项目根身份（`rootIdentity/contextId/canonicalRoot`）一致 |
+
+### 5.2 关键行为与不变量
+
+- **会话状态机**（`session-state.ts`）：`pendingApproval → starting → running → closing → closed|failed`；`generation` 从 1 起、请求必须匹配；状态与 `faulted` 通过 `state` 帧通知。
+- **创建语义**：同 `operationId` 同项目/配置 → `replayed`；不同项目/配置 → 409 `CONFLICT`；已有待审批 → 409 `BUSY`；`maxActive=8` 满或账本满 → 409 `CAPACITY`；项目不可用/无 read 或 write 授权 → 403 `PROJECT_UNAVAILABLE`；`projects` 列表同样按 READY + read/write 授权实时计算，绝不返回路径。
+- **attach 帧序**：`attached(session, gap)` → `buffer(text)` → `output(seq,text)`/`state(phase,faulted)`* → `closed(phase,cleanup)`。`gap = 累计输出字节 > 缓冲保留字节`；缓冲快照 ≤65536 UTF-8 字节；`seq` 每会话从 1 递增；流断开不杀会话、不重放输入。
+- **关闭**：`closeSession` 任何阶段可调用；`ensureClose` 复用同一 `closeJob`；结果为 `released` 或 `unconfirmed`（`restartRequired:true, code:'terminal-cleanup-unconfirmed'`）；关闭后写/中断/resize 因阶段非 `running` 返回 409 `NOT_RUNNING`；重复 `close` 返回同一 cleanup。
+- **Host 关停**：`shutdownConsole()` 先置 `sealed`、清泵、等 `policy.shutdown()`（15 s），再向所有订阅者发终态 `closed`；`close()` 清理未确认抛错由 Host 记录，不假装成功。
+- **可用性**：`status` 在 `available:false` 仍 200 返回 reason；其余会话端点在非 `ready` 时返回 501（`unavailableSessionReply`），封存/关闭 503。
+
+### 5.3 复现与验证
+
+```bash
+# 纯契约/控制器/启动/HTTP
+node --experimental-strip-types --test --test-timeout=45000 \
+  tests/spikes/terminal/contracts/terminal-wire.test.mjs \
+  tests/spikes/terminal/contracts/terminal-console.test.mjs \
+  tests/spikes/terminal/contracts/terminal-startup.test.mjs \
+  tests/spikes/terminal/contracts/terminal-host-extension.test.mjs
+
+# 真实 Windows 进程（需先构建原生启动器；根 node-pty 已锁定 1.1.0）
+node tools/build-terminal-launcher-native.mjs
+node --experimental-strip-types --test --test-timeout=120000 tests/native/terminal-host-extension-process.test.mjs
+```
+
+- 证据目录 `t6-2-host-api-console-verification/`：`red-first.tap`、`new-tests.tap`、`existing-regression.tap`、`dev-config-launcher.tap`、`gates.txt`、`p0-excerpts.txt`。
+- 真实进程用例 `T62-P01` 走真实 `createShellServer` + 生产 `createWindowsPtyAdapter` 启动 CMD；**审批用注入确认端口自动批准**，不冒充人工弹窗。
+
+### 5.4 交接注意
+
+- 新增终端 action 必须：加入 `terminal-wire.ts` 的 `decodeTerminalAction` 与 `terminal-extension.ts` 的 `ACTIONS`，复用同一鉴权链（Origin/Sec-Fetch-Site/token/授权），错误只返回固定码；不得在请求体里接受 cwd/命令/env/PID/审批标志。
+- 不要把审批 TTL（60 s）、关停等待（15 s）、缓冲（64 KiB）、输出上限（128 KiB）改大来“避免超时/缺口”；改变这些属于契约变更，需先改计划与证据。
+- `stream()` 的 512 KiB 帧上限与 256 KiB 写缓冲背压由 `server.ts` 统一控制；`attach` 的 `streamHandled:true` 是流式扩展结束标记，不要删。
+- 扩展在 `await` 之后必须复核 `request.isAuthorized()`/`request.signal.aborted`；这是 T6-2 已测安全不变量。
+- 真实进程测试依赖已构建的原生启动器产物与根 `node-pty`；CI 中由 `node tools/build-terminal-launcher-native.mjs` 步骤完成构建；本机 Node 版本变化时不要改测试里的固定版本断言来掩盖。

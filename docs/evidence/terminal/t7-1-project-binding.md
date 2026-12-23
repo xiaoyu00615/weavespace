@@ -98,3 +98,50 @@ T7-1 按要求先提交计划，再写红测并保留首败，然后实现“She
 ## 7. 下一步
 
 按 T7 总计划进入 **T7-2 设置与持久化**：先提交 T7-2 切片计划到 git，再写红测与实现（设置契约、`terminal-settings.ts` 固定文件、`settings`/`settings-save` 端点、设置面板、字号/光标应用、T6-5 扫描等价修订），继续保留首败、固定 SHA 与齐全回归。
+
+## 8. 工程交接注记（后续维护/接手用）
+
+### 8.1 全链路代码位置（已实现）
+
+| 环节 | 文件/函数 | 行为 |
+| --- | --- | --- |
+| 纯契约 | `packages/contracts/terminal-binding.ts`：`TERMINAL_PROJECT_HINT_MAX`、`normalizeTerminalProjectHint`、`terminalProjectHash`、`parseTerminalProjectHash` | 提示 1–128 字符、无控制字符及 `/ \ :`、不得首尾空白；hash 只接受 `#project=<encodeURIComponent(id)>` 且重编码后与原文完全一致；纯模块（无 DOM/网络/存储/日志） |
+| 输入契约 | `packages/contracts/types.ts` 的 `BottomPanelInput` | 可选 `activeProjectId?: string \| null`；注释明确“非敏感提示、不是授权” |
+| 白名单 | `apps/shell/src/capabilities/bottom-panels.ts`：`renderBottomPanelSafely` | 构造 `{visiblePaneCount, activeProjectId?}`；提示非法则不包含该键；对象 `Object.freeze` 后传给 `panel.render`；其它输入字段（路径、token、会话等）全部丢弃 |
+| Dock 传递 | `apps/shell/src/components/dock/BottomDock.tsx`、`BottomPanelContent.tsx` | `BottomDock` 传 `state.activeProjectId ?? null`；`BottomPanelContent` 接收可选 `activeProjectId` 并透传给白名单函数；未改 Dock 业务逻辑 |
+| 终端壳 | `plugins/terminal/client.tsx`、`plugins/terminal/ui/terminal-frame.tsx`：`TerminalFrame({activeProjectId})` | `render(input)` 只转交 `input.activeProjectId`；`TerminalFrame` 用 `origin + '/' + terminalProjectHash(normalizeTerminalProjectHint(activeProjectId))` 生成 `src`；`iframe` 无 `allow`/`sandbox`；origin 校验失败渲染 `terminal-frame-unavailable` |
+| 终端页 | `apps/terminal/src/App.tsx`：`shellProjectHint`、`matchedShellProject`、`recommendedProjectId`、`hashchange` 监听；`components/NewSessionPanel.tsx`：`projectTouched`、`recommendedProjectId`、`recommendedFollowsShellProject` | 启动解析 + `hashchange` 更新提示；仅当提示在 Host `projects` 列表中存在时采用（`matchedShellProject`），否则回退第一项；`recommendedFollowsShellProject` 决定文案；用户手动改项目后 `projectTouched=true`，新提示不覆盖；创建仍只发用户当前选中的 `projectId` |
+
+### 8.2 关键不变量（修改时必须保持）
+
+- **提示不是授权**：`create` 仍由 Host 校验 `projectInfo`（READY + read/write 授权）并走每会话原生审批；伪造/未知/未授权提示只影响默认选中，不产生任何权限。
+- **已有会话不变**：`activeProjectId`/hash 变化不触发 `create`/`close`/`attach`，不改变运行中会话的 `projectId`/cwd/标签/输出。
+- **不新增传输面**：无 query、无 token/capability、无 `postMessage`、无存储；iframe 地址只有 `origin + '/'` 与 `origin + '/#project=<编码ID>'` 两种形态。
+- **非法/缺失提示不留痕**：输入非法时 `TerminalFrame` 输出 `origin + '/'`；浏览器实测 hash 从有到无不保留旧片段。
+- **首败对应的浏览器行为**：合法提示间切换（hash→hash）不重建文档；移除提示（hash→无 hash）会使 iframe 导航到 `/` 并重建执行上下文，Host 会话仍存活；浏览器自动化在重建后需重新绑定 CDP 上下文（脚本 `bindTerminalContext`），这不是产品缺陷，但新增提示类 UI 时要考虑该刷新。
+- 测试夹具 `apps/shell/test-fixtures/t7-1-project-binding.{html,tsx}` 起真实 Host（受控审批端口 + 内存项目存储）和真实 `TerminalFrame` + 真实终端页，用 `renderBottomPanelSafely` 走白名单链路；不要在测试里绕过白名单直接塞 `src`。
+
+### 8.3 复现与验证
+
+```bash
+node --experimental-strip-types --test --test-timeout=30000 \
+  tests/spikes/terminal/contracts/terminal-binding.test.mjs \
+  tests/spikes/terminal/ui/t7-1-project-binding-static.test.mjs \
+  tests/suites/156-ui-f04-02-bottom-panel.test.ts
+```
+
+```powershell
+$env:SPIKE_CHROME = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+$env:SPIKE_EVIDENCE = 'D:\Workspace\projects\weavespace\docs\evidence\terminal\t7-1-project-binding-verification'
+node --experimental-strip-types tests/spikes/terminal/ui/t7-1-project-binding-browser.mjs
+```
+
+- 证据目录 `t7-1-project-binding-verification/`：`red-first.tap`、`t7-1-pure.tap`、`terminal-pure-regression.tap`、`t7-1-ui-browser-summary.json`、`t7-1-browser-first-failure-summary.json`、`t7-1-browser-stdout.txt`、T6-1/T6-3/T6-4/T6-5 回归 stdout、`lifecycle-165-stdout.txt`、`p0-excerpts.txt`、`gates.txt`、`dev-config-launcher.tap`。
+- 测试会生成临时 Chrome 配置目录（`chrome-profile-t71-*`）和临时 store；运行结束应清理，未入库。
+
+### 8.4 交接注意
+
+- 不要改成“父页面直接传 `src` 或项目路径”；只能经 `BottomPanelInput` 白名单 + 规范化 hash。不要新增第二个 hash 参数（如 profile/命令/路径），`parseTerminalProjectHash` 只认单一 `#project=` 且严格规范编码。
+- HTML 片段（fragment）不会发给服务器；不要改成 query 参数（会进代理日志/Referer 风险）。
+- T7-2 接入“是否跟随当前项目”开关时：`followActiveProject=false` 应回退第一项（并更新提示文案），用户手改优先、提示匹配优先；保持 `projectTouched` 语义与现有静态/Chrome 断言。
+- 修改 `App.tsx` 的项目默认算法或 `TerminalFrame` 的 src 生成后，至少重跑：`terminal-binding.test.mjs`、T7-1 静态、T7-1 真实 Chrome、T6-3/T6-5 真实 Chrome（确认无 hash 夹具的 T6-5 仍断言 URL 无 hash）、T6-5 扫描、全量 P0。

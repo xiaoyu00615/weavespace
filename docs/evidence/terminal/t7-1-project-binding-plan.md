@@ -188,3 +188,20 @@
 - 本计划先于代码提交并推送；红测/首败与固定提交结果均有原始日志。
 - §4 全部新测试与等价更新通过；T7-1 真实 Chrome P01–P04 全绿；T6 全套回归与全量 P0、typecheck/build、CI 通过。
 - `t7-1-project-binding.md` 与证据目录完成；工作区干净、`main` 未动、未发布、DSH 关闭、终端默认仍关闭。
+
+## 9. 实施对照（T7-1 已完成，计划 → 实际）
+
+> 本节为事后对照，不改写上文计划原文；详细实现、证据与首败见 `t7-1-project-binding.md`。
+
+| 计划要点 | 实际落点 | 结果 |
+| --- | --- | --- |
+| 共享纯解析契约 | `packages/contracts/terminal-binding.ts`：`TERMINAL_PROJECT_HINT_MAX=128`、`normalizeTerminalProjectHint`、`terminalProjectHash`、`parseTerminalProjectHash` | 已实现；`terminal-binding.test.mjs` 覆盖往返、非法字符、非规范编码/额外参数拒绝 |
+| `BottomPanelInput.activeProjectId` 与白名单 | `packages/contracts/types.ts`、`apps/shell/src/capabilities/bottom-panels.ts`：`renderBottomPanelSafely` 只放行合法 `activeProjectId`（非法不带该键），对象冻结、其余字段丢弃 | 已实现；`156-ui-f04-02-bottom-panel.test.ts` 等价扩展，旧字段丢弃断言保留 |
+| Dock → 面板内容 → 终端壳 | `BottomDock.tsx`、`BottomPanelContent.tsx`、`plugins/terminal/client.tsx`、`plugins/terminal/ui/terminal-frame.tsx`：`src = origin + '/' + terminalProjectHash(normalize(activeProjectId))` | 已实现；无 query/token/capability/allow/sandbox/postMessage |
+| 终端页只当不可信提示 | `apps/terminal/src/App.tsx`：`parseTerminalProjectHash(location.hash)` + `hashchange` 监听；仅当提示在 Host `projects` 中命中时作为 `recommendedProjectId`，否则第一项；`NewSessionPanel.tsx` 的 `projectTouched` 防覆盖；提示文案「默认跟随当前项目，可更改」/「默认选中第一项，可更改」，锚点 `terminal-new-project-hint` | 已实现；未自动 `create`、未写存储、无消息桥；已有会话项目绑定不变 |
+| 测试与等价更新 | 新 `terminal-binding.test.mjs`、`t7-1-project-binding-static.test.mjs`、真实 Chrome `t7-1-project-binding-browser.mjs`（P01–P05）；等价更新 `terminal-frame.test.mjs`、`terminal-contract.test.mjs`、`t6-3-terminal-ui-static.test.mjs`、`t6-5-log-storage-scan.test.mjs`、`156-ui-f04-02-bottom-panel.test.ts` | 纯/白名单 **12/12**、终端纯回归 **292/292**、真实 Chrome **5/5**、T6 全套真实 Chrome 回归与 165 **16/16**、P0 **3561** 全通 |
+| 真实 Chrome 导航风险 | 合法项目 hash→hash 验证**不重载**（P02：文档标记保留、上下文不变、iframe 元素同引用、无新增 token/sessions 请求）；非法/无提示（hash→无 hash）会导航文档，P03 测试重绑上下文后通过；Host 会话仍存活 | 首败保留（`t7-1-browser-first-failure-summary.json`/`-stdout.txt`）；未把“切换项目重载终端”当通过；边界写入结果文档 §4.2 |
+| 额外补充 | 计划列 P01–P04，实际增加 `P05-no-token-leak-or-hidden-io`（存储为空、iframe 地址无 query、无令牌/根路径/标记泄漏、仅两个回环 origin） | 未放宽任何既有断言 |
+| CI | `.github/workflows/terminal-04-ui.yml` 新增 T7-1 纯/静态与真实 Chrome 步骤；纯计划提交 `85500730` 触发 #14 失败（无权限取日志，保留事实），实现/证据提交 #15 成功（run 51372845803） | 记录在结果文档 §4.5 与 §6 |
+
+**后续接手提示**：T7-2 要实现“是否跟随当前项目”设置后，`App.tsx` 的 `recommendedProjectId` 需要按 `followActiveProject` 决定是否采用提示；`NewSessionPanel` 还要接 `defaultProfileId`（字号/闪烁在控制器应用）。不要破坏 `projectTouched`、提示非法回退、提示不授权等既有行为与测试。

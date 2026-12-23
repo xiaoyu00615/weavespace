@@ -302,3 +302,37 @@ CI 工作流调整（T6-1 起）：主工作流 `shell-build` 增加 `npm ci --p
 - 不提供跨 Host 重启恢复、不提供跨设备/跨用户共享、不做 PS7、Git Bash、WSL、分屏/搜索。
 - 若 T6-3 实测 xterm 在冻结 CSP（无 `'unsafe-inline'` style）下无法完整渲染，只允许按 §3.1 记录并最小放宽 `style-src`，不得放宽 `script-src`/`connect-src`/`frame-ancestors`。
 - 终端页面关闭后 Host 会话持续运行直到用户结束或 Host 关闭（§5）；UI 在空态与状态栏提示「会话由应用持有，关闭页面不会自动结束」。
+
+## 12. 工程交接注记（实现落点与后续变更索引）
+
+> 本 PRE 是 T6 开工前的冻结文档，正文保留当时的契约原文；实际落地以当前代码/测试与各切片结果文档为准。下列对照帮助新接手者从 PRE 跳到代码和已记录的变更。
+
+### 12.1 PRE 契约 → 代码落点
+
+| PRE 条目 | 落点文件/符号 |
+| --- | --- |
+| §2 端口与启动参数 | `tools/dev/v01-config.mjs`、`tools/dev/v01-launcher.mjs`、`apps/server/src/startup-args.ts`、`apps/server/src/terminal-startup.ts`、`apps/server/src/main.ts` |
+| §3 安全头与 Vite 严格性 | `packages/contracts/terminal-origin.ts`（`terminalSecurityHeaders`、`shellSecurityHeaders`）、`apps/terminal/vite.config.ts`、`apps/shell/vite.config.ts` |
+| §4 wire 契约、错误码、端点 | `packages/contracts/terminal.ts`、`plugins/terminal/host/terminal-wire.ts`、`terminal-extension.ts`、`terminal-console.ts`；`apps/server/src/server.ts`（guard 与命名空间 404） |
+| §5 UI 主体与 principalKey | `plugins/terminal/host/terminal-console.ts`：`sha256('weavespace-terminal-ui-v1:' + actorId + ':' + terminalOrigin)` 与 `contextId` |
+| §6 Profile、审批、可用性 | `terminal-console.ts`、`terminal-local-approval.ts`、`terminal-startup.ts`、`windows-launch-support.ts` |
+| §7 文件与组件清单 | `apps/terminal/**`、`plugins/terminal/**`、`packages/contracts/**`、`apps/server/src/**`、`tools/dev/**`（实际文件名与职责见各切片证据文档） |
+| §8 界面状态、文案、锚点 | `apps/terminal/src/terminal-input.ts`（`TERMINAL_COPY`）、`App.tsx`、`components/*`、`styles.css` |
+| §9 既有测试影响清单 | 实际落点：`tests/spikes/terminal/**`、`tests/suites/156-ui-f04-02-bottom-panel.test.ts`、`tests/dev/v01-*.test.mjs`、`tests/browser/165-ui-f06-03a-lifecycle.test.mjs` |
+| §10 切片与退出条件 | 各切片计划/结果文档：`t6-1-*` … `t6-5-*`；收口汇总：`t6-closeout-summary.md` |
+
+### 12.2 已记录的契约调整（不改写 PRE 正文）
+
+| PRE 原约定 | 实际变化 | 记录位置 |
+| --- | --- | --- |
+| §3.1 终端 `style-src 'self'` | 实测 xterm 5.5 运行时写内联样式，按 §3.1 的“仅允许放宽 `style-src`”条款改为 `style-src 'self' 'unsafe-inline'`；其余指令不变 | `t6-3-xterm-core.md` §2、`t6-5-security-closeout.md` |
+| §6 “默认当前项目”收窄为默认 `projects` 第一项 | T7-1 通过 `BottomPanelInput.activeProjectId` + `origin + '/#project=<id>'` 重新恢复“默认跟随 Shell 当前项目”，仍为非凭据提示、不改变授权；`TerminalFrame` 在无提示/非法提示时仍输出 `origin + '/'` | `t7-05-project-binding-settings-plan.md` §3.1、`t7-1-project-binding.md` |
+| §4.3 停用守卫（T6-4 实现） | `apps/shell/src/capabilities/terminal-guard.ts` 解析真实 `/api/terminal/guard` 的 `activity`（含 `state:'known'` 或兼容四字段），其它畸形仍 fail-closed；Shell 注册表在 `setEnabled(false)` 前检查 | `t6-4-lifecycle-recovery.md` §2 |
+| §6/T6-2 关闭与清理 | `terminal-console.ts` 的 `close()` 在清理未确认时抛错；`close` 端点幂等返回 `released`/`unconfirmed` 诊断 | `t6-2-host-api-console.md`、`t6-4-lifecycle-recovery.md` |
+| T6-5 大输出（T6-2 下层 Worker） | `windows-pty-worker.ts` 增加 64 KiB 高水位 `pause()` / 32 KiB 低水位 `resume()`，保留 128 KiB 硬上限 | `t6-5-security-closeout.md` |
+| 计划中的 T7 设置/启停/外部修改 | **尚未实现**，见 `t7-05-project-binding-settings-plan.md` §3.2–§3.4 与 §9 状态表（T7-2..T7-4 未开始） | `t7-05-project-binding-settings-plan.md` |
+
+### 12.3 交接注意
+
+- 若 PRE 正文与代码/结果不一致，以结果文档 §“工程交接注记”和当前代码为准；新增变更请同步更新对应切片的结果文档，而不是回改 PRE 原文。
+- 后续切片（T7-2 起）若需改变端口、头部、错误码、常量或审批文案，属于契约变更，必须先写计划文档并说明影响与等价测试更新，再提交代码。

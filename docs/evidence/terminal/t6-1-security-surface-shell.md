@@ -79,3 +79,50 @@ CI（GitHub Actions，head `733fefaa`）：`TERMINAL-T6 04 UI security surface` 
 - 本片未实现任何 Host 终端 API/会话控制器/guard 路由（T6-2），未引入 xterm（T6-3），Shell 停用守卫与生命周期恢复属 T6-4，完整 T13 套件与收尾属 T6-5。
 - 终端页仍为静态骨架；启用终端仅在显式 `--terminal` 的 dev/preview 下出现 iframe，默认关闭。
 - 生产路由未开放、未合并 `main`、未发布、DSH 关闭。下一步 T6-2 按 PRE §4 契约实现 Host 接口与会话控制器（同样先写计划文档并提交）。
+
+## 7. 工程交接注记（后续维护/接手用）
+
+### 7.1 代码落点（已实现）
+
+| 关注点 | 文件/函数 | 说明 |
+| --- | --- | --- |
+| 安全头唯一来源 | `packages/contracts/terminal-origin.ts`：`parseLoopbackOrigin`、`resolveTerminalOrigin`、`terminalSecurityHeaders`、`shellSecurityHeaders` | 头值只在这里生成，Vite 配置与测试都引用；**不要在 Vite/服务端另写字面头** |
+| 终端 Vite 头与端口 | `apps/terminal/vite.config.ts` | `WS_SHELL_ORIGIN` 缺失/非法直接抛错；`WS_TERMINAL_PORT` 默认 `5196`；`hmr:false`；dev/preview 都调用 `terminalSecurityHeaders` |
+| Shell 头与 meta 注入 | `apps/shell/vite.config.ts`：`readTerminalOrigin`、`injectTerminalOriginMeta`、`terminalOriginMetaPlugin` | dev 用 `transformIndexHtml`，preview 用 `configurePreviewServer` 中间件；读取 `WS_TERMINAL_ORIGIN` 时必须同时有合法 `WS_SHELL_ORIGIN` 且端口不同 |
+| 终端 iframe 外壳 | `plugins/terminal/client.tsx`、`plugins/terminal/ui/terminal-frame.tsx`：`configuredTerminalOrigin()`、`resolveTerminalOrigin`、`terminalProjectHash` | 先读 `<meta name="ws-terminal-origin">`，否则 `__WS_TERMINAL_ORIGIN__`；校验失败渲染 `terminal-frame-unavailable`；成功只产出 `origin + '/'` 或（T7-1 起）`origin + '/' + '#project=...'`；不设 `allow`/`sandbox` |
+| 启动器参数 | `tools/dev/v01-config.mjs`、`v01-launcher.mjs` | `--terminal` 仅 `all`/`preview`；`--terminal-port` 必须与 `--terminal` 同用且与 Host/Shell 端口不同；`childEnv` 先删继承的 `WS_TERMINAL_ORIGIN`/`WS_SHELL_ORIGIN` 再注入 |
+
+**T6-1 之后的变化（以现行值为准）**：
+
+- T6-3 真实 Chrome 实测 xterm 5.5 运行时写内联样式，经 PRE §3.1 允许将终端 `style-src` 最小放宽为 `style-src 'self' 'unsafe-inline'`；本文 §2 保留 T6-1 当时的 `style-src 'self'` 原文，实际现行头以 `terminalSecurityHeaders` 为准（`script-src 'self'`、`connect-src 'self'`、`frame-ancestors <Shell origin>` 等未变）。
+- T7-1 后 `TerminalFrame` 的 `src` 仍只有两种：无有效提示 `origin + '/'`；有效项目提示 `origin + '/#project=' + encodeURIComponent(id)`；不允许 query、token、capability、路径。
+
+### 7.2 关键不变量
+
+- 终端页响应**没有** `X-Frame-Options`、**没有** `Access-Control-Allow-Origin`；Shell 响应**必须**有 `X-Frame-Options: DENY` 与 `frame-ancestors 'none'`。
+- `frame-ancestors` 是精确 Shell origin；`frame-src` 是精确终端 origin 或 `'none'`；不得出现 `*` 或端口通配。
+- Shell 与终端页之间无 `postMessage`、无写桥、无令牌传递；`Configured terminal origin` 只来自受信启动配置（meta/define），不来自 HTTP 请求。
+- 默认关闭：未传 `--terminal` 时 Shell 不注入 meta，`terminal-frame.tsx` 渲染 `终端服务未启用` 兜底，不创建 iframe。
+
+### 7.3 复现与验证
+
+```bash
+# 纯契约/静态
+node --experimental-strip-types --test --test-timeout=30000 \
+  tests/spikes/terminal/contracts/terminal-origin.test.mjs \
+  tests/spikes/terminal/contracts/terminal-frame.test.mjs \
+  tests/spikes/terminal/contracts/terminal-registry.test.mjs \
+  tests/spikes/terminal/contracts/terminal-contract.test.mjs
+
+# 开发配置 + 启动器联调（需 Windows 临时目录）
+TEMP='C:\Users\Administrator\AppData\Local\Temp' TMP='C:\Users\Administrator\AppData\Local\Temp' TMPDIR='C:\Users\Administrator\AppData\Local\Temp' \
+npm run test:dev-launcher
+```
+
+真实 Chrome 负对照：`SPIKE_EVIDENCE=<证据目录> SPIKE_CHROME=<chrome.exe> node --experimental-strip-types tests/spikes/terminal/security/t6-1-terminal-surface-browser.mjs`；其纯静态头断言在 `tests/spikes/terminal/contracts/terminal-origin.test.mjs`，头值变更必须同步改动测试，但不得放宽断言。
+
+### 7.4 交接注意
+
+- 不要为“方便调试”给终端页加 `X-Frame-Options` 或 `ACAO`，也不要扩大 `frame-ancestors`/`frame-src`。
+- 修改安全头后至少重跑：`terminal-origin.test.mjs`、`terminal-frame.test.mjs`、T6-1 真实 Chrome、T6-5 扫描；并同步检查 `t6-1-security-surface-verification/` 与 CI（`terminal-04-ui.yml` 的 Chrome 步骤会校验实际响应头）。
+- `apps/shell/vite.config.ts` 与 `apps/terminal/vite.config.ts` 对缺失环境变量是 fail-closed（抛错），不要改成静默回退。

@@ -77,3 +77,24 @@ T6 按“先写计划并提交 git、再先红后绿实现、固定 SHA 证据�
 - 对照设计 §9.1（8 项）、§9.2（5 项）、§9.3（质量）均有实现文件、自动化/真实 Chrome/Windows 证据与固定 SHA，无未解释红线项；T6-5 发现并修复 1 个真实大输出缺陷后回归全绿。**建议判定 T6（04 UI）门禁通过**，可进入 T7（05 项目绑定与设置）。
 - 仍需用户确认：是否同意 T6 结论并继续 T7；是否在后续阶段安排固定 Node 22.23.5 CI 上复跑 `terminal-native-owner` 全套（终端专用 CI 当前未包含该历史原生 owner 套件）；真实人工审批仍以 T5 门禁 4 证据为准。
 - 下一步（T7 之前先写计划并提交 git）：项目绑定、设置页、启停策略细化、重载/关闭/外部修改冲突、复杂设置；之后 T8（06）、T9（FINAL 独立审计/批准合入 main/本机验收）。
+
+## 9. 工程交接索引（2026-12-23 补充）
+
+> 用途：T6 完成后接手、或进入 T7 时快速定位代码/契约/测试/证据。各切片结果文档末尾均有“工程交接注记”，给出该切片代码落点、不变量、复现命令与注意点；本节只做总索引。
+
+- **当前状态**：T6-1..T6-5 完成并固定 SHA 归档；T7 总计划 `t7-05-project-binding-settings-plan.md` 已提交；**T7-1 项目绑定提示通道已完成**（`t7-1-project-binding.md`），**T7-2 设置与持久化尚未开始**；未合并 `main`、未发布、DSH 关闭、终端默认仍关闭。
+- **按主题找代码**：
+  - 安全头/origin/项目提示契约：`packages/contracts/terminal-origin.ts`、`terminal-binding.ts`、`terminal.ts`；Shell 壳与 Vite：`plugins/terminal/ui/terminal-frame.tsx`、`plugins/terminal/client.tsx`、`apps/shell/vite.config.ts`、`apps/terminal/vite.config.ts`。
+  - Host 接口/控制器/启动：`plugins/terminal/host/terminal-extension.ts`、`terminal-console.ts`、`terminal-wire.ts`、`terminal-startup.ts`、`apps/server/src/{startup-args.ts,server.ts,main.ts,local-host-extensions.ts}`。
+  - 终端页：`apps/terminal/src/{App.tsx,terminal-client.ts,terminal-input.ts,xterm-controller.ts,components/*,styles.css}`。
+  - Shell 守卫/面板白名单：`apps/shell/src/capabilities/{terminal-guard.ts,registry.ts,bottom-panels.ts}`、`apps/shell/src/components/dock/{BottomDock.tsx,BottomPanelContent.tsx}`。
+  - 开发启动器：`tools/dev/{v01-config.mjs,v01-launcher.mjs}`。
+- **按层次跑测试**：
+  - 纯/静态：`tests/spikes/terminal/contracts/*.test.mjs`（排除本机 Node 版本固定断言 `terminal-native-owner.test.mjs`）、`tests/spikes/terminal/ui/{terminal-client,terminal-input,t6-3-terminal-ui-static,t6-4-terminal-lifecycle-static,t7-1-project-binding-static}.test.mjs`、`tests/spikes/terminal/security/t6-5-log-storage-scan.test.mjs`、`tests/suites/156-ui-f04-02-bottom-panel.test.ts`。
+  - 真实进程：`tests/native/terminal-host-extension-process.test.mjs`（需先 `node tools/build-terminal-launcher-native.mjs`）。
+  - 真实 Chrome：`tests/spikes/terminal/security/t6-1-terminal-surface-browser.mjs`、`tests/spikes/terminal/ui/{t6-3-terminal-ui-browser,t6-4-terminal-lifecycle-browser,t7-1-project-binding-browser}.mjs`、`tests/spikes/terminal/security/t6-5-t13-render-browser.mjs`（均需 `SPIKE_CHROME`、`SPIKE_EVIDENCE`）。
+  - 165 生命周期：`tools/browser/run-ui-f06-03a-lifecycle.ps1`（Windows PowerShell 5.1 + `GITHUB_*`/`RUNNER_TEMP`；跑前清理 `apps/shell/**/__lifecycle_fixture.*`）。
+  - 全量：`npm run test:p0`（本机设 `TEMP/TMP/TMPDIR` 为 Windows 临时目录）；类型/构建：`npm run typecheck`、`typecheck:apps`、`npm --prefix apps/terminal run typecheck`、`build:shell`、`build:terminal`、`git diff --check`。
+- **证据约定**：每个切片的 `*-verification/` 保留 `red-first.tap`、通过 TAP、Chrome summary/stdout、`gates.txt`、`p0-excerpts.txt`；固定实现 SHA 记录在结果文档头部与验证表中；首败/缺陷（如 T6-5 大输出、T7-1 上下文重建、CI #14）必须保留并在文档说明。
+- **继续 T7 前读三份**：`t7-05-project-binding-settings-plan.md`（特别是 §3.2 设置契约与 §6 既有测试等价影响、§9 执行状态）、`t7-1-project-binding.md` §8、`t6-5-security-closeout.md` §8（扫描规则与唯一待开放例外）。
+- **红线复述**：不改安全头/审批/权限/CSP（除已记录的最小 `style-src` 放宽）；不加 `postMessage`/存储/日志；不默认启用、不合并 `main`、不发布；每切片先写并提交计划。

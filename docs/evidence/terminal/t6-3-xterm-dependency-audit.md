@@ -37,3 +37,27 @@ found 0 vulnerabilities
   - `@xterm/addon-fit`: `LICENSE`、`README.md`、`lib/addon-fit.js`、`lib/addon-fit.js.map`、`src/`、`typings/`、`package.json`。
 - 安装后审计：`npm audit --prefix apps/terminal --omit=dev` → `found 0 vulnerabilities`。
 - 未新增其他运行时依赖；未引入 WebLinks/Clipboard/Search 附加组件。
+
+## 4. 工程交接注记（后续维护/接手用）
+
+### 4.1 当前锁定事实
+
+- `apps/terminal/package.json`：`@xterm/xterm` 固定 `5.5.0`、`@xterm/addon-fit` 固定 `0.10.0`（无 `^`/`~`）；`apps/terminal/package-lock.json` 中的 `version`/`resolved`/`integrity` 与上表 SRI 一致。
+- 根 `package.json` 固定 `node-pty@1.1.0`（T6-2 起作为运行时依赖；原生启动器另由 `tools/build-terminal-launcher-native.mjs` 构建）。
+- 实际安装检查：`node -e` 读取两个包 `package.json` 的 `version`/`license`/`dependencies`/`peerDependencies`；安装后 `npm audit --prefix apps/terminal --omit=dev` 输出 `found 0 vulnerabilities`。
+
+### 4.2 复现审计命令
+
+```bash
+npm view @xterm/xterm@5.5.0 name version license dist.integrity dist.tarball dependencies peerDependencies --json
+npm view @xterm/addon-fit@0.10.0 name version license dist.integrity dist.tarball dependencies peerDependencies --json
+npm audit --prefix apps/terminal --omit=dev
+node -e "const p=require('./apps/terminal/package-lock.json'); for(const [k,v] of Object.entries(p.packages)) if(k.includes('xterm')) console.log(k,v.version,v.integrity,v.license)"
+```
+
+### 4.3 后续新增/升级依赖流程（T7-2 起默认不新增依赖）
+
+1. 先写审计记录（安装前 `npm view` 许可/完整性/依赖与 `npm audit` 输出），提交 git；
+2. 用固定版本安装（`--save-exact`，禁用 `^`/`~`），提交 `package.json` 与 `package-lock.json`；
+3. 安装后核对锁文件 SRI 与安装目录文件清单，重跑 `npm audit`；必要时更新 `tests/spikes/terminal/security/t6-5-log-storage-scan.test.mjs` 的依赖断言（检查固定版本、无额外运行时依赖、无远程资源）；
+4. 不引入 UI 框架/图标包/CDN 字体/远程脚本；不加入 WebLinks/Clipboard/Search 等 xterm 附件。
