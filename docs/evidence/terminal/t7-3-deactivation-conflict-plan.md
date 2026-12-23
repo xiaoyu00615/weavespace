@@ -53,6 +53,7 @@
      - 任一恢复失败 → `{ok:false, errorCode:TERMINAL_DEACTIVATE_ROLLBACK_FAILED_CODE, reason:TERMINAL_DEACTIVATE_ROLLBACK_FAILED_REASON}`。
 4. **不引入强制停用**：不调用 `runtime.deactivate(pluginId, {force:true})`；不隐藏/忽略 `canDeactivate()` 判定；不关闭 Host 终端进程/服务；不自动新建/重放/清理 Host 会话。失败时已由 Host 创建的会话仍可在重新启用后看到/处理，或由 Host 正常生命周期结束。
 5. **不记录详情**：回滚与新错误结果不包含令牌、会话 ID、项目路径、异常消息；不新增 `console`/存储/网络请求。
+6. **可测试的纯逻辑接缝**：为避免 Node 纯测试直接导入含 `.tsx`/JSON 的注册表，将“停用成功后二次复核 + 回滚”抽成无 DOM/React/网络依赖的纯模块 `apps/shell/src/capabilities/terminal-deactivation.ts`（导出 `confirmTerminalDeactivation`，只接收 `guard`、`runtime` 的最小 `activate` 端口、`preferenceStore` 的最小 `set` 端口与 `wasActive`/`previousPreference`）；`registry.ts` 在终端停用 `runtime.deactivate` 成功后调用它，按返回值决定 `{ok:true}` 或回滚失败/竞态错误。纯测试用真实 `createTerminalDeactivationGuard`（stub `fetch`）+ 真实 `createPluginPreferenceStore`（内存存储）驱动该模块；真实 `createShellCapabilityRegistry` 的完整接线由静态测试与真实 Chrome 夹具覆盖。
 
 ### 3.3 既有边界
 
@@ -84,7 +85,7 @@
 
 ### 4.1 新增纯测试：`tests/spikes/terminal/contracts/terminal-shell-toggle.test.mjs`
 
-使用真实 `createShellCapabilityRegistry`、真实 `createPluginPreferenceStore`（内存存储实现）与注入守卫序列：
+使用真实 `createTerminalDeactivationGuard`（stub `fetch`，真实 `check()` 与 `noteActivated()`/`canDeactivate()` 状态机）、真实 `createPluginPreferenceStore`（内存存储）与注入的 `runtime.activate` 端口驱动 `confirmTerminalDeactivation`（真实注册表接线由 §4.2 静态断言与 §4.3 真实 Chrome 覆盖）：
 
 - `T73-T01 idle→busy`：默认启用终端（偏好 true）；守卫第一次 allow idle，第二次 `check()` 返回 busy（四计数任一）；断言：`check` 调用 2 次；偏好从 true 写 false 后恢复为 true；运行时先 `deactivate` 后 `activate`；结果为 `{ok:false, errorCode:'ERR_TERMINAL_DEACTIVATE_RACE', reason:固定原因}`；插件恢复 ACTIVE；`noteActivated`/`canDeactivate` 回到保守（再次直接停用仍需检查）；结果 JSON 不含令牌/秘密。
 - `T73-T02 idle→unavailable（含抛异常）`：第二次返回 `unavailable`/抛异常同样回滚并返回 `ERR_TERMINAL_DEACTIVATE_RACE`，偏好/状态恢复，不泄漏异常文本。
@@ -92,7 +93,7 @@
 - `T73-T04 rollback-preference-fails`：第二次 busy；偏好 `set` 在回滚时失败→结果 `ERR_TERMINAL_DEACTIVATE_ROLLBACK_FAILED` 与固定原因；插件仍尝试恢复 ACTIVE；偏好保留 false（如实）；无异常/秘密。
 - `T73-T05 rollback-reactivate-fails`：第二次 busy；注入/包装运行时使恢复 `activate` 返回非 ACTIVE 或抛错→结果 `ERR_TERMINAL_DEACTIVATE_ROLLBACK_FAILED`；偏好已恢复；不抛出。
 - `T73-T06 first-check-denied-untouched`：首次 busy/unavailable 直接返回既有 `ERR_TERMINAL_DEACTIVATE_BLOCKED`/`ERR_TERMINAL_GUARD_UNAVAILABLE` 与固定原因；只调用 1 次 `check`、偏好未写、运行时未 `deactivate`；启用路径与非终端插件停用不触发二次检查。
-- `T73-T07 two-pages-shared-count`：两个独立注册表（各自偏好存储）共享同一“Host 计数”守卫端口；当端口返回 busy（模拟第二页面/共享 Host 会话）时两页面停用均被既有固定阻塞拒绝且偏好不变；空闲后各自停用成功/回滚行为一致。
+- `T73-T07 two-pages-shared-count`：两个独立偏好存储 + 各自守卫实例（真实 `createTerminalDeactivationGuard`，共享同一“Host 计数”stub `fetch`，模拟第二页面/共享 Host 会话）首次 busy 分别返回既有固定阻塞错误且偏好不变；空闲后各自停用/回滚行为一致。
 
 ### 4.2 新增静态测试：`tests/spikes/terminal/ui/t7-3-deactivation-static.test.mjs`
 
@@ -119,7 +120,7 @@
 
 | 区域 | 文件 |
 | --- | --- |
-| Shell 守卫/注册表 | `apps/shell/src/capabilities/terminal-guard.ts`、`apps/shell/src/capabilities/registry.ts` |
+| Shell 守卫/注册表 | `apps/shell/src/capabilities/terminal-guard.ts`、`apps/shell/src/capabilities/terminal-deactivation.ts`（新纯模块）、`apps/shell/src/capabilities/registry.ts` |
 | 测试/夹具 | 新 `tests/spikes/terminal/contracts/terminal-shell-toggle.test.mjs`、`tests/spikes/terminal/ui/t7-3-deactivation-static.test.mjs`、`tests/spikes/terminal/ui/t7-3-deactivation-conflict-browser.mjs`、`apps/shell/test-fixtures/t7-3-deactivation-conflict.{html,tsx}` |
 | 证据/CI/计划 | 新 `docs/evidence/terminal/t7-3-deactivation-conflict.md`、`docs/evidence/terminal/t7-3-deactivation-conflict-verification/`；更新 `docs/evidence/terminal/t7-05-project-binding-settings-plan.md` §9 状态行；`.github/workflows/terminal-04-ui.yml` 在既有步骤之后追加 T7-3 纯/静态与真实 Chrome 步骤（不改旧步骤） |
 
