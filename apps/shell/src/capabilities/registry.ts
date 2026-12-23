@@ -42,6 +42,7 @@ import {
   createTerminalDeactivationGuard,
   type TerminalDeactivationGuardPort
 } from './terminal-guard.ts';
+import { confirmTerminalDeactivation } from './terminal-deactivation.ts';
 import { collectBottomPanels, type BottomPanelContribution } from './bottom-panels.ts';
 import profileManifest from '../../../../plugins/profile/manifest.json';
 import { createProfileClientModule, PROFILE_PAGE_DESCRIPTOR } from '../../../../plugins/profile/client.tsx';
@@ -384,6 +385,7 @@ export function createShellCapabilityRegistry(
         if (pluginId === terminalManifest.id) terminalDeactivation.noteActivated();
         return { ok: true };
       }
+      const wasActive = record.status === 'ACTIVE';
       const result = await runtime.deactivate(pluginId);
       if (!result.ok) {
         const restored = restorePreference();
@@ -392,6 +394,16 @@ export function createShellCapabilityRegistry(
           errorCode: result.errorCode,
           reason: (result.reason ?? '停用失败') + (restored ? '' : '；插件偏好回滚失败'),
         };
+      }
+      if (pluginId === terminalManifest.id) {
+        return confirmTerminalDeactivation({
+          pluginId,
+          wasActive,
+          previousPreference,
+          runtime,
+          preferenceStore,
+          guard: terminalDeactivation,
+        });
       }
       return { ok: true };
       });

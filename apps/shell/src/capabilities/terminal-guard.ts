@@ -10,8 +10,12 @@
 export const TERMINAL_GUARD_TIMEOUT_MS = 1500;
 export const TERMINAL_DEACTIVATE_BLOCKED_CODE = 'ERR_TERMINAL_DEACTIVATE_BLOCKED' as const;
 export const TERMINAL_GUARD_UNAVAILABLE_CODE = 'ERR_TERMINAL_GUARD_UNAVAILABLE' as const;
+export const TERMINAL_DEACTIVATE_RACE_CODE = 'ERR_TERMINAL_DEACTIVATE_RACE' as const;
+export const TERMINAL_DEACTIVATE_ROLLBACK_FAILED_CODE = 'ERR_TERMINAL_DEACTIVATE_ROLLBACK_FAILED' as const;
 export const TERMINAL_DEACTIVATE_BLOCKED_REASON = '终端仍有会话或等待审批，请先在终端面板结束全部会话';
 export const TERMINAL_GUARD_UNAVAILABLE_REASON = '无法确认终端会话状态，已拒绝停用，请稍后重试';
+export const TERMINAL_DEACTIVATE_RACE_REASON = '停用期间检测到终端会话或状态无法确认，已取消停用，请核对后重试';
+export const TERMINAL_DEACTIVATE_ROLLBACK_FAILED_REASON = '停用结果未确认，请刷新并核对插件状态与终端会话';
 
 export type TerminalDeactivationGuardResult =
   | Readonly<{ ok: true; decision: 'allow'; reason: 'idle' | 'disabled' }>
