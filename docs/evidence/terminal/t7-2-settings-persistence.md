@@ -105,4 +105,14 @@
 
 ## 6. CI 与远端记录
 
-- 推送分支后由 `.github/workflows/terminal-04-ui.yml`（`TERMINAL-T6 04 UI security surface`，Node 22.23.5）执行；新增步骤 `T7-2 settings contract, store, wire and static tests` 与 `T7-2 real Chrome settings persistence test` 位于既有步骤之后；证据目录已包含本地结果，CI 运行结论待推送后补记。
+- CI #20（run `51377996188`，`11a03a68`，T7-2 计划文档提交）：`TERMINAL-T6 04 UI security surface` **success**。
+- CI #21（run `51388524788`，`e7460694`，包含 `b34de727` 实现、`68c5a4c9` 架构测试修订与全部 T7-2 证据）：`TERMINAL-T6 04 UI security surface` **success**（节点 22.23.5）；关键步骤结果：
+  - `T7-1 project binding pure, allowlist and static tests`：success
+  - `T6-1 real Chrome header and embedding negative controls`：success
+  - `T6-3 real Chrome terminal UI interaction (CMD and PowerShell 5.1)`：success
+  - `T6-4 real Chrome terminal lifecycle, guard and recovery (PowerShell 5.1)`：success
+  - `T7-1 real Chrome project binding hint test`：success
+  - `T7-2 settings contract, store, wire and static tests`：success
+  - `T7-2 real Chrome settings persistence test`：success
+- 本证据提交仅为文档补记（不改生产代码/测试）；推送后触发的文档提交 CI 结果不改变上述固定提交结论。
+- 未合并 `main`、未发布、未打 tag、未改版本、DSH 关闭、终端默认关闭。
