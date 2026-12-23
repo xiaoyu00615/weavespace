@@ -139,6 +139,23 @@ jobs:
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t6-4-browser-exit-code.txt"
           if ($rc -ne 0) { throw 'real Chrome T6-4 terminal lifecycle test failed' }
+      - name: T6-5 terminal log, storage and dependency security scan
+        run: |
+          $ErrorActionPreference='Stop'
+          node --experimental-strip-types --test --test-timeout=30000 tests/spikes/terminal/security/t6-5-log-storage-scan.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t6-5-scan.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t6-5-scan-exit-code.txt"
+          if ($rc -ne 0) { throw 'T6-5 log/storage security scan failed' }
+      - name: T6-5 real Chrome T13 render, OSC and bounded-output negative controls
+        run: |
+          $ErrorActionPreference='Stop'
+          $chrome=@((Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),(Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $chrome) { throw 'Chrome unavailable' }
+          $env:SPIKE_CHROME=$chrome
+          node --experimental-strip-types tests/spikes/terminal/security/t6-5-t13-render-browser.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t6-5-browser.log"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t6-5-browser-exit-code.txt"
+          if ($rc -ne 0) { throw 'real Chrome T6-5 T13 negative controls failed' }
       - name: Preserve T6-1 evidence
         if: always()
         uses: actions/upload-artifact@v4

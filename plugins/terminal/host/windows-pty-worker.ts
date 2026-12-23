@@ -10,6 +10,7 @@ import {currentWindowsLaunchSupport} from './windows-launch-support.ts';
 
 interface Pty {
   pid:number;write(data:string):void;resize(cols:number,rows:number):void;
+  pause():void;resume():void;
   onData(fn:(data:string)=>void):{dispose():void};
   onExit(fn:(event:{exitCode:number})=>void):{dispose():void};
 }
@@ -17,9 +18,20 @@ const [moduleEntry,cwd,profile]=process.argv.slice(2);
 const require=createRequire(import.meta.url);
 let identity:TerminalSessionHandle|undefined, terminal:Pty|undefined, admitted=false, ended=false, announced=false;
 let channel:TerminalChannel|undefined;
-let nextInput=1,nextOutput=1,nextAck=1,bytes=0;
+let nextInput=1,nextOutput=1,nextAck=1,bytes=0,paused=false;
 const queued:string[]=[],inflight=new Map<number,number>();
+const PTY_OUTPUT_HIGH_WATER=PTY_OUTPUT_BYTES/2,PTY_OUTPUT_LOW_WATER=PTY_OUTPUT_BYTES/4;
 function fail():never {ended=true;try{channel?.close();}catch{/* closed */}process.exit(1);}
+function pausePty():void {
+  if(paused||ended||!terminal)return;
+  paused=true;
+  try{terminal.pause();}catch{fail();}
+}
+function resumePty():void {
+  if(!paused||ended||!terminal)return;
+  paused=false;
+  try{terminal.resume();}catch{fail();}
+}
 function send(raw:unknown):void {
   if(!channel||ended)fail();
   try {if(!channel.send(raw))fail();}
@@ -47,6 +59,8 @@ function data(text:string):void {
     queued.push(text.slice(at,end));at=end;
   }
   bytes+=added;
+  // Apply PTY backpressure before the bounded transport is exhausted; unacked output never grows past the cap.
+  if(bytes>=PTY_OUTPUT_HIGH_WATER)pausePty();
   if(!announced&&terminal){announced=true;send({kind:'shell',pid:terminal.pid});}
   flush();
 }
@@ -63,7 +77,7 @@ function launch():void {
     env:{...ownerEnvironment(true),TERM:'xterm-256color'},useConpty:true,useConptyDll:false});
   terminal.onData(data);
   terminal.onExit(e=>{
-    ended=true;admitted=false;queued.length=0;inflight.clear();
+    ended=true;admitted=false;paused=false;queued.length=0;inflight.clear();
     // PTY exit is a notification; the owner separately proves Job cleanup.
     const code=e.exitCode===0?0:1, finish=()=>process.exit(code);
     if(channel)channel.flush(2000).then(finish,finish);else finish();
@@ -87,7 +101,9 @@ function handleMessage(raw:unknown):void {
     if(frame.kind==='outputAck'){
       const n=inflight.get(frame.seq);
       if(n===undefined||frame.seq!==nextAck)fail();
-      nextAck++;inflight.delete(frame.seq);bytes-=n;flush();return;
+      nextAck++;inflight.delete(frame.seq);bytes-=n;flush();
+      if(bytes<=PTY_OUTPUT_LOW_WATER)resumePty();
+      return;
     }
     if(frame.seq!==nextInput++)fail();
     if(frame.kind==='write')terminal.write(frame.text);
