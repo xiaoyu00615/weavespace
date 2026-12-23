@@ -120,7 +120,9 @@ test('T02A-V02 real presentation-only module can register without runtime auto-s
   const clientSource=readFileSync(new URL('../../../../plugins/terminal/client.tsx',import.meta.url),'utf8');
   assert.match(clientSource,/export function createTerminalClientModule\s*\(\):\s*PluginModule/);
   assert.match(clientSource,/workspace\.bottom-panel/);
-  assert.match(clientSource,/render:\s*\(\)\s*=>\s*<TerminalFrame\s*\/>/);
+  assert.match(clientSource,/render:\s*\(\s*input\s*\)\s*=>\s*<TerminalFrame\s+activeProjectId=\{input\.activeProjectId\}\s*\/>/);
+  assert.deepEqual([...clientSource.matchAll(/\binput\.([A-Za-z0-9_]+)/g)].map((match) => match[1]), ['activeProjectId'],
+    'terminal contribution may only forward the activeProjectId hint');
   assert.doesNotMatch(clientSource,/\bfetch\s*\(|node:child_process|node-pty|WebSocket|localStorage|postMessage/);
   const runtime=createPluginRuntime();
   const panel={id:'terminal',title:'终端',order:10,apiVersion:1,

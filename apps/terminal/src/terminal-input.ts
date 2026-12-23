@@ -120,6 +120,7 @@ export const TERMINAL_COPY = Object.freeze({
   pageOwnedHint: '会话由应用持有，关闭页面不会自动结束。',
   newButton: '新建终端',
   projectDefaultHint: '默认选中第一项，可更改',
+  projectFollowHint: '默认跟随当前项目，可更改',
   pendingNotice: '请在本机弹出的确认窗口中操作。',
   gapNotice: '仅显示最近输出，更早内容可能未显示。',
   backpressureNotice: '输入过于频繁，已限制。',

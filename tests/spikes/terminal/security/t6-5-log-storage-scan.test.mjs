@@ -43,6 +43,7 @@ function hostSources() {
     'apps/server/src/terminal-startup.ts',
     'apps/server/src/startup-args.ts',
     'packages/contracts/terminal.ts',
+    'packages/contracts/terminal-binding.ts',
     'packages/contracts/terminal-origin.ts'
   ].sort();
 }
@@ -197,7 +198,8 @@ test('T65-SCAN-04 credentials stay in the terminal client closure and Host check
     assert.equal(client.includes(needle), false, 'terminal client closure must not contain ' + needle);
   }
   const shellFrame = read('plugins/terminal/ui/terminal-frame.tsx');
-  assert.ok(shellFrame.includes('src={origin + \'/\'}'), 'iframe src must stay origin-only without token/query');
+  assert.ok(shellFrame.includes("origin + '/' + terminalProjectHash(normalizeTerminalProjectHint(activeProjectId))"),
+    'iframe src must stay origin-only, optionally followed by a canonical non-credential project hint');
   const shellClient = read('plugins/terminal/client.tsx');
   assert.equal(/fetch\s*\(|XMLHttpRequest|WebSocket|localStorage|sessionStorage|postMessage/.test(shellClient), false);
   assert.equal(/fetch\s*\(|XMLHttpRequest|WebSocket|localStorage|sessionStorage/.test(shellFrame), false);

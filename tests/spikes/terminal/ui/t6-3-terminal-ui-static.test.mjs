@@ -122,7 +122,8 @@ test('T63-S03 terminal UI has the frozen anchors, accessibility and fixed copy w
     'terminal-root', 'terminal-unavailable', 'terminal-empty', 'terminal-session-tab', 'terminal-new',
     'terminal-new-panel', 'terminal-project-select', 'terminal-profile-select', 'terminal-create-submit',
     'terminal-toolbar-interrupt', 'terminal-toolbar-close', 'terminal-status', 'terminal-gap-notice',
-    'terminal-cleanup-warning', 'terminal-session-close', 'terminal-frame-unavailable'
+    'terminal-cleanup-warning', 'terminal-session-close', 'terminal-frame-unavailable',
+    'terminal-new-project-hint'
   ]) {
     if (anchor === 'terminal-frame-unavailable') continue;
     assert.ok(all.includes('data-testid="' + anchor + '"'), 'missing anchor ' + anchor);

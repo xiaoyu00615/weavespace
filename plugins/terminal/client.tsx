@@ -11,7 +11,7 @@ export function createTerminalClientModule(): PluginModule {
     order: 10,
     apiVersion: 1,
     placements: WORKBENCH_BOTTOM_PLACEMENTS,
-    render: () => <TerminalFrame />,
+    render: (input) => <TerminalFrame activeProjectId={input.activeProjectId} />,
   };
   return { capabilities: { 'workspace.bottom-panel': panel } };
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   type TerminalProfileOption, type TerminalStatusReason, type TerminalUiProfileId
 } from '../../../packages/contracts/terminal.ts';
+import { parseTerminalProjectHash } from '../../../packages/contracts/terminal-binding.ts';
 import {
   createTerminalClient, TerminalClientFailure,
   type TerminalClient, type TerminalCleanup, type TerminalProject, type TerminalSession
@@ -67,6 +68,9 @@ export function App() {
   const client = clientRef.current;
 
   const [screen, setScreen] = useState<Screen>({ kind: 'loading' });
+  const [shellProjectHint, setShellProjectHint] = useState<string | null>(
+    () => (typeof window === 'undefined' ? null : parseTerminalProjectHash(window.location.hash))
+  );
   const [projects, setProjects] = useState<readonly TerminalProject[]>([]);
   const [sessions, setSessions] = useState<readonly UiSession[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -97,6 +101,15 @@ export function App() {
       window.clearTimeout(noticeTimerRef.current);
       noticeTimerRef.current = null;
     }
+  }, []);
+
+  useEffect(() => {
+    const updateShellProjectHint = () => {
+      setShellProjectHint(parseTerminalProjectHash(window.location.hash));
+    };
+    updateShellProjectHint();
+    window.addEventListener('hashchange', updateShellProjectHint);
+    return () => window.removeEventListener('hashchange', updateShellProjectHint);
   }, []);
 
   useEffect(() => {
@@ -241,6 +254,9 @@ export function App() {
   const effectiveNotice = notice ?? (activeSession?.phase === 'pendingApproval' ? TERMINAL_COPY.pendingNotice : null);
   const canInterrupt = activeSession !== null && canInterruptPhase(activeSession.phase) && actionBusy === null;
   const canClose = activeSession !== null && canRequestClose(activeSession.phase) && actionBusy === null;
+  const matchedShellProject = shellProjectHint !== null &&
+    projects.some((item) => item.projectId === shellProjectHint) ? shellProjectHint : null;
+  const recommendedProjectId = matchedShellProject ?? (projects[0]?.projectId ?? '');
 
   return (
     <main className="ws-terminal" data-testid="terminal-root">
@@ -308,6 +324,8 @@ export function App() {
         <NewSessionPanel
           projects={projects}
           profiles={screen.profiles}
+          recommendedProjectId={recommendedProjectId}
+          recommendedFollowsShellProject={matchedShellProject !== null}
           submitting={creating}
           error={panelError}
           onCreate={(projectId, profileId) => { void handleCreate(projectId, profileId); }}

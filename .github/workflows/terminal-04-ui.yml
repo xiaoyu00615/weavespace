@@ -109,6 +109,16 @@ jobs:
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t6-4-pure-exit-code.txt"
           if ($rc -ne 0) { throw 'T6-4 lifecycle/guard tests failed' }
+      - name: T7-1 project binding pure, allowlist and static tests
+        run: |
+          $ErrorActionPreference='Stop'
+          node --experimental-strip-types --test --test-timeout=30000 `
+            tests/spikes/terminal/contracts/terminal-binding.test.mjs `
+            tests/spikes/terminal/ui/t7-1-project-binding-static.test.mjs `
+            tests/suites/156-ui-f04-02-bottom-panel.test.ts 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t7-1-pure.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t7-1-pure-exit-code.txt"
+          if ($rc -ne 0) { throw 'T7-1 project binding pure/static tests failed' }
       - name: T6-1 real Chrome header and embedding negative controls
         run: |
           $ErrorActionPreference='Stop'
@@ -156,6 +166,16 @@ jobs:
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t6-5-browser-exit-code.txt"
           if ($rc -ne 0) { throw 'real Chrome T6-5 T13 negative controls failed' }
+      - name: T7-1 real Chrome project binding hint test
+        run: |
+          $ErrorActionPreference='Stop'
+          $chrome=@((Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),(Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $chrome) { throw 'Chrome unavailable' }
+          $env:SPIKE_CHROME=$chrome
+          node --experimental-strip-types tests/spikes/terminal/ui/t7-1-project-binding-browser.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t7-1-browser.log"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t7-1-browser-exit-code.txt"
+          if ($rc -ne 0) { throw 'real Chrome T7-1 project binding test failed' }
       - name: Preserve T6-1 evidence
         if: always()
         uses: actions/upload-artifact@v4

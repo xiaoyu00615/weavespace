@@ -7,6 +7,8 @@ import { TERMINAL_COPY } from '../terminal-input.ts';
 export interface NewSessionPanelProps {
   readonly projects: readonly TerminalProject[];
   readonly profiles: readonly TerminalProfileOption[];
+  readonly recommendedProjectId: string;
+  readonly recommendedFollowsShellProject: boolean;
   readonly submitting: boolean;
   readonly error: string | null;
   readonly onCreate: (projectId: string, profileId: TerminalUiProfileId) => void;
@@ -15,7 +17,8 @@ export interface NewSessionPanelProps {
 }
 
 export function NewSessionPanel(props: NewSessionPanelProps) {
-  const [projectId, setProjectId] = useState(props.projects[0]?.projectId ?? '');
+  const [projectId, setProjectId] = useState('');
+  const [projectTouched, setProjectTouched] = useState(false);
   const [profileId, setProfileId] = useState<TerminalUiProfileId | ''>(props.profiles[0]?.profileId ?? '');
 
   useEffect(() => {
@@ -30,9 +33,12 @@ export function NewSessionPanel(props: NewSessionPanelProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [props.onCancel]);
 
-  const selectedProject = props.projects.some((item) => item.projectId === projectId)
-    ? projectId
+  const recommendedProject = props.projects.some((item) => item.projectId === props.recommendedProjectId)
+    ? props.recommendedProjectId
     : (props.projects[0]?.projectId ?? '');
+  const selectedProject = projectTouched && props.projects.some((item) => item.projectId === projectId)
+    ? projectId
+    : recommendedProject;
   const selectedProfile = props.profiles.some((item) => item.profileId === profileId)
     ? profileId
     : (props.profiles[0]?.profileId ?? '');
@@ -62,6 +68,7 @@ export function NewSessionPanel(props: NewSessionPanelProps) {
             autoFocus={props.projects.length > 0}
             onChange={(event) => {
               setProjectId(event.target.value);
+              setProjectTouched(true);
               props.onClearError();
             }}
           >
@@ -91,7 +98,9 @@ export function NewSessionPanel(props: NewSessionPanelProps) {
           </select>
         </label>
       </div>
-      <div className="ws-terminal__panel-hint">{TERMINAL_COPY.projectDefaultHint}</div>
+      <div className="ws-terminal__panel-hint" data-testid="terminal-new-project-hint">
+        {props.recommendedFollowsShellProject ? TERMINAL_COPY.projectFollowHint : TERMINAL_COPY.projectDefaultHint}
+      </div>
       {props.projects.length === 0 ? (
         <p className="ws-terminal__panel-error" role="status">{TERMINAL_COPY.noProjects}</p>
       ) : null}

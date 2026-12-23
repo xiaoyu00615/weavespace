@@ -1,4 +1,5 @@
 import type { BottomPanelCapability, BottomPanelInput } from '../../../../packages/contracts/types.ts';
+import { normalizeTerminalProjectHint } from '../../../../packages/contracts/terminal-binding.ts';
 import type { PageRegionPlacement } from '../../../../packages/contracts/page-regions.ts';
 import { parsePageRegionPlacements } from './page-regions.ts';
 import type { PluginRuntime } from '../../../../packages/plugin-runtime/index.ts';
@@ -66,7 +67,10 @@ export function resolveBottomPanelKey(panels: readonly Pick<BottomPanelContribut
 
 export function renderBottomPanelSafely(panel: Pick<BottomPanelCapability,'render'>, input: BottomPanelInput): {ok:true;node:unknown}|{ok:false} {
   try {
-    return {ok:true,node:panel.render(Object.freeze({visiblePaneCount:input.visiblePaneCount}))};
+    const model: {visiblePaneCount:number;activeProjectId?:string} = {visiblePaneCount:input.visiblePaneCount};
+    const projectHint = normalizeTerminalProjectHint(input.activeProjectId);
+    if (projectHint !== null) model.activeProjectId = projectHint;
+    return {ok:true,node:panel.render(Object.freeze(model))};
   } catch {
     return {ok:false};
   }

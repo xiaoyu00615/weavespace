@@ -28,13 +28,20 @@ test('T61-S01 Shell terminal contribution stays inert and path-compatible', () =
     }
   }
   assert.match(client, /from\s+['"]\.\/ui\/terminal-frame\.tsx['"]/);
-  assert.match(client, /render:\s*\(\)\s*=>\s*(?:<\s*TerminalFrame\b|createElement\s*\(\s*TerminalFrame)/);
-  // The iframe source is built only from the validated origin plus a literal '/'.
-  assert.match(frame, /src=\{origin \+ '\/'\}/);
+  assert.match(client, /render:\s*\(\s*input\s*\)\s*=>\s*<TerminalFrame\s+activeProjectId=\{input\.activeProjectId\}\s*\/>/);
+  assert.deepEqual([...client.matchAll(/\binput\.([A-Za-z0-9_]+)/g)].map((match) => match[1]), ['activeProjectId'],
+    'terminal contribution must only read the allowlisted project hint from panel input');
+  // The iframe source stays the validated origin plus either '/' or a canonical
+  // non-credential project-hint fragment. No query, token, capability or bridge.
+  assert.match(frame, /normalizeTerminalProjectHint/);
+  assert.match(frame, /terminalProjectHash\(/);
+  assert.match(frame, /origin \+ '\/'/);
+  assert.match(frame, /activeProjectId\?:\s*string\s*\|\s*null/);
+  assert.doesNotMatch(frame, /\?[a-z]+=|capability|token\s*=|sandbox|allow=/i);
+  assert.doesNotMatch(frame, /location\.(?:search|href)|URLSearchParams/);
   assert.match(frame, /title="终端"/);
   assert.match(frame, /data-testid="terminal-frame-unavailable"/);
   assert.match(frame, /resolveTerminalOrigin\(/);
-  assert.doesNotMatch(frame, /\?[a-z]+=|capability|token\s*=|sandbox|allow=/i);
 });
 
 test('T61-S02 terminal manifest keeps empty permissions and no Host entrypoint', () => {
