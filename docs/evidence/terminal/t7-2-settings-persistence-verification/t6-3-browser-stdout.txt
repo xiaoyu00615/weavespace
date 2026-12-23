@@ -1,0 +1,18 @@
+PASS U01-embed-empty-state {"name":"U01-embed-empty-state","ok":true,"terminalRoot":true,"emptyState":true,"terminalOrigin":"http://127.0.0.1:50903","shellOrigin":"http://127.0.0.1:50902","localStorages":[0,0],"tokenInDom":false,"rootPathInDom":false}
+PASS U02-new-panel-defaults {"name":"U02-new-panel-defaults","ok":true,"projects":[{"value":"project-a","text":"项目甲"}],"profiles":[{"value":"cmd","text":"CMD"},{"value":"windows-powershell-5.1","text":"Windows PowerShell 5.1"}],"defaultProject":"project-a","defaultProfile":"cmd","escapeClosed":true}
+PASS U03-pending-cancel {"name":"U03-pending-cancel","ok":true,"pendingLabel":true,"pendingNotice":true,"cancelLabel":"取消","approvalCalls":1,"guardIdle":true}
+PASS U04-approval-denied {"name":"U04-approval-denied","ok":true,"approvalCalls":1,"closedLabel":"CMD · 项目甲 · 会话已结束","hostPhase":"closed","approvalClosedNotice":true,"guard":{"state":"known","pendingApprovals":0,"starting":0,"running":0,"closing":0}}
+PASS U05-cmd-unicode-io {"name":"U05-cmd-unicode-io","ok":true,"marker":"WS-T6-3-CMD-中文-OK","tabLabel":"CMD · 项目甲 · 运行中","rowsTail":".0.26200.10251](c) Microsoft Corporation。保留所有权利。C:\\Users\\Administrator\\AppData\\Local\\Temp\\ws-t63-browser-YsEwJG\\project>chcp 65001>nul & echo WS-T6-3-CMD-中文-OK "}
+PASS U06-ps-unicode-and-isolation {"name":"U06-ps-unicode-and-isolation","ok":true,"psTabLabel":"Windows PowerShell 5.1 · 项目甲 · 运行中","cmdHasPsMarker":false,"psHasCmdMarker":false,"cmdRetained":true}
+PASS U07-resize-fit {"name":"U07-resize-fit","ok":true,"before":{"w":1244,"h":680},"after":{"w":943,"h":510,"rows":30}}
+PASS U08-ctrl-c-and-interrupt {"name":"U08-ctrl-c-and-interrupt","ok":true,"ctrlCRecovered":true,"toolbarInterruptRecovered":true,"phaseStillRunning":true,"promptsReturned":true}
+PASS U09-render-and-clipboard-safety {"name":"U09-render-and-clipboard-safety","ok":true,"osc52ClipboardWrites":0,"clipboardReads":0,"xssExecuted":0,"storage":[0,0],"copyCommand":"copy","copyResult":true,"copiedLength":927,"pasteEventDelivered":true,"pasteMethod":"clipboard-event"}
+PASS U10-multisession-close {"name":"U10-multisession-close","ok":true,"closedInputIgnored":true,"otherSessionAlive":true,"finalGuard":{"state":"known","pendingApprovals":0,"starting":0,"running":0,"closing":0}}
+PASS U11-no-hidden-io {"name":"U11-no-hidden-io","ok":true,"terminalRequestCount":83,"requestOrigins":["http://127.0.0.1:50902","http://127.0.0.1:50903"],"consoleEntries":5,"exceptions":0,"logEntries":1,"shellStorage":[0,0],"terminalStorage":[0,0]}
+{
+  "chrome": "Chrome/159.0.8154.60",
+  "requests": 97,
+  "limitations": [
+    "T6-3 U09 OS clipboard round-trip: headless Chromium blocks Clipboard API in the cross-origin iframe (no allow= delegation by design); explicit copy verified via execCommand(\"copy\") selection path and explicit paste via real ClipboardEvent dispatch to xterm, automatic clipboard API/OSC52 calls remain 0"
+  ]
+}

@@ -59,8 +59,8 @@
 | 终端纯回归（全部 `tests/spikes/terminal/**/*.test.mjs` + `156-ui-f04-02-bottom-panel.test.ts`） | 334 项 = 333 过 / 1 失败；唯一失败为已知本机 Node 版本断言 `terminal-native-owner.test.mjs` T03CB1-P01（本机 `v22.23.4`，断言/CI 为 `v22.23.5`），与 T7-2 改动无关 | `terminal-pure-regression.tap` |
 | 架构测试（等价修订后） | 6/6 通过 | `architecture.tap` |
 | 真实 Host 进程（Windows） | 2/2 通过：T62-P01 既有 CMD 流程 + T72-P01 真实 Host 设置写入固定文件、重启同 `storeDir` 读回、非法 400、无令牌 403、无不必要会话 | `t7-2-process.tap` |
-| 真实 Chrome T7-2 | 4/4 通过：S01 修改设置立即生效；S02 iframe 重载与 Host 重启后设置保留；S03 保存失败保留旧值；S04 无令牌/路径/存储泄露 | `t7-2-settings-persistence-browser-summary.json`、`-stdout.txt`、`t7-2-browser.log` |
-| 真实 Chrome 回归 T6-1 / T6-3 / T6-4 / T6-5 / T7-1 | T6-1 4/4、T6-3 11/11、T6-4 8/8、T6-5 5/5、T7-1 5/5 全部通过 | 各 `*-summary.json` / `*-stdout.txt` / `t6-3-ui-browser.log` |
+| 真实 Chrome T7-2 | 4/4 通过：S01 修改设置立即生效；S02 iframe 重载与 Host 重启后设置保留；S03 保存失败保留旧值；S04 无令牌/路径/存储泄露 | `t7-2-settings-persistence-browser-summary.json`、`t7-2-settings-persistence-browser-stdout.txt` |
+| 真实 Chrome 回归 T6-1 / T6-3 / T6-4 / T6-5 / T7-1 | T6-1 4/4、T6-3 11/11、T6-4 8/8、T6-5 5/5、T7-1 5/5 全部通过 | 各 `*-summary.json` / `*-stdout.txt`（含 `t6-3-browser-stdout.txt`） |
 | 165 Shell 生命周期真实 Chrome | 16/16 PASS，JSON `exit:0`；运行需 `GITHUB_SHA`/`RUNNER_TEMP` 与 `UseBasicParsing`，脚本清理阶段一条 `taskkill` 对已退出子进程的报错不影响断言 | `lifecycle-165-stdout.txt` |
 | 开发配置/启动器 | 9/9 通过 | `dev-config-launcher.tap` |
 | 全量 P0 | **3561 项 = 3558 过 / 0 失败 / 2 跳过 / 1 待办**（需把 `TEMP`/`TMP`/`TMPDIR` 设为长路径 `C:\Users\Administrator\AppData\Local\Temp`；Git Bash 默认 8.3 短路径会使无关套件在基线也失败） | `p0-excerpts.txt` |
