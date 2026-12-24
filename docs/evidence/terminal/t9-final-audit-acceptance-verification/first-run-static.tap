@@ -1,0 +1,64 @@
+TAP version 13
+# Subtest: T9-S01 evidence index and T5-T8 result documents exist with their fixed facts
+not ok 1 - T9-S01 evidence index and T5-T8 result documents exist with their fixed facts
+  ---
+  duration_ms: 4.8659
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\t9-final-audit-static.test.mjs:10:1'
+  failureType: 'testCodeFailure'
+  error: 'T9 plan must record the local acceptance launch command'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t9-final-audit-static.test.mjs:34:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: T9-S02 frozen defaults, DSH off, CSP and pinned dependencies stay unchanged
+ok 2 - T9-S02 frozen defaults, DSH off, CSP and pinned dependencies stay unchanged
+  ---
+  duration_ms: 4.5711
+  type: 'test'
+  ...
+# Subtest: T9-S03 main developer launcher workflow installs terminal dependencies for the opt-in test
+not ok 3 - T9-S03 main developer launcher workflow installs terminal dependencies for the opt-in test
+  ---
+  duration_ms: 1.3307
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\t9-final-audit-static.test.mjs:61:1'
+  failureType: 'testCodeFailure'
+  error: 'developer launcher workflow must install apps/terminal deps required by T6-1 opt-in launcher test'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t9-final-audit-static.test.mjs:64:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: T9-S04 terminal CI workflow keeps T8 triggers and steps intact
+ok 4 - T9-S04 terminal CI workflow keeps T8 triggers and steps intact
+  ---
+  duration_ms: 2.082
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 2
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 173.3224

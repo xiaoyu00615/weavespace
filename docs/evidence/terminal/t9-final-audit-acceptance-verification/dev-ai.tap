@@ -1,0 +1,72 @@
+
+> weavespace@0.1.5-rc.1 test:dev-ai
+> node --experimental-strip-types --test tests/dev/v01-ai-bootstrap.test.mjs tests/dev/v01-ai-bootstrap-live.test.mjs
+
+TAP version 13
+# MERGE-FIX-03 BOOT06 legacy default false and explicit mixed image capabilities recovered across real launcher restarts
+# AI-MODE-PAGE-BOOT: real terminal deny/approve, persistent restore, strict revocation, session-only restore PASS
+# AI-MODE-BOOT: real launcher personal save and explicit strict restart retain configuration without mode leakage PASS
+# CFG08-BOOT: real launcher V2 native vault recovery and explicit zero-project mode PASS
+# Subtest: BOOT06 real Windows vault and Managed Host: repeat startup, catalog recovery, no implicit AI activation or grant expansion
+ok 1 - BOOT06 real Windows vault and Managed Host: repeat startup, catalog recovery, no implicit AI activation or grant expansion
+  ---
+  duration_ms: 13327.1955
+  type: 'test'
+  ...
+# Subtest: BOOT07 AI doctor does not classify empty, unmarked or release stores
+ok 2 - BOOT07 AI doctor does not classify empty, unmarked or release stores
+  ---
+  duration_ms: 22.5437
+  type: 'test'
+  ...
+# Subtest: BOOT01 requires explicit eligible selection; never selects all implicitly
+ok 3 - BOOT01 requires explicit eligible selection; never selects all implicitly
+  ---
+  duration_ms: 4.2111
+  type: 'test'
+  ...
+# Subtest: BOOT02 core startup is opt-out; explicit AI mode reuses same external store
+ok 4 - BOOT02 core startup is opt-out; explicit AI mode reuses same external store
+  ---
+  duration_ms: 37.673
+  type: 'test'
+  ...
+# Subtest: BOOT03 repeatable receipt-authenticated config, separate store and explicit replacement
+ok 5 - BOOT03 repeatable receipt-authenticated config, separate store and explicit replacement
+  ---
+  duration_ms: 84.5535
+  type: 'test'
+  ...
+# Subtest: CFG07-BOOT08 explicit empty authorization survives reopening without implicit project grants
+ok 6 - CFG07-BOOT08 explicit empty authorization survives reopening without implicit project grants
+  ---
+  duration_ms: 78.242
+  type: 'test'
+  ...
+# Subtest: BOOT04 live Host lock blocks write; rejected receipt commit preserves old config
+ok 7 - BOOT04 live Host lock blocks write; rejected receipt commit preserves old config
+  ---
+  duration_ms: 55.3625
+  type: 'test'
+  ...
+# Subtest: BOOT05 modified authorization cannot be loaded
+ok 8 - BOOT05 modified authorization cannot be loaded
+  ---
+  duration_ms: 64.201
+  type: 'test'
+  ...
+# Subtest: F07-04 release and development AI bootstrap receipts never substitute for each other
+ok 9 - F07-04 release and development AI bootstrap receipts never substitute for each other
+  ---
+  duration_ms: 145.9027
+  type: 'test'
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 13970.0167

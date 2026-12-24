@@ -1,0 +1,42 @@
+commit: b6f896b366bcf4c581370828a082e7eb70d6c7fe
+date: 2026-12-25T00:17:57+08:00
+=== typecheck root ===
+> weavespace@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+
+exit=0
+=== typecheck apps ===
+
+> weavespace-server@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+
+exit=0
+=== typecheck terminal ===
+> weavespace-terminal@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+
+exit=0
+=== build:shell ===
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+exit=0
+=== build:terminal ===
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+exit=0
+=== native launcher build ===
+  terminal_launcher.vcxproj -> D:\Workspace\projects\weavespace\plugins\terminal\native\windows\build\Release\\terminal_launcher.node
+gyp info ok 
+exit=0
+=== test:dev-ai ===
+# tests 9
+# pass 9
+# fail 0
+=== check:package ===
+PACKAGE_STRUCTURE_CHECK: PASS
+NOTE: static packaging check only; no implementation or reliability tests were run.
+exit=0
+=== git diff --check ===
+exit=0

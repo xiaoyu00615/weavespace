@@ -1,0 +1,243 @@
+{
+  "scope": "T8 real Shell product-path E2E: default-off, real plugin enable via Shell UI, real project workbench + bottom dock, real terminal page (PS5.1 + CMD), settings reload, disable guard, leak audit",
+  "status": "pass",
+  "startedAt": "2026-12-24T16:13:42.398Z",
+  "cases": [
+    {
+      "name": "H04-default-off-shell-usable",
+      "ok": true,
+      "terminalTab": "false",
+      "terminalRequestsBefore": 0,
+      "shellOrigin": "http://127.0.0.1:61902",
+      "terminalOrigin": "http://127.0.0.1:61903"
+    },
+    {
+      "name": "H01-real-shell-enable-and-sessions",
+      "ok": true,
+      "preferenceOverride": true,
+      "iframeSrc": "http://127.0.0.1:61903/#project=project-a",
+      "psId": "b4ce9548-8fb1-4658-8063-2930c8aeb72c",
+      "cmdId": "70126ce2-6a26-4020-b706-f48902b7c628",
+      "psMarker": "T8-REAL-PS-中文-my1rha3q",
+      "cmdMarker": "T8-REAL-CMD-my1rhbro",
+      "approvalCalls": 2,
+      "guardRunning": 2,
+      "terminalStorage": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "H02-real-shell-settings-reload",
+      "ok": true,
+      "saved": {
+        "version": 1,
+        "defaultProfileId": "windows-powershell-5.1",
+        "followActiveProject": true,
+        "fontSize": 16,
+        "cursorBlink": true
+      },
+      "bytes": 117,
+      "xtermAfterReload": {
+        "font": "16",
+        "blink": "true"
+      },
+      "tabsAfterReload": [
+        "b4ce9548-8fb1-4658-8063-2930c8aeb72c",
+        "70126ce2-6a26-4020-b706-f48902b7c628"
+      ],
+      "approvalCalls": 2
+    },
+    {
+      "name": "H03-real-shell-disable-guard",
+      "ok": true,
+      "blockedNotice": "终端仍有会话或等待审批，请先在终端面板结束全部会话",
+      "disabledNotice": "已停用 weavespace.terminal",
+      "prefAfterBlocked": true,
+      "prefAfterDisable": false,
+      "guardAfterClose": {
+        "state": "known",
+        "pendingApprovals": 0,
+        "starting": 0,
+        "running": 0,
+        "closing": 0
+      },
+      "closedSessionIds": [
+        "b4ce9548-8fb1-4658-8063-2930c8aeb72c",
+        "70126ce2-6a26-4020-b706-f48902b7c628"
+      ]
+    },
+    {
+      "name": "H05-leak-and-network-audit",
+      "ok": true,
+      "requestCount": 1850,
+      "terminalContextCreations": 3,
+      "terminalOriginRequests": 133,
+      "shellStorageKeys": [
+        "ws:preferences:v1:bottom-dock",
+        "ws:workspace:v1:record:6232787a96c06de85fd028307c89e30650bedcba4dd2ff8c05d57dac44ea6623",
+        "ws:workspace:v1:last",
+        "ws:preferences:v1:plugin-extensions"
+      ],
+      "exceptions": 0
+    }
+  ],
+  "limitations": [
+    "Automated approval uses a trusted test-only injected confirmation port (runConfirmation) in the real Host; it does not click the native Windows approval dialog (covered by T5 gate 4 evidence + T9 user local acceptance).",
+    "Uses a temporary managed workspace store and temporary project roots; no user store or real project files are touched.",
+    "Vite dev servers serve the real Shell and terminal apps; production dist preview is verified separately by the T8 built-preview browser test."
+  ],
+  "chrome": "Chrome/159.0.8154.60",
+  "terminalOrigin": "http://127.0.0.1:61903",
+  "shellOrigin": "http://127.0.0.1:61902",
+  "hostPort": 61904,
+  "approvalCalls": 2,
+  "finishedAt": "2026-12-24T16:14:03.542Z",
+  "terminalContextCreations": 3,
+  "requestCount": 1850,
+  "apiRequests": [
+    "http://127.0.0.1:61902/api/health",
+    "http://127.0.0.1:61902/api/health",
+    "http://127.0.0.1:61902/api/projects/registration",
+    "http://127.0.0.1:61902/api/projects",
+    "http://127.0.0.1:61902/api/projects/registration",
+    "http://127.0.0.1:61902/api/extensions/ai/availability",
+    "http://127.0.0.1:61902/api/tree?projectId=project-a",
+    "http://127.0.0.1:61902/api/session-token",
+    "http://127.0.0.1:61902/api/projects",
+    "http://127.0.0.1:61902/api/trash?projectId=project-a",
+    "http://127.0.0.1:61902/api/extensions/ai/availability",
+    "http://127.0.0.1:61902/api/extensions/ai/availability",
+    "http://127.0.0.1:61902/api/tree?projectId=project-b",
+    "http://127.0.0.1:61902/api/projects",
+    "http://127.0.0.1:61902/api/workspace/state",
+    "http://127.0.0.1:61903/api/session-token",
+    "http://127.0.0.1:61903/api/extensions/terminal/status",
+    "http://127.0.0.1:61903/api/extensions/terminal/projects",
+    "http://127.0.0.1:61903/api/extensions/terminal/sessions",
+    "http://127.0.0.1:61903/api/extensions/terminal/settings",
+    "http://127.0.0.1:61903/api/extensions/terminal/create",
+    "http://127.0.0.1:61903/api/extensions/terminal/attach",
+    "http://127.0.0.1:61903/api/extensions/terminal/resize",
+    "http://127.0.0.1:61903/api/extensions/terminal/write",
+    "http://127.0.0.1:61903/api/extensions/terminal/write",
+    "http://127.0.0.1:61903/api/extensions/terminal/write",
+    "http://127.0.0.1:61903/api/extensions/terminal/write",
+    "http://127.0.0.1:61903/api/extensions/terminal/write",
+    "http://127.0.0.1:61903/api/extensions/terminal/create",
+    "http://127.0.0.1:61903/api/extensions/terminal/attach",
+    "http://127.0.0.1:61903/api/extensions/terminal/resize",
+    "http://127.0.0.1:61903/api/extensions/terminal/write",
+    "http://127.0.0.1:61903/api/extensions/terminal/write",
+    "http://127.0.0.1:61903/api/extensions/terminal/write",
+    "http://127.0.0.1:61903/api/extensions/terminal/write",
+    "http://127.0.0.1:61903/api/extensions/terminal/resize",
+    "http://127.0.0.1:61903/api/extensions/terminal/write",
+    "http://127.0.0.1:61903/api/extensions/terminal/settings-save",
+    "http://127.0.0.1:61903/api/extensions/terminal/resize",
+    "http://127.0.0.1:61902/api/health"
+  ],
+  "consoleTail": [
+    {
+      "type": "debug",
+      "text": "[vite] connecting..."
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connected."
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connecting..."
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connected."
+    },
+    {
+      "type": "info",
+      "text": "%cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold"
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connecting..."
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connected."
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connecting..."
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connected."
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connecting..."
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connected."
+    },
+    {
+      "type": "info",
+      "text": "%cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold"
+    }
+  ],
+  "exceptionTail": [],
+  "logTail": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "networkTail": [
+    "http://127.0.0.1:61902/api/projects",
+    "http://127.0.0.1:61902/api/projects/registration",
+    "http://127.0.0.1:61902/api/extensions/ai/availability",
+    "http://127.0.0.1:61902/api/tree?projectId=project-a",
+    "http://127.0.0.1:61902/api/session-token",
+    "http://127.0.0.1:61902/api/projects",
+    "http://127.0.0.1:61902/api/trash?projectId=project-a",
+    "http://127.0.0.1:61902/api/tree?projectId=project-b",
+    "http://127.0.0.1:61902/api/projects",
+    "http://127.0.0.1:61902/api/workspace/state",
+    "http://127.0.0.1:61902/api/extensions/ai/availability",
+    "http://127.0.0.1:61902/api/extensions/ai/availability"
+  ],
+  "networkFailures": [
+    {
+      "url": "http://127.0.0.1:61903/api/extensions/terminal/attach",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:61903/api/extensions/terminal/attach",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:61903/api/extensions/terminal/attach",
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:61903/api/extensions/terminal/attach",
+      "error": "net::ERR_ABORTED"
+    }
+  ],
+  "servers": [
+    {
+      "label": "shell-dev",
+      "exitCode": null,
+      "stderrTail": "",
+      "stdoutTail": "\n  \u001b[32m\u001b[1mVITE\u001b[22m v8.3.8\u001b[39m  \u001b[2mready in \u001b[0m\u001b[1m502\u001b[22m\u001b[2m\u001b[0m ms\u001b[22m\n\n  \u001b[32m➜\u001b[39m  \u001b[1mLocal\u001b[22m:   \u001b[36mhttp://127.0.0.1:\u001b[1m61902\u001b[22m/\u001b[39m\n"
+    },
+    {
+      "label": "terminal-dev",
+      "exitCode": null,
+      "stderrTail": "",
+      "stdoutTail": "\n  \u001b[32m\u001b[1mVITE\u001b[22m v8.3.8\u001b[39m  \u001b[2mready in \u001b[0m\u001b[1m473\u001b[22m\u001b[2m\u001b[0m ms\u001b[22m\n\n  \u001b[32m➜\u001b[39m  \u001b[1mLocal\u001b[22m:   \u001b[36mhttp://127.0.0.1:\u001b[1m61903\u001b[22m/\u001b[39m\n"
+    }
+  ]
+}

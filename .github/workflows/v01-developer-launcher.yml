@@ -33,6 +33,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm ci --prefix apps/shell
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --prefix apps/terminal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Store kind contracts
         shell: pwsh
         run: |
