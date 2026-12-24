@@ -99,10 +99,8 @@ T8 为集成验收切片，不新增终端功能、端点、错误码、设置�
 - 本轮出现一次测试并发抖动：`t7-05-terminal-external-conflict.test.mjs` 与 `terminal-host-extension-process.test.mjs` 放在同一个 `node --test` 调用并发运行时，`T74-CONFLICT-01` 因清理阶段 fetch 中止产生未处理拒绝而失败；单独运行通过（`t7-05-conflict-alone.tap`、`terminal-process-alone.tap`），且 CI 工作流本来分别以独立步骤运行这两个文件。首次失败保留在 `terminal-native-process-first-failure.tap`。
 - 未合并 `main`、未发布、未打 tag、未改版本号；DSH 关闭；终端默认仍关闭；不改写 T5–T7 既有证据结论。
 
-## 6. 固定提交复验与 CI（待补记）
+## 6. 固定提交复验与 CI
 
-- 计划文档与本地验收证据目前在工作区未提交；下一步将 T8 全部文件（工作流、测试/辅助、计划、变更说明、本结果、证据目录）提交到 `wip/terminal-t8-integration-20261224`。
-- 提交后需在**干净固定提交**上重跑：
-  - 165 Shell 生命周期（消除 `git diff --exit-code HEAD` 导致的包装脚本 exit 1，确认 16/16 且 exit 0）；
-  - T8 静态/扫描、真实 Chrome E2E/预览、故障矩阵、P0 与关键门禁；
-  - 推送分支并等待 `TERMINAL-T6 04 UI security surface` CI（新增 T8 分支触发与 4 个步骤）结果后，把运行号、提交与成功结论补记到本节。
+- 工作区结果已提交到分支 `wip/terminal-t8-integration-20261224`：`cf39bda1`（`test(terminal): add T8 integration acceptance suite, evidence and CI steps`）。
+- **干净固定提交 `cf39bda1` 上的 165 重跑**：`script_exit=0`，16 个用例全部 `PASS`，JSON `exit:0`；证据为 `lifecycle-165-clean-stdout.txt`（此前工作区未提交状态下 `lifecycle-165-stdout.txt` 的包装脚本 exit 1 仅为 `git diff --exit-code HEAD` 检测到未提交改动）。
+- 提交后需继续：将本证据与文档补记提交推送，触发并等待 `TERMINAL-T6 04 UI security surface` CI（新增 T8 分支触发与 4 个步骤）结果，把运行号、提交与成功结论补记到本节；随后按用户指示合入 `main` 并推送。未改版本号、未打 tag、未发布；DSH 关闭；终端默认关闭。
