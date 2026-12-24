@@ -1,0 +1,56 @@
+TAP version 13
+# Subtest: T9-S01 evidence index and T5-T8 result documents exist with their fixed facts
+ok 1 - T9-S01 evidence index and T5-T8 result documents exist with their fixed facts
+  ---
+  duration_ms: 6.7945
+  type: 'test'
+  ...
+# Subtest: T9-S02 frozen defaults, DSH off, CSP and pinned dependencies stay unchanged
+ok 2 - T9-S02 frozen defaults, DSH off, CSP and pinned dependencies stay unchanged
+  ---
+  duration_ms: 4.4242
+  type: 'test'
+  ...
+# Subtest: T9-S03 main developer launcher workflow installs terminal dependencies for the opt-in test
+ok 3 - T9-S03 main developer launcher workflow installs terminal dependencies for the opt-in test
+  ---
+  duration_ms: 1.4166
+  type: 'test'
+  ...
+# Subtest: T9-S05 main AI provider settings workflow installs terminal dependencies for the shared launcher test
+not ok 4 - T9-S05 main AI provider settings workflow installs terminal dependencies for the shared launcher test
+  ---
+  duration_ms: 2.839
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\t9-final-audit-static.test.mjs:77:1'
+  failureType: 'testCodeFailure'
+  error: 'AI provider settings workflow must install apps/terminal deps required by test:dev-launcher'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t9-final-audit-static.test.mjs:80:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: T9-S04 terminal CI workflow keeps T8 triggers and steps intact
+ok 5 - T9-S04 terminal CI workflow keeps T8 triggers and steps intact
+  ---
+  duration_ms: 0.8344
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 4
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 148.3593

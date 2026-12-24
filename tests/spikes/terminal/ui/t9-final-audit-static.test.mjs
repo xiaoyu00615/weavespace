@@ -74,6 +74,21 @@ test('T9-S03 main developer launcher workflow installs terminal dependencies for
   assert.match(workflow, /branches:\s*\[[^\]]*\bmain\b[^\]]*\]/, 'developer launcher workflow must still run on main');
 });
 
+test('T9-S05 main AI provider settings workflow installs terminal dependencies for the shared launcher test', () => {
+  const workflow = read('.github/workflows/v01-ai-provider-settings.yml');
+  assert.ok(workflow.includes('npm ci --prefix apps/shell'), 'existing shell install must remain');
+  assert.ok(workflow.includes('npm ci --prefix apps/terminal'),
+    'AI provider settings workflow must install apps/terminal deps required by test:dev-launcher');
+  const installIndex = workflow.indexOf('name: Install locked dependencies');
+  const launcherIndex = workflow.indexOf('name: Integrated developer launcher and AI bootstrap');
+  const terminalInstall = workflow.indexOf('npm ci --prefix apps/terminal');
+  assert.ok(installIndex >= 0 && launcherIndex > installIndex);
+  assert.ok(terminalInstall > installIndex && terminalInstall < launcherIndex,
+    'terminal install must happen before the shared launcher/bootstrap step');
+  assert.ok(workflow.includes('npm run test:dev-launcher'), 'shared launcher step must remain unchanged');
+  assert.match(workflow, /branches:\s*\[[^\]]*\bmain\b[^\]]*\]/, 'workflow must still run on main');
+});
+
 test('T9-S04 terminal CI workflow keeps T8 triggers and steps intact', () => {
   const workflow = read('.github/workflows/terminal-04-ui.yml');
   assert.ok(workflow.includes('wip/terminal-t8-integration-20261224'));
