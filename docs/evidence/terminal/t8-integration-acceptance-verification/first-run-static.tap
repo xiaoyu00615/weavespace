@@ -1,0 +1,347 @@
+TAP version 13
+# Subtest: T8-S01 frozen defaults: terminal plugin off, DSH closed, native approval copy intact
+not ok 1 - T8-S01 frozen defaults: terminal plugin off, DSH closed, native approval copy intact
+  ---
+  duration_ms: 5.0158
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\t8-integration-static.test.mjs:10:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    terminal plugin must stay default-off
+    + actual - expected
+    
+    + undefined
+    - false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t8-integration-static.test.mjs:13:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: T8-S02 security scan scope remains intact and only settings may touch its fixed file
+not ok 2 - T8-S02 security scan scope remains intact and only settings may touch its fixed file
+  ---
+  duration_ms: 2.7042
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\t8-integration-static.test.mjs:42:1'
+  failureType: 'testCodeFailure'
+  error: 'T6-5 scan rule missing: navigator.clipboard'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t8-integration-static.test.mjs:49:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: T8-S03 terminal CI workflow includes the T8 branch and T8 steps after T7-4
+not ok 3 - T8-S03 terminal CI workflow includes the T8 branch and T8 steps after T7-4
+  ---
+  duration_ms: 1.9277
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\t8-integration-static.test.mjs:65:1'
+  failureType: 'testCodeFailure'
+  error: 'terminal workflow must trigger on the T8 branch'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    name: WeaveSpace TERMINAL-T6 04 UI security surface
+    
+    on:
+      push:
+        branches: [wip/terminal-t5-03-closure-20261219]
+      workflow_dispatch:
+    
+    permissions:
+      contents: read
+    
+    jobs:
+      security-surface:
+        runs-on: windows-latest
+        timeout-minutes: 30
+        defaults:
+          run:
+            shell: pwsh
+        steps:
+          - uses: actions/checkout@v4
+            with:
+              ref: ${{ github.sha }}
+              persist-credentials: false
+          - uses: actions/setup-node@v4
+            with:
+              node-version: '22.23.5'
+          - name: Install locked dependencies
+            run: |
+              $ErrorActionPreference='Stop'
+              $evidence=Join-Path $env:RUNNER_TEMP "terminal-t61-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+              New-Item -ItemType Directory -Path $evidence | Out-Null
+              "SPIKE_EVIDENCE=$evidence" >> $env:GITHUB_ENV
+              npm ci --ignore-scripts --no-audit --no-fund
+              if ($LASTEXITCODE -ne 0) { throw 'root npm ci failed' }
+              npm ci --prefix apps/shell --no-audit --no-fund
+              if ($LASTEXITCODE -ne 0) { throw 'shell npm ci failed' }
+              npm ci --prefix apps/terminal --no-audit --no-fund
+              if ($LASTEXITCODE -ne 0) { throw 'terminal npm ci failed' }
+          - name: Typecheck and build Shell and terminal skeleton
+            run: |
+              $ErrorActionPreference='Stop'
+              npm run typecheck
+              if ($LASTEXITCODE -ne 0) { throw 'root typecheck failed' }
+              npm --prefix apps/shell run typecheck
+              if ($LASTEXITCODE -ne 0) { throw 'shell typecheck failed' }
+              npm --prefix apps/terminal run typecheck
+              if ($LASTEXITCODE -ne 0) { throw 'terminal typecheck failed' }
+              npm run build:shell
+              if ($LASTEXITCODE -ne 0) { throw 'shell build failed' }
+              npm run build:terminal
+              if ($LASTEXITCODE -ne 0) { throw 'terminal build failed' }
+          - name: T6-1 pure contract and static security tests
+            run: |
+              $ErrorActionPreference='Stop'
+              node --experimental-strip-types --test --test-timeout=30000 `
+                tests/spikes/terminal/contracts/terminal-origin.test.mjs `
+                tests/spikes/terminal/contracts/terminal-frame.test.mjs `
+                tests/spikes/terminal/contracts/terminal-registry.test.mjs `
+                tests/spikes/terminal/contracts/terminal-contract.test.mjs `
+                tests/dev/v01-config.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/pure.tap"
+              $rc=$LASTEXITCODE
+              "$rc" | Set-Content "$env:SPIKE_EVIDENCE/pure-exit-code.txt"
+              if ($rc -ne 0) { throw 'pure contract tests failed' }
+          - name: Build terminal native launcher for T6-2 real process test
+            run: |
+              $ErrorActionPreference='Stop'
+              node tools/build-terminal-launcher-native.mjs
+              if ($LASTEXITCODE -ne 0) { throw 'terminal native launcher build failed' }
+          - name: T6-2 Host wire/controller/startup/HTTP tests
+            run: |
+              $ErrorActionPreference='Stop'
+              node --experimental-strip-types --test --test-timeout=45000 `
+                tests/spikes/terminal/contracts/terminal-wire.test.mjs `
+                tests/spikes/terminal/contracts/terminal-console.test.mjs `
+                tests/spikes/terminal/contracts/terminal-startup.test.mjs `
+                tests/spikes/terminal/contracts/terminal-host-extension.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t6-2-host.tap"
+              $rc=$LASTEXITCODE
+              "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t6-2-host-exit-code.txt"
+              if ($rc -ne 0) { throw 'T6-2 Host tests failed' }
+          - name: T6-2 real Windows CMD Host process test
+            run: |
+              $ErrorActionPreference='Stop'
+              node --experimental-strip-types --test --test-timeout=120000 tests/native/terminal-host-extension-process.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t6-2-process.tap"
+              $rc=$LASTEXITCODE
+              "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t6-2-process-exit-code.txt"
+              if ($rc -ne 0) { throw 'T6-2 real process test failed' }
+          - name: T6-1 launcher opt-in live test
+            run: |
+              $ErrorActionPreference='Stop'
+              node --test --test-name-pattern="T6-1" tests/dev/v01-launcher.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/launcher.tap"
+              $rc=$LASTEXITCODE
+              "$rc" | Set-Content "$env:SPIKE_EVIDENCE/launcher-exit-code.txt"
+              if ($rc -ne 0) { throw 'launcher live test failed' }
+          - name: T6-3 terminal client, input queue and static UI tests
+            run: |
+              $ErrorActionPreference='Stop'
+              node --experimental-strip-types --test --test-timeout=30000 `
+                tests/spikes/terminal/ui/terminal-client.test.mjs `
+                tests/spikes/terminal/ui/terminal-input.test.mjs `
+                tests/spikes/terminal/ui/t6-3-terminal-ui-static.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t6-3-pure.tap"
+              $rc=$LASTEXITCODE
+              "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t6-3-pure-exit-code.txt"
+              if ($rc -ne 0) { throw 'T6-3 client/input/static tests failed' }
+          - name: T6-4 terminal lifecycle guard and recovery pure tests
+            run: |
+              $ErrorActionPreference='Stop'
+              node --experimental-strip-types --test --test-timeout=30000 `
+                tests/spikes/terminal/contracts/terminal-shell-guard.test.mjs `
+                tests/spikes/terminal/ui/t6-4-terminal-lifecycle-static.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t6-4-pure.tap"
+              $rc=$LASTEXITCODE
+              "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t6-4-pure-exit-code.txt"
+              if ($rc -ne 0) { throw 'T6-4 lifecycle/guard tests failed' }
+          - name: T7-1 project binding pure, allowlist and static tests
+            run: |
+              $ErrorActionPreference='Stop'
+              node --experimental-strip-types --test --test-timeout=30000 `
+                tests/spikes/terminal/contracts/terminal-binding.test.mjs `
+                tests/spikes/terminal/ui/t7-1-project-binding-static.test.mjs `
+                tests/suites/156-ui-f04-02-bottom-panel.test.ts 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t7-1-pure.tap"
+              $rc=$LASTEXITCODE
+              "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t7-1-pure-exit-code.txt"
+              if ($rc -ne 0) { throw 'T7-1 project binding pure/static tests failed' }
+          - name: T6-1 real Chrome header and embedding negative controls
+            run: |
+              $ErrorActionPreference='Stop'
+              $chrome=@((Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),(Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1
+              if (-not $chrome) { throw 'Chrome unavailable' }
+              $env:SPIKE_CHROME=$chrome
+              node --experimental-strip-types tests/spikes/terminal/security/t6-1-terminal-surface-browser.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/browser.log"
+              $rc=$LASTEXITCODE
+              "$rc" | Set-Content "$env:SPIKE_EVIDENCE/browser-exit-code.txt"
+              if ($rc -ne 0) { throw 'real Chrome T6-1 surface test failed' }
+          - name: T6-3 real Chrome terminal UI interaction (CMD and PowerShell 5.1)
+            run: |
+              $ErrorActionPreference='Stop'
+              $chrome=@((Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),(Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1
+              if (-not $chrome) { throw 'Chrome unavailable' }
+              $env:SPIKE_CHROME=$chrome
+              node --experimental-strip-types tests/spikes/terminal/ui/t6-3-terminal-ui-browser.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t6-3-browser.log"
+              $rc=$LASTEXITCODE
+              "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t6-3-browser-exit-code.txt"
+              if ($rc -ne 0) { throw 'real Chrome T6-3 terminal UI test failed' }
+          - name: T6-4 real Chrome terminal lifecycle, guard and recovery (PowerShell 5.1)
+            run: |
+              $ErrorActionPreference='Stop'
+              $chrome=@((Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),(Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1
+              if (-not $chrome) { throw 'Chrome unavailable' }
+              $env:SPIKE_CHROME=$chrome
+              node --experimental-strip-types tests/spikes/terminal/ui/t6-4-terminal-lifecycle-browser.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t6-4-browser.log"
+              $rc=$LASTEXITCODE
+              "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t6-4-browser-exit-code.txt"
+              if ($rc -ne 0) { throw 'real Chrome T6-4 terminal lifecycle test failed' }
+          - name: T6-5 terminal log, storage and dependency security scan
+            run: |
+              $ErrorActionPreference='Stop'
+              node --experimental-strip-types --test --test-timeout=30000 tests/spikes/terminal/security/t6-5-log-storage-scan.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t6-5-scan.tap"
+              $rc=$LASTEXITCODE
+              "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t6-5-scan-exit-code.txt"
+              if ($rc -ne 0) { throw 'T6-5 log/storage security scan failed' }
+          - name: T6-5 real Chrome T13 render, OSC and bounded-output negative controls
+            run: |
+              $ErrorActionPreference='Stop'
+              $chrome=@((Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),(Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1
+              if (-not $chrome) { throw 'Chrome unavailable' }
+              $env:SPIKE_CHROME=$chrome
+              node --experimental-strip-types tests/spikes/terminal/security/t6-5-t13-render-browser.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t6-5-browser.log"
+              $rc=$LASTEXITCODE
+              "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t6-5-browser-exit-code.txt"
+              if ($rc -ne 0) { throw 'real Chrome T6-5 T13 negative controls failed' }
+          - name: T7-1 real Chrome project binding hint test
+            run: |
+              $ErrorActionPreference='Stop'
+              $chrome=@((Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),(Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1
+              if (-not $chrome) { throw 'Chrome unavailable' }
+              $env:SPIKE_CHROME=$chrome
+              node --experimental-strip-types tests/spikes/terminal/ui/t7-1-project-binding-browser.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t7-1-browser.log"
+              $rc=$LASTEXITCODE
+              "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t7-1-browser-exit-code.txt"
+              if ($rc -ne 0) { throw 'real Chrome T7-1 project binding test failed' }
+          - name: T7-2 settings contract, store, wire and static tests
+            run: |
+              $ErrorActionPreference='Stop'
+              node --experimental-strip-types --test --test-timeout=45000 `
+                tests/spikes/terminal/contracts/terminal-settings.test.mjs `
+                tests/spikes/terminal/contracts/terminal-wire.test.mjs `
+                tests/spikes/terminal/contracts/terminal-host-extension.test.mjs `
+                tests/spikes/terminal/contracts/terminal-startup.test.mjs `
+                tests/spikes/terminal/ui/terminal-client.test.mjs `
+                tests/spikes/terminal/ui/t7-2-settings-persistence-static.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t7-2-pure.tap"
+              $rc=$LASTEXITCODE
+              "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t7-2-pure-exit-code.txt"
+              if ($rc -ne 0) { throw 'T7-2 settings pure/static tests failed' }
+          - name: T7-2 real Chrome settings persistence test
+            run: |
+              $ErrorActionPreference='Stop'
+              $chrome=@((Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),(Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1
+              if (-not $chrome) { throw 'Chrome unavailable' }
+              $env:SPIKE_CHROME=$chrome
+              node --experimental-strip-types tests/spikes/terminal/ui/t7-2-settings-persistence-browser.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t7-2-browser.log"
+              $rc=$LASTEXITCODE
+              "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t7-2-browser-exit-code.txt"
+              if ($rc -ne 0) { throw 'real Chrome T7-2 settings persistence test failed' }
+          - name: T7-3 deactivation toggle, guard and static tests
+            run: |
+              $ErrorActionPreference='Stop'
+              node --experimental-strip-types --test --test-timeout=45000 `
+                tests/spikes/terminal/contracts/terminal-shell-toggle.test.mjs `
+                tests/spikes/terminal/ui/t7-3-deactivation-static.test.mjs `
+                tests/spikes/terminal/contracts/terminal-shell-guard.test.mjs `
+                tests/spikes/terminal/ui/t6-4-terminal-lifecycle-static.test.mjs `
+                tests/spikes/terminal/contracts/terminal-registry.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t7-3-pure.tap"
+              $rc=$LASTEXITCODE
+              "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t7-3-pure-exit-code.txt"
+              if ($rc -ne 0) { throw 'T7-3 deactivation pure/static tests failed' }
+          - name: T7-3 real Chrome deactivation conflict matrix test
+            run: |
+              $ErrorActionPreference='Stop'
+              $chrome=@((Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),(Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1
+              if (-not $chrome) { throw 'Chrome unavailable' }
+              $env:SPIKE_CHROME=$chrome
+              node --experimental-strip-types tests/spikes/terminal/ui/t7-3-deactivation-conflict-browser.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t7-3-browser.log"
+              $rc=$LASTEXITCODE
+              "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t7-3-browser-exit-code.txt"
+              if ($rc -ne 0) { throw 'real Chrome T7-3 deactivation conflict matrix test failed' }
+          - name: T7-4 external hint static and security regression tests
+            run: |
+              $ErrorActionPreference='Stop'
+              node --experimental-strip-types --test --test-timeout=45000 `
+                tests/spikes/terminal/ui/t7-4-external-hint-static.test.mjs `
+                tests/spikes/terminal/ui/t6-3-terminal-ui-static.test.mjs `
+                tests/spikes/terminal/ui/t6-4-terminal-lifecycle-static.test.mjs `
+                tests/spikes/terminal/ui/t7-1-project-binding-static.test.mjs `
+                tests/spikes/terminal/ui/t7-2-settings-persistence-static.test.mjs `
+                tests/spikes/terminal/ui/t7-3-deactivation-static.test.mjs `
+                tests/spikes/terminal/security/t6-5-log-storage-scan.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t7-4-pure.tap"
+              $rc=$LASTEXITCODE
+              "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t7-4-pure-exit-code.txt"
+              if ($rc -ne 0) { throw 'T7-4 external hint static/security regression tests failed' }
+          - name: T7-4 real Chrome external hint test
+            run: |
+              $ErrorActionPreference='Stop'
+              $chrome=@((Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),(Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1
+              if (-not $chrome) { throw 'Chrome unavailable' }
+              $env:SPIKE_CHROME=$chrome
+              node --experimental-strip-types tests/spikes/terminal/ui/t7-4-external-hint-browser.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t7-4-browser.log"
+              $rc=$LASTEXITCODE
+              "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t7-4-browser-exit-code.txt"
+              if ($rc -ne 0) { throw 'real Chrome T7-4 external hint test failed' }
+          - name: T7-4 real Windows PowerShell conflict integration test
+            run: |
+              $ErrorActionPreference='Stop'
+              node --experimental-strip-types --test --test-timeout=150000 tests/native/t7-05-terminal-external-conflict.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t7-4-native.tap"
+              $rc=$LASTEXITCODE
+              "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t7-4-native-exit-code.txt"
+              if ($rc -ne 0) { throw 'T7-4 real terminal conflict integration test failed' }
+          - name: Preserve T6-1 evidence
+            if: always()
+            uses: actions/upload-artifact@v4
+            with:
+              name: terminal-t6-1-surface
+              path: ${{ env.SPIKE_EVIDENCE }}
+              if-no-files-found: warn
+    
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t8-integration-static.test.mjs:67:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: T8-S04 plan, change summary and test scope anchors exist
+ok 4 - T8-S04 plan, change summary and test scope anchors exist
+  ---
+  duration_ms: 3.6912
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 1
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 239.8356

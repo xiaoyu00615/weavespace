@@ -1,0 +1,5 @@
+T8 BUILT PREVIEW BROWSER FAIL Error: timeout waiting for terminal built xterm mounted
+    at waitFor (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t8-integration-helpers.mjs:89:9)
+    at runNextTicks (node:internal/process/task_queues:64:5)
+    at process.processTimers (node:internal/timers:518:9)
+    at async file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t8-built-preview-browser.mjs:174:3

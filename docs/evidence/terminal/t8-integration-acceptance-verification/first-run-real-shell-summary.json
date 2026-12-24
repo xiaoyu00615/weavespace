@@ -1,0 +1,70 @@
+{
+  "scope": "T8 real Shell product-path E2E: default-off, real plugin enable via Shell UI, real project workbench + bottom dock, real terminal page (PS5.1 + CMD), settings reload, disable guard, leak audit",
+  "status": "fail",
+  "startedAt": "2026-12-24T15:34:00.386Z",
+  "cases": [
+    {
+      "name": "H04-default-off-shell-usable",
+      "ok": true,
+      "terminalTab": "false",
+      "terminalRequestsBefore": 0,
+      "shellOrigin": "http://127.0.0.1:64888",
+      "terminalOrigin": "http://127.0.0.1:64889"
+    }
+  ],
+  "limitations": [],
+  "chrome": "Chrome/159.0.8154.60",
+  "terminalOrigin": "http://127.0.0.1:64889",
+  "shellOrigin": "http://127.0.0.1:64888",
+  "hostPort": 64890,
+  "approvalCalls": 0,
+  "error": "Error: timeout waiting for shell project A root row\n    at waitFor (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t8-integration-helpers.mjs:89:9)\n    at runNextTicks (node:internal/process/task_queues:64:5)\n    at process.processTimers (node:internal/timers:518:9)\n    at async openProjectsAndSelectA (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t8-real-shell-e2e-browser.mjs:165:5)\n    at async file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t8-real-shell-e2e-browser.mjs:220:3",
+  "finishedAt": "2026-12-24T15:34:25.974Z",
+  "consoleTail": [
+    {
+      "type": "debug",
+      "text": "[vite] connecting..."
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connected."
+    },
+    {
+      "type": "info",
+      "text": "%cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold"
+    }
+  ],
+  "exceptionTail": [],
+  "logTail": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "networkTail": [
+    "http://127.0.0.1:64888/@fs/D:/Workspace/projects/weavespace/plugins/ai-chat/composer-policy.ts",
+    "http://127.0.0.1:64888/@fs/D:/Workspace/projects/weavespace/plugins/ai-chat/components/input-capacity.tsx",
+    "http://127.0.0.1:64888/@fs/D:/Workspace/projects/weavespace/plugins/ai-chat/components/model-parameter-editor-policy.ts",
+    "http://127.0.0.1:64888/@fs/D:/Workspace/projects/weavespace/packages/contracts/related-resource.ts",
+    "http://127.0.0.1:64888/@fs/D:/Workspace/projects/weavespace/packages/document-tools/native-input-text.ts",
+    "http://127.0.0.1:64888/@fs/D:/Workspace/projects/weavespace/packages/markdown/blocks.ts",
+    "http://127.0.0.1:64888/@fs/D:/Workspace/projects/weavespace/plugins/ai-chat/components/chat-images.css",
+    "http://127.0.0.1:64888/@fs/D:/Workspace/projects/weavespace/plugins/ai-chat/components/message-identity-icon.tsx",
+    "http://127.0.0.1:64888/@fs/D:/Workspace/projects/weavespace/plugins/ai-chat/components/chat-markdown.tsx",
+    "http://127.0.0.1:64888/@fs/D:/Workspace/projects/weavespace/packages/markdown/image-reference.ts",
+    "http://127.0.0.1:64888/@fs/D:/Workspace/projects/weavespace/plugins/ai-chat/chat-markdown.ts",
+    "http://127.0.0.1:64888/favicon.ico"
+  ],
+  "networkFailures": [],
+  "servers": [
+    {
+      "label": "shell-dev",
+      "exitCode": null,
+      "stderrTail": "",
+      "stdoutTail": "\n  \u001b[32m\u001b[1mVITE\u001b[22m v8.3.8\u001b[39m  \u001b[2mready in \u001b[0m\u001b[1m483\u001b[22m\u001b[2m\u001b[0m ms\u001b[22m\n\n  \u001b[32m➜\u001b[39m  \u001b[1mLocal\u001b[22m:   \u001b[36mhttp://127.0.0.1:\u001b[1m64888\u001b[22m/\u001b[39m\n"
+    },
+    {
+      "label": "terminal-dev",
+      "exitCode": null,
+      "stderrTail": "",
+      "stdoutTail": "\n  \u001b[32m\u001b[1mVITE\u001b[22m v8.3.8\u001b[39m  \u001b[2mready in \u001b[0m\u001b[1m458\u001b[22m\u001b[2m\u001b[0m ms\u001b[22m\n\n  \u001b[32m➜\u001b[39m  \u001b[1mLocal\u001b[22m:   \u001b[36mhttp://127.0.0.1:\u001b[1m64889\u001b[22m/\u001b[39m\n"
+    }
+  ]
+}

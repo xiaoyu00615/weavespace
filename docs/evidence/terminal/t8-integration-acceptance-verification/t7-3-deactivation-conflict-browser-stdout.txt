@@ -1,0 +1,16 @@
+PASS D01-idle-disable-reenable {"name":"D01-idle-disable-reenable","ok":true,"guardChecks":"first idle then second idle","preferenceCycles":[true,false,true],"emptyAfterReenable":true,"autoSessions":0}
+PASS D05-reload-consistency {"name":"D05-reload-consistency","ok":true,"sessionId":"4822b88f-2cbc-4ee7-bb22-7eb12d6f0d2a","iframeSrc":"http://127.0.0.1:60546/#project=project-b","settings":{"profile":"windows-powershell-5.1","follow":true,"font":"16","blink":true,"error":null},"xterm":{"font":"16","blink":"true","inlineSizes":["16px"]},"markerOnce":true,"reattached":true}
+PASS D02-second-shell-page-blocked {"name":"D02-second-shell-page-blocked","ok":true,"secondPageResult":{"ok":false,"errorCode":"ERR_TERMINAL_DEACTIVATE_BLOCKED","reason":"终端仍有会话或等待审批，请先在终端面板结束全部会话"},"sharedRunning":1,"mainStillActive":true,"secondPreferenceKept":true}
+PASS D03-pending-approval-blocks-then-cancel {"name":"D03-pending-approval-blocks-then-cancel","ok":true,"pendingSessionId":"3f46ac11-9d2d-458e-8cd3-2dc05220a503","blocked":{"ok":false,"errorCode":"ERR_TERMINAL_DEACTIVATE_BLOCKED","reason":"终端仍有会话或等待审批，请先在终端面板结束全部会话"},"cancelledTo":"closed","approvalClosedNotice":true,"guardAfterCancel":{"state":"known","pendingApprovals":0,"starting":0,"running":0,"closing":0},"idleDisableOk":true}
+PASS D04-closing-blocks-then-release {"name":"D04-closing-blocks-then-release","ok":true,"sessionId":"a05b5f9c-465d-43d4-8f7b-6bad213d12ea","closedPhase":"closed","blockedWhileClosing":{"ok":false,"errorCode":"ERR_TERMINAL_DEACTIVATE_BLOCKED","reason":"终端仍有会话或等待审批，请先在终端面板结束全部会话"},"releasedToIdle":true,"idleDisableOk":true,"terminalStorage":[0,0]}
+PASS D06-no-token-leak-or-hidden-io {"name":"D06-no-token-leak-or-hidden-io","ok":true,"terminalStorage":[0,0],"shellStorageKeys":["ws:preferences:v1:plugin-extensions"],"contextCreations":5,"requests":736,"origins":["http://127.0.0.1:60545","http://127.0.0.1:60546"],"consoleEntries":19,"logEntries":3,"exceptions":0}
+{
+  "chrome": "Chrome/159.0.8154.60",
+  "requests": 736,
+  "limitations": [
+    "T7-3 approval uses a deterministic injected port that can hold/cancel pendingApproval state; the real native dialog remains covered by T5 gate 4 evidence and T6-2/T7 native process tests.",
+    "T7-3 closing window is deterministically held by a controlled delay around the real Windows PTY owner release proof; Host session state still comes from the real supervisor/gate transitions and real node-pty cleanup after release.",
+    "T7-3 uses a test-allowed memory project store with two temporary project roots; durable project registry revocation and real durable Host settings persistence are covered by existing T6/T7-2 native tests.",
+    "T7-3 terminal UI audit excludes the xterm screen subtree: a real shell prompt/output may legitimately render the session cwd, while UI chrome/attributes/storage must not carry roots or tokens."
+  ]
+}

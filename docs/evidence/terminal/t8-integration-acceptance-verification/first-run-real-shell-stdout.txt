@@ -1,0 +1,7 @@
+T8 REAL SHELL PASS H04-default-off-shell-usable
+T8 REAL SHELL BROWSER FAIL Error: timeout waiting for shell project A root row
+    at waitFor (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t8-integration-helpers.mjs:89:9)
+    at runNextTicks (node:internal/process/task_queues:64:5)
+    at process.processTimers (node:internal/timers:518:9)
+    at async openProjectsAndSelectA (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t8-real-shell-e2e-browser.mjs:165:5)
+    at async file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t8-real-shell-e2e-browser.mjs:220:3

@@ -1,0 +1,50 @@
+commit: 78c5d36b5ecccd8c8fe84cb7664207710cbb1498 (working tree includes uncommitted T8 tests/workflow)
+date: 2026-12-24T23:51:24+08:00
+=== npm run typecheck ===
+
+> weavespace@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+
+exit=0
+=== npm run typecheck:apps ===
+
+> weavespace-shell@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+
+
+> weavespace-server@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+
+exit=0
+=== npm --prefix apps/terminal run typecheck ===
+
+> weavespace-terminal@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+
+exit=0
+=== npm run build:shell ===
+[32m✓ built in 1.56s[39m
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+exit=0
+=== npm run build:terminal ===
+[32m✓ built in 1.12s[39m
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+exit=0
+=== node tools/build-terminal-launcher-native.mjs ===
+  正在生成代码
+  Previous IPDB not found, fall back to full compilation.
+  All 704 functions were compiled because no usable IPDB/IOBJ from previous compilation was found.
+  已完成代码的生成
+  terminal_launcher.vcxproj -> D:\Workspace\projects\weavespace\plugins\terminal\native\windows\build\Release\\terminal_launcher.node
+gyp info ok 
+exit=0
+=== git diff --check ===
+exit=0

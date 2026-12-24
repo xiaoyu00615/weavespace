@@ -1,0 +1,6 @@
+
+> weavespace@0.1.5-rc.1 check:package
+> python tools/check_package.py
+
+PACKAGE_STRUCTURE_CHECK: PASS
+NOTE: static packaging check only; no implementation or reliability tests were run.

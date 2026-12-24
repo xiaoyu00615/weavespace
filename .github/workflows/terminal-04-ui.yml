@@ -2,7 +2,7 @@ name: WeaveSpace TERMINAL-T6 04 UI security surface
 
 on:
   push:
-    branches: [wip/terminal-t5-03-closure-20261219]
+    branches: [wip/terminal-t5-03-closure-20261219, wip/terminal-t8-integration-20261224]
   workflow_dispatch:
 
 permissions:
@@ -252,6 +252,40 @@ jobs:
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t7-4-native-exit-code.txt"
           if ($rc -ne 0) { throw 'T7-4 real terminal conflict integration test failed' }
+      - name: T8 integration static and security regression tests
+        run: |
+          $ErrorActionPreference='Stop'
+          node --experimental-strip-types --test --test-timeout=45000 tests/spikes/terminal/ui/t8-integration-static.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t8-static.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t8-static-exit-code.txt"
+          if ($rc -ne 0) { throw 'T8 integration static/security regression tests failed' }
+      - name: T8 real Chrome real-Shell product E2E test
+        run: |
+          $ErrorActionPreference='Stop'
+          $chrome=@((Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),(Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $chrome) { throw 'Chrome unavailable' }
+          $env:SPIKE_CHROME=$chrome
+          node --experimental-strip-types tests/spikes/terminal/ui/t8-real-shell-e2e-browser.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t8-real-shell-e2e.log"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t8-real-shell-e2e-exit-code.txt"
+          if ($rc -ne 0) { throw 'real Chrome T8 real-Shell product E2E test failed' }
+      - name: T8 real Chrome built preview terminal test
+        run: |
+          $ErrorActionPreference='Stop'
+          $chrome=@((Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),(Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $chrome) { throw 'Chrome unavailable' }
+          $env:SPIKE_CHROME=$chrome
+          node --experimental-strip-types tests/spikes/terminal/ui/t8-built-preview-browser.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t8-built-preview.log"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t8-built-preview-exit-code.txt"
+          if ($rc -ne 0) { throw 'real Chrome T8 built preview terminal test failed' }
+      - name: T8 real Windows fault and limit matrix test
+        run: |
+          $ErrorActionPreference='Stop'
+          node --experimental-strip-types --test --test-timeout=240000 tests/native/t8-terminal-fault-matrix.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/t8-fault-matrix.tap"
+          $rc=$LASTEXITCODE
+          "$rc" | Set-Content "$env:SPIKE_EVIDENCE/t8-fault-matrix-exit-code.txt"
+          if ($rc -ne 0) { throw 'T8 real Windows fault/limit matrix test failed' }
       - name: Preserve T6-1 evidence
         if: always()
         uses: actions/upload-artifact@v4
