@@ -118,6 +118,7 @@ export const TERMINAL_COPY = Object.freeze({
   emptyHint: '点击“新建终端”选择项目与配置，本机确认后即可开始。',
   shortcutsHint: '快捷键：Ctrl+C 中断当前命令，Ctrl+V 粘贴，Ctrl+Shift+C 复制选中文本。',
   pageOwnedHint: '会话由应用持有，关闭页面不会自动结束。',
+  externalChangeHint: '提示：终端命令直接读写项目目录，不经过回收区，也不会自动同步编辑器草稿；外部修改可能触发编辑器的冲突或刷新提示。',
   newButton: '新建终端',
   projectDefaultHint: '默认选中第一项，可更改',
   projectFollowHint: '默认跟随当前项目，可更改',

@@ -10,6 +10,7 @@ import {
   type TerminalUiPhase
 } from '../terminal-input.ts';
 import { createXtermController, type XtermController } from '../xterm-controller.ts';
+import { ExternalChangeHint } from './ExternalChangeHint.tsx';
 
 export interface TerminalViewportProps {
   readonly empty: boolean;
@@ -25,6 +26,7 @@ export function TerminalViewport(props: TerminalViewportProps) {
           <p className="ws-terminal__empty-hint">{TERMINAL_COPY.emptyHint}</p>
           <p className="ws-terminal__empty-hint">{TERMINAL_COPY.shortcutsHint}</p>
           <p className="ws-terminal__empty-hint">{TERMINAL_COPY.pageOwnedHint}</p>
+          <ExternalChangeHint />
         </div>
       ) : props.children}
     </section>

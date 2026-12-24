@@ -3,6 +3,7 @@ import type { TerminalUiProfileId } from '../../../../packages/contracts/termina
 import type { TerminalProfileOption } from '../../../../packages/contracts/terminal.ts';
 import type { TerminalProject } from '../terminal-client.ts';
 import { TERMINAL_COPY } from '../terminal-input.ts';
+import { ExternalChangeHint } from './ExternalChangeHint.tsx';
 
 export interface NewSessionPanelProps {
   readonly projects: readonly TerminalProject[];
@@ -107,6 +108,7 @@ export function NewSessionPanel(props: NewSessionPanelProps) {
       <div className="ws-terminal__panel-hint" data-testid="terminal-new-project-hint">
         {props.recommendedFollowsShellProject ? TERMINAL_COPY.projectFollowHint : TERMINAL_COPY.projectDefaultHint}
       </div>
+      <ExternalChangeHint />
       {props.projects.length === 0 ? (
         <p className="ws-terminal__panel-error" role="status">{TERMINAL_COPY.noProjects}</p>
       ) : null}
