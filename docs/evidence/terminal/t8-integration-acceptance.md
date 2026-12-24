@@ -103,4 +103,14 @@ T8 为集成验收切片，不新增终端功能、端点、错误码、设置�
 
 - 工作区结果已提交到分支 `wip/terminal-t8-integration-20261224`：`cf39bda1`（`test(terminal): add T8 integration acceptance suite, evidence and CI steps`）。
 - **干净固定提交 `cf39bda1` 上的 165 重跑**：`script_exit=0`，16 个用例全部 `PASS`，JSON `exit:0`；证据为 `lifecycle-165-clean-stdout.txt`（此前工作区未提交状态下 `lifecycle-165-stdout.txt` 的包装脚本 exit 1 仅为 `git diff --exit-code HEAD` 检测到未提交改动）。
-- 提交后需继续：将本证据与文档补记提交推送，触发并等待 `TERMINAL-T6 04 UI security surface` CI（新增 T8 分支触发与 4 个步骤）结果，把运行号、提交与成功结论补记到本节；随后按用户指示合入 `main` 并推送。未改版本号、未打 tag、未发布；DSH 关闭；终端默认关闭。
+- **远端 CI**：提交 `73a4b7c7`（`docs(terminal): record T8 clean-commit 165 rerun`，含 `cf39bda1` 全部 T8 测试、辅助、工作流与证据）推送后触发 `TERMINAL-T6 04 UI security surface` **#30**（run `51619745967`，Node 22.23.5）：**success**。关键步骤结果全部 success：
+  - `T7-3 deactivation toggle, guard and static tests`
+  - `T7-3 real Chrome deactivation conflict matrix test`
+  - `T7-4 external hint static and security regression tests`
+  - `T7-4 real Chrome external hint test`
+  - `T7-4 real Windows PowerShell conflict integration test`
+  - `T8 integration static and security regression tests`
+  - `T8 real Chrome real-Shell product E2E test`
+  - `T8 real Chrome built preview terminal test`
+  - `T8 real Windows fault and limit matrix test`
+- 随后按用户指示将该分支合并到 `main` 并推送（保留 `--no-ff` 合并提交；不改版本号、不打 tag、未发布；DSH 关闭；终端默认关闭）。CI 记录提交仅追加文档与证据，不改变固定提交 `cf39bda1`/`73a4b7c7` 的测试结论；其后续文档提交触发的 CI 不改变上述 #30 结论，`main` 推送后其余主线工作流结果按实际运行另行核对，不在此冒充通过。
