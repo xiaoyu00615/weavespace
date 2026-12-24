@@ -78,7 +78,7 @@ try{
      await dock();assert.equal(await ev(exists(terminalTab)),false);
      await catalog(false);await hit(toggle);await wait(active('true'));await wait(saved(true));
      await dock();await wait(exists(terminalTab));await hit(terminalTab);
-     await wait("document.querySelector('.ws-dock [role=tabpanel]:not([hidden])')?.textContent.includes('终端执行功能尚未开放')");
+     await wait(exists('.ws-dock [role=tabpanel]:not([hidden]) [data-testid="terminal-frame-unavailable"]'));
      await shot('terminal-inert-enabled');
      await reloadCatalog();await catalog(true);await wait(active('true'));
      await dock();await wait(exists(terminalTab));

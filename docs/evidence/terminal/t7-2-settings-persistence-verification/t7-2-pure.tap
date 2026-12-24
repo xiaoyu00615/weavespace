@@ -1,0 +1,262 @@
+TAP version 13
+# Subtest: T62-H01 disabled terminal namespace and guard return 404 unavailable
+ok 1 - T62-H01 disabled terminal namespace and guard return 404 unavailable
+  ---
+  duration_ms: 110.3355
+  type: 'test'
+  ...
+# Subtest: T62-H02 exact Origin, Sec-Fetch-Site, token and action checks reject before any controller action
+ok 2 - T62-H02 exact Origin, Sec-Fetch-Site, token and action checks reject before any controller action
+  ---
+  duration_ms: 74.3821
+  type: 'test'
+  ...
+# Subtest: T62-H03 full HTTP flow: create, attach NDJSON, write, output, resize, interrupt, close, guard
+ok 3 - T62-H03 full HTTP flow: create, attach NDJSON, write, output, resize, interrupt, close, guard
+  ---
+  duration_ms: 133.9323
+  type: 'test'
+  ...
+# Subtest: T72-H01 settings endpoints keep origin/token checks and read or save fixed four-field preferences
+ok 4 - T72-H01 settings endpoints keep origin/token checks and read or save fixed four-field preferences
+  ---
+  duration_ms: 65.8435
+  type: 'test'
+  ...
+# Subtest: T62-H04 guard body/auth validation and host-close fail-closed
+ok 5 - T62-H04 guard body/auth validation and host-close fail-closed
+  ---
+  duration_ms: 21.2348
+  type: 'test'
+  ...
+# Subtest: T72-SET-01 settings contract defaults, limits and fixed error copy
+ok 6 - T72-SET-01 settings contract defaults, limits and fixed error copy
+  ---
+  duration_ms: 12.1301
+  type: 'test'
+  ...
+# Subtest: T72-SET-02 save request decoder is exact and strict
+ok 7 - T72-SET-02 save request decoder is exact and strict
+  ---
+  duration_ms: 1.5813
+  type: 'test'
+  ...
+# Subtest: T72-SET-03 settings store reads and writes the fixed bounded file
+ok 8 - T72-SET-03 settings store reads and writes the fixed bounded file
+  ---
+  duration_ms: 226.1792
+  type: 'test'
+  ...
+# Subtest: T72-SET-04 corrupt, oversized or foreign file falls back to defaults without rewriting
+ok 9 - T72-SET-04 corrupt, oversized or foreign file falls back to defaults without rewriting
+  ---
+  duration_ms: 335.4455
+  type: 'test'
+  ...
+# Subtest: T72-SET-05 concurrent saves are serialized and failures keep the previous file intact
+ok 10 - T72-SET-05 concurrent saves are serialized and failures keep the previous file intact
+  ---
+  duration_ms: 108.2191
+  type: 'test'
+  ...
+# Subtest: T72-SET-06 absent or invalid storeDir uses an in-memory store only
+ok 11 - T72-SET-06 absent or invalid storeDir uses an in-memory store only
+  ---
+  duration_ms: 1.6155
+  type: 'test'
+  ...
+# Subtest: T72-SET-07 stored file never includes terminal data or foreign fields
+ok 12 - T72-SET-07 stored file never includes terminal data or foreign fields
+  ---
+  duration_ms: 37.7449
+  type: 'test'
+  ...
+# Subtest: T62-S01 managed --terminal and --terminal-origin must be paired and exact
+ok 13 - T62-S01 managed --terminal and --terminal-origin must be paired and exact
+  ---
+  duration_ms: 10.7763
+  type: 'test'
+  ...
+# Subtest: T62-S02 startup availability maps unsupported platform/build and missing native/pty
+ok 14 - T62-S02 startup availability maps unsupported platform/build and missing native/pty
+  ---
+  duration_ms: 65.5659
+  type: 'test'
+  ...
+# Subtest: T62-S03 terminal factory composes console from trusted deps and guard counts only
+ok 15 - T62-S03 terminal factory composes console from trusted deps and guard counts only
+  ---
+  duration_ms: 46.8663
+  type: 'test'
+  ...
+# Subtest: T72-S01 startup injects trusted storeDir into settings storage only
+ok 16 - T72-S01 startup injects trusted storeDir into settings storage only
+  ---
+  duration_ms: 145.2406
+  type: 'test'
+  ...
+# Subtest: T62-W01 frozen T6-2 constants match PRE values
+ok 17 - T62-W01 frozen T6-2 constants match PRE values
+  ---
+  duration_ms: 4.0118
+  type: 'test'
+  ...
+# Subtest: T62-W02 request decoders are exact and never invoke getters
+ok 18 - T62-W02 request decoders are exact and never invoke getters
+  ---
+  duration_ms: 3.0878
+  type: 'test'
+  ...
+# Subtest: T62-W03 action decoder rejects PS7, extra fields, malformed empty bodies
+ok 19 - T62-W03 action decoder rejects PS7, extra fields, malformed empty bodies
+  ---
+  duration_ms: 6.6158
+  type: 'test'
+  ...
+# Subtest: T62-W04 fixed error replies, HTTP mapping and messages never contain raw input
+ok 20 - T62-W04 fixed error replies, HTTP mapping and messages never contain raw input
+  ---
+  duration_ms: 0.7877
+  type: 'test'
+  ...
+# Subtest: T72-W01 settings actions decode exact four-field requests only
+ok 21 - T72-W01 settings actions decode exact four-field requests only
+  ---
+  duration_ms: 1.2023
+  type: 'test'
+  ...
+# Subtest: T65-SCAN-01 audit scope exists and production terminal modules emit no logs
+ok 22 - T65-SCAN-01 audit scope exists and production terminal modules emit no logs
+  ---
+  duration_ms: 113.3164
+  type: 'test'
+  ...
+# Subtest: T65-SCAN-02 terminal page, Shell frame and Host terminal modules never persist terminal data
+ok 23 - T65-SCAN-02 terminal page, Shell frame and Host terminal modules never persist terminal data
+  ---
+  duration_ms: 88.9819
+  type: 'test'
+  ...
+# Subtest: T65-SCAN-03 no message bridge, dangerous DOM API, remote resource, auto navigation or clipboard API
+ok 24 - T65-SCAN-03 no message bridge, dangerous DOM API, remote resource, auto navigation or clipboard API
+  ---
+  duration_ms: 28.8342
+  type: 'test'
+  ...
+# Subtest: T65-SCAN-04 credentials stay in the terminal client closure and Host checks only
+ok 25 - T65-SCAN-04 credentials stay in the terminal client closure and Host checks only
+  ---
+  duration_ms: 21.5919
+  type: 'test'
+  ...
+# Subtest: T65-SCAN-06 PTY worker keeps the output cap bounded with pause/resume backpressure
+ok 26 - T65-SCAN-06 PTY worker keeps the output cap bounded with pause/resume backpressure
+  ---
+  duration_ms: 2.1927
+  type: 'test'
+  ...
+# Subtest: T65-SCAN-05 dependencies stay pinned with no extra xterm addons or remote assets
+ok 27 - T65-SCAN-05 dependencies stay pinned with no extra xterm addons or remote assets
+  ---
+  duration_ms: 5.51
+  type: 'test'
+  ...
+# Subtest: T63-S01 terminal app exists with expected files and no bridge, storage, dangerous render or remote URLs
+ok 28 - T63-S01 terminal app exists with expected files and no bridge, storage, dangerous render or remote URLs
+  ---
+  duration_ms: 60.5809
+  type: 'test'
+  ...
+# Subtest: T63-S02 xterm and fit dependencies stay pinned and integrity matches the audit record
+ok 29 - T63-S02 xterm and fit dependencies stay pinned and integrity matches the audit record
+  ---
+  duration_ms: 6.3776
+  type: 'test'
+  ...
+# Subtest: T63-S03 terminal UI has the frozen anchors, accessibility and fixed copy wiring
+ok 30 - T63-S03 terminal UI has the frozen anchors, accessibility and fixed copy wiring
+  ---
+  duration_ms: 33.2847
+  type: 'test'
+  ...
+# Subtest: T63-S04 terminal html keeps no inline script and source has no forbidden inline style
+ok 31 - T63-S04 terminal html keeps no inline script and source has no forbidden inline style
+  ---
+  duration_ms: 2.5981
+  type: 'test'
+  ...
+# Subtest: T72-S01 settings contract and Host store keep fixed fields and fixed file only
+ok 32 - T72-S01 settings contract and Host store keep fixed fields and fixed file only
+  ---
+  duration_ms: 5.7447
+  type: 'test'
+  ...
+# Subtest: T72-S02 Host startup and extension wire the trusted storeDir and guarded settings actions
+ok 33 - T72-S02 Host startup and extension wire the trusted storeDir and guarded settings actions
+  ---
+  duration_ms: 2.4515
+  type: 'test'
+  ...
+# Subtest: T72-S03 terminal client and settings UI apply saved preferences without new storage or bridges
+ok 34 - T72-S03 terminal client and settings UI apply saved preferences without new storage or bridges
+  ---
+  duration_ms: 9.2574
+  type: 'test'
+  ...
+# Subtest: T72-S04 T6-5 scan keeps the single narrow settings exemption and its structure assertions
+ok 35 - T72-S04 T6-5 scan keeps the single narrow settings exemption and its structure assertions
+  ---
+  duration_ms: 1.0685
+  type: 'test'
+  ...
+# Subtest: T63-C01 bootstrap stores token only in closure and calls fixed endpoints
+ok 36 - T63-C01 bootstrap stores token only in closure and calls fixed endpoints
+  ---
+  duration_ms: 187.7428
+  type: 'test'
+  ...
+# Subtest: T63-C02 fixed error mapping never leaks raw exceptions, bodies or token
+ok 37 - T63-C02 fixed error mapping never leaks raw exceptions, bodies or token
+  ---
+  duration_ms: 9.7415
+  type: 'test'
+  ...
+# Subtest: T63-C03 attach decodes split NDJSON frames in order and stops at closed
+ok 38 - T63-C03 attach decodes split NDJSON frames in order and stops at closed
+  ---
+  duration_ms: 5.1064
+  type: 'test'
+  ...
+# Subtest: T63-C04 attach rejects malformed, oversized and over-buffer frames with fixed errors
+ok 39 - T63-C04 attach rejects malformed, oversized and over-buffer frames with fixed errors
+  ---
+  duration_ms: 4.8424
+  type: 'test'
+  ...
+# Subtest: T63-C05 attach drops out-of-order output frames, reports fixed faults and keeps stream alive
+ok 40 - T63-C05 attach drops out-of-order output frames, reports fixed faults and keeps stream alive
+  ---
+  duration_ms: 1.1257
+  type: 'test'
+  ...
+# Subtest: T72-C01 settings client uses fixed endpoints, exact four-field bodies and strict decoding
+ok 41 - T72-C01 settings client uses fixed endpoints, exact four-field bodies and strict decoding
+  ---
+  duration_ms: 6.2029
+  type: 'test'
+  ...
+# Subtest: T63-C06 attach respects external abort without fault and attach HTTP errors map to codes
+ok 42 - T63-C06 attach respects external abort without fault and attach HTTP errors map to codes
+  ---
+  duration_ms: 15.1908
+  type: 'test'
+  ...
+1..42
+# tests 42
+# suites 0
+# pass 42
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1308.7728

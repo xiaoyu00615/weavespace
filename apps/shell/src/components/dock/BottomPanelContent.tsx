@@ -17,6 +17,9 @@ function PanelBody({panel, model}: {panel:BottomPanelContribution;model:BottomPa
   const result=renderBottomPanelSafely(panel,model);
   return result.ok ? result.node as ReactNode : <PanelFailure />;
 }
-export function BottomPanelContent({panel,visiblePaneCount}: {panel:BottomPanelContribution;visiblePaneCount:number}) {
-  return <BottomPanelBoundary key={panel.key}><PanelBody panel={panel} model={{visiblePaneCount}} /></BottomPanelBoundary>;
+export function BottomPanelContent({panel,visiblePaneCount,activeProjectId}: {panel:BottomPanelContribution;visiblePaneCount:number;activeProjectId?:string|null}) {
+  const model: BottomPanelInput = activeProjectId === undefined
+    ? {visiblePaneCount}
+    : {visiblePaneCount, activeProjectId};
+  return <BottomPanelBoundary key={panel.key}><PanelBody panel={panel} model={model} /></BottomPanelBoundary>;
 }

@@ -168,3 +168,40 @@ test('T03CB2-V02 exact bounded PTY wire rejects accessor, extra fields and wrong
   assert.deepEqual(readPtyEnvelope(ptyEnvelope(id,frame),id),frame);
   assert.equal(readPtyEnvelope(ptyEnvelope(id,frame),{...id,generation:2}),null);
 });
+
+test('T03CB2-V03 real blocked consumer bounds burst input, keeps Ctrl+C available and recovers after refill',async()=>{
+  await withFixture('windows-powershell-5.1',async f=>{
+    await start(f);
+    await line(f,"'WS-IN-WAIT'; Start-Sleep -Seconds 30",true);
+    await output(f,'WS-IN-WAIT');
+    f.adapter.drainOutput(f.a.handle);
+    const chunk='x'.repeat(4096),loopStart=Date.now();
+    let accepted=0;
+    for(let i=0;i<24;i++){
+      if(f.adapter.write(f.a.handle,chunk)!==true)break;
+      accepted++;
+      await delay(10); // let each inputAck drain so refusals isolate the byte budget
+    }
+    const burstMs=Date.now()-loopStart;
+    console.log(JSON.stringify({case:'input-budget-burst',acceptedChunks:accepted,acceptedBytes:accepted*4096,burstMs}));
+    assert.ok(accepted>=15,'at least one burst minus command bytes must be accepted: '+accepted);
+    assert.ok(accepted*4096<=65536+Math.ceil((burstMs+5)*4096/1000),
+      'accepted bytes must stay within burst plus elapsed refill: '+accepted*4096+' '+burstMs);
+    // Credits have drained (10 ms after each accepted chunk). 150 ms refills only
+    // about 614 bytes, so a 4 KiB frame is still refused by the byte budget.
+    await delay(150);
+    assert.equal(f.adapter.write(f.a.handle,chunk),false);
+    // 1.1 s more refills at least one 4 KiB frame (default 4 KiB/s).
+    await delay(1100);
+    assert.equal(f.adapter.write(f.a.handle,chunk),true);
+    assert.equal(f.read().phase,'running');
+    // Zero-byte control (Ctrl+C) remains available after the byte budget refused input.
+    assert.equal(f.adapter.interrupt(f.a.handle),true);
+    await delay(250);
+    assert.equal(f.read().phase,'running');
+    assert.deepEqual(await f.s.close(f.a.handle),{status:'released'});
+    // Late write after close is refused; no budget/credit resurrection.
+    assert.equal(f.adapter.write(f.a.handle,'late'),false);
+    assert.equal(f.adapter.interrupt(f.a.handle),false);
+  });
+});

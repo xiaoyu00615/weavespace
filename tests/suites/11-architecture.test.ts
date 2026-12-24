@@ -146,9 +146,26 @@ test('CT-11d 每个模块具备单一公开入口 index.ts 与最小 README（EN
 
 test('CT-11e 插件源码不直接访问 fs / 网络（能力边界）', async () => {
   const pluginFiles = await listTsFiles('plugins');
+  const terminalSettings = 'plugins/terminal/host/terminal-settings.ts';
+  assert.ok(pluginFiles.includes(terminalSettings), 'terminal settings store must exist');
   for (const rel of pluginFiles) {
     const src = await readFile(resolve(ROOT, rel), 'utf8');
+    if (rel === terminalSettings) {
+      // T7-2 narrow exemption: only the fixed terminal preference file under trusted storeDir.
+      assert.match(src, /from\s+['"]node:fs\/promises['"]/, `${rel} may import node:fs/promises only for the fixed settings file`);
+      assert.match(src, /terminal-preferences-v1\.json/);
+      assert.match(src, /storeDir/);
+      assert.doesNotMatch(src, /\b(?:localStorage|sessionStorage|postMessage)\b/);
+      assert.doesNotMatch(src, /from\s+['"](node:)?(http|https|net|dgram)/, `${rel} 不得开网络`);
+      continue;
+    }
     assert.equal(/from\s+['"](node:)?fs/.test(src), false, `${rel} 不得直接读文件系统`);
     assert.equal(/from\s+['"](node:)?(http|https|net|dgram)/.test(src), false, `${rel} 不得开网络`);
   }
+  const fsImporters: string[] = [];
+  for (const rel of pluginFiles) {
+    const src = await readFile(resolve(ROOT, rel), 'utf8');
+    if (/from\s+['"](node:)?fs/.test(src)) fsImporters.push(rel);
+  }
+  assert.deepEqual(fsImporters, [terminalSettings], 'terminal settings store must be the only plugin file importing fs');
 });

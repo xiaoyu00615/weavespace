@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: T62-P01 real Windows Host HTTP terminal create, CMD I/O, attach stream, close release
+ok 1 - T62-P01 real Windows Host HTTP terminal create, CMD I/O, attach stream, close release
+  ---
+  duration_ms: 701.2434
+  type: 'test'
+  ...
+# Subtest: T72-P01 real Host persists settings in fixed file across restart and rejects bad requests
+ok 2 - T72-P01 real Host persists settings in fixed file across restart and rejects bad requests
+  ---
+  duration_ms: 51.7241
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1181.001

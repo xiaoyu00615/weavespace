@@ -161,6 +161,12 @@ export interface ContextPanelCapability {
 /** Presentation-only contract for trusted built-in workspace.bottom-panel providers. */
 export interface BottomPanelInput {
   readonly visiblePaneCount: number;
+  /**
+   * Optional non-sensitive opaque ID of the Shell's active project, used only
+   * as a default-selection hint by a bottom panel. Never a path, name, token
+   * or permission; providers must not treat it as authorization.
+   */
+  readonly activeProjectId?: string | null;
 }
 
 export interface BottomPanelCapability {

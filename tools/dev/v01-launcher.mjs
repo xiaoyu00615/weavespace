@@ -12,7 +12,9 @@ import {probeDevEndpoint,diagnoseDevEndpoints,proxyStatus,publicProbe} from './v
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const shellDir = join(root, 'apps/shell');
+const terminalDir = join(root, 'apps/terminal');
 const vite = join(shellDir, 'node_modules/vite/bin/vite.js');
+const terminalVite = join(terminalDir, 'node_modules/vite/bin/vite.js');
 const hostEntry = join(root, 'apps/server/src/main.ts');
 const ipcEntry = join(root, 'tools/release/host-entry.mjs');
 const delay = ms => new Promise(r => setTimeout(r, ms));
@@ -65,6 +67,8 @@ async function doctor(c) {
   const d=await diagnoseDevEndpoints(c.hostPort,c.shellPort);
   console.log(JSON.stringify({ node: process.version, repository: root, store: c.store,
     storeExists: existsSync(c.store), storeKindMarkerPresent:existsSync(join(c.store,STORE_KIND_FILE)), hostPort: c.hostPort, shellPort: c.shellPort,
+    terminalEnabled: c.terminalEnabled, terminalPort: c.terminalPort, terminalOrigin: 'http://127.0.0.1:' + c.terminalPort,
+    terminalUiBuilt: existsSync(join(terminalDir, 'dist/index.html')),
     hostEntryExists: existsSync(hostEntry), viteInstalled: existsSync(vite),
     previewBuilt: existsSync(join(shellDir, 'dist/index.html')),
     hostManagedHealth:d.host.state==='ready', shellManagedHealth:d.proxy.state==='ready',
@@ -102,8 +106,13 @@ export async function run(c) {
   }
   const withHost = c.mode === 'all' || c.mode === 'host';
   const withShell = c.mode !== 'host';
+  const withTerminal = c.terminalEnabled === true;
   if (withHost) { requireFile(hostEntry, 'Host source missing'); requireFile(ipcEntry, 'Host shutdown adapter missing'); }
   if (withShell) requireFile(vite, 'Shell dependencies missing: npm ci --prefix apps/shell');
+  if (withTerminal) {
+    requireFile(terminalVite, 'Terminal dependencies missing: npm ci --prefix apps/terminal');
+    if (c.mode === 'preview') requireFile(join(terminalDir, 'dist/index.html'), 'Build first: npm run build:terminal');
+  }
   if (c.mode === 'preview') requireFile(join(shellDir, 'dist/index.html'), 'Build first: npm run build:shell');
   let aiRaw = withHost ? readAiConfig(c.aiConfig) : undefined;
   if(c.bootstrap){
@@ -113,7 +122,7 @@ export async function run(c) {
   }
   const started=performance.now();
   const elapsed=()=>Math.round(performance.now()-started);
-  let host, shell, reader, modeTerminal, requested = false, sent = false, ready = false;
+  let host, shell, terminal, reader, modeTerminal, requested = false, sent = false, ready = false;
   function stop() {
     requested = true;
     modeTerminal?.close();
@@ -124,24 +133,32 @@ export async function run(c) {
       });
     }
     if (shell && !shell.closed) shell.p.kill();
+    if (terminal && !terminal.closed) terminal.p.kill();
   }
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
   try {
     if (withHost) await portFree(c.hostPort);
     if (withShell) await portFree(c.shellPort);
+    if (withTerminal) await portFree(c.terminalPort);
     if (requested) return;
+    const shellOrigin = withShell ? 'http://127.0.0.1:' + c.shellPort : undefined;
+    const terminalOrigin = withTerminal ? 'http://127.0.0.1:' + c.terminalPort : undefined;
     reader = createInterface({ input: process.stdin, terminal: false });
     reader.on('line', line => { if (line.trim().toLowerCase() === 'q') stop(); else modeTerminal?.line(line.trim()); });
-    console.log('DEV ONLY | store=' + c.store + ' | Host=' + c.hostPort + ' | Shell=' + c.shellPort);
+    // stdin EOF means the operator can no longer answer a pending parent prompt:
+    // acknowledge it as denied immediately instead of waiting for the Host timeout.
+    reader.on('close', () => { modeTerminal?.close(); });
+    console.log('DEV ONLY | store=' + c.store + ' | Host=' + c.hostPort + ' | Shell=' + c.shellPort + (withTerminal ? ' | Terminal=' + c.terminalPort : ''));
     console.log('Host API: ' + url(c.hostPort) + '/');
     console.log('Shell URL: ' + url(c.shellPort) + '/'+ (withShell?' (this launcher)':' (start separately; not verified by Host-only mode)'));
+    if (withTerminal) console.log('Terminal URL: ' + terminalOrigin + '/');
     console.log('Save documents first; then enter q + Enter or Ctrl+C to stop owned processes.');
     if (withHost) {
       if(c.bootstrap)console.log('AI APPROVAL MODE: '+(c.approvalModeExplicit?(c.approvalMode==='personal'?'PERSONAL (trusted local plugins; configuration and probes skip per-operation approval)':'STRICT (Windows approval for each configuration operation)'):'RESTORE (strict if no trusted saved preference)'));
       if(c.bootstrap&&c.projectAuthorization)console.log('PROJECT AUTHORIZATION: enabled for development managed Store (native confirmation per change).');
       ensureStoreKind(c.store,'development',{create:true});
-      host = child(['--experimental-strip-types', ipcEntry, hostEntry, '--workspace-store', c.store, String(c.hostPort), ...(c.bootstrap?['--ai-approval',c.approvalModeExplicit?c.approvalMode:'auto']:[]), ...(c.projectAuthorization?['--project-authorization']:[])], root, childEnv(process.env, c.hostPort, aiRaw), true);
+      host = child(['--experimental-strip-types', ipcEntry, hostEntry, '--workspace-store', c.store, String(c.hostPort), ...(withTerminal?['--terminal','--terminal-origin',terminalOrigin]:[]), ...(c.bootstrap?['--ai-approval',c.approvalModeExplicit?c.approvalMode:'auto']:[]), ...(c.projectAuthorization?['--project-authorization']:[])], root, childEnv(process.env, c.hostPort, aiRaw), true);
       if(c.bootstrap)modeTerminal=attachAiModeTerminal(host.p);
       console.log('Host PID: ' + host.p.pid);
     }
@@ -161,24 +178,39 @@ export async function run(c) {
       if(history!=='ready')console.log('Diagnostic history not confirmed; live observations remain independent. On Windows, close Host normally and run npm run build:diagnostic-native if the module is missing. Do not delete history files or workspace.lock to repair permissions.');
     }
     if (withShell) {
-      shell = child([vite, ...(c.mode === 'preview' ? ['preview'] : []), '--host', '127.0.0.1', '--port', String(c.shellPort), '--strictPort'], shellDir, childEnv(process.env, c.hostPort));
+      shell = child([vite, ...(c.mode === 'preview' ? ['preview'] : []), '--host', '127.0.0.1', '--port', String(c.shellPort), '--strictPort'], shellDir, childEnv(process.env, c.hostPort, undefined, {
+        ...(terminalOrigin ? { terminalOrigin } : {}),
+        ...(shellOrigin ? { shellOrigin } : {}),
+      }));
       console.log('Shell PID: ' + shell.p.pid);
+      if (withTerminal) {
+        terminal = child([terminalVite, ...(c.mode === 'preview' ? ['preview'] : []), '--host', '127.0.0.1', '--port', String(c.terminalPort), '--strictPort'], terminalDir, childEnv(process.env, c.hostPort, undefined, { shellOrigin }));
+        console.log('Terminal PID: ' + terminal.p.pid);
+      }
+      const probeTerminal = async () => {
+        if (!withTerminal) return 'unused';
+        try {
+          const r = await fetch(terminalOrigin + '/', { signal: AbortSignal.timeout(1500), redirect: 'error' });
+          if (!r.ok) return 'http-' + r.status;
+          return (r.headers.get('content-type') ?? '').includes('text/html') ? 'ready' : 'not-html';
+        } catch { return 'unreachable'; }
+      };
       const deadline = Date.now() + 30000;
-      let lastProxy='not-probed',lastUi='not-probed';
-      while (!requested && !shell.closed && !host?.closed && Date.now() < deadline) {
-        const [direct, proxied, ui] = await Promise.all([
+      let lastProxy='not-probed', lastUi='not-probed', lastTerminal='not-probed';
+      while (!requested && !shell.closed && !host?.closed && !terminal?.closed && Date.now() < deadline) {
+        const [direct, proxied, ui, terminalUi] = await Promise.all([
           probeDevEndpoint(c.hostPort,'/api/health'), probeDevEndpoint(c.shellPort,'/api/health'),
-          probeDevEndpoint(c.shellPort,'/')
+          probeDevEndpoint(c.shellPort,'/'), probeTerminal()
         ]);
-        lastProxy=proxyStatus(direct,proxied);lastUi=ui.state;
-        if (['workspace-match','identity-not-available'].includes(lastProxy)&&ui.state==='ready') { ready=true;break; }
+        lastProxy=proxyStatus(direct,proxied);lastUi=ui.state;lastTerminal=terminalUi;
+        if (['workspace-match','identity-not-available'].includes(lastProxy)&&ui.state==='ready'&&(!withTerminal||terminalUi==='ready')) { ready=true;break; }
         await delay(150);
       }
-      if(!requested&&!ready)console.error('Shell readiness: proxy='+lastProxy+' | UI='+lastUi+' | run npm run dev:doctor with the same store and ports');
-      if(ready)console.log('Shell ready after '+elapsed()+' ms | proxy='+lastProxy);
+      if(!requested&&!ready)console.error('Shell readiness: proxy='+lastProxy+' | UI='+lastUi+(withTerminal?' | Terminal='+lastTerminal:'')+' | run npm run dev:doctor with the same store and ports');
+      if(ready)console.log('Shell ready after '+elapsed()+' ms | proxy='+lastProxy+(withTerminal?' | Terminal ready':''));
     } else ready = true;
     if (requested) return;
-    if (!ready || shell?.closed || host?.closed) throw Error('Shell/Host readiness not confirmed');
+    if (!ready || shell?.closed || host?.closed || terminal?.closed) throw Error('Shell/Host readiness not confirmed');
     if(aiRaw!==undefined){
       let available=false;
       try{
@@ -193,7 +225,7 @@ export async function run(c) {
     }
     console.log('DEV READY: ' + url(withShell ? c.shellPort : c.hostPort) + '/');
     console.log('Startup total: '+elapsed()+' ms');
-    await Promise.race([host?.done, shell?.done].filter(Boolean));
+    await Promise.race([host?.done, shell?.done, terminal?.done].filter(Boolean));
     if (!requested) { console.error('Owned process stopped unexpectedly'); process.exitCode = 1; }
   } finally {
     stop();
@@ -201,6 +233,7 @@ export async function run(c) {
     const shutdownResults=await Promise.all([
       ...(host?[waitForOwnedExit('Host',host)]:[]),
       ...(shell?[waitForOwnedExit('Shell',shell)]:[]),
+      ...(terminal?[waitForOwnedExit('Terminal',terminal)]:[]),
     ]);
     if(shutdownResults.some(result=>!result))process.exitCode=1;
     if (host && host.code !== 0) process.exitCode = 1;

@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createShellCapabilityRegistry, type ShellCapabilityRegistry, type ViewerResolution } from './registry';
+import type { TerminalDeactivationGuardPort } from './terminal-guard.ts';
 import { createPluginPreferenceStore, getBrowserPreferenceStorage } from '../preferences/workbench-preferences.ts';
 import { useWorkspace } from '../state/WorkspaceContext';
 import { hasDirtyViewerState } from './viewer-resolution.ts';
@@ -35,7 +36,7 @@ interface CapabilityContextValue {
 
 const CapabilityContext = createContext<CapabilityContextValue | null>(null);
 
-export function CapabilityProvider({ children, renderDiagnosticsPage, renderTrashPage, renderProjectWorkbenchPage, renderPluginManagerPage }: { children: ReactNode; renderDiagnosticsPage?: () => unknown; renderTrashPage?: () => unknown; renderProjectWorkbenchPage?: () => unknown; renderPluginManagerPage?: () => unknown }) {
+export function CapabilityProvider({ children, renderDiagnosticsPage, renderTrashPage, renderProjectWorkbenchPage, renderPluginManagerPage, terminalDeactivationGuard }: { children: ReactNode; renderDiagnosticsPage?: () => unknown; renderTrashPage?: () => unknown; renderProjectWorkbenchPage?: () => unknown; renderPluginManagerPage?: () => unknown; terminalDeactivationGuard?: TerminalDeactivationGuardPort }) {
   const { state, getState } = useWorkspace();
   const [registry] = useState(() => createShellCapabilityRegistry({
     aiAllowed:()=>{const s=getState();return s.mode==='live'&&s.workspaceMode==='multi';},
@@ -45,6 +46,7 @@ export function CapabilityProvider({ children, renderDiagnosticsPage, renderTras
     renderTrashPage,
     renderProjectWorkbenchPage,
     renderPluginManagerPage,
+    ...(terminalDeactivationGuard ? { terminalDeactivationGuard } : {}),
   }));
   const [ready, setReady] = useState(false);
   const [revision, setRevision] = useState(0);

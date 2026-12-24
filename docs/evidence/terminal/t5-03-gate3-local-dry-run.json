@@ -1,0 +1,484 @@
+{
+    "kind":  "T5 gate 3 independent Windows measurement (production native launch chain)",
+    "status":  "pass",
+    "independentMode":  false,
+    "localDryRun":  true,
+    "commit":  "d319dcd7616ae3a5e6891832e245a9f2b3233fa0",
+    "manifest":  {
+                     "commit":  "d319dcd7616ae3a5e6891832e245a9f2b3233fa0",
+                     "branch":  "wip/terminal-t5-03-closure-20261219",
+                     "manifestSha256":  "32dc1ac8707f7dfcbe5c70b835f48aa075a2972984769d8eaa1f27374d94cd7a",
+                     "filesChecked":  1176,
+                     "nativeLauncherSha256":  "1320b9c5e3e648f367e10b6f6768c5ffba46cb02cd103b510b9f7e279b84cc6f"
+                 },
+    "environment":  {
+                        "osVersion":  "10.0.26200.0",
+                        "osBuild":  26200,
+                        "arch":  "x64",
+                        "psVersion":  "5.1.26100.10248",
+                        "nodePath":  "D:\\Workspace\\projects\\weavespace-t5-gate3-sandbox\\bundle\\tools\\node-v22.23.5-win-x64\\node.exe",
+                        "nodeVersion":  "v22.23.5",
+                        "userInteractive":  true,
+                        "sessionId":  1,
+                        "ciPresent":  false
+                    },
+    "supervisor":  {
+                       "wrapperPsInAnyJob":  true,
+                       "runnerPid":  21516,
+                       "runnerInAnyJob":  true,
+                       "observationRequestsServed":  2,
+                       "runnerExitCode":  0,
+                       "runnerLeftoverPids":  [
+
+                                              ]
+                   },
+    "runnerResult":  {
+                         "kind":  "T5 gate 3 production native chain runner",
+                         "independentMode":  false,
+                         "localDryRun":  true,
+                         "runnerPid":  21516,
+                         "nodeVersion":  "v22.23.5",
+                         "nodePtyVersion":  "1.1.0",
+                         "windowsBuild":  26200,
+                         "platform":  "win32",
+                         "arch":  "x64",
+                         "launcherEntry":  "D:\\Workspace\\projects\\weavespace-t5-gate3-sandbox\\bundle\\repo\\plugins\\terminal\\native\\windows\\build\\Release\\terminal_launcher.node",
+                         "launcherPresent":  true,
+                         "launchSupport":  {
+                                               "supported":  true,
+                                               "windowsBuild":  26200
+                                           },
+                         "tokenTag":  "1822AD9C",
+                         "startedAt":  "2026-12-21T15:55:32.478Z",
+                         "finishedAt":  "2026-12-21T15:55:37.180Z",
+                         "status":  "pass",
+                         "preflight":  {
+                                           "ok":  true,
+                                           "problems":  [
+
+                                                        ]
+                                       },
+                         "cases":  [
+                                       {
+                                           "case":  "cmd-production-session",
+                                           "status":  "pass",
+                                           "durationMs":  1585,
+                                           "detail":  {
+                                                          "profile":  "cmd",
+                                                          "started":  true,
+                                                          "markerObserved":  true,
+                                                          "observation":  {
+                                                                              "id":  "cmd-1",
+                                                                              "supervisorInAnyJob":  true,
+                                                                              "roles":  [
+                                                                                            {
+                                                                                                "pid":  16884,
+                                                                                                "parentPid":  21516,
+                                                                                                "name":  "node.exe",
+                                                                                                "role":  "owner",
+                                                                                                "inAnyJob":  true
+                                                                                            },
+                                                                                            {
+                                                                                                "pid":  22964,
+                                                                                                "parentPid":  16884,
+                                                                                                "name":  "conhost.exe",
+                                                                                                "role":  "conhost",
+                                                                                                "inAnyJob":  true
+                                                                                            },
+                                                                                            {
+                                                                                                "pid":  21132,
+                                                                                                "parentPid":  16884,
+                                                                                                "name":  "node.exe",
+                                                                                                "role":  "worker",
+                                                                                                "inAnyJob":  true
+                                                                                            },
+                                                                                            {
+                                                                                                "pid":  21096,
+                                                                                                "parentPid":  21132,
+                                                                                                "name":  "conhost.exe",
+                                                                                                "role":  "conhost",
+                                                                                                "inAnyJob":  true
+                                                                                            },
+                                                                                            {
+                                                                                                "pid":  23492,
+                                                                                                "parentPid":  21132,
+                                                                                                "name":  "conhost.exe",
+                                                                                                "role":  "conhost",
+                                                                                                "inAnyJob":  true
+                                                                                            },
+                                                                                            {
+                                                                                                "pid":  18792,
+                                                                                                "parentPid":  21132,
+                                                                                                "name":  "cmd.exe",
+                                                                                                "role":  "shell",
+                                                                                                "inAnyJob":  true
+                                                                                            }
+                                                                                        ]
+                                                                          },
+                                                          "close":  "released",
+                                                          "shutdown":  "released"
+                                                      }
+                                       },
+                                       {
+                                           "case":  "ps51-production-session",
+                                           "status":  "pass",
+                                           "durationMs":  3105,
+                                           "detail":  {
+                                                          "profile":  "windows-powershell-5.1",
+                                                          "started":  true,
+                                                          "powershell51":  true,
+                                                          "unicode":  true,
+                                                          "resize":  "101x37",
+                                                          "interruptRecovered":  true,
+                                                          "observation":  {
+                                                                              "id":  "ps51-2",
+                                                                              "supervisorInAnyJob":  true,
+                                                                              "roles":  [
+                                                                                            {
+                                                                                                "pid":  22004,
+                                                                                                "parentPid":  21516,
+                                                                                                "name":  "node.exe",
+                                                                                                "role":  "owner",
+                                                                                                "inAnyJob":  true
+                                                                                            },
+                                                                                            {
+                                                                                                "pid":  22012,
+                                                                                                "parentPid":  22004,
+                                                                                                "name":  "conhost.exe",
+                                                                                                "role":  "conhost",
+                                                                                                "inAnyJob":  true
+                                                                                            },
+                                                                                            {
+                                                                                                "pid":  20812,
+                                                                                                "parentPid":  22004,
+                                                                                                "name":  "node.exe",
+                                                                                                "role":  "worker",
+                                                                                                "inAnyJob":  true
+                                                                                            },
+                                                                                            {
+                                                                                                "pid":  6524,
+                                                                                                "parentPid":  20812,
+                                                                                                "name":  "conhost.exe",
+                                                                                                "role":  "conhost",
+                                                                                                "inAnyJob":  true
+                                                                                            },
+                                                                                            {
+                                                                                                "pid":  23488,
+                                                                                                "parentPid":  20812,
+                                                                                                "name":  "conhost.exe",
+                                                                                                "role":  "conhost",
+                                                                                                "inAnyJob":  true
+                                                                                            },
+                                                                                            {
+                                                                                                "pid":  3784,
+                                                                                                "parentPid":  20812,
+                                                                                                "name":  "powershell.exe",
+                                                                                                "role":  "shell",
+                                                                                                "inAnyJob":  true
+                                                                                            }
+                                                                                        ]
+                                                                          },
+                                                          "close":  "released",
+                                                          "shutdown":  "released"
+                                                      }
+                                       }
+                                   ],
+                         "observations":  [
+                                              {
+                                                  "id":  "cmd-1",
+                                                  "profile":  "cmd",
+                                                  "supervisorInAnyJob":  true,
+                                                  "roles":  [
+                                                                {
+                                                                    "pid":  16884,
+                                                                    "parentPid":  21516,
+                                                                    "name":  "node.exe",
+                                                                    "role":  "owner",
+                                                                    "inAnyJob":  true
+                                                                },
+                                                                {
+                                                                    "pid":  22964,
+                                                                    "parentPid":  16884,
+                                                                    "name":  "conhost.exe",
+                                                                    "role":  "conhost",
+                                                                    "inAnyJob":  true
+                                                                },
+                                                                {
+                                                                    "pid":  21132,
+                                                                    "parentPid":  16884,
+                                                                    "name":  "node.exe",
+                                                                    "role":  "worker",
+                                                                    "inAnyJob":  true
+                                                                },
+                                                                {
+                                                                    "pid":  21096,
+                                                                    "parentPid":  21132,
+                                                                    "name":  "conhost.exe",
+                                                                    "role":  "conhost",
+                                                                    "inAnyJob":  true
+                                                                },
+                                                                {
+                                                                    "pid":  23492,
+                                                                    "parentPid":  21132,
+                                                                    "name":  "conhost.exe",
+                                                                    "role":  "conhost",
+                                                                    "inAnyJob":  true
+                                                                },
+                                                                {
+                                                                    "pid":  18792,
+                                                                    "parentPid":  21132,
+                                                                    "name":  "cmd.exe",
+                                                                    "role":  "shell",
+                                                                    "inAnyJob":  true
+                                                                }
+                                                            ],
+                                                  "problems":  [
+
+                                                               ],
+                                                  "ok":  true
+                                              },
+                                              {
+                                                  "id":  "ps51-2",
+                                                  "profile":  "windows-powershell-5.1",
+                                                  "supervisorInAnyJob":  true,
+                                                  "roles":  [
+                                                                {
+                                                                    "pid":  22004,
+                                                                    "parentPid":  21516,
+                                                                    "name":  "node.exe",
+                                                                    "role":  "owner",
+                                                                    "inAnyJob":  true
+                                                                },
+                                                                {
+                                                                    "pid":  22012,
+                                                                    "parentPid":  22004,
+                                                                    "name":  "conhost.exe",
+                                                                    "role":  "conhost",
+                                                                    "inAnyJob":  true
+                                                                },
+                                                                {
+                                                                    "pid":  20812,
+                                                                    "parentPid":  22004,
+                                                                    "name":  "node.exe",
+                                                                    "role":  "worker",
+                                                                    "inAnyJob":  true
+                                                                },
+                                                                {
+                                                                    "pid":  6524,
+                                                                    "parentPid":  20812,
+                                                                    "name":  "conhost.exe",
+                                                                    "role":  "conhost",
+                                                                    "inAnyJob":  true
+                                                                },
+                                                                {
+                                                                    "pid":  23488,
+                                                                    "parentPid":  20812,
+                                                                    "name":  "conhost.exe",
+                                                                    "role":  "conhost",
+                                                                    "inAnyJob":  true
+                                                                },
+                                                                {
+                                                                    "pid":  3784,
+                                                                    "parentPid":  20812,
+                                                                    "name":  "powershell.exe",
+                                                                    "role":  "shell",
+                                                                    "inAnyJob":  true
+                                                                }
+                                                            ],
+                                                  "problems":  [
+
+                                                               ],
+                                                  "ok":  true
+                                              }
+                                          ]
+                     },
+    "cases":  [
+                  {
+                      "case":  "cmd-production-session",
+                      "status":  "pass",
+                      "durationMs":  1585,
+                      "detail":  {
+                                     "profile":  "cmd",
+                                     "started":  true,
+                                     "markerObserved":  true,
+                                     "observation":  {
+                                                         "id":  "cmd-1",
+                                                         "supervisorInAnyJob":  true,
+                                                         "roles":  [
+                                                                       {
+                                                                           "pid":  16884,
+                                                                           "parentPid":  21516,
+                                                                           "name":  "node.exe",
+                                                                           "role":  "owner",
+                                                                           "inAnyJob":  true
+                                                                       },
+                                                                       {
+                                                                           "pid":  22964,
+                                                                           "parentPid":  16884,
+                                                                           "name":  "conhost.exe",
+                                                                           "role":  "conhost",
+                                                                           "inAnyJob":  true
+                                                                       },
+                                                                       {
+                                                                           "pid":  21132,
+                                                                           "parentPid":  16884,
+                                                                           "name":  "node.exe",
+                                                                           "role":  "worker",
+                                                                           "inAnyJob":  true
+                                                                       },
+                                                                       {
+                                                                           "pid":  21096,
+                                                                           "parentPid":  21132,
+                                                                           "name":  "conhost.exe",
+                                                                           "role":  "conhost",
+                                                                           "inAnyJob":  true
+                                                                       },
+                                                                       {
+                                                                           "pid":  23492,
+                                                                           "parentPid":  21132,
+                                                                           "name":  "conhost.exe",
+                                                                           "role":  "conhost",
+                                                                           "inAnyJob":  true
+                                                                       },
+                                                                       {
+                                                                           "pid":  18792,
+                                                                           "parentPid":  21132,
+                                                                           "name":  "cmd.exe",
+                                                                           "role":  "shell",
+                                                                           "inAnyJob":  true
+                                                                       }
+                                                                   ]
+                                                     },
+                                     "close":  "released",
+                                     "shutdown":  "released"
+                                 }
+                  },
+                  {
+                      "case":  "ps51-production-session",
+                      "status":  "pass",
+                      "durationMs":  3105,
+                      "detail":  {
+                                     "profile":  "windows-powershell-5.1",
+                                     "started":  true,
+                                     "powershell51":  true,
+                                     "unicode":  true,
+                                     "resize":  "101x37",
+                                     "interruptRecovered":  true,
+                                     "observation":  {
+                                                         "id":  "ps51-2",
+                                                         "supervisorInAnyJob":  true,
+                                                         "roles":  [
+                                                                       {
+                                                                           "pid":  22004,
+                                                                           "parentPid":  21516,
+                                                                           "name":  "node.exe",
+                                                                           "role":  "owner",
+                                                                           "inAnyJob":  true
+                                                                       },
+                                                                       {
+                                                                           "pid":  22012,
+                                                                           "parentPid":  22004,
+                                                                           "name":  "conhost.exe",
+                                                                           "role":  "conhost",
+                                                                           "inAnyJob":  true
+                                                                       },
+                                                                       {
+                                                                           "pid":  20812,
+                                                                           "parentPid":  22004,
+                                                                           "name":  "node.exe",
+                                                                           "role":  "worker",
+                                                                           "inAnyJob":  true
+                                                                       },
+                                                                       {
+                                                                           "pid":  6524,
+                                                                           "parentPid":  20812,
+                                                                           "name":  "conhost.exe",
+                                                                           "role":  "conhost",
+                                                                           "inAnyJob":  true
+                                                                       },
+                                                                       {
+                                                                           "pid":  23488,
+                                                                           "parentPid":  20812,
+                                                                           "name":  "conhost.exe",
+                                                                           "role":  "conhost",
+                                                                           "inAnyJob":  true
+                                                                       },
+                                                                       {
+                                                                           "pid":  3784,
+                                                                           "parentPid":  20812,
+                                                                           "name":  "powershell.exe",
+                                                                           "role":  "shell",
+                                                                           "inAnyJob":  true
+                                                                       }
+                                                                   ]
+                                                     },
+                                     "close":  "released",
+                                     "shutdown":  "released"
+                                 }
+                  },
+                  {
+                      "case":  "host-hard-kill-job-cascade",
+                      "status":  "pass",
+                      "detail":  {
+                                     "holderPid":  22908,
+                                     "holderInAnyJob":  true,
+                                     "beforeKillRoles":  [
+                                                             {
+                                                                 "pid":  19428,
+                                                                 "parentPid":  22908,
+                                                                 "name":  "node.exe",
+                                                                 "role":  "owner",
+                                                                 "inAnyJob":  true
+                                                             },
+                                                             {
+                                                                 "pid":  22640,
+                                                                 "parentPid":  19428,
+                                                                 "name":  "conhost.exe",
+                                                                 "role":  "conhost",
+                                                                 "inAnyJob":  true
+                                                             },
+                                                             {
+                                                                 "pid":  8476,
+                                                                 "parentPid":  19428,
+                                                                 "name":  "node.exe",
+                                                                 "role":  "worker",
+                                                                 "inAnyJob":  true
+                                                             },
+                                                             {
+                                                                 "pid":  10352,
+                                                                 "parentPid":  8476,
+                                                                 "name":  "conhost.exe",
+                                                                 "role":  "conhost",
+                                                                 "inAnyJob":  true
+                                                             },
+                                                             {
+                                                                 "pid":  20896,
+                                                                 "parentPid":  8476,
+                                                                 "name":  "conhost.exe",
+                                                                 "role":  "conhost",
+                                                                 "inAnyJob":  true
+                                                             },
+                                                             {
+                                                                 "pid":  22668,
+                                                                 "parentPid":  8476,
+                                                                 "name":  "cmd.exe",
+                                                                 "role":  "shell",
+                                                                 "inAnyJob":  true
+                                                             }
+                                                         ],
+                                     "beforeKillOwnerCount":  1,
+                                     "beforeKillWorkerCount":  1,
+                                     "beforeKillShellCount":  1,
+                                     "holderExited":  true,
+                                     "killToTreeGoneMs":  138
+                                 }
+                  }
+              ],
+    "residualTerminalProcesses":  [
+
+                                  ],
+    "error":  null,
+    "startedUtc":  "2026-12-21T15:55:30.2275975Z",
+    "finishedUtc":  "2026-12-21T15:55:39.1063542Z",
+    "runDirectory":  "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\t5-gate3-bundle-dry-d5f78d35\\run-20261221-155532"
+}

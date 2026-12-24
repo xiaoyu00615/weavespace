@@ -1,0 +1,7 @@
+T7-3 UI PASS D01-idle-disable-reenable
+T7-3 UI PASS D05-reload-consistency
+T7-3 UI PASS D02-second-shell-page-blocked
+T7-3 UI PASS D03-pending-approval-blocks-then-cancel
+T7-3 UI PASS D04-closing-blocks-then-release
+T7-3 UI PASS D06-no-token-leak-or-hidden-io
+T7-3 UI BROWSER PASS

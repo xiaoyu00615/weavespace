@@ -179,7 +179,7 @@ test('P07-R13 built-in inactive placement declarations share exact identities wi
   ['plugins/workspace-summary/manifest.json','plugins/workspace-summary/client.tsx',declarations[0]],
   ['plugins/ai-chat/manifest.json','plugins/ai-chat/client.tsx',declarations[1]],
   ['plugins/dock-status/manifest.json','plugins/dock-status/client.tsx',declarations[2]],
-  ['plugins/terminal/manifest.json','plugins/terminal/client.ts',declarations[3]],
+  ['plugins/terminal/manifest.json','plugins/terminal/client.tsx',declarations[3]],
  ] as const){
   const manifest=JSON.parse(source(manifestPath)) as {id:string;provides:string[]};
   assert.equal(manifest.id,declaration.pluginId);assert.ok(manifest.provides.includes(declaration.capability));

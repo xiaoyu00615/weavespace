@@ -1,0 +1,190 @@
+TAP version 13
+# Subtest: T65-SCAN-01 audit scope exists and production terminal modules emit no logs
+ok 1 - T65-SCAN-01 audit scope exists and production terminal modules emit no logs
+  ---
+  duration_ms: 35.1095
+  type: 'test'
+  ...
+# Subtest: T65-SCAN-02 terminal page, Shell frame and Host terminal modules never persist terminal data
+ok 2 - T65-SCAN-02 terminal page, Shell frame and Host terminal modules never persist terminal data
+  ---
+  duration_ms: 50.0298
+  type: 'test'
+  ...
+# Subtest: T65-SCAN-03 no message bridge, dangerous DOM API, remote resource, auto navigation or clipboard API
+ok 3 - T65-SCAN-03 no message bridge, dangerous DOM API, remote resource, auto navigation or clipboard API
+  ---
+  duration_ms: 28.7746
+  type: 'test'
+  ...
+# Subtest: T65-SCAN-04 credentials stay in the terminal client closure and Host checks only
+ok 4 - T65-SCAN-04 credentials stay in the terminal client closure and Host checks only
+  ---
+  duration_ms: 14.088
+  type: 'test'
+  ...
+# Subtest: T65-SCAN-06 PTY worker keeps the output cap bounded with pause/resume backpressure
+ok 5 - T65-SCAN-06 PTY worker keeps the output cap bounded with pause/resume backpressure
+  ---
+  duration_ms: 1.7242
+  type: 'test'
+  ...
+# Subtest: T65-SCAN-05 dependencies stay pinned with no extra xterm addons or remote assets
+ok 6 - T65-SCAN-05 dependencies stay pinned with no extra xterm addons or remote assets
+  ---
+  duration_ms: 2.3369
+  type: 'test'
+  ...
+# Subtest: T63-S01 terminal app exists with expected files and no bridge, storage, dangerous render or remote URLs
+ok 7 - T63-S01 terminal app exists with expected files and no bridge, storage, dangerous render or remote URLs
+  ---
+  duration_ms: 19.2085
+  type: 'test'
+  ...
+# Subtest: T63-S02 xterm and fit dependencies stay pinned and integrity matches the audit record
+ok 8 - T63-S02 xterm and fit dependencies stay pinned and integrity matches the audit record
+  ---
+  duration_ms: 15.8769
+  type: 'test'
+  ...
+# Subtest: T63-S03 terminal UI has the frozen anchors, accessibility and fixed copy wiring
+ok 9 - T63-S03 terminal UI has the frozen anchors, accessibility and fixed copy wiring
+  ---
+  duration_ms: 5.1898
+  type: 'test'
+  ...
+# Subtest: T63-S04 terminal html keeps no inline script and source has no forbidden inline style
+ok 10 - T63-S04 terminal html keeps no inline script and source has no forbidden inline style
+  ---
+  duration_ms: 0.7929
+  type: 'test'
+  ...
+# Subtest: T64-S01 terminal recovery controller resets on attach, clears pending input and refreshes after close
+ok 11 - T64-S01 terminal recovery controller resets on attach, clears pending input and refreshes after close
+  ---
+  duration_ms: 4.4458
+  type: 'test'
+  ...
+# Subtest: T64-S02 status bar exposes revoked project and lost session notices with frozen anchors
+ok 12 - T64-S02 status bar exposes revoked project and lost session notices with frozen anchors
+  ---
+  duration_ms: 1.3858
+  type: 'test'
+  ...
+# Subtest: T64-S03 session tabs and panes expose accessible tab relationships and small-size rules
+ok 13 - T64-S03 session tabs and panes expose accessible tab relationships and small-size rules
+  ---
+  duration_ms: 1.4023
+  type: 'test'
+  ...
+# Subtest: T64-S04 Shell registry checks the Host guard before preference or deactivation
+ok 14 - T64-S04 Shell registry checks the Host guard before preference or deactivation
+  ---
+  duration_ms: 4.935
+  type: 'test'
+  ...
+# Subtest: T71-S01 shared binding contract is pure and strict
+ok 15 - T71-S01 shared binding contract is pure and strict
+  ---
+  duration_ms: 3.8345
+  type: 'test'
+  ...
+# Subtest: T71-S02 Shell chain forwards only the validated project hint
+ok 16 - T71-S02 Shell chain forwards only the validated project hint
+  ---
+  duration_ms: 3.7646
+  type: 'test'
+  ...
+# Subtest: T71-S03 terminal page treats the fragment as an untrusted hint only
+ok 17 - T71-S03 terminal page treats the fragment as an untrusted hint only
+  ---
+  duration_ms: 6.5261
+  type: 'test'
+  ...
+# Subtest: T72-S01 settings contract and Host store keep fixed fields and fixed file only
+ok 18 - T72-S01 settings contract and Host store keep fixed fields and fixed file only
+  ---
+  duration_ms: 4.0102
+  type: 'test'
+  ...
+# Subtest: T72-S02 Host startup and extension wire the trusted storeDir and guarded settings actions
+ok 19 - T72-S02 Host startup and extension wire the trusted storeDir and guarded settings actions
+  ---
+  duration_ms: 2.8375
+  type: 'test'
+  ...
+# Subtest: T72-S03 terminal client and settings UI apply saved preferences without new storage or bridges
+ok 20 - T72-S03 terminal client and settings UI apply saved preferences without new storage or bridges
+  ---
+  duration_ms: 4.9896
+  type: 'test'
+  ...
+# Subtest: T72-S04 T6-5 scan keeps the single narrow settings exemption and its structure assertions
+ok 21 - T72-S04 T6-5 scan keeps the single narrow settings exemption and its structure assertions
+  ---
+  duration_ms: 0.8199
+  type: 'test'
+  ...
+# Subtest: T73-S01 terminal guard exports fixed race/rollback codes and reasons without changing existing guard contract
+ok 22 - T73-S01 terminal guard exports fixed race/rollback codes and reasons without changing existing guard contract
+  ---
+  duration_ms: 2.8944
+  type: 'test'
+  ...
+# Subtest: T73-S02 pure deactivation helper performs second check and full rollback with fixed errors only
+ok 23 - T73-S02 pure deactivation helper performs second check and full rollback with fixed errors only
+  ---
+  duration_ms: 1.517
+  type: 'test'
+  ...
+# Subtest: T73-S03 registry runs second confirmation only after terminal deactivation and never forces deactivation
+ok 24 - T73-S03 registry runs second confirmation only after terminal deactivation and never forces deactivation
+  ---
+  duration_ms: 0.9114
+  type: 'test'
+  ...
+# Subtest: T73-S04 guard wire contract and terminal page / settings boundaries are unchanged
+ok 25 - T73-S04 guard wire contract and terminal page / settings boundaries are unchanged
+  ---
+  duration_ms: 1.6656
+  type: 'test'
+  ...
+# Subtest: T74-S01 fixed external-change hint copy is exact and does not claim interception or auto-sync
+ok 26 - T74-S01 fixed external-change hint copy is exact and does not claim interception or auto-sync
+  ---
+  duration_ms: 63.786
+  type: 'test'
+  ...
+# Subtest: T74-S02 ExternalChangeHint is a pure display component with stable anchor and fixed copy
+ok 27 - T74-S02 ExternalChangeHint is a pure display component with stable anchor and fixed copy
+  ---
+  duration_ms: 1.0388
+  type: 'test'
+  ...
+# Subtest: T74-S03 hint renders in terminal empty state and new-session panel only, without touching settings or session logic
+ok 28 - T74-S03 hint renders in terminal empty state and new-session panel only, without touching settings or session logic
+  ---
+  duration_ms: 3.0566
+  type: 'test'
+  ...
+# Subtest: T74-S04 external hint style is regular wrapping text and does not alter layout or focus rules
+ok 29 - T74-S04 external hint style is regular wrapping text and does not alter layout or focus rules
+  ---
+  duration_ms: 0.6178
+  type: 'test'
+  ...
+# Subtest: T74-S05 native approval copy, contracts, host extensions and terminal client boundaries stay unchanged
+ok 30 - T74-S05 native approval copy, contracts, host extensions and terminal client boundaries stay unchanged
+  ---
+  duration_ms: 4.0819
+  type: 'test'
+  ...
+1..30
+# tests 30
+# suites 0
+# pass 30
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 477.4401

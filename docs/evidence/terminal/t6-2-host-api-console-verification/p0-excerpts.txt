@@ -1,0 +1,73 @@
+=== P0 first run failure (preserved) ===
+14076:not ok 2274 - G0-10c [INJECT] C3（rename 前）根被替换：不得提交
+14077-  ---
+14078-  duration_ms: 25.636
+14079-  type: 'test'
+14080-  location: 'D:\\Workspace\\projects\\weavespace\\tests\\suites\\23-s11a-g0-root-continuity.test.ts:354:1'
+14081-  failureType: 'testCodeFailure'
+14082-  error: |-
+14083-    Expected values to be strictly equal:
+14084-    + actual - expected
+14085-    
+14086-    + 'ERR_PERMISSION_DENIED'
+14087-    - 'ERR_ROOT_CHANGED'
+14088-           ^
+14089-    
+14090-  code: 'ERR_ASSERTION'
+14091-  name: 'AssertionError'
+14092-  expected: 'ERR_ROOT_CHANGED'
+14093-  actual: 'ERR_PERMISSION_DENIED'
+14094-  operator: 'strictEqual'
+
+=== P0 first run summary ===
+# tests 3561
+# suites 0
+# pass 3557
+# fail 1
+# cancelled 0
+# skipped 2
+# todo 1
+# duration_ms 90423.5425
+P0_EXIT=1
+
+=== P0 fixed-tree first run failure (preserved) ===
+14076:not ok 2274 - G0-10c [INJECT] C3（rename 前）根被替换：不得提交
+14077-  ---
+14078-  duration_ms: 20.3982
+14079-  type: 'test'
+14080-  location: 'D:\\Workspace\\projects\\weavespace\\tests\\suites\\23-s11a-g0-root-continuity.test.ts:354:1'
+14081-  failureType: 'testCodeFailure'
+14082-  error: |-
+14083-    Expected values to be strictly equal:
+14084-    + actual - expected
+14085-    
+14086-    + 'ERR_PERMISSION_DENIED'
+14087-    - 'ERR_ROOT_CHANGED'
+14088-           ^
+14089-    
+14090-  code: 'ERR_ASSERTION'
+14091-  name: 'AssertionError'
+14092-  expected: 'ERR_ROOT_CHANGED'
+14093-  actual: 'ERR_PERMISSION_DENIED'
+14094-  operator: 'strictEqual'
+
+=== P0 fixed-tree second run summary (pass) ===
+# tests 3561
+# suites 0
+# pass 3558
+# fail 0
+# cancelled 0
+# skipped 2
+# todo 1
+# duration_ms 85284.9313
+P0_EXIT=0
+
+=== standalone suite 23 pass ===
+# tests 30
+# suites 0
+# pass 30
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1306.2523

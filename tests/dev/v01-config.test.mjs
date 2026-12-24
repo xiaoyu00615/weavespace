@@ -57,3 +57,51 @@ test('child environment ignores ambient AI, NODE_OPTIONS, port and proxy; only H
   assert.equal(childEnv(original,5297,'{}').WS_AI_HOST_CONFIG,'{}');
   assert.equal(original.WS_AI_HOST_CONFIG,'old');
 });
+
+test('T6-1 development terminal flags are opt-in and validated', () => {
+  const fixture = mkdtempSync(join(tmpdir(), 'ws-dev-terminal-config-'));
+  try {
+    const repo = join(fixture, 'repo'), home = join(fixture, 'home');
+    for (const p of [repo, home]) mkdirSync(p);
+    const off = parseDevArgs([], repo, home);
+    assert.equal(off.terminalEnabled, false);
+    assert.equal(off.terminalPort, 5196);
+    const on = parseDevArgs(['all', '--terminal'], repo, home);
+    assert.equal(on.terminalEnabled, true);
+    assert.equal(on.terminalPort, 5196);
+    const custom = parseDevArgs(['all', '--terminal', '--terminal-port', '5296'], repo, home);
+    assert.equal(custom.terminalEnabled, true);
+    assert.equal(custom.terminalPort, 5296);
+    assert.equal(parseDevArgs(['preview', '--terminal'], repo, home).terminalEnabled, true);
+    assert.throws(() => parseDevArgs(['host', '--terminal'], repo, home), /only for dev/);
+    assert.throws(() => parseDevArgs(['shell', '--terminal'], repo, home), /only for dev/);
+    assert.throws(() => parseDevArgs(['ai', '--terminal'], repo, home), /only for dev/);
+    assert.throws(() => parseDevArgs(['all', '--terminal-port', '5296'], repo, home), /requires --terminal/);
+    assert.throws(() => parseDevArgs(['all', '--terminal', '--terminal-port', '5196', '--terminal-port', '5296'], repo, home), /duplicate/i);
+    assert.throws(() => parseDevArgs(['all', '--terminal', '--terminal'], repo, home), /duplicate/i);
+    assert.throws(() => parseDevArgs(['all', '--terminal', '--terminal-port'], repo, home), /incomplete/);
+    assert.throws(() => parseDevArgs(['all', '--terminal', '--terminal-port', '5177'], repo, home), /Reserved/);
+    assert.throws(() => parseDevArgs(['all', '--terminal', '--terminal-port', '5197'], repo, home), /must differ/);
+    assert.throws(() => parseDevArgs(['all', '--terminal', '--terminal-port', '5198'], repo, home), /must differ/);
+    assert.throws(() => parseDevArgs(['all', '--terminal', '--terminal-port', '1023'], repo, home), /Invalid/);
+  } finally { rmSync(fixture, { recursive: true, force: true }); }
+});
+
+test('T6-1 child env strips ambient terminal origins and only injects trusted values', () => {
+  const ambient = { WS_TERMINAL_ORIGIN: 'http://127.0.0.1:5999', ws_terminal_origin: 'old', WS_SHELL_ORIGIN: 'http://127.0.0.1:5998', ws_shell_origin: 'old', OTHER: 'keep' };
+  const base = childEnv(ambient, 5297);
+  assert.equal(base.WS_TERMINAL_ORIGIN, undefined);
+  assert.equal(base.ws_terminal_origin, undefined);
+  assert.equal(base.WS_SHELL_ORIGIN, undefined);
+  assert.equal(base.ws_shell_origin, undefined);
+  assert.equal(base.OTHER, 'keep');
+  assert.equal(ambient.WS_TERMINAL_ORIGIN, 'http://127.0.0.1:5999');
+  const shell = childEnv(ambient, 5297, undefined, { terminalOrigin: 'http://127.0.0.1:5296', shellOrigin: 'http://127.0.0.1:5298' });
+  assert.equal(shell.WS_TERMINAL_ORIGIN, 'http://127.0.0.1:5296');
+  assert.equal(shell.WS_SHELL_ORIGIN, 'http://127.0.0.1:5298');
+  assert.equal(shell.WS_API_TARGET, 'http://127.0.0.1:5297');
+  const terminal = childEnv(ambient, 5297, undefined, { shellOrigin: 'http://127.0.0.1:5298' });
+  assert.equal(terminal.WS_TERMINAL_ORIGIN, undefined);
+  assert.equal(terminal.WS_SHELL_ORIGIN, 'http://127.0.0.1:5298');
+  assert.equal(terminal.WS_API_TARGET, 'http://127.0.0.1:5297');
+});

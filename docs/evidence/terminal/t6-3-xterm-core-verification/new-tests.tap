@@ -1,0 +1,94 @@
+TAP version 13
+# Subtest: T63-S01 terminal app exists with expected files and no bridge, storage, dangerous render or remote URLs
+ok 1 - T63-S01 terminal app exists with expected files and no bridge, storage, dangerous render or remote URLs
+  ---
+  duration_ms: 15.6565
+  type: 'test'
+  ...
+# Subtest: T63-S02 xterm and fit dependencies stay pinned and integrity matches the audit record
+ok 2 - T63-S02 xterm and fit dependencies stay pinned and integrity matches the audit record
+  ---
+  duration_ms: 3.582
+  type: 'test'
+  ...
+# Subtest: T63-S03 terminal UI has the frozen anchors, accessibility and fixed copy wiring
+ok 3 - T63-S03 terminal UI has the frozen anchors, accessibility and fixed copy wiring
+  ---
+  duration_ms: 3.8765
+  type: 'test'
+  ...
+# Subtest: T63-S04 terminal html keeps no inline script and source has no forbidden inline style
+ok 4 - T63-S04 terminal html keeps no inline script and source has no forbidden inline style
+  ---
+  duration_ms: 1.899
+  type: 'test'
+  ...
+# Subtest: T63-C01 bootstrap stores token only in closure and calls fixed endpoints
+ok 5 - T63-C01 bootstrap stores token only in closure and calls fixed endpoints
+  ---
+  duration_ms: 113.7847
+  type: 'test'
+  ...
+# Subtest: T63-C02 fixed error mapping never leaks raw exceptions, bodies or token
+ok 6 - T63-C02 fixed error mapping never leaks raw exceptions, bodies or token
+  ---
+  duration_ms: 4.2559
+  type: 'test'
+  ...
+# Subtest: T63-C03 attach decodes split NDJSON frames in order and stops at closed
+ok 7 - T63-C03 attach decodes split NDJSON frames in order and stops at closed
+  ---
+  duration_ms: 2.1784
+  type: 'test'
+  ...
+# Subtest: T63-C04 attach rejects malformed, oversized and over-buffer frames with fixed errors
+ok 8 - T63-C04 attach rejects malformed, oversized and over-buffer frames with fixed errors
+  ---
+  duration_ms: 3.9328
+  type: 'test'
+  ...
+# Subtest: T63-C05 attach drops out-of-order output frames, reports fixed faults and keeps stream alive
+ok 9 - T63-C05 attach drops out-of-order output frames, reports fixed faults and keeps stream alive
+  ---
+  duration_ms: 1.1548
+  type: 'test'
+  ...
+# Subtest: T63-C06 attach respects external abort without fault and attach HTTP errors map to codes
+ok 10 - T63-C06 attach respects external abort without fault and attach HTTP errors map to codes
+  ---
+  duration_ms: 10.3373
+  type: 'test'
+  ...
+# Subtest: T63-I01 splitInputChunks keeps every chunk within 4096 UTF-8 bytes and code-point safe
+ok 11 - T63-I01 splitInputChunks keeps every chunk within 4096 UTF-8 bytes and code-point safe
+  ---
+  duration_ms: 96.4841
+  type: 'test'
+  ...
+# Subtest: T63-I02 per-session queue bounds pending input at 64 KiB, rejects overflow and clears
+ok 12 - T63-I02 per-session queue bounds pending input at 64 KiB, rejects overflow and clears
+  ---
+  duration_ms: 17.0842
+  type: 'test'
+  ...
+# Subtest: T63-I03 normalizeTerminalSize clamps to legal ranges and falls back for invalid input
+ok 13 - T63-I03 normalizeTerminalSize clamps to legal ranges and falls back for invalid input
+  ---
+  duration_ms: 0.8534
+  type: 'test'
+  ...
+# Subtest: T63-I04 phase labels, interaction gates and fixed Chinese copy match the frozen contract
+ok 14 - T63-I04 phase labels, interaction gates and fixed Chinese copy match the frozen contract
+  ---
+  duration_ms: 0.9067
+  type: 'test'
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 14
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 327.8874

@@ -1,0 +1,172 @@
+TAP version 13
+# Subtest: T02BA-P01 existing preferences and DSH policy stay unchanged
+ok 1 - T02BA-P01 existing preferences and DSH policy stay unchanged
+  ---
+  duration_ms: 2.5134
+  type: 'test'
+  ...
+# Subtest: T02BA-P02 terminal has no production execution admission
+ok 2 - T02BA-P02 terminal has no production execution admission
+  ---
+  duration_ms: 2.8554
+  type: 'test'
+  ...
+# Subtest: T02BA-R01 actual registry imports and registers terminal exactly once, default off before extras
+ok 3 - T02BA-R01 actual registry imports and registers terminal exactly once, default off before extras
+  ---
+  duration_ms: 0.8637
+  type: 'test'
+  ...
+# Subtest: T02BA-R02 terminal UI preference round trips independently from legacy keys
+ok 4 - T02BA-R02 terminal UI preference round trips independently from legacy keys
+  ---
+  duration_ms: 0.7417
+  type: 'test'
+  ...
+# Subtest: T02BA-R03 explicit off and reset are durable, failed writes preserve prior state
+ok 5 - T02BA-R03 explicit off and reset are durable, failed writes preserve prior state
+  ---
+  duration_ms: 0.7978
+  type: 'test'
+  ...
+# Subtest: T02BA-R04 valid terminal override restores; invalid/foreign payloads never grant a preference
+ok 6 - T02BA-R04 valid terminal override restores; invalid/foreign payloads never grant a preference
+  ---
+  duration_ms: 0.5016
+  type: 'test'
+  ...
+# Subtest: T64-G01 idle guard allows deactivation and sends exact credentialed request
+ok 7 - T64-G01 idle guard allows deactivation and sends exact credentialed request
+  ---
+  duration_ms: 134.8898
+  type: 'test'
+  ...
+# Subtest: T64-G02 any active activity counter blocks deactivation with fixed code and reason
+ok 8 - T64-G02 any active activity counter blocks deactivation with fixed code and reason
+  ---
+  duration_ms: 3.7458
+  type: 'test'
+  ...
+# Subtest: T64-G03 guard 404 means terminal service not enabled and allows deactivation
+ok 9 - T64-G03 guard 404 means terminal service not enabled and allows deactivation
+  ---
+  duration_ms: 0.7928
+  type: 'test'
+  ...
+# Subtest: T64-G04 malformed, erroneous, aborted or timed-out guard fails closed with fixed reason
+ok 10 - T64-G04 malformed, erroneous, aborted or timed-out guard fails closed with fixed reason
+  ---
+  duration_ms: 70.6609
+  type: 'test'
+  ...
+# Subtest: T64-G05 synchronous canDeactivate is conservative until a known idle snapshot
+ok 11 - T64-G05 synchronous canDeactivate is conservative until a known idle snapshot
+  ---
+  duration_ms: 1.1586
+  type: 'test'
+  ...
+# Subtest: T64-G06 guard source has no logging, storage, bridge or leaked secrets
+ok 12 - T64-G06 guard source has no logging, storage, bridge or leaked secrets
+  ---
+  duration_ms: 1.0817
+  type: 'test'
+  ...
+# Subtest: T73-T01 idle -> busy rollback restores preference and plugin with fixed race code
+ok 13 - T73-T01 idle -> busy rollback restores preference and plugin with fixed race code
+  ---
+  duration_ms: 136.5773
+  type: 'test'
+  ...
+# Subtest: T73-T02 idle -> unavailable or throwing second check rolls back with race code and no leak
+ok 14 - T73-T02 idle -> unavailable or throwing second check rolls back with race code and no leak
+  ---
+  duration_ms: 2.8742
+  type: 'test'
+  ...
+# Subtest: T73-T03 idle -> idle confirms deactivation without rollback
+ok 15 - T73-T03 idle -> idle confirms deactivation without rollback
+  ---
+  duration_ms: 1.554
+  type: 'test'
+  ...
+# Subtest: T73-T04 rollback preference failure reports rollback failed while still restoring plugin
+ok 16 - T73-T04 rollback preference failure reports rollback failed while still restoring plugin
+  ---
+  duration_ms: 1.525
+  type: 'test'
+  ...
+# Subtest: T73-T05 rollback reactivation failure reports rollback failed without throwing
+ok 17 - T73-T05 rollback reactivation failure reports rollback failed without throwing
+  ---
+  duration_ms: 1.737
+  type: 'test'
+  ...
+# Subtest: T73-T06 first-check denial keeps existing guard codes and rollback never runs; non-active previous state cannot claim race
+ok 18 - T73-T06 first-check denial keeps existing guard codes and rollback never runs; non-active previous state cannot claim race
+  ---
+  duration_ms: 1.5215
+  type: 'test'
+  ...
+# Subtest: T73-T07 two Shell pages share Host guard counts and keep independent preferences
+ok 19 - T73-T07 two Shell pages share Host guard counts and keep independent preferences
+  ---
+  duration_ms: 3.7281
+  type: 'test'
+  ...
+# Subtest: T64-S01 terminal recovery controller resets on attach, clears pending input and refreshes after close
+ok 20 - T64-S01 terminal recovery controller resets on attach, clears pending input and refreshes after close
+  ---
+  duration_ms: 4.0015
+  type: 'test'
+  ...
+# Subtest: T64-S02 status bar exposes revoked project and lost session notices with frozen anchors
+ok 21 - T64-S02 status bar exposes revoked project and lost session notices with frozen anchors
+  ---
+  duration_ms: 1.2369
+  type: 'test'
+  ...
+# Subtest: T64-S03 session tabs and panes expose accessible tab relationships and small-size rules
+ok 22 - T64-S03 session tabs and panes expose accessible tab relationships and small-size rules
+  ---
+  duration_ms: 1.5322
+  type: 'test'
+  ...
+# Subtest: T64-S04 Shell registry checks the Host guard before preference or deactivation
+ok 23 - T64-S04 Shell registry checks the Host guard before preference or deactivation
+  ---
+  duration_ms: 4.2607
+  type: 'test'
+  ...
+# Subtest: T73-S01 terminal guard exports fixed race/rollback codes and reasons without changing existing guard contract
+ok 24 - T73-S01 terminal guard exports fixed race/rollback codes and reasons without changing existing guard contract
+  ---
+  duration_ms: 3.389
+  type: 'test'
+  ...
+# Subtest: T73-S02 pure deactivation helper performs second check and full rollback with fixed errors only
+ok 25 - T73-S02 pure deactivation helper performs second check and full rollback with fixed errors only
+  ---
+  duration_ms: 1.3106
+  type: 'test'
+  ...
+# Subtest: T73-S03 registry runs second confirmation only after terminal deactivation and never forces deactivation
+ok 26 - T73-S03 registry runs second confirmation only after terminal deactivation and never forces deactivation
+  ---
+  duration_ms: 0.814
+  type: 'test'
+  ...
+# Subtest: T73-S04 guard wire contract and terminal page / settings boundaries are unchanged
+ok 27 - T73-S04 guard wire contract and terminal page / settings boundaries are unchanged
+  ---
+  duration_ms: 1.7204
+  type: 'test'
+  ...
+1..27
+# tests 27
+# suites 0
+# pass 27
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 416.4366

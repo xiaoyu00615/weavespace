@@ -1,0 +1,22 @@
+commit: 054fd8875faa12e0984bfeb039542e726e607150
+date: 2026-12-24T23:06:40+08:00
+command: TEMP/TMP/TMPDIR=C:////Users////Administrator////AppData////Local////Temp npm run test:p0
+exit=0
+  duration_ms: 15.1623
+  type: 'test'
+  ...
+1..3561
+# tests 3561
+# suites 0
+# pass 3558
+# fail 0
+# cancelled 0
+# skipped 2
+# todo 1
+# duration_ms 130860.9459
+--- known local-only difference ---
+terminal pure regression single failure: terminal-native-owner.test.mjs T03CB1-P01 asserts Node v22.23.5; local Node is v22.23.4 (CI workflow uses 22.23.5).
+--- pre-implementation controls ---
+red-first.tap: T7-4 focused static tests 5 total = 1 pass / 4 fail on baseline 51f1ea1d (missing copy/component/anchor/style as expected); S05 boundary control passed on baseline.
+pre-implementation-native.tap: T74-CONFLICT-01 passed on baseline 51f1ea1d (existing-behavior control, consistent with T7 plan).
+red-first-browser-stdout.txt: real Chrome empty-state external hint timed out on baseline 51f1ea1d as expected.

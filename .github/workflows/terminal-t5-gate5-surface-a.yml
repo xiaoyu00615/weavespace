@@ -1,0 +1,47 @@
+name: WeaveSpace TERMINAL-T5 gate 5 G-TERM surface A threat model controls
+on:
+  push:
+    branches: [wip/terminal-t5-03-closure-20261219]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-surface-a:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Initialize isolated evidence
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'checkout mismatch' }
+          $evidence = Join-Path $env:RUNNER_TEMP "terminal-t5-gate5-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory $evidence | Out-Null
+          "SPIKE_EVIDENCE=$evidence" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          $chrome = @((Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),(Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (!$chrome) { throw 'Chrome not found' }
+          "SPIKE_CHROME=$chrome" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Pure surface A policy negative controls
+        run: |
+          node --experimental-strip-types --test --test-timeout=30000 tests/spikes/terminal/security/surface-a-policy.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/policy.tap"
+          if ($LASTEXITCODE -ne 0) { throw 'surface A policy controls failed' }
+      - name: Real Chrome surface A negative controls
+        run: |
+          node tests/spikes/terminal/security/surface-a-browser.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/browser.log"
+          if ($LASTEXITCODE -ne 0) { throw 'surface A browser controls failed' }
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminal-t5-gate5-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.SPIKE_EVIDENCE }}
+          if-no-files-found: error

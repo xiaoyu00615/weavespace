@@ -10,6 +10,8 @@
     "check:package": "python tools/check_package.py",
     "dev:shell": "npm --prefix apps/shell run dev",
     "build:shell": "npm --prefix apps/shell run build",
+    "build:terminal": "npm --prefix apps/terminal run build",
+    "typecheck:terminal": "npm --prefix apps/terminal run typecheck",
     "start:server": "npm --prefix apps/server run start",
     "typecheck:apps": "npm --prefix apps/shell run typecheck && npm --prefix apps/server run typecheck",
     "build:ai-native": "node tools/build-ai-session-native.mjs",
@@ -30,5 +32,8 @@
   "devDependencies": {
     "@types/node": "^24.19.2",
     "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "node-pty": "1.1.0"
   }
 }

@@ -1,0 +1,19 @@
+commit: fceb8e2969b4d1a86a4f32a46854335e6eafc285
+run: npm run test:p0 (TEMP/TMP/TMPDIR=C://Users//Administrator//AppData//Local//Temp)
+exit: 0
+  duration_ms: 0.9909
+  type: 'test'
+  ...
+1..3561
+# tests 3561
+# suites 0
+# pass 3558
+# fail 0
+# cancelled 0
+# skipped 2
+# todo 1
+# duration_ms 78541.2121
+--- skip/todo lines ---
+ok 932 - T3B-F1 R7 §4.4 步骤 0c（隔离期单调写）尚未实现，依赖 TASK-1 修改 + TASK-7 # TODO
+ok 1686 - S4R2-08 stat 遇到 EACCES：必须抛 ERR_PERMISSION_DENIED # SKIP NOT_RUN: 需要修改临时文件 ACL（EPERM/EACCES），未获本轮授权
+ok 3199 - C-04 POSIX：删除并重建同名文件后 ino 改变，身份可判别 # SKIP 仅在 POSIX 上验证 ino 语义

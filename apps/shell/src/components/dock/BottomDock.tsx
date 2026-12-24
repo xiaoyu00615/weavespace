@@ -181,7 +181,7 @@ export function BottomDock({projectVisible,regionBinding}: {projectVisible:boole
           {panels.map(panel=><div key={panel.instanceKey??panel.key} data-placement-key={panel.instanceKey} className="ws-dock__panel" role="tabpanel"
             id={id+'-content-'+panel.key} aria-labelledby={id+'-tab-'+panel.key}
             hidden={panel.key!==selected} tabIndex={panel.key===selected?0:-1}>
-            {panel.key===selected && <BottomPanelContent key={panel.key} panel={panel} visiblePaneCount={listPanes(state.layoutTree).length} />}
+            {panel.key===selected && <BottomPanelContent key={panel.key} panel={panel} visiblePaneCount={listPanes(state.layoutTree).length} activeProjectId={state.activeProjectId ?? null} />}
           </div>)}
         </>}
       </div>

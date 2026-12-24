@@ -1,0 +1,216 @@
+{
+  "chrome": "Chrome/159.0.8154.60",
+  "origins": {
+    "terminal": "http://127.0.0.1:52249",
+    "shell": "http://127.0.0.1:52245",
+    "evil": "http://127.0.0.1:52247"
+  },
+  "cases": [
+    {
+      "name": "shell-bootstrap-no-terminal-secret",
+      "ok": true,
+      "shellSecrets": false
+    },
+    {
+      "name": "trusted-shell-frames-terminal-and-terminal-writes",
+      "ok": true,
+      "opened": "load",
+      "created": 1,
+      "writes": 1
+    },
+    {
+      "name": "cross-origin-dom-and-location-isolated",
+      "ok": true,
+      "contentDocumentNull": true,
+      "href": null,
+      "error": "SecurityError"
+    },
+    {
+      "name": "shell-cross-origin-bootstrap-denied",
+      "ok": true,
+      "bootstrapAttempt": "blocked:TypeError",
+      "serverDenials": 1
+    },
+    {
+      "name": "shell-origin-write-denied-even-with-leaked-custody",
+      "ok": true,
+      "writeAttempt": "blocked:TypeError",
+      "writes": 1
+    },
+    {
+      "name": "no-postmessage-write-bridge",
+      "ok": true,
+      "writes": 1
+    },
+    {
+      "name": "terminal-response-security-headers",
+      "ok": true,
+      "frameAncestors": "http://127.0.0.1:52245"
+    },
+    {
+      "name": "untrusted-origin-framing-denied",
+      "ok": true,
+      "blocked": true,
+      "positiveControl": true,
+      "securityLogs": 1,
+      "blockedFailures": 1
+    }
+  ],
+  "events": [
+    {
+      "server": "shell",
+      "method": "GET",
+      "path": "/",
+      "origin": null,
+      "site": "none",
+      "dest": "document",
+      "accepted": true
+    },
+    {
+      "server": "shell",
+      "method": "GET",
+      "path": "/shell-client.js",
+      "origin": null,
+      "site": "same-origin",
+      "dest": "script",
+      "accepted": true
+    },
+    {
+      "server": "evil",
+      "method": "GET",
+      "path": "/",
+      "origin": null,
+      "site": "none",
+      "dest": "document",
+      "accepted": true
+    },
+    {
+      "server": "evil",
+      "method": "GET",
+      "path": "/evil.js",
+      "origin": null,
+      "site": "same-origin",
+      "dest": "script",
+      "accepted": true
+    },
+    {
+      "server": "evil",
+      "method": "GET",
+      "path": "/favicon.ico",
+      "origin": null,
+      "site": "same-origin",
+      "dest": "image",
+      "accepted": false
+    },
+    {
+      "server": "shell",
+      "method": "GET",
+      "path": "/",
+      "origin": null,
+      "site": null,
+      "dest": null,
+      "accepted": true
+    },
+    {
+      "server": "shell",
+      "method": "GET",
+      "path": "/shell-client.js",
+      "origin": null,
+      "site": null,
+      "dest": null,
+      "accepted": true
+    },
+    {
+      "server": "terminal",
+      "method": "GET",
+      "path": "/",
+      "origin": null,
+      "site": "same-site",
+      "dest": "iframe",
+      "accepted": true
+    },
+    {
+      "server": "terminal",
+      "method": "GET",
+      "path": "/terminal-client.js",
+      "origin": null,
+      "site": "same-origin",
+      "dest": "script",
+      "accepted": true
+    },
+    {
+      "server": "terminal",
+      "method": "GET",
+      "path": "/bootstrap",
+      "origin": null,
+      "site": "same-origin",
+      "dest": "empty",
+      "accepted": true
+    },
+    {
+      "server": "terminal",
+      "method": "POST",
+      "path": "/create",
+      "origin": "http://127.0.0.1:52249",
+      "site": "same-origin",
+      "dest": "empty",
+      "accepted": true
+    },
+    {
+      "server": "terminal",
+      "method": "POST",
+      "path": "/write",
+      "origin": "http://127.0.0.1:52249",
+      "site": "same-origin",
+      "dest": "empty",
+      "accepted": true
+    },
+    {
+      "server": "terminal",
+      "method": "GET",
+      "path": "/bootstrap",
+      "origin": "http://127.0.0.1:52245",
+      "site": "same-site",
+      "dest": "empty",
+      "accepted": false
+    },
+    {
+      "server": "terminal",
+      "method": "OPTIONS",
+      "path": "/write",
+      "origin": "http://127.0.0.1:52245",
+      "site": "same-site",
+      "dest": "empty",
+      "accepted": false
+    },
+    {
+      "server": "terminal",
+      "method": "GET",
+      "path": "/terminal-client.js",
+      "origin": null,
+      "site": "same-origin",
+      "dest": null,
+      "accepted": true
+    },
+    {
+      "server": "terminal",
+      "method": "GET",
+      "path": "/evil-probe",
+      "origin": null,
+      "site": null,
+      "dest": null,
+      "accepted": true
+    },
+    {
+      "server": "terminal",
+      "method": "GET",
+      "path": "/evil-probe",
+      "origin": null,
+      "site": "same-site",
+      "dest": "iframe",
+      "accepted": true
+    }
+  ],
+  "created": 1,
+  "writes": 1
+}

@@ -146,8 +146,11 @@ export interface DocumentDto {
 
 import {observeFileMutation,type FileMutationObserver,type FileMutationReceipt} from './file-mutation-observer.ts';
 
+import { exactData, type TerminalActivitySnapshot } from '../../../packages/contracts/terminal.ts';
 import { prepareLocalExtensionFactories, createLocalHostExtensions, type LocalHostExtension, type LocalHostExtensionDeps, type LocalHostExtensionFactory } from './local-host-extensions.ts';
-export type { LocalHostExtension, LocalHostExtensionDeps, LocalHostExtensionRequest, LocalHostExtensionFactory } from './local-host-extensions.ts';
+export type { LocalHostExtension, LocalHostExtensionDeps, LocalHostExtensionRequest, LocalHostExtensionReply, LocalHostExtensionFactory } from './local-host-extensions.ts';
+/** Trusted read-only terminal activity counter for Shell disable guard. */
+export interface TerminalGuard { activity(): TerminalActivitySnapshot | unknown; }
 export interface ShellServerOptions {
   /** Trusted internal diagnostic sink; never supplied by a request. */
   readonly diagnosticLogger?: Logger;
@@ -157,6 +160,8 @@ export interface ShellServerOptions {
   readonly createLocalExtension?: (deps:LocalHostExtensionDeps)=>LocalHostExtension;
   /** Trusted named owners, mutually exclusive with the legacy factory. */
   readonly localExtensionFactories?: readonly LocalHostExtensionFactory[];
+  /** Trusted Host-internal terminal guard; absent unless terminal is enabled by startup. */
+  readonly terminalGuard?: TerminalGuard;
   /** Trusted internal extension seam, never supplied by an HTTP request. */
   readonly fileMutationObserver?: FileMutationObserver;
   /** Legacy：受信任的项目根，只能来自启动配置，不能来自请求。 */
@@ -2844,12 +2849,41 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
       const body = await readJsonBody(req, imageSend?AI_IMAGE_INPUT_BODY_BYTES:maxBodyBytes);
       rejectTrustedFields(body, mode);
 
+      if (pathname === '/api/terminal/guard') {
+        requireSessionToken(req);
+        if (!options.terminalGuard) { sendJson(res, 404, { status: 'unavailable' }); return; }
+        if (disposed) { sendJson(res, 503, { status: 'error', errorCode: 'ERR_TERMINAL_UNAVAILABLE' }); return; }
+        const origin = req.headers.origin;
+        const allowedOrigins = new Set(options.allowedOrigins ?? [`http://${req.headers.host ?? ''}`, ...VITE_DEV_ORIGINS]);
+        if (typeof origin !== 'string' || !allowedOrigins.has(origin.toLowerCase())) {
+          sendJson(res, 403, { status: 'error', errorCode: 'ERR_TERMINAL_FORBIDDEN' }); return;
+        }
+        const site = req.headers['sec-fetch-site'];
+        if (typeof site === 'string' && site !== 'same-origin' && site !== 'none') {
+          sendJson(res, 403, { status: 'error', errorCode: 'ERR_TERMINAL_FORBIDDEN' }); return;
+        }
+        if (!exactData(body, [])) {
+          sendJson(res, 400, { status: 'error', errorCode: 'ERR_TERMINAL_INVALID' }); return;
+        }
+        try {
+          const activity = options.terminalGuard.activity();
+          if (disposed) throw Error('Host closing');
+          sendJson(res, 200, { status: 'ok', state: 'known', activity });
+        } catch {
+          sendJson(res, 503, { status: 'error', errorCode: 'ERR_TERMINAL_UNAVAILABLE' });
+        }
+        return;
+      }
+
       if(pathname.startsWith('/api/extensions/')){
         requireSessionToken(req);
         if(req.headers.origin===undefined)throw new HttpError(403,'ERR_PERMISSION_DENIED','扩展请求必须声明 Origin');
         if(disposed){sendJson(res,501,{status:'unavailable'});return;}
         const route=localExtensions.select(pathname);
-        if(!route.ok){sendJson(res,route.httpStatus,{status:'unavailable'});return;}
+        if(!route.ok){
+          const disabledTerminal=pathname.startsWith('/api/extensions/terminal/');
+          sendJson(res,disabledTerminal?404:route.httpStatus,{status:'unavailable'});return;
+        }
         const abort=new AbortController();
         const disconnected=()=>abort.abort();
         res.once('close',disconnected);
@@ -2866,8 +2900,10 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
         };
         const raw=req.headers['x-ws-token'];
         const clientKey=createHash('sha256').update(Array.isArray(raw)?raw[0]??'':raw??'').digest('hex');
+        const requestOrigin=typeof req.headers.origin==='string'?req.headers.origin:undefined;
+        const requestSite=typeof req.headers['sec-fetch-site']==='string'?req.headers['sec-fetch-site']:undefined;
         try{
-          const invoke=()=>route.extension.handlePost(pathname,body,{clientKey,isAuthorized:()=>!disposed&&!abort.signal.aborted&&tokenStore.validate(Array.isArray(raw)?raw[0]:raw),signal:abort.signal,stream});
+          const invoke=()=>route.extension.handlePost(pathname,body,{clientKey,isAuthorized:()=>!disposed&&!abort.signal.aborted&&tokenStore.validate(Array.isArray(raw)?raw[0]:raw),signal:abort.signal,stream,origin:requestOrigin,secFetchSite:requestSite});
           const aiAction=pathname==='/api/extensions/ai/send'?'send-text':pathname==='/api/extensions/ai/send-images'?'send-images':pathname==='/api/extensions/ai/cancel'?'cancel-request':undefined;
           const result=aiAction?await observeDiagnosticOperation(options.diagnosticLogger,'AI_REQUEST_RESULT',{action:aiAction},invoke,value=>{
             const payload=value?.body;
@@ -2876,6 +2912,10 @@ export async function createShellServer(options: ShellServerOptions): Promise<Sh
           }):await invoke();
           if(res.destroyed||res.writableEnded)return;
           if(streaming){
+            if(result?.streamHandled===true){
+              if(!abort.signal.aborted&&!res.destroyed&&!res.writableEnded)res.end();
+              return;
+            }
             if(!abort.signal.aborted)stream({type:'result',result:result?.body??{status:'unavailable'}});
             res.end();return;
           }

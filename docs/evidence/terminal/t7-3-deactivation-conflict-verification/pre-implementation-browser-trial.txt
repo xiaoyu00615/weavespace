@@ -1,0 +1,17 @@
+T7-3 UI PASS D01-idle-disable-reenable
+T7-3 UI PASS D05-reload-consistency
+T7-3 UI PASS D02-second-shell-page-blocked
+T7-3 UI PASS D03-pending-approval-blocks-then-cancel
+T7-3 UI BROWSER FAIL AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+true !== false
+
+    at file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t7-3-deactivation-conflict-browser.mjs:726:10
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5) {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: true,
+  expected: false,
+  operator: 'strictEqual',
+  diff: 'simple'
+}

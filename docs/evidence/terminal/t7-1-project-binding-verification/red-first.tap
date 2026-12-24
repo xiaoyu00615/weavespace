@@ -1,0 +1,1285 @@
+TAP version 13
+# node:internal/modules/esm/resolve:275
+#     throw new ERR_MODULE_NOT_FOUND(
+#           ^
+# Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'D:\\Workspace\\projects\\weavespace\\packages\\contracts\\terminal-binding.ts' imported from D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\contracts\\terminal-binding.test.mjs
+#     at finalizeResolution (node:internal/modules/esm/resolve:275:11)
+#     at moduleResolve (node:internal/modules/esm/resolve:865:10)
+#     at defaultResolve (node:internal/modules/esm/resolve:989:11)
+#     at \#cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+#     at ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+#     at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+#     at ModuleJob._link (node:internal/modules/esm/module_job:182:49) {
+#   code: 'ERR_MODULE_NOT_FOUND',
+#   url: 'file:///D:/Workspace/projects/weavespace/packages/contracts/terminal-binding.ts'
+# }
+# Node.js v22.23.4
+# Subtest: tests\\spikes\\terminal\\contracts\\terminal-binding.test.mjs
+not ok 1 - tests\\spikes\\terminal\\contracts\\terminal-binding.test.mjs
+  ---
+  duration_ms: 208.7851
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\contracts\\terminal-binding.test.mjs:1:1'
+  failureType: 'testCodeFailure'
+  exitCode: 1
+  signal: ~
+  error: 'test failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# Subtest: T02A-P01 existing bottom region and status contribution are preserved
+ok 2 - T02A-P01 existing bottom region and status contribution are preserved
+  ---
+  duration_ms: 3.3854
+  type: 'test'
+  ...
+# Subtest: T02A-P02 existing default-off helper and DSH policy remain intact
+ok 3 - T02A-P02 existing default-off helper and DSH policy remain intact
+  ---
+  duration_ms: 0.5965
+  type: 'test'
+  ...
+# Subtest: T02A-P03 existing runtime owner guard cannot be bypassed by force
+ok 4 - T02A-P03 existing runtime owner guard cannot be bypassed by force
+  ---
+  duration_ms: 28.5649
+  type: 'test'
+  ...
+# Subtest: T02A-R01 stable terminal identity and exactly one bottom placement
+ok 5 - T02A-R01 stable terminal identity and exactly one bottom placement
+  ---
+  duration_ms: 1.7409
+  type: 'test'
+  ...
+# Subtest: T02A-R02 presentation-only manifest adds no authority or auto activation events
+ok 6 - T02A-R02 presentation-only manifest adds no authority or auto activation events
+  ---
+  duration_ms: 2.1336
+  type: 'test'
+  ...
+# Subtest: T02A-R03 exact create intent accepts only built-in profile identifiers
+ok 7 - T02A-R03 exact create intent accepts only built-in profile identifiers
+  ---
+  duration_ms: 8.5382
+  type: 'test'
+  ...
+# Subtest: T02A-R04 create intent must not accept execution parameters or approval claims
+ok 8 - T02A-R04 create intent must not accept execution parameters or approval claims
+  ---
+  duration_ms: 5.104
+  type: 'test'
+  ...
+# Subtest: T02A-R05 malformed create intent fails closed without coercion
+ok 9 - T02A-R05 malformed create intent fails closed without coercion
+  ---
+  duration_ms: 5.8514
+  type: 'test'
+  ...
+# Subtest: T02A-R06 stop guard permits only an explicit known idle snapshot
+ok 10 - T02A-R06 stop guard permits only an explicit known idle snapshot
+  ---
+  duration_ms: 4.2218
+  type: 'test'
+  ...
+# Subtest: T02A-R07 syntax acceptance is not execution admission
+ok 11 - T02A-R07 syntax acceptance is not execution admission
+  ---
+  duration_ms: 2.0211
+  type: 'test'
+  ...
+# Subtest: T02A-V01 exact plain data only; no accessors, symbols or hidden keys
+ok 12 - T02A-V01 exact plain data only; no accessors, symbols or hidden keys
+  ---
+  duration_ms: 2.7707
+  type: 'test'
+  ...
+# Subtest: T02A-V02 real presentation-only module can register without runtime auto-start or Host authority
+not ok 13 - T02A-V02 real presentation-only module can register without runtime auto-start or Host authority
+  ---
+  duration_ms: 32.1425
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\contracts\\terminal-contract.test.mjs:114:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /render:\s*\(\s*input\s*\)\s*=>\s*<TerminalFrame\s+activeProjectId=\{input\.activeProjectId\}\s*\/>/. Input:
+
+    "import type { BottomPanelCapability } from '../../packages/contracts/types.ts';\n" +
+      "import type { PluginModule } from '../../packages/plugin-runtime/index.ts';\n" +
+      "import { WORKBENCH_PANEL_IDENTITIES, WORKBENCH_BOTTOM_PLACEMENTS } from '../../packages/contracts/project-workbench-regions.ts';\n" +
+      "import { TerminalFrame } from './ui/terminal-frame.tsx';\n" +
+      '\n' +
+      '/** Inert contribution; the Terminal tab only embeds the isolated terminal page. */\n' +
+      'export function createTerminalClientModule(): PluginModule {\n' +
+      '  const panel: BottomPanelCapability = {\n' +
+      '    id: WORKBENCH_PANEL_IDENTITIES.terminal.contributionLocalId,\n' +
+      "    title: '终端',\n" +
+      '    order: 10,\n' +
+      '    apiVersion: 1,\n' +
+      '    placements: WORKBENCH_BOTTOM_PLACEMENTS,\n' +
+      '    render: () => <TerminalFrame />,\n' +
+      '  };\n' +
+      "  return { capabilities: { 'workspace.bottom-panel': panel } };\n" +
+      '}\n'
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    import type { BottomPanelCapability } from '../../packages/contracts/types.ts';
+    import type { PluginModule } from '../../packages/plugin-runtime/index.ts';
+    import { WORKBENCH_PANEL_IDENTITIES, WORKBENCH_BOTTOM_PLACEMENTS } from '../../packages/contracts/project-workbench-regions.ts';
+    import { TerminalFrame } from './ui/terminal-frame.tsx';
+
+    /** Inert contribution; the Terminal tab only embeds the isolated terminal page. */
+    export function createTerminalClientModule(): PluginModule {
+      const panel: BottomPanelCapability = {
+        id: WORKBENCH_PANEL_IDENTITIES.terminal.contributionLocalId,
+        title: '终端',
+        order: 10,
+        apiVersion: 1,
+        placements: WORKBENCH_BOTTOM_PLACEMENTS,
+        render: () => <TerminalFrame />,
+      };
+      return { capabilities: { 'workspace.bottom-panel': panel } };
+    }
+
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/contracts/terminal-contract.test.mjs:123:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: T61-S01 Shell terminal contribution stays inert and path-compatible
+not ok 14 - T61-S01 Shell terminal contribution stays inert and path-compatible
+  ---
+  duration_ms: 6.6645
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\contracts\\terminal-frame.test.mjs:21:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /render:\s*\(\s*input\s*\)\s*=>\s*<TerminalFrame\s+activeProjectId=\{input\.activeProjectId\}\s*\/>/. Input:
+
+    "import type { BottomPanelCapability } from '../../packages/contracts/types.ts';\n" +
+      "import type { PluginModule } from '../../packages/plugin-runtime/index.ts';\n" +
+      "import { WORKBENCH_PANEL_IDENTITIES, WORKBENCH_BOTTOM_PLACEMENTS } from '../../packages/contracts/project-workbench-regions.ts';\n" +
+      "import { TerminalFrame } from './ui/terminal-frame.tsx';\n" +
+      '\n' +
+      '/** Inert contribution; the Terminal tab only embeds the isolated terminal page. */\n' +
+      'export function createTerminalClientModule(): PluginModule {\n' +
+      '  const panel: BottomPanelCapability = {\n' +
+      '    id: WORKBENCH_PANEL_IDENTITIES.terminal.contributionLocalId,\n' +
+      "    title: '终端',\n" +
+      '    order: 10,\n' +
+      '    apiVersion: 1,\n' +
+      '    placements: WORKBENCH_BOTTOM_PLACEMENTS,\n' +
+      '    render: () => <TerminalFrame />,\n' +
+      '  };\n' +
+      "  return { capabilities: { 'workspace.bottom-panel': panel } };\n" +
+      '}\n'
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    import type { BottomPanelCapability } from '../../packages/contracts/types.ts';
+    import type { PluginModule } from '../../packages/plugin-runtime/index.ts';
+    import { WORKBENCH_PANEL_IDENTITIES, WORKBENCH_BOTTOM_PLACEMENTS } from '../../packages/contracts/project-workbench-regions.ts';
+    import { TerminalFrame } from './ui/terminal-frame.tsx';
+
+    /** Inert contribution; the Terminal tab only embeds the isolated terminal page. */
+    export function createTerminalClientModule(): PluginModule {
+      const panel: BottomPanelCapability = {
+        id: WORKBENCH_PANEL_IDENTITIES.terminal.contributionLocalId,
+        title: '终端',
+        order: 10,
+        apiVersion: 1,
+        placements: WORKBENCH_BOTTOM_PLACEMENTS,
+        render: () => <TerminalFrame />,
+      };
+      return { capabilities: { 'workspace.bottom-panel': panel } };
+    }
+
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/contracts/terminal-frame.test.mjs:31:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: T61-S02 terminal manifest keeps empty permissions and no Host entrypoint
+ok 15 - T61-S02 terminal manifest keeps empty permissions and no Host entrypoint
+  ---
+  duration_ms: 9.5924
+  type: 'test'
+  ...
+# Subtest: T61-S03 terminal app has no scripts, storage, message bridge or remote URLs
+ok 16 - T61-S03 terminal app has no scripts, storage, message bridge or remote URLs
+  ---
+  duration_ms: 375.0342
+  type: 'test'
+  ...
+# Subtest: T61-S04 terminal Vite config uses strict headers and no React preamble plugin
+ok 17 - T61-S04 terminal Vite config uses strict headers and no React preamble plugin
+  ---
+  duration_ms: 3.6453
+  type: 'test'
+  ...
+# Subtest: T65-SCAN-01 audit scope exists and production terminal modules emit no logs
+not ok 18 - T65-SCAN-01 audit scope exists and production terminal modules emit no logs
+  ---
+  duration_ms: 63.7666
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\security\\t6-5-log-storage-scan.test.mjs:74:1'
+  failureType: 'testCodeFailure'
+  error: "ENOENT: no such file or directory, open 'D:\\Workspace\\projects\\weavespace\\packages\\contracts\\terminal-binding.ts'"
+  code: 'ENOENT'
+  stack: |-
+    readFileSync (node:fs:440:20)
+    read (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/security/t6-5-log-storage-scan.test.mjs:8:23)
+    scan (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/security/t6-5-log-storage-scan.test.mjs:65:18)
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/security/t6-5-log-storage-scan.test.mjs:92:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: T65-SCAN-02 terminal page, Shell frame and Host terminal modules never persist terminal data
+not ok 19 - T65-SCAN-02 terminal page, Shell frame and Host terminal modules never persist terminal data
+  ---
+  duration_ms: 16.0269
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\security\\t6-5-log-storage-scan.test.mjs:116:1'
+  failureType: 'testCodeFailure'
+  error: "ENOENT: no such file or directory, open 'D:\\Workspace\\projects\\weavespace\\packages\\contracts\\terminal-binding.ts'"
+  code: 'ENOENT'
+  stack: |-
+    readFileSync (node:fs:440:20)
+    read (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/security/t6-5-log-storage-scan.test.mjs:8:23)
+    scan (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/security/t6-5-log-storage-scan.test.mjs:65:18)
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/security/t6-5-log-storage-scan.test.mjs:126:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: T65-SCAN-03 no message bridge, dangerous DOM API, remote resource, auto navigation or clipboard API
+not ok 20 - T65-SCAN-03 no message bridge, dangerous DOM API, remote resource, auto navigation or clipboard API
+  ---
+  duration_ms: 22.4988
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\security\\t6-5-log-storage-scan.test.mjs:139:1'
+  failureType: 'testCodeFailure'
+  error: "ENOENT: no such file or directory, open 'D:\\Workspace\\projects\\weavespace\\packages\\contracts\\terminal-binding.ts'"
+  code: 'ENOENT'
+  stack: |-
+    readFileSync (node:fs:440:20)
+    read (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/security/t6-5-log-storage-scan.test.mjs:8:23)
+    scan (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/security/t6-5-log-storage-scan.test.mjs:65:18)
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/security/t6-5-log-storage-scan.test.mjs:140:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: T65-SCAN-04 credentials stay in the terminal client closure and Host checks only
+not ok 21 - T65-SCAN-04 credentials stay in the terminal client closure and Host checks only
+  ---
+  duration_ms: 58.5542
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\security\\t6-5-log-storage-scan.test.mjs:183:1'
+  failureType: 'testCodeFailure'
+  error: 'iframe src must stay origin-only, optionally followed by a canonical non-credential project hint'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/security/t6-5-log-storage-scan.test.mjs:201:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: T65-SCAN-06 PTY worker keeps the output cap bounded with pause/resume backpressure
+ok 22 - T65-SCAN-06 PTY worker keeps the output cap bounded with pause/resume backpressure
+  ---
+  duration_ms: 3.6714
+  type: 'test'
+  ...
+# Subtest: T65-SCAN-05 dependencies stay pinned with no extra xterm addons or remote assets
+ok 23 - T65-SCAN-05 dependencies stay pinned with no extra xterm addons or remote assets
+  ---
+  duration_ms: 6.8273
+  type: 'test'
+  ...
+# Subtest: T63-S01 terminal app exists with expected files and no bridge, storage, dangerous render or remote URLs
+ok 24 - T63-S01 terminal app exists with expected files and no bridge, storage, dangerous render or remote URLs
+  ---
+  duration_ms: 52.3698
+  type: 'test'
+  ...
+# Subtest: T63-S02 xterm and fit dependencies stay pinned and integrity matches the audit record
+ok 25 - T63-S02 xterm and fit dependencies stay pinned and integrity matches the audit record
+  ---
+  duration_ms: 16.6086
+  type: 'test'
+  ...
+# Subtest: T63-S03 terminal UI has the frozen anchors, accessibility and fixed copy wiring
+not ok 26 - T63-S03 terminal UI has the frozen anchors, accessibility and fixed copy wiring
+  ---
+  duration_ms: 8.2852
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\t6-3-terminal-ui-static.test.mjs:119:1'
+  failureType: 'testCodeFailure'
+  error: 'missing anchor terminal-new-project-hint'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t6-3-terminal-ui-static.test.mjs:129:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: T63-S04 terminal html keeps no inline script and source has no forbidden inline style
+ok 27 - T63-S04 terminal html keeps no inline script and source has no forbidden inline style
+  ---
+  duration_ms: 1.2192
+  type: 'test'
+  ...
+# Subtest: T71-S01 shared binding contract is pure and strict
+not ok 28 - T71-S01 shared binding contract is pure and strict
+  ---
+  duration_ms: 3.3313
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\t7-1-project-binding-static.test.mjs:10:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    packages/contracts/terminal-binding.ts must exist
+
+    false !== true
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t7-1-project-binding-static.test.mjs:12:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: T71-S02 Shell chain forwards only the validated project hint
+not ok 29 - T71-S02 Shell chain forwards only the validated project hint
+  ---
+  duration_ms: 3.5771
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\t7-1-project-binding-static.test.mjs:24:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /normalizeTerminalProjectHint/. Input:
+
+    "import type { BottomPanelCapability, BottomPanelInput } from '../../../../packages/contracts/types.ts';\n" +
+      "import type { PageRegionPlacement } from '../../../../packages/contracts/page-regions.ts';\n" +
+      "import { parsePageRegionPlacements } from './page-regions.ts';\n" +
+      "import type { PluginRuntime } from '../../../../packages/plugin-runtime/index.ts';\n" +
+      '\n' +
+      "export const BOTTOM_PANEL_CAPABILITY = 'workspace.bottom-panel';\n" +
+      'export const MAX_BOTTOM_PANELS = 4;\n' +
+      'export interface BottomPanelContribution extends BottomPanelCapability {\n' +
+      '  readonly owner: string;\n' +
+      '  readonly key: string;\n' +
+      '  readonly placements?: readonly PageRegionPlacement[];\n' +
+      '  /** Internal fail-closed marker; never accepted from plugin payloads. */\n' +
+      '  readonly placementError?: boolean;\n' +
+      '}\n' +
+      'const compare = (a: string,b: string) => a < b ? -1 : a > b ? 1 : 0;\n' +
+      '\n' +
+      '/** One contribution per active owner. Keep the legacy Dock cap separate from per-region allocation. */\n' +
+      'export function collectBottomPanels(\n' +
+      "  runtime: Pick<PluginRuntime,'providersOf'|'resolveCapability'>,\n" +
+      "  scope: 'legacy' | 'page-region' = 'legacy',\n" +
+      '): readonly BottomPanelContribution[] {\n' +
+      '  const panels: BottomPanelContribution[] = [];\n' +
+      '  for (const provider of runtime.providersOf(BOTTOM_PANEL_CAPABILITY)) {\n' +
+      '    const {pluginId}=provider;\n' +
+      "    if(provider.status!=='ACTIVE'||!provider.capabilities.includes(BOTTOM_PANEL_CAPABILITY))continue;\n" +
+      '    try {\n' +
+      '      const result = runtime.resolveCapability<unknown>(BOTTOM_PANEL_CAPABILITY,{preferPluginId:pluginId});\n' +
+      '      if (!result.ok || result.capability!==BOTTOM_PANEL_CAPABILITY || result.provider.pluginId !== pluginId ||\n' +
+      "          result.provider.status!=='ACTIVE' || !result.provider.capabilities.includes(BOTTOM_PANEL_CAPABILITY) ||\n" +
+      "          !result.value || typeof result.value !== 'object' || Array.isArray(result.value)) continue;\n" +
+      '      const {id,title,order,apiVersion,render} = result.value as Partial<BottomPanelCapability>;\n' +
+      "      if (typeof id !== 'string' || !/^[a-z][a-z0-9-]{0,47}$/.test(id)) continue;\n" +
+      "      if (typeof title !== 'string' || !title.trim() || title.trim().length > 32) continue;\n" +
+      "      if (apiVersion !== 1 || typeof render !== 'function') continue;\n" +
+      "      if (typeof order !== 'number' || !Number.isInteger(order) || order < -100 || order > 100) continue;\n" +
+      '      let placements: readonly PageRegionPlacement[] | undefined;\n' +
+      '      let placementError = false;\n' +
+      "      const hasPlacementField = Object.hasOwn(result.value, 'placements') || 'placements' in result.value;\n" +
+      '      if (hasPlacementField) {\n' +
+      "        const field = Object.getOwnPropertyDescriptor(result.value, 'placements');\n" +
+      "        if (!field || !Object.hasOwn(field, 'value') || !field.enumerable) {\n" +
+      '          placementError = true;\n' +
+      '        } else {\n' +
+      '          const parsed = parsePageRegionPlacements(field.value);\n' +
+      '          if (parsed) placements = parsed;\n' +
+      '          else placementError = true;\n' +
+      '        }\n' +
+      '      }\n' +
+      '      panels.push(Object.freeze({\n' +
+      "        id,title:title.trim(),order,apiVersion,render,owner:pluginId,key:pluginId+':'+id,\n" +
+      '        ...(placements ? { placements } : {}),\n' +
+      '        ...(placementError ? { placementError: true } : {}),\n' +
+      '      }));\n' +
+      '    } catch {\n' +
+      '      // An invalid descriptor cannot prevent another active provider from contributing.\n' +
+      '    }\n' +
+      '  }\n' +
+      '  panels.sort((a,b)=>a.order-b.order || compare(a.key,b.key));\n' +
+      '  // Page-region projection applies its own target-specific capacity and placement order.\n' +
+      "  return scope==='page-region' ? panels : panels.slice(0,MAX_BOTTOM_PANELS);\n" +
+      '}\n' +
+      '\n' +
+      "export function resolveBottomPanelKey(panels: readonly Pick<BottomPanelContribution,'key'>[], requested: string|null): string|null {\n" +
+      '  return panels.some(p=>p.key===requested) ? requested : panels[0]?.key ?? null;\n' +
+      '}\n' +
+      '\n' +
+      "export function renderBottomPanelSafely(panel: Pick<BottomPanelCapability,'render'>, input: BottomPanelInput): {ok:true;node:unknown}|{ok:false} {\n" +
+      '  try {\n' +
+      '    return {ok:true,node:panel.render(Object.freeze({visiblePaneCount:input.visiblePaneCount}))};\n' +
+      '  } catch {\n' +
+      '    return {ok:false};\n' +
+      '  }\n' +
+      '}\n'
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    import type { BottomPanelCapability, BottomPanelInput } from '../../../../packages/contracts/types.ts';
+    import type { PageRegionPlacement } from '../../../../packages/contracts/page-regions.ts';
+    import { parsePageRegionPlacements } from './page-regions.ts';
+    import type { PluginRuntime } from '../../../../packages/plugin-runtime/index.ts';
+
+    export const BOTTOM_PANEL_CAPABILITY = 'workspace.bottom-panel';
+    export const MAX_BOTTOM_PANELS = 4;
+    export interface BottomPanelContribution extends BottomPanelCapability {
+      readonly owner: string;
+      readonly key: string;
+      readonly placements?: readonly PageRegionPlacement[];
+      /** Internal fail-closed marker; never accepted from plugin payloads. */
+      readonly placementError?: boolean;
+    }
+    const compare = (a: string,b: string) => a < b ? -1 : a > b ? 1 : 0;
+
+    /** One contribution per active owner. Keep the legacy Dock cap separate from per-region allocation. */
+    export function collectBottomPanels(
+      runtime: Pick<PluginRuntime,'providersOf'|'resolveCapability'>,
+      scope: 'legacy' | 'page-region' = 'legacy',
+    ): readonly BottomPanelContribution[] {
+      const panels: BottomPanelContribution[] = [];
+      for (const provider of runtime.providersOf(BOTTOM_PANEL_CAPABILITY)) {
+        const {pluginId}=provider;
+        if(provider.status!=='ACTIVE'||!provider.capabilities.includes(BOTTOM_PANEL_CAPABILITY))continue;
+        try {
+          const result = runtime.resolveCapability<unknown>(BOTTOM_PANEL_CAPABILITY,{preferPluginId:pluginId});
+          if (!result.ok || result.capability!==BOTTOM_PANEL_CAPABILITY || result.provider.pluginId !== pluginId ||
+              result.provider.status!=='ACTIVE' || !result.provider.capabilities.includes(BOTTOM_PANEL_CAPABILITY) ||
+              !result.value || typeof result.value !== 'object' || Array.isArray(result.value)) continue;
+          const {id,title,order,apiVersion,render} = result.value as Partial<BottomPanelCapability>;
+          if (typeof id !== 'string' || !/^[a-z][a-z0-9-]{0,47}$/.test(id)) continue;
+          if (typeof title !== 'string' || !title.trim() || title.trim().length > 32) continue;
+          if (apiVersion !== 1 || typeof render !== 'function') continue;
+          if (typeof order !== 'number' || !Number.isInteger(order) || order < -100 || order > 100) continue;
+          let placements: readonly PageRegionPlacement[] | undefined;
+          let placementError = false;
+          const hasPlacementField = Object.hasOwn(result.value, 'placements') || 'placements' in result.value;
+          if (hasPlacementField) {
+            const field = Object.getOwnPropertyDescriptor(result.value, 'placements');
+            if (!field || !Object.hasOwn(field, 'value') || !field.enumerable) {
+              placementError = true;
+            } else {
+              const parsed = parsePageRegionPlacements(field.value);
+              if (parsed) placements = parsed;
+              else placementError = true;
+            }
+          }
+          panels.push(Object.freeze({
+            id,title:title.trim(),order,apiVersion,render,owner:pluginId,key:pluginId+':'+id,
+            ...(placements ? { placements } : {}),
+            ...(placementError ? { placementError: true } : {}),
+          }));
+        } catch {
+          // An invalid descriptor cannot prevent another active provider from contributing.
+        }
+      }
+      panels.sort((a,b)=>a.order-b.order || compare(a.key,b.key));
+      // Page-region projection applies its own target-specific capacity and placement order.
+      return scope==='page-region' ? panels : panels.slice(0,MAX_BOTTOM_PANELS);
+    }
+
+    export function resolveBottomPanelKey(panels: readonly Pick<BottomPanelContribution,'key'>[], requested: string|null): string|null {
+      return panels.some(p=>p.key===requested) ? requested : panels[0]?.key ?? null;
+    }
+
+    export function renderBottomPanelSafely(panel: Pick<BottomPanelCapability,'render'>, input: BottomPanelInput): {ok:true;node:unknown}|{ok:false} {
+      try {
+        return {ok:true,node:panel.render(Object.freeze({visiblePaneCount:input.visiblePaneCount}))};
+      } catch {
+        return {ok:false};
+      }
+    }
+
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t7-1-project-binding-static.test.mjs:26:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: T71-S03 terminal page treats the fragment as an untrusted hint only
+not ok 30 - T71-S03 terminal page treats the fragment as an untrusted hint only
+  ---
+  duration_ms: 3.4632
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\t7-1-project-binding-static.test.mjs:48:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /terminal-binding\.ts/. Input:
+
+    "import { useCallback, useEffect, useRef, useState } from 'react';\n" +
+      'import {\n' +
+      '  type TerminalProfileOption, type TerminalStatusReason, type TerminalUiProfileId\n' +
+      "} from '../../../packages/contracts/terminal.ts';\n" +
+      'import {\n' +
+      '  createTerminalClient, TerminalClientFailure,\n' +
+      '  type TerminalClient, type TerminalCleanup, type TerminalProject, type TerminalSession\n' +
+      "} from './terminal-client.ts';\n" +
+      'import {\n' +
+      '  TERMINAL_COPY, canInterruptPhase, canRequestClose, closeButtonLabel\n' +
+      "} from './terminal-input.ts';\n" +
+      "import { SessionTabs } from './components/SessionTabs.tsx';\n" +
+      "import { NewSessionPanel } from './components/NewSessionPanel.tsx';\n" +
+      "import { StatusBar } from './components/StatusBar.tsx';\n" +
+      "import { TerminalViewport, SessionTerminal, type SessionUpdate } from './components/TerminalViewport.tsx';\n" +
+      '\n' +
+      'interface UiSession extends TerminalSession {\n' +
+      '  gap: boolean;\n' +
+      '  cleanup: TerminalCleanup | null;\n' +
+      '  reconnecting: boolean;\n' +
+      '  everActive: boolean;\n' +
+      '  lost: boolean;\n' +
+      '}\n' +
+      '\n' +
+      'type Screen =\n' +
+      "  | { readonly kind: 'loading' }\n" +
+      "  | { readonly kind: 'disabled' }\n" +
+      "  | { readonly kind: 'unavailable'; readonly reason: TerminalStatusReason | 'error' }\n" +
+      "  | { readonly kind: 'ready'; readonly profiles: readonly TerminalProfileOption[] };\n" +
+      '\n' +
+      'function toUi(session: TerminalSession): UiSession {\n' +
+      '  return {\n' +
+      '    ...session,\n' +
+      '    gap: false,\n' +
+      '    cleanup: null,\n' +
+      '    reconnecting: false,\n' +
+      "    everActive: session.phase !== 'pendingApproval',\n" +
+      '    lost: false\n' +
+      '  };\n' +
+      '}\n' +
+      '\n' +
+      "function unavailableReasonText(reason: TerminalStatusReason | 'error'): string {\n" +
+      '  switch (reason) {\n' +
+      "    case 'unsupported-platform':\n" +
+      "      return '当前系统不支持终端（仅支持 Windows 11 x64）。';\n" +
+      "    case 'unsupported-build':\n" +
+      "      return '当前 Windows 版本不支持终端（需要 Build 26100 及以上）。';\n" +
+      "    case 'native-launcher-missing':\n" +
+      "      return '本机终端组件不可用（缺少原生启动器或 PTY 运行库）。';\n" +
+      '    default:\n' +
+      "      return '终端当前不可用';\n" +
+      '  }\n' +
+      '}\n' +
+      '\n' +
+      'function newOperationId(): string {\n' +
+      "  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {\n" +
+      '    return crypto.randomUUID();\n' +
+      '  }\n' +
+      '  const bytes = new Uint8Array(16);\n' +
+      '  crypto.getRandomValues(bytes);\n' +
+      "  return Array.from(bytes, (item) => item.toString(16).padStart(2, '0')).join('');\n" +
+      '}\n' +
+      '\n' +
+      'export function App() {\n' +
+      '  const clientRef = useRef<TerminalClient | null>(null);\n' +
+      '  if (clientRef.current === null) clientRef.current = createTerminalClient();\n' +
+      '  const client = clientRef.current;\n' +
+      '\n' +
+      "  const [screen, setScreen] = useState<Screen>({ kind: 'loading' });\n" +
+      '  const [projects, setProjects] = useState<readonly TerminalProject[]>([]);\n' +
+      '  const [sessions, setSessions] = useState<readonly UiSession[]>([]);\n' +
+      '  const [activeId, setActiveId] = useState<string | null>(null);\n' +
+      '  const [panelOpen, setPanelOpen] = useState(false);\n' +
+      '  const [panelError, setPanelError] = useState<string | null>(null);\n' +
+      '  const [creating, setCreating] = useState(false);\n' +
+      "  const [actionBusy, setActionBusy] = useState<'interrupt' | 'close' | null>(null);\n" +
+      '  const [busySessionId, setBusySessionId] = useState<string | null>(null);\n' +
+      '  const [notice, setNotice] = useState<string | null>(null);\n' +
+      '  const noticeTimerRef = useRef<number | null>(null);\n' +
+      '\n' +
+      '  const showNotice = useCallback((message: string | null) => {\n' +
+      '    if (noticeTimerRef.current !== null) {\n' +
+      '      window.clearTimeout(noticeTimerRef.current);\n' +
+      '      noticeTimerRef.current = null;\n' +
+      '    }\n' +
+      '    setNotice(message);\n' +
+      '    if (message !== null) {\n' +
+      '      noticeTimerRef.current = window.setTimeout(() => {\n' +
+      '        noticeTimerRef.current = null;\n' +
+      '        setNotice(null);\n' +
+      '      }, 6000);\n' +
+      '    }\n' +
+      '  }, []);\n' +
+      '\n' +
+      '  useEffect(() => () => {\n' +
+      '    if (noticeTimerRef.current !== null) {\n' +
+      '      window.clearTimeout(noticeTimerRef.current);\n' +
+      '      noticeTimerRef.current = null;\n' +
+      '    }\n' +
+      '  }, []);\n' +
+      '\n' +
+      '  useEffect(() => {\n' +
+      '    let cancelled = false;\n' +
+      '    void (async () => {\n' +
+      '      try {\n' +
+      '        await client.bootstrap();\n' +
+      '        const availability = await client.status();\n' +
+      '        if (cancelled) return;\n' +
+      '        if (!availability.available) {\n' +
+      "          setScreen({ kind: 'unavailable', reason: availability.reason });\n" +
+      '          return;\n' +
+      '        }\n' +
+      '        const [projectList, sessionList] = await Promise.all([client.projects(), client.sessions()]);\n' +
+      '        if (cancelled) return;\n' +
+      '        const initial = sessionList.map(toUi);\n' +
+      '        setProjects(projectList);\n' +
+      '        setSessions(initial);\n' +
+      '        setActiveId((current) => current !== null && initial.some((item) => item.sessionId === current)\n' +
+      '          ? current\n' +
+      '          : (initial[0]?.sessionId ?? null));\n' +
+      "        setScreen({ kind: 'ready', profiles: availability.profiles });\n" +
+      '      } catch (error) {\n' +
+      '        if (cancelled) return;\n' +
+      "        if (error instanceof TerminalClientFailure && error.code === 'ERR_TERMINAL_DISABLED') {\n" +
+      "          setScreen({ kind: 'disabled' });\n" +
+      '        } else {\n' +
+      "          setScreen({ kind: 'unavailable', reason: 'error' });\n" +
+      '        }\n' +
+      '      }\n' +
+      '    })();\n' +
+      '    return () => { cancelled = true; };\n' +
+      '  }, [client]);\n' +
+      '\n' +
+      '  const updateSession = useCallback((sessionId: string, update: SessionUpdate) => {\n' +
+      '    setSessions((previous) => previous.map((item) => {\n' +
+      '      if (item.sessionId !== sessionId) return item;\n' +
+      '      let next: UiSession = { ...item };\n' +
+      '      if (update.snapshot) next = { ...next, ...update.snapshot };\n' +
+      '      if (update.phase !== undefined) next = { ...next, phase: update.phase };\n' +
+      '      if (update.faulted !== undefined) next = { ...next, faulted: update.faulted };\n' +
+      '      if (update.generation !== undefined) next = { ...next, generation: update.generation };\n' +
+      '      if (update.gap !== undefined) next = { ...next, gap: update.gap };\n' +
+      '      if (update.cleanup !== undefined) next = { ...next, cleanup: update.cleanup };\n' +
+      '      if (update.reconnecting !== undefined) next = { ...next, reconnecting: update.reconnecting };\n' +
+      '      if (update.everActive === true) next = { ...next, everActive: true };\n' +
+      '      if (update.lost !== undefined) next = { ...next, lost: update.lost };\n' +
+      '      return next;\n' +
+      '    }));\n' +
+      '  }, []);\n' +
+      '\n' +
+      '  const activeSession = sessions.find((item) => item.sessionId === activeId) ?? null;\n' +
+      '\n' +
+      '  const handleRemove = (sessionId: string) => {\n' +
+      '    const remaining = sessions.filter((item) => item.sessionId !== sessionId);\n' +
+      '    setSessions(remaining);\n' +
+      '    if (activeId === sessionId) setActiveId(remaining[0]?.sessionId ?? null);\n' +
+      '  };\n' +
+      '\n' +
+      '  const requestClose = async (session: TerminalSession): Promise<void> => {\n' +
+      '    if (!canRequestClose(session.phase)) {\n' +
+      "      if (session.phase === 'closed' || session.phase === 'failed') handleRemove(session.sessionId);\n" +
+      '      return;\n' +
+      '    }\n' +
+      "    setActionBusy('close');\n" +
+      '    setBusySessionId(session.sessionId);\n' +
+      '    showNotice(null);\n' +
+      '    try {\n' +
+      '      const cleanup = await client.close(session.sessionId);\n' +
+      '      setSessions((previous) => previous.map((item) => item.sessionId === session.sessionId\n' +
+      "        ? { ...item, phase: 'closed' as const, cleanup, reconnecting: false }\n" +
+      '        : item));\n' +
+      '    } catch (error) {\n' +
+      '      showNotice(error instanceof TerminalClientFailure ? error.message : TERMINAL_COPY.defaultOperationError);\n' +
+      '    } finally {\n' +
+      '      setActionBusy(null);\n' +
+      '      setBusySessionId(null);\n' +
+      '    }\n' +
+      '  };\n' +
+      '\n' +
+      '  const handleInterrupt = async (): Promise<void> => {\n' +
+      '    if (!activeSession || !canInterruptPhase(activeSession.phase)) return;\n' +
+      "    setActionBusy('interrupt');\n" +
+      '    showNotice(null);\n' +
+      '    try {\n' +
+      '      const accepted = await client.interrupt({\n' +
+      '        sessionId: activeSession.sessionId,\n' +
+      '        generation: activeSession.generation\n' +
+      '      });\n' +
+      '      if (!accepted) showNotice(TERMINAL_COPY.backpressureNotice);\n' +
+      '    } catch (error) {\n' +
+      '      showNotice(error instanceof TerminalClientFailure ? error.message : TERMINAL_COPY.defaultOperationError);\n' +
+      '    } finally {\n' +
+      '      setActionBusy(null);\n' +
+      '    }\n' +
+      '  };\n' +
+      '\n' +
+      '  const handleCreate = async (projectId: string, profileId: TerminalUiProfileId): Promise<void> => {\n' +
+      '    if (creating) return;\n' +
+      '    setCreating(true);\n' +
+      '    setPanelError(null);\n' +
+      '    showNotice(null);\n' +
+      '    try {\n' +
+      '      const result = await client.create({ projectId, profileId, operationId: newOperationId() });\n' +
+      '      const created = toUi(result.session);\n' +
+      '      setSessions((previous) => previous.some((item) => item.sessionId === created.sessionId)\n' +
+      '        ? previous.map((item) => item.sessionId === created.sessionId ? created : item)\n' +
+      '        : [...previous, created]);\n' +
+      '      setActiveId(created.sessionId);\n' +
+      '      setPanelOpen(false);\n' +
+      '    } catch (error) {\n' +
+      '      setPanelError(error instanceof TerminalClientFailure ? error.message : TERMINAL_COPY.defaultOperationError);\n' +
+      '    } finally {\n' +
+      '      setCreating(false);\n' +
+      '    }\n' +
+      '  };\n' +
+      '\n' +
+      "  if (screen.kind === 'loading') {\n" +
+      '    return (\n' +
+      '      <main className="ws-terminal" data-testid="terminal-root">\n' +
+      '        <section className="ws-terminal__screen" role="status">正在连接终端服务…</section>\n' +
+      '      </main>\n' +
+      '    );\n' +
+      '  }\n' +
+      '\n' +
+      "  if (screen.kind === 'disabled' || screen.kind === 'unavailable') {\n" +
+      '    return (\n' +
+      '      <main className="ws-terminal" data-testid="terminal-root">\n' +
+      '        <section\n' +
+      '          className="ws-terminal__screen ws-terminal__screen--unavailable"\n' +
+      '          data-testid="terminal-unavailable"\n' +
+      '          role="status"\n' +
+      '        >\n' +
+      '          <p className="ws-terminal__screen-title">\n' +
+      "            {screen.kind === 'disabled' ? TERMINAL_COPY.disabledNotice : unavailableReasonText(screen.reason)}\n" +
+      '          </p>\n' +
+      '        </section>\n' +
+      '      </main>\n' +
+      '    );\n' +
+      '  }\n' +
+      '\n' +
+      "  const effectiveNotice = notice ?? (activeSession?.phase === 'pendingApproval' ? TERMINAL_COPY.pendingNotice : null);\n" +
+      '  const canInterrupt = activeSession !== null && canInterruptPhase(activeSession.phase) && actionBusy === null;\n' +
+      '  const canClose = activeSession !== null && canRequestClose(activeSession.phase) && actionBusy === null;\n' +
+      '\n' +
+      '  return (\n' +
+      '    <main className="ws-terminal" data-testid="terminal-root">\n' +
+      '      <header className="ws-terminal__header">\n' +
+      '        <div className="ws-terminal__heading">\n' +
+      '          <h1 className="ws-terminal__title">终端</h1>\n' +
+      '          {activeSession ? (\n' +
+      '            <span className="ws-terminal__active-summary">\n' +
+      '              {activeSession.profileLabel} · {activeSession.projectLabel}\n' +
+      '            </span>\n' +
+      '          ) : null}\n' +
+      '        </div>\n' +
+      '        <div className="ws-terminal__actions">\n' +
+      '          <button\n' +
+      '            type="button"'... 3059 more characters
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    import { useCallback, useEffect, useRef, useState } from 'react';
+    import {
+      type TerminalProfileOption, type TerminalStatusReason, type TerminalUiProfileId
+    } from '../../../packages/contracts/terminal.ts';
+    import {
+      createTerminalClient, TerminalClientFailure,
+      type TerminalClient, type TerminalCleanup, type TerminalProject, type TerminalSession
+    } from './terminal-client.ts';
+    import {
+      TERMINAL_COPY, canInterruptPhase, canRequestClose, closeButtonLabel
+    } from './terminal-input.ts';
+    import { SessionTabs } from './components/SessionTabs.tsx';
+    import { NewSessionPanel } from './components/NewSessionPanel.tsx';
+    import { StatusBar } from './components/StatusBar.tsx';
+    import { TerminalViewport, SessionTerminal, type SessionUpdate } from './components/TerminalViewport.tsx';
+
+    interface UiSession extends TerminalSession {
+      gap: boolean;
+      cleanup: TerminalCleanup | null;
+      reconnecting: boolean;
+      everActive: boolean;
+      lost: boolean;
+    }
+
+    type Screen =
+      | { readonly kind: 'loading' }
+      | { readonly kind: 'disabled' }
+      | { readonly kind: 'unavailable'; readonly reason: TerminalStatusReason | 'error' }
+      | { readonly kind: 'ready'; readonly profiles: readonly TerminalProfileOption[] };
+
+    function toUi(session: TerminalSession): UiSession {
+      return {
+        ...session,
+        gap: false,
+        cleanup: null,
+        reconnecting: false,
+        everActive: session.phase !== 'pendingApproval',
+        lost: false
+      };
+    }
+
+    function unavailableReasonText(reason: TerminalStatusReason | 'error'): string {
+      switch (reason) {
+        case 'unsupported-platform':
+          return '当前系统不支持终端（仅支持 Windows 11 x64）。';
+        case 'unsupported-build':
+          return '当前 Windows 版本不支持终端（需要 Build 26100 及以上）。';
+        case 'native-launcher-missing':
+          return '本机终端组件不可用（缺少原生启动器或 PTY 运行库）。';
+        default:
+          return '终端当前不可用';
+      }
+    }
+
+    function newOperationId(): string {
+      if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+      }
+      const bytes = new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+      return Array.from(bytes, (item) => item.toString(16).padStart(2, '0')).join('');
+    }
+
+    export function App() {
+      const clientRef = useRef<TerminalClient | null>(null);
+      if (clientRef.current === null) clientRef.current = createTerminalClient();
+      const client = clientRef.current;
+
+      const [screen, setScreen] = useState<Screen>({ kind: 'loading' });
+      const [projects, setProjects] = useState<readonly TerminalProject[]>([]);
+      const [sessions, setSessions] = useState<readonly UiSession[]>([]);
+      const [activeId, setActiveId] = useState<string | null>(null);
+      const [panelOpen, setPanelOpen] = useState(false);
+      const [panelError, setPanelError] = useState<string | null>(null);
+      const [creating, setCreating] = useState(false);
+      const [actionBusy, setActionBusy] = useState<'interrupt' | 'close' | null>(null);
+      const [busySessionId, setBusySessionId] = useState<string | null>(null);
+      const [notice, setNotice] = useState<string | null>(null);
+      const noticeTimerRef = useRef<number | null>(null);
+
+      const showNotice = useCallback((message: string | null) => {
+        if (noticeTimerRef.current !== null) {
+          window.clearTimeout(noticeTimerRef.current);
+          noticeTimerRef.current = null;
+        }
+        setNotice(message);
+        if (message !== null) {
+          noticeTimerRef.current = window.setTimeout(() => {
+            noticeTimerRef.current = null;
+            setNotice(null);
+          }, 6000);
+        }
+      }, []);
+
+      useEffect(() => () => {
+        if (noticeTimerRef.current !== null) {
+          window.clearTimeout(noticeTimerRef.current);
+          noticeTimerRef.current = null;
+        }
+      }, []);
+
+      useEffect(() => {
+        let cancelled = false;
+        void (async () => {
+          try {
+            await client.bootstrap();
+            const availability = await client.status();
+            if (cancelled) return;
+            if (!availability.available) {
+              setScreen({ kind: 'unavailable', reason: availability.reason });
+              return;
+            }
+            const [projectList, sessionList] = await Promise.all([client.projects(), client.sessions()]);
+            if (cancelled) return;
+            const initial = sessionList.map(toUi);
+            setProjects(projectList);
+            setSessions(initial);
+            setActiveId((current) => current !== null && initial.some((item) => item.sessionId === current)
+              ? current
+              : (initial[0]?.sessionId ?? null));
+            setScreen({ kind: 'ready', profiles: availability.profiles });
+          } catch (error) {
+            if (cancelled) return;
+            if (error instanceof TerminalClientFailure && error.code === 'ERR_TERMINAL_DISABLED') {
+              setScreen({ kind: 'disabled' });
+            } else {
+              setScreen({ kind: 'unavailable', reason: 'error' });
+            }
+          }
+        })();
+        return () => { cancelled = true; };
+      }, [client]);
+
+      const updateSession = useCallback((sessionId: string, update: SessionUpdate) => {
+        setSessions((previous) => previous.map((item) => {
+          if (item.sessionId !== sessionId) return item;
+          let next: UiSession = { ...item };
+          if (update.snapshot) next = { ...next, ...update.snapshot };
+          if (update.phase !== undefined) next = { ...next, phase: update.phase };
+          if (update.faulted !== undefined) next = { ...next, faulted: update.faulted };
+          if (update.generation !== undefined) next = { ...next, generation: update.generation };
+          if (update.gap !== undefined) next = { ...next, gap: update.gap };
+          if (update.cleanup !== undefined) next = { ...next, cleanup: update.cleanup };
+          if (update.reconnecting !== undefined) next = { ...next, reconnecting: update.reconnecting };
+          if (update.everActive === true) next = { ...next, everActive: true };
+          if (update.lost !== undefined) next = { ...next, lost: update.lost };
+          return next;
+        }));
+      }, []);
+
+      const activeSession = sessions.find((item) => item.sessionId === activeId) ?? null;
+
+      const handleRemove = (sessionId: string) => {
+        const remaining = sessions.filter((item) => item.sessionId !== sessionId);
+        setSessions(remaining);
+        if (activeId === sessionId) setActiveId(remaining[0]?.sessionId ?? null);
+      };
+
+      const requestClose = async (session: TerminalSession): Promise<void> => {
+        if (!canRequestClose(session.phase)) {
+          if (session.phase === 'closed' || session.phase === 'failed') handleRemove(session.sessionId);
+          return;
+        }
+        setActionBusy('close');
+        setBusySessionId(session.sessionId);
+        showNotice(null);
+        try {
+          const cleanup = await client.close(session.sessionId);
+          setSessions((previous) => previous.map((item) => item.sessionId === session.sessionId
+            ? { ...item, phase: 'closed' as const, cleanup, reconnecting: false }
+            : item));
+        } catch (error) {
+          showNotice(error instanceof TerminalClientFailure ? error.message : TERMINAL_COPY.defaultOperationError);
+        } finally {
+          setActionBusy(null);
+          setBusySessionId(null);
+        }
+      };
+
+      const handleInterrupt = async (): Promise<void> => {
+        if (!activeSession || !canInterruptPhase(activeSession.phase)) return;
+        setActionBusy('interrupt');
+        showNotice(null);
+        try {
+          const accepted = await client.interrupt({
+            sessionId: activeSession.sessionId,
+            generation: activeSession.generation
+          });
+          if (!accepted) showNotice(TERMINAL_COPY.backpressureNotice);
+        } catch (error) {
+          showNotice(error instanceof TerminalClientFailure ? error.message : TERMINAL_COPY.defaultOperationError);
+        } finally {
+          setActionBusy(null);
+        }
+      };
+
+      const handleCreate = async (projectId: string, profileId: TerminalUiProfileId): Promise<void> => {
+        if (creating) return;
+        setCreating(true);
+        setPanelError(null);
+        showNotice(null);
+        try {
+          const result = await client.create({ projectId, profileId, operationId: newOperationId() });
+          const created = toUi(result.session);
+          setSessions((previous) => previous.some((item) => item.sessionId === created.sessionId)
+            ? previous.map((item) => item.sessionId === created.sessionId ? created : item)
+            : [...previous, created]);
+          setActiveId(created.sessionId);
+          setPanelOpen(false);
+        } catch (error) {
+          setPanelError(error instanceof TerminalClientFailure ? error.message : TERMINAL_COPY.defaultOperationError);
+        } finally {
+          setCreating(false);
+        }
+      };
+
+      if (screen.kind === 'loading') {
+        return (
+          <main className="ws-terminal" data-testid="terminal-root">
+            <section className="ws-terminal__screen" role="status">正在连接终端服务…</section>
+          </main>
+        );
+      }
+
+      if (screen.kind === 'disabled' || screen.kind === 'unavailable') {
+        return (
+          <main className="ws-terminal" data-testid="terminal-root">
+            <section
+              className="ws-terminal__screen ws-terminal__screen--unavailable"
+              data-testid="terminal-unavailable"
+              role="status"
+            >
+              <p className="ws-terminal__screen-title">
+                {screen.kind === 'disabled' ? TERMINAL_COPY.disabledNotice : unavailableReasonText(screen.reason)}
+              </p>
+            </section>
+          </main>
+        );
+      }
+
+      const effectiveNotice = notice ?? (activeSession?.phase === 'pendingApproval' ? TERMINAL_COPY.pendingNotice : null);
+      const canInterrupt = activeSession !== null && canInterruptPhase(activeSession.phase) && actionBusy === null;
+      const canClose = activeSession !== null && canRequestClose(activeSession.phase) && actionBusy === null;
+
+      return (
+        <main className="ws-terminal" data-testid="terminal-root">
+          <header className="ws-terminal__header">
+            <div className="ws-terminal__heading">
+              <h1 className="ws-terminal__title">终端</h1>
+              {activeSession ? (
+                <span className="ws-terminal__active-summary">
+                  {activeSession.profileLabel} · {activeSession.projectLabel}
+                </span>
+              ) : null}
+            </div>
+            <div className="ws-terminal__actions">
+              <button
+                type="button"
+                className="ws-terminal__button ws-terminal__button--primary"
+                data-testid="terminal-new"
+                title={TERMINAL_COPY.shortcutsHint}
+                onClick={() => {
+                  setPanelError(null);
+                  setPanelOpen(true);
+                }}
+              >
+                {TERMINAL_COPY.newButton}
+              </button>
+              <button
+                type="button"
+                className="ws-terminal__button"
+                data-testid="terminal-toolbar-interrupt"
+                disabled={!canInterrupt}
+                onClick={() => { void handleInterrupt(); }}
+              >
+                {TERMINAL_COPY.interruptButton}
+              </button>
+              <button
+                type="button"
+                className="ws-terminal__button"
+                data-testid="terminal-toolbar-close"
+                disabled={!canClose}
+                onClick={() => { if (activeSession) void requestClose(activeSession); }}
+              >
+                {closeButtonLabel(activeSession?.phase ?? 'closed')}
+              </button>
+            </div>
+          </header>
+
+          <SessionTabs
+            sessions={sessions}
+            activeSessionId={activeId}
+            busySessionId={busySessionId}
+            onSelect={(sessionId) => {
+              setActiveId(sessionId);
+              showNotice(null);
+            }}
+            onClose={(session) => {
+              if (session.phase === 'closed' || session.phase === 'failed') {
+                handleRemove(session.sessionId);
+              } else {
+                void requestClose(session);
+              }
+            }}
+          />
+
+          {panelOpen ? (
+            <NewSessionPanel
+              projects={projects}
+              profiles={screen.profiles}
+              submitting={creating}
+              error={panelError}
+              onCreate={(projectId, profileId) => { void handleCreate(projectId, profileId); }}
+              onCancel={() => {
+                if (creating) return;
+                setPanelOpen(false);
+                setPanelError(null);
+              }}
+              onClearError={() => setPanelError(null)}
+            />
+          ) : null}
+
+          <TerminalViewport empty={sessions.length === 0}>
+            {sessions.map((session) => (
+              <SessionTerminal
+                key={session.sessionId}
+                client={client}
+                session={session}
+                active={session.sessionId === activeId}
+                onUpdate={updateSession}
+                onNotice={showNotice}
+              />
+            ))}
+          </TerminalViewport>
+
+          <StatusBar
+            notice={effectiveNotice}
+            phase={activeSession?.phase ?? null}
+            faulted={activeSession?.faulted ?? false}
+            gap={activeSession?.gap === true}
+            cleanupUnconfirmed={activeSession?.cleanup?.status === 'unconfirmed'}
+            reconnecting={activeSession?.reconnecting === true}
+            approvalClosed={activeSession?.phase === 'closed' && activeSession.everActive === false}
+            projectRevoked={activeSession !== null && activeSession.projectLabel === '项目已不可用' &&
+              (activeSession.phase === 'closed' || activeSession.phase === 'failed')}
+            sessionLost={activeSession?.lost === true}
+          />
+        </main>
+      );
+    }
+
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t7-1-project-binding-static.test.mjs:50:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: F04D-01 only declared ACTIVE exact owners contribute; never borrow fallback implementation
+ok 31 - F04D-01 only declared ACTIVE exact owners contribute; never borrow fallback implementation
+  ---
+  duration_ms: 58.2912
+  type: 'test'
+  ...
+# Subtest: F04D-02 deterministic order, bounded cardinality, owner-qualified duplicate local IDs
+ok 32 - F04D-02 deterministic order, bounded cardinality, owner-qualified duplicate local IDs
+  ---
+  duration_ms: 32.2937
+  type: 'test'
+  ...
+# Subtest: F04D-03 invalid descriptors, throwing getters and wrong version are contained
+ok 33 - F04D-03 invalid descriptors, throwing getters and wrong version are contained
+  ---
+  duration_ms: 5.6302
+  type: 'test'
+  ...
+# Subtest: F04D-04 only frozen allowlisted input is delivered, sync errors are local and redacted
+not ok 34 - F04D-04 only frozen allowlisted input is delivered, sync errors are local and redacted
+  ---
+  duration_ms: 6.752
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\suites\\156-ui-f04-02-bottom-panel.test.ts:67:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+
+      {
+        node: {
+          count: 2,
+          frozen: true,
+          keys: [
+            'visiblePaneCount',
+    -       'activeProjectId'
+          ],
+    +     project: undefined
+    -     project: 'project-b'
+        },
+        ok: true
+      }
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    ok: true
+    node:
+      keys:
+        0: 'visiblePaneCount'
+        1: 'activeProjectId'
+      frozen: true
+      count: 2
+      project: 'project-b'
+  actual:
+    ok: true
+    node:
+      keys:
+        0: 'visiblePaneCount'
+      frozen: true
+      count: 2
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/suites/156-ui-f04-02-bottom-panel.test.ts:74:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: F04D-05 selection falls back deterministically when owner disappears, never returns stale key
+ok 35 - F04D-05 selection falls back deterministically when owner disappears, never returns stale key
+  ---
+  duration_ms: 0.978
+  type: 'test'
+  ...
+# Subtest: F04D-06 Shell mounts a generic Dock; only registry imports the concrete provider
+ok 36 - F04D-06 Shell mounts a generic Dock; only registry imports the concrete provider
+  ---
+  duration_ms: 7.6575
+  type: 'test'
+  ...
+# Subtest: F04D-07 built-in demonstration is a separate permission-free provider, not a terminal
+ok 37 - F04D-07 built-in demonstration is a separate permission-free provider, not a terminal
+  ---
+  duration_ms: 7.475
+  type: 'test'
+  ...
+1..37
+# tests 37
+# suites 0
+# pass 25
+# fail 12
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 766.7998

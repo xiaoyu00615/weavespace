@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: T65-SCAN-01 audit scope exists and production terminal modules emit no logs
+ok 1 - T65-SCAN-01 audit scope exists and production terminal modules emit no logs
+  ---
+  duration_ms: 14.2845
+  type: 'test'
+  ...
+# Subtest: T65-SCAN-02 terminal page, Shell frame and Host terminal modules never persist terminal data
+ok 2 - T65-SCAN-02 terminal page, Shell frame and Host terminal modules never persist terminal data
+  ---
+  duration_ms: 17.6422
+  type: 'test'
+  ...
+# Subtest: T65-SCAN-03 no message bridge, dangerous DOM API, remote resource, auto navigation or clipboard API
+ok 3 - T65-SCAN-03 no message bridge, dangerous DOM API, remote resource, auto navigation or clipboard API
+  ---
+  duration_ms: 13.7412
+  type: 'test'
+  ...
+# Subtest: T65-SCAN-04 credentials stay in the terminal client closure and Host checks only
+ok 4 - T65-SCAN-04 credentials stay in the terminal client closure and Host checks only
+  ---
+  duration_ms: 5.0607
+  type: 'test'
+  ...
+# Subtest: T65-SCAN-05 dependencies stay pinned with no extra xterm addons or remote assets
+ok 5 - T65-SCAN-05 dependencies stay pinned with no extra xterm addons or remote assets
+  ---
+  duration_ms: 1.674
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 173.6809

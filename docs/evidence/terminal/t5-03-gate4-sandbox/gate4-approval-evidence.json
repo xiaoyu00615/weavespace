@@ -1,0 +1,157 @@
+{
+  "kind": "T5 gate 4 local approval and parent prompt acceptance",
+  "commit": "cfdc565c5d0c91f1330162b0696d6942ce26642f",
+  "windowsBuild": 26100,
+  "nodeVersion": "v22.23.5",
+  "startedUtc": "2026-12-21T17:06:46.239Z",
+  "status": "operator-completed",
+  "cases": [
+    {
+      "case": "allow",
+      "title": "允许本次启动（真实会话启动并释放）",
+      "result": {
+        "case": "allow",
+        "projectId": "project-gate4",
+        "started": true,
+        "markerObserved": true,
+        "closeStatus": "released",
+        "phaseFinal": "closed",
+        "dialogMs": 10489,
+        "durationMs": 10612
+      },
+      "status": "operator-observed"
+    },
+    {
+      "case": "default-enter",
+      "title": "默认焦点为「取消」（按 Enter）",
+      "result": {
+        "case": "default-enter",
+        "projectId": "project-gate4",
+        "started": false,
+        "markerObserved": false,
+        "closeStatus": null,
+        "phaseFinal": "closed",
+        "dialogMs": 5324,
+        "durationMs": 5326
+      },
+      "status": "operator-observed"
+    },
+    {
+      "case": "cancel-button",
+      "title": "点击「取消」",
+      "result": {
+        "case": "cancel-button",
+        "projectId": "project-gate4",
+        "started": false,
+        "markerObserved": false,
+        "closeStatus": null,
+        "phaseFinal": "closed",
+        "dialogMs": 4463,
+        "durationMs": 4466
+      },
+      "status": "operator-observed"
+    },
+    {
+      "case": "close-x",
+      "title": "点击窗口右上角 ×",
+      "result": {
+        "case": "close-x",
+        "projectId": "project-gate4",
+        "started": false,
+        "markerObserved": false,
+        "closeStatus": null,
+        "phaseFinal": "closed",
+        "dialogMs": 5255,
+        "durationMs": 5257
+      },
+      "status": "operator-observed"
+    },
+    {
+      "case": "timeout",
+      "title": "不操作等待约 60 秒超时",
+      "result": {
+        "case": "timeout",
+        "projectId": "project-gate4",
+        "started": false,
+        "markerObserved": false,
+        "closeStatus": null,
+        "phaseFinal": "closed",
+        "dialogMs": 60092,
+        "durationMs": 60097
+      },
+      "status": "operator-observed"
+    },
+    {
+      "case": "parent-prompt-while-dialog",
+      "title": "父提示审批不自动批准/关闭终端弹窗",
+      "result": {
+        "parentAccepted": true,
+        "parentOutcome": {
+          "mode": "approve-after-junk",
+          "outcome": true
+        },
+        "terminal": {
+          "case": "contention-a",
+          "projectId": "project-contention-a",
+          "started": false,
+          "markerObserved": false,
+          "closeStatus": null,
+          "phaseFinal": "closed",
+          "dialogMs": 46620,
+          "durationMs": 46623
+        }
+      },
+      "status": "operator-observed"
+    },
+    {
+      "case": "dialog-while-parent-prompt",
+      "title": "终端弹窗审批不影响待定父提示",
+      "result": {
+        "terminal": {
+          "case": "dialog-first",
+          "projectId": "project-contention-b",
+          "started": true,
+          "markerObserved": true,
+          "closeStatus": "released",
+          "phaseFinal": "closed",
+          "dialogMs": 7947,
+          "durationMs": 8082
+        },
+        "parentAccepted": true,
+        "parentOutcome": {
+          "mode": "approve-after-junk",
+          "outcome": false
+        }
+      },
+      "status": "operator-observed"
+    },
+    {
+      "case": "cross-host-two-dialogs",
+      "title": "跨 Host 两弹窗并存且互不串扰",
+      "result": {
+        "alpha": {
+          "case": "cross-alpha",
+          "projectId": "project-alpha",
+          "started": true,
+          "markerObserved": true,
+          "closeStatus": "released",
+          "phaseFinal": "closed",
+          "dialogMs": 33127,
+          "durationMs": 33255
+        },
+        "beta": {
+          "case": "cross-beta",
+          "projectId": "project-beta",
+          "started": false,
+          "markerObserved": false,
+          "closeStatus": null,
+          "phaseFinal": "closed",
+          "dialogMs": 33397,
+          "durationMs": 33399
+        }
+      },
+      "status": "operator-observed"
+    }
+  ],
+  "finishedUtc": "2026-12-21T17:12:38.449Z"
+}

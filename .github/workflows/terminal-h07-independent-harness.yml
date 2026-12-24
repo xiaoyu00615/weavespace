@@ -1,7 +1,7 @@
 name: WeaveSpace H07 and H08 independent harness regression
 on:
   push:
-    branches: [wip/terminal-h08-independent-windows, wip/terminal-h02-inner-native-20261219]
+    branches: [wip/terminal-h08-independent-windows, wip/terminal-h02-inner-native-20261219, wip/terminal-t5-03-closure-20261219]
 permissions:
   contents: read
 jobs:

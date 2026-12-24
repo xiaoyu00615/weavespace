@@ -1,0 +1,1185 @@
+TAP version 13
+# Subtest: T02BB-P01 original absent extension availability and HTTP contract
+ok 1 - T02BB-P01 original absent extension availability and HTTP contract
+  ---
+  duration_ms: 165.3556
+  type: 'test'
+  ...
+# Subtest: T02BB-P02 original legacy factory is called once and keeps token/Origin gate
+ok 2 - T02BB-P02 original legacy factory is called once and keeps token/Origin gate
+  ---
+  duration_ms: 93.7166
+  type: 'test'
+  ...
+# [extension] optional local extension unavailable
+# Subtest: T02BB-R01 named factories route exactly once and never fall back
+ok 3 - T02BB-R01 named factories route exactly once and never fall back
+  ---
+  duration_ms: 84.2265
+  type: 'test'
+  ...
+# Subtest: T02BB-R02 one failed factory does not affect another or advertise AI
+ok 4 - T02BB-R02 one failed factory does not affect another or advertise AI
+  ---
+  duration_ms: 31.5605
+  type: 'test'
+  ...
+# Subtest: T02BB-R03 ambiguous configuration fails before any factory is invoked
+ok 5 - T02BB-R03 ambiguous configuration fails before any factory is invoked
+  ---
+  duration_ms: 1.939
+  type: 'test'
+  ...
+# Subtest: T02BB-R04 concurrent and repeated Host close invokes legacy close once after admission closes
+ok 6 - T02BB-R04 concurrent and repeated Host close invokes legacy close once after admission closes
+  ---
+  duration_ms: 2.929
+  type: 'test'
+  ...
+# Subtest: T02BB-R05 listen collision closes acquired extension and preserves startup error
+ok 7 - T02BB-R05 listen collision closes acquired extension and preserves startup error
+  ---
+  duration_ms: 8.3625
+  type: 'test'
+  ...
+# Subtest: T02BB-R06 named shutdown attempts every owner even after a close error and reports failure
+ok 8 - T02BB-R06 named shutdown attempts every owner even after a close error and reports failure
+  ---
+  duration_ms: 4.78
+  type: 'test'
+  ...
+# Subtest: T02BB-V01 closing Host revokes in-flight authorization before owner cleanup
+ok 9 - T02BB-V01 closing Host revokes in-flight authorization before owner cleanup
+  ---
+  duration_ms: 30.4322
+  type: 'test'
+  ...
+# Subtest: T02BB-V02 fixture-only availability and throwing handler never cross owners
+ok 10 - T02BB-V02 fixture-only availability and throwing handler never cross owners
+  ---
+  duration_ms: 29.3459
+  type: 'test'
+  ...
+# Subtest: T02BB-V03 invalid definitions rejected before managed resource construction
+ok 11 - T02BB-V03 invalid definitions rejected before managed resource construction
+  ---
+  duration_ms: 1.1964
+  type: 'test'
+  ...
+# Subtest: P01 original consumers work individually; fixed scripts and exact local decision
+ok 12 - P01 original consumers work individually; fixed scripts and exact local decision
+  ---
+  duration_ms: 21.0998
+  type: 'test'
+  ...
+# Subtest: R01 V1/V2/Terminal exclusion in both ownership directions
+ok 13 - R01 V1/V2/Terminal exclusion in both ownership directions
+  ---
+  duration_ms: 39.0178
+  type: 'test'
+  ...
+# Subtest: R02 provider save and probe share exclusion and never queue
+ok 14 - R02 provider save and probe share exclusion and never queue
+  ---
+  duration_ms: 9.6004
+  type: 'test'
+  ...
+# Subtest: R03 abort/timeout decision cannot release child before close; terminal shutdown waits
+ok 15 - R03 abort/timeout decision cannot release child before close; terminal shutdown waits
+  ---
+  duration_ms: 13.3854
+  type: 'test'
+  ...
+# Subtest: R04 only owned close releases lease; stale callbacks do not release successor
+ok 16 - R04 only owned close releases lease; stale callbacks do not release successor
+  ---
+  duration_ms: 5.0403
+  type: 'test'
+  ...
+# Subtest: R05 pre-acquisition throw releases; post-acquisition write fault retains until close
+ok 17 - R05 pre-acquisition throw releases; post-acquisition write fault retains until close
+  ---
+  duration_ms: 3.4911
+  type: 'test'
+  ...
+# Subtest: R06 reserve before invoking executor; synchronous reentry denied
+ok 18 - R06 reserve before invoking executor; synchronous reentry denied
+  ---
+  duration_ms: 5.3875
+  type: 'test'
+  ...
+# Subtest: R07 real picker entry shares exclusion in both directions and retains close proof
+ok 19 - R07 real picker entry shares exclusion in both directions and retains close proof
+  ---
+  duration_ms: 2.5354
+  type: 'test'
+  ...
+# Subtest: R08 terminal shutdown does not cancel unrelated native owner
+ok 20 - R08 terminal shutdown does not cancel unrelated native owner
+  ---
+  duration_ms: 2.4607
+  type: 'test'
+  ...
+# Subtest: R09 timeout, byte bound, fixed scripts, exact output and return mapping compatibility
+ok 21 - R09 timeout, byte bound, fixed scripts, exact output and return mapping compatibility
+  ---
+  duration_ms: 4.5412
+  type: 'test'
+  ...
+# Subtest: R10 parent IPC remains independent; native decision cannot answer parent nonce
+ok 22 - R10 parent IPC remains independent; native decision cannot answer parent nonce
+  ---
+  duration_ms: 5.5682
+  type: 'test'
+  ...
+# Subtest: V01 close without decision fails closed and stale success cannot change it
+ok 23 - V01 close without decision fails closed and stale success cannot change it
+  ---
+  duration_ms: 2.1418
+  type: 'test'
+  ...
+# Subtest: V02 terminal post-acquisition transport fault holds shutdown until actual close
+ok 24 - V02 terminal post-acquisition transport fault holds shutdown until actual close
+  ---
+  duration_ms: 2.3822
+  type: 'test'
+  ...
+# Subtest: V03 picker timeout cannot release occupied native lease before close
+ok 25 - V03 picker timeout cannot release occupied native lease before close
+  ---
+  duration_ms: 2.0822
+  type: 'test'
+  ...
+# Subtest: T5G4-H01 Host parent prompt accepts only exact matching boolean answer and dismisses after settlement
+ok 26 - T5G4-H01 Host parent prompt accepts only exact matching boolean answer and dismisses after settlement
+  ---
+  duration_ms: 855.8435
+  type: 'test'
+  ...
+# Subtest: T5G4-H02 abort, parent disconnect and missing IPC fail closed
+ok 27 - T5G4-H02 abort, parent disconnect and missing IPC fail closed
+  ---
+  duration_ms: 1126.7605
+  type: 'test'
+  ...
+# Subtest: T5G4-H03 two concurrent parent prompts have distinct ids and are answered independently
+ok 28 - T5G4-H03 two concurrent parent prompts have distinct ids and are answered independently
+  ---
+  duration_ms: 179.655
+  type: 'test'
+  ...
+# Subtest: T5G4-D01 pending parent prompt does not occupy the native dialog lease and its approval cannot settle a terminal dialog
+ok 29 - T5G4-D01 pending parent prompt does not occupy the native dialog lease and its approval cannot settle a terminal dialog
+  ---
+  duration_ms: 1.5385
+  type: 'test'
+  ...
+# Subtest: T5G4-D02 native dialog close without decision denies terminal only; parent prompt stays pending until answered
+ok 30 - T5G4-D02 native dialog close without decision denies terminal only; parent prompt stays pending until answered
+  ---
+  duration_ms: 1.3216
+  type: 'test'
+  ...
+# Subtest: T5G4-D03 parent prompt close acknowledgement denies only its own pending request and leaves native dialog live
+ok 31 - T5G4-D03 parent prompt close acknowledgement denies only its own pending request and leaves native dialog live
+  ---
+  duration_ms: 1.0248
+  type: 'test'
+  ...
+# Subtest: T03DA-P01 existing ledger and inert supervisor remain available without native modules
+ok 32 - T03DA-P01 existing ledger and inert supervisor remain available without native modules
+  ---
+  duration_ms: 11.7176
+  type: 'test'
+  ...
+# Subtest: T03DA-R01 only trusted asynchronous approval starts the original session once; replay never opens another dialog
+ok 33 - T03DA-R01 only trusted asynchronous approval starts the original session once; replay never opens another dialog
+  ---
+  duration_ms: 96.5744
+  type: 'test'
+  ...
+# Subtest: T03DA-R02 raw renderer approval, root and context fields cannot bypass exact intent syntax
+ok 34 - T03DA-R02 raw renderer approval, root and context fields cannot bypass exact intent syntax
+  ---
+  duration_ms: 1.1947
+  type: 'test'
+  ...
+# Subtest: T03DA-R03 denial, malformed decision and dialog rejection never acquire resources
+ok 35 - T03DA-R03 denial, malformed decision and dialog rejection never acquire resources
+  ---
+  duration_ms: 5.399
+  type: 'test'
+  ...
+# Subtest: T03DA-R04 fresh root, context and permission must still match after approval
+ok 36 - T03DA-R04 fresh root, context and permission must still match after approval
+  ---
+  duration_ms: 13.8323
+  type: 'test'
+  ...
+# Subtest: T03DA-R05 approval timeout closes pending session even without a dialog response and late true cannot start
+ok 37 - T03DA-R05 approval timeout closes pending session even without a dialog response and late true cannot start
+  ---
+  duration_ms: 1.777
+  type: 'test'
+  ...
+# Subtest: T03DA-R06 scoped revocation synchronously blocks use and pending approval; unrelated client cannot close
+ok 38 - T03DA-R06 scoped revocation synchronously blocks use and pending approval; unrelated client cannot close
+  ---
+  duration_ms: 3.4629
+  type: 'test'
+  ...
+# Subtest: T03DA-R07 use requires fresh live binding; changed root revokes synchronously before release
+ok 39 - T03DA-R07 use requires fresh live binding; changed root revokes synchronously before release
+  ---
+  duration_ms: 3.2157
+  type: 'test'
+  ...
+# Subtest: T03DA-R08 shutdown seals new requests before late dialog response; no native acquisition
+ok 40 - T03DA-R08 shutdown seals new requests before late dialog response; no native acquisition
+  ---
+  duration_ms: 6.8273
+  type: 'test'
+  ...
+# Subtest: T03DA-V01 expiry without scheduler callback and clock rollback cannot admit late approval
+ok 41 - T03DA-V01 expiry without scheduler callback and clock rollback cannot admit late approval
+  ---
+  duration_ms: 5.7769
+  type: 'test'
+  ...
+# Subtest: T03DA-V02 synchronous expiry and malformed scheduler result never open a dialog
+ok 42 - T03DA-V02 synchronous expiry and malformed scheduler result never open a dialog
+  ---
+  duration_ms: 3.7106
+  type: 'test'
+  ...
+# Subtest: T03DA-V03 reentrant cancellation and changed context during final check cannot admit
+ok 43 - T03DA-V03 reentrant cancellation and changed context during final check cannot admit
+  ---
+  duration_ms: 2.889
+  type: 'test'
+  ...
+# Subtest: T03DC1-P01 original PTY validation and credit bounds remain authority
+ok 44 - T03DC1-P01 original PTY validation and credit bounds remain authority
+  ---
+  duration_ms: 5.1471
+  type: 'test'
+  ...
+# Subtest: T03DC1-R01 approved operation uses original handle and actual bounded PTY port in all four directions
+ok 45 - T03DC1-R01 approved operation uses original handle and actual bounded PTY port in all four directions
+  ---
+  duration_ms: 44.5683
+  type: 'test'
+  ...
+# Subtest: T03DC1-R02 foreign client, stale generation and closed or pending session never reach PTY
+ok 46 - T03DC1-R02 foreign client, stale generation and closed or pending session never reach PTY
+  ---
+  duration_ms: 8.4094
+  type: 'test'
+  ...
+# Subtest: T03DC1-R03 exact operation shape, existing UTF8 and resize bounds, no wire ack or arbitrary native config
+ok 47 - T03DC1-R03 exact operation shape, existing UTF8 and resize bounds, no wire ack or arbitrary native config
+  ---
+  duration_ms: 5.2
+  type: 'test'
+  ...
+# Subtest: T03DC1-R04 existing input credit backpressure is preserved, no retry or synthetic acceptance
+ok 48 - T03DC1-R04 existing input credit backpressure is preserved, no retry or synthetic acceptance
+  ---
+  duration_ms: 2.8867
+  type: 'test'
+  ...
+# Subtest: T03DC1-R05 every operation including output drain rechecks live context and revokes on mismatch
+ok 49 - T03DC1-R05 every operation including output drain rechecks live context and revokes on mismatch
+  ---
+  duration_ms: 5.8077
+  type: 'test'
+  ...
+# Subtest: T03DC1-R06 authorization callback reentry cannot dispatch or bypass a simultaneous close
+ok 50 - T03DC1-R06 authorization callback reentry cannot dispatch or bypass a simultaneous close
+  ---
+  duration_ms: 3.2748
+  type: 'test'
+  ...
+# Subtest: T03DC1-R07 proactive refresh revokes pending and running scopes without an operation; unrelated scope stays live
+ok 51 - T03DC1-R07 proactive refresh revokes pending and running scopes without an operation; unrelated scope stays live
+  ---
+  duration_ms: 6.1416
+  type: 'test'
+  ...
+# Subtest: T03DC1-R08 proactive refresh during acquisition aborts startup and releases late owner
+ok 52 - T03DC1-R08 proactive refresh during acquisition aborts startup and releases late owner
+  ---
+  duration_ms: 1.9844
+  type: 'test'
+  ...
+# Subtest: T03DC1-R09 gate without trusted operations port denies interaction, even after approval
+ok 53 - T03DC1-R09 gate without trusted operations port denies interaction, even after approval
+  ---
+  duration_ms: 3.2855
+  type: 'test'
+  ...
+# Subtest: T03DC1-V01 invalid adapter results or exceptions fail closed without output or retry
+ok 54 - T03DC1-V01 invalid adapter results or exceptions fail closed without output or retry
+  ---
+  duration_ms: 15.2087
+  type: 'test'
+  ...
+# Subtest: T03DC1-V02 output is suppressed if adapter callback changes root or closes session
+ok 55 - T03DC1-V02 output is suppressed if adapter callback changes root or closes session
+  ---
+  duration_ms: 3.7374
+  type: 'test'
+  ...
+# Subtest: T03DC1-V03 refresh retains unconfirmed cleanup and never reopens authorization
+ok 56 - T03DC1-V03 refresh retains unconfirmed cleanup and never reopens authorization
+  ---
+  duration_ms: 2.6713
+  type: 'test'
+  ...
+# Subtest: T03DC1-V04 operation port configuration rejects extra, accessor and nonfunction fields
+ok 57 - T03DC1-V04 operation port configuration rejects extra, accessor and nonfunction fields
+  ---
+  duration_ms: 1.0934
+  type: 'test'
+  ...
+# Subtest: T03DB2C-P01 existing request token FIFO is not durable client consent
+ok 58 - T03DB2C-P01 existing request token FIFO is not durable client consent
+  ---
+  duration_ms: 3.4452
+  type: 'test'
+  ...
+# Subtest: T03DB2C-R01 trusted retained connection creates private identities; copies and replay cannot renew
+ok 59 - T03DB2C-R01 trusted retained connection creates private identities; copies and replay cannot renew
+  ---
+  duration_ms: 12.9521
+  type: 'test'
+  ...
+# Subtest: T03DB2C-R02 renewal does not change identity; stale timer cannot expire renewed lease; exact deadline denies
+ok 60 - T03DB2C-R02 renewal does not change identity; stale timer cannot expire renewed lease; exact deadline denies
+  ---
+  duration_ms: 0.895
+  type: 'test'
+  ...
+# Subtest: T03DB2C-R03 disconnect, token-proof loss and independent idle timer revoke without user operation
+ok 61 - T03DB2C-R03 disconnect, token-proof loss and independent idle timer revoke without user operation
+  ---
+  duration_ms: 16.8562
+  type: 'test'
+  ...
+# Subtest: T03DB2C-R04 capacity never evicts a live lease or reuses unresolved cleanup; shutdown retains uncertainty
+ok 62 - T03DB2C-R04 capacity never evicts a live lease or reuses unresolved cleanup; shutdown retains uncertainty
+  ---
+  duration_ms: 1.4184
+  type: 'test'
+  ...
+# Subtest: T03DB2C-R05 malformed/pre-aborted/false proof cannot register, no accessors, no renderer identity
+ok 63 - T03DB2C-R05 malformed/pre-aborted/false proof cannot register, no accessors, no renderer identity
+  ---
+  duration_ms: 1.1146
+  type: 'test'
+  ...
+# Subtest: T03DB2C-R06 gate revokes all projects for one client before abort callbacks, preserves other client
+ok 64 - T03DB2C-R06 gate revokes all projects for one client before abort callbacks, preserves other client
+  ---
+  duration_ms: 15.9531
+  type: 'test'
+  ...
+# Subtest: T03DB2C-R07 lifetime disconnect integrates with pending and running approval; reconnect never inherits
+ok 65 - T03DB2C-R07 lifetime disconnect integrates with pending and running approval; reconnect never inherits
+  ---
+  duration_ms: 4.3392
+  type: 'test'
+  ...
+# Subtest: T03DB2C-R08 shutdown seals every client before invoking revoke; reentry cannot renew or attach
+ok 66 - T03DB2C-R08 shutdown seals every client before invoking revoke; reentry cannot renew or attach
+  ---
+  duration_ms: 1.7776
+  type: 'test'
+  ...
+# Subtest: T03DB2C-V01 duplicate signal wrapper and reentrant liveness cannot register or renew
+ok 67 - T03DB2C-V01 duplicate signal wrapper and reentrant liveness cannot register or renew
+  ---
+  duration_ms: 1.7336
+  type: 'test'
+  ...
+# Subtest: T03DB2C-V02 malformed, throwing or synchronous deadline scheduler fails closed
+ok 68 - T03DB2C-V02 malformed, throwing or synchronous deadline scheduler fails closed
+  ---
+  duration_ms: 2.2097
+  type: 'test'
+  ...
+# Subtest: T03DB2C-V03 disconnect during pending acquire denies readiness and releases late owned resource
+ok 69 - T03DB2C-V03 disconnect during pending acquire denies readiness and releases late owned resource
+  ---
+  duration_ms: 5.8854
+  type: 'test'
+  ...
+# Subtest: T03DB2C-V04 actual request token eviction is observed through trusted proof; no token stored in lease
+ok 70 - T03DB2C-V04 actual request token eviction is observed through trusted proof; no token stored in lease
+  ---
+  duration_ms: 1.4818
+  type: 'test'
+  ...
+# Subtest: T02A-P01 existing bottom region and status contribution are preserved
+ok 71 - T02A-P01 existing bottom region and status contribution are preserved
+  ---
+  duration_ms: 13.1114
+  type: 'test'
+  ...
+# Subtest: T02A-P02 existing default-off helper and DSH policy remain intact
+ok 72 - T02A-P02 existing default-off helper and DSH policy remain intact
+  ---
+  duration_ms: 0.5522
+  type: 'test'
+  ...
+# Subtest: T02A-P03 existing runtime owner guard cannot be bypassed by force
+ok 73 - T02A-P03 existing runtime owner guard cannot be bypassed by force
+  ---
+  duration_ms: 7.6079
+  type: 'test'
+  ...
+# Subtest: T02A-R01 stable terminal identity and exactly one bottom placement
+ok 74 - T02A-R01 stable terminal identity and exactly one bottom placement
+  ---
+  duration_ms: 2.8288
+  type: 'test'
+  ...
+# Subtest: T02A-R02 presentation-only manifest adds no authority or auto activation events
+ok 75 - T02A-R02 presentation-only manifest adds no authority or auto activation events
+  ---
+  duration_ms: 4.2371
+  type: 'test'
+  ...
+# Subtest: T02A-R03 exact create intent accepts only built-in profile identifiers
+ok 76 - T02A-R03 exact create intent accepts only built-in profile identifiers
+  ---
+  duration_ms: 3.7567
+  type: 'test'
+  ...
+# Subtest: T02A-R04 create intent must not accept execution parameters or approval claims
+ok 77 - T02A-R04 create intent must not accept execution parameters or approval claims
+  ---
+  duration_ms: 1.0105
+  type: 'test'
+  ...
+# Subtest: T02A-R05 malformed create intent fails closed without coercion
+ok 78 - T02A-R05 malformed create intent fails closed without coercion
+  ---
+  duration_ms: 0.7226
+  type: 'test'
+  ...
+# Subtest: T02A-R06 stop guard permits only an explicit known idle snapshot
+ok 79 - T02A-R06 stop guard permits only an explicit known idle snapshot
+  ---
+  duration_ms: 1.4301
+  type: 'test'
+  ...
+# Subtest: T02A-R07 syntax acceptance is not execution admission
+ok 80 - T02A-R07 syntax acceptance is not execution admission
+  ---
+  duration_ms: 4.1613
+  type: 'test'
+  ...
+# Subtest: T02A-V01 exact plain data only; no accessors, symbols or hidden keys
+ok 81 - T02A-V01 exact plain data only; no accessors, symbols or hidden keys
+  ---
+  duration_ms: 1.229
+  type: 'test'
+  ...
+# Subtest: T02A-V02 real presentation-only module can register without runtime auto-start or Host authority
+ok 82 - T02A-V02 real presentation-only module can register without runtime auto-start or Host authority
+  ---
+  duration_ms: 13.6558
+  type: 'test'
+  ...
+# Subtest: T5-03-G01 default input budget exposes burst, refill and session ceiling constants
+ok 83 - T5-03-G01 default input budget exposes burst, refill and session ceiling constants
+  ---
+  duration_ms: 6.1866
+  type: 'test'
+  ...
+# Subtest: T5-03-G02 rate budget refuses whole frames, refills up to burst and stops at the session ceiling
+ok 84 - T5-03-G02 rate budget refuses whole frames, refills up to burst and stops at the session ceiling
+  ---
+  duration_ms: 4.182
+  type: 'test'
+  ...
+# Subtest: T5-03-G03 byte accounting uses UTF-8 size not character count
+ok 85 - T5-03-G03 byte accounting uses UTF-8 size not character count
+  ---
+  duration_ms: 0.4607
+  type: 'test'
+  ...
+# Subtest: T5-03-G04 malformed budget options are rejected before any frame or getter access
+ok 86 - T5-03-G04 malformed budget options are rejected before any frame or getter access
+  ---
+  duration_ms: 1.9916
+  type: 'test'
+  ...
+# Subtest: T5-03-G05 clock faults and rollback fail closed and stay closed while zero-byte controls remain usable
+ok 87 - T5-03-G05 clock faults and rollback fail closed and stay closed while zero-byte controls remain usable
+  ---
+  duration_ms: 0.7937
+  type: 'test'
+  ...
+# Subtest: T5-03-G06 refused budget keeps sequence contiguous and stop or abort refuses later input
+ok 88 - T5-03-G06 refused budget keeps sequence contiguous and stop or abort refuses later input
+  ---
+  duration_ms: 1.0029
+  type: 'test'
+  ...
+# Subtest: T5-03-G07 paste delivered across backpressure keeps every frame in order without loss
+ok 89 - T5-03-G07 paste delivered across backpressure keeps every frame in order without loss
+  ---
+  duration_ms: 2.5109
+  type: 'test'
+  ...
+# Subtest: T03DC2-P01 existing extension close isolates failure and invokes all owners once
+ok 90 - T03DC2-P01 existing extension close isolates failure and invokes all owners once
+  ---
+  duration_ms: 5.2713
+  type: 'test'
+  ...
+# Subtest: T03DC2-R01 periodic tick revokes running session after project permission loss without user operation
+ok 91 - T03DC2-R01 periodic tick revokes running session after project permission loss without user operation
+  ---
+  duration_ms: 58.3722
+  type: 'test'
+  ...
+# Subtest: T03DC2-R02 shutdown seals clients and gate, cancels pending dialog, waits actual transport settlement
+ok 92 - T03DC2-R02 shutdown seals clients and gate, cancels pending dialog, waits actual transport settlement
+  ---
+  duration_ms: 3.2015
+  type: 'test'
+  ...
+# Subtest: T03DC2-R03 no overlapping check; stalled cleanup triggers bounded terminal-only shutdown and sticky uncertainty
+ok 93 - T03DC2-R03 no overlapping check; stalled cleanup triggers bounded terminal-only shutdown and sticky uncertainty
+  ---
+  duration_ms: 3.7843
+  type: 'test'
+  ...
+# Subtest: T03DC2-R04 disposal and malformed or throwing periodic scheduler deny further admission
+ok 94 - T03DC2-R04 disposal and malformed or throwing periodic scheduler deny further admission
+  ---
+  duration_ms: 8.7902
+  type: 'test'
+  ...
+# Subtest: T03DC2-R05 unresolved confirmation deadline cannot be converted to successful release by late true
+ok 95 - T03DC2-R05 unresolved confirmation deadline cannot be converted to successful release by late true
+  ---
+  duration_ms: 3.9295
+  type: 'test'
+  ...
+# Subtest: T03DC2-R06 local owner seal retains outstanding dialog and rejects positive decision after seal
+ok 96 - T03DC2-R06 local owner seal retains outstanding dialog and rejects positive decision after seal
+  ---
+  duration_ms: 8.0949
+  type: 'test'
+  ...
+# Subtest: T03DC2-R07 malformed lifecycle ports and timing configuration rejected before scheduler or acquisition
+ok 97 - T03DC2-R07 malformed lifecycle ports and timing configuration rejected before scheduler or acquisition
+  ---
+  duration_ms: 5.7612
+  type: 'test'
+  ...
+# Subtest: T03DC2-V01 synchronous or reentrant timer registration cannot overlap checks or reopen owner
+ok 98 - T03DC2-V01 synchronous or reentrant timer registration cannot overlap checks or reopen owner
+  ---
+  duration_ms: 1.9868
+  type: 'test'
+  ...
+# Subtest: T03DC2-V02 malformed check outcome seals owner; all shutdown ports still observed
+ok 99 - T03DC2-V02 malformed check outcome seals owner; all shutdown ports still observed
+  ---
+  duration_ms: 8.7192
+  type: 'test'
+  ...
+# Subtest: T03DC2-V03 existing Host close maps terminal unconfirmed to failure without skipping unrelated owner
+ok 100 - T03DC2-V03 existing Host close maps terminal unconfirmed to failure without skipping unrelated owner
+  ---
+  duration_ms: 8.0708
+  type: 'test'
+  ...
+# Subtest: T03DC2-V04 local owner shutdown during resolver callback prevents transport launch
+ok 101 - T03DC2-V04 local owner shutdown during resolver callback prevents transport launch
+  ---
+  duration_ms: 1.9131
+  type: 'test'
+  ...
+# Subtest: T03DB2-P01 existing fixed Windows confirmation transport remains available
+ok 102 - T03DB2-P01 existing fixed Windows confirmation transport remains available
+  ---
+  duration_ms: 3.6639
+  type: 'test'
+  ...
+# Subtest: T03DB2-R01 fixed terminal script and private canonical path are separate; never executable interpolation
+ok 103 - T03DB2-R01 fixed terminal script and private canonical path are separate; never executable interpolation
+  ---
+  duration_ms: 6.5991
+  type: 'test'
+  ...
+# Subtest: T03DB2-R02 stale root/context, unsupported profile, malformed binding or invalid path do not open confirmation
+ok 104 - T03DB2-R02 stale root/context, unsupported profile, malformed binding or invalid path do not open confirmation
+  ---
+  duration_ms: 4.6667
+  type: 'test'
+  ...
+# Subtest: T03DB2-R03 exact true only; errors and late positive after abort or root change are denied
+ok 105 - T03DB2-R03 exact true only; errors and late positive after abort or root change are denied
+  ---
+  duration_ms: 1.8206
+  type: 'test'
+  ...
+# Subtest: T03DB2-R04 one live native dialog per owner; aborted unresolved transport still blocks another
+ok 106 - T03DB2-R04 one live native dialog per owner; aborted unresolved transport still blocks another
+  ---
+  duration_ms: 0.9862
+  type: 'test'
+  ...
+# Subtest: T03DB2-R05 existing gate supplies one AbortSignal; close/revoke/expiry/shutdown cancel outstanding confirmation
+ok 107 - T03DB2-R05 existing gate supplies one AbortSignal; close/revoke/expiry/shutdown cancel outstanding confirmation
+  ---
+  duration_ms: 20.8639
+  type: 'test'
+  ...
+# Subtest: T03DB2-R06 integrated synthetic native confirmation cannot admit after close and remains single-flight until settled
+ok 108 - T03DB2-R06 integrated synthetic native confirmation cannot admit after close and remains single-flight until settled
+  ---
+  duration_ms: 27.221
+  type: 'test'
+  ...
+# Subtest: T03DB2-V01 pre-abort, oversized display and resolver reentry never launch another dialog
+ok 109 - T03DB2-V01 pre-abort, oversized display and resolver reentry never launch another dialog
+  ---
+  duration_ms: 1.4238
+  type: 'test'
+  ...
+# Subtest: T03DB2-V02 changed canonical path with same synthetic identity still denies; resolver exception frees slot
+ok 110 - T03DB2-V02 changed canonical path with same synthetic identity still denies; resolver exception frees slot
+  ---
+  duration_ms: 1.3184
+  type: 'test'
+  ...
+# {"case":"B1-fixture-root","original":"UNAVAILABLE","reason":"REPARSE_POINT","canonical":"READY"}
+# Subtest: T03DB1-P01 actual ProjectRuntime and PermissionService root grant control
+ok 111 - T03DB1-P01 actual ProjectRuntime and PermissionService root grant control
+  ---
+  duration_ms: 74.3446
+  type: 'test'
+  ...
+# {"case":"B1-fixture-root","original":"UNAVAILABLE","reason":"REPARSE_POINT","canonical":"READY"}
+# Subtest: T03DB1-R01 actual runtime resolves only private opaque facts with separate execution eligibility
+ok 112 - T03DB1-R01 actual runtime resolves only private opaque facts with separate execution eligibility
+  ---
+  duration_ms: 32.3807
+  type: 'test'
+  ...
+# {"case":"B1-fixture-root","original":"UNAVAILABLE","reason":"REPARSE_POINT","canonical":"READY"}
+# {"case":"B1-fixture-root","original":"UNAVAILABLE","reason":"REPARSE_POINT","canonical":"READY"}
+# Subtest: T03DB1-R02 actual permission loss, unavailable root, client change and disposal fail closed
+ok 113 - T03DB1-R02 actual permission loss, unavailable root, client change and disposal fail closed
+  ---
+  duration_ms: 64.9465
+  type: 'test'
+  ...
+# {"case":"B1-fixture-root","original":"UNAVAILABLE","reason":"REPARSE_POINT","canonical":"READY"}
+# Subtest: T03DB1-R03 actual structure barrier denies terminal resolution without taking a disk lease
+ok 114 - T03DB1-R03 actual structure barrier denies terminal resolution without taking a disk lease
+  ---
+  duration_ms: 20.4515
+  type: 'test'
+  ...
+# {"case":"B1-fixture-root","original":"UNAVAILABLE","reason":"REPARSE_POINT","canonical":"READY"}
+# Subtest: T03DB1-R04 malformed or throwing trusted context ports deny before approval
+ok 115 - T03DB1-R04 malformed or throwing trusted context ports deny before approval
+  ---
+  duration_ms: 62.0949
+  type: 'test'
+  ...
+# Subtest: T03DB1-R05 supervisor final queued admission rejects false, malformed and throwing predicate
+ok 116 - T03DB1-R05 supervisor final queued admission rejects false, malformed and throwing predicate
+  ---
+  duration_ms: 20.7512
+  type: 'test'
+  ...
+# {"case":"B1-fixture-root","original":"UNAVAILABLE","reason":"REPARSE_POINT","canonical":"READY"}
+# Subtest: T03DB1-R06 real permission revoked during queued startup prevents inert acquisition
+ok 117 - T03DB1-R06 real permission revoked during queued startup prevents inert acquisition
+  ---
+  duration_ms: 59.1312
+  type: 'test'
+  ...
+# Subtest: T03DB1-V01 final admission reentrant close and shutdown cannot acquire resources
+ok 118 - T03DB1-V01 final admission reentrant close and shutdown cannot acquire resources
+  ---
+  duration_ms: 1.8541
+  type: 'test'
+  ...
+# Subtest: T03DB1-V02 final admission is strict synchronous boolean and positive control only acquires once
+ok 119 - T03DB1-V02 final admission is strict synchronous boolean and positive control only acquires once
+  ---
+  duration_ms: 3.2398
+  type: 'test'
+  ...
+# {"case":"B1-fixture-root","original":"UNAVAILABLE","reason":"REPARSE_POINT","canonical":"READY"}
+# Subtest: T03DB1-V03 permission revoked during final eligibility callback remains denied
+ok 120 - T03DB1-V03 permission revoked during final eligibility callback remains denied
+  ---
+  duration_ms: 79.4754
+  type: 'test'
+  ...
+# {"case":"B1-fixture-root","original":"UNAVAILABLE","reason":"REPARSE_POINT","canonical":"READY"}
+# Subtest: T03DB1-V04 trusted local details share live identity but context projection never exposes path
+ok 121 - T03DB1-V04 trusted local details share live identity but context projection never exposes path
+  ---
+  duration_ms: 34.584
+  type: 'test'
+  ...
+# {"case":"B1-fixture-root","original":"UNAVAILABLE","reason":"REPARSE_POINT","canonical":"READY"}
+# Subtest: T03DB1-V05 actual PermissionService revocation is observed by composed lifecycle without operation
+ok 122 - T03DB1-V05 actual PermissionService revocation is observed by composed lifecycle without operation
+  ---
+  duration_ms: 83.0347
+  type: 'test'
+  ...
+# Subtest: T03BB-P01 original ledger still blocks deactivation while closing
+ok 123 - T03BB-P01 original ledger still blocks deactivation while closing
+  ---
+  duration_ms: 4.7497
+  type: 'test'
+  ...
+# Subtest: T03BB-P02 internal reservation does not constitute authorization
+ok 124 - T03BB-P02 internal reservation does not constitute authorization
+  ---
+  duration_ms: 0.4975
+  type: 'test'
+  ...
+# Subtest: T03BB-R01 never-started close proves no acquisition; copied handles cannot act
+ok 125 - T03BB-R01 never-started close proves no acquisition; copied handles cannot act
+  ---
+  duration_ms: 24.8056
+  type: 'test'
+  ...
+# Subtest: T03BB-R02 one acquisition and one release; reentrant close shares completion
+ok 126 - T03BB-R02 one acquisition and one release; reentrant close shares completion
+  ---
+  duration_ms: 35.4532
+  type: 'test'
+  ...
+# Subtest: T03BB-R03 close during pending acquisition releases late owner without running
+ok 127 - T03BB-R03 close during pending acquisition releases late owner without running
+  ---
+  duration_ms: 2.13
+  type: 'test'
+  ...
+# Subtest: T03BB-R04 deadline is not cleanup; late proof may release capacity without rewriting old result
+ok 128 - T03BB-R04 deadline is not cleanup; late proof may release capacity without rewriting old result
+  ---
+  duration_ms: 2.2248
+  type: 'test'
+  ...
+# Subtest: T03BB-R05 rejected acquisition is uncertain; explicit no-acquisition proof is distinct
+ok 129 - T03BB-R05 rejected acquisition is uncertain; explicit no-acquisition proof is distinct
+  ---
+  duration_ms: 1.5402
+  type: 'test'
+  ...
+# Subtest: T03BB-R06 one rejected release does not block another; no implicit retries
+ok 130 - T03BB-R06 one rejected release does not block another; no implicit retries
+  ---
+  duration_ms: 1.2225
+  type: 'test'
+  ...
+# Subtest: T03BB-R07 shutdown synchronously seals admission; shares bounded outcome for all owners
+ok 131 - T03BB-R07 shutdown synchronously seals admission; shares bounded outcome for all owners
+  ---
+  duration_ms: 6.1427
+  type: 'test'
+  ...
+# Subtest: T03BB-V01 close wins before queued acquisition invokes port
+ok 132 - T03BB-V01 close wins before queued acquisition invokes port
+  ---
+  duration_ms: 1.7246
+  type: 'test'
+  ...
+# Subtest: T03BB-V02 late acquired owner after deadline is still released exactly once
+ok 133 - T03BB-V02 late acquired owner after deadline is still released exactly once
+  ---
+  duration_ms: 2.8785
+  type: 'test'
+  ...
+# Subtest: T03BB-V03 malformed proof and accessor port never certify cleanup
+ok 134 - T03BB-V03 malformed proof and accessor port never certify cleanup
+  ---
+  duration_ms: 1.6951
+  type: 'test'
+  ...
+# Subtest: T03BB-V04 a reused owner identity cannot acquire two independent sessions
+ok 135 - T03BB-V04 a reused owner identity cannot acquire two independent sessions
+  ---
+  duration_ms: 1.0939
+  type: 'test'
+  ...
+# Subtest: T03BB-V05 synchronous deadline and reentry retain shared result and cancel exactly once
+ok 136 - T03BB-V05 synchronous deadline and reentry retain shared result and cancel exactly once
+  ---
+  duration_ms: 5.691
+  type: 'test'
+  ...
+# Subtest: T03BB-V06 deadline adapter failure still attempts release and retains honest outcome
+ok 137 - T03BB-V06 deadline adapter failure still attempts release and retains honest outcome
+  ---
+  duration_ms: 2.263
+  type: 'test'
+  ...
+# Subtest: T03BA-P01 existing phase logic and stop projection remain authoritative pure contracts
+ok 138 - T03BA-P01 existing phase logic and stop projection remain authoritative pure contracts
+  ---
+  duration_ms: 2.3887
+  type: 'test'
+  ...
+# Subtest: T03BA-P02 intent syntax rejects renderer-supplied authority
+ok 139 - T03BA-P02 intent syntax rejects renderer-supplied authority
+  ---
+  duration_ms: 2.508
+  type: 'test'
+  ...
+# Subtest: T03BA-R01 unique session identity, generation and scoped read
+ok 140 - T03BA-R01 unique session identity, generation and scoped read
+  ---
+  duration_ms: 43.7534
+  type: 'test'
+  ...
+# Subtest: T03BA-R02 replay never issues new handle, changed project/profile/root conflicts
+ok 141 - T03BA-R02 replay never issues new handle, changed project/profile/root conflicts
+  ---
+  duration_ms: 1.4385
+  type: 'test'
+  ...
+# Subtest: T03BA-R03 foreign, forged and stale owner events cannot change another session
+ok 142 - T03BA-R03 foreign, forged and stale owner events cannot change another session
+  ---
+  duration_ms: 1.0064
+  type: 'test'
+  ...
+# Subtest: T03BA-R04 generic events cannot claim cleanup; trusted internal confirmation separated
+ok 143 - T03BA-R04 generic events cannot claim cleanup; trusted internal confirmation separated
+  ---
+  duration_ms: 0.7854
+  type: 'test'
+  ...
+# Subtest: T03BA-R05 active cap and lifetime replay cap fail closed without eviction
+ok 144 - T03BA-R05 active cap and lifetime replay cap fail closed without eviction
+  ---
+  duration_ms: 0.8954
+  type: 'test'
+  ...
+# Subtest: T03BA-R06 seal closes admission without pretending resources are released
+ok 145 - T03BA-R06 seal closes admission without pretending resources are released
+  ---
+  duration_ms: 1.8352
+  type: 'test'
+  ...
+# Subtest: T03BA-R07 invalid bounds and malformed input fail without reservation
+ok 146 - T03BA-R07 invalid bounds and malformed input fail without reservation
+  ---
+  duration_ms: 2.1026
+  type: 'test'
+  ...
+# Subtest: T03BA-V01 operation tuple isolation and replay reflects latest immutable state
+ok 147 - T03BA-V01 operation tuple isolation and replay reflects latest immutable state
+  ---
+  duration_ms: 4.4649
+  type: 'test'
+  ...
+# Subtest: T03BA-V02 exact bounded inputs and event copy reject malformed data without getters
+ok 148 - T03BA-V02 exact bounded inputs and event copy reject malformed data without getters
+  ---
+  duration_ms: 3.5076
+  type: 'test'
+  ...
+# Subtest: T03BA-V03 sealed ledger preserves terminal history and closing fault without resurrection
+ok 149 - T03BA-V03 sealed ledger preserves terminal history and closing fault without resurrection
+  ---
+  duration_ms: 1.3335
+  type: 'test'
+  ...
+# Subtest: T03BA-V04 reentrant validation cannot reserve after irreversible seal
+ok 150 - T03BA-V04 reentrant validation cannot reserve after irreversible seal
+  ---
+  duration_ms: 0.7174
+  type: 'test'
+  ...
+# Subtest: T03A-P01 existing stop projection denies unknown and pending cleanup
+ok 151 - T03A-P01 existing stop projection denies unknown and pending cleanup
+  ---
+  duration_ms: 2.73
+  type: 'test'
+  ...
+# Subtest: T03A-P02 existing syntax is not authorization
+ok 152 - T03A-P02 existing syntax is not authorization
+  ---
+  duration_ms: 2.9338
+  type: 'test'
+  ...
+# Subtest: T03A-R01 immutable valid generation and pending-only initialization
+ok 153 - T03A-R01 immutable valid generation and pending-only initialization
+  ---
+  duration_ms: 9.3954
+  type: 'test'
+  ...
+# Subtest: T03A-R02 legal transition order; early readiness and cleanup rejected
+ok 154 - T03A-R02 legal transition order; early readiness and cleanup rejected
+  ---
+  duration_ms: 4.9915
+  type: 'test'
+  ...
+# Subtest: T03A-R03 close from every live phase requires separate cleanup confirmation
+ok 155 - T03A-R03 close from every live phase requires separate cleanup confirmation
+  ---
+  duration_ms: 1.2876
+  type: 'test'
+  ...
+# Subtest: T03A-R04 fault intent never claims resources gone; cleanup is required
+ok 156 - T03A-R04 fault intent never claims resources gone; cleanup is required
+  ---
+  duration_ms: 0.8329
+  type: 'test'
+  ...
+# Subtest: T03A-R05 stale or malformed events cannot mutate active or closing state
+ok 157 - T03A-R05 stale or malformed events cannot mutate active or closing state
+  ---
+  duration_ms: 1.1126
+  type: 'test'
+  ...
+# Subtest: T03A-V01 exhaustive phase/event matrix matches independent oracle
+ok 158 - T03A-V01 exhaustive phase/event matrix matches independent oracle
+  ---
+  duration_ms: 1.5259
+  type: 'test'
+  ...
+# Subtest: T03A-V02 malformed snapshots and accessor/hidden/foreign events fail without getters
+ok 159 - T03A-V02 malformed snapshots and accessor/hidden/foreign events fail without getters
+  ---
+  duration_ms: 1.2152
+  type: 'test'
+  ...
+# Subtest: T03A-V03 uncertain cleanup continues to block existing stop projection
+ok 160 - T03A-V03 uncertain cleanup continues to block existing stop projection
+  ---
+  duration_ms: 1.4821
+  type: 'test'
+  ...
+# Subtest: T5-03-F01 released shutdown returns released, fixed diagnostic and cancels its bound
+ok 161 - T5-03-F01 released shutdown returns released, fixed diagnostic and cancels its bound
+  ---
+  duration_ms: 81.4769
+  type: 'test'
+  ...
+# Subtest: T5-03-F02 admission seals synchronously before owner shutdown; reentrant shutdown shares one promise
+ok 162 - T5-03-F02 admission seals synchronously before owner shutdown; reentrant shutdown shares one promise
+  ---
+  duration_ms: 0.9361
+  type: 'test'
+  ...
+# Subtest: T5-03-F03 unconfirmed, malformed or throwing owner outcomes fail closed with fixed restart diagnostic
+ok 163 - T5-03-F03 unconfirmed, malformed or throwing owner outcomes fail closed with fixed restart diagnostic
+  ---
+  duration_ms: 7.2984
+  type: 'test'
+  ...
+# Subtest: T5-03-F04 bound expiry reports unconfirmed and a late release cannot upgrade the diagnosis
+ok 164 - T5-03-F04 bound expiry reports unconfirmed and a late release cannot upgrade the diagnosis
+  ---
+  duration_ms: 10.2215
+  type: 'test'
+  ...
+# Subtest: T5-03-F05 invalid or synchronous deadline scheduler fails closed after owner shutdown starts
+ok 165 - T5-03-F05 invalid or synchronous deadline scheduler fails closed after owner shutdown starts
+  ---
+  duration_ms: 1.54
+  type: 'test'
+  ...
+# Subtest: T5-03-F06 malformed policy options rejected before owner shutdown or getter access
+ok 166 - T5-03-F06 malformed policy options rejected before owner shutdown or getter access
+  ---
+  duration_ms: 1.2281
+  type: 'test'
+  ...
+# Subtest: T5-03-F07 real terminal lifecycle composition preserves released proof and maps unconfirmed to restartRequired
+ok 167 - T5-03-F07 real terminal lifecycle composition preserves released proof and maps unconfirmed to restartRequired
+  ---
+  duration_ms: 10.2774
+  type: 'test'
+  ...
+# Subtest: T5-03-F08 generic Host close rejects unconfirmed terminal cleanup and still closes unrelated extension
+ok 168 - T5-03-F08 generic Host close rejects unconfirmed terminal cleanup and still closes unrelated extension
+  ---
+  duration_ms: 9.1775
+  type: 'test'
+  ...
+# Subtest: T03CA-P01 legacy inert acquire and close still work
+ok 169 - T03CA-P01 legacy inert acquire and close still work
+  ---
+  duration_ms: 9.8303
+  type: 'test'
+  ...
+# Subtest: T03CA-P02 reserve alone never starts or grants execution
+ok 170 - T03CA-P02 reserve alone never starts or grants execution
+  ---
+  duration_ms: 0.6733
+  type: 'test'
+  ...
+# Subtest: T03CA-R01 private scoped exit notification closes without claiming release
+ok 171 - T03CA-R01 private scoped exit notification closes without claiming release
+  ---
+  duration_ms: 21.1758
+  type: 'test'
+  ...
+# Subtest: T03CA-R02 wrong identity, malformed and unauthorized notification kinds are rejected
+ok 172 - T03CA-R02 wrong identity, malformed and unauthorized notification kinds are rejected
+  ---
+  duration_ms: 1.5651
+  type: 'test'
+  ...
+# Subtest: T03CA-R03 early exit before ownership readiness faults and releases late owner
+ok 173 - T03CA-R03 early exit before ownership readiness faults and releases late owner
+  ---
+  duration_ms: 6.5573
+  type: 'test'
+  ...
+# Subtest: T03CA-R04 fault while closing is retained but cannot settle release
+ok 174 - T03CA-R04 fault while closing is retained but cannot settle release
+  ---
+  duration_ms: 2.3638
+  type: 'test'
+  ...
+# Subtest: T03CA-R05 pending acquire is cancelled synchronously after close publication
+ok 175 - T03CA-R05 pending acquire is cancelled synchronously after close publication
+  ---
+  duration_ms: 1.7757
+  type: 'test'
+  ...
+# Subtest: T03CA-R06 shutdown publishes shared result and aborts all started contexts synchronously
+ok 176 - T03CA-R06 shutdown publishes shared result and aborts all started contexts synchronously
+  ---
+  duration_ms: 3.5203
+  type: 'test'
+  ...
+# Subtest: T03CA-R07 startup deadline aborts pending acquire and late proof remains observed
+ok 177 - T03CA-R07 startup deadline aborts pending acquire and late proof remains observed
+  ---
+  duration_ms: 3.2029
+  type: 'test'
+  ...
+# Subtest: T03CA-R08 synchronous startup expiry or scheduler failure never invokes acquire
+ok 178 - T03CA-R08 synchronous startup expiry or scheduler failure never invokes acquire
+  ---
+  duration_ms: 6.9067
+  type: 'test'
+  ...
+# Subtest: T03CA-V01 startup timer is cancelled on readiness; late callback is inert
+ok 179 - T03CA-V01 startup timer is cancelled on readiness; late callback is inert
+  ---
+  duration_ms: 0.7899
+  type: 'test'
+  ...
+# Subtest: T03CA-V02 synchronous acquire notification cannot publish running
+ok 180 - T03CA-V02 synchronous acquire notification cannot publish running
+  ---
+  duration_ms: 0.7282
+  type: 'test'
+  ...
+# Subtest: T03CA-V03 close reentry inside startup scheduling prevents acquisition
+ok 181 - T03CA-V03 close reentry inside startup scheduling prevents acquisition
+  ---
+  duration_ms: 0.518
+  type: 'test'
+  ...
+# Subtest: T03CA-V04 cancellation does not certify rejected acquisition
+ok 182 - T03CA-V04 cancellation does not certify rejected acquisition
+  ---
+  duration_ms: 3.6833
+  type: 'test'
+  ...
+# Subtest: T03CA-V05 malformed optional scheduler configuration fails before any acquisition
+ok 183 - T03CA-V05 malformed optional scheduler configuration fails before any acquisition
+  ---
+  duration_ms: 0.9781
+  type: 'test'
+  ...
+# Subtest: trusted launcher approval is parent-side, one-time and rejects child self-approval
+ok 184 - trusted launcher approval is parent-side, one-time and rejects child self-approval
+  ---
+  duration_ms: 5.4604
+  type: 'test'
+  ...
+# Subtest: trusted launcher denies concurrent request and explicit DENY
+ok 185 - trusted launcher denies concurrent request and explicit DENY
+  ---
+  duration_ms: 4.0958
+  type: 'test'
+  ...
+# Subtest: invalid IPC request is ignored and closing broker denies pending approval
+ok 186 - invalid IPC request is ignored and closing broker denies pending approval
+  ---
+  duration_ms: 1.0044
+  type: 'test'
+  ...
+# Subtest: T5G4-A01 closed broker denies pending and every later request immediately; close is idempotent
+ok 187 - T5G4-A01 closed broker denies pending and every later request immediately; close is idempotent
+  ---
+  duration_ms: 0.7965
+  type: 'test'
+  ...
+# Subtest: T5G4-A02 launcher stdin close is wired to acknowledge the pending parent prompt
+ok 188 - T5G4-A02 launcher stdin close is wired to acknowledge the pending parent prompt
+  ---
+  duration_ms: 6.2106
+  type: 'test'
+  ...
+# Subtest: Host extension route enforces loopback Origin + session token, but token is not plugin identity
+ok 189 - Host extension route enforces loopback Origin + session token, but token is not plugin identity
+  ---
+  duration_ms: 125.5516
+  type: 'test'
+  ...
+# Subtest: T5G5-A01 terminal frame policy is an exact allowlist for the trusted Shell origin only
+ok 190 - T5G5-A01 terminal frame policy is an exact allowlist for the trusted Shell origin only
+  ---
+  duration_ms: 63.7609
+  type: 'test'
+  ...
+# Subtest: T5G5-A02 terminal bootstrap only answers same-origin requests and never grants CORS
+ok 191 - T5G5-A02 terminal bootstrap only answers same-origin requests and never grants CORS
+  ---
+  duration_ms: 23.289
+  type: 'test'
+  ...
+# Subtest: T5G5-A03 one-time approval, terminal-origin-only create/write, and rejected replay
+ok 192 - T5G5-A03 one-time approval, terminal-origin-only create/write, and rejected replay
+  ---
+  duration_ms: 28.5686
+  type: 'test'
+  ...
+# Subtest: T5G5-A04 cross-origin Shell cannot write even when given the terminal token and capability
+ok 193 - T5G5-A04 cross-origin Shell cannot write even when given the terminal token and capability
+  ---
+  duration_ms: 22.9144
+  type: 'test'
+  ...
+# Subtest: T5G5-A05 Shell assets carry no terminal secret and terminal script installs no message bridge
+ok 194 - T5G5-A05 Shell assets carry no terminal secret and terminal script installs no message bridge
+  ---
+  duration_ms: 18.5335
+  type: 'test'
+  ...
+1..194
+# tests 194
+# suites 0
+# pass 194
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2766.0969

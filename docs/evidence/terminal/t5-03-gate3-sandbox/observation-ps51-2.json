@@ -1,0 +1,51 @@
+{
+  "id": "ps51-2",
+  "profile": "windows-powershell-5.1",
+  "supervisorInAnyJob": false,
+  "roles": [
+    {
+      "pid": 6668,
+      "parentPid": 2304,
+      "name": "node.exe",
+      "role": "owner",
+      "inAnyJob": true
+    },
+    {
+      "pid": 6652,
+      "parentPid": 6668,
+      "name": "conhost.exe",
+      "role": "conhost",
+      "inAnyJob": true
+    },
+    {
+      "pid": 5544,
+      "parentPid": 6668,
+      "name": "node.exe",
+      "role": "worker",
+      "inAnyJob": true
+    },
+    {
+      "pid": 5548,
+      "parentPid": 5544,
+      "name": "conhost.exe",
+      "role": "conhost",
+      "inAnyJob": true
+    },
+    {
+      "pid": 4844,
+      "parentPid": 5544,
+      "name": "conhost.exe",
+      "role": "conhost",
+      "inAnyJob": true
+    },
+    {
+      "pid": 5248,
+      "parentPid": 5544,
+      "name": "powershell.exe",
+      "role": "shell",
+      "inAnyJob": true
+    }
+  ],
+  "problems": [],
+  "ok": true
+}

@@ -192,3 +192,25 @@ test('H02-C08 sender refuses an oversized frame and malformed options', async ()
     client.close(); end.close(); server.close();
   } finally { server.close(); }
 });
+
+test('H02-C10 send accepts frames beyond socket high-water mark, returns true and flush delivers all', async () => {
+  const path = pipePath(), secret = token();
+  const server = await openChannelServer({path, token: secret});
+  let client, end;
+  try {
+    const accepted = server.accept(5000);
+    client = await connectChannel({path, token: secret});
+    end = await accepted;
+    const got = [];
+    end.onMessage((m) => got.push(m));
+    const pad = 'a'.repeat(8000);
+    const replies = [];
+    for (let i = 0; i < 8; i++) replies.push(client.send({kind: 'burst', i, pad}));
+    assert.deepEqual(replies, [true, true, true, true, true, true, true, true]);
+    await client.flush(5000);
+    await until(() => got.length === 8);
+    assert.deepEqual(got.map((m) => m.i), [0, 1, 2, 3, 4, 5, 6, 7]);
+  } finally {
+    client?.close(); end?.close(); server.close();
+  }
+});

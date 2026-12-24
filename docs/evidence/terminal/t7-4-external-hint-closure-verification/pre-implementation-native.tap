@@ -1,0 +1,16 @@
+TAP version 13
+# Subtest: T74-CONFLICT-01 real terminal file change triggers Shell save conflict, explicit reload reads disk, trash excludes terminal files
+ok 1 - T74-CONFLICT-01 real terminal file change triggers Shell save conflict, explicit reload reads disk, trash excludes terminal files
+  ---
+  duration_ms: 3349.6361
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3870.566

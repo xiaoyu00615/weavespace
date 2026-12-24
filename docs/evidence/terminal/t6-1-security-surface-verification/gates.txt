@@ -1,0 +1,28 @@
+HEAD=63e39c8c47d5a0bd97eee970ddab162a67921e05
+--- root typecheck
+> weavespace@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+
+rc=0
+--- shell typecheck
+> weavespace-shell@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+
+rc=0
+--- terminal typecheck
+> weavespace-terminal@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+
+rc=0
+--- build shell
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+rc=0
+--- build terminal
+dist/assets/index-D4ewFwJu.css    1.22 kB │ gzip:  0.53 kB
+dist/assets/index-DAo37A2F.js   220.13 kB │ gzip: 68.96 kB
+
+[32m✓ built in 514ms[39m
+rc=0

@@ -5,12 +5,12 @@ import { createPluginRuntime, type PluginRuntime } from '../../packages/plugin-r
 import type { PluginManifest } from '../../packages/contracts/types.ts';
 
 const cap = 'workspace.bottom-panel';
-type Panel = { owner: string; key: string; id: string; title: string; order: number; apiVersion: 1; render(input: { readonly visiblePaneCount: number }): unknown };
+type Panel = { owner: string; key: string; id: string; title: string; order: number; apiVersion: 1; render(input: { readonly visiblePaneCount: number; readonly activeProjectId?: string }): unknown };
 type DockModule = {
   BOTTOM_PANEL_CAPABILITY: string;
   MAX_BOTTOM_PANELS: number;
   collectBottomPanels(runtime: Pick<PluginRuntime,'providersOf'|'resolveCapability'>): readonly Panel[];
-  renderBottomPanelSafely(panel: Pick<Panel,'render'>, input: { visiblePaneCount: number }): {ok:true;node:unknown}|{ok:false};
+  renderBottomPanelSafely(panel: Pick<Panel,'render'>, input: { visiblePaneCount: number; activeProjectId?: unknown }): {ok:true;node:unknown}|{ok:false};
   resolveBottomPanelKey(panels: readonly Pick<Panel,'key'>[], requested: string|null): string|null;
 };
 async function dock(): Promise<DockModule> {
@@ -70,6 +70,16 @@ test('F04D-04 only frozen allowlisted input is delivered, sync errors are local 
   assert.deepEqual(d.renderBottomPanelSafely({render: model=>({keys:Object.keys(model),frozen:Object.isFrozen(model),count:model.visiblePaneCount})},offered),
     {ok:true,node:{keys:['visiblePaneCount'],frozen:true,count:2}});
   assert.deepEqual(d.renderBottomPanelSafely({render(){throw Error('private');}},offered),{ok:false});
+  const offeredHint = {visiblePaneCount:2,activeProjectId:'project-b',content:'private',path:'private',sessionId:'private',host:'private'};
+  assert.deepEqual(d.renderBottomPanelSafely({
+    render: model => ({keys:Object.keys(model),frozen:Object.isFrozen(model),count:model.visiblePaneCount,project:model.activeProjectId})
+  }, offeredHint), {ok:true,node:{keys:['visiblePaneCount','activeProjectId'],frozen:true,count:2,project:'project-b'}});
+  for (const bad of [null, undefined, '', ' project-a', 'a/b', 'a\\b', 'a:b', 'a b ', 'x'.repeat(129), 42, {id:'a'}]) {
+    assert.deepEqual(d.renderBottomPanelSafely({
+      render: model => ({keys:Object.keys(model),project:model.activeProjectId ?? null})
+    }, {visiblePaneCount:1,activeProjectId:bad}), {ok:true,node:{keys:['visiblePaneCount'],project:null}},
+      'invalid project hint must be dropped: ' + JSON.stringify(bad));
+  }
 });
 
 test('F04D-05 selection falls back deterministically when owner disappears, never returns stale key', async () => {

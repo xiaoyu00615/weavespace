@@ -1,0 +1,17 @@
+PASS L01-enable-mounts-empty {"name":"L01-enable-mounts-empty","ok":true,"defaultOff":true,"iframe":true,"noAutoSession":true}
+PASS L02-guard-blocks-running {"name":"L02-guard-blocks-running","ok":true,"result":"{\"ok\":false,\"errorCode\":\"ERR_TERMINAL_DEACTIVATE_BLOCKED\",\"reason\":\"终端仍有会话或等待审批，请先在终端面板结束全部会话\"}","preferenceKept":true,"guardCalls":1}
+PASS L03-fold-remount-reattach-gap {"name":"L03-fold-remount-reattach-gap","ok":true,"unmountedGuard":{"state":"known","pendingApprovals":0,"starting":0,"running":1,"closing":0},"gapNotice":true,"markerOnce":true,"sameSession":"3a2dfd29-8151-4a85-a1ef-4420cb26848d"}
+PASS L04-page-reload-reattach {"name":"L04-page-reload-reattach","ok":true,"sameSession":"3a2dfd29-8151-4a85-a1ef-4420cb26848d","gapNotice":true,"markerOnce":true,"noAutoCreate":true}
+PASS L05-project-revoked {"name":"L05-project-revoked","ok":true,"guard":{"state":"known","pendingApprovals":0,"starting":0,"running":0,"closing":0},"projectLabel":"项目已不可用","inputIgnored":true}
+PASS L06-compact-a11y {"name":"L06-compact-a11y","ok":true,"size":[360,88],"scrollable":true,"noHorizontalOverflow":true,"overlaps":0,"viewportVisiblePx":31,"focusRing":{"outlineStyle":"solid","outlineWidth":"2px","focusVisible":true,"w":70,"h":26},"tabMovedTo":{"id":"terminal-session-tab","tag":"BUTTON"}}
+PASS L07-host-down-fail-closed {"name":"L07-host-down-fail-closed","ok":true,"guardResult":"{\"ok\":false,\"errorCode\":\"ERR_TERMINAL_GUARD_UNAVAILABLE\",\"reason\":\"无法确认终端会话状态，已拒绝停用，请稍后重试\"}","preferenceKept":true,"unavailableText":"终端当前不可用"}
+PASS L08-no-hidden-io {"name":"L08-no-hidden-io","ok":true,"terminalStorage":[0,0],"shellStorageKeys":["ws:preferences:v1:plugin-extensions"],"requestOrigins":["http://127.0.0.1:59538","http://127.0.0.1:59539"],"consoleEntries":14,"logEntries":4,"exceptions":0}
+{
+  "chrome": "Chrome/159.0.8154.60",
+  "requests": 481,
+  "limitations": [
+    "T6-4 approval uses a deterministic injected allow port (not the native dialog); the real native confirmation dialog remains covered by T5 gate 4 evidence and T6-2 Host tests.",
+    "T6-4 project revocation uses the test-allowed memory store with allowEphemeralRevocation=true; durable-store revocation is covered by existing project-runtime suites.",
+    "T6-4 does not repeat T6-3 OS clipboard round-trip; explicit copy/paste and OSC52 checks remain in the T6-3 suite."
+  ]
+}

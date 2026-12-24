@@ -24,6 +24,8 @@
  * "看起来启动成功"，与实际意图不符。
  */
 
+import {parseLoopbackOrigin} from '../../../packages/contracts/terminal-origin.ts';
+
 /** 端口默认值；`WS_PORT` 环境变量可覆盖，命令行显式端口优先级最高。 */
 export const DEFAULT_PORT = 5177;
 
@@ -43,7 +45,8 @@ export type StartupArgsErrorCode =
   | 'ERR_STARTUP_MODE_CONFLICT'
   | 'ERR_STARTUP_UNKNOWN_OPTION'
   | 'ERR_STARTUP_INVALID_PORT'
-  | 'ERR_STARTUP_UNEXPECTED_POSITIONAL';
+  | 'ERR_STARTUP_UNEXPECTED_POSITIONAL'
+  | 'ERR_STARTUP_INVALID_TERMINAL';
 
 export class StartupArgsError extends Error {
   readonly code: StartupArgsErrorCode;
@@ -78,6 +81,8 @@ export type StartupArgs =
       readonly aiApprovalMode?: 'strict'|'personal'|'auto';
       /** Explicit development-only opt-in for AUTH-03 project authorization management. */
       readonly projectAuthorization?: true;
+      /** Trusted terminal UI origin; present only with explicit --terminal. */
+      readonly terminal?: Readonly<{origin: string}>;
     };
 
 /** 只声明用到的环境变量，避免把整个 `process.env` 当输入。 */
@@ -127,6 +132,8 @@ export function parseStartup(argv: readonly string[], env: StartupEnv = {}): Sta
   let missingStoreValue = false;
   let aiApprovalMode:'strict'|'personal'|'auto'|undefined;
   let projectAuthorization = false;
+  let terminalFlag = false;
+  let terminalOriginRaw: string | undefined;
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -135,6 +142,21 @@ export function parseStartup(argv: readonly string[], env: StartupEnv = {}): Sta
         throw new StartupArgsError('ERR_STARTUP_UNKNOWN_OPTION', '--project-authorization 只能指定一次');
       }
       projectAuthorization = true;
+      continue;
+    }
+    if (arg === '--terminal') {
+      if (terminalFlag) throw new StartupArgsError('ERR_STARTUP_INVALID_TERMINAL', '--terminal 只能指定一次');
+      terminalFlag = true;
+      continue;
+    }
+    if (arg === '--terminal-origin') {
+      if (terminalOriginRaw !== undefined) throw new StartupArgsError('ERR_STARTUP_INVALID_TERMINAL', '--terminal-origin 只能指定一次');
+      const next = argv[i + 1];
+      i += 1;
+      if (next === undefined || next.trim() === '' || next.startsWith('--')) {
+        throw new StartupArgsError('ERR_STARTUP_INVALID_TERMINAL', '--terminal-origin 需要一个精确的回环来源地址');
+      }
+      terminalOriginRaw = next;
       continue;
     }
     if(arg==='--ai-approval'){
@@ -224,6 +246,20 @@ export function parseStartup(argv: readonly string[], env: StartupEnv = {}): Sta
 
   if(aiApprovalMode!==undefined&&!storeFlagSeen)throw new StartupArgsError('ERR_STARTUP_MODE_CONFLICT','AI approval mode requires a managed Store');
   if(projectAuthorization&&!storeFlagSeen)throw new StartupArgsError('ERR_STARTUP_MODE_CONFLICT','项目授权管理需要 --workspace-store 托管模式');
+  let terminalOrigin: string | undefined;
+  if (terminalFlag || terminalOriginRaw !== undefined) {
+    if (!terminalFlag || terminalOriginRaw === undefined) {
+      throw new StartupArgsError('ERR_STARTUP_INVALID_TERMINAL', '--terminal 与 --terminal-origin 必须成对出现');
+    }
+    if (!storeFlagSeen || workspaceFlagSeen) {
+      throw new StartupArgsError('ERR_STARTUP_INVALID_TERMINAL', '终端服务仅在 managed 模式（--workspace-store）可用');
+    }
+    const parsed = parseLoopbackOrigin(terminalOriginRaw);
+    if (!parsed) {
+      throw new StartupArgsError('ERR_STARTUP_INVALID_TERMINAL', '--terminal-origin 必须是精确的 http://127.0.0.1:<1024-65535>');
+    }
+    terminalOrigin = parsed.origin;
+  }
 
   // 关键修复：`--workspace` / `--workspace-store` 一旦出现就是 Multi，**与是否有端口无关**。
   if (workspaceFlagSeen || storeFlagSeen) {
@@ -242,8 +278,14 @@ export function parseStartup(argv: readonly string[], env: StartupEnv = {}): Sta
       );
     }
     const port = resolvePort(portArg, env);
+    if (terminalOrigin !== undefined) {
+      const terminalPort = parseLoopbackOrigin(terminalOrigin)?.port;
+      if (terminalPort === port) {
+        throw new StartupArgsError('ERR_STARTUP_INVALID_TERMINAL', '终端来源端口不得与 Host 端口相同');
+      }
+    }
     return storeFlagSeen
-      ? { mode: 'managed', storeDir: storeValues[0], port, ...(aiApprovalMode?{aiApprovalMode}:{}), ...(projectAuthorization?{projectAuthorization:true as const}:{}) }
+      ? { mode: 'managed', storeDir: storeValues[0], port, ...(aiApprovalMode?{aiApprovalMode}:{}), ...(projectAuthorization?{projectAuthorization:true as const}:{}), ...(terminalOrigin?{terminal:{origin:terminalOrigin}}:{}) }
       : { mode: 'multi', workspacePath: workspaceValues[0], port };
   }
 

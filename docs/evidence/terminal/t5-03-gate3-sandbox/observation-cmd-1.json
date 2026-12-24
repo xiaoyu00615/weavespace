@@ -1,0 +1,51 @@
+{
+  "id": "cmd-1",
+  "profile": "cmd",
+  "supervisorInAnyJob": false,
+  "roles": [
+    {
+      "pid": 2836,
+      "parentPid": 2304,
+      "name": "node.exe",
+      "role": "owner",
+      "inAnyJob": true
+    },
+    {
+      "pid": 2872,
+      "parentPid": 2836,
+      "name": "conhost.exe",
+      "role": "conhost",
+      "inAnyJob": true
+    },
+    {
+      "pid": 5884,
+      "parentPid": 2836,
+      "name": "node.exe",
+      "role": "worker",
+      "inAnyJob": true
+    },
+    {
+      "pid": 1840,
+      "parentPid": 5884,
+      "name": "conhost.exe",
+      "role": "conhost",
+      "inAnyJob": true
+    },
+    {
+      "pid": 2324,
+      "parentPid": 5884,
+      "name": "conhost.exe",
+      "role": "conhost",
+      "inAnyJob": true
+    },
+    {
+      "pid": 3916,
+      "parentPid": 5884,
+      "name": "cmd.exe",
+      "role": "shell",
+      "inAnyJob": true
+    }
+  ],
+  "problems": [],
+  "ok": true
+}
