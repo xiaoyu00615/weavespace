@@ -2,33 +2,39 @@ TAP version 13
 # Subtest: T9-S01 evidence index and T5-T8 result documents exist with their fixed facts
 ok 1 - T9-S01 evidence index and T5-T8 result documents exist with their fixed facts
   ---
-  duration_ms: 2.2637
+  duration_ms: 3.1483
   type: 'test'
   ...
 # Subtest: T9-S02 frozen defaults, DSH off, CSP and pinned dependencies stay unchanged
 ok 2 - T9-S02 frozen defaults, DSH off, CSP and pinned dependencies stay unchanged
   ---
-  duration_ms: 2.0192
+  duration_ms: 4.4532
   type: 'test'
   ...
 # Subtest: T9-S03 main developer launcher workflow installs terminal dependencies for the opt-in test
 ok 3 - T9-S03 main developer launcher workflow installs terminal dependencies for the opt-in test
   ---
-  duration_ms: 0.3629
+  duration_ms: 0.9718
+  type: 'test'
+  ...
+# Subtest: T9-S05 main AI provider settings workflow installs terminal dependencies for the shared launcher test
+ok 4 - T9-S05 main AI provider settings workflow installs terminal dependencies for the shared launcher test
+  ---
+  duration_ms: 2.5547
   type: 'test'
   ...
 # Subtest: T9-S04 terminal CI workflow keeps T8 triggers and steps intact
-ok 4 - T9-S04 terminal CI workflow keeps T8 triggers and steps intact
+ok 5 - T9-S04 terminal CI workflow keeps T8 triggers and steps intact
   ---
-  duration_ms: 1.3239
+  duration_ms: 1.3921
   type: 'test'
   ...
-1..4
-# tests 4
+1..5
+# tests 5
 # suites 0
-# pass 4
+# pass 5
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 133.313
+# duration_ms 230.6412
