@@ -1,0 +1,4 @@
+
+> weavespace@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+

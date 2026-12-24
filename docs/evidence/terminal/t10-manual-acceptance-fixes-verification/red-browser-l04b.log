@@ -1,0 +1,11 @@
+T6-4 UI PASS L01-enable-mounts-empty
+T6-4 UI PASS L02-guard-blocks-running
+T6-4 UI PASS L03-fold-remount-reattach-gap
+T6-4 UI PASS L04-page-reload-reattach
+T6-4 UI PASS L05-project-revoked
+T6-4 UI PASS L06-compact-a11y
+T6-4 UI BROWSER FAIL Error: timeout waiting for terminal closed session not restored after reload
+    at waitFor (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t6-4-terminal-lifecycle-browser.mjs:148:9)
+    at runNextTicks (node:internal/process/task_queues:64:5)
+    at process.processTimers (node:internal/timers:518:9)
+    at async file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t6-4-terminal-lifecycle-browser.mjs:589:3

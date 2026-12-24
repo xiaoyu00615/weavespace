@@ -1,0 +1,8 @@
+
+> weavespace@0.1.5-rc.1 typecheck:terminal
+> npm --prefix apps/terminal run typecheck
+
+
+> weavespace-terminal@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+
