@@ -421,7 +421,8 @@ test('T8-F05-abrupt-shell-exit abrupt shell death fails only its session without
     }, token)).body, { status: 'ok', accepted: true });
     await until(async () => {
       const snap = (await sessionsOf(host, token)).find(x => x.sessionId === ps.sessionId);
-      return snap && snap.phase !== 'running';
+      // 'closing' is an expected transient phase while the dead PTY is cleaned up; wait for the terminal state.
+      return snap && (snap.phase === 'failed' || snap.phase === 'closed');
     }, 20000, 'PS session failed/closed after abrupt exit');
     const failed = (await sessionsOf(host, token)).find(x => x.sessionId === ps.sessionId);
     assert.ok(['failed', 'closed'].includes(failed.phase), 'unexpected failed session phase ' + failed.phase);
