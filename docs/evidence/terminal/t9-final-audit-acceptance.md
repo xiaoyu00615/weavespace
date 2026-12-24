@@ -3,8 +3,9 @@
 日期：2026-12-25
 分支：`wip/terminal-t9-final-audit-20261225`（从 `main` `fa132a43` 切出）
 计划：`docs/evidence/terminal/t9-final-audit-acceptance-plan.md`（`5eef9d29`）
-审计与修复提交：`922d5d51`（工作流修复 + T9 静态审计测试）、`b6f896b3`（T8-F05 过渡态测试修正）
-状态：**自动化最终审计本地 PASS；主线 CI 与用户本机人工验收结果见 §8/§7，尚待完成；本文件不代表最终人工验收已通过。**
+审计与修复提交：`922d5d51`（启动器工作流修复 + T9 静态审计测试）、`b6f896b3`（T8-F05 过渡态测试修正）、`aac8ef9a`（AI provider settings 工作流修复）
+最终 `main` 验证提交：`226ab575`（合并 T9 修复）；T9 分支 `wip/terminal-t9-final-audit-20261225` 已合入
+状态：**自动化最终审计 PASS，`main` 上全部 8 条工作流在 `226ab575` 均 success（§8）；用户本机人工验收（§7）待用户执行确认；本文件不代表最终人工验收已通过。**
 
 ## 1. 审计范围与方法
 
@@ -15,16 +16,17 @@
 
 ## 2. 审计发现与处置
 
-### R1（真实缺陷）主线 `V0.1 developer launcher` 工作流在 T7/T8 合并后失败
+### R1（真实缺陷）主线两条启动器相关工作流在 T7/T8 合并后缺少终端依赖
 
-- 事实：`WeaveSpace V0.1 developer launcher` 在 `04ffbe13`（T5 前）成功，在 `78c5d36b`（T7 合并）与 `fa132a43`（T8 合并）失败；`fa132a43` 运行 #207（run `51620634821`，job `159527790418`）在步骤 `Real launcher contracts` 失败（2026-12-24T16:04:04Z→16:04:08Z）。
-- 根因：T6-1 在 `tests/dev/v01-launcher.test.mjs` 加入终端 opt-in 启动用例，需要 `apps/terminal/node_modules/vite`；但 `.github/workflows/v01-developer-launcher.yml` 的 `Install locked dependencies` 只安装根与 `apps/shell` 依赖。本机将 `apps/terminal/node_modules` 临时改名模拟该安装组合，测试以 `EXIT 1` 失败并报 `T6-1 opt-in terminal dev server starts with exact headers and stops cleanly` → `'install terminal dependencies first'`；恢复后 `npm run test:dev-launcher` 9/9 通过。
-- 修复：仅在 `.github/workflows/v01-developer-launcher.yml` 的 `Install locked dependencies` 步骤追加：
+- 事实：`WeaveSpace V0.1 developer launcher` 在 `04ffbe13`（T5 前）成功，在 `78c5d36b`（T7 合并）与 `fa132a43`（T8 合并）失败；`fa132a43` 运行 #207（run `51620634821`，job `159527790418`）在步骤 `Real launcher contracts` 失败（2026-12-24T16:04:04Z→16:04:08Z）。另一条 `WeaveSpace V0.1 AI provider settings` 也在 `78c5d36b`、`fa132a43` 与 `3f5da58e` 失败，失败步骤为 `Integrated developer launcher and AI bootstrap`（同一 `npm run test:dev-launcher`），在 `04ffbe13` 时为成功。
+- 根因：T6-1 在 `tests/dev/v01-launcher.test.mjs` 加入终端 opt-in 启动用例，需要 `apps/terminal/node_modules/vite`；但 `.github/workflows/v01-developer-launcher.yml` 与 `.github/workflows/v01-ai-provider-settings.yml` 的 `Install locked dependencies` 只安装根与 `apps/shell` 依赖。本机将 `apps/terminal/node_modules` 临时改名模拟该安装组合，测试以 `EXIT 1` 失败并报 `T6-1 opt-in terminal dev server starts with exact headers and stops cleanly` → `'install terminal dependencies first'`；恢复后 `npm run test:dev-launcher` 9/9 通过。
+- 修复：仅在这两个工作流的 `Install locked dependencies` 步骤各追加同一行（保持退出码检查）：
   ```powershell
   npm ci --prefix apps/terminal
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   ```
-  未改测试、超时、生产代码或其它工作流。修复后 `npm run test:dev-launcher` 本地 9/9 通过，T9 静态审计 `T9-S03` 由红转绿（首败保留在 `t9-final-audit-acceptance-verification/first-run-static.tap`）。
+  未改测试、超时、生产代码或其它工作流。修复后 `npm run test:dev-launcher` 本地 9/9 通过；T9 静态审计 `T9-S03`（developer launcher）与新增 `T9-S05`（AI provider settings）先红后绿，首败分别保留在 `first-run-static.tap` 与 `first-failure-provider-workflow.tap`。
+- 第一次合并 `3f5da58e` 后，`V0.1 developer launcher` 已转绿，但 `V0.1 AI provider settings` 仍失败（本文件旧版本只修了前者）；随后 `aac8ef9a` 补修第二条工作流并合入 `main` `226ab575`，全部 8 条工作流成功（§8）。首败与中间失败均保留，不冒充一次通过。
 
 ### R2（测试稳健性缺陷）T8 故障矩阵 `T8-F05` 将过渡态 `closing` 当作终态失败
 
@@ -41,7 +43,7 @@
 
 - T5–T8 证据文档、固定提交号、首败/等价修订记录与索引齐全（`T9-S01`）。
 - 默认关闭/DSH/安全扫描/CSP/依赖锁定未变（`T9-S02`）；T8 终端 CI 触发与步骤未变（`T9-S04`）。
-- T9 未修改任何生产代码、契约、端点、权限或依赖；仅改 1 个工作流安装步骤、1 个测试断言与文档/证据。
+- T9 未修改任何生产代码、契约、端点、权限或依赖；仅改 2 条主线工作流的安装步骤、1 个测试断言、1 个静态审计测试与文档/证据。
 
 ## 3. 证据索引（T5–T8 审计对照）
 
@@ -54,6 +56,8 @@
 | T9 | 本文件 | `922d5d51` / `b6f896b3` | `t9-final-audit-acceptance-verification/` |
 
 ## 4. 固定提交本地复验结果（`b6f896b3`，生产代码零改动）
+
+> 后续 `aac8ef9a` 仅追加 `v01-ai-provider-settings.yml` 的依赖安装行与对应静态审计断言，不改变生产代码、页面或上述测试逻辑；本地结果按 `b6f896b3` 原样保留。
 
 | 项目 | 结果 | 证据文件 |
 | --- | --- | --- |
@@ -116,7 +120,31 @@
 8. 确认 DSH 仍关闭、终端插件默认关闭，未自动启动终端/执行命令。
 9. 异常记录：保留当前 `git rev-parse HEAD`、现象、预期与脱敏错误，不上传密钥、文件正文或绝对路径。
 
-## 8. 主线 CI 结果（提交后补记）
+## 8. 主线 CI 结果
 
-- 当前状态：T9 修复已提交到分支提交 `922d5d51` / `b6f896b3`，尚未合并推送 `main`；`main` 上 `V0.1 developer launcher` 在 `fa132a43` 仍为 failure（本文件 §2 R1）。
-- 合并推送后需等待新 `main` SHA 上全部 GitHub 工作流完成并核对结果（至少包含：`V0.1 developer launcher`、`DOC-TOOLS focused contracts`、`DOC-TOOLS native editor`、`MR3 startup race`、`REL-FINAL-03A security RED`、`REL-01 updater contracts`、`V0.1 AI provider settings`、`V01 AI Chat Release R1` 及推送触发的其它工作流），将运行号与结论补记到本节；未确认前不冒充通过。
+### 中间提交（暴露第二处缺陷）
+
+- `3f5da58e`（T9 主分支合并，16:19Z 起）触发 8 条工作流：7 条 success，`WeaveSpace V0.1 AI provider settings` **failure**（run `51623450668`，步骤 `Integrated developer launcher and AI bootstrap`）；此失败促使 `aac8ef9a` 补修第二条工作流。首败保留并已写入 §2 R1。
+
+### 最终验证提交 `226ab575`（2026-12-24T16:31:00Z）
+
+| 工作流 | Run ID | 结果 |
+| --- | ---: | --- |
+| WeaveSpace V0.1 developer launcher | `51625313292` | **success** |
+| WeaveSpace V0.1 AI provider settings | `51625313345` | **success** |
+| WeaveSpace DOC-TOOLS focused contracts | `51625313352` | **success** |
+| WeaveSpace DOC-TOOLS native editor | `51625313253` | **success** |
+| WeaveSpace MR3 startup race | `51625313281` | **success** |
+| WeaveSpace REL-FINAL-03A security RED | `51625313339` | **success** |
+| WeaveSpace REL-01 updater contracts | `51625313434` | **success** |
+| WeaveSpace V01 AI Chat Release R1 | `51625313236` | **success** |
+
+- 8/8 工作流 success，`V0.1 developer launcher` 与 `V0.1 AI provider settings` 均转绿。
+- 本节更新提交仅修改 T9 文档与证据（不改变 `226ab575` 的代码/测试结论）；该文档提交在 `main` 上触发的新一轮工作流以实际运行记录为准，不在此冒充已核对。
+- 终端远程 CI（`terminal-04-ui.yml`）只在 T5/T8 分支触发，`main` 不触发；其最近一次成功记录为 T8 的 #30（见 `t8-integration-acceptance.md`）。
+- 未改版本号、未打新 tag、未发布；`v0.1.5-rc.1` 仍指向 `78c5d36b`；DSH 关闭；终端默认关闭。
+
+## 9. 结论与待办
+
+- **自动化最终审计：PASS**——证据齐全、安全/默认边界未放宽、无生产代码改动、固定提交回归通过（仅既有本机 Node 版本差异与已留证的两次时序抖动）、`main` 8/8 工作流 success。
+- **用户本机人工验收：待用户执行 §7 并回执**。在用户确认前，T9 最终验收状态保持“自动化审计 PASS / 人工验收待确认”，不宣称全部最终验收完成。
