@@ -1,0 +1,5 @@
+T7-4 UI BROWSER FAIL Error: timeout waiting for terminal external hint in empty state
+    at waitFor (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t7-4-external-hint-browser.mjs:172:9)
+    at runNextTicks (node:internal/process/task_queues:64:5)
+    at process.processTimers (node:internal/timers:518:9)
+    at async file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t7-4-external-hint-browser.mjs:311:3

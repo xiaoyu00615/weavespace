@@ -1,0 +1,56 @@
+commit: 054fd8875faa12e0984bfeb039542e726e607150
+date: 2026-12-24T23:05:42+08:00
+=== npm run typecheck ===
+
+> weavespace@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+
+exit=0
+=== npm run typecheck:apps ===
+> npm --prefix apps/shell run typecheck && npm --prefix apps/server run typecheck
+
+
+> weavespace-shell@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+
+
+> weavespace-server@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+
+exit=0
+=== npm --prefix apps/terminal run typecheck ===
+
+> weavespace-terminal@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+
+exit=0
+=== npm run build:shell ===
+dist/assets/index-Db_miQbe.js   1,137.61 kB │ gzip: 346.12 kB
+
+[32m✓ built in 1.52s[39m
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+exit=0
+=== npm run build:terminal ===
+dist/assets/index-tSiI-EDc.js   546.28 kB │ gzip: 148.08 kB
+
+[32m✓ built in 852ms[39m
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+exit=0
+=== git diff --check ===
+exit=0
+=== architecture tests ===
+# tests 6
+# pass 6
+# fail 0
+=== dev config/launcher tests ===
+# tests 9
+# pass 9
+# fail 0
