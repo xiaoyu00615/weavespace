@@ -457,7 +457,15 @@ try {
   assert.equal(await termEval(`document.querySelectorAll('[data-testid="terminal-session-tab"]').length`), 1);
   assert.equal((await hostSessions()).length, 1);
   assert.equal((await guardSnapshot()).running, 1);
-  pass('L04-page-reload-reattach', { sameSession: oldSessionId, gapNotice: true, markerOnce: true, noAutoCreate: true });
+  // T10 regression: after reload, new input/output must keep working (Host seq continues beyond 1).
+  await focusActiveTerminal();
+  await typeLine(`Write-Output ('WS-T10-' + 'REFRESH-OK')`);
+  const rowsAfterReloadInput = await waitRows(oldSessionId, 'WS-T10-REFRESH-OK', 15000, 'new output after reload');
+  assert.equal(count(rowsAfterReloadInput, 'WS-T10-REFRESH-OK'), 1, 'reloaded session output must appear exactly once');
+  const statusAfterReloadInput = await termEval(`document.querySelector('[data-testid="terminal-status"]')?.textContent ?? ''`);
+  assert.equal(statusAfterReloadInput.includes('终端当前不可用'), false, 'reloaded session must not show unavailable after input: ' + statusAfterReloadInput);
+  assert.equal(statusAfterReloadInput.includes('运行中'), true, 'reloaded session must remain running: ' + statusAfterReloadInput);
+  pass('L04-page-reload-reattach', { sameSession: oldSessionId, gapNotice: true, markerOnce: true, noAutoCreate: true, inputAfterReload: true });
 
   // L05 project revocation closes the running session and shows the fixed revoked-project notice.
   const removed = await runtime.removeProject('project-a', { opId: 'op-t64-revoke-' + Date.now() });
@@ -563,6 +571,33 @@ try {
   await topClick('t64-compact');
   await waitTop(`document.querySelector('[data-testid="t64-frame-host"]')?.dataset.compact === 'false'`, 5000, 'restored viewport');
   await sleep(300);
+
+  // T10 regression: removing an ended tab must stay removed after reload and Dock remount.
+  const closedTabId = oldSessionId;
+  const removedEndedTab = await termEval(`(()=>{const tab=document.querySelector('[data-testid="terminal-session-tab"][data-session-id="${closedTabId}"]');const btn=tab?.closest('.ws-terminal__tab-wrap')?.querySelector('[data-testid="terminal-session-close"]');if(!btn)return false;btn.click();return true;})()`);
+  assert.equal(removedEndedTab, true, 'ended session remove control missing');
+  await waitTerm(`!document.querySelector('[data-testid="terminal-session-tab"]') && document.querySelector('[data-testid="terminal-empty"]') !== null`, 5000, 'ended tab removed locally');
+  const hostAfterRemove = await hostSessions();
+  assert.equal(hostAfterRemove.length, 1, 'Host retains closed session history');
+  assert.equal(hostAfterRemove[0].phase, 'closed');
+  const preT10ReloadContext = terminalContextId;
+  await tab.send('Page.reload', { ignoreCache: true });
+  await waitTop(`document.querySelector('[data-testid="t64-fixture"]')?.dataset.ready === 'true'`, 30000, 'fixture ready after T10 reload');
+  await waitTop(`document.querySelector('[data-testid="terminal-iframe"]') !== null`, 10000, 'terminal iframe after T10 reload');
+  terminalContextId = await waitNewTermContext(preT10ReloadContext);
+  await waitTerm(`document.querySelector('[data-testid="terminal-root"]')`, 30000, 'terminal root after T10 reload');
+  await waitTerm(`document.querySelector('[data-testid="terminal-empty"]') && !document.querySelector('[data-testid="terminal-session-tab"]')`, 10000, 'closed session not restored after reload');
+  const preT10ToggleContext = terminalContextId;
+  await topClick('t64-toggle-frame');
+  await waitTop(`document.querySelector('[data-testid="terminal-iframe"]') === null`, 5000, 'iframe unmounted for T10');
+  await topClick('t64-toggle-frame');
+  await waitTop(`document.querySelector('[data-testid="terminal-iframe"]') !== null`, 5000, 'iframe remounted for T10');
+  terminalContextId = await waitNewTermContext(preT10ToggleContext);
+  await waitTerm(`document.querySelector('[data-testid="terminal-root"]')`, 30000, 'terminal root after T10 remount');
+  await waitTerm(`document.querySelector('[data-testid="terminal-empty"]') && !document.querySelector('[data-testid="terminal-session-tab"]')`, 10000, 'closed session not restored after remount');
+  assert.equal((await hostSessions()).length, 1, 'removal/reload must not mutate Host session history');
+  assert.equal((await hostSessions())[0].phase, 'closed');
+  pass('L04b-ended-session-stays-removed', { sessionId: closedTabId, afterReload: true, afterRemount: true, hostHistoryRetained: true });
 
   // L07 Host shutdown: Shell guard fails closed (preference kept); terminal page shows fixed unavailable state.
   await host.close();

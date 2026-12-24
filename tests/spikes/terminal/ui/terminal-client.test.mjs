@@ -263,6 +263,34 @@ test('T63-C05 attach drops out-of-order output frames, reports fixed faults and 
   assert.deepEqual(faults, ['ERR_TERMINAL_UNAVAILABLE', 'ERR_TERMINAL_UNAVAILABLE']);
 });
 
+test('T10-C01 attach accepts a per-stream baseline seq above 1 then enforces contiguous output', async () => {
+  const { createTerminalClient } = await loadClient();
+  const lines = [
+    { type: 'attached', session, gap: false },
+    { type: 'buffer', text: '刷新前的输出' },
+    { type: 'output', seq: 41, text: '续传一' },
+    { type: 'output', seq: 42, text: '续传二' },
+    { type: 'output', seq: 42, text: '重复帧' },
+    { type: 'output', seq: 44, text: '跳号帧' },
+    { type: 'output', seq: 43, text: '续传三' },
+    { type: 'closed', phase: 'closed', cleanup: released }
+  ].map(e => JSON.stringify(e)).join('\n') + '\n';
+  const recorder = recordingFetch((call) => {
+    if (call.url === '/api/session-token') return jsonResponse({ token: 'tok-1' });
+    if (call.url === '/api/extensions/terminal/attach') return ndjsonResponse([lines]);
+    throw Error('unexpected');
+  });
+  const client = createTerminalClient({ fetchImpl: recorder.fetchImpl });
+  await client.bootstrap();
+  const seen = [];
+  const faults = [];
+  await client.attach({ sessionId: 'session-1', generation: 2 }, e => seen.push(e), undefined, code => faults.push(code));
+  assert.deepEqual(seen.filter(e => e.type === 'output').map(e => e.text), ['续传一', '续传二', '续传三']);
+  assert.deepEqual(seen.filter(e => e.type === 'buffer').map(e => e.text), ['刷新前的输出']);
+  assert.deepEqual(faults, ['ERR_TERMINAL_UNAVAILABLE', 'ERR_TERMINAL_UNAVAILABLE']);
+  assert.deepEqual(seen.at(-1), { type: 'closed', phase: 'closed', cleanup: released });
+});
+
 test('T72-C01 settings client uses fixed endpoints, exact four-field bodies and strict decoding', async () => {
   const { createTerminalClient, TerminalClientFailure } = await loadClient();
   const defaults = { defaultProfileId: null, followActiveProject: true, fontSize: 13, cursorBlink: false };
