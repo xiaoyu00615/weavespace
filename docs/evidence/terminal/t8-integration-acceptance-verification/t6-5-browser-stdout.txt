@@ -1,0 +1,15 @@
+PASS S01-html-script-injection {"name":"S01-html-script-injection","ok":true,"payloadCount":6,"globals":[0,0,0],"injectedElements":0,"globalLink":false,"bodyDisplay":"block","literalRows":true}
+PASS S02-osc52-osc8-no-auto-io {"name":"S02-osc52-osc8-no-auto-io","ok":true,"clipboardWrites":0,"clipboardReads":0,"windowOpens":0,"anchors":0,"historyChanges":0,"clicks":0,"execCommands":0,"locationUnchanged":true,"sessionAlive":true}
+PASS S03-long-line-layout {"name":"S03-long-line-layout","ok":true,"lineChars":24000,"pageOverflow":false,"rootOverflow":false,"screenWidthVsPane":[1244,1280],"domRows":39,"tailVisible":true}
+PASS S04-bounded-output-reattach {"name":"S04-bounded-output-reattach","ok":true,"outputChars":200000,"bulkWaitMs":2711,"attachGap":true,"bufferBytes":65536,"attachedFrameBytes":270,"bufferFrameBytes":68095,"liveDomRows":39,"gapNotice":true,"tailOnceAfterRemount":true,"sessionStillRunning":true}
+PASS S05-no-hidden-io-log-storage {"name":"S05-no-hidden-io-log-storage","ok":true,"terminalStorage":[0,0],"terminalCookies":0,"terminalIndexedDb":0,"terminalCacheStorage":0,"shellStorageKeys":["ws:preferences:v1:plugin-extensions"],"requestOrigins":["http://127.0.0.1:61150","http://127.0.0.1:61151"],"browserConsoleEntries":7,"browserLogEntries":1,"browserExceptions":0,"hostProcessLogLines":0,"hostApiLeaks":0,"sessionCount":1}
+{
+  "chrome": "Chrome/159.0.8154.60",
+  "requests": 260,
+  "limitations": [
+    "T6-5 approval uses a deterministic injected allow port (not the native dialog); native confirmation remains covered by T5 gate 4 evidence and T6-2 Host tests.",
+    "In-process Host stdout/stderr capture covers JS Host logging (Host runs in the test process); Vite child-process HTTP access logs are not terminal content and are excluded from Host log capture.",
+    "Memory bound is verified structurally (xterm scrollback 500, bounded DOM rows <=120), by the Host 64 KiB attach buffer and gap contract, and by static scans; exact V8 heap byte size is not asserted.",
+    "The native PowerShell prompt may display the current working directory inside the terminal viewport (normal shell output); T6-5 asserts the project root never appears in terminal UI chrome, labels, title, URL, storage, logs or Host API responses."
+  ]
+}

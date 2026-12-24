@@ -1,0 +1,131 @@
+{
+  "scope": "T6-1 production TerminalFrame + Vite dev/preview security headers; real Chrome CDP",
+  "status": "pass",
+  "startedAt": "2026-12-24T15:48:59.581Z",
+  "cases": [
+    {
+      "name": "headers-and-meta-dev-preview",
+      "ok": true,
+      "devTerminalOracle": "exact",
+      "previewTerminalOracle": "exact",
+      "shellXfo": "DENY",
+      "devTerminalHasInlineScript": false,
+      "previewMetaInjectedAtRuntime": true
+    },
+    {
+      "name": "trusted-shell-embeds-real-skeleton",
+      "ok": true,
+      "src": "http://127.0.0.1:64460/",
+      "title": "终端",
+      "shellContentDocument": null,
+      "locationError": "SecurityError",
+      "terminalContextOrigin": "http://127.0.0.1:64460",
+      "rendered": "终端当前不可用",
+      "postMessageRequestDelta": 0
+    },
+    {
+      "name": "untrusted-origin-framing-blocked",
+      "ok": true,
+      "blockedByResponse": true,
+      "frameAncestorsDiagnostic": true,
+      "blockedTerminalScriptRequests": 0,
+      "evilPageRequests": 1
+    },
+    {
+      "name": "shell-disabled-fallback",
+      "ok": true,
+      "text": "终端服务未启用（未以终端模式启动，或终端页面地址无效）",
+      "iframes": 0
+    }
+  ],
+  "headers": {
+    "dev.terminal": {
+      "cache-control": "no-store",
+      "connection": "keep-alive",
+      "content-length": "379",
+      "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors http://127.0.0.1:64459",
+      "content-type": "text/html",
+      "cross-origin-opener-policy": "same-origin",
+      "cross-origin-resource-policy": "same-origin",
+      "date": "Thu, 24 Dec 2026 15:49:01 GMT",
+      "etag": "W/\"17b-x+j2Ph/Ti+sON0xMVn9HjUaclNc\"",
+      "keep-alive": "timeout=5",
+      "referrer-policy": "no-referrer",
+      "vary": "Origin",
+      "x-content-type-options": "nosniff"
+    },
+    "dev.shell": {
+      "cache-control": "no-cache",
+      "connection": "keep-alive",
+      "content-length": "686",
+      "content-security-policy": "frame-ancestors 'none'; frame-src http://127.0.0.1:64460",
+      "content-type": "text/html",
+      "date": "Thu, 24 Dec 2026 15:49:01 GMT",
+      "etag": "W/\"2ae-Y6kmbbRNSADrYNh8EysRaAgsTG8\"",
+      "keep-alive": "timeout=5",
+      "vary": "Origin",
+      "x-frame-options": "DENY"
+    },
+    "preview.terminal": {
+      "cache-control": "no-store",
+      "connection": "keep-alive",
+      "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors http://127.0.0.1:64461",
+      "content-type": "text/html",
+      "cross-origin-opener-policy": "same-origin",
+      "cross-origin-resource-policy": "same-origin",
+      "date": "Thu, 24 Dec 2026 15:49:01 GMT",
+      "etag": "W/\"198-8T6IshYuifI+asrktjhnCYVUWwI\"",
+      "keep-alive": "timeout=5",
+      "referrer-policy": "no-referrer",
+      "transfer-encoding": "chunked",
+      "vary": "Origin",
+      "x-content-type-options": "nosniff"
+    },
+    "preview.shell": {
+      "cache-control": "no-store",
+      "connection": "keep-alive",
+      "content-length": "514",
+      "content-security-policy": "frame-ancestors 'none'; frame-src http://127.0.0.1:64462",
+      "content-type": "text/html; charset=utf-8",
+      "date": "Thu, 24 Dec 2026 15:49:01 GMT",
+      "keep-alive": "timeout=5",
+      "vary": "Origin",
+      "x-frame-options": "DENY"
+    }
+  },
+  "chrome": "Chrome/159.0.8154.60",
+  "servers": {},
+  "finishedAt": "2026-12-24T15:49:05.070Z",
+  "serverLogs": [
+    {
+      "label": "shell-dev",
+      "exitCode": null,
+      "stderrTail": "",
+      "stdoutTail": "\n  \u001b[32m\u001b[1mVITE\u001b[22m v8.3.8\u001b[39m  \u001b[2mready in \u001b[0m\u001b[1m511\u001b[22m\u001b[2m\u001b[0m ms\u001b[22m\n\n  \u001b[32m➜\u001b[39m  \u001b[1mLocal\u001b[22m:   \u001b[36mhttp://127.0.0.1:\u001b[1m64459\u001b[22m/\u001b[39m\n"
+    },
+    {
+      "label": "terminal-dev",
+      "exitCode": null,
+      "stderrTail": "\u001b[2m23:49:03\u001b[22m \u001b[31m\u001b[1m[vite]\u001b[22m\u001b[39m \u001b[31mhttp proxy error: /api/session-token\u001b[39m\nError: connect ECONNREFUSED 127.0.0.1:9\n    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1638:16)\n",
+      "stdoutTail": "\n  \u001b[32m\u001b[1mVITE\u001b[22m v8.3.8\u001b[39m  \u001b[2mready in \u001b[0m\u001b[1m477\u001b[22m\u001b[2m\u001b[0m ms\u001b[22m\n\n  \u001b[32m➜\u001b[39m  \u001b[1mLocal\u001b[22m:   \u001b[36mhttp://127.0.0.1:\u001b[1m64460\u001b[22m/\u001b[39m\n"
+    },
+    {
+      "label": "shell-disabled",
+      "exitCode": null,
+      "stderrTail": "",
+      "stdoutTail": "\n  \u001b[32m\u001b[1mVITE\u001b[22m v8.3.8\u001b[39m  \u001b[2mready in \u001b[0m\u001b[1m538\u001b[22m\u001b[2m\u001b[0m ms\u001b[22m\n\n  \u001b[32m➜\u001b[39m  \u001b[1mLocal\u001b[22m:   \u001b[36mhttp://127.0.0.1:\u001b[1m64463\u001b[22m/\u001b[39m\n"
+    },
+    {
+      "label": "shell-preview",
+      "exitCode": null,
+      "stderrTail": "",
+      "stdoutTail": "  \u001b[32m➜\u001b[39m  \u001b[1mLocal\u001b[22m:   \u001b[36mhttp://127.0.0.1:\u001b[1m64461\u001b[22m/\u001b[39m\n"
+    },
+    {
+      "label": "terminal-preview",
+      "exitCode": null,
+      "stderrTail": "",
+      "stdoutTail": "  \u001b[32m➜\u001b[39m  \u001b[1mLocal\u001b[22m:   \u001b[36mhttp://127.0.0.1:\u001b[1m64462\u001b[22m/\u001b[39m\n"
+    }
+  ]
+}

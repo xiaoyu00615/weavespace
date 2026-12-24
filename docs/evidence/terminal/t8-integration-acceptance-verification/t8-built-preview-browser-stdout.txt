@@ -1,0 +1,11 @@
+PASS H06-built-preview-real-shell-and-terminal {"name":"H06-built-preview-real-shell-and-terminal","ok":true,"iframeSrc":"http://127.0.0.1:52588/#project=project-a","sessionId":"30f43bd6-d8c9-4d74-81aa-f4848aff0943","marker":"T8-BUILT-PREVIEW-my1qhj8y","terminalStorage":[0,0],"shellHeaders":{"xFrameOptions":"DENY","csp":"frame-ancestors 'none'; frame-src http://127.0.0.1:52588"},"terminalHeaders":{"xFrameOptions":null,"csp":"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors http://127.0.0.1:52587"},"requestCount":34,"chrome":"Chrome/159.0.8154.60"}
+{
+  "status": "pass",
+  "chrome": "Chrome/159.0.8154.60",
+  "shellOrigin": "http://127.0.0.1:52587",
+  "terminalOrigin": "http://127.0.0.1:52588",
+  "limitations": [
+    "Built preview uses vite preview with production dist and real Host; approval uses trusted injected port, not native Windows dialog.",
+    "Uses temporary workspace store and temporary project roots; no user data touched."
+  ]
+}

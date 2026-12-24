@@ -1,0 +1,9 @@
+PASS H01-external-hint-empty-and-new-panel {"name":"H01-external-hint-empty-and-new-panel","ok":true,"emptyHint":{"tag":"P","role":"note","className":"ws-terminal__external-hint","text":"提示：终端命令直接读写项目目录，不经过回收区，也不会自动同步编辑器草稿；外部修改可能触发编辑器的冲突或刷新提示。"},"panelHint":{"tag":"P","role":"note","className":"ws-terminal__external-hint","text":"提示：终端命令直接读写项目目录，不经过回收区，也不会自动同步编辑器草稿；外部修改可能触发编辑器的冲突或刷新提示。"},"totalHintsOpen":2,"guard":{"state":"known","pendingApprovals":0,"starting":0,"running":0,"closing":0},"sessions":0,"approvalCalls":0,"requestCount":52,"newPanelApiRequests":0,"terminalStorage":[0,0],"iframeSrc":"http://127.0.0.1:53011/#project=project-a","terminalContextCreations":1}
+{
+  "chrome": "Chrome/159.0.8154.60",
+  "requests": 52,
+  "limitations": [
+    "T7-4 browser test mounts the production terminal page in a Shell fixture; it verifies the static hint surface only, not a live terminal session. Real file conflict/refresh/trash behavior is covered by the Windows native integration test.",
+    "Approval port is injected as a deterministic allow function; no session is created in this test so native dialog behavior is unchanged and covered by existing T5 gate 4 evidence."
+  ]
+}

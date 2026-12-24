@@ -1,0 +1,64 @@
+{
+  "scope": "T8 built preview H06: production dist headers/CSP/meta, real built Shell + built terminal page, enable via UI, xterm and CMD session",
+  "status": "pass",
+  "startedAt": "2026-12-24T15:46:00.003Z",
+  "cases": [
+    {
+      "name": "H06-built-preview-real-shell-and-terminal",
+      "ok": true,
+      "iframeSrc": "http://127.0.0.1:52588/#project=project-a",
+      "sessionId": "30f43bd6-d8c9-4d74-81aa-f4848aff0943",
+      "marker": "T8-BUILT-PREVIEW-my1qhj8y",
+      "terminalStorage": [
+        0,
+        0
+      ],
+      "shellHeaders": {
+        "xFrameOptions": "DENY",
+        "csp": "frame-ancestors 'none'; frame-src http://127.0.0.1:52588"
+      },
+      "terminalHeaders": {
+        "xFrameOptions": null,
+        "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors http://127.0.0.1:52587"
+      },
+      "requestCount": 34,
+      "chrome": "Chrome/159.0.8154.60"
+    }
+  ],
+  "limitations": [
+    "Built preview uses vite preview with production dist and real Host; approval uses trusted injected port, not native Windows dialog.",
+    "Uses temporary workspace store and temporary project roots; no user data touched."
+  ],
+  "chrome": "Chrome/159.0.8154.60",
+  "shellOrigin": "http://127.0.0.1:52587",
+  "terminalOrigin": "http://127.0.0.1:52588",
+  "finishedAt": "2026-12-24T15:46:04.682Z",
+  "consoleTail": [],
+  "exceptionTail": [],
+  "networkTail": [
+    "http://127.0.0.1:52588/api/extensions/terminal/status",
+    "http://127.0.0.1:52588/api/extensions/terminal/projects",
+    "http://127.0.0.1:52588/api/extensions/terminal/sessions",
+    "http://127.0.0.1:52588/api/extensions/terminal/settings",
+    "http://127.0.0.1:52588/api/extensions/terminal/create",
+    "http://127.0.0.1:52588/api/extensions/terminal/attach",
+    "http://127.0.0.1:52588/api/extensions/terminal/resize",
+    "http://127.0.0.1:52588/api/extensions/terminal/write",
+    "http://127.0.0.1:52588/api/extensions/terminal/write",
+    "http://127.0.0.1:52588/api/extensions/terminal/write"
+  ],
+  "servers": [
+    {
+      "label": "shell-preview",
+      "exitCode": null,
+      "stderrTail": "",
+      "stdoutTail": "  \u001b[32m➜\u001b[39m  \u001b[1mLocal\u001b[22m:   \u001b[36mhttp://127.0.0.1:\u001b[1m52587\u001b[22m/\u001b[39m\n"
+    },
+    {
+      "label": "terminal-preview",
+      "exitCode": null,
+      "stderrTail": "",
+      "stdoutTail": "  \u001b[32m➜\u001b[39m  \u001b[1mLocal\u001b[22m:   \u001b[36mhttp://127.0.0.1:\u001b[1m52588\u001b[22m/\u001b[39m\n"
+    }
+  ]
+}
