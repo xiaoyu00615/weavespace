@@ -5,7 +5,7 @@
 计划提交：`51f1ea1d`（`docs(terminal): plan T7-4 external hint and T7 closure`）
 实现提交：`054fd887`（`feat(terminal): add T7-4 external change hint`）
 基线：`c07a93b0`（T7-3 证据与 CI 记录完成）
-状态：**T7-4 已完成本地验证与固定提交验证；证据在本目录保留；CI 结论见 §6。未改 `main`、未发布、DSH 关闭、终端默认仍关闭。**
+状态：**T7-4 已完成本地验证、固定提交验证与远端 CI；证据在本目录保留；CI #28 success 见 §6。未改 `main`、未发布、DSH 关闭、终端默认仍关闭。**
 
 ## 1. 交付内容
 
@@ -99,4 +99,19 @@
 ## 6. CI 与远端记录
 
 - 计划提交 `51f1ea1d` 已推送；基线 `c07a93b0` 为 T7-3 CI 记录提交。
-- 实现与测试固定提交 `054fd887`；证据、收口文档与工作流 T7-4 步骤随后续文档提交推送并触发 `TERMINAL-T6 04 UI security surface`（Node 22.23.5，新增 `T7-4 external hint static and security regression tests`、`T7-4 real Chrome external hint test`、`T7-4 real Windows PowerShell conflict integration test` 三步）。CI 运行结论待推送后补记到本文件（见下一提交）。
+- 实现与测试固定提交 `054fd887`；证据、收口文档与工作流 T7-4 步骤提交 `7f9ddf7b`（`docs(terminal): record T7-4 external hint evidence and close T7`）推送后触发 `TERMINAL-T6 04 UI security surface` CI **#28**（run `51611471386`，提交 `7f9ddf7b`，Node 22.23.5）：**success**。关键步骤结果：
+  - `T6-2 real Windows CMD Host process test`：success
+  - `T7-1 project binding pure, allowlist and static tests`：success
+  - `T6-1 real Chrome header and embedding negative controls`：success
+  - `T6-3 real Chrome terminal UI interaction (CMD and PowerShell 5.1)`：success
+  - `T6-4 real Chrome terminal lifecycle, guard and recovery (PowerShell 5.1)`：success
+  - `T7-1 real Chrome project binding hint test`：success
+  - `T7-2 settings contract, store, wire and static tests`：success
+  - `T7-2 real Chrome settings persistence test`：success
+  - `T7-3 deactivation toggle, guard and static tests`：success
+  - `T7-3 real Chrome deactivation conflict matrix test`：success
+  - `T7-4 external hint static and security regression tests`：success
+  - `T7-4 real Chrome external hint test`：success
+  - `T7-4 real Windows PowerShell conflict integration test`：success
+- 本 CI 记录提交仅为文档补记（不改生产代码/测试）；推送后触发的文档提交 CI 结果不改变上述固定提交结论。
+- 未合并 `main`、未发布、未打 tag、未改版本、DSH 关闭、终端默认关闭。

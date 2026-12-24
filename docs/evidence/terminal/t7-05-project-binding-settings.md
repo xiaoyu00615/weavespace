@@ -3,7 +3,7 @@
 日期：2026-12-24
 分支：`wip/terminal-t5-03-closure-20261219`
 范围：`docs/evidence/terminal/t7-05-project-binding-settings-plan.md` 定义的 T7-0..T7-4
-状态：**T7 全部切片已完成并推送；实现/测试固定提交与各切片证据完整；T7-4 CI 结论已记录于 `t7-4-external-hint-closure.md` §6 并在本文 §5 汇总。未合并 `main`、未发布、未打 tag、未改版本号、DSH 关闭、终端默认关闭。**
+状态：**T7 全部切片已完成并推送；实现/测试固定提交、各切片证据与远端 CI 记录完整；T7-4 CI #28 success。未合并 `main`、未发布、未打 tag、未改版本号、DSH 关闭、终端默认关闭。**
 
 ## 1. 05 切片目标与不变边界
 
@@ -28,7 +28,7 @@
 | T7-1 项目绑定通道 | `85500730` | `aeaff9c8`（实现） | `t7-1-project-binding-plan.md`、`t7-1-project-binding.md`、`t7-1-project-binding-verification/` | 真实 Chrome 5/5；hash 仅允许 `/#project=<编码ID>`；CI #15/#18 成功 |
 | T7-2 设置与持久化 | `11a03a68` | `b34de727`（实现）、`68c5a4c9`（`CT-11e` 等价修订） | `t7-2-settings-persistence-plan.md`、`t7-2-settings-persistence.md`、`t7-2-settings-persistence-verification/` | 四字段设置、固定文件存储、`settings`/`settings-save`、设置面板；真实 Chrome 4/4；真实进程 T72-P01；CI #21 成功（run `51388524788`） |
 | T7-3 启停细化与冲突矩阵 | `e9217518`、`205b45f8`（澄清） | `cffdd326`（实现） | `t7-3-deactivation-conflict-plan.md`、`t7-3-deactivation-conflict.md`、`t7-3-deactivation-conflict-verification/` | 二次 guard 复核 + 回滚（`terminal-deactivation.ts` + 注册表接线）；真实 Chrome 6/6；CI #25 成功（run `51397655461`） |
-| T7-4 外部修改提示与收口 | `51f1ea1d` | `054fd887`（实现）；证据/收口/工作流随后续文档提交推送 | `t7-4-external-hint-closure-plan.md`、`t7-4-external-hint-closure.md`、`t7-4-external-hint-closure-verification/` | 固定文案 + `ExternalChangeHint.tsx` + 空态/新建面板；真实 Chrome H01 1/1；真实终端集成 `T74-CONFLICT-01` 1/1；CI 结论见 `t7-4-external-hint-closure.md` §6 |
+| T7-4 外部修改提示与收口 | `51f1ea1d` | `054fd887`（实现）、`7f9ddf7b`（证据/收口/工作流） | `t7-4-external-hint-closure-plan.md`、`t7-4-external-hint-closure.md`、`t7-4-external-hint-closure-verification/` | 固定文案 + `ExternalChangeHint.tsx` + 空态/新建面板；真实 Chrome H01 1/1；真实终端集成 `T74-CONFLICT-01` 1/1；CI #28 成功（run `51611471386`） |
 
 ## 3. 交付摘要
 
@@ -94,7 +94,7 @@ CI（`.github/workflows/terminal-04-ui.yml`，`TERMINAL-T6 04 UI security surfac
 - T7-1：CI #14 在纯文档提交上出现 T6-1 浏览器步骤失败（日志当时无权限下载，首败已如实保留）；#15、#18 均 **success**。
 - T7-2：CI #21（run `51388524788`）**success**，T7-2 纯测试/真实 Chrome 及 T6 回归步骤全部成功。
 - T7-3：CI #25（run `51397655461`，提交 `381d632c`）**success**，T7-3 纯测试/真实 Chrome 及 T6/T7 回归步骤全部成功。
-- T7-4：新增 `T7-4 external hint static and security regression tests`、`T7-4 real Chrome external hint test`、`T7-4 real Windows PowerShell conflict integration test` 三步，位于既有 T7-3 步骤之后；最终运行号与结论见 `t7-4-external-hint-closure.md` §6。
+- T7-4：新增 `T7-4 external hint static and security regression tests`、`T7-4 real Chrome external hint test`、`T7-4 real Windows PowerShell conflict integration test` 三步，位于既有 T7-3 步骤之后；CI **#28**（run `51611471386`，提交 `7f9ddf7b`）**success**，T7-4 三步与 T6/T7 全部回归步骤成功（明细见 `t7-4-external-hint-closure.md` §6）。
 
 ## 6. 首败、偏离与如实记录
 
