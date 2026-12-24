@@ -1,0 +1,58 @@
+TAP version 13
+# Subtest: T63-C01 bootstrap stores token only in closure and calls fixed endpoints
+ok 1 - T63-C01 bootstrap stores token only in closure and calls fixed endpoints
+  ---
+  duration_ms: 87.7336
+  type: 'test'
+  ...
+# Subtest: T63-C02 fixed error mapping never leaks raw exceptions, bodies or token
+ok 2 - T63-C02 fixed error mapping never leaks raw exceptions, bodies or token
+  ---
+  duration_ms: 5.0837
+  type: 'test'
+  ...
+# Subtest: T63-C03 attach decodes split NDJSON frames in order and stops at closed
+ok 3 - T63-C03 attach decodes split NDJSON frames in order and stops at closed
+  ---
+  duration_ms: 3.2369
+  type: 'test'
+  ...
+# Subtest: T63-C04 attach rejects malformed, oversized and over-buffer frames with fixed errors
+ok 4 - T63-C04 attach rejects malformed, oversized and over-buffer frames with fixed errors
+  ---
+  duration_ms: 3.0281
+  type: 'test'
+  ...
+# Subtest: T63-C05 attach drops out-of-order output frames, reports fixed faults and keeps stream alive
+ok 5 - T63-C05 attach drops out-of-order output frames, reports fixed faults and keeps stream alive
+  ---
+  duration_ms: 0.8626
+  type: 'test'
+  ...
+# Subtest: T10-C01 attach accepts a per-stream baseline seq above 1 then enforces contiguous output
+ok 6 - T10-C01 attach accepts a per-stream baseline seq above 1 then enforces contiguous output
+  ---
+  duration_ms: 0.8628
+  type: 'test'
+  ...
+# Subtest: T72-C01 settings client uses fixed endpoints, exact four-field bodies and strict decoding
+ok 7 - T72-C01 settings client uses fixed endpoints, exact four-field bodies and strict decoding
+  ---
+  duration_ms: 2.2418
+  type: 'test'
+  ...
+# Subtest: T63-C06 attach respects external abort without fault and attach HTTP errors map to codes
+ok 8 - T63-C06 attach respects external abort without fault and attach HTTP errors map to codes
+  ---
+  duration_ms: 8.6248
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 242.5499
