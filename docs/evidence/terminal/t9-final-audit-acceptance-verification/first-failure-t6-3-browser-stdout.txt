@@ -1,0 +1,15 @@
+T6-3 UI PASS U01-embed-empty-state
+T6-3 UI PASS U02-new-panel-defaults
+T6-3 UI PASS U03-pending-cancel
+T6-3 UI PASS U04-approval-denied
+T6-3 UI PASS U05-cmd-unicode-io
+T6-3 UI PASS U06-ps-unicode-and-isolation
+T6-3 UI BROWSER FAIL AssertionError [ERR_ASSERTION]: terminal should fill the 800px viewport: {"w":1215,"h":136}
+    at file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/t6-3-terminal-ui-browser.mjs:513:10 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: '==',
+  diff: 'simple'
+}

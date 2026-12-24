@@ -1,0 +1,238 @@
+{
+  "scope": "T7-1 project binding hint: default follows Shell active project, switch without reload, invalid/unauthorized hint ignored, existing session keeps binding",
+  "status": "pass",
+  "startedAt": "2026-12-24T16:15:04.527Z",
+  "cases": [
+    {
+      "name": "P01-default-follows-shell-project",
+      "ok": true,
+      "selected": "project-b",
+      "options": [
+        {
+          "value": "project-a",
+          "label": "项目甲"
+        },
+        {
+          "value": "project-b",
+          "label": "项目乙"
+        }
+      ],
+      "hint": "默认跟随当前项目，可更改",
+      "iframe": "http://127.0.0.1:59286/#project=project-b",
+      "url": {
+        "pathname": "/",
+        "search": "",
+        "hash": "#project=project-b"
+      }
+    },
+    {
+      "name": "P02-switch-project-without-reload",
+      "ok": true,
+      "contextCreations": 1,
+      "markerKept": true,
+      "iframeElementKept": true,
+      "extraSessionCalls": 0,
+      "extraTokenCalls": 0,
+      "selectedAfterA": "project-a",
+      "selectedAfterB": "project-b"
+    },
+    {
+      "name": "P03-invalid-or-unauthorized-hint-ignored",
+      "ok": true,
+      "invalidSrc": "http://127.0.0.1:59286/",
+      "invalidSelected": "project-a",
+      "invalidHint": "默认选中第一项，可更改",
+      "unknownSelected": "project-a",
+      "unknownHint": "默认选中第一项，可更改",
+      "unauthorizedCreate": {
+        "status": 403,
+        "errorCode": "ERR_TERMINAL_PROJECT_UNAVAILABLE"
+      }
+    },
+    {
+      "name": "P04-existing-session-keeps-project-binding",
+      "ok": true,
+      "sessionId": "35f5dea7-46ee-442d-bacc-d998723d3a6a",
+      "beforeSwitchProject": "project-b",
+      "afterSwitchProject": "project-b",
+      "activeTab": "Windows PowerShell 5.1 · 项目乙 · 运行中",
+      "newPanelDefault": "project-a",
+      "markerKept": true,
+      "guard": {
+        "state": "known",
+        "pendingApprovals": 0,
+        "starting": 0,
+        "running": 1,
+        "closing": 0
+      }
+    },
+    {
+      "name": "P05-no-token-leak-or-hidden-io",
+      "ok": true,
+      "iframeSrc": "http://127.0.0.1:59286/#project=project-a",
+      "terminalStorage": [
+        0,
+        0
+      ],
+      "contextsCreated": 2,
+      "requests": 91,
+      "origins": [
+        "http://127.0.0.1:59285",
+        "http://127.0.0.1:59286"
+      ]
+    }
+  ],
+  "limitations": [
+    "T7-1 approval uses a deterministic injected allow port (not the native dialog); real native confirmation remains covered by T5 gate 4 evidence and T6-2 Host tests.",
+    "T7-1 uses the test-allowed memory store with two projects and a test fixture driving production BottomPanelContent -> safe allowlist -> terminal contribution -> TerminalFrame; BottomDock passing state.activeProjectId is asserted by static tests.",
+    "Switching the hint updates the iframe URL fragment only; Chrome real-browser checks prove the document is not reloaded and no extra bootstrap/attach occurs."
+  ],
+  "chrome": "Chrome/159.0.8154.60",
+  "requests": [
+    "http://127.0.0.1:59285/test-fixtures/t7-1-project-binding.html",
+    "http://127.0.0.1:59285/@vite/client",
+    "http://127.0.0.1:59285/test-fixtures/t7-1-project-binding.tsx",
+    "http://127.0.0.1:59285/@react-refresh",
+    "http://127.0.0.1:59285/node_modules/.vite/deps/react.js?v=87dc325e",
+    "http://127.0.0.1:59285/node_modules/.vite/deps/react-dom_client.js?v=87dc325e",
+    "http://127.0.0.1:59285/@fs/D:/Workspace/projects/weavespace/plugins/terminal/client.tsx",
+    "http://127.0.0.1:59285/src/components/dock/BottomPanelContent.tsx",
+    "http://127.0.0.1:59285/node_modules/.vite/deps/react_jsx-dev-runtime.js?v=87dc325e",
+    "http://127.0.0.1:59285/node_modules/.vite/deps/react-DgVJeC5g.js?v=87dc325e",
+    "http://127.0.0.1:59285/@fs/D:/Workspace/projects/weavespace/packages/contracts/project-workbench-regions.ts",
+    "http://127.0.0.1:59285/@fs/D:/Workspace/projects/weavespace/plugins/terminal/ui/terminal-frame.tsx",
+    "http://127.0.0.1:59285/src/capabilities/bottom-panels.ts",
+    "http://127.0.0.1:59285/@fs/D:/Workspace/projects/weavespace/packages/contracts/page-regions.ts",
+    "http://127.0.0.1:59285/@fs/D:/Workspace/projects/weavespace/packages/contracts/terminal-origin.ts",
+    "http://127.0.0.1:59285/@fs/D:/Workspace/projects/weavespace/packages/contracts/terminal-binding.ts",
+    "http://127.0.0.1:59285/@fs/D:/Workspace/projects/weavespace/plugins/terminal/ui/terminal-frame.css",
+    "http://127.0.0.1:59285/src/capabilities/page-regions.ts",
+    "http://127.0.0.1:59285/src/capabilities/primary-page-descriptor.ts",
+    "http://127.0.0.1:59285/node_modules/.vite/deps/react-dom-CFuoV50Q.js?v=87dc325e",
+    "http://127.0.0.1:59285/node_modules/vite/dist/client/env.mjs",
+    "http://127.0.0.1:59286/",
+    "http://127.0.0.1:59286/@vite/client",
+    "http://127.0.0.1:59286/src/main.tsx",
+    "http://127.0.0.1:59285/favicon.ico",
+    "http://127.0.0.1:59286/node_modules/.vite/deps/react-dom_client.js?v=f300d0c8",
+    "http://127.0.0.1:59286/node_modules/@xterm/xterm/css/xterm.css",
+    "http://127.0.0.1:59286/src/App.tsx",
+    "http://127.0.0.1:59286/src/styles.css",
+    "http://127.0.0.1:59286/node_modules/.vite/deps/react_jsx-dev-runtime.js?v=f300d0c8",
+    "http://127.0.0.1:59286/node_modules/.vite/deps/react.js?v=f300d0c8",
+    "http://127.0.0.1:59286/@fs/D:/Workspace/projects/weavespace/packages/contracts/terminal.ts",
+    "http://127.0.0.1:59286/@fs/D:/Workspace/projects/weavespace/packages/contracts/terminal-binding.ts",
+    "http://127.0.0.1:59286/src/terminal-client.ts",
+    "http://127.0.0.1:59286/src/terminal-input.ts",
+    "http://127.0.0.1:59286/src/components/SessionTabs.tsx",
+    "http://127.0.0.1:59286/src/components/NewSessionPanel.tsx",
+    "http://127.0.0.1:59286/src/components/SettingsPanel.tsx",
+    "http://127.0.0.1:59286/src/components/StatusBar.tsx",
+    "http://127.0.0.1:59286/src/components/TerminalViewport.tsx",
+    "http://127.0.0.1:59286/node_modules/.vite/deps/rolldown-runtime-B8NLbhFH.js?v=f300d0c8",
+    "http://127.0.0.1:59286/node_modules/.vite/deps/react-BGmjL7Fo.js?v=f300d0c8",
+    "http://127.0.0.1:59286/src/components/ExternalChangeHint.tsx",
+    "http://127.0.0.1:59286/src/xterm-controller.ts",
+    "http://127.0.0.1:59286/node_modules/vite/dist/client/env.mjs",
+    "http://127.0.0.1:59286/node_modules/.vite/deps/@xterm_xterm.js?v=f300d0c8",
+    "http://127.0.0.1:59286/node_modules/.vite/deps/@xterm_addon-fit.js?v=f300d0c8",
+    "http://127.0.0.1:59286/api/session-token",
+    "http://127.0.0.1:59286/api/extensions/terminal/status",
+    "http://127.0.0.1:59286/api/extensions/terminal/projects",
+    "http://127.0.0.1:59286/api/extensions/terminal/sessions",
+    "http://127.0.0.1:59286/api/extensions/terminal/settings",
+    "http://127.0.0.1:59286/",
+    "http://127.0.0.1:59286/@vite/client",
+    "http://127.0.0.1:59286/src/main.tsx",
+    "http://127.0.0.1:59286/node_modules/.vite/deps/react-dom_client.js?v=f300d0c8",
+    "http://127.0.0.1:59286/node_modules/@xterm/xterm/css/xterm.css",
+    "http://127.0.0.1:59286/src/App.tsx",
+    "http://127.0.0.1:59286/src/styles.css",
+    "http://127.0.0.1:59286/node_modules/.vite/deps/react_jsx-dev-runtime.js?v=f300d0c8",
+    "http://127.0.0.1:59286/node_modules/vite/dist/client/env.mjs",
+    "http://127.0.0.1:59286/node_modules/.vite/deps/react.js?v=f300d0c8",
+    "http://127.0.0.1:59286/@fs/D:/Workspace/projects/weavespace/packages/contracts/terminal.ts",
+    "http://127.0.0.1:59286/@fs/D:/Workspace/projects/weavespace/packages/contracts/terminal-binding.ts",
+    "http://127.0.0.1:59286/src/terminal-client.ts",
+    "http://127.0.0.1:59286/src/terminal-input.ts",
+    "http://127.0.0.1:59286/src/components/SessionTabs.tsx",
+    "http://127.0.0.1:59286/src/components/NewSessionPanel.tsx",
+    "http://127.0.0.1:59286/src/components/SettingsPanel.tsx",
+    "http://127.0.0.1:59286/src/components/StatusBar.tsx",
+    "http://127.0.0.1:59286/src/components/TerminalViewport.tsx",
+    "http://127.0.0.1:59286/node_modules/.vite/deps/rolldown-runtime-B8NLbhFH.js?v=f300d0c8",
+    "http://127.0.0.1:59286/node_modules/.vite/deps/react-BGmjL7Fo.js?v=f300d0c8",
+    "http://127.0.0.1:59286/src/components/ExternalChangeHint.tsx",
+    "http://127.0.0.1:59286/src/xterm-controller.ts",
+    "http://127.0.0.1:59286/node_modules/.vite/deps/@xterm_xterm.js?v=f300d0c8",
+    "http://127.0.0.1:59286/node_modules/.vite/deps/@xterm_addon-fit.js?v=f300d0c8",
+    "http://127.0.0.1:59286/api/session-token",
+    "http://127.0.0.1:59286/api/extensions/terminal/status",
+    "http://127.0.0.1:59286/api/extensions/terminal/projects",
+    "http://127.0.0.1:59286/api/extensions/terminal/sessions",
+    "http://127.0.0.1:59286/api/extensions/terminal/settings",
+    "http://127.0.0.1:59286/api/extensions/terminal/create",
+    "http://127.0.0.1:59286/api/extensions/terminal/attach",
+    "http://127.0.0.1:59286/api/extensions/terminal/resize",
+    "http://127.0.0.1:59286/api/extensions/terminal/write",
+    "http://127.0.0.1:59286/api/extensions/terminal/write",
+    "http://127.0.0.1:59286/api/extensions/terminal/write",
+    "http://127.0.0.1:59286/api/extensions/terminal/write",
+    "http://127.0.0.1:59286/api/extensions/terminal/write",
+    "http://127.0.0.1:59286/api/extensions/terminal/write"
+  ],
+  "servers": [
+    {
+      "label": "shell-dev",
+      "exitCode": null,
+      "stderrTail": "",
+      "stdoutTail": "\n  \u001b[32m\u001b[1mVITE\u001b[22m v8.3.8\u001b[39m  \u001b[2mready in \u001b[0m\u001b[1m475\u001b[22m\u001b[2m\u001b[0m ms\u001b[22m\n\n  \u001b[32m➜\u001b[39m  \u001b[1mLocal\u001b[22m:   \u001b[36mhttp://127.0.0.1:\u001b[1m59285\u001b[22m/\u001b[39m\n"
+    },
+    {
+      "label": "terminal-dev",
+      "exitCode": null,
+      "stderrTail": "",
+      "stdoutTail": "\n  \u001b[32m\u001b[1mVITE\u001b[22m v8.3.8\u001b[39m  \u001b[2mready in \u001b[0m\u001b[1m461\u001b[22m\u001b[2m\u001b[0m ms\u001b[22m\n\n  \u001b[32m➜\u001b[39m  \u001b[1mLocal\u001b[22m:   \u001b[36mhttp://127.0.0.1:\u001b[1m59286\u001b[22m/\u001b[39m\n"
+    }
+  ],
+  "host": "http://127.0.0.1:59287",
+  "terminalOrigin": "http://127.0.0.1:59286",
+  "shellOrigin": "http://127.0.0.1:59285",
+  "finishedAt": "2026-12-24T16:15:12.297Z",
+  "approvalCalls": 1,
+  "consoleTail": [
+    {
+      "type": "debug",
+      "text": "[vite] connecting..."
+    },
+    {
+      "type": "info",
+      "text": "%cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold"
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connected."
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connecting..."
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connected."
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connecting..."
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connected."
+    }
+  ],
+  "exceptionTail": [],
+  "logTail": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "networkFailures": []
+}

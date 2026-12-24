@@ -1,0 +1,6 @@
+T6-5 PASS S01-html-script-injection
+T6-5 PASS S02-osc52-osc8-no-auto-io
+T6-5 PASS S03-long-line-layout
+T6-5 PASS S04-bounded-output-reattach
+T6-5 PASS S05-no-hidden-io-log-storage
+T6-5 UI BROWSER PASS

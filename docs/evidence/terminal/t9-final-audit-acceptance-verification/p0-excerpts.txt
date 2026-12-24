@@ -1,0 +1,19 @@
+commit: b6f896b366bcf4c581370828a082e7eb70d6c7fe
+command: TEMP/TMP/TMPDIR=C:////Users////Administrator////AppData////Local////Temp npm run test:p0
+exit=0
+  ...
+1..3561
+# tests 3561
+# suites 0
+# pass 3558
+# fail 0
+# cancelled 0
+# skipped 2
+# todo 1
+# duration_ms 105906.5836
+--- known local-only difference ---
+terminal pure regression single failure: terminal-native-owner.test.mjs T03CB1-P01 asserts Node v22.23.5; local Node is v22.23.4 (CI uses v22.23.5).
+--- first failures preserved ---
+first-failure-terminal-pure.tap: H02-G2-O03 failed only while P0 ran concurrently (timing); passed on clean rerun.
+first-failure-fault-matrix.tap: T8-F05 saw transient closing phase; T8 test fixed to wait for failed/closed; rerun 7/7.
+first-failure-t6-3-browser-stdout.txt: U07 viewport height 136 observed once; passed alone 11/11.
