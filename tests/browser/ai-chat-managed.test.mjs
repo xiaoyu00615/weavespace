@@ -502,9 +502,9 @@ try{
   await clickText(panel+' button','发送');
   await wait(text('.ws-ai-chat__history','无 Usage 回复'));
   await wait("document.querySelector('[data-ai-session-usage=\"partial\"]')?.textContent.includes('已报告 3/4 轮')");
-  assert.equal(await ev(text('[data-ai-session-usage]','输入 6')),true);
-  assert.equal(await ev(text('[data-ai-session-usage]','输出 4')),true);
-  assert.equal(await ev(text('[data-ai-session-usage]','合计 10')),true);
+  assert.equal(await ev(text('[data-ai-session-usage]','输入 9')),true);
+  assert.equal(await ev(text('[data-ai-session-usage]','输出 6')),true);
+  assert.equal(await ev(text('[data-ai-session-usage]','合计 15')),true);
   assert.equal(await ev(text('[data-ai-session-usage]','未报告 1')),true);
   await shot('session-usage-partial-not-zero');
  });
@@ -515,8 +515,8 @@ try{
   await openPanel();
   await ev("(()=>{const e=document.querySelector('.ws-ai-chat__sessions select');const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(e,"+JSON.stringify(aiux07UsageSession)+");e.dispatchEvent(new Event('change',{bubbles:true}));})()");
   await wait("document.querySelector('.ws-ai-chat__sessions select')?.value==="+JSON.stringify(aiux07UsageSession)+"&&!document.querySelector('.ws-ai-chat textarea')?.disabled");
-  await wait("document.querySelector('[data-ai-session-usage=\"partial\"]')?.textContent.includes('已报告 2/3 轮')");
-  assert.equal(await ev(text('[data-ai-session-usage]','合计 10')),true);
+  await wait("document.querySelector('[data-ai-session-usage=\"partial\"]')?.textContent.includes('已报告 3/4 轮')");
+  assert.equal(await ev(text('[data-ai-session-usage]','合计 15')),true);
   assert.equal(await ev(text('[data-ai-session-usage]','未报告 1')),true);
   await shot('session-usage-partial-after-reload');
  });
