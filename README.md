@@ -2,7 +2,7 @@
 
 **产品版本：V0.1.5-rc.1（个人开发候选）**  
 **产品形态：本地优先、插件化的项目与文件工作台，内置可选的普通 AI 对话。**  
-**状态：PAGE-PLUGIN-00—08 已合入 main；[PR #64](https://github.com/xiaoyu00615/weavespace/pull/64) 合并后固定代码基线 9/9 工作流、22/22 Jobs 通过。09 集成审计与交付见[报告](docs/evidence/page-plugin-09/integration.md)；正式发布 HOLD。**
+**状态：2026-12-25 接管基线：main `9a9e552128ac999f4535acf69e7ad33bf5b9aafa`；T10 功能合并 `bbf9b96b14c2bca8b0e444c09776b47c3642ed3c`。T9 自动化 PASS，T10 两项反馈修复已合入；完整本机人工验收未完成。版本仍 V0.1.5-rc.1，终端默认关闭，DSH 关闭，正式发布 HOLD。**
 
 WeaveSpace 把多个本地项目、文件编辑、工作区布局和插件面板放在同一个工作台中。核心工作台不依赖 AI 才能使用；文件访问与写入由本机 Host、项目授权和存储层管理，Shell 负责呈现与交互。
 
@@ -15,19 +15,20 @@ WeaveSpace 把多个本地项目、文件编辑、工作区布局和插件面板
 - 编辑器行号、自适应顶部文档快选；保留原保存保护。
 - 文档专属菜单、工具栏、离线帮助；Markdown、TXT、JSON 编辑工具与只读图片工具；共享撤销重做。
 - 独立普通 AI Chat：项目会话、供应商与模型配置、文本与用户主动添加的受支持图片、会话统计；不自动读取项目文件。
+- 独立手动 CMD / Windows PowerShell 5.1 终端插件：底部 Dock、独立 Origin、逐会话本机审批、默认关闭；不是文件系统沙箱。
 - Windows 本地托管 Host、原生凭据存储和固定 SHA 版本准备/更新/回滚机制。
 
 ## V0.1 明确不包含
 
 - DSH Agent 执行：DSH 插件保持独立、关闭，`executionEnabled=false`。
 - AI 自动读取项目文件、选区、文件夹、索引或附件。
-- AI 文件编辑、工具调用、Shell 执行、MCP 执行或 Agent loop。独立手动 CMD/PowerShell 终端插件为下一项 V0.1 需求，尚未实现；当前底部 Dock 不是命令执行器。
+- AI 文件编辑、工具调用、Shell 执行、MCP 执行或 Agent loop。上述限制针对 AI，不禁止用户手动终端。
 - 默认开启 LAN、远程访问或云存储 Provider。
 - 对第三方插件提供强进程沙箱。当前插件运行隔离等级必须以实际实现为准，不能把同进程错误边界称为沙箱。
 
 ## V0.1.5 当前使用入口
 
-[V0.1.5 个人候选交付与验收](docs/75_V0.1.5_个人候选交付与验收.md)。当前已验收代码 SHA `951c67041547051109283b2d8c8e197ec0cae1d3`；[PR #64](https://github.com/xiaoyu00615/weavespace/pull/64) 合并后主线 CI 全绿。按手册在原目录更新，沿用原 Store、授权与凭据。09 文档候选另行审查，不等于新版本发布。
+[V0.1.5 个人候选交付与验收](docs/75_V0.1.5_个人候选交付与验收.md)。当前接管代码 SHA `9a9e552128ac999f4535acf69e7ad33bf5b9aafa`；[T10 证据](docs/evidence/terminal/t10-manual-acceptance-fixes.md)。按手册在原目录更新，沿用原 Store、授权与凭据。
 
 ## V0.1.2 历史使用入口
 
@@ -69,6 +70,7 @@ WeaveSpace 把多个本地项目、文件编辑、工作区布局和插件面板
 ## 仓库结构
 
 - `apps/shell`：React/Vite 工作台界面。
+- `apps/terminal`：独立终端界面。
 - `apps/server`：本机 Host、项目授权、资源与会话服务。
 - `packages`：contracts、command、permission、storage、document、plugin-runtime、project-registry、AI 与 observability 等基础模块。
 - `plugins`：markdown、plaintext、json-tools、image-viewer、ai-chat、dsh-ai、workspace-summary、dock-status 等插件。
