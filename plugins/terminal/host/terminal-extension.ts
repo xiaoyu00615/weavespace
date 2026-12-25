@@ -57,17 +57,17 @@ export function createTerminalExtension(options: TerminalExtensionOptions): Loca
           return controller.sessions();
         case 'settings': {
           const result = await controller.settings();
-          if (!request.isAuthorized() && !request.signal.aborted) return forbidden();
+          if (!request.isAuthorized() || request.signal.aborted) return forbidden();
           return result;
         }
         case 'settings-save': {
           const result = await controller.saveSettings(decoded.value as TerminalSettings);
-          if (!request.isAuthorized() && !request.signal.aborted) return forbidden();
+          if (!request.isAuthorized() || request.signal.aborted) return forbidden();
           return result;
         }
         case 'create': {
           const result = await controller.create(decoded.value as TerminalCreateIntent);
-          if (!request.isAuthorized() && !request.signal.aborted) return forbidden();
+          if (!request.isAuthorized() || request.signal.aborted) return forbidden();
           return result;
         }
         case 'write':
@@ -78,7 +78,7 @@ export function createTerminalExtension(options: TerminalExtensionOptions): Loca
           return controller.interrupt(decoded.value as TerminalAddressRequest);
         case 'close': {
           const result = await controller.closeSession((decoded.value as TerminalCloseRequest).sessionId);
-          if (!request.isAuthorized() && !request.signal.aborted) return forbidden();
+          if (!request.isAuthorized() || request.signal.aborted) return forbidden();
           return result;
         }
         case 'attach': {
@@ -92,7 +92,7 @@ export function createTerminalExtension(options: TerminalExtensionOptions): Loca
           if (result.httpStatus === 200 && result.streamHandled === true) {
             return Object.freeze({httpStatus: 200, body: null, streamHandled: true as const});
           }
-          if (!request.isAuthorized() && !request.signal.aborted) return forbidden();
+          if (!request.isAuthorized() || request.signal.aborted) return forbidden();
           return result;
         }
         default:
