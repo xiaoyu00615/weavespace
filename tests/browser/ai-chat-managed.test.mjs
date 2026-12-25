@@ -395,11 +395,12 @@ try{
   const histories=[],metricSnapshots=[];
   for(const session of sessions){
    await ev("(()=>{const e=document.querySelector('.ws-ai-chat__sessions select');const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(e,"+JSON.stringify(session)+");e.dispatchEvent(new Event('change',{bubbles:true}));})()");
-   await wait("document.querySelector('.ws-ai-chat__sessions select').value==="+JSON.stringify(session)+"&&document.querySelectorAll('.ws-ai-chat__history article').length===2&&!document.querySelector('.ws-ai-chat textarea').disabled");
+    const expectedArticles=await ev("document.querySelector('.ws-ai-chat__history').textContent.includes('DSH 面板激活期间的普通聊天负对照')")?3:2;
+    await wait("document.querySelector('.ws-ai-chat__sessions select').value==="+JSON.stringify(session)+"&&document.querySelectorAll('.ws-ai-chat__history article').length==="+expectedArticles+"&&!document.querySelector('.ws-ai-chat textarea').disabled");
    histories.push(await ev("document.querySelector('.ws-ai-chat__history').textContent"));
    metricSnapshots.push(await ev("Array.from(document.querySelectorAll('.ws-ai-turn__metrics'),e=>({state:e.dataset.aiMetricsState,text:e.textContent}))"));
   }
-  assert.ok(histories.some(h=>h.includes('浏览器验收问题')));assert.ok(histories.some(h=>h.includes('第二个会话的草稿')));
+  assert.ok(histories.some(h=>h.includes('浏览器验收问题')));assert.ok(histories.some(h=>h.includes('第二个会话的草稿')));assert.ok(histories.some(h=>h.includes('DSH 面板激活期间的普通聊天负对照')),'B05 extra chat turn must survive browser reload');
   assert.ok(metricSnapshots.flat().some(m=>m.state==='recorded'&&m.text.includes('输入 3')&&m.text.includes('输出 2')&&m.text.includes('合计 5')),'reopened session must restore provider usage sidecar');
   await shot('reloaded-project-history');
  });
