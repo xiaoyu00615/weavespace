@@ -23,8 +23,9 @@ test('DSH-VERIFY-02-01 accepts only the exact blocked v1 status contract',async(
   const request=mock.calls.find(x=>x.url==='/api/extensions/ai/agent-status');
   assert.ok(request?.init);
   assert.equal(request.init.method,'POST');
-  assert.equal(typeof request.init.body,'string');
-  assert.deepEqual(JSON.parse(request.init.body),{projectId:'project-1'});
+  const body=request.init.body;
+  if(typeof body!=='string')throw new TypeError('expected serialized agent status request body');
+  assert.deepEqual(JSON.parse(body),{projectId:'project-1'});
  }finally{mock.restore();}
 });
 test('DSH-VERIFY-02-02 rejects optimistic, unknown, malformed and mismatched status responses',async()=>{
