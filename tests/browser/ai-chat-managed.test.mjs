@@ -514,7 +514,8 @@ try{
   await wait("performance.timeOrigin!=="+JSON.stringify(old)+"&&window.__wsLifecycle?.()?.mode==='live'&&!!document.querySelector('#workbench-nav-projects')");
   await openPanel();
   await ev("(()=>{const e=document.querySelector('.ws-ai-chat__sessions select');const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(e,"+JSON.stringify(aiux07UsageSession)+");e.dispatchEvent(new Event('change',{bubbles:true}));})()");
-  await wait("document.querySelector('.ws-ai-chat__sessions select')?.value==="+JSON.stringify(aiux07UsageSession)+"&&document.querySelector('[data-ai-session-usage=\"partial\"]')?.textContent.includes('已报告 2/3 轮')");
+  await wait("document.querySelector('.ws-ai-chat__sessions select')?.value==="+JSON.stringify(aiux07UsageSession)+"&&!document.querySelector('.ws-ai-chat textarea')?.disabled");
+  await wait("document.querySelector('[data-ai-session-usage=\"partial\"]')?.textContent.includes('已报告 2/3 轮')");
   assert.equal(await ev(text('[data-ai-session-usage]','合计 10')),true);
   assert.equal(await ev(text('[data-ai-session-usage]','未报告 1')),true);
   await shot('session-usage-partial-after-reload');
