@@ -21,7 +21,9 @@ test('DSH-VERIFY-02-01 accepts only the exact blocked v1 status contract',async(
   assert.deepEqual(await client.status('project-1',controller.signal),blocked);
   assert.equal(mock.calls.filter(x=>x.url==='/api/extensions/ai/agent-status').length,1);
   const request=mock.calls.find(x=>x.url==='/api/extensions/ai/agent-status');
+  assert.ok(request?.init);
   assert.equal(request.init.method,'POST');
+  assert.equal(typeof request.init.body,'string');
   assert.deepEqual(JSON.parse(request.init.body),{projectId:'project-1'});
  }finally{mock.restore();}
 });
