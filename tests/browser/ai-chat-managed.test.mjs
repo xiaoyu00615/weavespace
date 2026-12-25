@@ -296,6 +296,16 @@ try{
   assert.ok(report.responses.some(q=>q.path==='/api/extensions/ai/agent-status'&&q.status===200));
   await shot('agent-blocked');
   await click('.ws-side-dock [aria-label="AI 对话"]');await wait(text('.ws-ai-chat__history','验收回复'));
+  // Keep the DSH panel active while proving the ordinary chat path can complete another turn.
+  const sendsBefore=report.requests.filter(q=>q.path==='/api/extensions/ai/send').length;
+  await fill('.ws-ai-chat textarea','DSH 面板激活期间的普通聊天负对照');
+  await wait("document.querySelector('.ws-ai-composer__send')?.disabled===false");
+  await clickText('.ws-ai-chat button','发送');
+  await wait("document.querySelectorAll('.ws-ai-chat__message--assistant [data-ai-chars]').length>=2");
+  await wait("document.querySelector('.ws-ai-chat textarea')?.value===''&&!document.querySelector('.ws-ai-chat textarea')?.disabled");
+  const sendsAfter=report.requests.filter(q=>q.path==='/api/extensions/ai/send').length;
+  assert.equal(sendsAfter,sendsBefore+1,'ordinary AI Chat must complete an additional send while DSH panel is active');
+  assert.ok(await ev("document.querySelector('.ws-ai-chat__history').textContent.includes('DSH 面板激活期间的普通聊天负对照')"));
   await click('#workbench-nav-plugins');await wait(exists('[data-plugin-select="weavespace.dsh-ai"]'));await click('[data-plugin-select="weavespace.dsh-ai"]');await wait(exists(toggle));await click(toggle);
   await wait('document.querySelector('+JSON.stringify(toggle)+')?.dataset.active==="false"');
   await click('#workbench-nav-projects');await wait('!document.querySelector('+JSON.stringify(rail)+')');
