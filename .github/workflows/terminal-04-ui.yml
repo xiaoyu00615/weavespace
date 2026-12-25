@@ -2,7 +2,35 @@ name: WeaveSpace TERMINAL-T6 04 UI security surface
 
 on:
   push:
-    branches: [wip/terminal-t5-03-closure-20261219, wip/terminal-t8-integration-20261224]
+    branches: [wip/terminal-t5-03-closure-20261219, wip/terminal-t8-integration-20261224, main]
+    paths:
+      - 'apps/**'
+      - 'plugins/**'
+      - 'packages/**'
+      - 'contracts/**'
+      - 'config/**'
+      - 'tools/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+      - '.github/workflows/terminal-04-ui.yml'
+      - 'docs/evidence/terminal/**'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/**'
+      - 'plugins/**'
+      - 'packages/**'
+      - 'contracts/**'
+      - 'config/**'
+      - 'tools/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+      - '.github/workflows/terminal-04-ui.yml'
+      - 'docs/evidence/terminal/**'
   workflow_dispatch:
 
 permissions:
@@ -60,6 +88,11 @@ jobs:
           $rc=$LASTEXITCODE
           "$rc" | Set-Content "$env:SPIKE_EVIDENCE/pure-exit-code.txt"
           if ($rc -ne 0) { throw 'pure contract tests failed' }
+      - name: CI-01 and T9 static regression contracts
+        run: |
+          $ErrorActionPreference='Stop'
+          node --test tests/spikes/terminal/ui/t9-final-audit-static.test.mjs 2>&1 | Tee-Object "$env:SPIKE_EVIDENCE/ci01-t9.tap"
+          if ($LASTEXITCODE -ne 0) { throw 'CI-01/T9 static contracts failed' }
       - name: Build terminal native launcher for T6-2 real process test
         run: |
           $ErrorActionPreference='Stop'
