@@ -395,7 +395,7 @@ try{
   const histories=[],metricSnapshots=[];
   for(const session of sessions){
    await ev("(()=>{const e=document.querySelector('.ws-ai-chat__sessions select');const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(e,"+JSON.stringify(session)+");e.dispatchEvent(new Event('change',{bubbles:true}));})()");
-    await wait("document.querySelector('.ws-ai-chat__sessions select').value==="+JSON.stringify(session)+"&&(document.querySelectorAll('.ws-ai-chat__history article').length===2||document.querySelectorAll('.ws-ai-chat__history article').length===3)&&!document.querySelector('.ws-ai-chat textarea').disabled");
+   await wait("document.querySelector('.ws-ai-chat__sessions select').value==="+JSON.stringify(session)+"&&!document.querySelector('.ws-ai-chat textarea').disabled");
     const history=await ev("document.querySelector('.ws-ai-chat__history').textContent");
     const articleCount=await ev("document.querySelectorAll('.ws-ai-chat__history article').length");
     assert.equal(articleCount,history.includes('DSH 面板激活期间的普通聊天负对照')?3:2,'restored session turn count must match its persisted content');
