@@ -1,6 +1,8 @@
 # WeaveSpace 文档中心
 
-**当前候选版本：V0.1.5-rc.1（个人开发）。** [V0.1.5 个人候选交付与验收](75_V0.1.5_个人候选交付与验收.md)；PAGE-PLUGIN-00—08 已合入 main；当前交付状态见 [00](00_基线状态与裁决.md) 与 [PAGE-PLUGIN-09 集成审计](evidence/page-plugin-09/integration.md)，PR #29/#38 为历史阶段。V0.1.1—V0.1.4 文档属于历史。
+2026-12-25 接管基线：main `9a9e552128ac999f4535acf69e7ad33bf5b9aafa`；T10 功能合并 `bbf9b96b14c2bca8b0e444c09776b47c3642ed3c`。T9 自动化 PASS，T10 两项反馈修复已合入；完整本机人工验收未完成。版本仍 V0.1.5-rc.1，终端默认关闭，DSH 关闭，正式发布 HOLD。 详见 [T9](evidence/terminal/t9-final-audit-acceptance.md) 与 [T10](evidence/terminal/t10-manual-acceptance-fixes.md)。
+
+当前任务见 [42](42_后续版本路线图.md)，风险见 [43](43_V0.1_验收证据与风险清单.md)，交付见 [75](75_V0.1.5_个人候选交付与验收.md)。
 
 ## 当前必读
 
