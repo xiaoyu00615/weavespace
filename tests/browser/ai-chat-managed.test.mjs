@@ -398,7 +398,7 @@ try{
    await wait("document.querySelector('.ws-ai-chat__sessions select').value==="+JSON.stringify(session)+"&&!document.querySelector('.ws-ai-chat textarea').disabled");
     const history=await ev("document.querySelector('.ws-ai-chat__history').textContent");
     const articleCount=await ev("document.querySelectorAll('.ws-ai-chat__history article').length");
-    assert.equal(articleCount,history.includes('DSH 面板激活期间的普通聊天负对照')?3:2,'restored session turn count must match its persisted content');
+    assert.equal(articleCount,history.includes('DSH 面板激活期间的普通聊天负对照')?4:2,'restored message count must match the persisted user/assistant messages (two completed turns or one)');
     histories.push(history);
    metricSnapshots.push(await ev("Array.from(document.querySelectorAll('.ws-ai-turn__metrics'),e=>({state:e.dataset.aiMetricsState,text:e.textContent}))"));
   }
