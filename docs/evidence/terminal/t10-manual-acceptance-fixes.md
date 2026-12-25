@@ -3,9 +3,9 @@
 日期：2026-12-25
 分支：`wip/terminal-t10-manual-fixes-20261225`
 基线：`main` `08b47b89`
-修复提交：`c938d397`（回归测试）、`51458044`（生产修复）
+修复提交：`c938d397`（回归测试）、`51458044`（生产修复）；合并提交：`bbf9b96b`（`--no-ff` 合入 `main` 并推送）
 计划：`docs/evidence/terminal/t10-manual-acceptance-fixes-plan.md`
-状态：**两个用户反馈问题已定位、修复并通过本地回归；尚未合入 `main`，尚未推送；等待用户确认后合入。T9 仍记为“自动化审计 PASS，人工验收仅基础部分通过、完整清单未测完”。**
+状态：**两个用户反馈问题已定位、修复并通过本地与主线 CI 回归；`merge bbf9b96b` 已合入 `main` 并推送，8/8 工作流 success（§5）。T9 仍记为“自动化审计 PASS，人工验收仅基础部分通过、完整清单未测完”。**
 
 ## 1. 根因与修复
 
@@ -48,6 +48,22 @@
 ## 4. 边界与待办
 
 - 本机完整人工验收（§7 全清单，含真实 Windows 原生审批对话框逐项点击、中文输入、复制、调整大小、Ctrl+C、设置持久化、停用守卫、外部修改冲突、DSH 关闭）用户尚未全部完成，不将本轮记作 T9 人工验收最终通过。
-- 尚未合入 `main`、未推送、未触发主线 CI；合入后需按实际运行结果记录 CI，不提前宣称通过。
+- 已按用户确认合入 `main` 并推送（`bbf9b96b`）；该提交上 8/8 工作流 success（§5）；后续纯文档提交触发的 CI 以实际运行记录为准，不在此冒充已核对。
 - 已知取舍：已结束会话的只读输出在刷新后不恢复（Host 仍保留历史记录，但页面不再展示）；如未来需要恢复历史输出，应另立切片设计受控的 Host 移除/历史接口，不在本补丁中扩大契约。
 - 未改版本号（仍 `0.1.5-rc.1`）、未移动/新增标签、未发布，DSH 保持关闭，终端默认关闭。
+
+## 5. 主线 CI 结果（`bbf9b96b`）
+
+| 工作流 | Run ID | 结果 |
+| --- | ---: | --- |
+| WeaveSpace V0.1 developer launcher | `51693350219` | **success** |
+| WeaveSpace V0.1 AI provider settings | `51693350215` | **success** |
+| WeaveSpace DOC-TOOLS focused contracts | `51693350173` | **success** |
+| WeaveSpace DOC-TOOLS native editor | `51693350235` | **success** |
+| WeaveSpace MR3 startup race | `51693350191` | **success** |
+| WeaveSpace REL-FINAL-03A security RED | `51693350158` | **success** |
+| WeaveSpace REL-01 updater contracts | `51693350164` | **success** |
+| WeaveSpace V01 AI Chat Release R1 | `51693350211` | **success** |
+
+- 8/8 工作流 success；原始核对记录：`t10-manual-acceptance-fixes-verification/main-ci.txt`。
+- 未改版本号、未移动/新增标签、未发布；DSH 关闭；终端默认关闭。
