@@ -48,7 +48,7 @@ test('T72-S02 Host startup and extension wire the trusted storeDir and guarded s
   assert.match(extension, /'settings-save'/);
   assert.match(extension, /controller\.settings\s*\(/);
   assert.match(extension, /controller\.saveSettings\s*\(/);
-  assert.match(extension, /if \(!request\.isAuthorized\(\) && !request\.signal\.aborted\) return forbidden\(\);/);
+  assert.match(extension, /if \(!request\.isAuthorized\(\) \|\| request\.signal\.aborted\) return forbidden\(\);/);
 
   const wire = read('plugins/terminal/host/terminal-wire.ts');
   assert.match(wire, /'settings'/);

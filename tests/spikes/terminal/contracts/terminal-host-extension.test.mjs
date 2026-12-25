@@ -293,3 +293,71 @@ test('T62-H04 guard body/auth validation and host-close fail-closed',async()=>{
     assert.equal((await call(host,'/api/terminal/guard',{}, {token,origin:terminalOrigin,site:'same-origin'})).status,200);
   }finally{await host.close();}
 });
+
+
+test('SEC-ASYNC-01-R01 aborted request never receives a successful post-await result',async()=>{
+  const controller=new AbortController();
+  const direct=createTerminalExtension({console:{
+    async settings(){controller.abort();return {httpStatus:200,body:{status:'ok',settings:{defaultProfileId:null,followActiveProject:true,fontSize:13,cursorBlink:false}}};}
+  },terminalOrigin});
+  const result=await direct.handlePost('/api/extensions/terminal/settings',{},{
+    clientKey:'k',isAuthorized:()=>true,signal:controller.signal,stream(){},
+    origin:terminalOrigin,secFetchSite:'same-origin'
+  });
+  assert.equal(result.httpStatus,403,'an aborted request must not return protected settings');
+  assert.deepEqual(result.body,{status:'error',errorCode:'ERR_TERMINAL_FORBIDDEN'});
+});
+
+
+// Deterministic post-await boundary matrix; no timers or native process fixtures.
+for (const [action,method,body] of [
+  ['settings','settings',{}],
+  ['settings-save','saveSettings',{defaultProfileId:null,followActiveProject:true,fontSize:13,cursorBlink:false}],
+  ['create','create',intent],
+  ['close','closeSession',{sessionId:'fixture-session'}],
+  ['attach','attach',{sessionId:'fixture-session',generation:1}]
+]) {
+  test('SEC-ASYNC-01-R02 '+action+' post-await authorization matrix',async()=>{
+    for(const [abort,revoke] of [[false,false],[true,false],[false,true],[true,true]]) {
+      const gate=deferred(), entered=deferred(), controller=new AbortController();
+      let allowed=true, calls=0;
+      const reply={httpStatus:200,body:{status:'ok'}};
+      const direct=createTerminalExtension({console:{async [method](){
+        calls++;entered.resolve();await gate.promise;return reply;
+      }},terminalOrigin});
+      const pending=direct.handlePost('/api/extensions/terminal/'+action,body,{
+        clientKey:'k',isAuthorized:()=>allowed,signal:controller.signal,stream(){assert.fail('unexpected stream');},
+        origin:terminalOrigin,secFetchSite:'same-origin'
+      });
+      // Race against early return so an invalid fixture fails instead of hanging.
+      await Promise.race([entered.promise,pending.then(()=>assert.fail('controller not entered'))]);
+      if(revoke)allowed=false;
+      if(abort)controller.abort();
+      gate.resolve();
+      assert.deepEqual(await pending,abort||revoke?
+        {httpStatus:403,body:{status:'error',errorCode:'ERR_TERMINAL_FORBIDDEN'}}:reply);
+      assert.equal(calls,1);
+    }
+  });
+}
+
+test('SEC-ASYNC-01-R03 attach blocks subsequent events after abort or revocation',async()=>{
+  for(const mode of ['abort','revoke','both']){
+    const controller=new AbortController(), events=[];
+    let allowed=true;
+    const direct=createTerminalExtension({console:{async attach(address,emit,signal){
+      assert.equal(signal,controller.signal);
+      emit({type:'attached'});
+      if(mode!=='abort')allowed=false;
+      if(mode!=='revoke')controller.abort();
+      assert.throws(()=>emit({type:'output',text:'must-not-escape'}),/extension disconnected/);
+      return {httpStatus:200,body:null,streamHandled:true};
+    }},terminalOrigin});
+    const result=await direct.handlePost('/api/extensions/terminal/attach',{sessionId:'fixture-session',generation:1},{
+      clientKey:'k',isAuthorized:()=>allowed,signal:controller.signal,stream:event=>events.push(event),
+      origin:terminalOrigin,secFetchSite:'same-origin'
+    });
+    assert.deepEqual(events,[{type:'attached'}]);
+    assert.deepEqual(result,{httpStatus:200,body:null,streamHandled:true});
+  }
+});
