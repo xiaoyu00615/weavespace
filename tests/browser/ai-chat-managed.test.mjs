@@ -8,7 +8,7 @@ if(!url||new URL(url).hostname!=='127.0.0.1'||!Number.isInteger(port)||!dir)thro
 mkdirSync(dir,{recursive:true});
 const report={scope:'actual Shell + managed Host + native session storage; synthetic upstream/vault, no real provider',head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cases:[],snapshots:[],requests:[],responses:[],networkEnd:[]};
 let ws,seq=0,exit=2;
-let discardDecision=null,discardDialogs=0,stageDecision=null,stageDialogs=0,dialogError=null,denyRead=false,readDenials=0,denyCatalog=false,catalogDenials=0;
+let discardDecision=null,discardDialogs=0,stageDecision=null,stageDialogs=0,dialogError=null,denyRead=false,readDenials=0,denyCatalog=false,catalogDenials=0,denyAgentStatus=false,agentStatusDenials=0;
 let aiux07UsageSession=null;
 const historyReadPaths=['/api/extensions/ai/read-turns','/api/extensions/ai/read-image-turns','/api/extensions/ai/read'];
 const turnSendPaths=['/api/extensions/ai/send','/api/extensions/ai/send-images'];
@@ -73,6 +73,8 @@ try{
    const id=m.params.requestId;
    if(denyCatalog&&new URL(m.params.request.url).pathname==='/api/extensions/ai/model-catalog-state'){
     catalogDenials++;void send('Fetch.fulfillRequest',{requestId:id,responseCode:503,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({status:'unavailable'})).toString('base64')});
+   }else if(denyAgentStatus&&new URL(m.params.request.url).pathname==='/api/extensions/ai/agent-status'){
+    agentStatusDenials++;void send('Fetch.fulfillRequest',{requestId:id,responseCode:503,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({status:'unavailable'})).toString('base64')});
    }else if(denyRead&&historyReadPaths.includes(new URL(m.params.request.url).pathname)){
     readDenials++;
     void send('Fetch.fulfillRequest',{requestId:id,responseCode:503,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({status:'unavailable'})).toString('base64')});
@@ -295,7 +297,25 @@ try{
   assert.equal(await ev('document.querySelector('+JSON.stringify(agent)+')?.querySelector("textarea")===null'),true);
   assert.ok(report.responses.some(q=>q.path==='/api/extensions/ai/agent-status'&&q.status===200));
   await shot('agent-blocked');
+  denyAgentStatus=true;await send('Fetch.enable',{patterns:[{urlPattern:'*/api/extensions/ai/agent-status',requestStage:'Request'}]});
+  await click(agent+' button[aria-label="刷新 Agent 状态"]');
+  await wait(text(agent,'当前项目的 Agent 状态未确认或未授权'));
+  assert.equal(await ev('document.querySelector('+JSON.stringify(agent)+')?.dataset.execution'),'blocked');
+  assert.equal(await ev('document.querySelector('+JSON.stringify(agent)+')?.querySelector("textarea")===null'),true);
+  assert.equal(agentStatusDenials,1,'Agent status failure must be injected exactly once');
+  assert.ok(report.responses.some(q=>q.path==='/api/extensions/ai/agent-status'&&q.status===503));
+  denyAgentStatus=false;await send('Fetch.disable');
   await click('.ws-side-dock [aria-label="AI 对话"]');await wait(text('.ws-ai-chat__history','验收回复'));
+  // Keep the DSH panel active while proving the ordinary chat path can complete another turn.
+  const sendsBefore=report.requests.filter(q=>q.path==='/api/extensions/ai/send').length;
+  await fill('.ws-ai-chat textarea','DSH 面板激活期间的普通聊天负对照');
+  await wait("document.querySelector('.ws-ai-composer__send')?.disabled===false");
+  await clickText('.ws-ai-chat button','发送');
+  await wait("document.querySelectorAll('.ws-ai-chat__message--assistant [data-ai-chars]').length>=2");
+  await wait("document.querySelector('.ws-ai-chat textarea')?.value===''&&!document.querySelector('.ws-ai-chat textarea')?.disabled");
+  const sendsAfter=report.requests.filter(q=>q.path==='/api/extensions/ai/send').length;
+  assert.equal(sendsAfter,sendsBefore+1,'ordinary AI Chat must complete an additional send while DSH panel is active');
+  assert.ok(await ev("document.querySelector('.ws-ai-chat__history').textContent.includes('DSH 面板激活期间的普通聊天负对照')"));
   await click('#workbench-nav-plugins');await wait(exists('[data-plugin-select="weavespace.dsh-ai"]'));await click('[data-plugin-select="weavespace.dsh-ai"]');await wait(exists(toggle));await click(toggle);
   await wait('document.querySelector('+JSON.stringify(toggle)+')?.dataset.active==="false"');
   await click('#workbench-nav-projects');await wait('!document.querySelector('+JSON.stringify(rail)+')');
@@ -372,14 +392,21 @@ try{
   assert.equal(await ev("JSON.parse(localStorage.getItem('ws:preferences:v1:plugins')).overrides['weavespace.ai-chat']"),true);
   const sessions=await ev("Array.from(document.querySelector('.ws-ai-chat__sessions select').options).map(x=>x.value).filter(Boolean)");
   assert.equal(sessions.length,2);
-  const histories=[],metricSnapshots=[];
+  const histories=[],metricSnapshots=[];let restoredUsageSession=null;
   for(const session of sessions){
    await ev("(()=>{const e=document.querySelector('.ws-ai-chat__sessions select');const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(e,"+JSON.stringify(session)+");e.dispatchEvent(new Event('change',{bubbles:true}));})()");
-   await wait("document.querySelector('.ws-ai-chat__sessions select').value==="+JSON.stringify(session)+"&&document.querySelectorAll('.ws-ai-chat__history article').length===2&&!document.querySelector('.ws-ai-chat textarea').disabled");
-   histories.push(await ev("document.querySelector('.ws-ai-chat__history').textContent"));
-   metricSnapshots.push(await ev("Array.from(document.querySelectorAll('.ws-ai-turn__metrics'),e=>({state:e.dataset.aiMetricsState,text:e.textContent}))"));
+   await wait("document.querySelector('.ws-ai-chat__sessions select').value==="+JSON.stringify(session)+"&&!document.querySelector('.ws-ai-chat textarea').disabled");
+    const history=await ev("document.querySelector('.ws-ai-chat__history').textContent");
+    const articleCount=await ev("document.querySelectorAll('.ws-ai-chat__history article').length");
+    assert.equal(articleCount,history.includes('DSH 面板激活期间的普通聊天负对照')?4:2,'restored message count must match the persisted user/assistant messages (two completed turns or one)');
+    histories.push(history);
+   const metrics=await ev("Array.from(document.querySelectorAll('.ws-ai-turn__metrics'),e=>({state:e.dataset.aiMetricsState,text:e.textContent}))");
+   metricSnapshots.push(metrics);
+   if(metrics.some(m=>m.state==='recorded'&&m.text.includes('输入 3')&&m.text.includes('输出 2')&&m.text.includes('合计 5')))restoredUsageSession=session;
   }
-  assert.ok(histories.some(h=>h.includes('浏览器验收问题')));assert.ok(histories.some(h=>h.includes('第二个会话的草稿')));
+  assert.ok(restoredUsageSession,'the session with the persisted provider usage sidecar must be identified after reload');
+  aiux07UsageSession=restoredUsageSession;
+  assert.ok(histories.some(h=>h.includes('浏览器验收问题')));assert.ok(histories.some(h=>h.includes('第二个会话的草稿')));assert.ok(histories.some(h=>h.includes('DSH 面板激活期间的普通聊天负对照')),'B05 extra chat turn must survive browser reload');
   assert.ok(metricSnapshots.flat().some(m=>m.state==='recorded'&&m.text.includes('输入 3')&&m.text.includes('输出 2')&&m.text.includes('合计 5')),'reopened session must restore provider usage sidecar');
   await shot('reloaded-project-history');
  });
@@ -426,8 +453,10 @@ try{
 
  await test('B10-session-usage-and-context-preview-stay-truthful-and-keep-composer-at-bottom',async()=>{
   await openPanel();
-  await wait("document.querySelector('[data-ai-session-usage=complete]')!==null");
-  aiux07UsageSession=await ev("document.querySelector('.ws-ai-chat__sessions select').value");
+  if(await ev("document.querySelector('.ws-ai-chat__sessions select').value")!==aiux07UsageSession){
+   await ev("(()=>{const e=document.querySelector('.ws-ai-chat__sessions select');const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(e,"+JSON.stringify(aiux07UsageSession)+");e.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  }
+  await wait("document.querySelector('.ws-ai-chat__sessions select')?.value==="+JSON.stringify(aiux07UsageSession)+"&&document.querySelector('[data-ai-session-usage=complete]')!==null");
   assert.equal(await ev("document.querySelector('[data-ai-session-summary=complete]')!==null"),true);
   // Compact by default. Opening details must not shrink the scrollable history.
   const collapsed=await ev("(()=>{const d=document.querySelector('.ws-ai-session-summary__details'),h=document.querySelector('.ws-ai-history-frame');return {open:d.open,height:d.getBoundingClientRect().height,history:h.getBoundingClientRect().height,detailVisible:!!d.querySelector('.ws-ai-session-summary__detail-body').getClientRects().length&&d.open}})()");
@@ -438,7 +467,7 @@ try{
   await shot('compact-usage-expanded');
   await click('.ws-ai-session-summary__compact');await wait("!document.querySelector('.ws-ai-session-summary__details').open");
   const summary=await ev("document.querySelector('.ws-ai-session-summary')?.textContent||''");
-  assert.ok(summary.includes('输入 3')&&summary.includes('输出 2')&&summary.includes('合计 5 Token'));
+  assert.ok(summary.includes('输入 6')&&summary.includes('输出 4')&&summary.includes('合计 10 Token'));
   assert.ok(summary.includes('模型 Token 窗口：未提供'));
   assert.equal(await ev("document.querySelector('[role=progressbar]')===null"),true);
   assert.equal(await ev("document.querySelector('.ws-ai-session-summary')?.textContent.includes('%')"),false);
@@ -462,20 +491,20 @@ try{
  await test('B11-session-cumulative-usage-adds-multiple-reported-turns',async()=>{
   await fill(panel+' textarea','usage-second-turn');
   await clickText(panel+' button','发送');
-  await wait("document.querySelector('[data-ai-session-usage=\"complete\"]')?.textContent.includes('合计 10')&&document.querySelector('[data-ai-session-usage=\"complete\"]')?.textContent.includes('已报告 2/2 轮')");
-  assert.equal(await ev(text('[data-ai-session-usage]','输入 6')),true);
-  assert.equal(await ev(text('[data-ai-session-usage]','输出 4')),true);
-  assert.equal(await ev(text('[data-ai-session-usage]','合计 10')),true);
-  await shot('session-usage-two-reported-turns');
+  await wait("document.querySelector('[data-ai-session-usage=\"complete\"]')?.textContent.includes('合计 15')&&document.querySelector('[data-ai-session-usage=\"complete\"]')?.textContent.includes('已报告 3/3 轮')");
+  assert.equal(await ev(text('[data-ai-session-usage]','输入 9')),true);
+  assert.equal(await ev(text('[data-ai-session-usage]','输出 6')),true);
+  assert.equal(await ev(text('[data-ai-session-usage]','合计 15')),true);
+  await shot('session-usage-three-reported-turns');
  });
  await test('B12-missing-provider-usage-produces-partial-not-zero',async()=>{
   await fill(panel+' textarea','usage-no-tail');
   await clickText(panel+' button','发送');
   await wait(text('.ws-ai-chat__history','无 Usage 回复'));
-  await wait("document.querySelector('[data-ai-session-usage=\"partial\"]')?.textContent.includes('已报告 2/3 轮')");
-  assert.equal(await ev(text('[data-ai-session-usage]','输入 6')),true);
-  assert.equal(await ev(text('[data-ai-session-usage]','输出 4')),true);
-  assert.equal(await ev(text('[data-ai-session-usage]','合计 10')),true);
+  await wait("document.querySelector('[data-ai-session-usage=\"partial\"]')?.textContent.includes('已报告 3/4 轮')");
+  assert.equal(await ev(text('[data-ai-session-usage]','输入 9')),true);
+  assert.equal(await ev(text('[data-ai-session-usage]','输出 6')),true);
+  assert.equal(await ev(text('[data-ai-session-usage]','合计 15')),true);
   assert.equal(await ev(text('[data-ai-session-usage]','未报告 1')),true);
   await shot('session-usage-partial-not-zero');
  });
@@ -484,9 +513,13 @@ try{
   await send('Page.reload',{ignoreCache:true});
   await wait("performance.timeOrigin!=="+JSON.stringify(old)+"&&window.__wsLifecycle?.()?.mode==='live'&&!!document.querySelector('#workbench-nav-projects')");
   await openPanel();
+  await wait("Array.from(document.querySelectorAll('.ws-ai-chat__sessions select option')).some(o=>o.value==="+JSON.stringify(aiux07UsageSession)+")");
+  // Wait for the initially restored session's history read to release the UI lock.
+  await wait("document.querySelector('.ws-ai-chat__sessions select')?.disabled===false");
   await ev("(()=>{const e=document.querySelector('.ws-ai-chat__sessions select');const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(e,"+JSON.stringify(aiux07UsageSession)+");e.dispatchEvent(new Event('change',{bubbles:true}));})()");
-  await wait("document.querySelector('.ws-ai-chat__sessions select')?.value==="+JSON.stringify(aiux07UsageSession)+"&&document.querySelector('[data-ai-session-usage=\"partial\"]')?.textContent.includes('已报告 2/3 轮')");
-  assert.equal(await ev(text('[data-ai-session-usage]','合计 10')),true);
+  await wait("document.querySelector('.ws-ai-chat__sessions select')?.value==="+JSON.stringify(aiux07UsageSession)+"&&!document.querySelector('.ws-ai-chat textarea')?.disabled");
+  await wait("document.querySelector('[data-ai-session-usage=\"partial\"]')?.textContent.includes('已报告 3/4 轮')");
+  assert.equal(await ev(text('[data-ai-session-usage]','合计 15')),true);
   assert.equal(await ev(text('[data-ai-session-usage]','未报告 1')),true);
   await shot('session-usage-partial-after-reload');
  });

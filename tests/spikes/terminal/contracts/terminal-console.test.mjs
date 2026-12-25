@@ -180,7 +180,8 @@ test('T62-C03 output pump drains without attach, bounds 64 KiB buffer and report
     const big='A'.repeat(40000);
     const cjk='中'.repeat(5000)+'B'.repeat(20000); // 35000 UTF-8 bytes, split-safe tail needed
     control.made[0].queue.push(big,cjk,'尾巴');
-    await delay(60); // no attach: pump must still drain
+    // Synchronize on the adapter queue rather than a guessed timer.
+    await until(()=>control.made[0].queue.length===0,2000,'unattached output pump drains queued chunks');
     const c=streamCollector();
     const attachPromise=ctx.console.attach({sessionId:id,generation},c.stream,new AbortController().signal);
     await until(()=>c.events.length>=2,2000,'attach snapshot');
