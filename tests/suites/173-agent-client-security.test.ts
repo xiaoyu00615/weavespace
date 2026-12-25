@@ -3,9 +3,9 @@ import {test} from 'node:test';
 import {createAgentClient} from '../../apps/shell/src/client/agent-client.ts';
 
 const blocked={version:1,engine:'dsh',state:'blocked',reason:'isolation-unverified',executionEnabled:false};
-function installFetch(agentStatus){
+function installFetch(agentStatus:unknown){
  const original=globalThis.fetch;
- const calls=[];
+ const calls:Array<{url:string;init?:RequestInit}>=[];
  globalThis.fetch=async(input,init)=>{
   const url=String(input);calls.push({url,init});
   if(url.endsWith('/api/extensions/ai/availability'))return new Response(JSON.stringify({status:'APPLIED',available:true}),{status:200,headers:{'content-type':'application/json'}});
