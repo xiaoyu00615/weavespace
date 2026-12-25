@@ -109,7 +109,14 @@ test('T9-S04 terminal CI workflow keeps T8 triggers and steps intact', () => {
 
 // CI-01: retain the historical T9 checks and freeze continuous trigger coverage.
 test('CI01 continuous terminal regression triggers cover shared code and exclude ordinary docs', () => {
-  const workflow = read('.github/workflows/terminal-04-ui.yml');
+  const source = read('.github/workflows/terminal-04-ui.yml');
+  for (const input of [source, source.replace(/\r?\n/g, '\n'), source.replace(/\r?\n/g, '\r\n')]) {
+    assertContinuousTrigger(input);
+  }
+});
+
+function assertContinuousTrigger(input) {
+  const workflow = input.replace(/\r\n/g, '\n');
   const trigger = workflow.split('\npermissions:')[0];
   const expected = ["apps/**","plugins/**","packages/**","contracts/**","config/**","tools/**","tests/**","package.json","package-lock.json","tsconfig.json",".github/workflows/terminal-04-ui.yml","docs/evidence/terminal/**"];
   for (const event of ['push', 'pull_request']) {
@@ -124,4 +131,4 @@ test('CI01 continuous terminal regression triggers cover shared code and exclude
   assert.ok(workflow.includes('node tools/build-terminal-launcher-native.mjs'));
   assert.ok(workflow.includes('if: always()'));
   assert.ok(workflow.includes('actions/upload-artifact@v4'));
-});
+}
