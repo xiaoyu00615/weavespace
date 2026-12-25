@@ -1,0 +1,18 @@
+PASS H04-default-off-shell-usable {"name":"H04-default-off-shell-usable","ok":true,"terminalTab":"false","terminalRequestsBefore":0,"shellOrigin":"http://127.0.0.1:59968","terminalOrigin":"http://127.0.0.1:59969"}
+PASS H01-real-shell-enable-and-sessions {"name":"H01-real-shell-enable-and-sessions","ok":true,"preferenceOverride":true,"iframeSrc":"http://127.0.0.1:59969/#project=project-a","psId":"dffeeceb-7ca0-43c4-8085-fbfd47f1b537","cmdId":"b3edc8c9-c541-4161-9dc8-163bf0562227","psMarker":"T8-REAL-PS-中文-my1uv148","cmdMarker":"T8-REAL-CMD-my1uv2o3","approvalCalls":2,"guardRunning":2,"terminalStorage":[0,0]}
+PASS H02-real-shell-settings-reload {"name":"H02-real-shell-settings-reload","ok":true,"saved":{"version":1,"defaultProfileId":"windows-powershell-5.1","followActiveProject":true,"fontSize":16,"cursorBlink":true},"bytes":117,"xtermAfterReload":{"font":"16","blink":"true"},"tabsAfterReload":["dffeeceb-7ca0-43c4-8085-fbfd47f1b537","b3edc8c9-c541-4161-9dc8-163bf0562227"],"approvalCalls":2}
+PASS H03-real-shell-disable-guard {"name":"H03-real-shell-disable-guard","ok":true,"blockedNotice":"终端仍有会话或等待审批，请先在终端面板结束全部会话","disabledNotice":"已停用 weavespace.terminal","prefAfterBlocked":true,"prefAfterDisable":false,"guardAfterClose":{"state":"known","pendingApprovals":0,"starting":0,"running":0,"closing":0},"closedSessionIds":["dffeeceb-7ca0-43c4-8085-fbfd47f1b537","b3edc8c9-c541-4161-9dc8-163bf0562227"]}
+PASS H05-leak-and-network-audit {"name":"H05-leak-and-network-audit","ok":true,"requestCount":1848,"terminalContextCreations":3,"terminalOriginRequests":132,"shellStorageKeys":["ws:workspace:v1:record:f004837869a1e3a57305ca2965e875e74f6d8b77844f578c747b815592be690c","ws:preferences:v1:bottom-dock","ws:workspace:v1:last","ws:preferences:v1:plugin-extensions"],"exceptions":0}
+{
+  "status": "pass",
+  "chrome": "Chrome/159.0.8154.60",
+  "shellOrigin": "http://127.0.0.1:59968",
+  "terminalOrigin": "http://127.0.0.1:59969",
+  "approvalCalls": 2,
+  "requestCount": 1848,
+  "limitations": [
+    "Automated approval uses a trusted test-only injected confirmation port (runConfirmation) in the real Host; it does not click the native Windows approval dialog (covered by T5 gate 4 evidence + T9 user local acceptance).",
+    "Uses a temporary managed workspace store and temporary project roots; no user store or real project files are touched.",
+    "Vite dev servers serve the real Shell and terminal apps; production dist preview is verified separately by the T8 built-preview browser test."
+  ]
+}

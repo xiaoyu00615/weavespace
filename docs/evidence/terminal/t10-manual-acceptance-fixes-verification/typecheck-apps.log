@@ -1,0 +1,12 @@
+
+> weavespace@0.1.5-rc.1 typecheck:apps
+> npm --prefix apps/shell run typecheck && npm --prefix apps/server run typecheck
+
+
+> weavespace-shell@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+
+
+> weavespace-server@0.1.5-rc.1 typecheck
+> tsc -p tsconfig.json
+

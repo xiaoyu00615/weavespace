@@ -1,0 +1,41 @@
+TAP version 13
+# Subtest: T10-C01 attach accepts a per-stream baseline seq above 1 then enforces contiguous output
+not ok 1 - T10-C01 attach accepts a per-stream baseline seq above 1 then enforces contiguous output
+  ---
+  duration_ms: 128.4195
+  type: 'test'
+  location: 'D:\\Workspace\\projects\\weavespace\\tests\\spikes\\terminal\\ui\\terminal-client.test.mjs:266:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+    + []
+    - [
+    -   '续传一',
+    -   '续传二',
+    -   '续传三'
+    - ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0: '续传一'
+    1: '续传二'
+    2: '续传三'
+  actual:
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///D:/Workspace/projects/weavespace/tests/spikes/terminal/ui/terminal-client.test.mjs:288:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 284.6208

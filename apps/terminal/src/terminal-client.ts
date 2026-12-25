@@ -410,6 +410,7 @@ export function createTerminalClient(options: TerminalClientOptions = {}): Termi
       const decoder = new TextDecoder('utf-8');
       let buffer = '';
       let lastSeq = 0;
+      let haveSeq = false;
       let closed = false;
       let aborted = false;
       const onAbort = (): void => {
@@ -451,6 +452,10 @@ export function createTerminalClient(options: TerminalClientOptions = {}): Termi
             const event = decodeAttachEvent(parsed);
             if (!event) throw unavailable();
             if (event.type === 'output') {
+              if (!haveSeq) {
+                haveSeq = true;
+                lastSeq = event.seq - 1;
+              }
               if (event.seq !== lastSeq + 1) {
                 onFault?.('ERR_TERMINAL_UNAVAILABLE');
                 continue;

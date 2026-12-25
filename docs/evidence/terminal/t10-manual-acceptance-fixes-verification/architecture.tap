@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: CT-11 新增只读查看器插件：仅靠 manifest + module 即可工作，无需改 Core
+ok 1 - CT-11 新增只读查看器插件：仅靠 manifest + module 即可工作，无需改 Core
+  ---
+  duration_ms: 28.3086
+  type: 'test'
+  ...
+# Subtest: CT-11b 同一扩展名可有多个处理器（扩展名不是独占）
+ok 2 - CT-11b 同一扩展名可有多个处理器（扩展名不是独占）
+  ---
+  duration_ms: 13.952
+  type: 'test'
+  ...
+# Subtest: CT-11c import owner controls: contracts and same plugin allowed; foreign plugins denied
+ok 3 - CT-11c import owner controls: contracts and same plugin allowed; foreign plugins denied
+  ---
+  duration_ms: 0.3508
+  type: 'test'
+  ...
+# Subtest: CT-11c 静态检查：packages 不 import plugins，插件之间不互相 import
+ok 4 - CT-11c 静态检查：packages 不 import plugins，插件之间不互相 import
+  ---
+  duration_ms: 77.6006
+  type: 'test'
+  ...
+# Subtest: CT-11d 每个模块具备单一公开入口 index.ts 与最小 README（ENG-001/ENG-005）
+ok 5 - CT-11d 每个模块具备单一公开入口 index.ts 与最小 README（ENG-001/ENG-005）
+  ---
+  duration_ms: 2.2288
+  type: 'test'
+  ...
+# Subtest: CT-11e 插件源码不直接访问 fs / 网络（能力边界）
+ok 6 - CT-11e 插件源码不直接访问 fs / 网络（能力边界）
+  ---
+  duration_ms: 32.7336
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 406.5082

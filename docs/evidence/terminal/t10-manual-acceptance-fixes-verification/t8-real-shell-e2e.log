@@ -1,0 +1,6 @@
+T8 REAL SHELL PASS H04-default-off-shell-usable
+T8 REAL SHELL PASS H01-real-shell-enable-and-sessions
+T8 REAL SHELL PASS H02-real-shell-settings-reload
+T8 REAL SHELL PASS H03-real-shell-disable-guard
+T8 REAL SHELL PASS H05-leak-and-network-audit
+T8 REAL SHELL BROWSER PASS

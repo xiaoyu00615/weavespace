@@ -145,7 +145,11 @@ export function App() {
           readWarning = true;
         }
         if (cancelled) return;
-        const initial = sessionList.map(toUi);
+        // Ended sessions stay visible as read-only tabs only in the current page;
+        // a fresh page must not resurrect closed/failed history from the Host.
+        const initial = sessionList
+          .filter((item) => item.phase !== 'closed' && item.phase !== 'failed')
+          .map(toUi);
         setProjects(projectList);
         setSessions(initial);
         if (loadedSettings) setSettings(loadedSettings);
