@@ -392,7 +392,7 @@ try{
   assert.equal(await ev("JSON.parse(localStorage.getItem('ws:preferences:v1:plugins')).overrides['weavespace.ai-chat']"),true);
   const sessions=await ev("Array.from(document.querySelector('.ws-ai-chat__sessions select').options).map(x=>x.value).filter(Boolean)");
   assert.equal(sessions.length,2);
-  const histories=[],metricSnapshots=[];
+  const histories=[],metricSnapshots=[];let restoredUsageSession=null;
   for(const session of sessions){
    await ev("(()=>{const e=document.querySelector('.ws-ai-chat__sessions select');const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(e,"+JSON.stringify(session)+");e.dispatchEvent(new Event('change',{bubbles:true}));})()");
    await wait("document.querySelector('.ws-ai-chat__sessions select').value==="+JSON.stringify(session)+"&&!document.querySelector('.ws-ai-chat textarea').disabled");
@@ -400,8 +400,12 @@ try{
     const articleCount=await ev("document.querySelectorAll('.ws-ai-chat__history article').length");
     assert.equal(articleCount,history.includes('DSH 面板激活期间的普通聊天负对照')?4:2,'restored message count must match the persisted user/assistant messages (two completed turns or one)');
     histories.push(history);
-   metricSnapshots.push(await ev("Array.from(document.querySelectorAll('.ws-ai-turn__metrics'),e=>({state:e.dataset.aiMetricsState,text:e.textContent}))"));
+   const metrics=await ev("Array.from(document.querySelectorAll('.ws-ai-turn__metrics'),e=>({state:e.dataset.aiMetricsState,text:e.textContent}))");
+   metricSnapshots.push(metrics);
+   if(metrics.some(m=>m.state==='recorded'&&m.text.includes('输入 3')&&m.text.includes('输出 2')&&m.text.includes('合计 5')))restoredUsageSession=session;
   }
+  assert.ok(restoredUsageSession,'the session with the persisted provider usage sidecar must be identified after reload');
+  aiux07UsageSession=restoredUsageSession;
   assert.ok(histories.some(h=>h.includes('浏览器验收问题')));assert.ok(histories.some(h=>h.includes('第二个会话的草稿')));assert.ok(histories.some(h=>h.includes('DSH 面板激活期间的普通聊天负对照')),'B05 extra chat turn must survive browser reload');
   assert.ok(metricSnapshots.flat().some(m=>m.state==='recorded'&&m.text.includes('输入 3')&&m.text.includes('输出 2')&&m.text.includes('合计 5')),'reopened session must restore provider usage sidecar');
   await shot('reloaded-project-history');
@@ -449,8 +453,10 @@ try{
 
  await test('B10-session-usage-and-context-preview-stay-truthful-and-keep-composer-at-bottom',async()=>{
   await openPanel();
-  await wait("document.querySelector('[data-ai-session-usage=complete]')!==null");
-  aiux07UsageSession=await ev("document.querySelector('.ws-ai-chat__sessions select').value");
+  if(await ev("document.querySelector('.ws-ai-chat__sessions select').value")!==aiux07UsageSession){
+   await ev("(()=>{const e=document.querySelector('.ws-ai-chat__sessions select');const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(e,"+JSON.stringify(aiux07UsageSession)+");e.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  }
+  await wait("document.querySelector('.ws-ai-chat__sessions select')?.value==="+JSON.stringify(aiux07UsageSession)+"&&document.querySelector('[data-ai-session-usage=complete]')!==null");
   assert.equal(await ev("document.querySelector('[data-ai-session-summary=complete]')!==null"),true);
   // Compact by default. Opening details must not shrink the scrollable history.
   const collapsed=await ev("(()=>{const d=document.querySelector('.ws-ai-session-summary__details'),h=document.querySelector('.ws-ai-history-frame');return {open:d.open,height:d.getBoundingClientRect().height,history:h.getBoundingClientRect().height,detailVisible:!!d.querySelector('.ws-ai-session-summary__detail-body').getClientRects().length&&d.open}})()");
