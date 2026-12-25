@@ -106,3 +106,22 @@ test('T9-S04 terminal CI workflow keeps T8 triggers and steps intact', () => {
   assert.ok(t9plan.includes('不新增/升级依赖'), 'T9 plan must record dependency freeze');
   assert.ok(t9plan.includes('v0.1.5-rc.1'), 'T9 plan must record unchanged tag/version baseline');
 });
+
+// CI-01: retain the historical T9 checks and freeze continuous trigger coverage.
+test('CI01 continuous terminal regression triggers cover shared code and exclude ordinary docs', () => {
+  const workflow = read('.github/workflows/terminal-04-ui.yml');
+  const trigger = workflow.split('\npermissions:')[0];
+  const expected = ["apps/**","plugins/**","packages/**","contracts/**","config/**","tools/**","tests/**","package.json","package-lock.json","tsconfig.json",".github/workflows/terminal-04-ui.yml","docs/evidence/terminal/**"];
+  for (const event of ['push', 'pull_request']) {
+    const block = trigger.split('\n  ' + event + ':\n')[1]?.split(/\n  \w/)[0];
+    assert.ok(block, 'missing event: ' + event);
+    assert.match(block, /branches:\s*\[[^\]]*\bmain\b[^\]]*\]/);
+    const actual = [...block.matchAll(/^      - '([^']+)'$/gm)].map(m => m[1]);
+    assert.deepEqual(actual, expected, event + ' path coverage');
+  }
+  assert.match(trigger, /^  workflow_dispatch:/m);
+  assert.ok(workflow.includes('ref: ${{ github.sha }}'));
+  assert.ok(workflow.includes('node tools/build-terminal-launcher-native.mjs'));
+  assert.ok(workflow.includes('if: always()'));
+  assert.ok(workflow.includes('actions/upload-artifact@v4'));
+});
