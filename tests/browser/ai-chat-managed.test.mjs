@@ -395,9 +395,11 @@ try{
   const histories=[],metricSnapshots=[];
   for(const session of sessions){
    await ev("(()=>{const e=document.querySelector('.ws-ai-chat__sessions select');const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(e,"+JSON.stringify(session)+");e.dispatchEvent(new Event('change',{bubbles:true}));})()");
-    const expectedArticles=await ev("document.querySelector('.ws-ai-chat__history').textContent.includes('DSH 面板激活期间的普通聊天负对照')")?3:2;
-    await wait("document.querySelector('.ws-ai-chat__sessions select').value==="+JSON.stringify(session)+"&&document.querySelectorAll('.ws-ai-chat__history article').length==="+expectedArticles+"&&!document.querySelector('.ws-ai-chat textarea').disabled");
-   histories.push(await ev("document.querySelector('.ws-ai-chat__history').textContent"));
+    await wait("document.querySelector('.ws-ai-chat__sessions select').value==="+JSON.stringify(session)+"&&(document.querySelectorAll('.ws-ai-chat__history article').length===2||document.querySelectorAll('.ws-ai-chat__history article').length===3)&&!document.querySelector('.ws-ai-chat textarea').disabled");
+    const history=await ev("document.querySelector('.ws-ai-chat__history').textContent");
+    const articleCount=await ev("document.querySelectorAll('.ws-ai-chat__history article').length");
+    assert.equal(articleCount,history.includes('DSH 面板激活期间的普通聊天负对照')?3:2,'restored session turn count must match its persisted content');
+    histories.push(history);
    metricSnapshots.push(await ev("Array.from(document.querySelectorAll('.ws-ai-turn__metrics'),e=>({state:e.dataset.aiMetricsState,text:e.textContent}))"));
   }
   assert.ok(histories.some(h=>h.includes('浏览器验收问题')));assert.ok(histories.some(h=>h.includes('第二个会话的草稿')));assert.ok(histories.some(h=>h.includes('DSH 面板激活期间的普通聊天负对照')),'B05 extra chat turn must survive browser reload');
