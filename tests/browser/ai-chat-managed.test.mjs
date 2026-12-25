@@ -8,7 +8,7 @@ if(!url||new URL(url).hostname!=='127.0.0.1'||!Number.isInteger(port)||!dir)thro
 mkdirSync(dir,{recursive:true});
 const report={scope:'actual Shell + managed Host + native session storage; synthetic upstream/vault, no real provider',head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cases:[],snapshots:[],requests:[],responses:[],networkEnd:[]};
 let ws,seq=0,exit=2;
-let discardDecision=null,discardDialogs=0,stageDecision=null,stageDialogs=0,dialogError=null,denyRead=false,readDenials=0,denyCatalog=false,catalogDenials=0;
+let discardDecision=null,discardDialogs=0,stageDecision=null,stageDialogs=0,dialogError=null,denyRead=false,readDenials=0,denyCatalog=false,catalogDenials=0,denyAgentStatus=false,agentStatusDenials=0;
 let aiux07UsageSession=null;
 const historyReadPaths=['/api/extensions/ai/read-turns','/api/extensions/ai/read-image-turns','/api/extensions/ai/read'];
 const turnSendPaths=['/api/extensions/ai/send','/api/extensions/ai/send-images'];
@@ -73,6 +73,8 @@ try{
    const id=m.params.requestId;
    if(denyCatalog&&new URL(m.params.request.url).pathname==='/api/extensions/ai/model-catalog-state'){
     catalogDenials++;void send('Fetch.fulfillRequest',{requestId:id,responseCode:503,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({status:'unavailable'})).toString('base64')});
+   }else if(denyAgentStatus&&new URL(m.params.request.url).pathname==='/api/extensions/ai/agent-status'){
+    agentStatusDenials++;void send('Fetch.fulfillRequest',{requestId:id,responseCode:503,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({status:'unavailable'})).toString('base64')});
    }else if(denyRead&&historyReadPaths.includes(new URL(m.params.request.url).pathname)){
     readDenials++;
     void send('Fetch.fulfillRequest',{requestId:id,responseCode:503,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({status:'unavailable'})).toString('base64')});
@@ -295,6 +297,14 @@ try{
   assert.equal(await ev('document.querySelector('+JSON.stringify(agent)+')?.querySelector("textarea")===null'),true);
   assert.ok(report.responses.some(q=>q.path==='/api/extensions/ai/agent-status'&&q.status===200));
   await shot('agent-blocked');
+  denyAgentStatus=true;await send('Fetch.enable',{patterns:[{urlPattern:'*/api/extensions/ai/agent-status',requestStage:'Request'}]});
+  await click(agent+' button[aria-label="刷新 Agent 状态"]');
+  await wait(text(agent,'当前项目的 Agent 状态未确认或未授权'));
+  assert.equal(await ev('document.querySelector('+JSON.stringify(agent)+')?.dataset.execution'),'blocked');
+  assert.equal(await ev('document.querySelector('+JSON.stringify(agent)+')?.querySelector("textarea")===null'),true);
+  assert.equal(agentStatusDenials,1,'Agent status failure must be injected exactly once');
+  assert.ok(report.responses.some(q=>q.path==='/api/extensions/ai/agent-status'&&q.status===503));
+  denyAgentStatus=false;await send('Fetch.disable');
   await click('.ws-side-dock [aria-label="AI 对话"]');await wait(text('.ws-ai-chat__history','验收回复'));
   // Keep the DSH panel active while proving the ordinary chat path can complete another turn.
   const sendsBefore=report.requests.filter(q=>q.path==='/api/extensions/ai/send').length;
