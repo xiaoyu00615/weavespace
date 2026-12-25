@@ -293,3 +293,17 @@ test('T62-H04 guard body/auth validation and host-close fail-closed',async()=>{
     assert.equal((await call(host,'/api/terminal/guard',{}, {token,origin:terminalOrigin,site:'same-origin'})).status,200);
   }finally{await host.close();}
 });
+
+
+test('SEC-ASYNC-01-R01 aborted request never receives a successful post-await result',async()=>{
+  const controller=new AbortController();
+  const direct=createTerminalExtension({console:{
+    async settings(){controller.abort();return {httpStatus:200,body:{status:'ok',settings:{defaultProfileId:null,followActiveProject:true,fontSize:13,cursorBlink:false}}};}
+  },terminalOrigin});
+  const result=await direct.handlePost('/api/extensions/terminal/settings',{},{
+    clientKey:'k',isAuthorized:()=>true,signal:controller.signal,stream(){},
+    origin:terminalOrigin,secFetchSite:'same-origin'
+  });
+  assert.equal(result.httpStatus,403,'an aborted request must not return protected settings');
+  assert.deepEqual(result.body,{status:'error',errorCode:'ERR_TERMINAL_FORBIDDEN'});
+});
