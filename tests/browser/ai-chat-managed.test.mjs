@@ -467,7 +467,7 @@ try{
   await shot('compact-usage-expanded');
   await click('.ws-ai-session-summary__compact');await wait("!document.querySelector('.ws-ai-session-summary__details').open");
   const summary=await ev("document.querySelector('.ws-ai-session-summary')?.textContent||''");
-  assert.ok(summary.includes('输入 3')&&summary.includes('输出 2')&&summary.includes('合计 5 Token'));
+  assert.ok(summary.includes('输入 6')&&summary.includes('输出 4')&&summary.includes('合计 10 Token'));
   assert.ok(summary.includes('模型 Token 窗口：未提供'));
   assert.equal(await ev("document.querySelector('[role=progressbar]')===null"),true);
   assert.equal(await ev("document.querySelector('.ws-ai-session-summary')?.textContent.includes('%')"),false);
@@ -491,17 +491,17 @@ try{
  await test('B11-session-cumulative-usage-adds-multiple-reported-turns',async()=>{
   await fill(panel+' textarea','usage-second-turn');
   await clickText(panel+' button','发送');
-  await wait("document.querySelector('[data-ai-session-usage=\"complete\"]')?.textContent.includes('合计 10')&&document.querySelector('[data-ai-session-usage=\"complete\"]')?.textContent.includes('已报告 2/2 轮')");
-  assert.equal(await ev(text('[data-ai-session-usage]','输入 6')),true);
-  assert.equal(await ev(text('[data-ai-session-usage]','输出 4')),true);
-  assert.equal(await ev(text('[data-ai-session-usage]','合计 10')),true);
-  await shot('session-usage-two-reported-turns');
+  await wait("document.querySelector('[data-ai-session-usage=\"complete\"]')?.textContent.includes('合计 15')&&document.querySelector('[data-ai-session-usage=\"complete\"]')?.textContent.includes('已报告 3/3 轮')");
+  assert.equal(await ev(text('[data-ai-session-usage]','输入 9')),true);
+  assert.equal(await ev(text('[data-ai-session-usage]','输出 6')),true);
+  assert.equal(await ev(text('[data-ai-session-usage]','合计 15')),true);
+  await shot('session-usage-three-reported-turns');
  });
  await test('B12-missing-provider-usage-produces-partial-not-zero',async()=>{
   await fill(panel+' textarea','usage-no-tail');
   await clickText(panel+' button','发送');
   await wait(text('.ws-ai-chat__history','无 Usage 回复'));
-  await wait("document.querySelector('[data-ai-session-usage=\"partial\"]')?.textContent.includes('已报告 2/3 轮')");
+  await wait("document.querySelector('[data-ai-session-usage=\"partial\"]')?.textContent.includes('已报告 3/4 轮')");
   assert.equal(await ev(text('[data-ai-session-usage]','输入 6')),true);
   assert.equal(await ev(text('[data-ai-session-usage]','输出 4')),true);
   assert.equal(await ev(text('[data-ai-session-usage]','合计 10')),true);
