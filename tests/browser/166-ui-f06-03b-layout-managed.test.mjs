@@ -561,13 +561,15 @@ try{
      report.cp10HeldConfirm={requests:count(),error:await ev("document.querySelector('.move__dialog .move__error')?.textContent"),responses:report.responses.filter(q=>q.path==='/api/files/copy')};
      console.log('CP10 held confirm evidence',JSON.stringify(report.cp10HeldConfirm));
      await shot('copy-held-confirm');
+     assert.equal(report.cp10HeldConfirm.requests,before+2,'held confirmation reaches Host');
+     assert.equal(report.cp10HeldConfirm.responses.at(-1)?.status,409,'held collision must be rejected');
      await key('Escape',27);await wait("!document.querySelector('.move__dialog')");
    } finally {
      holdCopyTree=false;
      for(const requestId of heldCopyTree.splice(0))await send('Fetch.continueRequest',{requestId});
      await send('Fetch.disable');
    }
-   assert.equal(count(),before+1);
+   assert.equal(count(),before+2);
    await wait(`(()=>{const names=[...document.querySelectorAll('.tree__name')].filter(e=>e.textContent.trim()==='copy-source.bin');return names.length===2&&names.some(n=>n.closest('li.tree__item')?.parentElement?.closest('li.tree__item')?.querySelector(':scope > .tree__row-wrap .tree__name')?.textContent==='copy-dest')})()`);
    // Copy keeps the original clipboard; a second paste to the same name must fail.
    await focus('copy-dest');await chord('v',86);await wait(openTitle);
@@ -580,7 +582,8 @@ try{
    };
    console.log('CP10 collision evidence',JSON.stringify(report.cp10Collision));
    await shot('copy-collision');
-   assert.equal(count(),before+2);
+   assert.equal(count(),before+3);
+   assert.equal(report.cp10Collision.responses.at(-1)?.status,409,'normal collision must be rejected');
    await key('Escape',27);await wait("!document.querySelector('.move__dialog')");
    // Same-folder paste through the source row creates a separately named sibling.
    await focus('copy-source.bin');await chord('v',86);await wait(openTitle);
@@ -592,7 +595,7 @@ try{
    await click('.move__dialog .modal__actions button:last-child');
    await wait("!document.querySelector('.move__dialog')");
    await wait("Array.from(document.querySelectorAll('.tree__name'),e=>e.textContent.trim()).includes('copy-sibling.bin')");
-   assert.equal(count(),before+3);
+   assert.equal(count(),before+4);
    assert.equal(report.requests.filter(q=>q.path==='/api/files/move').length,moves,'copy never calls move');
    await shot('copy-applied');
  });
