@@ -41,6 +41,7 @@ try{
  report.browser=(await http('/json/version')).Browser;
  ws=new WebSocket(targets[0].webSocketDebuggerUrl);
  await new Promise((res,rej)=>{const t=setTimeout(()=>rej(Error('CDP connect timeout')),5000);ws.onopen=()=>{clearTimeout(t);res()};ws.onerror=()=>{clearTimeout(t);rej(Error('CDP error'))}});
+ let holdCopyTree=false, heldCopyTree=[];
  let blockSnapshot=false,allowFixtureReload=false,blockDiagnosticHealth=false,blockTrashList=false,dropTrashRestoreResponse=false,dropTrashRestoreResponseSeen=false;
  ws.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result)}
   if(m.method==='Page.javascriptDialogOpening'){
@@ -54,7 +55,9 @@ try{
     const atResponse=typeof m.params.responseStatusCode==='number';
     const drop=dropTrashRestoreResponse&&path==='/api/trash/restore'&&atResponse;
     const block=(blockSnapshot&&path==='/api/workspace/state')||(blockDiagnosticHealth&&path==='/api/health')||(blockTrashList&&path==='/api/trash'&&!atResponse);
-    if(drop){
+    if(holdCopyTree&&path==='/api/tree'&&!atResponse&&new URL(m.params.request.url).searchParams.get('dir')==='copy-dest'){
+      heldCopyTree.push(requestId);
+    }else if(drop){
       dropTrashRestoreResponseSeen=true;
       void send('Fetch.failRequest',{requestId,errorReason:'Failed'}).catch(e=>console.error('restore response drop',String(e)));
     }else{
@@ -539,8 +542,24 @@ try{
    await focus('copy-dest');await chord('v',86);
    await wait(openTitle);
    await shot('copy-confirm');
-   await click('.move__dialog .modal__actions button:last-child');
-   await wait("!document.querySelector('.move__dialog')");
+   await send('Fetch.enable',{patterns:[{urlPattern:'*/api/tree*',requestStage:'Request'}]});
+   holdCopyTree=true;
+   try {
+     await click('.move__dialog .modal__actions button:last-child');
+     await wait("!document.querySelector('.move__dialog')");
+     for(let i=0;i<60&&!heldCopyTree.length;i++)await delay(100);
+     assert.ok(heldCopyTree.length,'CP10 refresh gate must intercept target tree');
+     assert.equal(count(),before+1);
+     await focus('copy-dest');await chord('v',86);
+     const ui=await ev("({dialog:!!document.querySelector('.move__dialog'),error:document.querySelector('.move__dialog .move__error')?.textContent,confirmDisabled:document.querySelector('.move__dialog .modal__actions button:last-child')?.disabled})");
+     report.cp10HeldRefresh={held:heldCopyTree.length,requests:count(),ui};
+     console.log('CP10 held refresh evidence',JSON.stringify(report.cp10HeldRefresh));
+     if(ui.dialog){await key('Escape',27);await wait("!document.querySelector('.move__dialog')");}
+   } finally {
+     holdCopyTree=false;
+     for(const requestId of heldCopyTree.splice(0))await send('Fetch.continueRequest',{requestId});
+     await send('Fetch.disable');
+   }
    assert.equal(count(),before+1);
    await wait(`(()=>{const names=[...document.querySelectorAll('.tree__name')].filter(e=>e.textContent.trim()==='copy-source.bin');return names.length===2&&names.some(n=>n.closest('li.tree__item')?.parentElement?.closest('li.tree__item')?.querySelector(':scope > .tree__row-wrap .tree__name')?.textContent==='copy-dest')})()`);
    // Copy keeps the original clipboard; a second paste to the same name must fail.
