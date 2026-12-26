@@ -554,7 +554,14 @@ try{
      const ui=await ev("({dialog:!!document.querySelector('.move__dialog'),error:document.querySelector('.move__dialog .move__error')?.textContent,confirmDisabled:document.querySelector('.move__dialog .modal__actions button:last-child')?.disabled})");
      report.cp10HeldRefresh={held:heldCopyTree.length,requests:count(),ui};
      console.log('CP10 held refresh evidence',JSON.stringify(report.cp10HeldRefresh));
-     if(ui.dialog){await key('Escape',27);await wait("!document.querySelector('.move__dialog')");}
+     assert.equal(ui.dialog,true,'held refresh must expose second paste dialog');
+     assert.equal(ui.confirmDisabled,false,'observe existing enabled confirmation');
+     await click('.move__dialog .modal__actions button:last-child');
+     await wait("!!document.querySelector('.move__dialog .move__error')");
+     report.cp10HeldConfirm={requests:count(),error:await ev("document.querySelector('.move__dialog .move__error')?.textContent"),responses:report.responses.filter(q=>q.path==='/api/files/copy')};
+     console.log('CP10 held confirm evidence',JSON.stringify(report.cp10HeldConfirm));
+     await shot('copy-held-confirm');
+     await key('Escape',27);await wait("!document.querySelector('.move__dialog')");
    } finally {
      holdCopyTree=false;
      for(const requestId of heldCopyTree.splice(0))await send('Fetch.continueRequest',{requestId});
