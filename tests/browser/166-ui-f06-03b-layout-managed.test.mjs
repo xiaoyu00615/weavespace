@@ -547,6 +547,13 @@ try{
    await focus('copy-dest');await chord('v',86);await wait(openTitle);
    await click('.move__dialog .modal__actions button:last-child');
    await wait("!!document.querySelector('.move__dialog .move__error')");
+   report.cp10Collision = {
+     before, requests: count(),
+     responses: report.responses.filter(q=>q.path==='/api/files/copy'),
+     ui: await ev("({error:document.querySelector('.move__dialog .move__error')?.textContent,target:document.querySelector('#move-target-select')?.value,name:document.querySelector('#copy-target-name')?.value,rows:[...document.querySelectorAll('.tree__name')].filter(e=>e.textContent.trim()==='copy-source.bin').map(e=>e.closest('li.tree__item')?.parentElement?.closest('li.tree__item')?.querySelector(':scope > .tree__row-wrap .tree__name')?.textContent??null)})"),
+   };
+   console.log('CP10 collision evidence',JSON.stringify(report.cp10Collision));
+   await shot('copy-collision');
    assert.equal(count(),before+2);
    await key('Escape',27);await wait("!document.querySelector('.move__dialog')");
    // Same-folder paste through the source row creates a separately named sibling.
