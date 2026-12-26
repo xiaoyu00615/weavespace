@@ -405,7 +405,10 @@ try{
    // B10 targets the original session that received both B03 and B05 turns.
    // A single-turn 3/2 metric is ambiguous because B07 creates another session
    // with the same usage; identify the intended session by its persisted history.
-   if(history.includes('浏览器验收问题')&&history.includes('DSH 面板激活期间的普通聊天负对照')&&metrics.some(m=>m.state==='recorded'&&m.text.includes('输入 6')&&m.text.includes('输出 4')&&m.text.includes('合计 10')))restoredUsageSession=session;
+   // Each completed turn persists its own 3/2/5 sidecar. The session-level
+   // aggregate (6/4/10) is rendered separately by B10 after selecting this session.
+   const recordedTurns=metrics.filter(m=>m.state==='recorded'&&m.text.includes('输入 3')&&m.text.includes('输出 2')&&m.text.includes('合计 5'));
+   if(history.includes('浏览器验收问题')&&history.includes('DSH 面板激活期间的普通聊天负对照')&&recordedTurns.length===2)restoredUsageSession=session;
   }
   assert.ok(restoredUsageSession,'the session with the persisted provider usage sidecar must be identified after reload');
   aiux07UsageSession=restoredUsageSession;
